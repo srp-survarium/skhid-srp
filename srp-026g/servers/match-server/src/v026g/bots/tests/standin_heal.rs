@@ -1098,6 +1098,7 @@ mod tests {
         );
         bots.map_ready(world.clone());
         let mut game = Game::new(world, &teams, 3, None, None);
+        game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
         (0..teams.len()).for_each(|place| bots.entered(place, true, 0));
         let (mut clock, mut next_world) = (0, 1_000);
         while clock < ms {

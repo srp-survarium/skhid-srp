@@ -177,8 +177,10 @@ does not write its site, so the exe keeps the game's bytes there. The generated
 `<patch>_on_demand()` lists the patch's such sites (the VA, the game's bytes
 read from the exe, the entry's address). Only `vostok` writes them, in two
 steps (`hook::unlock_on_demand`: every site's bytes checked and every page made
-writable, all or none; then `Unlocked::write`: the jumps, the protections back,
-the instruction cache flushed; dropped unwritten, the pages are restored), from
+writable, all or none; then `Unlocked::write`: the jumps, the protections back
+(the last site first: a page two sites share ends as the game's
+read-and-execute), the instruction cache flushed; dropped unwritten, the pages
+are restored), from
 a safe function of its own that checks when no other thread can run those
 sites' code. Patch 127 (the memory profiler) installs its allocator gates this
 way through `vostok::memory_profile::start`, which checks it runs in
@@ -199,7 +201,14 @@ bullet manager's) is a `vostok::Lock<T>` instead: a spin lock, its value
 thread may hold for long (patch 127's profiler) is a `vostok::YieldingLock<T>`:
 the same, its waiters giving their time slice away after a few spins. A
 static that is not all zeros goes to `patches.data`, a zero one to
-`patches.state` (ARENA).
+`patches.state` (ARENA), both in `.srpxd` (read and write); a constant (a
+`static` without interior mutability, a literal, a vtable, a table) goes with
+the code in `.srpx`, which is read and execute only. So anything the game may
+write (an object it constructs in place, links, counts or caches into) is
+interior-mutable (an `UnsafeCell`: `GameCell`, `Lock`, an atomic, a
+`<Kind>Storage` in one), never a plain `static` or a literal: a write there
+is an access violation in the game, which no Unicorn check shows unless it
+runs under `section_guard_026g.py` (section 5).
 The crash report's breadcrumbs are `vostok::breadcrumbs::record(thread,
 Crumb::...)`: a hook at a notable event (never a frame) records one into a
 ring of 1024 in `patches.state`, which the crash reporter reads after a
@@ -383,6 +392,7 @@ bit when the key went down.
   test_rust_code, test_call_shapes) plus the engine, hooks-staleness and
   layer checks: a new patch adds no line to it.
 - **The alignment probe** (`align_probe_026g.py`): Unicorn does not fault on a misaligned aligned-SSE operand. A check that imports it and calls `install()` has every Unicorn machine check each aligned-SSE memory operand our code runs (`.srp` to the arena's end) and reports the misaligned ones; `python align_probe_026g.py check_<patch>_026g.py <exe>` runs any check under it unchanged. `check_weapon_kit_026g.py` and `check_upgrade_preview_026g.py` have it built in.
+- **The section guard** (`section_guard_026g.py`): the checks map every section readable, writable and executable, so a write into a constant of the code, or a jump into data, runs clean under Unicorn and faults in the game. `python section_guard_026g.py check_<patch>_026g.py <exe>` runs any check with the built exe's section protections watched and reports each write into a section that is not writable (by the emulated code, or by a stub of the check standing for the game) and each instruction run in `.srpd` or `.srpxd`. What it rightly reports: the writes `vostok/hook.rs` makes into the game's `.text` after VirtualProtect (patch 127's gates, patch 293's variants).
 - **Not run in a game** until the owner plays it.
 
 The generator regressions can also run alone in the dev shell, from

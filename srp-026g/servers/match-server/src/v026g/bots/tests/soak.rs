@@ -82,6 +82,7 @@ pub(crate) fn soak_volume(
     bots.map_ready(world.clone());
     let tickets = (win == 0).then_some(tdm_tickets);
     let mut game = Game::new(world, &teams, seed, tickets, timed_s.map(|s| s * 1000));
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.volume = volume;
     for place in 0..teams.len() {
         bots.entered(place, true, 0);

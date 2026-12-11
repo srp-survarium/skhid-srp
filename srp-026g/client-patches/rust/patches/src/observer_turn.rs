@@ -1,5 +1,5 @@
-//! Rendering, damage and fractional bullet crossings share a third-person
-//! turn trajectory reconstructed from applied inputs, including on restore.
+//! Rendering and damage share a third-person turn trajectory reconstructed
+//! from applied inputs, including on restore.
 #![forbid(unsafe_code)]
 
 use ::ragdoll::math::{Pose, Quat, Vec3};
@@ -7,54 +7,16 @@ use srp_validate::world::turn::{HISTORY_MS, TURN_MS, TurnRecord};
 use crate::vostok::{Context, Flow, Lock, NoExit};
 use crate::vostok::carry_runtime::{self, Key, PlayerSite};
 use crate::vostok::draw::DrawnBones;
-use crate::vostok::Thread;
 use crate::vostok::observer_turn as game;
 use crate::vostok::types::GameTime;
-use crate::vostok::ray_test::{HitPose, Step};
 use crate::vostok::ObserverTurnOnStepStartExit;
 
-enum Shapes { Start(HitPose), Ready(HitPose, HitPose) }
-struct SampledStep { life: Key, step: Step, shapes: Shapes }
-
-// Only the roster's currently equipped kit participates in a bullet job.
-static STEPS: [Lock<Option<SampledStep>>; 20] = [const { Lock::new(None) }; 20];
-
+/// A whole step's start (`freeze.player_tick`): the native hit pose's cache told stale, so the
+/// step's bullets pose the player at its end (patch 266 posed every living player here for
+/// fractional crossings that never took the pose; it no longer poses).
 pub fn on_step_start(ctx: &mut Context<'_>) -> Flow<ObserverTurnOnStepStartExit> {
-    if let Some((life, step, pose)) = crate::vostok::ray_test::step_start(ctx) {
-        STEPS[life.index / 3].with(ctx.thread(), |slot| {
-            *slot = Some(SampledStep { life, step, shapes: Shapes::Start(pose) });
-        });
-    }
+    crate::vostok::ray_test::reset_pose_cache(ctx);
     Flow::Continue
-}
-
-pub fn on_step_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(player) = crate::vostok::ray_test::step_end(ctx)
-        && let Some(life) = player.carry_key() {
-        let slot = &STEPS[life.index / 3];
-        let now = GameTime(player.carry_time().0);
-        let matches = |s: &SampledStep| s.life == life && s.step.from().after(s.step.ms()) == now;
-        let pending = slot.with(ctx.thread(), |s| s.as_ref().is_some_and(|s| matches(s) && matches!(s.shapes, Shapes::Start(_))));
-        if pending && let Some(end) = crate::vostok::ray_test::damage_pose(&player) {
-            slot.with(ctx.thread(), |s| {
-                if let Some(s) = s && matches(s) && let Shapes::Start(start) = s.shapes {
-                    s.shapes = Shapes::Ready(start, end);
-                }
-            });
-        }
-    }
-    Flow::Continue
-}
-
-pub fn endpoints<R>(thread: &Thread, key: Key, step: Step, read: impl FnOnce(&HitPose, &HitPose) -> R) -> Option<R> {
-    STEPS[key.index / 3].with(thread, |slot| {
-        let s = slot.as_ref()?;
-        if s.life != key || s.step != step { return None }
-        match &s.shapes {
-            Shapes::Ready(a, b) => Some(read(a, b)),
-            Shapes::Start(_) => None,
-        }
-    })
 }
 
 #[derive(Clone, Copy, Default)]
@@ -150,18 +112,6 @@ pub(crate) fn remaining_turn(elapsed: f32) -> f32 {
 struct Life { key: Key, history: History }
 static LIVES: [Lock<Option<Life>>; 60] = [const { Lock::new(None) }; 60];
 
-/// Sample both signed corrections from the same history and step-end pose.
-pub fn crossing_turns(thread: &Thread, key: Key, step: Step, crossed: f32) -> (f32, f32) {
-    LIVES[key.index].with(thread, |life| {
-        let Some(life) = life.as_ref().filter(|l| l.key == key) else { return (0.0, 0.0) };
-        let end = step.from().after(step.ms());
-        let duration = step.ms() as f32;
-        let reference = life.history.residual(end, 0.0);
-        (life.history.residual(end, duration) - reference,
-         life.history.residual(end, crossed * duration) - reference)
-    })
-}
-
 pub fn on_input(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some((key, time, delta)) = game::applied(ctx) && delta != 0.0 {
         LIVES[key.index].with(ctx.thread(), |slot| {
@@ -176,9 +126,6 @@ pub fn on_input(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_construct(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let object = carry_runtime::constructed(ctx);
-    for slot in &STEPS {
-        slot.with(ctx.thread(), |s| { if s.as_ref().is_some_and(|s| s.life.object == object) { *s = None; } });
-    }
     for slot in &LIVES {
         slot.with(ctx.thread(), |life| {
             if life.as_ref().is_some_and(|l| l.key.object == object) { *life = None; }
@@ -205,7 +152,6 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let key = carry_runtime::player(ctx, PlayerSite::Load).and_then(|p| p.carry_key());
     game::load(ctx, |record| {
         if let Some(key) = key {
-            STEPS[key.index / 3].with(ctx.thread(), |s| *s = None);
             LIVES[key.index].with(ctx.thread(), |slot| {
                 *slot = record.map(|r| {
                     let mut history = History::EMPTY;

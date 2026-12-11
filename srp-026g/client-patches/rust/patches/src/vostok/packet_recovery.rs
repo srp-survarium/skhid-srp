@@ -196,6 +196,27 @@ impl<'a> Connection<'a> {
                 .all(|(bytes, len)| self.carry(bytes.get(..len).unwrap_or_default()))
     }
 
+    /// Hands the match link every packet queued on it so far: the match
+    /// client's send of its queue (vtable +20h, 0x27A2C0: its time the game
+    /// timer's ms, as close_current_match gives it after reason 2's 0xE0 at
+    /// 0x27A846..0x27A865). A carrier only queues a packet (+1Ch, 0x27A2A0);
+    /// the queue goes out at the frame's send (network_client
+    /// send_match_messages 0x27CF4A). At the match's result (the 0xEA of the
+    /// local place, close_current_match(3)) no frame follows: on_finish_match
+    /// disconnects the link in the same call (0x1F972D, match_client::disconnect
+    /// 0x379230), and a queue never handed is dropped with it. The send and the
+    /// disconnect go to the network thread as commands in that order.
+    pub(crate) fn flush(&self) {
+        // SAFETY: the client, its game and the game's timer (+5308h, inside the
+        // game) are alive during this synchronous hook; the holder is the
+        // client's match client, its slot +20h the send of its own queue.
+        unsafe {
+            let Some(game) = self.client.game() else { return };
+            let now = raw::engine_timer_ms(Some(game.timer()));
+            raw::engine_match_packet_flush(Some(self.holder), now);
+        }
+    }
+
     /// One bounded executable-transfer carrier, with the usual pool reserve.
     pub(crate) fn executable(&self, carrier: srp_validate::executable::Carrier<'_>) -> bool {
         self.live() && self.room_for(1) && carrier.encode().is_some_and(|(bytes, len)| self.carry(&bytes[..len]))

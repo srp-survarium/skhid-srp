@@ -45,6 +45,11 @@ piece only by its look is the piece, and its look a camouflage that goes on that
   config, as it reads `data/camouflage` (0x204bd0), and the block's `base_model` (0x2051f5,
   0x2053fa) and `additional_models` (0x2054c9). item_config_cook::find_modifier_target (0x2F1430)
   walks a modifier's path: a text element by name, any other as an index below the array's count.
+- **The model's cache name (exe patch 349).** The cook asked for a kit's combined model by its
+  items' dict ids alone, so a piece in its look and the plain piece were one cached model, whichever
+  a game made first (seen 2026-12-11: every Keeper vest red, then none). The name now holds each
+  item's `base_model` too (`client-patches/README.md`, "The combined skin's name says each item's
+  model").
 - **Owners.** `items.tsv` `retired` names each look; at srp's start an owned copy is made its piece
   (`items_rules::retired_items_to_plain`: its id, modifications, the +5 % experience and reputation
   among them, upgrades, reroll, kit places kept) and the account gets the look once, worn in the

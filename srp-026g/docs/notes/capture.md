@@ -48,9 +48,29 @@ base_game_scene::apply_camera (0x23DDD0, `camera.apply`) copies its camera_direc
 (+4h, rows right, up, forward, place) and projection (+44h) into the scene for the frame's draw.
 Patch 176 writes both at its start, every frame of every scene: the transform from the pose's
 place and direction (no roll), the projection D3D's left-handed one with the pose's vertical field
-of view, depth range and the game's own aspect (its projection's [1][1] / [0][0]), no jitter. The
+of view, depth range and the game's own aspect (its projection's [1][1] / [0][0]). The
 same place and matrices as resource-porter's camera hook (`tools/render-compare/camera_hook.c`),
-which earlier previews used.
+which earlier previews used. The temporal anti-aliasing's jitter is not in that projection but is
+kept: renderer::render adds it afterwards (push_jittering 0x1BE4A0 at 0x13D3E3, set_projection of a
+moved copy), so with `r_antialiasing_method 2` a capture is jittered as a game is (shown by a burst's
+log, 2026-12-09: +-0.25 px, alternating frame by frame).
+
+## Bursts: frames in a row while the camera moves
+
+A pose with `"burst": {"frames": n, "walk": m/s, "strafe": m/s, "turn": deg/s, "fps": 60}` (each
+of walk, strafe and turn 0 when left out) saves n consecutive frames from its settle time on, no rest
+between them, as `<name>-000.png` and on: what a player sees frame after frame, for anything that
+changes from one frame to the next (temporal anti-aliasing, flicker, popping). The camera moves one
+step a frame: 1/fps s of the walk along the pose's level forward, of the strafe to its right and of
+the turn to the right about the vertical (the pitch kept). A step is a frame, not a time, so the path
+is the same however long a picture takes to save (about 0.3 s at 2560 x 1440): what runs by the clock
+(the wind in grass and trees, eye adaptation, the motion blur's length, which is the motion over the
+frame's time) runs at that pace, so measure flicker with motion blur off. Each frame's camera as it
+was drawn (the eye, the forward and the jitter in pixels, from the frame's renderer context at the
+post-process's end) is written to `<out>/<name>.tsv`; the first frame or two can still be the pose's,
+drawn before the first step. A still burst (no motion) shows what changes in a still view.
+`SRP_MAP_SUR=<srp-map-sur>` takes a built one instead of building this tree's (for game data older
+than the tree reads: the replay needs the map alone).
 
 ## The poses file
 

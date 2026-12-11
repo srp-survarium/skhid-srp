@@ -873,7 +873,7 @@ mod tests {
             let mut out = Vec::new();
             candidates(&cx, &mut out);
             let lines = cx.lines.take();
-            let role: Vec<_> = lines.iter().filter(|(kind, _, _)| *kind == Kind::Role).collect();
+            let role: Vec<_> = lines.iter().filter(|(kind, _, _, _)| *kind == Kind::Role).collect();
             assert_eq!(role.len(), 1, "{lines:?}");
             let text = &role[0].2;
             assert!(text.starts_with("nav: job role flanker on ThreatSpot(7) (Flank): "), "{text}");

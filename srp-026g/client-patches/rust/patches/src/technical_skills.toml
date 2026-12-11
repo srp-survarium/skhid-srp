@@ -72,6 +72,13 @@ handler = "on_tank_save"
 site = "technical.tank_load"
 handler = "on_tank_load"
 
+# The tank's own player modifiers (an oxygen pack's weight limit and energy cost bonuses) as a
+# booster's: nodes made with it (tank_construct), linked into its holder's kit at a spawn
+# (tank_refill, vtable +38h) and at a world load (tank_load), their room freed with it.
+[[hook]]
+site = "technical.tank_unmade"
+handler = "on_tank_unmade"
+
 # Dexterous Hands: the battery take animation's time scale; the time passed at an ammo crate.
 [[hook]]
 site = "technical.battery_take"

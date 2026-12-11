@@ -84,6 +84,7 @@ fn run(world: &Arc<World>, start: Vec3, spot: Vec3, goal: Vec3) -> Run {
     let mut bots = Bots::new(0x1005, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
     game.bodies[1].alive = false;
@@ -147,7 +148,7 @@ fn run(world: &Arc<World>, start: Vec3, spot: Vec3, goal: Vec3) -> Run {
         }
         out.stuck += notes.iter().filter(|n| n.text.contains("is stuck at")).count();
         if let Some(bot) = bots.bots[0].as_mut() {
-            for (_, line) in bot.nav_log.take() {
+            for (_, line, _) in bot.nav_log.take() {
                 if let Some(ms) = line.strip_prefix("nav: held ").and_then(|rest| rest.split(' ').next()).and_then(|ms| ms.parse().ok()) {
                     out.holds.push(ms);
                 }

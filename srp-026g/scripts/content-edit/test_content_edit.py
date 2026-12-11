@@ -582,6 +582,10 @@ class WeaponTable(unittest.TestCase):
             path = root / 'live' / ce.stats_config(WEAPON, name)
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(bytes(data))
+        # the card properties' places: the medicines' last (137), the regeneration booster's (172, 171)
+        path = root / 'live' / 'gameplay' / 'static_game_parameters.options'
+        path.write_bytes(bytes(config({'ui_properties': [{'prop_id': p, 'comparable': True}
+                                                         for p in (133, 137, 172, 171)]})))
         (root / 'weapon-stats.tsv').write_text(text)
         result = subprocess.run([sys.executable, str(Path(ce.__file__).resolve()), str(root / 'weapon-stats.tsv'),
                                  str(root / 'live'), str(root / 'out')], capture_output=True, text=True)
@@ -632,6 +636,48 @@ class WeaponTable(unittest.TestCase):
                                    folder], capture_output=True, text=True, check=True).stdout
         for name, data in weapons.items():
             self.assertEqual(ce.stats_differences(data, 0, WEAPON['columns'], row_of(text, name), name), [])
+
+    def card(self, data):
+        return [tuple(value(data, 'ui_desc/props_list[%d]/%s' % (i, k)) for k in ('prop_id', 'prop_value'))
+                for i in range(ce.rec(data, ce.find(data, 'ui_desc/props_list'))[4])]
+
+    def test_the_card_is_the_tables_every_line_its_config_makes_in_its_order(self):
+        # the M4A1's hip_spread, a key the table adds: its line 152 too
+        gun = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0},
+                      'melee': {'data': {'k_damage': 2}},
+                      'dispersion': {'one_shoot_dispersion_amount': 0.5}, 'recoil': {'max_right_recoil': 1.5},
+                      'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
+                                                 ((1, '50'), (4, '600'), (15, '3.0'), (153, '0.5'), (151, '1.2'))]}})
+        # a line out of its place, one of no key (160, chambering) and the tactical ratio of no state-314 reload
+        other = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0,
+                                       'reload_time': 2.5},
+                        'melee': {'data': {'k_damage': 2}},
+                        'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
+                                                   ((1, '50'), (138, '2.5'), (4, '600'), (15, '3.0'), (160, '1'),
+                                                    (162, '1.2'))]}})
+        rows = {'wpn_a': {**cells_of('0.5'), 'shot_spread': '0.5', 'right_max': '1.5', 'hip_spread': '0.75'},
+                'wpn_b': {**cells_of('0.5'), 'reload': '2.5'}}
+        result, out = self.run_table(table(rows), {'wpn_a': gun, 'wpn_b': other})
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn('0 unexpected differences', result.stdout)
+        a, b = self.out(out, 'wpn_a'), self.out(out, 'wpn_b')
+        self.assertEqual(self.card(a), [(1, '50'), (4, '600'), (15, '3.0'), (153, '0.5'), (152, '0.75'), (151, '1.5')])
+        self.assertEqual(self.card(b), [(1, '50'), (4, '600'), (15, '3.0'), (138, '2.5')])
+        for data in (a, b):
+            self.assertEqual(ce.card_differences(data, ce.weapon_card, ce.WEAPON_CARD_ORDER), [])
+        self.assertEqual(ce.card_differences(gun, ce.weapon_card, ce.WEAPON_CARD_ORDER),
+                         [(151, '1.2', '1.5')])
+        gun_now = config({'parameters': {'bullet_damage': 0.5, 'rounds_per_minute': 600, 'weight': 3.0},
+                          'dispersion': {'from_the_hip_multiplier': 0.75},
+                          'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': v} for p, v in
+                                                     ((1, '50'), (4, '600'), (15, '3.0'), (160, '1'))]}})
+        self.assertEqual(ce.card_differences(gun_now, ce.weapon_card, ce.WEAPON_CARD_ORDER),
+                         [(152, None, '0.75'), (160, '1', None)])
+        # the detail properties, each once, after the medicines' and around the regeneration booster's
+        params = bytearray((out / 'gameplay' / 'static_game_parameters.options').read_bytes())
+        self.assertEqual([value(params, 'ui_properties[%d]/prop_id' % i) for i in range(29)],
+                         [133, 137, *range(138, 162), 172, 171, 162])
+        self.assertEqual(value(params, 'ui_properties[2]/comparable'), False)
 
     def test_a_bolt_guns_rate_of_fire_counts_its_chambering(self):
         self.assertEqual(ce.weapon_card(weapon(1.1, '110', rpm=160, chamber=1.8))[4], '27')
@@ -864,7 +910,20 @@ class OtherTables(unittest.TestCase):
         self.assertEqual(ce.stats_cells(torso, 0, columns, 'torso/t'),
                          {'armor': '0.55', 'back': '0.4', 'arms': '0.3', 'ano': '0.25', 'movement': '1113',
                           'experience': '', 'regen': '1094'})
-        self.assertEqual(ce.armour_card(torso)[6], '55')
+        self.assertEqual({p: t for p, t in ce.armour_card(torso).items() if p != 15}, {194: '55', 195: '40', 196: '30', 8: '25'})
+
+    def test_an_armour_card_shows_its_zones_where_they_differ(self):
+        def torso(arms, lines):
+            boxes = {'front': 0.6, 'back': 0.6, 'left_forearm': arms, 'right_forearm': arms}
+            return config({'hit_params': {b: {'hit_types': {'ranged': {'armor': v}}} for b, v in boxes.items()},
+                           'parameters': {'weight': 6.5},
+                           'ui_desc': {'props_list': [{'prop_id': p, 'prop_value': '0'} for p in lines]}})
+        self.assertEqual(ce.armour_card(torso(0.5, [194, 195, 196, 15])),
+                         {194: '60', 195: '60', 196: '50', 15: '6.5'})
+        self.assertEqual(ce.armour_card(torso(0.6, [6, 15])), {6: '60', 15: '6.5'})
+        for arms, lines in ((0.5, [6, 15]), (0.6, [194, 195, 196, 15]), (0.5, [194, 196, 15])):
+            with self.assertRaises(ValueError):
+                ce.armour_card(torso(arms, lines))
 
 
     def test_an_armour_rows_built_ins_are_kept_in_the_columns_order(self):

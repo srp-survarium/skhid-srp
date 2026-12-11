@@ -101,14 +101,7 @@ impl Scenario {
         });
         let tactics = Tactics::new(world, 1.0);
         let view = MatchView {
-            clock: 300_000,
             mode,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places: Vec::new(),
-            batteries: Vec::new(),
-            marks: vec![],
             containers: vec![
                 ContainerView {
                     id: 0,
@@ -123,13 +116,8 @@ impl Scenario {
                     batteries: 0,
                 },
             ],
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: 299_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(300_000, Vec::new())
         };
         // The bots as they were, an option on where a test says so (the owner's set is the defaults).
         let mut tuning = Tuning::all_off();
@@ -501,12 +489,26 @@ fn collect_fetches_a_known_battery_and_roam_heads_for_an_exit() {
     let best = s.candidates(0);
     assert_eq!(best[0].kind, PlayKind::Collect, "{best:#?}");
     assert!(best.iter().any(|c| c.kind == PlayKind::Roam));
+    let at = Vec3::new(30.0, 0.0, 35.0);
     let steps = s.run(0, PlayKind::Collect, TargetRef::Battery(0), 60, 300, 3.5);
+    // [take.press_on_meet] At the battery the play stands looking at it and asks the drive for USE on every tick the view
+    // ray meets the box (`drive::press_on_meet`); it presses nothing itself. This scenario runs no drive, so no press is
+    // made and the take ends unpressed: the test checks the ask, the drive's own tests check the presses.
     assert!(
-        steps.iter().any(
-            |s| matches!(s, Step::Continue(i) if i.press & crate::v026g::drive::key::USE != 0)
+        steps.iter().any(|s| matches!(s, Step::Continue(i)
+            if matches!(i.go, Go::Stay) && matches!(i.look, Look::Use(_)) && i.use_on_meet == Some(at))),
+        "{steps:?}"
+    );
+    assert!(
+        steps.iter().all(
+            |s| !matches!(s, Step::Continue(i) if i.press & crate::v026g::drive::key::USE != 0)
         ),
         "{steps:?}"
+    );
+    let feet = s.view.places[0].feet;
+    assert!(
+        feet.distance_xz(at) <= crate::v026g::bots::tactics::BATTERY_USE_REACH_M,
+        "{feet:?}"
     );
 }
 

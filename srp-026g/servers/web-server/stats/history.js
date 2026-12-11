@@ -313,6 +313,8 @@
       return el('div', {className: 'kit-card', role: 'tooltip'},
         el('strong', {}, href ? el('a', {href}, title(item)) : title(item)),
         item.custom_name ? el('small', {className: 'stats-under'}, name(item.name)) : null,
+        item.stats?.length ? el('dl', {className: 'kit-stats'}, item.stats.map(line =>
+          el('div', {className: line.tone ? `tone-${line.tone}` : ''}, el('dt', {}, line.name), el('dd', {}, line.value)))) : null,
         item.modules.length ? el('ul', {className: 'kit-modules'}, item.modules.map(module =>
           el('li', {}, module.icon ? el('img', {src: module.icon, alt: '', loading: 'lazy'}) : el('span', {className: 'kit-module-none'}),
             el('span', {}, el('span', {className: 'stats-under'}, module.label), module.name)))) : null,
@@ -379,21 +381,49 @@
     if (shift) card.style.translate = `${shift}px 0`;
     if (height > Math.max(below, above)) card.scrollIntoView({block: 'nearest'});
   }
+  // The item card pinned open (pinCard), as the site's other cards: a mouse shows a cell's card
+  // while over it and the keyboard while the cell has its focus (style.css); a click or a tap pins
+  // it, and a click or a tap anywhere else, on the cell again or Escape closes it; one on another
+  // cell pins that one instead. Over the pinned card (its link) it stays.
+  let pinned = null;
+  function pinCard(cell) {
+    pinned?.classList.remove('kit-pinned');
+    pinned = cell;
+    if (cell) {
+      cell.classList.add('kit-pinned');
+      placeCard(cell);
+    }
+  }
+  document.addEventListener('pointerdown', event => { if (pinned && !pinned.contains(event.target)) pinCard(null); });
+  document.addEventListener('keydown', event => {
+    if (event.key !== 'Escape') return;
+    pinCard(null);
+    if (document.activeElement?.matches('.kit-cell[tabindex]')) document.activeElement.blur();
+  });
   // A player's kits (player/kits): what the game's "Information about the player" window
   // shows of anyone, a kit at a time (its buttons, «name» and level, as the game's tabs; kitView).
-  // A tap outside a cell closes its card; a card opening is placed (placeCard).
+  // A card opening is placed (placeCard); a click pins it (pinCard).
   function kitList(id) {
     const box = el('div', {className: 'stats-kits'});
-    const opened = event => {
+    // A mouse over a cell (kit-hover; a touch's would stay after its tap), the keyboard's focus.
+    const entered = (event, over) => {
       const cell = event.target.closest('.kit-cell[tabindex]');
-      if (cell && !cell.contains(event.relatedTarget)) placeCard(cell);
+      if (!cell || cell.contains(event.relatedTarget)) return;
+      if (over !== undefined) {
+        if (event.pointerType !== 'mouse') return;
+        cell.classList.toggle('kit-hover', over);
+      }
+      if (over !== false) placeCard(cell);
     };
-    box.addEventListener('pointerover', opened);
-    box.addEventListener('focusin', opened);
-    box.addEventListener('pointerdown', event => {
-      if (!event.target.closest('.kit-cell') && box.contains(document.activeElement)) document.activeElement.blur();
+    box.addEventListener('pointerover', event => entered(event, true));
+    box.addEventListener('pointerout', event => entered(event, false));
+    box.addEventListener('focusin', event => entered(event));
+    box.addEventListener('click', event => {
+      const cell = event.target.closest('.kit-cell[tabindex]');
+      if (cell && !event.target.closest('.kit-card')) pinCard(cell === pinned ? null : cell);
     });
     function draw(kits, chosen) {
+      pinCard(null);
       const buttons = el('div', {className: 'slot-filter', role: 'group'}, kits.map((kit, index) => {
         const button = el('button', {type: 'button', ariaPressed: String(index === chosen)},
           kit.name ? `«${kit.name}»` : `${TEXT.kit} ${index + 1}`, el('small', {}, ` · ${TEXT.level} ${n(kit.level)}`));

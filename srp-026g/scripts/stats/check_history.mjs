@@ -820,19 +820,39 @@ try {
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-bonuses li')].map(li => li.className))")), bonuses.map(bonus => `tone-${bonus.tone}`));
   assert.ok(bonuses.some(bonus => bonus.tone === 'best') && bonuses.some(bonus => bonus.tone === 'gain'), 'gold and green');
   assert.deepEqual(await cells('.kit-modules li > span:last-child'), carded.flatMap(item => item.modules.map(module => module.label + module.name)));
+  // An armour piece's card: its lobby card's lines, the rolled armour in them (the preview's jacket).
+  const stats = carded.flatMap(item => item.stats ?? []);
+  assert.deepEqual(await cells('.kit-stats div'), stats.map(line => line.name + line.value));
+  assert.ok(stats.some(line => line.tone === 'gain'), 'the jacket\'s armour roll in its armour');
   assert.equal(await count('.kit-cell:not(.kit-empty)'), carded.length, 'a cell an item, each with its card');
   assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.kit-cell:not(.kit-empty)')].map(cell => (cell.className.match(/rarity-(\\S+)/) ?? [])[1] ?? null))")),
     carded.map(item => item.rarity), 'each item its rarity');
   assert.ok(carded.some(item => item.rarity === 'rank-2'), 'the gun with two rolled bonuses is of rank 2');
   assert.equal(await count('.kit-doll .kit-empty'), 2 + 7 - weaponRows.length - doll.length + kits[0].pockets.filter(place => !place.item).length, 'empty slots drawn');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-card')).display"), 'none', 'cards closed');
-  await evaluate("document.querySelector('.kit-cell[tabindex]').focus()");
+  await evaluate("document.querySelector('.kit-cell[tabindex]').focus({focusVisible: true})");
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-cell[tabindex] > .kit-card')).display"), 'block', 'focus opens a card');
   await screenshot('player-equipment');
   // A low cell's card opens where the window shows it whole.
-  await evaluate("document.querySelector('.kit-doll .kit-at-feet[tabindex], .kit-doll .kit-at-legs[tabindex], .kit-doll .kit-at-body[tabindex]').focus()");
+  await evaluate("document.querySelector('.kit-doll .kit-at-feet[tabindex], .kit-doll .kit-at-legs[tabindex], .kit-doll .kit-at-body[tabindex]').focus({focusVisible: true})");
   assert.equal(await evaluate("(r => r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= document.documentElement.clientWidth)(document.activeElement.querySelector('.kit-card').getBoundingClientRect())"),
     true, 'a low card inside the window');
+  // A click pins a card; a click on it again, elsewhere or Escape closes it; one on another cell pins that one.
+  const shown = () => evaluate("[...document.querySelectorAll('.kit-card')].filter(card => getComputedStyle(card).display !== 'none').length");
+  await evaluate("document.activeElement.blur()");
+  const clickOn = selector => evaluate(`(e => ['pointerdown', 'click'].forEach(type => e.dispatchEvent(new PointerEvent(type, {bubbles: true}))))(document.querySelector('${selector}'))`);
+  await clickOn('.kit-at-body');
+  assert.equal(await shown(), 1, 'a click pins');
+  await clickOn('.kit-at-body');
+  assert.equal(await shown(), 0, 'a second click closes');
+  await clickOn('.kit-at-body');
+  await clickOn('.kit-at-head');
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-at-head > .kit-card')).display + (document.querySelectorAll('.kit-pinned').length)"), 'block1', 'another pins instead');
+  await clickOn('.kit-totals');
+  assert.equal(await shown(), 0, 'a click elsewhere closes');
+  await clickOn('.kit-at-body');
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape'}))");
+  assert.equal(await shown(), 0, 'Escape closes');
   await evaluate("document.querySelectorAll('.stats-kits .slot-filter button')[1].click()");
   assert.equal(await text('.stats-kits .stats-empty'), 'Nothing in this kit.', 'an empty kit');
   // A kit in a whole set with a bonus (the preview's third: the Zubr UM-4): the lobby's mark left of the helmet,
@@ -847,7 +867,7 @@ try {
     true, 'the mark left of the helmet, in its row');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-set-mark .kit-card')).display"), 'none', 'its card closed');
   assert.equal(await evaluate("(async () => { const r = await fetch(document.querySelector('.kit-set-mark .glyph').style.getPropertyValue('--icon').replace(/^url\\(['\"]?|['\"]?\\)$/g, '')); return r.ok && r.headers.get('content-type'); })()"), 'image/png', 'the mark\'s picture served');
-  await evaluate("document.querySelector('.kit-set-mark').focus()");
+  await evaluate("document.querySelector('.kit-set-mark').focus({focusVisible: true})");
   assert.equal(await evaluate("getComputedStyle(document.querySelector('.kit-set-mark .kit-card')).display"), 'block', 'focus opens its card');
   await screenshot('player-kit-set-bonus');
   // Yasen's games counted none.

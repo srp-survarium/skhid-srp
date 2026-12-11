@@ -264,6 +264,26 @@ number of games with most favourite weapon, sorted by this".
 - The launcher's page lists its first ten with a favourite: name, clan, level, the weapon's name
   and the number (`GameAccounts::board`).
 
+## Retired copies in the history
+
+A copy no longer in the game (`srp_retired`: the premium and golden weapons and armour, the SV-1367
+Dusk, the MP7A1 and its Legend) is its plain item on every account since its load. The owner,
+2026-12-10: the history counts it so too ("only Vychlop exists, which means it should be properly
+combined").
+
+- Once in the database's life, at srp's start before the history is read
+  (`history::retired_to_plain`, marked `history_retired_made_plain` in `g26_meta`), every row of a
+  copy is made its plain item's, as if the match had been played with it: its weapon counters added
+  to the plain item's of the same match and player (the longest kill the longer), its kits' items
+  renamed, and the totals (`g26_player_weapons`, `g26_player_items`) added to the plain item's, a
+  match that had both counting once. The favourite weapon, a player's weapons and favourite
+  equipment, and a match's kits read the result. Recordings are not touched.
+- A new match names no copy: an owned one is made plain at the account's load, nothing gives one
+  (shop, bundle, drop, reward; the admin's give gives the plain item), and Roulette deals no copy.
+- The dry run: `cargo run --release -p session --example retired-items -- <srp.db>
+  <server-game-data.db>` (on a copy) prints, per copy, its matches and rows. A copy retired later
+  needs a new mark.
+
 ## The rating
 
 The visible rating (0.21d's Elo at a tenth of its scale, from 100, moved by a won or lost match)

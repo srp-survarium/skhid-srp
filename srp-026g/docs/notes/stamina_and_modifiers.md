@@ -38,6 +38,34 @@ starts with min(the kit's count, the item's storage + what the last body held of
 Overburdened is the weight at or over 30 + S5 unless S31 (0x329C60): no sprint. Index 32 refuses the sprint
 outright (0x2DBFC4).
 
+## The lobby's weight against the match's (2026-12-10)
+
+The kit panel's weight box: `lobby_menu::update_player_items_weight` 0x2221E0 (from on_profile_changed
+and an inventory action) sends `root.update_player_items_weight(current, maximum)`; patch
+`weight_ui_026g.c` adds the sprint state (none at current >= maximum unless S31 > 0; none with S32).
+
+- current, 0x2F76F0 over the selected kit's 23 slots (profile +58h + 704h x kit + 40h: item u16,
+  count u16): each item's dictionary weight (entry +370h, filled by dictionary_item_params::load
+  0x2C8474: `weight`, an ammo's `clip_weight` / `clip_size`) x (1 + the `lobby_info/weight` of its
+  built-in and own modifications and defects, row +28h) x the slot's count where its kind stacks
+  (entry +22Ah), else 1. The match's unit weight (+218h) is the same config value with the
+  modifications' type 2 `parameters/weight` applied (x max(0, 1 + sum)); `lobby_info` equals the
+  modifiers in every weight and weight limit row of rev 90's data. A spawn has the same counts:
+  min(the kit's, the storage), and a gun loads its magazine and chamber from its ammo stack
+  (load_magazine 0x2E17D0 takes what it adds; a crate refills to the kit's count less what the gun
+  holds, 0x2FDCA9): the rounds move, the sum stays. Later the match is lighter by what is spent and
+  heavier by what is picked up (a gun off the ground, an artefact found: 0.1 or 0.2 kg).
+- maximum, apply_kit_parameter(5) 0x2F7660: the player config's `max_carried_weight` (menu +3118h,
+  0x221107; the stamina's +1Ch in a match) + the kit's float 5 (the skills and a whole set's line,
+  `set-bonuses.md`: the same block in both) + of the worn slots 0..6 and the pockets 13..18 each
+  item's `parameters/max_carried_weight_modifier` and its rows' `lobby_info/max_carried_weight`
+  (row +24h). The match's S5 has the same items' rows through their nodes, but for the oxygen pack,
+  whose class linked none: `technical-skills.md`, "The tank's own modifiers" (patch 180 links them
+  since 2026-12-10).
+- The test is >= in both. The sums round apart by an ulp or two (the lobby multiplies in x87 per
+  item and stores the running sum a float; the match adds floats of the unit weight already
+  rounded): 2e-6 kg at 30, so only a kit on its limit to the last digit could differ.
+
 ## The speed factor
 
 F = max(0, 1 + S4) with nodes for the weight, each leg, the stagger, the weapon in hand, a carried battery and an

@@ -6,7 +6,9 @@
 //! `release/moderate memory`, `modules` for the module reports, read by
 //! `release/moderate modules`, `system` for the system info (which hardware
 //! and Windows builds players run, for performance work), `timeline` for the
-//! matches' input timelines (client patch 316, one line a connection). Only logged:
+//! matches' input timelines (client patch 316, one line a connection), `perf` and
+//! `hits` the matches' performance summaries and hit registration (client
+//! patch 286, one line each a connection, its newest). Only logged:
 //! nothing a player sees, nothing in the db.
 
 use srp_validate::memory::{self, Entry, Usage};
@@ -21,7 +23,8 @@ pub const MODULES: &str = "modules";
 /// The log target of the system info (`logs/system.log`).
 pub const SYSTEM: &str = "system";
 /// The log target of the matches' performance summaries (`logs/perf.log`;
-/// client patch 286, the launcher's "Measure performance").
+/// client patch 286, the launcher's "Measure performance"; one line a
+/// connection, its newest summary: `Kept`).
 pub const PERF: &str = "perf";
 
 /// Logs one part of a report, of the player `name` (account `account`)
@@ -33,7 +36,8 @@ pub fn log(carrier: &Carrier, name: &str, account: u32, match_id: u32) {
         Body::Memory(part) => log::info!(target: MEMORY, "{}", memory_line(carrier, &part, name, account, match_id)),
         Body::Modules(part) => log::info!(target: MODULES, "{}", modules_line(carrier, &part, name, account, match_id)),
         Body::System(info) => log::info!(target: SYSTEM, "{}", system_line(&info, name, account, match_id)),
-        Body::Perf(summary) => log::info!(target: PERF, "{}", perf_line(&summary, name, account, match_id)),
+        // Kept a connection at a time, newest only: `Kept`.
+        Body::Perf(_) | Body::Hits(_) => {}
         // Compared, not logged as they come: `resource_checks`.
         Body::Checks(_) => {}
         // Gathered a connection at a time: `Timeline`.
@@ -284,28 +288,91 @@ fn modules_line(carrier: &Carrier, part: &modules::Part, name: &str, account: u3
     )
 }
 
-/// The system info line (client patch 227, `srp_validate::system_report`):
-/// `<name> (account <id>), match <id>: install <hash> system-uuid <hash>
-/// system-serial <hash> board-serial <hash> volume <hash> own <hash>
-/// adapters <hash>,<hash> | cpu "<text>" cpus <n> ram <n> MiB display
-/// "<text>" monitors <n>: <w>x<h>,<w>x<h> | os <major>.<minor>.<build> wine
-/// yes|no ui-language <hex> locale "<text>" layouts <hex>,<hex> time-zone
-/// "<text>" bias <minutes>`, a hash 16 hex digits (hashed hardware
-/// identifiers, a per-PC id; the raw values are not sent), any value
-/// `absent` or `unread` where it was not read.
-/// A match's performance summary: `<name> (account <id>), match <id>,
-/// revision <n>, <dx11|vulkan> <W>x<H>|resolution unknown, preset
-/// <n>|unknown, aa <word> ao <word> shadows <word> textures <word> geometry
-/// <word> decorations <word>, <s> s, fps median <n> low <n>, worst <ms> ms,
-/// limit cap <s> memory <s> gpu <s> game <s> render <s> none <s>, drops <n>`,
-/// a setting's word the options menu's label or `unknown`. Grep the revision
-/// for one release's.
-fn perf_line(summary: &srp_validate::perf_report::Summary, name: &str, account: u32, match_id: u32) -> String {
-    let resolution = summary
-        .resolution()
-        .map_or_else(|| "resolution unknown".to_string(), |r| format!("{}x{}", r.width(), r.height()));
-    let preset = summary.preset().map_or_else(|| "unknown".to_string(), |p| p.get().to_string());
-    let s = summary.settings();
+/// A connection's newest performance summary and hit registration (client
+/// patch 286, sent once a minute and at the match's close, each cumulative):
+/// kept as they come, each written as one line (`logs/perf.log`,
+/// `logs/hits.log`) when the connection's peer goes (its match over, its
+/// place taken again). The newest is the latest moment: the close, else the
+/// highest minute (copies are resent until acked and may come out of order).
+#[derive(Default)]
+pub struct Kept {
+    perf: Option<(Who, PerfSummary)>,
+    hits: Option<(Who, HitSummary)>,
+}
+
+use srp_validate::hit_report::Summary as HitSummary;
+use srp_validate::perf_report::{Summary as PerfSummary, When};
+
+/// The order of moments: a minute by its number, the close after all.
+fn rank(moment: When) -> u16 {
+    match moment {
+        When::Minute(minute) => u16::from(minute.get()),
+        When::Ended => u16::MAX,
+    }
+}
+
+impl Kept {
+    /// Keeps a performance summary or a hit registration of the player
+    /// `name` (account `account`) in match `match_id` when it is newer than the
+    /// one kept; `false` for any other body.
+    pub fn keep(&mut self, body: &Body, name: &str, account: u32, match_id: u32) -> bool {
+        let who = || Who { name: name.to_string(), account, match_id };
+        match *body {
+            Body::Perf(summary) => {
+                if self.perf.as_ref().is_none_or(|(_, kept)| rank(summary.moment()) > rank(kept.moment())) {
+                    self.perf = Some((who(), summary));
+                }
+                true
+            }
+            Body::Hits(summary) => {
+                if self.hits.as_ref().is_none_or(|(_, kept)| rank(summary.moment()) > rank(kept.moment())) {
+                    self.hits = Some((who(), summary));
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+}
+
+impl Drop for Kept {
+    fn drop(&mut self) {
+        if let Some((who, summary)) = &self.perf {
+            log::info!(target: PERF, "{}", perf_line(summary, &who.name, who.account, who.match_id));
+        }
+        if let Some((who, summary)) = &self.hits {
+            log::info!(target: HITS, "{}", hits_line(summary, &who.name, who.account, who.match_id));
+        }
+    }
+}
+
+/// The log target of the matches' hit registration (`logs/hits.log`; client
+/// patch 286, the launcher's "Measure performance").
+pub const HITS: &str = "hits";
+
+/// Tenths as a number with one decimal.
+fn tenths(n: u16) -> String {
+    format!("{}.{}", n / 10, n % 10)
+}
+
+/// A connection's newest performance summary: `<name> (account <id>), match
+/// <id>, <ended|minute n>, revision <n>, <dx11|vulkan> <W>x<H>|resolution
+/// unknown, preset <n>|unknown, aa <word> ao <word> shadows <word> textures
+/// <word> geometry <word> decorations <word>, join <s> s worst <ms> ms,
+/// played <s> s` and, when it has played seconds, `, fps median <n> low <n>,
+/// worst <ms> ms, limit cap <s> memory <s> gpu <s> game <s> render <s> none
+/// <s>, drops <n>, frames <n> over33 <n> over50 <n> over100 <n>, players
+/// 1-4 <s> s <fps> fps, 5-8 ..., 17-20 ..., game frame ms median <x> p90
+/// <x>|unknown, render waits for game mean <n>% p90 <n>%, rollbacks/s mean
+/// <x> worst minute <x>, re-run ticks/s mean <x> worst minute <x>, capped
+/// render <b>/<b>/<b>/<b>/<b> gpu <b>/<b>/<b>/<b>/<b>` (the capped seconds by
+/// share, 0-19 % to 80-100 %). `release/perf-table` reads it.
+fn perf_line(summary: &PerfSummary, name: &str, account: u32, match_id: u32) -> String {
+    let setup = summary.setup();
+    let resolution =
+        setup.resolution.map_or_else(|| "resolution unknown".to_string(), |r| format!("{}x{}", r.width(), r.height()));
+    let preset = setup.preset.map_or_else(|| "unknown".to_string(), |p| p.get().to_string());
+    let s = setup.settings;
     let word = |w: Option<&'static str>| w.unwrap_or("unknown");
     let settings = format!(
         "aa {} ao {} shadows {} textures {} geometry {} decorations {}",
@@ -316,26 +383,95 @@ fn perf_line(summary: &srp_validate::perf_report::Summary, name: &str, account: 
         word(s.geometry.map(|v| v.word())),
         word(s.decorations.map(|v| v.word())),
     );
-    let l = summary.limits();
-    format!(
-        "{name} (account {account}), match {match_id:#x}, revision {}, {} {resolution}, preset {preset}, {settings}, \
-         {} s, fps median {} low {}, worst {} ms, limit cap {} memory {} gpu {} game {} render {} none {}, drops {}",
-        summary.revision(),
-        summary.renderer().word(),
-        summary.seconds(),
-        summary.fps_median(),
-        summary.fps_low(),
-        summary.worst_ms(),
+    let join = summary.join();
+    let mut line = format!(
+        "{name} (account {account}), match {match_id:#x}, {}, revision {}, {} {resolution}, preset {preset}, {settings}, \
+         join {} s worst {} ms, played {} s",
+        summary.moment().wire(),
+        setup.revision,
+        setup.renderer.word(),
+        join.seconds,
+        join.worst_ms,
+        summary.played().map_or(0, |p| p.seconds()),
+    );
+    let Some(p) = summary.played() else { return line };
+    let l = p.limits();
+    let f = p.frames();
+    let players: Vec<String> = p
+        .buckets()
+        .iter()
+        .enumerate()
+        .map(|(index, b)| {
+            let (first, last) = srp_validate::perf_report::Bucket::players(index);
+            format!("{first}-{last} {} s {} fps", b.seconds, b.fps_median)
+        })
+        .collect();
+    let g = p.game();
+    let frame = g.frame_tenths.map_or_else(|| "unknown".to_string(), |c| format!("median {} p90 {}", tenths(c.median), tenths(c.p90)));
+    let bins = |b: [u16; 5]| b.map(|n| n.to_string()).join("/");
+    let (r, x, c) = (p.rollbacks(), p.reruns(), p.capped());
+    line.push_str(&format!(
+        ", fps median {} low {}, worst {} ms, limit cap {} memory {} gpu {} game {} render {} none {}, drops {}, \
+         frames {} over33 {} over50 {} over100 {}, players {}, game frame ms {frame}, render waits for game mean {}% \
+         p90 {}%, rollbacks/s mean {} worst minute {}, re-run ticks/s mean {} worst minute {}, capped render {} gpu {}",
+        p.fps_median(),
+        p.fps_low(),
+        p.worst_ms(),
         l.frame_cap,
         l.video_memory,
         l.gpu,
         l.game_thread,
         l.render_thread,
         l.none,
-        summary.drops()
+        p.drops(),
+        f.frames,
+        f.over_33,
+        f.over_50,
+        f.over_100,
+        players.join(", "),
+        g.wait_mean,
+        g.wait_p90,
+        tenths(r.mean_tenths),
+        tenths(r.worst_minute_tenths),
+        tenths(x.mean_tenths),
+        tenths(x.worst_minute_tenths),
+        bins(c.render),
+        bins(c.gpu),
+    ));
+    line
+}
+
+/// A connection's newest hit registration: `<name> (account <id>), match
+/// <id>, <ended|minute n>, shots <n>, markers <n>, confirmed <n>, markers
+/// without a confirmed hit <n>, confirmed without a marker <n>, markers
+/// unsettled <n>, trial none`.
+fn hits_line(summary: &HitSummary, name: &str, account: u32, match_id: u32) -> String {
+    let c = summary.counts();
+    let trial = match summary.trial() {
+        srp_validate::hit_report::Trial::None => "none",
+    };
+    format!(
+        "{name} (account {account}), match {match_id:#x}, {}, shots {}, markers {}, confirmed {}, markers without a \
+         confirmed hit {}, confirmed without a marker {}, markers unsettled {}, trial {trial}",
+        summary.moment().wire(),
+        c.shots,
+        c.markers,
+        c.confirmed,
+        c.markers_unconfirmed,
+        c.confirmed_unmarked,
+        c.markers_unsettled,
     )
 }
 
+/// The system info line (client patch 227, `srp_validate::system_report`):
+/// `<name> (account <id>), match <id>: install <hash> system-uuid <hash>
+/// system-serial <hash> board-serial <hash> volume <hash> own <hash>
+/// game-install <hash> adapters <hash>,<hash> | cpu "<text>" cpus <n> ram <n> MiB display
+/// "<text>" monitors <n>: <w>x<h>,<w>x<h> | os <major>.<minor>.<build> wine
+/// yes|no ui-language <hex> locale "<text>" layouts <hex>,<hex> time-zone
+/// "<text>" bias <minutes>`, a hash 16 hex digits (hashed hardware
+/// identifiers, a per-PC id, and the game install's own; the raw values are not sent), any value
+/// `absent` or `unread` where it was not read.
 fn system_line(info: &srp_validate::system_report::SystemInfo, name: &str, account: u32, match_id: u32) -> String {
     use srp_validate::system_report::{Hash, Reading};
     fn reading<T>(reading: Reading<T>, show: impl FnOnce(T) -> String) -> String {
@@ -350,7 +486,8 @@ fn system_line(info: &srp_validate::system_report::SystemInfo, name: &str, accou
     let m = info;
     format!(
         "{name} (account {account}), match {match_id:#x}: install {} system-uuid {} system-serial {} board-serial {} \
-         volume {} own {} adapters {} | cpu {} cpus {} ram {} display {} monitors {} | os {} wine {} ui-language {} \
+         volume {} own {} game-install {} adapters {} | cpu {} cpus {} ram {} display {} monitors {} | os {} wine {} \
+         ui-language {} \
          locale {} layouts {} time-zone {} bias {}",
         hash(m.install),
         hash(m.system_uuid),
@@ -358,6 +495,7 @@ fn system_line(info: &srp_validate::system_report::SystemInfo, name: &str, accou
         hash(m.board_serial),
         hash(m.volume),
         hash(m.own),
+        hash(m.game_install),
         reading(m.adapters, |list| joined(list.as_slice().iter().map(Hash::to_string).collect())),
         reading(m.cpu, |text| format!("{text:?}")),
         reading(m.cpus, |n| n.to_string()),
@@ -488,7 +626,7 @@ mod tests {
         assert_eq!(
             system_line(&info, "Ivan", 7, 0x8000_0001),
             "Ivan (account 7), match 0x80000001: install 0123456789abcdef system-uuid absent system-serial unread \
-             board-serial unread volume unread own unread adapters 1111111111111111,2222222222222222 \
+             board-serial unread volume unread own unread game-install unread adapters 1111111111111111,2222222222222222 \
              | cpu \"AMD Ryzen 7 5800X 8-Core Processor\" cpus 16 ram 32691 MiB display \"NVIDIA GeForce \\\"RTX\\\" 3070\" \
              monitors 2: 2560x1440,1920x1080 | os 10.0.19045 wine no ui-language 0419 locale \"ru-RU\" \
              layouts 04090409,04190419 time-zone \"Russian Standard Time\" bias -180"
@@ -496,24 +634,21 @@ mod tests {
         assert_eq!(
             system_line(&SystemInfo::UNREAD, "Ivan", 7, 1),
             "Ivan (account 7), match 0x1: install unread system-uuid unread system-serial unread board-serial unread \
-             volume unread own unread adapters unread | cpu unread cpus unread ram unread display unread monitors unread \
+             volume unread own unread game-install unread adapters unread | cpu unread cpus unread ram unread display unread monitors unread \
              | os unread wine unread ui-language unread locale unread layouts unread time-zone unread bias unread"
         );
     }
 
     #[test]
-    fn a_performance_summary_is_one_line() {
+    fn a_performance_summary_and_hit_registration_are_one_line_each() {
+        use srp_validate::modules::Minute;
         use srp_validate::perf_report::{
-            AmbientOcclusion, AntiAliasing, Geometry, LimitSeconds, Preset, Renderer, Resolution, Settings,
-            Shadows, Summary, Textures, Values,
+            AmbientOcclusion, AntiAliasing, Bucket, Capped, Centre, FrameCounts, GameThread, Geometry, Join,
+            LimitSeconds, Played, PlayedValues, Preset, Rate, Renderer, Resolution, Settings, Setup, Shadows, Summary,
+            Textures,
         };
-        let values = Values {
-            revision: 85,
-            fps_median: 120,
-            fps_low: 45,
-            worst_ms: 85,
-            limits: LimitSeconds { frame_cap: 10, video_memory: 0, gpu: 600, game_thread: 200, render_thread: 40, none: 50 },
-            drops: 3,
+        let setup = Setup {
+            revision: 92,
             renderer: Renderer::DirectX11,
             resolution: Resolution::new(2560, 1440),
             preset: Preset::new(3),
@@ -526,17 +661,60 @@ mod tests {
                 decorations: None,
             },
         };
-        let summary = Summary::new(values).unwrap();
+        let played = Played::new(PlayedValues {
+            fps_median: 120,
+            fps_low: 45,
+            worst_ms: 85,
+            limits: LimitSeconds { frame_cap: 10, video_memory: 0, gpu: 600, game_thread: 200, render_thread: 40, none: 50 },
+            drops: 3,
+            frames: FrameCounts { frames: 108_000, over_33: 40, over_50: 12, over_100: 2 },
+            buckets: [
+                Bucket { seconds: 60, fps_median: 160 },
+                Bucket::default(),
+                Bucket { seconds: 300, fps_median: 130 },
+                Bucket { seconds: 500, fps_median: 110 },
+                Bucket::default(),
+            ],
+            game: GameThread { frame_tenths: Some(Centre { median: 62, p90: 91 }), wait_mean: 21, wait_p90: 48 },
+            rollbacks: Rate { mean_tenths: 512, worst_minute_tenths: 571 },
+            reruns: Rate { mean_tenths: 1180, worst_minute_tenths: 1302 },
+            capped: Capped { render: [0, 2, 5, 3, 0], gpu: [10, 0, 0, 0, 0] },
+        });
+        let summary = Summary::new(When::Ended, setup, Join { seconds: 31, worst_ms: 2757 }, played).unwrap();
         let (bytes, len) = srp_validate::report::Report::Perf(summary).part(0x8000_0001, 0).unwrap();
-        let Body::Perf(summary) = Carrier::parse(&bytes[..len]).unwrap().body else { panic!() };
+        let carrier = Carrier::parse(&bytes[..len]).unwrap();
+        let Body::Perf(summary) = carrier.body else { panic!() };
         assert_eq!(
             perf_line(&summary, "Ivan", 7, 0x8000_0001),
-            "Ivan (account 7), match 0x80000001, revision 85, dx11 2560x1440, preset 3, aa fxaa ao ssdo shadows high \
-             textures medium geometry high decorations unknown, 900 s, fps median 120 low 45, worst 85 ms, limit cap 10 \
-             memory 0 gpu 600 game 200 render 40 none 50, drops 3"
+            "Ivan (account 7), match 0x80000001, ended, revision 92, dx11 2560x1440, preset 3, aa fxaa ao ssdo shadows high \
+             textures medium geometry high decorations unknown, join 31 s worst 2757 ms, played 900 s, fps median 120 \
+             low 45, worst 85 ms, limit cap 10 memory 0 gpu 600 game 200 render 40 none 50, drops 3, frames 108000 \
+             over33 40 over50 12 over100 2, players 1-4 60 s 160 fps, 5-8 0 s 0 fps, 9-12 300 s 130 fps, 13-16 500 s \
+             110 fps, 17-20 0 s 0 fps, game frame ms median 6.2 p90 9.1, render waits for game mean 21% p90 48%, \
+             rollbacks/s mean 51.2 worst minute 57.1, re-run ticks/s mean 118.0 worst minute 130.2, capped render \
+             0/2/5/3/0 gpu 10/0/0/0/0"
         );
-        let bare = Summary::new(Values { resolution: None, preset: None, renderer: Renderer::Vulkan, ..values }).unwrap();
-        assert!(perf_line(&bare, "Ivan", 7, 1).contains("vulkan resolution unknown, preset unknown"));
+        let joining =
+            Summary::new(When::Minute(Minute::FIRST), setup, Join { seconds: 60, worst_ms: 400 }, None).unwrap();
+        assert!(perf_line(&joining, "Ivan", 7, 1).ends_with(", minute 1, revision 92, dx11 2560x1440, preset 3, aa fxaa \
+             ao ssdo shadows high textures medium geometry high decorations unknown, join 60 s worst 400 ms, played 0 s"));
+        // the newest kept: the close over any minute, a later minute over an earlier one, whatever order they came in
+        let mut kept = Kept::default();
+        assert!(kept.keep(&Body::Perf(summary), "Ivan", 7, 1));
+        assert!(kept.keep(&Body::Perf(joining), "Ivan", 7, 1));
+        assert_eq!(kept.perf.as_ref().map(|(_, s)| s.moment()), Some(When::Ended));
+        let hits = srp_validate::hit_report::Summary::new(
+            When::Minute(Minute::FIRST),
+            srp_validate::hit_report::Counts { shots: 900, markers: 120, confirmed: 118, markers_unconfirmed: 6, confirmed_unmarked: 4, markers_unsettled: 1 },
+            srp_validate::hit_report::Trial::None,
+        )
+        .unwrap();
+        assert!(kept.keep(&Body::Hits(hits), "Ivan", 7, 1));
+        assert_eq!(
+            hits_line(&hits, "Ivan", 7, 1),
+            "Ivan (account 7), match 0x1, minute 1, shots 900, markers 120, confirmed 118, markers without a confirmed \
+             hit 6, confirmed without a marker 4, markers unsettled 1, trial none"
+        );
     }
 
     /// The pieces a recorder makes of `seconds` seconds, each with a key's

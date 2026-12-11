@@ -2705,7 +2705,7 @@ pub struct GrenadeStats {
     /// place, an arc away from it ([`away_arc`]), none (the view kept).
     pub committed: [u32; 5],
     /// [G624] Throws let go whose landing was traced at the let-go, by how far the client's flown rest lies from the
-    /// old roll's (`grenade_rest_flown`, [`arc::Landing::rolled`]): under each of [`REST_APART_M`], and farther.
+    /// old roll's ([`arc::Landing::rolled`]): under each of [`REST_APART_M`], and farther.
     pub rest_apart: [u32; REST_APART_M.len() + 1],
 }
 
@@ -9963,24 +9963,7 @@ mod tests {
     }
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {
-        MatchView {
-            clock: 0,
-            mode: Mode::Batteries,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: vec![],
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
-        }
+        MatchView { mode: Mode::Batteries, ..MatchView::for_test(0, places) }
     }
 
     fn percept(who: Place, at: Vec3, time: u32, source: Source) -> Percept {

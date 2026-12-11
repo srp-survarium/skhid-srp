@@ -6,10 +6,6 @@
 "word": "Weapons"
 },
 {
-"word": "weapons",
-"context": "count"
-},
-{
 "word": "Values with the chosen round, without upgrades or character bonuses."
 },
 {
@@ -1794,6 +1790,22 @@
 "be": "7.62x51 ББ SCAR-H",
 "hr": "7.62x51 AP SCAR-H",
 "pt": "7.62x51 AP SCAR-H"
+}
+},
+{
+"game": {
+"en": "7.62x51 M59 SOCOM 16",
+"uk": "7.62x51 M59 SOCOM 16",
+"ru": "7.62x51 M59 SOCOM 16",
+"de": "7,62x51 M59 SOCOM 16",
+"pl": "7,62x51 M59 SOCOM 16",
+"sr": "7,62x51 M59 SOCOM 16",
+"cs": "7,62x51 M59 SOCOM 16",
+"hu": "7,62x51 M59 SOCOM 16",
+"fi": "7.62x51 M59 SOCOM 16",
+"be": "7.62x51 M59 SOCOM 16",
+"hr": "7,62x51 M59 SOCOM 16",
+"pt": "7.62x51 M59 SOCOM 16"
 }
 },
 {

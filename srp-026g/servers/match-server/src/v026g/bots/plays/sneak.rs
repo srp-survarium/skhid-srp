@@ -765,7 +765,7 @@ mod tests {
         assert!(
             lines
                 .iter()
-                .any(|(_, _, text)| text.starts_with("nav: sneak: no way to its via, searched at")),
+                .any(|(_, _, text, _)| text.starts_with("nav: sneak: no way to its via, searched at")),
             "{lines:?}"
         );
     }

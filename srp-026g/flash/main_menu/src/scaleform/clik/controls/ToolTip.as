@@ -200,6 +200,13 @@ package scaleform.clik.controls
          {
             return;
          }
+         // srp: the pointer moved between this control's own parts (an OptionStepper's label and arrows):
+         // still over it, its tip stays
+         if(this.isOver)
+         {
+            event.stopPropagation();
+            return;
+         }
          if(!DragManager.inDrag())
          {
             if(_lastTarget && _lastTarget != this)
@@ -271,6 +278,7 @@ package scaleform.clik.controls
       
       protected function handleDeleted(event:Event) : void
       {
+         this.isOver = false;
          if(this._tip_content && this._tip_content.parent && this._tip_content.parent.contains(this._tip_content))
          {
             this._tip_content.parent.removeChild(this._tip_content);

@@ -2348,22 +2348,10 @@ mod tests {
             colliding_with_player: false,
         };
         MatchView {
-            clock: 10_000,
             mode: Mode::Batteries,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places: vec![place(0, 0), place(1, 1)],
             batteries,
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
             world_time: 10_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(10_000, vec![place(0, 0), place(1, 1)])
         }
     }
 

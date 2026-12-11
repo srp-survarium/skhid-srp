@@ -70,6 +70,7 @@ pub(crate) fn a_carrier_fallen_under_its_walkway_route_gets_home() {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 11, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     // Under the walkway, east of the wall, by the battery.
     let under = Vec3::new(16.0, 0.0, 32.5);
     game.bodies[0].node = world.grid.locate(under, 0.5);
@@ -157,6 +158,7 @@ pub(crate) fn walk_to_goals(
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     let start = Vec3::new(5.0, 0.0, 10.0);
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
