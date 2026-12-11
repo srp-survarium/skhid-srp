@@ -446,12 +446,28 @@ fn damage_model(s: &[u8], head: usize, inserted_at: usize, now: u32) -> Option<D
 }
 
 /// The state as the game wrote it, without client patch 78's carry
-/// snapshot and optional second-sight and shared Spring records.
+/// snapshot, the optional second-sight and shared Spring records, the turn's
+/// record and the confirmed view's block.
 fn native_state(state: &[u8]) -> Option<&[u8]> {
     fn carried(state: &[u8]) -> Option<&[u8]> {
         let (native, carry) = state.split_last_chunk()?;
         Carry::restore(*carry)?;
-        srp_validate::world::turn::TurnRecord::strip_end(native)
+        srp_validate::world::turn::TurnRecord::strip_end(native).map(without_view)
+    }
+    /// Without the confirmed view's block (its tag and `rewind::Record`, in every state of a
+    /// match that plays the trial, right after the game's own fields), when the state ends with one.
+    fn without_view(native: &[u8]) -> &[u8] {
+        match native.split_last_chunk::<{ 1 + rewind::Record::SIZE }>() {
+            Some((before, block)) => match block.split_first() {
+                Some((&rewind::Record::TAG, record))
+                    if record.try_into().is_ok_and(|record| rewind::Record::decode_checked(record).is_ok()) =>
+                {
+                    before
+                }
+                _ => native,
+            },
+            None => native,
+        }
     }
     fn before_extensions(state: &[u8]) -> Option<&[u8]> {
         second_sight::Record::split_end(state)
@@ -697,6 +713,27 @@ mod tests {
         let before_carry = bytes.len() - Carry::SNAPSHOT_SIZE;
         bytes.splice(before_carry..before_carry, turn.iter().copied());
         assert_eq!(Motion::read(&bytes, 3), Some(original));
+    }
+
+    #[test]
+    fn movement_with_the_confirmed_views_block_before_the_turn_and_the_carry() {
+        use srp_validate::world::turn::TurnRecord;
+        let mut bytes = state(true, 3, 0.9, &[]);
+        let original = Motion::read(&bytes, 3).unwrap();
+        let mut record = rewind::Record::EMPTY;
+        record.ring.record(rewind::Time(NOW - NOW % 50), [10.0, 1.9, 20.0]);
+        let mut block = vec![rewind::Record::TAG];
+        block.extend(record.encode());
+        // before the carry alone, then with the turn's record between them
+        let before_carry = bytes.len() - Carry::SNAPSHOT_SIZE;
+        bytes.splice(before_carry..before_carry, block.iter().copied());
+        assert_eq!(Motion::read(&bytes, 3), Some(original.clone()));
+        let mut out = [0; TurnRecord::MAX_BYTES];
+        let turn = TurnRecord::encode(50, [(45, -1.5)].into_iter(), &mut out);
+        let before_carry = bytes.len() - Carry::SNAPSHOT_SIZE;
+        bytes.splice(before_carry..before_carry, turn.iter().copied());
+        assert_eq!(Motion::read(&bytes, 3), Some(original));
+        assert_eq!(Motion::find(&bytes, NOW).map(|(items, _)| items), Some(3));
     }
 
     #[test]
