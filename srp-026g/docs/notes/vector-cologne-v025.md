@@ -85,3 +85,14 @@ cubemaps (a probe whose cubemap files players have at the donor's path keeps tha
   them to no other map.
 - Not carried: the live Vector's breakable glass (`vector-windows`, `lab-capsule-glass`, `lab-jars`): those packs
   split players' models, and where 0.25c's model of a building or prop differs the map draws 0.25c's own, whole.
+
+## Checked
+
+- Headless (main's exe, this branch's quick content build): every project the packs add loaded at least once, and
+  each weather at ten views beside the live map. The game logs show no missing shader; the one texture not found
+  is the live Vector's own (`terrain/debrisstone_bump`). The loads found 0.25c's masked chemical barrels' mask
+  missing: the material names it in `use_diffuse_color_mask_texture`, which the importer now follows.
+- Not checked against 0.25c itself: its build was not run. What is 0.25c's is read from its files.
+- Not 0.25c's: the forward fog of transparent surfaces, water and lit particles (0.26g's programs with 0.25c's values:
+  0.25c's water programs bind other material constants and its particle vertex fog indexes constants relatively),
+  the probe and water lighting programs, the foliage translucency.
