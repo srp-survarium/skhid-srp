@@ -663,7 +663,7 @@ fn jump_steps(
             });
         };
         let take = |prefix: Prefix, c: &mut Controller, flying: &mut Flying, steps: &mut Vec<FlightStep>| {
-            // Its steps' queries, for the memo job's box (`query_bound::recorded`): a job that takes it covers it as one that flies it.
+            // Its steps' queries, for the memo job's box (`query_bound::within`): a job that takes it is marked as one that flies it.
             crate::controller::query_bound::replay(world.id(), prefix.covered);
             crate::controller::ties::replay(prefix.tied);
             *c = prefix.body;
@@ -832,7 +832,7 @@ fn played_run_up(world: &Collision, s: &Settings, press_at: Vec3, heading: (f32,
         if profiled {
             profile::add(profile::RUN_UP_KEPT, 1, 0);
         }
-        // Its play's queries, for the memo job's box (`query_bound::recorded`): a job that takes it covers it as one that plays it.
+        // Its play's queries, for the memo job's box (`query_bound::within`): a job that takes it is marked as one that plays it.
         crate::controller::query_bound::replay(world.id(), covered);
         crate::controller::ties::replay(tied);
         return kept;
@@ -1723,20 +1723,21 @@ mod tests {
         assert_eq!(l.flown, if exact_cuts() { 3 } else { variants });
     }
 
-    /// [#3301 review] A kept run-up or climb gives its play's box again on a hit: a memo job that takes it from the table covers
-    /// the box of the one that played it (`query_bound::recorded`; [read-set keys]: its read set holds the world there).
+    /// [#3301 review] A kept run-up or climb whose play queried the world out of a memo job's box marks the later job that takes
+    /// it from the table, as its play marks the job that plays it (`query_bound::within`); a box that holds the play marks neither.
     #[test]
-    fn a_kept_answer_covers_its_play_s_box() {
-        use crate::controller::query_bound::recorded;
+    fn a_kept_answer_marks_a_job_out_of_its_box_as_its_play_does() {
+        use crate::controller::query_bound::{within, WorldBox};
         let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
         let own = neighbourhood()[0];
         let world = ledge(1.0);
         let takeoff = Vec3::new(4.5, 0.0, 0.0);
         let press = press_point(takeoff, (1.0, 0.0), 1.0, own);
-        let union = |a: [f32; 4], b: [f32; 4]| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
-        // The kept functions are asked themselves, so a second ask runs nothing but the table (no flight of its own to query the
-        // world).
+        // A box round the press point alone: a run-up starts metres behind it. And one round the whole ledge. The kept functions
+        // are asked themselves, so a second ask runs nothing but the table (no flight of its own to query the world).
+        let tight = Some(WorldBox { world: world.id(), area: [press.x - 0.5, -0.5, press.x + 0.5, 0.5] });
+        let wide = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
         let kept = || RUN_UPS.with(|k| k.borrow().len()) + CLIMBS.with(|k| k.borrow().len());
         // Each answer as bits: whether there is one, and its speed or its last feet.
         let walk = || run_up(&world, &s, press, (1.0, 0.0), WALK_CAP_MS, false).map(|r| r.speed.to_bits());
@@ -1746,26 +1747,25 @@ mod tests {
         let asks: [(&str, Ask); 3] = [("walk run-up", &walk), ("sprint run-up", &sprint), ("climb", &climb)];
         for (name, ask) in asks {
             forget_kept();
-            let (played, played_box) = recorded(world.id(), ask);
+            let (played, played_out) = within(tight, ask);
             let before = kept();
-            let (taken, taken_box) = recorded(world.id(), ask);
+            let (taken, taken_out) = within(tight, ask);
             if exact_cuts() {
                 assert!(before > 0 && kept() == before, "{name}: the second job takes the kept answer");
             }
             assert_eq!(played, taken, "{name}");
-            let played_box = played_box.unwrap_or_else(|| panic!("{name}: its play queries the world"));
-            assert!(played_box[0] < press.x - 0.5, "{name}: its play queries behind the press point: {played_box:?}");
-            let taken_box = taken_box.unwrap_or_else(|| panic!("{name}: a job that takes the kept answer covers a box"));
-            assert_eq!(union(taken_box, played_box), taken_box, "{name}: a job that takes the kept answer covers its play's box");
+            assert!(played_out.is_some(), "{name}: its play queries out of the box");
+            assert!(taken_out.is_some(), "{name}: a job that takes the kept answer is marked as the one that played it");
+            assert_eq!(within(wide, ask).1, None, "{name}: the wide box holds every query, kept or played");
         }
     }
 
     /// [#3301 re-review] A climb worked out while its run-up is already kept takes the run-up's box into its own (the hit's
-    /// replay inside `query_bound::recorded`), so a job that later takes the climb from the table covers the run-up's box as
-    /// well as the climb's own steps, as its play does.
+    /// replay inside `query_bound::recorded`), so a job that later takes the climb from the table is marked for the run-up's
+    /// queries: in a box that holds the climb's own steps but not its run-up, as its play is.
     #[test]
     fn a_kept_climb_takes_in_its_kept_run_ups_box() {
-        use crate::controller::query_bound::recorded;
+        use crate::controller::query_bound::{within, WorldBox};
         if !exact_cuts() {
             return; // nothing is kept: every ask plays (the test above covers the play)
         }
@@ -1775,54 +1775,59 @@ mod tests {
         let world = ledge(1.0);
         let takeoff = Vec3::new(4.5, 0.0, 0.0);
         let press = press_point(takeoff, (1.0, 0.0), 1.0, own);
+        let all = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
         let union = |a: [f32; 4], b: [f32; 4]| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
         forget_kept();
         // The climb's run-up asked as `climb_flown` asks it, so it is kept before the climb is worked out.
         let flight = Flight { cap: kits.body, dy: 0.0 };
-        recorded(world.id(), || run_up(&world, &s, press, (1.0, 0.0), flight.sprint_ms(), true)).0.expect("a run-up to the ledge");
+        within(all, || run_up(&world, &s, press, (1.0, 0.0), flight.sprint_ms(), true)).0.expect("a run-up to the ledge");
         let run_up_box = RUN_UPS.with(|k| k.borrow().values().filter_map(|(_, b, _)| *b).reduce(union)).expect("its queries' box");
         let kept_run_ups = RUN_UPS.with(|k| k.borrow().len());
         // The climb: worked out now, its run-up a hit.
-        let (played, _) = recorded(world.id(), || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
+        let (played, _) = within(all, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
         assert_eq!(RUN_UPS.with(|k| k.borrow().len()), kept_run_ups, "the climb took its run-up from the table");
         let climb_box = CLIMBS.with(|k| k.borrow().values().find_map(|(_, b, _)| *b)).expect("the climb's box");
         assert_eq!(union(climb_box, run_up_box), climb_box, "the climb's box holds its kept run-up's");
+        // A box from just ahead of where the run-up starts: it holds the climb's steps (from the press point on) and not the run-up.
         assert!(run_up_box[0] + 0.05 < press.x - 1.0, "the run-up starts behind the press point");
-        // A job that takes the climb from the table covers the run-up's box.
-        let (taken, taken_box) = recorded(world.id(), || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
+        let ahead = Some(WorldBox { world: world.id(), area: [run_up_box[0] + 0.05, -100.0, 100.0, 100.0] });
+        let (taken, out) = within(ahead, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits));
         assert_eq!(played, taken);
-        let taken_box = taken_box.expect("a job that takes the climb covers a box");
-        assert_eq!(union(taken_box, run_up_box), taken_box, "a job that takes the climb covers its run-up's box");
+        assert!(out.is_some(), "a job that takes the climb is marked for its run-up's queries");
+        // And a box that holds the run-up too marks nothing.
+        let behind = Some(WorldBox { world: world.id(), area: [run_up_box[0] - 0.05, -100.0, 100.0, 100.0] });
+        assert_eq!(within(behind, || climb_flight(&world, &s, takeoff, (1.0, 0.0), 1.0, own, kits)).1, None);
     }
 
-    /// [builder cuts 2] A kept prefix gives its queries' box again on a hit: a job that takes it from the table covers the box of
-    /// the job that flew it (`query_bound::recorded`; [read-set keys]: its read set holds the world there).
+    /// [builder cuts 2] A kept prefix's queries mark the job that takes it from the table, as flying it marks the job that flies
+    /// it (`query_bound::within`): in a box that ends short of the prefix's far edge, the first query out of the box is the
+    /// prefix's own box, asked again whole.
     #[test]
-    fn a_kept_prefix_s_box_is_covered_by_the_job_that_takes_it() {
-        use crate::controller::query_bound::recorded;
+    fn a_kept_prefix_marks_the_job_that_takes_it() {
+        use crate::controller::query_bound::{within, WorldBox};
         let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
         let own = neighbourhood()[0];
         let world = ledge(1.0);
         let takeoff = Vec3::new(4.5, 0.0, 0.0);
         let fly = || neighbour_flights_for(&world, &s, takeoff, (1.0, 0.0), Kind::Walk, 1.0, own, kits, Ground::Steps(STAY_STEPS));
-        let union = |a: [f32; 4], b: [f32; 4]| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
+        let all = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, 100.0, 100.0] });
         forget_kept();
         PREFIX_OFF.set(false);
-        let (flown, flown_box) = recorded(world.id(), fly);
-        assert!(flown.is_some(), "a flight");
-        let flown_box = flown_box.expect("the flight queries the world");
+        let (flown, out) = within(all, fly);
+        assert!(flown.is_some() && out.is_none(), "a flight, all of it in the box");
         let boxes: Vec<[f32; 4]> = PREFIXES.with(|p| p.borrow().values().filter_map(|prefix| prefix.covered).collect());
         let kept = PREFIXES.with(|p| p.borrow().len());
         assert!(kept > 0 && boxes.len() == kept, "every kept prefix has its queries' box: {} of {kept}", boxes.len());
-        let (taken, taken_box) = recorded(world.id(), fly);
+        // A box that ends just short of every prefix's far edge: the run-ups before them are inside, the prefixes are not.
+        let edge = boxes.iter().map(|b| b[2]).fold(f32::MAX, f32::min);
+        let short = Some(WorldBox { world: world.id(), area: [-100.0, -100.0, edge - 0.05, 100.0] });
+        let (taken, out) = within(short, fly);
         assert_eq!(PREFIXES.with(|p| p.borrow().len()), kept, "the flights took their prefixes from the table");
         assert_eq!(taken, flown);
-        let taken_box = taken_box.expect("a job that takes the prefixes covers a box");
-        for b in &boxes {
-            assert_eq!(union(taken_box, *b), taken_box, "a job that takes a kept prefix covers its box: {b:?} in {taken_box:?}");
-        }
-        assert_eq!(union(taken_box, flown_box), taken_box, "and the box of the job that flew it");
+        assert!(out.is_some_and(|out| boxes.contains(&out)), "the first query out of the box is a kept prefix's box: {out:?} of {boxes:?}");
+        // And a box that holds the whole flight marks nothing.
+        assert_eq!(within(all, fly).1, None);
     }
 
     /// [builder cuts 2] A flight from a kept prefix is the flight played whole, bit for bit: every gait, lead, neighbour and

@@ -627,7 +627,7 @@ impl World {
     }
 
     /// [incremental grids PR 5] The job memo's global inputs of [`Self::map_grid_memo`]'s build: what every site's jobs read
-    /// whole. The world (the play area, the cell, the links' kind; for a build on
+    /// whole. The world (the walker triangles, the play area, the cell, the seeds, the spawns, the links' kind; for a build on
     /// the game's shapes, `map_file`, the digest of the map file's bytes, with [`SHAPES_TIE_ORDER_ALGO`] and the source of
     /// [`controller::Collision::build_exe`] that makes them), and of the body what every job reads (the tick's settings, the
     /// caster, the walks' start: [`Body::controller`]); each site's key holds the body fields its jobs name ([`source::site_body`]).
@@ -635,18 +635,26 @@ impl World {
     /// rule change misses only the sites that reach it.
     pub fn memo_global(map: &MapData, walker: &[Triangle], map_file: u64, cell: f32, body: Body, links: OffMeshLinks) -> u128 {
         use grid::memo::MemoInput;
-        // [incremental grids] Not the walker triangles nor the map file whole: [read-set keys] each job's read set holds the
-        // floors it read and the world's faces and parts in the box its queries covered (`grid::memo::ReadSet`), so a change
-        // elsewhere in the map leaves its results alone.
+        // [incremental grids] Not the walker triangles nor the map file whole: each job's window holds the world's faces and
+        // parts in its box ([`controller::Collision::window_digest`]), the floors there too, so a change elsewhere in the map
+        // leaves its results alone.
         let _ = (walker, map_file);
         let mut d = digest::Digest128::default();
         d.str(b"area");
         map.play_area(AREA_MARGIN).iter().for_each(|v| v.feed(&mut d));
         d.str(b"cell");
         cell.feed(&mut d);
-        // [read-set keys] Not the seeds and spawns, which a mode has its own of: no memo job reads them (no site's context holds
-        // them). The passes that read them (the reach cuts, the pockets) are the build's own, between the sites: what they keep is
-        // in the floors a job reads or the items its key holds. So a second mode's build opens the first one's memo.
+        d.str(b"seeds");
+        let seeds = map.grid_seeds();
+        d.u64(seeds.len() as u64);
+        for v in &seeds {
+            [v.x, v.y, v.z].iter().for_each(|c| c.feed(&mut d));
+        }
+        d.str(b"spawns");
+        d.u64(map.spawns.len() as u64);
+        for spawn in &map.spawns {
+            [spawn.position.x, spawn.position.y, spawn.position.z].iter().for_each(|c| c.feed(&mut d));
+        }
         d.str(b"links");
         d.u32(match links {
             OffMeshLinks::None => 0,

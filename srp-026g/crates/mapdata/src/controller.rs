@@ -233,10 +233,10 @@ fn next_world_id() -> u64 {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// [incremental grids] The box a memo job's queries of the world cover (`grid::memo::Memo::run`), on its thread: a query of the
-/// world checks its box here ([`check`]), and the job's runner takes the box they covered ([`recorded`]). [read-set keys] The
-/// job's read set holds the world in that box (`grid::memo::ReadSet`). With no job recording on the thread, a query reads one
-/// thread-local and nothing else.
+/// [incremental grids] The box a memo job may query the world in (`grid::memo::Memo::run`), on its thread: the job's window holds
+/// the world's faces and parts in that box ([`Collision::window_digest`]), so a query out of it reads what its key does not hold.
+/// A query of the world checks its box here ([`check`]); the job's runner asks whether one went out ([`within`]). With no job
+/// bounded on the thread, a query reads one thread-local and nothing else.
 pub mod query_bound {
     // The calls are written by their full paths: a bare method name (`load`, `get`, `set`) reaches every item of that name in
     // mapdata's source digests (`mapdata-srchash`), and this module is in every memo site's. No atomic either: its type is
@@ -255,6 +255,10 @@ pub mod query_bound {
     }
 
     thread_local! {
+        /// This thread's job's box.
+        static BOUND: Cell<Option<WorldBox>> = const { Cell::new(None) };
+        /// The first query of this thread's job that went out of its box: x0, z0, x1, z1.
+        static OUT: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
         /// [builder cuts] The kept answers being worked out on this thread ([`recorded`]), the innermost last: each its world and
         /// the box its queries there have covered so far (x0, z0, x1, z1; none: no query yet). Only the first [`SEEN_OPEN`] count.
         static SEEN: Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]> = const { Cell::new([(0, None); SEEN_DEPTH]) };
@@ -262,9 +266,8 @@ pub mod query_bound {
         static SEEN_OPEN: Cell<usize> = const { Cell::new(0) };
     }
 
-    /// [builder cuts] The most kept answers worked out one inside another ([`recorded`]): a climb's run-up is two, and the memo
-    /// job they are worked out in one more ([read-set keys]).
-    const SEEN_DEPTH: usize = 5;
+    /// [builder cuts] The most kept answers worked out one inside another ([`recorded`]): a climb's run-up is two.
+    const SEEN_DEPTH: usize = 4;
 
     /// Closes [`recorded`]'s entry however its job ends.
     struct Close(usize);
@@ -277,9 +280,9 @@ pub mod query_bound {
 
     /// [builder cuts] `job`, and the box that its queries of the world `world` covered (none: it queried none). A kept answer
     /// (`motion::flights`' run-ups and climbs, `grid::rim`'s rests, kept on the thread and given again to later jobs) keeps the
-    /// box and gives it to [`replay`] on every hit, so a job that takes the answer from the table covers the box of one that works
-    /// it out. One worked out inside another adds its queries (and its replays) to the outer one's box too: a memo job's
-    /// (`grid::memo::Memo::run`) is the outermost.
+    /// box and gives it to [`replay`] on every hit, so a job that takes the answer from the table is marked out of its box
+    /// ([`within`]) exactly as one that works it out: a box holds a union of boxes if and only if it holds each. One worked out
+    /// inside another adds its queries (and its replays) to the outer one's box too.
     pub fn recorded<R>(world: u64, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
         let depth = std::thread::LocalKey::<Cell<usize>>::get(&SEEN_OPEN);
         assert!(depth < SEEN_DEPTH, "query_bound::recorded nested deeper than {SEEN_DEPTH}");
@@ -302,8 +305,27 @@ pub mod query_bound {
         }
     }
 
-    /// A query of the world `world` ([`super::Collision::id`]) over the box `lo..hi` (the map frame): the open recorders of that
-    /// world take it into their boxes ([`recorded`]).
+    /// Puts the thread's box back however `within`'s job ends.
+    struct Held(Option<WorldBox>);
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            std::thread::LocalKey::<Cell<Option<WorldBox>>>::set(&BOUND, self.0);
+        }
+    }
+
+    /// `job` with the world's queries on this thread bounded by `bound` (none: unbounded), and the box of its first query out of
+    /// it (none: every query stayed in).
+    pub fn within<R>(bound: Option<WorldBox>, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
+        let Some(bound) = bound else { return (job(), None) };
+        let _held = Held(std::thread::LocalKey::<Cell<Option<WorldBox>>>::replace(&BOUND, Some(bound)));
+        std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, None);
+        let out = job();
+        (out, std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&OUT, None))
+    }
+
+    /// A query of the world `world` ([`super::Collision::id`]) over the box `lo..hi` (the map frame): of the thread's job's world
+    /// and out of its box, the job is marked with it (the first; with `SRP_MEMO_BOUND_TRACE` set, its stack is printed).
     #[inline]
     pub(crate) fn check(world: u64, lo: Vec3, hi: Vec3) {
         // [builder cuts] The open kept answers of this world take the query into their boxes ([`recorded`]).
@@ -319,6 +341,21 @@ pub mod query_bound {
                 }
             }
             std::thread::LocalKey::<Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]>>::set(&SEEN, seen);
+        }
+        if let Some(WorldBox { world: bounded, area: b }) = std::thread::LocalKey::<Cell<Option<WorldBox>>>::get(&BOUND)
+            && bounded == world
+            && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
+            && std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&OUT).is_none()
+        {
+            std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, Some([lo.x, lo.z, hi.x, hi.z]));
+            if std::env::var_os("SRP_MEMO_BOUND_TRACE").is_some() {
+                eprintln!(
+                    "memo: a query over {:?}..{:?} out of the job's box {b:?}:\n{}",
+                    lo,
+                    hi,
+                    std::backtrace::Backtrace::force_capture()
+                );
+            }
         }
     }
 }
@@ -490,8 +527,6 @@ pub mod sweep_memo {
             true => key(),
             false => return sweep(),
         };
-        // [read-set keys] Not inside a memo job: a remembered answer skips the sweep's queries, which the job's read set takes.
-        assert!(!crate::grid::readset::recording(), "sweep_memo on inside a memo job: its answers would skip the job's read set");
         let found = TABLE.with(|t| {
             let mut t = t.borrow_mut();
             t.counts.asked += 1;
@@ -1209,32 +1244,27 @@ impl Collision {
     /// [`Self::build_exe`] world) that is done here, by the exe's own arithmetic ([`exe_ray`]). Without one (the placed
     /// triangles know no objects) the ray meets the nearest placed face of any object ([`Self::ray`]).
     pub fn look_ray(&self, object: Option<SolidId>, a: Vec3, b: Vec3) -> Option<Vec3> {
-        // [read-set keys] (C1) The ray's box grown by 1 cm: the parts its gate offers (the ray's box and `solids`' 1 mm pad) and a
-        // primitive's cast reports within 1 cm, so a memo job's read set holds every part a look can meet.
-        let pad = Vec3::new(0.01, 0.01, 0.01);
-        query_bound::check(self.id, a.min(b) - pad, a.max(b) + pad);
+        query_bound::check(self.id, a.min(b), a.max(b));
         match (&self.sweeps, object) {
             (Sweeps::Solids(solids), Some(SolidId(id))) => solids.look_ray(id, a, b),
             _ => self.ray(a, b).map(|(_, normal)| normal),
         }
     }
 
-    /// [read-set keys] The digest of what a query inside the box `b` (x0, z0, x1, z1 of the map frame; every height) can meet, in
-    /// no order: the faces whose box meets it, each by its digest ([`Self::face_digests`]), sorted; and of a world of the game's
-    /// objects its parts there ([`solids::Solids::window_digest_set`]). A memo job's read set holds it for the box its queries
-    /// covered (`grid::memo::ReadSet`): the queries offer faces and parts in their content's order, so a world reordered, or
-    /// changed only out of the box, gives the same answers there.
-    pub fn window_digest_set(&self, b: [f32; 4]) -> u128 {
+    /// [incremental grids] The digest of what a query inside the box `b` (x0, z0, x1, z1 of the map frame; every height) can
+    /// meet: the faces whose box meets it, in the faces' tree's order, each by its digest ([`Self::face_digests`]); and of a
+    /// world of the game's objects, its parts there, in its tree's order ([`solids::Solids::window_digest`]). [content order] A
+    /// query offers a subset of these in the order of their content, and the keep rules read that order, never an index, so a
+    /// world changed only out of the box gives the same answers; the trees' order is in this digest still, though no query
+    /// reads it any more. A memo job's queries stay in its box ([`query_bound`]).
+    pub fn window_digest(&self, b: [f32; 4]) -> u128 {
         let digests = self.face_digests();
-        let mut faces: Vec<u128> = Vec::new();
-        self.faces_in_unbounded(Vec3::new(b[0], f32::MIN, b[1]), Vec3::new(b[2], f32::MAX, b[3]), |f| faces.push(digests[f]));
-        faces.sort_unstable();
         let mut d = crate::digest::Digest128::default();
         d.str(b"faces");
-        faces.iter().for_each(|&f| d.u128(f));
+        self.faces_in_unbounded(Vec3::new(b[0], f32::MIN, b[1]), Vec3::new(b[2], f32::MAX, b[3]), |f| d.u128(digests[f]));
         if let Sweeps::Solids(solids) = &self.sweeps {
             d.str(b"solids");
-            d.u128(solids.window_digest_set(b));
+            d.u128(solids.window_digest(b));
         }
         d.finish()
     }
