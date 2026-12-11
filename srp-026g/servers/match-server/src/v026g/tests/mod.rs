@@ -13,6 +13,7 @@ mod bots;
 mod driven;
 mod free_for_all;
 mod desync_capture;
+mod direct_paths;
 mod game;
 mod late_join;
 mod late_join_edge_cases;
@@ -152,6 +153,22 @@ impl Bench {
         Self::with_bots(players, map_id, settings, &[])
     }
 
+    /// As [`Bench::new`], its places the sessions `sessions` of `store`, in
+    /// that order.
+    pub fn with_sessions(
+        store: Arc<SessionStore>,
+        sessions: &[u32],
+        map_id: MapId,
+        settings: Settings,
+    ) -> Self {
+        let mut setup = setup(sessions.len(), map_id);
+        for (player, &session) in setup.players.iter_mut().zip(sessions) {
+            player.session_id = session;
+        }
+        let registry = MatchRegistry::new("127.0.0.1", 1236);
+        Self::with_registry(registry, setup, store, settings, &[], &[], false)
+    }
+
     /// As [`Bench::new`], with the places of `bots` marked as test bots'
     /// (`MatchPlayer::bot`) and given clients that simulate nothing
     /// (`Client::idle`, what `srp-bot` runs).
@@ -168,7 +185,15 @@ impl Bench {
     /// seeded by the match id, are the same each run.
     pub fn with_driven_from_id(players: usize, map_id: MapId, settings: Settings, driven: &[usize], last_id: u32) -> Self {
         let registry = MatchRegistry::new("127.0.0.1", 1236).with_last_id(last_id);
-        Self::with_registry(registry, setup(players, map_id), settings, &[], driven, false)
+        Self::with_registry(
+            registry,
+            setup(players, map_id),
+            store(),
+            settings,
+            &[],
+            driven,
+            false,
+        )
     }
 
     pub fn growing(players: usize, map_id: MapId, settings: Settings) -> Self {
@@ -223,12 +248,21 @@ impl Bench {
         driven: &[usize],
         growing: bool,
     ) -> Self {
-        Self::with_registry(MatchRegistry::new("127.0.0.1", 1236), setup, settings, bots, driven, growing)
+        Self::with_registry(
+            MatchRegistry::new("127.0.0.1", 1236),
+            setup,
+            store(),
+            settings,
+            bots,
+            driven,
+            growing,
+        )
     }
 
     fn with_registry(
         registry: MatchRegistry,
         mut setup: MatchSetup,
+        store: Arc<SessionStore>,
         settings: Settings,
         bots: &[usize],
         driven: &[usize],
@@ -238,6 +272,11 @@ impl Bench {
         let (players, map_id) = (setup.players.len(), setup.played.map().id);
         let start = Instant::now();
         let registry = Arc::new(registry);
+        let sessions: Vec<u32> = setup
+            .players
+            .iter()
+            .map(|player| player.session_id)
+            .collect();
         for place in bots {
             setup.players[*place].bot = true;
         }
@@ -253,7 +292,7 @@ impl Bench {
         let server = Server::new(
             1236,
             registry.clone(),
-            store(),
+            store,
             Box::new(Sink {
                 results: results_sink,
                 idle_removed: idle_sink,
@@ -269,11 +308,11 @@ impl Bench {
             clients: (0..players)
                 .map(|place| {
                     if growing {
-                        Client::growing(session_of(place), players, map_id)
+                        Client::growing(sessions[place], players, map_id)
                     } else if bots.contains(&place) {
-                        Client::idle(session_of(place))
+                        Client::idle(sessions[place])
                     } else {
-                        Client::new(session_of(place), true, players, map_id)
+                        Client::new(sessions[place], true, players, map_id)
                     }
                 })
                 .collect(),

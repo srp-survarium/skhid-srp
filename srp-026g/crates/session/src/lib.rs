@@ -40,6 +40,10 @@ mod matchmaking;
 pub mod matchmaking_policy;
 pub mod password;
 pub mod persist;
+/// Direct paths between players: the secret a sign-in gives the rendezvous
+/// (`docs/notes/peer_prediction.md`), and its switch.
+mod prediction_credentials;
+pub use prediction_credentials::DirectPaths;
 mod roles;
 pub use roles::{Role, RoleChanged, RoleRefused};
 mod squads;
@@ -380,6 +384,9 @@ pub const SESSION_RESTORE_LIMIT: Duration = Duration::from_secs(3600);
 struct Session {
     account_id: u32,
     client_revision: u8,
+    /// Its direct paths secret, given only by its sign-in's reply: never
+    /// saved, so a session restored from disk has none.
+    prediction: Option<prediction_credentials::Credentials>,
     /// When the client last showed it was there: a presence ping, or a lobby,
     /// chat or match connection.
     last_seen: Instant,
@@ -627,6 +634,7 @@ impl SessionStore {
                     Session {
                         account_id: stored.account_id,
                         client_revision: stored.client_revision,
+                        prediction: None,
                         last_seen: now,
                         connections: 0,
                         gone: false,
@@ -1407,6 +1415,7 @@ impl SessionStore {
                 Session {
                     account_id,
                     client_revision,
+                    prediction: None,
                     last_seen: Instant::now(),
                     connections: 0,
                     gone: false,

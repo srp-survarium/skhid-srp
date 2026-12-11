@@ -3,6 +3,25 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-11 — Direct paths: the servers' part on today's main
+
+The login server's secret and the match server's rendezvous (T2's server side,
+from the local snapshots) are ported, behind `SRP_DIRECT_PATHS` (off by default:
+no `SPK1`, rendezvous datagrams dropped unread). Changed for today's main: the
+sign-in reply is one sealed record of the sign-in channel (47 bytes), no longer
+a TLS write; a member is a `relay::Peer` (its own address and its route), so a
+player behind the route relay is introduced at his own endpoint, the hello must
+come by the route of his game connection, the cookie binds address and route,
+and answers leave by that route; stale registrations are pruned in `poll`. A
+registration lasts 10 s after the last proven hello. Matches polled on worker
+threads (matches with server bots when `SRP_MATCH_THREADS` > 1) are not
+introduced. Nothing of the rendezvous enters a recording. Implemented.
+Unit-tested: `session` prediction 2 passed, `login-server` 34 passed,
+`match-server` `prediction direct_paths relay_routes` 13 passed and
+`v026g::tests::` without bots and sockets 246 passed. The whole `cargo:` rows
+were not run (Clippy with `-D warnings` stops in files this does not touch).
+Not played, not released.
+
 ## 2026-12-11 — Direct paths: the design under the per-target age
 
 `notes/direct_paths.md` says how a direct input (T2's peer path) is used when

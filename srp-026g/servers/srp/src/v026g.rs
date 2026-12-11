@@ -674,6 +674,8 @@ impl Stack {
                 exempt: options.bots.clone(),
             },
             relays: relays.clone(),
+            // `SRP_DIRECT_PATHS`, as the match server reads it.
+            direct_paths: session::DirectPaths::from_env(),
         };
 
         let mut threads = Vec::new();

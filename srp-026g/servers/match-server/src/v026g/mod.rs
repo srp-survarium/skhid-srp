@@ -126,7 +126,11 @@
 //!   SHA-256 of the game executable in the players' download. A game that
 //!   reports it is not asked for its file; every other executable the
 //!   server has not stored is collected ([`executable`],
-//!   `docs/notes/module-report.md`).
+//!   `docs/notes/module-report.md`);
+//! - `SRP_DIRECT_PATHS=on|off` (default `off`): whether the players of a
+//!   match are introduced to each other for direct paths (peer prediction,
+//!   `docs/notes/peer_prediction.md`); an introduction tells each the
+//!   other's address. The login server gives their secret only with it on.
 
 /// Anti-AFK: a player without input for three minutes of play is removed.
 mod afk;
@@ -158,6 +162,8 @@ pub mod world_check;
 pub mod world_diff;
 /// A player's kills of one enemy pay at most 10 times a match.
 mod kill_cap;
+/// Introductions for direct paths between players (`SRP_DIRECT_PATHS`).
+mod prediction;
 /// Matches of before the history made again from their recordings
 /// (`srp-history-backfill`).
 pub mod backfill;
@@ -342,6 +348,9 @@ pub(crate) struct Settings {
     /// `SRP_RELEASED_EXE_SHA256`: the release's own game executable, which
     /// no game is asked for; `None`: every unknown one is collected.
     pub released_executable: Option<executable::Released>,
+    /// `SRP_DIRECT_PATHS`: whether the players of a match are introduced
+    /// to each other for direct paths (`prediction`).
+    pub direct_paths: session::DirectPaths,
     /// `SRP_MATCH_THREADS`: threads used to poll concurrent bot matches (`1..=8`;
     /// unset defaults to `available_parallelism().clamp(1, 4)` in [`Settings::from_env`]).
     pub match_threads: usize,
@@ -365,6 +374,7 @@ impl Default for Settings {
             pvb_anti_afk: afk::Setting::pvb_default(),
             pvb_zero_activity: afk::Setting::pvb_zero_activity_default(),
             released_executable: None,
+            direct_paths: session::DirectPaths::Off,
             match_threads: 1,
             timing: Timing::default(),
         }
@@ -445,6 +455,7 @@ impl Settings {
             released_executable: executable::Released::parse(
                 var("SRP_RELEASED_EXE_SHA256").as_deref(),
             ),
+            direct_paths: session::DirectPaths::from_env(),
             timing: {
                 let client_timeout = Duration::from_secs(u64::from(
                     parse_number(

@@ -20,6 +20,7 @@ use udp_transport::{Config, Event, PacketLog, Table, Transport};
 use super::Settings;
 use super::bots::tuning::LiveTuning;
 use super::game::Game;
+use super::prediction::Rendezvous;
 use super::record::{Desk, Recorder};
 use super::registry::{
     Formed, IdleRemoved, MatchEnd, MatchRegistry, MatchResult, PlayerResult, ResultsSink,
@@ -125,13 +126,14 @@ pub fn run(
     };
     log::info!(
         "Match server (0.26g) on {}; late inputs: {:?}, clock correction: {}, initial world \
-         check: {}, relays packed for {} ms, match threads: {} ({workers_mode})",
+         check: {}, relays packed for {} ms, match threads: {} ({workers_mode}), direct paths: {}",
         config.match_server.bind_addr(),
         settings.late_inputs,
         switch(settings.clock_correction),
         switch(settings.check_initial_world),
         settings.pack.as_millis(),
-        settings.match_threads
+        settings.match_threads,
+        settings.direct_paths.word()
     );
     serve(
         listen(&socket, udp_transport::relay::Relays::from_env()?)?,
@@ -213,13 +215,14 @@ pub fn run_on_with_replays(
     };
     log::info!(
         "Match server (0.26g) on UDP {}; late inputs: {:?}, clock correction: {}, initial world \
-         check: {}, relays packed for {} ms, match threads: {} ({workers_mode})",
+         check: {}, relays packed for {} ms, match threads: {} ({workers_mode}), direct paths: {}",
         socket.local_addr()?,
         settings.late_inputs,
         switch(settings.clock_correction),
         switch(settings.check_initial_world),
         settings.pack.as_millis(),
-        settings.match_threads
+        settings.match_threads,
+        settings.direct_paths.word()
     );
     let port = registry.port();
     serve(
@@ -906,6 +909,8 @@ pub(crate) struct Server {
     stray_datagrams: HashMap<Peer, Stray>,
     next_housekeeping: Instant,
     next_live: Instant,
+    /// Introductions for direct paths (`SRP_DIRECT_PATHS`): off by default.
+    prediction: Rendezvous,
     /// For tests: the patch revision of a session the store does not hold.
     #[cfg(test)]
     pub(crate) revisions: HashMap<u32, u8>,
@@ -949,6 +954,7 @@ impl Server {
             settings.clone(),
             recorder.clone(),
         );
+        let prediction = Rendezvous::new(settings.direct_paths, now);
         Self {
             port,
             registry,
@@ -966,6 +972,7 @@ impl Server {
             stray_datagrams: HashMap::new(),
             next_housekeeping: now,
             next_live: now,
+            prediction,
             #[cfg(test)]
             revisions: HashMap::new(),
         }
@@ -976,6 +983,16 @@ impl Server {
     }
 
     pub fn receive(&mut self, addr: Peer, datagram: &[u8], now: Instant) {
+        // The rendezvous' own (never a match message): answered for a
+        // member of a match polled here, else dropped. Off, dropped unread.
+        if Rendezvous::reserved(datagram) {
+            let games = &self.games;
+            self.prediction
+                .receive(&self.store, addr, datagram, now, |match_id, session| {
+                    games.get(&match_id)?.prediction_member(session)
+                });
+            return;
+        }
         if let Some(&route) = self.routes.get(&addr) {
             if let Some(&worker_idx) = self.bot_matches.get(&route.match_id) {
                 let reseated = self
@@ -1268,7 +1285,10 @@ impl Server {
     }
 
     pub fn poll(&mut self, now: Instant) -> Vec<(Peer, Vec<u8>)> {
-        let mut datagrams = Vec::new();
+        let games = &self.games;
+        let mut datagrams = self.prediction.poll(now, |match_id, session| {
+            games.get(&match_id)?.prediction_member(session)
+        });
         let mut results = Vec::new();
         let tell_live = now >= self.next_live;
         if tell_live {
