@@ -581,7 +581,7 @@ pub(crate) struct Game {
     /// Team Deathmatch's tickets.
     pub(crate) tickets: Option<[u32; 2]>,
     /// Timed batteries: the game's rule ([`super::standin_timed`]).
-    pub(crate) timed: Option<super::standin_timed::TimedSpawns>,
+    pub(crate) timed: Option<super::standin_timed::TimedRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
     /// By place: its bot's kit now (`Reflex::arms`), which a body's weapon is
     /// filled from at a spawn or a switch (A277, [`standin_weapon::Fill`]);
@@ -948,7 +948,7 @@ impl Game {
         teams: &[u8],
         seed: u64,
         tickets: Option<u32>,
-        timed: Option<super::standin_timed::TimedSpawns>,
+        timed: Option<super::standin_timed::TimedRule>,
     ) -> Self {
         let containers = world
             .map
