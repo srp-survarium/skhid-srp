@@ -263,7 +263,7 @@ owner's clock.
   is over the grid point under the new input (0x1FDCC0's result, 0x1FB260..0x1FB263). So a
   moved input on the grid before the owner's clock is never chosen (no grid time lies
   between the grid point under a later input and that input), and a precise one never.
-  What a move needs of the game is a tick before the owner's clock when the 0xEF is taken,
+  What a move needs of the game is a time before the owner's clock when the 0xEF is taken,
   not a whole tick of distance. `place` keeps its tick of distance all the same in the first
   build: the server knows the owner's clock only within the clock's tolerance, the snap of
   the tick's own node onto the next grid point (`snap_input` 0x2D4E40) was not read again,
