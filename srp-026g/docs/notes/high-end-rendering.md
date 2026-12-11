@@ -80,7 +80,12 @@ the scene pass, including its depth buffer and temporal projection.
 The final shader resolves back to the window size before Scaleform.
 On Rudnya at 150%, the renderer reported a 1920×1080 scene for a
 1280×720 output and completed all four poses. The capture tool records
-the image before the interface. HUD placement requires a separate check.
+the image before the interface. In a separate test on the final executable
+(SHA-256 starts 966edd299feb), the window system captured the composited
+pause menu at 100% and 150%. The two windows were 1282×739 including the
+frame. After aligning by their window edges, all four button labels had
+identical bounding boxes and all 1,187 text pixels matched at a luma
+threshold of 83/255. The labels ranged from 28 to 105 pixels wide.
 
 At 125% the game reported 1600×900 for the same 1280×720 output.
 The cultural-centre wall also differs from a simple bilinear enlargement
