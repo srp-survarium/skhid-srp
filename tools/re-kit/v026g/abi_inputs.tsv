@@ -7798,3 +7798,13 @@ va	name	location	role	basis
 0x000eb980	vostok::console_commands::execute	entry ESP+4	the line, NUL-ended: the command name, a space, its arguments (only read)	observed
 0x000eb980	vostok::console_commands::execute	entry ESP+8	the filter: 2 runs any command, else only one whose +18h is set (on_text_commit 0x1D6DB passes 2)	observed
 0x000eb980	vostok::console_commands::execute	entry ESP+12	the kinds mask (console and user.cfg: 2; startup.cfg: 1)	observed
+0x0027e6d0	survarium::game_world_core::synchronize<class survarium::packet_sender> [descriptive]	EAX	the oldest time still sent, exclusive: the newest simulated time less the event horizon (send_match_messages 0x27CD11..0x27CD17)	observed
+0x0027e6d0	survarium::game_world_core::synchronize<class survarium::packet_sender> [descriptive]	entry ESP+4	the world core	observed
+0x0027e6d0	survarium::game_world_core::synchronize<class survarium::packet_sender> [descriptive]	entry ESP+8	the frame's time: the snaps' limit, and the last event time sent	observed
+0x0027e6d0	survarium::game_world_core::synchronize<class survarium::packet_sender> [descriptive]	entry ESP+12	the packet sender: a pointer to a pointer to the object whose vtable's +18h begins a message and +1Ch ends it	observed
+0x0027e6b0	survarium::game_state_history::newest_before [descriptive]	EAX	the history list (world core +2FB8h: count, oldest, newest)	observed
+0x0027e6b0	survarium::game_state_history::newest_before [descriptive]	ECX	the time	observed
+0x002d3c20	survarium::game_state_history::newest_at_or_before [descriptive]	EAX	the history list (world core +2FB8h)	observed
+0x002d3c20	survarium::game_state_history::newest_at_or_before [descriptive]	ECX	the time	observed
+0x0027e870	survarium::input_event_list::first_after [descriptive]	EAX	the input events (the world core)	observed
+0x0027e870	survarium::input_event_list::first_after [descriptive]	ECX	the time	observed

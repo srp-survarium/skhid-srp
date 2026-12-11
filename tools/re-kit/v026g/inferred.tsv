@@ -4150,3 +4150,8 @@ va	status	ref_021d	name
 0x002d4910	inferred-medium		survarium::game_world_core::world_events_insert_before [descriptive]
 0x00392300	inferred-high		vostok::animation::animation_player::tree_next_event_time
 0x0025b7e0	inferred-high		survarium::game_world::update_tracer [descriptive]
+0x0027e6d0	inferred-high		survarium::game_world_core::synchronize<class survarium::packet_sender> [descriptive]
+0x0027eb90	inferred-high		survarium::send_changed_profile_inputs [descriptive]
+0x0027e6b0	inferred-high		survarium::game_state_history::newest_before [descriptive]
+0x002d3c20	inferred-high		survarium::game_state_history::newest_at_or_before [descriptive]
+0x0027e870	inferred-high		survarium::input_event_list::first_after [descriptive]

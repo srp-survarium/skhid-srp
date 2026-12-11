@@ -259,6 +259,7 @@ pub mod bake_gpu;
 pub mod deserialize;
 pub mod effect_presenter;
 pub mod input_lists;
+pub mod own_input;
 
 pub mod match_message;
 pub mod packet_recovery;
