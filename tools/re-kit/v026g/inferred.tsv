@@ -2168,8 +2168,15 @@ va	status	ref_021d	name
 0x00313ca0	inferred-medium	0x001fba38	survarium::gather_victory_items_rule::serialize
 0x00313dd0	inferred-medium	0x001fbb49	survarium::gather_victory_items_rule::deserialize
 0x00313ea0	inferred-medium	0x001fbc14	survarium::gather_victory_items_rule::resolve_links
+0x003148a0	inferred-medium		survarium::match_time_vi_spawn_rule_core::tick [descriptive]
 0x003149b0	inferred-medium		survarium::match_time_vi_spawn_rule_core::serialize
+0x00314d50	inferred-medium		survarium::match_time_vi_spawn_rule_core::collect_spawners [descriptive]
+0x00315090	inferred-medium		survarium::match_time_vi_spawn_rule_core::spawn_points_balanced [descriptive]
+0x00315130	inferred-medium		survarium::match_time_vi_spawn_rule_core::select_spawners [descriptive]
 0x00315250	inferred-high		survarium::match_time_vi_spawn_rule_core::select_spawn_points
+0x00315450	inferred-medium		survarium::match_time_vi_spawn_rule_core::on_match_ready
+0x00315a10	inferred-medium		survarium::match_time_vi_spawn_rule_core::on_match_finished
+0x00315f70	inferred-medium		survarium::match_time_vi_spawn_rule_core::fill_match_hud_state
 0x00316340	inferred-medium		survarium::tdm_rule_core::serialize
 0x00316aa0	inferred-medium		survarium::player_respawn_rule_base::on_event
 0x00316be0	inferred-medium		survarium::player_respawn_rule_base::on_player_left_match
