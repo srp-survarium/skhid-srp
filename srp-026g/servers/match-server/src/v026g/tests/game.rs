@@ -2913,6 +2913,50 @@ fn own_input(bench: &mut Bench, time: u32) -> PlayerInput {
     input
 }
 
+#[test]
+fn late_inputs_are_counted_against_the_bound_and_relayed_as_ever() {
+    let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+    bench.join_all();
+    settle(&mut bench);
+    until_playing(&mut bench, 3_000, |_| false);
+    assert_eq!(bench.game().late_measured(2), (0, 0, 0, 0));
+    // The third game's inputs: one in time; one for a tick 130 to 180 ms
+    // behind the match clock, past the least allowance (100 ms), which the
+    // bound would move to the first tick inside it; and after it a burst
+    // of shots held for 300 ms, which it would refuse (the ticks inside
+    // the allowance are not a tick behind the game's clock for an input
+    // that keeps its ms into the tick, as `place` wants of a move).
+    let clock = bench.clock();
+    let in_time = own_input(&mut bench, clock - 20);
+    let late = PlayerInput {
+        time: WireTime::tick((clock - 130) / 50 * 50),
+        rotation: [0x00, 0x3C, 0x00, 0xC0],
+        actions: 0x23,
+    };
+    bench.clients[2].send_input(late);
+    bench.step(5);
+    let clock = bench.clock();
+    let burst: Vec<PlayerInput> = (0..4)
+        .map(|n| own_input(&mut bench, clock - 300 + n * 50 + 7))
+        .collect();
+    until_playing(&mut bench, 500, |_| false);
+    let (inputs, past, moved, refused) = bench.game().late_measured(2);
+    assert_eq!((inputs, past), (6, 5));
+    assert_eq!(moved + refused, 5);
+    assert!(moved >= 1 && refused >= 2, "{moved} moved, {refused} refused");
+    // Nothing of it was done: every one of them went to the others at its
+    // own tick (the setting is `relay`, and 300 ms is within its reach),
+    // and the third game was told to move or drop none.
+    for client in &bench.clients[..2] {
+        let relays = client.relays_of(2);
+        for input in [in_time, late].iter().chain(&burst) {
+            assert!(relays.contains(input), "{input:?}");
+        }
+    }
+    assert!(answers(&bench.clients[2].taken).is_empty());
+    bench.assert_no_faults();
+}
+
 /// The answers to its own inputs a client took: dropped or moved.
 fn answers(messages: &[ServerMessage]) -> Vec<&ServerMessage> {
     messages
