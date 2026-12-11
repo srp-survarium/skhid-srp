@@ -1,0 +1,6 @@
+{
+ "_about": "Hold the porter's Team Deathmatch registration before the dictionary edits that count the base maps. close-combat-ffa-1 registers the playable Free for All config after them.",
+ "remove_entry": [
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "where": {"id": 250, "cfg_mode_name": "v010b_cop_close_combat_level_03_day_4.options"}}
+ ]
+}
