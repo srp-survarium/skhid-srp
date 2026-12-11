@@ -1151,7 +1151,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Перакід {reroll}, паляпш�
 Respawn	Адраджэнне
 Rolls	Выпадковыя мадыфікатары
 Selling pays {share} of the price	Продаж дае {share} цаны
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Запаволенне = спыняльная сіла пападанняў за апошнія {window}, разам; не больш за {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Кожнае пападанне, што прайшло праз браню, дадае спыняльную сілу зброі × множнік патрона; пападанні за апошнія {window} складваюцца, не больш за {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Любое запаволенне перарывае спрынт; бег наперад запавольваецца адразу, стрэйф, бег назад, з прыцэлам або прысеўшы — за {ramp}
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Вымерана: бег наперад адразу падае да {forward} хуткасці; астатнія рухі плаўна даходзяць да {under} на +{slide}; усё зноў у поўную сілу на +{back}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Раскід = зброі + ад становішча + ад стрэлаў; пры поўным прыцэльванні — толькі зброі
 Spread and recoil	Раскід і аддача
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Спрынт −{sprint} за секунду, скачок −{jump}; аднаўленне +{regen} за секунду, праз {pause} пасля апошняга расходу
@@ -1183,7 +1185,15 @@ Chambering × the round's factor	Дасыланне × каэфіцыент па
 Reload {time}, chambering {chamber}	Перазарадка {time}, дасыланне {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Спыняецца, калі бранябойнасць не вышэй за браню сцяны ÷ (1 + прабіванне сцен зброі і патрона)
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} АЗ/с × (1 + сума ніжэй), праз {delay} пасля апошняга пападання
-A hit {each} × {k}; the most {most}	Пападанне {each} × {k}; максімум {most}
+No slow	Без запаволення
+Slow, %	Запаволенне, %
+Forward, cm	Наперад, см
+Strafe, cm	Стрэйф, см
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без мадыфікатара → {roll}; мэта бяжыць {run} наперад, {strafe} убок; куля кожныя {gap} ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Адно пападанне дае максімум: мадыфікатар гэтай зброі нічога не дае
+Never at the cap at its rate of fire	З такім тэмпам стральбы максімум не дасягаецца
+Hits to the cap: {without}, with {roll}: {with}	Пападанняў да максімуму: {without}, з {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	Пры {rpm} пападанняў за {window}: не больш за {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Пападанне: шкода пасля брані × доля часткі цела ідзе ў яе пул, а × яе доля болю — у боль; абязбольвальныя памяншаюць долю болю
 A hit: stamina −{base} × {k} = −{drain}	Пападанне: энергія −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Час прыцэльвання = зброі × (1 + яе мадыфікатар) × (1 + сума ніжэй)
