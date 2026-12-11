@@ -1,8 +1,11 @@
 //! Timed batteries (mode 3) only: be at a charging station when its
 //! battery comes. In mode 3 the batteries are not lying about at the
-//! start: one appears every 60 ± 10 s in the spawn boxes by the 2-3
-//! stations (`docs/notes/modes_maps.md`; the world gives the next one's
-//! time, `MatchView::next_battery`). The players' worlds say what pays
+//! start: battery `k` comes `k` periods (60 s) after the start, give or
+//! take 10 s, by one of the 2-3 stations in play, which the minimap shows
+//! (`docs/notes/rules_and_score.md`). The bots know what a player sees:
+//! the stations in play (`MatchView::stations_in_play`) and the clock and
+//! the messages so far (`MatchView::battery_clock`, the rule's marks),
+//! never the rule's own due time. The players' worlds say what pays
 //! there: fights 6-20 m from a station go best, and lives that keep moving
 //! bring the most (0.60 batteries a life against 0.00 for those holding in
 //! the enemy third), so this is a short wait at a station, not a hold.
@@ -23,7 +26,7 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("spot_max_m", 20.0),
     // Offered this long before the battery is due, seconds.
     ("ahead_s", 25.0),
-    // Kept on after it came, seconds.
+    // Kept on this long past the mark's give with no battery come, seconds.
     ("after_s", 4.0),
     ("give_up_s", 60.0),
 ];
@@ -41,25 +44,34 @@ pub fn tuning() -> PlayTuning {
     }
 }
 
-/// Seconds until the next battery; `None` outside mode 3 or before the
-/// world says.
-fn due_in(cx: &Ctx) -> Option<f32> {
+/// The next battery's mark: its match ms, and seconds until it and its give; `None` outside mode 3, before the rule
+/// started or once every battery came.
+fn due(cx: &Ctx) -> Option<(u32, f32, f32)> {
     match cx.view.objective().clock(cx.view) {
-        ObjectiveClock::Next { at_ms } => Some(at_ms as f32 / 1000.0 - cx.now as f32 / 1000.0),
+        ObjectiveClock::Next { at_ms, give_ms } => {
+            Some((at_ms, at_ms as f32 / 1000.0 - cx.now as f32 / 1000.0, give_ms as f32 / 1000.0))
+        }
         ObjectiveClock::Never | ObjectiveClock::Awaited => None,
     }
 }
 
+/// Whether the minimap shows `station` (by index in the map's stations) as in play; every station when the server
+/// could not draw them.
+fn in_play(cx: &Ctx, station: usize) -> bool {
+    cx.view.stations_in_play.is_none_or(|stations| stations.has(station))
+}
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Station, ..)));
-    let Some(due) = due_in(cx) else {
+    let Some((_, due, _)) = due(cx) else {
         return;
     };
     if cx.me.carrying.is_some() || (!running && due > cx.num(PlayKind::Station, "ahead_s")) {
         return;
     }
     for (index, at) in cx.tactics.world.map.stations.iter().map(|s| s.position).enumerate() {
-        if !cx.tactics.fine_goal(at, cx.now, None) && !cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+        if !in_play(cx, index)
+            || (!cx.tactics.fine_goal(at, cx.now, None) && !cx.tactics.fine_goal(at, cx.now, cx.bot.side))
         {
             continue;
         }
@@ -73,10 +85,11 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
 }
 
+/// Where it waits, and the mark of the battery it waits for (match ms): a later mark means that battery came.
 #[derive(Clone, Debug, PartialEq)]
 pub enum State {
-    Going { spot: Vec3 },
-    Waiting { spot: Vec3 },
+    Going { spot: Vec3, mark: u32 },
+    Waiting { spot: Vec3, mark: u32 },
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
@@ -97,7 +110,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     } else {
         spots[rng.below(spots.len())].at
     };
-    State::Going { spot }
+    State::Going { spot, mark: due(cx).map_or(0, |(mark, _, _)| mark) }
 }
 
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> Step {
@@ -109,15 +122,20 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     {
         return Step::Done("waited long enough");
     }
-    // The battery came a few seconds ago: the commander picks again.
-    if due_in(cx).is_none_or(|due| due < -cx.num(PlayKind::Station, "after_s")) {
+    let (State::Going { mark, .. } | State::Waiting { mark, .. }) = *state;
+    // The battery came (its message: the next mark is later): the commander picks again.
+    let Some((_, due, give)) = due(cx).filter(|&(now_mark, _, _)| now_mark == mark) else {
         return Step::Done("the battery came");
+    };
+    // Past the mark's give and a little more, and no message: wait no longer.
+    if due < -(give + cx.num(PlayKind::Station, "after_s")) {
+        return Step::Done("the battery is late");
     }
     match state {
-        State::Going { spot } => {
-            let spot = *spot;
+        State::Going { spot, mark } => {
+            let (spot, mark) = (*spot, *mark);
             if cx.me.feet.distance_xz(spot) < 1.5 {
-                *state = State::Waiting { spot };
+                *state = State::Waiting { spot, mark };
             }
             Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0))
         }
@@ -134,6 +152,17 @@ mod tests {
     use super::*;
     use crate::v026g::bots::view::Mode;
 
+    /// The next battery's mark `ms` from now (a rule started now with a period of `ms`, 1 s give).
+    fn due_in(s: &mut Scenario, ms: u32) {
+        s.view.battery_clock = Some(crate::v026g::bots::view::BatteryClock {
+            start: s.view.clock,
+            every_ms: ms,
+            give_ms: 1_000,
+            placed: 0,
+            total: 10,
+        });
+    }
+
     fn with_station(s: &mut Scenario) {
         let world = crate::v026g::bots::tactics::tests::field_with(|map| {
             map.stations = vec![mapdata::project::Station::at(Vec3::new(40.0, 0.0, 35.0))];
@@ -147,12 +176,17 @@ mod tests {
         with_station(&mut s);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
         // Not due yet: no.
-        s.view.next_battery = Some(s.view.clock + 50_000);
+        due_in(&mut s, 50_000);
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station));
         // Due in 15 s: the best play.
-        s.view.next_battery = Some(s.view.clock + 15_000);
+        due_in(&mut s, 15_000);
         let best = s.candidates(0);
         assert_eq!(best[0].kind, PlayKind::Station, "{best:#?}");
+        // A station the minimap does not show is never waited at.
+        s.view.stations_in_play = Some(crate::v026g::bots::view::StationsInPlay::of(&[false]));
+        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station));
+        s.view.stations_in_play = Some(crate::v026g::bots::view::StationsInPlay::of(&[true]));
+        assert_eq!(s.candidates(0)[0].kind, PlayKind::Station);
         // The plain battery mode has no stations to wait at.
         s.view.mode = Mode::Batteries;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station));
@@ -163,7 +197,7 @@ mod tests {
         let mut s = Scenario::field(Mode::TimedBatteries);
         with_station(&mut s);
         s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
-        s.view.next_battery = Some(s.view.clock + 12_000);
+        due_in(&mut s, 12_000);
         let target = TargetRef::Point(Vec3::new(40.0, 0.0, 35.0));
         let steps = s.run(0, PlayKind::Station, target, 80, 300, 3.5);
         let waited = steps
@@ -175,6 +209,25 @@ mod tests {
             .feet
             .distance_xz(Vec3::new(40.0, 0.0, 35.0));
         assert!((5.0..=21.0).contains(&d), "{d}");
-        assert_eq!(steps.last(), Some(&Step::Done("the battery came")));
+        // No message by the mark plus its give and 4 s: it waits no longer.
+        assert_eq!(steps.last(), Some(&Step::Done("the battery is late")));
+    }
+
+    #[test]
+    fn the_message_of_its_battery_ends_the_wait() {
+        let mut s = Scenario::field(Mode::TimedBatteries);
+        with_station(&mut s);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+        due_in(&mut s, 12_000);
+        let target = TargetRef::Point(Vec3::new(40.0, 0.0, 35.0));
+        let mut rng = crate::v026g::bots::rng::Rng::new(3);
+        let mut state = start(target, &s.cx(0), &mut rng);
+        assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Continue(_)));
+        // The battery came 8 s early, before the mark: the next mark is a period on.
+        s.view.clock += 4_000;
+        if let Some(clock) = s.view.battery_clock.as_mut() {
+            clock.placed = 1;
+        }
+        assert_eq!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done("the battery came"));
     }
 }
