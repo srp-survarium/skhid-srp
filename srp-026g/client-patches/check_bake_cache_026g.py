@@ -56,6 +56,15 @@ sets it. Every site runs from the game's own code:
   nothing is shared; a loaded texture is held (one reference more): a later
   query of its path (a respawn) gets it at once with no look-up, and past
   256 MB the least used is let go;
+- a bake listed before its file is written (process_compression's tail at
+  0x12F3F7, bake.free, after its push_back: its frame's texture and query,
+  the query's save +0E0h; ~save_descriptor 0x10A050, save.freed): with a
+  save the record stays, the texture is held and off the texture streamer
+  (+2Dh 0); a query of its path gets it at once, with no look-up of the
+  list; once the save is destroyed the next query looks the list up (the
+  file's load) and, at that look-up, the texture goes back on the streamer
+  and the held reference is let go; with no save the record goes with its
+  bytes and the texture stays off the streamer;
 - the CRC-32 step (0x42050, run from its entry as its 43 callers call it; a
   separate emulator with no hook on every instruction, SSE on as Windows has
   it): the build's against the original's, with the game's own table
@@ -103,6 +112,8 @@ START_SITE, START_BACK, WIPE = 0x1E944E, 0x1E945A, 0x1E8DA0     # the site: lea 
 LOOKUP_FROM, LOOKUP_TEST, NOT_BAKED_RET = 0x12D4C5, 0x12D4D2, None
 FIND_RECORD, TRANSLATE, FINISH, FINISH_BODY = 0x131ED0, 0x12D1D0, 0xF0D00, 0xF0D06
 BAKED_SITE, BAKED_BACK, LOADED_SITE, LOADED_BACK = 0x12F18F, 0x12F19A, 0x12DDB4, 0x12DDBF   # past push eax / mov eax,108h
+LISTED_SITE, LISTED_BACK = 0x12F3F7, 0x12F3FE      # bake.free: mov ecx,[esp+188h], after the record's push_back
+SAVE_FREED_SITE, SAVE_FREED_BACK = 0x10A050, 0x10A057  # save.freed: sub esp,8 / cmp byte [esi+8],0
 ALLOCATE, RESOURCE, SET_RESOURCE, RELEASE_TEXTURE, DESTROY_MODEL = 0xE4F90, 0x12DE30, 0xF0080, 0x3BEE00, 0xE0210
 CHECK, CRC_OF, LOG_FILTER, ASSERTION = 0x131B40, 0x3C0F70, 0x111860, 0x113450
 TRIM, STOCK_RECORDS, FOLDER_BYTES, DISK_LOW = 0x131F90, 1024, 3 << 30, 50 << 20
@@ -523,6 +534,29 @@ class Game:
         eip, esp = self.run(FINISH, sp, regs)
         ok = eip == STOP and esp == sp + 20 and all(self.emu.reg_read(r) == v for r, v in regs.items())
         return ok, self.calls[before:]
+
+    def listed(self, query, texture, save):
+        """process_compression's tail at 0x12F3F7 (bake.free, after its push_back) to 0x12F3FE: its
+        frame's texture +10h and query +604h, the query's save +0E0h (0: none); ebx no DDS of patch
+        121's. Whether it got there with the registers and the stack kept."""
+        frame = STACK + 0x60000
+        self.emu.mem_write(frame, bytes(0x700))
+        self.word(frame + 0x10, texture)
+        self.word(frame + 0x604, query)
+        self.word(frame + 0x188, 0x1234)
+        self.word(query + 0xE0, save)
+        regs = {UC_X86_REG_EBX: 0xB0, UC_X86_REG_ESI: COOK, UC_X86_REG_EDI: 0xD0, UC_X86_REG_EBP: query}
+        before = len(self.calls)
+        eip, esp = self.run(LISTED_SITE, frame, regs, until=[LISTED_BACK])
+        ok = eip == LISTED_BACK and esp == frame and self.emu.reg_read(UC_X86_REG_ECX) == 0x1234             and all(self.emu.reg_read(r) == v for r, v in regs.items())
+        return ok, self.calls[before:]
+
+    def save_freed(self, descriptor):
+        """~save_descriptor (0x10A050, save.freed) to 0x10A057, esi the descriptor (it owns no data)."""
+        sp = STACK + 0x90000
+        before = len(self.calls)
+        eip, esp = self.run(SAVE_FREED_SITE, sp, {UC_X86_REG_ESI: descriptor}, until=[SAVE_FREED_BACK])
+        return eip == SAVE_FREED_BACK and esp == sp - 8, self.calls[before:]
 
     def push(self, name, size, loading=0):
         """A record at the list's end as the baker's push_back (0x132640) leaves one, of a file of
@@ -991,6 +1025,56 @@ def main():
                and calls2 == [("finish", q8[0], 3, 1, 0), ("translate", COOK, q9[0])],
                "a texture not in the owner's slot: nothing shared; at the owner's success the waiting query "
                "is made again")
+
+        # a bake listed before its file is written: its texture held and given until its save is destroyed
+        game.word(LIST + 4, STORAGE)
+        game.word(BYTES, 0)
+        u = PREFIX + "srpw1_9b26038c3d527a22d.dds"
+        b1 = objects.request(0)
+        game.lookup(u, *b1)
+        texture = objects.texture()
+        game.word(b1[1], texture)
+        game.baked(b1[0], texture, b1[1], 0)
+        game.finish(b1[0], 3)
+        game.push(u[len(PREFIX):], 2796329)
+        del game.files[FOLDER + "\\" + u[len(PREFIX):]]   # the resources manager writes it later
+        descriptor = objects.new(0x40)
+        game.emu.mem_write(texture + 0x2D, b"\x01")       # on the texture streamer, as made
+        ok, calls = game.listed(b1[0], texture, descriptor)
+        report(ok and not calls and [r[0] for r in game.records()] == [u] and game.read(texture + 4) == 2
+               and game.emu.mem_read(texture + 0x2D, 1)[0] == 0,
+               "the tail lists a bake whose save is not written yet: the record stays, its texture held (one "
+               "reference more) and off the texture streamer (+2Dh 0), ecx the record's size, the registers and "
+               "the stack kept")
+        b2 = objects.request(0)
+        r = game.lookup(u, *b2)
+        report(r[:3] == ("waits", None, 0) and game.read(b2[1]) == texture and game.read(texture + 4) == 3
+               and ("finish", b2[0], 3, 1, 0) in r[3] and game.read(b2[3] + 0xD0) == 4,
+               "a query of its path then: no look-up of the list (whose file is not there), it gets the bake's "
+               "texture at once (its slot, its resource, finished with success), out of translate_query by its end")
+        ok, _ = game.save_freed(descriptor)
+        b3 = objects.request(0)
+        r = game.lookup(u, *b3)
+        report(ok and r[:3] == ("on", 1, 1) and game.read(texture + 4) == 2 and ("release texture", texture) not in r[3]
+               and game.emu.mem_read(texture + 0x2D, 1)[0] == 1,
+               "its save destroyed (written and mounted): the next query looks the list up and loads the file; "
+               "at that look-up, on the list's thread, the texture goes back on the streamer and the held "
+               "reference is let go (the texture still the slots')")
+        b4 = objects.request(1)
+        u2 = PREFIX + "srpw1_9b26038c3d527a22n.dds"
+        game.lookup(u2, *b4)
+        texture2 = objects.texture()
+        game.emu.mem_write(texture2 + 0x2D, b"\x01")
+        game.push(u2[len(PREFIX):], 5592529)
+        before = game.read(BYTES)
+        ok, _ = game.listed(b4[0], texture2, 0)
+        report(ok and [r[0] for r in game.records()] == [u] and game.read(BYTES) == before - 5592529
+               and game.read(texture2 + 4) == 1 and game.emu.mem_read(texture2 + 0x2D, 1)[0] == 0,
+               "a bake the tail made no save for (patch 121's saves at their bound, no memory): its record goes "
+               "with its bytes, nothing held, its texture off the streamer for good (no file will be there); the "
+               "next query of its path bakes it")
+        game.finish(b3[0], 1)
+        game.finish(b4[0], 1)
 
         # a load: a kept file found, the second query waits, the loaded texture shared
         game.word(LIST + 4, STORAGE)

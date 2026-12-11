@@ -1,0 +1,25 @@
+# Patch 349: "Reduce input lag" with either renderer (low_latency.rs;
+# docs/notes/low-latency.md): the logic ticks no frame ahead of the render,
+# as retail 0.69d0's "Minimize input lag".
+name = "low_latency"
+patch = 349
+
+# engine_world::logic's test of its lead over the render, after the tick
+[[hook]]
+site = "engine.logic_lead"
+handler = "on_tick_end"
+
+# the same test in its wait, after each poll
+[[hook]]
+site = "engine.logic_lead_again"
+handler = "on_wait_test"
+
+# the wait's poll (Sleep(1)): with the setting on, a wait for the render's end of a frame
+[[hook]]
+site = "engine.logic_wait_poll"
+handler = "on_wait_poll"
+
+# the render's end of a frame: the waiting logic woken
+[[hook]]
+site = "render.frame_ended"
+handler = "on_frame_ended"

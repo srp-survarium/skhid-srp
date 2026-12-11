@@ -3240,7 +3240,7 @@ st_online_store	Купить золото
 st_onyx_activation_hint	Оникс активирован! Урон и бронепробитие входящих пуль снижены на %s с.
 st_onyx_pickup_hint	Артефакт Оникс. Уменьшает урон и бронебойность летящих в игрока пуль на {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%.
 st_open	Открыть
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Гамма:
 st_options_apply	Применить
 st_options_cancel	Отмена
@@ -3866,7 +3866,7 @@ st_srp_ammo_slug	Пуля
 st_srp_ammo_socom16_desc	Бронебойные патроны 7.62x51 M59 для SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характеристики патронов
-st_srp_antialiasing_hint	Сглаживает зубчатые края.\n+ 2xTAA: устойчивая картинка в движении, чёткая на месте; FXAA: почти бесплатно\n- 2xTAA: чуть мягче в движении, чуть ниже частота кадров; FXAA смягчает картинку\n- Выкл: перила, провода и трава мерцают при движении
+st_srp_antialiasing_hint	Сглаживает зубчатые края.\n+ TAA: устойчивая картинка в движении, чёткая на месте; FXAA: почти бесплатно\n- TAA: чуть мягче в движении, чуть ниже частота кадров; FXAA смягчает картинку\n- Выкл: перила, провода и трава мерцают при движении
 st_srp_ao_quality_hint	Мягкие тени в углах и там, где предметы соприкасаются.\n+ HDAO устойчивее SSAO; SSDO также приглушает свет ламп и солнца\n- Каждый шаг снижает частоту кадров, SSDO сильнее всего\n- SSAO может давать слабые полосы на наклонных стенах
 st_srp_armor_zone_arms	Руки
 st_srp_armor_zone_back	Спина
@@ -4522,7 +4522,7 @@ st_srp_players_favourite_weapon	Любимое оружие
 st_srp_players_title	Игроки
 st_srp_points_spent	Баллов потрачено
 st_srp_possible_modifiers	Возможные модификаторы
-st_srp_post_process_quality_hint	Солнечные лучи, размытие движения и плавное затенение.\n+ Высоко: тончайшие лучи, затенение (АО) без мерцания\n- Небольшое снижение частоты кадров\n- Минимум: без размытия движения, 2xTAA смазывает движущееся
+st_srp_post_process_quality_hint	Солнечные лучи, размытие движения и плавное затенение.\n+ Высоко: тончайшие лучи, затенение (АО) без мерцания\n- Небольшое снижение частоты кадров\n- Минимум: без размытия движения, TAA смазывает движущееся
 st_srp_pvb_at_limit	Уже идёт максимум матчей с ботами одновременно, попробуйте через минуту
 st_srp_pvb_at_limit_count	Уже идёт максимум матчей с ботами одновременно (%1$s/%2$s), попробуйте через минуту
 st_srp_pvb_busy	%1$s (занято)
@@ -4818,7 +4818,7 @@ st_srp_vulkan_dedicated_gpu_hint	Выбирает более мощную вид
 st_srp_vulkan_frame_limit	Ограничение FPS
 st_srp_vulkan_frame_limit_hint	Ограничивает, сколько кадров в секунду рисует игра.
 st_srp_vulkan_low_latency	Снизить задержку ввода
-st_srp_vulkan_low_latency_hint	Игра быстрее отзывается на мышь.\n+ Прицел реагирует быстрее\n- На некоторых ПК может идти менее плавно
+st_srp_vulkan_low_latency_hint	Каждый кадр рисуется по вашему последнему вводу.\n+ Прицел реагирует до кадра раньше\n- Ниже частота кадров, когда упор в процессор\nС Vulkan часть применится после перезапуска.
 st_srp_vulkan_off	Выкл.
 st_srp_vulkan_options	Настройки Vulkan
 st_srp_vulkan_overlay	Оверлей

@@ -3240,7 +3240,7 @@ st_online_store	Kupi zlato
 st_onyx_activation_hint	Oniks je aktiviran! Tokom %s s neprijateljski meci nanose manje štete i slabije probijaju oklop.
 st_onyx_pickup_hint	Artefakt Oniks. Smanjuje štetu i probojnost metaka koji vas pogode za {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%.
 st_open	Otvori
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Gama:
 st_options_apply	Primeni
 st_options_cancel	Otkaži
@@ -3866,7 +3866,7 @@ st_srp_ammo_slug	Kugla
 st_srp_ammo_socom16_desc	Pancirni meci 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Osobine municije
-st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ 2xTAA: mirna slika u pokretu, oštra kad stojiš; FXAA: skoro besplatno\n- 2xTAA: malo mekša u pokretu, malo manje slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
+st_srp_antialiasing_hint	Izglađuje nazubljene ivice.\n+ TAA: mirna slika u pokretu, oštra kad stojiš; FXAA: skoro besplatno\n- TAA: malo mekša u pokretu, malo manje slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
 st_srp_ao_quality_hint	Meke senke u uglovima i gde se predmeti dodiruju.\n+ HDAO je mirniji od SSAO; SSDO prigušuje i svetlo lampi i sunca\n- Svaki korak smanjuje broj slika, SSDO najviše\n- SSAO može da pokaže slabe pruge na kosim zidovima
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
@@ -4522,7 +4522,7 @@ st_srp_players_favourite_weapon	Omiljeno oružje
 st_srp_players_title	Igrači
 st_srp_points_spent	Potrošeni poeni
 st_srp_possible_modifiers	Mogući modifikatori
-st_srp_post_process_quality_hint	Sunčevi zraci, zamućenje pokreta i glatko senčenje.\n+ Visoko: najfiniji zraci, okluzija (AO) bez treperenja\n- Mali gubitak slika u sekundi\n- Najniže: bez zamućenja pokreta, 2xTAA razmazuje pokretno
+st_srp_post_process_quality_hint	Sunčevi zraci, zamućenje pokreta i glatko senčenje.\n+ Visoko: najfiniji zraci, okluzija (AO) bez treperenja\n- Mali gubitak slika u sekundi\n- Najniže: bez zamućenja pokreta, TAA razmazuje pokretno
 st_srp_pvb_at_limit	Već je pokrenut najveći dozvoljeni broj mečeva protiv botova, pokušaj ponovo za minut
 st_srp_pvb_at_limit_count	Već je pokrenut najveći dozvoljeni broj mečeva protiv botova (%1$s/%2$s), pokušaj ponovo za minut
 st_srp_pvb_busy	%1$s (zauzeto)
@@ -4818,7 +4818,7 @@ st_srp_vulkan_dedicated_gpu_hint	Na laptopovima bira jaču grafičku karticu.\n+
 st_srp_vulkan_frame_limit	Ograničenje FPS
 st_srp_vulkan_frame_limit_hint	Ograničava koliko slika u sekundi igra crta.
 st_srp_vulkan_low_latency	Smanji kašnjenje unosa
-st_srp_vulkan_low_latency_hint	Igra brže reaguje na miš.\n+ Nišan reaguje brže\n- Na nekim računarima može biti manje glatko
+st_srp_vulkan_low_latency_hint	Svaka slika se crta iz tvog najnovijeg unosa.\n+ Nišan reaguje do jedne slike ranije\n- Manje slika u sekundi kad procesor koči\nSa Vulkanom deo važi tek posle ponovnog pokretanja.
 st_srp_vulkan_off	Isključeno
 st_srp_vulkan_options	Vulkan opcije
 st_srp_vulkan_overlay	Prikaz performansi

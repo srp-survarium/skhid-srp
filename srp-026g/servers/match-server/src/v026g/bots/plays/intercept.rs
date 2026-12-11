@@ -410,7 +410,7 @@ impl Ctx<'_> {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) || !cx.bot_can_offer(PlayKind::Intercept) {
+    if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) || !cx.bot_can_offer(PlayKind::Intercept) {
         return;
     }
     let recent = (cx.num(PlayKind::Intercept, "theft_recent_s") * 1000.0) as u32;

@@ -906,11 +906,92 @@ package
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout"];
         private static const GRAPHICS_HINT:int = 76;
 
+        // "Reduce input lag" (exe patch 349, docs/notes/low-latency.md): its label's and hint's places in `texts`.
+        private static const LOW_LATENCY:String = "srp_dxvk_low_latency";
+        private static const LOW_LATENCY_LABEL:int = 22;
+        private static const LOW_LATENCY_HINT:int = 32;
+
+        // "Reduce input lag" with each renderer (the Renderer list's DirectX 11, then Vulkan): a checkbox row of the
+        // right column under Performance readout, from the exe's answer, enabled, at Performance readout's x (its
+        // box and text), a checkbox row's step under it (Fullscreen's to Vertical sync's), above the window's
+        // bottom; not in the Vulkan options' panel (which keeps Tear-free); a toggle pending until Apply, Cancel
+        // putting the saved state back, the exe's answer kept; then every language's label on one line inside the
+        // right column.
+        private function checkLowLatency():void
+        {
+            var root:* = loader.content;
+            var settings:* = root.settings_window;
+            var c:*;
+            var box:*;
+            for each (var renderer:String in ["0", "1"])
+            {
+                graphicsTab(settings, renderer);
+                c = settings.settings_content;
+                box = c.getChildByName("_" + LOW_LATENCY);
+                var perf:* = c.getChildByName("_srp_perf_readout");
+                var api:String = renderer == "1" ? "Vulkan" : "DirectX 11";
+                require(box != null && box.visible && box.enabled && box.alpha == 1 && box.label == texts[0][LOW_LATENCY_LABEL]
+                    && !box.selected && !settings.btn_accept.enabled,
+                    "Reduce input lag with " + api + ": a row of the tab with the exe's label, enabled, off, nothing pending");
+                box.validateNow();
+                perf.validateNow();
+                require(perf.visible && near(box.x, perf.x) && near(box.textField.x, perf.textField.x)
+                    && near(box.y - perf.y, c._vsync.y - c._fullscreen.y),
+                    "Reduce input lag: under Performance readout at its x, a checkbox row's step (" + box.x + "," + box.y
+                    + ", the readout " + perf.x + "," + perf.y + ")");
+                var bottom:Number = c.bottomContainer.getBounds(c).bottom;
+                var column:Array = [c._distance_detail, perf, box];
+                for (var i:int = 0; i < column.length; ++i)
+                {
+                    var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
+                    require(span(column[i])[1] <= next + 1, "Reduce input lag: " + column[i].name + " (" + span(column[i])
+                        + ") over the next (" + next + ")");
+                }
+                if (renderer == "1")
+                {
+                    click(c.getChildByName("_srp_vulkan"));
+                    var open:* = named(stage, "_srp_vulkan_panel");
+                    require(open != null, "Reduce input lag: the Vulkan options open with Vulkan picked");
+                    var body:* = open.getChildAt(open.numChildren - 1);
+                    require(body.getChildByName("_" + LOW_LATENCY) == null && body.getChildByName("_srp_dxvk_tear_free") != null,
+                        "Reduce input lag: not in the Vulkan options' panel, Tear-free still there");
+                    settings.closePanel();
+                }
+                box.selected = true;
+                require(settings.btn_accept.enabled, "Reduce input lag: checked is a change");
+                click(settings.btn_cancel);
+                require(!box.selected && !settings.btn_accept.enabled, "Reduce input lag: Cancel unchecks it");
+                box.selected = true;
+                click(settings.btn_accept);
+                require(box.selected && !settings.btn_accept.enabled, "Reduce input lag: Apply keeps it checked");
+                root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "1", renderer == "1" ? "0" : "1");
+                require(box.selected && !settings.btn_accept.enabled, "Reduce input lag: the exe's answer keeps it");
+                root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "0", "0");
+                require(!box.selected && !settings.btn_accept.enabled, "Reduce input lag: the exe's answer off unchecks it");
+                trace("DISPLAY HINTS low latency with " + api + ": at " + box.x + "," + box.y + " under Performance readout "
+                    + perf.y + ", the window's bottom " + bottom);
+            }
+            var right:Number = c._motion_blur.x + c._motion_blur.width;
+            var widest:Number = 0;
+            for each (var t:Array in texts)
+            {
+                root.srp_check_option(LOW_LATENCY, t[LOW_LATENCY_LABEL], "0", "0");
+                box.validateNow();
+                var end:Number = box.x + box.textField.x + box.textField.textWidth + 4;
+                require(box.textField.numLines == 1 && end <= right, "Reduce input lag: " + t[LOW_LATENCY_LABEL]
+                    + " on one line inside the right column (to " + end + " of " + right + ")");
+                widest = Math.max(widest, end);
+            }
+            root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "0", "0");
+            trace("DISPLAY HINTS low latency pass: both renderers, the widest label to " + widest + " of " + right);
+        }
+
         // Hover each hinted Graphics control in each language: Borderless (with Fullscreen off in every other
-        // language), Vertical sync, then HINTED.
+        // language), Vertical sync, Reduce input lag (DirectX 11 in every other language, Vulkan in the rest), then
+        // HINTED.
         private function checkDisplayHint(index:int):void
         {
-            var per:int = 2 + HINTED.length;
+            var per:int = 3 + HINTED.length;
             if (index == texts.length * per)
             {
                 trace("DISPLAY HINTS pass: " + per + " Graphics controls in " + texts.length + " languages");
@@ -932,10 +1013,11 @@ package
                 }
                 var content:* = settings.settings_content;
                 var box:* = row == 0 ? content.getChildByName("_srp_borderless") : row == 1 ? content._vsync
-                    : content.getChildByName(HINTED[row - 2]);
-                var text:String = t[row == 0 ? 57 : row == 1 ? 58 : GRAPHICS_HINT + row - 2];
-                require(box != null, (row < 2 ? "a checkbox" : HINTED[row - 2]) + " is on the tab");
+                    : row == 2 ? content.getChildByName("_" + LOW_LATENCY) : content.getChildByName(HINTED[row - 3]);
+                var text:String = t[row == 0 ? 57 : row == 1 ? 58 : row == 2 ? LOW_LATENCY_HINT : GRAPHICS_HINT + row - 3];
+                require(box != null, (row < 3 ? "a checkbox" : HINTED[row - 3]) + " is on the tab");
                 require(box.visible && box.mouseEnabled, box.name + " must receive hover");
+                if (row == 2) require(box.enabled, box.name + " enabled with " + (language % 2 ? "Vulkan" : "DirectX 11"));
                 if (borderless) require(box.enabled == settings.settings_content._fullscreen.selected, "Fullscreen controls Borderless");
                 require(box.tipData && box.tipData.name == text, box.name + " has its translated text");
                 box.validateNow();
@@ -952,7 +1034,7 @@ package
                         box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
                         require(tipOf(stage), box.name + " keeps its hint while the pointer stays on it");
                         // the screenshot: English, Shadows quality's hint
-                        var shot:Boolean = language == 0 && HINTED[row - 2] == "_shadow_q";
+                        var shot:Boolean = language == 0 && row == 2;
                         if (shot) trace("DISPLAY HINTS SHOT");
                         setTimeout(function():void {
                             try
@@ -1782,6 +1864,7 @@ package
             root.show_settings(true);
             if (loaderInfo.parameters.displayHints)
             {
+                checkLowLatency();
                 checkDisplayHint(0);
                 return;
             }

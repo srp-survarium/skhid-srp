@@ -140,6 +140,7 @@ pub(crate) use driven::world_period;
 #[cfg(test)]
 pub(crate) use driven::Handover;
 mod late_join;
+mod late_watch;
 mod live;
 mod rejoin_window;
 mod start;
@@ -255,9 +256,16 @@ const RESYNC_WORLD_RESEND_MARGIN_MS: u32 = 50;
 /// A resynced client's clock is put this far past the match clock at most
 /// for the way of its 0xE5 (half its round trip).
 const RESYNC_ONE_WAY_MAX_MS: u32 = 250;
-/// A resynced client's clock is put this far past its own clock and past
-/// its newest input seen (`Game::sync_start`).
-const RESYNC_CLOCK_MARGIN_MS: u32 = 100;
+/// A resynced client's clock is put past its own clock and past its newest
+/// input seen (`Game::sync_start`) by a margin of its own line
+/// (`resync_clock_margin`): this much at least, for the frame its game
+/// holds the 0xE5 and what the clock's tolerance leaves open ...
+const RESYNC_CLOCK_MARGIN_MIN_MS: u32 = 20;
+/// ... and this much at most, what every resync got before: the margin of
+/// a line whose round trips are spread wider than that, or not known yet.
+const RESYNC_CLOCK_MARGIN_MAX_MS: u32 = 100;
+/// The round trips a line's margin needs: with fewer it gets the most.
+const RESYNC_CLOCK_MARGIN_SAMPLES: usize = 8;
 /// The replay of a resync (the others' inputs and the roster changes since
 /// its snapshot) is acked within this, or the sync is done again.
 const REPLAY_ACK_WAIT: Duration = Duration::from_secs(3);
@@ -1131,6 +1139,9 @@ struct Peer {
     discard_run: Option<DiscardRun>,
     lag_ms: Option<i64>,
     correction: Option<(Instant, i64, Duration)>,
+    /// Its inputs against the bound proposed for late inputs: counted,
+    /// never acted on.
+    late: late_watch::Watch,
     /// Clocks assigned by 0xE5, retained across retries even without an
     /// answer. Invalidated when 0xE7 starts moving the clock.
     assigned_clock: AssignedClock,
@@ -1759,6 +1770,7 @@ impl Game {
             agreed_at: None,
             discard_run: None,
             lag_ms: None,
+            late: late_watch::Watch::default(),
             correction: None,
             clock_offset_pending: None,
             assigned_clock: AssignedClock::default(),
@@ -2979,7 +2991,8 @@ impl Game {
     ///
     /// One resynced while it plays (match.md section 30): never behind its
     /// own clock as the 0xE5 arrives, nor behind its newest own input seen.
-    /// The first assignment and newest input get [`RESYNC_CLOCK_MARGIN_MS`].
+    /// The first assignment and newest input get its line's margin
+    /// (`resync_clock_margin`).
     /// A game whose clock was put back
     /// made its inputs for ticks it had sent once more, with other contents
     /// (live, 2026-10-14: one player 22 such ticks in a match), which the
@@ -3001,13 +3014,14 @@ impl Game {
             let Some(peer) = self.peers[index].as_ref() else {
                 return clock;
             };
+            let margin = resync_clock_margin(&peer.round_trips);
             let newest = peer
                 .inputs_seen
                 .iter()
                 .copied()
                 .chain(peer.profiles_seen.iter().map(|(at, _)| *at))
                 .max()
-                .map_or(0, |at| at + RESYNC_CLOCK_MARGIN_MS);
+                .map_or(0, |at| at + margin);
             // Keep the upper bound across generations, answered or not.
             // `send_sync` already includes the assigned lead in lag_ms;
             // forgetting this bound would add the margin again on retry.
@@ -3019,7 +3033,7 @@ impl Game {
             let own = match given {
                 // Already assigned: ahead only, without another margin.
                 Some(given) => given.max(measured),
-                None => measured + RESYNC_CLOCK_MARGIN_MS,
+                None => measured + margin,
             };
             return own.max(newest);
         }
@@ -4118,7 +4132,26 @@ impl Game {
             &peer.placed,
             clock.saturating_sub(behind),
             reach,
+            HORIZON_MS,
         );
+        // Measured, not applied: this input against the bound proposed for
+        // late inputs (`late_watch`).
+        let allowance = late_watch::allowance(&peer.round_trips, peer.round_trip);
+        forget_placed(&mut peer.late.would_be, clock);
+        let would = match place(
+            LateInputs::Move,
+            clock,
+            time,
+            &peer.late.would_be,
+            clock.saturating_sub(behind),
+            0,
+            allowance,
+        ) {
+            Placing::Keep => late_watch::Would::Keep,
+            Placing::Move(to) => late_watch::Would::Move(to),
+            Placing::Discard => late_watch::Would::Refuse,
+        };
+        peer.late.input(time, late, allowance, would, behind > CLOCK_TOLERANCE_MS as u32);
         if time + HORIZON_MS <= clock {
             if placing == Placing::Keep {
                 // Past the horizon, but every other game can still take it
@@ -4222,6 +4255,7 @@ impl Game {
             &peer.placed_profiles,
             clock.saturating_sub(behind),
             reach,
+            HORIZON_MS,
         ) {
             Placing::Keep => {}
             Placing::Discard => {
@@ -5504,6 +5538,7 @@ impl Game {
             self.id,
             input_summary(peer)
         );
+        log::info!("Match {:#x}: player {index} {}", self.id, peer.late.tally.summary());
         was_in
     }
 
@@ -6110,9 +6145,27 @@ impl Game {
                     self.id,
                     input_summary(peer)
                 );
+                log::info!("Match {:#x}: player {index} {}", self.id, peer.late.tally.summary());
                 peer.stage = Stage::Gone;
             }
         }
+        // For the recording: every place's inputs against the late-input
+        // bound, those of the games that left before the end too.
+        let late: Vec<serde_json::Value> = self
+            .peers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, peer)| Some(peer.as_ref()?.late.tally.note(index)))
+            .collect();
+        self.record_note(
+            serde_json::json!({
+                "note": "late_inputs_measured",
+                "floor_ms": late_watch::FLOOR_MS,
+                "most_ms": late_watch::MOST_MS,
+                "places": late,
+            }),
+            now,
+        );
         self.finished_at = Some(now);
     }
 
@@ -6832,6 +6885,9 @@ enum Placing {
 /// `LateInputs::Relay` it stays at its tick while it is less than `reach`
 /// ms behind the match clock (every other game can still take it:
 /// `Game::late_relay_reach`), and is dropped past that.
+///
+/// `horizon`: how far behind the match clock a tick is final for this
+/// placing, [`HORIZON_MS`] for the three settings.
 fn place(
     late_inputs: LateInputs,
     clock: u32,
@@ -6839,8 +6895,9 @@ fn place(
     placed: &VecDeque<(u32, u32)>,
     owner_clock: u32,
     reach: u32,
+    horizon: u32,
 ) -> Placing {
-    let late = time + HORIZON_MS <= clock;
+    let late = time + horizon <= clock;
     if late_inputs != LateInputs::Move {
         let relayed = late_inputs == LateInputs::Relay && clock < time + reach;
         return if late && !relayed {
@@ -6865,7 +6922,7 @@ fn place(
     if !late && !collides && before.is_none_or(|at| at < time) {
         return Placing::Keep;
     }
-    let first = (clock.saturating_sub(HORIZON_MS) / TICK_MS + 1) * TICK_MS + time % TICK_MS;
+    let first = (clock.saturating_sub(horizon) / TICK_MS + 1) * TICK_MS + time % TICK_MS;
     let mut to = first;
     while to <= time || taken(to) || before.is_some_and(|at| to <= at) {
         to += TICK_MS;
@@ -7113,6 +7170,30 @@ fn takes_inputs(peer: &Peer) -> bool {
 /// half its round trip, at most [`RESYNC_ONE_WAY_MAX_MS`].
 fn one_way(peer: &Peer) -> u32 {
     (peer.round_trip / 2).min(RESYNC_ONE_WAY_MAX_MS)
+}
+
+/// How far past its measured clock a resynced client's clock is put, from
+/// its latest round trips ([`ROUND_TRIPS_KEPT`]).
+///
+/// The measured clock is the match clock, half the last round trip and the
+/// lag the pings showed. The game's own clock as it takes the 0xE5 is
+/// further on by what that 0xE5 took longer than half the last round trip,
+/// by the frame the game held it, and by what the lag was off (up to
+/// [`CLOCK_TOLERANCE_MS`] is never corrected). The margin is for that:
+/// [`RESYNC_CLOCK_MARGIN_MIN_MS`] and half of what a slow round trip of
+/// this line (its 90th percentile) takes longer than its shortest, at most
+/// [`RESYNC_CLOCK_MARGIN_MAX_MS`]. A steady line's is 20 to 30 ms, which
+/// the 0xE7 after the resync takes back in a tenth of a second; with 100 ms
+/// for every line that was a third of a second at 0.7 of the game's speed
+/// after every resync (`docs/notes/resync_clock_margin.md`).
+fn resync_clock_margin(round_trips: &VecDeque<u32>) -> u32 {
+    if round_trips.len() < RESYNC_CLOCK_MARGIN_SAMPLES {
+        return RESYNC_CLOCK_MARGIN_MAX_MS;
+    }
+    let mut sorted: Vec<u32> = round_trips.iter().copied().collect();
+    sorted.sort_unstable();
+    let slow = sorted[sorted.len() * 9 / 10 - 1];
+    (RESYNC_CLOCK_MARGIN_MIN_MS + (slow - sorted[0]) / 2).min(RESYNC_CLOCK_MARGIN_MAX_MS)
 }
 
 /// The way to the client for a resynced world's age limit: half its usual
@@ -7493,6 +7574,15 @@ impl Game {
         self.peers[index].as_ref().map_or(0, |peer| peer.reloads)
     }
 
+    /// Its inputs against the bound proposed for late inputs: looked at,
+    /// past it, would be moved, would be refused (`late_watch`).
+    pub fn late_measured(&self, index: usize) -> (u32, u32, u32, u32) {
+        self.peers[index].as_ref().map_or((0, 0, 0, 0), |peer| {
+            let tally = &peer.late.tally;
+            (tally.inputs, tally.past, tally.would_move, tally.would_refuse)
+        })
+    }
+
     /// How many of its inputs were not relayed for their rotation.
     pub fn inputs_refused(&self, index: usize) -> u32 {
         self.peers[index]
@@ -7709,7 +7799,9 @@ mod tests {
 
         // Like 67ea552c generations5..9: no time replies during the
         // retries. A timeout allows each world to go; none is loaded.
-        // The initial clock lead includes the100ms safety margin.
+        // The initial clock lead includes the margin: the most, 100 ms,
+        // for a line that has shown no round trips.
+        game.peers[2].as_mut().unwrap().round_trips.clear();
         let mut leads = Vec::new();
         for attempt in 0..5 {
             let now = began + Duration::from_millis(attempt * 2_000);
@@ -7732,6 +7824,81 @@ mod tests {
     }
 
     #[test]
+    fn a_resync_margin_is_the_spread_of_the_lines_round_trips() {
+        let margin =
+            |round_trips: &[u32]| resync_clock_margin(&round_trips.iter().copied().collect());
+        // Not measured yet: the most.
+        assert_eq!(margin(&[]), 100);
+        assert_eq!(margin(&[40; 7]), 100);
+        // A steady line: the least.
+        assert_eq!(margin(&[40; 8]), 20);
+        assert_eq!(margin(&[40; 32]), 20);
+        // One slow round trip in 32 is not the line's spread ...
+        let mut spiked = [40; 32];
+        spiked[5] = 900;
+        assert_eq!(margin(&spiked), 20);
+        // ... a tenth and more of them slow is: half of what the 90th
+        // percentile takes longer than the shortest.
+        let mut uneven = [40; 32];
+        uneven[..5].fill(100);
+        assert_eq!(margin(&uneven), 50);
+        // Never more than every resync got before.
+        uneven[..5].fill(700);
+        assert_eq!(margin(&uneven), 100);
+    }
+
+    #[test]
+    fn a_resync_puts_a_steady_lines_clock_its_margin_ahead_once() {
+        use crate::v026g::tests::{Bench, MAP_BATTERIES};
+
+        let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+        bench.join_all();
+        let began = bench.now();
+        let game = bench.server.games.get_mut(&bench.match_id).unwrap();
+        let snapshot = game.newest_snapshot().unwrap();
+        game.clock_start = Some((began, 72_310));
+        let peer = game.peers[2].as_mut().unwrap();
+        peer.assigned_clock.forget();
+        peer.lag_ms = Some(3);
+        peer.round_trip = 60;
+        peer.round_trips = [58, 60, 61, 60, 59, 60, 62, 60, 64, 60].into();
+        peer.correction = None;
+        peer.correcting_until = None;
+        peer.clock_offset_pending = None;
+        peer.correction_ends = None;
+        peer.inputs_seen.clear();
+        peer.profiles_seen.clear();
+        peer.lags.clear();
+        // Half the round trip, less the lag of 3 ms, and 20 + (62 - 58) / 2.
+        let mut leads = Vec::new();
+        for attempt in 0..3 {
+            let now = began + Duration::from_millis(attempt * 2_000);
+            let clock = game.clock(now);
+            let world = Snapshot {
+                time: clock - 500,
+                ..snapshot.clone()
+            };
+            game.begin_timing(2, &world, false, now);
+            let peer = game.peers[2].as_mut().unwrap();
+            leads.push(peer.set_times.back().unwrap().start - clock);
+            peer.time_confirmed = true;
+            let later = now + Duration::from_millis(800);
+            game.send_sync(2, world, false, later);
+            game.redo_sync(2, false, "test: world not loaded", later);
+        }
+        assert_eq!(leads, [49; 3]);
+        // Its newest input seen gets the same margin.
+        let peer = game.peers[2].as_mut().unwrap();
+        peer.assigned_clock.forget();
+        peer.inputs_seen.insert(80_000);
+        let now = began + Duration::from_millis(1_000);
+        assert_eq!(
+            game.sync_start(2, snapshot.time, false, game.clock(now), now),
+            80_022
+        );
+    }
+
+    #[test]
     fn assigned_clock_keeps_new_inputs_and_survives_old_replies_until_correction() {
         use crate::v026g::tests::{Bench, MAP_BATTERIES};
 
@@ -7745,6 +7912,8 @@ mod tests {
         peer.assigned_clock.forget();
         peer.lag_ms = Some(0);
         peer.round_trip = 100;
+        // A line that has shown no round trips: the most, 100 ms.
+        peer.round_trips.clear();
         peer.correction = None;
         peer.correcting_until = None;
         peer.clock_offset_pending = None;
@@ -8072,17 +8241,17 @@ mod tests {
     fn a_late_input_is_dropped_or_moved_to_the_first_open_tick() {
         let none = VecDeque::new();
         let at = |clock: u32, time: u32, placed: &VecDeque<(u32, u32)>| {
-            place(LateInputs::Move, clock, time, placed, clock, 0)
+            place(LateInputs::Move, clock, time, placed, clock, 0, HORIZON_MS)
         };
         // In time: stays, with either setting.
         assert_eq!(at(1_000, 800, &none), Placing::Keep);
         assert_eq!(
-            place(LateInputs::Discard, 1_000, 800, &none, 1_000, 0),
+            place(LateInputs::Discard, 1_000, 800, &none, 1_000, 0, HORIZON_MS),
             Placing::Keep
         );
         // At 1000 ms the ticks up to 750 are final: 800 is the first open.
         assert_eq!(
-            place(LateInputs::Discard, 1_000, 750, &none, 1_000, 0),
+            place(LateInputs::Discard, 1_000, 750, &none, 1_000, 0, HORIZON_MS),
             Placing::Discard
         );
         assert_eq!(at(1_000, 600, &none), Placing::Move(800));
@@ -8101,11 +8270,11 @@ mod tests {
         // The owner's clock runs behind (just resynced): the open tick is
         // not in its past, where it could still make an input.
         assert_eq!(
-            place(LateInputs::Move, 1_000, 600, &none, 820, 0),
+            place(LateInputs::Move, 1_000, 600, &none, 820, 0, HORIZON_MS),
             Placing::Discard
         );
         assert_eq!(
-            place(LateInputs::Move, 1_000, 600, &none, 850, 0),
+            place(LateInputs::Move, 1_000, 600, &none, 850, 0, HORIZON_MS),
             Placing::Move(800)
         );
         // Too many of its ticks taken: dropped.
@@ -8119,23 +8288,23 @@ mod tests {
         // time, and must not stay there, nor be dropped.
         let moved = VecDeque::from([(600, 800)]);
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &moved, 1_000, 0),
+            place(LateInputs::Move, 1_000, 800, &moved, 1_000, 0, HORIZON_MS),
             Placing::Move(850)
         );
         // Also when the owner's clock is behind, or a later one is in.
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &moved, 700, 0),
+            place(LateInputs::Move, 1_000, 800, &moved, 700, 0, HORIZON_MS),
             Placing::Move(850)
         );
         let chain = VecDeque::from([(600, 800), (850, 850)]);
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &chain, 1_000, 0),
+            place(LateInputs::Move, 1_000, 800, &chain, 1_000, 0, HORIZON_MS),
             Placing::Move(900)
         );
         // An input in time that an earlier, moved one went past follows it.
         let past = VecDeque::from([(600, 850)]);
         assert_eq!(
-            place(LateInputs::Move, 1_050, 830, &past, 1_050, 0),
+            place(LateInputs::Move, 1_050, 830, &past, 1_050, 0, HORIZON_MS),
             Placing::Move(880)
         );
     }

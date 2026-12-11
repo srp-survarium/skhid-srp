@@ -88,8 +88,8 @@ fn sides(registry: &MatchRegistry, match_id: u32) -> (Vec<u8>, Vec<(u8, u8)>) {
 /// Every place of a free-for-all is on a side of its own (4 + its place)
 /// and in no squad, whatever the lobby seated it as; its static info
 /// builds, and says the kills that win. The server's bots play none: a
-/// free-for-all with a place of theirs is refused (`bots::objective::Mode::
-/// of_match`: they know two teams only).
+/// free-for-all with a place of theirs is refused (`bots::objective::
+/// ModeRules::for_match`: they know two teams only).
 #[test]
 fn a_free_for_all_gives_every_place_a_side_of_its_own_and_no_squad() {
     let registry = MatchRegistry::new("127.0.0.1", 1236);
@@ -135,7 +135,7 @@ fn a_match_of_two_teams_keeps_the_lobbys_teams_and_squads() {
     }
 }
 
-/// Timed batteries: the server's bots are put in none (`bots::objective::Mode::of_match`), so a match of it with a place
+/// Timed batteries: the server's bots are put in none (`bots::objective::ModeRules::for_match`), so a match of it with a place
 /// of theirs is refused; one of players only is made, as are batteries and Team Deathmatch with bots above.
 #[test]
 fn a_timed_batteries_match_takes_no_server_bots() {

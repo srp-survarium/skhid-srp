@@ -12,8 +12,8 @@
 //!   Gameplay tab's `srp_tank_autostart` (patch 252 reads it), the Graphics tab's `srp_perf_readout` (patch 285's), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
 //!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
-//!   and the Vulkan options' `srp_dxvk_low_latency`,
-//!   `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
+//!   "Reduce input lag" `srp_dxvk_low_latency` (either renderer: patch 349, low_latency.rs),
+//!   and the Vulkan options' `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
 //! - the Settings' call (`options.callback`, after patch 79): a setting's
 //!   name answers the main menu with `root.srp_check_option(name, label,
 //!   saved)`, and with "1" or "0" (a list: its index) saves that first
@@ -165,6 +165,8 @@ pub static BORDERLESS: Setting = Setting::new(c"srp_borderless", c"st_srp_border
 
 // The Vulkan options under it (docs/notes/dxvk-option.md, "Vulkan options"):
 // the next start with DXVK gives them to it ([`VulkanOptions`]).
+/// "Reduce input lag": DXVK's latency sleep at the next start with DXVK, and patch 349's logic pace
+/// (low_latency.rs) with either renderer, at once.
 pub static LOW_LATENCY: Setting = Setting::new(c"srp_dxvk_low_latency", c"st_srp_vulkan_low_latency");
 pub static TEAR_FREE: Setting = Setting::new(c"srp_dxvk_tear_free", c"st_srp_vulkan_tear_free");
 /// On by default: a user.cfg without its line prefers the dedicated GPU.
@@ -1122,8 +1124,9 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// checkbox's label as the group shows it (inverted), the crosshair list's
 /// three choices, the stock fixed minimap checkbox's label; then the
 /// Graphics tab's Renderer list's two choices, its note (the Language
-/// choice's "Applies after restart."), the Vulkan options' button and its
-/// five options' hints (in the panel's order); then the Controls tab's "Key
+/// choice's "Applies after restart."), the Vulkan options' button, the
+/// frame rate limit's hint, the overlay's, Reduce input lag's (a row of the
+/// tab), Tear-free's and the dedicated GPU's; then the Controls tab's "Key
 /// bindings" button and window (the main menu's SrpKeysWindow) and the
 /// window's five kinds of action; then the Borderless and Vertical sync hints;
 /// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,

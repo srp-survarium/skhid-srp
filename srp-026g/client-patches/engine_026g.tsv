@@ -92,12 +92,14 @@ engine_query_performance_counter	0x870158	-	unsigned int engine_query_performanc
 engine_query_performance_frequency	0x870150	-	unsigned int engine_query_performance_frequency(unsigned int *frequency)	import	
 engine_get_current_thread_id	0x870118	-	unsigned int engine_get_current_thread_id(void)	import	
 engine_set_event	0x8700e8	-	unsigned int engine_set_event(unsigned int handle)	import	
+engine_create_event_a	0x8700ec	-	void *engine_create_event_a(void *attributes, unsigned int manual_reset, unsigned int initial_state, const char *name)	import	
 engine_tls_get_value	0x8700e0	-	struct thread_tls *engine_tls_get_value(unsigned int index)	import	
 engine_update_skeleton	0x022490	EDI:scene_renderer ESP+4:instance ESP+8:bones ESP+12:second ESP+16:count	void engine_update_skeleton(struct scene_renderer *scene_renderer, struct render_model_instance *instance, const float *bones, const float *second, unsigned int count)	thunk	
 engine_point_to_screen	0x23dec0	ESP+4:game ESP+8:point ESP+12:out	unsigned int engine_point_to_screen(void *game, const float *point, float *out)	thunk
 engine_cc_string	0x0ec860	EAX:object ESP+4:name ESP+8:buffer ESP+12:size ESP+16:saved	void engine_cc_string(struct cc_string *object, const char *name, char *buffer, unsigned int size, unsigned int saved)	thunk	
 engine_setlocale	0x426ae1	ESP+4:category ESP+8:locale	char *engine_setlocale(unsigned int category, const char *locale)	cdecl	
 engine_save_user_config	0x1e9030	-	void engine_save_user_config(void)	cdecl	
+engine_console_execute	0x0eb980	ESP+4:line ESP+8:filter ESP+12:mask	void engine_console_execute(const char *line, unsigned int filter, unsigned int mask)	cdecl	
 engine_translate_text	0x1ff0f0	ECX:translator ESP+4:key ESP+8:output	void engine_translate_text(struct text_translator *translator, const char *key, char *out)	thiscall	
 engine_get_user_default_lcid	0x87027c	-	unsigned int engine_get_user_default_lcid(void)	import	
 engine_lobby_query_resources	0x21e450	EAX:menu	void engine_lobby_query_resources(struct lobby_menu *menu)	thunk	

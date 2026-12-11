@@ -285,7 +285,7 @@ info, decoded with the server's own parser):
   pay, with the winners above **(pick)**.
 - **Bots:** none. The server's bots play the battery modes and Team Deathmatch only
   (`pvb::bots_play`), and the match server refuses them in any other mode
-  (`bots::objective::Mode::of_match`): mode 20 is refused the same way **(pick)**.
+  (`bots::objective::ModeRules::for_match`): mode 20 is refused the same way **(pick)**.
 - **Dropped guns:** no pickup in this mode (a picked gun would be a second firearm) **(pick)**.
 
 ## Where it is played

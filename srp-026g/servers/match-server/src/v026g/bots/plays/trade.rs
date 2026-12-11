@@ -318,7 +318,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         let stale_strike_point = cx.tuning.tdm.strike.is_some()
             && matches!(target, TargetRef::Point(pt) if !has_partner_death_near(cx, pt))
-            && (cx.team.tdm_strike.role(cx.me.place).is_some() || !cx.view.objective().has_homes());
+            && (cx.team.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().score() == crate::v026g::bots::objective::ScoreKind::Tickets);
         if !stale_strike_point {
             out.extend(cx.candidate(PlayKind::Trade, target, None));
         }
