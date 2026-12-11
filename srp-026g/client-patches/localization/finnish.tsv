@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Valitsee kannettavissa tehokkaamman näytönohj
 st_srp_vulkan_frame_limit	Kuvataajuusraja
 st_srp_vulkan_frame_limit_hint	Rajoittaa, montako kuvaa sekunnissa peli piirtää.
 st_srp_vulkan_low_latency	Vähennä syöteviivettä
-st_srp_vulkan_low_latency_hint	Peli reagoi hiireen nopeammin.\n+ Tähtäys reagoi nopeammin\n- Voi tuntua joillain koneilla vähemmän sulavalta
+st_srp_vulkan_low_latency_hint	Jokainen kuva piirretään uusimmasta syötteestäsi.\n+ Tähtäys reagoi jopa kuvan aiemmin\n- Vähemmän kuvia, kun suoritin rajoittaa\nVulkanilla osa toimii vasta uudelleenkäynnistyksen jälkeen.
 st_srp_vulkan_off	Pois
 st_srp_vulkan_options	Vulkan-asetukset
 st_srp_vulkan_overlay	Suorituskykynäyttö

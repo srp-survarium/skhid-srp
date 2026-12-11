@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Выбірае больш магутную ві
 st_srp_vulkan_frame_limit	Абмежаванне FPS
 st_srp_vulkan_frame_limit_hint	Абмяжоўвае, колькі кадраў у секунду малюе гульня.
 st_srp_vulkan_low_latency	Знізіць затрымку ўводу
-st_srp_vulkan_low_latency_hint	Гульня хутчэй адгукаецца на мыш.\n+ Прыцэл рэагуе хутчэй\n- На некаторых ПК можа ісці менш плаўна
+st_srp_vulkan_low_latency_hint	Кожны кадр малюецца па вашым апошнім уводзе.\n+ Прыцэл рэагуе да кадра раней\n- Ніжэйшая частата кадраў, калі ўпор у працэсар\nЗ Vulkan частка прыменіцца пасля перазапуску.
 st_srp_vulkan_off	Выкл.
 st_srp_vulkan_options	Налады Vulkan
 st_srp_vulkan_overlay	Аверлэй

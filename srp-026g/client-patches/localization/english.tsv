@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Picks the stronger graphics card on laptops.\n+
 st_srp_vulkan_frame_limit	Frame rate limit
 st_srp_vulkan_frame_limit_hint	Caps how many frames per second the game draws.
 st_srp_vulkan_low_latency	Reduce input lag
-st_srp_vulkan_low_latency_hint	Makes the game react sooner to your mouse.\n+ Aim reacts faster\n- May feel less smooth on some PCs
+st_srp_vulkan_low_latency_hint	Draws each frame from your newest mouse and keys.\n+ Aim reacts up to a frame sooner\n- Lower frame rate when the processor is the limit\nWith Vulkan, part of it applies after restart.
 st_srp_vulkan_off	Off
 st_srp_vulkan_options	Vulkan options
 st_srp_vulkan_overlay	Performance overlay

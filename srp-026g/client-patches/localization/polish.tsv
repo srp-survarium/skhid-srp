@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Na laptopach wybiera mocniejszą kartę graficz
 st_srp_vulkan_frame_limit	Limit klatek
 st_srp_vulkan_frame_limit_hint	Ogranicza, ile klatek na sekundę rysuje gra.
 st_srp_vulkan_low_latency	Zmniejsz opóźnienie sterowania
-st_srp_vulkan_low_latency_hint	Gra szybciej reaguje na mysz.\n+ Celowanie reaguje szybciej\n- Na niektórych PC może działać mniej płynnie
+st_srp_vulkan_low_latency_hint	Każda klatka powstaje z najnowszego ruchu myszy i klawiszy.\n+ Celowanie reaguje do klatki szybciej\n- Mniej klatek, gdy ogranicza procesor\nZ Vulkanem część działa po restarcie.
 st_srp_vulkan_off	Wył.
 st_srp_vulkan_options	Opcje Vulkan
 st_srp_vulkan_overlay	Nakładka wydajności

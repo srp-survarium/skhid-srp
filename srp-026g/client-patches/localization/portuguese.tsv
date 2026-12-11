@@ -4816,7 +4816,7 @@ st_srp_vulkan_dedicated_gpu_hint	Escolhe a placa de vídeo mais forte em noteboo
 st_srp_vulkan_frame_limit	Limite de FPS
 st_srp_vulkan_frame_limit_hint	Limita quantos quadros por segundo o jogo desenha.
 st_srp_vulkan_low_latency	Reduzir atraso de entrada
-st_srp_vulkan_low_latency_hint	O jogo responde mais rápido ao mouse.\n+ A mira reage mais rápido\n- Pode ficar menos fluido em alguns PCs
+st_srp_vulkan_low_latency_hint	Cada quadro usa o seu comando mais recente.\n+ A mira reage até um quadro antes\n- Menos FPS quando o processador é o limite\nCom Vulkan, uma parte vale após reiniciar.
 st_srp_vulkan_off	Desligado
 st_srp_vulkan_options	Opções do Vulkan
 st_srp_vulkan_overlay	Overlay de desempenho
