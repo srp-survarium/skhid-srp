@@ -17,7 +17,7 @@ package survarium.rooms
             "st_srp_map_rudnya_v069", "st_srp_map_cs_mp_bath", "st_srp_map_cs_mp_military_1", "st_srp_map_cs_training_camp", "st_srp_map_cs_mp_rembasa", "st_srp_map_soc_ug_station", "st_srp_map_soc_ug_depository",
             "st_srp_map_cs_mp_darkvalley", "st_srp_map_cs_mp_atp", "st_srp_map_cs_mp_firestation", "st_srp_map_cs_mp_sport_center",
             "st_srp_map_school_v021", "st_srp_map_tarakanovsky_fort_v021", "st_srp_map_school_v069", "st_srp_map_vostok_v069", "st_srp_map_rudnya_v021",
-            "st_srp_map_cologne_v069", "st_srp_map_chemical_plant_v021", "st_srp_map_london_v042"];
+            "st_srp_map_cologne_v069", "st_srp_map_chemical_plant_v021", "st_srp_map_london_v042", null, "st_srp_map_cop_close_combat"];
         private static const MODES:Object = {
             "2": "st_srp_mode_protective_device",
             "3": "st_srp_mode_chargers",

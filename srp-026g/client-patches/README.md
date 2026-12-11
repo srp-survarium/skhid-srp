@@ -285,6 +285,9 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/input_timeline.rs`, `src/input_timeline.toml`, `src/vostok/match_input.rs`, `src/vostok/input.rs` (`InputHandler::turn`, `Rotation::values`), `../crates/srp-validate/src/timeline.rs`, `../servers/match-server/src/v026g/client_report.rs` (`Timeline`) | Patch 316: a match's input timeline, for diagnostics (`../docs/notes/match-input-timeline.md`): from the connection's first world (`world_load.loaded`, order 10) to the match's end (`game_world.finish`, order 2) or close (`match_recovery.close`, order 9), each key the game world is given pressed or let go (`tab_cursor.key`, order -1: bound or not, by its DirectInput code; none reaches it while the chat, the console or the menu has the keyboard), each mouse button pressed or let go and the mouse's movement while the view follows it (`mouse.read`, order 1; patch 202's line order 0), and the turn of each frame's input (`input_builder.end`, order 4), timed by the match's clock (the world core's time); nothing while the game counts a text input open (game +586Ch). A second at a time (mouse summed, turn summed, its events with their milliseconds) into pieces of one carrier (client report kind 7, at most 255 a match), each sent as soon as it is full (`game.tick`, order 11) and the last at the end or close; the server gathers a connection's pieces and logs one line in `logs/timeline.log`. Nothing a match computes. Unit tests (`cargo test -p patches input_timeline`, `cargo test -p srp-validate timeline`, the match server's `client_report`); not played, not run on Windows |
 | `rust/patches/src/task_join.rs`, `src/task_join.toml`, `src/vostok/tasks.rs`, `check_task_join_026g.py` | Patch 319: a join of the engine's tasks returns only when every direct child of the list has ended (`../docs/notes/client_patch.md` 3.140): a lohook over thread_pool::wait_for_task_list (`tasks.wait`, 0x10D530, out by its `ret 4`) runs the list's children here (execute_children 0x10D450), then waits on the thread's event through the engine's wait (0xED210) and reads the count again after every wake (the game waited once, and a set left by an earlier join returned it with children running: #2899); it gives the thread its current task back (tls +10Ch, which a child run by the joiner leaves 0) and returns at once for a null list; the list must outlive the join (a child finishes its bookkeeping on it after its decrement) and a join covers direct children only; patches join with `vostok::tasks::join_own_tasks` (no list to name); the bullet manager's and the texture streaming's joins, and `mt_player_draw`'s; nothing a match computes; `tools/check task-join` (Unicorn), `cargo test -p patches task_join` |
 | `rust/patches/src/input_list_room.rs`, `src/input_list_room.toml`, `src/vostok/input_lists.rs`, `check_input_list_room_026g.py` | Patch 318: a match's world keeps 512 input events and 128 inputs of each place, not 27, from rooms of the process heap freed with the lists (README "Room for a match's inputs"; `tools/check input-list-room`) |
+| `rust/patches/src/own_input.rs`, `src/own_input.toml`, `src/vostok/own_input.rs`, `check_own_input_026g.py` | Patch 351: an own input whose tick is 150 ms or more behind the frame that would send it goes on the last tick before that frame, where the game sends it; under that the game's own tick (README "An own input after a long frame", `../docs/notes/client_patch.md` 3.143). Sites `own_input.snap_tick` (0x2D4EFB) and `own_input.kit_snap_tick` (0x2D503B) |
+| `rust/patches/src/history_depth.rs`, `src/history_depth.toml`, `sites_026g.tsv` (`match_core.history_sized`), `check_history_depth_026g.py` | Patch 353: a game keeps 21 states of its world, a second, where it kept 11 (README "A second of kept worlds"; `../docs/notes/resync_line_loss.md`; `tools/check history-depth`): the server's answer on an own input that came late is taken up to 950 ms after the input's tick, not 450. The event horizon stays 500 ms; nothing a match computes |
+| `rust/patches/src/late_relay.rs`, `src/late_relay.toml`, `src/vostok/input_age.rs`, `sites_026g.tsv` (`change_input.player_age`, `change_input.profile_age`), `fields_026g.tsv` (`core_world.newest_state`, `history_item.older`, `change_input_body`, `change_profile_input_body`), `check_late_relay_026g.py` | Patch 354: an input from the server that comes after the event horizon is played at its tick while the world keeps a state from before it, not moved to a tick of this game's own (README "A late relay at its tick"; `../docs/notes/resync_line_loss.md`; `tools/check late-relay`). With patch 353's 21 states: up to 950 ms after the tick. The server's rule on how late an input may be relayed at its tick is not changed; nothing a match computes |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -7270,6 +7273,22 @@ the frame. Run in a game (map 500, 2560 x 1440, 2026-12-09): one step a frame fr
 on, the first two at the pose; the temporal anti-aliasing's jitter in every frame (+-0.25 px,
 alternating), so a capture with it on is jittered as a game is.
 
+Fast captures (2026-12-11, `../docs/notes/capture.md`, "Fast captures"): a `next <idle ms> <path>`
+line keeps the game in the map after its last picture and takes the next script from `<path>`
+(looked for every 100 ms, read, deleted; none in its idle time: exit 0), so one game takes any
+number of scripts; a `console <line>` line runs a console line before the pose after it
+(`console_commands::execute` 0xEB980, engine-library row `engine_console_execute`); `png stored`
+writes the pictures unfiltered in stored deflate blocks. A rest ends when the view is settled
+instead of after its time: a fifth lohook, `streaming.update` (order 1, before patch 137's, which
+leaves the function and is now order 2), counts texture streaming's launches with nothing in flight
+or loaded; after 6 frames from the pose and 4 such launches in a row the eye adaptation is reset
+(the postprocess byte lobby scenes use) and 30 frames drawn before the picture; `wait` and the
+settle time are upper bounds, `settle time` restores fixed rests. New states `Entering`,
+`Steadying`, `Listening`; the step returns an action (console lines, a look for the next script, a
+rest's log line and the adaptation's reset, the exit). Without `SKHID_CAPTURE` each of the five
+hooks returns at its first look (`STARTED` is `OFF`), as before. The arena grows by 12 352 bytes
+(`link_026g.py --sizes`: 3 608 412 bytes, 98.3 % of 0x380000, 61 604 left; main 3 596 060).
+
 Patch 97's connection (`vostok::packet_recovery::Connection`) no longer reads a replay's network
 client as a live one: `replay_network_client` is 0x5AB18 bytes and the live client's options
 holder is at +1F1C48h, so patches 97 and 125 read past it at every frame of a replay, and a replay's
@@ -9293,3 +9312,126 @@ either renderer:
   1000 logic frames of the logic's lead after its tick.
 - Nothing a match computes (no simulation_changes row). `tools/check low-latency` (Unicorn) and
   `cargo test -p patches low_latency`. Not run on Windows; not played.
+
+## An own input after a long frame (patch 351, unreleased)
+
+A game makes its player's input at its frame's time. Unless the input is a precise one (a change of
+the fire key off the grid, sent with its ms in the frame that makes it), it is sent from the next
+50 ms tick: the first frame at or after that tick moves the input onto it (`snap_input` 0x2D4E40 a
+player input, 0x2D4F80 a kit choice: `erase_impl` at the input's time, `insert_impl` at the tick, the
+node's time), replays its world from the state before the input and sends it. The sender
+(`synchronize` 0x27E6D0) takes only the input events newer than the newest simulated time less the
+event horizon, 500 ms (0x27E70C..0x27E75E).
+
+- **The fault** (the original's). When the frame after an input comes 500 ms or more after the
+  input's tick, the input is moved into the game's own world at that tick and skipped by the sender
+  in the same frame; nothing sends it later. The game plays a key or a turn no other game has, its
+  hashes differ from that tick on, and the server resyncs it. Seen in a local match of three games
+  (an input at 57.731, the next frame at 58.492: the game's log has the replay from 57.700, its
+  datagrams carry no input). A frame less late sends the input late by the gap: every other game
+  replays that far back, or the server refuses it and the game must take it back, which it can only
+  while its history still holds the tick.
+- **The patch.** At the moment an own input is put on a tick nobody has been sent it, so the tick is
+  still the game's to choose. Once the frame is 150 ms or more past the input's own tick (`REACH_MS`:
+  the longest way an input may take to the server and still land at its tick in the
+  bound on late inputs draft #3547 proposes), the input goes on the last tick before the frame
+  instead. The two sites are where `snap_input` makes the tick; the handler changes only that
+  number, and the game's own code after it moves the input, marks the world valid up to the state
+  before the input's old time (every state before the gap is still held: the snap runs before the
+  frame moves the world) and sends it in that frame.
+- **What the player gets.** A key pressed or let go, or a turn, just before a hitch of 150 ms or
+  more acts after the hitch, not during it: at most the hitch later. His own screen and the others'
+  agree; nobody replays the hitch's length for it. Under 150 ms nothing changes.
+- **What it leaves alone.** An input on its tick, a precise one, one that holds a part from the
+  network, one with a newer input of the list at or before the tick it would go to (the frame's own
+  new input is at the frame's time, after it), a world at its grid's origin: the game's own tick.
+  A replay has no local place and never runs the snaps (0x2D2E16). Nothing a match computes changes
+  (no `simulation_changes.tsv` row): only which tick an input the game has not sent yet carries.
+- **Not this patch.** An input sent in time and refused by the server after the game's history has
+  lost its tick (a line that drops datagrams for a few hundred ms) still ends in a resync: the
+  oldest state the game holds already has what the input did.
+- `tools/check own-input` (`check_own_input_026g.py`, Unicorn: the game's change_input, snap_inputs,
+  synchronize and discard_input over frames of 16 to 1500 ms) and `cargo test -p patches own_input`.
+## A second of kept worlds (patch 353, unreleased)
+
+A game keeps a state of its world for each 50 ms tick and plays again from one of them when
+something changes a tick it has played. It kept 11 (500 ms): `pvp_match_core_cook::on_resources_loaded`
+counts 128 with `-debug_hash_mismatch`, 1 on a server and (`max_ping_time_in_ms` + 250) / 50 + 1 on a
+game (0x2CBFDC..0x2CC011), and the count becomes the bytes of the states' pool (0x2CC012; a state is
+0C0BCCh; the pool takes its capacity from the bytes, 0x2D3EA0).
+
+The server's answer on a game's own input (0xF1/0xF2 "drop it", 0xEF/0xF0 "it went to another
+tick") is taken only while the game has a state from before the input's tick (`discard_input`
+0x27D820 and `move_input` 0x27D2D0 search the states for one, 0x27E6B0; none is "cannot find game
+state"). Past that the input stays in this game's world and in no other, and the game is resynced.
+Live, 2026-12-07 to 12-11: where a line lost its datagrams for 200 to 450 ms, a game's inputs
+reached the server 370 to 520 ms late, were refused, and the answer landed 450 to 600 ms after
+their tick: 79 of 250 resyncs (`../docs/notes/resync_line_loss.md`).
+
+The patch (`history_depth`, one lohook at `match_core.history_sized`, 0x2CC012, where the three
+counts meet): a game's count is 21 at least, so a state from before a tick is there until 950 ms
+after it. A server's 1, the debug option's 128 and a count above 21 are the game's own.
+
+- **The event horizon is not changed** (`game_world_core` +18FB4h, 500 ms): which tick is hashed
+  and uploaded, from when the game sends its inputs, and the age past which a relayed input is
+  moved to a tick of the game's own are as before. How late an input may land at its tick is the
+  server's rule and is not changed either. The states only let the game take a correction that
+  arrives late.
+- **Memory.** The states are in the cook's own room, 112 MiB of the executable's zero-filled data
+  (0x2261E38; its size at 0x2CBBB7), sized exactly at the match's creation and tested there
+  (0x2CC029, "not enough memory for creating new match"): no address space is taken. Ten states
+  more are 7.9 MB of that room touched at most, and ten times the six section blocks of patch 98
+  (0C000h together) from the multithreaded arena.
+- **What reads the states** was read for it: `move` goes back to the newest state at or before the
+  earliest changed tick, or the oldest it has (0x2D2ECD..0x2D2FE3, 0x2D3C20); the horizon's state
+  is found by time (0x2D0B30, 0x2D1070); the pool evicts the oldest (0x2D3F90, 0x2D4C30); the late
+  join's shift walks the list. A tick played again is captured into the state it had
+  (0x2D22F5..0x2D230A) and a state's hash is made once (+0C0BB8h): the states between a late
+  correction's tick and the horizon keep the hashes they were reported with, and the next report
+  is of a state not hashed before.
+- A game that takes a late answer has reported a few ticks wrong by then; the server takes a
+  disagreement that ends for what it is and does not resync it.
+
+`check_history_depth_026g.py` (`tools/check history-depth`) runs the cook's count in the original
+and the build at every `max_ping_time_in_ms` a game may have, with the debug option and on a
+server, to the room's test; the pool over the counted bytes; and the search an answer makes over a
+full history (a state found up to 450 ms back in the original, 950 in the build). Not played.
+
+## A late relay at its tick (patch 354, unreleased)
+
+The server relays each input at one tick to every game. A game that gets a relay more than its
+event horizon (500 ms) after the tick does not play it there: `change_input` moves it to a tick of
+this game's own (0x1FAD4D, "input is moved"; `match.md` section 5.1), its world differs from the
+others' from then on, and it is resynced. While a game kept the horizon's 11 states it could do no
+better. Live, 2026-12-07 to 12-11: 72 of 250 resyncs were relays that a downlink's silence of 400 to
+900 ms, or a stretch of heavy loss, kept from a game for longer
+(`../docs/notes/resync_line_loss.md`).
+
+The patch (`late_relay`, two lohooks): at the test of an input's age in `change_input<player_input>`
+(`change_input.player_age`, 0x1FAD37: `mov eax,[ebx+18FB4h]`, then the input's time added and
+compared with the world's present) and its twin in `change_input<profile_input>`
+(`change_input.profile_age`, 0x1FB916), an input **from the network** that is older than the horizon
+stays at its tick when the world keeps a state from before it (the search `discard_input` makes,
+0x27E6B0, here `vostok::input_age::InputAge::has_state_before`): EAX is the input's age and one, and
+the game's own compare keeps it. With patch 353's 21 states that is up to 950 ms after the tick.
+
+- **Not changed:** an input inside the horizon; this game's own input (not from the network: after
+  a long frame it is still moved, the server has not seen it at that tick); an input older than the
+  oldest kept state (moved, as before); a server; the input too far ahead; `-reject_inputs`.
+- **It is not a longer reach for late inputs.** Which input is relayed at its tick, and until when,
+  is the server's rule (the other games' event horizon and, with the bound of
+  `clocks_and_late_inputs.md`, the sender's own line). This game only plays what the server relays
+  where every other game already has it.
+- The world then plays again from the state before the tick (`move`, 0x2D2ECD), up to 20 ticks.
+  The states between the relay's tick and the horizon were hashed and reported before it came;
+  the game is wrong in the server's eyes for those reports and right from the next, which the
+  server takes for what it is ("disagreed ... and agrees again; not resynced").
+- **The server** sends a relay until its last copy can reach the game inside its history
+  (`RELAY_TAKEN_MS`, 950 ms after the tick less the way; 450 before) and counts one as missed
+  only past that. **It needs every game of the match to have this patch**: a game without it
+  moves a relay that comes after its horizon, which the new server counts as delivered in time.
+  The executable's part is safe under an older server.
+
+`check_late_relay_026g.py` (`tools/check late-relay`) runs both tests' blocks of the game's code in
+the original and the build over histories of 21, 11, one and no state, for every age, from the
+network and local, on a game and on a server. Not played.

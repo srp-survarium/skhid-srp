@@ -6,6 +6,42 @@ Where the work stands and how to continue: `stalker-maps-handoff.md`.
 FFA points and mode-8 configs for Pool, Military Warehouses and Training Camp:
 `stalker-ffa.md` (depends on the current FFA runtime; not released).
 
+## Close Combat (Call of Pripyat)
+
+`close-combat@1` imports the original PC multiplayer level `mp_close_combat`.
+The GOG 2.1.0.17 installation includes the level, shared resources and patch.
+Its `mp/mp_close_combat.db` has SHA-256
+`ff61cb563f151d0140ca903be77006a456b4beddc47aa5c92e6c24aaffb79200`,
+identical to the standalone multiplayer patch. Set `COP` to the installation
+and run resource-porter's `scripts/stalker-tdm/port-map.sh cop-mp_close_combat`
+with the same build environment as the other STALKER packs.
+
+Map 250 offers Free for All on level 34, `v010b_cop_close_combat/day_8`.
+The edit copies Fire Station's mode rules and seeds the project with its
+12 original Deathmatch starts. The final spawn edit applies the other
+STALKER maps' cover rule: one source start passed,
+seven were in the perimeter band and four lacked cover. The fit moved those
+eleven and added 38, selecting from 691 candidates. The 50-point layout
+uses IDs 0–49 from `to_cover --times 5` on the original project, with
+candidate 50 replacing point 34 after the independent walker check. Of the 50 final
+starts, 36 have side cover, eight have overhead cover and six have corner
+cover. They keep the 20 m enemy exclusion and 500 ms spawn protection. The room tile and loading picture
+44 use the level's own intro art. The HUD uses the walkable-area minimap.
+The porter's source project retains 26 and 19 team starts. Source rpoint 47
+has no standing floor in the converted collision and was omitted.
+
+The porter emitted 117,225 render triangles and 72,730 solid collision
+triangles, added the bush collision and seven interior light probes. Its
+initial reachability check found 4,010 m² accessible on foot. It also reported nine drop-in pockets of 4.9–20.2 m²
+without a return route under its movement model. No solo start is in one.
+
+Both Close Combat projects use the 0.69d sound profiles. The same
+`room-acoustics/imported.py` fit used for Fire Station found 51 covered
+regions from Close Combat's original CFORM and mounted collision. The
+day_4 and day_8 collision exports are byte-identical. Their 109 acoustic
+meshes select 14 profiles, including Rudnya's outdoor ambience. The
+`close-combat-acoustics-1.json` edit runs after the Free for All copy.
+
 ## Free for All only, for now (the owner, 2026-11-12)
 
 "New stalker maps should only have FFA", "no TDM yet": players get Free for All

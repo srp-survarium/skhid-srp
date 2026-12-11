@@ -259,6 +259,9 @@ pub mod bake_gpu;
 pub mod deserialize;
 pub mod effect_presenter;
 pub mod input_lists;
+pub mod own_input;
+// An input at change_input's test of its age, against the states a world keeps (patch 354).
+pub mod input_age;
 
 pub mod match_message;
 pub mod packet_recovery;
@@ -278,3 +281,5 @@ pub mod item_roll;
 pub mod lobby_inventory;
 pub mod lobby_dress;
 pub mod lobby_idle;
+
+pub mod render_size;

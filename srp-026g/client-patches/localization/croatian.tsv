@@ -2342,6 +2342,7 @@ st_confirm	Potvrdi
 st_conflict_message	Ova dodjela tipke promijenit će sljedeće:
 st_convert_weapon_slot_to_pocket_description	Dobivate dodatno mjesto za posebnu opremu, ali ne možete opremiti drugo oružje.
 st_convert_weapon_slot_to_pocket_name	Duboki džepovi
+st_cop_close_combat_name	Bliska borba
 st_cost	Cijena
 st_count	Broj
 st_craft	Nadogradi
@@ -3239,7 +3240,7 @@ st_online_store	Kupi zlato
 st_onyx_activation_hint	Oniks aktiviran! Tijekom %s s neprijateljski meci nanose manje štete i slabije probijaju oklop.
 st_onyx_pickup_hint	Artefakt Oniks. Smanjuje štetu i probojnost metaka koji pogode igrača za {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%.
 st_open	Otvori
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Gama:
 st_options_apply	Primijeni
 st_options_cancel	Odustani
@@ -3865,7 +3866,7 @@ st_srp_ammo_slug	Puno zrno
 st_srp_ammo_socom16_desc	Probojno streljivo 7,62x51 M59 za SOCOM 16.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	Svojstva streljiva
-st_srp_antialiasing_hint	Zaglađuje nazubljene rubove.\n+ 2xTAA: mirna slika u pokretu, oštra kad stojiš; FXAA: gotovo besplatno\n- 2xTAA: malo mekša u pokretu, malo manje slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
+st_srp_antialiasing_hint	Zaglađuje nazubljene rubove.\n+ TAA: mirna slika u pokretu, oštra kad stojiš; FXAA: gotovo besplatno\n- TAA: malo mekša u pokretu, malo manje slika; FXAA omekšava sliku\n- Isključeno: ograde, žice i trava trepere u pokretu
 st_srp_ao_quality_hint	Meke sjene u kutovima i gdje se predmeti dodiruju.\n+ HDAO je mirniji od SSAO; SSDO prigušuje i svjetlo lampi i sunca\n- Svaki korak smanjuje broj slika, SSDO najviše\n- SSAO može pokazati slabe pruge na kosim zidovima
 st_srp_armor_zone_arms	Ruke
 st_srp_armor_zone_back	Leđa
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Kemijska tvornica (v0.11)
 st_srp_map_chemical_plant_v021	Kemijska tvornica (v0.21)
 st_srp_map_cologne	Köln
 st_srp_map_cologne_v069	Köln (v0.69)
+st_srp_map_cop_close_combat	Bliska borba
 st_srp_map_cs_mp_atp	Vozni park
 st_srp_map_cs_mp_bath	Pokusni bazen
 st_srp_map_cs_mp_darkvalley	Mračna dolina
@@ -4520,7 +4522,7 @@ st_srp_players_favourite_weapon	Omiljeno oružje
 st_srp_players_title	Igrači
 st_srp_points_spent	Potrošeni bodovi
 st_srp_possible_modifiers	Mogući modifikatori
-st_srp_post_process_quality_hint	Sunčeve zrake, zamućenje pokreta i glatko sjenčanje.\n+ Visoko: najfinije zrake, okluzija (AO) bez treperenja\n- Mali gubitak slika u sekundi\n- Najniže: bez zamućenja pokreta, 2xTAA razmazuje pokretno
+st_srp_post_process_quality_hint	Sunčeve zrake, zamućenje pokreta i glatko sjenčanje.\n+ Visoko: najfinije zrake, okluzija (AO) bez treperenja\n- Mali gubitak slika u sekundi\n- Najniže: bez zamućenja pokreta, TAA razmazuje pokretno
 st_srp_pvb_at_limit	Već se odvija najveći broj borbi s botovima, pokušajte za minutu
 st_srp_pvb_at_limit_count	Već se odvija najveći broj borbi s botovima (%1$s/%2$s), pokušajte za minutu
 st_srp_pvb_busy	%1$s (zauzeto)
@@ -4554,6 +4556,7 @@ st_srp_regeneration_delay	Regeneracija nakon
 st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Obnova izdržljivosti
 st_srp_regeneration_to	Regeneracija do %1$s traje
+st_srp_render_scale	Skala 3D iscrtavanja
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Kako igra upravlja grafičkom karticom. Vrijedi nakon ponovnog pokretanja.\n+ Vulkan: glađe na nekim računalima\n- Vulkan troši više memorije i može se srušiti na nekim AMD karticama
@@ -4816,7 +4819,7 @@ st_srp_vulkan_dedicated_gpu_hint	Na prijenosnicima bira snažniju grafičku kart
 st_srp_vulkan_frame_limit	Ograničenje broja sličica
 st_srp_vulkan_frame_limit_hint	Ograničava koliko sličica u sekundi igra prikazuje.
 st_srp_vulkan_low_latency	Smanji kašnjenje ulaza
-st_srp_vulkan_low_latency_hint	Igra brže reagira na miš.\n+ Brža reakcija pri ciljanju\n- Na nekim računalima prikaz može biti manje gladak
+st_srp_vulkan_low_latency_hint	Svaka slika crta se iz tvog najnovijeg unosa.\n+ Ciljanje reagira do jedne slike ranije\n- Manje slika u sekundi kad procesor koči\nS Vulkanom dio vrijedi tek nakon ponovnog pokretanja.
 st_srp_vulkan_off	Isključeno
 st_srp_vulkan_options	Opcije Vulkana
 st_srp_vulkan_overlay	Prikaz performansi

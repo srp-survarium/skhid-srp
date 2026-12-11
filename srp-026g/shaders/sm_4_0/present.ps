@@ -1,0 +1,53 @@
+// Final 3D image, before Scaleform. The post-process has already encoded RGB.
+// For 125% and 150%, integrate the source texels covered by this output pixel.
+// At native resolution use the game's original sample, including its alpha.
+Texture2D<float4> t_base;
+SamplerState s_accumulator;
+
+struct Input {
+    float2 uv : TEXCOORD0;
+    float4 position : SV_Position;
+};
+
+float3 decode(float3 c)
+{
+    return c <= 0.04045 ? c / 12.92 : pow(abs((c + 0.055) / 1.055), 2.4);
+}
+
+float3 encode(float3 c)
+{
+    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(abs(c), 1.0 / 2.4) - 0.055;
+}
+
+float4 main(Input input) : SV_Target
+{
+    uint width, height;
+    t_base.GetDimensions(width, height);
+    float2 source_size = float2(width, height);
+    float2 footprint = float2(ddx(input.uv.x), ddy(input.uv.y)) * source_size;
+    // At large resolutions interpolation can move the estimated width by a
+    // fraction of a texel. The next supported scale is a full 25% larger.
+    if (all(footprint < 1.01))
+        return t_base.SampleLevel(s_accumulator, input.uv, 0);
+
+    float2 center = input.uv * source_size;
+    float2 lo = center - 0.5 * footprint;
+    float2 hi = center + 0.5 * footprint;
+    int2 first = int2(floor(lo));
+    float4 sum = 0;
+    float area = 0;
+    // A footprint up to two texels wide intersects at most three per axis.
+    [unroll] for (int y = 0; y < 3; ++y) {
+        [unroll] for (int x = 0; x < 3; ++x) {
+            int2 cell = first + int2(x, y);
+            float2 overlap = max(0, min(hi, float2(cell + 1)) - max(lo, float2(cell)));
+            float weight = overlap.x * overlap.y;
+            int2 texel = clamp(cell, int2(0, 0), int2(width - 1, height - 1));
+            float4 sample_color = t_base.Load(int3(texel, 0));
+            sum += float4(decode(sample_color.rgb), sample_color.a) * weight;
+            area += weight;
+        }
+    }
+    float4 mean = sum / area;
+    return float4(encode(mean.rgb), mean.a);
+}

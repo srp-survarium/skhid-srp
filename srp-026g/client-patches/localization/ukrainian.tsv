@@ -2342,6 +2342,7 @@ st_confirm	Підтвердити
 st_conflict_message	Це призначення змінить таке:
 st_convert_weapon_slot_to_pocket_description	Ви отримуєте додатковий слот для спецзасобів замість додаткової зброї.
 st_convert_weapon_slot_to_pocket_name	Хабарщик
+st_cop_close_combat_name	Ближній бій
 st_cost	Вартість
 st_count	Кількість
 st_craft	Покращення
@@ -3239,7 +3240,7 @@ st_online_store	Купити золото
 st_onyx_activation_hint	Онікс активовано! На %s с знижено шкоду та бронепробиття ворожих куль.
 st_onyx_pickup_hint	Артефакт Онікс. Зменшує пошкодження і бронебійність спрямованих у гравця куль на {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%.
 st_open	Відкрити
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Гама:
 st_options_apply	Застосувати
 st_options_cancel	Скасувати
@@ -3865,7 +3866,7 @@ st_srp_ammo_slug	Куля
 st_srp_ammo_socom16_desc	Бронебійні набої 7.62x51 M59 для SOCOM 16.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характеристики набоїв
-st_srp_antialiasing_hint	Згладжує зубчасті краї.\n+ 2xTAA: стабільна картинка в русі, чітка на місці; FXAA: майже безкоштовно\n- 2xTAA: трохи м’якше в русі, трохи нижча частота кадрів; FXAA пом’якшує картинку\n- Вимк: поручні, дроти й трава мерехтять під час руху
+st_srp_antialiasing_hint	Згладжує зубчасті краї.\n+ TAA: стабільна картинка в русі, чітка на місці; FXAA: майже безкоштовно\n- TAA: трохи м’якше в русі, трохи нижча частота кадрів; FXAA пом’якшує картинку\n- Вимк: поручні, дроти й трава мерехтять під час руху
 st_srp_ao_quality_hint	М’які тіні в кутах і там, де предмети торкаються.\n+ HDAO стабільніше за SSAO; SSDO також приглушує світло ламп і сонця\n- Кожен крок знижує частоту кадрів, SSDO найбільше\n- SSAO може давати слабкі смуги на похилих стінах
 st_srp_armor_zone_arms	Руки
 st_srp_armor_zone_back	Спина
@@ -4381,6 +4382,7 @@ st_srp_map_chemical_plant_v011	Хімзавод (v0.11)
 st_srp_map_chemical_plant_v021	Хімзавод (v0.21)
 st_srp_map_cologne	Кельн
 st_srp_map_cologne_v069	Кельн (v0.69)
+st_srp_map_cop_close_combat	Ближній бій
 st_srp_map_cs_mp_atp	АТП
 st_srp_map_cs_mp_bath	Басейн
 st_srp_map_cs_mp_darkvalley	Темна долина
@@ -4520,7 +4522,7 @@ st_srp_players_favourite_weapon	Улюблена зброя
 st_srp_players_title	Гравці
 st_srp_points_spent	Балів витрачено
 st_srp_possible_modifiers	Можливі модифікатори
-st_srp_post_process_quality_hint	Сонячні промені, розмиття руху та плавне затінення.\n+ Високо: найтонші промені, затінення (АО) без мерехтіння\n- Невелике зниження частоти кадрів\n- Мінімум: без розмиття руху, 2xTAA змазує рухомі об’єкти
+st_srp_post_process_quality_hint	Сонячні промені, розмиття руху та плавне затінення.\n+ Високо: найтонші промені, затінення (АО) без мерехтіння\n- Невелике зниження частоти кадрів\n- Мінімум: без розмиття руху, TAA змазує рухомі об’єкти
 st_srp_pvb_at_limit	Уже йде найбільше матчів з ботами одночасно, спробуйте за хвилину
 st_srp_pvb_at_limit_count	Уже йде найбільше матчів з ботами одночасно (%1$s/%2$s), спробуйте за хвилину
 st_srp_pvb_busy	%1$s (зайнято)
@@ -4554,6 +4556,7 @@ st_srp_regeneration_delay	Регенерація через
 st_srp_regeneration_label	Реген
 st_srp_regeneration_stamina	Відновлення енергії
 st_srp_regeneration_to	Регенерація до %1$s за
+st_srp_render_scale	Масштаб 3D-рендерингу
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Як гра керує відеокартою. Діє після перезапуску.\n+ Vulkan: плавніше на деяких ПК\n- Vulkan бере більше пам’яті й може вилітати на деяких AMD
@@ -4816,7 +4819,7 @@ st_srp_vulkan_dedicated_gpu_hint	Вибирає потужнішу відеок�
 st_srp_vulkan_frame_limit	Обмеження FPS
 st_srp_vulkan_frame_limit_hint	Обмежує, скільки кадрів на секунду малює гра.
 st_srp_vulkan_low_latency	Зменшити затримку вводу
-st_srp_vulkan_low_latency_hint	Гра швидше відгукується на мишу.\n+ Приціл реагує швидше\n- На деяких ПК може йти менш плавно
+st_srp_vulkan_low_latency_hint	Кожен кадр малюється за вашим останнім вводом.\n+ Приціл реагує до кадру раніше\n- Нижча частота кадрів, коли впор у процесор\nЗ Vulkan частина застосується після перезапуску.
 st_srp_vulkan_off	Вимк.
 st_srp_vulkan_options	Налаштування Vulkan
 st_srp_vulkan_overlay	Оверлей

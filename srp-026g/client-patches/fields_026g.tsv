@@ -2548,4 +2548,27 @@ survarium::world_event	bullet	0x4	u32	a hit event's bullet's id (the bullet's +4
 survarium::world_event	time	0x24	u32	the event's time (hit_impl 0x2DA063; process_world_events' sealing compares it, 0x1FB692)
 survarium::core_world	event_horizon	0x18FB4	u32	how far back the world is still played again (500 ms on a client): process_world_events seals what is older than the newest time less it (0x1FB678), move's deepest rollback (0x2D2E97)
 survarium::game	timer	0x5308	obj<vostok::timer>	the game's timer: its ms (0x1B810) are the time close_current_match hands the match link's send (0x27A846..0x27A865) and try_send_all its frame's (0x27CFB1)
+survarium::player_input_node	newer	0x0	ptr<survarium::player_input_node>	the next newer node of the place's list, 0 at the newest (snap_input walks it from the list's oldest, 0x2D4EC5; the local path links a new node here, 0x1FB409)
+survarium::player_input_node	time	0x20	u32	the input's time, ms (snap_input 0x2D4EC0, 0x2D4F3B; the sender 0x27EA90)
+survarium::player_input_node	precise	0x24	u8	1 for an input sent with its ms inside the tick (0xDD: a change of action bit 5 off the grid, the local path 0x1FB390, and the node before it in its tick, 0x1FB39E); the sender sends no other off-grid node (0x27EAB9)
+survarium::player_input_node	network_part	0x26	u8	1 when the node holds a part that came from the network beside its own (the relay path 0x1FB568; the sender then sends the own part at +10h, 0x27EADE; move_input 0x27D768)
+survarium::snap_input_frame	now	0x1C	u32	snap_input's second argument at its test of the tick (cmp [esp+1Ch],esi, 0x2D4F00 and 0x2D5040): the time the world is moved to (snap_inputs 0x2D2E26, EDI of move 0x2D2E40) or the frame's time the inputs are sent at (synchronize 0x27E6FE)
 vostok::apc::thread_calls	pending	0x28	u32	not 0 while a call is queued for the thread (engine_world::logic's wait runs it, 0x1A525, and clears this, 0x1A538; 0 polls with Sleep(1), 0x1A507)
+survarium::core_world	newest_state	0x2FC0	ptr<survarium::history_item>	the newest kept state of the world (the history at +2FB8h: its count, +2FBCh the oldest, +2FC0h the newest; move 0x2D3367, event_horizon_history_item 0x2D0B4C)
+survarium::history_item	older	0xC0BA8	ptr<survarium::history_item>	the state a tick older, 0 for the oldest (the searches 0x2D3C2F and 0x27E6BF follow it from the newest)
+survarium::change_input_body	from_network	0x1C	u8	change_input<player_input> (0x1FAB50) by its frame: its sixth argument, 1 for a relayed or moved input, 0 for a local one and a replay's (0x1FAB94, 0x1FAFB6)
+survarium::change_profile_input_body	from_network	0x14	u8	change_input<profile_input> (0x1FB730) by its frame: 1 for a relayed or moved input, 0 for a local one (0x1FB773, 0x1FBB93)
+vostok::render::backend	depth_stencil	0x299C	u32	m_zb, the depth-stencil view the next flush binds (an ID3D11DepthStencilView, 0 none): every inlined reset_depth_stencil_target writes m_base_zb here and ors the dirty byte (setup_render_output_window 0x13BAF8..0x13BB22)
+vostok::render::backend	base_depth_stencil	0x29D4	u32	m_base_zb: the render output's depth-stencil view (set_render_output 0x11B721, from the output's +D4h), what reset_depth_stencil_target binds beside the stages' colour targets and what render_flash_ui (0x13CF83) binds for Scaleform
+vostok::render::backend	depth_stencil_dirty	0x75	u8	set when m_zb changed, for the next flush's OMSetRenderTargets (or byte [eax+75h], 0x13BB15)
+vostok::render::backend	render_output	0x29A0	ptr<vostok::render::res_render_output>	m_render_output, the output the frame presents to (set_render_output 0x11B6E3)
+vostok::render::res_render_output	depth_stencil_view	0xD4	u32	m_base_zb: its own depth-stencil's view at the back buffer's size (update_depth_stencil_buffer 0x3D0175, an ID3D11DepthStencilView)
+vostok::render::render_target	references	0x0	u32	its references, plain adds (new_rt's inc [eax] 0x162A3F / add [eax],-1 0x162A53, then resource_manager::release 0x3BFBC0 at 0)
+vostok::render::render_target	depth_stencil_view	0x18	u32	m_zrt: a depth-stencil target's view (render_target::create 0x3D23DD, CreateDepthStencilView), 0 for a colour target
+vostok::render::render_target	texture	0x1C	ptr<vostok::render::res_texture>	m_texture: the target as a texture (new_rt reads it at 0x162A78)
+vostok::render::set_size_targets_frame	width	0x4	u32	render_output_window::set_size's create_targets arguments at 0x119B2B: the force at [esp], the width the targets are made at
+vostok::render::set_size_targets_frame	height	0x8	u32	the height the targets are made at
+vostok::render::render_output_window	width	0x108	u32	m_current_size.x, the window's size set_size was given (0x119B04)
+vostok::render::render_output_window	height	0x10C	u32	m_current_size.y (0x119B18)
+vostok::render::render_output_window	windowed	0x114	u8	m_windowed: 1 when set_size's fullscreen argument was 0 (sete al, 0x119B0A)
+vostok::render::render_frame	window	0x2C	ptr<vostok::render::render_output_window>	renderer::render's [esp+2Ch] between its set_scene_view (0x13D244) and its present stage (0x13DB16): the output window it was given (pushed to setup_render_output_window at 0x13D278 as [esp+34h] after two pushes)
