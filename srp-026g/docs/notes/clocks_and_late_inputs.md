@@ -252,6 +252,17 @@ owner's clock.
   server's alone. (Whether the whole tick of distance is needed, or less for a moved input
   that is precise, is for the reading of 0x1FB2F2..0x1FB367 that the bound's own pull request
   starts with.)
+- **Read in the executable since** (the original's `change_input`, local path): the merge at
+  0x1FB2F2..0x1FB367 takes the node chosen before it, drops its event at the node's old time
+  (0x2D1340), puts one in at the new input's time (0x2D1100), sets the node's time to it
+  (`[node+0x20]`), and writes only the combined input (0x2C5B60) to +0x08 and +0x0C: no own
+  part, no flags. A precise input never merges (0x1FB2EE). So a moved input's node that were
+  chosen would be pulled to a new time in its owner's game alone. Which node is chosen
+  (0x1FB216..0x1FB2A0: by the notes the newest node later than the grid point under the new
+  input, and not precise) was not read again. If that holds, a moved input on the grid at or
+  before the owner's clock is never chosen, a moved precise one never, and `place`'s whole tick
+  of distance is more than the game needs: the floor could come down to about 70 ms without
+  touching the executable. That reading is the first thing the bound's pull request does.
 - **Under 100 ms** (a near game's own allowance is 70 to 80 ms) the executable needs this:
   the local input path must keep an own part beside a network part in one node (fill +0x10
   and +0x25 as the relay path does), so that a moved input may sit on the owner's present
