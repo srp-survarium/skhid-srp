@@ -7,13 +7,7 @@
 "word": "Damage calculator"
 },
 {
-"word": "health shown ×100 (body 100, head 40)"
-},
-{
 "word": "Shooter"
-},
-{
-"word": "fires"
 },
 {
 "word": "Weapon"
@@ -31,19 +25,10 @@
 "word": "Weapon bonuses"
 },
 {
-"word": "— — HIT — →"
-},
-{
 "word": "Target"
 },
 {
-"word": "takes the hit"
-},
-{
 "word": "Current pain"
-},
-{
-"word": "Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit."
 },
 {
 "word": "Armour bonuses"
@@ -59,6 +44,12 @@
 },
 {
 "word": "Clear points"
+},
+{
+"word": "Shot sequence"
+},
+{
+"word": "Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls."
 },
 {
 "word": "Result"

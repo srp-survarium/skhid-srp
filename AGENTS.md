@@ -32,6 +32,13 @@
 - New game content ships as `resources.db.patch_<revision>` files listed in `release/patches.tsv`; the
   server reads everything about maps and items from the game data it is given
   (`server-game-data.db`), never from tables kept in code.
+- Players' `resources.db` is the stock one, or the base `release/base.tsv` names: one archive of the
+  stock db and the patches up to a revision, made and checked by `release/build-base` and published by
+  `release/upload-base` (the release skill, "One resources.db: the base"). The patches listed go over
+  it. Its bytes are defined by the updater's compaction (`client/updater/logic/src/compact.rs`), which
+  players' updaters run on their own files and take only with the recorded sha256. A change of what
+  that code writes makes every folder still on the old files download the base (17 GB) instead of
+  making it: its test pins the bytes, and they change only together with a new base.
 
 ## Game content (resources.db)
 
@@ -124,6 +131,8 @@ receiving game itself (patch 87), with the same code (`srp-validate`'s typed vie
 
 Releases that break or regress Player vs Bots are **BLOCKED**.
 
+- Before changing the bot code, read `srp-026g/servers/match-server/src/v026g/bots/ARCHITECTURE.md`
+  (codemap, layers, rules, recipes).
 - **Bot-impacting change surface**: any change touching:
   - movement, speeds, stance or physics (`srp-026g/crates/client-body/`, `srp-026g/crates/mapdata/`,
     speed/crouch/backpedal/aim-move/jump modifiers);

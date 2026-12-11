@@ -1433,7 +1433,11 @@ urls_at_once() {
         n=0 running=0
         while read -r row name sha size urls; do
             [[ -n $name ]] || continue
-            if [[ $row == game ]]; then how=quick needed=''; else n=$((n + 1)) row=$n how='' needed=$PATCHES_URL/$name; fi
+            case $row in
+            game) how=quick needed='' ;;
+            base) how='' needed=$PATCHES_URL/$name ;;
+            *) n=$((n + 1)) row=$n how='' needed=$PATCHES_URL/$name ;;
+            esac
             {
                 if check_file_urls "$name" "$sha" "$size" "$urls" "$work" "$how" "$needed"; then
                     echo "0 $URLS_GOOD" >"$work/urls/$row.res"
@@ -1446,7 +1450,8 @@ urls_at_once() {
                 wait -n || true
                 running=$((running - 1))
             fi
-        done < <(awk 'NF { print "row " $0 }' <<<"$LIST"; if [[ -n $GAME_ROW ]]; then printf 'game %s\n' "$GAME_ROW"; fi)
+        done < <(awk 'NF { print "row " $0 }' <<<"$LIST"; if [[ -n $GAME_ROW ]]; then printf 'game %s\n' "$GAME_ROW"; fi
+            if [[ -n $BASE_ROW ]]; then printf 'base %s\n' "$BASE_ROW"; fi)
         wait
     )
 }
@@ -1487,6 +1492,25 @@ if ((patches_ok)) && [[ -n $GAME_ROW ]]; then
         okay "the game's archive ($name): $good URL(s) giving it, by its first bytes"
     else
         problem "$GAME_LIST: $name: $why"
+    fi
+fi
+# The base (release/base.tsv): the players' resources.db, which a new player
+# downloads; the patches server's URL must give it (the server data is built
+# of it), whole once and by its first bytes after.
+if ((patches_ok)) && [[ -n $BASE_ROW ]]; then
+    read -r name _ <<<"$BASE_ROW"
+    cat "$work/urls/base.out"
+    read -r status good why <"$work/urls/base.res" || status=1 good=0 why="not checked (no result; $work/urls/base.out)"
+    if [[ $status == 0 ]]; then
+        okay "the base ($name, revision $BASE_REV): $good URL(s) giving it; the offered patches go over it"
+    else
+        problem "$BASE_LIST: $name: $why"
+    fi
+    if [[ -n $rev ]] && ((BASE_REV >= rev)); then
+        problem "$BASE_LIST: the base holds revision $BASE_REV, not below this release's $rev"
+    fi
+    if [[ -z $LIST && -z $resources ]]; then
+        problem "$PATCH_LIST offers no patch over the base and this release brings none (--resources): a base's exe requires a patch over it (a folder that was not made the base has none, and its game stops)"
     fi
 fi
 URLS_CHECKED_LOG=''
@@ -1542,7 +1566,7 @@ if [[ -n $resources ]]; then
     fi
 fi
 # The menus: from revision 12 on, patch_12 must be offered.
-if [[ -n $rev ]] && ((rev >= MENUS_PATCH)) && [[ -z $(list_row "resources.db.patch_$MENUS_PATCH") &&
+if [[ -n $rev ]] && ((rev >= MENUS_PATCH && BASE_REV < MENUS_PATCH)) && [[ -z $(list_row "resources.db.patch_$MENUS_PATCH") &&
     ${resources##*/} != "resources.db.patch_$MENUS_PATCH" ]]; then
     problem "revision $rev needs resources.db.patch_$MENUS_PATCH (the menus) offered, and $PATCH_LIST has no row of it: release it (--resources) first"
 fi
@@ -1825,6 +1849,16 @@ if [[ -n $main_commit ]]; then
         fi
     else
         problem "git archive of main's srp-026g failed: $(cat "$work/archive.log")"
+    fi
+fi
+# The admin pages' country table (DB-IP's, too big to commit), when main's
+# Dockerfile takes it: fetched now, into the image's source, so a release
+# never stops late on it and the image build stays offline.
+if ((build_code)) && grep -q '^COPY countries.tsv ' "$work/src/Dockerfile"; then
+    if bash "$work/src/servers/web-server/networks/build" countries "$work/src/countries.tsv" >"$work/countries.log" 2>&1; then
+        okay "the admin pages' countries: $(tail -n 1 "$work/countries.log")"
+    else
+        problem "the admin pages' country table (DB-IP) was not fetched: $(tail -n 2 "$work/countries.log" | tr '\n' ' ')"
     fi
 fi
 

@@ -10,6 +10,7 @@
 //! The supplies ([`crate::supplies`]) come from the server's game data and the players' kits.
 //! The quests ([`crate::quests`]) come from the server's game data and pay rules;
 //! the modes ([`crate::modes`]) from its game data, its rules and the lobby's pools.
+//! The formulas ([`crate::formulas`]) are the game's rules with the numbers of its game data.
 
 use session::v026g::Wearers;
 use survarium::v026g::dictionary::{Dictionary, Item};
@@ -18,8 +19,8 @@ use crate::built::{Built, Script};
 use crate::cosmetics::{self, Page};
 use crate::icons::{self, IconSet};
 use crate::{
-    ContentType, Lang, Response, artefacts, damage, equipment, escape, maps, modes, modifiers,
-    quests, skills, supplies,
+    ContentType, Lang, Response, artefacts, damage, equipment, escape, formulas, maps, modes,
+    modifiers, quests, skills, supplies,
 };
 
 pub(crate) const PATH: &str = "/wiki";
@@ -164,7 +165,7 @@ fn section(lang: Lang, path: &str, name: &str, line: &str, picture: &Picture) ->
 /// camouflages and decals that dress them), then where and how (modes, maps,
 /// the artefacts found there, quests), then the tools. Each with its address,
 /// name, line and picture.
-fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 13] {
+fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 14] {
     let item = |name: &str| Picture::Image(icons::url(IconSet::Item, name));
     let tile = |name: &str| {
         Picture::Dense(
@@ -256,6 +257,12 @@ fn sections(lang: Lang) -> [(&'static str, String, String, Picture); 13] {
             Picture::Image(icons::url(IconSet::Tile, "quests")),
         ),
         (
+            formulas::PATH,
+            lang.t("Formulas"),
+            lang.t("How a match counts damage, armour, walls, slowdown, stamina and healing."),
+            Picture::Drawing(Some(formulas::DRAWING)),
+        ),
+        (
             damage::PATH,
             lang.t("Damage calculator"),
             lang.t("Shots to kill a target in any armour, at any distance."),
@@ -279,6 +286,7 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
     }
     .or_else(|| modifiers::file(path))
     .or_else(|| equipment::file(path))
+    .or_else(|| formulas::file(path))
 }
 
 /// The items of a weapons page's row (its text after `id="`): its id is the weapon's config
@@ -294,18 +302,35 @@ fn config_items<'a>(dictionary: &'a Dictionary, row: &str) -> impl Iterator<Item
         .filter(move |item| item.cfg_name == config)
 }
 
-/// The weapons page's body in `lang`: each weapon's picture with how many kits of the players'
-/// active presets hold it (`wearers`, a golden copy on its own row) on its corner, as the
-/// equipment's ([`equipment::in_kits`]).
+/// The weapons page's body in `lang`: its table's header row, each weapon's picture with how many
+/// kits of the players' active presets hold it (`wearers`, a golden copy on its own row) under it,
+/// as the equipment's ([`equipment::in_kits`], [`equipment::catalogue_head`]).
 pub(crate) fn weapons(lang: Lang, wearers: &Wearers) -> String {
     const ROW: &str = "<details class=\"weapon\" id=\"";
     const PICTURE: &str = "<summary>\n";
     const TITLE: &str = "\n<span class=\"weapon-title\">";
+    const LIST: &str = "<div id=\"weapon-list\">";
     let page = WEAPONS_PAGE.page(lang);
     let dictionary = Dictionary::shared();
     let mut rows = page.split(ROW);
     let mut out = String::with_capacity(page.len() + page.len() / 64);
-    out.push_str(rows.next().unwrap_or_default());
+    // The table's header row over the list (the page's own words).
+    let head = equipment::catalogue_head(
+        "",
+        &lang.t("Weapon"),
+        &[
+            lang.t("Damage"),
+            lang.t("Fire rate"),
+            lang.t("Magazine"),
+            lang.t("Weight"),
+        ],
+    );
+    out.push_str(
+        &rows
+            .next()
+            .unwrap_or_default()
+            .replacen(LIST, &(head + LIST), 1),
+    );
     for row in rows {
         let kits = config_items(dictionary, row)
             .map(|item| wearers.of(item.dict_id))
@@ -336,6 +361,8 @@ pub(crate) fn page(
         (lang.t("Skills"), skills::body(lang, now))
     } else if path == quests::PATH {
         (lang.t("Quests"), quests::body(lang))
+    } else if path == formulas::PATH {
+        (lang.t("Formulas"), formulas::body(lang, &[]))
     } else if path == artefacts::PATH {
         (lang.t("Artefacts"), artefacts::body(lang))
     } else if let Some(page) = Page::at(path) {

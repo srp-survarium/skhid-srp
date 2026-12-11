@@ -24,7 +24,8 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
 - **A fitted module** (a scope, a muzzle device, a grip, a second sight, the handguard a grip
   brings) is a model of its own, not a surface of the gun: no bake, plain under a camouflage (the
   owner's decision for now).
-- **Which camouflage.** Any camouflage item (category 25) that goes on armour; one at a time.
+- **Which camouflage.** Any camouflage item (category 25) that goes on armour, or one of the
+  weapon's own ("A weapon's own camouflage" below); one at a time.
 - **Slot.** [srp] A weapon's camouflage is in upgrade slot 2: slot 3 holds its scope, 0 its decal
   (`WEAPON_CAMO_SLOT`, `modifications::camo_slot`). A scope and a camouflage are worn together.
   The client keeps a record in any slot.
@@ -61,6 +62,226 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
   two 2048² textures (diffuse and smoothness), about 5.5 MB on disk and in video memory; the
   weapon's own normal texture is used as it is (until 2026-11-11 a third, the normal with the
   camouflage's weave, 11 MB together).
+
+## A weapon's own camouflage
+
+The owner, 2026-12-06: "some weapons in 0.69 have different camo, we can add those but as camo which
+can be put on top of that weapon only (similar to scopes, when you go to view, only that camo + all
+generic ones are shown)".
+
+- **What it is.** 0.69d0 has 202 weapon items of 87 guns: every other item is a gun in another
+  paint (premium and event items), a model of its own with the base gun's meshes and its own
+  textures, its own parts (brake, magazine, handguard, sights) painted too. Such a paint is here a
+  camouflage item (category 25, a drop camouflage as the atlas's) that goes on its weapon alone.
+- **How it is drawn.** [srp] Not baked: the item's modification sets two keys of the weapon wearing
+  it, `object/model` (the paint's whole body) and `data/srp_gun` (the paint's record of the modules
+  table, [attachments.md](attachments.md)), so the game draws 0.69d0's own model of the paint, with
+  nothing fitted and with anything fitted alike: the paint's bare body, its own parts in the paint,
+  the weapon's fits (a fitted module plain, as under any camouflage). No `data/camouflage`: patch 44
+  bakes nothing, the bake cache is untouched. Decals go on it as on any gun (patch 47). The weapon's
+  numbers, clips, sounds and icon are its own config's: only the look changes. No exe change.
+- **A body takes its weapon's fits as they are** (the table's `fits_of`; `make_pack.py` refuses one
+  that does not): srp accepts a fit by the weapon, the game resolves it by the body's record.
+- **Which weapon.** The dictionary's `items_compatibility` pairs the camouflage with its weapon (a
+  paint several items share one model of would have a pair each). A camouflage with a pair goes on
+  those weapons only; one without goes on anything, as before. An armour piece's own (the retired premium armour's
+  looks, 2026-12-07) is paired the same way and goes on that piece alone
+  ([premium_armour.md](premium_armour.md), "Looks"). srp reads the pairs
+  (`dictionary::OwnCamouflages`, asked by `modifications::upgrade_slots_with`: the attach, and an
+  account's load, which drops a record that does not fit); the lobby gets them from the game
+  (`set_items_compatibility`, `UpgradeWindow.ownCamouflages`). No table in code.
+- **The lobby.** While an Appearance window is open the inventory lists, of the camouflages, the
+  generic ones and that weapon's own (armour's window: the generic ones). The item's card says
+  "Can be installed on: <weapon>". The window chooses its own list once it has the item (armour's
+  too: the lobby chose armour's before, and it listed every weapon's own). Its icon is the weapon in
+  the paint, the site's picture drawn across the camouflage atlas's 140 px cell (weapon-own-camo@11;
+  before, a disc and a square of the paint's texture). In the lobby's lists (inventory, shop,
+  drops, dialogs) a weapon's own camouflage shows the middle 140 x 76 of that cell, the shape of a
+  tile's picture (156 x 84), at its own size; a general one keeps its 72 px disc
+  (`ItemFactory.camouflageIcons`, by the items_compatibility pair: "can't camo just allow for bigger
+  icons too?", general camouflages "should still be circles"). The window's slot shows the whole
+  cell in its 105 px circle (a rifle's muzzle and stock just cut). A wider cell (171 x 83, as a
+  weapon's) would need a new atlas.
+- **The site.** `/wiki/camouflages` lists them as a block of their own, "Weapon paints": each the
+  weapon in that paint, drawn as the site's weapon pictures (`scripts/wiki/render_paints.py`), with
+  its name and the weapon's (the owner, 2026-12-06: "not camo circles but with weapon prerenders").
+  From the game data's pairs, so a held paint is not there.
+- **One slot.** A weapon wears one camouflage, its own or a generic one (slot 2).
+- **How a player gets one.** As an atlas camouflage: it drops (weight 160 in the camouflage group,
+  once while unowned), costs 1 silver, no shop sells it.
+- **Worlds and replays.** Nothing new is written: the weapon's upgrade record (or its kit's value)
+  names the camouflage item, as a generic one's. A match computes nothing else (the body is the
+  weapon's rig, locators and fits).
+- **The content.** `scripts/weapon-own-camo/camouflages.tsv` (id, name, weapon, body: the 0.69d0
+  item) and its `make_pack.py`: pack `weapon-own-camo` (configs, dictionary rows, icons) and the edit
+  list `weapon-own-camo-1.json` (the pairs); the names in `client-patches/localization`.
+- **Which paints.** Every 0.69d0 paint of a gun 0.26g has whose look is its own (86, 3260-3345):
+  the six of the golden copies retired on 2026-12-04, whose bodies the pack `weapon-modules` had
+  already (AK-74N '82, MP-27M "Spring", Kiparis "Flecktarn", Uzi "Hurricane", Vityaz "Winter", VSS
+  "Forest"), and 80 more since weapon-modules@23. Not: a paint that is the gun's own model (ten), a
+  gun 0.26g has not (the ASVK's, the Barrett's), a paint a live item draws already.
+- **Their bodies.** `scripts/weapon-own-camo/sidecar.py` writes `paints-069d.json`, the sidecar's
+  guns of the paints that are no live gun's body: each on the rig of the gun its weapon is (its
+  skeleton, hand points, factory suppressor, bone map, default optic), with the paint's default
+  modules (its magazine, brake, handguard, a decoration: in the body) and a premium item's bundled
+  parts, not its bundled attachments (an optic, a laser, a brake, a grip: the kit's), nor the
+  KS-23M "Catbird"'s long barrel and frame stock and the Mauser "Black Harvest"'s holster stock and
+  20-round magazine (sidecar.py's SHAPED: the weapon keeps its shape). `scripts/weapon-modules/make_pack.sh` lays it over
+  the sidecar and gives port-modules the camouflages (`--paints`): a record of the table for each,
+  keyed by its own dict id, with the weapon's config, clips and released scope pairs, and its
+  weapon's record's fits (`fits_of`) when they are the same set, as they are for all 86. The
+  build's record lists them under `paints`, apart from the live `items` the other scripts read; the
+  camouflage masks skip them (a body that is a camouflage takes none). A surface 0.69d0 draws in its
+  forward stage alone that emits nothing has no material of ours and is left out (the record's
+  `left_out`).
+- **Glow** (the owner, 2026-12-08: "bring the glow back", six paints; weapon-modules@32). 0.69d0
+  draws a glow in a material's forward stage (`complex_emission`: `t_emission`, `emission_color`,
+  `emission_flicker_*`), added over the scene; 0.26g draws one in the G-buffer emission pass
+  (`renderer-026g.md` 3.3), from the material's `use_emissive`, `use_emissive_map`,
+  `texture_emissive`, `constant_emissive` times `constant_emissive_multiplier`, and
+  `use_emissive_flickering` (the colour times `(1 + 0.5 sin(2 pi f t)) a`). The porter carries one
+  to the other (resource-porter's `docs/modules-069d-026.md`, "Emission"): the Rem 700 "Soot"
+  (charred stock, embers in its cracks, the metal's heat; flicker 0.1 Hz, 0.7), the M4A1, Valmet
+  and FN Minimi "NY 2017" (red-hot parts), the MP5 "Bloodlust" (its runes; flicker 0.1 Hz, 0.5), each
+  at strength 0.5 (lit gear: the stock Pilgrim backpack's 0.5, the Bulwark mask's diode 0.3); the
+  A-545 "NY 2018"'s garland lamp glass, left out until @30, a surface whose albedo and emission are
+  its bulbs' colours, its normal flat, at strength 2 (a bulb; the stock New Year stars are 5). The
+  emission map is 0.69d0's own texels and sRGB under the Bulwark mask's emission options. Not the
+  "Soot"'s painted Leupold scope (its own glow too): the scope is the kit's.
+  - **The program is shipped** (PROVEN in the files): the emission pass `gbuffer_emissive_pass.ps`
+    is keyed by CONFIG_EMISSIVE (0 dark, 1 a colour, 2 a map: the third samples `t_emission`) and
+    CONFIG_VERTEX_INPUT_TYPE; the stock db has the map's program for the weapons' vertex type
+    (`________0______2_0____6..._0_0`, the one-weight 36-byte vertex). The G-buffer pass's key has
+    no emission flag, so a painted body draws its other programs as before; 0.26g has no run-time
+    compile (a missing program faults), so this is what lets a weapon emit at all.
+  - **Decals and camouflage keep it** (read in the code, not seen): a weapon's bake (patches 44,
+    47) puts its baked textures in the surface's diffuse, normal, Fresnel and smoothness slots
+    (`client_patch.md`, the bake's `on_baked`), and weapon-decal-uv's patched programs read those
+    four from the atlas; the emission pass binds `texture_emissive` from the material and reads it
+    at the model's own UVs. A paint is never baked with a camouflage (no `data/camouflage`).
+  - The lamp glass's new meshes are in weapon-decal-uv@16 (every body surface must be).
+  - Strengths are a start: the captures before the merge decide.
+- **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
+  ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
+  the plain gun's own parts (every surface of its whole and bare bodies the same triangles as one of
+  the plain body's, within 1 mm) or those and a decoration besides: the A-545 "NY 2018" (garland),
+  APS "Halloween 2020", MP5 "Bloodlust" (medallions), MSBS "Summer Heat 2021", TOZ-122 "Hunter" and
+  "Leather" (its leather; the plain stock beneath it moved under it where it would show), VSS
+  "Victory" (tape), Vityaz "NY 2018" (and its decorated handguard) and VSK-94 "Summer Heat 2020". A
+  decoration is the body's geometry alone: the item still sets only the weapon's model and modules
+  record, the weapon's stats are its own. The KS-23M "Catbird" and the Mauser "Black Harvest" leave
+  out the premium items' bundled parts (above).
+- **A paint on the plain gun's parts** (the owner, 2026-12-07, of the seven held for their parts
+  until weapon-own-camo@5: "bring them in but without new attachments, just camos and we can
+  repaint original ones if needed"; of the VSS "Victory"'s tape: "they are not modules"). The rule:
+  a part that is another module of 0.69d0's is the plain gun's; decoration stays.
+  - Plain parts: the AK-74N "'82" and "Blue Hexagon"'s camouflaged magazines (the plain bakelite
+    one), the Glock 17 "Legend"'s 33-round magazine and lightweight slide (the plain ones), the
+    AKMSU "Hot Sun"'s index fire selector and charging handle (0.69d0's `akm_armacon_index_
+    fireselector` and `armacon_charging_handle`, modules beside the plain ones: left out), the
+    Glock 17 "The Hallowed Night"'s missing fire selector (the plain one added), the TOZ-122
+    "Leather"'s stock (its model's: the plain model).
+  - Decoration that stays: the VSS "Victory"'s tape (a surface of its model) and the TOZ-122
+    "Leather"'s stitched leather (`toz_122_huntersface_decor`, a decoration made for its own
+    stock). The plain stock's vertices that would show through the leather (its tape, its sides
+    where it is wider) are moved 0.8 mm beneath it (`tuck`), those where 0.69d0's own stock is
+    under it alone: the rail and the trigger guard beside it stay.
+  - `scripts/weapon-own-camo/sidecar.py`'s PLAIN puts each on the plain gun's parts
+    (resource-porter's `plain`, applied to the paint's item in 0.69d0's game.options once: a module
+    swapped for the plain one, dropped or added, the plain model, a decoration the plain model is
+    tucked beneath). Each plain part that is no surface of the paint takes the look of the paint's
+    part it stands for: its albedo, metalness and smoothness carried onto the plain part's UVs from
+    the nearest point of the paint's part (a triangle facing the same way first), the normal map the
+    plain part's own, a material of its own at `weapons/remodel_069/<paint>/<surface>`. So the
+    magazines are the plain bakelite one in the camouflage, the Legend's slide the plain one in the
+    lightweight slide's dark finish (its ports painted).
+  - A plain part whose stand-in paint surfaces draw its own material keeps it: the TOZ's plain stock,
+    since 0.69d0's own TOZ model draws the plain gun's material and differs only under the leather.
+  - The table records are the same (checked record by record); weapon-modules@29 (over @24) changes
+    only those bodies' files (@25 to @28 were builds of it, @27 with the VSS's tape out and the TOZ's
+    leather painted on; none released). @30 drops the 16 render surfaces @27 to @29 kept of the
+    bodies they re-laid, which those bodies' settings no longer list (`vostok-port pack patch`
+    refuses one: release/build-content 88 stopped there); pack_over.py now drops them itself. The AK-74N "'82"'s body is the
+    retired premium AK-74N's too, which no account draws (an owned copy becomes the plain item), so
+    its `plain` is laid on the sidecar's gun (paints-069d.json's `plain`, make_pack.sh).
+- **The bone fix.** Up to weapon-modules@21 every Vityaz body, the plain one too, hung its magazine
+  15 cm ahead of the well: 0.69d0 binds the magazine bone there and its own clips take it back,
+  while ours leave it at its bind place. The porter seats such a part from the live bone since #3333
+  (weapon-modules@22, resource-porter fix/remodel-bone-rebind); the 80 paints' bodies of @23 are
+  built with it (the Vityaz's paints' magazines in the well, the shotguns' loose shells on their bone).
+## Twins: a premium copy becomes its plain gun
+
+The owner, 2026-12-06 ("part B", his go on the proposal): a kept premium copy that differs from its
+plain gun only by its paint is the plain gun, and its look is that gun's own camouflage.
+
+- **Which.** The 15 copies #3176 kept (violet): AK-12M1, VSK-94 Guardian, SR-3M (premium), UZI
+  "Shadow", Remington 700 "Executioner", Vepr Wanderer, SKS "Arrow Head", AKS-74U Corsair, AKM
+  "Avenger", Vepr-12 Molot, NeoStead 2000 M2, SKS-MF, MP-27M "Thunderbolt", Saiga-12S, AKM '65. Not
+  the VSSK and the SV-1367 Dusk: other built-in bonuses, no paint twins. With the six of 2026-12-04 and
+  the MP7A1 "Legend", no golden weapon is left in the game.
+- **The owned ones.** `items.tsv`'s `retired` names the look (`srp_retired` = the camouflage's name,
+  `dictionary::Retired`); at srp's start each owned copy is made its plain item as on 2026-12-04
+  (`items_rules::retired_items_to_plain`: its id, modifications, the +10 % silver one among them,
+  upgrades, reroll, kit places), and an account that had one gets the look once: its own one, else a
+  new one, put in the camouflage slot of every copy made plain whose slot was empty, else left in the
+  inventory. One camouflage on several guns, as any. Dry run: `cargo run -p session --example
+  retired-items -- <srp.db> <server-game-data.db>`.
+- **Their stats.** The plain gun's: the Vepr-12 Molot's weight 3.5 and spread 0.8 (plain 3.2, 1.0)
+  and the Saiga-12S's weight 3.8 (plain 3.6) go.
+- **The shop.** The copies are sold no more. The SR-3M and the NeoStead 2000, sold only as their
+  copies, are sold in their place, by seller 0 at no rank, at their own price (120,000 and 2,500;
+  not sold before). Nothing makes up for a copy's higher selling price (the owner: "we just sell plain
+  guns and that's it").
+- **The looks.** 15 camouflages (3346-3360, `camo_own_<copy>`), made as the paints above: the body is
+  the copy's own (a gun of the table already, so no new mesh), the record keyed by the camouflage
+  (weapon-modules@24). They drop and cost as any other camouflage of their kind (drp_camo, weight 160, once while
+  unowned, 1 silver, no shop). Five bodies have parts of their own, not the
+  plain gun's (AK-12M1 and AKS-74U Corsair: a camouflaged magazine, the AKS-74U's handguard too;
+  AKM "Avenger": a magazine and a pistol grip; Vepr Wanderer: a handguard and a pistol grip; VSK-94
+  Guardian: its suppressor): those the paints of `held.tsv` were held for, shipped here because
+  their owners have them today. Names: the copies' own, the SR-3M's "Pixel" (its copy had the plain
+  name).
+- **Kept.** The copies' dictionary entries, configs, bodies and table records, for old replays and
+  worlds; match history keeps their ids. No match computes anything new.
+- **Not given:** the looks of the six copies retired on 2026-12-04 (it would need a database from
+  before that release).
+
+## The MP7A1 and the Dusk become paints (2026-12-08)
+
+The owner, 2026-12-08: "H&K MP7A1 should have a built-in silencer, and H&K MP7A1 [Legend] should
+become a skin", then (his word through the coordinator) the plain H&K MP7 takes the MP7A1's factory
+silencer and the MP7A1 becomes its paint; "SV-1367 Dusk should become a skin, and the built-in
+bonus from Vychlop should be removed".
+
+- **The H&K MP7** (2220) has the MP7A1's replaceable factory silencer, as the SR-3M's
+  (commit 3a4283805): its whole body `weapons/remodel_069/mp7/mp7_factory` is the plain MP7 with the
+  B&T can on the brake's thread (`remodel-069/sidecar.py` BUILT_IN), its bare body without it; the
+  donor's suppressed mix (`v069d/weapons/mp7_silencer`, `_m`), the normal one once a muzzle device is
+  fitted (`data/srp_muzzle_shot`); the smoke-only `fx/weapons/9x39` shot; the bots hear it to 80 m.
+  Its rig and fire point are the live MP7's, as the SR-3M's are its own. Its icon is drawn anew
+  (pack `mp7-icons`, cell [10, 5]). Its two paints' bodies (NY 2019, Legend) take the can too, at
+  fresh paths (`weapon-own-camo/sidecar.py` REFITTED). Numbers unchanged: the MP7A1's were the MP7's.
+- **The H&K MP7A1** (2221) and **the SV-1367 "Dusk"** (2250) are retired as the twins: an owned one
+  becomes the H&K MP7 / VSSK "Vychlop" with its id, own modifications, upgrades, decals, reroll and
+  kit places, and its account gets its look once, on the gun if its camouflage slot is empty:
+  `camo_own_mp7_silencer` (3361, "H&K MP7A1", body the MP7A1's own) and `camo_own_vssk_camo` (3362,
+  "SV-1367 Dusk", body the Dusk's own). Both drop as the other paints. The Legend (2222) is retired
+  into the MP7 with its look 3307 now; the Legends of 2026-12-04 are MP7A1s in the database, so they
+  become MP7s with the MP7A1's look.
+- **The Legend's look given once.** Its owners in the newest database copy before 2026-12-04 (the
+  rev74 backup of 2026-11-26) are listed in `crates/session/src/v026g/mp7_legend_owners.tsv`; srp's
+  start gives each the Legend paint (3307) into the inventory unless it owns one
+  (`looks_once::MP7_LEGEND`, `GameAccounts::give_look_once`), the accounts written before the
+  `g26_meta` mark `mp7_legend_look_given`. Dry run: the `retired-items` example's last line.
+- **The Vychlop's built-in goes.** `default_modifications` of `wpn_vssk` no longer holds 2064
+  (weight -15 %), so a VSSK weighs 7 (was 5.95); the card loses the line. Rolled modifications stay;
+  the Dusk's own built-in (reload time -15 %, 2044) goes with it (a simulation change).
+- **Dry run** (2026-12-08, the rev74 backup of 2026-11-26 with its Legends made MP7A1s as on
+  2026-12-04, over a quick build of this tree's data): 71 MP7A1s of 62 accounts become MP7s, the look
+  given to 62 accounts and put on 53 guns (16 accounts with it on none); 21 Dusks of 21 accounts
+  become VSSKs, the look given to 21 and put on 14 (7 on none); 0 upgrades taken off, 0 refused, a
+  second run changes nothing; the Legend paint goes to all 44 listed accounts (none owned it). Sell
+  values do not change (the same base cost).
 
 ## Decals on shared material pixels
 
@@ -200,6 +421,19 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   surface's texture as it is. In the normal bake the camouflage's `_nmap` is added to the
   surface's as a detail and kept by the mask (`camouflage_texture_use_flags.y`; without it the
   surface's normal passes through).
+- A part with `camo_available` bakes in every game that draws it, camouflaged or not (the key is
+  its bake flag, `client_patch.md` 3.114), so a plain one asks for its default maps. [srp] Only
+  those the game data has (the Rust patch `weapon_camo`, 2026-12-10, `missing-textures.md`): until
+  then a missing one logged `cook of 'resources/textures/<diffuse>_camo.dds' [class 5] failed` (and
+  `_camo_nmap`, `_camo_smap`). Either way that type bakes the part's decals alone, or nothing: on_textures_loaded
+  (0x12E510) bakes only when a camouflage or decal texture loaded (0x12E8FE; the `_aoac` alone is
+  none), so the part stays as it is. A camouflaged part names its camouflage's maps and asks for
+  none of these. Without default maps in revision 88's data: the exoskeleton bodies' and the STK2
+  jackets' and trousers' `torso_diffuse` and `legs_diffuse` (exo-camo, stk2-camo: their donors
+  have none, and their plain look is the donor's), the 16 `_prem` textures of patch 38 and
+  `black_market_anom_07_torso` (no `_camo`), stock 0.26g's own `black_market_05_torso` (none) and
+  `_legs` (no `_camo_nmap`). Default maps would put a cloth tile (the stock ones' twill, leather)
+  over each plain one.
 - [srp] A weapon's bake names the camouflage's colours and `_smap` only (patch 47's fill), and
   a layer it does not name is no layer: the Rust patch `weapon_camo` at the baker's
   `bake.own_camouflage` (0x12E124) sends a weapon's bake (its files are `srpw...`) past the

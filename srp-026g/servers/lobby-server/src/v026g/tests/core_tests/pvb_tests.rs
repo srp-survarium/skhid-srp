@@ -529,7 +529,6 @@ fn a_bot_match_is_settled_as_one() {
     let player = report.player(world.ids[alice].0).unwrap();
     assert!(player.reward.won && !player.reward.daily_bonus);
     assert_eq!(player.reward.quest_money, 0);
-    assert_eq!(player.reward.rating_after, player.reward.rating_before);
 }
 
 /// [A197] Only maps whose bots' built files are there are offered against bots: a map without them is not listed, a choice

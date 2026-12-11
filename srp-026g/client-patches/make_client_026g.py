@@ -19,6 +19,11 @@ USAGE
                                      game's archive, the patches) written into
                                      Skhid-without-updater.bat, which uses them
                                      when the server cannot be reached
+        [--base=<updater_skhid.base>] the release's base (release/base.tsv: one
+                                     archive players' games mount as their
+                                     resources.db) and what it is made of, as
+                                     the updater reads it; the file goes beside
+                                     the updater (release/lib.sh base_file_text)
         [--check]                    every check, nothing written
         [--pack-zip]                 write the output as a ZIP instead of a folder
         [--bugtrap=<BugTrap.dll>]     defaults to the Rust release build in this repo
@@ -108,6 +113,10 @@ WHAT IT WRITES (the overlay mirrors the game's layout)
         compiled into the updater. This tool refuses another file.
     <output>/game/binaries/x86/updater_skhid.url
         the server it asks: --site.
+    <output>/game/binaries/x86/updater_skhid.base
+        with --base: the base the updater makes game\resources.db
+        (../../client/updater/README.md, "The base"). Without it the game's own
+        resources.db with its patches, as a local build has them.
     <output>/game/binaries/x86/dxvk/d3d8.dll, d3d9.dll, d3d10core.dll, d3d11.dll, dxgi.dll
         DXVK's 32-bit DLLs, unchanged (DXVK_VERSION, pinned): the game loads
         them from there at its start when the Settings' Renderer is Vulkan/DXVK
@@ -704,6 +713,7 @@ def main():
     dxvk_path = None
     late_join, revision, required = True, None, None
     downloads = []
+    base = None
     relay = None
     for option in options:
         if option == "--check":
@@ -716,6 +726,10 @@ def main():
             required = P.parse_required_patches(option[len("--required-patches="):])
         elif option.startswith("--downloads="):
             downloads += read_downloads(option[len("--downloads="):])
+        elif option.startswith("--base="):
+            base = Path(option[len("--base="):]).read_bytes()
+            if not base.startswith(b"skhid-base 1\n") or base.count(b"\n") != 6:
+                sys.exit(f"{option}: not an updater_skhid.base (release/lib.sh base_file_text)")
         elif option == "--pack-zip":
             archive = True
         elif option == "--cert-only":
@@ -821,6 +835,7 @@ def main():
             (os.path.join("game", EXE_DIR, TORRENT_DLL_NAME), read_torrent_dll(torrent_dll_path)),
             (os.path.join("game", EXE_DIR, EXTRACTOR_NAME), read_extractor(extractor_path)),
             (os.path.join("game", EXE_DIR, "updater_skhid.url"), (site + "\r\n").encode("ascii")),
+            *([(os.path.join("game", EXE_DIR, "updater_skhid.base"), base)] if base else []),
             *((os.path.join("game", EXE_DIR, "dxvk", name), dll) for name, dll in read_dxvk(dxvk_path).items()),
             (STARTER, starter()),
             (WITHOUT_UPDATER, without_updater(downloads)),

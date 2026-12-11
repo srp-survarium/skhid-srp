@@ -1,6 +1,5 @@
 package survarium.interfaces
 {
-   import survarium.data.ItemData;
    import scaleform.clik.interfaces.IListItemRenderer;
    
    public interface IPaperDollSlot extends IListItemRenderer
@@ -10,13 +9,13 @@ package survarium.interfaces
       
       function set data(value:Object) : void;
       
-      function set quickPreview(item:ItemData) : void;
-
       function hover(isHovered:Boolean = true) : void;
       
       function dropSlot(manual:Boolean = true) : void;
       
       function reset() : void;
+
+      function isTemponary() : Boolean;
       
       function get highlighted() : Boolean;
       

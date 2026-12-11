@@ -82,6 +82,7 @@ package
                     {
                         checkBonus(sample, text.st_srp_aim_movement, "+5%", language);
                         checkBonus(sample, text.st_srp_artefact_wear, "-50%", language);
+                        checkBonus(sample, text.st_srp_artefact_restore, "+0.08" + text.st_srp_percent_per_second, language);
                     }
                     // The movie's own lookups by number.
                     require(words.levelName(2) == text.st_srp_map_school, "map name " + language);

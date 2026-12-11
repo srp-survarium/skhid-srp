@@ -1,5 +1,6 @@
-//! Live, free administrator renames by immutable account ID. The panel and
-//! release/moderate use this same authenticated action and nickname authority.
+//! Live, free administrator renames of the account a form names (`Web::resolve_account`:
+//! `#id` is the immutable id). The panel and release/moderate use this same authenticated
+//! action and nickname authority.
 
 use session::v026g::moderation::{AdminAction, clean_reason};
 use session::v026g::names::{Nickname, RenameError};
@@ -14,8 +15,9 @@ impl Web {
         if target.is_empty() && request.field("rename_name").is_empty() {
             return String::new();
         }
-        let Ok(account_id) = target.strip_prefix('#').unwrap_or(target).parse::<u32>() else {
-            return lang.t("Enter an account ID.");
+        let account_id = match self.resolve_account(target) {
+            Ok(named) => named.id,
+            Err(unresolved) => return unresolved.to_string(),
         };
         let Ok(nickname) = Nickname::parse(request.field("rename_name")) else {
             return lang.t("Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.");
@@ -47,8 +49,8 @@ impl Web {
             before: renamed.previous.clone(),
             after: nickname.as_str().to_owned(),
         };
-        log::warn!(
-            "Admin from {peer}: renamed account {account_id}: {:?} -> {:?}; reason {:?}",
+        log::warn!(target: "admin",
+            "Admin {peer}: renamed account {account_id}: {:?} -> {:?}; reason {:?}",
             action.before,
             action.after,
             action.reason,
@@ -65,11 +67,11 @@ impl Web {
 pub(crate) fn panel(lang: Lang) -> String {
     format!(
         "<div class=\"panel p-rename\">\
-         <label for=rename-id>{}</label><input id=rename-id name=rename_id inputmode=numeric placeholder=777>\
+         <label for=rename-id>{}</label><input id=rename-id name=rename_id maxlength=99 placeholder=#777>\
          <label for=rename-name>{}</label><input id=rename-name name=rename_name maxlength=63>\
          <label for=rename-reason>{}</label><input id=rename-reason name=rename_reason maxlength=300>\
          <p><small>{}</small></p><button>{}</button></div>",
-        lang.t("Account ID"),
+        crate::ACCOUNT_FIELD,
         lang.t("New nickname"),
         lang.t("Reason (admin history only)"),
         lang.t("Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused."),

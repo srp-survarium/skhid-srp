@@ -58,5 +58,15 @@ class TestPatchTests(unittest.TestCase):
         self.assertIn('no earlier version', testpatch.other_ops_changed(first))
 
 
+    def test_a_movie_tree_brings_the_dictionaries_of_the_texts(self):
+        movie = self.root / 'lobby_menu'
+        movie.mkdir()
+        (movie / 'movie.json').write_text('{}')
+        pack = self.pack(1, [])
+        texts = str(testpatch.TEXTS)
+        self.assertEqual(testpatch.with_texts([str(movie)]), (True, [str(movie)]))
+        self.assertEqual(testpatch.with_texts([texts, 'a=b']), (True, ['a=b']))
+        self.assertEqual(testpatch.with_texts([str(pack), 'a=b']), (False, [str(pack), 'a=b']))
+
 if __name__ == '__main__':
     unittest.main()

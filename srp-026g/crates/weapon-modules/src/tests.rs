@@ -1159,7 +1159,8 @@ fn the_shipped_table_factory_muzzles() {
     for (id, model) in [
         (309, "sr3m_suppressor"), (336, "sr3m_suppressor"),
         (303, "vsk_94_suppressor"), (2223, "defiance_hps4gsk_m16x1l_suppressor"),
-        (2221, "hk_mp7_suppressor"), (2222, "hk_mp7_suppressor"),
+        (2220, "hk_mp7_suppressor"), (2221, "hk_mp7_suppressor"), (2222, "hk_mp7_suppressor"),
+        (3306, "hk_mp7_suppressor"), (3307, "hk_mp7_suppressor"), (3361, "hk_mp7_suppressor"),
         (305, "vsk_94_suppressor"), (2248, "vsk_94_camo_suppressor"),
     ] {
         let gun = table.gun(DictId::new(id).unwrap()).unwrap();

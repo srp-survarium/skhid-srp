@@ -198,7 +198,8 @@ pub fn signup_grant_with(account: &mut Account, starter_kit: bool) {
         // The levels below it pay nothing. Before the kits: they carry the
         // skills' modifiers.
         account.exp_total = start_experience();
-        account.skills = grant.skills.clone();
+        // Build 1, every loadout's (`skill-loadouts.md`).
+        account.skill_builds = super::skill_builds::SkillBuilds::single(grant.skills.clone());
     }
     for dict_id in starter_ammo(dictionary) {
         let owned = account
@@ -225,7 +226,8 @@ pub fn signup_grant_with(account: &mut Account, starter_kit: bool) {
 /// [`full_rounds`]), a pocket with what one of the preset's `pocket_units` holds of it. Every item
 /// given, owned or worn, has the modifications of its own the grant names
 /// for it (`NewAccount::modifications`) before a kit wears it (they may
-/// open a pocket). An item the game data lacks is left out: srp starts
+/// open a pocket), and wears the camouflage it names for it
+/// (`NewAccount::camouflages`, one item of each). An item the game data lacks is left out: srp starts
 /// only on data with all of them (`known::check_code`); the test data
 /// predates the Keeper of the Sun, the Novice's backpack and more.
 pub fn wear_starter_kit(account: &mut Account, dictionary: &Dictionary) {
@@ -271,6 +273,26 @@ pub fn wear_starter_kit(account: &mut Account, dictionary: &Dictionary) {
         for &(_, item_id) in given.iter().chain(&bought).filter(|(id, _)| *id == dict_id) {
             if let Some(item) = account.item_mut(item_id) {
                 item.modifications.push((*modification, false));
+            }
+        }
+    }
+    // One of each camouflage, worn by every item given of its name.
+    let mut camouflages: Vec<(u16, u32)> = Vec::new();
+    for (name, camouflage) in &grant.camouflages {
+        let (Some(host), Some(look)) = (dictionary.item_named(name), dictionary.item_named(camouflage)) else {
+            continue;
+        };
+        let look_id = match camouflages.iter().find(|(id, _)| *id == look.dict_id) {
+            Some(&(_, item_id)) => item_id,
+            None => {
+                let item_id = account.add_item(look.dict_id, FULL_CONDITION);
+                camouflages.push((look.dict_id, item_id));
+                item_id
+            }
+        };
+        for &(_, item_id) in given.iter().chain(&bought).filter(|(id, _)| *id == host.dict_id) {
+            if !super::items_rules::wear_camouflage(account, item_id, look_id) {
+                log::error!("starter kit: {name} could not wear {camouflage}");
             }
         }
     }

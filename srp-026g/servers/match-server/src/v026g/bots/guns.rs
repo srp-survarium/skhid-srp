@@ -73,7 +73,7 @@
 //! the weapon's [`Gun::cycle_ms`], so each press is one shot whatever that
 //! answer is.
 
-use survarium::v026g::bot_skills::{bot_modifiers, item_added, wire_mods};
+use survarium::v026g::bot_skills::{bot_kit_modifiers, item_added, wire_mods};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::{
     BOT_AMMO_SLOTS, BotEquipment, BotMask, BotRole, BotTier, KitSwitches, Loadout, RusherKit, RusherKits, bot_kits,
@@ -452,7 +452,7 @@ impl Gun {
 /// What the character gives a weapon's times besides its own mods: the sums of
 /// the player modifiers the client reads for it (the kit's skills and the worn
 /// items' default and upgrade modifications; getter 0x2D5AE0).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Factors {
     /// `reload_speed_modifier` (13: skill 108, gloves 1142..1144): a reload
     /// takes `reload_time / max(0, 1 + this)` [PROVEN: the reload clip plays at
@@ -469,6 +469,17 @@ pub struct Factors {
     /// or pump takes `chamber_a_round_time / max(0, 1 + this)` [PROVEN: the
     /// chamber clip plays at speed x `max(0, 1 + S21)`, 0x30E55B].
     pub chamber_speed: f32,
+    /// [srp] `srp_chamber_time_k` of the round in the kit's ammo slot (the weapon's
+    /// ammunition): the bolt or pump takes this times its time (exe patch 342: the chamber
+    /// clip's speed over it, 0x30E592); 1 for a round without the key.
+    pub chamber_round: f32,
+}
+
+impl Default for Factors {
+    /// Nothing of the character's and a round without a chambering factor.
+    fn default() -> Self {
+        Self { reload_speed: 0.0, aim_time: 0.0, recoil: 0.0, chamber_speed: 0.0, chamber_round: 1.0 }
+    }
 }
 
 impl Factors {
@@ -487,6 +498,12 @@ impl Factors {
             aim_time: modifiers[index("aim_time")] + worn("aim_time_modifier"),
             recoil: modifiers[index("recoil")] + worn("recoil_modifier"),
             chamber_speed: modifiers[index("chamber_a_round")] + worn("chamber_a_round_modifier"),
+            chamber_round: kit
+                .items
+                .iter()
+                .find(|item| item.slot == BOT_AMMO_SLOTS[0])
+                .and_then(|item| survarium::v026g::damage::ammo().iter().find(|ammo| ammo.dict_id == item.dict_id))
+                .map_or(1.0, |ammo| ammo.chamber_time_k),
         }
     }
 }
@@ -506,6 +523,7 @@ impl Gun {
         let mut w = w.with_mods(mods);
         w.reload_time /= (1.0 + factors.reload_speed).max(MIN_RELOAD_SPEED);
         w.aim_time *= (1.0 + factors.aim_time).max(0.0);
+        w.chamber_a_round_time *= factors.chamber_round;
         w.chamber_a_round_time /= (1.0 + factors.chamber_speed).max(MIN_RELOAD_SPEED);
         Self {
             recoil_scale: (1.0 + factors.recoil).max(0.0),
@@ -780,13 +798,19 @@ pub fn gun_with_in(
     if mods.is_empty() && factors == Factors::default() {
         return Some(base);
     }
-    type Key = (usize, &'static str, Vec<u32>, [u32; 4]);
+    type Key = (usize, &'static str, Vec<u32>, [u32; 5]);
     static MADE: std::sync::Mutex<Vec<(Key, &'static Gun)>> = std::sync::Mutex::new(Vec::new());
     let key: Key = (
         table.guns.as_ptr() as usize,
         base.item,
         mods.to_vec(),
-        [factors.reload_speed.to_bits(), factors.aim_time.to_bits(), factors.recoil.to_bits(), factors.chamber_speed.to_bits()],
+        [
+            factors.reload_speed.to_bits(),
+            factors.aim_time.to_bits(),
+            factors.recoil.to_bits(),
+            factors.chamber_speed.to_bits(),
+            factors.chamber_round.to_bits(),
+        ],
     );
     let mut made = MADE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
     if let Some((_, gun)) = made.iter().find(|(made, _)| *made == key) {
@@ -1011,7 +1035,12 @@ pub fn arms_in(
         // -8 %), which the client applies whatever the bots' upgrades are (0x331C50 through 0x2D5AE0), so the mirror takes it
         // with them off too; the skills' share and every other factor stay the upgrades'.
         let items = Factors::of_kit(kit, &[0.0; MODIFIERS]);
-        let worn = Factors { recoil: items.recoil, chamber_speed: items.chamber_speed, ..Factors::default() };
+        let worn = Factors {
+            recoil: items.recoil,
+            chamber_speed: items.chamber_speed,
+            chamber_round: items.chamber_round,
+            ..Factors::default()
+        };
         gun_with_in(table, &weapon.name, &[], worn)?
     };
     let ammo = kit
@@ -1079,9 +1108,8 @@ impl Arms {
                     for role in BotRole::ALL {
                         let equipment = BotEquipment { tier, rusher, mask: BotMask::Table };
                         let kits = bot_kits(equipment, role);
-                        let modifiers = bot_modifiers(&kits);
-                        for (k, kit) in kits.into_iter().enumerate() {
-                            table.push(((tier, rusher, role, k), arms_of(kit, &modifiers)));
+                        for (k, kit) in kits.iter().enumerate() {
+                            table.push(((tier, rusher, role, k), arms_of(kit, &bot_kit_modifiers(&kits, k))));
                         }
                     }
                 }
@@ -1878,6 +1906,9 @@ mod tests {
         let quick = gun_with("mosin_nagant", &[], Factors { chamber_speed: 0.1, ..none }).unwrap();
         assert_eq!(quick.chamber_ms, (mosin.chamber_ms as f32 / 1.1).round() as u32);
         assert_eq!(Gun { chamber_ms: mosin.chamber_ms, ..*quick }, *mosin);
+        // A round of chambering factor 0.75 (the 12.7x54 PT) with those gloves: the bolt takes 0.75 x its time / 1.1.
+        let round = gun_with("mosin_nagant", &[], Factors { chamber_speed: 0.1, chamber_round: 0.75, ..none }).unwrap();
+        assert_eq!(round.chamber_ms, (mosin.chamber_ms as f32 * 0.75 / 1.1).round() as u32);
         // Inert types leave every field.
         for inert in [2074, 2084] {
             assert_eq!(*gun_with("ak_74u", &[inert], none).unwrap(), *ak, "{inert}");

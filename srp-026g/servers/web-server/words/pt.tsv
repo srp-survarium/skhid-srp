@@ -27,7 +27,6 @@ Gas filter	Filtro de gás
 Fatal headshot	Tiro na cabeça fatal
 flies off	sai voando
 About it	Sobre o item
-premium	premium
 level	nível
 Weight	Peso
 Details	Detalhes
@@ -50,11 +49,8 @@ By set	Por conjunto
 By slot	Por slot
 Wiki	Wiki
 Equipment	Equipamento
-Equipment reference	Guia de equipamentos
-pieces	itens
 Nothing matches.	Nada encontrado.
 Stats	Estatísticas
-Public matches	Partidas públicas
 The stats need JavaScript.	As estatísticas precisam de JavaScript.
 Skhid	Skhid
 mode {0}	modo {0}
@@ -73,7 +69,7 @@ Time left	Tempo restante
 Score	Placar
 No battle has been fought yet. Be the first.	Nenhuma partida foi jogada ainda. Seja o primeiro.
 Player	Jogador
-Rating	Rating
+Favourite weapon	Arma favorita
 online	online
 rooms	salas
 in rooms	em salas
@@ -94,7 +90,6 @@ Legal notice	Aviso legal
 Not found.	Não encontrado.
 Too many wrong tokens; wait a minute.	Tokens errados demais; aguarde um minuto.
 Wrong token.	Token errado.
-No such user.	Usuário não encontrado.
 New accounts are taken again.	Novas contas voltaram a ser aceitas.
 New accounts are refused; existing players sign in as before.	Novas contas são recusadas; jogadores existentes entram normalmente.
 Maintenance cancelled.	Manutenção cancelada.
@@ -104,13 +99,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	A manutenção começa em {minu
 for {hours} h	por {hours} h
 for good	permanentemente
 Address {net} banned {how_long}; {kicked} session(s) ended.	Endereço {net} banido {how_long}; {kicked} sessão(ões) encerrada(s).
-No such user or address. A name several accounts share needs the user name they sign in with.	Usuário ou endereço não encontrado. Se várias contas têm esse nome, use o nome de usuário do login.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} banido {how_long}; {kicked} sessão(ões) encerrada(s).
  Its address {net} too ({more} more session(s) ended).	 O endereço dele, {net}, também ({more} sessão(ões) a mais encerrada(s)).
  Its address is not known, so no address was banned.	 O endereço dele é desconhecido, então nenhum endereço foi banido.
 Address {net} unbanned.	Endereço {net} desbanido.
 {net} was not banned (a range is lifted as it was banned).	{net} não estava banido (uma faixa é desbanida exatamente como foi banida).
-No such user or address.	Usuário ou endereço não encontrado.
 {target} unbanned.	{target} desbanido.
 {target} was not banned.	{target} não estava banido.
  Its address {ip} too.	 O endereço dele, {ip}, também.
@@ -152,8 +145,8 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Execute o <code>Skhid.bat</cod
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	O Windows avisa sobre um editor desconhecido? Deixe executar.<br>Linux: <code>bash Skhid.sh launcher</code>, veja <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	O Windows avisa sobre um editor desconhecido? Deixe executar.<br>Linux: <code>bash Skhid.sh</code>, veja <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Execute o <code>play_skhid.bat</code> em <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (“leste” em ucraniano) é um servidor comunitário que permite ao cliente Survarium {version} entrar, negociar, formar esquadrões e jogar partidas de novo.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord do projeto: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
+Source code: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>	Código-fonte: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>
 Early test server.	Servidor em teste inicial.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Ele tem bugs e pode não funcionar por completo. Seu progresso, itens e contas podem ser perdidos ou zerados a qualquer momento, e o servidor pode ser desligado a qualquer momento. Ao jogar, você aceita isso.
 How to play	Como jogar
@@ -167,7 +160,6 @@ New accounts are refused for now.	Novas contas estão sendo recusadas por enquan
 Take new registrations	Aceitar novos cadastros
 Shown once the token is right.	Aparece quando o token estiver certo.
 Password	Senha
-User name	Nome de usuário
 Silver, + or -	Prata, + ou -
 Change	Alterar
 Admin	Admin
@@ -178,12 +170,9 @@ Unban	Desbanimento
 Bans	Banimentos
 Maintenance	Manutenção
 Signups	Cadastros
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Nome de usuário, ou um endereço ou faixa (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Horas (vazio: permanente)
-Reason (only admins see it)	Motivo (só admins veem)
 Also ban the address it last signed in from	Banir também o último endereço de login
 Ban	Banir	button
-User name, or an address or range	Nome de usuário, ou um endereço ou faixa
 Also lift the ban of its last address	Desbanir também o último endereço
 Unban	Desbanir	button
 Refresh	Atualizar
@@ -227,8 +216,6 @@ Address	Endereço
 Chat mutes	Chats silenciados
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 O banco de dados estava ocupado: o gravador do srp grava em segundos (o histórico abaixo aparece da próxima vez).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Erro: a mudança está só na memória: o banco de dados a recusou ({error}). O srp tenta gravar de novo; veja o log dele.
-No 0.26g account has that id.	Nenhuma conta 0.26g tem esse id.
-More than one account has that character name: type its user name or #id.	Mais de uma conta tem esse nome de personagem: digite o nome de usuário ou o #id.
 Silver is a whole number, + or -, or empty.	Prata é um número inteiro, + ou -, ou vazio.
 {0}: silver {1} → {2} ({3}).	{0}: prata {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Digite a prata a adicionar (+) ou retirar (-). O saldo está abaixo.
@@ -248,7 +235,6 @@ A reason is required: the player is told it.	É preciso um motivo: o jogador vai
 {name}'s chat muted {0}.	Chat de {name} silenciado {0}.
 {name}'s chat was not muted.	O chat de {name} não estava silenciado.
 {name}'s chat unmuted.	Chat de {name} liberado.
-Account: user name or character name	Conta: nome de usuário ou nome de personagem
 Reason (the player is told it)	Motivo (o jogador vai vê-lo)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Ninguém recebe as mensagens de chat dele, em nenhum canal; em vez disso, ele recebe "muted for &lt;motivo&gt;" (ou "muted until &lt;hora&gt; UTC: &lt;motivo&gt;"). Para liberar, basta a conta.
 Mute	Silenciar
@@ -264,7 +250,6 @@ no: it sees the change at its next sign-in	não: verá a mudança no próximo lo
 User name	Nome de usuário	sign-in
 Character	Personagem
 Account id	Id da conta
-ID	ID
 Earlier names	Nomes anteriores
 until {}	até {}
 In the game now	No jogo agora
@@ -278,7 +263,6 @@ Apply to {0}	Aplicar a {0}
 Done	Feito
 Preview	Prévia
 Silver	Prata
-Account: user name, character name or #id	Conta: nome de usuário, nome de personagem ou #id
 Reason (required; only admins see it)	Motivo (obrigatório; só admins veem)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	A prévia mostra o saldo antes e depois; nada muda até Aplicar. O saldo nunca fica abaixo de 0. Um jogo aberto mostra a mudança na hora.
 Preview	Visualizar	button
@@ -303,7 +287,6 @@ Worn	Equipado
 Modifications	Modificações
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Primeiro a lista, depois a prévia do que será retirado; nada muda até Aplicar. Um item equipado é tirado de todos os kits, como ao vender. Um jogo aberto mostra a mudança na hora.
 List / preview	Lista / prévia
-(premium)	(premium)
 {0} of {1}	{0} de {1}
 Choose an item…	Escolha um item…
 By item	Por item
@@ -311,13 +294,8 @@ level {0}	nível {0}
 Can roll	Pode receber
 Comes with	Vem com
 Modifiers	Modificadores
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Um item recebe até três modificadores, cada um de um tipo diferente. Quanto mais forte, mais raro.
 Weapons	Armas
-Strengths from common to rare.	Intensidades, do comum ao raro.
 Built into some items	Embutidos em alguns itens
-These never roll.	Estes nunca são sorteados.
-No account signs in with that user name (character names are not looked up).	Nenhuma conta entra com esse nome de usuário (nomes de personagem não são buscados).
-Type the user name the player signs in with.	Digite o nome de usuário com que o jogador entra.
 Check the account below, then press the reset button.	Confira a conta abaixo e clique no botão de redefinir.
 That user name now means another account: nothing was changed. Check it below.	Esse nome de usuário agora é de outra conta: nada foi alterado. Confira abaixo.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	A senha de {login} foi apagada; {ended} sessão(ões) encerrada(s). O próximo login, com qualquer senha, define a nova.
@@ -330,17 +308,14 @@ no	não
 Last sign-in	Último login
 Signed in now	Conectado agora
 Reset the password of {0}	Redefinir a senha de {0}
-User name the player signs in with (not the character name)	Nome de usuário com que o jogador entra (não o nome do personagem)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Apaga a senha: o próximo login do jogador, com qualquer senha, a define como nova (decisão do dono, 2026-10-18). Quem entrar primeiro fica com ela, então redefina quando o jogador estiver pronto para entrar. Um jogo conectado com a conta é desconectado. Maiúsculas e minúsculas não importam.
 Quests	Missões
 Pay by match level	Pagamento por nível da partida
-Enter an account ID.	Digite um ID de conta.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Apelido inválido: no mínimo 3 caracteres, no máximo 63 bytes UTF-8, sem espaços nem caracteres de controle.
 A reason is required.	É preciso um motivo.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Esse apelido, ou um parecido em cirílico/latino, já está em uso.
 No such account ID.	ID de conta não encontrado.
 Account #{account_id} renamed: {0} → {1}.	Conta #{account_id} renomeada: {0} → {1}.
-Account ID	ID da conta
 New nickname	Novo apelido
 Reason (admin history only)	Motivo (só no histórico de admin)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Muda o apelido na hora, de graça. Login e progresso continuam os mesmos. Nomes duplicados e parecidos em cirílico/latino são recusados.
@@ -375,12 +350,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Pontos de re
 Skhid wiki	Wiki do Skhid
 Skhid · Survarium {version} community server	Skhid · servidor comunitário de Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · servidor de TESTE de Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	SERVIDOR COMUNITÁRIO DE SURVARIUM
-TEST SERVER FOR SURVARIUM	SERVIDOR DE TESTE DE SURVARIUM
 {text} is not an item id: nothing was changed.	{text} não é um id de item: nada foi alterado.
-Exp	Exp	formula
-Total	Total	formula
-Experience gives levels, and every level gives one skill point.	A experiência dá níveis, e cada nível dá um ponto de habilidade.
 Clan	Clã
 Matches	Partidas	stats
 Player name	Nome do jogador
@@ -444,16 +414,18 @@ Accuracy	Precisão
 Weapon	Arma
 Kit	Kit
 Favourite equipment	Equipamento favorito
+Nothing in this kit.	Nada neste kit.
 1000+ shots	1000+ tiros
 5+ matches	5+ partidas
 HS %	HS %
 Avg distance	Distância média
 Through walls	Através de paredes
-WALLS %	PAREDES %
+Walls %	Paredes %
 Ricochets	Ricochetes
 No weapons counted yet.	Nenhuma arma contabilizada ainda.
 No public matches yet.	Nenhuma partida pública ainda.
 No player with public matches named “{}”.	Nenhum jogador com partidas públicas chamado “{}”.
+No player with the id {} has public matches.	Nenhum jogador com o ID {} tem partidas públicas.
 No clan tagged [{}].	Nenhum clã com a tag [{}].
 No public match {}.	A partida pública {} não existe.
 This server keeps no match history.	Este servidor não guarda histórico de partidas.
@@ -522,7 +494,7 @@ Everyone plays his own kits.	Cada um joga com os seus próprios kits.
 Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Todos jogam com os mesmos {0} kits aleatórios, cada um com uma pistola; o terceiro kit fica vazio.
 Pistols of levels {0}: {1}.	Pistolas dos níveis {0}: {1}.
 A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Uma sala sorteia faixas até o seu nível; uma sala acima do nível 10 joga 0–5 ou 6–10.
-Two different pistols of the band, with random armour, bonuses and attachments.	Duas pistolas diferentes da faixa, com armadura, bônus e acessórios aleatórios.
+Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.	Duas pistolas diferentes da faixa, armadura dos níveis {0}, com bônus e acessórios aleatórios.
 {0} % of FFA cards.	{0} % das cartas de FFA.
 FFA: Roulette	FFA: Roleta
 FFA: Pistols	FFA: Pistolas
@@ -597,14 +569,12 @@ Pistol	Pistola
 Shotgun	Escopeta
 Assault rifle	Rifle de assalto
 Machine gun	Metralhadora
-Skhid revision {revision}	Skhid, revisão {revision}
 Stat	Atributo
 Better	Melhor
 Worse	Pior
 weapons	armas	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Compare armas ou expanda uma linha para ver dano, manuseio, precisão, recuo e balanço da mira.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Valores com a munição escolhida, começando pela padrão da arma. Modificações e bônus do personagem não são considerados. O card do jogo mostra o maior dano e a maior penetração entre todas as munições da arma.
 Find a weapon	Encontrar arma
+Values with the chosen round, without upgrades or character bonuses.	Valores com a munição escolhida, sem modificações nem bônus do personagem.
 Weapon class	Classe da arma
 All classes	Todas as classes
 Damage: high to low	Dano: do maior ao menor
@@ -613,7 +583,6 @@ Compare weapons	Comparar armas
 Only differences	Só as diferenças
 Color better / worse values	Colorir valores melhores / piores
 Recoil and spread →	Recuo e dispersão →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Escolha duas armas para comparar. Valores iguais e características neutras mantêm a cor normal.
 No differences in the displayed stats.	Nenhuma diferença nos atributos exibidos.
 m	m	unit
 kg	kg	unit
@@ -638,7 +607,6 @@ Movement speed modifier	Modificador de velocidade de movimento
 Base aim zoom	Zoom base da mira
 Fire modes	Modos de disparo
 Accuracy & spread	Precisão e dispersão
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Os valores de dispersão usam as unidades do próprio jogo. Os parâmetros de aumento e recuperação aparecem sem avaliação de melhor/pior.
 Base dispersion	Dispersão base
 Hip-fire spread multiplier	Multiplicador da dispersão da cintura
 Spread added per shot	Dispersão por tiro
@@ -900,16 +868,14 @@ Top-down view of	Vista de cima de
 Now click the target.	Agora clique no alvo.
 Click the shooter, then the target.	Clique no atirador, depois no alvo.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Anel laranja: dano total até {from} m; tracejado: mínimo a partir de {to} m.
-health shown ×100 (body 100, head 40)	vida mostrada ×100 (corpo 100, cabeça 40)
 Shooter	Atirador
-fires	dispara
 Distance to target	Distância até o alvo
 Wall in front of the target	Parede na frente do alvo
 Weapon bonuses	Bônus da arma
-— — HIT — →	— — ACERTO — →
-takes the hit	recebe o acerto
 Current pain	Dor atual
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Dor que o alvo já tem de acertos anteriores. Ela cai até zero, 10 por segundo, depois de 8 s sem acertos.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Mesma distância, parede, parte do corpo, armadura e efeitos no alvo. Cada arma usa a melhor munição para este alvo, a menos que você escolha "munição padrão". Clique numa linha para carregar essa arma.
+Spread values use the game's own units.	Os valores de dispersão usam as unidades do próprio jogo.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	A dor cai até zero, {rate} por segundo, depois de {s} s sem acertos.
 Armour bonuses	Bônus da armadura
 Artefacts, drugs & skills	Artefatos, medicamentos e habilidades
 Measure on a map	Medir no mapa
@@ -918,7 +884,6 @@ bullet before armour	bala antes da armadura
 after this armour	após esta armadura
 Every body part, this shot	Cada parte do corpo, este tiro
 Every weapon against this target	Todas as armas contra este alvo
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Mesma distância, parede, parte do corpo, armadura e efeitos no alvo. Cada arma usa a melhor munição para este alvo, a menos que você escolha "munição padrão". Clique numa linha para carregar essa arma.
 Formula	Fórmula
 Healing	Cura
 Previous shot	Tiro anterior
@@ -958,10 +923,10 @@ Next activation	Próxima ativação
 Regeneration limit	Limite de regeneração
 Missing health restored	Vida perdida restaurada
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Cada ativação deixa ao artefato 80% da sua força: 100 → 80 → 64 → 51%…, e 90% enquanto quem o leva tem o {booster} num bolso: 100 → 90 → 81 → 73%… Nunca se esgota, e as ativações ficam com essa cópia até você conseguir uma nova.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Cada linha: após tantas ativações de 80% cada, o passivo agora e a próxima ativação. Só enfraquecem as cópias que uma tecla ativa.
 It still cures injuries on every activation.	Continua curando ferimentos a cada ativação.
 Its skills work at its power: {skills}.	As suas habilidades agem com a sua força: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	O limite de regeneração soma-se ao limite próprio de cada parte do corpo, nunca acima do total.
+Only the copies a press fires wear.	Só enfraquecem as cópias que uma tecla ativa.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomalias
@@ -1028,7 +993,8 @@ Decals	Decalques
 Every camouflage: how to get it.	Cada camuflagem: como obtê-la.
 Every decal: how to get it.	Cada decalque: como obtê-lo.
 Given to account {0}	Dado à conta {0}
-Premium	Premium
+Sold by every trader	Vendidas por todo comerciante
+Pictures	Imagens
 Flags	Bandeiras
 Coats of arms and emblems	Brasões e emblemas
 {count} items, each given to the account of the same id	{count} itens, cada um dado à conta de mesmo ID
@@ -1036,7 +1002,8 @@ Sold by the factions	Vendidas pelas facções
 Badges	Insígnias
 Drops	Drops
 Original drops	Drops originais
-Original premium	Premium originais
+Weapon paints	Pinturas de armas
+Armour looks	Visuais de equipamento
 Given	Concedidos
 Each faction sells its own for silver.	Cada facção vende as suas por prata.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Vendidas por prata: a insígnia de uma facção por essa facção a partir da patente que ela nomeia, as outras por todo comerciante.
@@ -1048,7 +1015,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Nome de usuário
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Conta #{account_id} criada: nome de usuário {login}, mostrada como {name}. O primeiro login define a senha; sem uso, ela expira em {at} UTC.
 An account signs in with that user name already.	Já existe uma conta com esse nome de usuário.
 Create	Criar
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Cria a conta mesmo com os cadastros fechados. Ela não tem senha: o primeiro login do jogador com esse nome de usuário a define. Sem uso por {hours} horas, ela expira e ninguém mais entra nela.
 New account	Nova conta
 Not signed in yet	Ainda não entraram
 Shown name (empty: from the user name)	Nome mostrado (vazio: do nome de usuário)
@@ -1103,3 +1069,200 @@ Medicine	Medicamentos
 Boosters	Estimulantes
 Grenades and traps	Granadas e armadilhas
 Other	Outros
+# The stats' Bot runs board.
+Solo	Solo
+Fastest win	Vitória mais rápida
+Most kills	Mais eliminações
+Time	Tempo
+Side	Lado	team
+Team size	Tamanho do time
+Revision	Revisão
+All revisions	Todas as revisões
+Party	Grupo
+All sizes	Todos os tamanhos
+Equipment level	Nível de equipamento
+Date	Data
+No runs yet.	Nenhuma corrida ainda.
+held {}	{} no topo
+new	novo	record
+Speedruns	Speedruns
+Speedruns · Bot matches	Speedruns · Partidas contra bots
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (“leste” em ucraniano) traz o Survarium {version} de volta: entre, forme esquadrões e jogue partidas.
+Set	Conjunto
+Sets	Conjuntos
+Pieces	Peças
+Bonus	Bônus
+A kit that wears every piece of a set gets its bonus.	Um kit que usa todas as peças de um conjunto recebe o bônus dele.
+Set bonus (total)	Bônus de conjunto (total)
+Shot sequence	Sequência de tiros
+Head + body	Cabeça + corpo
+Body only	Só corpo
+Add shot	Adicionar tiro
+Remove shot	Remover tiro
+Distance	Distância
+Falls at shot {n}	Cai no tiro {n}
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Tiros um após o outro no alvo acima (a sua armadura, drogas e dor). Depois do último, a mesma parte de novo até o alvo cair.
+
+# The wiki's formulas (src/formulas.rs)
+A body part takes {damage}	Uma parte do corpo recebe {damage}
+A bullet that takes health ends the heal; not {0}'s	Uma bala que tira vida encerra a cura; {0} não
+A kill: silver × the match level's factor; staying to the end: +{finish}	Uma eliminação: prata × fator do nível da partida; ficar até o fim: +{finish}
+A kill: {silver} silver, {xp} experience	Uma eliminação: {silver} de prata, {xp} de experiência
+A weapon's own rolls first, then gear, skills and artefacts	Primeiro os modificadores da própria arma, depois equipamento, habilidades e artefatos
+After	Após
+After armour = damage × (1 − (armour − penetration))	Após a armadura = dano × (1 − (armadura − penetração))
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Armadura: cada item vestido na parte atingida, somados; penetração: a mesma a qualquer distância
+At most {n} an item, one of a kind	No máximo {n} por item, um de cada tipo
+Both at once	Os dois juntos
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	O dano cai por igual de {max} no centro a {min} a {radius}; a armadura não o detém
+Damage {damage}, penetration {pierce}: after armour {after}	Dano {damage}, penetração {pierce}: após a armadura {after}
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Cada tiro sacode a visão; em fogo contínuo os trancos se somam antes de a arma voltar
+Every piece of a set worn: the set's bonus, on top of the rolls	Todas as peças de um conjunto vestidas: o bônus do conjunto, além dos modificadores
+Falls	Quedas
+Formulas	Fórmulas
+From 0	Do 0
+From {safe}: damage to both feet, up to {most} each from {fatal}	A partir de {safe}: dano nos dois pés, até {most} em cada a partir de {fatal}
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Dano total até o alcance da arma, depois cai com a velocidade da bala até o mínimo
+Grenade	Granada
+Grenades and zones	Granadas e zonas
+Hit	Acerto
+Hit box	Zona de acerto
+Hits	Acertos
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Como a partida calcula dano, armadura, paredes, lentidão, energia e cura.
+Infection −{lost}	Infecção −{lost}
+Item level	Nível do item
+Its total over its active time, after its use time	Seu total ao longo do tempo de efeito, após o tempo de uso
+Keeps {kept}: damage {before} → {after}	Mantém {kept}: dano {before} → {after}
+Leg 0	Perna 0
+Match level	Nível da partida
+Movement	Movimento
+No sprint	Sem corrida
+Overdose	Overdose
+Pain protection	Proteção contra dor
+Pain taken × each drug's factor	Dor recebida × fator de cada remédio
+Pain taken ×{k}	Dor recebida ×{k}
+Pay	Recompensa
+Pool	Reserva
+Prices	Preços
+Reload	Recarga
+Reload {time}	Recarga {time}
+Reroll {reroll}, upgrade {upgrade} silver	Novo sorteio {reroll}, melhoria {upgrade} de prata
+Respawn	Renascimento
+Rolls	Modificadores aleatórios
+Selling pays {share} of the price	Vender rende {share} do preço
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Lentidão = poder de parada dos acertos nos últimos {window}, somado; no máximo {cap}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Dispersão = a da arma + a da postura + a dos tiros; com mira total, só a da arma
+Spread and recoil	Dispersão e recuo
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Corrida −{sprint} por segundo, pulo −{jump}; volta +{regen} por segundo, {pause} após o último uso
+Stacking	Soma
+Stamina	Energia
+Stamina 0	Energia 0
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Força = eliminações ÷ mortes no nível da partida; jogadores fortes ({kd} ou mais) são divididos por igual
+Teams	Times
+{n} grades a kind, weakest first: {chances}	{n} graus por tipo, do mais fraco: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Através de uma parede: dano, penetração e velocidade × a parcela que resta
+Up to	Até
+Wall armour	Armadura da parede
+Wall penetration	Penetração de parede
+Walls	Paredes
+Wounds	Ferimentos
+after the last hit that hurt	após o último acerto que feriu
+no jump	sem pulo
+no jump, no breath hold	sem pulo, sem prender a respiração
+no sprint	sem corrida
+sprint	pode correr
+{0} at 0: death	{0} em 0: morte
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} em 0: velocidade {1}; sem corrida nem pulo por {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} em 0: dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos
+{0} under {1}: speed {2}	{0} abaixo de {1}: velocidade {2}
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} e o alívio da dor ({relief}) juntos: −{rate} de infecção por segundo
+†: lethal at 0	†: letal em 0
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Acerto: dano à estamina da arma × fator da munição × (1 − sua proteção), uma vez por bala
+Chambering × the round's factor	Engatilhar × fator da munição
+Reload {time}, chambering {chamber}	Recarga {time}, engatilhar {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Para quando a penetração não passa da armadura da parede ÷ (1 + penetração de paredes da arma e da munição)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + a soma abaixo), a partir de {delay} após o último acerto
+A hit {each} × {k}; the most {most}	Cada acerto {each} × {k}; no máximo {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Um acerto: dano após a armadura × a parcela da parte vai para a reserva dela, e × a parcela de dor vai para a dor; os analgésicos reduzem a parcela de dor
+A hit: stamina −{base} × {k} = −{drain}	Um acerto: energia −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Tempo de mira = o da arma × (1 + seu modificador) × (1 + a soma abaixo)
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Prender a respiração {hold} × (1 + a soma abaixo); até o fim ou ferido: sem fôlego, nova pausa só após {wait}
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Capacidade {most}: velocidade {speed}, energia da corrida ×{spend}, {sprint}
+Carried	Carga
+Each foot {foot}, pain −{pain}	Cada pé {foot}, dor −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Tudo no mesmo atributo se soma primeiro e vale uma vez: valor × (1 + a soma)
+Height	Altura
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Recarga = tempo de recarga × (1 + modificador da arma) ÷ (1 + a soma abaixo)
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Renascimento = tempo do modo × (1 + a soma abaixo), arredondado para cima a {step}
+Respawn {base} × {k} = {time}	Renascimento {base} × {k} = {time}
+Spawn protection {time}; firing ends it	Proteção ao renascer {time}; atirar a encerra
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Corrida {base} × {k} = −{use} por segundo: a barra cheia dura {time}
+Weapon's aim time roll	Modificador de tempo de mira da arma
+Weapon's reload roll	Modificador de recarga da arma
+Weapon's stopping power roll	Modificador de poder de parada da arma
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefato): tempo de mira {passive} no slot, mais {active} quando ativo
+{name} (artefact, while active): slow × {k}	{name} (artefato, quando ativo): lentidão × {k}
+{name} (skill)	{name} (habilidade)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (habilidade): vida dos braços e pernas +{p} por rank
+{name} (skill): starts {s} sooner a rank	{name} (habilidade): começa {s} antes por rank
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (habilidade): {painkiller} dura {base} → {ranks}
+{name} lasts {time}	{name} dura {time}
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (habilidade, com {painkiller} ativo): lentidão × {list} por rank
+{name}, after its heal: pain × {k}	{name}, após a cura: dor × {k}
+{name}: pain × {k}	{name}: dor × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} de {max}: zera em {n} acertos; a dor zera em {m}
+No players yet	Ainda sem jogadores
+Side {n}	Lado {n}
+★: strong, K/D {kd} or more	★: forte, K/D {kd} ou mais
+A hit	Por acerto
+A second	Por segundo
+Acid	Ácido
+Armour on {part}	Armadura: {part}
+Blunt	Impacto
+Burner	Queimador
+Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Dano por segundo × (1 − (isolamento − perfuração da zona)), em cada parte que atinge
+Dead in {time}	Morto em {time}
+Electra	Electra
+Empty in	Vazio em
+Frogs	Rãs
+Fruit	Frutos
+Gas	Gás
+No damage	Sem dano
+Not lethal	Não mata
+One bullet, two parts	Uma bala, duas partes
+Parts	Partes
+Rust	Ferrugem
+Stalactites	Estalactites
+Swamp	Pântano
+Toxic moss	Musgo tóxico
+Toxins and radiation go to infection; the rest to the part's pools and pain	Toxinas e radiação vão para a infecção; o resto para as reservas da parte e a dor
+Under the bridge	Debaixo da ponte
+Windmill	Moinho
+Zone	Zona
+piercing	perfuração
+roll	modificação
+{name} (skill): isolation +{p} a rank	{name} (habilidade): isolamento +{p} por nível
+{name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (habilidade): só balas e estilhaços numa zona, não a própria zona
+{name}, while on: no toxins through the face	{name}, enquanto ligado: nenhuma toxina pelo rosto
+{name}: infection from toxins × {k}	{name}: infecção por toxinas × {k}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Peso = peso de cada item × (1 + as suas modificações de peso) × quantidade; uma bala pesa o peso do carregador ÷ a sua capacidade, também na arma
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Limite = {max} kg + a escolha abaixo; t = (peso − {min}) ÷ (limite − {min}), de 0 a 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Velocidade {speed} × (1 + as reduções abaixo) × t; vigor do sprint × (1 + {spend} × t); no limite sem sprint
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Também: no limite de carga, com uma bateria ou o artefato da caçada na mão, ao mirar, disparar, agachar ou andar para trás
+Aim time {time}	Tempo de mira {time}
+Breath hold	Prender a respiração
+Breath hold {time}	Prender a respiração {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Segue com o seu dano de longa distância: {damage} (a penetração cai junto: {from} → {to})
+Hits {part}: {damage} after its armour	Atinge {part}: {damage} após a armadura
+Pain takes {share} of it: {damage}	A dor leva {share} disso: {damage}
+Sway	Oscilação
+Sway × (1 + the sum below)	Oscilação × (1 + a soma abaixo)
+Sway × {k}	Oscilação × {k}
+{name} takes it to {damage}	{name} reduz para {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — só o acerto maior conta, não {a} + {b}
+Body doll colours	Cores da figura do corpo
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	O HUD colore uma parte pela saúde da sua reserva: sem cor quando cheia, laranja até ao seu limite de regeneração, depois até vermelho em 0
+Regenerates up to {limit}	Regenera até {limit}
+{name} (skill): up to {limit}	{name} (habilidade): até {limit}
+no sprint, no jump for {time}	sem corrida e sem pulo por {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	dispersão maior; ambos: sem mirar, sem granadas, sem armas de duas mãos

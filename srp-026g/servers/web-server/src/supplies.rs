@@ -62,9 +62,9 @@ impl Kind {
 }
 
 /// A stat row of a lobby card: its property and value.
-struct CardLine {
-    property: &'static UiProperty,
-    value: f32,
+pub(crate) struct CardLine {
+    pub(crate) property: &'static UiProperty,
+    pub(crate) value: f32,
 }
 
 /// A pocket item.
@@ -98,29 +98,40 @@ const TIMING: [u32; 5] = [19, 18, 168, 169, 170];
 /// The weight's property.
 const WEIGHT: u32 = 15;
 
-/// The stat rows of an item's lobby card: each row of its config's `ui_desc.props_list` whose
-/// property the card draws, its value a number, in its order within each part of the [`Card`].
-fn card(cfg_name: &str) -> Card {
+/// The stat rows of an item's lobby card (`ItemCompare`): each row of its config's
+/// `ui_desc.props_list` whose property the card draws, its value a number (the item's own, before
+/// its modifications), in the card's order: the config's, the weight last (`weightLast`).
+pub(crate) fn card_lines(cfg_name: &str) -> Vec<CardLine> {
     let config = game_data::config(game_data::shared(), cfg_name)
         .expect("an item's config reads (item_params read every one at start)")
         .expect("an item of the dictionary has its config");
     let Some(rows) = config.get("ui_desc").and_then(|ui| ui.get("props_list")) else {
-        return Card::default();
+        return Vec::new();
     };
     let properties = UiProperties::shared();
-    let lines = rows.children().into_iter().filter_map(|row| {
-        let id = u32::try_from(row.i32_at("prop_id").ok()?).ok()?;
-        let property = properties.get(id).filter(|property| property.comparable)?;
-        property.name.as_ref()?;
-        let value = row.get("prop_value")?;
-        let value = match value.as_str() {
-            Some(text) => text.trim().parse().ok()?,
-            None => value.as_f32()?,
-        };
-        Some(CardLine { property, value })
-    });
+    let mut lines: Vec<CardLine> = rows
+        .children()
+        .into_iter()
+        .filter_map(|row| {
+            let id = u32::try_from(row.i32_at("prop_id").ok()?).ok()?;
+            let property = properties.get(id).filter(|property| property.comparable)?;
+            property.name.as_ref()?;
+            let value = row.get("prop_value")?;
+            let value = match value.as_str() {
+                Some(text) => text.trim().parse().ok()?,
+                None => value.as_f32()?,
+            };
+            Some(CardLine { property, value })
+        })
+        .collect();
+    lines.sort_by_key(|line| line.property.id == WEIGHT);
+    lines
+}
+
+/// The stat rows of an item's lobby card ([`card_lines`]) in the parts of the [`Card`].
+fn card(cfg_name: &str) -> Card {
     let mut card = Card::default();
-    for line in lines {
+    for line in card_lines(cfg_name) {
         if line.property.id == WEIGHT {
             card.weight = Some(line);
         } else if TIMING.contains(&line.property.id) {
@@ -159,7 +170,7 @@ fn all() -> &'static [Supply] {
 }
 
 /// A card line's value as the lobby prints it: the number and its unit.
-fn value(lang: Lang, line: &CardLine) -> String {
+pub(crate) fn value(lang: Lang, line: &CardLine) -> String {
     let number = modifiers::number(line.value);
     match line.property.postfix.as_deref() {
         Some(key) => modifiers::with_unit(&number, &modifiers::text(lang, key)),
@@ -245,9 +256,10 @@ pub(crate) fn body(lang: Lang, wearers: &Wearers) -> String {
         if !rows.is_empty() {
             let _ = write!(
                 groups,
-                "<section class=\"modifiers supplies\" id={}><h2>{}</h2>{rows}</section>",
+                "<section class=\"modifiers supplies\" id={}><h2>{}</h2>{head}{rows}</section>",
                 kind.anchor(),
-                escape(&kind.title(lang))
+                escape(&kind.title(lang)),
+                head = equipment::catalogue_head("gear-head", &lang.t("Item"), &[]),
             );
         }
     }

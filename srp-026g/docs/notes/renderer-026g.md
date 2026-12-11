@@ -104,7 +104,7 @@ least 10_0 (0xA000), else 10 RGBA16_FLOAT (0x1631BE). PROVEN, and Unicorn-run.
 
 ```
 index  name                          format
-   9   $user$position                R16_FLOAT        linear view depth
+   9   $user$position                54 R16_FLOAT     linear view depth (41 R32_FLOAT with patch 343)
   10   $user$normal                  34 R16G16_FLOAT          G-buffer slot 0
   11   $user$normal_copy             (decals read it)
   13   $user$albedo                  28 R8G8B8A8_UNORM        G-buffer slot 1
@@ -130,6 +130,20 @@ index  name                          format
 `stage_gbuffer::execute` binds 10, 13, 15 to RTV slots 0/1/2 and clears slot 3 (0x177BEE). The
 formats of 9, 20..33 and 39..52: 0x163460..0x16373D (PROVEN). The shadow maps are separate
 (section 4.3).
+
+The position target's 11 bits (patch 343). Every stage after the G-buffer rebuilds its points from
+target 9, made by `new_rt` (0x1629A0) with the format pushed at 0x163561. As R16_FLOAT its steps
+are 2 mm from 2 m, 4 mm from 4 m, 8 mm from 8 m. Anything that takes a slope from neighbouring
+texels sees them: patch 240's contact occlusion (5.6) rebuilds its normal and its sample angles
+from them, and on a wall seen at a slant it drew occlusion in bands along the lines of equal view
+depth, curved by the texel grid into arcs, which cross the wall as the camera turns (map 500's
+corridor, the owner's spot 4, 2026-12-09: the change of the same wall points between two looks 6
+degrees apart, blurred, mean 0.475 and 99th percentile 2.94 of 255; with the occlusion off 0.106 and
+0.38). Patch 343 makes it R32_FLOAT (41), and `bytes_per_pixel`'s table (0x162910) gives 41 four
+bytes (its 5 jumped through the jump table's missing sixth entry). 2 bytes a pixel more of video
+memory (7 MiB at 2560x1440, the game's own count 364 -> 371 MiB); LIKELY none of the process's address
+space (a render target is device memory; not measured on Windows). The bands: OBSERVED (headless
+captures; `private/renders/image-stability/shade/`).
 
 ## 2. Geometry
 
@@ -310,7 +324,7 @@ drawn).
 rt 10 normal              R16G16_FLOAT  view-space normal, spheremap encode
 rt 13 albedo              RGBA8_UNORM   srgb_encode(colour) (3.2), a = 1
 rt 15 surface_parameters  RGBA8_UNORM   x Fresnel, y smoothness, z translucency, w spec scale
-rt 9  position            R16_FLOAT     linear view depth; P = depth * (eye ray)
+rt 9  position            R16_FLOAT     linear view depth; P = depth * (eye ray) (R32_FLOAT, patch 343)
 ```
 
 Encode (gbuffer_pass.ps, e.g. ce740883, 3368 bytes): n normalized view space,
@@ -532,6 +546,11 @@ cache  = map (CopyResource from D3D 10.1 with r_csm_depth_stencil_copy, else cop
 B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
 ```
 
+The split of C (0x173250..0x1732D9) searches D for each static caster with `find` (0x1762E0), a walk
+from D's start to the first caster of the same surface: the cached casters times D's length a frame.
+Patch 326 (`shadow_caster_find`) does the split with a table of D's first caster by surface, which
+gives the same answer for every caster (client_patch.md 3.142).
+
 Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
 is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing
 depth (`copy_shadow_map.ps`: the cache at the pixel's place plus the scroll, less its depth
@@ -566,6 +585,74 @@ spectator's switch to another player. Patch 222 (`sun_shadow_cut`, site
 `shadow_direct.cascades_placed` 0x172FBF) sets the stage's own reset for one frame (+2Ch 1, +2Dh
 101: flushed that frame, cached again from the next) when the eye moved over 2 m since the frame
 before.
+
+### 4.6 The sun's shadow on the screen (`stage_shadow_mask::execute` 0x1A1910, `sun_shadow.ps`)
+
+Slot 9 turns the cascades into `$user$sun_shadow_and_scattering` (R8G8: x the lit part, y how thin
+the shade is, for the light through leaves), which the composition reads.
+
+**The cascades** are four squares of 10, 30, 75 and 240 m (`sun_cascade` +10Ch, depth bias +110h:
+0.00005, 0.0001, 0.0005, 0.001; logged in a game, 2026-11-29), three at `r_shadow_quality` 0 (a
+second list, 8CCh after the first). Each is an orthographic map along the sun, 512 texels a side at
+quality 0, 1024 at 1 and 2, 2048 at 3 (`sun_shadow_map_size` 0x3CF260): a texel of 1, 2.9, 7.3 and
+23 cm at 1024. `calculate_matrices` (0x174240) places a square ahead of the view, its back edges
+through the view's near corners (the next one's through the points where the view leaves the one
+before), and moves it in steps of 4 texels: the squares do not turn, so a caster's texels are the same
+from frame to frame, and an edge of shade stands still while the eye moves (OBSERVED 2026-11-29: a
+still camera, the cascades placed around an eye walking 6 m, the same edge in every picture).
+
+**One cascade a pixel.** The stage first draws each cascade's volume (the cuboid of its view x
+projection, context +52A8h + 40h x i) into the stencil, the last cascade first, with a reference
+of its own (1, 2, 4, 8): a pixel keeps the nearest cascade that holds it. Then a full-screen
+`sun_shadow` pass a cascade, the last first, over its own pixels: its map (`t_cascaded_shadow_map`,
+context +5298h + 4 x i), `view_to_shadow` (context +5198h + 40h x i, transposed), `z_bias`,
+`eye_ray_corner`, `sun_direction_parameter`, `shadow_filter_radius` (1 at quality 0 and 1, else the
+scene view's +178h, at least 1: LIKELY the environment's `sun_shadow_filter_radius`) and `cascade_index` (a
+float no shipped program reads). Past the last cascade the target keeps its clear (1, 0: lit).
+
+**The game's filter is a program a cascade** (`sun_shadow.ps`, permutation `____AB…C`: A the quality,
+B sky shadows, C the cascade; rebuilt from the 32 blobs on branch `render/shadow-transitions`, 20 of
+them to the shipped instructions and the other 12 to the same operations in another order):
+
+```
+place   = view_to_shadow x (P + N' x reach x cascaded_shadow_map_pixel_size x 16)
+            reach = (2 + 6 (1.5 - |N' . sun|)) x max(depth x 0.02, 0.25);  N' = normalize(0.75 N - sun) in cascades 0, 1
+quality 0, 1   4 compare taps at place +- (0.36, 0.18, 0.09, 0.09) texel by cascade
+quality 2, 3   16, 8, 2, 1 compare taps by cascade, a Poisson disc of 2.4, 1.2, 0.6, 0.6 texels
+               x shadow_filter_radius around place + 0.6 texel, turned by an angle hashed from the place
+               in the map: frac(2^((fmod(x, 0.25) + 3) 3.204) x 2^((fmod(y, 0.25) + 3) 2.833)) - 0.5 rad
+y              1 - saturate((depth in the map of the plain place - the taps' mean depth - 0.001) x 666.7) ^ 0.11
+```
+
+The hash's product is 3e5 to 8e5: its angle goes round about a thousand times a texel, so it is new
+for any change of the place, and a pixel's place changes with any move of the eye (the pixel then
+looks at another point). The disc is about the same size in the world in every cascade, drawn with
+fewer taps the farther the cascade: smooth with 16 taps to 10 m, a dither of 8, 2 and 1 taps past it,
+and the dither is drawn anew at every step. OBSERVED (Rudnya day, map 600, the ruined house 45 m away,
+quality 2, 2026-12-09): a 3 cm step of the eye changes the house's wall in its tree's dappled shade
+pixel by pixel, the same pose 0.3 s later does not. Where two cascades meet the texel and the filter
+change at a line, and the line moves with every step and turn. 0.69d's `shadow_mask.ps` has no turned
+disc: one compare tap, or a tent of 3 or 5 texels from 4 or 9 bilinear taps, the same in every
+cascade, still a cuboid a cascade (`cascade_cuboid.vs`).
+
+**Ours** (`srp-026g/shaders/sm_4_0/sun_shadow.ps`, pack `sun-shadow`, with exe patch 341): the same
+place, the same y, no turn. The filter is a tent of whole texels from bilinear compare taps (7, 5, 3
+and 3 texels by cascade at quality 2 and 3, 16, 9, 4 and 4 reads; 3 texels, 4 reads, at 0 and 1),
+weighted by the place's own fraction of a texel, so it is a smooth function of the point in the world
+and the same picture from any eye. In the last fifth of the way from the eye's place in a cascade's
+map to its far edge the pixel is drawn from that cascade and the next one, mixed by a smoothstep
+(patch 341 gives the pass the next cascade's map, matrix and bias); the next cascade's own last 5 %
+leaves the place to this one; the last cascade fades into the light. The game's 0.6-texel shift of
+the disc (a different distance in each cascade) is gone.
+
+**The casters** a cascade leaves out by size on the screen (`prepare_visibile_objects` 0x1750C0,
+`r_csm_cull_min_screen_factor`, on): a surface of a model whose +116h is set, its screen factor
+(+58h) under the cascade's `r_shadow_cascade_<i>_max_screen_factor` (options +68h..+74h: 3, one not read,
+7, 9 from the options' constructor 0x3CD817) times 1, 0.85, 0.75 or 0.5 by options +E8h. A static
+caster is drawn into a cascade's cache with the LOD it has then (`get_surfaces` 0x16F390 picks the
+camera's; `r_shadow_last_lod`, off, would take a coarser one) and keeps it until it leaves the
+cascade. Distance detail High and Maximum change both (client-patches README, "Distance detail option":
+at Maximum every caster in every cascade, grass shadows at every distance).
 
 ## 5. Ambient and indirect light (`stage_ambient_lighting::execute` 0x1826F0)
 
@@ -1187,14 +1274,18 @@ the last pass, when the environment asks for it: the aberration (`aberration.ps`
 52 into 13 and CopyResource of 13 back into 52 (0x1B34CF), which `present.ps` copies into the back
 buffer. PROVEN (code; a d3d11 proxy's trace of every op, match 4424, 2026-12-04). Three full-screen
 copies a frame; patch 291 (`taa_input_direct`) draws the copy_rewrite pass into 13 and leaves out
-the first when the last pass runs (`client-patches/README.md`).
+the first when the last pass runs (`client-patches/README.md`). Patch 94 turns the last pass on with its aberration while the local player overdoses
+(`postprocess.last_pass` 0x1B3378, `postprocess.aberration_constant` 0x1B3451; `medicines.md`, "The overdose's
+look"): `aberration.ps`'s overdose, carried in aberration_parameters.w, which no 0.26g program reads.
 
 **The jitter.** `temporal_projection_matrix_modifier::push_jittering` (0x1BE4A0, 0.21d 0x13275F;
 `renderer::render` calls it at 0x13D3E3) adds (2 jx / width, 2 jy / height) to the third row of
 the context's projection (+4F58h) and returns it as it was: (jx, jy) is (0.25, -0.25) or
 (-0.25, 0.25) pixels by bit 0 of scene view +1DE08h (the constants 0xA2D724, 0xA2DB64). The two
-frames sample a still surface half a pixel apart on each axis. PROVEN (code); that the bit
-alternates every frame is 0.21d's reading, not traced here.
+frames sample a still surface half a pixel apart on each axis. PROVEN (code); the bit alternates
+every frame: OBSERVED (the capture rig's bursts log each frame's projection at the post-process's
+end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 347 replaces the pair
+by eight places (below, "Accumulating resolve").
 
 **First person** (patch 215, `first_person_motion`). The gun and the hands are skinned: no motion,
 their own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
@@ -1312,6 +1403,76 @@ a bound it rounds past and takes no history: `@3` has a slack there). `@3`'s DXB
 game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur off: thirteen poses
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
+
+**Accumulating resolve** (`temporal-aa@8` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
+"the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
+its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
+still view; in motion they decide per pixel and per frame whether the other sample may count, and
+where it may not the pixel is the frame's own sample, a quarter pixel one way and then the other:
+thin and distant things (spot 3's handrails) crawl as the player walks. Patch 347 takes the history
+from the resolve's picture ($user$present, before the motion blur; `client-patches/README.md`) and
+moves the jitter through the Halton (2, 3) sequence's first eight places; the resolve:
+
+- reprojects the pixel's surface into the history as `@4` does (camera motion from the depth, a
+  flagged mesh's vector, a skinned or held mesh at the same pixel) and reads the history there
+  through a Catmull-Rom filter (five bilinear reads), so that following motion does not soften it
+  frame after frame;
+- bounds it by the 3 x 3 neighbourhood of the current frame (YCoCg, mean +- 1.25 deviations within
+  the extremes), clipping it towards the bound's centre; a detail thinner than a pixel is kept, as
+  in `@3`, where the history on both sides of it along a line through it fits the colours around the
+  pixel now, but only where no neighbour across a depth step has moved apart from the pixel (`@4`'s
+  test), in motion too;
+- adds a share of this frame: 0.1, up to 0.5 for a surface that moves 8 px a frame or more (each
+  frame of motion resamples the history; `@5` had 0.2 from 4 px, and a wall walked past was smeared);
+  a skinned or held mesh (the hands, the gun, a character: flagged, no motion) and every pixel within
+  14 of one take the history only while the camera has not moved the world at 0.5 m by a pixel and the
+  history is among the colours of the 3 x 3 around the pixel, else this frame alone (`@6`; `@5` gave
+  them half of the history at most, and with a history that accumulates the hands were drawn twice as
+  they moved: the owner, 2026-12-10, "hands двоятся and blur", "only on 2xtaa");
+  every pixel takes the history only as far as it is among the colours of the 3 x 3 around it, and
+  while the camera moves, only as far as it is within their spread (`@7`: a net, glass or smoke is
+  drawn over the world without depth or motion and read where the surface behind it was; London's
+  scaffolding net was smeared as the hands had been). Flicker at spot 3 walking, luma levels a frame:
+  handrails off 6.26, `@4` 5.59, `@5` 2.13, `@6` 2.12, `@7` 2.14; foliage 8.70, 5.88, 3.24, 3.86, 4.22;
+  the frame's sample is its 3 x 3 samples weighted by exp(-8 d^2) of their distance from the pixel's
+  centre after the jitter (the place from `frame_index`, the patch's), and the frame counts by its
+  nearest sample's weight, so the picture is that filter's and not the pixel's whole square's.
+- `@8` (the owner, 2026-12-10, on revision 91's `@6`: "2xtaa became very soapy"). Any motion,
+  a tenth of a pixel too, resamples the history, and the Catmull-Rom read loses a little of the
+  finest detail each time; at a share of 0.1 that loss is taken again for about ten frames, so a
+  walk kept about half of anti-aliasing off's detail (and a still view among trees, eight jitter
+  places averaged, less than `@4`'s two). Now a surface that has moved half a pixel takes at least
+  0.35 of the frame (`RESAMPLED`), and the frame's sample is sharpened against its 3 x 3 (a tent),
+  by 0.75 standing and 2 moving (`STILL_SHARPEN`, `MOVING_SHARPEN`), times the history's share of
+  the pixel (where the frame makes the pixel alone, nothing was lost) and clamped to the colours
+  around the pixel (no halo past its neighbours). The sharpening is of what goes in, not of the
+  picture fed back: the history's loop gain stays under 1, so nothing grows from frame to frame.
+  Fine detail (mean |Laplacian| of the luma, as a share of off's at the same frames) at the owner's
+  spots (`private/renders/rev91-soapy-taa/`): standing 77 to 100 % (revision 90's `@4` 77 to 87 %,
+  revision 91's `@6` 62 to 83 %), walking 74 to 98 % (66 to 77 %, 57 to 78 %), strafing 79 %
+  (69 %, 61 %), turning 83 to 92 % (65 to 70 %, 68 to 76 %). Flicker of spot 3's far handrails
+  (each frame against the one before moved onto it, both blurred by 1 px, luma levels): walking
+  0.78 (`@4` 2.03, `@6` 0.72, off 2.04), strafing 2.00 (2.62, 1.36, 3.32), turning 1.23 (1.15,
+  1.14, 2.04); still views as `@6`. The share floor alone (no sharpening) gave back 3 points of the
+  20 lost: the sharpening is what returns the detail.
+
+The targets stay R8G8B8A8 (gamma-encoded): with a share of 0.1 a frame within 5 levels of the history leaves it as it
+is (the change rounds away), so a converged pixel stays within 5 levels of its mean; that is an error fixed in
+place, not a flicker. No new target, no memory. Anti-aliasing off and FXAA run none of it.
+
+Measured (2026-12-10, the capture rig's bursts, map 500 at 2560 x 1440, the owner's settings with
+motion blur off, revision 90 content with `@5` over it; `private/renders/image-stability/taa/`):
+the change of each pixel from the frame before, moved onto it by optical flow, at the far stairs'
+handrails (spot 3) walking 3.5 m/s: off 6.3, FXAA 6.6, `@4` 5.6, `@5` 2.1 (luma levels); turning
+30 deg/s: 7.0, 7.2, 3.7, 2.0; the posters' wall walking towards it (spot 1): 1.40, 1.60, 1.10, 0.79.
+Blurred alike by 1 px first, the handrails walking 2.2, 2.3, 2.0, 0.7. A still view: no mode moves
+more than another (the floor of 0.6 there is every mode's). Sharpness standing, `@4`'s (the mean
+|Laplacian| on the posters' wall 7.0 against 7.6, off 9.3); walking, softer (the handrails 31
+against 46, off 67), as each frame of motion resamples the history. OBSERVED. The jitter's place
+and the projection's offset the resolve reads were shown by a debug build drawing them into a
+corner (each the place the rig's log has for that frame). Not seen: a moving character or the gun
+(no player in a capture), Windows, other GPUs, the pass's GPU time (it reads 32 texels a pixel, 40
+where the sub-pixel test runs; `@4` 30 and 38).
 
 ### 10.2 Motion blur
 

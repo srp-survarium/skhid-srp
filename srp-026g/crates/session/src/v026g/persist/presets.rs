@@ -332,7 +332,7 @@ mod tests {
             .into_iter()
             .fold(KitPerks::ALL_TAKEN, |perks, perk| perks.with(perk, PerkSlot::Declined));
         let mut account = Account::new("Alice");
-        account.skills = vec![(ARTIFACT_CONTAINER, 1), (DEEP_POCKETS, 1)];
+        *account.skills_mut() = vec![(ARTIFACT_CONTAINER, 1), (DEEP_POCKETS, 1)];
         account.kits[1].perks = both;
         presets::choose(&mut account, 3, 0).unwrap();
         account.kits[1].perks = both;
@@ -449,7 +449,7 @@ mod tests {
         // Preset 1 saved with the starter; preset 4 with nothing but a declined perk; preset 2
         // played; 3 and 5 empty.
         use crate::v026g::account::{ARTIFACT_CONTAINER, PerkSlot, SlotPerk};
-        account.skills = vec![(ARTIFACT_CONTAINER, 1)];
+        *account.skills_mut() = vec![(ARTIFACT_CONTAINER, 1)];
         presets::choose(&mut account, 4, 0).unwrap();
         account.kits[0].perks = account.kits[0].perks.with(SlotPerk::ALL[0], PerkSlot::Declined);
         presets::choose(&mut account, 2, 0).unwrap();

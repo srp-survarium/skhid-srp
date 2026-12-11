@@ -263,6 +263,18 @@ pub enum ClientMessage {
     /// `srp_switch_form(item)` (a client patch): switch the item to its other
     /// form (`docs/notes/visor-switch.md`). No stock client sends it.
     SwitchForm { item_id: u32 },
+    /// `46 0C <item> <str name>`: srp's own, from the lobby movie's
+    /// `srp_rename_item(item, name)` (a client patch): name a weapon or a
+    /// piece of armour (`docs/notes/item-names.md`); an empty name is its
+    /// stock name again. No stock client sends it.
+    RenameItem { item_id: u32, name: String },
+    /// `46 0D <u32 loadout> <str name>`: srp's own, from the lobby movie's
+    /// `srp_rename_loadout(loadout, name)` (the same client patch): name a
+    /// loadout; an empty name is "Loadout N" again.
+    RenameLoadout {
+        loadout: super::presets::Loadout,
+        name: String,
+    },
 
     /// `47 00`: buy `count` steps of an item (a clip of ammo, else one
     /// item) from `faction`.
@@ -414,6 +426,8 @@ pub enum ParseError {
     UnknownSubType { id: u8, sub: u8 },
     /// Neither a report reason nor a compliment from the menu.
     InvalidComment { kind: u8, reason: u8 },
+    /// A loadout rename (`46 0D`) of a number that is no loadout.
+    NoSuchLoadout(u32),
     /// The body ends inside a field.
     Truncated { id: u8 },
     /// The message was read whole and bytes are left. Nothing in the notes
@@ -435,6 +449,7 @@ impl fmt::Display for ParseError {
             Self::InvalidComment { kind, reason } => {
                 write!(f, "invalid player comment {kind}/{reason}")
             }
+            Self::NoSuchLoadout(number) => write!(f, "loadout {number} does not exist"),
             Self::Truncated { id } => write!(f, "lobby message {id:#04X} is cut short"),
             Self::Trailing { extra, .. } => write!(f, "{extra} bytes after a lobby message"),
         }
@@ -747,6 +762,17 @@ fn parse_inventory(r: &mut Reader<'_>) -> Result<ClientMessage, ParseError> {
         }
         0x0A => M::TutorialWeaponChosen,
         0x0B => M::SwitchForm { item_id: r.u32()? },
+        0x0C => M::RenameItem {
+            item_id: r.u32()?,
+            name: r.str()?,
+        },
+        0x0D => {
+            let number = r.u32()?;
+            M::RenameLoadout {
+                loadout: super::presets::Loadout::from_number(number).ok_or(ParseError::NoSuchLoadout(number))?,
+                name: r.str()?,
+            }
+        }
         sub => return Err(r.unknown_sub(sub)),
     })
 }

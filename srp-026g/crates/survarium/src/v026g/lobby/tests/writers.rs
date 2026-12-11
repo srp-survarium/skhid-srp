@@ -538,36 +538,39 @@ fn money_skills_and_the_small_pushes() {
     );
     assert_bytes(&reputations(&[], 0).unwrap(), "8E 00 00");
     assert_bytes(&base_info(42, "Alice"), "8F 2A000000 'Alice'");
-    assert_bytes(&player_elo(7, 1500, 1480), "90 07000000 DC05 C805");
-    // A row: name, place, rating, change (-10).
+    // The own row: place, games (42), weapon (155).
+    let ak = Some(FavouriteWeapon { weapon: 155, games: 42 });
+    assert_bytes(&player_row(7, ak), "90 07000000 2A00 9B00");
+    // None, and games past the most a rating would move the level by.
+    assert_bytes(&player_row(7, None), "90 07000000 0000 0000");
+    let many = Some(FavouriteWeapon { weapon: 155, games: 20_000 });
+    assert_bytes(&player_row(7, many), "90 07000000 1027 9B00");
+    // A row: name, place, games, games - weapon (-113).
     assert_bytes(
-        &elo_list(
+        &ranking_list(
             10,
             &[Ranked {
                 name: "Bob".into(),
-                rating: 1500,
-                rating_before: 1510,
+                favourite: ak,
             }],
         )
         .unwrap(),
-        "91 01 'Bob' 0B000000 DC05 F6FF",
+        "91 01 'Bob' 0B000000 2A00 8FFF",
     );
     // The flush: the ranking's top as a first page, then its first row
     // again up to 255 rows.
     let top = [
         Ranked {
             name: "Bob".into(),
-            rating: 102,
-            rating_before: 100,
+            favourite: Some(FavouriteWeapon { weapon: 100, games: 102 }),
         },
         Ranked {
             name: "Al".into(),
-            rating: 98,
-            rating_before: 100,
+            favourite: None,
         },
     ];
     let flush = ranking_flush(&top).unwrap().unwrap();
-    let mut expected = h("91 FF 'Bob' 01000000 6600 0200  'Al' 02000000 6200 FEFF");
+    let mut expected = h("91 FF 'Bob' 01000000 6600 0200  'Al' 02000000 0000 0000");
     for _ in 0..253 {
         expected.extend(h("'Bob' 01000000 6600 0200"));
     }
@@ -631,6 +634,92 @@ fn an_action_mark_is_answered_with_one_row_at_its_start() {
     assert!(super::super::presets::preset_request(ACTION_MARK_START).is_none());
     assert!(super::super::rooms::room_request(ACTION_MARK_START, 1).is_none());
     assert!(!(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&ACTION_MARK_START));
+}
+
+/// Weapons' names (`item-names.md`): a header at its place, then a row a
+/// name whose place is the item's id, as the client reads them; a long list
+/// on pages; the places no other reserved request's.
+#[test]
+fn item_names_are_a_header_and_a_row_a_name() {
+    use super::super::item_names::*;
+    let mut client = Client::signed_in();
+    let pages = own_names(OwnNames::Answer, &[(5, "feather"), (9, "перо")]).unwrap();
+    assert_eq!(pages.len(), 1);
+    assert_eq!(
+        client.receive(&pages[0]).unwrap(),
+        Decoded::EloList(vec![
+            ("N1;1;0;1".into(), OWN_NAMES, 0, 0),
+            ("feather".into(), 5, 0, 0),
+            ("перо".into(), 9, 0, 0),
+        ])
+    );
+    let none = viewed_names(&[]).unwrap();
+    assert_eq!(
+        client.receive(&none[0]).unwrap(),
+        Decoded::EloList(vec![("N2;0;1".into(), VIEWED_NAMES, 0, 0)])
+    );
+    let long = "я".repeat(31);
+    let many: Vec<(u32, &str)> = (1..=300).map(|id| (id, long.as_str())).collect();
+    let pages = own_names(OwnNames::Reset, &many).unwrap();
+    assert_eq!(pages.len(), 2);
+    let Decoded::EloList(rows) = client.receive(&pages[1]).unwrap() else { panic!() };
+    assert_eq!(rows[0], ("N1;0;1;2".into(), OWN_NAMES, 0, 0));
+    assert_eq!(rows.len(), 1 + 300 - NAMES_A_PAGE);
+    assert_eq!(rows[1], (long.clone(), NAMES_A_PAGE as u32 + 1, 0, 0));
+    const {
+        assert!(OWN_NAMES > RESERVED_START);
+        assert!(VIEWED_NAMES < super::super::lobby_pick::LOBBY_PICK_BASE);
+        assert!(OWN_NAMES > super::super::presets::PRESETS_LAST);
+    };
+    // The loadouts' names: a header, then a row a loadout named, its place the loadout.
+    let loadouts = loadout_names(OwnNames::Answer, &[(2, "Snipers")]).unwrap();
+    assert_eq!(loadouts.len(), 1);
+    assert_eq!(
+        client.receive(&loadouts[0]).unwrap(),
+        Decoded::EloList(vec![("N3;1;0;1".into(), LOADOUT_NAMES, 0, 0), ("Snipers".into(), 2, 0, 0)])
+    );
+    assert!(super::super::presets::preset_request(OWN_NAMES).is_none());
+    assert!(super::super::presets::preset_request(LOADOUT_NAMES).is_none());
+    const { assert!(LOADOUT_NAMES < super::super::lobby_pick::LOBBY_PICK_BASE) };
+    assert!(super::super::rooms::room_request(VIEWED_NAMES, 1).is_none());
+}
+
+/// Another player's skills, before its `93`: the header `G1;<n>` at
+/// 2 097 600 000 (0x7D06D600), the ranks with points at the next places,
+/// every name within the 63 bytes; no request's start.
+#[test]
+fn a_players_skills_are_a_header_and_rows_of_ranks() {
+    assert_bytes(
+        &player_skills(&[(101, 5), (102, 0), (203, 1)]).unwrap(),
+        "91 02 'G1;2' 00D6067D 0000 0000 '101.5,203.1' 01D6067D 0000 0000",
+    );
+    let mut client = Client::signed_in();
+    assert_eq!(
+        client.receive(&player_skills(&[]).unwrap()).unwrap(),
+        Decoded::EloList(vec![("G1;0".into(), PLAYER_SKILLS_PLACE, 0, 0)])
+    );
+    let ranks: Vec<(u16, u8)> = (0..60).map(|i| (101 + i, 5)).collect();
+    let Decoded::EloList(rows) = client.receive(&player_skills(&ranks).unwrap()).unwrap() else {
+        panic!("not a ranking list");
+    };
+    assert_eq!(rows[0].0, "G1;60");
+    let mut back = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row.1, PLAYER_SKILLS_PLACE + i as u32);
+        assert!(row.0.len() <= limits::NAME, "{}", row.0);
+    }
+    for entry in rows[1..].iter().flat_map(|row| row.0.split(',')) {
+        let (skill, points) = entry.split_once('.').unwrap();
+        back.push((skill.parse::<u16>().unwrap(), points.parse::<u8>().unwrap()));
+    }
+    assert_eq!(back, ranks);
+    const {
+        assert!(PLAYER_SKILLS_PLACE > REROLL_PREVIEW + 9);
+        assert!(PLAYER_SKILLS_PLACE + 255 < super::super::presets::QUICK_KEYS_BASE);
+    };
+    assert!(LobbyPick::of_start(PLAYER_SKILLS_PLACE).is_none());
+    assert!(super::super::presets::preset_request(PLAYER_SKILLS_PLACE).is_none());
+    assert!(super::super::rooms::room_request(PLAYER_SKILLS_PLACE, 1).is_none());
 }
 
 /// "Player vs Bots": the status (`B1` and a row a map, from 2 050 000 000)
@@ -1405,8 +1494,6 @@ fn sample_full() -> FullResult {
         bonus_reputation: 0,
         bonus_experience: 25,
     };
-    full.elo_before = 1500;
-    full.elo_after = 1512;
     full.quest_money = 1000;
     full.quest_reputation = 100;
     full.faction = 1;
@@ -1430,7 +1517,7 @@ const SAMPLE_FULL: &str = "
     00000000 0000 0000 00 00 00
     00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00
     00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00
-    DC05 E805                               elo before, after
+    0000 0000                               the rating before, after: none
     E8030000 6400 01                        quest money, reputation, faction
     5802 0000 0000                          play seconds
     00                                      the unread list: none

@@ -34,6 +34,15 @@ try {
     await send('browsingContext.navigate', {context, url: base + path, wait: 'complete'});
     await evaluate('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(resolve)))');
   }
+  // Whether the picture at `selector` is drawn within 5 s: a file now, it loads after the chooser
+  // shows it (the chooser may draw its button again meanwhile).
+  function drawn(selector) {
+    return evaluate(`new Promise(resolve => { const end = Date.now() + 5000; (function poll() {
+      const image = document.querySelector(${JSON.stringify(selector)});
+      if (image && image.complete && image.naturalWidth > 0) return resolve(true);
+      if (Date.now() > end) return resolve(false);
+      setTimeout(poll, 50); })(); })`);
+  }
   async function screenshot(name) {
     await evaluate(`Promise.all([...document.querySelectorAll('img[src]')]
       .filter(e => e.getBoundingClientRect().top < innerHeight && e.getBoundingClientRect().bottom > 0)
@@ -92,7 +101,7 @@ try {
   await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
   assert.equal(await evaluate("document.querySelector('#compare-a').value"), 'wpn_ak_74m');
   assert.equal(await evaluate("document.activeElement.id"), 'compare-a-btn');
-  assert.equal(await evaluate("document.querySelector('#compare-a-btn img').naturalWidth > 0"), true);
+  assert.equal(await drawn('#compare-a-btn img'), true);
   await evaluate("document.querySelector('#compare-b-btn').click();document.activeElement.value='PM';document.activeElement.dispatchEvent(new Event('input'));document.querySelector('#compare-b-wpn_pm').click()");
   assert.ok((await evaluate("document.querySelector('#compare-simulate').search")).includes('a=wpn_ak_74m&b=wpn_pm'), 'the chooser updates the stats and the simulators link');
   assert.equal(await evaluate("new URLSearchParams(location.search).get('b')"), 'wpn_pm');
@@ -136,7 +145,7 @@ try {
   await navigate('/wiki/weapons#wpn_vityaz');
   const vityaz = stat => evaluate(`document.querySelector('#wpn_vityaz .weapon-details [data-stat=${stat}] dd').textContent`);
   assert.equal(await vityaz('bullet_damage'), '40');
-  assert.equal(await evaluate("document.querySelector('#wpn_vityaz-round-btn img').naturalWidth > 0"), true, 'the round chooser shows its icon');
+  assert.equal(await drawn('#wpn_vityaz-round-btn img'), true, 'the round chooser shows its icon');
   await evaluate("document.querySelector('#wpn_vityaz-round-btn').click()");
   assert.equal(await evaluate("[...document.querySelectorAll('#wpn_vityaz-round-list [role=option]')].filter(e => !e.hidden).length"), 3, 'only the weapon\'s rounds');
   await evaluate("document.querySelector('#wpn_vityaz-round-ammo_9x19p_7n31').click()");
@@ -575,8 +584,8 @@ try {
       assert.equal(await evaluate("JSON.stringify(pageErrors)"), '[]', `skills, ${lang}: no script errors`);
     }
   }
-  // The Maps tab in English and Russian: its words the server's (title, layers, views), a map,
-  // a mode, a view and a layer picked, nothing spilling, no script errors.
+  // The Maps tab in English and Russian: its words the server's (title, layers, views), a map's
+  // version, a map, a mode, a view and a layer picked, nothing spilling, no script errors.
   for (const width of [1280, 640]) {
     await send('browsingContext.setViewport', {context, viewport: {width, height: 900}, devicePixelRatio: 1});
     for (const [lang, title] of [['en', 'Maps'], ['ru', 'Карты']]) {
@@ -584,7 +593,11 @@ try {
       await evaluate("window.pageErrors=[];addEventListener('error',event=>pageErrors.push(event.message))");
       assert.equal(await evaluate("document.querySelector('#title').textContent"), title, `maps, ${lang}: its title`);
       const marks = () => evaluate("document.querySelectorAll('#map .mk').length");
-      await evaluate("[...document.querySelectorAll('#maps .chip')].at(-1).click()");
+      // Each map once, its versions inside it: a port's version picked keeps its map the current one.
+      assert.equal(await evaluate("document.querySelectorAll('#maps .place').length"), await evaluate("MAPS.groups.flatMap(g => g.places).length"), `maps, ${lang}: each map once`);
+      await evaluate("[...document.querySelectorAll('#maps .ver')].at(-1).click()");
+      assert.equal(await evaluate("document.querySelector('#maps .place[aria-current=true] .ver[aria-pressed=true]') === [...document.querySelectorAll('#maps .ver')].at(-1)"), true, `maps, ${lang}: a version picked`);
+      await evaluate("[...document.querySelectorAll('#maps .pick')].at(-1).click()");
       await evaluate("[...document.querySelectorAll('#modes .chip')].at(-1).click()");
       await evaluate("[...document.querySelectorAll('#views .chip')].at(-1).click()");
       const shown = await marks();
@@ -611,6 +624,27 @@ try {
       await evaluate("{const s=document.querySelector('#weapon');s.value=s.value==='wpn_svd'?'wpn_pm':'wpn_svd';s.dispatchEvent(new Event('change'))}");
       await evaluate("{const d=document.querySelector('#dist');d.value=d.value==='120'?'30':'120';d.dispatchEvent(new Event('input'))}");
       assert.notEqual(await result(), first, `calculator, ${lang}: a weapon and a distance change the result`);
+      // The shot sequence: head + body, then "+ Add shot" gives a third row of its own (even
+      // after a shot that kills), its part picked; a row a bullet, one of them the kill.
+      const selects = () => evaluate("document.querySelectorAll('#seq select').length");
+      await evaluate("document.querySelectorAll('#seqpresets .chip')[0].click()");
+      assert.equal(await selects(), 2, `calculator, ${lang}: head + body is two shots`);
+      await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).click()");
+      assert.equal(await selects(), 3, `calculator, ${lang}: + Add shot adds a row`);
+      await evaluate("{const s=document.querySelectorAll('#seq select')[2];s.value='left_forearm';s.dispatchEvent(new Event('change'))}");
+      assert.equal(await evaluate("document.querySelectorAll('#seq select')[2].value"), 'left_forearm', `calculator, ${lang}: the added shot's part`);
+      assert.equal(await evaluate("document.querySelectorAll('#seq tbody tr')[2].cells[0].textContent"), '#3', `calculator, ${lang}: shots numbered`);
+      assert.ok(await evaluate("document.querySelectorAll('#seq tbody tr.kill').length") <= 1, `calculator, ${lang}: one killing shot at most`);
+      assert.ok(await evaluate("document.querySelectorAll('#seq tbody tr').length") <= 5, `calculator, ${lang}: five rows at most`);
+      // Five shots at most: "+ Add shot" stops there, and a longer list saved by an older page starts again at head + body.
+      for (let i = 0; i < 4; i++) await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).click()");
+      assert.equal(await selects(), 5, `calculator, ${lang}: five shots at most`);
+      assert.equal(await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).disabled"), true, `calculator, ${lang}: + Add shot stops at five`);
+      await evaluate("localStorage.setItem('srp-dmg', JSON.stringify({...JSON.parse(localStorage.getItem('srp-dmg')), seq: Array(10).fill({part: 'front'})}))");
+      await navigate(`/wiki/calculator?lang=${lang}`);
+      await evaluate("window.pageErrors=[];addEventListener('error',event=>pageErrors.push(event.message))");
+      assert.equal(await selects(), 2, `calculator, ${lang}: a saved list of ten shots starts again`);
+      assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('#seq select')].map(s => s.value))")), ['brain', 'front'], `calculator, ${lang}: at head + body`);
       const spilled = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('body *')].filter(e => e.offsetParent && !e.closest('.site, svg')
         && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && getComputedStyle(e).overflow === 'visible'
         && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 40)))`));

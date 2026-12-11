@@ -18,11 +18,16 @@ COPY servers servers
 COPY scripts scripts
 COPY resources/binary-config-examples resources/binary-config-examples
 COPY resources/game-026g resources/game-026g
+# The web server's include_str! of the game's English texts (the admin page).
+COPY client-patches/localization/english.tsv client-patches/localization/english.tsv
+# The web server's include_bytes! of the set bonus mark (history.rs, the Equipment tab's doll).
+COPY flash/lobby_menu/bitmaps/SetBonusMark.png flash/lobby_menu/bitmaps/SetBonusMark.png
 RUN --mount=type=cache,target=/usr/local/cargo/registry \
     --mount=type=cache,target=/usr/local/cargo/git \
     --mount=type=cache,target=/src/target \
-    cargo build --release --locked -p srp \
- && cp target/release/srp /srp
+    cargo build --release --locked -p srp -p match-server --bin srp --bin srp-history-backfill \
+ && cp target/release/srp /srp \
+ && cp target/release/srp-history-backfill /srp-history-backfill
 
 FROM debian:bookworm-slim
 RUN apt-get update \
@@ -33,6 +38,14 @@ RUN apt-get update \
  && chown srp /srv/srp/data
 WORKDIR /srv/srp
 COPY --from=build /srp /usr/local/bin/srp
+# The history's one-offs on the data volume (`srp-history-backfill plays`,
+# docs/notes/match_history.md): run with --entrypoint, srp stopped.
+COPY --from=build /srp-history-backfill /usr/local/bin/srp-history-backfill
+# The admin pages' country of each address (DB-IP's free table, CC BY 4.0),
+# too big to commit: release.sh fetches it beside the source
+# (servers/web-server/networks/build countries countries.tsv), so the build
+# stays offline; looked up offline too.
+COPY countries.tsv /srv/srp/countries.tsv
 
 USER srp
 # The ports the client is told are the ports srp binds (the login answer
@@ -49,7 +62,8 @@ ENV SRP_BIND_HOST=0.0.0.0 \
     SRP_WEB_PORT=8088 \
     SRP_LOG_DIR=off \
     SRP_SNAPSHOT_DIR=off \
-    SRP_DATA_DIR=/srv/srp/data
+    SRP_DATA_DIR=/srv/srp/data \
+    SRP_COUNTRIES=/srv/srp/countries.tsv
 VOLUME /srv/srp/data
 # Login (TCP), lobby (UDP), match (UDP), voice (UDP, the match port
 # + 1, SRP_VOICE), web page (HTTP).

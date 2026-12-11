@@ -64,6 +64,7 @@ trap 'rm -rf "$work"' EXIT
 
 # 1. The patches.
 cache_patches
+cache_base_patches
 
 # 2. The tools.
 # shellcheck disable=SC2016 # a nix expression
@@ -132,7 +133,7 @@ site=srp-026g/servers/web-server pages=(maps damage skills wiki) key=''
 if [[ -z $(git -C "$tree" status --porcelain 2>/dev/null) ]] && commit_tree=$(git -C "$tree" rev-parse --verify -q 'HEAD^{tree}'); then
     key=$({
         printf '%s\n' "$commit_tree" "$py" "$jdk" "$FFDEC_VERSION" "$(cached_sha256 "$SKHID_STOCK_DB")" \
-            "$(sha256_of "$0")" "$(sha256_of "$(dirname "$0")/lib.sh")" "$(sha256_of "$PATCH_LIST")" "$(sha256_of "$dbgrab")"
+            "$(sha256_of "$0")" "$(sha256_of "$(dirname "$0")/lib.sh")" "$(sha256_of "$PATCH_LIST")" "$(sha256sum <<<"$BASE_FROM")" "$(sha256_of "$dbgrab")"
         [[ -z $with ]] || cached_sha256 "$with"
     } | sha256sum | cut -c1-64)
 fi
@@ -146,7 +147,7 @@ if [[ -n $key && -f $kept/SHA256SUMS ]] && (cd "$kept" && sha256sum --quiet --st
     built_now=0
     say "the pages: as an earlier build of these same inputs made them ($kept)"
 else
-    args=(--stock "$SKHID_STOCK_DB" --patches "$cache/patches" --list "$PATCH_LIST" --dbgrab "$dbgrab" --ffdec "$ffdec")
+    args=(--stock "$SKHID_STOCK_DB" --patches "$cache/patches" --list "$(players_list "$work/players.tsv")" --dbgrab "$dbgrab" --ffdec "$ffdec")
     [[ -z $with ]] || args+=(--with "$with")
     build() { (cd "$tree" && PATH=$py/bin:$PATH nix shell "$jdk" -c python3 -I "$@"); }
     say "the calculator (its icons)"

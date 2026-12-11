@@ -1277,6 +1277,7 @@ pub(crate) fn real_bot_cost() {
                 tickets,
                 timed,
             );
+            game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
             game.use_line = bench_settings().flag("SRP_BENCH_USE_LINE");
             if protection_on {
                 game.protection = Some(super::standin_protection::Rule {
@@ -1406,6 +1407,8 @@ pub(crate) fn real_bot_cost() {
             // `Bot::no_way` afresh) and its ticks stood at a goal one of them
             // was for, while it is not searched again (`NO_WAY_RETRY_MS`).
             let mut no_way_by: std::collections::BTreeMap<String, [u64; 2]> = Default::default();
+            // [goal check] The same by what set the no-way (`Bot::bench_no_way_why`): "<play>:<cause>".
+            let mut no_way_why: std::collections::BTreeMap<String, [u64; 2]> = Default::default();
             let mut no_way_lines = vec![0u8; teams.len()];
             let mut no_way_seen: Vec<Option<u32>> = vec![None; teams.len()];
             // By the bot's play: takes (and those scoring under 0.05),
@@ -1481,6 +1484,7 @@ pub(crate) fn real_bot_cost() {
             let threat_spent_before = threat::spents();
             let mut raids = RaidTally::default();
             let mut events = BenchEvents::open(level, mode.number(), per_team);
+            let mut fingerprint = super::fingerprint::Fingerprint::open(level, mode.number(), per_team, seed);
             crate::v026g::bots::hazards::damage_zone_fixes::compare_full(bench_settings().flag("SRP_BENCH_CROSSING_CHEAPER"));
             events.containers(&game);
             let mut carry = CarryTally::new(format!("{project}-{per_team}v{per_team}"));
@@ -1997,6 +2001,7 @@ pub(crate) fn real_bot_cost() {
                         {
                             no_way_seen[bot.place] = Some(until);
                             no_way_by.entry(play_now()).or_default()[0] += 1;
+                            no_way_why.entry(format!("{}:{}", play_now(), bot.bench_no_way_why)).or_default()[0] += 1;
                             // The first three failed searches of each bot: who, doing what, to where (the give-up of a goal with no way).
                             if no_way_lines[bot.place] < 3 {
                                 no_way_lines[bot.place] += 1;
@@ -2052,6 +2057,7 @@ pub(crate) fn real_bot_cost() {
                                     clock < until && goal.distance_xz(at) <= super::REPLAN_MOVED_M
                                 }) {
                                     no_way_by.entry(play_now()).or_default()[1] += 1;
+                                    no_way_why.entry(format!("{}:{}", play_now(), bot.bench_no_way_why)).or_default()[1] += 1;
                                 }
                             }
                         }
@@ -2075,6 +2081,8 @@ pub(crate) fn real_bot_cost() {
                     let staminas = game.staminas_at(world_tick).unwrap_or_default();
                     let mut handling = thread_cpu();
                     bots.received_damage(game.received_at(world_tick));
+                    // [accuracy] The world's counts, as the stand-in resolved its shots so far.
+                    bots.accuracy_world(&game.accuracy_counts, clock);
                     for (place, hurt) in hurts.into_iter().enumerate() {
                         bots.hurt(place, hurt);
                         bots.hit_kind(place, world_tick);
@@ -2261,6 +2269,7 @@ pub(crate) fn real_bot_cost() {
                         gun,
                     ));
                 }
+                fingerprint.tick(clock, &game, &bots);
             }
             let rays = super::aimpoint::rays_cast() - rays_before - game.metric_rays;
             let searches = super::path::searches();
@@ -2453,6 +2462,19 @@ pub(crate) fn real_bot_cost() {
                 "  no way by play (searches failed, ticks stood at its goal): {}",
                 rows.join("; ")
             );
+            let rows: Vec<String> = no_way_why.iter().map(|(k, r)| format!("{k} {} {}", r[0], r[1])).collect();
+            eprintln!("  no way by cause (play:what set it, times set, ticks stood at its goal): {}", rows.join("; "));
+            let refusals = crate::v026g::bots::path::region_refusals::counts();
+            let checks = crate::v026g::bots::tactics::goal_check_counts::counts();
+            eprintln!(
+                "  goal check: the drive's searches the regions refused: pieces {} entry {} corridor {}; goals the plays' check refused: pieces {} entry {} corridor {}, kept for a crossing {}; plays left at a new goal {}",
+                refusals[0], refusals[1], refusals[2], checks[0], checks[1], checks[2], checks[3], checks[4]
+            );
+            let slow = crate::v026g::bots::drive::sprint_link_counts::counts();
+            eprintln!(
+                "  sprint link: route-walking ticks at a play's slow pace (walk, sneak, crouch) {}, given way to a sprint link ahead {}; of them Cut's {}, given way {}",
+                slow[0], slow[1], slow[2], slow[3]
+            );
             let rows: Vec<String> = by_play
                 .iter()
                 .map(|(k, r)| format!("{k} {} {} {} {} {}", r[0], r[1], r[2], r[3], r[4]))
@@ -2535,6 +2557,8 @@ pub(crate) fn real_bot_cost() {
             // ping band (the match-end line; the code before the refresh has none of them).
             eprintln!("  sight polls: {}", bots.poll_report());
             eprintln!("  pockets: {}", bots.pocket_report());
+            // [accuracy] The match-end record (into the trace with `SRP_BENCH_TRACE`) and line, as the server logs it.
+            eprintln!("  {}", bots.accuracy_end(clock));
             // A294: the match-end drift table, as the server logs it.
             for line in bots.drift_report() {
                 eprintln!("  {line}");
@@ -2852,6 +2876,9 @@ pub(crate) fn real_bot_cost() {
             }
             let line = format!("{project} {per_team}v{per_team}: {}", decisions.line());
             say_whole(&format!("  {line}"));
+            if let Some(line) = fingerprint.line() {
+                say_whole(&format!("  {project} {per_team}v{per_team}: {line}"));
+            }
             if let Some(out) = bench_settings().var_os("SRP_DECISIONS_OUT") {
                 use std::io::Write;
                 let mut file = std::fs::OpenOptions::new()

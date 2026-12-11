@@ -397,7 +397,7 @@ va	name	source	ret_cleanup	result
 0x00126af0	vostok::render::skeleton_model_instance_cook::on_all_subresources_ready	manual	4	
 0x00127700	boost::function_invoker<bind(void(*)(A*,B*),a,b)>::invoke	manual	0	
 0x0012a820	vostok::render::grass_cook::on_layers_loaded	manual	20	none. Runs on the resource thread that finishes the layers' queries (an engine thread: 2 MiB stack since patch 128, 2040 KiB of it usable under Wine). Its stack grows with the grass: alloca(16 x the instances of all layers) at 0x12AC7E, the instances being the sum of each layer's chunk 0x58 bytes / 12 (0x12ABB2; 0.21d the same, shl 4 at 0xE0834), and three alloca(4 x the models) (0x12A848, 0x12A9C0, 0x12AC99); grass_world is then built from it (0x15F800). Experimental Pool's 125,844 instances touch 1972 KiB of its thread's stack (Wine, 2026-11-15); about 130,000 overflow 2 MiB: STACK_OVERFLOW in _chkstk 0x429F47, return address 0x12AC83 (Dark Valley 142,346, Fire Station 147,551)
-0x0012e510	vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded	manual	24	
+0x0012e510	vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded	manual	24	for each result that loaded (0x12E632: [ebx+28h] 0, [ebx+2Ch] not 1), by its user data (+154h, 160h apart): +6 the camouflage layer's texture (sets [esp+17h] and, with a texture, [esp+0Fh]), +7 the _aoac (kept at [esp+1B0h]), else a decal's texture ([esp+0Fh] = it loaded); bakes (0x12EC40) only with [esp+0Fh] and, with a camouflage, the _aoac (0x12E8E9..0x12E903), else finish_query with an error (0x12EB0D): an _aoac alone bakes nothing, so a surface whose default <diffuse>_camo... is missing keeps its texture
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	manual	40	
 0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	manual	24	
 0x00132a90	vostok::render::backend::set_ps_constant	manual	4	
@@ -582,6 +582,7 @@ va	name	source	ret_cleanup	result
 0x001606f0	vostok::render::grass_world::render	manual	36	
 0x00160970	vostok::render::grass_world::clear	manual	4	
 0x00160a90	vostok::render::grass_world::initialize	manual	12	
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	manual	0	EAX = the bytes a pixel of the format takes (16, 8, 4, 2 or 1) from the byte table 0x162952 indexed by the format and the jump table 0x16293C (5 entries); a table byte of 5 jumps through the dword after them (0): formats the engine never makes, R32_FLOAT (41) among them until patch 343
 0x001629a0	vostok::render::renderer_context_targets::new_rt	manual	12	
 0x00162b20	vostok::render::renderer_context_targets::new_lt	manual	8	
 0x00162da0	vostok::render::renderer_context_targets::create_targets	manual	12	
@@ -1569,6 +1570,7 @@ va	name	source	ret_cleanup	result
 0x0033e740	survarium::oxygen_tank::get_item_props	manual	4	
 0x0033e790	survarium::oxygen_tank::serialize	manual	8	
 0x0033e7f0	survarium::oxygen_tank::deserialize	manual	12	
+0x0033e960	survarium::damage_protector::bind_reduce_damage [descriptive]	manual	16	EAX the delegate it filled
 0x0033eaa0	survarium::armor::armor	manual	8	
 0x0033efc0	survarium::armor::`scalar deleting destructor'	manual	4	
 0x0033f0c0	survarium::armor::on_holder_assigned	manual	0	adds the item's per-type armour of each covered part into the body part's total (0x33F2DD) and its health/regeneration_speed (+9Ch/+A4h, 0x33F297) (observed)
@@ -1923,6 +1925,7 @@ va	name	source	ret_cleanup	result
 0x003fcc40		auto	12	
 0x003fdcf0		auto		
 0x003fe000		auto	0	
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	manual	12	
 0x00400940		auto	0	
 0x00401730		auto	0	
 0x004017a0		auto	0	
@@ -2093,7 +2096,7 @@ va	name	source	ret_cleanup	result
 0x002013a0	survarium::game_options::assign_binding	manual	8	AL: the row of the action kept the key
 0x00201f20	survarium::game_options::apply_key_bindings	manual	0	for each row whose key set (+10h) differs from the kept (+3Ch): the console's `bind <action> <key>`, or `unbind <action>` for none
 0x00207450	survarium::key_binder::bind_command_save	manual	8	pushes `<command> <action> <key>` for every bound action of the binder's 48h bindings onto the list
-0x00208870	survarium::chat_handler::on_keyboard_action	manual	12	AL: 1 after a tab switch (0x208922); the other exits not read
+0x00208870	survarium::chat_handler::on_keyboard_action	manual	12	AL: 1 on every path (0x208922 after a tab switch, 0x2089A4 the others): every key stops at it while it is in the input world, which focus (0x209B30) makes it only while the chat is open (input priority 5, before the game world's 7)
 0x0027a1b0	survarium::match_client::connect	manual	20
 0x002384c0	survarium::game_world_ui::show_player_list	manual	4
 0x0001dd40	vostok::console_commands::cc_value<float>::cc_value	manual	20
@@ -3269,7 +3272,79 @@ va	name	source	ret_cleanup	result
 0x0029e2c0	survarium::lobby_menu::fill_victory_screen_player	manual	8	none; a player's kits to the lobby movie, one root.fill_victory_screen_player of an array (0x29ED16; the 93 answer, 0x271A96 its one caller): for each kit (byte [esp+13h], up to the profile's +57h) an object at [esp+3Ch] with name, level, state, item_slots (modifier 0Fh on lobby_menu+311Eh, 0x29E530, SetMember 0x29E5C1) and artifact_slots (modifier 0Eh on 0, 0x29E5ED, SetMember 0x29E67D), then its items from 0x29E685; no pocket size (modifier 11h), which on_profile_changed gives the own kit (root.set_quick_slot_size 0x222BF0)
 0x0031c930	survarium::artefact_container_core::set_artefact	manual	4	none
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	manual	8	none
+0x002f4400	survarium::respawn_point_core::respawn_point_core [descriptive]	manual	0	EAX: the point (EDI); vtable 0xA12D78, point_id -1, team 3, both zone objects (28h bytes each, +28h ally and +2Ch enemy) allocated
+0x002f4500	survarium::respawn_point_core::~respawn_point_core [descriptive]	manual	0	void; each zone object (+28h, +2Ch) destroyed (its vtable +1Ch with 0), freed (0x21E8B0) and the pointer cleared
+0x002f4760	survarium::respawn_point_core::on_inserted [descriptive]	manual	28	void; vtable 0xA12D78 slot 0: each zone object's +4 part gets its config's ally_zones / enemy_zones (the +4 part's vtable slot 0, ECX zone+4, with the project and the config value); reads +28h and +2Ch with no null test
+0x002f8720	survarium::simple_game_project::on_inserted	manual	0	void; each server object (+1Ch..+20h, 20h an entry) given to its object's vtable slot 0 (ECX the object +18h; the project, then the entry's 18h config bytes)
+0x0022b610	survarium::simple_game_project::add_server_object [descriptive]	manual	24	void; appends {config 18h bytes, object} to +1Ch (grows by 0x22F3B0 at the capacity +24h)
+0x002d5860	survarium::pvp_match_core::insert_into_project [descriptive]	manual	4	void; each project rule (+108h..+10Ch) its +108h part's vtable slot 0 (the project +128h, the project config's +108h value), then the project's vtable +0Ch (on_inserted), then the world core's rules (0x2D3820)
+0x002d57f0	survarium::pvp_match_core::unload [descriptive]	manual	4	void; the world core cleared (0x2D0550, 0x2D0970), each project rule's vtable +38h, then the project's vtable +14h
+0x00317040	survarium::player_respawn_rule_base::add_points_to_project [descriptive]	manual	28	void; the +108h part's vtable slot 0 (0xA06D84, 0xA160EC): each server_objects/respawn_points entry's point (its team's group, in order) added by add_server_object 0x22B610; nothing takes them out
+0x00317120	survarium::player_respawn_rule_base::insert_zones [descriptive]	manual	4	void; vtable +34h: each point's zones (+28h, +2Ch) inserted into the physics world (+24h) by 0x3080B0
+0x00317180	survarium::player_respawn_rule_base::remove_zones [descriptive]	manual	0	void; vtable +38h: each point's zones removed by 0x308170
+0x002c6910	survarium::player_respawn_rule_core::create [descriptive]	manual	12	EAX the rule: 1A8h + 38h a point bytes, the base constructor 0x316EC0, the groups (+188h.., counts +194h..) by each point's team, each point constructed (0x2F4400) and loaded (0x2F4580)
+0x002c6ba0	survarium::player_respawn_rule_core::destroy [descriptive]	manual	4	void; each group's points destroyed (0x2F4500), the rule's destructor (vtable +0 with 0), freed
+0x00206450	survarium::client_player_respawn_rule::create [descriptive]	manual	12	EAX the rule: as 0x2C6910 with 1B0h bytes before the points, vtables 0xA06D1C and 0xA06D84
+0x00313ea0	survarium::gather_victory_items_rule::resolve_links	manual	28	void; the +108h part's vtable slot 0 of the gather and vi_spawn rules (0xA06B0C, 0xA06C60, 0xA15B5C, 0xA15D08): each server_objects/victory_items_containers entry's container ([rule+130h][id] + 4, 0 for an empty one) added by add_server_object 0x22B610 at 0x313F38; nothing takes them out
+0x003147a0	survarium::vi_spawn_rule_core::vi_spawn_rule_core [descriptive]	manual	4	EAX: this; the gather core constructor 0x313970, then vtables 0xA15CAC and 0xA15D08 (+108h)
+0x00206380	survarium::vi_spawn_rule_cook::create_client_rule [descriptive]	manual	4	EAX the rule: 1F0h bytes, the core constructor 0x3147A0, +1E8h the cook's +20h, vtables 0xA06C04 and 0xA06C60 (+108h)
+0x002668a0	survarium::gather_victory_items_rule_core::release_containers [descriptive]	manual	0	void; from the end down to the begin, each container's count (+110h) lowered and the container released (0xE0210) at 0; the rule's destruction at 0x26677B (+130h..+134h)
 0x00317da0	survarium::timelimit_rule_core::timelimit_rule_core	manual	4	EAX: this (ESI); the vtable 0xA06E2C stored at 0x317DB4
 0x00317ee0	survarium::timelimit_rule_core::on_match_ready	manual	4	none
+<<<<<<< HEAD
 0x002d7c50	survarium::base_player::animation_resolver	manual	0	EAX: the out resource_ptr, the id's entry's first resource (the ids' vector indexed unchecked): the clip a player's own animation player plays, a set's first-person (<group>_hud) entry
 0x00296f60	survarium::animations_pair::animations_pair [descriptive]	manual	4	EAX: the pair at ESI, +0 the resource of EAX's pointer, +4 the resource of the stack pointer's (each handle's count +DCh taken)
+=======
+0x003b9230	vostok::input::platform::keyboard::translate_text's keypad move	manual	0	none (the key at [ESI] rewritten in place)
+0x001fdd70	survarium::swf_input_translator::process_keyboard	manual	20	AL: 0 when the key has no bind (or its text was asked for and none came), else 1
+0x001fded0	survarium::swf_input_translator::get_bind	manual	4	EAX: the key's dik_to_swf_bind (+4 Flash's key code, +8 a character bind), 0 none
+0x00283d10	survarium::lobby_camera::on_mouse_key_action	manual	12	AL 0 always
+0x003cf7f0	vostok::render::res_render_output::present	manual	4	with +EFh set: GetFullscreenState, then GetForegroundWindow (0x3CF89A) not the window (+E4h) and the swap chain not in the output's mode clears +EFh and ShowWindow(SW_MINIMIZE) (0x3CF8C5); then the swap chain's Present (vtable +20h) with the sync interval at +E8h
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	manual	12	ST0: the time to the next frame (its callers pop it: fstp st0 at 0x220A3B, 0x220B16)
+0x00395af0	vostok::animation::animation_player::capture_state	manual	4	EAX = the out pointer
+0x00395b50	vostok::animation::animation_player::deserialize_state	manual	8	none; the animation player's tree (+E100h) is the clone, in its own buffer (+0 or +7000h, +E104h the one in use)
+0x00011450	vostok::intrusive_ptr<managed_resource>::release	manual	0	none; the holder's resource one reference less (+DCh, lock xadd), destroyed (0xE01B0) at the last; the holder keeps its pointer (a caller clears it)
+0x00047100	vostok::vfs::get_file_size<1>	manual	0	EAX: the file's size (u32; a plain archive file's is the u32 at its class start, node-18h)
+0x0004bf10	vostok::vfs::get_file_hash<1>	manual	0	EAX: the node's checksum (a plain archive file's is the u32 at node-8)
+0x0004ba70	vostok::vfs::vfs_iterator::get_file_hash	manual	0	EAX: get_file_hash of the iterator's file node (tail jump to 0x4BF10)
+0x0010fc70	vostok::resources::device_manager::process_read_query	manual	8	AL: the read gave every byte; ends the game (0x113580, string 0x9EA520) when an archive file's CRC is not its node's
+0x0010fd80	vostok::resources::device_manager::process_query	manual	8	AL: 1 once the file was opened (the operation's own result is not returned), 0 when open_file failed
+0x0010ff50	vostok::resources::device_manager::do_async_operation	manual		AL: the device gave or took every byte
+0x003dd7c0	vostok::render::read_file_chunk	manual	0	AL: 1 always (the read's count is not checked)
+0x00205ba0	vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the lobby player request's user data (lobby_character::setup_profile 0x284C45 -> 0x2850F9, its vtable 0xA09F90)
+0x002850e0	survarium::lobby_player_variant::assign [descriptive]	manual	0	
+0x0010d450	vostok::tasks::thread_pool::execute_children	manual	0	EAX: 1 when the list has no child left to take (each ended or taken by another thread), 0 when the pool asks the thread to sleep (its core counts more than one thread, task threads and user threads registered as core users alike (on_current_thread_locks/unlocks 0x10D25A..0x10D266, 0x10D30F..0x10D31D), and more task threads than the permanent minimum are active; the test inlined at 0x10D49C..0x10D4C5); runs each child it takes (task::execute 0x10CED0) on the calling thread
+0x0010d530	vostok::tasks::thread_pool::wait_for_task_list	manual	4	none; with the pool's execute_while_wait_for_children (+0, always 1) runs the list's children itself (0x10D56A) and returns if none is pending (+20h), else names the thread's event (tls +100h) the list's waiter (+24h, xchg 0x10D59E), waits once if +20h is not 0 (0x10D5AB) and clears the waiter: the event is auto-reset and shared by the thread's joins, so a set left by an earlier join returns it with children running (patch 319)
+0x0010ced0	vostok::tasks::task::execute	manual	0	none; runs the task's function, then (state grabbed -> captured) the parent's +20h lock xadd -1, a plain re-read of it and, at 0, SetEvent of the parent's +24h if named (0x10CF45..0x10CF59), state executed, its own children unlinked (0x10CFA0), its reference given back
+0x000ed210	vostok::threading::event::wait [descriptive]	manual	4	EAX: 1 the event was set (0xED299 mov eax,1; 0xED294 lea esi,[eax+1] after the blocking wait), 2 the timeout passed, 0 the wait failed (0xED2A7..0xED2B0); spins [0A7A978h] (5) WaitForSingleObject(handle, 0), then, a task-aware thread (its affinity TLS set, 0xE3BC0), tells the pool it blocks (on_current_thread_locks 0x10D250: another task thread may be woken for its core), waits with the timeout, and tells it again (on_current_thread_unlocks 0x10D300)
+0x00511700	Scaleform::GFx::Movie::CreateObject	manual	16	none used; ECX the movie holder (its +0Ch the GFx movie: vtable +98h, a tail jump), stack (the value out, class name 0, arguments 0, count 0) at update_quick_slot 0x23A227 and clear_quick_slot 0x23A3AA
+0x002d5300	survarium::player_input_list::player_input_list [descriptive]	manual	0	EAX the list (ESI); count, first and last 0, +10h the pool at +18h, built by 0x5A240 over the 438h bytes at +48h (27 nodes of 40)
+0x002d5400	survarium::player_input_times::construct_pool [descriptive]	manual	4	EAX the pool; held 0, capacity 1Bh, its buffer the argument, 27 nodes of 12 chained free
+0x002d46b0	survarium::player_input_list::construct_range [descriptive]	manual	0	not established; constructs every list of [first, *end) with 0x2D5300
+0x002d4750	survarium::player_input_times::construct_range [descriptive]	manual	0	not established; constructs every list of [first, *end): count, first, last 0, the pool by 0x2D5400
+0x002d4700	survarium::player_input_list::destroy_range [descriptive]	manual	0	not established; for every list of [EAX, *end): its pool's callback released, the list cleared (0x2D53C0)
+0x002d4800	survarium::player_input_times::destroy_range [descriptive]	manual	0	not established; as 0x2D4700 for the lists of 190h
+0x002d4050	survarium::player_input_lists::resize [descriptive]	manual	0	not established; the vector's end at ECX lists: the lists past it destroyed (0x2D4700), the new ones constructed (0x2D46B0)
+0x002d41d0	survarium::player_input_times_lists::resize [descriptive]	manual	4	not established; as 0x2D4050 for the lists of 190h (0x2D4800, 0x2D4750)
+0x002d53c0	survarium::player_input_list::clear [descriptive]	manual	0	not established; every node unlinked and put back on its pool's free chain, count and held 0
+0x002d3bc0	survarium::input_event_list::input_event_list [descriptive]	manual	0	EAX the list (ESI); count, first and last 0, +10h the pool at +18h, built by 0x2D3E40 over the 2F40h bytes at +48h (27 events of 1C0h)
+0x002d3e40	survarium::input_event_list::construct_pool [descriptive]	manual	4	EAX the pool; held 0, capacity 1Bh, its buffer the argument, 27 nodes of 1C0h chained free
+0x002d3d70	survarium::input_event_list::allocate_node [descriptive]	manual	0	EAX the event, its masks constructed (0x11100, 0x3290D0); a full pool first gives back the list's oldest event (0x2D4BE0)
+0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	manual	0	EAX the list's first event, unlinked (0 for an empty list); the caller puts it back on the pool
+0x002d3df0	survarium::input_event_list::clear [descriptive]	manual	0	not established; every event unlinked and put back on its pool's free chain
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	manual	12	AL: 1 when the bound pixel program has a texture of the name and it was not that texture already (the caller then sets backend +6Dh, 0x1A1E86); 0 for a name the program does not have
+0x002f76f0	survarium::player_profile::kit_weight	manual	0	XMM0: a lobby kit's weight, kg, for root.update_player_items_weight (0x222233): over the kit's 23 slots (profile +58h + 704h x kit + 40h, u16 item index into profile +1568h (B4h a record), FFFFh none; +2 the u16 count) each item's dictionary entry +370h (the config's weight, an ammo's clip_weight / clip_size) x (1 + the sum of row +28h, lobby_info/weight, of its built-in (entry +234h..+238h) and own modifications (record +14h..+18h; state 0 the modifications table, else the defects') x the count where entry +22Ah (a stack), else 1; descriptive RE name
+0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	manual	0	void; asserts when end (+4) reached the capacity end (+8), then copies the 8 bytes at EDI to end and adds 8 to end (0.21d 0x10964E the same)
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	manual	0	EAX: the first caster_model from EAX on whose surface (+0) is the key, else the end (ESI); its one caller stage_shadow_direct::execute 0x17329E, the sun cascade cache's split
+0x00511520	Scaleform::GFx::Movie::GetVariable	manual	8	AL: found; ECX's +0Ch (the movie root) vtable +0A8h given the two stack slots, in a profiler scope "Movie::GetVariable" (0x8BDFAC); the chat's root.chat (0x20949F)
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	manual	16	AL: found; slot 4 (+10h) of the AS3 object interface vtable 0x8FC288, its profiler scope "ObjectInterface::GetMember" (0x8D03B0, 0x7CB8B6)
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	manual	12	AL: found; slot 12 (+30h) of the AS3 object interface vtable 0x8FC288, its profiler scope "ObjectInterface::GetElement" (0x8D03E4, 0x7CC9E3); the value given is released first when managed (0x7CC9F4..0x7CCA10)
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	manual	8	none: slot 2 (+8) of the AS3 object interface vtable 0x8FC288: by the value's type & 8Fh (6..0Bh) drops the object's reference; ECX not read; the game calls it for a managed (40h) value at its end (update_player_icons 0x23B1E8)
+0x003cd320	vostok::render::render_cc_u32::fill_macro	manual	4	AL 1 when the command (ECX) is a GLOBAL_PARTICLE/LIGHTING/SHADING_QUALITY macro, its value written as "%d" into the macro string (entry ESP+4, +114h): particles 1 -> 0 (0 and 2 kept), lighting and shading 1 and 2 -> 3 (0 and 3 kept); AL 0 with no command name
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	manual	0	EAX: the wanted mips, trunc(max(log2(min(min(w,h), s) * scale) - 1, 1) - quality), at least 5 and at most min(11, max(trunc(log2(min(w,h))) - quality - 1, 5)); s = max(1.7 x screen width, 3.12 x screen height) x r / sqrt(d^2 - r^2) / 2r x max(texel factor, 1e-4) (r / sqrt(0.1) when the eye is inside the sphere)
+0x00392300	vostok::animation::animation_player::tree_next_event_time	manual	0	EAX = the time of the tree's first pending event ([[tree+14h]]+0A0h; the tree is the player's +0E100h), -1 when it has none (tree +4 is 0), 0 without a tree; base_player::tick_animations 0x2D8F66 ticks the animation player (animation_player::tick 0x3917D0) to the lesser of it and its target, again until the target
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	manual	8	
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	manual	8	
+0x0027a2c0	survarium::match_client::send_queued_packets	manual	4	none
+0x0001b810	vostok::timing::timer::get_elapsed_msec	manual	0	EAX: the timer's elapsed ms (elapsed_ticks x 1000 / the frequency, 0x424C00 and 0x4294D0)
+>>>>>>> origin/main

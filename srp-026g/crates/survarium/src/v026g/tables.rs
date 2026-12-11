@@ -21,6 +21,7 @@ use super::new_account::{self, NewAccount};
 use super::prices::{SHOP_PATH, ShopRules};
 use super::quests::{self, Quests};
 use super::scopes::{self, SCOPE_CATEGORY};
+use super::armour_sets::{self, ArmourSets, SetsTable};
 use super::skills::{self, SkillsTree};
 use super::ui_properties::{self, UiProperties};
 
@@ -45,15 +46,18 @@ fn parsed<T>(
 /// past it the items overwrite the arena's allocator and
 /// `vostok::configs::free_memory` (0x358A10) calls through it. The arena was
 /// 16 KB: the KS-23M of weapons-069@9 had 587 and, camouflaged and with
-/// decals, crashed every match at load (2026-11-01). 565 is the largest
+/// decals, crashed every match at load (2026-11-01). 565 was the largest
 /// stock weapon config's (the premium Remington 700's), which players ran
 /// with camouflage and decals in those 16 KB.
 ///
 /// Client patch 161 makes the arena 64 KB (`ITEM_CONFIG_ARENAS`): the bound
 /// on the plain config stays, and what a weapon's kit adds on top (one
 /// entry a fitted scope, muzzle device and grip, each a type 3 add to
-/// `data`) has the 48 KB beyond it, 2,000 entries.
-pub const MAX_CONFIG_ENTRIES: usize = 565;
+/// `data`) has the 48 KB beyond it, 2,000 entries. 566 since every weapon
+/// config holds `parameters/srp_wall_pierce` (wall-pierce-rolls-1.json, the
+/// wall penetration rolls' key): one entry, 24 bytes, inside the arena every
+/// supported client has.
+pub const MAX_CONFIG_ENTRIES: usize = 566;
 
 /// The entries of a config: each named value and each list element.
 pub fn config_entries(value: &ConfigValue) -> usize {
@@ -197,6 +201,9 @@ pub fn check(data: &GameData) -> Result<(), GameDataError> {
     RoomRules::parse(needed(data, RULES_PATH)?).map_err(GameDataError)?;
     ShopRules::parse(needed(data, SHOP_PATH)?, &dictionary).map_err(GameDataError)?;
     NewAccount::parse(needed(data, new_account::PATH)?).map_err(GameDataError)?;
+    let english = localization::of(data, localization::Language::English)?.unwrap_or_default();
+    let sets = SetsTable::parse(needed(data, armour_sets::PATH)?).map_err(GameDataError)?;
+    ArmourSets::resolve(&sets, &dictionary, &params, &modifications, &english).map_err(armour_sets::refused)?;
     if let Some(pair) = dictionary
         .items
         .windows(2)

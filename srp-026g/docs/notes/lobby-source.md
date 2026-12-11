@@ -195,6 +195,18 @@ What the game's Scaleform did differently from Flash, found building the rooms w
 - `drawCircle` after `lineStyle` draws a stray line from the pen: draw two filled circles.
 - `BitmapData.draw` from a BitmapData that was itself drawn into shows red; repeated
   alpha-blended draws wash out to white. Draw once, from the library bitmap.
+- **A lobby icon's pixels cannot be read back.** A sheet's cell (`IconContainer.iconData`, drawn from
+  the sheet's Bitmap) shows, but `getColorBoundsRect` and `copyPixels` on it gave nothing: #3443's
+  favourite weapon icons, cut to their picture so, were null in every row of the live game (each
+  number stood where its icon begins; revision 90, the owner's screenshot of 2026-12-08) while Ruffle
+  drew them. Show the cell itself in a Bitmap, as the inventory does; size or crop it by its known
+  geometry, never by its pixels.
+- **The items' dictionary has no `icon`.** The exe gives each entry its config's `ui_desc.icon` as
+  `icon_row` and `icon_column`, from 1 (0x286680); the cell is `(icon_column - 1) * rows + icon_row - 1`
+  on the item's sheet (`ItemFactory.createBaseItem`). A harness gives entries so too.
+- A field's colour set by `textColor` before its text is replaced (LocalizationData) did not stay in
+  the game: #3443's "Favourite weapon" box label came out greyed (Ruffle kept it). Set the colour in its
+  `defaultTextFormat` too, which a new text takes.
 - `trace()` reaches no log: debug with an on-screen TextField. Input sent by a helper inside the
   Wine prefix (SendInput) does not reach the game (DirectInput).
 - The game's Calibri has no ★ (U+2605) or ■: use words.

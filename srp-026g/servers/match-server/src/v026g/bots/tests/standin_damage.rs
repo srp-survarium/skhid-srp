@@ -123,22 +123,12 @@ impl Class {
     }
 }
 
-thread_local! {
-    /// A test's word on [`by_data`], for its own thread.
-    static FORCED_BY_DATA: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// A test puts the stand-in's weapon class by the data on or off for its own thread (`None`: as the run says).
-pub(crate) fn force_by_data(on: Option<bool>) {
-    FORCED_BY_DATA.with(|f| f.set(on));
-}
-
 /// Whether the stand-in's hits go by the game data's weapon class: it follows
 /// the run's switch (`FireTuning::weapon_class_by_data`), so that the bots'
 /// and the stand-in's idea of a weapon change together. Off: the stand-in's
 /// own rule (`parameters.type` first for an SMG, the category for the rest).
 fn by_data() -> bool {
-    FORCED_BY_DATA.with(std::cell::Cell::get).unwrap_or(true)
+    true
 }
 
 /// Where the hits of each class of weapon land: shares of a class's hits on the torso, the head, an arm and a leg, **counted
@@ -428,8 +418,8 @@ const REGENERATION_MODIFIER: &str = "health_regeneration_speed_modifier";
 /// [G37] The scale of the pools' regeneration rate for a body wearing `kit` (the respirator `mask` in place of the
 /// table's mask piece): `max(0, 1 + S2)`, S2 the added modifiers on [`REGENERATION_MODIFIER`] of the worn items' default
 /// modifications (the game data's; `body_part::regenerate` 0x32A4B0: rate = speed x max(0, 1 + S2), PROVEN; exactness
-/// `settle-body` 13: modifications 1093 +0.25 and 1094 +0.3 since 2026-12-03). Every worn item counts, a backpack too (two of the
-/// modifications' carriers are backpacks). On the live game data no bots' tier kit wears a carrier, so their scale is 1
+/// `settle-body` 13: modifications 1093 +0.25 and 1094 +0.3 since 2026-12-03). Every worn item counts, a backpack too (one of the
+/// modifications' carriers is a backpack, bm_back_8). On the live game data no bots' tier kit wears a carrier, so their scale is 1
 /// (the ignored test `the_live_kits_carry_no_regeneration_modification`).
 pub(crate) fn regeneration_scale(kit: Option<&RoleGear>, mask: Option<Mask>) -> f32 {
     let dictionary = survarium::v026g::dictionary::Dictionary::shared();
@@ -521,8 +511,8 @@ pub(crate) fn wound_leg(target: &mut Body, leg: usize, amount: f32, hit_box: &st
 /// One hit of `shooter_gun` at `distance` metres on `target`, `pellets` of its bullets landing (1 for a bullet; for a
 /// shotgun, the pellets that met the body, [`pellet_cone_deg`]): takes the damage off its pools and, when a lethal pool is
 /// empty, its `health` to 0 (the stand-in's death rule reads it). Draws the part and the box from `rng`. Gives the stamina
-/// the hit takes from the target's bar: the weapon's `stamina_damage` for each pellet or bullet that lands (none for a
-/// flat hit). [Gap 8] `scale`: what the target's protection leaves of the damage (`1 - factor`, `hit_body_part` 0x2E5080;
+/// the hit takes from the target's bar: the weapon's `stamina_damage` times the round's `k_stamina_damage` for each
+/// pellet or bullet that lands (none for a flat hit). [Gap 8] `scale`: what the target's protection leaves of the damage (`1 - factor`, `hit_body_part` 0x2E5080;
 /// 1 unprotected; `standin_protection.rs`).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn hit(
@@ -560,7 +550,7 @@ pub(crate) fn hit(
     if target.pools.dead() {
         target.health = target.health.min(0.0);
     }
-    weapon.stamina_damage * pellets as f32
+    weapon.stamina_damage * ammo.k_stamina_damage * pellets as f32
 }
 
 /// The ammunition the bench's kits give `gun` (the tier's kit that has it, else any tier's), or a plain bullet.
@@ -632,6 +622,8 @@ pub(crate) const PLAIN_AMMO: AmmoParams = AmmoParams {
     k_max_damage_distance: 1.0,
     k_min_damage_distance: 1.0,
     k_power: 1.0,
+    k_stamina_damage: 1.0,
+    chamber_time_k: 1.0,
     muzzle_speed: 800.0,
     air_resistance: 1.0,
     distance: 1000.0,
@@ -703,8 +695,8 @@ mod tests {
     }
 
     /// [G37] On the live game data (`SRP_GAME_DATA`): modification 1093 adds 0.25 and 1094 0.3 to the regeneration
-    /// (exactness `settle-body` 13); a kit wearing one of their carriers, a torso and a backpack, regenerates 1.55 times as
-    /// fast; no bots' tier kit wears a carrier (each kit's items and scale printed). Run alone:
+    /// (exactness `settle-body` 13); a kit wearing two of their carriers, a torso and a backpack (1093 each), regenerates 1.5
+    /// times as fast; no bots' tier kit wears a carrier (each kit's items and scale printed). Run alone:
     /// `SRP_GAME_DATA=<server-game-data.db> cargo test -p match-server --lib -- --ignored --exact
     /// v026g::bots::tests::standin_damage::tests::the_live_kits_carry_no_regeneration_modification`.
     #[test]
@@ -731,9 +723,10 @@ mod tests {
             .map(|item| item.name.as_str())
             .collect();
         eprintln!("carriers: {carriers:?}");
-        // A torso with 1093 and a backpack with 1094: 1 + 0.25 + 0.3.
-        static CARRYING: RoleGear = RoleGear { weapon: "", ammo: "", armour: &[(2, "blackmarket_torso_5"), (3, "edge_back_6")] };
-        assert!(near(regeneration_scale(Some(&CARRYING), None), 1.55), "{}", regeneration_scale(Some(&CARRYING), None));
+        // A torso and a backpack with 1093 each (the Pilgrim container's 1094 gave way to artefact restoration, 2026-12-06):
+        // 1 + 0.25 + 0.25.
+        static CARRYING: RoleGear = RoleGear { weapon: "", ammo: "", armour: &[(2, "bm_torso_5"), (3, "bm_back_8")] };
+        assert!(near(regeneration_scale(Some(&CARRYING), None), 1.5), "{}", regeneration_scale(Some(&CARRYING), None));
         for tier in BotTier::ALL {
             for role in BotRole::ALL {
                 let kit = kit_of(tier, RusherKit::Control, tier.gear().of(role).weapon);

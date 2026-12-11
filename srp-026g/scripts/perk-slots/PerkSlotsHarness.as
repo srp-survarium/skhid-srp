@@ -106,6 +106,8 @@ package {
     lobby.addChild(tips);
     doll=profile.paperDoll;
     Profile=domain.getDefinition("survarium.player.LocalPlayerProfile");
+    // the kit and the pieces told to the exe's lobby character (patch 300): Ruffle has no ExternalInterface
+    Profile.exe=function(... call):* { return true; };
     Mark=domain.getDefinition("survarium.player.PerkSlotMark");
     addEventListener(Event.ENTER_FRAME,tick);
    } catch(err:Error) {finish("setup at "+at+": "+err+" "+err.getStackTrace());}

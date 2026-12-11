@@ -1,8 +1,11 @@
 package survarium.controls
 {
+   import flash.display.DisplayObjectContainer;
+   import flash.display.InteractiveObject;
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.events.MouseEvent;
    import flash.text.StyleSheet;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
@@ -35,6 +38,12 @@ package survarium.controls
    
    public class ItemInfoRenderer extends Sprite implements IDataRenderer
    {
+
+      // The pointer came onto the card's bonus lines, and left them (its lines say on hover what
+      // they do: the lobby keeps the card while the pointer is on them, LobbyMenu.leaveItemHint).
+      public static const LINES_POINTED:String = "cardLinesPointed";
+
+      public static const LINES_LEFT:String = "cardLinesLeft";
       
       public var topBlackContainer:MovieClip;
       
@@ -135,6 +144,7 @@ package survarium.controls
          if(_detailsText == null && _details != null)
          {
             _detailsText = new ItemDetailsView();
+            _detailsText.mouseEnabled = _detailsText.mouseChildren = false;
             addChild(_detailsText);
          }
          if(_detailsText != null)
@@ -198,6 +208,55 @@ package survarium.controls
          this.criticalSeparator.visible = false;
          this.itemCompare.addEventListener(Event.RESIZE,this.layoutDetails);
          addChildAt(this._spr,5);
+         // Only the bonus lines take the pointer, each its explanation on hover (ModificationRolls.explain);
+         // the rest of the card lets it through to the rows and slots under it, as the whole card did.
+         mouseEnabled = false;
+         for(var i:int = 0; i < numChildren; i++)
+         {
+            var child:InteractiveObject = getChildAt(i) as InteractiveObject;
+            if(child == null || lineLists().indexOf(child) >= 0) continue;
+            child.mouseEnabled = false;
+            if(child is DisplayObjectContainer) (child as DisplayObjectContainer).mouseChildren = false;
+         }
+         for each(var lines:ButtonBarDynam in lineLists())
+         {
+            lines.addEventListener(MouseEvent.ROLL_OVER,this.linesPointed,false,0,true);
+            lines.addEventListener(MouseEvent.ROLL_OUT,this.linesLeft,false,0,true);
+            // A line is read, not pressed: no press reaches it (its bar would select it).
+            lines.addEventListener(MouseEvent.MOUSE_DOWN,this.noPress,true,0,true);
+         }
+      }
+
+      // The lists of bonus lines: built-in, rolled.
+      private function lineLists() : Array
+      {
+         return [this.defaultModifiersList,this.modifiersList];
+      }
+
+      private function linesPointed(e:MouseEvent) : void
+      {
+         dispatchEvent(new Event(LINES_POINTED));
+      }
+
+      private function linesLeft(e:MouseEvent) : void
+      {
+         dispatchEvent(new Event(LINES_LEFT));
+      }
+
+      private function noPress(e:MouseEvent) : void
+      {
+         e.stopPropagation();
+      }
+
+      // Whether the stage point (x, y) is on one of the card's bonus lines shown.
+      public function linesAt(x:Number, y:Number) : Boolean
+      {
+         if(stage == null) return false;
+         for each(var lines:ButtonBarDynam in lineLists())
+         {
+            if(lines.visible && lines.hitTestPoint(x,y,true)) return true;
+         }
+         return false;
       }
       
       protected function sortModifiers(regularModifiers:Array, defaultModifiers:Array) : void
@@ -233,7 +292,8 @@ package survarium.controls
                }
                defaultModifiers.push({
                   icon:icons.getIcon(stat.icon),
-                  label:words.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,share),ModificationRolls.style(description,stat.prop,share))
+                  label:words.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,share),ModificationRolls.style(description,stat.prop,share)),
+                  name:ModificationRolls.explain([{prop_id:stat.words}])
                });
             }
          }
@@ -245,7 +305,8 @@ package survarium.controls
             modifierIcon = icons.getIcon(modifier.icon);
             entry = {
                icon:modifierIcon,
-               label:effects == null ? modifier.textValue : WeaponMovement.inMatch(_data,modifier,effects)
+               label:effects == null ? modifier.textValue : WeaponMovement.inMatch(_data,modifier,effects),
+               name:ModificationRolls.explain(modifier.props)
             };
             if(modifier.isDefault)
             {
@@ -263,7 +324,7 @@ package survarium.controls
          {
             var description:Object = names.getPropertyDescription(bonus.prop_id);
             if(description == null) continue;
-            builtIn.push({prop:int(bonus.prop_id),entry:{icon:icons.getIcon(bonus.icon),label:description.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,bonus.value),ModificationRolls.style(description,bonus.prop_id,bonus.value))}});
+            builtIn.push({prop:int(bonus.prop_id),entry:{icon:icons.getIcon(bonus.icon),label:description.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,bonus.value),ModificationRolls.style(description,bonus.prop_id,bonus.value)),name:ModificationRolls.explain([bonus])}});
          }
          for each(entry in inBonusOrder(builtIn))
          {
@@ -345,12 +406,15 @@ package survarium.controls
             }
             return lines.length > 0 ? lines.join("\n") : null;
          }
-         if(item.category != ItemCategory.SCOPES)
+         // an item's own camouflage says its weapons or armour piece, as an attachment does (its
+         // description is the camouflages' common one, of vests and trousers)
+         var ownCamouflage:Boolean = item.category == ItemCategory.CAMOUFLAGES && UpgradeWindow.isOwnCamouflage(int(item.dictId));
+         if(item.category != ItemCategory.SCOPES && !ownCamouflage)
          {
             return null;
          }
          // a device's or a grip's stats are its bonus lines (sortModifiers), not its description's words
-         if(Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
+         if(!ownCamouflage && Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
          {
             hint = item.itemDescription;
          }
@@ -386,7 +450,7 @@ package survarium.controls
          }
          // not while the window is open for a weapon: what it lists fits that weapon (the owner, 2026-11-22)
          var inWindow:Boolean = Boolean(UpgradeWindow.instance) && UpgradeWindow.instance.visible && UpgradeWindow.hostDictId >= 0;
-         if(names.length > 0 && !inWindow)
+         if(names.length > 0 && (!inWindow || ownCamouflage))
          {
             hint += (hint.length > 0 ? "\n" : "") + LocalizationData.getName("can_be_installed_on") + ": " + names.join(", ");
          }

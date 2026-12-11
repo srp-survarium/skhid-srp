@@ -27,7 +27,6 @@ Gas filter	Protiplynový filtr
 Fatal headshot	Smrtelný zásah do hlavy
 flies off	odletí
 About it	O předmětu
-premium	prémiový
 level	úroveň
 Weight	Hmotnost
 Details	Podrobnosti
@@ -50,11 +49,8 @@ By set	Podle kompletu
 By slot	Podle slotu
 Wiki	Wiki
 Equipment	Vybavení
-Equipment reference	Přehled vybavení
-pieces	kusů
 Nothing matches.	Nic neodpovídá.
 Stats	Statistiky
-Public matches	Veřejné zápasy
 The stats need JavaScript.	Statistiky potřebují JavaScript.
 Skhid	Skhid
 mode {0}	režim {0}
@@ -73,7 +69,7 @@ Time left	Zbývá
 Score	Skóre
 No battle has been fought yet. Be the first.	Zatím neproběhla žádná bitva. Buďte první.
 Player	Hráč
-Rating	Hodnocení
+Favourite weapon	Oblíbená zbraň
 online	online
 rooms	místností
 in rooms	v místnostech
@@ -94,7 +90,6 @@ Legal notice	Právní informace
 Not found.	Nenalezeno.
 Too many wrong tokens; wait a minute.	Příliš mnoho chybných tokenů; počkejte minutu.
 Wrong token.	Chybný token.
-No such user.	Takový uživatel neexistuje.
 New accounts are taken again.	Nové účty se opět přijímají.
 New accounts are refused; existing players sign in as before.	Nové účty se nepřijímají; stávající hráči se přihlašují jako dřív.
 Maintenance cancelled.	Údržba zrušena.
@@ -104,13 +99,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	Údržba začne za {minutes} mi
 for {hours} h	na {hours} h
 for good	natrvalo
 Address {net} banned {how_long}; {kicked} session(s) ended.	Adresa {net} zablokována {how_long}; ukončené relace: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Takový uživatel ani adresa neexistuje. Jméno, které sdílí více účtů, vyžaduje uživatelské jméno, kterým se přihlašuje.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} zablokován {how_long}; ukončené relace: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 I jeho adresa {net} (další ukončené relace: {more}).
  Its address is not known, so no address was banned.	 Jeho adresa není známa, takže žádná adresa nebyla zablokována.
 Address {net} unbanned.	Adresa {net} odblokována.
 {net} was not banned (a range is lifted as it was banned).	{net} nebyla zablokována (rozsah se ruší tak, jak byl zablokován).
-No such user or address.	Takový uživatel ani adresa neexistuje.
 {target} unbanned.	{target} odblokován.
 {target} was not banned.	{target} nebyl zablokován.
  Its address {ip} too.	 I jeho adresa {ip}.
@@ -152,8 +145,8 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Spusťte <code>Skhid.bat</code
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows varuje před neznámým vydavatelem? Povolte spuštění.<br>Linux: <code>bash Skhid.sh launcher</code>, viz <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows varuje před neznámým vydavatelem? Povolte spuštění.<br>Linux: <code>bash Skhid.sh</code>, viz <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Spusťte <code>play_skhid.bat</code> ve složce <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid (ukrajinsky „východ“) je komunitní server, na kterém se klient Survarium {version} může znovu přihlašovat, obchodovat, tvořit čety a hrát zápasy.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord projektu: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
+Source code: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>	Zdrojový kód: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>
 Early test server.	Raný testovací server.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Obsahuje chyby a nemusí plně fungovat. Váš postup, předměty a účty mohou být kdykoli ztraceny nebo resetovány a server může být kdykoli zastaven. Hraním s tím souhlasíte.
 How to play	Jak hrát
@@ -167,7 +160,6 @@ New accounts are refused for now.	Nové účty se zatím nepřijímají.
 Take new registrations	Přijímat nové registrace
 Shown once the token is right.	Zobrazí se po zadání správného tokenu.
 Password	Heslo
-User name	Uživatelské jméno
 Silver, + or -	Stříbro, + nebo -
 Change	Změnit
 Admin	Administrátor
@@ -178,12 +170,9 @@ Unban	Zrušení banu
 Bans	Bany
 Maintenance	Údržba
 Signups	Registrace
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Uživatelské jméno, nebo adresa či rozsah (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Hodiny (prázdné: natrvalo)
-Reason (only admins see it)	Důvod (vidí ho jen administrátoři)
 Also ban the address it last signed in from	Zablokovat i adresu, ze které se naposledy přihlásil
 Ban	Zablokovat	button
-User name, or an address or range	Uživatelské jméno, nebo adresa či rozsah
 Also lift the ban of its last address	Odblokovat i jeho poslední adresu
 Unban	Odblokovat	button
 Refresh	Obnovit
@@ -227,8 +216,6 @@ Address	Adresa
 Chat mutes	Ztlumené chaty
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 Databáze byla zaneprázdněná: srp ji zapíše během několika sekund (historie níže se zobrazí příště).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Chyba: změna je jen v paměti: databáze ji odmítla ({error}). srp zápis zopakuje; zkontrolujte jeho log.
-No 0.26g account has that id.	Žádný účet 0.26g nemá toto id.
-More than one account has that character name: type its user name or #id.	Toto jméno postavy má více účtů: zadejte uživatelské jméno nebo #id.
 Silver is a whole number, + or -, or empty.	Stříbro je celé číslo, + nebo -, nebo prázdné.
 {0}: silver {1} → {2} ({3}).	{0}: stříbro {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Zadejte stříbro k přidání (+) nebo odebrání (-). Zůstatek je níže.
@@ -248,7 +235,6 @@ A reason is required: the player is told it.	Důvod je povinný: hráč ho uvid�
 {name}'s chat muted {0}.	Chat hráče {name} ztlumen {0}.
 {name}'s chat was not muted.	Chat hráče {name} nebyl ztlumen.
 {name}'s chat unmuted.	Chat hráče {name} obnoven.
-Account: user name or character name	Účet: uživatelské jméno nebo jméno postavy
 Reason (the player is told it)	Důvod (hráč ho uvidí)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Jeho zprávy v chatu nikdo nedostane, na žádném kanálu; místo toho dostane zpět "muted for &lt;důvod&gt;" (nebo "muted until &lt;čas&gt; UTC: &lt;důvod&gt;"). Ke zrušení ztlumení stačí účet.
 Mute	Ztlumit
@@ -264,7 +250,6 @@ no: it sees the change at its next sign-in	ne: změnu uvidí při příštím p�
 User name	Přihlašovací jméno	sign-in
 Character	Postava
 Account id	Id účtu
-ID	ID
 Earlier names	Dřívější jména
 until {}	do {}
 In the game now	Teď ve hře
@@ -278,7 +263,6 @@ Apply to {0}	Použít na {0}
 Done	Hotovo
 Preview	Náhled
 Silver	Stříbro
-Account: user name, character name or #id	Účet: uživatelské jméno, jméno postavy nebo #id
 Reason (required; only admins see it)	Důvod (povinný; vidí ho jen administrátoři)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Náhled ukáže zůstatek před a po; do „Použít“ se nic nemění. Zůstatek nikdy neklesne pod 0. Otevřená hra změnu ukáže hned.
 Preview	Náhled	button
@@ -303,7 +287,6 @@ Worn	Nasazeno
 Modifications	Bonusy
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Nejdřív seznam, pak náhled toho, co se odebere; do „Použít“ se nic nemění. Nasazený předmět se sundá ze všech sad, jako při prodeji. Otevřená hra změnu ukáže hned.
 List / preview	Seznam / náhled
-(premium)	(prémiový)
 {0} of {1}	{0} z {1}
 Choose an item…	Vyberte předmět…
 By item	Podle předmětu
@@ -311,13 +294,8 @@ level {0}	úroveň {0}
 Can roll	Může padnout
 Comes with	Má vestavěné
 Modifiers	Bonusy
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Předmět dostane až tři bonusy, každý jiného druhu. Čím silnější, tím vzácnější.
 Weapons	Zbraně
-Strengths from common to rare.	Síla od běžné po vzácnou.
 Built into some items	Vestavěné v některých předmětech
-These never roll.	Tyto nikdy nepadnou.
-No account signs in with that user name (character names are not looked up).	Žádný účet se tímto uživatelským jménem nepřihlašuje (jména postav se nehledají).
-Type the user name the player signs in with.	Zadejte uživatelské jméno, kterým se hráč přihlašuje.
 Check the account below, then press the reset button.	Zkontrolujte účet níže a pak stiskněte tlačítko resetu.
 That user name now means another account: nothing was changed. Check it below.	Toto uživatelské jméno teď patří jinému účtu: nic nebylo změněno. Zkontrolujte ho níže.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Heslo účtu {login} je smazáno; ukončené relace: {ended}. Příští přihlášení s libovolným heslem nastaví nové.
@@ -330,17 +308,14 @@ no	ne
 Last sign-in	Poslední přihlášení
 Signed in now	Teď přihlášen
 Reset the password of {0}	Resetovat heslo účtu {0}
-User name the player signs in with (not the character name)	Uživatelské jméno, kterým se hráč přihlašuje (ne jméno postavy)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Smaže heslo: příští přihlášení hráče s libovolným heslem ho nastaví jako nové (rozhodnutí vlastníka, 2026-10-18). Kdo se přihlásí první, ten ho nastaví, takže resetujte, až bude hráč připraven se přihlásit. Hra přihlášená k účtu bude odhlášena. Na velikosti písmen nezáleží.
 Quests	Úkoly
 Pay by match level	Výplata podle úrovně zápasu
-Enter an account ID.	Zadejte ID účtu.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Neplatná přezdívka: aspoň 3 znaky, nejvýše 63 bajtů UTF-8, bez mezer a řídicích znaků.
 A reason is required.	Důvod je povinný.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Tato přezdívka nebo její dvojník v cyrilici/latince je už obsazená.
 No such account ID.	Účet s tímto ID neexistuje.
 Account #{account_id} renamed: {0} → {1}.	Účet #{account_id} přejmenován: {0} → {1}.
-Account ID	ID účtu
 New nickname	Nová přezdívka
 Reason (admin history only)	Důvod (jen do historie administrátora)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Změní přezdívku hned a zdarma. Přihlašovací jméno a postup zůstanou stejné. Duplicitní jména a dvojníci v cyrilici/latince se odmítají.
@@ -375,12 +350,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Místa oživ
 Skhid wiki	Wiki Skhid
 Skhid · Survarium {version} community server	Skhid · komunitní server Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · TESTOVACÍ server Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	KOMUNITNÍ SERVER PRO SURVARIUM
-TEST SERVER FOR SURVARIUM	TESTOVACÍ SERVER PRO SURVARIUM
 {text} is not an item id: nothing was changed.	{text} není id předmětu: nic nebylo změněno.
-Exp	Zkuš.	formula
-Total	Celkem	formula
-Experience gives levels, and every level gives one skill point.	Zkušenosti dávají úrovně a každá úroveň dává jeden bod dovedností.
 Clan	Klan
 Matches	Zápasy	stats
 Player name	Jméno hráče
@@ -444,16 +414,18 @@ Accuracy	Přesnost
 Weapon	Zbraň
 Kit	Sada
 Favourite equipment	Oblíbené vybavení
+Nothing in this kit.	V této sadě nic není.
 1000+ shots	1000+ výstřelů
 5+ matches	5+ zápasů
 HS %	Do hlavy %
 Avg distance	Prům. vzdálenost
 Through walls	Skrz zdi
-WALLS %	ZDI %
+Walls %	Zdi %
 Ricochets	Odrazem
 No weapons counted yet.	Zatím nejsou spočítány žádné zbraně.
 No public matches yet.	Zatím žádné veřejné zápasy.
 No player with public matches named “{}”.	Žádný hráč s veřejnými zápasy jménem „{}“ není.
+No player with the id {} has public matches.	Žádný hráč s ID {} nemá veřejné zápasy.
 No clan tagged [{}].	Žádný klan s tagem [{}] není.
 No public match {}.	Veřejný zápas {} neexistuje.
 This server keeps no match history.	Tento server neuchovává historii zápasů.
@@ -522,7 +494,7 @@ Everyone plays his own kits.	Každý hraje se svými sadami.
 Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Všichni hrají stejné {0} náhodné sady, v každé jedna pistole; třetí sada zůstává prázdná.
 Pistols of levels {0}: {1}.	Pistole úrovní {0}: {1}.
 A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Místnost losuje rozsahy do své úrovně; místnost nad úrovní 10 hraje 0–5 nebo 6–10.
-Two different pistols of the band, with random armour, bonuses and attachments.	Dvě různé pistole rozsahu, s náhodnou zbrojí, bonusy a doplňky.
+Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.	Dvě různé pistole rozsahu, zbroj úrovní {0}, s náhodnými bonusy a doplňky.
 {0} % of FFA cards.	{0} % karet FFA.
 FFA: Roulette	FFA: Ruleta
 FFA: Pistols	FFA: Pistole
@@ -597,14 +569,12 @@ Pistol	Pistole
 Shotgun	Brokovnice
 Assault rifle	Útočná puška
 Machine gun	Kulomet
-Skhid revision {revision}	Skhid, revize {revision}
 Stat	Parametr
 Better	Lepší
 Worse	Horší
 weapons	zbraní	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Porovnávejte zbraně nebo rozbalte řádek pro poškození, ovladatelnost, přesnost, zpětný ráz a chvění mířidel.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Hodnoty se zvoleným nábojem, nejdřív se standardním nábojem zbraně. Vylepšení a bonusy postavy nejsou započteny. Karta ve hře ukazuje nejvyšší poškození a nejvyšší průbojnost ze všech nábojů zbraně.
 Find a weapon	Najít zbraň
+Values with the chosen round, without upgrades or character bonuses.	Hodnoty se zvoleným nábojem, bez vylepšení a bonusů postavy.
 Weapon class	Třída zbraně
 All classes	Všechny třídy
 Damage: high to low	Poškození: od nejvyššího
@@ -613,7 +583,6 @@ Compare weapons	Porovnání zbraní
 Only differences	Jen rozdíly
 Color better / worse values	Barevně odlišit lepší / horší hodnoty
 Recoil and spread →	Zpětný ráz a rozptyl →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Vyberte dvě zbraně k porovnání. Stejné hodnoty a neutrální vlastnosti si ponechají běžnou barvu.
 No differences in the displayed stats.	Zobrazené parametry se neliší.
 m	m	unit
 kg	kg	unit
@@ -638,7 +607,6 @@ Movement speed modifier	Modifikátor rychlosti pohybu
 Base aim zoom	Základní zvětšení
 Fire modes	Režimy střelby
 Accuracy & spread	Přesnost a rozptyl
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Hodnoty rozptylu jsou v herních jednotkách. Parametry růstu a obnovy jsou uvedeny bez hodnocení lepší/horší.
 Base dispersion	Základní rozptyl
 Hip-fire spread multiplier	Násobitel rozptylu od boku
 Spread added per shot	Rozptyl za výstřel
@@ -900,16 +868,14 @@ Top-down view of	Pohled shora:
 Now click the target.	Teď klikněte na cíl.
 Click the shooter, then the target.	Klikněte na střelce, pak na cíl.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Oranžový kruh: plné poškození do {from} m; čárkovaný: minimum od {to} m.
-health shown ×100 (body 100, head 40)	zdraví zobrazeno ×100 (tělo 100, hlava 40)
 Shooter	Střelec
-fires	střílí
 Distance to target	Vzdálenost k cíli
 Wall in front of the target	Zeď před cílem
 Weapon bonuses	Bonusy zbraně
-— — HIT — →	— — ZÁSAH — →
-takes the hit	dostává zásah
 Current pain	Aktuální bolest
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Bolest, kterou cíl už má z dřívějších zásahů. Klesá na nulu rychlostí 10 za sekundu, když 8 s nedostane zásah.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Stejná vzdálenost, zeď, část těla, ochrana a efekty cíle. Každá zbraň použije svůj nejlepší náboj pro tento cíl, pokud nezvolíte „standardní náboj“. Kliknutím na řádek zbraň načtete.
+Spread values use the game's own units.	Hodnoty rozptylu jsou v herních jednotkách.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Bolest klesá na nulu rychlostí {rate} za sekundu, když {s} s nedostane zásah.
 Armour bonuses	Bonusy ochrany
 Artefacts, drugs & skills	Artefakty, léky a dovednosti
 Measure on a map	Změřit na mapě
@@ -918,7 +884,6 @@ bullet before armour	kulka před ochranou
 after this armour	po této ochraně
 Every body part, this shot	Každá část těla, tento výstřel
 Every weapon against this target	Všechny zbraně proti tomuto cíli
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Stejná vzdálenost, zeď, část těla, ochrana a efekty cíle. Každá zbraň použije svůj nejlepší náboj pro tento cíl, pokud nezvolíte „standardní náboj“. Kliknutím na řádek zbraň načtete.
 Formula	Vzorec
 Healing	Léčení
 Previous shot	Předchozí výstřel
@@ -958,10 +923,10 @@ Next activation	Další aktivace
 Regeneration limit	Mez regenerace
 Missing health restored	Obnovené chybějící zdraví
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Každá aktivace nechá artefaktu 80% síly: 100 → 80 → 64 → 51%…, a 90%, když má jeho držitel v kapse {booster}: 100 → 90 → 81 → 73%… Nikdy se nevyčerpá a aktivace zůstávají u té kopie, dokud nezískáte novou.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Každý řádek: po tolika aktivacích po 80% — pasiv teď a další aktivace. Slábnou jen kopie, které klávesa aktivuje.
 It still cures injuries on every activation.	Dál léčí zranění při každé aktivaci.
 Its skills work at its power: {skills}.	Jeho dovednosti působí jeho silou: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Mez regenerace se přičítá k vlastní mezi každé části těla, nikdy nad plnou.
+Only the copies a press fires wear.	Slábnou jen kopie, které klávesa aktivuje.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomálie
@@ -1028,7 +993,8 @@ Decals	Nášivky
 Every camouflage: how to get it.	Každá kamufláž: jak ji získat.
 Every decal: how to get it.	Každá nášivka: jak ji získat.
 Given to account {0}	Dostane ji účet {0}
-Premium	Prémiové
+Sold by every trader	Prodává každý obchodník
+Pictures	Obrázky
 Flags	Vlajky
 Coats of arms and emblems	Znaky a emblémy
 {count} items, each given to the account of the same id	Kusů: {count}; každý dostane účet se stejným ID
@@ -1036,7 +1002,8 @@ Sold by the factions	Prodávají frakce
 Badges	Odznaky
 Drops	Dropy
 Original drops	Dropy: původní
-Original premium	Prémiové: původní
+Weapon paints	Nátěry zbraní
+Armour looks	Vzhledy výstroje
 Given	Přidělované
 Each faction sells its own for silver.	Každá frakce prodává své za stříbro.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Prodávají se za stříbro: odznak frakce prodává ta frakce od hodnosti, kterou nese v názvu, ostatní každý obchodník.
@@ -1048,7 +1015,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Přihlašovací 
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Účet #{account_id} vytvořen: přihlašovací jméno {login}, zobrazuje se jako {name}. První přihlášení nastaví heslo; nevyužitý vyprší {at} UTC.
 An account signs in with that user name already.	Účet s tímto přihlašovacím jménem už existuje.
 Create	Vytvořit
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Vytvoří účet, i když jsou registrace zavřené. Nemá heslo: nastaví ho první přihlášení hráče tímto jménem. Nevyužitý {hours} hodin vyprší a nikdo se do něj už nepřihlásí.
 New account	Nový účet
 Not signed in yet	Ještě se nepřihlásili
 Shown name (empty: from the user name)	Zobrazované jméno (prázdné: z přihlašovacího jména)
@@ -1103,3 +1069,200 @@ Medicine	Léky
 Boosters	Stimulanty
 Grenades and traps	Granáty a pasti
 Other	Ostatní
+# The stats' Bot runs board.
+Solo	Sólo
+Fastest win	Nejrychlejší výhra
+Most kills	Nejvíc zabití
+Time	Čas
+Side	Strana	team
+Team size	Velikost týmu
+Revision	Revize
+All revisions	Všechny revize
+Party	Skupina
+All sizes	Všechny velikosti
+Equipment level	Úroveň vybavení
+Date	Datum
+No runs yet.	Zatím žádné běhy.
+held {}	{} na vrcholu
+new	nový	record
+Speedruns	Speedruny
+Speedruns · Bot matches	Speedruny · Zápasy s boty
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid (ukrajinsky „východ“) vrací Survarium {version} do hry: přihlášení, čety a zápasy.
+Set	Komplet
+Sets	Komplety
+Pieces	Kusy
+Bonus	Bonus
+A kit that wears every piece of a set gets its bonus.	Sada, v níž jsou všechny kusy kompletu, dostane jeho bonus.
+Set bonus (total)	Bonus sady (celkový)
+Shot sequence	Série výstřelů
+Head + body	Hlava + tělo
+Body only	Jen tělo
+Add shot	Přidat výstřel
+Remove shot	Odebrat výstřel
+Distance	Vzdálenost
+Falls at shot {n}	Padne při {n}. výstřelu
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Výstřely jeden po druhém na cíl výše (jeho zbroj, léky a bolest). Po posledním znovu stejná část, dokud cíl nepadne.
+
+# The wiki's formulas (src/formulas.rs)
+A body part takes {damage}	Část těla dostane {damage}
+A bullet that takes health ends the heal; not {0}'s	Kulka, která ubere zdraví, ukončí léčení; {0} ne
+A kill: silver × the match level's factor; staying to the end: +{finish}	Zabití: stříbro × koeficient úrovně zápasu; do konce zápasu: +{finish}
+A kill: {silver} silver, {xp} experience	Zabití: {silver} stříbra, {xp} zkušeností
+A weapon's own rolls first, then gear, skills and artefacts	Nejdřív vlastní bonusy zbraně, pak vybavení, dovednosti a artefakty
+After	Po
+After armour = damage × (1 − (armour − penetration))	Po ochraně = poškození × (1 − (ochrana − průbojnost))
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Ochrana: všechny nošené kusy na zasažené části, sečtené; průbojnost: stejná na každou vzdálenost
+At most {n} an item, one of a kind	Nejvýš {n} na předmět, každý jiného druhu
+Both at once	Obojí naráz
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Poškození rovnoměrně klesá z {max} ve středu na {min} ve vzdálenosti {radius}; ochrana ho nezastaví
+Damage {damage}, penetration {pierce}: after armour {after}	Poškození {damage}, průbojnost {pierce}: po ochraně {after}
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Každý výstřel trhne pohledem; při střelbě dávkou se trhnutí sčítají, než se zbraň vrátí
+Every piece of a set worn: the set's bonus, on top of the rolls	Celý komplet na sobě: bonus kompletu, navíc k bonusům
+Falls	Pády
+Formulas	Vzorce
+From 0	Od 0
+From {safe}: damage to both feet, up to {most} each from {fatal}	Od {safe}: poškození obou chodidel, až {most} každému od {fatal}
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Plné poškození do dostřelu zbraně, pak klesá s rychlostí kulky až na minimum
+Grenade	Granát
+Grenades and zones	Granáty a zóny
+Hit	Zásah
+Hit box	Zásahová zóna
+Hits	Zásahy
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Jak zápas počítá poškození, ochranu, zdi, zpomalení, energii a léčení.
+Infection −{lost}	Nákaza −{lost}
+Item level	Úroveň předmětu
+Its total over its active time, after its use time	Celé množství během doby účinku, po době použití
+Keeps {kept}: damage {before} → {after}	Zachová {kept}: poškození {before} → {after}
+Leg 0	Noha 0
+Match level	Úroveň zápasu
+Movement	Pohyb
+No sprint	Bez sprintu
+Overdose	Předávkování
+Pain protection	Ochrana proti bolesti
+Pain taken × each drug's factor	Přijatá bolest × koeficient každého léku
+Pain taken ×{k}	Přijatá bolest ×{k}
+Pay	Odměna
+Pool	Zásoba
+Prices	Ceny
+Reload	Přebíjení
+Reload {time}	Přebíjení {time}
+Reroll {reroll}, upgrade {upgrade} silver	Přehození {reroll}, vylepšení {upgrade} stříbra
+Respawn	Oživení
+Rolls	Náhodné bonusy
+Selling pays {share} of the price	Prodej vynese {share} ceny
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Zpomalení = zastavovací účinek zásahů za posledních {window}, sečtený; nejvýše {cap}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rozptyl = zbraně + postoje + výstřelů; při plném míření jen zbraně
+Spread and recoil	Rozptyl a zpětný ráz
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} za sekundu, skok −{jump}; obnova +{regen} za sekundu, {pause} po posledním výdeji
+Stacking	Sčítání
+Stamina	Energie
+Stamina 0	Energie 0
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Síla = zabití ÷ úmrtí na úrovni zápasu; silní hráči ({kd} a víc) se dělí rovnoměrně
+Teams	Týmy
+{n} grades a kind, weakest first: {chances}	{n} stupně každého druhu, od nejslabšího: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Skrz zeď: poškození, průbojnost a rychlost × podíl, který zůstane
+Up to	Do
+Wall armour	Ochrana zdi
+Wall penetration	Průbojnost zdí
+Walls	Zdi
+Wounds	Zranění
+after the last hit that hurt	po posledním zásahu, který zranil
+no jump	bez skoku
+no jump, no breath hold	bez skoku, bez zadržení dechu
+no sprint	nelze sprintovat
+sprint	lze sprintovat
+{0} at 0: death	{0} na 0: smrt
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} na 0: rychlost {1}; bez sprintu a skoku po {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} na 0: větší rozptyl; obě: bez míření, granátů a obouručních zbraní
+{0} under {1}: speed {2}	{0} pod {1}: rychlost {2}
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} a tlumení bolesti ({relief}) naráz: −{rate} nákazy za sekundu
+†: lethal at 0	†: na 0 smrtelná
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Zásah: poškození výdrže zbraně × koeficient náboje × (1 − tvoje ochrana), jednou za kulku
+Chambering × the round's factor	Natažení náboje × koeficient náboje
+Reload {time}, chambering {chamber}	Přebití {time}, natažení {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Zastaví se, když průbojnost není vyšší než ochrana zdi ÷ (1 + průraznost zdí zbraně a náboje)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + součet níže), od {delay} po posledním zásahu
+A hit {each} × {k}; the most {most}	Zásah {each} × {k}; nejvýše {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Zásah: poškození po ochraně × podíl části těla jde do její zásoby a × její podíl bolesti do bolesti; léky proti bolesti snižují podíl bolesti
+A hit: stamina −{base} × {k} = −{drain}	Zásah: energie −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Doba míření = zbraně × (1 + její bonus) × (1 + součet níže)
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Zadržení dechu {hold} × (1 + součet níže); do konce nebo po zranění: zadýchání, nové zadržení až za {wait}
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Nosnost {most}: rychlost {speed}, energie na sprint ×{spend}, {sprint}
+Carried	Náklad
+Each foot {foot}, pain −{pain}	Každé chodidlo {foot}, bolest −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Vše na jedné vlastnosti se nejdřív sečte, pak se uplatní jednou: hodnota × (1 + součet)
+Height	Výška
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Přebíjení = doba přebíjení × (1 + bonus zbraně) ÷ (1 + součet níže)
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Oživení = doba režimu × (1 + součet níže), zaokrouhleno nahoru na {step}
+Respawn {base} × {k} = {time}	Oživení {base} × {k} = {time}
+Spawn protection {time}; firing ends it	Ochrana po oživení {time}; výstřel ji ukončí
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} za sekundu: plný ukazatel vydrží {time}
+Weapon's aim time roll	Bonus zbraně k době míření
+Weapon's reload roll	Bonus zbraně k přebíjení
+Weapon's stopping power roll	Bonus zbraně k zastavovacímu účinku
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefakt): doba míření {passive} nošený, o {active} víc, když je aktivní
+{name} (artefact, while active): slow × {k}	{name} (artefakt, když je aktivní): zpomalení × {k}
+{name} (skill)	{name} (dovednost)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (dovednost): zdraví paží a nohou +{p} za stupeň
+{name} (skill): starts {s} sooner a rank	{name} (dovednost): začíná o {s} dřív za stupeň
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (dovednost): {painkiller} působí {base} → {ranks}
+{name} lasts {time}	{name} působí {time}
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (dovednost, když působí {painkiller}): zpomalení × {list} podle stupně
+{name}, after its heal: pain × {k}	{name}, po léčení: bolest × {k}
+{name}: pain × {k}	{name}: bolest × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} z {max}: zásahů do nuly — {n}; bolesti — {m}
+No players yet	Zatím žádní hráči
+Side {n}	Strana {n}
+★: strong, K/D {kd} or more	★: silný, K/D {kd} a více
+A hit	Za zásah
+A second	Za sekundu
+Acid	Kyselina
+Armour on {part}	Ochrana: {part}
+Blunt	Úder
+Burner	Hořák
+Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Poškození za sekundu × (1 − (izolace − průraznost zóny)), na každou část, kterou zasahuje
+Dead in {time}	Smrt za {time}
+Electra	Elektra
+Empty in	Prázdná za
+Frogs	Žáby
+Fruit	Plody
+Gas	Plyn
+No damage	Bez poškození
+Not lethal	Nesmrtelné
+One bullet, two parts	Jedna kulka, dvě části
+Parts	Části
+Rust	Rez
+Stalactites	Krápníky
+Swamp	Bažina
+Toxic moss	Jedovatý mech
+Toxins and radiation go to infection; the rest to the part's pools and pain	Toxiny a radiace jdou do nákazy; zbytek do zásob části a bolesti
+Under the bridge	Pod mostem
+Windmill	Větrný mlýn
+Zone	Zóna
+piercing	průraznost
+roll	bonus
+{name} (skill): isolation +{p} a rank	{name} (dovednost): izolace +{p} za úroveň
+{name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (dovednost): jen kulky a střepiny v zóně, ne zóna samotná
+{name}, while on: no toxins through the face	{name}, když je zapnutý: žádné toxiny přes obličej
+{name}: infection from toxins × {k}	{name}: nákaza z toxinů × {k}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Hmotnost = hmotnost každého předmětu × (1 + jeho bonusy hmotnosti) × počet; náboj váží hmotnost zásobníku ÷ jeho kapacita, i ve zbrani
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Limit = {max} kg + výběr níže; t = (hmotnost − {min}) ÷ (limit − {min}), od 0 do 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Rychlost {speed} × (1 + snížení níže) × t; výdrž na sprint × (1 + {spend} × t); na limitu bez sprintu
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Také: na limitu nosnosti, s baterií nebo artefaktem lovu v ruce, při míření, střelbě, přikrčení nebo chůzi vzad
+Aim time {time}	Doba míření {time}
+Breath hold	Zadržení dechu
+Breath hold {time}	Zadržení dechu {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Letí dál s poškozením na velkou vzdálenost: {damage} (průbojnost klesá s ním: {from} → {to})
+Hits {part}: {damage} after its armour	Zasáhne {part}: {damage} po ochraně
+Pain takes {share} of it: {damage}	Bolest bere {share} z toho: {damage}
+Sway	Kývání
+Sway × (1 + the sum below)	Kývání × (1 + součet níže)
+Sway × {k}	Kývání × {k}
+{name} takes it to {damage}	{name} snižuje na {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — počítá se jen větší zásah, ne {a} + {b}
+Body doll colours	Barvy figurky těla
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD barví část podle zdraví její zásoby: bez barvy, když je plná, oranžová k hranici regenerace, pak až do červené na 0
+Regenerates up to {limit}	Regeneruje se do {limit}
+{name} (skill): up to {limit}	{name} (dovednost): do {limit}
+no sprint, no jump for {time}	bez sprintu a skoku na {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	větší rozptyl; obě: bez míření, granátů a obouručních zbraní

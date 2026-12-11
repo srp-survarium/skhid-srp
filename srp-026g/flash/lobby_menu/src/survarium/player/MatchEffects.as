@@ -1,5 +1,6 @@
 package survarium.player
 {
+   import survarium.Util;
    import survarium.constants.ItemCategory;
    import survarium.constants.PlayerModifier;
    import survarium.constants.ProfileSlot;
@@ -129,15 +130,11 @@ package survarium.player
                // -5 % a rank on a medicine that heals (data/influences: a healing line on its card).
                return value * factor(PlayerModifier.DRUG_USING_TIME) * (heals(item) ? 1 - bandaging * 0.05 : 1);
             case 18:
-               // Active time: Potent Painkiller's +1.5 s a rank on a pain protector.
-               return has(item,PAIN_PROTECTION) ? value + painkiller * 1.5 : value;
+               // Active time: Potent Painkiller's +5/+6/+7 s on a pain protector (medical_skills.rs PAIN_DURATION_MS).
+               return has(item,PAIN_PROTECTION) ? value + PAIN_DURATION[painkiller] : value;
             case PAIN_PROTECTION:
-               // The hit's coefficient c = (1 - protection) x max(0, 1 + S58); Potent Painkiller
-               // adds a percentage point a rank: max(0, c - 0.01 x rank) (medical::protect). In %,
-               // so that no skill leaves the card's own number exact.
-               var coefficient:Number = (100 - value) * factor(PlayerModifier.DRUG_HIT_COEFF);
-               coefficient = Math.max(0,coefficient - painkiller);
-               return 100 - coefficient;
+               // The hit's coefficient (1 - protection) x max(0, 1 + S58) (medical::protect), in %.
+               return 100 - (100 - value) * factor(PlayerModifier.DRUG_HIT_COEFF);
             case 13:
             case 135:
             case 136:
@@ -168,11 +165,14 @@ package survarium.player
          }
          // While an antitoxin is active: Concentration, the reload's speed +10/+15/+20 % added to
          // modifier 13's own (the four reload states' get_weapon_lexeme, medical::reload); Sharp
-         // Eye, the sight's aim time -5/-10/-15 % added to modifier 49's (medical::aim_start / _end).
+         // Eye, the sight's aim time -12/-15/-18 % added to modifier 49's (medical::aim_start /
+         // _end); Fleet Foot, the movement speed +3/+4/+5 % added to modifier 4's (medical::speed,
+         // movement_cap).
          if(antitoxin(item))
          {
             skillLine(lines,"st_srp_medicine_reload_speed",1 + RELOAD_BONUS[_kit.concentrationRank],true);
             skillLine(lines,"st_srp_medicine_aim_time",1 - AIM_BONUS[_kit.sharpEyeRank],false);
+            skillLine(lines,"st_srp_medicine_movement_speed",1 + SPEED_BONUS[_kit.fleetFootRank],true);
          }
          // Take Cover: each heal tick's amount x (1 + 0.1 x rank) while crouched (medkit::tick
          // 0x33D948, after Medical Training's S57), on a medicine that heals.
@@ -306,7 +306,13 @@ package survarium.player
 
       private static const RELOAD_BONUS:Array = [0,0.1,0.15,0.2];
 
-      private static const AIM_BONUS:Array = [0,0.05,0.1,0.15];
+      private static const AIM_BONUS:Array = [0,0.12,0.15,0.18];
+
+      // Fleet Foot's (medical_skills.rs SPEED_BONUS).
+      private static const SPEED_BONUS:Array = [0,0.03,0.04,0.05];
+
+      // Potent Painkiller's seconds (medical_skills.rs PAIN_DURATION_MS).
+      private static const PAIN_DURATION:Array = [0,5,6,7];
 
       // An antitoxin's card: its infection cure (13) and no other healing above 0, as the exe's
       // medical::antitoxin (a drug that heals the infection pool and nothing else).
@@ -361,7 +367,7 @@ package survarium.player
       // Whether a changed value reads otherwise than the original at the most decimals shown.
       public static function changed(before:Number, after:Number) : Boolean
       {
-         return fixed(before,MAX_DECIMALS) != fixed(after,MAX_DECIMALS);
+         return Util.fixed(before,MAX_DECIMALS) != Util.fixed(after,MAX_DECIMALS);
       }
 
       // "before -> after", each rounded to `decimals`, or to the first decimal at which they
@@ -369,7 +375,7 @@ package survarium.player
       public static function change(before:Number, after:Number, decimals:int) : String
       {
          var digits:int = decimalsFor(before,after,decimals);
-         return fixed(before,digits) + ARROW + fixed(after,digits);
+         return Util.fixed(before,digits) + ARROW + Util.fixed(after,digits);
       }
 
       // Whether a change of a stat is better or worse for the player, by its direction.
@@ -382,19 +388,8 @@ package survarium.player
       public static function decimalsFor(before:Number, after:Number, decimals:int) : int
       {
          var digits:int = decimals;
-         while(digits < MAX_DECIMALS && fixed(before,digits) == fixed(after,digits)) digits++;
+         while(digits < MAX_DECIMALS && Util.fixed(before,digits) == Util.fixed(after,digits)) digits++;
          return digits;
-      }
-
-      // `n` rounded to `digits` decimals, without trailing zeros.
-      public static function fixed(n:Number, digits:int) : String
-      {
-         var scale:Number = Math.pow(10,digits);
-         // Scaleform's Number.toString can expose binary tails even after
-         // rounding. Keep the fixed decimal text when removing trailing zeros.
-         var text:String = (Math.round(n * scale) / scale).toFixed(digits);
-         if(digits > 0) text = text.replace(/0+$/, "").replace(/\.$/, "");
-         return text == "-0" ? "0" : text;
       }
    }
 }

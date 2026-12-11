@@ -26,9 +26,11 @@ handler = "on_tick"
 site = "sights.deactivate"
 handler = "on_deactivate"
 
+# first of weapon_core's constructor (patch 317's wall_pierce.toml, order 1)
 [[hook]]
 site = "sights.made"
 handler = "on_made"
+order = 0
 
 # first of ~weapon_core's chain (patch 274's recoil.toml, order 1)
 [[hook]]

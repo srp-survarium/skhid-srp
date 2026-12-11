@@ -44,6 +44,9 @@ package survarium.paperdoll
       protected var statesHighlighted:String = "highlighted_";
       
       protected var statesHighlightedEmpty:String = "highlighted_empty_";
+
+      // What the slot was last told to look like (setState).
+      private var _look:String = null;
       
       public function ItemDragSlot()
       {
@@ -52,6 +55,10 @@ package survarium.paperdoll
       
       public function set label(value:String) : void
       {
+         if(_label == value)
+         {
+            return;
+         }
          _label = value;
          invalidateState();
          invalidateData();
@@ -83,9 +90,21 @@ package survarium.paperdoll
 
       private var _keyText:TextField;
 
+      // The text the badge shows (null: none shown).
+      private var _keyLabel:String = null;
+
       public function set keyLabel(value:String) : void
       {
-         if(value == null || value == "")
+         if(value == "")
+         {
+            value = null;
+         }
+         if(value == this._keyLabel)
+         {
+            return;
+         }
+         this._keyLabel = value;
+         if(value == null)
          {
             if(this._keyBadge)
             {
@@ -192,6 +211,8 @@ package survarium.paperdoll
          {
             _data = value;
          }
+         // an item given: its look is set with it, whatever the state was
+         this._look = null;
          this.setState(_state);
          invalidateData();
       }
@@ -322,25 +343,9 @@ package survarium.paperdoll
          dispatchEvent(new Event(Events.DROP_IN));
       }
       
-      // A worn tank can share the picture of an empty pocket. Drag and equip still see
-      // the pocket's real data, so the player can fill it without taking the tank off.
-      // The slot draws its own copy: an icon has one parent, and the back slot draws the item's.
-      private var _quickPreview:ItemData;
-
-      public function set quickPreview(item:ItemData) : void
-      {
-         this._quickPreview = item != null ? item.clone() : null;
-         invalidateData();
-      }
-
-      public function get quickPreview() : ItemData
-      {
-         return this._quickPreview;
-      }
-
       override protected function updateSlot() : void
       {
-         var _data:ItemData = this._data != null ? this._data as ItemData : this._quickPreview;
+         var _data:ItemData = this._data as ItemData;
          trace("ItemDragSlot::updateData",name,_data);
          if(_data)
          {
@@ -400,6 +405,15 @@ package survarium.paperdoll
             thisLabel = prefix + states[j];
             if(_labelHash[thisLabel])
             {
+               // The slot's frame and its item's look come from the frame's label, the state and
+               // whether the slot is chosen: the same ones again draw nothing (the paper doll sets
+               // every slot's state at a drag's end, a lock, a choice dropped).
+               var look:String = thisLabel + "|" + state + "|" + _selected;
+               if(look == this._look)
+               {
+                  return;
+               }
+               this._look = look;
                _newFrame = thisLabel;
                invalidateState();
                return;

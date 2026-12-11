@@ -1,5 +1,5 @@
 use super::*;
-use session::v026g::match_kind::BotsFrom;
+use session::v026g::match_kind::{BotsFrom, Entry};
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, event};
 
 fn feeder() -> (Statistics, kill_cap::Pairs) {
@@ -53,7 +53,7 @@ fn objectives_in_other_modes_are_not_reinterpreted_as_research() {
 #[test]
 fn a_match_with_bots_is_capped_once_a_second_human_is_in_it() {
     let play = MatchKind::WithBots(BotsFrom::Play);
-    let room = MatchKind::WithBots(BotsFrom::Room);
+    let room = MatchKind::WithBots(BotsFrom::Room(Entry::Pin));
     assert_eq!(Farming::of(play, 1), Farming::Alone);
     assert_eq!(Farming::of(room, 1), Farming::Alone);
     // A room with bots that humans filled, bots in it or none.

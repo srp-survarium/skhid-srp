@@ -70,6 +70,8 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
     talking list take every player (in Blackout the list still only on Tab). Since 2026-11-16
     there are two keys (voice-chat.md, "Two keys"): the radio's reaches every player of a
     free-for-all at any distance (`registry::RadioChannel::Match`), the nearby voice's those near (12 m since 2026-11-16).
+    Since 2026-12-07 a third, "Talk to all" (voice-chat.md, "A key to all"), does here what the
+    radio's does: the whole match at any distance.
   - **No team chat** (the owner, 2026-11-12: "i'd rather it didn't have team chat"); the chat
     goes by these sides, never by the seating:
     - The HUD offers no team tab ("The player's screens", below).
@@ -96,11 +98,9 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
   - The results screen and the Tab list rank by kills, then score, then fewer deaths, then place.
   - The score itself is the game's, as in every mode: 10 a kill, 5 an assist. Team Deathmatch's
     three times a kill is mode 4's alone.
-- **Pay:** as TDM: the score's pay and win bonus. Each finished FFA winner
-  earns the normal Elo victory gain against the other participants' average
-  rating (+2 with equal ratings). Tied leaders each earn a win; everyone else
-  gets zero rating change, including leavers. No team-balance rating change.
-  Solo, untrusted, private and bot matches retain their no-rating rules.
+- **Pay:** as TDM: the score's pay and win bonus. Tied leaders each earn a win.
+  No team-balance rating change. (Its Elo gain for the winners went with the
+  rating, 2026-12-08.)
 - **Players:** as many as a match of two teams of the same room: its members who can play (an open
   room's 8 a side, 16; a private room's 10 a side, 20), late joiners while a side has room
   (`play::late_rule`), and never more than a match's 20 places (`match_msgs::MAX_PLAYERS`, the
@@ -811,8 +811,9 @@ rules, spawns, pay and results, every kit's guns changed by the server.
 - **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist" should
   never repeat, every single FFA should be different"; `twist::deal`, `rooms.md`, "A free-for-all
   card's twist"): the plain mode, each twist and Catch the Battery once a vote (`twist::Version`),
-  Saloon of either variation one, Roulette of any band one. It shows in a vote of several
-  free-for-alls: the lobby's own room's ("FFA-only", four of them).
+  Saloon of either variation one, Roulette of any band one. The lobby's own room ("FFA-only")
+  has every version once instead, the two Saloons each, in the wiki's order (the owner, 2026-12-08;
+  `twist::deal_each`, `rooms.md`, "The lobby's own room").
 - **Military Warehouses: a twist only** (the owner, 2026-11-22: "military warehouses should not be
   playable on general ffa, only ffa: racket and other variants"). A property of the map's data, not
   of the code: srp's key `mode.srp_twists_only = true` in its Free for All config
@@ -1238,7 +1239,7 @@ now follows the same plain-name, left-first, kill-sorted behavior. Its Ruffle
 regressions cover 1/3/4/10/11/20 players, ties, unordered incoming rows, updates
 across columns, selection, offline state and unchanged TDM layout.
 
-The owner selected winner-only rating gains with no losses. FFA's previous
+The rating (and with it this rule) was removed on 2026-12-08. The owner selected winner-only rating gains with no losses. FFA's previous
 team-only rating gate returned zero for everyone. A finished winner now gets
 the normal Elo win calculation using their own rating against the average
 of the other participants who actually entered. Other players get zero.

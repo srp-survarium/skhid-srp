@@ -10,6 +10,7 @@ package survarium.item
    import survarium.data.RollKinds;
    import survarium.data.RollRows;
    import survarium.data.PropertiesDescriptor;
+   import survarium.data.LocalizationData;
 
    // A bonus at the best value its modifications roll shows gold, not green; the reroll window shows
    // a bonus's range on hover (docs/notes/max-bonus.md) and what the item can roll
@@ -189,6 +190,12 @@ package survarium.item
          return item.quickSlotItemSize == QuickSlotSize.WHOLE;
       }
 
+      // The style of a line that rolls nothing (a set's bonus): green a gain, red a loss.
+      public static function plainStyle(description:Object, value:Number) : String
+      {
+         return styleOf(description,value,false);
+      }
+
       private static function styleOf(description:Object, value:Number, best:Boolean) : String
       {
          var good:Boolean = description.direction == PropertyDirection.LOWER_IS_BETTER && value < 0 || description.direction == PropertyDirection.HIGHER_IS_BETTER && value > 0;
@@ -208,7 +215,7 @@ package survarium.item
       private static function signed(description:Object, value:Number) : String
       {
          var add:Boolean = description.modifier_type == ModifierType.ADD;
-         return (value >= 0 ? "+" : "") + Math.round((add ? value : value * 100) * 100) / 100;
+         return (value >= 0 ? "+" : "") + Util.fixed(add ? value : value * 100,2);
       }
 
       private static function postfixOf(description:Object) : String
@@ -217,36 +224,38 @@ package survarium.item
          return postfix ? postfix : "";
       }
 
-      // The kinds of modification an item can roll, [{kind, prop_id, icon, values}] (values: what
-      // it rolls as the cards print them, the weakest first), in the cards' order of properties
-      // (BonusOrder; a property it lacks after them, by kind); [] for an item that rolls nothing
+      // The kinds of modification an item can roll, [{kind, prop_id, icon, values, group}] (values:
+      // what it rolls as the cards print them, the weakest first; group: its property's BonusGroup),
+      // a group at a time, in the cards' order of properties within one (BonusOrder; a property it
+      // lacks after them all, by kind, a group of its own); [] for an item that rolls nothing
       // (docs/notes/possible-bonuses.md). ItemRolls and RollKinds are made by the build of the game
       // data the movie ships with, by the server's rule (srp-lobby-tables, movie.json `derived`):
       // nothing here is kept by hand.
       public static function kindsOf(dictId:uint) : Array
       {
          var cell:String = ItemRolls.kinds[String(dictId)];
-         var rank:Object = {};
+         var rows:Object = {};
          var kinds:Array = [];
          var i:int;
          var kind:String;
-         var values:Array;
+         var row:Object;
          for(i = 0; i < BonusOrder.lines.length; i++)
          {
-            rank[BonusOrder.lines[i].prop] = i;
+            rows[BonusOrder.lines[i].prop] = {rank:i,group:BonusOrder.lines[i].group};
          }
          for each(kind in cell ? cell.split(" ") : [])
          {
-            values = valuesOf(kind);
+            row = rows[uint(RollKinds.prop[kind])];
             kinds.push({
                kind:int(kind),
                prop_id:uint(RollKinds.prop[kind]),
                icon:uint(RollKinds.icon[kind]),
-               values:values,
-               rank:(rank[uint(RollKinds.prop[kind])] !== undefined ? int(rank[uint(RollKinds.prop[kind])]) : BonusOrder.lines.length)
+               values:valuesOf(kind),
+               group:(row ? int(row.group) : int.MAX_VALUE),
+               rank:(row ? int(row.rank) : BonusOrder.lines.length)
             });
          }
-         kinds.sortOn(["rank","kind"],Array.NUMERIC);
+         kinds.sortOn(["group","rank","kind"],Array.NUMERIC);
          return kinds;
       }
 
@@ -282,9 +291,30 @@ package survarium.item
          if(tip)
          {
             option.name = tip;
-            option.rollRange = true;
          }
          return option;
+      }
+
+      // What a bonus line of `props` ({prop_id, prop_value} entries) does in play, one line: each
+      // property's BonusOrder `tip`, a dictionary text (docs/notes/built-in-bonuses.md, "What a line
+      // does"). An item card's line shows it on hover (ModificatorListRenderer's tip shows `name`);
+      // null for none.
+      public static function explain(props:Array) : String
+      {
+         var texts:Array = [];
+         for each(var prop:Object in props)
+         {
+            for each(var row:Object in BonusOrder.lines)
+            {
+               if(row.prop == int(prop.prop_id))
+               {
+                  var text:String = LocalizationData.getName(row.tip);
+                  if(texts.indexOf(text) < 0) texts.push(text);
+                  break;
+               }
+            }
+         }
+         return texts.length > 0 ? texts.join("; ") : null;
       }
       
       // A modification's range, one line: "Damage: +3%  [+4%]  +5%". The others grey,

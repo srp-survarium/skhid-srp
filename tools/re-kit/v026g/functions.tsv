@@ -2871,5 +2871,61 @@ va	status	ref_021d	name
 0x001611e0	reviewed		stlp_std::sort<stlp_std::pair<float, vostok::render::grass_patch *> *>
 0x00161460	reviewed		stlp_std::priv::__introsort_loop<stlp_std::pair<float, vostok::render::grass_patch *> *>
 0x0029e2c0	observed		survarium::lobby_menu::fill_victory_screen_player
+0x002f4400	reviewed		survarium::respawn_point_core::respawn_point_core [descriptive]
+0x002f4500	reviewed		survarium::respawn_point_core::~respawn_point_core [descriptive]
+0x002f4760	reviewed		survarium::respawn_point_core::on_inserted [descriptive]
+0x002f8720	reviewed		survarium::simple_game_project::on_inserted
+0x0022b610	reviewed		survarium::simple_game_project::add_server_object [descriptive]
+0x002d5860	reviewed		survarium::pvp_match_core::insert_into_project [descriptive]
+0x002d57f0	reviewed		survarium::pvp_match_core::unload [descriptive]
+0x00317040	reviewed		survarium::player_respawn_rule_base::add_points_to_project [descriptive]
+0x00317120	reviewed		survarium::player_respawn_rule_base::insert_zones [descriptive]
+0x00317180	reviewed		survarium::player_respawn_rule_base::remove_zones [descriptive]
+0x002c6910	reviewed		survarium::player_respawn_rule_core::create [descriptive]
+0x002c6ba0	reviewed		survarium::player_respawn_rule_core::destroy [descriptive]
+0x00206450	reviewed		survarium::client_player_respawn_rule::create [descriptive]
+0x00313ea0	reviewed	0x001fbc14	survarium::gather_victory_items_rule::resolve_links
+0x003147a0	reviewed		survarium::vi_spawn_rule_core::vi_spawn_rule_core [descriptive]
+0x00206380	reviewed		survarium::vi_spawn_rule_cook::create_client_rule [descriptive]
+0x002668a0	reviewed		survarium::gather_victory_items_rule_core::release_containers [descriptive]
 0x00317da0	observed		survarium::timelimit_rule_core::timelimit_rule_core
 0x00317ee0	observed		survarium::timelimit_rule_core::on_match_ready
+0x003b9230	reviewed		vostok::input::platform::keyboard::translate_text's keypad move (with NumLock on, a keypad digit's DirectInput code becomes the digit row key's; no 0.21d counterpart)
+0x001fdd70	reviewed	0x0015d1b5	survarium::swf_input_translator::process_keyboard
+0x001fded0	reviewed	0x0015d2f8	survarium::swf_input_translator::get_bind
+0x0051f1c0	observed		Scaleform::GFx::MovieImpl::Advance
+0x00511ca0	observed		Scaleform::GFx::MovieImpl::AdvanceFrame
+0x00205ba0	observed		vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]
+0x002850e0	observed		survarium::lobby_player_variant::assign [descriptive]
+0x00511700	observed		Scaleform::GFx::Movie::CreateObject
+0x002d5300	verified		survarium::player_input_list::player_input_list [descriptive]
+0x002d5400	verified		survarium::player_input_times::construct_pool [descriptive]
+0x002d46b0	verified		survarium::player_input_list::construct_range [descriptive]
+0x002d4750	verified		survarium::player_input_times::construct_range [descriptive]
+0x002d4700	verified		survarium::player_input_list::destroy_range [descriptive]
+0x002d4800	verified		survarium::player_input_times::destroy_range [descriptive]
+0x002d4050	verified		survarium::player_input_lists::resize [descriptive]
+0x002d41d0	verified		survarium::player_input_times_lists::resize [descriptive]
+0x002d53c0	verified		survarium::player_input_list::clear [descriptive]
+0x002d3bc0	verified		survarium::input_event_list::input_event_list [descriptive]
+0x002d3e40	verified		survarium::input_event_list::construct_pool [descriptive]
+0x002d3d70	verified		survarium::input_event_list::allocate_node [descriptive]
+0x002d4be0	verified		survarium::input_event_list::unlink_oldest [descriptive]
+0x002d3df0	verified		survarium::input_event_list::clear [descriptive]
+0x002ffc20	observed		survarium::inventory_item::`scalar deleting destructor'
+0x0030e510	observed		survarium::weapon_core_chamber_a_round_state::get_weapon_lexeme
+0x002f76f0	verified		survarium::player_profile::kit_weight
+0x00172bf0	reviewed		vostok::render::stage_shadow_direct::is_cached_caster [descriptive]
+0x00176000	reviewed	0x0010964e	vostok::buffer_vector<vostok::render::caster_model>::push_back
+0x001762e0	reviewed		stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model> [descriptive]
+0x00511520	observed		Scaleform::GFx::Movie::GetVariable
+0x007cb8a0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetMember
+0x007cc9d0	observed		Scaleform::GFx::AS3ValueObjectInterface::GetElement
+0x0078e610	observed		Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease
+0x003cd320	observed	0x002735a6	vostok::render::render_cc_u32::fill_macro
+0x0027a2c0	observed		survarium::match_client::send_queued_packets
+0x0001b810	observed	0x000171d2	vostok::timing::timer::get_elapsed_msec
+0x0027cbf0	observed		survarium::network_client::send_match_messages
+0x0023b5f0	observed		survarium::game_world_ui::on_world_event
+0x001fb660	observed		survarium::game_world::process_world_events
+0x00322830	observed	0x001fed48	survarium::bullet_manager::emit_bullet

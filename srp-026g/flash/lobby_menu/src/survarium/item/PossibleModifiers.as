@@ -17,8 +17,9 @@ package survarium.item
    // (docs/notes/possible-bonuses.md): the item card's frame and heading (ItemInfoRenderer's skin,
    // as the weight tooltip takes them) over the windows' own modifier rows, a row a kind the item
    // can roll: its icon, its name and its three values (the best gold, the item's own white in
-   // brackets). The kind of the modifier hovered or offered is selected (select). No mouse: it
-   // shows, it takes nothing. Drawn in the item cards' layer, above every window (the inventory's
+   // brackets), a group of properties at a time (ModificationRolls.kindsOf), a gap between groups.
+   // The kind of the modifier hovered or offered is selected (select). No mouse: it shows, it
+   // takes nothing. Drawn in the item cards' layer, above every window (the inventory's
    // too), as the item card beside the window is.
    public class PossibleModifiers extends Sprite
    {
@@ -44,6 +45,9 @@ package survarium.item
 
       // The space above and below the heading's text, as the weight tooltip's.
       private static const GAP:Number = 3;
+
+      // The space between two groups of rows (BonusGroup: the owner 2026-12-07, "sort them by type").
+      private static const GROUP_GAP:Number = 8;
 
       public function PossibleModifiers()
       {
@@ -80,7 +84,8 @@ package survarium.item
             row.data = {
                icon:icons.getIcon(kind.icon),
                label:description.prop_name + ": " + ModificationRolls.steps(description,kind.values,held[kind.prop_id] !== undefined ? held[kind.prop_id] : NaN),
-               propId:kind.prop_id
+               propId:kind.prop_id,
+               group:kind.group
             };
             row.validateNow();
             this._rows.push(row);
@@ -198,8 +203,14 @@ package survarium.item
          this._heading.y = 2 + GAP - this._heading.textField.y;
          var y:Number = 2 + GAP + this._heading.textField.textHeight + 4 + GAP;
          var row:ModificatorListRenderer;
+         var group:* = undefined;
          for each(row in this._rows)
          {
+            if(group !== undefined && row.data.group != group)
+            {
+               y += GROUP_GAP;
+            }
+            group = row.data.group;
             row.x = 8;
             row.y = y;
             y += row.getRect(row).height;

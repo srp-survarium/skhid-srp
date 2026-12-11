@@ -3,19 +3,28 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .breadcrumb a { color: var(--ink-2); text-decoration: none }
 .wiki-heading { display:flex; align-items:end; justify-content:space-between; gap:16px; border-bottom:2px solid var(--ink); padding-bottom:16px }
 .wiki-heading h1 { font-size:2.6rem; letter-spacing:.015em; line-height:1 }
-.eyebrow { font:700 .7rem var(--display); color:var(--ink-3); text-transform:uppercase; letter-spacing:.18em; margin:0 0 8px }
 .catalogue-count { font:.8rem var(--data); color:var(--ink-3); white-space:nowrap }
 .wiki-intro { margin:18px 0 6px; color:var(--ink-2) }
 .wiki-note { margin:0 0 22px; color:var(--ink-3); font-size:.85rem }
-.catalogue-tools { display:grid; grid-template-columns:2fr 1fr 1fr; gap:16px; padding:16px; border:1px solid var(--rule); background:var(--panel); margin-bottom:18px }
-.catalogue-tools label { margin:0; font-size:.7rem }
+.catalogue-tools { display:grid; grid-template-columns:2fr 1fr 1fr; gap:16px; margin-bottom:18px }
+.catalogue-tools label { margin:0 }
 .catalogue-tools input,.catalogue-tools select { display:block; width:100%; margin-top:7px; padding:9px 10px; border:1px solid var(--rule); background:var(--bg); color:var(--ink); font:400 .9rem var(--body); text-transform:none; letter-spacing:normal; border-radius:2px }
 .catalogue-tools :focus-visible,summary:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
-.weapon { margin:0 0 8px; border:1px solid var(--rule); background:var(--panel); scroll-margin-top:20px }
+/* The catalogues (weapons, equipment, supplies): at a desktop's width one table, its header row
+   (equipment::catalogue_head) once over rows a line apart, each row's own labels for screen readers
+   only; on a phone a card a row, with its labels. */
+.weapon { margin:0; border-bottom:1px solid var(--rule); scroll-margin-top:20px }
+.catalogue-head { display:grid; grid-template-columns:128px minmax(150px,1fr) minmax(330px,1.7fr) 76px; align-items:end; gap:18px; padding:6px 18px; border-bottom:1px solid var(--rule); font:700 .82rem var(--body); color:var(--ink-3) }
+.catalogue-head>.weapon-title { grid-column:2 }
+.catalogue-head>.quick-stats { grid-column:3 }
+.catalogue-head>.quick-stats>span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+@media(min-width:901px) { .weapon .quick-stats dt { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap } }
+@media(max-width:900px) { .catalogue-head { display:none } .weapon { margin:0 0 8px; border:1px solid var(--rule); background:var(--panel) } }
 .weapon summary,.weapon-row { display:grid; grid-template-columns:128px minmax(150px,1fr) minmax(330px,1.7fr) 76px; align-items:center; gap:18px; padding:13px 18px; list-style:none; font:400 1rem var(--body); text-transform:none; letter-spacing:normal; color:var(--ink) }
 .weapon summary::-webkit-details-marker { display:none }
 .weapon summary:hover { background:color-mix(in srgb,var(--accent) 4%,transparent) }
-.weapon[open] { border-color:var(--accent) }
+.weapon[open] { background:var(--panel) }
+@media(max-width:900px) { .weapon[open] { border-color:var(--accent) } }
 .weapon-image { width:128px; height:64px; object-fit:contain; display:block }
 .weapon-title { display:grid; gap:5px; min-width:0 }
 .weapon-title strong { font:700 1.2rem/1.15 var(--display); overflow-wrap:anywhere }
@@ -27,31 +36,35 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
    a value wraps in its column (a shotgun's "20 × 10 Schrotkugeln"), never between a number and its
    unit beside it (a no-break space, as src/modifiers.rs with_unit) nor inside the unit. */
 .quick-stats { margin:0; display:grid; grid-template-columns:minmax(0,2.1fr) minmax(0,1.5fr) minmax(0,1fr) minmax(0,.9fr); gap:12px }
-.quick-stats dt { font:700 .66rem var(--display); text-transform:uppercase; color:var(--ink-3); letter-spacing:.06em; margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.quick-stats dt { font:700 .82rem var(--body); color:var(--ink-3); margin-bottom:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .quick-stats dd { margin:0; font:.95rem var(--data); overflow-wrap:break-word }
 .quick-stats small { font:.62rem var(--body); white-space:nowrap }
 .expand-label { color:var(--accent); font-size:.75rem; text-align:right }
 .expand-label>span { font:1.25rem var(--body); display:inline-block; margin-left:6px }
 .weapon[open] .expand-label>span { transform:rotate(45deg) }
 .weapon-details { display:grid; grid-template-columns:1fr 1fr; gap:32px; border-top:1px solid var(--rule); padding:22px 24px }
+/* The equipment's cards laid out only near the view, each at its own height once seen (268 cards
+   of 31,000 elements took most of a second); find in page still finds and opens a closed one. The
+   clip margin keeps a focused summary's outline. */
+details.gear { content-visibility:auto; contain-intrinsic-size:auto 96px; overflow-clip-margin:6px }
+@media(max-width:900px) { details.gear { contain-intrinsic-size:auto 163px } }
 .weapon-details h2 { font-size:.9rem; margin-bottom:12px }
 .weapon-details dl { margin:0 }
 .weapon-details dl>div { display:flex; justify-content:space-between; align-items:baseline; gap:16px; border-bottom:1px solid var(--rule); padding:7px 0 }
 .weapon-details dt { color:var(--ink-2); font-size:.85rem }
 .weapon-details dd { margin:0; text-align:right; font:.85rem var(--data) }
 .weapon-details dd small { font:.75rem var(--body) }
-.wiki-stamp { margin:28px 0; font:.75rem var(--data); color:var(--ink-3) }
 /* The index (src/wiki.rs): a tile a section, its picture in a box of one size with its name on a
    strip along the bottom, its line under them. */
 .wiki-sections { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); grid-auto-rows:1fr; gap:16px; margin:24px 0 }
 .wiki-link { display:flex; flex-direction:column; min-width:0; text-decoration:none; border:1px solid var(--rule); background:var(--panel) }
 .wiki-link:hover,.wiki-link:focus-visible { border-color:var(--accent) }
 .wiki-link:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
-.wiki-pic { display:flex; flex-direction:column; height:180px; background:var(--bg); border-bottom:1px solid var(--rule) }
+.wiki-pic { display:flex; flex-direction:column; height:180px; background:var(--bg) }
 .wiki-pic>img,.wiki-pic>svg,.wiki-glyphs { flex:1; min-height:0; width:100%; padding:10px 12px 8px; object-fit:contain }
 .wiki-pic>img { width:min(100%,220px); align-self:center }
-.wiki-pic h2 { display:flex; align-items:center; justify-content:center; min-height:2.6em; padding:4px 8px; text-align:center; font-size:1.05rem; line-height:1.1; color:var(--accent); background:var(--panel); border-top:1px solid var(--rule); overflow-wrap:anywhere; hyphens:auto }
-.wiki-link:hover .wiki-pic h2 { color:var(--accent-ink); background:var(--accent); border-top-color:var(--accent) }
+.wiki-pic h2 { display:flex; align-items:center; justify-content:center; min-height:2.6em; padding:4px 8px; text-align:center; font-size:1.05rem; line-height:1.1; color:var(--accent); background:var(--panel); overflow-wrap:anywhere; hyphens:auto }
+.wiki-link:hover .wiki-pic h2 { color:var(--accent-ink); background:var(--accent) }
 .wiki-link p { margin:0; padding:10px 12px 12px; font-size:.85rem; line-height:1.45; color:var(--ink-2) }
 .wiki-glyphs { display:grid; grid-template-columns:repeat(3,40px); place-content:center; gap:12px 20px }
 .wiki-row { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; gap:6px; padding:10px 8px 8px }
@@ -85,7 +98,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .wpick-search:focus-visible { outline:none }
 .wpick-btn:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
 .wpick-list { max-height: min(440px,50vh); overflow-y:auto; padding-bottom:4px; overscroll-behavior:contain }
-.wpick-group { font:700 .72rem var(--display); letter-spacing:.1em; text-transform:uppercase; color:var(--ink-3); padding:9px 10px 3px }
+.wpick-group { font:700 .85rem var(--body); color:var(--ink-3); padding:9px 10px 3px }
 .wpick-opt { display:flex; align-items:center; gap:10px; padding:2px 10px; cursor:pointer }
 .wpick-opt .n { flex:1; min-width:0 }
 .wpick-opt small { font:.75rem var(--data); color:var(--ink-3); white-space:nowrap }
@@ -224,7 +237,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .sim-parts { width:100%; table-layout:fixed; margin:12px 0 0; border:1px solid var(--rule); background:var(--bg) }
 .sim-parts caption { text-align:left; font:700 .8rem var(--display); margin-bottom:8px; text-transform:uppercase; letter-spacing:.06em }
 .sim-parts th,.sim-parts td { padding:6px 8px; font:.8rem var(--data); text-align:right; hyphens:auto }
-.sim-parts thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3) }
+.sim-parts thead th { font:700 .82rem var(--body); color:var(--ink-3) }
 .sim-parts tbody th { width:34%; text-align:left; font:.8rem var(--body); color:var(--accent); text-transform:none; letter-spacing:normal }
 .sim-parts tbody .series-1 th { color:#3684bd }
 .weapon-simulate { grid-column:1 / -1; margin:0 }
@@ -249,7 +262,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .item-head strong { display:block; font:700 1.3rem var(--display) }
 .item-head span { color:var(--ink-3); font-size:.85rem }
 .item-head .group .glyph { width:40px; height:18px }
-.item-card h3 { font-size:.85rem; margin:16px 0 6px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.08em }
+.item-card h3 { font-size:.95rem; margin:16px 0 6px; color:var(--ink-3) }
 .item-kinds { list-style:none; margin:0; padding:0 }
 .item-kinds>li { display:grid; grid-template-columns:minmax(180px,1fr) 2fr; gap:6px 16px; align-items:center; margin:0; padding:6px 0; border-bottom:1px solid var(--rule) }
 .item-kinds .kind { display:flex; align-items:center; gap:8px; color:var(--ink); text-decoration:none; font-weight:700 }
@@ -300,18 +313,22 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
  .weapon-image { width:84px }
  .weapon-title strong { font-size:1.08rem }
  .quick-stats { gap:8px }
+ .quick-stats dt { font-size:.72rem }
  .quick-stats dd { font-size:.85rem }
  .weapon-details { grid-template-columns:1fr; padding:18px; gap:24px }
 }
 /* Equipment (src/equipment.rs); the supplies (src/supplies.rs) have its rows, a summary's grid on
    a div (.weapon-row) with nothing to open. */
 .slot-filter { display:flex; flex-wrap:wrap; gap:8px; margin:0 0 14px }
-.slot-filter button { display:inline-flex; align-items:center; gap:6px; margin:0; padding:7px 12px; background:var(--panel); color:var(--ink-2); border:1px solid var(--rule); border-radius:2px; font:700 .75rem var(--display); text-transform:uppercase; letter-spacing:.06em; cursor:pointer }
+/* The site's one tab style: the stats' lists, the equipment's slots, the speedruns' choices; the
+   calculator's and the maps' chips and the admin page's tabs look the same. */
+.slot-filter button { display:inline-flex; align-items:center; gap:6px; margin:0; padding:6px 12px; background:var(--panel); color:var(--ink-2); border:1px solid var(--rule); border-radius:2px; font:700 .85rem var(--body); text-transform:none; letter-spacing:normal; cursor:pointer }
+.slot-filter button:hover { color:var(--ink) }
 .slot-filter button[aria-pressed="true"] { border-color:var(--accent); color:var(--accent) }
 .slot-filter button:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
 .slot-filter .glyph { width:34px; height:18px }
 .gear-tools { grid-template-columns:repeat(auto-fit,minmax(150px,1fr)) }
-.gear .quick-stats { grid-template-columns:repeat(3,minmax(0,1fr)) }
+.gear .quick-stats,.gear-head .quick-stats { grid-template-columns:repeat(3,minmax(0,1fr)) }
 /* How many kits of the players' active presets hold the piece, on its icon's corner. */
 .gear-picture { position:relative; display:block }
 .gear-wearers { position:absolute; right:0; bottom:0; padding:2px 5px; font:700 .7rem/1 var(--data); color:var(--panel); background:var(--ink-2); border-radius:2px }
@@ -319,7 +336,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .table-scroll { overflow-x:auto }
 .protection { border-collapse:collapse; font:.82rem var(--data); width:100% }
 .protection th,.protection td { padding:5px 8px; border-bottom:1px solid var(--rule); text-align:right; white-space:nowrap }
-.protection thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3) }
+.protection thead th { font:700 .82rem var(--body); color:var(--ink-3) }
 .protection tbody th { text-align:left; font:400 .82rem var(--body); color:var(--ink-2) }
 /* What a piece comes with (item slots, pockets), in its row under its name. */
 .gear-bonuses { list-style:none; margin:2px 0 0; padding:0; display:flex; flex-wrap:wrap; gap:4px 12px; font-size:.8rem; color:var(--ink-2) }
@@ -339,7 +356,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 @media(max-width:900px) { .weapon-row>.supply-stats { grid-column:1 / -1; grid-row:2 } }
 @media(max-width:560px) { .weapon-row>.supply-stats { columns:1 } }
 .gear-modifiers { grid-column:1 / -1 }
-.gear-modifiers h3 { font-size:.85rem; margin:8px 0 6px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.08em }
+.gear-modifiers h3 { font-size:.95rem; margin:8px 0 6px; color:var(--ink-3) }
 /* Quests (src/quests.rs): laid out as the modifiers, a section a faction and a row a goal;
    the match levels a wrapping grid of cells. */
 .quests>h2 { display:flex; align-items:center; gap:10px }
@@ -362,7 +379,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .mode-icon { width:44px; height:44px; object-fit:contain; flex:none }
 .mode-rooms { margin:0 0 10px; font:700 .72rem var(--display); text-transform:uppercase; letter-spacing:.08em; color:var(--accent) }
 .mode-body { display:block }
-.mode-body h3,.mode-versions { font-size:.85rem; margin:0 0 6px; color:var(--ink-3); text-transform:uppercase; letter-spacing:.08em }
+.mode-body h3,.mode-versions { font-size:.95rem; margin:0 0 6px; color:var(--ink-3) }
 .mode-versions { margin-top:22px }
 .mode-rules { margin:0; padding-left:1.1em; color:var(--ink-2) }
 .mode-rules li { margin:0 0 4px }
@@ -412,7 +429,7 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .skill-plan-sum { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 20px; font:.95rem var(--body); color:var(--ink-2) }
 .skill-plan-sum b { font:700 1.35rem var(--data); color:var(--accent) }
 .skill-plan-sum [data-plan="play"] { font:.95rem var(--data) }
-.skill-plan button,.skill-steps button { background:var(--panel); color:var(--accent); border:1px solid var(--rule); font:700 .875rem var(--body); padding:6px 14px; cursor:pointer }
+.skill-plan button,.skill-steps button { background:var(--panel); color:var(--accent); border:1px solid var(--rule); font:700 .875rem var(--body); padding:6px 14px; margin:0; cursor:pointer }
 .skill-plan button:disabled,.skill-steps button:disabled { color:var(--ink-3); cursor:default }
 .skill-plan-hint { margin-left:auto; font-size:.8rem; color:var(--ink-3) }
 @media(hover:hover) { .skill:hover .skill-over { display:block } }
@@ -446,8 +463,6 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .levels-body { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:28px; align-items:start }
 @media(max-width:960px) { .levels-body { grid-template-columns:minmax(0,1fr) } }
 .levels-text p { margin:0 0 12px; color:var(--ink-2) }
-.levels-text p.levels-formula { font:1rem var(--data); color:var(--ink); background:var(--code); border-left:3px solid var(--accent); padding:8px 12px; overflow-x:auto }
-.levels-formula span { white-space:nowrap }
 .levels-graph { margin:0 }
 .levels-graph svg { display:block; width:100%; height:auto; overflow:visible }
 .levels-graph .grid { stroke:var(--rule); stroke-width:1 }
@@ -460,10 +475,11 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .levels-graph .lv circle { fill:var(--accent); stroke:var(--panel); stroke-width:2 }
 .levels-graph .lv text { fill:var(--ink); font:700 12px var(--data); paint-order:stroke; stroke:var(--panel); stroke-width:4px }
 .levels-graph .lv:hover :is(line,circle,text) { visibility:visible }
-/* Artefacts (src/artefacts.rs): a row an artefact, its effects a list a cell. */
+/* Artefacts (src/artefacts.rs) and the equipment's sets (src/equipment.rs): a row an artefact or a
+   set, its effects (a set's pieces, its bonus) a list a cell. */
 .artefact-table { border-collapse:collapse; width:100%; font:.85rem var(--body) }
 .artefact-table th,.artefact-table td { padding:8px 10px; border-bottom:1px solid var(--rule); text-align:left; vertical-align:top }
-.artefact-table thead th { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3); white-space:nowrap }
+.artefact-table thead th { font:700 .82rem var(--body); color:var(--ink-3); white-space:nowrap }
 .artefact-table tbody th { font:700 1rem var(--display); white-space:nowrap }
 .artefact-table tbody th img { display:block; width:86px; height:42px; object-fit:contain; margin-bottom:4px }
 .artefact-table ul { list-style:none; margin:0; padding:0 }
@@ -471,6 +487,8 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
 .artefact-table li b { font:.85rem var(--data); color:var(--ink); white-space:nowrap }
 .artefact-table .num { font:.85rem var(--data); white-space:nowrap }
 .artefact-table td a { color:var(--accent) }
+/* The sets' section is an item of the page's grid: no wider than the page, its table scrolls. */
+#armour-sets { min-width:0 }
 .artefact-skill { min-width:200px }
 .artefact-skill p { margin:4px 0 0; color:var(--ink-2); font-size:.8rem }
 .artefact-skill a,.artefact-skills a { display:inline-flex; align-items:center; gap:6px; color:var(--ink); text-decoration:none; font:700 .85rem var(--display) }
@@ -523,3 +541,127 @@ main.wiki { max-width: 1160px; gap: 0; margin-top: 28px }
  .cosmetic { grid-template-columns:56px minmax(0,1fr); padding:6px }
  .cosmetic>img,.cosmetic-none { width:56px; height:56px }
 }
+/* A weapon's own camouflages: the weapon in its paint as the weapon pictures draw it (their own
+   shadow, no edge), above its name and the weapon's. */
+.paints .cosmetic-grid { grid-template-columns:repeat(auto-fill,minmax(200px,1fr)) }
+.paints .cosmetic { grid-template-columns:minmax(0,1fr); grid-template-rows:auto; justify-items:center; text-align:center }
+.paints .cosmetic>img,.paints .cosmetic-none { grid-row:auto; width:171px; height:83px; filter:none }
+@media(max-width:560px) {
+ .paints .cosmetic-grid { grid-template-columns:repeat(auto-fill,minmax(140px,1fr)) }
+ .paints .cosmetic>img,.paints .cosmetic-none { width:128px; height:62px }
+}
+/* Formulas (src/formulas.rs): a section a topic, a card a formula: its drawing, its lines in the
+   data font, a short legend under them; what stops a sprint as three tiles side by side. */
+.formula-index { display:flex; flex-wrap:wrap; gap:6px; margin:18px 0 0; padding:0 }
+.formula-index a { display:inline-flex; align-items:center; justify-content:center; height:32px; padding:0 12px; border:1px solid var(--rule); background:var(--panel); color:var(--ink-2); text-decoration:none; font:700 .8rem/1 var(--display); text-transform:uppercase; letter-spacing:.06em; white-space:nowrap }
+.formula-index a:hover,.formula-index a:focus-visible { border-color:var(--accent); color:var(--accent) }
+.formulas { margin:28px 0 0; min-width:0; scroll-margin-top:20px }
+.formulas>h2 { margin:0 0 12px }
+.formula-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr)); gap:12px }
+.formula { margin:0; padding:14px 16px; border:1px solid var(--rule); background:var(--panel); min-width:0 }
+.formula h3 { margin:0 0 10px; font:700 .8rem var(--display); text-transform:uppercase; letter-spacing:.06em; color:var(--ink-3) }
+.formula .f { margin:0 0 4px; font:.9rem/1.45 var(--body); color:var(--ink); overflow-wrap:break-word }
+.formula small { display:block; margin-top:6px; font:.75rem/1.4 var(--body); color:var(--ink-3) }
+.formula svg { display:block; width:100%; height:auto; margin:0 0 10px; background:var(--bg); border:1px solid var(--rule) }
+.formula svg text { font:10px var(--data); fill:var(--ink-3) }
+.formula .table-scroll { margin:0 0 8px }
+.formula-trio { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px }
+.formula-trio>div { display:flex; flex-direction:column; gap:2px; padding:8px; border:1px solid var(--rule); background:var(--bg); min-width:0 }
+.formula-trio span { font:700 .7rem var(--display); text-transform:uppercase; letter-spacing:.04em; color:var(--ink-3); overflow-wrap:anywhere }
+.formula-trio b { font:700 1.1rem var(--data); color:var(--accent); white-space:nowrap }
+.formula-trio small { margin:0; font-size:.72rem }
+/* The formulas' live controls (wiki/formulas.js): a row a control, chips and sliders in the
+   site's look, the result under them. */
+.fx { display:grid; gap:8px; margin-top:10px; padding-top:10px; border-top:1px solid var(--rule) }
+.fx-row { display:flex; flex-wrap:wrap; align-items:center; gap:6px 8px; min-width:0 }
+.fx-label { flex:0 0 100%; font:700 .72rem var(--display); text-transform:uppercase; letter-spacing:.05em; color:var(--ink-3) }
+.fx-label:empty { display:none }
+.fx-gun { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); gap:6px }
+.fx-select { width:100%; min-width:0; padding:5px 6px; background:var(--bg); color:var(--ink); border:1px solid var(--rule); border-radius:2px; font:400 .82rem var(--body) }
+.fx-chips { display:inline-flex; flex-wrap:wrap; gap:4px }
+.fx-chip { margin:0; padding:3px 9px; min-width:2.2em; background:var(--bg); color:var(--ink-2); border:1px solid var(--rule); border-radius:2px; font:700 .78rem var(--data); letter-spacing:0; text-transform:none; cursor:pointer }
+.fx-chip:hover { filter:none; border-color:var(--ink-3) }
+.fx-chip[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:var(--accent-ink) }
+.fx-slide { display:flex; align-items:center; gap:8px; flex:1; min-width:0 }
+.fx-range { flex:1; min-width:0; margin:0; padding:0; accent-color:var(--accent) }
+.fx-value { min-width:4.2em; text-align:right; font:700 .82rem var(--data); color:var(--ink) }
+.fx-out { display:grid; gap:6px; min-width:0 }
+.fx-chart svg { display:block; width:100%; height:auto; background:var(--bg); border:1px solid var(--rule) }
+.fx-chart svg text { font:10px var(--data); fill:var(--ink-3) }
+.fx-result { margin:0; font:700 .85rem var(--data); color:var(--accent) }
+.formula .protection thead th:first-child,.formula .protection tbody th { text-align:left }
+/* A card's sources (wiki/formulas.js `sources`): each item or set that changes it as its lobby
+   icon, name and value, pressed when worn. */
+.fx-sources { display:grid; gap:6px }
+.fx-items { display:flex; flex-wrap:wrap; gap:4px }
+.fx-item { display:grid; grid-template-columns:64px auto; grid-template-rows:auto auto; align-items:center; column-gap:6px; margin:0; padding:3px 8px 3px 3px; max-width:100%; background:var(--bg); color:var(--ink-2); border:1px solid var(--rule); border-radius:2px; font:400 .72rem/1.2 var(--body); letter-spacing:0; text-transform:none; text-align:left; cursor:pointer }
+.fx-item:hover { filter:none; border-color:var(--ink-3) }
+.fx-item img { grid-row:1 / 3; width:64px; height:31px; object-fit:contain }
+.fx-item span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:11em }
+.fx-item b { font:700 .75rem var(--data); color:var(--ink) }
+.fx-item[aria-pressed=true] { border-color:var(--accent); background:color-mix(in srgb,var(--accent) 12%,var(--bg)) }
+.fx-item[aria-pressed=true] b { color:var(--accent) }
+.fx-label { flex-basis:100%; text-transform:none; letter-spacing:0; font:400 .75rem/1.3 var(--body) }
+.fx-chain { margin:0; font:.8rem/1.5 var(--data); color:var(--ink-2); overflow-wrap:anywhere }
+.fx-sides { display:grid; grid-template-columns:1fr 1fr; gap:8px }
+.fx-sides ul { list-style:none; margin:2px 0 0; padding:0; font:.8rem/1.5 var(--body) }
+.fx-sides li { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.fx-sides b { font:700 .78rem var(--data); color:var(--ink-2) }
+.fx-value { min-width:4.2em; max-width:50%; white-space:normal; text-align:right }
+.fx-value { max-width:60%; white-space:normal }
+/* The cards' icon choosers (picker.js) fit their column: the name ellipsised, one column on a phone */
+.fx-pick { display:grid; grid-template-columns:minmax(0,1fr); gap:2px; min-width:0 }
+.fx-pick .wpick { margin-top:0; min-width:0 }
+.fx-pick .wpick-btn { min-width:0; overflow:hidden; gap:6px; padding:3px 6px }
+.fx-pick .wpick-btn small { display:none }
+.fx-pick .wpick-btn img,.fx-pick .wpick-btn .noimg { width:40px }
+@media(max-width:560px) { .fx-gun { grid-template-columns:minmax(0,1fr) } }
+.fx-slot { width:18px; height:18px; vertical-align:-4px; margin-right:4px; filter:grayscale(1) }
+/* One bullet through two parts and the zones (wiki/formulas.js `through`, `zones`): the doll from the
+   front, each part in its pool's colour, and the pools as bars beside it */
+.fx-through { display:grid; grid-template-columns:minmax(90px,120px) minmax(0,1fr); gap:10px; align-items:center }
+.fx-doll svg { margin:0 }
+.fx-zone { fill:var(--ink-3); fill-opacity:.18 }
+.fx-zone.fx-core { fill:var(--accent); fill-opacity:.75 }
+.fx-zone.fx-limb { fill:#3684bd; fill-opacity:.75 }
+.fx-shot { fill:none; stroke:var(--ink); stroke-width:.8; stroke-dasharray:2 1.2 }
+.formula svg text.fx-hit { font:700 6px var(--data); fill:var(--ink) }
+.fx-bars { display:grid; gap:6px; min-width:0; font:.78rem var(--data); color:var(--ink-2) }
+.fx-bar { position:relative; height:9px; margin-top:2px; background:var(--bg); border:1px solid var(--rule) }
+.fx-bar i { position:absolute; left:0; top:0; bottom:0 }
+.fx-bar .fx-core { background:var(--accent) }
+.fx-bar .fx-limb { background:#3684bd }
+.fx-bar .fx-pain { background:var(--bad) }
+.fx-bar .fx-dim { top:50%; background:var(--ink-3); opacity:.6 }
+.formula .fx-dim-text { color:var(--ink-3) }
+.fx-roll { display:inline-flex; align-items:center; gap:4px } .fx-roll small { margin:0 }
+/* A named thing's game icon (an item's picture, a skill's icon) and a modification kind's glyph */
+.fx-icon { height:20px; width:auto; max-width:42px; margin-right:5px; vertical-align:-5px; object-fit:contain }
+.fx-chip .fx-icon { height:16px; vertical-align:-3px }
+.formula .f .fx-icon { height:22px }
+.fx-glyph { width:16px; height:16px; margin-right:4px; vertical-align:-3px }
+/* A card's numbered steps (wiki/formulas.js `stepList`) */
+.fx-steps { margin:0; padding-left:1.4em; font:.82rem/1.5 var(--data); color:var(--ink-2) }
+.fx-piece { grid-template-columns:64px auto; grid-template-rows:auto }
+/* A piece's value beside its picture's middle (the picture alone in the one row) */
+.fx-piece img { grid-row:1 }
+/* A source row's buttons one height: the grades as tall as a piece; the roll's glyph and a skill's icon at the pictures' size */
+.fx-sources .fx-items { align-items:stretch }
+.fx-sources .fx-chip { min-height:39px; min-width:3.6em }
+.fx-sources .fx-roll { align-self:center }
+.fx-sources .fx-roll .fx-glyph { width:26px; height:26px; margin-right:2px; vertical-align:middle }
+.fx-sources .fx-label .fx-icon { height:30px; max-width:60px; vertical-align:-10px }
+.fx-sources .fx-slot { width:22px; height:22px; vertical-align:-5px }
+/* The body doll's card (wiki/formulas.js `doll`): the HUD doll and the pool's states, the ones in force bold */
+.fx-doll-outline { fill:var(--ink-3) }
+.fx-states { margin:0; padding-left:1.1em; font:.8rem/1.45 var(--body); color:var(--ink-3) }
+.fx-states .fx-on { color:var(--ink); font-weight:700 }
+/* A pool's outcome when a hit empties it (wiki/formulas.js `outcome`): the calculator's tags and colours */
+.fx-outcome { display:inline-flex; align-items:baseline; gap:5px; flex-wrap:wrap }
+.fx-outcome small { margin:0; font:.72rem var(--body); color:var(--ink-3) }
+.fx-tag { display:inline-block; font:700 .66rem var(--display); letter-spacing:.08em; text-transform:uppercase; border:1px solid currentColor; padding:0 5px; border-radius:2px }
+.fx-tag.kill { color:var(--bad) }
+.fx-tag.cripple { color:#a8741a }
+@media (prefers-color-scheme:dark) { .fx-tag.cripple { color:#d9a441 } }
+.fx-tags { margin:0; display:flex; flex-wrap:wrap; gap:4px 10px }
+.fx-tags:empty { display:none }

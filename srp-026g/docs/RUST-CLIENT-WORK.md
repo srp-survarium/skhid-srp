@@ -3,6 +3,30 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-09 — The oxygen tank has no quick key
+
+Patch 254 now never counts the back slot in the inventory walk, so the tank has
+no numbered key in any kit; patch 252 sends its press as bit 29 alone, from
+"Use oxygen tank" and the respawn start. The lobby draws no tank among the quick
+places; a saved key order naming the tank (code 7) reads that key as none.
+"Use oxygen tank" defaults to Z. The hud keeps the tank in a cell of its own
+after the six (cell 6, display only, its key label 57h's, Oxygen Rush blue).
+Implemented. Unicorn `tank-place` (84 kits, the hud cell through the game's
+loop, reset and match start, the cell's label), `tank-autostart`,
+`item-hotkeys`, Ruffle `quick-slots` and `quick-slot-activity-hud` pass. Not
+played, not released.
+
+## 2026-12-06 — Match input timeline (patch 316)
+
+Client report kind 7 logs a match's inputs for diagnostics
+(`notes/match-input-timeline.md`): keys and mouse buttons pressed and let go
+with match time, and a second at a time the mouse movement and the view turn,
+sent in one-carrier pieces; the match server gathers a connection's pieces into
+one line of `logs/timeline.log`. Implemented in the Rust arena, the shared
+parser and the match server. Unit-tested (`patches` crate 812 passed,
+`srp-validate`, the match server's `client_report`, the logger's routing).
+Not played, not run on Windows, not released.
+
 ## 2026-12-04 — Optional oxygen quick slot
 
 The native inventory walk gives occupied pockets and containers priority over

@@ -81,6 +81,13 @@ Then ask, in this order:
    that benched it (`release/bot-data add`, below); the release ships what the
    list says from `$SKHID_BOT_DATA` and stops when the owner's folder does not
    have it. `release/bot-data check` says so before the dry run.
+   Before a server-code release, refresh the VPN and hosting ranges the
+   admin pages mark addresses with: `srp-026g/servers/web-server/networks/build`
+   (downloads iptoasn.com's public table and DB-IP's country table; no player
+   address is sent), and commit `networks/ranges.tsv` on the release branch
+   if it changed. The countries are not committed: `release.sh` fetches
+   DB-IP's table in its preflight, into the image's source (a problem there
+   when it cannot), and the image build stays offline.
 4. **Does a merged PR need a one-off change of the accounts?** Such a change
    is a script, not srp's start: the PR that needs it adds the script,
    and its header says the release it belongs to. Before launch,
@@ -198,6 +205,64 @@ what must change for a retry.
 Maintenance gives normal matches time to finish. Bot matches and private PIN rooms still running
 at the swap end without results. The script verifies the swap and rolls back
 on a failed check.
+
+## One resources.db: the base (release/base.tsv)
+
+Players' games mount the stock `resources.db` and every patch of the list
+over it; by revision 87 that was 67 patches and 28.1 GB for 17.3 GB of files
+the game sees. A **base** is one archive of exactly those files (for each
+path the last patch's file, files of the same bytes stored once), which the
+games of the next release mount as their `resources.db`; the list starts
+anew over it. Nothing else changes: the patch of revision n is still
+`resources.db.patch_<n>`, the exe requires the listed patches, the server
+data is built of what players mount. Players of the release before download
+nothing for it: their updater makes the base of the files in their folder
+and takes it only with the recorded sha256; a new player downloads it
+(`client/updater/README.md`, "The base").
+
+It is made between two releases, in two commands and a PR; the release
+after it ships it by itself (no option of `release.sh` or `build-content`):
+
+```sh
+release/build-base --out <new folder>     # reads only: makes and checks it
+release/upload-base <that folder>         # publishes it, writes the lists
+```
+
+- `build-base` makes `<folder>/resources.db.base_<n>` (n the list's highest
+  revision) of the stock db and the list's patches with `skhid-compact`,
+  the players' updater's own compaction built for this PC, then
+  `srp-game-data same` reads it back with the repo's other reader against
+  those archives: every path, the same bytes, no other path, the same empty
+  folders, no byte that is no file's. Anything else stops it. It needs the
+  base's size free in the folder (17 GB) and reads about 60 GB: half an
+  hour on the SSD. Run it with nothing else heavy.
+- `upload-base` uploads it to the patches server (and Dropbox), asks the
+  URL for it whole, then writes `release/base.tsv` (the base's row; the
+  stock db's; the list's rows, which are what it is made of) and takes every
+  row out of `release/patches.tsv`. **Commit both by a PR.** The patches the
+  base is made of stay on the patches server and their mirrors: a player
+  who skipped releases completes them before the base is made.
+- The next release then goes as any: `build-content <revision> --full`
+  reads players' files as before (the patches in the base and the offered
+  ones over the stock db, which show what the base shows) and checks its
+  patch over the base itself; `build-server-db` builds the data of the base
+  (`db resources.db.base_<n>` in its provenance, so srp answers `/patches`
+  only to `?base=<n>`); `build-zip` puts `updater_skhid.base` and the
+  base's row for `Skhid-without-updater.bat` into the ZIP; `build-torrent`
+  takes the base as `game/resources.db`; the preflight checks the base's
+  URLs and that the ZIP and the data name the same base.
+- **That release must bring a patch** (`--resources`): its exe requires the
+  patches over the base, and a folder whose db is not the base yet has none
+  of them (the updater fetches them only over the base). That is what stops
+  a game started by hand on the old files. The preflight says so.
+- This PC keeps the stock db and the patches of `base.tsv` in the patch
+  cache: `build-content` and `build-site` read them (re-downloaded from the
+  patches server when missing).
+- A rollback of that release hands the old ZIP and data out again: a game
+  already on the base then downloads the old patches over it (they show the
+  same files over the base as over the stock db), 22 GB for whoever updated
+  in between. Roll forward instead when players have updated.
+- A base over a base is not built (`build-base` says so).
 
 ## What is offered: release/patches.tsv
 
@@ -464,6 +529,18 @@ full build's, byte for byte. `release/build-bot-maps` does this by itself:
   memo's keys have not changed since such a proof, the release changes
   nothing else the jobs read, and time matters; keep `verify=0.02` after a
   change to the memo or its sites, or to the maps.
+- **Several maps at a time:** `SRP_BUILD_MAPS_JOBS=<n>` (unset or 1: one map
+  after another) builds `n` maps at a time, the largest map files first, their
+  job threads sharing `SRP_BUILD_MAPS_THREADS` places (unset: the threads the
+  process may run on). The files are the same, byte for byte. Memory: 3 maps at
+  a time peaked at 1.9-2.0 GB on 4 threads (about 0.7 GB a map). That figure is
+  for 4 threads: every worker thread keeps caches of its own, and a build
+  starts as many workers as `SRP_BUILD_MAPS_THREADS`, so a map's memory grows
+  with the thread count. Before picking `n` on a host, build with the thread
+  count it will use and read the peak (`/usr/bin/time -v`, "Maximum resident
+  set size"). Time limit: a map's wall time stretches up to `n` times while
+  `SRP_BUILD_MAPS_LIMIT_S` stays one map's limit (default 3 h): set it with
+  `n` over 1 (`release/build-bot-maps` warns when it is unset).
 - **Verify:** the read-back of every built file by a second store stays (step
   3 of the script); a `VERIFY FAILED at site ...` panic fails the map (a key
   that misses an input): build again with `SRP_GRID_MEMO=off` and report it.

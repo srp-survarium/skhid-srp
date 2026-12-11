@@ -13,7 +13,8 @@ A twist of the free-for-all cards (`ffa.md`, "Twists"), beside Racket, Saloon an
 - The card draws a **level band** among those the room allows, Roulette's 0-5 and 6-10 alone
   (`ffa-roulette.md`, "The band": by `match_making_level`, each band whose top is at most the room's
   max level, each as likely; `pistols::Band`), then **one pair**: two kits of that band, the
-  pistols, the armour and the pockets all of it. A level-15 room plays 0-5 or 6-10, half each,
+  pistols and the pockets of it, the armour of levels 1 to 5 whatever the band (below). A
+  level-15 room plays 0-5 or 6-10, half each,
   never 11-15 (the owner, 2026-11-27: "as always 11-15 rooms just get 0-5 or 6-10 equips"); a
   level-10 room the same; a level-5 room 0-5.
 - **Everyone plays that same pair.** Kit 1 and kit 2 are the pair's; kit 3 is not loaded
@@ -21,10 +22,17 @@ A twist of the free-for-all cards (`ffa.md`, "Twists"), beside Racket, Saloon an
   pick of it changes nothing (`match.md` §23), as an account's unplayable kit today. That is the
   owner's "2 slots instead of 3": a kit is a slot of the warm-up's kit picker.
 - **Each kit:** one pistol in weapon 1's slot (weapon 2's empty, as Roulette's one gun a kit), its
-  highest ammo for every ammo bag, a full set of armour of the band, medkit, grenade and four more
-  pockets; every pistol and armour piece with random bonuses as a dropped item, every pistol random
-  attachments that fit it. All of it Roulette's draw (`roulette::BandPool::kit`, `dress`), the same
-  code, in the same order as a Roulette pistol hand's kits.
+  highest ammo for every ammo bag, a full set of armour of levels 1 to 5, medkit, grenade and four
+  more pockets; every pistol and armour piece with random bonuses as a dropped item, every pistol
+  random attachments that fit it. All of it Roulette's draw (`roulette::BandPool::kit`, `dress`),
+  the same code, in the same order as a Roulette pistol hand's kits.
+- **The armour** (the owner, 2026-12-07: "make it so you get level 1-5 equipment like Arms Race
+  does"): every piece of `match_making_level` 1 to 5 (`pistols::ARMOUR`), in both bands, the 6-10
+  pair too: the band's pool with the armour of those levels in its place
+  (`roulette::Pool::with_armour`, the function Arms Race's kit of 3 to 5 is drawn from), then
+  Roulette's draw over it as before (every slot filled or covered, drawn again or relieved while
+  a player could not carry it). The pistols and the pockets stay the band's; Roulette itself is
+  unchanged. It was the band's armour (0-5 or 6-10) until then.
 - **The two pistols differ** while the band has two (every band has three or more): the pair is
   drawn without putting back, as a Roulette pistol hand's three are. A band of one pistol would deal
   it to both kits; srp refuses to start on data with a band of none (`pistols::check`).

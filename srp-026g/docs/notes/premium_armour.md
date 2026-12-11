@@ -1,12 +1,66 @@
 # Premium armour
 
-> **Retired pieces (the owner, 2026-12-04):** the Bandit's and the Survivor's premium jacket and
+> **No premium armour is left (the owner, 2026-12-07: "let's remove premium armour and instead make
+> it follow the same camo formula weapons do").** The Bandit's and the Survivor's premium jacket and
 > trousers (`bm_torso_4_premium`, `bm_legs_4_premium`, `scav_torso_4_premium`,
-> `scav_legs_4_premium`: the plain pieces' model, texture and numbers) are no longer in the game
-> (`items.tsv` `retired`); an owned one is its plain piece from srp's start on, its bonuses kept as
-> its own modifications ([golden_weapons.md](golden_weapons.md), "Retired copies"). The premium
-> pieces with a model or texture of their own (`*_prem` models: equipment-029, equipment-046, the
-> Edge `*_special`) stay, with their bonuses.
+> `scav_legs_4_premium`: the plain pieces' model, texture and numbers) went on 2026-12-04, with no
+> look; the other 23 (equipment-029's 22 premium and special pieces, the Keeper of the Sun's among
+> them, and equipment-046's Bandit's jacket "MK II") on 2026-12-07, each look its plain piece's own
+> camouflage ("Looks" below). An owned one is its plain piece from srp's start on, its bonuses kept
+> as its own modifications ([golden_weapons.md](golden_weapons.md), "Retired copies"). The rest of
+> this note is the history of the rule while they were in the game.
+
+## Looks: a retired copy's look is its piece's own camouflage
+
+As the weapons' twins ([weapon-camo.md](weapon-camo.md), "Twins"): a copy that differs from its
+piece only by its look is the piece, and its look a camouflage that goes on that piece alone.
+
+- **What a copy was.** Checked config by config and model by model (the live data of revision 89):
+  the same numbers, slots, modifications mask and defaults as its piece, `camo_available` too; its
+  own `drop_weight` (0), `base_rarity_level`, name, icon and `srp_premium` (plain id, bonuses); the
+  Bandit's jacket "MK II" lacks the plain jacket's four `clothes_affinities` (the lobby's poses).
+  Its look is models of its own, `<model>_prem` (the Keeper of the Sun's `_prem_01`) in each of its
+  sleeve lengths (`data`, `data_full`, `data_long`, `data_short` or `data_medium`; the Leshy
+  MKII's and the Guerrilla jacket's `additional_models[0]` too, whose records draw only the net and
+  the ghillie, the same mesh and material in the copy's model and the piece's), the plain mesh (byte for byte; the
+  Omicron MKII vest's an export of its own, of the same size) with a material whose one difference
+  is its diffuse texture (`<texture>_prem`, with its own `_aoac`). Players have them since the packs
+  equipment-029 and equipment-046 (patches 38, 39).
+- **The looks.** Pack `armour-own-camo` (`scripts/armour-own-camo`: `camouflages.tsv`,
+  `make_pack.py`), 23 camouflages, 3400-3422 (`camo_own_<copy>`; 3400-3459 the armour's own, never
+  another's). Each item's modification sets each block's `base_model` of its piece's config to the
+  copy's (type 0 modifiers, their paths texts: release/build-content holds new keys to 0.26g's types,
+  and @1's index for `additional_models` was refused; those draw nothing the copy changes):
+  the piece draws as the copy, with no bake and no exe change. Its name key is the copy's (the same
+  text in every language), its icon the copy's lobby icon across the camouflage atlas's cell (the
+  lists show its middle 140 x 76, as a weapon's paint), its site picture the copy's
+  (`paints/<name>.webp`). Drop camouflages as the paints: `drp_camo`, weight 160, once while
+  unowned, 1 silver, no shop. `armour-own-camo-1.json` pairs each with its piece in
+  `items_compatibility`: srp's `dictionary::OwnCamouflages` (weapons and armour pieces) and the
+  lobby's `UpgradeWindow.ownCamouflages` list it for that piece alone.
+- **Why it works (PROVEN, the exe).** The player cook asks for each worn item's config with its own
+  modifications and its upgrades' (0x2042a0..0x20430c, make_item_config_request 0x2F14C0), in the
+  lobby and for every player of a match alike; profile_skin_visual_cook::on_configs_loaded reads
+  the block (`data`, or the `data_*` another item's `model_type` names, 0x204b31) from that cooked
+  config, as it reads `data/camouflage` (0x204bd0), and the block's `base_model` (0x2051f5,
+  0x2053fa) and `additional_models` (0x2054c9). item_config_cook::find_modifier_target (0x2F1430)
+  walks a modifier's path: a text element by name, any other as an index below the array's count.
+- **The model's cache name (exe patch 349).** The cook asked for a kit's combined model by its
+  items' dict ids alone, so a piece in its look and the plain piece were one cached model, whichever
+  a game made first (seen 2026-12-11: every Keeper vest red, then none). The name now holds each
+  item's `base_model` too (`client-patches/README.md`, "The combined skin's name says each item's
+  model").
+- **Owners.** `items.tsv` `retired` names each look; at srp's start an owned copy is made its piece
+  (`items_rules::retired_items_to_plain`: its id, modifications, the +5 % experience and reputation
+  among them, upgrades, reroll, kit places kept) and the account gets the look once, worn in the
+  camouflage slot (3, an armour piece's; a weapon's is 2) of each piece made plain whose slot was
+  empty, else left in the inventory. A piece that wore another camouflage keeps it.
+- **New accounts.** Their kits wear the plain Keeper vest and trousers in the Keeper of the Sun's
+  look, with experience +20 % (1240), reputation +50 % (1280) and armour +5 (1004) as their own
+  modifications (`new-account.tsv`: `own_modifications`, `camouflages`): what they got before.
+- **Not changed.** The copies' dictionary entries, configs and models stay, for old replays and
+  worlds. Sets counted a copy as its piece already. No match computes anything new (the camouflage
+  is an upgrade record, as any). Nothing makes up for a copy's higher selling price.
 
 The owner's rule of 2026-10-22: give the premium armour the golden weapons' treatment
 ([golden_weapons.md](golden_weapons.md)), so that the Modification (reroll) button works on it. Code:

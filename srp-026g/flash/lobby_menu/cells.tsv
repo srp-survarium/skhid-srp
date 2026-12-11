@@ -1,8 +1,8 @@
 # Icons drawn into empty cells of the original's atlases at build (tools/actionscript/README.md):
 # class	side	cell	png
 # The modifiers atlas (IconContainer("modifiers", 38, 38, .., true): 7 columns of 13, column-major),
-# a modification's ui_desc.icon; srp's armour rolls (content-edit armour-bonuses-1.json, backpedal-speed-1.json,
-# blast-protection-1.json and quiet-steps-1.json, the owner's icons of 2026-11-29).
+# a modification's ui_desc.icon. Each in the stock cells' look (grey body, light top edge, shadow; "in no way
+# different from retail icons", the owner, 2026-12-07), as the main checkout's private/srp-modifier-icons/draw.py draws them.
 LobbyMenu_ModifierIcons	38	22	cells/stopping.png	# body armour: slow from bullets (179)
 LobbyMenu_ModifierIcons	38	23	cells/aim_move.png	# boots: movement while aiming (180)
 LobbyMenu_ModifierIcons	38	24	cells/crouch_speed.png	# trousers: crouch-walk speed (181)
@@ -13,3 +13,5 @@ LobbyMenu_ModifierIcons	38	28	cells/artefact_wear.png	# Artifact-master: wear pe
 LobbyMenu_ModifierIcons	38	29	cells/back_armor.png	# backpacks: back armour (186, back-armour-1.json)
 LobbyMenu_ModifierIcons	38	30	cells/ammo_crate_time.png	# backpacks: ammo crate refill time (188, crate-refill-time-1.json)
 LobbyMenu_ModifierIcons	38	31	cells/regen_delay.png	# Rations: regeneration delay (171, regeneration-booster-1.json)
+LobbyMenu_ModifierIcons	38	44	cells/artefact_restore.png	# Pilgrim container: artifact power restored per second (190, artefact-restore-1.json)
+LobbyMenu_ModifierIcons	38	45	cells/wall_pierce.png	# weapons: wall penetration (192, wall-pierce-rolls-1.json)

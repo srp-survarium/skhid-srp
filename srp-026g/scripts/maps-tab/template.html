@@ -27,13 +27,31 @@ body { background: var(--bg); color: var(--ink); font: 15px/1.5 var(--font-body)
 h1 { font: 700 2.1rem/1.05 var(--font-display); margin: 0; letter-spacing: .01em }
 header.top { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: end; justify-content: space-between;
   border-bottom: 2px solid var(--ink); padding-bottom: 12px }
-.stamp { font: .78rem var(--font-data); color: var(--ink-3) }
-.lbl { font: 700 .74rem var(--font-display); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-3); margin-right: 4px }
+.lbl { font: 700 .9rem var(--font-body); color: var(--ink-3); margin-right: 4px }
 .bar { display: flex; flex-wrap: wrap; gap: 6px; align-items: center }
-.chip { font: .85rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2);
-  padding: 4px 11px; border-radius: 999px; cursor: pointer }
-.chip:hover { border-color: var(--ink-3); color: var(--ink) }
-.chip[aria-pressed=true] { background: var(--ink); color: var(--panel); border-color: var(--ink) }
+/* The site's one tab style (its .slot-filter buttons, servers/web-server/wiki/style.css). */
+.chip { font: 700 .85rem var(--font-body); border: 1px solid var(--rule); background: var(--panel); color: var(--ink-2);
+  padding: 4px 10px; border-radius: 2px; cursor: pointer }
+.chip:hover { color: var(--ink) }
+.chip[aria-pressed=true] { border-color: var(--accent); color: var(--accent) }
+/* The maps: a group's on its own lines, each map once (its picture and name, the tab style) with its
+   versions inside it. */
+.picker { display: grid; gap: 6px }
+.group { display: grid; grid-template-columns: 7.5em 1fr; gap: 6px; align-items: start }
+.group .lbl { line-height: 33px }
+.places { display: flex; flex-wrap: wrap; gap: 6px }
+.place { display: inline-flex; max-width: 100%; border: 1px solid var(--rule); background: var(--panel); border-radius: 2px }
+.place[aria-current=true] { border-color: var(--accent) }
+.pick { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 2px 10px 2px 2px; border: 0; background: none;
+  font: 700 .85rem var(--font-body); color: var(--ink-2); cursor: pointer }
+.pick:hover, .ver:hover { color: var(--ink) }
+.place[aria-current=true] .pick { color: var(--accent) }
+.pick img { width: 48px; height: 27px; flex: none; display: block; object-fit: cover; border-radius: 1px }
+.pick span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.vers { display: flex; border-left: 1px solid var(--rule) }
+.ver { padding: 0 7px; border: 0; background: none; font: .78rem var(--font-data); color: var(--ink-2); cursor: pointer }
+.ver[aria-pressed=true] { color: var(--accent); font-weight: 700; box-shadow: inset 0 -2px var(--accent) }
+@media (max-width: 700px) { .group { grid-template-columns: 1fr } .group .lbl { line-height: 1.2 } }
 .sep { width: 1px; align-self: stretch; background: var(--rule); margin: 0 6px }
 @media (max-width: 700px) { .sep { flex-basis: 100%; height: 0; width: auto; margin: 0 } }
 .layer { display: inline-flex; align-items: center; gap: 7px; font: .85rem var(--font-body); color: var(--ink-2);
@@ -71,8 +89,8 @@ svg.focus .anom:not(.on), svg.focus .art:not(.on) { opacity: .25 }
 </style>
 <!--SITE-HEADER-->
 <div class="wrap">
-  <header class="top"><h1 id="title">Maps</h1><div class="stamp" id="stamp"></div></header>
-  <div class="bar" id="maps" role="group"></div>
+  <header class="top"><h1 id="title">Maps</h1></header>
+  <div class="picker" id="maps"></div>
   <div class="bar"><span id="modes" class="bar" role="group"></span><span class="sep"></span><span id="views" class="bar" role="group"></span></div>
   <div class="bar" id="layers" role="group"></div>
   <div class="board">

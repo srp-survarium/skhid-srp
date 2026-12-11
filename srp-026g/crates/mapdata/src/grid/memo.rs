@@ -992,9 +992,11 @@ impl Memo {
         if let Some((&at, (_, Some(out)))) = todo.iter().zip(&ran).find(|(_, (_, out))| out.is_some()) {
             let n = ran.iter().filter(|(_, out)| out.is_some()).count();
             eprintln!(
-                "memo: site {}: {n} of {} jobs run queried their world out of their window's box, the first item {at} over {out:?} \
-                 (x0, z0, x1, z1) out of {:?}: not stored, run again by every build (SRP_MEMO_BOUND_TRACE=1 prints each query's stack)",
+                "memo: site {} in {}: {n} of {} jobs run queried their world out of their window's box, the first item {at} over \
+                 {out:?} (x0, z0, x1, z1) out of {:?}: not stored, run again by every build (SRP_MEMO_BOUND_TRACE=1 prints each \
+                 query's stack)",
                 site.id,
+                self.dir.display(),
                 todo.len(),
                 items[at].bound()
             );
@@ -1060,15 +1062,21 @@ impl Memo {
                     stats.bytes = bytes;
                 }
                 Err(why) => {
-                    eprintln!("memo: ERROR site {}: a segment not written ({why}); this build ran its misses", site.id);
+                    eprintln!(
+                        "memo: ERROR site {} in {}: a segment not written ({why}); this build ran its misses",
+                        site.id,
+                        self.dir.display()
+                    );
                 }
             }
         }
         if stats.errors > 0 {
             eprintln!(
-                "memo: ERROR site {}: {} stored results named a floor this grid does not have or did not read back (a key that \
-                 misses an input?)",
-                site.id, stats.errors
+                "memo: ERROR site {} in {}: {} stored results named a floor this grid does not have or did not read back (a key \
+                 that misses an input?)",
+                site.id,
+                self.dir.display(),
+                stats.errors
             );
         }
         self.stats.push(stats);

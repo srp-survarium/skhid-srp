@@ -27,7 +27,6 @@ Gas filter	Газавы фільтр
 Fatal headshot	Смяротнае трапленне ў галаву
 flies off	зляцае
 About it	Пра прадмет
-premium	прэміум
 level	узровень
 Weight	Вага
 Details	Падрабязней
@@ -50,11 +49,8 @@ By set	Па наборы
 By slot	Па слоце
 Wiki	Вікі
 Equipment	Экіпіроўка
-Equipment reference	Даведнік экіпіроўкі
-pieces	прадметаў
 Nothing matches.	Нічога не знойдзена.
 Stats	Статыстыка
-Public matches	Публічныя матчы
 The stats need JavaScript.	Для статыстыкі патрэбны JavaScript.
 Skhid	Skhid
 mode {0}	рэжым {0}
@@ -73,7 +69,7 @@ Time left	Да канца
 Score	Лік
 No battle has been fought yet. Be the first.	Яшчэ не было ніводнага бою. Будзьце першымі.
 Player	Гулец
-Rating	Рэйтынг
+Favourite weapon	Улюбёная зброя
 online	анлайн
 rooms	пакояў
 in rooms	у пакоях
@@ -94,7 +90,6 @@ Legal notice	Прававая інфармацыя
 Not found.	Не знойдзена.
 Too many wrong tokens; wait a minute.	Занадта шмат няправільных токенаў; пачакайце хвіліну.
 Wrong token.	Няправільны токен.
-No such user.	Няма такога карыстальніка.
 New accounts are taken again.	Новыя акаўнты зноў прымаюцца.
 New accounts are refused; existing players sign in as before.	Новыя акаўнты не прымаюцца; гульцы з акаўнтам уваходзяць як раней.
 Maintenance cancelled.	Тэхнічныя работы адменены.
@@ -104,13 +99,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	Тэхнічныя работы
 for {hours} h	на {hours} гадз
 for good	назаўсёды
 Address {net} banned {how_long}; {kicked} session(s) ended.	Адрас {net} заблакаваны {how_long}; завершана сесій: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Няма такога карыстальніка ці адраса. Калі гэтае імя ў некалькіх акаўнтаў, пакажыце імя для ўваходу.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} заблакаваны {how_long}; завершана сесій: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 І яго адрас {net} (завершана яшчэ сесій: {more}).
  Its address is not known, so no address was banned.	 Яго адрас невядомы, таму адрас не заблакаваны.
 Address {net} unbanned.	Адрас {net} разблакаваны.
 {net} was not banned (a range is lifted as it was banned).	{net} не быў заблакаваны (дыяпазон здымаецца такім, якім яго заблакавалі).
-No such user or address.	Няма такога карыстальніка ці адраса.
 {target} unbanned.	{target} разблакаваны.
 {target} was not banned.	{target} не быў заблакаваны.
  Its address {ip} too.	 І яго адрас {ip}.
@@ -152,8 +145,8 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Запусціце <code>Skhid
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	Windows папярэджвае пра невядомага выдаўца? Дазвольце запуск.<br>Linux: <code>bash Skhid.sh launcher</code>, гл. <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	Windows папярэджвае пра невядомага выдаўца? Дазвольце запуск.<br>Linux: <code>bash Skhid.sh</code>, гл. <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Запусціце <code>play_skhid.bat</code> у тэчцы <code>game\\binaries\\x86</code>.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	Skhid («усход» па-ўкраінску) — сервер супольнасці, на якім кліент Survarium {version} зноў можа ўваходзіць, гандляваць, збіраць атрады і гуляць матчы.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	Discord праекта: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
+Source code: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>	Зыходны код: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>
 Early test server.	Ранні тэставы сервер.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Магчымыя памылкі і збоі. Ваш прагрэс, прадметы і акаўнты могуць знікнуць або быць скінуты ў любы момант, а сервер могуць спыніць у любы момант. Гуляючы, вы з гэтым згаджаецеся.
 How to play	Як гуляць
@@ -167,7 +160,6 @@ New accounts are refused for now.	Новыя акаўнты цяпер не пр
 Take new registrations	Прымаць новыя рэгістрацыі
 Shown once the token is right.	Паказваюцца пасля правільнага токена.
 Password	Пароль
-User name	Імя карыстальніка
 Silver, + or -	Срэбра, + або -
 Change	Змяніць
 Admin	Адміністратар
@@ -178,12 +170,9 @@ Unban	Разбан
 Bans	Баны
 Maintenance	Работы
 Signups	Рэгістрацыя
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Імя карыстальніка, адрас або дыяпазон (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Гадзіны (пуста — назаўсёды)
-Reason (only admins see it)	Прычына (бачаць толькі адміны)
 Also ban the address it last signed in from	Таксама заблакаваць адрас, з якога ён уваходзіў апошнім
 Ban	Заблакаваць	button
-User name, or an address or range	Імя карыстальніка, адрас або дыяпазон
 Also lift the ban of its last address	Таксама разблакаваць яго апошні адрас
 Unban	Разблакаваць	button
 Refresh	Абнавіць
@@ -227,8 +216,6 @@ Address	Адрас
 Chat mutes	Адключаныя чаты
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 База была занятая: srp запіша гэта на працягу некалькіх секунд (гісторыя ніжэй з'явіцца наступным разам).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Памылка: змена ёсць толькі ў памяці: база яе не прыняла ({error}). srp паўторыць запіс; праверце яго журнал.
-No 0.26g account has that id.	Ні ў аднаго акаўнта 0.26g няма такога id.
-More than one account has that character name: type its user name or #id.	Гэтае імя персанажа ёсць у некалькіх акаўнтаў: увядзіце імя для ўваходу або #id.
 Silver is a whole number, + or -, or empty.	Срэбра — цэлы лік, + або -, або пуста.
 {0}: silver {1} → {2} ({3}).	{0}: срэбра {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Увядзіце срэбра, каб дадаць (+) або забраць (-). Баланс ніжэй.
@@ -248,7 +235,6 @@ A reason is required: the player is told it.	Патрэбна прычына: я
 {name}'s chat muted {0}.	Чат {name} адключаны {0}.
 {name}'s chat was not muted.	Чат {name} не быў адключаны.
 {name}'s chat unmuted.	Чат {name} уключаны.
-Account: user name or character name	Акаўнт: імя для ўваходу або імя персанажа
 Reason (the player is told it)	Прычына (яе пакажуць гульцу)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Яго радкі чату не атрымлівае ніхто ні ў адным канале; замест гэтага ён атрымлівае "muted for &lt;прычына&gt;" (або "muted until &lt;час&gt; UTC: &lt;прычына&gt;"). Для зняцця патрэбны толькі акаўнт.
 Mute	Адключыць чат
@@ -264,7 +250,6 @@ no: it sees the change at its next sign-in	не: убачыць змену пр�
 User name	Імя для ўваходу	sign-in
 Character	Персанаж
 Account id	Id акаўнта
-ID	ID
 Earlier names	Ранейшыя імёны
 until {}	да {}
 In the game now	Цяпер у гульні
@@ -278,7 +263,6 @@ Apply to {0}	Прымяніць да {0}
 Done	Гатова
 Preview	Прагляд
 Silver	Срэбра
-Account: user name, character name or #id	Акаўнт: імя для ўваходу, імя персанажа або #id
 Reason (required; only admins see it)	Прычына (абавязкова; бачаць толькі адміны)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Прагляд паказвае баланс да і пасля; да «Прымяніць» нічога не мяняецца. Баланс не апускаецца ніжэй за 0. Адкрытая гульня адразу пакажа змену.
 Preview	Праглядзець	button
@@ -303,7 +287,6 @@ Worn	Надзета
 Modifications	Мадыфікацыі
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Спачатку спіс, потым прагляд таго, што будзе забрана; да «Прымяніць» нічога не мяняецца. Надзеты прадмет здымаецца з усіх камплектаў, як пры продажы. Адкрытая гульня адразу пакажа змену.
 List / preview	Спіс / прагляд
-(premium)	(прэміум)
 {0} of {1}	{0} з {1}
 Choose an item…	Выберыце прадмет…
 By item	Па прадмеце
@@ -311,13 +294,8 @@ level {0}	узровень {0}
 Can roll	Можа выпасці
 Comes with	Ёсць адразу
 Modifiers	Мадыфікатары
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	На прадмет выпадае да трох мадыфікатараў, кожны свайго віду. Чым мацнейшы, тым радзей.
 Weapons	Зброя
-Strengths from common to rare.	Сіла ад звычайнай да рэдкай.
 Built into some items	Убудаваныя ў некаторыя прадметы
-These never roll.	Гэтыя ніколі не выпадаюць.
-No account signs in with that user name (character names are not looked up).	Ніводны акаўнт не ўваходзіць з такім імем (імёны персанажаў не шукаюцца).
-Type the user name the player signs in with.	Увядзіце імя, з якім гулец уваходзіць у гульню.
 Check the account below, then press the reset button.	Праверце акаўнт ніжэй, потым націсніце кнопку скіду.
 That user name now means another account: nothing was changed. Check it below.	Гэтае імя цяпер азначае іншы акаўнт: нічога не зменена. Праверце яго ніжэй.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	Пароль {login} скінуты; завершана сесій: {ended}. Наступны ўваход, з любым паролем, задасць новы.
@@ -330,17 +308,14 @@ no	не
 Last sign-in	Апошні ўваход
 Signed in now	Цяпер у гульні
 Reset the password of {0}	Скінуць пароль {0}
-User name the player signs in with (not the character name)	Імя, з якім гулец уваходзіць (не імя персанажа)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Скідае пароль: наступны ўваход гульца, з любым паролем, задае яго як новы (рашэнне ўладальніка, 2026-10-18). Хто ўвойдзе першым, той яго і задасць, таму скідайце, калі гулец гатовы ўвайсці. Гульня, што ўвайшла ў гэты акаўнт, выйдзе з яго. Рэгістр не мае значэння.
 Quests	Заданні
 Pay by match level	Аплата па ўзроўні матчу
-Enter an account ID.	Увядзіце ID акаўнта.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Некарэктны нік: мінімум 3 сімвалы, не больш за 63 байты UTF-8, без прабелаў і кіравальных сімвалаў.
 A reason is required.	Патрэбна прычына.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Гэты нік або яго кірылічны/лацінскі двайнік ужо заняты.
 No such account ID.	Няма такога ID акаўнта.
 Account #{account_id} renamed: {0} → {1}.	Акаўнт #{account_id} перайменаваны: {0} → {1}.
-Account ID	ID акаўнта
 New nickname	Новы нік
 Reason (admin history only)	Прычына (толькі ў гісторыі адміністратара)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Мяняе нік адразу і бясплатна. Лагін і прагрэс захоўваюцца. Аднолькавыя нікі і кірылічныя/лацінскія двайнікі забароненыя.
@@ -375,12 +350,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Пункты
 Skhid wiki	Вікі Skhid
 Skhid · Survarium {version} community server	Skhid · сервер супольнасці Survarium {version}
 Skhid · Survarium {version} TEST server	Skhid · ТЭСТАВЫ сервер Survarium {version}
-COMMUNITY SERVER FOR SURVARIUM	СЕРВЕР СУПОЛЬНАСЦІ SURVARIUM
-TEST SERVER FOR SURVARIUM	ТЭСТАВЫ СЕРВЕР SURVARIUM
 {text} is not an item id: nothing was changed.	{text} — не id прадмета: нічога не зменена.
-Exp	Досвед	formula
-Total	Усяго	formula
-Experience gives levels, and every level gives one skill point.	Досвед дае ўзроўні, а кожны ўзровень — адно ачко навыкаў.
 Clan	Клан
 Matches	Матчы	stats
 Player name	Імя гульца
@@ -444,16 +414,18 @@ Accuracy	Дакладнасць
 Weapon	Зброя
 Kit	Камплект
 Favourite equipment	Любімая экіпіроўка
+Nothing in this kit.	У гэтым камплекце нічога няма.
 1000+ shots	1000+ стрэлаў
 5+ matches	5+ матчаў
 HS %	У галаву %
 Avg distance	Сяр. дыстанцыя
 Through walls	Праз сцены
-WALLS %	СЦЕНЫ %
+Walls %	Сцены %
 Ricochets	Рыкашэтам
 No weapons counted yet.	Зброя яшчэ не падлічана.
 No public matches yet.	Публічных матчаў яшчэ няма.
 No player with public matches named “{}”.	Гульца з публічнымі матчамі па імені «{}» няма.
+No player with the id {} has public matches.	Гульца з ідэнтыфікатарам {} і публічнымі матчамі няма.
 No clan tagged [{}].	Клана [{}] няма.
 No public match {}.	Публічнага матчу {} няма.
 This server keeps no match history.	Гэты сервер не захоўвае гісторыю матчаў.
@@ -522,7 +494,7 @@ Everyone plays his own kits.	Кожны гуляе сваімі камплект
 Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Усе гуляюць тымі ж {0} выпадковымі камплектамі, у кожным адзін пісталет; трэці камплект пусты.
 Pistols of levels {0}: {1}.	Пісталеты ўзроўняў {0}: {1}.
 A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	Пакой атрымлівае дыяпазоны да свайго ўзроўню; пакой вышэй за 10 узровень гуляе 0–5 або 6–10.
-Two different pistols of the band, with random armour, bonuses and attachments.	Два розныя пісталеты дыяпазону, з выпадковай бранёй, бонусамі і абвесам.
+Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.	Два розныя пісталеты дыяпазону, браня ўзроўняў {0}, з выпадковымі бонусамі і абвесам.
 {0} % of FFA cards.	{0} % картак FFA.
 FFA: Roulette	FFA: Рулетка
 FFA: Pistols	FFA: Пісталеты
@@ -597,14 +569,12 @@ Pistol	Пісталет
 Shotgun	Драбавік
 Assault rifle	Штурмавая вінтоўка
 Machine gun	Кулямёт
-Skhid revision {revision}	Skhid, рэвізія {revision}
 Stat	Характарыстыка
 Better	Лепш
 Worse	Горш
 weapons	адз. зброі	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Параўноўвайце зброю або разгортвайце радок, каб убачыць шкоду, кіравальнасць, дакладнасць, аддачу і разгойдванне прыцэла.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Значэнні з выбраным патронам, спачатку са стандартным для зброі. Мадыфікацыі і бонусы персанажа не ўлічаны. Картка ў гульні паказвае найбольшую шкоду і найбольшую бранябойнасць сярод усіх патронаў зброі.
 Find a weapon	Знайсці зброю
+Values with the chosen round, without upgrades or character bonuses.	Значэнні з выбраным патронам, без мадыфікацый і бонусаў персанажа.
 Weapon class	Клас зброі
 All classes	Усе класы
 Damage: high to low	Шкода: па змяншэнні
@@ -613,7 +583,6 @@ Compare weapons	Параўнанне зброі
 Only differences	Толькі адрозненні
 Color better / worse values	Вылучаць лепшыя / горшыя значэнні
 Recoil and spread →	Аддача і раскід →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Выберыце дзве адзінкі зброі для параўнання. Аднолькавыя значэнні і нейтральныя ўласцівасці захоўваюць звычайны колер.
 No differences in the displayed stats.	Адрозненняў у паказаных характарыстыках няма.
 m	м	unit
 kg	кг	unit
@@ -638,7 +607,6 @@ Movement speed modifier	Мадыфікатар хуткасці перамяшч
 Base aim zoom	Базавае павелічэнне прыцэла
 Fire modes	Рэжымы стральбы
 Accuracy & spread	Дакладнасць і раскід
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	Значэнні раскіду падаюцца ў адзінках гульні. Параметры росту і аднаўлення паказаны без ацэнкі «лепш/горш».
 Base dispersion	Базавы раскід
 Hip-fire spread multiplier	Множнік раскіду ад сцягна
 Spread added per shot	Раскід ад стрэлу
@@ -900,16 +868,14 @@ Top-down view of	Выгляд зверху:
 Now click the target.	Цяпер націсніце на мэту.
 Click the shooter, then the target.	Націсніце на стралка, потым на мэту.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Аранжавае кола: поўная шкода да {from} м; пункцірнае: мінімум ад {to} м.
-health shown ×100 (body 100, head 40)	здароўе ×100 (цела 100, галава 40)
 Shooter	Стралок
-fires	страляе
 Distance to target	Дыстанцыя да мэты
 Wall in front of the target	Сцяна перад мэтай
 Weapon bonuses	Бонусы зброі
-— — HIT — →	— — ТРАПЛЕННЕ — →
-takes the hit	атрымлівае трапленне
 Current pain	Бягучы боль
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	Боль, які мэта ўжо мае ад ранейшых трапленняў. Спадае да нуля па 10 за секунду, калі 8 с няма трапленняў.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Тая ж дыстанцыя, сцяна, частка цела, браня і эфекты мэты. Кожная зброя бярэ свой лепшы патрон для гэтай мэты, калі не выбраны «стандартны патрон». Націсніце на радок, каб выбраць гэту зброю.
+Spread values use the game's own units.	Значэнні раскіду падаюцца ў адзінках гульні.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	Боль спадае да нуля па {rate} за секунду, калі {s} с няма трапленняў.
 Armour bonuses	Бонусы брані
 Artefacts, drugs & skills	Артэфакты, прэпараты і навыкі
 Measure on a map	Вымераць на карце
@@ -918,7 +884,6 @@ bullet before armour	куля да брані
 after this armour	пасля гэтай брані
 Every body part, this shot	Кожная частка цела, гэты стрэл
 Every weapon against this target	Уся зброя супраць гэтай мэты
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Тая ж дыстанцыя, сцяна, частка цела, браня і эфекты мэты. Кожная зброя бярэ свой лепшы патрон для гэтай мэты, калі не выбраны «стандартны патрон». Націсніце на радок, каб выбраць гэту зброю.
 Formula	Формула
 Healing	Лячэнне
 Previous shot	Папярэдні стрэл
@@ -958,10 +923,10 @@ Next activation	Наступная актывацыя
 Regeneration limit	Мяжа рэгенерацыі
 Missing health restored	Аднаўленне страчанага здароўя
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Кожная актывацыя пакідае артэфакту 80% сілы: 100 → 80 → 64 → 51%…, і 90%, пакуль у кішэні яго ўладальніка {booster}: 100 → 90 → 81 → 73%… Ён не вычэрпваецца, а актывацыі застаюцца з гэтай копіяй, пакуль вы не атрымаеце новую.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Кожны радок: пасля столькіх актывацый па 80% — пасіў цяпер і наступная актывацыя. Слабеюць толькі копіі, якія актывавала клавіша.
 It still cures injuries on every activation.	Ён па-ранейшаму лечыць траўмы пры кожнай актывацыі.
 Its skills work at its power: {skills}.	Яго навыкі дзейнічаюць з яго сілай: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	Мяжа рэгенерацыі дадаецца да ўласнай мяжы кожнай часткі цела, але не вышэй за поўную.
+Only the copies a press fires wear.	Слабеюць толькі копіі, якія актывавала клавіша.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Анамаліі
@@ -1028,7 +993,8 @@ Decals	Нашыўкі
 Every camouflage: how to get it.	Усе камуфляжы: як іх атрымаць.
 Every decal: how to get it.	Усе нашыўкі: як іх атрымаць.
 Given to account {0}	Выдаецца акаўнту {0}
-Premium	Прэміум
+Sold by every trader	Прадаюць усе гандляры
+Pictures	Карцінкі
 Flags	Сцягі
 Coats of arms and emblems	Гербы і эмблемы
 {count} items, each given to the account of the same id	Прадметаў: {count}; кожны выдаецца акаўнту з тым жа ID
@@ -1036,7 +1002,8 @@ Sold by the factions	Прадаюць фракцыі
 Badges	Значкі
 Drops	Выпадаюць
 Original drops	Выпадаюць: арыгінальныя
-Original premium	Прэміум: арыгінальныя
+Weapon paints	Афарбоўкі зброі
+Armour looks	Выгляд экіпіроўкі
 Given	Выдаюцца
 Each faction sells its own for silver.	Кожная фракцыя прадае свае за срэбра.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Прадаюцца за срэбра: значок фракцыі прадае гэтая фракцыя са звання, якое ён называе, астатнія — усе гандляры.
@@ -1048,7 +1015,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Імя для ў
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	Акаўнт #{account_id} створаны: імя для ўваходу {login}, паказваецца як {name}. Першы ўваход задае пароль; калі ім не скарыстацца, акаўнт сыходзіць {at} UTC.
 An account signs in with that user name already.	З гэтым імем для ўваходу ўжо ёсць акаўнт.
 Create	Стварыць
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Стварае акаўнт, нават калі рэгістрацыя закрытая. Пароля ў яго няма: першы ўваход гульца з гэтым імем задае яго. Калі за {hours} гадзін ніхто не ўвойдзе, акаўнт сыходзіць і ўвайсці ў яго ўжо нельга.
 New account	Новы акаўнт
 Not signed in yet	Яшчэ не ўваходзілі
 Shown name (empty: from the user name)	Паказанае імя (пуста: з імя для ўваходу)
@@ -1103,3 +1069,200 @@ Medicine	Медыкаменты
 Boosters	Стымулятары
 Grenades and traps	Гранаты і капканы
 Other	Іншае
+# The stats' Bot runs board.
+Solo	Сола
+Fastest win	Найхутчэйшая перамога
+Most kills	Найбольш забойстваў
+Time	Час
+Side	Бок	team
+Team size	Памер каманды
+Revision	Рэвізія
+All revisions	Усе рэвізіі
+Party	Група
+All sizes	Усе памеры
+Equipment level	Узровень экіпіроўкі
+Date	Дата
+No runs yet.	Забегаў пакуль няма.
+held {}	{} на вяршыні
+new	новы	record
+Speedruns	Спідраны
+Speedruns · Bot matches	Спідраны · Матчы з ботамі
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	Skhid («усход» па-ўкраінску) — сервер супольнасці, які вяртае Survarium {version}: уваход у гульню, атрады і матчы.
+Set	Набор
+Sets	Наборы
+Pieces	Прадметы
+Bonus	Бонус
+A kit that wears every piece of a set gets its bonus.	Камплект, у якім надзеты ўсе прадметы набору, атрымлівае яго бонус.
+Set bonus (total)	Бонус набору (агульны)
+Shot sequence	Серыя стрэлаў
+Head + body	Галава + цела
+Body only	Толькі цела
+Add shot	Дадаць стрэл
+Remove shot	Прыбраць стрэл
+Distance	Адлегласць
+Falls at shot {n}	Падае на стрэле {n}
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Стрэлы адзін за адным па мэце вышэй (яе браня, прэпараты і боль). Пасля апошняга — тая ж частка зноў, пакуль мэта не ўпадзе.
+
+# The wiki's formulas (src/formulas.rs)
+A body part takes {damage}	Частка цела атрымлівае {damage}
+A bullet that takes health ends the heal; not {0}'s	Куля, што забрала здароўе, перарывае лячэнне; {0} — не
+A kill: silver × the match level's factor; staying to the end: +{finish}	Забойства: срэбра × каэфіцыент узроўню матча; да канца матча: +{finish}
+A kill: {silver} silver, {xp} experience	Забойства: {silver} срэбра, {xp} досведу
+A weapon's own rolls first, then gear, skills and artefacts	Спачатку ўласныя мадыфікатары зброі, потым экіпіроўка, навыкі і артэфакты
+After	Праз
+After armour = damage × (1 − (armour − penetration))	Пасля брані = шкода × (1 − (браня − бранябойнасць))
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Браня: усе надзетыя рэчы на часцы, у якую трапілі, разам; бранябойнасць: адна на любой дыстанцыі
+At most {n} an item, one of a kind	Не больш за {n} на прадмет, кожны свайго віду
+Both at once	Абодва адначасова
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	Шкода роўна спадае ад {max} у цэнтры да {min} на {radius}; браня яе не спыняе
+Damage {damage}, penetration {pierce}: after armour {after}	Шкода {damage}, бранябойнасць {pierce}: пасля брані {after}
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Кожны стрэл тузае погляд; пры чарзе штуршкі складваюцца, перш чым зброя вяртаецца
+Every piece of a set worn: the set's bonus, on top of the rolls	Увесь набор надзеты: бонус набору звыш мадыфікатараў
+Falls	Падзенні
+Formulas	Формулы
+From 0	З 0
+From {safe}: damage to both feet, up to {most} each from {fatal}	З {safe}: шкода абедзвюм ступням, да {most} кожнай з {fatal}
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Поўная шкода да далёкасці зброі, потым спадае з хуткасцю кулі да мінімуму
+Grenade	Граната
+Grenades and zones	Гранаты і зоны
+Hit	Пападанне
+Hit box	Зона пападання
+Hits	Пападанні
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Як матч лічыць шкоду, браню, сцены, запаволенне, энергію і лячэнне.
+Infection −{lost}	Інфекцыя −{lost}
+Item level	Узровень прадмета
+Its total over its active time, after its use time	Увесь аб'ём — за час дзеяння, пасля часу ўжывання
+Keeps {kept}: damage {before} → {after}	Захоўвае {kept}: шкода {before} → {after}
+Leg 0	Нага 0
+Match level	Узровень матча
+Movement	Рух
+No sprint	Без спрынту
+Overdose	Перадазіроўка
+Pain protection	Абарона ад болю
+Pain taken × each drug's factor	Атрыманы боль × каэфіцыент кожнага прэпарата
+Pain taken ×{k}	Атрыманы боль ×{k}
+Pay	Узнагарода
+Pool	Пул
+Prices	Цэны
+Reload	Перазарадка
+Reload {time}	Перазарадка {time}
+Reroll {reroll}, upgrade {upgrade} silver	Перакід {reroll}, паляпшэнне {upgrade} срэбра
+Respawn	Адраджэнне
+Rolls	Выпадковыя мадыфікатары
+Selling pays {share} of the price	Продаж дае {share} цаны
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Запаволенне = спыняльная сіла пападанняў за апошнія {window}, разам; не больш за {cap}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Раскід = зброі + ад становішча + ад стрэлаў; пры поўным прыцэльванні — толькі зброі
+Spread and recoil	Раскід і аддача
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Спрынт −{sprint} за секунду, скачок −{jump}; аднаўленне +{regen} за секунду, праз {pause} пасля апошняга расходу
+Stacking	Складанне
+Stamina	Энергія
+Stamina 0	Энергія 0
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Сіла = забойствы ÷ смерці на ўзроўні матча; моцныя гульцы ({kd} і больш) дзеляцца пароўну
+Teams	Каманды
+{n} grades a kind, weakest first: {chances}	{n} ступені кожнага віду, ад слабейшай: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Праз сцяну: шкода, бранябойнасць і хуткасць × доля, што застаецца
+Up to	Да
+Wall armour	Браня сцяны
+Wall penetration	Прабіццё сцен
+Walls	Сцены
+Wounds	Раненні
+after the last hit that hurt	пасля апошняга пападання, што параніла
+no jump	без скачка
+no jump, no breath hold	без скачка, без затрымкі дыхання
+no sprint	спрынт недаступны
+sprint	спрынт даступны
+{0} at 0: death	{0} на 0: смерць
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} на 0: хуткасць {1}; без спрынту і скачкоў {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} на 0: шырэйшы роскід; абедзве: без прыцэльвання, гранат і двухручнай зброі
+{0} under {1}: speed {2}	{0} ніжэй за {1}: хуткасць {2}
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} і абязбольванне ({relief}) адначасова: −{rate} інфекцыі за секунду
+†: lethal at 0	†: смяротны на 0
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Пападанне: шкода вынослівасці зброі × каэфіцыент патрона × (1 − ваша абарона), раз за кулю
+Chambering × the round's factor	Дасыланне × каэфіцыент патрона
+Reload {time}, chambering {chamber}	Перазарадка {time}, дасыланне {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Спыняецца, калі бранябойнасць не вышэй за браню сцяны ÷ (1 + прабіванне сцен зброі і патрона)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} АЗ/с × (1 + сума ніжэй), праз {delay} пасля апошняга пападання
+A hit {each} × {k}; the most {most}	Пападанне {each} × {k}; максімум {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Пападанне: шкода пасля брані × доля часткі цела ідзе ў яе пул, а × яе доля болю — у боль; абязбольвальныя памяншаюць долю болю
+A hit: stamina −{base} × {k} = −{drain}	Пападанне: энергія −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Час прыцэльвання = зброі × (1 + яе мадыфікатар) × (1 + сума ніжэй)
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Затрымка дыхання {hold} × (1 + сума ніжэй); да канца або пры раненні: задышка, новая затрымка толькі праз {wait}
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Грузападымальнасць {most}: хуткасць {speed}, энергія на спрынт ×{spend}, {sprint}
+Carried	Груз
+Each foot {foot}, pain −{pain}	Кожная ступня {foot}, боль −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Усё на адной характарыстыцы спачатку складваецца, потым дзейнічае адзін раз: значэнне × (1 + сума)
+Height	Вышыня
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Перазарадка = час перазарадкі × (1 + мадыфікатар зброі) ÷ (1 + сума ніжэй)
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Адраджэнне = час рэжыму × (1 + сума ніжэй), з акругленнем уверх да {step}
+Respawn {base} × {k} = {time}	Адраджэнне {base} × {k} = {time}
+Spawn protection {time}; firing ends it	Абарона пасля з'яўлення {time}; стрэл яе здымае
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Спрынт {base} × {k} = −{use} за секунду: поўнай шкалы хапае на {time}
+Weapon's aim time roll	Мадыфікатар часу прыцэльвання зброі
+Weapon's reload roll	Мадыфікатар перазарадкі зброі
+Weapon's stopping power roll	Мадыфікатар спыняльнай сілы зброі
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (артэфакт): час прыцэльвання {passive} у слоце, яшчэ {active} падчас дзеяння
+{name} (artefact, while active): slow × {k}	{name} (артэфакт, падчас дзеяння): запаволенне × {k}
+{name} (skill)	{name} (навык)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (навык): здароўе рук і ног +{p} за ранг
+{name} (skill): starts {s} sooner a rank	{name} (навык): пачынаецца на {s} раней за ранг
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (навык): {painkiller} дзейнічае {base} → {ranks}
+{name} lasts {time}	{name} дзейнічае {time}
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (навык, калі дзейнічае {painkiller}): запаволенне × {list} па рангах
+{name}, after its heal: pain × {k}	{name}, пасля лячэння: боль × {k}
+{name}: pain × {k}	{name}: боль × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} з {max}: пападанняў да нуля — {n}; болю — {m}
+No players yet	Гульцоў пакуль няма
+Side {n}	Бок {n}
+★: strong, K/D {kd} or more	★: моцны, K/D {kd} і больш
+A hit	За пападанне
+A second	За секунду
+Acid	Кіслата
+Armour on {part}	Браня: {part}
+Blunt	Удар
+Burner	Жарка
+Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Шкода за секунду × (1 − (ізаляцыя − прабіўная сіла зоны)), па кожнай частцы, якую яна б'е
+Dead in {time}	Смерць праз {time}
+Electra	Электра
+Empty in	Пусты праз
+Frogs	Жабы
+Fruit	Плады
+Gas	Газ
+No damage	Без шкоды
+Not lethal	Не смяротна
+One bullet, two parts	Адна куля, дзве часткі
+Parts	Часткі
+Rust	Іржа
+Stalactites	Сталактыты
+Swamp	Балота
+Toxic moss	Атрутны мох
+Toxins and radiation go to infection; the rest to the part's pools and pain	Таксіны і радыяцыя ідуць у інфекцыю; астатняе — у пулы часткі і боль
+Under the bridge	Пад мостам
+Windmill	Ветраны млын
+Zone	Зона
+piercing	прабіўная сіла
+roll	мадыфікатар
+{name} (skill): isolation +{p} a rank	{name} (навык): ізаляцыя +{p} за ранг
+{name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (навык): толькі кулі і асколкі ў зоне, не сама зона
+{name}, while on: no toxins through the face	{name}, пакуль уключаны: ніякіх таксінаў праз твар
+{name}: infection from toxins × {k}	{name}: інфекцыя ад таксінаў × {k}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Вага = вага кожнага прадмета × (1 + яго мадыфікатары вагі) × колькасць; патрон важыць вагу магазіна ÷ яго ёмістасць, і ў зброі таксама
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Мяжа = {max} кг + выбранае ніжэй; t = (вага − {min}) ÷ (мяжа − {min}), ад 0 да 1
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Хуткасць {speed} × (1 + памяншэнні ніжэй) × t; выдаткі вынослівасці на спрынт × (1 + {spend} × t); на мяжы без спрынту
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Таксама: на мяжы вагі, з батарэяй або артэфактам паляўнічага ў руках, пры прыцэльванні, стральбе, прысяданні ці хадзе назад
+Aim time {time}	Час прыцэльвання {time}
+Breath hold	Затрымка дыхання
+Breath hold {time}	Затрымка дыхання {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Ляціць далей з шкодай на далёкай дыстанцыі: {damage} (бранябойнасць падае разам з ёй: {from} → {to})
+Hits {part}: {damage} after its armour	Трапляе ў {part}: {damage} пасля брані
+Pain takes {share} of it: {damage}	Боль бярэ {share} ад яго: {damage}
+Sway	Хістанне
+Sway × (1 + the sum below)	Хістанне × (1 + сума ніжэй)
+Sway × {k}	Хістанне × {k}
+{name} takes it to {damage}	{name} змяншае да {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — лічыцца толькі большае пападанне, а не {a} + {b}
+Body doll colours	Колеры фігуркі цела
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	HUD фарбуе частку па здароўі яе пула: без колеру, калі поўны, аранжавы да мяжы рэгенерацыі, далей да чырвонага на 0
+Regenerates up to {limit}	Рэгенеруе да {limit}
+{name} (skill): up to {limit}	{name} (навык): да {limit}
+no sprint, no jump for {time}	без спрынту і скачкоў {time}
+wider spread; both: no aim, no grenades, no two-handed weapons	шырэйшы роскід; абедзве: без прыцэльвання, гранат і двухручнай зброі

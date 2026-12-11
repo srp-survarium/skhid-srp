@@ -53,7 +53,10 @@
 //!   bags, the boosters' and premium items' bonuses) are only ever
 //!   `default_modifications`; in srp's data one ammo bag (1050, type 17)
 //!   rolls on body armour, a single strength (the owner, 2026-12-06;
-//!   `docs/notes/built-in-bonuses.md`).
+//!   `docs/notes/built-in-bonuses.md`), and the premium items' pay bonuses
+//!   roll, a single strength each (types 35 to 40, the owner, 2026-12-07):
+//!   silver (1230) on guns, experience (1240) and reputation with the
+//!   piece's faction (1250..=1280) on body armour and trousers.
 //! - [srp] An item rolls no type it comes with built in, but a modification
 //!   whose row has `srp_stacks_with_built_in` (the one ammo bag, the owner,
 //!   2026-12-06: "ammo +1 should be rollable on items which have builtin
@@ -639,9 +642,9 @@ pub fn upgrade_slots(host_dict_id: u16, upgrade_dict_id: u16) -> &'static [u8] {
 /// `*_camo`) into [`CAMO_SLOT`] of an item with `camo_available`
 /// ([`WEAPON_CAMO_SLOT`] of a weapon, [`camo_slot`]), a decal (category 26,
 /// `*_decl`) into the [`DECAL_SLOTS`] of one with `decal_available`. Empty:
-/// it does not go on. `items_compatibility` pairs no cosmetic with
-/// anything, so any camouflage goes on any such item [as far as the data
-/// says].
+/// it does not go on. [srp] A camouflage `items_compatibility` pairs with
+/// weapons or armour pieces is theirs alone ([`OwnCamouflages`](super::dictionary::OwnCamouflages));
+/// any other goes on any such item.
 ///
 /// An upgrade's record holds the upgrade item's own dict id, so these are
 /// also the slots a record of that dict id may be in.
@@ -665,6 +668,9 @@ pub fn upgrade_slots_with(
         return &[];
     };
     if upgrade.modification == 0 {
+        return &[];
+    }
+    if !Dictionary::shared().own_camouflages.goes_on(upgrade_dict_id, host_dict_id) {
         return &[];
     }
     let host_kind = item_params(host_dict_id).map_or("", |params| params.kind);

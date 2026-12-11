@@ -82,7 +82,7 @@ start them: the two login servers share one port.
    in that match; then the one that counts for less (the lead counts
    too). After the match everyone is in the room again for the next vote; a player leaves by
    itself, or when its game is gone. A player's level is the client's own
-   "equipment level" (its highest kit, moved up by its rating); the
+   "equipment level" (its highest kit); the
    match's level (the reward multipliers) is the mean of its players'.
    Only a game of patch revision 5 or later plays in rooms. A clan team's
    match is drawn uniformly from `SRP_MATCH_MODES` / `SRP_MATCH_MAPS`.
@@ -225,7 +225,7 @@ One player against the server's own bots, chosen in srp's changed lobby movie (`
 |---|---|---|
 | `SRP_PVB` | on (the compose file sets it too) | `off`: the mode is not offered |
 | `SRP_PVB_MAX_MATCHES` | 5 | The most matches against bots at once, 1 to 20 (choices held for a Play count too). With `SRP_PVB=on` the match server keeps up to this many bots' maps in memory (or `SRP_MAPDATA_AT_ONCE` if more): about 35-70 MB each |
-| `SRP_PVB_PAY` | 0.25 | The share of a match's silver and experience such a match gives, 0 to 1 (its drop comes every time, as in any match, but not for a score of 0). Only a match that came to its own end (the mode's rule or the time limit) with its player in it pays at all: one left, lost or stalled pays nothing. It counts for no quest and no daily bonus, and moves no rating |
+| `SRP_PVB_PAY` | 0.25 | The share of a match's silver and experience such a match gives, 0 to 1 (its drop comes every time, as in any match, but not for a score of 0). Only a match that came to its own end (the mode's rule or the time limit) with its player in it pays at all: one left, lost or stalled pays nothing. It counts for no quest and no daily bonus, and moves no balance rating |
 | `SRP_PVB_STALL_S` | 60 | A match against bots whose player has been asked for its world this long and uploaded none while it plays is over (as deserted), 10 to 3600 |
 | `SRP_PVB_REJOIN_S` | 30 | A match against bots whose last player times out (its link went silent; not its own Leave, nor a removal as idle) goes on this long with that place held, 0 to 300 (0: over at once, as before). The player's game, started anew, comes back to its place by Play; nobody back in time, the match is over as deserted. `match.log` says when the place is held, when its player is back and when the hold runs out; `lobby.log` says when the lobby sends the player back to it |
 | `SRP_PVB_RUSHER_KIT` | `9-10=alt,13-15=smg` | The kit the rusher bots of the tiers 9-10 and 13-15 wear (`docs/notes/pvb-tiers.md` §3.1): the owner's `9-10=alt,13-15=smg` when unset; `control` (the old kit: the SPAS-12 with buckshot), `smg` (the tier's SMG: `sr2m`, `fn_p90`), `alt` (`ump45`, `kriss_vector`), `slug` or `helmet` (the SPAS-12 with slugs or buckshot and the SMG kit's helmet). One word for both tiers or `9-10=alt,13-15=smg`; read when the server starts. A kit whose items the game data lacks is the old kit |
@@ -281,8 +281,8 @@ up. With its account named here the server knows that instead:
   (`trusted_by` 1), within the plausibility limits. A match with bots and no
   real client connected for 45 s is over.
 - **Rewards**: a bot's account is settled as any account. A match with a bot
-  in it moves nobody's rating; a bot gets no daily bonus and starts no run
-  of bonus days; bots are not in the ranking.
+  in it moves nobody's balance rating; a bot gets no daily bonus and starts
+  no run of bonus days; bots are not on the Players page.
 
 Without the setting a bot is a player like any other, and a match of one
 real client and one bot never gets a trusted world after the first (two
@@ -320,6 +320,7 @@ name belongs to whoever registers it first, as any name does.
 | `SRP_ADMIN_TOKEN` | unset | The admin page is off without it … |
 | `SRP_ADMIN_PATH` | unset | … and without this: it is served at `/<SRP_ADMIN_PATH>` (a long random name) |
 | `SRP_ADMIN_IPS` | `127.0.0.1,::1` | Addresses or ranges that may open it; anyone else gets the plain 404 |
+| (none) | | `/admin`: the same forms for game accounts whose role is admin (`release/moderate admin <name> on`), signed in with their game login (`docs/notes/account-moderation.md`, "The two admin pages") |
 | `SRP_WEB_TRUST_PROXY` | off | `on`: the client is the last `X-Forwarded-For` entry (a reverse proxy in front) |
 | `SRP_DOWNLOAD_FILE` | unset | A file handed out at `/download` (5 at a time, resumable) |
 | `SRP_DOWNLOAD_URL` | unset | Or a `https://` link for the download button |
@@ -369,9 +370,9 @@ read by the 0.21d browser server and by the compose file's caddy, not by the
   lines of text (and `min-revision`); the file is read again when its size or time changes,
   so a new ZIP put in its place is seen without a restart. The second is the
   page the launcher shows in its window (899 by 335, made for Internet
-  Explorer's engine, one script of its own, nothing from another host): the ten best
-  players by rating among those who were in a match (name, clan tag, level,
-  rating; test bots left out), players online, searching, matches running,
+  Explorer's engine, one script of its own, nothing from another host): the first ten
+  of the Players page with a favourite weapon (name, clan tag, level, the
+  weapon and its matches; test bots left out; `notes/match_history.md`), players online, searching, matches running,
   accounts, battles fought (how often an account was put in a match, all
   accounts together), clans, a planned maintenance, the legal notice.
   Ukrainian for `?lang=ua`, else as every page. Its numbers are counted again
@@ -448,7 +449,7 @@ Implemented (coded and tested):
 | Skills | Set, reset for silver |
 | Quests | Choosing a faction, daily quests, progress and pay after a match |
 | Queue and matches | Play alone or as a squad, leave, rejoin after a new sign-in (`MatchRegistry::reseat`) |
-| Results | Rewards (experience, silver, reputation, levels, rating, drops, item wear), the results screen, player details, the drop card |
+| Results | Rewards (experience, silver, reputation, levels, drops, item wear), the results screen, player details, the drop card |
 | Social | Chat (one general channel for every language: the owner's rule, as on 0.21d; private, squad), friends, ignore list, squads, important messages, online counts, the ranking. A name that is no player gets the game's "Player not found." (`social.md` §9) |
 | Operator | The web page above; the operator's text |
 

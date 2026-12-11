@@ -27,7 +27,6 @@ Gas filter	Gázszűrő
 Fatal headshot	Halálos fejlövés
 flies off	lerepül
 About it	Leírás
-premium	prémium
 level	szint
 Weight	Súly
 Details	Részletek
@@ -50,11 +49,8 @@ By set	Szett szerint
 By slot	Rekesz szerint
 Wiki	Wiki
 Equipment	Felszerelés
-Equipment reference	Felszereléstár
-pieces	db
 Nothing matches.	Nincs találat.
 Stats	Statisztika
-Public matches	Nyilvános meccsek
 The stats need JavaScript.	A statisztikához JavaScript kell.
 Skhid	Skhid
 mode {0}	mód: {0}
@@ -73,7 +69,7 @@ Time left	Hátralévő idő
 Score	Állás
 No battle has been fought yet. Be the first.	Még nem volt csata. Légy te az első.
 Player	Játékos
-Rating	Értékelés
+Favourite weapon	Kedvenc fegyver
 online	online
 rooms	szoba
 in rooms	szobákban
@@ -94,7 +90,6 @@ Legal notice	Jogi nyilatkozat
 Not found.	Nem található.
 Too many wrong tokens; wait a minute.	Túl sok hibás token; várj egy percet.
 Wrong token.	Hibás token.
-No such user.	Nincs ilyen felhasználó.
 New accounts are taken again.	Új fiókokat ismét elfogadunk.
 New accounts are refused; existing players sign in as before.	Új fiókokat nem fogadunk el; a meglévő játékosok ugyanúgy bejelentkeznek.
 Maintenance cancelled.	Karbantartás lemondva.
@@ -104,13 +99,11 @@ Maintenance starts in {minutes} min, at {0} UTC.	A karbantartás {minutes} perc 
 for {hours} h	{hours} órára
 for good	végleg
 Address {net} banned {how_long}; {kicked} session(s) ended.	{net} cím kitiltva {how_long}; lezárt munkamenetek: {kicked}.
-No such user or address. A name several accounts share needs the user name they sign in with.	Nincs ilyen felhasználó vagy cím. Ha több fiók osztozik egy néven, a bejelentkezési név kell.
 {target} banned {how_long}; {kicked} session(s) ended.	{target} kitiltva {how_long}; lezárt munkamenetek: {kicked}.
  Its address {net} too ({more} more session(s) ended).	 A címe ({net}) is (további lezárt munkamenetek: {more}).
  Its address is not known, so no address was banned.	 A címe nem ismert, ezért cím nem lett kitiltva.
 Address {net} unbanned.	{net} cím tiltása feloldva.
 {net} was not banned (a range is lifted as it was banned).	{net} nem volt kitiltva (egy tartomány úgy oldható fel, ahogy kitiltották).
-No such user or address.	Nincs ilyen felhasználó vagy cím.
 {target} unbanned.	{target} tiltása feloldva.
 {target} was not banned.	{target} nem volt kitiltva.
  Its address {ip} too.	 A címe ({ip}) is.
@@ -152,8 +145,8 @@ Run <code>Skhid.bat</code> and press <b>PLAY</b>.	Indítsd el a <code>Skhid.bat<
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh launcher</code>, see <code>LINUX.txt</code>.	A Windows ismeretlen kiadóra figyelmeztet? Engedd futni.<br>Linux: <code>bash Skhid.sh launcher</code>, lásd <code>LINUX.txt</code>.
 Windows warns about an unknown publisher? Let it run.<br>Linux: <code>bash Skhid.sh</code>, see <code>LINUX.txt</code>.	A Windows ismeretlen kiadóra figyelmeztet? Engedd futni.<br>Linux: <code>bash Skhid.sh</code>, lásd <code>LINUX.txt</code>.
 Run <code>play_skhid.bat</code> in <code>game\\binaries\\x86</code>.	Futtasd a <code>play_skhid.bat</code> fájlt a <code>game\\binaries\\x86</code> mappában.
-Skhid (Ukrainian for “east”) is a community server that lets the Survarium {version} client sign in, trade, form squads and play matches again.	A Skhid (ukránul „kelet”) egy közösségi szerver, amelyen a Survarium {version} kliens újra be tud jelentkezni, kereskedni, osztagot alakítani és meccseket játszani.
 Project Discord: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>	A projekt Discordja: <a href="https://discord.gg/pxywZfaxRQ">discord.gg/pxywZfaxRQ</a>
+Source code: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>	Forráskód: <a href="https://github.com/srp-survarium/skhid-srp">github.com/srp-survarium/skhid-srp</a>
 Early test server.	Korai tesztszerver.
 It has bugs and may not work fully. Your progress, items and accounts can be lost or reset at any time, and the server may be stopped at any time. By playing you accept this.	Vannak benne hibák, és lehet, hogy nem működik teljesen. Az előrehaladásod, a tárgyaid és a fiókjaid bármikor elveszhetnek vagy visszaállhatnak, és a szerver bármikor leállhat. A játékkal ezt elfogadod.
 How to play	Hogyan játssz
@@ -167,7 +160,6 @@ New accounts are refused for now.	Új fiókokat egyelőre nem fogadunk el.
 Take new registrations	Új regisztrációk fogadása
 Shown once the token is right.	A helyes token után látható.
 Password	Jelszó
-User name	Felhasználónév
 Silver, + or -	Ezüst, + vagy -
 Change	Módosítás
 Admin	Admin
@@ -178,12 +170,9 @@ Unban	Tiltás feloldása
 Bans	Kitiltások
 Maintenance	Karbantartás
 Signups	Regisztráció
-User name, or an address or range (1.2.3.4, 1.2.3.0/24)	Felhasználónév, vagy cím vagy tartomány (1.2.3.4, 1.2.3.0/24)
 Hours (empty: for good)	Órák (üres: végleg)
-Reason (only admins see it)	Indok (csak adminok látják)
 Also ban the address it last signed in from	A legutóbbi bejelentkezés címének kitiltása is
 Ban	Kitiltás	button
-User name, or an address or range	Felhasználónév, vagy cím vagy tartomány
 Also lift the ban of its last address	A legutóbbi címe tiltásának feloldása is
 Unban	Feloldás	button
 Refresh	Frissítés
@@ -227,8 +216,6 @@ Address	Cím
 Chat mutes	Chatnémítások
  The database was busy: srp's saver writes it within seconds (the history below is shown next time).	 Az adatbázis foglalt volt: az srp mentője másodperceken belül kiírja (a lenti előzmények legközelebb látszanak).
  Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.	 Hiba: a változás csak a memóriában van: az adatbázis elutasította ({error}). Az srp újrapróbálja az írást; nézd meg a naplóját.
-No 0.26g account has that id.	Egyik 0.26g fióknak sincs ilyen azonosítója.
-More than one account has that character name: type its user name or #id.	Több fióknak is ez a karakterneve: add meg a felhasználónevét vagy a #azonosítóját.
 Silver is a whole number, + or -, or empty.	Az ezüst egész szám, + vagy -, vagy üres.
 {0}: silver {1} → {2} ({3}).	{0}: ezüst {1} → {2} ({3}).
 Type the silver to add (+) or take (-). The balance is below.	Írd be a hozzáadandó (+) vagy elveendő (-) ezüstöt. Az egyenleg lent látható.
@@ -248,7 +235,6 @@ A reason is required: the player is told it.	Indok szükséges: a játékos megk
 {name}'s chat muted {0}.	{name} chatje némítva {0}.
 {name}'s chat was not muted.	{name} chatje nem volt némítva.
 {name}'s chat unmuted.	{name} chatjének némítása feloldva.
-Account: user name or character name	Fiók: felhasználónév vagy karakternév
 Reason (the player is told it)	Indok (a játékos megkapja)
 Nobody gets its chat lines, on any channel; it gets "muted for &lt;reason&gt;" (or "muted until &lt;time&gt; UTC: &lt;reason&gt;") back instead. Unmute needs the account only.	Senki sem kapja meg a chatüzeneteit egyik csatornán sem; helyette visszakapja: "muted for &lt;indok&gt;" (vagy "muted until &lt;idő&gt; UTC: &lt;indok&gt;"). A feloldáshoz csak a fiók kell.
 Mute	Némítás
@@ -264,7 +250,6 @@ no: it sees the change at its next sign-in	nem: a következő bejelentkezéskor 
 User name	Bejelentkezési név	sign-in
 Character	Karakter
 Account id	Fiókazonosító
-ID	ID
 Earlier names	Korábbi nevek
 until {}	eddig: {}
 In the game now	Most játékban
@@ -278,7 +263,6 @@ Apply to {0}	Alkalmazás: {0}
 Done	Kész
 Preview	Előnézet
 Silver	Ezüst
-Account: user name, character name or #id	Fiók: felhasználónév, karakternév vagy #azonosító
 Reason (required; only admins see it)	Indok (kötelező; csak adminok látják)
 Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once.	Az előnézet mutatja az egyenleget előtte és utána; az Alkalmazásig semmi sem változik. Az egyenleg sosem megy 0 alá. A nyitott játék azonnal mutatja a változást.
 Preview	Előnézet	button
@@ -303,7 +287,6 @@ Worn	Viselt
 Modifications	Módosítások
 First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once.	Előbb a lista, aztán az elvett dolgok előnézete; az Alkalmazásig semmi sem változik. A viselt tárgy minden felszerelésről lekerül, mint eladáskor. A nyitott játék azonnal mutatja a változást.
 List / preview	Lista / előnézet
-(premium)	(prémium)
 {0} of {1}	{0} / {1}
 Choose an item…	Válassz tárgyat…
 By item	Tárgy szerint
@@ -311,13 +294,8 @@ level {0}	{0}. szint
 Can roll	Kaphat
 Comes with	Alapból
 Modifiers	Bónuszok
-An item rolls up to three modifiers, each of a different kind. The stronger, the rarer.	Egy tárgy legfeljebb három bónuszt kaphat, mindegyik más fajtájú. Minél erősebb, annál ritkább.
 Weapons	Fegyverek
-Strengths from common to rare.	Erősségek a gyakoritól a ritkáig.
 Built into some items	Egyes tárgyakba beépítve
-These never roll.	Ezek sosem sorsolódnak.
-No account signs in with that user name (character names are not looked up).	Egyik fiók sem jelentkezik be ezzel a felhasználónévvel (karakterneveket nem keresünk).
-Type the user name the player signs in with.	Írd be a felhasználónevet, amellyel a játékos bejelentkezik.
 Check the account below, then press the reset button.	Ellenőrizd lent a fiókot, majd nyomd meg a visszaállító gombot.
 That user name now means another account: nothing was changed. Check it below.	Ez a felhasználónév most egy másik fiókhoz tartozik: semmi sem változott. Ellenőrizd lent.
 The password of {login} is cleared; {ended} session(s) ended. Their next sign-in, with any password, sets the new one.	{login} jelszava törölve; lezárt munkamenetek: {ended}. A következő bejelentkezés bármilyen jelszóval beállítja az újat.
@@ -330,17 +308,14 @@ no	nem
 Last sign-in	Utolsó bejelentkezés
 Signed in now	Most bejelentkezve
 Reset the password of {0}	{0} jelszavának visszaállítása
-User name the player signs in with (not the character name)	Felhasználónév, amellyel a játékos bejelentkezik (nem a karakternév)
 Clears the password: the player's next sign-in, with any password, sets it as the new one (owner's decision, 2026-10-18). Whoever signs in first takes it, so reset when the player is ready to sign in. A game signed in with the account is signed out. Case does not matter.	Törli a jelszót: a játékos következő bejelentkezése bármilyen jelszóval beállítja azt újként (a tulajdonos döntése, 2026-10-18). Aki elsőként jelentkezik be, azé lesz, ezért akkor állítsd vissza, amikor a játékos kész bejelentkezni. A fiókkal bejelentkezett játék kijelentkezik. A kis- és nagybetű nem számít.
 Quests	Feladatok
 Pay by match level	Fizetés meccsszint szerint
-Enter an account ID.	Adj meg egy fiókazonosítót.
 Invalid nickname: at least 3 characters, at most 63 UTF-8 bytes, no spaces or control characters.	Érvénytelen becenév: legalább 3 karakter, legfeljebb 63 UTF-8 bájt, szóköz és vezérlőkarakter nélkül.
 A reason is required.	Indok szükséges.
 That nickname or a Cyrillic/Latin lookalike is already taken.	Ez a becenév vagy egy cirill/latin hasonmása már foglalt.
 No such account ID.	Nincs ilyen fiókazonosító.
 Account #{account_id} renamed: {0} → {1}.	#{account_id} fiók átnevezve: {0} → {1}.
-Account ID	Fiókazonosító
 New nickname	Új becenév
 Reason (admin history only)	Indok (csak az admin előzményekben)
 Changes the nickname immediately, free of charge. Login and progress stay the same. Duplicate and Cyrillic/Latin lookalike names are refused.	Azonnal és ingyen megváltoztatja a becenevet. A bejelentkezés és az előrehaladás ugyanaz marad. Az ismétlődő és a cirill/latin hasonmás neveket elutasítja.
@@ -375,12 +350,7 @@ Spawns, batteries, chargers, containers and artefacts on every map.	Éledési po
 Skhid wiki	Skhid wiki
 Skhid · Survarium {version} community server	Skhid · Survarium {version} közösségi szerver
 Skhid · Survarium {version} TEST server	Skhid · Survarium {version} TESZTSZERVER
-COMMUNITY SERVER FOR SURVARIUM	KÖZÖSSÉGI SZERVER A SURVARIUMHOZ
-TEST SERVER FOR SURVARIUM	TESZTSZERVER A SURVARIUMHOZ
 {text} is not an item id: nothing was changed.	{text} nem tárgyazonosító: semmi sem változott.
-Exp	TP	formula
-Total	Összesen	formula
-Experience gives levels, and every level gives one skill point.	A tapasztalat szinteket ad, és minden szint egy képességpontot.
 Clan	Klán
 Matches	Meccsek	stats
 Player name	Játékosnév
@@ -444,16 +414,18 @@ Accuracy	Pontosság
 Weapon	Fegyver
 Kit	Felszerelés
 Favourite equipment	Kedvenc felszerelés
+Nothing in this kit.	Ebben a felszerelésben nincs semmi.
 1000+ shots	1000+ lövés
 5+ matches	5+ meccs
 HS %	Fejlövés %
 Avg distance	Átl. távolság
 Through walls	Falon át
-WALLS %	FALAK %
+Walls %	Falak %
 Ricochets	Gellerrel
 No weapons counted yet.	Még nincs számolt fegyver.
 No public matches yet.	Még nincs nyilvános meccs.
 No player with public matches named “{}”.	Nincs „{}” nevű játékos nyilvános meccsekkel.
+No player with the id {} has public matches.	Nincs {} azonosítójú játékos nyilvános meccsekkel.
 No clan tagged [{}].	Nincs [{}] címkéjű klán.
 No public match {}.	Nincs {} számú nyilvános meccs.
 This server keeps no match history.	Ez a szerver nem tárol meccselőzményeket.
@@ -522,7 +494,7 @@ Everyone plays his own kits.	Mindenki a saját felszereléseivel játszik.
 Everyone plays the same {0} random kits, each with one pistol; the third kit stays empty.	Mindenki ugyanazzal a {0} véletlen felszereléssel játszik, mindegyikben egy pisztoly; a harmadik felszerelés üres marad.
 Pistols of levels {0}: {1}.	{0} szintű pisztolyok: {1}.
 A room draws bands up to its level; a room above level 10 plays 0–5 or 6–10.	A szoba a szintjéig sorsol sávot; a 10. szint feletti szoba 0–5 vagy 6–10 sávval játszik.
-Two different pistols of the band, with random armour, bonuses and attachments.	Két különböző pisztoly a sávból, véletlen páncéllal, bónuszokkal és kiegészítőkkel.
+Two different pistols of the band, armour of levels {0}, with random bonuses and attachments.	Két különböző pisztoly a sávból, {0} szintű páncél, véletlen bónuszokkal és kiegészítőkkel.
 {0} % of FFA cards.	Az FFA-kártyák {0} %-a.
 FFA: Roulette	FFA: Rulett
 FFA: Pistols	FFA: Pisztolyok
@@ -597,14 +569,12 @@ Pistol	Pisztoly
 Shotgun	Sörétes puska
 Assault rifle	Gépkarabély
 Machine gun	Géppuska
-Skhid revision {revision}	Skhid, {revision}. revízió
 Stat	Jellemző
 Better	Jobb
 Worse	Rosszabb
 weapons	fegyver	count
-Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.	Hasonlítsd össze a fegyvereket, vagy nyiss le egy sort: sebzés, kezelhetőség, pontosság, visszarúgás és irányzék kilengése.
-Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.	Értékek a választott lőszerrel, elsőként a fegyver alap lőszerével. A fejlesztések és a karakterbónuszok nincsenek beleszámítva. A játék kártyája a fegyver összes lőszere közül a legnagyobb sebzést és a legnagyobb páncélátütést mutatja.
 Find a weapon	Fegyver keresése
+Values with the chosen round, without upgrades or character bonuses.	Értékek a választott lőszerrel, fejlesztések és karakterbónuszok nélkül.
 Weapon class	Fegyverosztály
 All classes	Minden osztály
 Damage: high to low	Sebzés: csökkenő
@@ -613,7 +583,6 @@ Compare weapons	Fegyverek összehasonlítása
 Only differences	Csak az eltérések
 Color better / worse values	Jobb / rosszabb értékek színezése
 Recoil and spread →	Visszarúgás és szórás →
-Choose two weapons to compare. Equal values and neutral traits keep their normal color.	Válassz két fegyvert az összehasonlításhoz. Az egyenlő értékek és a semleges tulajdonságok megtartják a szokásos színüket.
 No differences in the displayed stats.	A megjelenített értékekben nincs eltérés.
 m	m	unit
 kg	kg	unit
@@ -638,7 +607,6 @@ Movement speed modifier	Mozgási sebesség módosítója
 Base aim zoom	Alap célzási nagyítás
 Fire modes	Tűzmódok
 Accuracy & spread	Pontosság és szórás
-Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating.	A szórásértékek a játék saját egységeiben szerepelnek. A növekedési és visszaállási paraméterek jobb/rosszabb értékelés nélkül jelennek meg.
 Base dispersion	Alapszórás
 Hip-fire spread multiplier	Csípőlövés szórásszorzója
 Spread added per shot	Szórásnövekedés lövésenként
@@ -900,16 +868,14 @@ Top-down view of	Felülnézet:
 Now click the target.	Most kattints a célpontra.
 Click the shooter, then the target.	Kattints a lövészre, aztán a célpontra.
 Orange ring: full damage to {from} m; dashed: minimum from {to} m.	Narancs kör: teljes sebzés {from} m-ig; szaggatott: minimum {to} m-től.
-health shown ×100 (body 100, head 40)	életerő ×100 (test 100, fej 40)
 Shooter	Lövész
-fires	lő
 Distance to target	Távolság a célpontig
 Wall in front of the target	Fal a célpont előtt
 Weapon bonuses	Fegyverbónuszok
-— — HIT — →	— — TALÁLAT — →
-takes the hit	kapja a találatot
 Current pain	Jelenlegi fájdalom
-Pain the target already carries from earlier hits. It drains back to none at 10 a second once 8 s pass without a hit.	A célpont korábbi találatokból már meglévő fájdalma. Másodpercenként 10-zel fogy nullára, ha 8 mp-ig nem éri találat.
+Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ugyanaz a távolság, fal, testrész, páncél és célponthatások. Minden fegyver a célponthoz legjobb lőszerét használja, hacsak nem választod az „alap lőszer” lehetőséget. Kattints egy sorra a fegyver betöltéséhez.
+Spread values use the game's own units.	A szórásértékek a játék saját egységeiben szerepelnek.
+Pain drains back to none at {rate} a second once {s} s pass without a hit.	A fájdalom másodpercenként {rate} egységgel fogy nullára, ha {s} mp-ig nem éri találat.
 Armour bonuses	Páncélbónuszok
 Artefacts, drugs & skills	Artefaktumok, szerek és képességek
 Measure on a map	Mérés a pályán
@@ -918,7 +884,6 @@ bullet before armour	golyó a páncél előtt
 after this armour	e páncél után
 Every body part, this shot	Minden testrész, ez a lövés
 Every weapon against this target	Minden fegyver e célpont ellen
-Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick "default ammo". Click a row to load that gun.	Ugyanaz a távolság, fal, testrész, páncél és célponthatások. Minden fegyver a célponthoz legjobb lőszerét használja, hacsak nem választod az „alap lőszer” lehetőséget. Kattints egy sorra a fegyver betöltéséhez.
 Formula	Képlet
 Healing	Gyógyulás
 Previous shot	Előző lövés
@@ -958,10 +923,10 @@ Next activation	Következő aktiválás
 Regeneration limit	Regenerációs határ
 Missing health restored	Visszaadott hiányzó életerő
 Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.	Minden aktiválás után az artefaktum megtartja ereje 80%-át: 100 → 80 → 64 → 51%…, és 90%-át, amíg a viselője zsebében ott a(z) {booster}: 100 → 90 → 81 → 73%… Sosem merül ki, és az aktiválások annál a példánynál maradnak, amíg újat nem szerzel.
-Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.	Minden sor: ennyi, egyenként 80%-os aktiválás után a passzív most és a következő aktiválás. Csak a gombnyomással aktivált példányok gyengülnek.
 It still cures injuries on every activation.	Továbbra is minden aktiváláskor gyógyítja a sérüléseket.
 Its skills work at its power: {skills}.	A képességei az erejével hatnak: {skills}.
 Regeneration limit adds to each body part's own limit, never past full.	A regenerációs határ hozzáadódik minden testrész saját határához, de sosem több a teljesnél.
+Only the copies a press fires wear.	Csak a gombnyomással aktivált példányok gyengülnek.
 
 # The maps' anomalies (scripts/maps-tab/ui.js)
 Anomalies	Anomáliák
@@ -1028,7 +993,8 @@ Decals	Matricák
 Every camouflage: how to get it.	Minden álcaminta: hogyan szerezheted meg.
 Every decal: how to get it.	Minden matrica: hogyan szerezheted meg.
 Given to account {0}	A(z) {0} azonosítójú fiók kapja
-Premium	Prémium
+Sold by every trader	Minden kereskedő árulja
+Pictures	Képek
 Flags	Zászlók
 Coats of arms and emblems	Címerek és emblémák
 {count} items, each given to the account of the same id	{count} darab, mindegyiket az azonos azonosítójú fiók kapja
@@ -1036,7 +1002,8 @@ Sold by the factions	A frakciók árulják
 Badges	Jelvények
 Drops	Dropok
 Original drops	Eredeti dropok
-Original premium	Eredeti prémium
+Weapon paints	Fegyverfestések
+Armour looks	Felszerelés-kinézetek
 Given	Kiosztott
 Each faction sells its own for silver.	Minden frakció a sajátjait árulja ezüstért.
 Sold for silver: a faction's badge by that faction at the rank it names, the others by every trader.	Ezüstért árulják: egy frakció jelvényét az a frakció, a nevében szereplő rangtól, a többit minden kereskedő.
@@ -1048,7 +1015,6 @@ A user name: 1 to 99 bytes, no control or invisible characters.	Bejelentkezési 
 Account #{account_id} made: user name {login}, shown as {name}. Its first sign-in sets the password; unused, it expires at {at} UTC.	A(z) #{account_id} fiók elkészült: bejelentkezési név {login}, megjelenített név {name}. Az első bejelentkezés állítja be a jelszót; ha nem használják, {at} UTC-kor lejár.
 An account signs in with that user name already.	Ezzel a bejelentkezési névvel már van fiók.
 Create	Létrehozás
-Makes the account even while sign-ups are closed. It has no password: the player's first sign-in with this user name sets it. Unused for {hours} hours, it expires and nobody can sign in to it.	Akkor is létrehozza a fiókot, ha a regisztráció zárva van. Nincs jelszava: a játékos első bejelentkezése ezzel a névvel állítja be. Ha {hours} óráig senki sem lép be, lejár, és többé senki sem léphet be vele.
 New account	Új fiók
 Not signed in yet	Még nem léptek be
 Shown name (empty: from the user name)	Megjelenített név (üres: a bejelentkezési névből)
@@ -1103,3 +1069,200 @@ Medicine	Gyógyszerek
 Boosters	Serkentők
 Grenades and traps	Gránátok és csapdák
 Other	Egyéb
+# The stats' Bot runs board.
+Solo	Egyéni
+Fastest win	Leggyorsabb győzelem
+Most kills	Legtöbb ölés
+Time	Idő
+Side	Oldal	team
+Team size	Csapatméret
+Revision	Revízió
+All revisions	Minden revízió
+Party	Csoport
+All sizes	Minden méret
+Equipment level	Felszereltségi szint
+Date	Dátum
+No runs yet.	Még nincs futam.
+held {}	{} óta
+new	új	record
+Speedruns	Speedrunok
+Speedruns · Bot matches	Speedrunok · Botok elleni meccsek
+Skhid (Ukrainian for “east”) brings Survarium {version} back: sign in, form squads and play matches.	A Skhid (ukránul „kelet”) újra játszhatóvá teszi a Survarium {version} verzióját: bejelentkezés, osztagok és meccsek.
+Set	Szett
+Sets	Szettek
+Pieces	Darabok
+Bonus	Bónusz
+A kit that wears every piece of a set gets its bonus.	Az a felszerelés, amely a szett minden darabját viseli, megkapja a bónuszát.
+Set bonus (total)	Szettbónusz (teljes)
+Shot sequence	Lövéssorozat
+Head + body	Fej + test
+Body only	Csak test
+Add shot	Lövés hozzáadása
+Remove shot	Lövés törlése
+Distance	Távolság
+Falls at shot {n}	A(z) {n}. lövésnél esik el
+Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls.	Lövések egymás után a fenti célpontra (páncélja, szerei és fájdalma). Az utolsó után ugyanaz a rész újra, amíg a célpont el nem esik.
+
+# The wiki's formulas (src/formulas.rs)
+A body part takes {damage}	Egy testrész {damage} sebzést kap
+A bullet that takes health ends the heal; not {0}'s	Az életerőt elvevő lövedék megszakítja a gyógyulást; {0} nem
+A kill: silver × the match level's factor; staying to the end: +{finish}	Egy ölés: ezüst × a meccsszint szorzója; a végéig maradva: +{finish}
+A kill: {silver} silver, {xp} experience	Egy ölés: {silver} ezüst, {xp} tapasztalat
+A weapon's own rolls first, then gear, skills and artefacts	Először a fegyver saját bónuszai, aztán a felszerelés, a képességek és az artefaktumok
+After	Utána
+After armour = damage × (1 − (armour − penetration))	Páncél után = sebzés × (1 − (páncél − páncélátütés))
+Armour: every worn item on the part hit, added; penetration: the same at any distance	Páncél: a talált testrészen viselt minden tárgy, összeadva; páncélátütés: minden távolságon ugyanannyi
+At most {n} an item, one of a kind	Tárgyanként legfeljebb {n}, mindegyik más fajta
+Both at once	Mindkettő egyszerre
+Damage falls evenly from {max} at the centre to {min} at {radius}; armour does not stop it	A sebzés egyenletesen csökken a középpontbeli {max} értékről {min} értékre {radius} távolságig; a páncél nem állítja meg
+Damage {damage}, penetration {pierce}: after armour {after}	Sebzés {damage}, páncélátütés {pierce}: páncél után {after}
+Each shot kicks the view; held fire stacks the kicks before the gun pulls back	Minden lövés megrántja a nézetet; folyamatos tűznél a rántások összeadódnak, mielőtt a fegyver visszatér
+Every piece of a set worn: the set's bonus, on top of the rolls	Egy szett minden darabja viselve: a szett bónusza, a bónuszokon felül
+Falls	Esések
+Formulas	Képletek
+From 0	0-ról
+From {safe}: damage to both feet, up to {most} each from {fatal}	{safe} esés felett: sebzés mindkét lábfejre, lábfejenként legfeljebb {most}, ezt {fatal} esésnél éri el
+Full damage up to the weapon's range, then down with the bullet's speed to its minimum	Teljes sebzés a fegyver hatótávjáig, aztán a golyó sebességével csökken a minimumig
+Grenade	Gránát
+Grenades and zones	Gránátok és zónák
+Hit	Találat
+Hit box	Találati zóna
+Hits	Találatok
+How a match counts damage, armour, walls, slowdown, stamina and healing.	Hogyan számolja a meccs a sebzést, a páncélt, a falakat, a lassulást, az energiát és a gyógyulást.
+Infection −{lost}	Fertőzés −{lost}
+Item level	Tárgyszint
+Its total over its active time, after its use time	A teljes mennyiség a hatásidő alatt, a használati idő után
+Keeps {kept}: damage {before} → {after}	Megmarad {kept}: sebzés {before} → {after}
+Leg 0	Láb 0
+Match level	Meccsszint
+Movement	Mozgás
+No sprint	Nincs sprint
+Overdose	Túladagolás
+Pain protection	Fájdalomvédelem
+Pain taken × each drug's factor	Elszenvedett fájdalom × minden szer szorzója
+Pain taken ×{k}	Elszenvedett fájdalom ×{k}
+Pay	Jutalom
+Pool	Készlet
+Prices	Árak
+Reload	Újratöltés
+Reload {time}	Újratöltés {time}
+Reroll {reroll}, upgrade {upgrade} silver	Újrasorsolás {reroll}, fejlesztés {upgrade} ezüst
+Respawn	Újraéledés
+Rolls	Véletlen bónuszok
+Selling pays {share} of the price	Eladáskor az ár {share} részét kapod
+Slow = stopping power of the hits in the last {window}, added; at most {cap}	Lassulás = az utolsó {window} találatainak megállítóereje, összeadva; legfeljebb {cap}
+Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Szórás = a fegyveré + a testhelyzeté + a lövéseké; teljes célzásnál csak a fegyveré
+Spread and recoil	Szórás és visszarúgás
+Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} másodpercenként, ugrás −{jump}; visszatöltés +{regen} másodpercenként, {pause} az utolsó használat után
+Stacking	Összeadódás
+Stamina	Energia
+Stamina 0	Energia 0
+Strength = kills ÷ deaths at the match's level; strong players ({kd} and more) split evenly	Erő = ölések ÷ halálok a meccs szintjén; az erős játékosok ({kd} és fölötte) egyenlően oszlanak el
+Teams	Csapatok
+{n} grades a kind, weakest first: {chances}	Fajtánként {n} fokozat, a leggyengébbtől: {chances}
+Through a wall: damage, penetration and speed × the share it keeps	Falon át: sebzés, páncélátütés és sebesség × a megmaradó arány
+Up to	Eddig
+Wall armour	Fal páncélja
+Wall penetration	Falátütés
+Walls	Falak
+Wounds	Sérülések
+after the last hit that hurt	az utolsó sebző találat után
+no jump	nincs ugrás
+no jump, no breath hold	nincs ugrás, nincs lélegzetvisszatartás
+no sprint	nincs sprint
+sprint	lehet sprintelni
+{0} at 0: death	{0} 0-n: halál
+{0} at 0: speed {1}; no sprint, no jump for {2}	{0} 0-n: sebesség {1}; nincs sprint és ugrás {2}
+{0} at 0: wider spread; both: no aim, no grenades, no two-handed weapons	{0} 0-n: nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver
+{0} under {1}: speed {2}	{0} {1} alatt: sebesség {2}
+{painkiller} and {relief}'s relief at once: −{rate} infection a second	{painkiller} és fájdalomcsillapítás ({relief}) egyszerre: −{rate} fertőzés másodpercenként
+†: lethal at 0	†: 0-n halálos
+A hit: the weapon's stamina damage × the round's factor × (1 − your protection), once a bullet	Találat: a fegyver állóképesség-sebzése × a lőszer szorzója × (1 − a védelmed), lövedékenként egyszer
+Chambering × the round's factor	Csőretöltés × a lőszer szorzója
+Reload {time}, chambering {chamber}	Újratöltés {time}, csőretöltés {chamber}
+Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Megáll, ha az átütés nem nagyobb, mint a fal páncélja ÷ (1 + a fegyver és a lőszer falátütése)
++{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} ÉP/mp × (1 + a lenti összeg), az utolsó találat után {delay} múlva
+A hit {each} × {k}; the most {most}	Találatonként {each} × {k}; legfeljebb {most}
+A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Egy találat: a páncél utáni sebzés × a testrész aránya a készletébe megy, × a fájdalomaránya pedig a fájdalomba; a fájdalomcsillapítók csökkentik a fájdalomarányt
+A hit: stamina −{base} × {k} = −{drain}	Egy találat: energia −{base} × {k} = −{drain}
+Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Célzási idő = a fegyveré × (1 + a bónusza) × (1 + a lenti összeg)
+Breath hold {hold} × (1 + the sum below); held to the end or hurt: out of breath, no new hold for {wait}	Lélegzet-visszatartás {hold} × (1 + a lenti összeg); végig tartva vagy sebesülésnél: kifulladás, új visszatartás csak {wait} múlva
+Capacity {most}: speed {speed}, sprint stamina ×{spend}, {sprint}	Teherbírás {most}: sebesség {speed}, sprint energiája ×{spend}, {sprint}
+Carried	Cipelt súly
+Each foot {foot}, pain −{pain}	Lábfejenként {foot}, fájdalom −{pain}
+Everything on one stat adds up first, then applies once: value × (1 + the sum)	Egy jellemzőn minden előbb összeadódik, majd egyszer hat: érték × (1 + összeg)
+Height	Magasság
+Reload = reload time × (1 + the weapon's roll) ÷ (1 + the sum below)	Újratöltés = újratöltési idő × (1 + a fegyver bónusza) ÷ (1 + a lenti összeg)
+Respawn = the mode's time × (1 + the sum below), up to the next {step}	Újraéledés = a mód ideje × (1 + a lenti összeg), felfelé kerekítve {step}-re
+Respawn {base} × {k} = {time}	Újraéledés {base} × {k} = {time}
+Spawn protection {time}; firing ends it	Megjelenési védelem {time}; a lövés megszünteti
+Sprint {base} × {k} = −{use} a second: a full bar lasts {time}	Sprint {base} × {k} = −{use} másodpercenként: egy teli csík {time} alatt fogy el
+Weapon's aim time roll	A fegyver célzásiidő-bónusza
+Weapon's reload roll	A fegyver újratöltési bónusza
+Weapon's stopping power roll	A fegyver megállítóerő-bónusza
+{name} (artefact): aim time {passive} carried, {active} more while active	{name} (artefaktum): célzási idő {passive} felszerelve, aktívan még {active}
+{name} (artefact, while active): slow × {k}	{name} (artefaktum, aktívan): lassulás × {k}
+{name} (skill)	{name} (képesség)
+{name} (skill): arms' and legs' health +{p} a rank	{name} (képesség): a karok és lábak életereje fokozatonként +{p}
+{name} (skill): starts {s} sooner a rank	{name} (képesség): fokozatonként {s} korábban indul
+{name} (skill): {painkiller} lasts {base} → {ranks}	{name} (képesség): {painkiller} hatása {base} → {ranks}
+{name} lasts {time}	{name} hatása {time}
+{name} (skill, with {painkiller} active): slow × {list} by rank	{name} (képesség, aktív {painkiller} mellett): lassulás × {list} fokozatonként
+{name}, after its heal: pain × {k}	{name}, a gyógyítása után: fájdalom × {k}
+{name}: pain × {k}	{name}: fájdalom × {k}
+{pool} −{hit} of {max}: empty in {n}; pain empty in {m}	{pool} −{hit} / {max}: kiürül {n} találattal; a fájdalom {m} találattal
+No players yet	Még nincs játékos
+Side {n}	{n}. oldal
+★: strong, K/D {kd} or more	★: erős, K/D {kd} vagy több
+A hit	Találatonként
+A second	Másodpercenként
+Acid	Sav
+Armour on {part}	Páncél: {part}
+Blunt	Ütés
+Burner	Égető
+Damage a second × (1 − (isolation − the zone's piercing)), on each part it hits	Sebzés másodpercenként × (1 − (szigetelés − a zóna áthatolása)), minden eltalált részre
+Dead in {time}	Halál {time} alatt
+Electra	Elektra
+Empty in	Kiürül
+Frogs	Békák
+Fruit	Gyümölcsök
+Gas	Gáz
+No damage	Nincs sebzés
+Not lethal	Nem halálos
+One bullet, two parts	Egy lövedék, két rész
+Parts	Részek
+Rust	Rozsda
+Stalactites	Cseppkövek
+Swamp	Mocsár
+Toxic moss	Mérgező moha
+Toxins and radiation go to infection; the rest to the part's pools and pain	A mérgek és a sugárzás a fertőzésbe mennek; a többi a rész készleteibe és a fájdalomba
+Under the bridge	A híd alatt
+Windmill	Szélmalom
+Zone	Zóna
+piercing	áthatolás
+roll	bónusz
+{name} (skill): isolation +{p} a rank	{name} (képesség): szigetelés +{p} szintenként
+{name} (skill): only bullets and fragments in a zone, not the zone itself	{name} (képesség): csak a lövedékek és repeszek a zónában, nem maga a zóna
+{name}, while on: no toxins through the face	{name}, amíg be van kapcsolva: nem jut méreg az arcon át
+{name}: infection from toxins × {k}	{name}: fertőzés mérgektől × {k}
+Weight = each item's weight × (1 + its weight rolls) × how many; a round weighs its clip's weight ÷ the clip's size, in the weapon too	Súly = minden tárgy súlya × (1 + a súlybónuszai) × darabszám; egy töltény a tár súlya ÷ a tár mérete, a fegyverben is
+Limit = {max} kg + the picks below; t = (weight − {min}) ÷ (limit − {min}), from 0 to 1	Határ = {max} kg + a lenti választás; t = (súly − {min}) ÷ (határ − {min}), 0 és 1 között
+Speed {speed} × (1 + the cuts below) × t; sprint stamina × (1 + {spend} × t); at the limit no sprint	Sebesség {speed} × (1 + a lenti csökkentések) × t; sprint állóképesség × (1 + {spend} × t); a határon nincs sprint
+Also: at your carry limit, a battery or the hunt's artefact in hand, aiming, firing, crouching or walking back	Továbbá: a teherbírás határán, akkumulátorral vagy a vadászat ereklyéjével a kézben, célzás, lövés, guggolás vagy hátrálás közben
+Aim time {time}	Célzási idő {time}
+Breath hold	Lélegzet-visszatartás
+Breath hold {time}	Lélegzet-visszatartás {time}
+Goes on at its far-range damage: {damage} (penetration drops with it: {from} → {to})	Továbbrepül a nagy távolságú sebzésével: {damage} (a páncélátütés vele csökken: {from} → {to})
+Hits {part}: {damage} after its armour	Eltalálja: {part}: {damage} a páncél után
+Pain takes {share} of it: {damage}	A fájdalom ennek {share}-át kapja: {damage}
+Sway	Kilengés
+Sway × (1 + the sum below)	Kilengés × (1 + a lenti összeg)
+Sway × {k}	Kilengés × {k}
+{name} takes it to {damage}	{name} lecsökkenti erre: {damage}
+{pool}: {most} — only the bigger hit counts, not {a} + {b}	{pool}: {most} — csak a nagyobb találat számít, nem {a} + {b}
+Body doll colours	A testfigura színei
+The HUD colours a part by its pool's health: none when full, orange down to its regeneration limit, then to red at 0	A HUD a részt a készlete egészsége szerint színezi: teli állapotban sehogy, a regenerációs határig narancs, onnan 0-ig vörösbe
+Regenerates up to {limit}	Regenerálódik eddig: {limit}
+{name} (skill): up to {limit}	{name} (képesség): eddig: {limit}
+no sprint, no jump for {time}	nincs sprint és ugrás {time}-ig
+wider spread; both: no aim, no grenades, no two-handed weapons	nagyobb szórás; mindkettő: nincs célzás, gránát, kétkezes fegyver

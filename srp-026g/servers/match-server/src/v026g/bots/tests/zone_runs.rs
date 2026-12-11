@@ -130,6 +130,7 @@ fn drive(run: Run) -> Seen {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.bodies[0].node = world.grid.locate(run.start, 1.0);
     game.bodies[0].feet = run.start;
     bots.entered(0, true, 0);

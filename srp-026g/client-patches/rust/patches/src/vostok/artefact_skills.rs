@@ -13,8 +13,8 @@ use srp_validate::world::SharedSpringMovement;
 use srp_validate::{Places as Reached, world::{ArtefactWear, WearRate}};
 use crate::{
     artefact_skills::{
-        Copies, HitKind, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Regeneration, Room, SPRING_LISTS,
-        Skills, State,
+        Copies, HitKind, Kind, LifeboneRegeneration, MOVEMENT_LIST, OnyxProtection, Phase, Regeneration, Restoration, Room,
+        SPRING_LISTS, Skills, State,
     },
     raw,
     srp_modifiers::SrpModifier,
@@ -909,6 +909,43 @@ pub fn wear_load(ctx: &mut Context<'_>) {
     } else { ArtefactWear::from_inline(byte) };
     set_wear(item, wear);
     ctx.set_reg(Reg::Eax, u32::from(state));
+}
+
+/// The Pilgrim container's restoration at a player's tick (`battery.carrier_tick`: EDI now, EBP the
+/// tick's ms): a living holder whose current kit restores ([`SrpModifier::ArtefactRestore`]) gets
+/// the tick's uses back on each worn copy of its containers in its passive, at the holder's wear
+/// rate (an active copy keeps the power it fires with). A restored Spring's movement node is read
+/// at the next selection of the holder's animations, so one is asked for this tick, as a Spring
+/// linked or unlinked is.
+pub fn restore(ctx: &Context<'_>) {
+    use raw::site::battery_carrier_tick as site;
+    // SAFETY: base_player::tick's live player.
+    let Some(player) = (unsafe { site::player(ctx) }) else { return };
+    // SAFETY: the live player's alive byte.
+    if unsafe { *player.alive() } == 0 {
+        return;
+    }
+    let mut resting = carried(player).filter(|copy| copy.state == State::Passive);
+    if resting.all(|copy| wear(copy.at) == ArtefactWear::FRESH) {
+        return;
+    }
+    let Some(restoration) = Restoration::per_second(super::srp_modifiers::of(ctx.thread(), player, SrpModifier::ArtefactRestore))
+    else {
+        return;
+    };
+    let (rate, now, elapsed) = (holder_rate(ctx.thread(), player), GameTime(ctx.reg(Reg::Edi)), ctx.reg(Reg::Ebp));
+    let mut spring = false;
+    for copy in carried(player).filter(|copy| copy.state == State::Passive) {
+        let worn = wear(copy.at);
+        let restored = restoration.restored(worn, rate, now, elapsed);
+        if restored != worn {
+            set_wear(copy.at, restored);
+            spring |= copy.kind == Kind::Spring;
+        }
+    }
+    if spring {
+        Player::new(ctx.thread(), player).refresh();
+    }
 }
 
 pub fn wear_use(ctx: &mut Context<'_>) {

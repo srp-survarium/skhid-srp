@@ -488,7 +488,7 @@ package survarium.rooms
                 var f:Array = RoomsWire.fields(rows[i]);
                 if (f.length >= 5)
                     rooms.push({"account": Number(f[0]), "key": int(f[1]), "players": int(f[2]), "size": int(f[3]),
-                        "pin": f[4] == "1"});
+                        "kind": f[4] == "1" ? RoomKind.PIN : RoomKind.OPEN});
             }
             answer(rooms);
         }
@@ -1436,9 +1436,9 @@ package survarium.rooms
             box.graphics.drawRect(x + 1, y + 1, w - 2, h - 2);
             box.graphics.endFill();
             look._content.addChild(box);
-            var text:String = _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", _offer.preset, _offer.level)
+            var text:String = _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", LocalPlayerProfile.loadoutName(_offer.preset), _offer.level)
                 : LocalizationData.format(_offer.kind == 1 ? "st_srp_rooms_offer_higher" : "st_srp_rooms_offer_fits",
-                    _offer.max, _offer.gear, _offer.preset, _offer.level);
+                    _offer.max, _offer.gear, LocalPlayerProfile.loadoutName(_offer.preset), _offer.level);
             var tf:TextField = look.text(look._content, "", x + 20, y + 18, w - 40, 15, RoomsLook.LIGHT, "center");
             tf.multiline = true;
             tf.wordWrap = true;

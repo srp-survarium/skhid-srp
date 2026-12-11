@@ -1,6 +1,7 @@
 package survarium.player
 {
    import survarium.constants.PlayerModifier;
+   import survarium.Util;
    import survarium.data.LocalizationData;
 
    // The kit's regeneration: the box's value is when the body starts to heal after a hit and how
@@ -35,20 +36,23 @@ package survarium.player
       // Of the kit's own floats (the skills) and its items; null without the game data's body.
       public static function of(kit:KitModifiers, items:KitItems) : RegenerationExplanation
       {
-         var health:RegenerationParts = new RegenerationParts(kit.at(PlayerModifier.HEALTH_REGENERATION_SPEED),0,items.regeneration.concat());
-         var sooner:Number = kit.at(PlayerModifier.REGENERATION_DELAY);
-         var raise:Number = kit.at(PlayerModifier.REGENERATION_LIMIT);
+         // Each float less what a whole set put into it: the set is a source of its own (KitItems).
+         var health:RegenerationParts = new RegenerationParts(kit.at(PlayerModifier.HEALTH_REGENERATION_SPEED) - KitItems.fromBlock(items.regeneration),0,items.regeneration.concat());
+         var delaySkills:Number = kit.at(PlayerModifier.REGENERATION_DELAY) - KitItems.fromBlock(items.regenerationDelay);
+         var limitSkills:Number = kit.at(PlayerModifier.REGENERATION_LIMIT) - KitItems.fromBlock(items.regenerationLimit);
+         var sooner:Number = delaySkills;
+         var raise:Number = limitSkills;
          var delay:Array = items.regenerationDelay.concat();
          var limit:Array = items.regenerationLimit.concat();
          for each(var item:Object in delay) sooner += item.value;
          for each(item in limit) raise += item.value;
          if(kit.metabolismRank > 0) delay.push({name:SpeedParts.skillName(METABOLISM_SKILL),value:-BodyRegeneration.metabolismSeconds(kit.metabolismRank)});
-         if(kit.at(PlayerModifier.REGENERATION_DELAY) != 0) delay.push({name:LocalizationData.getName("st_srp_skills"),value:kit.at(PlayerModifier.REGENERATION_DELAY)});
-         if(kit.at(PlayerModifier.REGENERATION_LIMIT) != 0) limit.push({name:SpeedParts.skillName(LIMIT_SKILL),value:kit.at(PlayerModifier.REGENERATION_LIMIT)});
+         if(delaySkills != 0) delay.push({name:LocalizationData.getName("st_srp_skills"),value:delaySkills});
+         if(limitSkills != 0) limit.push({name:SpeedParts.skillName(LIMIT_SKILL),value:limitSkills});
          var body:BodyRegeneration = BodyRegeneration.of(kit.metabolismRank,health.total,sooner,raise);
          if(body == null) return null;
          return new RegenerationExplanation(body,health,
-            new RegenerationParts(kit.at(PlayerModifier.STAMINA_REGENERATION_SPEED),STAMINA_SKILL,items.staminaRegeneration.concat()),delay,limit);
+            new RegenerationParts(kit.at(PlayerModifier.STAMINA_REGENERATION_SPEED) - KitItems.fromBlock(items.staminaRegeneration),STAMINA_SKILL,items.staminaRegeneration.concat()),delay,limit);
       }
       public function get body() : BodyRegeneration { return _body; }
       public function get stamina() : Number { return _stamina.total; }
@@ -79,7 +83,7 @@ package survarium.player
          var result:Array = SourceRows.rows(_delay,DELAY_ICON,signedSeconds,true);
          result.push({heading:healing + ": " + heal,headingValue:heal,headingStyle:_health.style});
          result = result.concat(_health.rows(HEALTH_ICON));
-         result = result.concat(SourceRows.rows(_limit,HEALTH_ICON,signedPercent));
+         result = result.concat(SourceRows.rows(_limit,HEALTH_ICON,Util.signedPercent));
          result.push({heading:LocalizationData.getName("st_srp_regeneration_stamina") + ": " + stamina,headingValue:stamina,headingStyle:_stamina.style});
          return result.concat(_stamina.rows(STAMINA_ICON));
       }
@@ -88,15 +92,11 @@ package survarium.player
       // One decimal ("3.0s").
       private static function seconds(value:Number) : String
       {
-         return LocalizationData.format("st_srp_unit_seconds",(Math.round(value * 10) / 10).toFixed(1));
+         return LocalizationData.format("st_srp_unit_seconds",Util.fixed(value,1,true));
       }
       private static function signedSeconds(value:Number) : String
       {
-         return (value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_seconds",(Math.round(Math.abs(value) * 100) / 100).toString());
-      }
-      private static function signedPercent(value:Number) : String
-      {
-         return (value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_percent",(Math.round(Math.abs(value) * 1000) / 10).toString());
+         return Util.signed(value,2,"st_srp_unit_seconds");
       }
    }
 }

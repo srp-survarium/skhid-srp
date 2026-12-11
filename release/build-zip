@@ -24,7 +24,10 @@
 #      patch 66), then
 #      make_client_026g.py $SKHID_GAME ... --pack-zip --revision=<n>
 #      --required-patches=<the list's> --downloads=<release/game.tsv>
-#      --downloads=<the list>
+#      --downloads=<the list> [--base=<updater_skhid.base>
+#      --downloads=<the base's row>: with a base named, release/base.tsv, the
+#      file that tells the updater what the base is and what to make it of,
+#      and the base's addresses for Skhid-without-updater.bat]
 #      --server=$SKHID_GAME_SERVER --site=$SKHID_SITE (no language: the game
 #      keeps its own, patch 79; no resources.db regions: patches come from
 #      the server's /patches; --downloads: the list's files and URLs written
@@ -92,6 +95,9 @@ if ((test_server)); then use_patches test; else use_patches live; fi
 if [[ -n $patches ]]; then PATCH_LIST=$patches; fi
 read_patch_list
 required=$(list_numbers)
+# Over a base too: its exe requires the patches over the base, and a folder
+# whose db was not made the base yet has none of them (the updater fetches
+# them only over the base), so the game stops at its start there.
 [[ -n $required ]] || die "$PATCH_LIST names no patch: the exe would require none (patch 49)"
 [[ -n $GAME_ROW ]] || say "WARNING: $GAME_LIST has no row of $GAME_NAME: the updater and Skhid-without-updater.bat get no address of the game built in"
 # The /patch-sizes of the list (each patch's sha256 and size, as srp offers
@@ -108,6 +114,16 @@ else
     work=$(cd "$work" && pwd)
 fi
 say "working in $work"
+# The base, when the list has one: the updater's file of it, and its row
+# for Skhid-without-updater.bat.
+base_args=()
+if [[ -n $BASE_ROW ]]; then
+    base_file_text >"$work/updater_skhid.base"
+    read -r base_name base_sha base_size base_urls <<<"$BASE_ROW"
+    printf '%s\t%s\t%s\t%s\n' "$base_name" "$base_sha" "$base_size" "$base_urls" >"$work/base-download.tsv"
+    base_args=(--base="$work/updater_skhid.base" --downloads="$work/base-download.tsv")
+    say "the base: ${BASE_ROW%% *} (revision $BASE_REV), made by the updater of the db and $(grep -c . <<<"$BASE_FROM") patch(es)"
+fi
 
 # 1. The source.
 if [[ $ref == origin/main ]]; then
@@ -183,7 +199,7 @@ relay_args=()
 { client_patches_python "$work/src" make_client_026g.py "$SKHID_GAME" "$zip" --pack-zip \
     --voice="$work/src/srp-026g/target-voice/i686-pc-windows-msvc/release/skhid_voice.dll" \
     --revision="$revision" --required-patches="$required" --downloads="$GAME_LIST" --downloads="$PATCH_LIST" \
-    --server="$server" --site="$site" "${relay_args[@]}" &&
+    "${base_args[@]}" --server="$server" --site="$site" "${relay_args[@]}" &&
     client_patches_python "$work/src" patch_026g.py "$original" "$work/without-server.exe" \
         --revision="$revision" --required-patches="$required"; } >"$work/make_client.log" 2>&1 || {
     tail -n 30 "$work/make_client.log" >&2

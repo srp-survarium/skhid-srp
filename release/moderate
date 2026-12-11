@@ -10,7 +10,7 @@
   release/moderate modules [--account A] [--at-most 3] [--log-mb 16]   DLLs and other code in games (patch 125), rarest first
   release/moderate memory [--account A] [--log-mb 16]              games' memory headroom (patch 126), tightest arena first
   release/moderate resources [--log-file PATH] [--account A] [--all] [--log-mb 16]   differing game files
-  release/moderate ban <name | address | range> <hours | forever> [--reason R] [--with-ip] [--tell]
+  release/moderate ban <name | address | range> <hours | forever> [--reason NOTE] [--player-reason KIND] [--with-ip]
   release/moderate unban <name | address | range> [--with-ip]
   release/moderate mute <name> <hours | forever> --reason R         the player is told the reason
   release/moderate unmute <name>
@@ -18,6 +18,7 @@
   release/moderate reset-password <name>                            its next sign-in sets the new one
   release/moderate rename <account-id> <new-name> --reason R         live, free; use the exact ID, e.g. 777
   release/moderate add-account <login> [--name <shown name>] --reason R   its first sign-in sets the password; unused 24 h, it expires
+  release/moderate admin <name> on|off                             who may use /admin (their game login); never the last admin off
   release/moderate give <name> <item name | id> [count]
   release/moderate money <name> --silver=+N|-N --reason R             silver only: gold is gone
 
@@ -60,6 +61,7 @@ few minutes, so a brand-new account may not be in srp.db yet ("not saved yet").
 """
 
 import argparse
+import bisect
 import datetime
 import difflib
 import html
@@ -82,26 +84,6 @@ REQUEST = globals().get("REQUEST")
 COLOR = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
 
 DEFAULT_DATA ="/var/lib/docker/volumes/srp26_srp26-data/_data"
-
-# The words the login server takes a ban's reason by (BAN_WORDS in
-# srp-026g/servers/login-server/src/v026g.rs), with the text the player sees
-# (st_srp_ban_reason_*, English). The first row with a word wins; none: the
-# default, "Decision of the administration."
-BAN_WORDS = [
-    ("Harassing or team-killing players who don't farm.", ["farm"]),
-    ("Cheats or other prohibited software.", ["cheat", "hack", "aimbot", "wallhack", "exploit"]),
-    ("Killing teammates.", ["teamkill", "team kill", "team-kill"]),
-    ("Selling or trying to sell an account.", ["trading", "account sale", "selling"]),
-    ("Real-life threats.", ["threat", "treating", "real life", "reallife"]),
-    ("Spreading false information.", ["incorrect", "false info", "misinform"]),
-    ("Racism or Nazism.", ["racism", "fascism", "faschism", "nazi"]),
-    ("Political discussion.", ["politic"]),
-    ("Advertising.", ["advert"]),
-    ("Spam or flooding.", ["flood", "spam"]),
-    ("An unacceptable name.", ["nickname", "nick name", "user name", "username"]),
-    ("Insults or provocation.", ["insult", "abus", "harass"]),
-    ("Obscene language.", ["language", "swear", "profan", "obscen"]),
-]
 
 
 # ---- on the live host: read-only ------------------------------------------
@@ -535,6 +517,82 @@ def when(until):
     return "until " + datetime.datetime.fromtimestamp(until, datetime.timezone.utc).strftime("%Y-%m-%d %H:%M")
 
 
+NETWORKS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "srp-026g", "servers", "web-server", "networks")
+_networks = None
+
+
+def _address_key(text):
+    """An address as one number, IPv4 as its IPv4-mapped IPv6 address (the
+    admin pages' `networks::key`)."""
+    ip = ipaddress.ip_address(text)
+    return int(ipaddress.IPv6Address("::ffff:%s" % ip)) if ip.version == 4 else int(ip)
+
+
+_countries = None
+
+
+def country_of(ip):
+    """The country of an address (ipaddress), as the admin pages' table
+    writes it ("UA"), or None: networks/countries.tsv, made by `networks/build
+    countries` from DB-IP's free table (IP geolocation by DB-IP, CC BY 4.0);
+    without it, no country (said once)."""
+    global _countries
+    if _countries is None:
+        tables = {4: ([], []), 6: ([], [])}
+        try:
+            with open(os.path.join(NETWORKS, "countries.tsv"), encoding="utf-8") as f:
+                for line in f:
+                    if line.startswith("#") or not line.strip():
+                        continue
+                    start, code = line.rstrip("\n").split("\t")
+                    if ":" in start:
+                        starts, codes = tables[6]
+                        starts.append(int(ipaddress.IPv6Address(start)))
+                    else:
+                        starts, codes = tables[4]
+                        a, b, c, d = start.split(".")
+                        starts.append(((int(a) * 256 + int(b)) * 256 + int(c)) * 256 + int(d))
+                    codes.append(None if code == "ZZ" else code)
+        except FileNotFoundError:
+            print("moderate: no countries: srp-026g/servers/web-server/networks/build countries makes them",
+                  file=sys.stderr)
+        _countries = tables
+    if ip.version == 6 and ip.ipv4_mapped:
+        ip = ip.ipv4_mapped
+    starts, codes = _countries[ip.version]
+    at = bisect.bisect_right(starts, int(ip)) - 1
+    return codes[at] if at >= 0 else None
+
+
+def network_note(addr):
+    """` [UA]`, or for an address of a known VPN or hosting network
+    ` [VPN: Mullvad, exit in NL]` (the exit's country, not the player's),
+    else "": the admin pages' tables (srp-026g/servers/web-server/networks,
+    made by its `build`), read here; offline, nothing is sent anywhere."""
+    global _networks
+    if not addr:
+        return ""
+    try:
+        ip = ipaddress.ip_address(address(addr))
+    except ValueError:
+        return ""
+    key = _address_key(str(ip))
+    country = country_of(ip)
+    if _networks is None:
+        def rows(name):
+            with open(os.path.join(NETWORKS, name), encoding="utf-8") as f:
+                return [line.rstrip("\n").split("\t") for line in f if line.strip() and not line.startswith("#")]
+        names = {r[0]: ("VPN: " if r[1] == "vpn" else "hosting: ") + r[2].strip() for r in rows("known.tsv")}
+        ranges = sorted((_address_key(r[0]), _address_key(r[1]), names[r[2]]) for r in rows("ranges.tsv"))
+        _networks = (ranges, [r[0] for r in ranges])
+    ranges, starts = _networks
+    at = bisect.bisect_right(starts, key) - 1
+    network = ranges[at][2] if at >= 0 and key <= ranges[at][1] else None
+    if network:
+        return " [%s, exit in %s]" % (network, country) if country else " [%s]" % network
+    return " [%s]" % country if country else ""
+
+
 def account_line(acc):
     if acc is None:
         return "(not saved yet)"
@@ -561,6 +619,7 @@ def event_line(event):
     acc = event["account"]
     addr = event.get("addr")
     shown = addr or ((acc or {}).get("last_ip") and "%s (last)" % acc["last_ip"]) or "-"
+    shown += network_note(addr or (acc or {}).get("last_ip"))
     kind = event["kind"]
     who = account_line(acc) if acc else "%s (no account)" % event["name"]
     if kind == "registered" and acc is None:
@@ -632,7 +691,8 @@ def who(args):
     if not accounts:
         sys.exit("moderate: no account matches %r" % args.target)
     for acc in accounts:
-        emit(args, acc, "%s  %s%s" % (acc["last_ip"] or "-", account_line(acc), same_ip_line(acc)))
+        emit(args, acc, "%s%s  %s%s" % (
+            acc["last_ip"] or "-", network_note(acc["last_ip"]), account_line(acc), same_ip_line(acc)))
 
 
 MODULE_REPORT = re.compile(
@@ -921,19 +981,12 @@ def duration(text):
 
 
 def ban(args):
+    """The note stays the admins'; the player's game shows the reason
+    --player-reason names (one of st_srp_ban_reason_*, the page refuses
+    another), and the page's answer says its text."""
     hours = duration(args.hours)
-    told = [label for label, words in BAN_WORDS if any(w in args.reason.lower() for w in words)]
-    if told and not args.tell:
-        sys.exit(
-            "moderate: the game would tell the player \"%s\" (the reason has a word the login server maps). "
-            "Reword it, or --tell to send it so." % told[0]
-        )
-    print(
-        'moderate: the player sees "You are banned. %s" and when it ends' % (
-            told[0] if told else "Decision of the administration."),
-        file=sys.stderr,
-    )
-    fields = [("tab", "ban"), ("ban_user", account_or_address(args.target)), ("hours", hours), ("reason", args.reason)]
+    fields = [("tab", "ban"), ("ban_user", account_or_address(args.target)), ("hours", hours), ("reason", args.reason),
+              ("told", args.player_reason)]
     if args.with_ip:
         fields.append(("with_ip", "on"))
     answered(args, admin(args, fields, "ban"), r" banned (for good|for \d+ h)")
@@ -1029,6 +1082,18 @@ def rename(args):
         sys.exit(2)
 
 
+def admin_role(args):
+    """Makes an account an admin of /admin (on) or a player again (off):
+    they sign in there with their game account. The page refuses to take
+    the last admin away."""
+    login = named(args.target)["login"]
+    if args.state == "on":
+        fields, done = [("tab", "admins"), ("admin_user", login)], r" is an admin (now|already)"
+    else:
+        fields, done = [("tab", "admins"), ("admin_off", login)], r" is (no longer|not) an admin"
+    answered(args, admin(args, fields, "admin"), done)
+
+
 def add_account(args):
     """An account made by the admin, while sign-ups are closed too: its first
     sign-in with `login` sets the password; unused for 24 hours, nobody can
@@ -1121,9 +1186,10 @@ def main():
     p = change("ban", "ban an account (user or character name) or an address/range")
     p.add_argument("target")
     p.add_argument("hours", help="hours, or forever")
-    p.add_argument("--reason", default="", help="kept with the ban; see the warning about words")
+    p.add_argument("--reason", default="", help="the note: only admins see it")
+    p.add_argument("--player-reason", default="administration",
+                   help="what the player's game shows: a st_srp_ban_reason_* name, e.g. administration, flood, insults")
     p.add_argument("--with-ip", action="store_true", help="also ban the address it last signed in from")
-    p.add_argument("--tell", action="store_true", help="send a reason the game turns into a ban message")
     p.set_defaults(run=ban)
     p = change("unban", "lift a ban")
     p.add_argument("target")
@@ -1147,6 +1213,10 @@ def main():
     p.add_argument("--name", default="", help="the shown name (default: from the login, as a registration makes it)")
     p.add_argument("--reason", required=True, help="kept in the account's history")
     p.set_defaults(run=add_account)
+    p = change("admin", "make an account an admin of /admin, or a player again")
+    p.add_argument("target", help="user or character name")
+    p.add_argument("state", choices=("on", "off"))
+    p.set_defaults(run=admin_role)
     p = change("signups", "close or open the registration of new accounts")
     p.add_argument("state", nargs="?", choices=("open", "closed"))
     p.set_defaults(run=signups)

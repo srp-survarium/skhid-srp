@@ -87,10 +87,60 @@ RENDERS = SRP / "servers" / "web-server" / "damage" / "maps"
 # later). Take a map out once its render is in.
 RENDER_PENDING: set[str] = set()
 RENDER_TABLE = SRP / "scripts" / "damage-calc" / "assets" / "maps" / "maps.json"
+# The rooms' pictures of the maps, `<level>_<weather>.webp` (the calculator's build makes them, first:
+# scripts/wiki/build_icons.py), served at /wiki/icons/maps/. A map's is its level's day one.
+PICTURES = SRP / "servers" / "web-server" / "wiki" / "icons" / "maps"
+DAY = 1
+# The lists' groups, each of its builds' maps (BUILDS): Survarium's, then the STALKER ones.
+GROUPS = (("Survarium", BUILDS[:-1]), ("S.T.A.L.K.E.R.", BUILDS[-1:]))
 
 
 def version(blob):
     return hashlib.sha256(blob).hexdigest()[:12]
+
+
+def place_of(folder):
+    """The map a project folder is a version of, as the server reads it (maps.rs `Place::of`):
+    Survarium's level `level_MM` in any build (`v021d_level_01`, `v044a_level_09`), else the
+    folder's own."""
+    prefix, _, rest = folder.partition("_")
+    level = rest if re.fullmatch(r"v\d.*", prefix) and rest else folder
+    return level if re.fullmatch(r"level_\d\d", level) else folder
+
+
+def release_of(build):
+    """A build's version as the maps' names write it (`v021d` 0.21, `v032` 0.32)."""
+    number = re.fullmatch(r"v(\d)(\d\d)[a-z]?", build)
+    return f"{number[1]}.{number[2]}"
+
+
+def picture(folder, levels):
+    """The rooms' picture of a map's level, by day, with its version."""
+    if len(levels) != 1:
+        die(f"{folder}: its configs name levels {sorted(levels)}, not one (match_making_params.map_id)")
+    path = PICTURES / f"{next(iter(levels))}_{DAY}.webp"
+    if not path.is_file():
+        die(f"{path}: no such picture (the calculator's build makes them: run it first)")
+    return f"/wiki/icons/maps/{path.name}?v={version(path.read_bytes())}"
+
+
+def grouped(data_maps, builds):
+    """The maps as the lists show them: by group (GROUPS), each map once (its place) with its
+    versions, 0.26g's first, in BUILDS' order; a map's name its first version's, without the
+    version a port's name ends with ("London (v0.32)")."""
+    places = {}
+    for m in data_maps:
+        places.setdefault(place_of(m["key"]), []).append(m)
+    groups = []
+    for name, of in GROUPS:
+        listed = [{"key": key, "maps": [m["key"] for m in members],
+                   "name": {code: re.sub(r"\s*\(v\d+\.\d+\)$", "", text) for code, text in members[0]["name"].items()}}
+                  for key, members in places.items() if builds[members[0]["key"]] in of]
+        if any(builds[m] not in of for place in listed for m in place["maps"]):
+            die(f"{name}: a map has versions of other groups' builds")
+        if listed:
+            groups.append({"name": name, "places": listed})
+    return groups
 
 
 # The HUD's own icons, frame 1 of each class: the minimap's (Minimap._icons).
@@ -520,7 +570,8 @@ def main():
             # World rectangles as [x0, -z1, x1, -z0]: the SVG's x right, y down = -z.
             box = [r1(px - s), r1(-py - s), r1(px + s), r1(-py + s)]
             play = [r1(px - s + bbox[0] * k), r1(-py - s + bbox[1] * k), r1(px - s + bbox[2] * k), r1(-py - s + bbox[3] * k)]
-            entry = {"key": folder, "name": text(m["map_name"]), "box": box, "play": play,
+            entry = {"key": folder, "name": text(m["map_name"]), "version": release_of(m["build"]),
+                     "picture": picture(folder, m["levels"]), "box": box, "play": play,
                      "minimap": f"{SITE}/minimap/{name}?v={version(blob)}", "modes": modes, "artefacts": artefacts,
                      "anomalies": anomalies}
             render = renders.get(folder)
@@ -564,7 +615,8 @@ def main():
             blob = (out / "icons" / f"{key}.webp").read_bytes()
             icons[key]["icon"] = f"{SITE}/icons/{key}.webp?v={version(blob)}"
 
-    data = {"revision": revision, "maps": data_maps, "artefacts": icons, "hud": hud}
+    data = {"revision": revision, "groups": grouped(data_maps, {f: m["build"] for f, m in maps.items()}),
+            "maps": data_maps, "artefacts": icons, "hud": hud}
     script = ('"use strict";\n// Built by srp-026g/scripts/maps-tab/build.py; do not edit.\n'
               f"const MAPS = {json.dumps(data, ensure_ascii=False, separators=(',', ':'))};\n"
               + (SRP / "scripts" / "site-texts" / "words.js").read_text() + (HERE / "ui.js").read_text())

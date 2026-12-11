@@ -28,9 +28,12 @@ function WikiWeaponPicker(select, weapons, collator, words = {
   };
   const bare = text => text.normalize('NFKC').toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
   const title = weapon => weapon.dataset.title || weapon.querySelector('.weapon-title strong').textContent;
+  // The pictures wait until shown while the page loads, then all load once it is idle, so an
+  // opened chooser shows them at once (loadPictures).
+  let eager = false;
   const icon = weapon => {
     const source = weapon?.querySelector('img');
-    return source ? make('img', {src: source.src, alt: '', width: 54, height: 26, loading: 'lazy'}) : make('span', {class: 'noimg'});
+    return source ? make('img', {src: source.src, alt: '', width: 54, height: 26, loading: eager ? 'eager' : 'lazy'}) : make('span', {class: 'noimg'});
   };
   const level = weapon => make('small', {}, Tf('lvl {n}', {n: weapon.dataset.level}));
   const button = make('button', {type: 'button', class: 'wpick-btn', id: `${select.id}-btn`,
@@ -113,6 +116,11 @@ function WikiWeaponPicker(select, weapons, collator, words = {
     else if (event.key === 'Escape') { event.preventDefault(); close(true); }
     else if (event.key === 'Tab') close();
   });
+  const loadPictures = () => (window.requestIdleCallback || setTimeout)(() => {
+    eager = true;
+    for (const image of host.querySelectorAll('img')) image.loading = 'eager';
+  });
+  if (document.readyState === 'complete') loadPictures(); else addEventListener('load', loadPictures, {once: true});
   document.addEventListener('mousedown', event => { if (!host.contains(event.target)) close(); });
   host.addEventListener('focusout', event => { if (!host.contains(event.relatedTarget)) close(); });
   return {
@@ -189,7 +197,6 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
   const search = document.querySelector('#weapon-search');
   const category = document.querySelector('#weapon-class');
   const order = document.querySelector('#weapon-sort');
-  const count = document.querySelector('[data-count]');
   const empty = document.querySelector('#weapons-empty');
   const collator = new Intl.Collator(document.documentElement.lang, {numeric: true, sensitivity: 'base'});
   // The classes in the reader's order (the page is one for every language).
@@ -240,7 +247,6 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
   function renderComparison() {
     tableHost.replaceChildren();
     const [{id: a, round: roundA}, {id: b, round: roundB}] = slots.sides();
-    document.querySelector('#compare-empty').hidden = !!(a && b);
     document.querySelector('#compare-same').hidden = true;
     if (!a || !b) return;
     const table = node('table', undefined, 'weapon-comparison');
@@ -335,7 +341,6 @@ function WikiWeaponSlots(weapons, roundsOf, collator, changed) {
       direction * (Number(a.dataset[key]) - Number(b.dataset[key]))) ||
       collator.compare(a.dataset.name, b.dataset.name));
     list.append(...weapons);
-    count.textContent = `${visible} / ${weapons.length} ${count.dataset.label}`;
     empty.hidden = visible !== 0;
   }
   search.addEventListener('input', update);

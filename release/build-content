@@ -190,7 +190,8 @@ use_patches live
 [[ $(cached_sha256 "$SKHID_STOCK_DB") == "$STOCK_SHA" ]] ||
     die "SKHID_STOCK_DB: $SKHID_STOCK_DB is not the stock 0.26g resources.db (sha256 $STOCK_SHA)"
 read_patch_list
-((revision > LIST_TOP)) || die "$name: the list has patches up to $LIST_TOP; the next is above them"
+((revision > LIST_TOP && revision > BASE_REV)) ||
+    die "$name: players have patches up to $((LIST_TOP > BASE_REV ? LIST_TOP : BASE_REV)) (the list's, the base's); the next is above them"
 # --delta-from: the earlier builds' patches the game mounts under this one (each folder's delta-of
 # names the one before it), ascending; each above the list's and below this one.
 chain=()
@@ -215,8 +216,17 @@ if [[ -n $delta_from ]]; then
         die "$name: the earlier build has ${chain[-1]##*/}; a delta over it is above it"
     fi
 fi
+# With a base (release/base.tsv), players' files are read as the patches
+# that are in it and the offered ones, over the stock db (lib.sh
+# all_patches): the manifest's base rows are among them, and each live file
+# is from the patch that made it. The patch built is then checked over the
+# base itself, which the server game data is made of.
 cache_patches
-took "the offered patches"
+cache_base_patches
+cache_base
+db=$(players_db) db_sha=$STOCK_SHA
+if [[ -n $BASE_ROW ]]; then read -r _ db_sha _ <<<"$BASE_ROW"; fi
+took "the offered patches${BASE_ROW:+, the base and the patches in it}"
 bin=$(game_data_bin)
 lobby_bin=$(lobby_tables_bin)
 tables_bin=''
@@ -236,7 +246,7 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-args=(--stock "$SKHID_STOCK_DB" --patches "$PATCH_CACHE" --list "$PATCH_LIST" --bin "$bin"
+args=(--stock "$SKHID_STOCK_DB" --patches "$PATCH_CACHE" --list "$(players_list "$work/players.tsv")" --bin "$bin"
     --tree "$tree" --manifest "$manifest" --work "$work/build" --tools "$tools" --derive-bin "$lobby_bin")
 args+=(--stock-sha256 "$STOCK_SHA")
 # srp-game-data built here is known to the cache by its sources (another checkout's build of them
@@ -291,10 +301,10 @@ patch_sha=$(cached_sha256 "$out/$name")
 took "the patch (build-patch)"
 say
 patches=()
-layers=(--db "$SKHID_STOCK_DB")
+layers=(--db "$db")
 # The server game data's cache key: srp-game-data (build_content.py's name of it) and every archive
 # it is built of, by its sha256, with its URLs.
-data_key="$(cat "$work/build/game-data-id") $STOCK_SHA"
+data_key="$(cat "$work/build/game-data-id") $db_sha"
 while read -r row sha size urls; do
     [[ -n $row ]] || continue
     patches+=(--patch "$PATCH_CACHE/$row=$urls")
@@ -328,7 +338,7 @@ if ((cached)) && [[ -f $data_cache/$data_key && $(sha256_of "$data_cache/$data_k
     cp "$data_cache/$data_key" "$out/$DATA_NAME"
     say "$out/$DATA_NAME: as an earlier build of the same archives made it (the cache)"
 else
-    "$bin" build --db "$SKHID_STOCK_DB" "${patches[@]}" --out "$out/$DATA_NAME" |
+    "$bin" build --db "$db" "${patches[@]}" --out "$out/$DATA_NAME" |
         sed -n '/^resources\.db\.patch_[0-9]*: /p;/server-game-data\.db: /p'
     if ((cached)); then
         # The last few kept (each tens of MB).

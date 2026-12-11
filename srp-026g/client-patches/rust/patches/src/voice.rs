@@ -9,16 +9,17 @@
 //!   at the match's end and when its scene is left (`game_world.finish`,
 //!   `game_world.deactivate`) stopped, push-to-talk released first;
 //! - every frame of a match (`game_world.after_move`): the options, the
-//!   mutes and how each other player is heard on each of its two channels
+//!   mutes and how each other player is heard on each of its three channels
 //!   (its nearby voice in the world: the engine's own pan of a sound at its
 //!   place, and a gain by its distance, nothing from 12 m or with either
-//!   player dead; its radio when it is a mate) told to the DLL when they
-//!   change, a
+//!   player dead; its radio when it is a mate; its calls to all always) told
+//!   to the DLL when they change, a
 //!   held push-to-talk let go when the key is up or the game lost the
 //!   keyboard, and the hud's list of who talks;
 //! - the game world's keys (`tab_cursor.key`) and mouse buttons
-//!   (`game_world.mouse_key`): the two push-to-talk keys, `ptt` (P) the
-//!   radio and `ptt_nearby` (O) the nearby voice (the binder's chat kind,
+//!   (`game_world.mouse_key`): the three push-to-talk keys, `ptt` (P) the
+//!   radio, `ptt_nearby` (O) the nearby voice and `ptt_all` (I) the radio to
+//!   all, both teams (the binder's chat kind,
 //!   listed with the game's keys in the options: patch 62's `controls`; a
 //!   key or a button);
 //! - the hud's calls (`hud.callback`): the Tab list's player menu (patch 86's)
@@ -60,7 +61,8 @@ use crate::vostok::settings::{Menu, OptionsCall};
 use crate::vostok::types::Place;
 use crate::vostok::voice::{
     self as engine, Channel, Connect, Dll, Ears, Heard, Hearing, Listener, MUTES_SIZE, Mates, MicTest, Microphone, Muffle,
-    MicrophoneChoice, MicrophoneId, PAN_CENTRE, Places, Roster, Scene, Settings, Side, TalkInput, TalkKey, TestAsk, VoiceId,
+    MicrophoneChoice, MicrophoneId, OnRadio, PAN_CENTRE, Places, Roster, Scene, Settings, Side, TalkInput, TalkKey, TestAsk,
+    VoiceId,
     name_text,
 };
 use crate::vostok::{
@@ -433,13 +435,16 @@ pub fn on_deactivate(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// How each other player of the match is heard on its two channels. Its
+/// How each other player of the match is heard on its three channels. Its
 /// nearby voice (the owner, 2026-11-16: "10m is the one everyone can hear"):
 /// by how far it is ([`in_the_world`]) while both players are alive in the
 /// world, a mate's and an opponent's alike; not at all when either is dead or
 /// a spectator. Its radio ("radio is team only", "or in ffa for everyone"):
 /// a mate's (a teammate; in a free-for-all, any other player) at any
-/// distance, alive or dead; an opponent's never. `pan` is the engine's, of a
+/// distance, alive or dead; an opponent's never. Its calls to all (2026-12-07:
+/// "let's add all radio voice button"): a mate's and an opponent's alike, at
+/// any distance, alive or dead, through the radio (in a free-for-all, where
+/// everyone is a mate, the same as its radio). `pan` is the engine's, of a
 /// sound at an offset from the listener. With a wall between the two
 /// (`walled`: how much of the speaker is behind one) the DLL is told so, and
 /// plays the nearby voice quieter and dull; the radio is not touched. The places
@@ -454,7 +459,11 @@ fn hearing(roster: &Roster, pan: impl Fn([f32; 3]) -> [f32; 2], walled: &Walled)
             }
             _ => Ears::SILENT,
         };
-        hearing.with(place, Heard { near, muffle: Muffle::new(walled.of(place)), radio: side == Side::Mate })
+        let radio = match side {
+            Side::Mate => OnRadio::TeamAndAll,
+            Side::Opponent => OnRadio::ToAll,
+        };
+        hearing.with(place, Heard { near, muffle: Muffle::new(walled.of(place)), radio })
     })
 }
 
@@ -562,7 +571,9 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 /// The speakers the hud's list shows, each with the [`Side`] its speaker is
-/// drawn as: a mate's blue, an opponent's pale red (the owner, 2026-11-15);
+/// drawn as: a mate's blue, an opponent's pale red (the owner, 2026-11-15),
+/// whichever key it talks with (its nearby voice or its call to all: the
+/// owner, 2026-12-07, "usually you just see enemies talking w/red color");
 /// the local player's own as a mate's.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Speakers([Option<Side>; Place::COUNT]);
@@ -639,6 +650,7 @@ fn talk_key(thread: &Thread, event: TalkKey) {
                     live.trace.line(&[Text(match channel {
                         Channel::Near => "push-to-talk down: the nearby voice",
                         Channel::Radio => "push-to-talk down: the radio",
+                        Channel::All => "push-to-talk down: the radio to all",
                     })]);
                 } else {
                     live.trace.line(&[Text("push-to-talk down, not taken: voice or the microphone is off in the options")]);
@@ -1011,18 +1023,23 @@ mod tests {
             (0, Some([5.0, 1.0, 55.0])),
         ]);
         let heard = hearing(&r, pan, &Walled::NONE);
-        // A mate near: both channels; far or dead: its radio alone.
-        assert!(heard.of(p(1)).near != Ears::SILENT && heard.of(p(1)).radio);
+        // A mate near: every channel; far or dead: its radio and calls to all alone.
+        assert!(heard.of(p(1)).near != Ears::SILENT && heard.of(p(1)).radio == OnRadio::TeamAndAll);
         for far in [p(2), p(4), p(5)] {
-            assert_eq!(heard.of(far), Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: true });
+            assert_eq!(heard.of(far), Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: OnRadio::TeamAndAll });
         }
-        // A dead opponent, the local player, a place of nobody: silent.
-        for nobody in [p(3), p(0), p(19)] {
+        // A dead opponent: its calls to all alone. The local player, a place
+        // of nobody: silent.
+        assert_eq!(heard.of(p(3)), Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: OnRadio::ToAll });
+        for nobody in [p(0), p(19)] {
             assert_eq!(heard.of(nobody), Heard::SILENT);
         }
         // The listener dead: no nearby voice of anyone beside its body's place.
         let dead = roster(&[(0, None), (0, Some([1.0, 0.0, 0.0]))]);
-        assert_eq!(hearing(&dead, pan, &Walled::NONE).of(p(1)), Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: true });
+        assert_eq!(
+            hearing(&dead, pan, &Walled::NONE).of(p(1)),
+            Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: OnRadio::TeamAndAll }
+        );
         let broken = roster(&[(0, Some([0.0; 3])), (0, Some([f32::NAN, 0.0, 0.0]))]);
         assert_eq!(hearing(&broken, pan, &Walled::NONE).of(p(1)).near, Ears::SILENT);
     }
@@ -1075,7 +1092,7 @@ mod tests {
         let heard = hearing(&r, pan, &wall);
         let clear = hearing(&r, pan, &Walled::NONE);
         assert_eq!(heard.of(p(1)).near, clear.of(p(1)).near);
-        assert_eq!((heard.of(p(1)).muffle, heard.of(p(1)).radio), (Muffle::WHOLE, true));
+        assert_eq!((heard.of(p(1)).muffle, heard.of(p(1)).radio), (Muffle::WHOLE, OnRadio::TeamAndAll));
         assert!(close(heard.of(p(2)).muffle.get(), 1.0 / 3.0));
         assert_eq!(heard.of(p(3)), clear.of(p(3)));
         // The listener out of the world: nobody is followed.
@@ -1104,10 +1121,13 @@ mod tests {
         assert_eq!(sides(&ffa), [(p(1), Side::Opponent), (p(2), Side::Opponent), (p(3), Side::Opponent)]);
         ffa.set_mates(Mates::Match);
         assert_eq!(sides(&ffa), [(p(1), Side::Mate), (p(2), Side::Mate), (p(3), Side::Mate)]);
-        // Everyone's radio is heard, near, far and dead; the nearby voice near.
+        // Everyone's radio and calls to all are heard alike (the two keys do
+        // the same), near, far and dead; the nearby voice near.
         let heard = hearing(&ffa, pan, &Walled::NONE);
         assert!(heard.of(p(1)).near.get()[0] > 0.0 && heard.of(p(1)).near.get()[1] == 0.0);
-        assert!([p(1), p(2), p(3)].iter().all(|&place| heard.of(place).radio));
+        for place in [p(1), p(2), p(3)] {
+            assert!(heard.of(place).hears(Channel::Radio) && heard.of(place).hears(Channel::All));
+        }
         assert_eq!(heard.of(p(2)).near, Ears::SILENT);
         // A team mode: the teammates mates, the other team opponents.
         let teams = roster(&[(0, None), (0, None), (1, None)]);
@@ -1119,7 +1139,7 @@ mod tests {
     }
 
     #[test]
-    fn an_opponents_nearby_voice_is_heard_as_a_teammates_its_radio_never() {
+    fn an_opponents_nearby_voice_and_calls_to_all_are_heard_as_a_teammates_its_radio_never() {
         // The local player (team 0) at the origin; a teammate and an opponent
         // side by side at each distance.
         let at = |metres: f32| Some([metres, 0.0, 0.0]);
@@ -1128,13 +1148,19 @@ mod tests {
         // Near: the same nearby voice, the engine's pan and the fall alike.
         assert!(heard.of(p(2)).near != Ears::SILENT);
         assert_eq!(heard.of(p(2)).near, heard.of(p(1)).near);
-        // The radio: the teammates', wherever they are; no opponent's.
+        // The radio: the teammates', wherever they are; no opponent's. Calls
+        // to all: everyone's, wherever, alive or dead.
         for (mate, opponent) in [(p(1), p(2)), (p(3), p(4)), (p(5), p(6))] {
-            assert!(heard.of(mate).radio && !heard.of(opponent).radio);
+            assert!(heard.of(mate).hears(Channel::Radio) && !heard.of(opponent).hears(Channel::Radio));
+            assert!(heard.of(mate).hears(Channel::All) && heard.of(opponent).hears(Channel::All));
         }
-        // Far or dead, an opponent is not heard at all.
-        assert_eq!(heard.of(p(4)), Heard::SILENT);
-        assert_eq!(heard.of(p(6)), Heard::SILENT);
+        // Far or dead, an opponent is heard only by its calls to all.
+        let to_all = Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: OnRadio::ToAll };
+        assert_eq!(heard.of(p(4)), to_all);
+        assert_eq!(heard.of(p(6)), to_all);
+        // The local player's own place and a place of nobody: nothing at all.
+        assert_eq!(heard.of(p(0)), Heard::SILENT);
+        assert_eq!(heard.of(p(9)), Heard::SILENT);
     }
 
     #[test]

@@ -14,7 +14,7 @@ import argparse
 import importlib.util
 import os
 
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 spec = importlib.util.spec_from_file_location(
     'technical_icons', os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'technical-skills', 'make_icons.py'))
@@ -32,6 +32,16 @@ AMMO = {
     'bandage': (171, 97, 342, 168),       # bandages [2, 2], the field dressing
     'rations': (342, 823, 513, 897),      # boosters/regeneration_booster.options [10, 3], the Rations
 }
+
+
+def chevrons(g):
+    """Movement speed: two chevrons forward in the badge's circle (Fleet Foot)."""
+    d = ImageDraw.Draw(g)
+    tech.circle(d)
+    w, SS, CX, CY = round(tech.W * tech.SS), tech.SS, tech.CX, tech.CY
+    for dx in (-3.6, 2.4):
+        d.line([((CX + dx - 2.6) * SS, (CY - 5.2) * SS), ((CX + dx + 2.6) * SS, CY * SS),
+                ((CX + dx - 2.6) * SS, (CY + 5.2) * SS)], fill=tech.WHITE, width=w, joint='curve')
 
 
 def shadowed(item, angle):
@@ -73,13 +83,14 @@ def main():
     antitoxin = lambda: tech.placed(syringe, 82, (-5, -5))  # noqa: E731
     icons = {
         # painkiller
-        301: tech.badge(painkiller(), tech.plus),            # Potent Painkiller: more protection, longer
+        301: tech.badge(painkiller(), tech.plus),            # Potent Painkiller: a longer painkiller
         303: tech.badge(painkiller(), modifier(11, 24)),     # Numb Legs: a runner, sprint stamina
         323: tech.badge(painkiller(), modifier(0, 23)),      # Unflinching: a shield, hits' stopping power
         # antitoxin
         314: tech.badge(antitoxin(), modifier(7, 24)),       # Sharp Eye: a crosshair, aim time
         324: tech.badge(antitoxin(), modifier(10, 25)),      # Second Wind: lungs, stamina
         333: tech.badge(antitoxin(), tech.stopwatch),        # Concentration: reload speed
+        325: tech.badge(antitoxin(), chevrons),              # Fleet Foot: movement speed
         # Additional Medicine: two medkits fanned, a field dressing in front (the owner's pick, 2026-11-22)
         322: pile((item['blue'], 54, 26, 30, 18), (item['medikit'], 54, 50, 30, -18), (item['bandage'], 46, 38, 54, 0)),
         # Full Recovery: three Rations stacked, as their booster heals to full (the owner, 2026-12-02)

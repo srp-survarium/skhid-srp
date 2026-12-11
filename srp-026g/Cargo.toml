@@ -19,6 +19,7 @@ members = [
   "crates/recoil",
   "crates/technical-skills",
   "crates/quick-order",
+  "crates/srp-modifier-kinds",
   "crates/ragdoll",
   "crates/voice-abi",
   "client-voice",
@@ -64,6 +65,8 @@ bytemuck = { version = "1.23.1", features = ["derive", "min_const_generics"] }
 clap = { version = "4.5.41", features = ["derive", "env"] }
 crc32fast = "1.4.2"
 encoding_rs = "0.8.35"
+# The site's pages and files sent gzipped (`web-server`'s `encoding`): pure Rust (miniz_oxide).
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
 # The replay conversion thread's lowest priority on Linux (`setpriority`).
 libc = "0.2"
 # The world snapshot 0xE8 goes out as real LZMA2 (`survarium::v026g::lzma2`).
@@ -117,4 +120,10 @@ codegen-units = 1
 [profile.dev.package.argon2]
 opt-level = 3
 [profile.dev.package.blake2]
+opt-level = 3
+# The site's gzip (web-server's `encoding`) too: unoptimized, the wiki's
+# megabyte pages wait on it.
+[profile.dev.package.miniz_oxide]
+opt-level = 3
+[profile.dev.package.crc32fast]
 opt-level = 3

@@ -1,6 +1,7 @@
 // The equipment page (servers/web-server/src/equipment.rs): the slot buttons
 // (one click; the choice kept in the address, ?slot=helmet), faction and level
-// filters, the name search, the sorting and the grouping by set or slot.
+// filters, the name search, the sorting and the grouping by set or slot; a piece the address
+// names (#ren_helmet_6: a link of the sets' table) opened, shown whatever the filters.
 (() => {
   const list = document.getElementById('gear-list');
   if (!list) return;
@@ -9,7 +10,7 @@
   const search = document.getElementById('gear-search'), faction = document.getElementById('gear-faction');
   const from = document.getElementById('gear-level-from'), to = document.getElementById('gear-level-to');
   const order = document.getElementById('gear-sort'), grouping = document.getElementById('gear-group');
-  const count = document.querySelector('[data-count]'), empty = document.getElementById('gear-empty');
+  const empty = document.getElementById('gear-empty');
   const lang = document.documentElement.lang;
   const collator = new Intl.Collator(lang, {numeric: true, sensitivity: 'base'});
   const normalize = text => text.normalize('NFKC').toLocaleLowerCase();
@@ -77,7 +78,6 @@
       children.push(...members);
     }
     list.replaceChildren(...children);
-    count.textContent = `${visible} / ${pieces.length} ${count.dataset.label}`;
     empty.hidden = visible !== 0;
     keepInAddress();
   }
@@ -86,6 +86,14 @@
   for (const control of [faction, from, to, order, grouping]) control.addEventListener('change', update);
   document.querySelector('.gear-tools').hidden = false;
   update();
-  const opened = pieces.find(piece => `#${piece.id}` === location.hash);
-  if (opened) { opened.hidden = false; opened.open = true; opened.scrollIntoView({block: 'start'}); }
+  function openNamed() {
+    const opened = pieces.find(piece => `#${piece.id}` === location.hash);
+    if (!opened) return;
+    opened.hidden = false; opened.open = true; opened.scrollIntoView({block: 'start'});
+    // Again once the cards around it are drawn: until then they stand at a guessed height (the
+    // stylesheet's content-visibility), and the piece would end up a little off its place.
+    requestAnimationFrame(() => requestAnimationFrame(() => opened.scrollIntoView({block: 'start'})));
+  }
+  addEventListener('hashchange', openNamed);
+  openNamed();
 })();

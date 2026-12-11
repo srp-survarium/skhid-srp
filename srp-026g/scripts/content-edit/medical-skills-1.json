@@ -1,5 +1,5 @@
 {
-  "_about": "Medical tree agreed with the owner. Thresholds 0/3/7/12/17; rows II-IV: painkiller skills in column 1, antitoxin skills in column 4. Packed integer ranks travel in the unused native modifiers armored_trap (43) and can_defuse_traps (45: Numb Legs, Take Cover (left the tree), Unflinching, Concentration, Second Wind, Sharp Eye); client medical_skills decodes them. Full Recovery (334, in Supply Pocket's place since 2026-12-02) excludes Additional Medicine; its engineer_use_time (9) +1 is the Rations' regeneration limit, read by exe patch 94: health regenerates to full. Native gameplay hooks must ship with this content.",
+  "_about": "Medical tree agreed with the owner. Thresholds 0/3/7/12/17; rows II-IV: painkiller skills in column 1, antitoxin skills in column 4 of rows I-IV (Second Wind in row I since 2026-12-06). Packed integer ranks travel in the unused native modifiers armored_trap (43) and can_defuse_traps (45: Numb Legs, Take Cover (left the tree), Unflinching, Concentration, Second Wind, Sharp Eye, Fleet Foot); client medical_skills decodes them. Full Recovery (334, in Supply Pocket's place since 2026-12-02) excludes Additional Medicine; its engineer_use_time (9) +1 is the Rations' regeneration limit, read by exe patch 94: health regenerates to full. Native gameplay hooks must ship with this content.",
   "append_entry": [
     {
       "file": "gameplay/skills/skills_tree.options",
@@ -24,25 +24,25 @@
           "postfix": "st_srp_medical_seconds",
           "skill_descriptions": [
             [
-              " <green>+1% / +1.5",
-              " 0% / 0",
+              " <green>+5",
+              " 0",
               "</green>",
               ""
             ],
             [
-              " <green>+1% / +1.5",
-              " +1% / +1.5",
+              " <green>+1",
+              " +5",
               "</green>",
               ""
             ],
             [
-              " <green>+1% / +1.5",
-              " +2% / +3",
+              " <green>+1",
+              " +6",
               "</green>",
               ""
             ],
             [
-              "<green> +3% / +4.5",
+              "<green> +7",
               0,
               "</green>",
               ""
@@ -314,25 +314,25 @@
           "postfix": "st_percent_postfix",
           "skill_descriptions": [
             [
-              " <green>+5",
+              " <green>+12",
               " 0",
               "</green>",
               ""
             ],
             [
-              " <green>+5",
-              " +5",
+              " <green>+3",
+              " +12",
               "</green>",
               ""
             ],
             [
-              " <green>+5",
-              " +10",
+              " <green>+3",
+              " +15",
               "</green>",
               ""
             ],
             [
-              "<green> +15",
+              "<green> +18",
               0,
               "</green>",
               ""
@@ -522,12 +522,12 @@
         "id": 324,
         "levels_amount": 3,
         "preconditions": {
-          "branch_points": 7
+          "branch_points": 0
         },
         "ui": {
           "position": [
             4,
-            3
+            1
           ],
           "name": "st_srp_medical_324_name",
           "description": "st_srp_medical_324_description",
@@ -783,6 +783,67 @@
         "modifiers": [
           {
             "armored_trap_modifier": 2097152.0
+          }
+        ]
+      }
+    },
+    {
+      "file": "gameplay/skills/skills_tree.options",
+      "list": "skills_tree",
+      "expected_count": 40,
+      "unique_key": "id",
+      "value": {
+        "id": 325,
+        "levels_amount": 3,
+        "preconditions": {
+          "branch_points": 7
+        },
+        "ui": {
+          "position": [
+            4,
+            3
+          ],
+          "name": "st_srp_medical_325_name",
+          "description": "st_srp_medical_325_description",
+          "icon": 11,
+          "invert_sign": 1,
+          "postfix": "st_percent_postfix",
+          "skill_descriptions": [
+            [
+              " <green>+3",
+              " 0",
+              "</green>",
+              ""
+            ],
+            [
+              " <green>+1",
+              " +3",
+              "</green>",
+              ""
+            ],
+            [
+              " <green>+1",
+              " +4",
+              "</green>",
+              ""
+            ],
+            [
+              "<green> +5",
+              0,
+              "</green>",
+              ""
+            ]
+          ]
+        },
+        "modifiers": [
+          {
+            "can_defuse_traps_modifier": 16384.0
+          },
+          {
+            "can_defuse_traps_modifier": 16384.0
+          },
+          {
+            "can_defuse_traps_modifier": 16384.0
           }
         ]
       }

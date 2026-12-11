@@ -35,7 +35,9 @@ harnesses. The game's own code runs:
   look) on a made-up handler whose game world's network client's local
   player holds a kit (pockets, gear, artefact containers: the game's own
   quick_slot_to_inventory_slot 0x2FE7F0 orders them; an oxygen pack has the
-  game's oxygen_tank vtable 0xA1C874). For each of the fourteen type keys,
+  game's oxygen_tank vtable 0xA1C874 and no quick slot, patch 254). For each
+  of the thirteen type keys (the oxygen tank's is patch 252's,
+  check_tank_autostart_026g.py),
   each kit, each event (down, held, up, held from before) the build's mask
   for that key is the original's for the quick-use key (39h + n) of the
   first quick slot holding its item, and the original's mask with nothing
@@ -95,6 +97,8 @@ KEYS = (("use_onyx", 0x4A, 76), ("use_spring", 0x4B, 74), ("use_lifebone", 0x4C,
 GROUPS = (("use_next_artefact", 0x58), ("use_next_medkit", 0x59))   # a group's first ready item
 # patch 206's row after them: the second sight's switch, kinds 5, default kY (the exe's name 0x9FDCC8)
 SCOPE_NEXT = ("scope_next", 0x5A, 0x9FDCC8)
+PTT_ALL = ("ptt_all", 0x5B, 0x9FDD30)                # patch 66's push-to-talk of the radio to all, kind 8, kI
+TANK_DEFAULT = 0x9FDC70                              # use_oxygen_tank's default key, kZ (the exe's name)
 MEDKIT_VTABLE = 0xA1C79C                            # every drug's (medkit's ctor 0x33CAE6)
 ONYX_VT, SPRING_VT = WORLD + 0xA00, WORLD + 0xB00    # made-up artefact vtables: +80h their kind's enable_active
 # Group kits: (slot or "c" for the next container, dict id, vtable, {offset: (struct format, value)}), then
@@ -139,9 +143,9 @@ KITS = (
 
 
 def quick_order(fixed, containers):
-    """What the quick slots hold in the game's order: a dict id, OXYGEN, None (an empty container)."""
-    kind = lambda item: OXYGEN if isinstance(item, tuple) else item
-    order = [kind(fixed[s]) for s in (13, 14, 15, 16, 17, 18, 3, 0, 1, 2, 4, 5, 6) if s in fixed]
+    """What the quick slots hold in the build's order: a dict id, None (an empty container); the back's
+    oxygen pack has none (patch 254)."""
+    order = [fixed[s] for s in (13, 14, 15, 16, 17, 18, 0, 1, 2, 4, 5, 6) if s in fixed]
     return order + list(containers)
 
 
@@ -322,13 +326,14 @@ def main():
     moved = [row(patched, actions + 20 * i) for i in range(ROWS)]
     named = lambda run, r: (run.string(r[0]),) + r[1:]
     want = [named(patched, built_row(r)) for r in game] \
-        + [(name, action, 5, 0, 0) for name, action, _ in KEYS] + [(name, action, 5, 0, 0) for name, action in GROUPS] \
-        + [(SCOPE_NEXT[0], SCOPE_NEXT[1], 5, 0, SCOPE_NEXT[2])]
+        + [(name, action, 5, 0, TANK_DEFAULT if action == OXYGEN_KEY else 0) for name, action, _ in KEYS] + [(name, action, 5, 0, 0) for name, action in GROUPS] \
+        + [(SCOPE_NEXT[0], SCOPE_NEXT[1], 5, 0, SCOPE_NEXT[2]), (PTT_ALL[0], PTT_ALL[1], 8, 0, PTT_ALL[2])]
     report([named(patched, r) for r in moved] == want
            and game == [row(patched, GAME_TABLE + 20 * i) for i in range(GAME_ROWS)],
            f"`actions` ({actions:#x}): the game's {GAME_ROWS} rows (artefact kH, hide_interface kF9, screenshot kF11, "
            "screenshot_no_ui kF12, ptt_nearby kind 8), then the sixteen "
-           "(4Ah..59h, kinds 5, no toggle, no default key) and scope_next (5Ah, kinds 5, kY); the game's table "
+           "(4Ah..59h, kinds 5, no toggle, no default key), scope_next (5Ah, kinds 5, kY) and ptt_all (5Bh, kind 8, "
+           "kI); the game's table "
            "unchanged in the build")
 
     print(f"the key binder's bindings: {BINDINGS:#x} (the game's 48h; 0x1EA265, 0x207540, 0x207D50, 0x207DC0, "
@@ -338,7 +343,7 @@ def main():
            f"the game's init allocates the binder: {asked[1][0][0]:#x} bytes ({BINDINGS:#x} bindings and the game), "
            f"the original {asked[0][0][0]:#x}")
     (a, a_bytes), (b, b_bytes) = stock.construct(hide.BINDER), patched.construct(hide.BINDER)
-    new = {action for _, action, _ in KEYS} | {action for _, action in GROUPS} | {SCOPE_NEXT[1]}
+    new = {action for _, action, _ in KEYS} | {action for _, action in GROUPS} | {SCOPE_NEXT[1], PTT_ALL[1]}
     at = {action: actions + 20 * i for i, (_, action, *_) in enumerate(moved)}
     game_place = lambda written, n: struct.unpack_from("<I", written, 12 * n)[0]
 
@@ -348,12 +353,12 @@ def main():
         want = row(stock, x)
         return y and row(patched, y) == built_row(want)
     report(all(same(i, x, y) for i, (x, y) in enumerate(zip(a[:0x48], b)))
-           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x5B:])
+           and all(b[action] == at[action] for action in new) and not any(b[0x48:0x4A]) and not any(b[0x5C:])
            and all(actions <= y < actions + 20 * ROWS for y in b if y)
            and game_place(b_bytes, BINDINGS) == 0x12345678 and b_bytes[12 * BINDINGS + 4:] == b"\x5a" * (0x600 - 12 * BINDINGS - 4)
            and game_place(a_bytes, 0x48) == 0x12345678 and a_bytes[0x364:] == b"\x5a" * (0x600 - 0x364),
            f"the construction: {BINDINGS:#x} bindings cleared, every game id's description the same row as the "
-           "original's (in `actions`), 4Ah..5Ah theirs, 48h, 49h and 5Bh.. none; the game at "
+           "original's (in `actions`), 4Ah..5Bh theirs, 48h, 49h and 5Ch.. none; the game at "
            f"+{12 * BINDINGS:#x} (the original's +360h), nothing past it")
     names = [(patched.string(r[0]), r[1]) for r in moved]
     report(all(patched.id_to_name(action) == name for name, action in names)
@@ -422,6 +427,8 @@ def main():
         nothing, _ = stock.build()
         lines, wrong = [], 0
         for name, action, dict_id in KEYS:
+            if dict_id == OXYGEN:
+                continue
             slot = next((n for n, d in enumerate(order[:6]) if d == dict_id), None)
             quick = None if slot is None else QUICK_USE + slot
             for state, how in ((DOWN, "down"), (HOLD, "held"), (UP, "up"), (None, "held from before")):

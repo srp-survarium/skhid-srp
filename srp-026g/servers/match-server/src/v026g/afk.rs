@@ -461,7 +461,7 @@ fn player(players: &mut Vec<Player>, index: usize) -> &mut Player {
 mod tests {
     use super::*;
     use survarium::v026g::match_msgs::WireTime;
-    use session::v026g::match_kind::BotsFrom;
+    use session::v026g::match_kind::{BotsFrom, Entry};
     use crate::v026g::drive::key::FIRE;
 
     const LIMIT: Duration = DEFAULT_LIMIT;
@@ -746,7 +746,7 @@ mod tests {
                 Setting::default(),
                 Setting::Off,
                 Setting::Off,
-                MatchKind::WithBots(BotsFrom::Room),
+                MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
             ),
             Watch::new(
                 Setting::Off,
@@ -792,7 +792,7 @@ mod tests {
                 Setting::default(),
                 Setting::pvb_default(),
                 Setting::pvb_zero_activity_default(),
-                MatchKind::WithBots(BotsFrom::Room),
+                MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
             )
             .is_exempt()
         );
@@ -803,7 +803,7 @@ mod tests {
         let start = Instant::now();
         for kind in [
             MatchKind::WithBots(BotsFrom::Play),
-            MatchKind::WithBots(BotsFrom::Room),
+            MatchKind::WithBots(BotsFrom::Room(Entry::Pin)),
         ] {
             // 130 s without input removes with NoInput.
             let mut watch = Watch::new(

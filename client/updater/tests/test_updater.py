@@ -131,6 +131,8 @@ class Site:
         self.patch_ranges = True        # `Range: bytes=<n>-` answered with a 206 (else the whole file, 200)
         self.patch_ranges_asked = []    # (n, its Range header or None), each request of a patch file
         self.patch_slow = 0.0           # seconds between pieces of a patch file
+        self.base = None                # the revision of the base the list goes over: /patches answers only to ?base=<n>
+        self.files = {}                 # name -> bytes: other files at /store/<name> (a base, a patch no list has)
         self.replays = {}               # /replays/<token>: token -> bytes
         self.replay_answers = {}        # token -> (status, headers, body) instead
         self.requests = []
@@ -184,8 +186,11 @@ class Site:
                     else:
                         body = site.true_patch_sizes() if site.patch_sizes == "true" else site.patch_sizes
                         self.answer(200, body, "application/json")
-                elif self.path == "/patches":
-                    if site.patch_list_status != 200:
+                elif self.path == "/patches" or self.path.startswith("/patches?"):
+                    # Over a base, as srp: the list only to who names it.
+                    if site.base is not None and self.path != f"/patches?base={site.base}":
+                        self.answer(404, b"not found\n")
+                    elif site.patch_list_status != 200:
                         self.answer(site.patch_list_status, b"")
                     else:
                         body = site.patch_list if site.patch_list is not None else site.true_patch_list()
@@ -210,6 +215,18 @@ class Site:
                     self.send_header("Content-Length", str(len(body)))
                     self.end_headers()
                     self.wfile.write(body)
+                elif self.path.startswith("/store/") and self.path[len("/store/"):] in site.files:
+                    # Whole, or its bytes from n (`Range: bytes=<n>-`).
+                    body = site.files[self.path[len("/store/"):]]
+                    asked = self.headers.get("Range") or ""
+                    start = int(asked[len("bytes="):-1]) if asked.startswith("bytes=") and asked.endswith("-") else 0
+                    self.send_response(206 if start else 200)
+                    if start:
+                        self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(body) - start))
+                    self.end_headers()
+                    self.wfile.write(body[start:])
                 elif self.path.startswith("/store/patch_"):
                     name = self.path[len("/store/patch_"):]
                     number = int(name) if name.isdigit() else None

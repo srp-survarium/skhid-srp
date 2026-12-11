@@ -67,6 +67,9 @@ with `Concrete · 52%` beside it does not fit the card's line). The value `st_sr
   bullet; else its damage, P and speed are multiplied by k, its direction turned by a random angle up
   to the round's `pierce_dispersion_angle` x the material's `k_pierce_dispersion`. No thickness, no
   angle of incidence. PROVEN.
+- With exe patch 317 (client_patch.md 3.137) a weapon's bullets weigh A as A / (1 + w), w its cooked
+  `parameters/srp_wall_pierce` (the wall penetration rolls 2112-2114, weapon-rolls.md); the card's line
+  takes the config's w (0), not an item's rolls.
 - After a wall the bullet's damage and P are also re-derived from its new speed
   (`update_bullet_position` 0x32EE90, found for the calculator): the damage left can be below k x D.
   The card's percent is k, the try_pierce factor, not that figure.
@@ -83,8 +86,8 @@ with `Concrete · 52%` beside it does not fit the card's line). The value `st_sr
   tiers' armour read from `game_materials/game.materials` by material name (refused when a material
   is gone or the tiers' armour no longer rises).
 - **The weapons get no line:** a weapon config cannot grow. The client rebuilds an upgraded item's
-  config in a fixed arena of 565 entries (`tables.rs` `MAX_CONFIG_ENTRIES`, exe 0x358AA0), and the
-  Remington 700s, the SV-98, the KS-23M and the Neosteads are within 3 entries of it (a line is 3);
+  config in a fixed arena of 565 entries (`tables.rs` `MAX_CONFIG_ENTRIES`, exe 0x358AA0; 566 since every
+  weapon holds `parameters/srp_wall_pierce`, weapon-rolls.md), and the Remington 700s, the SV-98, the KS-23M and the Neosteads are within 3 entries of it (a line is 3);
   the first build with weapon lines stopped there (SV-98 566).
 - `release/build-content` (`pierce_check`) computes every line again from the final files and stops
   when one differs, is missing, or is on a round outside the list's files: a row added after it that
@@ -125,7 +128,8 @@ Minimum damage from, the Distance bar), the minimum damage (`k_min_damage_amount
 Best round per weapon (a shotgun of both kinds shows it by kind): 82 Concrete, 11 Plywood (the
 shotguns' slugs), 7 Brick, 2 Stone (the VSSK and
 its camo copy, 12.7x54 VPS: Stone · 31%, 36% before exe patch 175), 1 Tinplate. The 12.7x54 PT on the VSSK (P 0.7 = stone's
-0.7) stops at stone: Concrete · 89% (100%). By kind, from the data: 16 shotguns (Benelli M4, IZh-27 and
+0.7) stopped at stone: Concrete · 89% (100%); with its own wall penetration 0.4 (exe patch 342,
+`round-bonuses.md`) stone weighs 0.7 / 1.4 and it gets through. By kind, from the data: 16 shotguns (Benelli M4, IZh-27 and
 its two premium copies, Jackhammer, MP-153, the two Neosteads, Remington 870, Saiga-12 and its
 premium, SPAS-12, TOZ-34, TOZ-66, Vepr-12 and its premium); the KS-23M fires buckshot only.
 

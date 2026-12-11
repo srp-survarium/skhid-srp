@@ -67,7 +67,7 @@ package survarium.item
       // A fraction as the bonus line shows it: "-5%", "0%", "+3%".
       private static function percent(value:Number) : String
       {
-         return (value > 0 ? "+" : "") + MatchEffects.fixed(value * 100,2) + "%";
+         return (value > 0 ? "+" : "") + Util.fixed(value * 100,2) + "%";
       }
    }
 }

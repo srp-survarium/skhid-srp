@@ -22,6 +22,7 @@ a modifier whose key the config lacks, so an item that can carry one has the key
 | `QuietSteps` | `srp_quiet_steps_modifier` | boots' roll 1412-1414 | patch 259 (sound): the wearer's step sounds heard 1 - it as far |
 | `GrenadeThrowTime` | `srp_grenade_throw_time_modifier` | gloves' roll 1422-1424 | grenade pin pull and release take 6/8/10% less time |
 | `CrateRefillTime` | `srp_crate_refill_time_modifier` | backpacks' roll 1452-1454 | `technical.resupply_time` (order 1, after Dexterous Hands): an ammo crate's time x max(0, 1 + it) |
+| `ArtefactRestore` | `srp_artefact_restore_modifier` | the Pilgrim container's 1460 | patch 109 at `battery.carrier_tick` (order 9): the share of full power its holder's worn artefacts get back per second (artefacts.md, "Restoration") |
 
 The grenade state builds the current substate's hands clip at 0x33A6C3. For the pin pull and throw,
 `grenade.throw_scale` sets its playback rate to the reciprocal of the rolled duration factor.
@@ -37,8 +38,13 @@ factor in whole thousandths, so the use ends at 3000 x (1 + sum) ms (2850, 2700,
 and the bar fills as fast. Nothing of it is in the world: a late joiner, a resync and a replay seek
 rebuild the kit's value from its linked items as they do the game's own modifiers.
 
-A new kind is a variant and its name; its content a modification row with its path and the key at 0
-in the configs that can carry it.
+A new kind is a variant and its name (`crates/srp-modifier-kinds`, shared with srp's servers: a set's
+bonus names kinds by it); its content a modification row with its path and the key at 0 in the
+configs that can carry it.
+
+A whole armour set's bonus may name srp's modifiers too (`set-bonuses.md`): srp decides the kit wears
+the set whole and packs the lines into the kit's block's modifier 37 (`SetLines`); the getter below
+adds them to the items' sum (`with_set`).
 
 ## The owner and its rule
 
@@ -54,7 +60,7 @@ its constructor) and the kit it counts for, if any. Its events (`Event`, one tra
 
 A kit's value (`vostok::srp_modifiers::of`, the one getter; `world::Player::srp_modifier` for the
 ragdoll) is its linked rows' sum, added from the smallest up so every game adds the same numbers in
-the same order. This mirrors the game's own lists exactly: those are the item's nodes linked into the
+the same order, then its whole set's lines from its block (modifier 37, the static info's). This mirrors the game's own lists exactly: those are the item's nodes linked into the
 kit, reset by the same writers, so a kit's srp value is what its items give wherever and whenever its
 native modifiers are, and nothing of it is in the world (a world load rebuilds both).
 

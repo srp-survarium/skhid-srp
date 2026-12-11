@@ -164,6 +164,7 @@ impl GameData {
         with_srp_tables(&mut data.files);
         with_pocket_units(&mut data.files);
         with_removed_kinds(&mut data.files);
+        with_pay_rolls(&mut data.files);
         with_blackout_maps(&mut data.files);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
@@ -256,6 +257,13 @@ impl GameData {
         self.files.is_empty()
     }
 
+    /// The revision of the base it was made of (`resources.db.base_<n>`,
+    /// `release/build-base`): the patches it names go over that base.
+    /// `None`: made of the game's own `resources.db`.
+    pub fn base_revision(&self) -> Option<u32> {
+        resources_db::server::base_revision(&self.provenance.db.name)
+    }
+
     /// What it was made of, in one line for the log: `resources.db` and
     /// each patch by its key and the start of its sha256.
     pub fn made_of(&self) -> String {
@@ -289,6 +297,37 @@ const SRP_TABLES: &[(&str, &str)] = &[
         include_str!("../../../../scripts/content-edit/new-account.tsv"),
     ),
 ];
+
+/// The test data's armour sets ([`super::armour_sets::PATH`]): the Zubr UM-4 with a bonus the
+/// stock data has (weight limit 1124, movement speed 1113), the Keeper's and the OZK-18KB's with
+/// their back pieces (the "Wanderer" container, the "UKV-1" cylinder), named by their vests' texts,
+/// the OZK-18KB with a pocket depth of one unit (1170) as the Heavy armour's.
+/// Not the repository's `sets.tsv`: its exoskeletons, ported pieces and srp's modifications are of
+/// later patches, and a retune of it is no change of what the tests hold.
+pub const TEST_SETS: &str = "key\tvalue\n\
+    zubr_um4/name\tst_ren_torso_6_name\n\
+    zubr_um4/pieces[0]\tren_helmet_6\n\
+    zubr_um4/pieces[1]\tren_torso_6\n\
+    zubr_um4/pieces[2]\tren_legs_6\n\
+    zubr_um4/pieces[3]\tren_gloves_6\n\
+    zubr_um4/pieces[4]\tren_boots_6\n\
+    zubr_um4/bonus[0]\t1124\n\
+    zubr_um4/bonus[1]\t1113\n\
+    keeper/name\tst_edge_torso_5_name\n\
+    keeper/pieces[0]\tedge_helmet_5\n\
+    keeper/pieces[1]\tedge_torso_5\n\
+    keeper/pieces[2]\tedge_back_5\n\
+    keeper/pieces[3]\tedge_legs_5\n\
+    keeper/pieces[4]\tedge_gloves_5\n\
+    keeper/pieces[5]\tedge_boots_5\n\
+    ozk_18kb/name\tst_ren_torso_5_name\n\
+    ozk_18kb/pieces[0]\tren_helmet_5\n\
+    ozk_18kb/pieces[1]\tren_torso_5\n\
+    ozk_18kb/pieces[2]\tren_back_5\n\
+    ozk_18kb/pieces[3]\tren_legs_5\n\
+    ozk_18kb/pieces[4]\tren_gloves_5\n\
+    ozk_18kb/pieces[5]\tren_boots_5\n\
+    ozk_18kb/bonus[0]\t1170\n";
 
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
 /// into the content patch: their price and srp's keys, `srp_like` and
@@ -735,6 +774,100 @@ fn with_faces(files: &mut BTreeMap<String, Vec<u8>>) {
     files.insert(path.to_owned(), config.to_bytes().expect("a config"));
 }
 
+/// The pay bonuses' kinds (types 35 to 40: silver, experience, and
+/// reputation with each of the four factions; 1230 to 1280), which roll as
+/// the content patch makes them (`docs/notes/built-in-bonuses.md`): their
+/// rows' drop weights of `modifications.tsv` ([`MODIFICATIONS_TABLE`]), and
+/// those characters of the masks of `weapon-stats.tsv` ([`WEAPONS_TABLE`])
+/// and `armor.tsv` ([`ARMOUR_TABLE`]).
+const PAY_KINDS: std::ops::RangeInclusive<usize> = 35..=40;
+
+const MODIFICATIONS_TABLE: &str = include_str!("../../../../scripts/content-edit/modifications.tsv");
+const WEAPONS_TABLE: &str = include_str!("../../../../scripts/content-edit/weapon-stats.tsv");
+const ARMOUR_TABLE: &str = include_str!("../../../../scripts/content-edit/armor.tsv");
+
+/// A table's rows (no comment lines) as cells, and the column `name`'s index.
+fn table_rows<'a>(table: &'a str, name: &str) -> (usize, Vec<Vec<&'a str>>) {
+    let mut lines = table.lines().filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
+    let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
+    let column = head.iter().position(|c| *c == name).unwrap_or_else(|| panic!("{name}"));
+    (column, lines.map(|line| line.split('\t').collect()).collect())
+}
+
+/// `files` with the pay bonuses' kinds ([`PAY_KINDS`]) rolling as live.
+fn with_pay_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
+    let (weight, rows) = table_rows(MODIFICATIONS_TABLE, "drop_weight");
+    let weights: BTreeMap<i32, f32> = rows
+        .iter()
+        .map(|cells| (cells[0].parse().expect("an id"), cells[weight].parse().unwrap_or(0.0)))
+        .collect();
+    let path = super::modifications::MODIFICATIONS_PATH;
+    let mut config = ConfigValue::parse(&files[path]).expect("the modifications parse");
+    let ConfigValue::Named(sections) = &mut config else {
+        panic!("{path} is a named table")
+    };
+    let Some((_, ConfigValue::Indexed(rows))) =
+        sections.iter_mut().find(|(name, _)| name == "modifications")
+    else {
+        panic!("{path} has modifications")
+    };
+    for row in rows {
+        let ConfigValue::Named(entries) = row else { panic!("a row") };
+        let kind = entries
+            .iter()
+            .find_map(|(name, value)| (name == "type_mask").then(|| value.as_str()?.find('1')).flatten());
+        if !kind.is_some_and(|kind| PAY_KINDS.contains(&kind)) {
+            continue;
+        }
+        let id = entries.iter().find_map(|(name, value)| (name == "id").then(|| value.as_i32()).flatten());
+        let weight = weights[&id.expect("an id")];
+        for (name, value) in entries.iter_mut() {
+            if name == "drop_weight" {
+                *value = ConfigValue::Float(weight);
+            }
+        }
+    }
+    files.insert(path.to_owned(), config.to_bytes().expect("a config"));
+
+    for (table, folder) in [(WEAPONS_TABLE, "weapons"), (ARMOUR_TABLE, "armour")] {
+        let (column, rows) = table_rows(table, "mods");
+        for cells in rows {
+            let path = format!("gameplay/items/{folder}/{}.options", cells[0]);
+            // A piece of a pack: not in the test data.
+            let Some(bytes) = files.get(&path) else {
+                continue;
+            };
+            let mut config = ConfigValue::parse(bytes).expect("an item's config");
+            let ConfigValue::Named(sections) = &mut config else {
+                panic!("{path} is a named table")
+            };
+            let Some((_, ConfigValue::Named(parameters))) =
+                sections.iter_mut().find(|(name, _)| name == "parameters")
+            else {
+                panic!("{path} has parameters")
+            };
+            let Some((_, ConfigValue::String(mask))) = parameters
+                .iter_mut()
+                .find(|(name, _)| name == "available_modifications_mask")
+            else {
+                continue;
+            };
+            let mut bytes = mask.clone().into_bytes();
+            let wanted = cells[column].as_bytes();
+            for kind in PAY_KINDS {
+                let at = kind - 1;
+                let character = wanted.get(at).copied().unwrap_or(b'0');
+                if at >= bytes.len() {
+                    bytes.resize(at + 1, b'0');
+                }
+                bytes[at] = character;
+            }
+            *mask = String::from_utf8(bytes).expect("a mask");
+            files.insert(path, config.to_bytes().expect("a config"));
+        }
+    }
+}
+
 /// `files` without the kinds the live data no longer has
 /// ([`super::retired_rolls::REMOVED_KINDS`]), as the content patch makes
 /// them (`no-reliability-1.json`, the masks of `armor.tsv` and
@@ -839,13 +972,14 @@ fn with_pocket_units(files: &mut BTreeMap<String, Vec<u8>>) {
     }
 }
 
-/// `files` with srp's own configs ([`SRP_TABLES`], [`SHOP_TABLE`]) and the
+/// `files` with srp's own configs ([`SRP_TABLES`], [`SHOP_TABLE`], [`TEST_SETS`]) and the
 /// dictionary's entries as [`ITEMS_TABLE`] has them, for the items the
 /// dictionary has.
 fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     for (path, table) in SRP_TABLES {
         files.insert((*path).to_owned(), key_value_config(table));
     }
+    files.insert(super::armour_sets::PATH.to_owned(), key_value_config(TEST_SETS));
     let mut lines = ITEMS_TABLE
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
@@ -869,15 +1003,12 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     else {
         panic!("the dictionary has items_dict")
     };
-    let mut names = Vec::new();
+    let names: Vec<String> = entries
+        .iter()
+        .filter_map(|entry| entry.get("name").and_then(ConfigValue::as_str).map(str::to_owned))
+        .collect();
     for entry in entries {
         let id = entry.get("dict_id").and_then(ConfigValue::as_i32);
-        names.extend(
-            entry
-                .get("name")
-                .and_then(ConfigValue::as_str)
-                .map(str::to_owned),
-        );
         let (Some(row), ConfigValue::Named(keys)) = (id.and_then(|id| rows.get(&id)), entry) else {
             continue;
         };
@@ -892,8 +1023,14 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
             let ids = ids.map(ConfigValue::Integer).collect();
             keys.push(("srp_start".into(), ConfigValue::Indexed(ids)));
         }
-        if row[retired] == "true" {
-            keys.push(("srp_retired".into(), ConfigValue::Boolean(true)));
+        // `true`, or the copy's look: a camouflage the test data may lack
+        // (a pack's), then retired as `true`.
+        match row[retired] {
+            "" => {}
+            look if names.iter().any(|name| name == look) => {
+                keys.push(("srp_retired".into(), ConfigValue::String(look.into())));
+            }
+            _ => keys.push(("srp_retired".into(), ConfigValue::Boolean(true))),
         }
     }
     files.insert(path.to_owned(), dictionary.to_bytes().expect("a config"));
@@ -1116,7 +1253,7 @@ impl LaidFiles {
                 .ok_or_else(|| error(format!("{path}: not read")))?;
             files.insert(path, bytes);
         }
-        // the shown names (the armour sets: `super::armour_sets`)
+        // the shown names (an armour set's name is a text: `super::armour_sets`)
         for path in LOCALIZATIONS {
             if let Some(bytes) = overlay
                 .read(path)

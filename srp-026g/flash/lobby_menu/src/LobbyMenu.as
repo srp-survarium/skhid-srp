@@ -57,6 +57,7 @@ package
    import survarium.ammo.AmmoShareLite;
    import survarium.buttons.TabToggleButton;
    import survarium.char.CharWindow;
+   import survarium.char.PlayerSkills;
    import survarium.chat.LobbyChat;
    import survarium.clan.ClanWindow;
    import survarium.clan.TournamentWindow;
@@ -128,6 +129,7 @@ package
    import survarium.interfaces.IPlayerProfile;
    import survarium.item.InventoryItem;
    import survarium.item.ItemFactory;
+   import survarium.item.ItemNames;
    import survarium.item.ModificationRolls;
    import survarium.item.RerollPreview;
    import survarium.item.PossibleModifiers;
@@ -502,6 +504,11 @@ package
          _cards = new Sprite();
          itemHintRenderer.addEventListener(Event.RESIZE,onWeaponDetailsResize);
          itemHintRendererSec.addEventListener(Event.RESIZE,onWeaponDetailsResize);
+         for each(var card:ItemInfoRenderer in [itemHintRenderer,itemHintRendererSec])
+         {
+            card.addEventListener(ItemInfoRenderer.LINES_POINTED,onCardLinesPointed);
+            card.addEventListener(ItemInfoRenderer.LINES_LEFT,leaveItemHint);
+         }
          this._stageLayer.addChild(this._layers);
          this._stageLayer.addChild(this._transients);
          this._stageLayer.addChild(this._overlay);
@@ -1048,10 +1055,10 @@ package
          inventory_list = new SrvInventoryReskin();
          this.inventory_list.name = "inventory_list";
          this.inventory_list.itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OVER,this.showItemHint);
-         this.inventory_list.itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OUT,this.hideItemHint);
+         this.inventory_list.itemsTileList.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          this.inventory_list.addEventListener(InventoryList.HIDE_ITEM_HINT,this.hideItemHint);
          this.inventory_list.bundleList.list.addEventListener(ListEvent.ITEM_ROLL_OVER,this.showItemHint);
-         this.inventory_list.bundleList.list.addEventListener(ListEvent.ITEM_ROLL_OUT,this.hideItemHint);
+         this.inventory_list.bundleList.list.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          this.inventory_list.addEventListener(Event.CLOSE,this.hideItemHint);
          this.inventory_list.addEventListener(Events.OPEN_MODIFIERS,this.openModifierWindow);
          this.inventory_list.addEventListener(MouseEvent.MOUSE_DOWN,this.onInventoryPress);
@@ -1060,7 +1067,7 @@ package
          trace("ROOT:player_profile",this.player_profile);
          this.player_profile.profileItems.addEventListener(Events.OPEN_MODIFIERS,this.openModifierWindow);
          this.player_profile.profileItems.addEventListener(ListEvent.ITEM_ROLL_OVER,this.showPdItemHint);
-         this.player_profile.profileItems.addEventListener(ListEvent.ITEM_ROLL_OUT,this.hideItemHint);
+         this.player_profile.profileItems.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          // The kit's ammo list: a round's card, the inventory's.
          this.player_profile.addEventListener(AmmoShareElement.SHOW_CARD,this.showAmmoItemHint);
          this.player_profile.addEventListener(AmmoShareElement.HIDE_CARD,this.hideItemHint);
@@ -1303,6 +1310,7 @@ package
             data[i].items = i == 0 ? this._profileItems.items : [];
          }
          playerInfo.profiles = data;
+         ItemNames.stampOwn(data);
          trace("showLocalPlayer",this._playerProfiles);
          playerInfo.nickname = PlayerInfo.nickname;
          this.show_player_info(playerInfo);
@@ -1385,10 +1393,9 @@ package
       // kept on the stage and faded in.
       private function showKitCard(item:Object, x:Number, y:Number) : void
       {
+         this.dropCardLeave();
          this.itemHintRenderer.displayOrange(true);
          this.itemHintRenderer.displaylabel(false);
-         this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
-         this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
          this.itemHintRenderer.x = x;
          this.itemHintRenderer.y = y;
          this._cards.addChild(this.itemHintRenderer);
@@ -1455,16 +1462,90 @@ package
          return this.craftWindow != null && this.craftWindow.parent != null;
       }
 
+      // How long the pointer rests on a list row before its card is built and fades in.
+      private static const CARD_REST:Number = 0.3;
+
+      // The list row's card waiting for the pointer to rest (null: none waits).
+      private var _cardRest:TweenLite;
+
+      // A list row pointed at: its card once the pointer rests there (buildItemHint; hideItemHint,
+      // the row left, drops it). The card and the one it is compared with take the movie ~40 ms
+      // to build, so built at each row entered, a sweep over the list dropped every frame it
+      // crossed a row; the card was invisible until CARD_REST anyway.
       private function showItemHint(e:ListEvent) : void
       {
-         var secondData:Object;
+         this.dropCardRest();
          if(!e.itemData || this.inventory_list.bundleList.visible && e.itemData.dictId == this.inventory_list.bundleList.itemId)
          {
             return;
          }
+         this._cardRest = TweenLite.delayedCall(CARD_REST,this.buildItemHint,[e]);
+      }
+
+      // How long a card stays after the pointer left its row or slot, for the pointer to reach
+      // the card's bonus lines (their explanations on hover).
+      private static const CARD_LEAVE:Number = 0.4;
+
+      // The card shown waiting to go (null: it stays).
+      private var _cardLeave:TweenLite;
+
+      // The pointer left the row or slot whose card shows, or the card's bonus lines: the card
+      // goes, unless the pointer is on its lines (or the compared card's) by CARD_LEAVE; a card
+      // waiting to be built for the row left is dropped at once, as before.
+      private function leaveItemHint(e:Event) : void
+      {
+         this.dropCardRest();
+         this.dropCardLeave();
+         if(this.itemHintRenderer.parent == null)
+         {
+            this.hideItemHint(e);
+            return;
+         }
+         this._cardLeave = TweenLite.delayedCall(CARD_LEAVE,this.hideUnlessLinesPointed);
+      }
+
+      private function hideUnlessLinesPointed() : void
+      {
+         this._cardLeave = null;
+         for each(var card:ItemInfoRenderer in [this.itemHintRenderer,this.itemHintRendererSec])
+         {
+            if(card.parent != null && card.linesAt(stage.mouseX,stage.mouseY))
+            {
+               return;
+            }
+         }
+         this.removeCards();
+      }
+
+      private function onCardLinesPointed(e:Event) : void
+      {
+         this.dropCardLeave();
+      }
+
+      private function dropCardLeave() : void
+      {
+         if(this._cardLeave != null)
+         {
+            this._cardLeave.kill();
+            this._cardLeave = null;
+         }
+      }
+
+      private function dropCardRest() : void
+      {
+         if(this._cardRest != null)
+         {
+            this._cardRest.kill();
+            this._cardRest = null;
+         }
+      }
+
+      private function buildItemHint(e:ListEvent) : void
+      {
+         this._cardRest = null;
+         this.dropCardLeave();
+         var secondData:Object;
          trace("showItemHint::",e.itemData,e.target,e.currentTarget);
-         this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
-         this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
          this.itemHintRenderer.displayOrange(true);
          if((this._pdTarget))
          {
@@ -1524,22 +1605,15 @@ package
          }
          this.itemHintRenderer.data = e.itemData;
          this.itemHintRenderer.alignComparisonHeader(secondData != null ? this.itemHintRendererSec : null);
-         var delay:Number = 0.3;
          var length:Number = 0.2;
          this.itemHintRenderer.alpha = 0;
          TweenLite.killTweensOf(this.itemHintRenderer);
-         TweenLite.to(this.itemHintRenderer,length,{
-            delay:delay,
-            alpha:1
-         });
+         TweenLite.to(this.itemHintRenderer,length,{alpha:1});
          if((this.itemHintRendererSec.parent))
          {
             this.itemHintRendererSec.alpha = 0;
             TweenLite.killTweensOf(this.itemHintRendererSec);
-            TweenLite.to(this.itemHintRendererSec,length,{
-               delay:delay,
-               alpha:1
-            });
+            TweenLite.to(this.itemHintRendererSec,length,{alpha:1});
          }
       }
       
@@ -1553,8 +1627,6 @@ package
          }
          this.hideItemHint(null);
          var secondData:Object = InventoryList.AllOW_COMPARE ? this.craftWindow.slotCompareWith(e.itemRenderer) : null;
-         this.itemHintRenderer.mouseEnabled = this.itemHintRenderer.mouseChildren = false;
-         this.itemHintRendererSec.mouseEnabled = this.itemHintRendererSec.mouseChildren = false;
          this.itemHintRenderer.displayOrange(true);
          this.itemHintRenderer.displaylabel(secondData != null);
          this.itemHintRenderer.itemCompare.setSecondaryWeapon(secondData);
@@ -1636,6 +1708,14 @@ package
       
       private function hideItemHint(e:Event) : void
       {
+         this.dropCardRest();
+         this.removeCards();
+      }
+
+      // The cards shown go (one waiting to be built stays: its row is pointed at).
+      private function removeCards() : void
+      {
+         this.dropCardLeave();
          if((this._pdTarget))
          {
             this._pdTarget.removeEventListener(Event.RENDER,this.onHintTargetRender);
@@ -2080,7 +2160,7 @@ package
          this.craftWindow.btnClose.addEventListener(ButtonEvent.CLICK,this.onCloseCraft);
          this.craftWindow.addEventListener("closeCraft",this.closeCraftWindow);
          this.craftWindow.addEventListener(ListEvent.ITEM_ROLL_OVER,this.showCraftSlotHint);
-         this.craftWindow.addEventListener(ListEvent.ITEM_ROLL_OUT,this.hideItemHint);
+         this.craftWindow.addEventListener(ListEvent.ITEM_ROLL_OUT,this.leaveItemHint);
          this.craftWindow.dragItemSlot1.dragEnabled = false;
          this.craftWindow.dragItemSlot1.setData(itemData);
          addChild(this.backBlack);
@@ -2170,7 +2250,6 @@ package
          {
             return;
          }
-         var weapon:Boolean = UpgradeWindow.isWeaponCategory(int(itemData.category));
          // from the shop: the window lists what is owned, as from the inventory (the shop's list
          // has no owned decals or camouflages)
          _upgradeFromShop = this.inventory_list.isShop;
@@ -2182,12 +2261,7 @@ package
          this.inventory_list.mainTabBar.selectedIndex = InventoryTab.INVENTORY;
          this.inventory_list.mainTabBar.enabled = false;
          this.inventory_list.inventoryTabPage.enabled = false;
-         // what fits the window: an armour's decals and camouflages; a weapon's window chooses by the
-         // page it opens on (its scopes, or its camouflages and decals: UpgradeWindow.showPage)
-         if(!weapon)
-         {
-            this.inventory_list.selectCategory([ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
-         }
+         // what fits the window the window lists itself, once it has the item (UpgradeWindow.updateData)
          this.inventory_list.toggleUpgradeMode();
          this.modifierWindow.visible = true;
          this.dragRegion.mouseEnabled = false;
@@ -2619,7 +2693,7 @@ package
             }
             else
             {
-               icons = IconContainer.getInstance("camo");
+               icons = ItemFactory.camouflageIcons(dict_uid);
             }
          }
          else
@@ -3497,11 +3571,15 @@ package
       
       public function fill_victory_screen_player(value:Object) : void
       {
-         if(this.takePlayerInfo(value))
+         // the names of its weapons and armour, sent just before it (item-names.md)
+         ItemNames.stampViewed(value);
+         // the skills srp sent right before this answer: its player's (null: none)
+         var skills:Array = PlayerSkills.claim();
+         if(this.takePlayerInfo(value,skills))
          {
             return;
          }
-         this.victory_screen.setPlayerData(value);
+         this.victory_screen.setPlayerData(value,skills);
       }
       
       public function show_victory_screen() : void
@@ -3624,10 +3702,6 @@ package
          {
             return;
          }
-         rewards.push({
-            type:Reward.RATING,
-            amount:value.rating
-         });
          rewards.push({
             type:Reward.EXPERIENCE,
             amount:value.exp
@@ -4563,6 +4637,9 @@ package
       private function parseSpriteSheets() : void
       {
          new IconContainer("camo",72,72,sheet(LobbyMenu_CamoIcons),true);
+         // a weapon's own camouflage in the lists: the middle 140 x 76 of its 140 px cell, the gun
+         // across it, the shape of a tile's picture (156 x 84) (ItemFactory.camouflageIcons)
+         new IconContainer("camo_paint",140,76,sheet(LobbyMenu_CamoIconsBig),true,0,0,64,false,32);
          _ammo_i = new IconContainer("consumables",171,83,sheet(LobbyMenu_AmmoIcons),true,0,0,8,false);
          _ammo_i = new IconContainer("decals",82,82,sheet(LobbyMenu_DecalsIcons),true,0,0,0,false);
          new IconContainer("bundles",171,92,sheet(LobbyMenu_BundleIcons),true,0,0,0,false);
@@ -4649,6 +4726,12 @@ package
       
       public function set_quest_reward_multiplier(valueReputation:Number, valueMoney:Number) : void
       {
+         // The multipliers come with every account of the server's: the missions are drawn again
+         // (their rewards' amounts) only for another one.
+         if(PlayerInfo.questRewardsMultiplierReputation == valueReputation && PlayerInfo.questRewardsMultiplierMoney == valueMoney)
+         {
+            return;
+         }
          PlayerInfo.questRewardsMultiplierReputation = valueReputation;
          PlayerInfo.questRewardsMultiplierMoney = valueMoney;
          this.questWindow.questsContent.scrollList.dataProvider.invalidate();
@@ -5224,7 +5307,7 @@ package
       // for a row of the results (they keep it in the screen's data, which
       // no results screen has here). Any other answer is the results
       // screen's, as before.
-      private function takePlayerInfo(value:Object) : Boolean
+      private function takePlayerInfo(value:Object, skills:Array) : Boolean
       {
          // The results screen is showing: a `93` now is its answer. It is
          // modal: no list of ours can be clicked; an ask of ours from
@@ -5262,7 +5345,8 @@ package
          {
             this.show_player_info({
                nickname:nickname,
-               profiles:value
+               profiles:value,
+               skills:skills
             });
          }
          catch(e:Error)

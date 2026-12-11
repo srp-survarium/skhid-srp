@@ -37,9 +37,12 @@ pub mod bots;
 pub mod clans;
 pub mod comments;
 pub mod extras;
+pub mod favourite;
+pub mod item_names;
 pub mod items_rules;
 pub mod known;
 pub mod level_stats;
+pub mod looks_once;
 pub mod match_kind;
 pub mod matches_now;
 pub mod matchmaking;
@@ -59,6 +62,7 @@ pub mod rewards;
 pub mod room_settings;
 pub mod rooms;
 pub mod rules;
+pub mod skill_builds;
 pub mod tutorial;
 pub mod wire;
 
@@ -81,17 +85,27 @@ struct Writer {
 /// ([`GameAccounts::on_flush`]).
 pub type FlushHook = Box<dyn Fn(&mut dyn GameRepository) + Send + Sync>;
 
+/// One row of [`GameAccounts::ranking`], the Players page.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PlayerRow {
+    pub account_id: u32,
+    pub name: String,
+    /// `None`: no counted match in the window ([`favourite::WINDOW_SECONDS`]).
+    pub favourite: Option<favourite::Favourite>,
+}
+
 /// One line of [`GameAccounts::board`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BoardRow {
     pub name: String,
     /// Empty for a player of no clan.
     pub clan_tag: String,
-    pub rating: u16,
     pub level: u8,
+    pub favourite: favourite::Favourite,
 }
 
-/// [`GameAccounts::board`]: the best players and the battles fought.
+/// [`GameAccounts::board`]: the Players page's first players and the
+/// battles fought.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Board {
     pub top: Vec<BoardRow>,
@@ -157,6 +171,9 @@ pub struct GameAccounts {
     starter_kit: AtomicBool,
     /// The match history as the site reads it; `None` kept in memory.
     history: Option<persist::history::MatchHistory>,
+    /// Each account's favourite weapon of its recent matches (the Players
+    /// page, [`Self::ranking`]).
+    favourites: Mutex<favourite::FavouriteWeapons>,
 }
 
 impl Default for GameAccounts {
@@ -180,6 +197,7 @@ impl GameAccounts {
             pending_actions: Mutex::new(Vec::new()),
             starter_kit: AtomicBool::new(true),
             history: None,
+            favourites: Mutex::new(favourite::FavouriteWeapons::default()),
         }
     }
 
@@ -197,6 +215,12 @@ impl GameAccounts {
         let clans = repository.load_clans()?;
         let results = repository.load_results()?;
         let history = repository.history()?;
+        let favourites = match &history {
+            Some(history) => favourite::FavouriteWeapons::of_history(&history.held_since(
+                crate::unix_now().saturating_sub(favourite::WINDOW_SECONDS),
+            )?),
+            None => favourite::FavouriteWeapons::default(),
+        };
         let mut lacking = known::Lacking::default();
         for (account_id, account) in &loaded {
             lacking.account(*account_id, account);
@@ -220,17 +244,28 @@ impl GameAccounts {
             let kept = account.clone();
             // A copy no longer in the game: its plain item, before the rules
             // below judge the item (`items_rules::retired_items_to_plain`).
-            let made_plain = items_rules::retired_items_to_plain(&mut account);
-            if !made_plain.is_empty() {
-                let list: Vec<String> = made_plain
+            let retirement = items_rules::retired_items_to_plain(&mut account);
+            if !retirement.is_empty() {
+                let list: Vec<String> = retirement
+                    .made
                     .iter()
                     .map(|made| format!("item {} {}->{}", made.item_id, made.old, made.new))
                     .collect();
                 log::info!(
                     "0.26g account {account_id}: {} item(s) of a retired copy made their plain \
                      item: {}",
-                    made_plain.len(),
+                    retirement.made.len(),
                     list.join(", ")
+                );
+            }
+            for look in &retirement.looks {
+                log::info!(
+                    "0.26g account {account_id}: a retired copy's look, camouflage {} (item {}{}), \
+                     on item(s) {:?}",
+                    look.dict_id,
+                    look.item_id,
+                    if look.owned { ", owned" } else { ", given" },
+                    look.worn_by
                 );
             }
             // Saved up to release 68: a scope's record held a variant's dict
@@ -312,6 +347,7 @@ impl GameAccounts {
             pending_actions: Mutex::new(Vec::new()),
             starter_kit: AtomicBool::new(true),
             history,
+            favourites: Mutex::new(favourites),
         })
     }
 
@@ -343,10 +379,74 @@ impl GameAccounts {
                         recount.left
                     );
                 }
-                Self::with_repository(Box::new(repository))
+                let retired = persist::history::CopyToPlain::of(survarium::v026g::dictionary::Dictionary::shared());
+                if let Some(made) = repository.history_retired_to_plain_once(&retired)? {
+                    for (pair, rows) in &made {
+                        log::info!(
+                            "Match history: item {} made {}, once: {} matches, {} weapon rows ({} \
+                             added to the plain item's), {} kit items, {} weapon and {} item totals",
+                            pair.copy,
+                            pair.plain,
+                            rows.matches,
+                            rows.weapon_rows,
+                            rows.weapon_rows_added,
+                            rows.kit_items,
+                            rows.weapon_totals,
+                            rows.item_totals
+                        );
+                    }
+                    log::info!("Match history: the rows of {} retired copies made plain, once", made.len());
+                }
+                let store = Self::with_repository(Box::new(repository))?;
+                store.give_look_once(&looks_once::MP7_LEGEND)?;
+                Ok(store)
             }
             None => Ok(Self::new()),
         }
+    }
+
+    /// Gives `grant`'s look to its accounts, once in the database's life
+    /// ([`looks_once`]): into the inventory of each that has 0.26g state and
+    /// owns none. The accounts it changed are written first and the mark
+    /// (`grant.mark` in `g26_meta`) after them. A crash between leaves it
+    /// unmarked; so does an account not written, and then srp does not start
+    /// ([`PersistError::NotWritten`]). Either way the next start gives it
+    /// again to the accounts still without it. Game data without the look
+    /// is refused ([`PersistError::GameData`]). Returns the accounts given
+    /// it; `None` when it was done before, or for a store kept in memory.
+    pub fn give_look_once(&self, grant: &looks_once::LookGrant) -> Result<Option<Vec<u32>>, PersistError> {
+        let Some(writer) = &self.writer else {
+            return Ok(None);
+        };
+        if writer.locked().repository.is_done(grant.mark)? {
+            return Ok(None);
+        }
+        let look = grant
+            .look_in(survarium::v026g::dictionary::Dictionary::shared())
+            .ok_or_else(|| PersistError::GameData(format!("{}: the game data has no item {}", grant.mark, grant.look)))?;
+        let mut given = Vec::new();
+        for account_id in grant.accounts() {
+            let Some(account) = self.get(account_id) else {
+                continue;
+            };
+            if let Some(item_id) = looks_once::LookGrant::give(&mut account.locked(), look) {
+                log::info!("0.26g account {account_id}: given {} (item {item_id}), once", grant.look);
+                given.push(account_id);
+                self.mark_dirty(account_id);
+            }
+        }
+        self.flush();
+        let unsaved: Vec<u32> = given.iter().copied().filter(|&account_id| self.is_dirty(account_id)).collect();
+        if !unsaved.is_empty() {
+            return Err(PersistError::NotWritten(format!(
+                "{} given at start was not written for accounts {unsaved:?}; srp does not start, and \
+                 the next start gives it again to the accounts still without it",
+                grant.look
+            )));
+        }
+        writer.locked().repository.mark_done(grant.mark)?;
+        log::info!("{}: {} accounts given {}, once", grant.mark, given.len(), grant.look);
+        Ok(Some(given))
     }
 
     /// The clans and clan teams.
@@ -469,44 +569,12 @@ impl GameAccounts {
         self.is_bot_name(&name)
     }
 
-    /// `(account id, name, rating, rating before)` of every account, best
-    /// rating first (ties by id): the ranking. Test bots ([`bots`]) are
-    /// not in it.
-    pub fn ranking(&self) -> Vec<(u32, String, u16, u16)> {
-        let accounts: Vec<(u32, Arc<Mutex<Account>>)> = self
-            .accounts
-            .locked()
-            .iter()
-            .map(|(&id, account)| (id, account.clone()))
-            .collect();
-        let mut rows: Vec<(u32, String, u16, u16)> = accounts
-            .into_iter()
-            .map(|(id, account)| {
-                let account = account.locked();
-                (
-                    id,
-                    account.name.clone(),
-                    account.rating,
-                    account.rating_before,
-                )
-            })
-            .collect();
-        {
-            let bots = self.bots.locked();
-            if !bots.is_empty() {
-                rows.retain(|row| !bots.contains(&row.1.to_ascii_lowercase()));
-            }
-        }
-        rows.sort_by(|a, b| b.2.cmp(&a.2).then(a.0.cmp(&b.0)));
-        rows
-    }
-
-    /// What the launcher's page shows of the accounts: the `count` best by
-    /// rating among those that were put in a match at least once (ties by
-    /// id, as in [`Self::ranking`]), and how many times an account was put
-    /// in a match, all accounts together. Test bots ([`bots`]) are not
-    /// counted.
-    pub fn board(&self, count: usize) -> Board {
+    /// Every account with its favourite weapon at `now` (Unix seconds,
+    /// [`favourite`]), the Players page's order: the most matches with its
+    /// favourite first, those with none last, ties by id. Test bots
+    /// ([`bots`]) are not in it. Locks each account in turn: call it with
+    /// none locked.
+    pub fn ranking(&self, now: u64) -> Vec<PlayerRow> {
         let accounts: Vec<(u32, Arc<Mutex<Account>>)> = self
             .accounts
             .locked()
@@ -514,38 +582,101 @@ impl GameAccounts {
             .map(|(&id, account)| (id, account.clone()))
             .collect();
         let bots = self.bots.locked().clone();
+        let mut rows: Vec<PlayerRow> = Vec::with_capacity(accounts.len());
+        for (account_id, account) in accounts {
+            let name = account.locked().name.clone();
+            if bots.contains(&name.to_ascii_lowercase()) {
+                continue;
+            }
+            rows.push(PlayerRow {
+                account_id,
+                name,
+                favourite: None,
+            });
+        }
+        {
+            let mut favourites = self.favourites.locked();
+            for row in &mut rows {
+                row.favourite = favourites.of(row.account_id, now);
+            }
+        }
+        rows.sort_by(|a, b| {
+            let games = |row: &PlayerRow| row.favourite.map_or(0, |favourite| favourite.games);
+            games(b).cmp(&games(a)).then(a.account_id.cmp(&b.account_id))
+        });
+        rows
+    }
+
+    /// The account's own row of the Players page ([`Self::ranking`]); `None`
+    /// for a test bot or no account. As the ranking, with none locked.
+    pub fn own_row(&self, account_id: u32, now: u64) -> Option<wire::OwnRow> {
+        let ranking = self.ranking(now);
+        let index = ranking.iter().position(|row| row.account_id == account_id)?;
+        Some(wire::OwnRow {
+            place: index as u32 + 1,
+            favourite: ranking[index].favourite,
+        })
+    }
+
+    /// How many rows the Players page has ([`Self::ranking`]): every account
+    /// but the test bots.
+    pub fn ranked(&self) -> usize {
+        let bots = self.bots.locked().clone();
+        let accounts: Vec<Arc<Mutex<Account>>> = self.accounts.locked().values().cloned().collect();
+        accounts
+            .iter()
+            .filter(|account| !bots.contains(&account.locked().name.to_ascii_lowercase()))
+            .count()
+    }
+
+    /// A settled match ([`rewards::Results::settle`]): its players'
+    /// favourite weapons take it.
+    pub fn record_favourites(&self, record: &persist::history::MatchRecord) {
+        self.favourites.locked().record(record);
+    }
+
+    /// One counted public match of `account_id`'s, ended at `ended_at`
+    /// (Unix seconds), was of `weapon` ([`favourite::FavouriteWeapons::played`]).
+    pub fn favourite_played(&self, account_id: u32, ended_at: u64, weapon: u16) {
+        self.favourites.locked().played(account_id, ended_at, weapon);
+    }
+
+    /// What the launcher's page shows of the accounts: the first `count` of
+    /// the Players page ([`Self::ranking`]) that have a favourite weapon,
+    /// and how many times an account was put in a match, all accounts
+    /// together. Test bots ([`bots`]) are not counted.
+    pub fn board(&self, count: usize, now: u64) -> Board {
+        let accounts: Vec<Arc<Mutex<Account>>> = self.accounts.locked().values().cloned().collect();
+        let bots = self.bots.locked().clone();
         let mut battles = 0_u64;
-        let mut rows: Vec<(u32, BoardRow)> = Vec::new();
-        for (id, account) in accounts {
+        for account in accounts {
             let account = account.locked();
             if bots.contains(&account.name.to_ascii_lowercase()) {
                 continue;
             }
-            let played: u64 = account
+            battles += account
                 .map_plays
                 .iter()
                 .map(|&(_, plays)| u64::from(plays))
-                .sum();
-            if played == 0 {
-                continue;
-            }
-            battles += played;
-            rows.push((
-                id,
-                BoardRow {
-                    name: account.name.clone(),
+                .sum::<u64>();
+        }
+        let top = self
+            .ranking(now)
+            .into_iter()
+            .map_while(|row| {
+                let favourite = row.favourite?;
+                let account = self.get(row.account_id)?;
+                let account = account.locked();
+                Some(BoardRow {
+                    name: row.name,
                     clan_tag: account.clan_tag.clone(),
-                    rating: account.rating,
                     level: account.level(),
-                },
-            ));
-        }
-        rows.sort_by(|a, b| b.1.rating.cmp(&a.1.rating).then(a.0.cmp(&b.0)));
-        rows.truncate(count);
-        Board {
-            top: rows.into_iter().map(|(_, row)| row).collect(),
-            battles,
-        }
+                    favourite,
+                })
+            })
+            .take(count)
+            .collect();
+        Board { top, battles }
     }
 
     /// How many accounts have at least one point in each skill, for the
@@ -560,13 +691,31 @@ impl GameAccounts {
             if bots.contains(&account.name.to_ascii_lowercase()) {
                 continue;
             }
-            for &(skill, points) in &account.skills {
+            // The build in effect, the active loadout's (`skill-loadouts.md`).
+            for &(skill, points) in account.skills() {
                 if points > 0 {
                     *takers.entry(skill).or_insert(0) += 1;
                 }
             }
         }
         SkillTakers(takers)
+    }
+
+    /// Every player's kills and deaths by match level, test bots ([`bots`]) and accounts that
+    /// never played left out: (account id, name, the stats the team split reads), for the wiki's
+    /// team-balance example. Locks each account in turn: call it with none locked.
+    pub fn level_stats(&self) -> Vec<(u32, String, level_stats::LevelStats)> {
+        let accounts: Vec<(u32, Arc<Mutex<Account>>)> =
+            self.accounts.locked().iter().map(|(id, account)| (*id, account.clone())).collect();
+        let bots = self.bots.locked().clone();
+        accounts
+            .into_iter()
+            .filter_map(|(id, account)| {
+                let account = account.locked();
+                (!bots.contains(&account.name.to_ascii_lowercase()) && !account.level_stats.rows().is_empty())
+                    .then(|| (id, account.name.clone(), account.level_stats.clone()))
+            })
+            .collect()
     }
 
     /// How many times each item is in the kits of the players' active presets
@@ -945,7 +1094,7 @@ mod tests {
         let rolled = Modifications::shared()
             .modifications
             .iter()
-            .find(|row| row.drop_weight > 0.0 && takes & (1 << row.kind) != 0)
+            .find(|row| row.drop_weight > 0.0 && takes & (1 << row.kind) != 0 && row.id != golden::SILVER_BONUS)
             .unwrap()
             .id;
         let mut account = Account::new("Alice");
@@ -1214,59 +1363,74 @@ mod tests {
     }
 
     #[test]
-    fn the_ranking_is_by_rating() {
+    fn the_ranking_is_by_the_favourite_weapons_matches() {
         let store = GameAccounts::new();
         store.get_or_create(1, "Alice");
-        store.get_or_create(2, "Bob").locked().rating = 1200;
+        store.get_or_create(2, "Bob");
         store.get_or_create(3, "Eve");
-        let names: Vec<String> = store.ranking().into_iter().map(|row| row.1).collect();
-        assert_eq!(names, ["Bob", "Alice", "Eve"]);
+        {
+            let mut favourites = store.favourites.locked();
+            favourites.played(3, 1_000, 7);
+            favourites.played(2, 1_000, 5);
+            favourites.played(2, 1_100, 5);
+        }
+        let rows: Vec<(String, Option<u16>)> = store
+            .ranking(2_000)
+            .into_iter()
+            .map(|row| (row.name, row.favourite.map(|favourite| favourite.games)))
+            .collect();
+        assert_eq!(
+            rows,
+            [("Bob".into(), Some(2)), ("Eve".into(), Some(1)), ("Alice".into(), None)]
+        );
+        // Past the window nobody has one: by id.
+        let names: Vec<String> = store
+            .ranking(2_000 + favourite::WINDOW_SECONDS)
+            .into_iter()
+            .map(|row| row.name)
+            .collect();
+        assert_eq!(names, ["Alice", "Bob", "Eve"]);
     }
 
     #[test]
-    fn the_board_is_of_those_who_played_and_counts_their_battles() {
+    fn the_board_is_of_those_with_a_favourite_and_counts_their_battles() {
         let store = GameAccounts::new();
-        // Never in a match: not on the board, whatever the rating.
-        store.get_or_create(1, "Alice").locked().rating = 2000;
-        for (id, name, rating, plays) in [
-            (2, "Bob", 1200, 3),
-            (3, "Eve", 1300, 1),
-            (4, "Dan", 1200, 2),
-        ] {
+        // No favourite: not on the board, whatever it played.
+        store.get_or_create(1, "Alice");
+        for (id, name, games, plays) in [(2, "Bob", 2, 3), (3, "Eve", 3, 1), (4, "Dan", 1, 2)] {
             let account = store.get_or_create(id, name);
             let mut account = account.locked();
-            account.rating = rating;
             account.clan_tag = if id == 3 { "TAG".into() } else { String::new() };
             for _ in 0..plays {
                 matchmaking::count_map_play(&mut account, 1 + id as u8 % 2);
             }
+            for game in 0..games {
+                store.favourites.locked().played(id, 100 + game, 9);
+            }
         }
-        let board = store.board(10);
+        matchmaking::count_map_play(&mut store.get(1).unwrap().locked(), 1);
+        let board = store.board(10, 1_000);
         let rows: Vec<(&str, &str, u16)> = board
             .top
             .iter()
-            .map(|row| (row.name.as_str(), row.clan_tag.as_str(), row.rating))
+            .map(|row| (row.name.as_str(), row.clan_tag.as_str(), row.favourite.games))
             .collect();
-        assert_eq!(
-            rows,
-            [("Eve", "TAG", 1300), ("Bob", "", 1200), ("Dan", "", 1200)]
-        );
-        assert_eq!(board.battles, 6);
-        assert_eq!(store.board(2).top.len(), 2);
-        assert_eq!(store.board(2).battles, 6);
+        assert_eq!(rows, [("Eve", "TAG", 3), ("Bob", "", 2), ("Dan", "", 1)]);
+        assert_eq!(board.battles, 7);
+        assert_eq!(store.board(2, 1_000).top.len(), 2);
         // A test bot is neither listed nor counted.
         store.set_bots(&["bob".to_owned()]);
-        let board = store.board(10);
+        let board = store.board(10, 1_000);
         assert_eq!(board.top.len(), 2);
-        assert_eq!(board.battles, 3);
-        assert_eq!(GameAccounts::new().board(10), Board::default());
+        assert_eq!(board.battles, 4);
+        assert_eq!(GameAccounts::new().board(10, 1_000), Board::default());
     }
 
     #[test]
     fn skill_takers_count_accounts_with_points_but_no_bots() {
         let store = GameAccounts::new();
-        store.get_or_create(1, "Alice").locked().skills = vec![(101, 5), (102, 1)];
-        store.get_or_create(2, "Bob").locked().skills = vec![(101, 1), (102, 0)];
+        *store.get_or_create(1, "Alice").locked().skills_mut() = vec![(101, 5), (102, 1)];
+        *store.get_or_create(2, "Bob").locked().skills_mut() = vec![(101, 1), (102, 0)];
         store.get_or_create(3, "Eve");
         let takers = store.skill_takers();
         assert_eq!((takers.of(101), takers.of(102), takers.of(103)), (2, 1, 0));
@@ -1459,5 +1623,31 @@ mod tests {
         store.flush();
         assert_eq!(repository.get(5).unwrap().generic_money, 4);
         assert_eq!(repository.all_admin_actions().len(), 1);
+    }
+
+    /// The Legend's look goes once into the inventory of each listed account
+    /// that owns none: written, then marked; a second start gives nothing,
+    /// and an account not listed gets none.
+    #[test]
+    fn a_look_is_given_once_to_its_listed_accounts() {
+        // The test data has no own camouflages: a generic one stands for the look.
+        let grant = &looks_once::LookGrant::new("test_look_given", "camo_city", "# owners\n11\n19\n");
+        let look = grant.look_in(survarium::v026g::dictionary::Dictionary::shared()).unwrap();
+        let (given, owner, unlisted) = (11, 19, 5);
+        let mut repository = MemoryGameRepository::default();
+        let mut owns = Account::new("Owns");
+        owns.add_item(look, survarium::v026g::lobby::FULL_CONDITION);
+        repository.save(given, &Account::new("Given")).unwrap();
+        repository.save(owner, &owns).unwrap();
+        repository.save(unlisted, &Account::new("Unlisted")).unwrap();
+        let store = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        assert_eq!(store.give_look_once(grant).unwrap(), Some(vec![given]));
+        let count = |account_id: u32| {
+            repository.get(account_id).unwrap().inventory.iter().filter(|item| item.dict_id == look).count()
+        };
+        assert_eq!((count(given), count(owner), count(unlisted)), (1, 1, 0));
+        let again = GameAccounts::with_repository(Box::new(repository.clone())).unwrap();
+        assert_eq!(again.give_look_once(grant).unwrap(), None);
+        assert_eq!(count(given), 1);
     }
 }

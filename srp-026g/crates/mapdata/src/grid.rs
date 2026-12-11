@@ -77,6 +77,7 @@ use crate::project::Triangle;
 use crate::resources::Error;
 use crate::sight::RayTree;
 
+pub mod budget;
 mod clearance;
 mod crouch_arrive;
 pub use clearance::{CLEARANCE_MAX_M, CLEARANCE_STEP_M};

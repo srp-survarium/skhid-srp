@@ -363,6 +363,9 @@ struct Inner {
     /// against bots that goes on for it to come back
     /// (`game/rejoin_window.rs`).
     rejoin_holds: HashMap<u32, RejoinHold>,
+    /// By match: the accounts the admin takes out of it, until its game
+    /// does ([`MatchRegistry::take_removals`]).
+    removals: HashMap<u32, Vec<u32>>,
 }
 
 /// The place of a match against bots held for its last player, who timed
@@ -1024,6 +1027,33 @@ impl MatchRegistry {
             admitting.admission = Err(Closed::Ending);
         }
         inner.seats.retain(|_, seat| seat.match_id != match_id);
+        inner.removals.remove(&match_id);
+    }
+
+    /// The admin takes the account out of the match it has a seat in: its
+    /// game is removed at the match's next poll and its place given up, as
+    /// when it leaves. The match, or `None` if the account has no seat.
+    pub fn remove_player(&self, account_id: u32) -> Option<u32> {
+        let mut inner = self.inner();
+        let state = &*inner;
+        let match_id = state
+            .seats
+            .values()
+            .find(|seat| {
+                state
+                    .matches
+                    .get(&seat.match_id)
+                    .and_then(|formed| formed.places.get(usize::from(seat.place)))
+                    .is_some_and(|place| place.account_id == account_id && !place.bot)
+            })?
+            .match_id;
+        inner.removals.entry(match_id).or_default().push(account_id);
+        Some(match_id)
+    }
+
+    /// The accounts the admin took out of the match since the last call.
+    pub(crate) fn take_removals(&self, match_id: u32) -> Vec<u32> {
+        self.inner().removals.remove(&match_id).unwrap_or_default()
     }
 
     /// The match holds a place for its player who timed out (`Some`), or
@@ -1142,6 +1172,7 @@ impl MatchRegistry {
         inner.seats.retain(|_, seat| seat.match_id != match_id);
         inner.connections.retain(|(id, _), _| *id != match_id);
         inner.rejoin_holds.remove(&match_id);
+        inner.removals.remove(&match_id);
         inner.matches.remove(&match_id)
     }
 }
@@ -1225,7 +1256,7 @@ pub struct PlayerResult {
     /// trusted snapshot had statistics.
     pub statistics: Option<PlayerStatistics>,
     /// Payment-only counters after anti-farming limits. `None` pays the
-    /// ordinary statistics; scores, quests and rating never use this copy.
+    /// ordinary statistics; scores and quests never use this copy.
     pub pay_statistics: Option<PlayerStatistics>,
     /// The scoreboard's score from those counters and the match's weights;
     /// the client rounds each event as it happens, so its own last digit
@@ -1351,7 +1382,7 @@ impl<F: FnMut(MatchResult) + Send> ResultsSink for F {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use session::v026g::match_kind::BotsFrom;
+    use session::v026g::match_kind::{BotsFrom, Entry};
 
     /// The draws of matches made one after another, from the registry's own random numbers:
     /// each kind near its share (Onyx 4 %: now and then, not every match).
@@ -1376,7 +1407,7 @@ mod tests {
             (MatchKind::Normal, Privacy::Public),
             (MatchKind::WithBots(BotsFrom::Play), Privacy::Public),
             (MatchKind::PrivateRoom, Privacy::PrivateRoom),
-            (MatchKind::WithBots(BotsFrom::Room), Privacy::PrivateRoom),
+            (MatchKind::WithBots(BotsFrom::Room(Entry::Pin)), Privacy::PrivateRoom),
         ] {
             assert_eq!(super::privacy(kind), privacy, "{kind:?}");
         }

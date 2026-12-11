@@ -9,6 +9,7 @@
 use std::io::Write;
 use std::net::{Shutdown, TcpStream};
 
+use crate::encoding::Sent;
 use crate::built::{Built, Script};
 use crate::{ContentType, Lang, Response};
 
@@ -41,6 +42,32 @@ static PAGE: Built = Built::new(
     &SCRIPT,
 );
 
+/// The wall surfaces the calculator's wall picker offers (its script's `DATA.walls`, made from the
+/// game's `game_materials` at the build): each surface's English name (the site's words translate
+/// it) and its armour, softest first. Empty if the build has none.
+pub(crate) fn walls() -> &'static [(String, f32)] {
+    static WALLS: std::sync::OnceLock<Vec<(String, f32)>> = std::sync::OnceLock::new();
+    WALLS.get_or_init(|| {
+        const KEY: &str = "\"walls\":";
+        let Some(source) = std::str::from_utf8(SCRIPT.source()).ok() else { return Vec::new() };
+        let Some(at) = source.find(KEY) else { return Vec::new() };
+        let Some(Ok(walls)) = serde_json::Deserializer::from_str(&source[at + KEY.len()..])
+            .into_iter::<serde_json::Value>()
+            .next()
+        else {
+            return Vec::new();
+        };
+        let mut out: Vec<(String, f32)> = walls
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|wall| Some((wall["name"].as_str()?.to_owned(), wall["armor"].as_f64()? as f32)))
+            .collect();
+        out.sort_by(|a, b| a.1.total_cmp(&b.1));
+        out
+    })
+}
+
 /// The page's figure, the game's HUD doll (its script's `DATA.hud_doll`: the
 /// body parts' bitmaps and where each sits), as an SVG for a picture of the
 /// calculator on another page (the wiki's index): each part a hit's tint of
@@ -50,13 +77,7 @@ static PAGE: Built = Built::new(
 pub(crate) fn doll() -> Option<&'static str> {
     static DOLL: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
     DOLL.get_or_init(|| {
-        const KEY: &str = "\"hud_doll\":";
-        let source = std::str::from_utf8(SCRIPT.source()).ok()?;
-        let at = source.find(KEY)? + KEY.len();
-        let doll: serde_json::Value = serde_json::Deserializer::from_str(&source[at..])
-            .into_iter()
-            .next()?
-            .ok()?;
+        let doll = hud_doll()?;
         let mut defs = String::new();
         for (name, uri) in doll["art"].as_object()? {
             let part = doll["parts"]
@@ -102,6 +123,37 @@ pub(crate) fn doll() -> Option<&'static str> {
     .as_deref()
 }
 
+/// The page's script's `DATA.hud_doll`, if the build has it.
+fn hud_doll() -> Option<&'static serde_json::Value> {
+    static DOLL: std::sync::OnceLock<Option<serde_json::Value>> = std::sync::OnceLock::new();
+    DOLL.get_or_init(|| {
+        const KEY: &str = "\"hud_doll\":";
+        let source = std::str::from_utf8(SCRIPT.source()).ok()?;
+        let at = source.find(KEY)? + KEY.len();
+        serde_json::Deserializer::from_str(&source[at..])
+            .into_iter()
+            .next()?
+            .ok()
+    })
+    .as_ref()
+}
+
+/// The HUD doll's figure (`hud_doll` `art` and `parts`: each part's bitmap and where it sits in
+/// the doll's frame), for the formulas' doll card. `None` if the build has no doll.
+pub(crate) fn doll_figure() -> Option<serde_json::Value> {
+    let doll = hud_doll()?;
+    Some(serde_json::json!({ "art": doll["art"], "parts": doll["parts"] }))
+}
+
+/// The hit boxes as the calculator's doll traces them from the front (`hud_doll.zones.front`):
+/// each `{part, transform, d}`, an SVG path in the doll's frame (`viewBox="58 -28 73 114"`, the
+/// paths under `translate(63 -24.65)`). Empty if the build has no doll.
+pub(crate) fn doll_zones() -> &'static [serde_json::Value] {
+    hud_doll()
+        .and_then(|doll| doll["zones"]["front"].as_array())
+        .map_or(&[], Vec::as_slice)
+}
+
 /// The files the page loads: address, content type, bytes. Every file of
 /// `../damage/` but the page and its record (`../build.rs` lists them). The
 /// renders are the Maps tab's too ([`crate::maps`]), which has every map's.
@@ -117,16 +169,17 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
 }
 
 /// Sends one of the page's files, to be kept: its address changes with it.
-pub(crate) fn send(stream: &mut TcpStream, head_only: bool, content_type: &str, bytes: &[u8]) {
+pub(crate) fn send(stream: &mut TcpStream, head_only: bool, content_type: &str, sent: Sent<'_>) {
     let head = format!(
-        "HTTP/1.0 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n\
+        "HTTP/1.0 200 OK\r\nContent-Type: {content_type}\r\nContent-Length: {}\r\n{}\
          Cache-Control: public, max-age=31536000, immutable\r\n\
          X-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
-        bytes.len()
+        sent.body.len(),
+        sent.head,
     );
     let _ = stream.write_all(head.as_bytes());
     if !head_only {
-        let _ = stream.write_all(bytes);
+        let _ = stream.write_all(&sent.body);
     }
     let _ = stream.flush();
     let _ = stream.shutdown(Shutdown::Write);
@@ -147,13 +200,12 @@ pub(crate) fn page(lang: Lang, header: &str) -> Response {
 /// The site's header as the calculator and the maps show it: the site
 /// stylesheet's rules for it (`crate::STYLE`), under `.site`, so neither
 /// page's rules reach the other's, in the page's own tokens (both pages
-/// name them so). The calculator's own `.tag` is undone for the header's line.
+/// name them so).
 pub(crate) const HEADER_STYLE: &str = ".site{font:15px/1.55 var(--font-body);color:var(--ink);\
 margin:-20px calc(-1*max(16px,env(safe-area-inset-right,0px))) 22px calc(-1*max(16px,env(safe-area-inset-left,0px)))}\
 .site header{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem 1.4rem;padding:.75rem max(16px,env(safe-area-inset-left,0px));background:var(--bg);border-bottom:2px solid var(--ink)}\
 .site .brand{font:700 1.5rem var(--font-display);letter-spacing:.24em;color:var(--accent);text-decoration:none}\
-.site .tag{display:block;font:400 .72rem/1.55 var(--font-data);letter-spacing:0;text-transform:none;border:0;padding:0;border-radius:0;background:none;color:var(--ink-3);flex:1;min-width:12rem}\
-.site nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}\
+.site nav{display:flex;flex-wrap:wrap;align-items:center;row-gap:.3rem}@media(min-width:700px){.site nav{flex:1;justify-content:flex-end}}\
 .site nav a{font:700 .85rem var(--font-display);text-transform:uppercase;letter-spacing:.1em;color:var(--ink-2);text-decoration:none;padding:0 .8rem;line-height:1.1}\
 .site nav a+a{border-left:2px solid var(--ink-3)}.site nav a:first-child{padding-left:0}\
 .site nav a:hover{color:var(--ink)}.site nav a[aria-current]{color:var(--accent)}\

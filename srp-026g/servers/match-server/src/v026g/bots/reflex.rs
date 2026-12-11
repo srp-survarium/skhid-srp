@@ -2705,7 +2705,7 @@ pub struct GrenadeStats {
     /// place, an arc away from it ([`away_arc`]), none (the view kept).
     pub committed: [u32; 5],
     /// [G624] Throws let go whose landing was traced at the let-go, by how far the client's flown rest lies from the
-    /// old roll's (`grenade_rest_flown`, [`arc::Landing::rolled`]): under each of [`REST_APART_M`], and farther.
+    /// old roll's ([`arc::Landing::rolled`]): under each of [`REST_APART_M`], and farther.
     pub rest_apart: [u32; REST_APART_M.len() + 1],
 }
 
@@ -3778,6 +3778,10 @@ pub struct Reflex {
     /// for the trace ([`Self::take_fired_notes`]).
     fired_burst: Option<FiredBurst>,
     fired_notes: Vec<serde_json::Value>,
+    /// [accuracy] The target of its last trigger press (by any path), and the rounds its shots fired at each target, by
+    /// tick, until [`Self::take_rounds_at`]: counts only, nothing decides by them (`accuracy.rs`).
+    fire_target: Option<Place>,
+    rounds_at: super::accuracy::RoundsAt,
     /// [A241] Whether the client sways its aimed automatic shots, as its host says ([`Self::set_client_sway`]).
     client_sway: super::recoil::ClientSway,
     /// The aim's last fresh look found its target behind smoke; the aim sprays at the last point seen now (each
@@ -4459,6 +4463,7 @@ impl Reflex {
         if let Some(open) = &mut self.burst_open {
             open.last = Some(now);
         }
+        self.fire_target = Some(target);
         if !self.tracing {
             return;
         }
@@ -4487,6 +4492,11 @@ impl Reflex {
     /// [TR2] The records of the fired bursts that ended since the last call (with `tracing`).
     pub fn take_fired_notes(&mut self) -> Vec<serde_json::Value> {
         std::mem::take(&mut self.fired_notes)
+    }
+
+    /// [accuracy] The rounds its shots fired at each target at `until` and before, not taken yet.
+    pub fn take_rounds_at(&mut self, until: u32) -> Vec<(Place, u32)> {
+        self.rounds_at.take_until(until)
     }
 
     /// [measure] [range-fire] The open burst ends: its realised length into the stats.
@@ -5483,6 +5493,10 @@ impl Reflex {
         if let Some(f) = self.fired_burst.as_mut() {
             f.rounds += u32::from(shots);
         }
+        // [accuracy] And to its last press's target.
+        if let Some(target) = self.fire_target.filter(|_| shots > 0) {
+            self.rounds_at.add(now, target, u32::from(shots));
+        }
         if keys & key::FIRE == 0 && self.fired_burst.is_some_and(|f| now > f.last + 50) {
             self.close_fired();
         }
@@ -5536,8 +5550,11 @@ impl Reflex {
                 // [TR2] A burst under way ends with the life: its record, and those not yet taken, go on to the trace.
                 self.close_fired();
                 let fired_notes = std::mem::take(&mut self.fired_notes);
+                // [accuracy] So do its rounds by target not yet taken.
+                let rounds_at = std::mem::take(&mut self.rounds_at);
                 *self = Self::armed_carrying(self.arms, self.left());
                 self.fired_notes = fired_notes;
+                self.rounds_at = rounds_at;
             }
             self.life = Some(me.spawned);
         }
@@ -9946,24 +9963,7 @@ mod tests {
     }
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {
-        MatchView {
-            clock: 0,
-            mode: Mode::Batteries,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: vec![],
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
-        }
+        MatchView { mode: Mode::Batteries, ..MatchView::for_test(0, places) }
     }
 
     fn percept(who: Place, at: Vec3, time: u32, source: Source) -> Percept {
@@ -11259,6 +11259,29 @@ mod tests {
         quiet.burst_fired(1_000, 7, (3, 31.4, "seen", false), WeaponClass::Rifle);
         quiet.sent(1_100, 0, 0.0);
         assert!(quiet.take_fired_notes().is_empty());
+    }
+
+    /// [accuracy] The rounds of each tick's shots go to its last press's target, traced or not, and outlive a new life
+    /// until taken.
+    #[test]
+    fn the_rounds_go_to_the_last_press_target() {
+        let mut reflex = Reflex::default();
+        let mut rounds = [0u32; 2];
+        for (now, target) in [(1_000, 3), (1_050, 3), (1_100, 5), (1_150, 5)] {
+            reflex.burst_fired(now, 7, (target, 20.0, "seen", false), WeaponClass::Rifle);
+            reflex.sent(now, key::FIRE, 0.0);
+            rounds[usize::from(target == 5)] += u32::from(reflex.seen().1);
+        }
+        assert!(rounds[0] > 0 && rounds[1] > 0, "the cadence fired at both: {rounds:?}");
+        let mut me = body(7, 0, Vec3::ZERO, 0.0);
+        reflex.new_life(&me);
+        me.spawned = 9_000;
+        reflex.new_life(&me);
+        let first: u32 = reflex.take_rounds_at(1_050).iter().filter(|t| t.0 == 3).map(|t| t.1).sum();
+        assert_eq!(first, rounds[0], "the presses up to 1050 ms: all at 3");
+        let rest: u32 = reflex.take_rounds_at(u32::MAX).iter().filter(|t| t.0 == 5).map(|t| t.1).sum();
+        assert_eq!(rest, rounds[1], "then those at 5");
+        assert!(reflex.take_rounds_at(u32::MAX).is_empty(), "taken once");
     }
 
     /// [range-fire] The check refuses points out of order, a falling decile, a zero decile and an empty list; the all-off

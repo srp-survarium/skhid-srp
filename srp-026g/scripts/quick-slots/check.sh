@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # check.sh <lobby_menu.swf> [work dir]: the kit's quick places (docs/notes/quick-slots.md) in
 # Ruffle (CPU only: lavapipe on its own virtual X display, never the GPU). QuickSlotsHarness.as
-# makes the lobby movie's own player panel and gives it kits as the exe does: the pockets, the worn
-# oxygen tank's place, the containers the six leave, the perks' marks among them. Then tank.png,
+# makes the lobby movie's own player panel and gives it kits as the exe does: the pockets, the
+# containers the six leave (a worn oxygen tank none), the perks' marks among them. Then tank.png,
 # the quick row of four kits, into the work dir. Exits 0 when it says pass; prints its lines.
 # Java and Flex from private/actionscript/tools.json (tools/actionscript/README.md), or SRP_AS_TOOLS.
 set -euo pipefail

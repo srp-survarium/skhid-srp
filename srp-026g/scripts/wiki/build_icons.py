@@ -10,9 +10,13 @@ release makes them again from its own patches. Writes <out>/ anew:
 
 - items/<items_dict name>.webp: the lobby icon of every item of a category
   the shop's equipment and weapon filters name, of every artefact
-  (`gameplay/items/artefacts/`) and of every item a pocket takes (the
-  dictionary's `slots_restrictions` of the pocket slots), as the calculator's build cut it
-  (assets/tools/build_icons.py, 171x83);
+  (`gameplay/items/artefacts/`) and of every item a pocket or an ammunition slot takes (the
+  dictionary's `slots_restrictions` of those slots), as the calculator's build cut it
+  (assets/tools/build_icons.py, 171x83), and of every weapon's fitted item (item_category 22: a
+  scope, second sight, muzzle device or grip), which the calculator does not take: cut here as it
+  cuts, from the consumables atlas the lobby draws them from (ItemFactory.getCategory: none of the
+  named groups), its config's `ui_desc.icon` [row, column] from 1; [0, 0] (the stock scopes', whose
+  card the lobby draws without one) has none;
 - mods/<ui_desc.icon>.webp: every 38x38 cell of the `modifiers` atlas
   (character 3279, IconContainer("modifiers", 38, 38, vertical): column-major)
   that holds an icon; each icon a modification shows must be one;
@@ -54,6 +58,9 @@ release makes them again from its own patches. Writes <out>/ anew:
   IconContainer("camo", 72, 72, ...) and ("decals", 82, 82, ...), iconId = (column - 1) * rows +
   row - 1, column-major); one file a cell, so items that share a cell share it (the 1,000 number
   decals' one icon), lossy (`photo`); a named cell with nothing drawn in it stops the build;
+- paints/<items_dict name>.webp: each weapon's own camouflage drawn on its weapon, kept as they
+  are: render_paints.py makes them from the paints' content, not the lobby; each armour piece's
+  own, its retired copy's icon (../armour-own-camo/make_pack.py writes them);
 - files.rs: those files, for the server's include (servers/web-server/src/icons.rs).
 
 The modification and filter icons are light glyphs with a dark drop shadow.
@@ -86,6 +93,9 @@ ARTEFACTS = "gameplay/items/artefacts/"
 # The pockets' profile slots (survarium::v026g::loadouts::POCKET_SLOTS; the wiki's supplies page,
 # src/supplies.rs).
 POCKET_SLOTS = range(13, 19)
+# The ammunition slots: each weapon's two and the four after the pockets (the site's player kits,
+# src/kits.rs).
+AMMO_SLOTS = (8, 9, 11, 12, 19, 20, 21, 22)
 # FilterItemCatRenderer's `itemIcon` (lobby_menu.swf sprite 1125): frame
 # 300 + icon draws a filter's icon. FFDec exports its frames as SVG.
 FILTER_SPRITE = 1125
@@ -95,9 +105,18 @@ FILTER_FRAME = 300
 QUEST_ICONS = (("SrvQuestSideRenderer", "questIcon", "quests", 64),
                ("SrvQuestFactionTab", "icon", "factions", 96))
 TYPES = {"webp": "image/webp"}
+# render_paints.py's folder, which this build keeps.
+PAINTS = "paints"
 # The cosmetics' atlases (LobbyMenu.as: IconContainer("camo", 72, 72, ...), ("decals", 82, 82, ...)),
 # by item_category: (folder, the bitmap's class in FFDec's export `<id>_<class>.png`, cell side).
 COSMETICS = {25: ("camos", "LobbyMenu_CamoIcons", 72), 26: ("decals", "LobbyMenu_DecalsIcons", 82)}
+# A weapon's fitted items (srp's scopes, second sights, muzzle devices, grips) and the atlas of
+# their icons (IconContainer("consumables", 171, 83, ..., 0, 0, 8, false): a cell 171x83 every 91
+# pixels down, as the calculator's build cuts it).
+FITTED = 22
+FITTED_ATLAS = "3276_LobbyMenu_AmmoIcons.png"
+ITEM_CELL = (171, 83)
+ITEM_PITCH = 91
 
 
 def load(json_dir, name):
@@ -317,6 +336,7 @@ def main():
         ap.add_argument(f"--{name}", required=True, type=Path)
     args = ap.parse_args()
     out = args.out
+    kept = {path.relative_to(out).as_posix(): path.read_bytes() for path in sorted(out.glob(f"{PAINTS}/*.webp"))}
     shutil.rmtree(out, ignore_errors=True)
     files = {}
 
@@ -325,13 +345,19 @@ def main():
         (out / path).write_bytes(data)
         files[path] = TYPES[path.rsplit(".", 1)[1]]
 
+    for path, data in kept.items():
+        write(path, data)
+
     categories = filters(args.lobby)
     dictionaries = load(args.json, "gameplay__db_static_dictionaries.json")
     dictionary = dictionaries["items_dict"]
-    pockets = {rule["category_id"] for rule in rows(dictionaries["slots_restrictions"])
-               if rule["profile_slot_id"] in POCKET_SLOTS}
+    restrictions = rows(dictionaries["slots_restrictions"])
+    pockets = {rule["category_id"] for rule in restrictions if rule["profile_slot_id"] in POCKET_SLOTS}
     if not pockets:
         raise SystemExit("slots_restrictions: no category for the pocket slots")
+    ammo = {rule["category_id"] for rule in restrictions if rule["profile_slot_id"] in AMMO_SLOTS}
+    if not ammo:
+        raise SystemExit("slots_restrictions: no category for the ammunition slots")
     # The calculator names an icon by its config's file name, or by the
     # dictionary's name where file names clash (assets/tools/build_icons.py).
     stems = {}
@@ -340,6 +366,7 @@ def main():
     missing = []
     for item in sorted(dictionary, key=lambda item: item["name"]):
         if (item["item_category"] not in categories and item["item_category"] not in pockets
+                and item["item_category"] not in ammo
                 and not item["cfg_name"].startswith(ARTEFACTS)):
             continue
         stem = item["cfg_name"].rsplit("/", 1)[-1].removesuffix(".options")
@@ -350,6 +377,25 @@ def main():
             missing.append(item["name"])
     if missing:
         raise SystemExit(f"no lobby icon for {', '.join(missing)}")
+    atlas = Image.open(args.images / FITTED_ATLAS).convert("RGBA")
+    for item in dictionary:
+        if item["item_category"] != FITTED:
+            continue
+        icon = load(args.json, item["cfg_name"].replace("/", "__") + ".json").get("ui_desc", {}).get("icon")
+        if icon == [0, 0]:
+            continue
+        if not (isinstance(icon, list) and len(icon) == 2 and all(isinstance(n, int) and n >= 1 for n in icon)):
+            raise SystemExit(f"{item['name']}: ui_desc.icon is {icon!r}, no [row, column]")
+        (row, column), (width, height) = icon, ITEM_CELL
+        if column * width > atlas.width or (row - 1) * ITEM_PITCH + height > atlas.height:
+            raise SystemExit(f"{item['name']}: icon {icon} is outside {FITTED_ATLAS}")
+        left, top = (column - 1) * width, (row - 1) * ITEM_PITCH
+        cell = atlas.crop((left, top, left + width, top + height))
+        if cell.getchannel("A").getbbox() is None:
+            raise SystemExit(f"{item['name']}: icon {icon} of {FITTED_ATLAS} is empty")
+        data = io.BytesIO()
+        cell.save(data, "WEBP", quality=88, method=6, alpha_quality=90)
+        write(f"items/{item['name']}.webp", data.getvalue())
 
     # The camouflages' and decals' cells, each once.
     for category, (folder, cls, side) in COSMETICS.items():

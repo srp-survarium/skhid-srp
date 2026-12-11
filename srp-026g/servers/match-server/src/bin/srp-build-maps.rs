@@ -37,6 +37,13 @@
 //! tiers unless `SRP_MAP_CACHE_PUSH_MEMO=on` too (`maps_cache::GridBuild`).
 //! One line a file: `cache TAB <file> TAB fetched from tier <n> | stored | stored here only | NOT stored`.
 //!
+//! [maps in parallel] With `SRP_BUILD_MAPS_JOBS=<n>` over 1, `n` maps are built at a time, the largest map files first, each
+//! by a store of its own, their builds' job threads sharing `SRP_BUILD_MAPS_THREADS` places (unset: the threads this process
+//! may run on): a build alone at the end runs on all of them. The files are the ones a build of one map after another writes,
+//! byte for byte (`maps::prebuild_at_once`); a map's seconds are longer, as it shares the machine, and its limit
+//! (`SRP_BUILD_MAPS_LIMIT_S`) is still one map's: raise it where many maps share few threads. Unset or 1: one map after
+//! another on up to 16 threads, as before.
+//!
 //! The grids' job memo (incremental grids, `mapdata::grid::memo`): with `SRP_GRID_MEMO` (`use`, `verify=<share 0..1>`,
 //! `write-only`; unset or `off`: none) and `SRP_GRID_MEMO_DIR` (the memo's folder, kept from build to build), each grid's
 //! build takes from the memo the jobs whose keys an earlier build stored and runs only the rest (`write-only` runs them all
@@ -86,6 +93,25 @@ const LIMIT_ENV: &str = "SRP_BUILD_MAPS_LIMIT_S";
 /// Rudnya 2,844 s, Chemical Plant 1,625 s, on 8 cores). It catches a build that never ends, not a slow one: the old 900 s
 /// failed every pre-build of today's grid rules.
 const LIMIT_S: u64 = 10_800;
+
+/// [maps in parallel] How many maps are built at a time: `SRP_BUILD_MAPS_JOBS` (a whole number over 0; unset: 1, one map
+/// after another as before). Each map's build may still take [`LIMIT_ENV`] seconds, beside the others'.
+const JOBS_ENV: &str = "SRP_BUILD_MAPS_JOBS";
+/// [maps in parallel] The job threads the maps' builds share with [`JOBS_ENV`] over 1 ([`mapdata::grid::budget`]):
+/// `SRP_BUILD_MAPS_THREADS` (a whole number over 0; unset: the threads this process may run on).
+const THREADS_ENV: &str = "SRP_BUILD_MAPS_THREADS";
+
+/// A whole number over 0 from the setting `name`, else `unset`.
+fn count(name: &str, unset: usize) -> Result<usize, String> {
+    match std::env::var(name) {
+        Err(std::env::VarError::NotPresent) => Ok(unset),
+        Ok(text) => match text.trim().parse::<usize>() {
+            Ok(n) if n > 0 => Ok(n),
+            _ => Err(format!("{name}={text}: a whole number over 0")),
+        },
+        Err(e) => Err(format!("{name}: {e}")),
+    }
+}
 
 /// The limit from [`LIMIT_ENV`] (whole seconds over 0), else [`LIMIT_S`].
 fn limit() -> Result<Duration, String> {
@@ -275,6 +301,17 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
         return Err(format!("no .mapdata in {}", dir.display()));
     }
     let limit = limit()?;
+    // [maps in parallel] Several maps at a time share one budget of job threads; one at a time runs as before, with none.
+    let jobs = count(JOBS_ENV, 1)?.min(projects.len());
+    if jobs > 1 {
+        let threads = count(THREADS_ENV, std::thread::available_parallelism().map_or(4, |n| n.get()))?;
+        if !mapdata::grid::budget::set(threads) {
+            return Err("the job threads' budget was set already".to_string());
+        }
+        eprintln!("srp-build-maps: {jobs} maps at a time ({JOBS_ENV}), their jobs on {threads} threads in all ({THREADS_ENV})");
+    } else if std::env::var_os(THREADS_ENV).is_some() {
+        eprintln!("srp-build-maps: {THREADS_ENV} does nothing with one map at a time ({JOBS_ENV} unset or 1)");
+    }
     let grid_memo = GridMemo::from_env()?;
     match &grid_memo {
         None => eprintln!("srp-build-maps: grid job memo off ({} unset or off): every job of every grid runs", GridMemo::MODE_ENV),
@@ -335,7 +372,7 @@ fn run(dir: &Path, built: &Path, named: &[String]) -> Result<(), String> {
             reused
         }
     };
-    let (done, report) = maps_cache::prebuild_through_cache(store, &projects, limit, cache.as_ref(), &built_dir, grids)?;
+    let (done, report) = maps_cache::prebuild_through_cache(store, &projects, limit, cache.as_ref(), &built_dir, grids, jobs)?;
     for map in &done {
         let Made { grid, sight, tactics } = map.made;
         println!(

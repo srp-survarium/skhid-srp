@@ -25,6 +25,9 @@ package
    // (SrvItemHintRednerer, another player's gear) is drawn at the lobby's scale too, not twice.
    // Then a reroll that offers two (the owner, 2026-12-04): two rows, in the window, apart, and
    // Choose sends the one picked ("MODCARD shot two": check.sh takes two.png).
+   // Then Possible modifiers of the owner's body armour (2026-12-07, "sort them by type"): its rows
+   // a group at a time (BonusGroup), the cards' order within one, a gap between groups and none
+   // within one ("MODCARD shot groups": check.sh takes groups.png).
    // The root's own setup (LobbyMenu.init) stops outside the game at the stage it is not on yet,
    // after its messages' layer and the cards' listeners; its resize (onStageResize, the stage's
    // listener it never adds) is given here as it scales the layers.
@@ -34,6 +37,34 @@ package
       private static const RIFLE:int = 9301;
 
       private static const OWNED_RIFLE:int = 7;
+
+      // The owner's body armour (2026-12-07): [prop, name, modifier type (0 add, 1 percent),
+      // direction (1 higher is better), postfix, values], in the cards' order (BonusOrder).
+      private static const GROUPED:Array = [
+         [20,"Ammo bags",0,1,"","1"],
+         [106,"Weight limit",0,1,"kg","1 2 3"],
+         [105,"Movement speed",1,1,"","0.01 0.02 0.03"],
+         [116,"Energy costs",1,0,"","-0.06 -0.08 -0.1"],
+         [104,"Stamina regeneration",1,1,"","0.06 0.08 0.1"],
+         [103,"Regeneration",1,1,"","0.2 0.25 0.3"],
+         [179,"Slow from bullets",1,0,"","-0.1 -0.12 -0.15"],
+         [183,"Explosion damage",1,0,"","-0.1 -0.12 -0.15"],
+         [186,"Back armor",0,1,"","1 2 3"],
+         [127,"Experience received",1,1,"","0.2"],
+         [130,"\"The Renaissance Army\" reputation",1,1,"","0.5"],
+         [15,"Weight",1,0,"","-0.1 -0.12 -0.15"],
+         [6,"Armor",0,1,"","3 4 5"],
+         [8,"Isolation",0,1,"","15 20 25"]];
+
+      // The window's modifiers: three, as his (movement speed, slow from bullets, armor).
+      private static const HELD:Array = [
+         held(3001,"Movement speed +3%",105,0.03),held(3002,"Slow from bullets -15%",179,-0.15),held(3003,"Armor +5",6,5)];
+
+      // Its rows by type (BonusGroup): ammo bags; armor; speed; regen; weight; boosters.
+      private static const BY_TYPE:Array = [20, 183,186,6,8, 105,179, 116,104,103, 106,15, 127,130];
+
+      // The first row of each group but the first.
+      private static const GROUP_STARTS:Array = [183,105,116,106,127];
 
       // 2560 x 1440 against the 1920 x 1080 design
       private static const SCALE:Number = 1440 / 1080;
@@ -173,11 +204,16 @@ package
 
       private function possibleOrigin() : Point
       {
+         return possiblePanel().localToGlobal(new Point());
+      }
+
+      private function possiblePanel() : DisplayObjectContainer
+      {
          var panelType:Class = C("survarium.item.PossibleModifiers");
          for(var i:int = 0; i < cards.numChildren; i++)
          {
             var panel:DisplayObject = cards.getChildAt(i);
-            if(panel is panelType && panel.visible && panel.alpha > 0) return panel.localToGlobal(new Point());
+            if(panel is panelType && panel.visible && panel.alpha > 0) return DisplayObjectContainer(panel);
          }
          throw new Error("Possible modifiers panel is missing");
       }
@@ -233,10 +269,15 @@ package
                   inventory.setupInventoryData([{id:OWNED_RIFLE,dictId:RIFLE,faction_id:0,condition_or_stack:10000,modifiers:[],rarity_level:0,repair_time:0,reroll_time:0,is_attached_to:0}]);
                   break;
                case 1:
-                  // the inventory row's card: the size to match
-                  var r:* = row();
+                  // the inventory row's card (built once the pointer rests: LobbyMenu.CARD_REST): the size to match
                   var List:Class = C("scaleform.clik.events.ListEvent");
+                  var r:* = row();
                   inventory.itemsTileList.dispatchEvent(new List(List.ITEM_ROLL_OVER,false,true,r.index,-1,-1,r,r.data));
+                  wait = 40;
+                  break;
+               case 2:
+                  r = row();
+                  List = C("scaleform.clik.events.ListEvent");
                   var rowCard:Rectangle = shown();
                   expect("the inventory row's card",rowCard != null,size(rowCard));
                   rowCardWidth = rowCard != null ? rowCard.width : 0;
@@ -248,10 +289,10 @@ package
                   window.x = 1000;
                   window.y = 300;
                   break;
-               case 2:
+               case 3:
                   picture(MouseEvent.ROLL_OVER);
                   break;
-               case 3:
+               case 4:
                   var card:Rectangle = shown();
                   expect("the window's card is the inventory's",card != null,size(card));
                   expect("at the inventory row's card's width",card != null && Math.abs(card.width - rowCardWidth) < 1,(card != null ? Math.round(card.width) : 0) + " (the row's " + Math.round(rowCardWidth) + ")");
@@ -265,7 +306,7 @@ package
                   window.x = 20;
                   picture(MouseEvent.ROLL_OVER);
                   break;
-               case 4:
+               case 5:
                   var right:Rectangle = shown();
                   var frameLeft:Rectangle = DisplayObject(window.background).getBounds(stage);
                   expect("no room on the left: right of the window",right != null && right.left >= frameLeft.right - 1 && onScreen(right),size(right) + " | window " + size(frameLeft));
@@ -275,19 +316,19 @@ package
                   window.y = 1100;
                   picture(MouseEvent.ROLL_OVER);
                   break;
-               case 5:
+               case 6:
                   expect("the window low: the card on the screen",onScreen(shown()),size(shown()));
                   // the card past the stage's bottom and its RESIZE, as Shift or Alt change its rows
                   // (ItemInfoRenderer.detailsFrame)
                   lobby.itemHintRenderer.y = 900;
                   lobby.itemHintRenderer.dispatchEvent(new Event(Event.RESIZE));
                   break;
-               case 6:
+               case 7:
                   expect("grown: the card on the screen",onScreen(shown()),size(shown()));
                   // closed under the pointer (Enter, Esc)
                   window.parent.removeChild(window);
                   break;
-               case 7:
+               case 8:
                   expect("the window closed: no card",shown() == null,size(shown()));
                   // an item tip (another player's gear: ToolTip with SrvItemHintRednerer)
                   var tip:* = new (C("SrvItemHintRednerer"))();
@@ -298,7 +339,7 @@ package
                   expect("an item tip at the lobby's scale",Math.abs(drawn - lobbyScale) < 0.01 && Math.abs(drawn - SCALE) < 0.01,drawn.toFixed(3) + " (the cards' " + lobbyScale.toFixed(3) + ")");
                   lobby.tipContainer.removeChild(tip);
                   break;
-               case 8:
+               case 9:
                   // A reroll that offers two (the owner, 2026-12-04: an item that holds all three
                   // of its types has two left with three grades a type; the exe gives the window
                   // the ids that are not -1, 0x29F680): the window opened again, the item's three
@@ -309,7 +350,7 @@ package
                   window.x = 1000;
                   window.y = 300;
                   break;
-               case 9:
+               case 10:
                   domain.getDefinition("survarium.controls.PlayerInfo").genericMoney = 1000;
                   new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary(
                      [{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]);
@@ -341,7 +382,7 @@ package
                   expect("reroll sends the selected modifier ID",recorded.reroll_item_modifier[1] === uint(0x80000000 | 2002),String(recorded.reroll_item_modifier[1]));
                   wait = 40;
                   break;
-               case 10:
+               case 11:
                   expect("Change keeps Possible modifiers in place",possibleOrigin().equals(panelOrigin),possibleOrigin() + " from " + panelOrigin);
                   var offers:* = window.modifiersList2;
                   var rows:DisplayObjectContainer = offers.container;
@@ -360,7 +401,7 @@ package
                   trace("MODCARD shot two");
                   wait = 600;
                   break;
-               case 11:
+               case 12:
                   window.modifiersList2.selectedIndex = 1;
                   expect("the second picked: Choose on",window.btnAccept.enabled,String(window.btnAccept.enabled));
                   var External:Object = domain.getDefinition("HarnessExternal");
@@ -378,6 +419,70 @@ package
                   expect("second roll works before any acknowledgement",window.modifiersList2.visible && !window.wheels.visible,String(window.modifiersList2.visible));
                   window.btnCancel.dispatchEvent(new ButtonEventClass(ButtonEventClass.CLICK));
                   expect("Cancel keeps Possible modifiers in place",window.rerollContainer.visible && possibleOrigin().equals(panelOrigin),possibleOrigin() + " from " + panelOrigin);
+                  window.parent.removeChild(window);
+                  break;
+               case 13:
+                  // Possible modifiers a group at a time (the owner 2026-12-07, "sort them by type"):
+                  // the body armour of his screenshot, its kinds given in the cards' order
+                  // (BonusOrder), opened in the window.
+                  new (C("survarium.data.PropertiesDescriptor"))("properties").setPropertiesDictionary(GROUPED.map(
+                     function(p:Array, i:int, a:Array):Object
+                     {
+                        return {prop_id:p[0],prop_name:p[1],modifier_type:p[2],direction:p[3],postfix:p[4]};
+                     }).concat([{prop_id:1,prop_name:"Damage",modifier_type:1,direction:1}]));
+                  var groupKinds:Object = domain.getDefinition("survarium.data.RollKinds");
+                  var cell:Array = [];
+                  for(var g:int = 0; g < GROUPED.length; g++)
+                  {
+                     groupKinds.prop[String(100 + g)] = String(GROUPED[g][0]);
+                     groupKinds.icon[String(100 + g)] = "0";
+                     groupKinds.values[String(100 + g)] = GROUPED[g][5];
+                     cell.push(100 + g);
+                  }
+                  domain.getDefinition("survarium.data.ItemRolls").kinds[String(RIFLE)] = cell.join(" ");
+                  var armour:* = row().data.clone();
+                  armour.itemId = row().data.itemId;
+                  window = domain.getDefinition("survarium.controls.Message").showMessage("upgrade_item",armour,true);
+                  window.x = 600;
+                  window.y = 200;
+                  break;
+               case 14:
+                  window.updateModifiers({regular_cost:200,premium_cost:0,reroll_time:0,modifiers:HELD});
+                  wait = 40;
+                  break;
+               case 15:
+                  var panel:DisplayObjectContainer = possiblePanel();
+                  var Renderer:Class = C("SrvModifierLabeledRendererSlectable");
+                  var shownRows:Array = [];
+                  for(var c:int = 0; c < panel.numChildren; c++)
+                  {
+                     if(panel.getChildAt(c) is Renderer) shownRows.push(panel.getChildAt(c));
+                  }
+                  shownRows.sortOn("y",Array.NUMERIC);
+                  var props:Array = [];
+                  var gaps:Array = [];
+                  for(c = 0; c < shownRows.length; c++)
+                  {
+                     props.push(shownRows[c].data.propId);
+                     if(c > 0) gaps.push(Math.round(shownRows[c].y - shownRows[c - 1].y - shownRows[c - 1].getRect(shownRows[c - 1]).height));
+                  }
+                  expect("Possible modifiers a group at a time, the cards' order within one",props.join(" ") == BY_TYPE.join(" "),props.join(" "));
+                  var bounds:Array = [];
+                  for(c = 1; c < BY_TYPE.length; c++)
+                  {
+                     if(GROUP_STARTS.indexOf(BY_TYPE[c]) >= 0) bounds.push(c - 1);
+                  }
+                  var apart:Boolean = gaps.length == BY_TYPE.length - 1;
+                  for(c = 0; c < gaps.length; c++)
+                  {
+                     apart = apart && (bounds.indexOf(c) >= 0 ? gaps[c] >= 4 : gaps[c] <= 1);
+                  }
+                  expect("a gap between groups, none within one",apart,gaps.join(" "));
+                  trace("MODCARD panel " + size(DisplayObject(panel).getBounds(stage)));
+                  trace("MODCARD shot groups");
+                  wait = 600;
+                  break;
+               case 16:
                   window.parent.removeChild(window);
                   break;
                default:
@@ -417,6 +522,14 @@ package
             offers[1].id == 1062 && offers[1].props[0].prop_value == -0.1 &&
             offers[2].id == 1003 && offers[2].props[0].prop_value == 4,String(offers));
          weights.splice(count);
+      }
+
+      // One the item holds, of property `prop` at `value`.
+      private static function held(id:int, text:String, prop:int, value:Number) : Object
+      {
+         var held:Object = modifier(id,text);
+         held.props = [{prop_id:prop,prop_value:value}];
+         return held;
       }
 
       // A modification as the exe gives the window one (0x229FD0): its id, icon and line.

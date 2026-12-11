@@ -146,7 +146,7 @@ mod tests {
         assert_eq!(repository.version().unwrap(), MIGRATIONS.len() as i64);
         let loaded = repository.load_all().unwrap();
         let (id, mut account) = loaded.into_iter().next().unwrap();
-        assert_eq!((id, account.rating), (5, 118));
+        assert_eq!((id, account.exp_total), (5, 900));
         assert_eq!(account.level_stats, LevelStats::default());
         // And it is kept from then on.
         account.level_stats.played(4, kd(3, 3));

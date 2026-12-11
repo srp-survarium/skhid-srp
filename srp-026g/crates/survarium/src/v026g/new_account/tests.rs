@@ -237,7 +237,27 @@ fn on_the_test_data() -> NewAccount {
             ("scav_resp_1".into(), 1183),
             ("scav_gloves_2".into(), 1133),
         ],
+        camouflages: vec![("scav_torso_4".into(), "camo_city".into())],
     }
+}
+
+/// A camouflage its item does not take (no `camo_available`), an item that is no camouflage, and
+/// one on an item it is not given are named; the jacket's passes.
+#[test]
+fn a_camouflage_its_item_does_not_take_is_named() {
+    let grant = on_the_test_data();
+    let with = |item: &str, camouflage: &str| {
+        let mut grant = grant.clone();
+        grant.camouflages = vec![(item.to_owned(), camouflage.to_owned())];
+        grant.check(Dictionary::shared(), Modifications::shared(), SkillsTree::shared())
+    };
+    assert_eq!(with("scav_torso_4", "camo_city"), Vec::<String>::new());
+    assert_eq!(with("medkit", "camo_city"), ["camouflage `camo_city` is none `medkit` takes"]);
+    assert_eq!(with("scav_torso_4", "medkit"), ["`medkit` is no camouflage"]);
+    assert_eq!(
+        with("edge_torso_5", "camo_city"),
+        ["camouflage `camo_city` of `edge_torso_5`, which it is not given"]
+    );
 }
 
 /// A pocket's item must be owned with at least a pocket's units: the

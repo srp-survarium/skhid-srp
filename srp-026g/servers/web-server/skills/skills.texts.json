@@ -1381,6 +1381,70 @@
 },
 {
 "game": {
+"en": "Second Wind",
+"uk": "Друге дихання",
+"ru": "Второе дыхание",
+"de": "Zweiter Atem",
+"pl": "Drugi oddech",
+"sr": "Drugi dah",
+"cs": "Druhý dech",
+"hu": "Második szél",
+"fi": "Toinen tuuli",
+"be": "Другое дыханне",
+"hr": "Drugi dah",
+"pt": "Segundo Fôlego"
+}
+},
+{
+"html": {
+"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+20 points</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+30 points</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+40 points</span></p>",
+"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+20 од.</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+30 од.</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+40 од.</span></p>",
+"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+20 ед.</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+30 ед.</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+40 ед.</span></p>",
+"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+20 Punkte</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+30 Punkte</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+40 Punkte</span></p>",
+"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+20 pkt</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+30 pkt</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+40 pkt</span></p>",
+"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+20 poena</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+30 poena</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+40 poena</span></p>",
+"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+20 bodů</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+30 bodů</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+40 bodů</span></p>",
+"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+20 pont</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+30 pont</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+40 pont</span></p>",
+"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+20 pistettä</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+30 pistettä</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+40 pistettä</span></p>",
+"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+20 адз.</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+30 адз.</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+40 адз.</span></p>",
+"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+20 bodova</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+30 bodova</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+40 bodova</span></p>",
+"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+20 pontos</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+30 pontos</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+40 pontos</span></p>"
+}
+},
+{
+"html": {
+"en": "When an antitoxin takes effect, stamina restored:&nbsp;<span class=\"skill-value\">+20 points</span>",
+"uk": "Коли антитоксин починає діяти, відновлення енергії:&nbsp;<span class=\"skill-value\">+20 од.</span>",
+"ru": "Когда антитоксин начинает действовать, восстановление энергии:&nbsp;<span class=\"skill-value\">+20 ед.</span>",
+"de": "Wenn ein Gegengift zu wirken beginnt, wiederhergestellte Energie:&nbsp;<span class=\"skill-value\">+20 Punkte</span>",
+"pl": "Gdy antytoksyna zaczyna działać, przywrócona energia:&nbsp;<span class=\"skill-value\">+20 pkt</span>",
+"sr": "Kada protivotrov počne da deluje, vraćena izdržljivost:&nbsp;<span class=\"skill-value\">+20 poena</span>",
+"cs": "Když antitoxin začne účinkovat, obnovená výdrž:&nbsp;<span class=\"skill-value\">+20 bodů</span>",
+"hu": "Amikor az antitoxin hatni kezd, visszanyert állóképesség:&nbsp;<span class=\"skill-value\">+20 pont</span>",
+"fi": "Vastamyrkyn alkaessa vaikuttaa palautuva kestävyys:&nbsp;<span class=\"skill-value\">+20 pistettä</span>",
+"be": "Калі антытаксін пачынае дзейнічаць, аднаўленне энергіі:&nbsp;<span class=\"skill-value\">+20 адз.</span>",
+"hr": "Kad antitoksin počne djelovati, vraćena izdržljivost:&nbsp;<span class=\"skill-value\">+20 bodova</span>",
+"pt": "Quando a antitoxina faz efeito, estamina restaurada:&nbsp;<span class=\"skill-value\">+20 pontos</span>"
+}
+},
+{
+"html": {
+"en": "&nbsp;<span class=\"skill-value\">+40 points</span>",
+"uk": "&nbsp;<span class=\"skill-value\">+40 од.</span>",
+"ru": "&nbsp;<span class=\"skill-value\">+40 ед.</span>",
+"de": "&nbsp;<span class=\"skill-value\">+40 Punkte</span>",
+"pl": "&nbsp;<span class=\"skill-value\">+40 pkt</span>",
+"sr": "&nbsp;<span class=\"skill-value\">+40 poena</span>",
+"cs": "&nbsp;<span class=\"skill-value\">+40 bodů</span>",
+"hu": "&nbsp;<span class=\"skill-value\">+40 pont</span>",
+"fi": "&nbsp;<span class=\"skill-value\">+40 pistettä</span>",
+"be": "&nbsp;<span class=\"skill-value\">+40 адз.</span>",
+"hr": "&nbsp;<span class=\"skill-value\">+40 bodova</span>",
+"pt": "&nbsp;<span class=\"skill-value\">+40 pontos</span>"
+}
+},
+{
+"game": {
 "en": "Potent Painkiller",
 "uk": "Сильне знеболювальне",
 "ru": "Сильное обезболивающее",
@@ -1397,50 +1461,50 @@
 },
 {
 "html": {
-"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+1% / +1.5 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+2% / +3 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+3% / +4.5 mp</span></p>",
-"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+1% / +1.5 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+2% / +3 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+3% / +4.5 с</span></p>",
-"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>",
-"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+2% / +3 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span></p>"
+"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+5 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+6 mp</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+7 mp</span></p>",
+"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+5 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+6 с</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+7 с</span></p>",
+"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+7 s</span></p>",
+"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+5 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+6 s</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+7 s</span></p>"
 }
 },
 {
 "html": {
-"en": "Adds to the painkiller&#x27;s pain protection and duration:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"uk": "Додається до захисту від болю і тривалості дії знеболювального:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"ru": "Прибавляется к защите от боли и длительности действия обезболивающего:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"de": "Wird zu Schmerzschutz und Wirkungsdauer von Schmerzmitteln addiert:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"pl": "Dodaje się do ochrony przed bólem i czasu działania środka przeciwbólowego:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"sr": "Dodaje se zaštiti od bola i trajanju analgetika:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"cs": "Přičítá se k ochraně před bolestí a délce účinku analgetika:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"hu": "Hozzáadódik a fájdalomcsillapító fájdalom elleni védelméhez és hatásidejéhez:&nbsp;<span class=\"skill-value\">+1% / +1.5 mp</span>",
-"fi": "Lisätään kipulääkkeen kipusuojaan ja vaikutusaikaan:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"be": "Дадаецца да абароны ад болю і працягласці дзеяння абязбольвальнага:&nbsp;<span class=\"skill-value\">+1% / +1.5 с</span>",
-"hr": "Dodatak zaštiti od boli i trajanju analgetika:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>",
-"pt": "Aumenta a proteção contra dor e a duração do analgésico:&nbsp;<span class=\"skill-value\">+1% / +1.5 s</span>"
+"en": "Adds to the painkiller&#x27;s duration:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"uk": "Додається до тривалості дії знеболювального:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"ru": "Прибавляется к длительности действия обезболивающего:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"de": "Wird zur Wirkungsdauer von Schmerzmitteln addiert:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"pl": "Dodaje się do czasu działania środka przeciwbólowego:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"sr": "Dodaje se trajanju analgetika:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"cs": "Přičítá se k délce účinku analgetika:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"hu": "Hozzáadódik a fájdalomcsillapító hatásidejéhez:&nbsp;<span class=\"skill-value\">+5 mp</span>",
+"fi": "Lisätään kipulääkkeen vaikutusaikaan:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"be": "Дадаецца да працягласці дзеяння абязбольвальнага:&nbsp;<span class=\"skill-value\">+5 с</span>",
+"hr": "Dodatak trajanju analgetika:&nbsp;<span class=\"skill-value\">+5 s</span>",
+"pt": "Aumenta a duração do analgésico:&nbsp;<span class=\"skill-value\">+5 s</span>"
 }
 },
 {
 "html": {
-"en": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"uk": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"ru": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"de": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"pl": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"sr": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"cs": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"hu": "&nbsp;<span class=\"skill-value\">+3% / +4.5 mp</span>",
-"fi": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"be": "&nbsp;<span class=\"skill-value\">+3% / +4.5 с</span>",
-"hr": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>",
-"pt": "&nbsp;<span class=\"skill-value\">+3% / +4.5 s</span>"
+"en": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"uk": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"ru": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"de": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"pl": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"sr": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"cs": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"hu": "&nbsp;<span class=\"skill-value\">+7 mp</span>",
+"fi": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"be": "&nbsp;<span class=\"skill-value\">+7 с</span>",
+"hr": "&nbsp;<span class=\"skill-value\">+7 s</span>",
+"pt": "&nbsp;<span class=\"skill-value\">+7 s</span>"
 }
 },
 {
@@ -1589,34 +1653,50 @@
 },
 {
 "html": {
-"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+15%</span></p>",
-"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+15%</span></p>"
+"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+18%</span></p>",
+"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+12%</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+15%</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+18%</span></p>"
 }
 },
 {
 "html": {
-"en": "While an antitoxin is active, reduction in aiming time:&nbsp;<span class=\"skill-value\">+5%</span>",
-"uk": "Поки діє антитоксин, зменшення часу прицілювання:&nbsp;<span class=\"skill-value\">+5%</span>",
-"ru": "Пока действует антитоксин, снижение времени прицеливания:&nbsp;<span class=\"skill-value\">+5%</span>",
-"de": "Solange ein Gegengift wirkt, Verringerung der Zielzeit:&nbsp;<span class=\"skill-value\">+5%</span>",
-"pl": "Gdy działa antytoksyna, skrócenie czasu celowania:&nbsp;<span class=\"skill-value\">+5%</span>",
-"sr": "Dok protivotrov deluje, smanjenje vremena nišanjenja:&nbsp;<span class=\"skill-value\">+5%</span>",
-"cs": "Během účinku antitoxinu zkrácení doby míření:&nbsp;<span class=\"skill-value\">+5%</span>",
-"hu": "Antitoxin hatása alatt a célzási idő csökkenése:&nbsp;<span class=\"skill-value\">+5%</span>",
-"fi": "Vastamyrkyn vaikuttaessa tähtäysajan lyheneminen:&nbsp;<span class=\"skill-value\">+5%</span>",
-"be": "Пакуль дзейнічае антытаксін, зніжэнне часу прыцэльвання:&nbsp;<span class=\"skill-value\">+5%</span>",
-"hr": "Dok antitoksin djeluje, smanjenje vremena ciljanja:&nbsp;<span class=\"skill-value\">+5%</span>",
-"pt": "Com a antitoxina ativa, redução no tempo de mira:&nbsp;<span class=\"skill-value\">+5%</span>"
+"en": "While an antitoxin is active, reduction in aiming time:&nbsp;<span class=\"skill-value\">+12%</span>",
+"uk": "Поки діє антитоксин, зменшення часу прицілювання:&nbsp;<span class=\"skill-value\">+12%</span>",
+"ru": "Пока действует антитоксин, снижение времени прицеливания:&nbsp;<span class=\"skill-value\">+12%</span>",
+"de": "Solange ein Gegengift wirkt, Verringerung der Zielzeit:&nbsp;<span class=\"skill-value\">+12%</span>",
+"pl": "Gdy działa antytoksyna, skrócenie czasu celowania:&nbsp;<span class=\"skill-value\">+12%</span>",
+"sr": "Dok protivotrov deluje, smanjenje vremena nišanjenja:&nbsp;<span class=\"skill-value\">+12%</span>",
+"cs": "Během účinku antitoxinu zkrácení doby míření:&nbsp;<span class=\"skill-value\">+12%</span>",
+"hu": "Antitoxin hatása alatt a célzási idő csökkenése:&nbsp;<span class=\"skill-value\">+12%</span>",
+"fi": "Vastamyrkyn vaikuttaessa tähtäysajan lyheneminen:&nbsp;<span class=\"skill-value\">+12%</span>",
+"be": "Пакуль дзейнічае антытаксін, зніжэнне часу прыцэльвання:&nbsp;<span class=\"skill-value\">+12%</span>",
+"hr": "Dok antitoksin djeluje, smanjenje vremena ciljanja:&nbsp;<span class=\"skill-value\">+12%</span>",
+"pt": "Com a antitoxina ativa, redução no tempo de mira:&nbsp;<span class=\"skill-value\">+12%</span>"
+}
+},
+{
+"html": {
+"en": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"uk": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"ru": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"de": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"pl": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"sr": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"cs": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"hu": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"fi": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"be": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"hr": "&nbsp;<span class=\"skill-value\">+18%</span>",
+"pt": "&nbsp;<span class=\"skill-value\">+18%</span>"
 }
 },
 {
@@ -1701,6 +1781,22 @@
 },
 {
 "html": {
+"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+15%</span></p>",
+"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+5%</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+10%</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+15%</span></p>"
+}
+},
+{
+"html": {
 "en": "Bonus to movement speed while health is below 30:&nbsp;<span class=\"skill-value\">+5%</span>",
 "uk": "Бонус до швидкості пересування за здоров&#x27;я нижче 30:&nbsp;<span class=\"skill-value\">+5%</span>",
 "ru": "Бонус к скорости передвижения при здоровье ниже 30:&nbsp;<span class=\"skill-value\">+5%</span>",
@@ -1717,66 +1813,50 @@
 },
 {
 "game": {
-"en": "Second Wind",
-"uk": "Друге дихання",
-"ru": "Второе дыхание",
-"de": "Zweiter Atem",
-"pl": "Drugi oddech",
-"sr": "Drugi dah",
-"cs": "Druhý dech",
-"hu": "Második szél",
-"fi": "Toinen tuuli",
-"be": "Другое дыханне",
-"hr": "Drugi dah",
-"pt": "Segundo Fôlego"
+"en": "Fleet Foot",
+"uk": "Легкий крок",
+"ru": "Лёгкий шаг",
+"de": "Leichtfuß",
+"pl": "Lekki krok",
+"sr": "Lagan korak",
+"cs": "Lehký krok",
+"hu": "Könnyű léptek",
+"fi": "Kevyt askel",
+"be": "Лёгкі крок",
+"hr": "Lagani korak",
+"pt": "Pés Ligeiros"
 }
 },
 {
 "html": {
-"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+20 points</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+30 points</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+40 points</span></p>",
-"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+20 од.</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+30 од.</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+40 од.</span></p>",
-"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+20 ед.</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+30 ед.</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+40 ед.</span></p>",
-"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+20 Punkte</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+30 Punkte</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+40 Punkte</span></p>",
-"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+20 pkt</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+30 pkt</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+40 pkt</span></p>",
-"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+20 poena</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+30 poena</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+40 poena</span></p>",
-"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+20 bodů</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+30 bodů</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+40 bodů</span></p>",
-"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+20 pont</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+30 pont</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+40 pont</span></p>",
-"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+20 pistettä</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+30 pistettä</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+40 pistettä</span></p>",
-"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+20 адз.</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+30 адз.</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+40 адз.</span></p>",
-"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+20 bodova</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+30 bodova</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+40 bodova</span></p>",
-"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+20 pontos</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+30 pontos</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+40 pontos</span></p>"
+"en": "<p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Current value:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"uk": "<p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Поточне значення:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"ru": "<p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Текущее значение:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"de": "<p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Aktueller Wert&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"pl": "<p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Bieżąca wartość:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"sr": "<p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Trenutna vrednost:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"cs": "<p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Aktuální hodnota:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"hu": "<p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Jelenlegi érték:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"fi": "<p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Nykyinen arvo:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"be": "<p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Бягучае значэнне:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"hr": "<p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Trenutačna vrijednost:&nbsp;<span class=\"skill-value\">+5%</span></p>",
+"pt": "<p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+3%</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+4%</span></p><p class=\"skill-now\">Valor atual:&nbsp;<span class=\"skill-value\">+5%</span></p>"
 }
 },
 {
 "html": {
-"en": "When an antitoxin takes effect, stamina restored:&nbsp;<span class=\"skill-value\">+20 points</span>",
-"uk": "Коли антитоксин починає діяти, відновлення енергії:&nbsp;<span class=\"skill-value\">+20 од.</span>",
-"ru": "Когда антитоксин начинает действовать, восстановление энергии:&nbsp;<span class=\"skill-value\">+20 ед.</span>",
-"de": "Wenn ein Gegengift zu wirken beginnt, wiederhergestellte Energie:&nbsp;<span class=\"skill-value\">+20 Punkte</span>",
-"pl": "Gdy antytoksyna zaczyna działać, przywrócona energia:&nbsp;<span class=\"skill-value\">+20 pkt</span>",
-"sr": "Kada protivotrov počne da deluje, vraćena izdržljivost:&nbsp;<span class=\"skill-value\">+20 poena</span>",
-"cs": "Když antitoxin začne účinkovat, obnovená výdrž:&nbsp;<span class=\"skill-value\">+20 bodů</span>",
-"hu": "Amikor az antitoxin hatni kezd, visszanyert állóképesség:&nbsp;<span class=\"skill-value\">+20 pont</span>",
-"fi": "Vastamyrkyn alkaessa vaikuttaa palautuva kestävyys:&nbsp;<span class=\"skill-value\">+20 pistettä</span>",
-"be": "Калі антытаксін пачынае дзейнічаць, аднаўленне энергіі:&nbsp;<span class=\"skill-value\">+20 адз.</span>",
-"hr": "Kad antitoksin počne djelovati, vraćena izdržljivost:&nbsp;<span class=\"skill-value\">+20 bodova</span>",
-"pt": "Quando a antitoxina faz efeito, estamina restaurada:&nbsp;<span class=\"skill-value\">+20 pontos</span>"
-}
-},
-{
-"html": {
-"en": "&nbsp;<span class=\"skill-value\">+40 points</span>",
-"uk": "&nbsp;<span class=\"skill-value\">+40 од.</span>",
-"ru": "&nbsp;<span class=\"skill-value\">+40 ед.</span>",
-"de": "&nbsp;<span class=\"skill-value\">+40 Punkte</span>",
-"pl": "&nbsp;<span class=\"skill-value\">+40 pkt</span>",
-"sr": "&nbsp;<span class=\"skill-value\">+40 poena</span>",
-"cs": "&nbsp;<span class=\"skill-value\">+40 bodů</span>",
-"hu": "&nbsp;<span class=\"skill-value\">+40 pont</span>",
-"fi": "&nbsp;<span class=\"skill-value\">+40 pistettä</span>",
-"be": "&nbsp;<span class=\"skill-value\">+40 адз.</span>",
-"hr": "&nbsp;<span class=\"skill-value\">+40 bodova</span>",
-"pt": "&nbsp;<span class=\"skill-value\">+40 pontos</span>"
+"en": "While an antitoxin is active, bonus to movement speed:&nbsp;<span class=\"skill-value\">+3%</span>",
+"uk": "Поки діє антитоксин, бонус до швидкості пересування:&nbsp;<span class=\"skill-value\">+3%</span>",
+"ru": "Пока действует антитоксин, бонус к скорости передвижения:&nbsp;<span class=\"skill-value\">+3%</span>",
+"de": "Solange ein Gegengift wirkt, Bonus auf die Bewegungsgeschwindigkeit:&nbsp;<span class=\"skill-value\">+3%</span>",
+"pl": "Gdy działa antytoksyna, premia do prędkości ruchu:&nbsp;<span class=\"skill-value\">+3%</span>",
+"sr": "Dok protivotrov deluje, dodatak brzini kretanja:&nbsp;<span class=\"skill-value\">+3%</span>",
+"cs": "Během účinku antitoxinu bonus k rychlosti pohybu:&nbsp;<span class=\"skill-value\">+3%</span>",
+"hu": "Antitoxin hatása alatt a mozgási sebesség bónusza:&nbsp;<span class=\"skill-value\">+3%</span>",
+"fi": "Vastamyrkyn vaikuttaessa liikkumisnopeuden lisäys:&nbsp;<span class=\"skill-value\">+3%</span>",
+"be": "Пакуль дзейнічае антытаксін, бонус да хуткасці руху:&nbsp;<span class=\"skill-value\">+3%</span>",
+"hr": "Dok antitoksin djeluje, bonus brzini kretanja:&nbsp;<span class=\"skill-value\">+3%</span>",
+"pt": "Com a antitoxina ativa, bônus na velocidade de movimento:&nbsp;<span class=\"skill-value\">+3%</span>"
 }
 },
 {

@@ -154,7 +154,7 @@ st_aiming_booster_name	Экстракт пустырніку
 st_aiming_speed_correction_perc_name	Час прыцэльвання
 st_ak12_description	Апісанне пакуль недаступнае.
 st_ak12_name	АК-12
-st_ak12_premium_description	Расійскі аўтамат новага пакалення Калашнікава. Створаны на «Іжмашы» ў пачатку 2010-х; планкі для прыцэлаў, новы прыклад і кіраванне. Агонь: адзіночны, з адсечкай і аўтаматычны. Прэміум-версія ў асаблівым камуфляжы.
+st_ak12_premium_description	Расійскі аўтамат новага пакалення Калашнікава. Створаны на «Іжмашы» ў пачатку 2010-х; планкі для прыцэлаў, новы прыклад і кіраванне. Агонь: адзіночны, з адсечкай і аўтаматычны.
 st_ak12_premium_name	АК-12М1
 st_ak74m_description	Мадэрнізаваны варыянт аўтамата Калашнікава пад боепрыпас 5.45х39. Быў прыняты на ўзбраенне і заслужыў добрую рэпутацыю сярод узброеных сіл. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_ak74m_name	АК-74М
@@ -164,15 +164,15 @@ st_ak74n_description	Апісанне пакуль недаступнае.
 st_ak74n_name	АК-74Н
 st_ak74u_description	Укарочаная мадыфікацыя аўтамата АК74 пад боепрыпас 5.45х39. Дзякуючы сваім памерам, шырока выкарыстоўвалася дэсантнікамі, МУС і ахоўнымі структурамі. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_ak74u_name	АКС-74У
-st_ak74u_premium_description	Укарочаная мадыфікацыя аўтамата АК74 пад боепрыпас 5.45х39. Дзякуючы сваім памерам, шырока выкарыстоўвалася дэсантнікамі, МУС і ахоўнымі структурамі. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы. Прэміум-версія ў асаблівым камуфляжы.
+st_ak74u_premium_description	Укарочаная мадыфікацыя аўтамата АК74 пад боепрыпас 5.45х39. Дзякуючы сваім памерам, шырока выкарыстоўвалася дэсантнікамі, МУС і ахоўнымі структурамі. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_ak74u_premium_name	АКС-74У "Карсар"
 st_ak_zenit_rk2_foregrip_desc	Аддача -3%. Час прыцэльвання +1%.
 st_ak_zenit_rk2_foregrip_name	Тактычная рукаятка Зеніт РК-2
 st_akmn_description	Аўтамат Калашнікава, мадэрнізаваны пад патрон 7.62×39 мм. Дзякуючы магутнаму патрону не губляе актуальнасці і ў наш час. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_akmn_name	АКМ
-st_akmn_premium_2_description	Аўтамат Калашнікава, мадэрнізаваны пад патрон 7.62×39 мм. Дзякуючы магутнаму патрону не губляе актуальнасці і ў наш час. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы. Прэміум-версія ў асаблівым камуфляжы.
+st_akmn_premium_2_description	Аўтамат Калашнікава, мадэрнізаваны пад патрон 7.62×39 мм. Дзякуючы магутнаму патрону не губляе актуальнасці і ў наш час. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_akmn_premium_2_name	АКМ "Мсцівец"
-st_akmn_premium_description	Аўтамат Калашнікава, мадэрнізаваны пад патрон 7.62×39 мм. Дзякуючы магутнаму патрону не губляе актуальнасці і ў наш час. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы. Прэміум-версія ў асаблівым камуфляжы.
+st_akmn_premium_description	Аўтамат Калашнікава, мадэрнізаваны пад патрон 7.62×39 мм. Дзякуючы магутнаму патрону не губляе актуальнасці і ў наш час. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_akmn_premium_name	АКМ узор. 65 г.
 st_all_factions	Усе гандляры
 st_all_quests	Паказаць усе заданні
@@ -502,36 +502,37 @@ st_buy_profile_confirmation_text	Стварыць новага персанаж�
 st_buy_profile_price_text	Кошт стварэння:
 st_buy_treasure_maps	Купіць карту
 st_camo_atlas_ahegao_brushstrokes	Мазкі ахэгао
-st_camo_atlas_all_terrain	Любая мясцовасць
+st_camo_atlas_all_terrain	BME
 st_camo_atlas_amber_circuit	Бурштынавая схема
 st_camo_atlas_amethyst_wash	Аметыставая заліўка
-st_camo_atlas_arid_lizard	Пустынная яшчарка
-st_camo_atlas_ash_rain	Попельны дождж
+st_camo_atlas_arid_lizard	Грэцкая яшчарка
+st_camo_atlas_ash_rain	Штрыхтарн
 st_camo_atlas_aubergine_broadbrush	Баклажанавы шырокі мазок
 st_camo_atlas_aubergine_crackle	Баклажанавы кракелюр
 st_camo_atlas_aubergine_watercolor	Баклажанавая акварэль
 st_camo_atlas_autumn_flecktarn	Восеньскі флектарн
-st_camo_atlas_balkan_dpm	Балканскі DPM
-st_camo_atlas_balkan_splinter	Балканскія асколкі
+st_camo_atlas_balkan_dpm	Балгарскі DPM
+st_camo_atlas_balkan_splinter	Балгарскі «Асколак» 1979
 st_camo_atlas_basalt_shard	Базальтавы асколак
 st_camo_atlas_belarusian_band	Беларускі арнамент
+st_camo_atlas_bilibin_firebird	Жар-птушка Білібіна
 st_camo_atlas_birch_leaf	Бярозавы ліст
 st_camo_atlas_black_ice	Галалёд
 st_camo_atlas_black_thicket	Чорны гушчар
 st_camo_atlas_blue_brush	Сінія мазкі
 st_camo_atlas_blue_shingle	Сіняя чарапіца
-st_camo_atlas_blue_tiger_stripe	Сінія тыгровыя палосы
+st_camo_atlas_blue_tiger_stripe	Tigerstripe ВПС ЗША 2002
 st_camo_atlas_bracken	Арляк
 st_camo_atlas_bruise	Сіняк
-st_camo_atlas_brushstroke	Мазок пэндзля
-st_camo_atlas_buntfarben_1918	Бунтфарбен 1918
-st_camo_atlas_butan	Бутан
+st_camo_atlas_brushstroke	Радэзійскі мазок пэндзля
+st_camo_atlas_buntfarben_1918	Яркая афарбоўка 1918
+st_camo_atlas_butan	Прыднястроўскі Бутан
 st_camo_atlas_carmine_crosscheck	Кармінавая скрыжаваная клетка
 st_camo_atlas_carmine_pebble	Кармінавая галька
 st_camo_atlas_carmine_screenprint	Кармінавая шаўкаграфія
 st_camo_atlas_carmine_soundings	Кармінавыя ізабаты
 st_camo_atlas_carmine_wave_fan	Кармінавы веер хваль
-st_camo_atlas_centre_europe	Цэнтральная Еўропа
+st_camo_atlas_centre_europe	BTE
 st_camo_atlas_centre_europe_vehicle	Цэнтральная Еўропа, тэхніка
 st_camo_atlas_cerise_broadbrush	Вішнёвы шырокі мазок
 st_camo_atlas_cerise_crackle	Вішнёвы кракелюр
@@ -547,7 +548,7 @@ st_camo_atlas_copper_mesh	Медная сетка
 st_camo_atlas_copper_rain	Медны дождж
 st_camo_atlas_coral_reeds	Каралавы чарот
 st_camo_atlas_daguet	Даге
-st_camo_atlas_danube_leaf	Дунайскі ліст
+st_camo_atlas_danube_leaf	HUNCAM 2015M
 st_camo_atlas_desert_broadbrush	Пустынны шырокі мазок
 st_camo_atlas_desert_broken_grid	Пустынная ламаная сетка
 st_camo_atlas_desert_cloud	Пустыннае воблака
@@ -572,17 +573,18 @@ st_camo_atlas_desert_stone_chip	Пустынная каменная крошка
 st_camo_atlas_desert_tiger_stripe	Пустынная тыгравая паласа
 st_camo_atlas_desert_watercolor	Пустынная акварэль
 st_camo_atlas_desert_woodgrain	Пустынны драўляны ўзор
-st_camo_atlas_dg3	DG3
-st_camo_atlas_dubok	Дубок
+st_camo_atlas_dg3	DG-3-1
+st_camo_atlas_dubok	Бутан-У
 st_camo_atlas_duck_hunter	Паляўнічы на качак
-st_camo_atlas_dune_chip	Пясчаная крошка
+st_camo_atlas_dune_chip	Шасцікаляровы пустынны
 st_camo_atlas_ember_leaf	Тлеючы ліст
 st_camo_atlas_erdl_highland	Горны ERDL
 st_camo_atlas_erdl_lowland	Нізінны ERDL
-st_camo_atlas_fab_lizard	Яшчарка FAB
+st_camo_atlas_fab_lizard	Бразільская яшчарка ВПС
+st_camo_atlas_firebird	Жар-птушка
 st_camo_atlas_fired_clay	Абпаленая гліна
 st_camo_atlas_folk_cut	Выцінанка
-st_camo_atlas_frogskin	Жаб'ячая скура
+st_camo_atlas_frogskin	Жаб'ячая скура M1942
 st_camo_atlas_frost_splinter	Марозныя асколкі
 st_camo_atlas_garnet_broken_grid	Гранатавая ламаная сетка
 st_camo_atlas_garnet_rosette	Гранатавыя разеткі
@@ -599,6 +601,7 @@ st_camo_atlas_guilloche	Гільяш
 st_camo_atlas_harbor_tiger	Партовы тыгр
 st_camo_atlas_hazard_pixel	Піксель небяспекі
 st_camo_atlas_honey_rosette	Мядовыя разеткі
+st_camo_atlas_hutsul_kilim	Гуцульскі кілім
 st_camo_atlas_icelandic_broadbrush	Ісландскі шырокі мазок
 st_camo_atlas_icelandic_stone_chip	Ісландская каменная крошка
 st_camo_atlas_icelandic_watercolor	Ісландская акварэль
@@ -607,9 +610,9 @@ st_camo_atlas_iris_mosaic	Ірысавая мазаіка
 st_camo_atlas_iznik_carnation	Сад гваздзікоў
 st_camo_atlas_iznik_medallion	Ізніцкі медальён
 st_camo_atlas_iznik_peony	Кабальтавая півонія
-st_camo_atlas_jgsdf_desert	JGSDF пустынны
-st_camo_atlas_jgsdf_type_ii	JGSDF тып II
-st_camo_atlas_jgsdf_winter	JGSDF зімовы
+st_camo_atlas_jgsdf_desert	Пустынныя кропкі Джэйтай
+st_camo_atlas_jgsdf_type_ii	Кропкі Джэйтай
+st_camo_atlas_jgsdf_winter	Кропкі Джэйтай зімовыя
 st_camo_atlas_juniper_pixel	Ядлоўцавы піксель
 st_camo_atlas_k07	K07
 st_camo_atlas_k07_dark	K07 цёмны
@@ -621,6 +624,8 @@ st_camo_atlas_kingfisher	Зімародак
 st_camo_atlas_kingfisher_cut_paper	Аплікацыя зімародка
 st_camo_atlas_kingfisher_reed_stripe	Чаротавая паласа зімародка
 st_camo_atlas_kingfisher_screenprint	Шаўкаграфія зімародка
+st_camo_atlas_korchak_clay	Корчакская гліна
+st_camo_atlas_kurpie_star	Курпёўская зорка
 st_camo_atlas_lagoon_rosette	Разеткі лагуны
 st_camo_atlas_lapis_cloud	Лазурытавае воблака
 st_camo_atlas_lapis_netting	Лазурытавая сець
@@ -631,11 +636,11 @@ st_camo_atlas_letov_collage	Калаж Летава
 st_camo_atlas_lichen_pixel	Лішайнікавы піксель
 st_camo_atlas_lime_spots	Лаймавыя плямы
 st_camo_atlas_linocut_pines	Сасновая лінагравюра
-st_camo_atlas_lizard	Яшчарка
+st_camo_atlas_lizard	Французская яшчарка
 st_camo_atlas_lozenge	Ромбы
 st_camo_atlas_lozenge_night	Начныя ромбы
-st_camo_atlas_m05_snow	M05 снежны
-st_camo_atlas_m05_woodland	M05 лясны
+st_camo_atlas_m05_snow	M05 Lumikuvio
+st_camo_atlas_m05_woodland	M05 Maastokuvio
 st_camo_atlas_m81_woodland	M81 лясны
 st_camo_atlas_m90	M90
 st_camo_atlas_m90k	M90K
@@ -657,6 +662,7 @@ st_camo_atlas_maritime_wave_fan	Марскі веер хваль
 st_camo_atlas_mauve_static	Бэзавыя перашкоды
 st_camo_atlas_mm_14	ММ-14
 st_camo_atlas_mm_25	ММ-25
+st_camo_atlas_mokosh	Макош
 st_camo_atlas_moro	Моро
 st_camo_atlas_mosaic_cubes	Мазаічныя кубы
 st_camo_atlas_moser_astarta	Астарта
@@ -665,12 +671,12 @@ st_camo_atlas_moth_hour	Гадзіна матылькоў
 st_camo_atlas_mulberry_cloud	Тутавае воблака
 st_camo_atlas_mutagen	Мутаген
 st_camo_atlas_nfp_blue	Сіні NFP
-st_camo_atlas_nfp_cloth	Тканіна NFP
+st_camo_atlas_nfp_cloth	Зялёны NFP, тканіна
 st_camo_atlas_nfp_green	Зялёны NFP
-st_camo_atlas_nfp_multitone	Шматтонавы NFP
+st_camo_atlas_nfp_multitone	Пясочны NFP
 st_camo_atlas_night_silk	Начны шоўк
 st_camo_atlas_nile_spiral	Нільская спіраль
-st_camo_atlas_obh	OBH
+st_camo_atlas_obh	Тарндрук Ной 2019
 st_camo_atlas_ochre_cut	Охрыстая аплікацыя
 st_camo_atlas_olive_tide	Аліўкавы прыліў
 st_camo_atlas_opal_fault	Апалавы разлом
@@ -684,10 +690,11 @@ st_camo_atlas_oxblood_stone_chip	Бардовая каменная крошка
 st_camo_atlas_oxblood_terrazzo	Бардовае тэраца
 st_camo_atlas_oxblood_tiger_stripe	Бардовая тыгравая паласа
 st_camo_atlas_oxblood_woodgrain	Бардовы драўляны ўзор
-st_camo_atlas_pantera	Пантэра
-st_camo_atlas_pantera_desert	Пантэра пустынная
+st_camo_atlas_pantera	Пантэра wz. 93
+st_camo_atlas_pantera_desert	Пустынная Пантэра wz. 2000
 st_camo_atlas_peche_goldfish	Зорка залатых рыбак
 st_camo_atlas_persimmon_ink	Хурмавая туш
+st_camo_atlas_perun_oak	Перуноў дуб
 st_camo_atlas_petal_wash	Пялёсткавая заліўка
 st_camo_atlas_pewter_cut_paper	Алавяная аплікацыя
 st_camo_atlas_pewter_reed_stripe	Алавяная чаротавая паласа
@@ -717,7 +724,7 @@ st_camo_atlas_saffron_soundings	Шафранавыя ізабаты
 st_camo_atlas_saffron_wave_fan	Шафранавы веер хваль
 st_camo_atlas_salt_crater	Саляны кратэр
 st_camo_atlas_salt_tiger	Саляны тыгр
-st_camo_atlas_sandstone	Пясчанік
+st_camo_atlas_sandstone	M81 Afghan NDS
 st_camo_atlas_satsuma_stone_chip	Мандарынавая каменная крошка
 st_camo_atlas_satsuma_tiger_stripe	Мандарынавая тыгравая паласа
 st_camo_atlas_satsuma_watercolor	Мандарынавая акварэль
@@ -732,6 +739,7 @@ st_camo_atlas_shard_winter	Аскепкавая зіма
 st_camo_atlas_sienna_wash	Заліўка сіенай
 st_camo_atlas_signal_grid	Сігнальная сетка
 st_camo_atlas_silver_rosette	Срэбныя разеткі
+st_camo_atlas_sirin_alkonost	Сірын і Алканост
 st_camo_atlas_snow_terrain	Снежная мясцовасць
 st_camo_atlas_star_ember	Зорны жар
 st_camo_atlas_star_forest	Зорны лес
@@ -739,15 +747,21 @@ st_camo_atlas_sundown_pebble	Галька змяркання
 st_camo_atlas_sundown_reed_stripe	Чаротавая паласа змяркання
 st_camo_atlas_sundown_terrazzo	Тэраца змяркання
 st_camo_atlas_sundown_wave_fan	Веер хваль змяркання
+st_camo_atlas_sunflowers	Сланечнікі
+st_camo_atlas_sunflowers_earth	Сланечнікі: Зямля
+st_camo_atlas_sunflowers_night	Сланечнікі: Ноч
+st_camo_atlas_sunflowers_red	Сланечнікі: Чырвоныя
+st_camo_atlas_sunflowers_stipple	Сланечнікі: Кропкі
+st_camo_atlas_sunflowers_woodcut	Сланечнікі: Гравюра
 st_camo_atlas_t_99_winter	T/99 зімовы
-st_camo_atlas_taz_07	TAZ 07
+st_camo_atlas_taz_07	Зюдтарн
 st_camo_atlas_taz_83	TAZ 83
 st_camo_atlas_taz_83_ii	TAZ 83 II
 st_camo_atlas_teal_pixel	Бірузовы піксель
 st_camo_atlas_three_color_desert	Трохколерная пустыня
 st_camo_atlas_tidal_pixel	Прыліўны піксель
-st_camo_atlas_tropentarn	Тропентарн
-st_camo_atlas_tropentarn_ii	Тропентарн II
+st_camo_atlas_tropentarn	Вюстэнтарн
+st_camo_atlas_tropentarn_ii	Вюстэнтарн II
 st_camo_atlas_type_07_arid	Тып 07 пустынны
 st_camo_atlas_type_07_universal	Тып 07 універсальны
 st_camo_atlas_type_07_urban	Тып 07 гарадскі
@@ -760,12 +774,12 @@ st_camo_atlas_ultraviolet_grid	Ультрафіялетавая сетка
 st_camo_atlas_urban_blots	Гарадскія плямы
 st_camo_atlas_urban_broadbrush	Гарадскі шырокі мазок
 st_camo_atlas_urban_broken_grid	Гарадская ламаная сетка
-st_camo_atlas_urban_brush	Гарадскі мазок
+st_camo_atlas_urban_brush	Універсальны пэндзаль — горад
 st_camo_atlas_urban_cloud	Гарадское воблака
 st_camo_atlas_urban_crackle	Гарадскі кракелюр
 st_camo_atlas_urban_cut_paper	Гарадская аплікацыя
 st_camo_atlas_urban_drybrush	Гарадскі сухі пэндзаль
-st_camo_atlas_urban_flecktarn	Гарадскі флектарн
+st_camo_atlas_urban_flecktarn	«Пікша» wz. AT-1
 st_camo_atlas_urban_fracture	Гарадскі разлом
 st_camo_atlas_urban_knit	Гарадскі трыкатаж
 st_camo_atlas_urban_mosaic	Гарадская мазаіка
@@ -863,6 +877,109 @@ st_camo_khaki_fabric_02_name	Пякучае сонца
 st_camo_khaki_fabric_03_name	Пыл
 st_camo_multicam_name	Міраж
 st_camo_new_year	Новы год 2015
+st_camo_own_a545_newyear2018	А-545 "НГ 2018"
+st_camo_own_a9_91_newyear2019	9А-91 "НГ 2019"
+st_camo_own_ak_12_halloween_2020	АК-12 "Хэлоўін 2020"
+st_camo_own_ak_12_premium	АК-12М1
+st_camo_own_ak_74m_victoryday2020	АК-74М "Перамога"
+st_camo_own_ak_74n_82	АК-74Н '82
+st_camo_own_ak_74n_premium_2	АК-74Н "Сіні гексагон"
+st_camo_own_ak_74u_premium	АКС-74У "Карсар"
+st_camo_own_akmn_premium	АКМ узор. 65 г.
+st_camo_own_akmn_premium_2	АКМ "Мсцівец"
+st_camo_own_akmn_victoryday2019	АКМ "Перамога"
+st_camo_own_akmsu_sum19	АКМСУ "Гарачае сонца"
+st_camo_own_aps_hallowen_2020	АПС "Хэлоўін 2020"
+st_camo_own_ash_12_ny16	АШ-12 "НГ 2016"
+st_camo_own_benelli_m4_newyear2018	Benelli M4 "НГ 2018"
+st_camo_own_benelli_m4_patrick20	Benelli M4 "Святы Патрык 2020"
+st_camo_own_beretta93r_premium	Beretta 93R "Піксель II"
+st_camo_own_colt_m1911_daily_bonus	Colt M1911 "Рускі заказ"
+st_camo_own_famas_patrick21	FAMAS "Святы Патрык 2021"
+st_camo_own_famas_premium	FAMAS "Легіянер"
+st_camo_own_fn_fnc_hw2016	FN FNC "Хэлоўін 2016"
+st_camo_own_fn_minimi_newyear2017	FN Minimi "НГ 2017"
+st_camo_own_fn_p90_leagues_01_2017	FN P90 "Легенда"
+st_camo_own_fn_p90_patrick20	FN P90 "Святы Патрык 2020"
+st_camo_own_fort_401_newyear2019	Форт-401 "НГ 2019"
+st_camo_own_fort_401_premium	Форт-401 "Лес"
+st_camo_own_g3a3_premium	H&K G3SG/1 "A1"
+st_camo_own_glock_17_hw2017	Glock 17 "Ноч святых"
+st_camo_own_glock_17_hw2017_premium	Glock 17 "Месяцовае святло"
+st_camo_own_glock_17_leagues_08_2017	Glock 17 "Легенда"
+st_camo_own_hk416_stpatricksday2018	H&K 416А5 "Трыліснік"
+st_camo_own_izh_27_lancaster_premium_2	МР-27М "Грамабой"
+st_camo_own_izh_27_spring	МР-27М "Вясна"
+st_camo_own_jackhammer_premium	Pancor Jackhammer "Джунглі"
+st_camo_own_kedr_premium	ПП-91 Кедр "Тайга"
+st_camo_own_kiparis_flecktarn	Кіпарыс "Флектарн"
+st_camo_own_kiparis_victoryday2020	Кіпарыс "Перамога"
+st_camo_own_kriss_vector_stpatricksday2018	KRISS Vector "Трыліснік"
+st_camo_own_ks_23_camo	КС-23М "Дрозд"
+st_camo_own_ks_23_halloween2021	КС-23М "Хэлоўін 2021"
+st_camo_own_l85a2_premium	L85A2 "Восень"
+st_camo_own_l85a2_stpatricksday2019	L85A2 "Святы Патрык"
+st_camo_own_m4a1_event_0917	М4А1 "Hi-Tech"
+st_camo_own_m4a1_newyear2017	М4А1 "НГ 2017"
+st_camo_own_mauser_camo	Маўзер M.712 "Чорнае жніво"
+st_camo_own_mosin_nagant_victoryday2019	Карабін Мосіна "Перамога"
+st_camo_own_mp5a1_hw2017	H&K MP5 "Смага крыві"
+st_camo_own_mp5a1_stpatricksday2018	H&K MP5 "Трыліснік"
+st_camo_own_mp7_newyear2019	H&K MP7 "НГ 2019"
+st_camo_own_mp7_silencer	H&K MP7A1
+st_camo_own_mp7_silencer_special	H&K MP7 "Легенда"
+st_camo_own_mp_153_halloween2018	МР-153 Байкал "Хэлоўін 2018"
+st_camo_own_msbs_carbine_summer21	MSBS Radon "Летняя спёка 2021"
+st_camo_own_neostead	NeoStead 2000 М2
+st_camo_own_pkp_pecheneg_premium	ПКП Печанег "Піксель"
+st_camo_own_pp2000_summer17	ПП-2000 "Арнамент"
+st_camo_own_ppsh_event_09_05_2017	ППШ-41 "Зорка"
+st_camo_own_rem_700_premium	Remington 700 "Кат"
+st_camo_own_rem_700_summer17	Remington 700 "Сажа"
+st_camo_own_rem_870_premium	Remington 870 "Урбан"
+st_camo_own_rpd_premium	РПД "Агеньчык"
+st_camo_own_saiga_12_premium	Сайга-12С
+st_camo_own_saiga_12_spring_league_2020	Сайга-12К "Легенда"
+st_camo_own_scar_h_leagues_11_2016	FN SCAR-H "Легенда"
+st_camo_own_scar_h_newyear2021	FN SCAR-H "НГ 2021"
+st_camo_own_sks_premium	СКС-МФ
+st_camo_own_sks_premium_2	СКС "Страла"
+st_camo_own_sks_victoryday2020	СКС "Перамога"
+st_camo_own_socom16_summer17	SOCOM 16 "Полымя"
+st_camo_own_spas_12_hw2016	Franchi SPAS-12 "Хэлоўін 2016"
+st_camo_own_spas_12_premium	Franchi SPAS-12 "Гексагон"
+st_camo_own_sr2m_premium	СР-2М Верас "Стэп"
+st_camo_own_sr3m_premium	СР-3М "Піксель"
+st_camo_own_svd_ny16	СВД "НГ 2016"
+st_camo_own_svd_snow_20	СВД "Снег-20"
+st_camo_own_svu_a_newyear2019	СВУ "НГ 2019"
+st_camo_own_svu_a_premium	СВУ "М1"
+st_camo_own_toz_122_hw2017	ТОЗ-122 "Паляўнічы"
+st_camo_own_toz_122_premium	ТОЗ-122 "Скура"
+st_camo_own_toz_34_victoryday2019	ТОЗ-34 "Перамога"
+st_camo_own_ump45_halloween2018	H&K UMP45 "Хэлоўін 2018"
+st_camo_own_ump45_ny16	H&K UMP45 "НГ 2016"
+st_camo_own_uzi_hurricane	Узі "Ураган"
+st_camo_own_uzi_premium_2	УЗІ "Цень"
+st_camo_own_val_halloween2018	АС Вал "Хэлоўін 2018"
+st_camo_own_valmet_newyear2017	Valmet Rk.62 "НГ 2017"
+st_camo_own_valmet_victoryday2020	Valmet Rk.62 "Перамога"
+st_camo_own_vepr_12_legend_0919	Вепр-12 "Легенда"
+st_camo_own_vepr_12_newyear2021	Вепр-12 "НГ 2021"
+st_camo_own_vepr_12_premium	Вепр-12 "Молат"
+st_camo_own_vepr_premium	Вепр "Вандроўнік"
+st_camo_own_vepr_summer_heat_2020	Вепр "Летняя спёка 2020"
+st_camo_own_vhs_2_hw2016	VHS-2 "Хэлоўін 2016"
+st_camo_own_vityaz_newyear2018	Віцязь "НГ 2018"
+st_camo_own_vityaz_winter	Віцязь "Зіма"
+st_camo_own_vsk_94_premium	ВСК-94 "Захавальнік"
+st_camo_own_vsk_94_summer_heat_2020	ВСК-94 "Летняя спёка 2020"
+st_camo_own_vss_forest	ВСС "Лес"
+st_camo_own_vss_victoryday2021	ВСС "Перамога"
+st_camo_own_vssk_camo	СВ-1367 "Захад"
+st_camo_own_vz58_event_0917	vz. 58 P "Лабараторыя"
+st_camo_own_vz58_summer_league_2019	vz. 58 P "Легенда"
+st_camo_own_winchester_1894_victoryday2019	Winchester 1894 "Перамога"
 st_camo_quilted_fabric_name	Сцёбаная тканіна
 st_camo_red_leather_name	Легіянер
 st_camo_rubber_green_01_name	Шукальнік
@@ -1023,7 +1140,7 @@ st_character_decals_4_45_name	Сцяг Аргенціны
 st_character_decals_4_46_name	Сцяг Аўстраліі
 st_character_decals_4_47_name	Сцяг Фінляндыі
 st_character_decals_4_48_name	Сцяг Новай Зеландыі
-st_character_decals_4_49_name	Сцяг Ірландыі
+st_character_decals_4_49_name	Сцяг Ірландыі (вышыты)
 st_character_decals_4_4_name	Сцяг Беларусі
 st_character_decals_4_50_name	Сцяг Шатландыі
 st_character_decals_4_51_name	Сцяг Англіі
@@ -2630,7 +2747,7 @@ st_hk_mp7_description	Нямецкая зброя самаабароны пад 
 st_hk_mp7_name	H&K MP7
 st_hk_mp7_silencer_description	Нямецкая зброя самаабароны пад боепрыпас 4.6х30, версія MP7A1 з глушыцелем. Распрацоўка Heckler & Koch пад уласны бранябойны патрон; служыць у бундэсверы і паліцыі. Агонь: адзіночны і аўтаматычны.
 st_hk_mp7_silencer_name	H&K MP7A1
-st_hk_mp7_silencer_special_description	Нямецкая зброя самаабароны пад боепрыпас 4.6х30, версія MP7A1 з глушыцелем. Распрацоўка Heckler & Koch пад уласны бранябойны патрон; служыць у бундэсверы і паліцыі. Агонь: адзіночны і аўтаматычны. Прэміум-версія ў асаблівым камуфляжы.
+st_hk_mp7_silencer_special_description	Нямецкая зброя самаабароны пад боепрыпас 4.6х30, версія MP7A1 з глушыцелем. Распрацоўка Heckler & Koch пад уласны бранябойны патрон; служыць у бундэсверы і паліцыі. Агонь: адзіночны і аўтаматычны.
 st_hk_mp7_silencer_special_name	H&K MP7A1 "Легенда"
 st_hold_artifact_action	Трымаць артэфакт
 st_hour_short	гадз.
@@ -2738,7 +2855,7 @@ st_izh27_bundle_descr	<white>Змяшчае наступныя прадметы:
 st_izh27_bundle_name	Набор МР-27М "Ланкастэр"
 st_izh27_description	Апісанне пакуль недаступнае.
 st_izh27_name	МР-27М "Ланкастэр"
-st_izh27_premium_2_description	Расійская стрэльба 12 калібра з вертыкальнымі стваламі. Выпускаецца ў Іжэўску пад маркай «Байкал»; адна з самых распаўсюджаных паляўнічых і спартыўных двухстволак. Страляе з аднаго ствала або з абодвух адразу. Прэміум-версія ў асаблівым камуфляжы.
+st_izh27_premium_2_description	Расійская стрэльба 12 калібра з вертыкальнымі стваламі. Выпускаецца ў Іжэўску пад маркай «Байкал»; адна з самых распаўсюджаных паляўнічых і спартыўных двухстволак. Страляе з аднаго ствала або з абодвух адразу.
 st_izh27_premium_2_name	МР-27М "Грамабой"
 st_jackhammer_description	Амерыканскі аўтаматычны дробавік, патрон: 12/70. Булпап з барабанам, страляе толькі чэргамі.
 st_jackhammer_name	Pancor Jackhammer
@@ -3085,7 +3202,7 @@ st_muzzle_zenit_dtk4_m30x1_clamp_firearrestor_name	Полымягасільні�
 st_my_place	Мой рэйтынг
 st_neostead_description	Паўднёваафрыканская помпавая стрэльба 12 калібра. Створана ў 90-х Тоні Неафіту па схеме «булпап»; два трубчастыя магазіны над ствалом, для перазарадкі цаўё падаецца наперад. Толькі адзіночны агонь.
 st_neostead_name	NeoStead 2000
-st_neostead_premium_description	Паўднёваафрыканская помпавая стрэльба 12 калібра. Створана ў 90-х Тоні Неафіту па схеме «булпап»; два трубчастыя магазіны над ствалом, для перазарадкі цаўё падаецца наперад. Толькі адзіночны агонь. Прэміум-версія ў асаблівым камуфляжы.
+st_neostead_premium_description	Паўднёваафрыканская помпавая стрэльба 12 калібра. Створана ў 90-х Тоні Неафіту па схеме «булпап»; два трубчастыя магазіны над ствалом, для перазарадкі цаўё падаецца наперад. Толькі адзіночны агонь.
 st_neostead_premium_name	NeoStead 2000 М2
 st_new_items_unlocked	новых прадметаў у краме:
 st_new_level_reached	Вы дасягнулі новага ўзроўню!
@@ -3289,7 +3406,8 @@ st_profile_selection_warning	+20 секунд да часу адраджэння
 st_profile_warning_weapon	Профіль неактыўны: няма зброі
 st_profile_warning_weapon_ammo	Профіль неактыўны: недастаткова патронаў у заплечніку
 st_profile_warning_weapon_ammo_in_inv	Профіль неактыўны: недастаткова патронаў на складзе
-st_ptt_action	Гаварыць па рацыі
+st_ptt_action	Гаварыць па рацыі каманды
+st_ptt_all_action	Гаварыць усім
 st_ptt_button_option	PTT
 st_ptt_nearby_action	Гаварыць побач
 st_put_item	Пакласці ({USE})
@@ -3331,7 +3449,7 @@ st_reload_speed_name	Перазарадка
 st_relocate	Перамясціць
 st_rem700_description	Амерыканская магазінная вінтоўка пад боепрыпас 7.62х51. Атрымала прызнанне як спартыўная, паляўнічая і снайперская вінтоўка.
 st_rem700_name	Remington 700
-st_rem700_premium_description	Амерыканская магазінная вінтоўка пад боепрыпас 7.62х51. Атрымала прызнанне як спартыўная, паляўнічая і снайперская вінтоўка. Прэміум-версія ў асаблівым камуфляжы.
+st_rem700_premium_description	Амерыканская магазінная вінтоўка пад боепрыпас 7.62х51. Атрымала прызнанне як спартыўная, паляўнічая і снайперская вінтоўка.
 st_rem700_premium_name	Remington 700 "Кат"
 st_rem870_description	Амерыканскі помпавы драбавік пад боепрыпас 12x70. Шырока выкарыстоўваўся як паліцэйская і паляўнічая зброя. У паляўнічай мадыфікацыі аснашчаны падствольным трубчастым магазінам.
 st_rem870_name	Remington 870
@@ -3678,9 +3796,9 @@ st_show_squad_list	Паказаць акно атрада
 st_skills_already_rerolled	Уменні ўжо скінуты
 st_sks_description	Самазарадны карабін Сіманава пад патрон 7.62×39мм. Паступіў на ўзбраенне савецкай арміі ў 1949 годзе, але быў выцеснены аўтаматычнай зброяй. Абсталяваны нездымным магазінам.
 st_sks_name	СКС
-st_sks_premium_2_description	Самазарадны карабін Сіманава пад патрон 7.62×39мм. Паступіў на ўзбраенне савецкай арміі ў 1949 годзе, але быў выцеснены аўтаматычнай зброяй. Абсталяваны нездымным магазінам. Прэміум-версія ў асаблівым камуфляжы.
+st_sks_premium_2_description	Самазарадны карабін Сіманава пад патрон 7.62×39мм. Паступіў на ўзбраенне савецкай арміі ў 1949 годзе, але быў выцеснены аўтаматычнай зброяй. Абсталяваны нездымным магазінам.
 st_sks_premium_2_name	СКС "Страла"
-st_sks_premium_description	Самазарадны карабін Сіманава пад патрон 7.62×39мм. Паступіў на ўзбраенне савецкай арміі ў 1949 годзе, але быў выцеснены аўтаматычнай зброяй. Абсталяваны нездымным магазінам. Прэміум-версія ў асаблівым камуфляжы.
+st_sks_premium_description	Самазарадны карабін Сіманава пад патрон 7.62×39мм. Паступіў на ўзбраенне савецкай арміі ў 1949 годзе, але быў выцеснены аўтаматычнай зброяй. Абсталяваны нездымным магазінам.
 st_sks_premium_name	СКС-МФ
 st_slide1_button_accept_label	Далей
 st_slide1_text	Вітаем, выжылы. Вам пашчасціла перажыць канец свету. Пасля тыдняў блуканняў вы нарэшце здолелі дабрацца да мясцін, якія Лес яшчэ не паспеў паглынуць.
@@ -3744,7 +3862,21 @@ st_srp_ammo_buckshot	Картэч
 st_srp_ammo_scar_ap_desc	Бранябойныя патроны 7.62x51 для FN SCAR-H.
 st_srp_ammo_scar_ap_name	7.62x51 ББ SCAR-H
 st_srp_ammo_slug	Куля
+st_srp_ammo_socom16_desc	Бранябойныя патроны 7.62x51 M59 для SOCOM 16.
+st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Характарыстыкі патронаў
+st_srp_antialiasing_hint	Згладжвае зубчастыя краі.\n+ 2xTAA: устойлівая выява ў руху, выразная на месцы; FXAA: амаль бясплатна\n- 2xTAA: крыху мякчэй у руху, крыху ніжэй частата кадраў; FXAA змякчае выяву\n- Выкл: парэнчы, драты і трава мігцяць пры руху
+st_srp_ao_quality_hint	Мяккія цені ў кутах і там, дзе рэчы дакранаюцца.\n+ HDAO устойлівей за SSAO; SSDO таксама прыглушае святло лямпаў і сонца\n- Кожны крок зніжае частату кадраў, SSDO найбольш\n- SSAO можа даваць слабыя палосы на нахіленых сценах
+st_srp_armor_zone_arms	Рукі
+st_srp_armor_zone_back	Спіна
+st_srp_armor_zone_chest	Грудзі і шыя
+st_srp_armor_zone_face	Твар
+st_srp_armor_zone_feet	Ступні
+st_srp_armor_zone_hands	Кісці
+st_srp_armor_zone_head	Галава
+st_srp_armor_zone_legs	Ногі
+st_srp_armour_set_bonus	Бонус набору
+st_srp_armour_set_bonus_total	Бонус набору (агульны)
 st_srp_artefact_501_description	Час збору артэфакта:
 st_srp_artefact_501_name	Хуткія рукі
 st_srp_artefact_502_description	Ізаляцыя ад анамалій:
@@ -3772,6 +3904,7 @@ st_srp_artefact_541_name	Рэзананс
 st_srp_artefact_542_description	Актываваныя артэфакты дзейнічаюць і на жывых саюзнікаў у радыусе 6 м. "Яны ззяюць, а ты бліскаеш"
 st_srp_artefact_542_name	Каскад
 st_srp_artefact_points	 адз.
+st_srp_artefact_restore	Аднаўленне сілы артэфакта
 st_srp_artefact_wear	Знос артэфакта за актывацыю
 st_srp_attach_unfit	Не спалучаецца з дульнай прыладай або рукаяццю зброі.
 st_srp_attachments	Абвес
@@ -3792,6 +3925,64 @@ st_srp_ban_reason_racism	Расізм або нацызм.
 st_srp_ban_reason_teamkilling	Забойства саюзнікаў.
 st_srp_ban_reason_threats	Пагрозы ў рэальным жыцці.
 st_srp_blast_protection	Шкода ад выбухаў
+st_srp_bonus_tip_activation	Час да пачатку дзеяння
+st_srp_bonus_tip_aim_movement	Як хутка вы рухаецеся пры прыцэльванні
+st_srp_bonus_tip_aiming_speed	Час, каб прыцэліцца
+st_srp_bonus_tip_ammo_bags	Запасныя патроны, якія вы нясеце
+st_srp_bonus_tip_anomaly_damage	Шкода вам ад анамалій
+st_srp_bonus_tip_armor	Абарона ад куль і удараў
+st_srp_bonus_tip_artifact_container	Колькі артэфактаў вы нясеце
+st_srp_bonus_tip_artifact_recharge	Чаканне, пакуль артэфакт зноў спрацуе
+st_srp_bonus_tip_artifact_restore	Сіла артэфакта, якая аднаўляецца сама
+st_srp_bonus_tip_artifact_wear	Сіла артэфакта, якую траціць кожнае ўжыванне
+st_srp_bonus_tip_back_armor	Абарона спіны ад куль
+st_srp_bonus_tip_backpedal	Як хутка вы ідзяце назад
+st_srp_bonus_tip_blast	Шкода вам ад гранат і выбухаў
+st_srp_bonus_tip_blast_radius	Як далёка дасягае выбух
+st_srp_bonus_tip_chamber_speed	Як хутка вы дасылаеце патрон
+st_srp_bonus_tip_chambering_time	Час дасылання патрона
+st_srp_bonus_tip_collection	Час падбору артэфакта
+st_srp_bonus_tip_crate_refill	Час папаўнення ля скрыні з патронамі
+st_srp_bonus_tip_crouch_speed	Як хутка вы рухаецеся прыгнуўшыся
+st_srp_bonus_tip_damage	Шкода кожнай кулі
+st_srp_bonus_tip_device_damage	Шкода вашых прылад
+st_srp_bonus_tip_device_success	Шанец, што прылада спрацуе
+st_srp_bonus_tip_device_use	Як хутка вы ўжываеце прылады
+st_srp_bonus_tip_disinfection	Колькі атручэння здымае
+st_srp_bonus_tip_dispersion	Раскід вашых стрэлаў
+st_srp_bonus_tip_distance	Далёкасць да спаду шкоды
+st_srp_bonus_tip_duration	Колькі доўжыцца дзеянне
+st_srp_bonus_tip_energy_costs	Энергія на бег і скокі
+st_srp_bonus_tip_experience	Досвед, які вы атрымліваеце ў матчах
+st_srp_bonus_tip_grenade_throw	Час кідка гранаты
+st_srp_bonus_tip_healing	Колькі здароўя аднаўляе
+st_srp_bonus_tip_hip_dispersion	Раскід пры стральбе ад сцягна
+st_srp_bonus_tip_hit_slow	Наколькі трапленні вас запавольваюць
+st_srp_bonus_tip_isolation	Абарона ад анамалій
+st_srp_bonus_tip_item_slots	Кішэні для прадметаў у матчы
+st_srp_bonus_tip_knockback	Як далёка адкідвае ваш удар у блізкім баі
+st_srp_bonus_tip_movement	Як хутка вы рухаецеся
+st_srp_bonus_tip_oxygen	Паветра ў таксічных зонах
+st_srp_bonus_tip_pain	Колькі болю вы вытрымліваеце
+st_srp_bonus_tip_penetration	Наколькі кулі прабіваюць браню
+st_srp_bonus_tip_pocket_capacity	Колькі змяшчае кожная кішэня
+st_srp_bonus_tip_quiet_steps	Вашы крокі чуваць з меншай адлегласці
+st_srp_bonus_tip_rate_of_fire	Стрэлаў за хвіліну
+st_srp_bonus_tip_recoil	Наколькі моцна аддае зброя
+st_srp_bonus_tip_regen_delay	Чаканне да пачатку аднаўлення здароўя
+st_srp_bonus_tip_regen_limit	Да якога ўзроўню аднаўляецца здароўе
+st_srp_bonus_tip_regeneration	Як хутка аднаўляецца здароўе
+st_srp_bonus_tip_reload	Як хутка вы перазараджаецеся
+st_srp_bonus_tip_reputation	Рэпутацыя, якую вы атрымліваеце ў гэтай фракцыі
+st_srp_bonus_tip_respawn	Чаканне да адраджэння
+st_srp_bonus_tip_silver	Срэбра, якое вы атрымліваеце ў матчах
+st_srp_bonus_tip_stamina_hit_loss	Цягавітасць, якую адбірае трапленне
+st_srp_bonus_tip_stamina_regen	Як хутка аднаўляецца энергія
+st_srp_bonus_tip_stopping_power	Наколькі вашы трапленні запавольваюць мэту
+st_srp_bonus_tip_sway	Хістанне прыцэла пры прыцэльванні
+st_srp_bonus_tip_wall_pierce	Наколькі кулі прабіваюць сцены
+st_srp_bonus_tip_weight	Колькі важыць прадмет
+st_srp_bonus_tip_weight_limit	Вага, якую вы нясеце без запавольвання
 st_srp_borderless_hint	Акно гульні без рамкі займае ўвесь экран.\n+ Alt+Tab пераключае вокны, не згортваючы гульню\n- Уключыце поўнаэкранны рэжым і перазапусціце гульню
 st_srp_borderless_option	Без рамкі
 st_srp_chamber_speed	Хуткасць дасылання патрона
@@ -3801,6 +3992,7 @@ st_srp_crosshair_hidden	Схаваны прыцэл
 st_srp_crosshair_static	Статычны прыцэл
 st_srp_crouch_speed	Хуткасць у прысядзе
 st_srp_deep_pockets_name	Збіральнік
+st_srp_distance_detail_hint	Як далёка рэчы, трава і цені захоўваюць поўную дэталізацыю.\n+ Максімум: пры руху нішто не мяняе форму\n- Вышэй: ніжэйшая частата кадраў, большая нагрузка на працэсар
 st_srp_equipment029_bm_back_6_desc	Апісанне пакуль недаступнае.
 st_srp_equipment029_bm_back_6_name	Заплечнік вартавога
 st_srp_equipment029_bm_back_8_desc	Апісанне пакуль недаступнае.
@@ -3858,7 +4050,7 @@ st_srp_equipment029_edge_legs_0_name	Штаны са шкур
 st_srp_equipment029_edge_legs_1_desc	Штаны з тоўстай шкуры мутаваных жывёл забяспечваюць добрую абарону як ад анамалій, так і ад пісталетных куль.
 st_srp_equipment029_edge_legs_1_name	Штаны паляўнічага
 st_srp_equipment029_edge_legs_4_desc	Апісанне пакуль недаступнае.
-st_srp_equipment029_edge_legs_4_name	Штаны "Лесавік"
+st_srp_equipment029_edge_legs_4_name	Штаны "Лесавік MKII"
 st_srp_equipment029_edge_legs_5_special_desc	Апісанне пакуль недаступнае.
 st_srp_equipment029_edge_legs_5_special_name	Штаны "Захавальнік Сонца"
 st_srp_equipment029_edge_legs_7_desc	Апісанне пакуль недаступнае.
@@ -3871,7 +4063,7 @@ st_srp_equipment029_edge_torso_0_name	Камізэлька са шкур
 st_srp_equipment029_edge_torso_1_desc	Пашытая са скур куртка паляўнічага з ахоўнымі амулетамі ад гневу прыроды. Аздоблена ваўчынай скурай, каб адпужваць драпежнікаў і наводзіць страх на праціўнікаў. Зручны падсумак дазваляе ўзяць з сабой спецсродкі.
 st_srp_equipment029_edge_torso_1_name	Куртка паляўнічага
 st_srp_equipment029_edge_torso_4_desc	Апісанне пакуль недаступнае.
-st_srp_equipment029_edge_torso_4_name	Бронекамізэлька "Лесавік"
+st_srp_equipment029_edge_torso_4_name	Бронекамізэлька "Лесавік MKII"
 st_srp_equipment029_edge_torso_5_special_desc	Апісанне пакуль недаступнае.
 st_srp_equipment029_edge_torso_5_special_name	Бронекамізэлька "Захавальнік Сонца"
 st_srp_equipment029_edge_torso_7_desc	Апісанне пакуль недаступнае.
@@ -4056,6 +4248,8 @@ st_srp_equipment069_snow_20_torso_7_desc	Апісанне пакуль неда�
 st_srp_equipment069_snow_20_torso_7_name	Бронекамізэлька "Снег-20"
 st_srp_face	Твар
 st_srp_face_card	Твар %1$s
+st_srp_fullscreen_hint	Гульня займае ўвесь экран.\n+ Часта раўнейшыя кадры і меншая затрымка кіравання\n- Alt+Tab у іншыя праграмы павольнейшы
+st_srp_graphics_preset_hint	Задае ўсе налады якасці ніжэй адразу.\n+ Вышэй: больш дэталяў, мякчэйшыя цені, багацейшае святло\n- Вышэй: ніжэйшая частата кадраў\nЗгладжванне і раздзяляльнасць не мяняюцца.
 st_srp_grenade_throw_time	Час кідка гранаты
 st_srp_grip_slot	Рукаяць
 st_srp_hide_quests_option	Схаваць заданні
@@ -4145,6 +4339,7 @@ st_srp_inventory_sell_duplicates_tip_kept	<gold>Залатыя</gold> прадм
 st_srp_inventory_sell_duplicates_tip_loadout	Не прадае апранутае і тое, што ёсць у камплектах.
 st_srp_inventory_sell_duplicates_tip_sells	Калі ў вас ёсць <gold>залаты</gold> прадмет, прадае яго незалатыя копіі.
 st_srp_item_props_mps	м/с
+st_srp_item_rename_refused	Перайменаваць можна толькі прадметы з інвентару.
 st_srp_key_bindings	Прывязкі
 st_srp_key_hold	Трымаць %s
 st_srp_key_unbound	клавіша не прызначана
@@ -4155,6 +4350,7 @@ st_srp_keys_movement	Рух
 st_srp_keys_talk	Сувязь
 st_srp_language_option	Мова:
 st_srp_language_restart	Прыменіцца пасля перазапуску.
+st_srp_lighting_quality_hint	Сонечнае святло і адлюстраванні.\n+ Высока: адлюстраванні ў вадзе і на мокрай падлозе\n- Высока: ніжэйшая частата кадраў
 st_srp_loadout_block_ammo	Мала патронаў да зброі
 st_srp_loadout_block_locked	Гэты профіль закрыты
 st_srp_loadout_block_maintenance	Хутка тэхнічныя работы: праз %1$s хв
@@ -4164,9 +4360,7 @@ st_srp_loadout_block_weapon	Няма зброі
 st_srp_loadout_empty	пусты
 st_srp_loadout_refused	Не ўдалося выбраць камплект.
 st_srp_loadout_sell_and	 і 
-st_srp_loadout_sell_item	%1$s
-st_srp_loadout_sell_many	Выкарыстоўваецца ў камплектах %1$s. Прадаць?
-st_srp_loadout_sell_one	Выкарыстоўваецца ў камплекце %1$s. Прадаць?
+st_srp_loadout_sell_used	Выкарыстоўваецца: %1$s. Прадаць?
 st_srp_loadout_slot_skill	Слот: %1$s
 st_srp_loadout_slot_to_container	Правы клік: кантэйнер для артэфакта
 st_srp_loadout_slot_to_pocket	Правы клік: кішэня
@@ -4237,7 +4431,7 @@ st_srp_matches_starting	старт
 st_srp_matches_title	Матчы
 st_srp_matches_versus	на
 st_srp_matches_waiting	чаканне
-st_srp_medical_301_description	Дадаецца да абароны ад болю і працягласці дзеяння абязбольвальнага:
+st_srp_medical_301_description	Дадаецца да працягласці дзеяння абязбольвальнага:
 st_srp_medical_301_name	Моцнае абязбольвальнае
 st_srp_medical_302_description	Скарачэнне часу выкарыстання аптэчак і бінтоў:
 st_srp_medical_302_name	Хуткая перавязка
@@ -4259,6 +4453,8 @@ st_srp_medical_323_description	Пакуль дзейнічае абязболь�
 st_srp_medical_323_name	Непахісны
 st_srp_medical_324_description	Калі антытаксін пачынае дзейнічаць, аднаўленне энергіі:
 st_srp_medical_324_name	Другое дыханне
+st_srp_medical_325_description	Пакуль дзейнічае антытаксін, бонус да хуткасці руху:
+st_srp_medical_325_name	Лёгкі крок
 st_srp_medical_332_description	Бонус да максімальнага здароўя рук і ног (болевы парог не павышае):
 st_srp_medical_332_name	Моцныя косці
 st_srp_medical_333_description	Пакуль дзейнічае антытаксін, бонус да хуткасці перазарадкі:
@@ -4271,6 +4467,7 @@ st_srp_medical_seconds	 с
 st_srp_medicine_aim_time	Час прыцэльвання
 st_srp_medicine_crouched_healing	Лячэнне ў прысядзе
 st_srp_medicine_hit_slow	Запаволенне ад куль
+st_srp_medicine_movement_speed	Хуткасць руху
 st_srp_medicine_reload_speed	Тэмп перазарадкі
 st_srp_medicine_sprint_stamina	Энергія на спрынт
 st_srp_melee_knockback	Адкідванне прыкладам
@@ -4299,12 +4496,16 @@ st_srp_mode_roulette_high	FFA: Рулетка
 st_srp_mode_roulette_low	FFA: Рулетка
 st_srp_mode_roulette_mid	FFA: Рулетка
 st_srp_mode_team_deathmatch	Камандны бой
+st_srp_motion_blur_quality_hint	Размывае выяву пры паваротах.\n+ Рух здаецца плаўнейшым пры нізкай частаце кадраў\n- Пры павароце горш відаць; кожны ўзровень каштуе аднолькава\nПатрэбна постапрацоўка вышэй за Мінімум.
 st_srp_mouse_lock_option	Зафіксаваць вертыкальную адчувальнасць
 st_srp_mouse_vertical_option	Вертыкальная адчувальнасць
 st_srp_muzzle_slot	Дульная прылада
 st_srp_no_muzzle_flash	Без успышкі
 st_srp_optics	Оптыка
 st_srp_options_hud	Інтэрфейс бою:
+st_srp_particles_quality_hint	Асвятленне дыму, агню і іскраў.\n+ Вышэй: больш лямпаў асвятляюць дым\n- Амаль не ўплывае на частату кадраў
+st_srp_percent_per_second	%/с
+st_srp_perf_readout_hint	Паказвае ў матчы частату кадраў і што яе абмяжоўвае.\n+ Падказвае, якую наладу знізіць\n- Займае крыху месца на экране
 st_srp_perf_readout_option	Паказчык прадукцыйнасці
 st_srp_pierce_brick	Цэгла, сталь
 st_srp_pierce_car	Аўтамабіль
@@ -4315,7 +4516,11 @@ st_srp_pierce_stone	Камень
 st_srp_pierce_tinplate	Бляха
 st_srp_pierce_value	%1$s · %2$s
 st_srp_play_in_squad	У атрадзе
+st_srp_players_favourite_weapon	Улюбёная зброя
+st_srp_players_title	Гульцы
+st_srp_points_spent	Балаў выдаткавана
 st_srp_possible_modifiers	Магчымыя мадыфікатары
+st_srp_post_process_quality_hint	Сонечныя промні, размыццё руху і плаўнае зацяненне.\n+ Высока: найтанчэйшыя промні, зацяненне (АО) без мігцення\n- Невялікае зніжэнне частаты кадраў\n- Мінімум: без размыцця руху, 2xTAA размазвае рухомае
 st_srp_pvb_at_limit	Ужо ідзе максімум матчаў з ботамі адначасова, паспрабуйце праз хвіліну
 st_srp_pvb_at_limit_count	Ужо ідзе максімум матчаў з ботамі адначасова (%1$s/%2$s), паспрабуйце праз хвіліну
 st_srp_pvb_busy	%1$s (занята)
@@ -4351,6 +4556,7 @@ st_srp_regeneration_stamina	Аднаўленне энергіі
 st_srp_regeneration_to	Рэгенерацыя да %1$s за
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
+st_srp_renderer_hint	Як гульня кіруе відэакартай. Дзейнічае пасля перазапуску.\n+ Vulkan: плаўней на некаторых ПК\n- Vulkan бярэ больш памяці і можа вылятаць на некаторых AMD
 st_srp_renderer_option	Рэндар
 st_srp_replay_asking	Запытваем у сервера матча паўтор гэтага матча…
 st_srp_replay_being_made	Паўтор ствараецца з запісу матча. Так бывае, калі гэты матч глядзяць упершыню, і гэта займае крыху часу.\nГэтае акно можна закрыць: сервер працягне яго ствараць.\n\n%1$s
@@ -4378,6 +4584,7 @@ st_srp_replay_still_preparing	Паўтор яшчэ рыхтуецца. Серв
 st_srp_replay_title	Глядзець паўтор
 st_srp_replay_waiting	Чаканне: %1$s с.
 st_srp_reroll_description	Можна змяніць любы мадыфікатар прадмета, колькі заўгодна разоў. Потым выберыце адзін з трох выпадковых мадыфікатараў.
+st_srp_resolution_hint	Колькі пікселяў малюе гульня.\n+ Вышэй: выразнейшая выява\n- Вышэй: ніжэйшая частата кадраў
 st_srp_rooms_all	Усе
 st_srp_rooms_all_rooms	Усе пакоі
 st_srp_rooms_any	Любы
@@ -4435,15 +4642,16 @@ st_srp_rooms_none	Пакояў пакуль няма. Стварыце або н
 st_srp_rooms_none_no_play	Пакояў пакуль няма. Стварыце.
 st_srp_rooms_none_quiet	Пакояў пакуль няма.
 st_srp_rooms_nothing	Ніводнай
-st_srp_rooms_offer_fits	Ваш рыштунак %2$s вышэй за макс. узровень пакоя %1$s. Камплект %3$s: узровень %4$s.
-st_srp_rooms_offer_higher	Макс. узровень пакоя %1$s, ваш рыштунак %2$s. Камплект %3$s: узровень %4$s.
-st_srp_rooms_offer_unfit	Ваш камплект не для бою. Камплект %1$s: узровень %2$s.
+st_srp_rooms_offer_fits	Ваш рыштунак %2$s вышэй за макс. узровень пакоя %1$s. %3$s: узровень %4$s.
+st_srp_rooms_offer_higher	Макс. узровень пакоя %1$s, ваш рыштунак %2$s. %3$s: узровень %4$s.
+st_srp_rooms_offer_unfit	Ваш камплект не для бою. %1$s: узровень %2$s.
 st_srp_rooms_open	вольна
 st_srp_rooms_open_slots	вольна: %1$s
 st_srp_rooms_owner_tag	уладальнік
 st_srp_rooms_pin	PIN
 st_srp_rooms_pin_4_digits	PIN — гэта 4 лічбы.
 st_srp_rooms_pin_hint	Патрэбныя 4 лічбы
+st_srp_rooms_pin_hint_bots	4 лічбы ці пуста: адкрыты
 st_srp_rooms_players	Гульцы
 st_srp_rooms_playing	Ідзе матч
 st_srp_rooms_pool	Пул
@@ -4482,17 +4690,68 @@ st_srp_second_sight	Другі прыцэл
 st_srp_second_sight_description	Ставіць другі прыцэл збоку зброі.
 st_srp_second_sight_hint	Прыцэл на зрушанай планцы збоку зброі. Націсніце «Змяніць прыцэл» ({SCOPE_NEXT}) падчас прыцэльвання, каб пераключыцца на яго.
 st_srp_second_sight_name	Другі прыцэл
+st_srp_set_animal_skin	Шкуры
+st_srp_set_army	Армія
+st_srp_set_bandit	Налётчык
+st_srp_set_biker	Байкер
+st_srp_set_bomber	Бомбер
+st_srp_set_chemical	Хімабарона
+st_srp_set_combat	Баявы
+st_srp_set_corsair	Карсар
+st_srp_set_duty	Долг
+st_srp_set_explorer	Даследчык
+st_srp_set_firefighter	Пажарны
+st_srp_set_freedom	Свабода
+st_srp_set_heavy_armour	Цяжкая браня
+st_srp_set_hunter	Паляўнічы
+st_srp_set_keeper	Захавальнік
+st_srp_set_leshy	Лесавік
+st_srp_set_light_vest	Лёгкая бронекамізэлька
+st_srp_set_loner	Адзіночка
+st_srp_set_marodeur	Марадзёр
+st_srp_set_mercenary	Наёмнік
+st_srp_set_molot_um2	Молат УМ-2
+st_srp_set_nomad	Вандроўнік
+st_srp_set_novice	Навічок
+st_srp_set_omicron	Амікрон
+st_srp_set_ozk_18kb	АЗК-18КБ
+st_srp_set_ozk_uv	АЗК-УВ
+st_srp_set_paratrooper	Дэсантнік
+st_srp_set_pathfinder	Следапыт
+st_srp_set_pilgrim	Пілігрым
+st_srp_set_private	Радавы
+st_srp_set_quilted	Целагрэйка
+st_srp_set_reinforced	Умацаваны
+st_srp_set_saboteur	Дыверсант
+st_srp_set_scout	Разведчык
+st_srp_set_shturm	Штурм
+st_srp_set_sniper	Снайпер
+st_srp_set_snow_20	Снег-20
+st_srp_set_stalker	Сталкер
+st_srp_set_survivor	Выжылы
+st_srp_set_thug	Граміла
+st_srp_set_veles	Велес
+st_srp_set_viper	Гадзюка
+st_srp_set_warrior	Воін
+st_srp_set_watchman	Вартавы
+st_srp_set_zubr_um4	Зубр УМ-4
+st_srp_shading_quality_hint	Наколькі дэталёвыя паверхні і вада.\n+ Высока: поўны рэльеф, вада з ценямі, дробязь на месцы\n- Высока: менш кадраў, чым Нізка\nНізка: плоскія паверхні, простая вада, дробязь знікае раней.
+st_srp_shadow_quality_hint	Наколькі выразныя цені і як далёка яны сягаюць.\n+ Вышэй: мяккія ўстойлівыя краі; Ультра найвыразнейшая ўдалечыні\n- Вышэй: ніжэй частата кадраў; Ультра бярэ больш відэапамяці\n- Нізка: кароткія зубчастыя цені мігцяць, трава без ценяў
 st_srp_shop_not_owned	Схаваць наяўныя
 st_srp_shop_not_owned_hint	Паказваць толькі тое, чаго ў вас няма
 st_srp_side_left	Злева
 st_srp_side_right	Справа
 st_srp_sight_distance_note	+ далей, - бліжэй
 st_srp_sight_distance_option	Адлегласць да прыцэла
+st_srp_skill_build	Зборка
+st_srp_skill_build_tip	Зборка %1$s: ачкоў %2$s. Правы клік: яе значок
 st_srp_skills	Навыкі
 st_srp_speed_label	Хуткасць
 st_srp_speed_title	Хуткасць руху: %1$s
+st_srp_stamina_hit_loss	Страта цягавітасці ад трапленняў
 st_srp_static_minimap_option	Статычная мінікарта
 st_srp_tank_autostart_option	Уключаць балон пры адраджэнні
+st_srp_tank_key	{USE_OXYGEN_TANK}
 st_srp_technical_401_description	Хуткасць пад'ёму батарэі і папаўнення каля скрыні з боепрыпасамі:
 st_srp_technical_401_name	Спрытныя рукі
 st_srp_technical_402_description	Працягласць дымавога воблака:
@@ -4538,6 +4797,7 @@ st_srp_technical_pockets	 кіш.
 st_srp_technical_rearm	Зноў адкрываецца пасля стрэлу
 st_srp_technical_smoke_duration	Працягласць дыму
 st_srp_technical_toxic_damage	Таксічная шкода
+st_srp_texture_filtering_hint	Наколькі выразнымі застаюцца падлога і сцены пад вострым вуглом.\n+ 16x: падлога, дарогі і сцены крыху выразнейшыя ўдалечыні\n- 16x: крыху больш працы для відэакарты
 st_srp_unit_cm	%1$s см
 st_srp_unit_days	%1$s дз
 st_srp_unit_hours	%1$s гадз
@@ -4566,6 +4826,7 @@ st_srp_vulkan_overlay_full	Поўны
 st_srp_vulkan_overlay_hint	Паказвае хуткасць гульні на экране.
 st_srp_vulkan_tear_free	Без разрываў без V-Sync
 st_srp_vulkan_tear_free_hint	Карцінка не рвецца пры выключанай вертыкальнай сінхранізацыі.\n+ Няма рваных палос пры хуткім павароце\n- Затрымка крыху большая, чым проста без VSync
+st_srp_wall_pierce	Прабіццё сцен
 st_srp_weapon069_akmsu_desc	Укарочаны АКМС са складным прыкладам пад патрон 7.62×39. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_srp_weapon069_akmsu_name	АКМСУ
 st_srp_weapon069_famas_desc	Французская штурмавая вінтоўка схемы булпап пад боепрыпас 5.56х45. Падтрымлівае адзіночны рэжым, чэргі па тры стрэлы і аўтаматычны рэжым стральбы.
@@ -4795,7 +5056,7 @@ st_use_two_double_handed_weapons_name	Тэрмінатар
 st_using_progress_message	Прагрэс:
 st_uzi_description	Пісталет-кулямёт пад боепрыпас 9х19. Распрацаваны ў 1954 годзе для патрэб ізраільскай арміі. Адзін з самых масавых відаў зброі ў свеце. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_uzi_name	Узі
-st_uzi_premium_2_description	Пісталет-кулямёт пад боепрыпас 9х19. Распрацаваны ў 1954 годзе для патрэб ізраільскай арміі. Адзін з самых масавых відаў зброі ў свеце. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы. Прэміум-версія ў асаблівым камуфляжы.
+st_uzi_premium_2_description	Пісталет-кулямёт пад боепрыпас 9х19. Распрацаваны ў 1954 годзе для патрэб ізраільскай арміі. Адзін з самых масавых відаў зброі ў свеце. Падтрымлівае адзіночны і аўтаматычны рэжымы стральбы.
 st_uzi_premium_2_name	УЗІ "Цень"
 st_val_description	Апісанне пакуль недаступнае.
 st_val_name	АС "Вал"
@@ -4803,11 +5064,11 @@ st_valmet_description	Фінская штурмавая вінтоўка пад 
 st_valmet_name	Valmet Rk.62
 st_vepr_12_description	Расійская самазарадная стрэльба 12 калібра. Выпускаецца заводам «Молот» на ўзмоцненай скрынцы кулямёта РПК; створана ў 2000-х для спорту, палявання і аховы. Толькі адзіночны агонь.
 st_vepr_12_name	Вепр-12
-st_vepr_12_premium_description	Расійская самазарадная стрэльба 12 калібра. Выпускаецца заводам «Молот» на ўзмоцненай скрынцы кулямёта РПК; створана ў 2000-х для спорту, палявання і аховы. Толькі адзіночны агонь. Прэміум-версія ў асаблівым камуфляжы.
+st_vepr_12_premium_description	Расійская самазарадная стрэльба 12 калібра. Выпускаецца заводам «Молот» на ўзмоцненай скрынцы кулямёта РПК; створана ў 2000-х для спорту, палявання і аховы. Толькі адзіночны агонь.
 st_vepr_12_premium_name	Вепр-12 "Молат"
 st_vepr_description	Апісанне пакуль недаступнае.
 st_vepr_name	Вепр
-st_vepr_premium_description	Расійскі карабін сямейства «Вепр» пад боепрыпас 5.45х39. Выпускаецца заводам «Молот» на ўзмоцненай скрынцы кулямёта РПК-74. Агонь: адзіночны і аўтаматычны. Прэміум-версія ў асаблівым камуфляжы.
+st_vepr_premium_description	Расійскі карабін сямейства «Вепр» пад боепрыпас 5.45х39. Выпускаецца заводам «Молот» на ўзмоцненай скрынцы кулямёта РПК-74. Агонь: адзіночны і аўтаматычны.
 st_vepr_premium_name	Вепр "Вандроўнік"
 st_vhs_2_description	Харвацкі аўтамат схемы булпап пад боепрыпас 5.56х45. Вытворчасці HS Produkt, на ўзбраенні Харватыі з 2010-х. Агонь: адзіночны і аўтаматычны.
 st_vhs_2_name	VHS-2
@@ -4820,7 +5081,7 @@ st_vityaz_name	ПП-19-01 "Віцязь"
 st_voice_chat_volume_option	Галасавы чат
 st_vsk94_description	Апісанне пакуль недаступнае.
 st_vsk94_name	ВСК-94
-st_vsk94_premium_description	Расійская снайперская вінтоўка пад боепрыпас 9х39. Створана тульскім КБП у 90-х на аснове 9А-91, з глушыцелем і снайперскім прыкладам для ціхай стральбы. Агонь: адзіночны і аўтаматычны. Прэміум-версія ў асаблівым камуфляжы.
+st_vsk94_premium_description	Расійская снайперская вінтоўка пад боепрыпас 9х39. Створана тульскім КБП у 90-х на аснове 9А-91, з глушыцелем і снайперскім прыкладам для ціхай стральбы. Агонь: адзіночны і аўтаматычны.
 st_vsk94_premium_name	ВСК-94 "Захавальнік"
 st_vss_bundle_descr	<white>Змяшчае наступныя прадметы:\n— Палепшаны ВСС "Вінтарэз".\n— 1000 патронаў 9x39 СП-5.</white>
 st_vss_bundle_name	Набор ВСС "Вінтарэз"

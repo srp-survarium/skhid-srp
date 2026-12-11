@@ -197,7 +197,10 @@ package survarium.rooms
             look.text(look._content, win.say("st_srp_rooms_pin").toUpperCase(), 14, y + 4, 100, 12, RoomsLook.DIM);
             _makePin = look.input(look._content, 110, y, _makePinText);
             _makePin.addEventListener(Event.CHANGE, onPinChange, false, 0, true);
-            look.text(look._content, win.say("st_srp_rooms_pin_hint"), 190, y + 4, FORM_W - 190, 14, RoomsLook.GREY);
+            // With bots the PIN may stay empty: anyone joins from the list (the owner's of
+            // 2026-12-07: "allow with bots rooms without pins").
+            RoomsLook.fitName(look.text(look._content, "", 190, y + 4, FORM_W - 190, 14, RoomsLook.GREY),
+                win.say(_bots ? "st_srp_rooms_pin_hint_bots" : "st_srp_rooms_pin_hint"), "");
             y += 38;
             // Only private rooms can be made by hand; public rooms grow
             // with Play's demand. A private room is started by its owner.
@@ -579,10 +582,15 @@ package survarium.rooms
                     _off[win._pool[i].level + "_" + win._pool[i].weather] = true;
         }
 
-        // A map chosen, the PIN typed, and with bots a team size.
+        // A map chosen, the PIN typed (with bots, typed or empty), and with bots a team size.
         private function canMake():Boolean
         {
-            return poolChosen() && _makePinText.length == RoomsWire.PIN_DIGITS && (!_bots || _botSize > 0);
+            return poolChosen() && pinFits(_makePinText) && (!_bots || _botSize > 0);
+        }
+
+        private function pinFits(pin:String):Boolean
+        {
+            return /^[0-9]{4}$/.test(pin) || (_bots && pin == "");
         }
 
         // Whether the pool as chosen has an entry a create can name.
@@ -629,7 +637,7 @@ package survarium.rooms
             if (win._steps.length > 0 || win._busyAt != 0)
                 return;
             var typedPin:String = _makePin != null ? _makePin.text : "";
-            if (!/^[0-9]{4}$/.test(typedPin))
+            if (!pinFits(typedPin))
             {
                 win.pinRefused();
                 return;

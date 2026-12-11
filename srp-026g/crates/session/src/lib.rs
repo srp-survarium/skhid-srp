@@ -40,6 +40,8 @@ mod matchmaking;
 pub mod matchmaking_policy;
 pub mod password;
 pub mod persist;
+mod roles;
+pub use roles::{Role, RoleChanged, RoleRefused};
 mod squads;
 pub mod utc;
 // The 0.26g account model, beside the 0.21d one (`resources/notes/v026g/`).
@@ -234,6 +236,8 @@ pub struct Account {
     pub chat_ban: Option<Ban>,
     /// Daily AFK removals; mutated only by `record_afk_kick`.
     pub(crate) afk_kicks: Option<afk::DailyKicks>,
+    /// Whether it may use the admin page ([`roles`]).
+    pub role: Role,
     /// Where it last signed in from: what banning its address bans.
     pub last_ip: Option<IpAddr>,
     /// When it last signed in (Unix seconds), since srp started: not kept,
@@ -321,6 +325,7 @@ impl Account {
             ban: None,
             chat_ban: None,
             afk_kicks: None,
+            role: Role::Player,
             last_ip: None,
             last_sign_in: None,
             password_epoch: 0,
@@ -1056,6 +1061,23 @@ impl SessionStore {
         })
     }
 
+    /// The admin gives the account it has just made ([`Self::create_account`])
+    /// its password: what the client sends for it
+    /// ([`Self::sign_in_with_digest_from`]), so nobody else can claim it.
+    /// Written at once. `false` if the account is unknown or has a password
+    /// already.
+    pub fn set_first_password(&self, account_id: u32, password: &[u8]) -> bool {
+        let Some(account) = self.account(account_id) else {
+            return false;
+        };
+        let (epoch, unclaimed) = {
+            let account = account.locked();
+            let unclaimed = matches!(account.password, Password::Unclaimed { .. });
+            (account.password_epoch, unclaimed)
+        };
+        unclaimed && self.adopt_password(&account, password, epoch)
+    }
+
     /// The accounts the admin made that nobody signed in to yet: id, user
     /// name, shown name and deadline, by id. Those past their deadline sign
     /// in no more.
@@ -1666,6 +1688,38 @@ impl SessionStore {
         accounts.len()
     }
 
+    /// The accounts on the server, as [`Self::players_present`] counts
+    /// them, by id.
+    pub fn present_accounts(&self) -> Vec<u32> {
+        let busy = self.matchmaking.busy_sessions();
+        let accounts: std::collections::BTreeSet<u32> = self
+            .sessions
+            .locked()
+            .iter()
+            .filter(|(session_id, session)| {
+                !session.ended && (session.connections > 0 || busy.contains(session_id))
+            })
+            .map(|(_, session)| session.account_id)
+            .collect();
+        accounts.into_iter().collect()
+    }
+
+    /// The accounts whose last sign-in came from `ip`, by id: id and user
+    /// name.
+    pub fn accounts_last_from(&self, ip: IpAddr) -> Vec<(u32, String)> {
+        let ip = ip.to_canonical();
+        let accounts: Vec<_> = self.accounts.locked().values().cloned().collect();
+        let mut found: Vec<(u32, String)> = accounts
+            .iter()
+            .filter_map(|account| {
+                let account = account.locked();
+                (account.last_ip == Some(ip)).then(|| (account.id, account.login.clone()))
+            })
+            .collect();
+        found.sort_unstable();
+        found
+    }
+
     /// Whether the account has a lobby or chat connection open.
     pub fn is_online(&self, account_id: u32) -> bool {
         self.sessions.locked().values().any(|session| {
@@ -1722,23 +1776,20 @@ impl SessionStore {
         }
     }
 
-    /// The account the admin means by `text`: a user name it signs in with,
-    /// or else the name other players see, if only one account has it.
-    pub fn find_account(&self, text: &str) -> Option<u32> {
-        if let Some(account_id) = self.account_id_by_name(text) {
-            return Some(account_id);
-        }
-        let text = text.trim();
+    /// The accounts an admin may mean by `text`: the one signing in with it
+    /// as its user name, and each whose name other players see is it, in
+    /// any case. The admin page picks among them (`Web::resolve_account`).
+    pub fn accounts_named(&self, text: &str) -> Vec<u32> {
+        let mut found: Vec<u32> = self.account_id_by_name(text).into_iter().collect();
+        let key = text.trim().to_lowercase();
         let accounts: Vec<_> = self.accounts.locked().values().cloned().collect();
-        let mut found = accounts.iter().filter_map(|account| {
+        for account in accounts {
             let account = account.locked();
-            account
-                .name
-                .eq_ignore_ascii_case(text)
-                .then_some(account.id)
-        });
-        let first = found.next()?;
-        found.next().is_none().then_some(first)
+            if account.name.to_lowercase() == key && !found.contains(&account.id) {
+                found.push(account.id);
+            }
+        }
+        found
     }
 
     /// The account signed in from `ip`: banning its address bans that.
@@ -2319,6 +2370,7 @@ mod tests {
         Ban {
             until: None,
             reason: "test".into(),
+            told: None,
         }
     }
 
@@ -2348,6 +2400,7 @@ mod tests {
             Ban {
                 until: Some(1),
                 reason: String::new(),
+                told: None,
             },
         );
         assert_eq!(store.sign_in("cheater", b"pw"), Ok(id));
@@ -2580,6 +2633,7 @@ mod tests {
             Ban {
                 until: Some(1),
                 reason: String::new(),
+                told: None,
             },
         );
         assert_eq!(store.account_ban(id), None);
@@ -2810,16 +2864,16 @@ mod tests {
     }
 
     #[test]
-    fn the_admin_finds_an_account_by_user_name_or_its_unique_shown_name() {
+    fn the_admin_finds_the_accounts_of_a_user_name_or_a_shown_name() {
         let store = SessionStore::new();
         let a = store.sign_in("Alpha@one.test", b"pw").unwrap();
         // Its shown name is its own (`alpha_2`): `alpha` stays one account's.
         store.sign_in("alpha@two.test", b"pw").unwrap();
         let b = store.sign_in("bravo@x.test", b"pw").unwrap();
-        assert_eq!(store.find_account("ALPHA@one.test"), Some(a));
-        assert_eq!(store.find_account("Bravo"), Some(b));
-        assert_eq!(store.find_account("alpha"), Some(a));
-        assert_eq!(store.find_account("nobody"), None);
+        assert_eq!(store.accounts_named("ALPHA@one.test"), [a]);
+        assert_eq!(store.accounts_named("Bravo"), [b]);
+        assert_eq!(store.accounts_named("alpha"), [a]);
+        assert!(store.accounts_named("nobody").is_empty());
     }
 
     #[test]

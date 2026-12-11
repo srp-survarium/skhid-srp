@@ -393,7 +393,7 @@ pub fn match_profile(account: &Account, team: u8, squad: u8, now: u64) -> MatchP
             let mut slots = kit
                 .slots
                 .map(|slot| slot.map(|slot| (slot.item_index, slot.count)));
-            let open = account.open_pockets(kit.id, &kit.modifiers);
+            let open = account.open_pockets(kit.id);
             let pocket = loadouts::trophy_pocket(&slots, &kit.modifiers, open, |index| {
                 dicts.get(usize::from(index)).copied()
             });
@@ -1123,7 +1123,7 @@ impl Core<'_> {
             (
                 None,
                 Some(RoomLaunch {
-                    kind: RoomKind::WithBots { bots: [first, second] },
+                    kind: RoomKind::WithBots { bots: [first, second], .. },
                     ..
                 }),
             ) => std::iter::repeat_n(0, first)
@@ -1137,7 +1137,7 @@ impl Core<'_> {
         // collision view, `collision-view.md`).
         let kind = match (pvb, room.map(|room| room.kind)) {
             (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
-            (None, Some(RoomKind::WithBots { .. })) => MatchKind::WithBots(BotsFrom::Room),
+            (None, Some(RoomKind::WithBots { entry, .. })) => MatchKind::WithBots(BotsFrom::Room(entry)),
             (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
             (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
         };
@@ -1492,16 +1492,11 @@ impl Core<'_> {
             })
         } else {
             // With no account locked: the ranking locks each in turn.
-            let place = self
-                .accounts
-                .ranking()
-                .iter()
-                .position(|row| row.0 == who.account_id)
-                .map(|index| index as u32 + 1);
+            let own = self.accounts.own_row(who.account_id, quests::now());
             let account = who.account.locked();
             unseen
                 .report
-                .lobby_push(who.account_id, &account, quests::now(), place)
+                .lobby_push(who.account_id, &account, quests::now(), own)
         };
         match push {
             Some(Ok(push)) => {

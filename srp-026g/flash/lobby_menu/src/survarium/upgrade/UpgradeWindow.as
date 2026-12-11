@@ -19,6 +19,7 @@ package survarium.upgrade
    import survarium.core.Icon;
    import survarium.data.IconContainer;
    import survarium.data.ItemData;
+   import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
    import survarium.data.AttachmentStats;
    import survarium.data.ModuleKinds;
@@ -37,6 +38,12 @@ package survarium.upgrade
       // What goes on each weapon, by the dictionary's items_compatibility pairs: the shop's scopes
       // and the muzzle devices and grips (the modules table's fits, docs/notes/attachments.md).
       public static var attachmentPairs:Dictionary = new Dictionary();
+
+      // A weapon's own camouflages, by the dictionary's items_compatibility pairs of a camouflage with
+      // a weapon: {camouflage dict id: [weapon dict ids]}. One with a row goes on those weapons only,
+      // and their Appearance pages list it; a camouflage without one goes on anything
+      // (docs/notes/weapon-camo.md, "A weapon's own camouflage").
+      public static var ownCamouflages:Dictionary = new Dictionary();
 
       // ModuleKinds by dict id: CosmeticSlot.MUZZLE or GRIP
       protected static var _moduleSlots:Dictionary;
@@ -222,6 +229,19 @@ package survarium.upgrade
       public static function addCompatibility(weaponDictId:int, scopeDictId:int) : Boolean
       {
          var attachments:Array = null;
+         var weapons:Array = null;
+         var camouflage:int = isCamouflage(scopeDictId) ? scopeDictId : (isCamouflage(weaponDictId) ? weaponDictId : -1);
+         if(camouflage >= 0)
+         {
+            weapons = ownCamouflages[camouflage] as Array;
+            if(!weapons)
+            {
+               weapons = new Array();
+               ownCamouflages[camouflage] = weapons;
+            }
+            weapons.push(camouflage == scopeDictId ? weaponDictId : scopeDictId);
+            return true;
+         }
          if(attachmentSlot(scopeDictId) >= 0)
          {
             attachments = attachmentPairs[weaponDictId] as Array;
@@ -244,6 +264,26 @@ package survarium.upgrade
          return false;
       }
       
+      // A camouflage item, by the items' dictionary (set before the pairs: lobby_menu's init).
+      protected static function isCamouflage(dictId:int) : Boolean
+      {
+         var items:ItemDescriptor = ItemDescriptor.getItemDescriptor("InventoryItems");
+         return Boolean(items) && items.categoryOf(dictId) == ItemCategory.CAMOUFLAGES;
+      }
+
+      // A camouflage that is some weapons' or an armour piece's own (ownCamouflages).
+      public static function isOwnCamouflage(dictId:int) : Boolean
+      {
+         return dictId in ownCamouflages;
+      }
+
+      // Whether a camouflage goes on an item by the pairs: any camouflage that is no item's own,
+      // and an item's own (a weapon's, an armour piece's) on that item.
+      public static function camouflageGoesOn(itemDictId:int, camouflageDictId:int) : Boolean
+      {
+         return !(camouflageDictId in ownCamouflages) || (ownCamouflages[camouflageDictId] as Array).indexOf(itemDictId) != -1;
+      }
+
       public static function isWeaponCategory(category:int) : Boolean
       {
          return category == ItemCategory.ASSAULT_RIFLES || category == ItemCategory.SNIPER_RIFLES || category == ItemCategory.SHOTGUNS || category == ItemCategory.SUBMACHINE_GUNS || category == ItemCategory.MACHINE_GUNS || category == ItemCategory.PISTOLS;
@@ -363,10 +403,20 @@ package survarium.upgrade
 
       // Whether the inventory lists an item: while the window is open for a weapon, a scope, muzzle
       // device or grip only where it fits that weapon (the owner, 2026-11-22: "you don't even see
-      // attachments you cannot put on the weapon"); anything else as always.
+      // attachments you cannot put on the weapon"); while it is open for any item, a camouflage that
+      // is some weapons' own only for those weapons (the owner, 2026-12-06: "only that camo + all
+      // generic ones are shown"); anything else as always.
       public static function listsItem(item:Object) : Boolean
       {
-         return !(Boolean(instance) && instance.visible && hostDictId >= 0 && int(item.category) == ItemCategory.SCOPES) || fits(hostDictId,int(item.dictId));
+         if(!instance || !instance.visible || !instance._data)
+         {
+            return true;
+         }
+         if(int(item.category) == ItemCategory.CAMOUFLAGES)
+         {
+            return camouflageGoesOn(int(instance._data.dictId),int(item.dictId));
+         }
+         return !(hostDictId >= 0 && int(item.category) == ItemCategory.SCOPES) || fits(hostDictId,int(item.dictId));
       }
 
       // Whether the inventory lists a shop entry beside the owned items: while the window is open for a
@@ -396,6 +446,12 @@ package survarium.upgrade
          var weaponKey:String = null;
          var row:Object = null;
          var weapons:Array = new Array();
+         if(attachmentDictId in ownCamouflages)
+         {
+            weapons = (ownCamouflages[attachmentDictId] as Array).concat();
+            weapons.sort(Array.NUMERIC);
+            return weapons;
+         }
          for(weaponKey in attachmentPairs)
          {
             if((attachmentPairs[weaponKey] as Array).indexOf(attachmentDictId) != -1)
@@ -449,6 +505,21 @@ package survarium.upgrade
          }
          instance.put(slot,uint(item.itemId));
          return true;
+      }
+
+      // The weapon the window is open for (its item id), 0 when it is open for none.
+      public static function openWeapon() : uint
+      {
+         return Boolean(instance) && instance.visible && hostDictId >= 0 && Boolean(instance._data) && !instance.decalControl.visible ? uint(instance._data.itemId) : 0;
+      }
+
+      // The window's slot a double click on an owned item would put it in (slotFor), -1 for none:
+      // what the exe's lobby character makes ahead of that click (srp_near_modules,
+      // docs/notes/lobby-dress.md, "The attachments window").
+      public static function nearSlot(item:Object) : int
+      {
+         var slot:UpgradeSlot = openWeapon() != 0 && Boolean(item) ? instance.slotFor(item) : null;
+         return Boolean(slot) ? int(slot.index) : -1;
       }
 
       // A double click on a shop entry of the list while the window is open (offersToBuy): bought into
@@ -884,6 +955,14 @@ package survarium.upgrade
             {
                this.showPage(this._page,resetSlots);
             }
+            else if(resetSlots && Boolean(this._inventory))
+            {
+               // armour's: its decals and camouflages, listed once the window shows this item, so
+               // what does not go on it is left out (listsItem). The lobby chose them before the
+               // window had the item, and armour's list kept every weapon's own camouflage (the
+               // owner, 2026-12-07: "why do I see those at all, if they are not equippable on armour")
+               this._inventory.selectCategory([ItemCategory.CAMOUFLAGES,ItemCategory.DECALS],false,true);
+            }
          }
          else
          {
@@ -1103,7 +1182,7 @@ package survarium.upgrade
 
       // A weapon's page: its slots, the title between the arrows (none when the weapon has only one
       // page), the hint, and, when `selectFilter`, the inventory's filter on what goes in them, as the
-      // window's opening chooses it (scopes; camouflages and decals, armour's appearance filter).
+      // window's opening chooses it (its scopes, or its camouflages and decals; armour's: updateData).
       protected function showPage(page:int, selectFilter:Boolean) : void
       {
          var attachments:Boolean = page == PAGE_ATTACHMENTS;
@@ -1235,6 +1314,10 @@ package survarium.upgrade
       protected function takes(slot:UpgradeSlot, category:int, dictId:int) : Boolean
       {
          if(!slot.visible || !slot.enabled)
+         {
+            return false;
+         }
+         if(category == ItemCategory.CAMOUFLAGES && Boolean(this._data) && !camouflageGoesOn(int(this._data.dictId),dictId))
          {
             return false;
          }

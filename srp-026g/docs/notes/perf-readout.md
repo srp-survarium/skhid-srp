@@ -87,12 +87,20 @@ last close.
   that frame than the render thread for this one. 0x13DE5F is the join of the sync's on and off paths.
   Frames presented elsewhere (the loading screen, is_ready_for_render 0x13CA02/0x13CB73,
   flush_hw_commands 0x117EDF) add no wait.
-- **The render thread's share:** the second less its three waits (in Present, for the GPU, patch 255's
-  limiter, `frame_limit::waited`), by the clock. Not its CPU time: the GPU wait spins, yields and
-  sleeps by turns and Present blocks, so CPU time less the waits under-reads (the review of #3211:
-  "render 0-10 %" with 60 % blocked in Present) and CPU time alone over-reads. What the clock's share
-  says is the time the render thread spent on the frame itself, including what it waited for
-  otherwise (the logic thread's frame, another program on its core).
+- **The render thread's share:** the second less its four waits (in Present, for the GPU, patch 255's
+  limiter, `frame_limit::waited`, and for the logic thread's frame), by the clock. Not its CPU time: the
+  GPU wait spins, yields and sleeps by turns and Present blocks, so CPU time less the waits under-reads
+  (the review of #3211: "render 0-10 %" with 60 % blocked in Present) and CPU time alone over-reads.
+  What the clock's share says is the time the render thread spent on the frame itself (and another
+  program on its core).
+- **The wait for the logic thread's frame** (patch 286; until then inside the render share, so a game
+  limited by its simulation read as "render thread": `private/perf-live-20261209`):
+  `one_way_render_channel::render_process_commands` (0x21340; engine_world::tick calls it with its wait
+  argument 1, 0x13D78 and 0x13D8D) finds no command of the next frame in, then spins SwitchToThread and
+  Sleep(0) 64 times and waits on the channel's event (16 ms at a time) until the logic thread pushes them
+  (0x2135D..0x2139C). `render_channel.wait` (0x2135D, before its test of the wait argument) to
+  `render_channel.waited` (0x213A1, the join after the wait) is that wait. Two QueryPerformanceCounter a
+  wait on the render thread; nothing when the commands are in.
 - **The game thread's share:** its CPU time (GetThreadTimes, kernel + user, 100 ns), opened once
   (OpenThread, THREAD_QUERY_LIMITED_INFORMATION) by the id it gives at its first match frame with the
   setting on (`player_icons.update_start`). It waits for the render with Sleep(1) when it is a frame
@@ -109,9 +117,22 @@ last close.
 - **The limit** (`perf_readout::Readout::of`, unit-tested): the frame rate within 5 % of the running
   frame rate limit (patch 255's, or DXVK's of the start) → frame rate limit; else video memory used at
   95 % of a measured budget → video memory; else, of the GPU wait (threshold 30 %), the time in Present
-  (30 %), the game thread (85 %) and the render thread (85 %), the one most over its threshold → GPU;
-  for Present: under DXVK "GPU or vertical sync", with the game's vsync "vertical sync", else "a frame
-  limit or vsync outside the game"; game thread; render thread; else none.
+  (30 %), the game thread (85 %), the render thread's wait for the game thread (30 %) and the render
+  thread (85 %), the one most over its threshold → GPU; for Present: under DXVK "GPU or vertical sync",
+  with the game's vsync "vertical sync", else "a frame limit or vsync outside the game"; game thread
+  (both of its rules); render thread; else none.
+- **The game thread's frame and its rollbacks** (patch 286): the logic thread counts its match frames
+  (`player_icons.update_start`) and each rollback its move takes (`world_core.rollback`, 0x2D2FE3 in
+  game_world_core::move: the rollback point before the world's time and the target, the kept item about
+  to be loaded at 0x2D2FF0, the load whose return is 0x2D2FF5; the every-frame restore's load is
+  another call, 0x2D357A). A rollback's re-run ticks are the grid ticks the world had played after the
+  kept item (`perf_readout::rerun_ticks`: (the world's time on the 50 ms grid less the item's) / 50); a
+  load of the newest kept item (0 ticks) is the move's every-frame restore, not a rollback. Every mover
+  passes there: game_world::tick's (0x1F7C37), on_idle's (0x27D08D) and the replay reader's (0x1EDF6A);
+  patch 74's pacing (rollback-pacing.md), which hides the point from a move, makes that move none. The
+  render thread takes both totals at each second's close, as it takes the logic thread's CPU time: the
+  game thread's CPU ms a frame is the second's CPU time over its frames. A rollback costs one lock and a
+  division on the logic thread.
 - **The setting** (`main_menu.swf`, `Settings.placePerfReadout`): a checkbox of the Graphics tab's right
   column, a row under its last quality row (the distance detail); the quality rows' step is 28 now (the
   timeline's 30 left no room above the window's bottom; `SrpDistanceDetail.ROW_STEP`). The Gameplay tab's
@@ -168,32 +189,73 @@ and that they are compacted".
 - **Measured:** patch 285's seconds (measured while either switch is on), whole matches.
 - **The file** (`game\logs\srp_perf.<the match's start>.log`, a file a match, made at the match's
   options read; the oldest of the kind deleted past 100 files or 500 MiB, as the run logs): a header
-  line (`srp_perf 1`, the match id, the maps_dict id (map, weather and mode), the exe's revision, the
+  line (`srp_perf 2`, the match id, the maps_dict id (map, weather and mode), the exe's revision, the
   renderer, the resolution, preset and graphics settings (`aa`, `ao`, `shadows`, `textures`, `geometry`,
   `decorations`, each the options menu's word or `?`), the start), the columns' names, then a row a second of
   small numbers, tab-separated: fps, frame time in tenths of a ms, worst frame ms, render %, game %, GPU
   wait %, in Present %, video memory MiB (0 unknown), the limit's letter (C frame rate limit, M video
   memory, G GPU, D GPU or vsync (DXVK), V vsync, O a frame limit or vsync outside the game, T game thread,
-  R render thread, N none) and `!` after it for a drop. Plain text, so the collect script's filter
-  passes it and a player can read it; about 29 bytes a second (a 15-minute match about 26 KB, about 9 KB in
-  the ZIP, measured on a made-up match of varied rows); its times line up with `srp_patches.log`'s by the start in its
-  header and its row number.
+  R render thread, N none) and `!` after it for a drop, then (version 2) the players present (the
+  core's places in the match, bots too, as the game thread's frame that writes the row finds them; `?`
+  unknown), the render thread's wait for the game thread %, the game thread's CPU time a frame in tenths
+  of a ms (`?` with no game frame), the second's rollbacks and re-run ticks, its frames over 33 ms, and
+  `J` for a second of the join (`-` played). Plain text, so the collect script's filter passes it and a
+  player can read it; about 45 bytes a second (a 15-minute match about 40 KB); its times line up with
+  `srp_patches.log`'s by the start in its header and its row number.
 - **Kept:** 100 matches at most (2.5-3 MB on disk at 15 minutes each). Skhid-collect-logs.cmd takes them
   as it takes the run logs (`srp_perf<run>.log` in its pattern), into the ZIP it makes (.NET's ZipFile,
   Optimal, else Windows' tar), newest first under its 40 MB cap: the 100 kept are about 0.9 MB of the
   ZIP. Linux and macOS have no collect script (Skhid.sh and Skhid.command point at the crash ZIPs); there
   the files are in `game/logs` beside the logs.
-- **The summary** (client report kind 6, `srp_validate::perf_report`, sent once at the match's close
-  while the link is up, after the other reports): 36 bytes, every field bounded and refused whole when
-  any is not: format version (1), the exe's revision, renderer (DirectX 11 or Vulkan), preset (0..10 or
-  unknown), seconds (1..4 h), fps median and 1 % low (the second at the 1st percentile, low <= median <=
-  2000), worst frame (<= 60 s), seconds by limit (frame limit (the Settings', vsync, outside), video
-  memory, GPU (and DXVK's Present), CPU game, CPU render, none; adding up to the seconds), drops (<= the
-  seconds), resolution (320..16384 a side, or unknown), then six graphics settings of a byte each (FFh
-  unknown, another value outside its set refused): anti-aliasing (off, FXAA, 2xTAA: 0..2), ambient
-  occlusion (off, SSAO, HBAO, SSDO: 0..3), shadows (low..ultra: 0..3), textures (low..high: 0..2),
-  geometry (medium, high: 0..1), decorations (the grass; low..high: 0..2). No hardware: the PC stats
-  report has it, joined by the account and match.
+- **The summary** (client report kind 6, `srp_validate::perf_report`, version 2): cumulative, told once
+  a minute while the match's link is up (`game.tick`, a minute of the tick count after the recording's
+  start or the last minute) and once more at the match's close, each moment its own carrier key (minute
+  1 to 254, ended), so the server keeps the newest. 111 bytes, every field bounded and refused whole
+  when any is not (`docs` in `perf_report.rs`; the table below). Version 1 (revisions 86 to 91) is
+  refused: the server ships with the exe that sends version 2 and an older game cannot play on it (one
+  supported client).
+- **Why the summary never came from a match played to its end** (revisions 86 to 91; PROVEN in the
+  exe): a carrier only queues a packet on the match link (match_client vtable +1Ch, 0x27A2A0: the
+  queued byte +4 set, the packet in the pool's queue); the queue goes to the network thread at the
+  frame's send (network_client::send_match_messages 0x27CBF0, vtable +20h at 0x27CF4A, 0x27A2C0:
+  match_client::send_queued_packets 0x379760) or when close_current_match sends its own 0xE0 for
+  reason 2 (the player's leave, 0x27A828..0x27A865). The match's result is the 0xEA of the local place:
+  its handler calls close_current_match(3) (0x27C774), which goes straight to on_finish_match
+  (0x27A80C), which disconnects the match link in the same call (0x1F96F0: its +40h's +24h is connected,
+  +08h disconnect = match_client::disconnect 0x379230, a command to the network thread). No frame's send
+  comes between: the report queued at the close hook was dropped with the link. `Connection::live`
+  (`match_connection_state <= 2`) was never the cause: that word only ever holds 0, 1 or 2 (its writers
+  0x219BC0, 0x21C07C, 0x27A348, 0x27A38D, 0x27B53D). Early leaves (reason 2) flushed it; a lost link
+  (reasons 1, 5) dropped it too. The same held for every close-time report (patch 75's `ended` input
+  report: 4 of 49 places present at a result live). Now packet_recovery's last close hook (order 11)
+  hands the queue to the link (`Connection::flush`: vtable +20h with the game timer's ms, as reason 2
+  does) before the close's own end of the match; the send and the disconnect reach the network thread
+  as commands in that order. The minute summaries need no flush (the frame's send takes them) and keep
+  a match whose close is lost (a crash, a lost link) to its last minute.
+- **The join** (kept out of every played number): the seconds before the match's first world is in
+  (`world_load.loaded`; a resync's later load starts no join) and the 10 after it
+  (`perf_report::JOIN_TAIL_SECONDS`: the players' textures and the weapons' camo bake then; every short
+  stint's worst frame measured live was there). A replay's world is in at its start: its first 10
+  seconds. The join's seconds and worst frame are sent apart.
+
+  | field | what | bounds |
+  |---|---|---|
+  | moment | the minute (1..254) or the close | refused: the loaded moment |
+  | revision, renderer, preset, resolution, six settings | as version 1 | as version 1 |
+  | join seconds, join worst ms | the join | seconds with the played <= 4 h; worst <= 60 s |
+  | played seconds | the seconds after the join | 0 (nothing played yet: every field below 0) or 1..4 h |
+  | fps median, 1 % low, worst frame, seconds by limit, drops | of the played seconds, as version 1 | as version 1 |
+  | frames, frames over 33, 50, 100 ms | of the played seconds | ordered; <= 2000, 31, 20, 10 a second |
+  | 5 x (seconds, fps median) | the played seconds by players present: 1-4, 5-8, 9-12, 13-16, 17-20 (the core's places, bots too; a second with none or unknown in none) | seconds sum <= played; median <= 2000, 0 with no second |
+  | game thread CPU ms a frame, median and p90 | of the seconds with a game frame, tenths | p90 >= median, <= 1000 ms; FFFFh both: unknown |
+  | render thread's wait for the game thread, mean (median) and p90 | % of each second | <= 100 |
+  | rollbacks a second, mean and worst minute | tenths; minutes of played seconds, the last partial | <= 2000 a second (one a frame at the fps bound) |
+  | re-run ticks a second, mean and worst minute | tenths | <= 3000 a second |
+  | capped seconds by render-busy share, by GPU-wait share | 5 bins of 20 % each, over the frame limit's seconds (Settings, vsync, outside) | each sums to the capped seconds |
+
+  The game clamps a value past its bound to the bound ("at least"), so a summary is never refused for
+  it; the histograms (fps, game ms, waits) are exact below 128, 4 wide to 384 and 32 wide to 2432.
+  No hardware: the PC stats report has it, joined by the account and match.
 - **Where the settings come from:** the render options (`[0x2260498]`), as the game runs with them, read
   once at the match's options read: menu Apply, the console and user.cfg all write the same
   render_cc_u32 (`register_console_commands` 0x3CD870). Each value is the options menu's index (the
@@ -207,13 +269,65 @@ and that they are compacted".
   (+E8h), post-process (+DCh), particles (+E0h), motion blur (+E4h), anisotropic filtering (+CCh). 0.26g
   has no render scale and no view distance setting (geometry and decorations are its distance details;
   the grass's two LOD distances are floats).
-- **The server** logs one line a summary in `logs/perf.log` (target `perf`): `<name> (account <id>),
-  match <id>, revision <n>, <dx11|vulkan> <W>x<H>, preset <n>, aa <w> ao <w> shadows <w> textures <w>
-  geometry <w> decorations <w>, <s> s, fps median <n> low <n>, worst <ms>
-  ms, limit cap <s> memory <s> gpu <s> game <s> render <s> none <s>, drops <n>`; a release's are its
-  revision's lines. Nothing in the db, nothing a player sees. A table and an admin page row would take a
+- **The server** keeps a connection's newest summary (the close over any minute, a later minute over
+  an earlier one) and logs it once, when the connection's peer goes (its match over, its place taken
+  again), as one line in `logs/perf.log` (target `perf`, `client_report::Kept`): `<name> (account
+  <id>), match <id>, <ended|minute n>, revision <n>, <dx11|vulkan> <W>x<H>, preset <n>, aa <w> ao <w>
+  shadows <w> textures <w> geometry <w> decorations <w>, join <s> s worst <ms> ms, played <s> s, fps
+  median <n> low <n>, worst <ms> ms, limit cap <s> memory <s> gpu <s> game <s> render <s> none <s>,
+  drops <n>, frames <n> over33 <n> over50 <n> over100 <n>, players 1-4 <s> s <fps> fps, ..., game frame
+  ms median <x> p90 <x>, render waits for game mean <n>% p90 <n>%, rollbacks/s mean <x> worst minute
+  <x>, re-run ticks/s mean <x> worst minute <x>, capped render <b>/<b>/<b>/<b>/<b> gpu ...`; a release's
+  are its revision's lines. `release/perf-table <perf.log> [--compare OLD NEW] [--hits <hits.log>]`
+  reads them into tables by revision, account and players present (the private copies stay where
+  they are). Nothing in the db, nothing a player sees. A table and an admin page row would take a
   db table (account, match, revision, the numbers), its insert where the line is written, and a page
   that groups by revision: not built.
-- **The game's log:** the summary's line too (`perf collect: match ...`), told or not.
-- The exe and the server ship together (an old server refuses kind 6's carrier as unknown); the launcher
-  in the same ZIP.
+- **The game's log:** the close's summary's line too (`perf collect: match ...`, one line a players'
+  bucket, `hit registration: ...`), told or not; a minute's summaries the link could not take (a
+  replay's: it has no link and no close; a link gone) are logged the same way each minute, and a
+  recording no close ended is logged at the match's end or its scene's (`game_world.finish`,
+  `game_world.deactivate`). Untold summaries are logged with both carriers in hex (`perf collect:
+  carrier ...`), which the server's parse reads as it would from the link.
+- The exe and the server ship together (the server refuses version 1 and an older server kind 8);
+  the launcher in the same ZIP.
+
+## Hit registration (patch 286, client report kind 8)
+
+For the coming "confirmed view" trial (private trial design, W5): per match and player, as the
+player's game saw it, sent as the performance summary is (the same opt-in, a minute and the close,
+`srp_validate::hit_report`, `hit_registration.rs`), logged by the server as one line a connection in
+`logs/hits.log` (target `hits`): `<name> (account <id>), match <id>, <moment>, shots <n>, markers <n>,
+confirmed <n>, markers without a confirmed hit <n>, confirmed without a marker <n>, markers unsettled
+<n>, trial none`.
+
+- **Shots:** the player's bullets `emit_bullet` makes (`bullet.emitted`, 0x3228A8, the bullet's
+  shooter +8's place), one a fire time (+5Ch as the constructor wrote it): a shotgun's pellets are one
+  shot; a re-simulated tick emits the same shot again at the same time. The player is the network
+  client's local player (in a replay the watched one), as each frame's move finds it.
+- **A hit:** a bullet's hit into its shooter's collector (`damage_collector.hit`, patch 167's site:
+  player::generate_hit_event), by victim and time; made again by a re-simulation, the same.
+- **Markers shown:** patch 167's draw of the changed collector (`damage_collector.draw`) when it did not
+  keep it quiet (a hit through a wall) and the collector has a victim: the game's
+  `root.crosshair_enemy_hit` call (the movie's own "Kill marker only" or "Hidden" are the player's
+  choice and not counted apart). A marker shows the hits of its victim and time.
+- **Hits confirmed:** the world's hit events (type 2, made by hit_impl at 0x2DA06A with skip horizon
+  1) of the player on another, as the hud's walker hands them sealed (`hud.world_event_hit`, 0x23B615 in
+  on_world_event, its sealed argument): in the world past the event horizon (500 ms), the one the
+  server hashes and no late input can change. The walker hands a type-2 event every frame while
+  unsealed and once sealed (the hud's last time moves to a sealed event's).
+- **Settling:** a marker settles once the world is sealed past its time: each frame's
+  `game_world.after_move` settles against the sealed time the frame before had (the walker runs after
+  the move, 0x1F7FCF), so its hits were handed if they were sealed. Confirmed when one of its hits was;
+  else a marker with no confirmed hit (a hit a late input took back: what the trial's rewind changes).
+  A sealed hit no marker showed is a confirmed hit with no marker (a hit first made by a re-simulation,
+  one through a wall). Markers not settled at the report's moment are told as such.
+- **The trial block:** a tag and a length (a byte: up to 255 bytes) after the counts, only tag 0
+  (none) defined: the trial's exe patch 324 adds its counters (`confirmed-view-trial.md`, "What the
+  trial counts": shown against final in four classes, shown from a place that later moved, rewound
+  hits shooting and hit apart, markers by bullet; 224 bytes as designed, laid out in `hit_report.rs`)
+  as a new tag and the parse that knows it; until then a game with another tag is refused.
+- **Limits:** a recent window (64 shots, 64 hits, 32 markers kept): a marker pushed out unsettled is
+  settled by what it had; bots' hits count when the player is the shooter; another player's hit on the
+  player is not counted (his own game counts it). Not played; the replay run showed it counting
+  (private notes).
