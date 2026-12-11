@@ -9,6 +9,49 @@ release that made it what it is now.
 
 ---
 
+## 11 Dec, 15:28 — TODO: the owner's words (update required)
+
+<!-- Revision 93 (026g-rev93), released 2026-12-11 15:28 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3543 Patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)
+- TODO: #3544 Quick-key checks: run the game's own bindings and walk (hold-keys, quick-slot-activity)
+- TODO: #3550 Patch 70: a baked texture is never streamed from a file that is not there
+- TODO: #3509 Remove capture_rig.py, a stray copy of capture.py from #3493
+- TODO: #3553 Wiki formulas: no "null" in a card's result (Fall, Overdose, Zones)
+- TODO: #3541 bots: refactor Phase 1, one mode seam (ModeRules, has_homes split, mode keys, HUD ledger; no behaviour change)
+- TODO: #3507 Patch 349: Reduce input lag with either renderer (0.69d0's Minimize input lag)
+- TODO: #3545 Patch 326 notes: stack depth, replay equality and timing
+- TODO: #3555 capture: the test's waiting pose has its burst step (the patches crate's tests compile again)
+- TODO: #3551 A resync's clock margin is its line's own, not 100 ms for every line
+- TODO: #3556 bots: the goal check's crossing test keeps its walk with the zones on all match shut, per start region
+- TODO: #3554 Antialiasing: the "2xTAA" choice is named "TAA"
+- TODO: #3552 Fast captures: session games, rests ended by events, the runner's capture class
+- TODO: #3547 Design note: clocks stay synchronous; a late input is bound by its game's own line
+- TODO: #3546 re-kit: the tracer slot of the bullet manager's engine (0.26g); 0.69's clock steering, controller tick and melee hit
+- TODO: #3558 Late inputs measured against a bound, not acted on
+- TODO: #3563 Settings: Reduce input lag with either renderer, a row of the Graphics tab
+- TODO: #3561 Patch 351: an own input after a long frame goes on the current tick and is sent
+- TODO: #3565 No vignette on match maps: the shade at the top of the picture no longer moves over the walls
+- TODO: #3562 Note: resyncs after line loss, and a history deep enough to put a game right
+- TODO: #3564 Patch 353: a game keeps 21 states of its world, a second, not 11
+- TODO: #3566 Patch 354: a late relay is played at its tick while the game keeps a state before it
+- TODO: #3567 VSSK Vychlop: penetration 0.72, VPS x1.1 (VPS as armour took it before the armour rolls were lowered)
+- TODO: #3578 The PT's bonuses on its card; Alt with the kit's round
+- TODO: #3580 Weapons roll stopping power +12/+15/+18 %; the formulas page shows what it does
+- TODO: #3579 12.7x54 PT: chambering speed +50 %, muzzle speed 540 m/s
+- TODO: #3582 Pierces row with the weapon's wall penetration roll, computed by the lobby
+- TODO: #3430 Bot maps: a query's parts and faces in the order of their content, not the trees'
+- TODO: #3583 bots: a route search's open list comes from a thread-local pool, cleared, and goes back when the search ends
+- TODO: #3584 Add optional 3D supersampling with native-resolution HUD
+- TODO: #3585 mapdata: built-keys.tsv re-recorded (#3521, #3535 and #3556 move SRC_TACTICS with match-time code; no built tactics file changes)
+- TODO: #3586 Read packed animation fields in contiguous windows
+- TODO: #3587 Port Close Combat for Free for All with 50 spawn points
+- TODO: #3588 Supply the Close Combat overhead render for the release website
+- TODO: #3589 M4A1 adds 0.7 dispersion per shot
+- TODO: #3435 Bot maps: memo jobs keyed by what they read (read-set keys)
+- TODO: #3592 simulation_changes: one next row
+- TODO: #3621 Revert #3430 and #3435 for release 93 (re-merged after it)
+
 ## 11 Dec, 06:01 — TODO: the owner's words (update required)
 
 <!-- Revision 92 (026g-rev92), released 2026-12-11 06:01 UTC. To be worded for players; what it shipped: -->
