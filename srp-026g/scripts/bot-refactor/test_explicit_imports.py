@@ -29,6 +29,17 @@ class UseLine(unittest.TestCase):
         self.assertEqual(got, sorted(names))
 
 
+class Names(unittest.TestCase):
+    def names(self, msg):
+        return {x for rx in ei.NAME_RES for x in rx.findall(msg)}
+
+    def test_missing_items_are_names_and_a_derive_helper_attribute_is_not(self):
+        self.assertEqual(self.names('cannot find type `Ctx` in this scope'), {'Ctx'})
+        self.assertEqual(self.names('cannot find function, tuple struct or tuple variant `Some2` in this scope'), {'Some2'})
+        self.assertEqual(self.names('cannot find derive macro `Serialize` in this scope'), {'Serialize'})
+        self.assertEqual(self.names('cannot find attribute `serde` in this scope'), set())
+
+
 class ParentOf(unittest.TestCase):
     def test_a_child_file_belongs_to_its_stem_file_or_to_mod_rs(self):
         old = os.getcwd()
