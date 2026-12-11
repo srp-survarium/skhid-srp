@@ -1150,7 +1150,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Ponovno izvlačenje {reroll}, nadograd
 Respawn	Oživljavanje
 Rolls	Nasumični modifikatori
 Selling pays {share} of the price	Prodaja donosi {share} cijene
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Usporavanje = zaustavna moć pogodaka u posljednjih {window}, zbrojeno; najviše {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Svaki pogodak koji prođe kroz oklop dodaje zaustavnu moć oružja × faktor metka; pogoci u posljednjih {window} se zbrajaju, najviše {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Svako usporavanje prekida sprint; trčanje naprijed uspori odmah, bočno, unatrag, s nišanjenjem ili čučeći tijekom {ramp}
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Izmjereno: trčanje naprijed odmah padne na {forward} brzine; ostali pokreti klize do {under} do +{slide}; sve ponovno punom brzinom do +{back}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Rasipanje = oružja + stava + hitaca; pri punom ciljanju samo oružja
 Spread and recoil	Rasipanje i trzaj
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} u sekundi, skok −{jump}; povrat +{regen} u sekundi, {pause} nakon posljednje potrošnje
@@ -1182,7 +1184,15 @@ Chambering × the round's factor	Repetiranje × koeficijent streljiva
 Reload {time}, chambering {chamber}	Punjenje {time}, repetiranje {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Zaustavlja se kada probojnost nije veća od oklopa zida ÷ (1 + probijanje zidova oružja i streljiva)
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + zbroj ispod), od {delay} nakon posljednjeg pogotka
-A hit {each} × {k}; the most {most}	Pogodak {each} × {k}; najviše {most}
+No slow	Bez usporavanja
+Slow, %	Usporavanje, %
+Forward, cm	Naprijed, cm
+Strafe, cm	Bočno, cm
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bez modifikacije → {roll}; meta trči {run} naprijed, {strafe} bočno; metak svakih {gap} ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Jedan pogodak doseže maksimum: modifikacija ovom oružju ništa ne donosi
+Never at the cap at its rate of fire	Uz njegovu brzinu paljbe nikad na maksimumu
+Hits to the cap: {without}, with {roll}: {with}	Pogodaka do maksimuma: {without}, uz {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	Pri {rpm} pogodaka unutar {window}: najviše {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Pogodak: šteta nakon oklopa × udio dijela tijela ide u njegovu zalihu, a × njegov udio boli u bol; analgetici smanjuju udio boli
 A hit: stamina −{base} × {k} = −{drain}	Pogodak: energija −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Vrijeme ciljanja = oružja × (1 + njegov modifikator) × (1 + zbroj ispod)

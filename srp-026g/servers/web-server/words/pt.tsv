@@ -1150,7 +1150,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Novo sorteio {reroll}, melhoria {upgra
 Respawn	Renascimento
 Rolls	Modificadores aleatórios
 Selling pays {share} of the price	Vender rende {share} do preço
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Lentidão = poder de parada dos acertos nos últimos {window}, somado; no máximo {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Cada acerto que causa dano através da armadura soma o poder de parada da arma × o fator da munição; os acertos dos últimos {window} se somam, no máximo {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Qualquer lentidão encerra o sprint; andar para frente desacelera na hora, de lado, para trás, mirando ou agachado ao longo de {ramp}
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Medido: andar para frente cai na hora para {forward} da velocidade; os outros movimentos deslizam até {under} em +{slide}; tudo volta ao normal em +{back}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Dispersão = a da arma + a da postura + a dos tiros; com mira total, só a da arma
 Spread and recoil	Dispersão e recuo
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Corrida −{sprint} por segundo, pulo −{jump}; volta +{regen} por segundo, {pause} após o último uso
@@ -1182,7 +1184,15 @@ Chambering × the round's factor	Engatilhar × fator da munição
 Reload {time}, chambering {chamber}	Recarga {time}, engatilhar {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Para quando a penetração não passa da armadura da parede ÷ (1 + penetração de paredes da arma e da munição)
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + a soma abaixo), a partir de {delay} após o último acerto
-A hit {each} × {k}; the most {most}	Cada acerto {each} × {k}; no máximo {most}
+No slow	Sem lentidão
+Slow, %	Lentidão, %
+Forward, cm	Para frente, cm
+Strafe, cm	De lado, cm
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Sem modificação → {roll}; o alvo corre {run} para frente, {strafe} de lado; uma bala a cada {gap} ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Um acerto já chega ao máximo: a modificação não muda nada nesta arma
+Never at the cap at its rate of fire	Nunca chega ao máximo com a cadência dela
+Hits to the cap: {without}, with {roll}: {with}	Acertos até o máximo: {without}, com {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	A {rpm}, acertos dentro de {window}: no máximo {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Um acerto: dano após a armadura × a parcela da parte vai para a reserva dela, e × a parcela de dor vai para a dor; os analgésicos reduzem a parcela de dor
 A hit: stamina −{base} × {k} = −{drain}	Um acerto: energia −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Tempo de mira = o da arma × (1 + seu modificador) × (1 + a soma abaixo)

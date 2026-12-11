@@ -1150,7 +1150,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Újrasorsolás {reroll}, fejlesztés {
 Respawn	Újraéledés
 Rolls	Véletlen bónuszok
 Selling pays {share} of the price	Eladáskor az ár {share} részét kapod
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Lassulás = az utolsó {window} találatainak megállítóereje, összeadva; legfeljebb {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Minden találat, amely a páncélon át sebez, hozzáadja a fegyver megállítóerejét × a lőszer szorzóját; az utolsó {window} találatai összeadódnak, legfeljebb {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Bármilyen lassulás megszakítja a sprintet; az előre futás azonnal lassul, az oldalazás, hátrálás, célzás vagy guggolás {ramp} alatt
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Mérve: az előre futás azonnal a sebessége {forward}-ára esik; a többi mozgás +{slide}-ig {under}-ra csúszik; mind +{back}-ig visszaáll
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Szórás = a fegyveré + a testhelyzeté + a lövéseké; teljes célzásnál csak a fegyveré
 Spread and recoil	Szórás és visszarúgás
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} másodpercenként, ugrás −{jump}; visszatöltés +{regen} másodpercenként, {pause} az utolsó használat után
@@ -1182,7 +1184,15 @@ Chambering × the round's factor	Csőretöltés × a lőszer szorzója
 Reload {time}, chambering {chamber}	Újratöltés {time}, csőretöltés {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Megáll, ha az átütés nem nagyobb, mint a fal páncélja ÷ (1 + a fegyver és a lőszer falátütése)
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} ÉP/mp × (1 + a lenti összeg), az utolsó találat után {delay} múlva
-A hit {each} × {k}; the most {most}	Találatonként {each} × {k}; legfeljebb {most}
+No slow	Nincs lassulás
+Slow, %	Lassulás, %
+Forward, cm	Előre, cm
+Strafe, cm	Oldalt, cm
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Bónusz nélkül → {roll}; a célpont {run} előre, {strafe} oldalt fut; lövedék {gap}-onként ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Egy találat eléri a felső határt: a bónusz ennél a fegyvernél semmit sem ad
+Never at the cap at its rate of fire	A tűzgyorsaságával sosem éri el a felső határt
+Hits to the cap: {without}, with {roll}: {with}	Találatok a felső határig: {without}, {roll} bónusszal: {with}
+At {rpm}, hits within {window}: at most {n}	{rpm} mellett a(z) {window} alatti találatok: legfeljebb {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Egy találat: a páncél utáni sebzés × a testrész aránya a készletébe megy, × a fájdalomaránya pedig a fájdalomba; a fájdalomcsillapítók csökkentik a fájdalomarányt
 A hit: stamina −{base} × {k} = −{drain}	Egy találat: energia −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Célzási idő = a fegyveré × (1 + a bónusza) × (1 + a lenti összeg)

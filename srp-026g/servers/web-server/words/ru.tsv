@@ -1150,7 +1150,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Переброс {reroll}, улучш�
 Respawn	Возрождение
 Rolls	Случайные модификаторы
 Selling pays {share} of the price	Продажа приносит {share} цены
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Замедление = останавливающая сила попаданий за последние {window}, вместе; не больше {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Каждое попадание, прошедшее через броню, добавляет останавливающую силу оружия × множитель патрона; попадания за последние {window} складываются, не больше {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Любое замедление прерывает спринт; бег вперёд замедляется сразу, стрейф, бег назад, с прицелом или присев — за {ramp}
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Измерено: бег вперёд сразу падает до {forward} скорости; остальные движения плавно доходят до {under} к +{slide}; всё снова в полную силу к +{back}
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Разброс = оружия + от положения + от выстрелов; при полном прицеливании — только оружия
 Spread and recoil	Разброс и отдача
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Спринт −{sprint} в секунду, прыжок −{jump}; восстановление +{regen} в секунду, через {pause} после последней траты
@@ -1182,7 +1184,15 @@ Chambering × the round's factor	Досылание × коэффициент п
 Reload {time}, chambering {chamber}	Перезарядка {time}, досылание {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Останавливается, когда бронебойность не выше брони стены ÷ (1 + пробитие стен оружия и патрона)
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} ОЗ/с × (1 + сумма ниже), через {delay} после последнего попадания
-A hit {each} × {k}; the most {most}	Попадание {each} × {k}; максимум {most}
+No slow	Без замедления
+Slow, %	Замедление, %
+Forward, cm	Вперёд, см
+Strafe, cm	Стрейф, см
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Без модификатора → {roll}; цель бежит {run} вперёд, {strafe} вбок; пуля каждые {gap} ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Одно попадание даёт максимум: модификатор этому оружию ничего не даёт
+Never at the cap at its rate of fire	С таким темпом стрельбы максимум не достигается
+Hits to the cap: {without}, with {roll}: {with}	Попаданий до максимума: {without}, с {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	При {rpm} попаданий за {window}: не больше {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Попадание: урон после брони × доля части тела идёт в её пул, а × её доля боли — в боль; обезболивающие уменьшают долю боли
 A hit: stamina −{base} × {k} = −{drain}	Попадание: энергия −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Время прицеливания = оружия × (1 + его модификатор) × (1 + сумма ниже)
