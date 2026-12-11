@@ -6,11 +6,20 @@ use crate::vostok::log::{line, Piece::*};
 use crate::vostok::render_size::{self, DepthTarget, Size, TargetsSize};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Scale { Native, Percent125, Percent150 }
+pub(super) enum Scale {
+    Native,
+    Supersample(Factor),
+}
 
-impl Scale {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Factor {
+    Percent125,
+    Percent150,
+}
+
+impl Factor {
     fn size(self, output: Size) -> Option<Size> {
-        let quarters = match self { Self::Native => return None, Self::Percent125 => 5, Self::Percent150 => 6 };
+        let quarters = match self { Self::Percent125 => 5, Self::Percent150 => 6 };
         // Half-resolution render targets need even dimensions. 8192 is the
         // feature-level 10 texture limit supported by the 0.26g renderer.
         let side = |n: u32| {
@@ -23,9 +32,9 @@ impl Scale {
 
 enum Frame {
     Native,
-    Requested(Scale),
-    Unavailable(Scale),
-    Scaled(Scale, ThreadBound<DepthTarget>),
+    Requested(Factor),
+    Unavailable(Factor),
+    Scaled(Factor, ThreadBound<DepthTarget>),
 }
 
 impl Frame {
@@ -37,7 +46,7 @@ impl Frame {
 static OWNER: Lock<Frame> = Lock::new(Frame::Native);
 
 pub(super) fn start(thread: &Thread, scale: Scale) {
-    if scale != Scale::Native {
+    if let Scale::Supersample(scale) = scale {
         if render_size::install(thread).is_ok() {
             OWNER.with(thread, |frame| *frame = Frame::Requested(scale));
         } else {
@@ -79,15 +88,10 @@ pub fn on_targets_size(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The window constructor can create native targets before set_size has to resize it.
 /// Force the ordinary resize once in that case, before the first scene is bound.
 pub fn on_output_setup(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let pending = OWNER.with(ctx.thread(), |frame| {
-        if let Frame::Requested(scale) = frame {
-            *frame = Frame::Unavailable(*scale);
-            true
-        } else {
-            false
-        }
-    });
+    let pending = OWNER.with(ctx.thread(), |frame| matches!(frame, Frame::Requested(_)));
     if pending {
+        // set_size constructs the targets and transitions Requested. A frame
+        // without a window leaves the request ready for the first real frame.
         render_size::remake_targets(ctx);
     }
     Flow::Continue
@@ -140,15 +144,23 @@ pub fn on_present_stage(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 
 impl super::ListChoice for Scale {
-    const ALL: &'static [Self] = &[Self::Native, Self::Percent125, Self::Percent150];
+    const ALL: &'static [Self] = &[
+        Self::Native, Self::Supersample(Factor::Percent125), Self::Supersample(Factor::Percent150),
+    ];
 
     fn word(self) -> &'static core::ffi::CStr {
-        match self { Self::Native => c"100", Self::Percent125 => c"125", Self::Percent150 => c"150" }
+        match self {
+            Self::Native => c"100",
+            Self::Supersample(Factor::Percent125) => c"125",
+            Self::Supersample(Factor::Percent150) => c"150",
+        }
     }
 
     fn text(self) -> super::ChoiceText {
         super::ChoiceText::Plain(match self {
-            Self::Native => c"100%", Self::Percent125 => c"125%", Self::Percent150 => c"150%",
+            Self::Native => c"100%",
+            Self::Supersample(Factor::Percent125) => c"125%",
+            Self::Supersample(Factor::Percent150) => c"150%",
         })
     }
 }
@@ -157,7 +169,7 @@ impl super::ListChoice for Scale {
 pub(super) fn running(thread: &Thread) -> Scale {
     OWNER.with(thread, |frame| match frame {
         Frame::Native | Frame::Requested(_) | Frame::Unavailable(_) => Scale::Native,
-        Frame::Scaled(scale, _) => *scale,
+        Frame::Scaled(scale, _) => Scale::Supersample(*scale),
     })
 }
 
@@ -167,9 +179,9 @@ mod tests {
     #[test]
     fn supersampling_uses_even_targets_within_the_device_limit() {
         let hd = Size { width: 1920, height: 1080 };
-        assert_eq!(Scale::Percent125.size(hd), Some(Size { width: 2400, height: 1350 }));
-        assert_eq!(Scale::Percent150.size(hd), Some(Size { width: 2880, height: 1620 }));
-        assert_eq!(Scale::Percent150.size(Size { width: 8192, height: 720 }), None);
-        assert_eq!(Scale::Percent125.size(Size { width: u32::MAX, height: 720 }), None);
+        assert_eq!(Factor::Percent125.size(hd), Some(Size { width: 2400, height: 1350 }));
+        assert_eq!(Factor::Percent150.size(hd), Some(Size { width: 2880, height: 1620 }));
+        assert_eq!(Factor::Percent150.size(Size { width: 8192, height: 720 }), None);
+        assert_eq!(Factor::Percent125.size(Size { width: u32::MAX, height: 720 }), None);
     }
 }
