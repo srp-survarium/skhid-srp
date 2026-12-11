@@ -157,7 +157,7 @@ fn ring_post(tactics: &Tactics, from: Vec3, target: Vec3, now: u32, side: Option
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) {
+    if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {
         return;
     }
     let Some(home) = cx.view.container_of(cx.me.team).map(|c| c.at) else {

@@ -85,7 +85,6 @@ pub mod motor;
 pub mod nav_drift;
 pub mod nav_log;
 pub mod objective;
-pub mod objective_actor;
 pub mod path;
 pub mod pincer;
 pub mod pitch;
@@ -1975,7 +1974,7 @@ impl Bots {
     pub fn set_routes(&mut self, table: &routes::RouteTable) {
         self.layers.routes = table.for_map(self.level, self.mode.rules());
         self.layers.perches = table.perches_for(self.level);
-        self.layers.perch_share = table.perch_share(self.level, self.mode.id());
+        self.layers.perch_share = table.perch_share(self.level, self.mode.objective().score());
     }
 
     /// The map's bushes (`bot-foliage.json`); before [`Self::map_ready`].

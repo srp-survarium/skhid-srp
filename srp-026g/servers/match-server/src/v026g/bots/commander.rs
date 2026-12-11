@@ -61,7 +61,7 @@ fn breach_tick(
         breach::tally::planned(team, started.elapsed());
         planned
     };
-    let points = objective.has_homes().then(|| [view.points[usize::from(team & 1)], view.points[usize::from(1 - (team & 1))]]);
+    let points = (objective.score() == objective::ScoreKind::Items).then(|| [view.points[usize::from(team & 1)], view.points[usize::from(1 - (team & 1))]]);
     let breach_team = breach::Team { mates, size: view.team(team).count(), objective_areas: areas, flank_jobs: &threat.jobs, kills: &threat.kills, points, in_fight, flushed_zones };
     let events = breach::tick(&mut threat.breaches, &mut threat.breach_due, holds, held, &breach_team, &may_try, &mut plan, now, rules);
     for event in events {
@@ -1288,7 +1288,7 @@ impl Bots {
                 .target()
                 .is_some_and(|t| target_flushed_for(&state.knowledge, t.at(), PUSH_FRAG_TARGET_M, now));
             // [OB3] Why the team may open a push: behind, or level with every battery stored and none to come.
-            let opening = (view.objective().has_homes() && home.is_some())
+            let opening = (view.objective().has_items() && home.is_some())
                 .then(|| super::push::opening(&rule, state.signals.score_gap, super::push::Stock::of(view)))
                 .flatten();
             let behind = opening == Some(super::push::Opening::Behind);
@@ -1328,7 +1328,8 @@ impl Bots {
         }
         // Coordinated TDM strike (`tdm.strike`): breaks passive TDM holds when trailing with respawns left.
         if let Some(rule) = tuning.tdm.strike {
-            let tdm_can_respawn = !view.objective().has_homes() && view.can_respawn[usize::from(team & 1)];
+            let tdm_can_respawn =
+                view.objective().score() == objective::ScoreKind::Tickets && view.objective().may_respawn(view, team);
             let ticket_gap = view.points[usize::from(team & 1)] as f32
                 - view.points[usize::from(!team & 1)] as f32;
             let time_left_s = self.teams[usize::from(team)].signals.time_left_s;

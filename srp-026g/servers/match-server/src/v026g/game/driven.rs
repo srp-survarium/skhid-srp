@@ -50,7 +50,7 @@ use crate::v026g::bots::legs::LegDamage;
 use crate::v026g::bots::hazards::Marking;
 use crate::v026g::bots::maps::{MapState, Maps};
 use crate::v026g::bots::motor::Hurt;
-use crate::v026g::bots::objective::Mode;
+use crate::v026g::bots::objective::ModeRules;
 use crate::v026g::bots::pools::Pools;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::foliage::{self, Foliage};
@@ -209,8 +209,8 @@ impl Walkers {
             return None;
         }
         let id = formed.match_id;
-        let mode = match Mode::of_rules(formed.played.mode().rules()) {
-            Ok(mode) => mode,
+        let rules = match ModeRules::of(formed.played.map()) {
+            Ok(rules) => rules,
             Err(error) => {
                 log::warn!("Match {id:#x}: no bots: {error}");
                 return None;
@@ -311,7 +311,7 @@ impl Walkers {
         Some(Self {
             bots: Bots::new_with(
                 id,
-                mode,
+                rules.mode,
                 formed.played.map().level,
                 &teams,
                 &driven,
@@ -347,7 +347,7 @@ impl Walkers {
             walkers.bots.set_pantries(pantries);
             walkers.bots.set_shot_reach(reach);
             // [Gap 13] The mode's plain respawn delay (`mode.parameters.respawn_time`, seconds).
-            walkers.bots.set_plain_respawn_ms(formed.played.map().respawn_time.saturating_mul(1000));
+            walkers.bots.set_plain_respawn_ms(rules.respawn.ms());
             // [Gap 8] The map's spawn protection by team (`respawn_points[i].invulnerability_time`).
             walkers.bots.set_spawn_protection_ms(formed.played.map().spawn_protection_ms);
             for (place, armour) in armours.into_iter().enumerate() {

@@ -407,7 +407,7 @@ pub fn bot_maps<'a>(maps: impl Iterator<Item = &'a MapMode>, dir: &std::path::Pa
 }
 
 /// Whether the server's bots play `mode` ([`bot_maps`]): batteries and Team Deathmatch; the match server refuses them
-/// in any other (`bots::objective::Mode::of_match`), timed batteries too.
+/// in any other (`bots::objective::ModeRules::for_match`), timed batteries too.
 pub fn bots_play(mode: maps::GameMode) -> bool {
     matches!(mode, maps::GameMode::Batteries | maps::GameMode::TeamDeathmatch)
 }
