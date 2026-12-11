@@ -375,6 +375,13 @@ pub struct GridTuning {
     /// alone. OFF: the motor does not walk on after a landing (#2880's walk-on failed its bench, its presses not up 42 %), so a
     /// link taught a press only the walk-on lands would be pressed let go and missed. A grid is the map's (see `gap_links`).
     pub landing_walk_on: bool,
+    /// [press rest] Whether the maps' walk grids choose a link's press resting on the take-off's own floor (a slow press whose
+    /// walk-up starts on another floor is passed over while another lands) and, among the presses with a 0.2 m window, the one in
+    /// the middle of the widest run of landing leads of its gait (`mapdata::Body::press_rest_centre`). Off: the most landing
+    /// neighbours first; level_03 day 2's 2.13 m climb (8.41, 1.68, -21.26) then stores slow 4 steps 0.2 m out, the end of its
+    /// run, resting 0.29 m under the take-off, where the bots' rests ended (the exe lands it at 0.0-0.1 m, rig_real_v3). A grid
+    /// is the map's (see `gap_links`).
+    pub press_rest_centre: bool,
 }
 
 /// [A333] How near a wall the client's body stands, metres: its standing cylinder's radius 0.38 (the stand capsule's 0.76 m
@@ -439,6 +446,7 @@ impl Default for GridTuning {
             window_leads_flown: true,
             drop_landings_flown: true,
             landing_walk_on: false,
+            press_rest_centre: true,
         }
     }
 }
@@ -508,6 +516,7 @@ impl GridTuning {
             window_leads_flown: self.window_leads_flown,
             drop_landings_flown: self.drop_landings_flown,
             landing_walk_on: self.landing_walk_on,
+            press_rest_centre: self.press_rest_centre,
             ..body
         }
     }
