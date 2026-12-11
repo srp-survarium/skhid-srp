@@ -99,8 +99,9 @@ FIRST_MAP_ID = 300
 # the counts those lists expect. 241 since London (v0.42)'s nine rows (290-298, pack london-v042) and
 # one more landed before it (2026-11-22; the build said 241 where the list said 231); 243 with
 # Vostok (v0.69)'s two (258, 259, pack vostok-069d); 247 with School (v0.69)'s four (pack school-069d);
-# 251 with Cologne (v0.69)'s four (543-546, pack cologne-069d).
-MAPS_DICT_COUNT = 251
+# 251 with Cologne (v0.69)'s four (543-546, pack cologne-069d); 311 with Vector Laboratory and Cologne (v0.25)'s sixty
+# (711-770, packs vector-v025 and cologne-v025).
+MAPS_DICT_COUNT = 311
 FOLDER = 'artefact_hunt'
 BOX = 'item/storage_device/box_atlant8c'
 # Its bounding box (render/export_properties): half its width in x and z, its height over its foot.

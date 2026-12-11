@@ -50,6 +50,8 @@ PROVEN from `projects/*` and `gameplay/game_modes/*.options` (`match_making_para
 | 28 | v069d_level_03 | Vostok Radar Station (v0.69) (skhid's pack `vostok-069d`, ids 258 and 259, Blackout 551, Free for All 552, `vostok-069d.md`) | day × _2 _4 | — |
 | 30 | v069d_level_08 | Cologne (v0.69) (skhid's pack `cologne-069d`, ids 543-546, Blackout 549, Free for All 550, Freeze Tag 453, Artifact Hunt 353, `cologne-069d.md`) | day × _2 _3 _4 _5 | — |
 | 32 | v044a_level_09 | London (v0.42) (skhid's pack `london-v042`, ids 290-298, `london-v042.md`) | day, rain, evening × _2 _3 _4 | — |
+| 34 | v025c_level_07 | Vector Laboratory (v0.25) (skhid's pack `vector-v025`, ids 711-740, `vector-cologne-v025.md`) | day, evening, rain × _2 _3 _4 _5 _8 _ah | — |
+| 35 | v025c_level_08 | Cologne (v0.25) (skhid's pack `cologne-v025`, ids 741-770, `vector-cologne-v025.md`) | day, evening, prerain × _2 _3 _4 _5 _8 _ah | — |
 | 88 | test/tt5, test/tdm_test, test/artefact_testlevel | test maps | **no `projects/test/*` in the db** | — |
 
 - `lobby_scene/day` still exists (client only). PROVEN.

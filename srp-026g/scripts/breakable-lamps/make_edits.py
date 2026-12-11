@@ -25,8 +25,8 @@ spec.loader.exec_module(probe_light)
 # The prefixes a fixture model has: stock, and the ports' own copies of the models (a port imports a
 # model under its namespace where its materials or settings differ from players'; the London ports'
 # lamps are such copies, the same meshes, and the 0.69d ports' (v069d_<map>/)).
-PORT_PREFIXES = ('', 'ported/v011e/', 'ported/v021d/', 'ported/v032a/', 'ported/v044a/', 'v069d_rudnya/', 'v069d_vostok/',
-                 'v069d_cologne/')
+PORT_PREFIXES = ('', 'ported/v011e/', 'ported/v021d/', 'ported/v025c/', 'ported/v032a/', 'ported/v044a/', 'v069d_rudnya/',
+                 'v069d_vostok/', 'v069d_cologne/')
 # The London ports' fixtures, beside the stock ones the older ports never had.
 LONDON_PREFIXES = ('ported/v032a/', 'ported/v044a/')
 BASE_REPLACEMENTS = {
@@ -245,12 +245,16 @@ def is_red(colour):
     return red >= 2 * max(green, blue)
 
 
-def nearest_fixture(path, position, centers, limit, among=None):
+def nearest_fixture(path, position, centers, limit, among=None, twins=()):
+    """The fixture nearest `position` within `limit`; two about as near are an error, but for two
+    of `twins` (index pairs: the tubes of one housing, each a fixture of its own, which 0.25c lights
+    from between them): the nearer then."""
     among = range(len(centers)) if among is None else among
     distances = sorted((math.dist(position, centers[i]), i) for i in among)
     if not distances or distances[0][0] > limit:
         return None
-    if len(distances) > 1 and distances[1][0] - distances[0][0] < 0.15:
+    if len(distances) > 1 and distances[1][0] - distances[0][0] < 0.15 \
+            and frozenset((distances[0][1], distances[1][1])) not in twins:
         raise ValueError(f'{path}: ambiguous light/cone at {position}')
     return distances[0][1]
 
@@ -312,8 +316,12 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
     centers = [[(a + b) / 2 for a, b in zip(lo, hi)] for lo, hi in boxes]
     lights, cones = [[] for _ in lamps], [[] for _ in lamps]
 
+    # The tubes of one housing (three fx/lamp2 tubes 0.2 m apart): any two are twins.
+    tubes = [i for i, group in enumerate(lamps) if all(v['visual_name'] in TUBE_GLASS for _, v in group)]
+    twins = {frozenset((a, b)) for a in tubes for b in tubes if a < b and math.dist(centers[a], centers[b]) < 0.5}
+
     def nearest(position, limit, among=None):
-        return nearest_fixture(path, position, centers, limit, among)
+        return nearest_fixture(path, position, centers, limit, among, twins)
 
     alarms = [i for i, group in enumerate(lamps) if any(v['visual_name'] in LIT_ALARMS for _, v in group)]
     lanterns = [i for i, group in enumerate(lamps) if any(v['visual_name'] in LANTERN_GLASS for _, v in group)]
@@ -647,7 +655,10 @@ def main():
     args = parser.parse_args()
     projects = []
     for p in sorted((args.projects / 'projects').glob('*/*/client_project')):
-        if p.parts[-3] != 'lobby_scene' and p.parts[-2].endswith(('_2', '_3', '_4', '_5')):
+        # The 0.25c ports build their Free for All and Artifact Hunt projects themselves (not copies made
+        # after this list): they take their lamps here too.
+        modes = ('_2', '_3', '_4', '_5') + (('_8', '_ah') if p.parts[-3].startswith('v025c_') else ())
+        if p.parts[-3] != 'lobby_scene' and p.parts[-2].endswith(modes):
             projects.append(p)
     used = {named(v).get('visual_name') for p in projects
             for v in tree(p.read_bytes()).get('render_visuals', [])} & PARTS

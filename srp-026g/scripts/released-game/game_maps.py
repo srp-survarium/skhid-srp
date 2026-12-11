@@ -40,7 +40,7 @@ WANTED = ["client_project", "gameplay/game_modes/", "gameplay/db_static_dictiona
 # The builds a map's scene comes from, in the order lists show them (crates/survarium/src/v026g/maps.rs,
 # `Build`): its configs' `mode.srp_build` where they have one (v032, v042: the two Londons, whatever
 # their projects are called), else a ported project's prefix; a project with neither is 0.26g's.
-BUILDS = ("v026g", "v011e", "v021d", "v032", "v042", "v069d", "v010b")
+BUILDS = ("v026g", "v011e", "v021d", "v025c", "v032", "v042", "v069d", "v010b")
 
 
 def load(raw, path):

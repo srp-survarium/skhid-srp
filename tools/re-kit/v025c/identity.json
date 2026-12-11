@@ -1,0 +1,59 @@
+{
+ "build": "0.25c (build 1550)",
+ "file": "game/binaries/x86/survarium.exe",
+ "unpacked_sha256": "c068ebe6c87488f4eec810b660bb6285390edff7a77d11f7f440e9b44d2d4219",
+ "decoded_sha256": "98614f461a2e0a76ef1f2ff257b578528a585e32d660fc219d9d25939ce5108c",
+ "decoding": "x86 BCJ (lzma FILTER_X86, start offset 0)",
+ "image_base": "0x10000",
+ "sections": [
+  {
+   "name": ".text",
+   "va": "0x11000",
+   "vsize": "0x7018ab",
+   "raw": "0x400",
+   "rsize": "0x701a00"
+  },
+  {
+   "name": ".rdata",
+   "va": "0x713000",
+   "vsize": "0x1d7210",
+   "raw": "0x701e00",
+   "rsize": "0x1d7400"
+  },
+  {
+   "name": ".data",
+   "va": "0x8eb000",
+   "vsize": "0x9840040",
+   "raw": "0x8d9200",
+   "rsize": "0x79e00"
+  },
+  {
+   "name": "STLPORT_",
+   "va": "0xa12c000",
+   "vsize": "0x20",
+   "raw": "0x953000",
+   "rsize": "0x200"
+  },
+  {
+   "name": ".tls",
+   "va": "0xa12d000",
+   "vsize": "0x11",
+   "raw": "0x953200",
+   "rsize": "0x200"
+  },
+  {
+   "name": ".rsrc",
+   "va": "0xa12e000",
+   "vsize": "0x893d4",
+   "raw": "0x953400",
+   "rsize": "0x89400"
+  },
+  {
+   "name": ".reloc",
+   "va": "0xa1b8000",
+   "vsize": "0xd572a",
+   "raw": "0x9dc800",
+   "rsize": "0xd5800"
+  }
+ ]
+}

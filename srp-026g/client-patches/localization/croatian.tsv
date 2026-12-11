@@ -2923,6 +2923,8 @@ st_level_29_name	Rudnja (v0.21)
 st_level_30_name	Köln (v0.69)
 st_level_31_name	Kemijska tvornica (v0.21)
 st_level_32_name	London (v0.42)
+st_level_34_name	Laboratorij Vector (v0.25)
+st_level_35_name	Köln (v0.25)
 st_lifebone_activation_hint	Kokotić je aktiviran! Sve su kritične rane izliječene! Zdravlje je obnovljeno!
 st_lifebone_pickup_hint	Artefakt Kokotić. Povećava obnovu zdravlja. 
 st_lightning_quality_option	Kvaliteta osvjetljenja
@@ -4380,6 +4382,7 @@ st_srp_map_chemical_plant	Kemijska tvornica
 st_srp_map_chemical_plant_v011	Kemijska tvornica (v0.11)
 st_srp_map_chemical_plant_v021	Kemijska tvornica (v0.21)
 st_srp_map_cologne	Köln
+st_srp_map_cologne_v025	Köln (v0.25)
 st_srp_map_cologne_v069	Köln (v0.69)
 st_srp_map_cs_mp_atp	Vozni park
 st_srp_map_cs_mp_bath	Pokusni bazen
@@ -4405,6 +4408,7 @@ st_srp_map_soc_ug_station	Postaja
 st_srp_map_tarakanovsky_fort	Tarakanovska utvrda
 st_srp_map_tarakanovsky_fort_v021	Tarakanovska utvrda (v0.21)
 st_srp_map_vector	Laboratorij Vector
+st_srp_map_vector_v025	Laboratorij Vector (v0.25)
 st_srp_map_vostok	Radarska postaja Vostok
 st_srp_map_vostok_v011	Radarska postaja Vostok (v0.11)
 st_srp_map_vostok_v021	Radarska postaja Vostok (v0.21)

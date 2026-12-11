@@ -2923,6 +2923,8 @@ st_level_29_name	Рудня (v0.21)
 st_level_30_name	Кельн (v0.69)
 st_level_31_name	Химзавод (v0.21)
 st_level_32_name	Лондон (v0.42)
+st_level_34_name	Лаборатория "Вектор" (v0.25)
+st_level_35_name	Кельн (v0.25)
 st_lifebone_activation_hint	Живокост активирован! Все критические повреждения вылечены! Здоровье восстановлено!
 st_lifebone_pickup_hint	Артефакт Живокост. Повышает регенерацию здоровья.
 st_lightning_quality_option	Качество освещения
@@ -4380,6 +4382,7 @@ st_srp_map_chemical_plant	Химзавод
 st_srp_map_chemical_plant_v011	Химзавод (v0.11)
 st_srp_map_chemical_plant_v021	Химзавод (v0.21)
 st_srp_map_cologne	Кельн
+st_srp_map_cologne_v025	Кельн (v0.25)
 st_srp_map_cologne_v069	Кельн (v0.69)
 st_srp_map_cs_mp_atp	АТП
 st_srp_map_cs_mp_bath	Бассейн
@@ -4405,6 +4408,7 @@ st_srp_map_soc_ug_station	Станция
 st_srp_map_tarakanovsky_fort	Таракановский форт
 st_srp_map_tarakanovsky_fort_v021	Таракановский форт (v0.21)
 st_srp_map_vector	Лаборатория "Вектор"
+st_srp_map_vector_v025	Лаборатория "Вектор" (v0.25)
 st_srp_map_vostok	РЛС "Восток"
 st_srp_map_vostok_v011	РЛС "Восток" (v0.11)
 st_srp_map_vostok_v021	РЛС "Восток" (v0.21)

@@ -2923,6 +2923,8 @@ st_level_29_name	Rudnja (v0.21)
 st_level_30_name	Keln (v0.69)
 st_level_31_name	Hemijska fabrika (v0.21)
 st_level_32_name	London (v0.42)
+st_level_34_name	Laboratorija Vektor (v0.25)
+st_level_35_name	Keln (v0.25)
 st_lifebone_activation_hint	Živokost je aktivirana! Sve kritične povrede su izlečene! Zdravlje je obnovljeno!
 st_lifebone_pickup_hint	Artefakt Živokost. Ubrzava obnovu zdravlja.
 st_lightning_quality_option	Kvalitet osvetljenja
@@ -4380,6 +4382,7 @@ st_srp_map_chemical_plant	Hemijska fabrika
 st_srp_map_chemical_plant_v011	Hemijska fabrika (v0.11)
 st_srp_map_chemical_plant_v021	Hemijska fabrika (v0.21)
 st_srp_map_cologne	Keln
+st_srp_map_cologne_v025	Keln (v0.25)
 st_srp_map_cologne_v069	Keln (v0.69)
 st_srp_map_cs_mp_atp	Vehicle Station
 st_srp_map_cs_mp_bath	Experimental Pool
@@ -4405,6 +4408,7 @@ st_srp_map_soc_ug_station	Station
 st_srp_map_tarakanovsky_fort	Tarakanovski fort
 st_srp_map_tarakanovsky_fort_v021	Tarakanovski fort (v0.21)
 st_srp_map_vector	Laboratorija Vektor
+st_srp_map_vector_v025	Laboratorija Vektor (v0.25)
 st_srp_map_vostok	Radarska stanica Vostok
 st_srp_map_vostok_v011	Radarska stanica Vostok (v0.11)
 st_srp_map_vostok_v021	Radarska stanica Vostok (v0.21)

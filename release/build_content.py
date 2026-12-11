@@ -158,6 +158,15 @@ TYPE_ALLOWLIST = {
        "0.44a5's London rain and evening; load_environment_properties_impl 0x34E1E0 reads float/int "
        'numerically (stratosphere 0x34E84F)'
        for weather in ('rain', 'evening') for mode in (2, 3, 4, 8, 'ah')},
+    # Vector Laboratory and Cologne (v0.25) (packs vector-v025, cologne-v025): 0.25c's mie_fog_height_falloff
+    # (18.49 on Vector's day), renamed to 0.26g's mie_fog_falloff_height (the same offset +0x164, the same
+    # 1 / x in atmosphere_parameters3), a fraction where 0.26g's corpus has whole numbers.
+    **{(f'projects/v025c_level_{level}/{weather}_{mode}/client_project',
+        '/client_objects[environment]/properties/mie_fog_falloff_height'):
+       "0.25c's mie_fog_height_falloff; load_environment_properties_impl 0x34E1E0 reads float/int "
+       'numerically (Mie height 0x34ECDC)'
+       for level, weathers in (('07', ('day', 'evening', 'rain')), ('08', ('day', 'evening', 'prerain')))
+       for weather in weathers for mode in (2, 3, 4, 5, 8, 'ah')},
     # Original 0.21 weather scalar representations, scoped to the exact
     # projects/keys that differ from the 0.26 corpus. The native reader tests
     # binary-config type 2 then uses movss; otherwise it uses cvtsi2ss. Keep

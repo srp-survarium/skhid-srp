@@ -534,12 +534,14 @@ impl Place {
 
 /// The build a map's scene comes from, in the order lists show them (the owner,
 /// 2026-11-19: 0.26 maps, 0.11, 0.21, 0.69, the STALKER maps; 2026-11-20: the two
-/// Londons, 0.32's and 0.42's rework, after the 0.21 maps).
+/// Londons, 0.32's and 0.42's rework, after the 0.21 maps; 2026-12-11: Vector
+/// Laboratory and Cologne as 0.25c drew them, between 0.21 and 0.32).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Build {
     V026,
     V011,
     V021,
+    V025,
     V032,
     V042,
     V069,
@@ -554,6 +556,7 @@ impl Build {
         match tag {
             "v011e" => Some(Self::V011),
             "v021d" => Some(Self::V021),
+            "v025c" => Some(Self::V025),
             "v032" => Some(Self::V032),
             "v042" => Some(Self::V042),
             "v069d" => Some(Self::V069),
@@ -1615,13 +1618,15 @@ mod tests {
         let reworked = added(201, 32, "v044a_level_09/day_4", Some("v042"));
         let london = added(202, 9, "level_09/day_4", Some("v032"));
         let v021 = added(203, 10, "v021d_level_03/day_4", None);
+        let v025 = added(207, 34, "v025c_level_07/day_4", None);
         let mut builds =
-            [&v069, &reworked, &london, &v021].map(|map| (build_of(map).unwrap(), map.level));
+            [&v069, &reworked, &london, &v021, &v025].map(|map| (build_of(map).unwrap(), map.level));
         builds.sort();
         assert_eq!(
             builds,
             [
                 (Build::V021, 10),
+                (Build::V025, 34),
                 (Build::V032, 9),
                 (Build::V042, 32),
                 (Build::V069, 14)
