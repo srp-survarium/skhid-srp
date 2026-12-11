@@ -32,22 +32,28 @@ pub const PLACES: [[f32; 2]; 8] = [
     [-0.4375, 7.0 / 18.0],
 ];
 
-/// The frame's place in [`PLACES`], counted by the render thread at each
-/// jittered frame (push_jittering runs once a frame, before the post-process
-/// reads it).
-static PLACE: AtomicU32 = AtomicU32::new(0);
+/// The jittered frames, counted by the render thread (push_jittering runs once
+/// a frame, before the post-process reads it), from 0 up to [`FRAMES`] and
+/// round again; the frame's place in [`PLACES`] is the count's last three bits.
+static FRAME: AtomicU32 = AtomicU32::new(0);
+
+/// The count's period: a multiple of the eight places, small enough for any
+/// reading of the resolve's integer constant.
+const FRAMES: u32 = 1 << 20;
 
 /// `taa.jitter_offsets`: this frame's place, the next of the eight.
 pub fn on_jitter(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let place = (PLACE.load(Ordering::Relaxed) + 1) % PLACES.len() as u32;
-    PLACE.store(place, Ordering::Relaxed);
-    render_stage::set_jitter(ctx, PLACES[place as usize]);
+    let frame = (FRAME.load(Ordering::Relaxed) + 1) % FRAMES;
+    FRAME.store(frame, Ordering::Relaxed);
+    render_stage::set_jitter(ctx, PLACES[(frame % PLACES.len() as u32) as usize]);
     Flow::Continue
 }
 
-/// `postprocess.taa_frame_index`: the resolve is told the frame's place.
+/// `postprocess.taa_frame_index`: the resolve is told the frame's count; it
+/// takes the place from its last three bits, and the dither of its 8-bit
+/// picture from all of it (temporal-aa@9).
 pub fn on_frame_index(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    render_stage::set_taa_frame_index(ctx, PLACE.load(Ordering::Relaxed));
+    render_stage::set_taa_frame_index(ctx, FRAME.load(Ordering::Relaxed));
     Flow::Continue
 }
 
