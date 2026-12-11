@@ -9,6 +9,21 @@ release that made it what it is now.
 
 ---
 
+## 11 Dec, 06:01 — TODO: the owner's words (update required)
+
+<!-- Revision 92 (026g-rev92), released 2026-12-11 06:01 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3514 temporal-aa@7: what is drawn over the world without depth is not smeared
+- TODO: #3517 SOCOM 16: hip-fire spread as the Vychlop's (multiplier 4)
+- TODO: #3518 SOCOM 16: recoil as the SCAR-H's
+- TODO: #3516 Camouflage atlas: real names and Ivan's pictures for 42 camouflages (camo-atlas@16)
+- TODO: #3519 Wiki: the formulas page's last six cards fill again; item lists in proportion; the calculator's open list is opaque
+- TODO: #3520 temporal-aa@8: 2xTAA as sharp as revision 90, still steady in motion
+- TODO: #3521 Bots: goal loops, Cut searches, stuck walk links, human lanes (bot-fix branch into main)
+- TODO: #3522 build-content: the SOCOM 16's hip-fire factor may be a float, as the M4A1's
+- TODO: #3533 bots tests: the collect scenario checks the take's ask of the drive (press_on_meet), not a press of the play's own
+- TODO: #3535 bots: refactor Phase 0, proof gates and safety net (no behaviour change)
+
 ## 10 Dec, 06:38 — TODO: the owner's words (update required)
 
 <!-- Revision 91 (026g-rev91), released 2026-12-10 06:38 UTC. To be worded for players; what it shipped: -->
