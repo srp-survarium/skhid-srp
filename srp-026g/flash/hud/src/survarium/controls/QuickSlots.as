@@ -47,13 +47,14 @@ package survarium.controls
       private var _nativeSlots:Array = [];
       private var _activities:Array = [];
 
-      public static function powerLabel(uses:uint, kept:Number) : String
+      // power: in millionths of full, as the hook sends it.
+      public static function powerLabel(power:uint) : String
       {
-         var percent:Number = 100 * Math.pow(kept,uses);
+         var percent:Number = power / 10000;
          return percent < 1 ? "<1%" : Math.round(percent) + "%";
       }
 
-      public function setActivity(slot:uint, phase:uint, remaining:uint, duration:uint) : Boolean
+      public function setActivity(slot:uint, phase:uint, remaining:uint, duration:uint, power:uint = 0) : Boolean
       {
          if(slot > TANK_CELL) return false;
          var seconds:uint = phase == 2 ? Math.ceil(remaining / 1000) : 0;
@@ -65,22 +66,31 @@ package survarium.controls
             phase = ACTIVITY_WEAR;
             var now:int = getTimer();
             var copy:Boolean = old && old.phase == phase && old.id == duration && old.kept == kept;
+            var label:String = powerLabel(power);
             if(copy && old.uses == remaining)
             {
+               // The same uses: a restoring copy's power climbs (patch 109) between them.
+               var changed:Boolean = old.power != label;
+               old.power = label;
                // previous: the power shown before the drop; since: when the switch began (null
                // while the copy is still active).
-               if(!old.previous) return false;
-               if(old.since == null)
+               if(old.previous && old.since == null)
                {
                   var native:Object = _nativeSlots[slot];
-                  if(!native || !(native.cooldown > 0)) return false;
-                  old.since = now;
+                  if(native && native.cooldown > 0)
+                  {
+                     old.since = now;
+                     changed = true;
+                  }
                }
-               else if(now - old.since < WEAR_SWITCH_MS) return false;
-               else old.previous = null;
+               else if(old.previous && now - old.since >= WEAR_SWITCH_MS)
+               {
+                  old.previous = null;
+                  changed = true;
+               }
+               if(!changed) return false;
                return _nativeSlots[slot] ? renderSlot(presentation(_nativeSlots[slot])) : false;
             }
-            var label:String = powerLabel(remaining,kept);
             var shown:String = copy ? (old.previous && old.since == null ? old.previous : old.power) : null;
             _activities[slot] = {phase:phase, kept:kept, uses:remaining, power:label, id:duration,
                previous:copy && old.uses < remaining && shown != label ? shown : null, since:null};

@@ -468,6 +468,29 @@ impl Restoration {
         }
     }
 
+    /// A resting copy's share of full power at `now` (its holder's time, every use up to it
+    /// given back): the line, its level plus what it has made up towards the use that comes back
+    /// next, reached at that use's instant. Shown in the quick slot only; the world keeps the count.
+    pub fn line(self, wear: ArtefactWear, rate: WearRate, now: GameTime) -> f32 {
+        let uses = wear.uses().min(self.empty(rate) + 1);
+        if uses == 0 {
+            return 1.0;
+        }
+        let next = now.0.wrapping_add(1);
+        let (above, level) = (self.level(uses - 1, rate), self.level(uses, rate));
+        let left = self.wait(uses, rate, next) + 1;
+        above.saturating_sub(left).max(level) as f32 / self.full_ms.get() as f32
+    }
+
+    /// The ms from `first` to the first instant at or after it at which a copy's `uses`-th use
+    /// comes back (`uses` above 0, at most one past `empty`).
+    fn wait(self, uses: u16, rate: WearRate, first: u32) -> u32 {
+        // In u32 alone (the arena has no 64-bit division).
+        let period = self.full_ms.get() - self.level(1, rate);
+        let (phase, past) = (self.level(uses - 1, rate) % period, first % period);
+        if phase >= past { phase - past } else { phase + (period - past) }
+    }
+
     /// The uses that come back at the instants in first..=last.
     fn restored_in(self, wear: ArtefactWear, rate: WearRate, first: u32, last: u32) -> ArtefactWear {
         // Every count past the first at level 0 comes back at the same instant as that one.
@@ -475,11 +498,8 @@ impl Restoration {
         if uses == 0 {
             return wear;
         }
-        // In u32 alone (the arena has no 64-bit division); past the clock's top is past `last`.
-        let period = self.full_ms.get() - self.level(1, rate);
-        let (phase, past) = (self.level(uses - 1, rate) % period, first % period);
-        let wait = if phase >= past { phase - past } else { phase + (period - past) };
-        let Some(mut at) = first.checked_add(wait).filter(|&at| at <= last) else {
+        // Past the clock's top is past `last`.
+        let Some(mut at) = first.checked_add(self.wait(uses, rate, first)).filter(|&at| at <= last) else {
             return wear;
         };
         let mut uses = uses - 1;
@@ -779,6 +799,28 @@ mod tests {
             let split = tick(Standard, tick(Standard, uses, u32::MAX, first), now, now + 1);
             assert_eq!(tick(Standard, uses, now, elapsed), split, "{uses} {now} {elapsed}");
         }
+    }
+
+    #[test]
+    fn the_shown_line_climbs_to_each_use_as_it_comes_back() {
+        use WearRate::{Master, Standard};
+        let one = Restoration::per_second(0.0008).unwrap();
+        let line = |rate, uses, now| one.line(ArtefactWear::new(uses), rate, GameTime(now)) * 1_250_000.0;
+        // Three spent, back at 50 s, 250 s and 500 s: the line reaches each level a ms before.
+        assert_eq!([line(Standard, 3, 0), line(Standard, 3, 49_999)], [750_000.0, 799_999.0]);
+        assert_eq!([line(Standard, 2, 50_000), line(Standard, 2, 249_999)], [800_000.0, 999_999.0]);
+        assert_eq!([line(Standard, 1, 250_000), line(Standard, 0, 250_000)], [1_000_000.0, 1_250_000.0]);
+        // A first use whose instant is further than its step: its level until the line reaches it.
+        assert_eq!(line(Master, 5, 36_250), 820_125.0);
+        // Ticked and shown together, the line only climbs, and to full.
+        let (mut uses, mut shown) = (3, 0.0);
+        for now in (50..=500_000).step_by(50) {
+            uses = one.restored(ArtefactWear::new(uses), Standard, GameTime(now), 50).uses();
+            let at = line(Standard, uses, now);
+            assert!(at >= shown, "{now}: {at} < {shown}");
+            shown = at;
+        }
+        assert_eq!((uses, shown), (0, 1_250_000.0));
     }
 
     #[test]
