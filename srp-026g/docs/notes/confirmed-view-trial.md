@@ -185,26 +185,65 @@ byte's domain (`rewind::Choice`) and the static-info entry.
 
 ## What the trial counts
 
-For the per-match summary (the measurement's part). Every count is a game's own: of what it
-showed and of shots its own player fired or took.
+A game counts them in a match that plays the trial while its hit registration is recorded (patch
+286: the player ticked the launcher's "Measure performance"), and tells them in the hit report's
+trial block (`srp_validate::hit_report::confirmed`, tag 1, 254 bytes of the block's 255; the exe's
+`confirmed_view/counts.rs`): cumulative, a minute and the close, one line a player in
+`logs/hits.log`. `release/perf-table <perf.log> --hits <hits.log>` makes the tables: by match and by
+player, the player shooting and the player hit apart, and matches that play the trial against those
+that do not. Every count is a game's own: of what it showed and of shots its own player fired or
+took. In any other match nothing here is counted and the block is "none".
 
-- **Shown against final.** Once a grid tick G for each other living player: the place this
-  game drew him at in its first frame at or after G, against his final place then (the
-  ring's root of G once G is behind the event horizon). In cm, as counts in the bins 2, 5,
-  10, 20, 40 and over, with the sum and the greatest. Kept apart by what he finally did
-  around G: a jump or fall (over 1.5 m/s up or down), a reversal (his horizontal velocity
-  turned by over 120 degrees within 150 ms, above 1.5 m/s before and after), an abrupt stop
-  (over 2.5 m/s lost in one tick), a crouch change (his crouch key changed within the age
-  before G: his head's height is not placed by the ring), and the rest.
-- **Shown from a place that later moved.** The same ticks, counted when the ring's root the
-  draw used was not its final one, with the cm it moved.
-- **Rewound hits.** Each kept hit of a bullet on a player with an age over 0, where this
-  game's player is the shooter or the target, each side counted apart: the age (ms, sum and
-  greatest), the cm from the place tested to the target's own feet at that grid step (the
-  same bins), and how many had the level between the bullet's start and the target's middle
-  at that step (hit behind cover).
-- **Markers.** Of this game's player's bullets: hit markers shown at once with no kept hit
-  of that bullet, and kept hits with no marker.
+- **The age shown.** The seconds this game showed the others at each age level (0, 15, .. 150 ms:
+  the age its player has in force, the watched player's while he spectates), from the frames' time.
+  A match whose seconds are all at 0 did not exercise the trial (bots alone: nothing is declared).
+- **Shown against final.** Once a grid tick G for each other living player: the place this game
+  drew him at in its first frame at or after G, against where he finally was at that frame's time
+  (between his final roots of G and G + 50; a root is final once the world's event horizon has
+  passed it, so a tick is judged 550 ms later). Over the level (the horizontal distance): ticks by
+  mm to 50, 100, 200, 400 and over, with the sum, and the greatest of all. Kept apart by what he
+  finally did in the 200 ms to G: a jump or fall (over 1.5 m/s up or down in a tick), a reversal
+  (his horizontal velocity turned by over 120 degrees, above 1.5 m/s before and after), an abrupt
+  stop (over 2.5 m/s lost from one tick to the next), a crouch change (his controller's crouch
+  changed in the 150 ms to G: his head's height is not placed by the ring), and the rest, told in
+  that order.
+- **Shown under the final place.** The same ticks, by how far under his final feet he was drawn:
+  over 10 to 20, to 40 and over 40 cm (a body that has landed and is still shown falling).
+- **Shown from a place that later moved.** The same ticks, counted when one of the two ring roots
+  the draw lay between was written again 1 cm or more elsewhere by a later simulation of its step
+  (a late input), with the cm it moved.
+- **Steps of a drawn place.** Every frame for each drawn player: how far his drawn place went
+  beyond smooth motion since the frame before, counted over 3 to 5, over 5 to 10 and over 10 cm.
+  Smooth is any velocity between the frames' before and after: a stop, a start or a turn is no
+  step, a place that jumps is its jump. By what happened in the frame: a late input moved a root
+  the draw lies on, the shown age changed, the shown time crossed a ring knot, any other. Told a
+  minute of a drawn player (the ticks are his time on screen).
+- **Rewound hits.** Each kept hit of a bullet on a player tested at an age over 0, where this
+  game's player is the shooter or the target, each side counted apart, once the world past the
+  horizon has it (a shotgun's pellets of one ms are one): by the level of the age applied (the
+  declared one, or less where the match's rule limits it), with the sum of the ages the shooters
+  had declared; by the mm from the place tested to where the target stood when the bullet crossed
+  him (patch 103's place: the same bins, the sum); how many were behind cover (the level, its
+  leaves let through, stood between the bullet's ray's start and the struck point of his body
+  there, a quarter metre before it); and the same three for the hits whose target's own declared
+  age was 30 ms or more under his shooter's.
+- **Markers, kills and trades.** The hit report's own counts, in every recorded match: markers
+  with no confirmed hit, confirmed hits with no marker, the player's kept kills and deaths, and
+  the deaths within 100 ms of his own kill of his killer (both died).
+
+Counted otherwise than first written here, and why:
+
+- The final place is the one at the frame's own time, not the root of G: at 5 m/s a frame 10 ms
+  into the tick is 5 cm from the root before anything is wrong.
+- A rewound hit's distance is from where the target stood when the bullet crossed him, not from
+  his feet at the grid step: that step's own move (up to 25 cm) is patch 103's, the same in a match
+  without the trial. Cover is tested to the struck point of his body there, not to his middle: a
+  head over a wall is hit with the middle behind it in any match.
+- The ticks shown under the final place are ticks' first frames, not every frame: a frame's final
+  place is known 550 ms later, and keeping every frame's draw of 19 players until then is a table
+  the arena has no room for. A tick is 50 ms; a landing's sink lasts an age.
+- For the block's room: no 2 cm bin, one greatest for all classes, no count of ticks shown over
+  the final place, no count of frames, the declared ages as a sum.
 
 ## Parts
 
@@ -214,7 +253,7 @@ showed and of shots its own player fired or took.
 | Exe patch 324 (`confirmed_view.rs`): record, ring and age at a step's end, the draw, the hit in patch 103's test, the estimator, the age sent through patch 180's queue | implemented; host-tested (its own tests); native code run in Unicorn (`check_subtick_hits_026g.py`: 27 cases of a trial match and of a match without the entry; `check_world_roundtrip_026g.py`: the block before every kind of tail); not run in a game |
 | Checks: record view, kit byte, static-info entry in `srp-validate` | another PR |
 | Server: the switch (off by default), the entry, bots' world reader | another PR |
-| Measurement: per-match summary at a match's end, the counts above | another PR |
+| Measurement: the trial's counters in the hit report (`hit_report::confirmed`, `confirmed_view/counts.rs`), the server's line, `release/perf-table --hits` | implemented, host-tested (the counting, the block's parse and every refusal, the line, the tables); not run in a game: the level ray of a hit behind cover and the crouch read have run nowhere |
 | Saving: remote players simulated only to the confirmed time | design only |
 
 ### What patch 324 does not do yet

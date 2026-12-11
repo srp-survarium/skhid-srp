@@ -299,7 +299,8 @@ player's game saw it, sent as the performance summary is (the same opt-in, a min
 `srp_validate::hit_report`, `hit_registration.rs`), logged by the server as one line a connection in
 `logs/hits.log` (target `hits`): `<name> (account <id>), match <id>, <moment>, shots <n>, markers <n>,
 confirmed <n>, markers without a confirmed hit <n>, confirmed without a marker <n>, markers unsettled
-<n>, trial none`.
+<n>, kills <n>, deaths <n>, both died <n>, trial none` (version 2 of the report; version 1, revisions
+91 and 92, had no kills).
 
 - **Shots:** the player's bullets `emit_bullet` makes (`bullet.emitted`, 0x3228A8, the bullet's
   shooter +8's place), one a fire time (+5Ch as the constructor wrote it): a shotgun's pellets are one
@@ -322,12 +323,20 @@ confirmed <n>, markers without a confirmed hit <n>, confirmed without a marker <
   else a marker with no confirmed hit (a hit a late input took back: what the trial's rewind changes).
   A sealed hit no marker showed is a confirmed hit with no marker (a hit first made by a re-simulation,
   one through a wall). Markers not settled at the report's moment are told as such.
-- **The trial block:** a tag and a length (a byte: up to 255 bytes) after the counts, only tag 0
-  (none) defined: the trial's exe patch 324 adds its counters (`confirmed-view-trial.md`, "What the
-  trial counts": shown against final in four classes, shown from a place that later moved, rewound
-  hits shooting and hit apart, markers by bullet; 224 bytes as designed, laid out in `hit_report.rs`)
-  as a new tag and the parse that knows it; until then a game with another tag is refused.
-- **Limits:** a recent window (64 shots, 64 hits, 32 markers kept): a marker pushed out unsettled is
+- **Kills, deaths, both died:** the world's kill events (type 0, generate_killed_event 0x2DA3A8) of the
+  player on another and of another on the player, as the hud's walker hands them (`kill_feed.line`,
+  on_player_killed's start: a kill event comes only sealed), before patch 281's handler of the site. A
+  death within 100 ms of the player's own kill of his killer, either first, is "both died": the trades,
+  which matches that play the confirmed-view trial are compared with the others on. A kill with no
+  killer (a zone) or of oneself is neither.
+- **The trial block:** a tag and a length (a byte: up to 255 bytes) after the counts. Tag 0 (none, no
+  bytes) in every match that does not play the confirmed-view trial. Tag 1 in a match that plays it:
+  exe patch 324's counters (`srp_validate::hit_report::confirmed`, 254 bytes; what they are:
+  `confirmed-view-trial.md`, "What the trial counts"), the line then ends `trial confirmed-view, seconds
+  by age ..., shown jump ..., ...` (`client_report.rs`, `trial_words`). A block its parse refuses (a
+  count over its most, counts that disagree) refuses the whole report. `release/perf-table <perf.log>
+  --hits <hits.log>` reads the lines into tables.
+- **Limits:** a recent window (64 shots, 64 hits, 32 markers, 8 kills and 8 deaths kept): a marker pushed out unsettled is
   settled by what it had; bots' hits count when the player is the shooter; another player's hit on the
   player is not counted (his own game counts it). Not played; the replay run showed it counting
   (private notes).
