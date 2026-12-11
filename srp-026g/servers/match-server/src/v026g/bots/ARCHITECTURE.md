@@ -139,6 +139,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `think.rs`: `impl Bots`: a bot's think when due (`think`), its ticks (`ticks`) and its smoke uses.
 - `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll.
 - `drive.rs`: a bot's tick (`drive_tick`): the play's intent and the reflex's override through ordered stages into keys.
+- `drive/`: the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
 - `tuning/`: every number the bots go by: one section per area file, `all_off.json` and `report_golden.txt`.
 
 ### Logs, counters and test tools (they decide nothing)
