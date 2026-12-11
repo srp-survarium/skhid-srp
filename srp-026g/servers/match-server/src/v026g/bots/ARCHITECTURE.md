@@ -74,6 +74,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `tactics.rs`: the `tactics` layer: where to stand and how to get there. Plays ask it; they never walk the grid.
 - `tactics/`: parts split out of `tactics.rs`: `tactics/progress.rs` says how far forward a place is between the spawns; `tactics/tests.rs` holds the unit tests of `tactics.rs`.
 - `crossing.rs`: crossing zones that are on all match, where they are the only way.
+- `crossing/`: `crossing/tests.rs`, the unit tests of `crossing.rs`.
 - `zone_search.rs`: the cheapest way over the floors of zones that never switch off.
 - `escape.rs`: getting out of pockets (floors no walk gets back from).
 - `switch_take.rs`: the forecast of a battery take inside an energy core's switching zones.
