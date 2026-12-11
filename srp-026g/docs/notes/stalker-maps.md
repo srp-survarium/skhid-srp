@@ -29,6 +29,13 @@ reachability check found 4,010 m² accessible on foot and all 57 retained
 starts on walked floors. It also reported nine drop-in pockets of 4.9–20.2 m²
 without a return route under its movement model. No solo start is in one.
 
+Both Close Combat projects use the 0.69d sound profiles. The same
+`room-acoustics/imported.py` fit used for Fire Station found 51 covered
+regions from Close Combat's original CFORM and mounted collision. The
+day_4 and day_8 collision exports are byte-identical. Their 109 acoustic
+meshes select 14 profiles, including Rudnya's outdoor ambience. The
+`close-combat-acoustics-1.json` edit runs after the Free for All copy.
+
 ## Free for All only, for now (the owner, 2026-11-12)
 
 "New stalker maps should only have FFA", "no TDM yet": players get Free for All
