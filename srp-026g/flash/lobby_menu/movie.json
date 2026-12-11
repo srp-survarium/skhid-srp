@@ -17,6 +17,8 @@
     "survarium/data/RollKinds": ["kind", "prop", "icon", "values"],
     "survarium/data/SecondSights": {"fits": ["weapon:int", "optic:int", "sides:int"]},
     "survarium/data/Regeneration": ["pool", "delay", "speed", "limit"],
+    "survarium/data/WallTiers": ["rank", "key", "armour"],
+    "survarium/data/BulletPierce": ["dict_id", "item", "pierce", "wall"],
     "survarium/data/ArmourSets": ["dict_id", "set", "slot", "covers"],
     "survarium/data/Sets": ["set", "pieces"],
     "survarium/data/SetBonusLines": {"rows": ["set:String", "id:int", "icon:int", "prop:int", "value:String", "index:int", "add:String"]}

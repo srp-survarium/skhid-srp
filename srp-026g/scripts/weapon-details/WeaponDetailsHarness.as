@@ -77,41 +77,54 @@ package {
   private function boltItem(chamber:String):Object {var d:Object=item(false);d.properties.push({prop_id:160,prop_value:chamber});return d;}
   private function shows(d:Object,other:Object):void {cards[0].data=d;cards[1].data=other;cards[0].itemCompare.setSecondaryWeapon(other);cards[1].itemCompare.setSecondaryWeapon(d);}
   // The rounds a weapon fires, as the lobby's item descriptors have them: card lines 21 (k_damage x
-  // pellets x100), 22 (k_arp x100), 163 (bullet speed), 165 (pellets, the smallshot rounds only) and
-  // 174 (pierce-line-1.json: for each weapon that fires it "<weapon dict id>:<rank>:<key>:<percent>
-  // ...", the rank the material's place: glass 0 .. stone 6). 3 the AK-74M (damage 34, armour
+  // pellets x100), 22 (k_arp x100), 163 (bullet speed) and 165 (pellets, the smallshot rounds only),
+  // then the round's k_arp and wall share as srp-lobby-tables gives them (BulletPierce; with
+  // WEAPON_PIERCE and the game's wall tiers, PierceLine makes the Pierces rows: 3 with 7N22
+  // Concrete 81 %, 7N10 69 %, 7N6M 52 %; 2300 with 7N22 52 %, 7N10 25 %; 2229 with 7N1 85 %; 2400
+  // with Para Tinplate 60 %; 2500 with VPS Stone 36 %, with PT Concrete 92 %; buckshot Glass 100 %,
+  // the slug Plywood 19 % (2600), 5 % (2700), 30 % (2800)). 3 the AK-74M (damage 34, armour
   // piercing 35) with three rounds whose best of each stat differ: speed 7N10, piercing and material
   // 7N22; 2229 the PKP (the cards' weapons); 2300 an A-545, 2400 an MP-443, 2500 a VSSK stand-in
   // (VPS: damage and piercing x1.2); 2600 a Benelli M4 and 2700 a Remington 870 (buckshot and slugs),
   // 2800 a slug-only shotgun.
   private static const ROUNDS:Array=[
-   [901,"7N22",100,120,880,0,"3:5:st_srp_pierce_concrete:81 2300:5:st_srp_pierce_concrete:52"],
-   [902,"7N10",100,110,920,0,"3:5:st_srp_pierce_concrete:68 2300:5:st_srp_pierce_concrete:35"],
-   [905,"7N6M",100,100,900,0,"3:5:st_srp_pierce_concrete:52"],
-   [903,"7N1",100,100,830,0,"2229:5:st_srp_pierce_concrete:100"],
-   [904,"Para",100,100,360,0,"2400:3:st_srp_pierce_tinplate:89"],
-   [906,"12.7x54 VPS",120,120,320,0,"2500:6:st_srp_pierce_stone:36"],
-   [907,"12.7x54 PT",100,100,320,0,"2500:5:st_srp_pierce_concrete:100"],
-   [908,"12mm buck",200,60,400,8,"2600:0:st_srp_pierce_glass:100 2700:0:st_srp_pierce_glass:100"],
-   [910,"12mm buck2",240,50,380,10,"2600:0:st_srp_pierce_glass:100"],
-   [909,"12mm slug",120,100,450,0,"2600:2:st_srp_pierce_plywood:19 2700:2:st_srp_pierce_plywood:5 2800:2:st_srp_pierce_plywood:30"]];
+   [901,"7N22",100,120,880,0,"0.46","0"],
+   [902,"7N10",100,110,920,0,"0.38","0"],
+   [905,"7N6M",100,100,900,0,"0.32","0"],
+   [903,"7N1",100,100,830,0,"0.5","0"],
+   [904,"Para",100,100,360,0,"0.18","0"],
+   [906,"12.7x54 VPS",120,120,320,0,"0.86","0"],
+   [907,"12.7x54 PT",100,100,320,0,"0.45","0.4"],
+   [908,"12mm buck",200,60,400,8,"0.05","0"],
+   [910,"12mm buck2",240,50,380,10,"0.05","0"],
+   [909,"12mm slug",120,100,450,0,"1","0"]];
+  // The weapons' bullet_pierce (BulletPierce, their wall share 0).
+  private static const WEAPON_PIERCE:Object={3:"1",2229:"1",2300:"0.695",2400:"1",2500:"1",2600:"0.1105",2700:"0.1025",2800:"0.118"};
+  // A check build has no derived tables: the game's wall tiers and the items' piercing, before the first card.
+  private function pierceTables():void {
+   var tiers:Object=domain.getDefinition("survarium.data.WallTiers"),items:Object=domain.getDefinition("survarium.data.BulletPierce");
+   var game:Array=[["st_srp_pierce_glass","0"],["st_srp_pierce_car","0.08"],["st_srp_pierce_plywood","0.1"],["st_srp_pierce_tinplate","0.12"],
+    ["st_srp_pierce_brick","0.2"],["st_srp_pierce_concrete","0.23"],["st_srp_pierce_stone","0.7"]];
+   for(var rank:int=0;rank<game.length;rank++){tiers.key[String(rank)]=game[rank][0];tiers.armour[String(rank)]=game[rank][1];}
+   for(var id:String in WEAPON_PIERCE){items.item[id]="weapon";items.pierce[id]=WEAPON_PIERCE[id];items.wall[id]="0";}
+   for each(var r:Array in ROUNDS){items.item[String(r[0])]="round";items.pierce[String(r[0])]=r[6];items.wall[String(r[0])]=r[7];}
+  }
   private static const ROUND_PAIRS:Array=[[3,901],[902,3],[3,905],[2300,901],[2300,902],[2229,903],[2400,904],[2500,906],[2500,907],
    [2600,908],[2600,910],[2600,909],[2700,908],[2700,909],[2800,909]].map(function(p:Array,...rest):Object{return {first_item_dict_id:p[0],second_item_dict_id:p[1]};});
   private function roundDescriptors():Array {
    var out:Array=[];
    for each(var r:Array in ROUNDS){
-    var props:Array=[{prop_id:21,prop_value:String(r[2])},{prop_id:22,prop_value:String(r[3])},{prop_id:163,prop_value:String(r[4])},{prop_id:174,prop_value:r[6]}];
+    var props:Array=[{prop_id:21,prop_value:String(r[2])},{prop_id:22,prop_value:String(r[3])},{prop_id:163,prop_value:String(r[4])}];
     if(r[5])props.push({prop_id:165,prop_value:String(r[5])});
     out.push({dictId:r[0],name:r[1],item_properties:props});
    }
    return out;
   }
   private function weapon(dictId:int,name:String):Object {var d:Object=item(false);d.dictId=dictId;d.name=name;return d;}
-  private function round(name:String,line:String,ap:String):Object {
+  private function round(name:String,ap:String):Object {
    var Data:Class=domain.getDefinition("survarium.data.ItemData") as Class;
    var d:Object=new Data();d.name=name;d.category=9;d.superCategory=3;d.isWeapon=false;d.itemLevel=10;d.modifiers=[];d.modifiersDefault=[];
    d.properties=[{prop_id:21,prop_value:"100"},{prop_id:22,prop_value:ap},{prop_id:163,prop_value:"800"},{prop_id:16,prop_value:"30"},{prop_id:15,prop_value:"0.3"}];
-   if(line)d.properties.push({prop_id:174,prop_value:line});
    return d;
   }
   // "Concrete · 52%" in the current language.
@@ -181,7 +194,7 @@ package {
    require(colours(cards[0],"• Buckshot").join()==[GREEN,NEUTRAL,NEUTRAL,NEUTRAL].join() && colours(cards[1],"• Buckshot").join()==[RED,NEUTRAL,NEUTRAL,NEUTRAL].join(),
     "buckshot against buckshot: "+colours(cards[0],"• Buckshot")+" / "+colours(cards[1],"• Buckshot"));
    require(colours(cards[0],"Pierces").join()==[NEUTRAL].join() && colours(cards[0],"Damage").join()==[NEUTRAL].join(),"a header has no value and no colour");
-   // Shotgun against any other gun (an MP-443 stand-in, Para: 360 m/s, Tinplate · 89%): a gun of
+   // Shotgun against any other gun (an MP-443 stand-in, Para: 360 m/s, Tinplate · 60%): a gun of
    // slugs, its best slug's rows, no kinds shown (the slug's 450 m/s green, Plywood · 19% red), the
    // other gun's best against them.
    shows(weapon(2600,"Benelli M4"),weapon(2400,"MP-443"));
@@ -201,13 +214,17 @@ package {
    Scene.isShift=true;shows(weapon(2600,"Benelli M4"),weapon(2700,"Remington 870"));
    require(colours(cards[0],"• Slug").length==4,"held Shift: the kinds");
    Scene.isShift=false;
-   // The harder material wins over more damage kept: the VSSK's VPS (stone, 36 %) over PT (concrete, 100 %).
+   // The harder material wins over more damage kept: the VSSK's VPS (stone, 36 %) over PT (concrete, 92 %).
    shows(weapon(2500,"VSSK"),item(false));
    require(line(cards[0],M)=="Pierces: Stone · 36%","the harder material is the best");
    require(both(M)==[GREEN,RED].join(),"harder is better: "+both(M));
    // The same material: more damage kept is better (81 against the A-545's 52).
    shows(item(false),weapon(2300,"A-545"));
    require(line(cards[1],M)=="Pierces: Concrete · 52%" && both(M)==[GREEN,RED].join(),"more damage kept is better: "+both(M));
+   // The weapon's own wall penetration roll (192, +10 %) weighs every wall A / 1.1: 7N22 keeps 85 % at concrete.
+   var rolled:Object=item(false);rolled.modifiers=[{props:[{prop_id:192,prop_value:"0.1"}]}];
+   shows(rolled,item(false));
+   require(line(cards[0],M)=="Pierces: Concrete · 85%" && both(M)==[GREEN,RED].join(),"a wall penetration roll: "+line(cards[0],M));
    // Equal: neutral. Ctrl: neutral.
    shows(item(false),weapon(3,"AK-74M copy"));
    require(both(M)==[NEUTRAL,NEUTRAL].join() && both(S)==[NEUTRAL,NEUTRAL].join(),"equal stays neutral");
@@ -225,7 +242,7 @@ package {
    shows(weapon(4444,"no rounds"),weapon(4445,"none either"));
    require(text(cards[0]).indexOf(M)<0 && text(cards[0]).indexOf(S)<0,"no rows without the data");
    // The ammo card shows no Pierces row (a weapon's and a round's together).
-   shows(round("7N22",ROUNDS[0][6],"120"),round("7N10",ROUNDS[1][6],"110"));
+   shows(round("7N22","120"),round("7N10","110"));
    var Ammo:Object=domain.getDefinition("survarium.item.AmmoDetails");
    for each(var row:Object in Ammo.read(cards[0].data).rows(true,Ammo.read(cards[1].data)))require(row.id!=174 && row.label!=M,"no row on a round's card");
    // Not comparable: no bar.
@@ -1054,6 +1071,7 @@ package {
     // A check build has no roll tables: the kinds equipmentBonusChecks reads (ammo bags roll +1, movement +1/+2/+3 %), before the first card.
     var kinds:Object=domain.getDefinition("survarium.data.RollKinds");kinds.prop["17"]="20";kinds.icon["17"]="0";kinds.values["17"]="1";
     kinds.prop["11"]="105";kinds.icon["11"]="11";kinds.values["11"]="0.01 0.02 0.03";
+    pierceTables();
     Details=domain.getDefinition("survarium.item.WeaponDetails");
     DetailsView=domain.getDefinition("survarium.item.ItemDetailsView") as Class;
     Caption=domain.getDefinition("survarium.item.WeaponDetailCaption") as Class;
@@ -1072,7 +1090,7 @@ package {
     // Its zones' (armour-zones-1), like 6, and a backpack's back-armour roll (186, no bar).
     for(var z:int=0;z<ZONES.length;z++)list.push({prop_id:194+z,prop_name:HarnessText.DATA.english["st_srp_armor_zone_"+ZONES[z]],direction:1,postfix:"",comparable:true,min_value:0,max_value:100,modifier_type:0});
     list.push({prop_id:186,prop_name:"Back armor",comparable:false,modifier_type:0});
-    // A round's lines (AmmoDetails labels them by these names), and Pierces (pierce-line-1), no bar.
+    // A round's lines (AmmoDetails labels them by these names), and Pierces (PierceLine), no bar.
     for each(spec in [[21,"Damage"],[22,"Armor penetration"],[163,"Bullet speed"],[16,"Rounds in a pack"],[174,"Pierces"]])list.push({prop_id:spec[0],prop_name:spec[1],comparable:false});
     // The rolls' own properties, multiplied (modifier_type 1) as the exe tells the movie (mod_type 2).
     for each(id in [102,115,119])list.push({prop_id:id,comparable:false,modifier_type:1});

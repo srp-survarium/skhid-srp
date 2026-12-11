@@ -93,13 +93,14 @@ package survarium.player
          return item.category == ItemCategory.GRENADES || item.category == ItemCategory.BOOBY_TRAPS;
       }
 
-      // The card lines of the round a match loads `weapon` (a dict id) with in this kit (AMMO_SLOTS:
-      // the first of the kit's rounds that pairs with it), null when the kit carries none for it.
-      public function roundOf(weapon:int) : Array
+      // The round a match loads `weapon` (a dict id) with in this kit (AMMO_SLOTS: the first of the
+      // kit's rounds that pairs with it), {id: its dict id, properties: its card lines}; null when
+      // the kit carries none for it.
+      public function roundOf(weapon:int) : Object
       {
          for each(var round:int in _rounds)
          {
-            if(ItemFactory.getPair(weapon,round)) return ItemDescriptor.getItemDescriptor("InventoryItems").getItemDescription(round).item_properties;
+            if(ItemFactory.getPair(weapon,round)) return {id:round,properties:ItemDescriptor.getItemDescriptor("InventoryItems").getItemDescription(round).item_properties};
          }
          return null;
       }
@@ -107,7 +108,9 @@ package survarium.player
       // The kit's round's card line `id` for `item` (a weapon), NaN without a round or the line.
       private function roundLine(item:Object, id:int) : Number
       {
-         for each(var prop:Object in roundOf(item.dictId))
+         var round:Object = roundOf(item.dictId);
+         if(round == null) return NaN;
+         for each(var prop:Object in round.properties)
          {
             if(prop.prop_id == id && isFinite(ModificationRolls.value(prop))) return ModificationRolls.value(prop);
          }

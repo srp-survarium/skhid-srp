@@ -25,7 +25,7 @@ so build-content wants the `next` row):
   order in single precision. A bullet's round is its +40h, the ammo data (an ammo item's +268h:
   instant_fire 0x2E24E0, bullet::bullet 0x32BACE). A body's armour and the bullet's piercing are
   untouched. The PT on the Vychlop (P 0.7) gets through stone (0.7 / 1.4), keeping 53 % (the card's
-  Pierces line, `pierce_lines`, and the damage calculator weigh it the same).
+  Pierces row, `PierceLine`, and the damage calculator weigh it the same).
 - **Chambering.** The chamber state plays its clip at length / chamber_a_round_time x
   max(0, 1 + S21) (get_weapon_lexeme 0x30E510, apply_modifier at 0x30E58D). Patch 342 divides that
   speed by the k of the weapon's ammunition (weapon +538h, the item its bullets take their data
@@ -46,7 +46,7 @@ visible with alt".
   "Chambering speed +33.3%" (the gloves' roll 1472-1474: the time / (1 + it); the PT's k 0.75 is
   1 / 1.333, the line 1 / k - 1). A share at one decimal (`Util.signedPercent`). A round without
   the key has no line; a round given one later needs its line in the list, or ammo.tsv's cards stop.
-- **The weapon's card** without Alt: Pierces counts the round's share (`pierce_lines`: A / (1 + w +
+- **The weapon's card** without Alt: Pierces counts the round's share (`PierceLine`: A / (1 + w +
   r)); the PT on the Vychlop reads Stone · 53 % (the VPS Stone · 31 %), the best round's.
 - **Held Alt:** the weapon with the round the kit loads it with (`alt-weapon-stats.md`, "The kit's
   round"): with the PT, chambering 2 -> 1.5 s, damage and armour piercing the PT's x1 where the
