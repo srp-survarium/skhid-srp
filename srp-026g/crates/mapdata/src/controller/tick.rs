@@ -1146,8 +1146,12 @@ impl Controller {
             let mut hits: Vec<Contact> = Vec::new();
             let mut best: Option<Contact> = None;
             world.sweep_each_to_within(shape, end, |c| {
-                if taken(&c) && best.is_none_or(|b| c.replaces(&b)) {
-                    best = Some(c);
+                if taken(&c) {
+                    match best {
+                        // [tie-safe] Taken and not kept: a tie that turns on the order marks the thread.
+                        Some(b) if !c.replaces(&b) => super::ties::offer(&c, &b),
+                        _ => best = Some(c),
+                    }
                 }
                 hits.push(c);
                 best.as_ref().map_or(Bound::ALL, Bound::kept)
@@ -1597,6 +1601,45 @@ mod tests {
 
     fn ground(y: f32, x0: f32, x1: f32, out: &mut Vec<Triangle>) {
         quad(Vec3::new(x0, y, -10.0), Vec3::new(x0, y, 10.0), Vec3::new(x1, y, 10.0), Vec3::new(x1, y, -10.0), out);
+    }
+
+    /// [tie-safe] The down sweep's keeper marks a tie that turns on the order: over a tilted face laid twice (the same
+    /// corners, once a face a body always walks on and once one no body walks on) the sweep meets both at one fraction with
+    /// other surfaces and keeps the first; a watched sweep marks the thread, and the content order turned round keeps the
+    /// other face, whose ground normal is another. Over the face laid once nothing is marked.
+    #[test]
+    fn the_down_sweep_marks_a_tie_between_two_surfaces() {
+        use crate::controller::ties;
+        let corners = [Vec3::new(-2.0, -0.2, -2.0), Vec3::new(-2.0, 0.2, 2.0), Vec3::new(2.0, 0.2, 2.0), Vec3::new(2.0, -0.2, -2.0)];
+        let laid = |twin: bool| {
+            let mut tris = Vec::new();
+            for walker in [WalkerBehaviour::Walk, WalkerBehaviour::DontWalk].into_iter().take(1 + usize::from(twin)) {
+                tris.push(tri(corners[0], corners[1], corners[2], walker));
+                tris.push(tri(corners[0], corners[2], corners[3], walker));
+            }
+            Collision::build(&tris)
+        };
+        let s = Settings::LIVE;
+        // Well inside one of the face's two triangles: the other is no tie of the face laid once.
+        let c = Controller::standing_at(Vec3::new(1.5, 0.1, -1.0));
+        let down = |world: &Collision| c.down_sweep(world, c.pos, -1.0, &s, &mut StepNotes::default());
+        // Whether a watched sweep is marked: no two answers are the same here, so the safer answer is asked for exactly then.
+        let marked = |world: &Collision| {
+            let mut marked = false;
+            ties::settled_by(ties::Site::Other, 2, || down(world), |_, _| false, |first, _| {
+                marked = true;
+                first
+            });
+            marked
+        };
+        let twice = laid(true);
+        let plays = [0u8, 1].map(|order| ties::with_order(order, || down(&twice)).expect("the ground under the body"));
+        assert_eq!((plays[0].0, plays[0].1), (plays[1].0, plays[1].1), "one fraction and point");
+        assert_ne!(plays[0].2, plays[1].2, "the two faces' ground normals: {plays:?}");
+        assert!(plays.iter().any(|p| p.2 == UP), "one of them is the face a body walks on: {plays:?}");
+        assert!(marked(&twice), "the tie is marked");
+        let once = laid(false);
+        assert!(down(&once).is_some() && !marked(&once), "no tie over the face laid once");
     }
 
     /// Walks a body east at 3.5 m/s in whole ticks for `ticks`; returns it.

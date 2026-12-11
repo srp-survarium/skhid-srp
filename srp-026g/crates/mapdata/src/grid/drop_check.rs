@@ -27,7 +27,7 @@ use super::controlled::{STARTS, Stance, WalkStart, out_of_walls, parallel};
 use crate::motion::place;
 use super::gap_flown::THIN_TOP_M;
 use super::gap::{GAP_PRESS_MAX_M, GAP_PRESS_MIN_M, GAP_PRESS_STEP_M, GridWay, PressLead, RELEASE_AT_MAX_M, Share, Takeoff};
-use crate::controller::{jump, Collision, Shape};
+use crate::controller::{jump, ties, Collision, Shape};
 use crate::controller::tick::{Controller, CrouchInput, Settings, TickInput};
 
 /// The tick, s: the client's step, 50 ms (0x9CC878; every step of the traces is 50 ms). It was the census's 30 a second (C2 row
@@ -84,7 +84,8 @@ impl WalkGrid {
         }
         let (caster, s) = self.body.controller();
         let world = Collision::build(triangles).with_caster(caster);
-        let follow = parallel(&links, |l| follows(&world, &s, l.2, l.3));
+        // [tie-safe] Settled: a drop the body follows in one order of a tie's contacts and not in the other is not followed.
+        let follow = parallel(&links, |l| ties::settled(ties::Site::Drop, 2, || follows(&world, &s, l.2, l.3), |_, _| false));
         links.iter().zip(follow).filter(|(_, ok)| !ok).map(|(l, _)| (l.0, l.1, 0.0)).collect()
     }
 }
@@ -755,9 +756,11 @@ impl WalkGrid {
         let start = self.body.walk_start();
         let verdicts = parallel(&links, |&(a, d, from, to)| {
             let (v, held, deep) = self.drop_verdict(world, &s, start, a, from, wide.links[a as usize][d]);
+            // [tie-safe] Settled: a take-off the body stops below in either order of a tie's contacts is a lip.
+            let stops_below = |to: Vec3| ties::settled(ties::Site::Drop, 2, || self.stops_below(world, &s, start, from, to), |_, _| true);
             let lip = match v {
-                Verdict::Keep => self.stops_below(world, &s, start, from, to),
-                Verdict::Reaim(b) | Verdict::Taught(b) => self.stops_below(world, &s, start, from, self.position(b)),
+                Verdict::Keep => stops_below(to),
+                Verdict::Reaim(b) | Verdict::Taught(b) => stops_below(self.position(b)),
                 // [A1b] Let go at its release, or a press flown to its rest (a crouched walk-off, a jump): the body rests on its
                 // landing, no lip by a stop past it.
                 Verdict::Pressed(..) | Verdict::Cut | Verdict::Blocked => false,
@@ -868,10 +871,17 @@ impl WalkGrid {
     ///
     /// Returns the verdict, whether a release was not made off a thin top, and [D2] the deep landing where a walk line came to
     /// rest deeper than the harmless fall ([`super::Body::max_drop`]).
+    ///
+    /// [tie-safe] Settled ([`ties`]): where the ways down met a tie that turns on the order they are played again in the order
+    /// turned round, and a link whose verdict or deep landing differs between the two has no client way down
+    /// ([`Verdict::Blocked`]: a Drop link cut, a walk-off removed).
     fn drop_verdict(&self, world: &Collision, s: &Settings, start: WalkStart, a: u32, from: Vec3, b: u32) -> (Verdict, bool, Option<DeepLanding>) {
-        let (mut held, mut deep) = (false, None);
-        let v = self.drop_verdict_holding(world, s, start, a, from, b, &mut held, &mut deep);
-        (v, held, deep)
+        let played = || {
+            let (mut held, mut deep) = (false, None);
+            let v = self.drop_verdict_holding(world, s, start, a, from, b, &mut held, &mut deep);
+            (v, held, deep)
+        };
+        ties::settled_by(ties::Site::Drop, 2, played, |x, y| x.0 == y.0 && x.2 == y.2, |_, _| (Verdict::Blocked, false, None))
     }
 
     /// [F2] Whether the take-off `a` is a thin top along `way` (flat, unit): its level (within a step,
@@ -1880,5 +1890,38 @@ mod tests {
         let door_world = Collision::build(&door_tris);
         let (v_door, _, _) = grid.drop_verdict(&door_world, &s, start, a, from, b);
         assert_eq!(v_door, Verdict::Keep, "narrow doorway centred on take-off stays Keep: {v_door:?}");
+    }
+}
+
+#[cfg(test)]
+mod tie_tests {
+    use super::*;
+    use crate::grid::tie_fixture::{ground_y, twin_ground, AREA};
+    use crate::grid::Body;
+
+    const TILT: f32 = 0.1;
+
+    /// [tie-safe] A drop off a 1 m top onto a ground laid twice (`tie_fixture`): the body walked off stands on the face it
+    /// walks on and slides on the one it does not, by which its sweep down met first. Each order alone gives its own
+    /// verdict; the settled one is no client way down ([`Verdict::Blocked`]), one play played again and decided. On the
+    /// ground laid once the link has a way down and the rule decides nothing.
+    #[test]
+    fn a_drop_that_lands_in_one_order_of_a_tie_has_no_way_down() {
+        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let grid = WalkGrid::build(&twin_ground(TILT, 1.0, false), AREA, 0.25, body);
+        let (caster, s) = body.controller();
+        let start = body.walk_start();
+        let world = Collision::build(&twin_ground(TILT, 1.0, true)).with_caster(caster);
+        let a = grid.locate(Vec3::new(5.1, 1.0, 3.1), 0.3).expect("a floor on the top's edge");
+        let b = grid.locate(Vec3::new(4.6, ground_y(TILT, 3.1), 3.1), 0.3).expect("a floor on the ground under it");
+        let from = grid.position(a);
+        assert!(from.y > 0.9 && grid.position(b).y < 0.2, "{from:?} -> {:?}", grid.position(b));
+        let plays = [0u8, 1].map(|order| ties::raw(order, || grid.drop_verdict(&world, &s, start, a, from, b)));
+        assert_ne!(plays[0].0, plays[1].0, "the orders part: {plays:?}");
+        assert!(plays.iter().all(|p| !matches!(p.0, Verdict::Cut | Verdict::Blocked)), "each order alone has a way down: {plays:?}");
+        assert_eq!(ties::counted(ties::Site::Drop, || grid.drop_verdict(&world, &s, start, a, from, b)), ((Verdict::Blocked, false, None), 1, 1));
+        let once = Collision::build(&twin_ground(TILT, 1.0, false)).with_caster(caster);
+        let (kept, again, decided) = ties::counted(ties::Site::Drop, || grid.drop_verdict(&once, &s, start, a, from, b));
+        assert!(!matches!(kept.0, Verdict::Cut | Verdict::Blocked) && decided == 0, "{kept:?} {again} {decided}");
     }
 }
