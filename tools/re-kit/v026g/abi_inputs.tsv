@@ -1056,6 +1056,11 @@ va	name	location	role	basis
 0x0012a820	vostok::render::grass_cook::on_layers_loaded	entry ESP+12	grass_layer_desc array, 11A0h each (+14h/+18h the layer's models, 118h each, +110h a model's probability)	observed
 0x0012a820	vostok::render::grass_cook::on_layers_loaded	entry ESP+16	grass_layer_data array, 24h each (+20h the layer's vegetation resource)	observed
 0x0012a820	vostok::render::grass_cook::on_layers_loaded	entry ESP+20	the layers' count	observed
+0x0012db40	vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded	ECX	the baker cook	observed
+0x0012db40	vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded	entry ESP+4	the queries_result of the file query (+40h: 1 success)	observed
+0x0012db40	vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded	entry ESP+8	the bake parameters (+7A0h the type, +7A8h the name)	observed
+0x0012db40	vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded	entry ESP+12	the render_surface_instance	observed
+0x0012db40	vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded	entry ESP+16	the query_result_for_cook (translate_query's, finished here)	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+20	the render_surface_instance: slots +0, +4, +8, +0Ch by type	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+36	decal_texture_type: 0 diffuse, 1 normal, 2 fresnel, 3 smoothness	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+40	float ms of render_bake (CPU submit, timed in on_textures_loaded 0x12E98D..0x12E9D8), added to the logged bake time	observed
@@ -1334,6 +1339,7 @@ va	name	location	role	basis
 0x00154fa0	vostok::render::scene::gather_streamable_textures	stack+4	scene receiver	inferred
 0x00154fa0	vostok::render::scene::gather_streamable_textures	EAX	named texture list	inferred
 0x00154fa0	vostok::render::scene::gather_streamable_textures	stack+8	streaming texture proxy	inferred
+0x00154fa0	vostok::render::scene::gather_streamable_textures	EAX	a model's textures, begin and end ([eax], [eax+4]): each one's +0 the res_texture, taken only with its +2Dh set (0x155032, on the streamer) and 5 mips or more (+34h, 0x15503C), then pushed once (0x155217) with its path	observed
 0x00155300	vostok::render::scene::gather_streamable_textures	stack+4	scene receiver	inferred
 0x00155300	vostok::render::scene::gather_streamable_textures	EDI	decal pointer	inferred
 0x001553c0	vostok::render::scene::gather_streamable_textures	stack+4	scene receiver	inferred
@@ -3832,6 +3838,7 @@ va	name	location	role	basis
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x20	loader option 6 forwarded unchanged (semantic option meaning unverified)	observed
 0x003bcd20	vostok::render::resource_manager::create_texture	entry ESP+0x24	loader option 7 forwarded unchanged (semantic option meaning unverified)	observed
 0x003bcdd0	vostok::render::fix_texture_name	EAX	mutable texture-name string object	observed
+0x003bd030	vostok::render::resource_manager::create_texture_from_memory	EDI	the texture's name (process_compression's user_data/streamed_textures/<name>); a texture of that name already registered is filled again (0x3C6A30), else made (load_texture 0x3BE2D0); its +2Dh (on the texture streamer) set from the streaming option (0x3BD0EB)	observed
 0x003bd120	vostok::render::resource_manager::on_texture_loaded_res_impl	entry ESP+4	resource manager	observed
 0x003bd120	vostok::render::resource_manager::on_texture_loaded_res_impl	entry ESP+8	payload pointer	observed
 0x003bd120	vostok::render::resource_manager::on_texture_loaded_res_impl	entry ESP+12	payload byte length excluding final flag after decrement	observed
@@ -7788,3 +7795,6 @@ va	name	location	role	basis
 0x0001b810	vostok::timing::timer::get_elapsed_msec	EAX	the timer (the game's +5308h at 0x27A851)	observed
 0x00021340	vostok::render::one_way_render_channel::render_process_commands	stack+4	whether to wait for the next frame's commands (byte; engine_world::tick passes 1, 0x13D75 and 0x13D86): spins SwitchToThread/Sleep(0) 64 times, then the channel's event 16 ms (0x2135D..0x2139C)	observed
 0x0023b5f0	survarium::game_world_ui::on_world_event	stack+8	whether the event is sealed (byte, process_world_events 0x1FB695): the hud's last time (+2D8h) moves to a sealed event's (0x23B709..0x23B713)	observed
+0x000eb980	vostok::console_commands::execute	entry ESP+4	the line, NUL-ended: the command name, a space, its arguments (only read)	observed
+0x000eb980	vostok::console_commands::execute	entry ESP+8	the filter: 2 runs any command, else only one whose +18h is set (on_text_commit 0x1D6DB passes 2)	observed
+0x000eb980	vostok::console_commands::execute	entry ESP+12	the kinds mask (console and user.cfg: 2; startup.cfg: 1)	observed

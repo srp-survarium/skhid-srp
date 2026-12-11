@@ -3239,7 +3239,7 @@ st_online_store	Arany vásárlása
 st_onyx_activation_hint	Ónix aktiválva! A becsapódó lövedékek sebzése és páncélátütése %s másodpercig csökken.
 st_onyx_pickup_hint	Ónix artefaktum. {data/passive/damage_mul|data/passive/armor_piercing_mul 1-%}%-kal csökkenti a játékost érő lövedékek sebzését és páncélátütését.
 st_open	Megnyitás
-st_options_2taa	2xTAA
+st_options_2taa	TAA
 st_options_adjust_gamma	Gamma:
 st_options_apply	Alkalmazás
 st_options_cancel	Mégse
@@ -3865,7 +3865,7 @@ st_srp_ammo_slug	Golyó
 st_srp_ammo_socom16_desc	Páncéltörő 7,62x51 M59 lőszer a SOCOM 16-hoz.
 st_srp_ammo_socom16_name	7,62x51 M59 SOCOM 16
 st_srp_ammo_stats	A lőszer statisztikái
-st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ 2xTAA: nyugodt kép mozgás közben, éles álló helyzetben; FXAA: szinte ingyen\n- 2xTAA: mozgás közben kicsit lágyabb, kicsit kevesebb képkocka; az FXAA lágyít a képen\n- Ki: a korlátok, drótok és a fű vibrálnak mozgás közben
+st_srp_antialiasing_hint	Kisimítja a recés éleket.\n+ TAA: nyugodt kép mozgás közben, éles álló helyzetben; FXAA: szinte ingyen\n- TAA: mozgás közben kicsit lágyabb, kicsit kevesebb képkocka; az FXAA lágyít a képen\n- Ki: a korlátok, drótok és a fű vibrálnak mozgás közben
 st_srp_ao_quality_hint	Lágy árnyék a sarkokban és ahol tárgyak érintkeznek.\n+ A HDAO nyugodtabb az SSAO-nál; az SSDO a lámpák és a nap fényét is tompítja\n- Minden fokozat csökkenti a képkockaszámot, az SSDO a legjobban\n- Az SSAO halvány csíkokat mutathat ferde falakon
 st_srp_armor_zone_arms	Karok
 st_srp_armor_zone_back	Hát
@@ -4520,7 +4520,7 @@ st_srp_players_favourite_weapon	Kedvenc fegyver
 st_srp_players_title	Játékosok
 st_srp_points_spent	Elköltött pontok
 st_srp_possible_modifiers	Lehetséges bónuszok
-st_srp_post_process_quality_hint	Napsugarak, mozgási elmosás és sima árnyalás.\n+ Magas: legfinomabb sugarak, vibrálásmentes takarás (AO)\n- Kis képkockaszám-csökkenés\n- Minimális: nincs mozgási elmosás, a 2xTAA elkeni a mozgást
+st_srp_post_process_quality_hint	Napsugarak, mozgási elmosás és sima árnyalás.\n+ Magas: legfinomabb sugarak, vibrálásmentes takarás (AO)\n- Kis képkockaszám-csökkenés\n- Minimális: nincs mozgási elmosás, a TAA elkeni a mozgást
 st_srp_pvb_at_limit	Már elindult a megengedett legtöbb botmeccs, próbáld újra egy perc múlva
 st_srp_pvb_at_limit_count	Már elindult a megengedett legtöbb botmeccs (%1$s/%2$s), próbáld újra egy perc múlva
 st_srp_pvb_busy	%1$s (foglalt)

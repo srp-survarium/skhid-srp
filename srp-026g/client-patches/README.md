@@ -4032,6 +4032,24 @@ and `.toml`, over `vostok::baker`, `::files` and `::crc32`; seven lohooks):
   eax,108h`; `on_baked` / `on_loaded`). Each waiting query gets the texture in
   its surface's slot, a resource as on_baked_texture_loaded makes one, and finish_query with
   success. This happens only if the texture is in the owner's slot.
+- A bake's texture and its file (2026-12-10; `baked-textures.md`, "A bake's texture streamed with
+  no file behind it"). create_texture_from_memory (0x3BD030) puts a baked texture on the texture
+  streamer (+2Dh), which drops its mips when it is far or the pools are full and loads them again
+  from the file by its name (process_streaming 0x154875); a failed load is dropped (0x154C30). A
+  bake patch 121 used and did not save (its saves at their bound) has no file, ever: its texture,
+  once dropped, stayed blurred ("cook of 'user_data/streamed_textures/<name>.dds' [class 5]
+  failed", the owner's logs: 1105 since 2026-10-20). A saved bake is listed (push_back 0x12F3F2)
+  before its file is written and mounted, and its save destroyed (~save_descriptor 0x10A050) only
+  after. Now, right after the push_back (`bake.free` 0x12F3F7, after patch 121's hook there,
+  `on_listed`), the texture comes off the streamer (+2Dh 0: it keeps the mips it was made with).
+  With a save and a texture, it is held (one reference) and every query of its path gets it in
+  `on_lookup`, as a held texture, until its save is destroyed (`save.freed` 0x10A050, after patch
+  121's, `on_written`); then, at the list's next look-up or listing, on the list's thread, it goes
+  back on the streamer as it was and the reference is let go. A bake with no save, with no
+  texture, or with the 288 entries taken, is not listed (its record goes with its bytes; patch
+  121's `bake.free` did this until then), its texture stays off the streamer, and the next query
+  bakes it. So the streamer reads only files that are there, and the list names only files
+  written, or bakes held.
 - finish_query's entry (0xF0D00, `on_finish`; its exit is the function's own `ret 10h` at
   0xF0E6C). An owner that ends any other way
   (an error, a requery, a texture not in its slot) has its waiting queries made again
@@ -4055,7 +4073,8 @@ and `.toml`, over `vostok::baker`, `::files` and `::crc32`; seven lohooks):
   is not deleted): otherwise the next start deletes the folder again.
 
 Textures only; games with and without it play together. Sites (lohooks, JUMP): 0x1E944E,
-0x131C90, 0x12D4C5, 0x12F194, 0x12DDB9, 0xF0D00, 0x131F90, 0x42050; no base relocation under them, no branch
+0x131C90, 0x12D4C5, 0x12F194, 0x12DDB9, 0xF0D00, 0x131F90, 0x42050, and patch 121's 0x12F3F7 and
+0x10A050 (shared, after its hooks); no base relocation under them, no branch
 into them (each span branch-free: main's lohooks replay it).
 
 **Checked:** `selftest_026g.py` check 70 (the sites' original code, the generated lohooks at
@@ -4133,7 +4152,7 @@ so a burst's last bakes stayed on the GPU until the next burst, up to ~65 s (202
   through 0). At most 256 saves, 128 MB, wait to be written (`save.freed` 0x10A050, the descriptor's
   destructor, takes each off; 2026-11-09: MT at 99.3% after 458 bakes in 11 s, a crash); past
   either, the texture is used and not saved, its DDS freed at once (logged). `bake.free` 0x12F3F7
-  keeps the DDS from the render allocator's free. Done bakes
+  keeps the DDS from the render allocator's free (whether the bake stays listed is patch 70's). Done bakes
   complete while the frame's 1.5 ms last (one at least; a bake completed for its place counts too);
   the rest in the next frames, oldest first. A bake the GPU has had 1 s is read back waiting
   (logged); one whose levels cannot be mapped, or that finds no MT memory for its DDS, fails its
@@ -7251,6 +7270,22 @@ the frame. Run in a game (map 500, 2560 x 1440, 2026-12-09): one step a frame fr
 on, the first two at the pose; the temporal anti-aliasing's jitter in every frame (+-0.25 px,
 alternating), so a capture with it on is jittered as a game is.
 
+Fast captures (2026-12-11, `../docs/notes/capture.md`, "Fast captures"): a `next <idle ms> <path>`
+line keeps the game in the map after its last picture and takes the next script from `<path>`
+(looked for every 100 ms, read, deleted; none in its idle time: exit 0), so one game takes any
+number of scripts; a `console <line>` line runs a console line before the pose after it
+(`console_commands::execute` 0xEB980, engine-library row `engine_console_execute`); `png stored`
+writes the pictures unfiltered in stored deflate blocks. A rest ends when the view is settled
+instead of after its time: a fifth lohook, `streaming.update` (order 1, before patch 137's, which
+leaves the function and is now order 2), counts texture streaming's launches with nothing in flight
+or loaded; after 6 frames from the pose and 4 such launches in a row the eye adaptation is reset
+(the postprocess byte lobby scenes use) and 30 frames drawn before the picture; `wait` and the
+settle time are upper bounds, `settle time` restores fixed rests. New states `Entering`,
+`Steadying`, `Listening`; the step returns an action (console lines, a look for the next script, a
+rest's log line and the adaptation's reset, the exit). Without `SKHID_CAPTURE` each of the five
+hooks returns at its first look (`STARTED` is `OFF`), as before. The arena grows by 12 352 bytes
+(`link_026g.py --sizes`: 3 608 412 bytes, 98.3 % of 0x380000, 61 604 left; main 3 596 060).
+
 Patch 97's connection (`vostok::packet_recovery::Connection`) no longer reads a replay's network
 client as a live one: `replay_network_client` is 0x5AB18 bytes and the live client's options
 holder is at +1F1C48h, so patches 97 and 125 read past it at every frame of a replay, and a replay's
@@ -9251,3 +9286,26 @@ byte; the rest go the game's way, and the movie is invoked only on a frame with 
 `markersById` gets every row the game's way. **Ships with the player icons movie of the same tree.**
 Nothing a match computes. `tools/check hud-icons-on-change` (Ruffle) compares the two ways marker by
 marker; docs/notes/hud-icons-on-change.md has the measurements. Not played.
+
+## Reduce input lag with either renderer (patch 349, unreleased)
+
+The owner, 2026-12-10: "0.69 had option to reduce input delay in the engine, we only have this for
+dxvk". Retail 0.69d0's "Minimize input lag" (`minimaze_input_lag`) lets the logic thread run no frame
+ahead of the render device's last ended frame instead of one; nothing else reads it
+(`../docs/notes/low-latency.md`). This patch does the same in 0.26g's engine_world::logic
+(`low_latency`, `vostok::logic_pace`), switched by the existing `srp_dxvk_low_latency` (the Vulkan
+options' "Reduce input lag", which DXVK is still given at the start), read at every logic frame, with
+either renderer:
+
+- `engine.logic_lead` (0x1A404) and `engine.logic_lead_again` (0x1A593): the test of the logic's lead
+  (`inc` / `cmp [ebp+2ECh]`) allows no frame: the render's frames ended one lower before the game's
+  `inc`.
+- `engine.logic_wait_poll` (0x1A4FF, the wait's try of an apc call): with none queued, a wait of at most
+  1 ms on an
+  auto-reset event (CreateEventA, new library row 0x8700EC), made at the first such wait;
+  `render.frame_ended` (0x1F1B6, end_frame_logic after its count went up, the render thread) sets it
+  once it exists. Windows refusing it: one log line, the Sleep.
+- Off: the game's tests and Sleep. Log: `low latency: on/off`; `SKHID_LOW_LATENCY_STATS=1` a line every
+  1000 logic frames of the logic's lead after its tick.
+- Nothing a match computes (no simulation_changes row). `tools/check low-latency` (Unicorn) and
+  `cargo test -p patches low_latency`. Not run on Windows; not played.

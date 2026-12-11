@@ -2929,3 +2929,6 @@ va	status	ref_021d	name
 0x0023b5f0	observed		survarium::game_world_ui::on_world_event
 0x001fb660	observed		survarium::game_world::process_world_events
 0x00322830	observed	0x001fed48	survarium::bullet_manager::emit_bullet
+0x000eb980	reviewed	0x000b55c3	vostok::console_commands::execute
+0x0001a390	reviewed	0x00016621	vostok::engine::engine_world::logic
+0x0001f190	reviewed	0x000198a5	vostok::render::world::end_frame_logic

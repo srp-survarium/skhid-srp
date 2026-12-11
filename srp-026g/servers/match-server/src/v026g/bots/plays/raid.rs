@@ -153,7 +153,7 @@ fn push_gathering(cx: &Ctx, target: TargetRef) -> bool {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) {
+    if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {
         return;
     }
     let elapsed = cx.view.total_s - cx.view.time_left_s;
