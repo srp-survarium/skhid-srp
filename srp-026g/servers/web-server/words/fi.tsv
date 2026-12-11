@@ -1151,7 +1151,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Uudelleenarvonta {reroll}, parannus {u
 Respawn	Uudelleensyntyminen
 Rolls	Satunnaiset lisäominaisuudet
 Selling pays {share} of the price	Myynnistä saa {share} hinnasta
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Hidastus = viimeisen {window} osumien pysäytysvoima yhteensä; enintään {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Jokainen panssarin läpi vahingoittava osuma lisää aseen pysäytysvoiman × patruunan kertoimen; viimeisen {window} osumat lasketaan yhteen, enintään {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Mikä tahansa hidastus katkaisee sprintin; juoksu eteenpäin hidastuu heti, sivuttain, taaksepäin, tähdäten tai kyykyssä {ramp} aikana
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Mitattu: juoksu eteenpäin putoaa heti {forward} nopeudestaan; muut liikkeet liukuvat arvoon {under} +{slide} mennessä; kaikki taas täysillä +{back} mennessä
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Hajonta = aseen + asennon + laukausten; täysin tähdätessä vain aseen
 Spread and recoil	Hajonta ja rekyyli
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprintti −{sprint} sekunnissa, hyppy −{jump}; palautuu +{regen} sekunnissa, {pause} viimeisestä käytöstä
@@ -1183,7 +1185,15 @@ Chambering × the round's factor	Patruunan syöttö × ammuksen kerroin
 Reload {time}, chambering {chamber}	Lataus {time}, patruunan syöttö {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Pysähtyy, kun läpäisy ei ylitä seinän panssaria ÷ (1 + aseen ja ammuksen seinien läpäisy)
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} HP/s × (1 + alla oleva summa), {delay} viimeisen osuman jälkeen
-A hit {each} × {k}; the most {most}	Osuma {each} × {k}; enintään {most}
+No slow	Ei hidastusta
+Slow, %	Hidastus, %
+Forward, cm	Eteenpäin, cm
+Strafe, cm	Sivuttain, cm
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ilman lisäominaisuutta → {roll}; kohde juoksee {run} eteenpäin, {strafe} sivuttain; luoti {gap} välein ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Yksi osuma riittää enimmäismäärään: lisäominaisuus ei auta tätä asetta
+Never at the cap at its rate of fire	Sen tulinopeudella ei koskaan enimmäismäärässä
+Hits to the cap: {without}, with {roll}: {with}	Osumia enimmäismäärään: {without}; kun {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	Tulinopeudella {rpm} osumia {window} aikana: enintään {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Osuma: vahinko panssarin jälkeen × ruumiinosan osuus menee sen varantoon ja × sen kipuosuus kipuun; kipulääkkeet pienentävät kipuosuutta
 A hit: stamina −{base} × {k} = −{drain}	Osuma: energia −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Tähtäysaika = aseen × (1 + sen lisäominaisuus) × (1 + alla oleva summa)

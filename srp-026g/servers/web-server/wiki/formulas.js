@@ -226,37 +226,68 @@ const CARDS = {
     paint();
   },
 
-  // The slowdown of a burst of hits over time.
+  // Hits in a row at the weapon's rate of fire, without → with the picked stopping power roll: the
+  // slow after each hit, the hits to the cap, and how far a target moves until the next bullet,
+  // running forward and strafing. The slow(t) of the bullets younger than the window; a forward run
+  // is at its speed cap, max_speed's walk_fwd × (1 − slow), so it slows at once; a strafe is under
+  // it: its clip's rate takes each change of the slow over the ramp, the changes adding up (a
+  // second change during a ramp nests), and never above the cap (stagger_and_legs.md).
   slow(box) {
-    const state = { ...startGun(), roll: 0, hits: 3, spring: false, unflinching: 0, painkiller: false, sum: 0 };
+    const rolls = DATA.rolls.stopping;
+    const state = { ...DATA.example.slow, roll: rolls[0] ?? 0, spring: false, unflinching: 0, painkiller: false, sum: 0 };
     const out = el("div", { class: "fx-out" });
-    const { cap, window } = DATA.stagger;
+    const { cap, window, ramp } = DATA.stagger, { run, strafe } = DATA.player;
+    const RPM = Tc("unit", "rpm"), MS = Tc("unit", "m/s");
     const paint = () => {
       const { w, a } = gun(state);
-      const each = w.stopping_power * (1 + state.roll) * a.k_power;
       let k = Math.max(0, 1 + state.sum + (state.spring ? DATA.spring.mod : 0));
       if (state.painkiller) k *= 1 - state.unflinching * DATA.unflinching;
-      const gap = window / 4, times = Array.from({ length: state.hits }, (_, i) => i * gap);
-      const end = times[times.length - 1] + window + 0.2;
-      const at = t => Math.min(cap, times.filter(h => h <= t && t < h + window).length * each * k);
-      const curve = [];
-      for (let t = 0; t <= end; t += 0.005) curve.push([t, at(t)]);
-      const most = Math.max(...curve.map(([, s]) => s));
+      const base = w.stopping_power * a.k_power * k, rolled = base * (1 + state.roll);
+      if (!(rolled > 0)) { fill(out, el("p", { class: "fx-result", text: T("No slow") })); return; }
+      // A hit counts while younger than the window: bullets `gap` apart, at most `fit` of them at once.
+      const gap = 60 / w.rpm, fit = Math.max(1, Math.ceil(window / gap - 1e-6));
+      const toCap = each => Math.ceil(cap / each - 1e-6);
+      const n0 = toCap(base), n1 = toCap(rolled);
+      const rows = Math.min(fit, Math.max(n0, n1));
+      // Bullets at 0, gap, 2 gap ...
+      const times = Array.from({ length: rows + 1 }, (_, i) => i * gap);
+      const slowAt = (each, t) => Math.min(cap, times.filter(h => h <= t && t < h + window).length * each);
+      // The cm a target moves from the n-th bullet to the next (0: the gap before the first), in
+      // hundredths of the gap.
+      const moved = each => {
+        const changes = [...new Set(times.flatMap(h => [h, h + window]))].sort((x, y) => x - y)
+          .map(t => [t, slowAt(each, t) - slowAt(each, t - 1e-9)]).filter(([, d]) => d !== 0);
+        const forward = t => run * (1 - slowAt(each, t));
+        const side = t => Math.min(forward(t), strafe * (1 - changes.reduce((s, [at, d]) => s + d * Math.min(1, Math.max(0, (t - at) / ramp)), 0)));
+        const span = n => { let f = 0, s = 0; for (let i = 0.5; i < 100; i++) { const t = (n - 1 + i / 100) * gap; f += forward(t); s += side(t); } return [f * gap, s * gap]; };
+        return Array.from({ length: rows + 1 }, (_, n) => span(n));
+      };
+      const [m0, m1] = [moved(base), moved(rolled)];
+      const step = (x, y) => (x === y ? x : `${x} → ${y}`);
+      const body = Array.from({ length: rows + 1 }, (_, n) => [String(n),
+        step(num(Math.min(cap, n * base) * 100), num(Math.min(cap, n * rolled) * 100)),
+        step(num(m0[n][0]), num(m1[n][0])), step(num(m0[n][1]), num(m1[n][1]))]);
+      const shown = n => (n <= fit ? String(n) : "—");
+      const result = n0 === 1 ? T("One hit reaches the cap: the roll does nothing for this gun")
+        : n1 > fit ? T("Never at the cap at its rate of fire")
+          : Tf("Hits to the cap: {without}, with {roll}: {with}", { without: shown(n0), roll: signed(state.roll), with: shown(n1) });
       fill(out,
-        chart(curve, end, cap, { cap, xLabel: `${num(end)} ${S}`, yLabels: [[cap, pct(cap)], [0, "0"]] }),
-        el("p", { class: "fx-result", text: Tf("A hit {each} × {k}; the most {most}", { each: pct(each), k: num(k, 2), most: pct(most) }) }));
+        table([T("Hits"), T("Slow, %"), T("Forward, cm"), T("Strafe, cm")], body),
+        el("p", { style: "margin: 0.3em 0" }, el("small", { text: Tf("No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", {
+          roll: signed(state.roll), run: `${num(run, 2)} ${MS}`, strafe: `${num(strafe, 2)} ${MS}`, gap: `${num(gap, 3)} ${S}`, rpm: `${w.rpm} ${RPM}` }) })),
+        el("p", { class: "fx-result", text: result }),
+        fit < Math.max(n0, n1) ? el("p", { class: "f", text: Tf("At {rpm}, hits within {window}: at most {n}", { rpm: `${w.rpm} ${RPM}`, n: fit, window: `${num(window)} ${S}` }) }) : null);
     };
     box.append(gunPicker(state, paint),
-      row([glyph(DATA.roll_icons.stopping), T("Weapon's stopping power roll")], chips([0, ...DATA.rolls.stopping], ["0", ...DATA.rolls.stopping.map(signed)], 0, v => { state.roll = v; paint(); })),
-      row(T("Hits"), slider(1, 6, 1, state.hits, v => String(v), v => { state.hits = v; paint(); })),
+      row([glyph(DATA.roll_icons.stopping), T("Weapon's stopping power roll")], chips(rolls, rolls.map(signed), state.roll, v => { state.roll = v; paint(); })),
+      out,
       sources("artefact_synergy", v => { state.sum = v; paint(); }),
       row([icon(DATA.icons.spring), Tf("{name} (artefact, while active): slow × {k}", { name: DATA.names.spring, k: num(Math.max(0, 1 + DATA.spring.mod)) })],
         toggle(DATA.names.spring, false, v => { state.spring = v; paint(); }, DATA.icons.spring)),
       row([icon(DATA.icons.unflinching), Tf("{name} (skill, with {painkiller} active): slow × {list} by rank", { name: DATA.names.unflinching, painkiller: DATA.names.painkiller,
         list: Array.from({ length: DATA.ranks.unflinching }, (_, i) => num(1 - (i + 1) * DATA.unflinching)).join(" / ") })],
         rankChips(DATA.ranks.unflinching, v => { state.unflinching = v; paint(); }),
-        toggle(DATA.names.painkiller, false, v => { state.painkiller = v; paint(); }, DATA.icons.painkiller)),
-      out);
+        toggle(DATA.names.painkiller, false, v => { state.painkiller = v; paint(); }, DATA.icons.painkiller)));
     paint();
   },
 
