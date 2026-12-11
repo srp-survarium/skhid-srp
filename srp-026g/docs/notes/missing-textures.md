@@ -1,5 +1,18 @@
 # Missing textures
 
+**2026-12-10, after the release 91 test:** the six material switches this work turned off
+(`use_parallax` on the two `debrisstone_s`, `use_tfresnel` on the two ported `metal_column_05`,
+`use_troughness` on `fx/level_5_anomaly/uran_crystals` and `ported/v011e/vehicle/common`) are back
+as they were. A material with a switch off asks for another `gbuffer_pass.ps` program, and the game
+data does not have every one: Tarakanovsky Fort in rain (map 60) asked for
+`gbuffer_pass.ps/_3___1100_00100_00____11_____0__0_00000____00100____000__________0__`, which no
+archive has, and the game crashed reading the null result
+(`shader_binary_source_cook::converted_shader_loaded`, exe+0x3CCA6D; the name is in the crash dump:
+"cannot find shader ..."). So the four textures those materials name (`debrisstone_bump`,
+`metal_column_05_fmap`, `uran_smap`, `vehicles_spec`) are missing again, each a "not found" line and
+no more, as on revision 90. A switch may be turned off only for a material whose resulting program
+is shown to exist; the rows below that say "off" for these six are history.
+
 The owner (2026-10-25): "we should fix those", the game logs' `cook of '<texture>' [class 5]
 failed` and `Texture <texture> not found`. #466 did it then and was closed on 2026-12-10, half
 of it obsolete; this is what revision 90's data and the owner's logs of 2026-12-08..10 (30 games:

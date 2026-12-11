@@ -138,22 +138,11 @@ mod tests {
         };
         let thief_at = Vec3::new(50.0, 0.0, 50.0);
         let view = MatchView {
-            clock: 10_000,
             mode: Mode::Batteries,
             time_left_s: 300.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places: vec![body(0, 0, Vec3::ZERO), body(1, 1, thief_at)],
             batteries: vec![BatteryState::Carried(Some(1))],
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
             world_time: 9_000,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(10_000, vec![body(0, 0, Vec3::ZERO), body(1, 1, thief_at)])
         };
         let tuning = CheatTuning::default();
         let thefts = [Theft { battery: 0, at: Vec3::ZERO, time: 9_000, thief: Some(1) }];

@@ -12,6 +12,11 @@ Portable local A/B bench kit for Player vs Bots (`v026g::bots::tests::real_bot_c
   lockout/loop checks, tactical/camper/raid summary, and clean CPU summary.
 - `test_ab_read.py`: unit tests (`python3 -m unittest discover -s srp-026g/scripts/bot-bench -p 'test_*.py'`,
   registered as `tools/check bot-bench`).
+- `cells-digest-smoke.env`, `cells-digest-checkpoint.env` (`CELLS=...`): the refactor gate's digest runs, with Timed
+  batteries (mode 3) cells; `FINGERPRINT=1` writes each match's per-tick fingerprint (`SRP_BENCH_FINGERPRINT`) and
+  `REQUIRE_IDENTICAL=1` fails the run unless every cell decided the same in both arms.
+- `digest-compare.py`: the per-cell comparison of the decision digests and fingerprints, naming a differing cell's
+  first differing tick (`test_digest_compare.py`).
 - `baseline.md`: current pre-release rev-78 baseline numbers for comparison.
 
 ## Quick start

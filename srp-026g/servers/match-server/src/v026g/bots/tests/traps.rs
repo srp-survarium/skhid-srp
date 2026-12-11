@@ -42,6 +42,7 @@ pub(super) fn run_on(
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 5, Some(30), None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     for (place, at) in [
         (0, Vec3::new(14.0, 0.0, 12.0)),
         (1, Vec3::new(70.0, 0.0, 12.0)),
@@ -319,6 +320,7 @@ fn a_mate_who_sees_the_placer_keeps_off_its_trap_at_its_own_next_think() {
     let mut bots = Bots::new(0x7A96, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, true, false], &[None, None, None], Arc::new(tuning.clone()), Trace::none(0));
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 5, Some(30), None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     for (place, at) in [(0, Vec3::new(14.0, 0.0, 12.0)), (1, Vec3::new(16.0, 0.0, 14.0)), (2, Vec3::new(70.0, 0.0, 12.0))] {
         game.bodies[place].node = world.grid.locate(at, 1.0);
         game.bodies[place].feet = at;

@@ -1352,7 +1352,7 @@ mod tests {
     use crate::v026g::bots::signals::{MatchSignals, Mods, Skill};
     use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::tuning::{BotTier, Tuning};
-    use crate::v026g::bots::view::{MatchView, Mode};
+    use crate::v026g::bots::view::MatchView;
 
     fn placed(x: f32, y: f32, z: f32, placed_ms: u32) -> PlacedTrap {
         PlacedTrap {
@@ -1392,24 +1392,7 @@ mod tests {
     }
 
     fn view_with(clock: u32, me: PlaceView) -> MatchView {
-        MatchView {
-            clock,
-            world_time: clock,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places: vec![me],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            smoke: Default::default(),
-            can_respawn: [true; 2],
-            next_battery: None,
-            grenades: Vec::new(),
-        }
+        MatchView { world_time: clock, ..MatchView::for_test(clock, vec![me]) }
     }
 
     fn team_state(tuning: &Tuning) -> TeamState {

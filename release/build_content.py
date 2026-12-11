@@ -193,6 +193,11 @@ TYPE_ALLOWLIST = {
     ('gameplay/items/weapons/wpn_m4a1.options', '/dispersion/from_the_hip_multiplier'):
         'weapon_dispersion_parameters::load 0x330FD0 takes a float (type 2) as it is and an int '
         'through cvtsi2ss; absent, the 1.0 at 0xA70884',
+    # The SOCOM 16's hip-fire spread 4 (#3517, weapon-stats.tsv hip_spread): the table writes the
+    # new key as a float, where 0.26g's configs with the key have an int.
+    ('gameplay/items/weapons/wpn_socom16.options', '/dispersion/from_the_hip_multiplier'):
+        'weapon_dispersion_parameters::load 0x330FD0 takes a float (type 2) as it is and an int '
+        'through cvtsi2ss; absent, the 1.0 at 0xA70884',
 }
 
 SIMULATION_CHANGES = 'srp-026g/crates/session/src/v026g/simulation_changes.tsv'

@@ -39,13 +39,14 @@ use std::f32::consts::PI;
 use mapdata::Vec3;
 use mapdata::grid::{SPRINT_JUMP_LOW_M, STANDING_JUMP_M};
 
-use super::body::{Estimate, LinkLearned, PressOutcome, WalkIn};
+use super::body::{Estimate, LinkLearned, PressOutcome, WalkIn, is_up};
 use super::encode::Decision;
 use super::kin::{TICK_S, wrap, yaw_of};
 use super::press_plan::{Ask, CastGait, Choice, MIN_RUN, Plan, same_body};
 use super::link_time;
 use super::path::{AfterLanding, DROP_LINK_MIN_M, GapPress, Leap, PressAim, Route, RouteHeight, SprintPress, WalkPress};
 use super::rng::Rng;
+use super::tactics::ARRIVE_M;
 use super::tuning::{Metres, Positive, Span};
 use crate::v026g::drive::key;
 
@@ -664,9 +665,6 @@ pub(super) const TRY_KEPT_S: f32 = 10.0;
 /// jump it last pressed, on its floor, and not up, has it still under that
 /// jump: the route is looked at from that jump's leg again, metres.
 const UNDER_JUMP_M: f32 = 1.5;
-/// [`Feel::arrive_m`] as the bots' feel has it: a route's end is reached this near, metres. A way out of a zone ends clear
-/// of it by more ([`super::tactics::EXIT_CLEAR_M`]).
-pub const ARRIVE_M: f32 = 0.6;
 /// A route's end higher than the feet by more than this is not arrived at
 /// (the end up a ledge: it is jumped to), metres.
 pub(super) const ARRIVE_BELOW_M: f32 = 0.5;
@@ -5895,11 +5893,6 @@ fn walk_joined(grid: &mapdata::WalkGrid, from: mapdata::NodeId, to: mapdata::Nod
         }
     }
     false
-}
-
-pub fn is_up(feet: Vec3, take_off: Vec3, landing: Vec3) -> bool {
-    // [body physics S4] The one verdict: the shared model's (`UP_NEAR_M` and `UP_M` are its `LANDS_FLAT_M` and `UP_UNDER_M`).
-    client_body::verdict::up(feet, take_off, landing)
 }
 
 /// Whether feet stand on a jump's landing: within [`UP_NEAR_M`] of it across and within [`DOWN_LAND_Y_M`] of its floor's height either

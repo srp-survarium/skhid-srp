@@ -15,7 +15,7 @@ use std::collections::HashMap;
 use std::hash::Hash;
 use std::sync::{Mutex, OnceLock, PoisonError};
 
-use mapdata::stands::{EYE_CROUCHED, EYE_STANDING, GUESSED_EYE_CROUCHED, GUESSED_EYE_STANDING};
+use mapdata::stands::{EYE_CROUCHED, EYE_STANDING};
 use mapdata::{UsePose, UseStand, UseStands, Vec3};
 
 use super::Ctx;
@@ -1271,12 +1271,12 @@ impl Memo {
 
     /// The stands of every container of the map, worked out at the first
     /// ask ([`UseStands::build`]: the game's use test, a few milliseconds a
-    /// map).
+    /// map) with the use ray of `tactics` ([`Tactics::use_ray_m`]).
     pub fn use_stands(&self, tactics: &Tactics) -> &UseStands {
         self.stands.get_or_init(|| {
-            let ray_m = crate::v026g::bots::view::use_ray_m();
+            let ray_m = tactics.use_ray_m;
             log_stands_rule(ray_m);
-            let (standing, crouched) = stand_eyes(crate::v026g::bots::view::live_eye());
+            let (standing, crouched) = stand_eyes();
             UseStands::build_ray(&tactics.world, standing, crouched, ray_m)
         })
     }
@@ -1323,10 +1323,9 @@ impl LoadBudget {
     };
 }
 
-/// The eye heights the use stands are made for: the measured ones with `live_eye` (`aim.combat.live_eye`), else the guessed
-/// ones (the bench's off switch).
-pub fn stand_eyes(live_eye: bool) -> ([f32; 2], [f32; 2]) {
-    if live_eye { (EYE_STANDING, EYE_CROUCHED) } else { (GUESSED_EYE_STANDING, GUESSED_EYE_CROUCHED) }
+/// The eye heights the use stands are made for: the game's measured ones (standing, crouched).
+pub fn stand_eyes() -> ([f32; 2], [f32; 2]) {
+    (EYE_STANDING, EYE_CROUCHED)
 }
 
 /// The use stands' rule, for the log, once a match when they are made.
@@ -1803,8 +1802,8 @@ impl Memo {
         budget: LoadBudget,
         mut between: impl FnMut(&mut Tactics, u32),
     ) -> LoadCounts {
-        let ray_m = crate::v026g::bots::view::use_ray_m();
-        let eyes = stand_eyes(crate::v026g::bots::view::live_eye());
+        let ray_m = tactics.use_ray_m;
+        let eyes = stand_eyes();
         let whole = Memo::default();
         whole.prewarm_zone_ways(tactics);
         whole.use_stands(tactics);
@@ -1900,10 +1899,10 @@ impl Ctx<'_> {
     }
 
     fn press_on(&self, eye: Vec3, shape: &mapdata::Shape) -> Option<Vec3> {
-        if (shape.center - eye).length() > shape.half.length() + crate::v026g::bots::view::use_ray_m() {
+        if (shape.center - eye).length() > shape.half.length() + self.tactics.use_ray_m {
             return None;
         }
-        mapdata::stands::press(&self.tactics.world.sight, eye, shape, crate::v026g::bots::view::use_ray_m()).map(|(aim, _)| aim)
+        mapdata::stands::press(&self.tactics.world.sight, eye, shape, self.tactics.use_ray_m).map(|(aim, _)| aim)
     }
 
     /// The stands of the resupply zone at `zone`: floors from which the
@@ -2076,42 +2075,6 @@ mod tests {
             !cx.use_press_ok(near.feet + Vec3::new(0.0, 1.6, 0.0), 9),
             "no such container"
         );
-    }
-
-    /// `CombatTuning::live_eye` off: a container's stands are the use test's at the old guessed eyes
-    /// (`GUESSED_EYE_STANDING`, `GUESSED_EYE_CROUCHED`); on, at the game's (`EYE_STANDING`, `EYE_CROUCHED`).
-    #[test]
-    fn with_the_switch_off_the_stands_are_found_at_the_guessed_eyes() {
-        use super::super::tests::Scenario;
-        use crate::v026g::bots::view::{Mode, set_live_eye, use_ray_m};
-        struct On;
-        impl Drop for On {
-            fn drop(&mut self) {
-                set_live_eye(true);
-            }
-        }
-        let _on = On;
-        let ours = Vec3::new(12.0, 0.0, 30.0);
-        let middle = ours + Vec3::new(0.0, 1.0, 0.0);
-        let half = Vec3::new(1.0, 0.85, 0.65);
-        let body = Shape { kind: ShapeKind::Box, center: middle, rotation: Rotation::IDENTITY, half };
-        let world = crate::v026g::bots::tactics::tests::field_with_solids(&solid_box(middle, half), |map| {
-            map.containers.push(mapdata::Container { position: ours, team: 0, id: 0, use_shapes: vec![body] });
-        });
-        let built = |on: bool| {
-            set_live_eye(true);
-            let mut s = Scenario::field(Mode::Batteries);
-            s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
-            s.tactics = Tactics::new(world.clone(), 1.0);
-            set_live_eye(on);
-            s.cx(0).use_stands(0).to_vec()
-        };
-        let (off, on) = (built(false), built(true));
-        let guessed = UseStands::build_ray(&world, GUESSED_EYE_STANDING, GUESSED_EYE_CROUCHED, use_ray_m()).of(0).to_vec();
-        let measured = UseStands::build_ray(&world, EYE_STANDING, EYE_CROUCHED, use_ray_m()).of(0).to_vec();
-        assert_ne!(guessed, measured, "the premise: the two eyes find other stands at this box");
-        assert_eq!(off, guessed);
-        assert_eq!(on, measured);
     }
 
     const IN_ZONE: Vec3 = Vec3::new(25.0, 0.0, 32.0);

@@ -1,4 +1,4 @@
-// 0.26g's temporal anti-aliasing, accumulating (temporal-aa@5, with exe patch 347).
+// 0.26g's temporal anti-aliasing, accumulating (temporal-aa@5 and on, with exe patch 347).
 // The projection is jittered through eight places, one a frame, and the history is
 // this program's own last picture: each frame adds a share of its sample to the
 // reprojected history, so a still pixel is the mean of many jitter samples and stays
@@ -28,13 +28,33 @@ SamplerState s_linear : register(s0);
 // was; higher follows a change sooner. Eight jitter places a cycle.
 static const float CURRENT = 0.1;
 // Each frame of motion resamples the history and softens it a little: a surface that
-// moves takes up to MOVING_CURRENT of the frame, from FAST pixels a frame on.
-static const float MOVING_CURRENT = 0.2;
-static const float FAST_PIXELS = 4;
-// A skinned or held mesh writes no motion, so its history may be from elsewhere: it
-// takes this share at least where the history is unsure, so a character drawn is
-// where it is (a pixel of half of the frame before, bounded by the colours around).
-static const float UNSURE_CURRENT = 0.5;
+// moves takes up to MOVING_CURRENT of the frame, from FAST pixels a frame on (at 0.2
+// from 4 pixels a wall walked past was smeared).
+static const float MOVING_CURRENT = 0.5;
+static const float FAST_PIXELS = 8;
+// Any motion resamples it: at CURRENT, ten frames of resampling in a row made a walk
+// soft (temporal-aa@7: fine detail at about half of anti-aliasing off). A surface that
+// has moved RESAMPLED_PIXELS takes at least RESAMPLED of the frame.
+static const float RESAMPLED = 0.35;
+static const float RESAMPLED_PIXELS = 0.5;
+// This frame's sample is sharpened against its 3x3 by STILL_SHARPEN, and by
+// MOVING_SHARPEN more once it has moved RESAMPLED_PIXELS, as far as the history makes
+// the pixel (what resampling took, given back from the new sample), and never past the
+// colours around the pixel. Higher is sharper, and shows more of the jitter.
+static const float STILL_SHARPEN = 0.75;
+static const float MOVING_SHARPEN = 1.25;
+// A skinned or held mesh (the hands, the gun, a character) writes no motion: nothing
+// tells where it was a frame ago, and with a history that accumulates, what it was
+// stays for many frames where it is no longer (the hands drawn twice). On it and
+// within reach of it (RINGS: further than it moves in a frame) the
+// history is taken only while nothing can have moved it over these pixels: the camera
+// has not moved the world at an arm's length (HELD_DEPTH, metres), and the history is
+// among the colours around the pixel now. Otherwise the pixel is this frame's.
+static const float HELD_DEPTH = 0.5;
+static const int2 RINGS[16] = {
+    int2(-6, 0), int2(6, 0), int2(0, -6), int2(0, 6), int2(-4, -4), int2(4, 4), int2(4, -4), int2(-4, 4),
+    int2(-14, 0), int2(14, 0), int2(0, -14), int2(0, 14), int2(-10, -10), int2(10, 10), int2(10, -10), int2(-10, 10),
+};
 // The history is kept within the colours around the pixel, their mean +- this many
 // deviations (and never past their extremes). Tighter rejects more ghosts and keeps
 // fewer details thinner than a pixel.
@@ -66,6 +86,12 @@ static const int2 NEIGHBOURS[8] = {
     int2(-1, 0), int2(1, 0), int2(0, -1), int2(0, 1),
     int2(-1, -1), int2(1, 1), int2(1, -1), int2(-1, 1),
 };
+
+// A skinned or held mesh's mark in the motion target: flagged, no motion.
+bool motionless(float3 object)
+{
+    return object.z > 0 && all(object.xy == 0);
+}
 
 float luma(float3 c)
 {
@@ -254,21 +280,25 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float3 aroundLow = centre, aroundHigh = centre;
     float centreWeight = exp(-RECONSTRUCT * dot(jitter, jitter));
     float3 current = centre * centreWeight;
+    float3 tent = 4 * centre;
     float weights = centreWeight;
     float nearest = centreWeight;
     float fresh = here.unsure;
+    bool held = motionless(object);
     [unroll] for (int pair = 0; pair < 8; pair += 2)
     {
         int3 a0 = at_of(pixel, pair, last), a1 = at_of(pixel, pair + 1, last);
         float3 c0 = t_current_frame_color.Load(a0).rgb, c1 = t_current_frame_color.Load(a1).rgb;
         float2 sides = float2(t_position.Load(a0).x, t_position.Load(a1).x);
         float3 o0 = t_object_motion_vectors.Load(a0).xyz, o1 = t_object_motion_vectors.Load(a1).xyz;
+        held = held || motionless(o0) || motionless(o1);
         float2 steps = depth_steps(depth, sides);
         fresh = max(fresh, steps.x * apart_of(ray, here, depth, object, sides.x, o0, size));
         fresh = max(fresh, steps.y * apart_of(ray, here, depth, object, sides.y, o1, size));
         float2 d0 = NEIGHBOURS[pair] - jitter, d1 = NEIGHBOURS[pair + 1] - jitter;
         float w0 = exp(-RECONSTRUCT * dot(d0, d0)), w1 = exp(-RECONSTRUCT * dot(d1, d1));
         current += c0 * w0 + c1 * w1;
+        tent += (pair < 4 ? 2 : 1) * (c0 + c1);
         weights += w0 + w1;
         nearest = max(nearest, max(w0, w1));
         aroundLow = min(aroundLow, min(c0, c1));
@@ -280,6 +310,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         squares += y0 * y0 + y1 * y1;
     }
     current /= weights;
+    [branch] if (!held)
+    {
+        [unroll] for (int ring = 0; ring < 16; ++ring)
+            held = held || motionless(t_object_motion_vectors.Load(int3(clamp(pixel + RINGS[ring], 0, last), 0)).xyz);
+    }
     float3 mean = sum / 9;
     float3 deviation = sqrt(max(squares / 9 - mean * mean, 0));
     low = max(low, mean - SPREAD * deviation);
@@ -311,7 +346,22 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     }
     float3 previous = lerp(clipped, history, kept);
     float speed = length((previousUV - uv) * size);
-    float share = lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)) * nearest / MEAN_NEAREST;
-    share = saturate(max(share, UNSURE_CURRENT * here.unsure));
+    float moving = saturate(speed / RESAMPLED_PIXELS);
+    float share = max(lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)) * nearest / MEAN_NEAREST,
+                      RESAMPLED * moving);
+    // What is drawn over the world without depth or motion (a net, glass, smoke, fire) is
+    // read where the surface behind it was, so its history is of another place. Nothing
+    // marks such a pixel: the history is taken as far as it is among the colours around
+    // the pixel now, and while the camera moves the world at an arm's length, only as far
+    // as it is within their spread (a thin detail kept above stays).
+    Past arm = past(ray, HELD_DEPTH, float3(0, 0, 0), size);
+    float camera = max(here.unsure, moved(arm.uv, uv, arm.known, size));
+    float fits = max(reach(centre, history, aroundLow, aroundHigh), kept);
+    share = max(share, max(1 - fits * fits, camera * saturate(most - 1) * (1 - kept)));
+    if (held)
+        share = max(share, camera);
+    share = saturate(share);
+    float sharpen = (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
+    current = clamp(current + sharpen * (current - tent / 16), aroundLow, aroundHigh);
     return float4(lerp(previous, current, share), 0);
 }

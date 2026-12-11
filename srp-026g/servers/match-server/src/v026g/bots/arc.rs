@@ -38,8 +38,8 @@
 //!   step, 1.8 m/s ([`CCD_SPEED_CAP`], `integrateTransforms` 0x9CA78..
 //!   0x9CB60; `docs/notes/thrown_and_placed.md`, `grenade_ccd.md`). PROVEN.
 //!   [`Flight::rest_at_blast`] flies that rule to the blast (the rest of
-//!   [`Landing`], `aim.combat.grenade_rest_flown`); the old rest,
-//!   [`roll_m`] past the contact, was a fit of 26 recorded kills.
+//!   [`Landing`]); the old rest, [`roll_m`] past the contact, was a fit
+//!   of 26 recorded kills (kept as [`Landing::rolled`] for the logs).
 //! - **No explosion on contact** (`explode_on_contact` false, `safe_time`
 //!   0, 0x248A33); the blast is [`Grenade::splash_m`] around the grenade.
 //!   The three numbers are the grenade's config (`weapons::grenade_named`),
@@ -138,21 +138,6 @@ pub const REST_AHEAD_WORST_M: f32 = 8.92;
 /// the spread, `thrown_and_placed.md`). Of the 911 flights 223 (24.5 %) fell outside the usual zone in some direction:
 /// 92 short of it, 93 past it, 92 wider.
 pub const REST_ACROSS_M: f32 = 1.82;
-
-thread_local! {
-    static REST_FLOWN: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-}
-
-/// Whether a [`Flight::landing`]'s rest is the client's flown one ([`Flight::rest_at_blast`]) or the old roll
-/// ([`roll_m`]): `aim.combat.grenade_rest_flown`, which `Bots` sets for its thread at each call. On by default.
-pub fn rest_flown() -> bool {
-    REST_FLOWN.with(|on| on.get())
-}
-
-/// Sets [`rest_flown`] for this thread.
-pub fn set_rest_flown(on: bool) {
-    REST_FLOWN.with(|cell| cell.set(on));
-}
 
 /// How far past a step's end the ground is asked: the capsule touches when
 /// its centre is [`RADIUS_M`] from the surface, which a ray of the centre's
@@ -698,7 +683,7 @@ impl Flight {
 
     /// Where it lands and where it rests: [`Self::first_contact`] within
     /// [`Self::max_s`], with its [`Landing`]: the rest flown to the blast
-    /// ([`Self::rest_at_blast`]) or, with [`rest_flown`] off, the old roll.
+    /// ([`Self::rest_at_blast`]).
     pub fn landing(&self, ground: &(impl Ground + ?Sized)) -> Option<Landing> {
         let contact = self.first_contact(ground, self.max_s)?;
         Some(self.landing_at(contact, ground))
@@ -707,11 +692,7 @@ impl Flight {
     /// [`Self::landing`] of the flight's own first contact `contact` (a caller that weighs the contact first flies the
     /// rest only when it needs it).
     pub fn landing_at(&self, contact: Contact, ground: &(impl Ground + ?Sized)) -> Landing {
-        if rest_flown() {
-            Landing::flown(contact, self.grenade.splash_m, self.rest_at_blast(ground))
-        } else {
-            Landing::of(contact, self.grenade.splash_m)
-        }
+        Landing::flown(contact, self.grenade.splash_m, self.rest_at_blast(ground))
     }
 
     /// Where the body is when the fuse ends ([`Self::max_s`] after the launch), flown through every contact by the rule
@@ -1063,8 +1044,7 @@ mod tests {
     }
 
     /// The bots' grenade's throw velocity (the tests' flights are of it).
-    /// The old rule's landing of `flight` on `ground` (`aim.combat.grenade_rest_flown` off): the rest [`roll_m`] past
-    /// the first contact.
+    /// The old rule's landing of `flight` on `ground` ([`Landing::of`]): the rest [`roll_m`] past the first contact.
     fn rolled(flight: &Flight, ground: &(impl Ground + ?Sized)) -> Landing {
         Landing::of(flight.first_contact(ground, flight.max_s).unwrap(), flight.grenade.splash_m)
     }
@@ -1588,17 +1568,6 @@ mod tests {
         let aside = short.rest + Vec3::new(REST_ACROSS_M + 1.0, 0.0, 0.0);
         near(short.blast_distance(aside, Spread::Usual), 1.0, 1e-3, "aside of the rest");
         near(short.blast_distance(aside, Spread::Rest), REST_ACROSS_M + 1.0, 1e-3, "aside, no spread");
-    }
-
-    #[test]
-    fn the_switch_off_gives_the_old_roll() {
-        let flight = Flight::new(Vec3::new(0.0, EYE_M, 0.0), throw_velocity(0.0, 0.0));
-        set_rest_flown(false);
-        let off = flight.landing(&Floor { y: 0.0 }).unwrap();
-        set_rest_flown(true);
-        assert_eq!(off, rolled(&flight, &Floor { y: 0.0 }));
-        assert_eq!(off.rule, RestRule::Rolled);
-        assert_ne!(flight.landing(&Floor { y: 0.0 }).unwrap().rest, off.rest);
     }
 
     #[test]
