@@ -600,6 +600,7 @@ rpm	tiros/min	unit
 Fire rate	Taxa de fogo
 Magazine capacity	Capacidade do carregador
 Reload time	Tempo de recarga
+Chambering time	Tempo de engatilhar
 Aim time	Tempo de mira
 Draw time	Tempo para sacar
 Holster time	Tempo para guardar

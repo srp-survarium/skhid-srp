@@ -987,15 +987,45 @@ def weapon_card(buf, read_clip=None):
 
 def ammo_card(buf):
     """{prop_id: text} of an ammo card: 21 damage (every pellet) x100, 22 piercing x100, 16 rounds a clip,
-    15 a clip's weight, 163 the muzzle speed, 164 the range x100, 165 the pellets a shot."""
+    15 a clip's weight, 163 the muzzle speed, 164 the range x100, 165 the pellets a shot, 176 the
+    minimum damage x100; of exe patch 342's keys (round-bonuses.md) 192 the wall penetration share and
+    191 the chambering speed, 1 / k - 1 (the gloves' 191: the time / (1 + it)). The lobby's Alt takes a
+    weapon's stats with the kit's round from these lines (alt-weapon-stats.md), so a factor a round
+    changes needs its line (ammo-cards-1.json): one that differs from none without it, or a line
+    without its key, is refused, as are the factors no line carries (k_power, dispersion,
+    k_stamina_damage) other than 1 and a range whose two distances differ."""
     def number(path):
         return value_of(buf, find(buf, path))
-    return {21: number_text(number('data/k_damage') * number('data/buck_shot') * 100),
-            22: number_text(number('data/k_arp') * 100), 16: number_text(number('parameters/clip_size')),
-            15: weight_text(number('parameters/clip_weight')),
-            163: number_text(number('data/muzzle_speed')),
-            164: number_text(round(number('data/k_max_damage_distance') * 100, 4)),
-            165: number_text(number('data/buck_shot'))}
+
+    def optional(path):
+        try:
+            return number(path)
+        except KeyError:
+            return None
+    lines = {21: number_text(number('data/k_damage') * number('data/buck_shot') * 100),
+             22: number_text(number('data/k_arp') * 100), 16: number_text(number('parameters/clip_size')),
+             15: weight_text(number('parameters/clip_weight')),
+             163: number_text(number('data/muzzle_speed')),
+             164: number_text(round(number('data/k_max_damage_distance') * 100, 4)),
+             165: number_text(number('data/buck_shot')),
+             176: number_text(round(number('data/k_min_damage_amount') * 100, 4))}
+    wall, chamber = optional('data/srp_wall_pierce'), optional('data/srp_chamber_time_k')
+    if wall is not None:
+        lines[192] = number_text(round(wall, 6))
+    if chamber is not None:
+        lines[191] = number_text(round(1 / chamber - 1, 6))
+    if number('data/k_min_damage_distance') != number('data/k_max_damage_distance'):
+        raise ValueError('the range line 164 is both distances: k_min_damage_distance %g, k_max_damage_distance %g'
+                         % (number('data/k_min_damage_distance'), number('data/k_max_damage_distance')))
+    for path in ('data/k_power', 'data/dispersion', 'data/k_stamina_damage'):
+        if optional(path) not in (None, 1):
+            raise ValueError('%s %g: no card line carries it to the lobby' % (path, optional(path)))
+    for prop_id, none in ((164, '100'), (176, '100'), (191, None), (192, None)):
+        if prop_text(buf, prop_id) is None and lines.get(prop_id) not in (None, none):
+            raise ValueError('card line %d (%s) missing: ammo-cards-1.json gives it' % (prop_id, lines[prop_id]))
+        if prop_text(buf, prop_id) is not None and prop_id not in lines:
+            raise ValueError('card line %d without its key' % prop_id)
+    return lines
 
 
 def throwable_card(buf):

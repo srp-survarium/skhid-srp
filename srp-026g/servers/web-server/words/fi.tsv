@@ -600,6 +600,7 @@ rpm	ls/min	unit
 Fire rate	Tulinopeus
 Magazine capacity	Lippaan koko
 Reload time	Latausaika
+Chambering time	Latausliikkeen kesto
 Aim time	Tähtäysaika
 Draw time	Esillenottoaika
 Holster time	Poislaittoaika
