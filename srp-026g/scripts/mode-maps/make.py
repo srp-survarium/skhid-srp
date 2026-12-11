@@ -167,8 +167,9 @@ EDITS_DIR = HERE.parent / 'content-edit'
 # The stock Artifact Hunt config the new ones take the mode's values of.
 AH_TEMPLATE = 'artefact_hunt/level_01_day_ah.options'
 # A ported map's project names the level it is a version of: the donor's own level number, the same place
-# in every build (v021d_level_03 and v011e_level_03 are Vostok, v069d_level_01 Rudnya, v044a_level_09 London).
-PORTED = re.compile(r'^v[0-9]{3}[a-z]_(level_[0-9]{2})/')
+# in every build (v021d_level_03 and v011e_level_03 are Vostok, v069d_level_01 Rudnya, v044a_level_09 London;
+# an early build's weather has a folder of its own: v011w_level_03_evn).
+PORTED = re.compile(r'^v[0-9]{3}[a-z]_(level_[0-9]{2})(?:_evn|_rain)?/')
 # frame_offset: the share of the stock map's models that must stand at one offset in the ported map
 # (the fewest of the maps, Fort v0.21: 40 %), and the size of the cells the offsets are counted in (m).
 FRAME_SHARE, FRAME_CELL = 0.3, 0.05

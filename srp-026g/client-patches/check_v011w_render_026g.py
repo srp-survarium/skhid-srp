@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 162 (v011w_render): the ported 0.11 weathers render their atmosphere the 0.11 way
+"""Patch 350 (v011w_render): the ported 0.11 weathers render their atmosphere the 0.11 way
 (srp-026g/docs/notes/v011-weather.md, README "The 0.11 weathers' fog").
 
     python check_v011w_render_026g.py <original survarium.exe>
@@ -698,7 +698,7 @@ def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
-    print("patch 162 (v011w_render), original and patched exe")
+    print("patch 350 (v011w_render), original and patched exe")
     stock, patched = Machine(original), Machine(bytes(built))
     check(stock, patched)
     stock, patched = Machine(original), Machine(bytes(built))

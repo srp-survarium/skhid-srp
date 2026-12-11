@@ -2913,7 +2913,7 @@ st_level_09_name	Londýn (v0.32)
 st_level_10_name	Radarová stanice Vostok (v0.21)
 st_level_11_name	Mamajova mohyla (v0.21)
 st_level_12_name	Chemička (v0.11)
-st_level_13_name	Radarová stanice Vostok (v0.11)
+st_level_13_name	Radarová stanice Vostok (v0.11-skhid)
 st_level_14_name	Rudňa (v0.69)
 st_level_25_name	Škola (v0.21)
 st_level_26_name	Tarakanovská pevnost (v0.21)
@@ -2923,6 +2923,7 @@ st_level_29_name	Rudňa (v0.21)
 st_level_30_name	Kolín nad Rýnem (v0.69)
 st_level_31_name	Chemička (v0.21)
 st_level_32_name	Londýn (v0.42)
+st_level_33_name	Radarová stanice Vostok (v0.11)
 st_lifebone_activation_hint	Ostrožka aktivována! Všechna těžká zranění vyléčena! Zdraví obnoveno!
 st_lifebone_pickup_hint	Artefakt Ostrožka. Zrychluje obnovu zdraví. 
 st_lightning_quality_option	Kvalita osvětlení
@@ -4406,7 +4407,8 @@ st_srp_map_tarakanovsky_fort	Tarakanovská pevnost
 st_srp_map_tarakanovsky_fort_v021	Tarakanovská pevnost (v0.21)
 st_srp_map_vector	Laboratoř Vektor
 st_srp_map_vostok	Radarová stanice Vostok
-st_srp_map_vostok_v011	Radarová stanice Vostok (v0.11)
+st_srp_map_vostok_v011	Radarová stanice Vostok (v0.11-skhid)
+st_srp_map_vostok_v011e	Radarová stanice Vostok (v0.11)
 st_srp_map_vostok_v021	Radarová stanice Vostok (v0.21)
 st_srp_map_vostok_v069	Radarová stanice Vostok (v0.69)
 st_srp_matches_another_joining	Připojuje se jiný hráč

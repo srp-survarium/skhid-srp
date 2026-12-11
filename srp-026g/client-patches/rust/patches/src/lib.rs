@@ -320,5 +320,5 @@ pub mod input_timeline;
 pub mod task_join;
 // patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
 pub mod input_list_room;
-// patch 162: the 0.11 weathers fog their geometry the 0.11 way
+// patch 350: the 0.11 weathers fog their geometry the 0.11 way
 pub mod v011w_render;

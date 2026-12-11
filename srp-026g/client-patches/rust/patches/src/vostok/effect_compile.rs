@@ -29,7 +29,7 @@ impl CompilerId {
 }
 
 /// A compiler between an effect's end and its second end: compiling the
-/// twins `T` names (patches 130 and 162: an effect compiles its techniques
+/// twins `T` names (patches 130 and 350: an effect compiles its techniques
 /// again, with a name changed, after its own).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Round<T> {

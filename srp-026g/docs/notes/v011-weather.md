@@ -39,7 +39,7 @@ port for it. This work is Vostok's two weathers only.
 - Loaded headless on the candidate with exe patch 130's build: `evening_2` (272) and `rain_2`
   (274), two views each, no missing shader. `evening_4` and `rain_4` and the ten views a weather
   are queued behind the owner's game.
-- **The fog, the 0.11 way** (exe patch 162 `v011w_render`, README "The 0.11 weathers fog their
+- **The fog, the 0.11 way** (exe patch 350 `v011w_render`, README "The 0.11 weathers fog their
   geometry the 0.11 way"; pack `v011e-radar-fog@2`; edit list `v011w-renderer-1.json`): on the four
   projects the geometry stage draws 0.11e's two passes (techniques 3 and 4, which 0.26g compiles and
   never draws) instead of 0.26g's one, with 0.11e's additive program and each weather's inscatter
@@ -56,7 +56,7 @@ port for it. This work is Vostok's two weathers only.
   `v011w.sh build` compiles the additive one for 0.26g (`TARGET_026G`: 0.26g's static_globals, where
   near_far_invn_invf lives, and its table order). Built so, it has the same reflection and instructions
   as 0.11e's program with its operands moved (the pack's first version), only its declarations in order.
-- **The scattering tables and the sky, the 0.11 way** (patch 162 again; pack `v011e-radar-fog@3`): 0.26g
+- **The scattering tables and the sky, the 0.11 way** (patch 350 again; pack `v011e-radar-fog@3`): 0.26g
   changed both programs (the tables: half the samples, 20/50 to 10/16, a greener Rayleigh extinction,
   1.488 to 1.847, and a Rayleigh scale height half as long; the sky: another equation). On the marked
   scene the sky stage draws 0.11e's from source, as twin techniques of the effect, and remakes the shared
@@ -69,7 +69,7 @@ port for it. This work is Vostok's two weathers only.
   permutations; with 0.11e's changes (srp-026g/shaders/README.md) all 24 are byte-identical
   (`v011w.sh check`). 0.11e's define registry is 4 globals and the 64 configuration defines of
   `fill_shader_configuration_macros` (0.11e 0x00732E30), 68 characters (0.10b's: 82).
-- **The post, the 0.11 way** (patch 162; pack `v011e-radar-fog@4`): 0.26g's post blend is another
+- **The post, the 0.11 way** (patch 350; pack `v011e-radar-fog@4`): 0.26g's post blend is another
   program on other inputs (client_patch.md 3.87), so the twin is 0.11e's equations on 0.26g's inputs
   (`complex_post_process_blend_v011w_026g.ps`), with each weather's filmic curve from the project's profile.
 - **The profile** (`srp_renderer_v011w`, a table): `inscatter_distance` and, optionally (all eight or
@@ -86,7 +86,7 @@ port for it. This work is Vostok's two weathers only.
   layout, never meant to run in 0.26g). The twin is now `complex_post_process_blend_v011w_026g` under its plain
   key (pack @8) and draws as the test does (evening 0.167, rain 0.104 with each weather's curve). It waits on the darkness below.
 - **The darkness**: 0.26g never draws its skylight (stage_ambient_lighting +E4h, zeroed by the constructor,
-  never set). Patch 162 now draws 0.11e's on the marked scene (its program from source, its eight parameters
+  never set). Patch 350 now draws 0.11e's on the marked scene (its program from source, its eight parameters
   from the profile: skylight_light = skylight_color^2.2 * skylight_multiplier, lower, upper, power, the six
   faces, the sun's tint), with no depth-stencil bound as 0.11e. It changes little on Radar (c11: evening 0.153,
   rain 0.091): the environment probes blend over the skylight with their attenuation as alpha (0.10b's source
@@ -112,7 +112,7 @@ port for it. This work is Vostok's two weathers only.
   the tables are equal and the frame's mean luma 0.141, then 0.179 with the clouds (0.11e 0.174): evening 0.126,
   rain 0.087 (c15). The clouds are 0.26g's use_sky_clouds block (env +C9h; 0x1A4DE6), drawn with 0.11e's programs
   and parameters: rain 0.073 (c16).
-- **What ships** (the owner, 2026-11-19): the rain as above (patch 162's atmosphere, skylight and clouds,
+- **What ships** (the owner, 2026-11-19): the rain as above (patch 350's atmosphere, skylight and clouds,
   the probes times four). The evening keeps 0.26g's atmosphere (no profile; the look before the fog work,
   c2) with the probes' diffuse times three. Other looks of a weather as maps of their own are on
   `feat/v011-variants`.
@@ -197,10 +197,10 @@ references. Its plan is `/tmp/v011-weather-reference/sweep/plan.json` and log
 
 One frame of a marked weather scene, stage by stage, in the order both renderers run them (0.10b source:
 `vostok/render/engine/sources/renderer.cpp` builds the stages; its `render_stage_names` is the order;
-0.11e matches 0.10b in every program read so far). "0.26g" is the stock exe; "patch 162" is what this
+0.11e matches 0.10b in every program read so far). "0.26g" is the stock exe; "patch 350" is what this
 branch draws on a scene whose project carries `srp_renderer_v011w`.
 
-| # | Stage (source) | 0.11e | 0.26g | Patch 162 | Left |
+| # | Stage (source) | 0.11e | 0.26g | Patch 350 | Left |
 | --- | --- | --- | --- | --- | --- |
 | 1 | g-buffer | albedo, normal (R10G10B10A2 XY sphere map), position/depth | the same contents; normal R16G16_FLOAT, depth R16_FLOAT ("Original ambient pipeline" below) | - | none known |
 | 2 | decals, distortion, pre-rain normal | - | - | - | not compared |
@@ -221,7 +221,7 @@ What it leaves, in the order it moves the picture (rain, factory_upper, mean lum
 lower thirds, 0.11e against c16): the post (13) and its gamma copy (14), 140/86 against 115/71 far and middle
 (the post's input frame and its adapted luminance match 0.11e's at the tower: 0.179 / 0.174, 0.128 / 0.136);
 the light encoding (6, 7), 59 against 36 near; the probe decode (5), covered by the multipliers. The cones (10)
-are 0.11e's program now (patch 162, `srp_cone_v011w`).
+are 0.11e's program now (patch 350, `srp_cone_v011w`).
 
 ## Evening fog numeric type
 

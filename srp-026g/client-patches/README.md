@@ -6925,7 +6925,7 @@ with `check_rain_v021d_026g.py` (with the 0.21d exe, 0.21d's own drop parameters
 patch crate's tests. Not run in a game. It needs the content pack's files and keys in the same
 release.
 
-## The 0.11 weathers render their atmosphere the 0.11 way (patch 162, unreleased)
+## The 0.11 weathers render their atmosphere the 0.11 way (patch 350, unreleased)
 
 The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered as 0.11e renders them,
 compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the

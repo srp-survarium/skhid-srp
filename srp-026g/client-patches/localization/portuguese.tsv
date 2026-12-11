@@ -2913,7 +2913,7 @@ st_level_09_name	Londres (v0.32)
 st_level_10_name	Estação de Radar Vostok (v0.21)
 st_level_11_name	Mamayev Kurgan (v0.21)
 st_level_12_name	Planta Química (v0.11)
-st_level_13_name	Estação de Radar Vostok (v0.11)
+st_level_13_name	Estação de Radar Vostok (v0.11-skhid)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	Escola (v0.21)
 st_level_26_name	Forte Tarakanovsky (v0.21)
@@ -2923,6 +2923,7 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Ponte da Colônia (v0.69)
 st_level_31_name	Planta Química (v0.21)
 st_level_32_name	Londres (v0.42)
+st_level_33_name	Estação de Radar Vostok (v0.11)
 st_lifebone_activation_hint	Espora ativada! Todos os ferimentos críticos curados! Vida restaurada!
 st_lifebone_pickup_hint	Artefato Espora. Aumenta a regeneração de vida. 
 st_lightning_quality_option	Qualidade da iluminação
@@ -4406,7 +4407,8 @@ st_srp_map_tarakanovsky_fort	Forte Tarakanovsky
 st_srp_map_tarakanovsky_fort_v021	Forte Tarakanovsky (v0.21)
 st_srp_map_vector	Laboratório Vector
 st_srp_map_vostok	Estação de Radar Vostok
-st_srp_map_vostok_v011	Estação de Radar Vostok (v0.11)
+st_srp_map_vostok_v011	Estação de Radar Vostok (v0.11-skhid)
+st_srp_map_vostok_v011e	Estação de Radar Vostok (v0.11)
 st_srp_map_vostok_v021	Estação de Radar Vostok (v0.21)
 st_srp_map_vostok_v069	Estação de Radar Vostok (v0.69)
 st_srp_matches_another_joining	Outro jogador está entrando

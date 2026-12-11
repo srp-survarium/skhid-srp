@@ -2913,7 +2913,7 @@ st_level_09_name	Лондон (v0.32)
 st_level_10_name	РЛС "Восток" (v0.21)
 st_level_11_name	Мамаїв курган (v0.21)
 st_level_12_name	Хімзавод (v0.11)
-st_level_13_name	РЛС "Восток" (v0.11)
+st_level_13_name	РЛС "Восток" (v0.11-skhid)
 st_level_14_name	Рудня (v0.69)
 st_level_25_name	Школа (v0.21)
 st_level_26_name	Тараканівський форт (v0.21)
@@ -2923,6 +2923,7 @@ st_level_29_name	Рудня (v0.21)
 st_level_30_name	Кельн (v0.69)
 st_level_31_name	Хімзавод (v0.21)
 st_level_32_name	Лондон (v0.42)
+st_level_33_name	РЛС "Восток" (v0.11)
 st_lifebone_activation_hint	Живокіст активовано! Всі критичні ушкодження вилікувано! Здоров'я відновлено!
 st_lifebone_pickup_hint	Артефакт Живокіст. Прискорює регенерацію здоров'я.
 st_lightning_quality_option	Якість освітлення
@@ -4406,7 +4407,8 @@ st_srp_map_tarakanovsky_fort	Тараканівський форт
 st_srp_map_tarakanovsky_fort_v021	Тараканівський форт (v0.21)
 st_srp_map_vector	Лабораторія "Вектор"
 st_srp_map_vostok	РЛС "Восток"
-st_srp_map_vostok_v011	РЛС "Восток" (v0.11)
+st_srp_map_vostok_v011	РЛС "Восток" (v0.11-skhid)
+st_srp_map_vostok_v011e	РЛС "Восток" (v0.11)
 st_srp_map_vostok_v021	РЛС "Восток" (v0.21)
 st_srp_map_vostok_v069	РЛС "Восток" (v0.69)
 st_srp_matches_another_joining	Інший гравець уже приєднується

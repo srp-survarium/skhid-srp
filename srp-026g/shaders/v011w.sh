@@ -8,7 +8,7 @@
 #   build: compile each program (default atmospheric_scattering_on_geometry_add, the file of the pack
 #          v011e-radar-fog) for 0.26g (/D TARGET_026G=1: 0.26g's static_globals and table order) into a
 #          db-ready blob (0.26g's stock blob's include records + the new DXBC) under <out>/shaders/sm_4_0/;
-#          --twin: as the family <program>_v011w (the twins exe patch 162 compiles), not the program's own;
+#          --twin: as the family <program>_v011w (the twins exe patch 350 compiles), not the program's own;
 #          --post-twin: complex_post_process_blend_v011w_026g.ps (0.11e's post on 0.26g's inputs) into the family
 #          complex_post_process_blend_v011w_026g under the plain key (shaders/masks names no define of a family it
 #          does not list, so the engine asks for that one; the program reads none of the post's defines);
@@ -16,7 +16,7 @@
 #          <family>'s include records (0.26g has no family of that name: atmosphere_clouds for 0.11e's clouds);
 #          --cone: forward_volume_cone_base (the diffuse texture on, no transparency texture) for each vertex input
 #          1..6 as the family forward_volume_cone_base_v011w_<input> under the plain key, with the include records
-#          of 0.26g's blob of that configuration (exe patch 162 names the family by the pass's input).
+#          of 0.26g's blob of that configuration (exe patch 350 names the family by the pass's input).
 #          --copy: copy_image (0.11e's gamma copy, pow(x, 1/(2.2*gamma))) for 0.26g's copy_image.vs as the family
 #          copy_image_v011w_026g under 0.26g's copy_image key (the weather pack's copy_image_v011w is 0.11e's own blob).
 #   check also compiles the cone program for those six inputs and compares with 0.11e's blobs of them.
