@@ -25467,8 +25467,8 @@
      0.4169999957084656,
      -64.29199981689453
     ],
-    "lib_name": "ported/v011w/props/box/half_cover_rect",
-    "visual_name": "ported/v011w/props/box/half_cover_rect",
+    "lib_name": "ported/v011e/props/box/half_cover_rect",
+    "visual_name": "ported/v011e/props/box/half_cover_rect",
     "scale": [
      1.0,
      1.0,
@@ -25491,7 +25491,7 @@
      -64.29199981689453
     ],
     "cmask": 16,
-    "lib_name": "resources/models/ported/v011w/props/box/half_cover_rect.model/collision",
+    "lib_name": "resources/models/ported/v011e/props/box/half_cover_rect.model/collision",
     "cgroup": 8,
     "scale": [
      1.0,
@@ -25515,7 +25515,7 @@
      -64.29199981689453
     ],
     "cmask": 4,
-    "lib_name": "resources/models/ported/v011w/props/box/half_cover_rect.model/walker_collision",
+    "lib_name": "resources/models/ported/v011e/props/box/half_cover_rect.model/walker_collision",
     "cgroup": 2,
     "scale": [
      1.0,

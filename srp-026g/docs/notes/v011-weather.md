@@ -17,10 +17,26 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   `st_srp_map_vostok_v011e`, "Vostok Radar Station (v0.11)"); level 13 keeps every id and only its name
   changes ("(v0.11-skhid)"). No id moves: stats, match history, rooms, drafts and recordings name a map by it.
 - **The faithful day is 0.11e's own `level_03`**, converted in the same bundle as the evening and rain
-  (resource-porter `port/v011-weathers`, pack `v011e-radar-weather@7`, `ported/v011w` assets), not a copy of
-  the live day's projects: it shares no material, model or cone with the live day, so nothing drawn for it
-  can change the live day. Its server project is 0.11a's (`a8c6ca4f`), whose respawns, collectors and zones
-  match 0.11e's client exactly.
+  (resource-porter `port/v011-weathers`), not a copy of the live day's projects. Its server project is 0.11a's
+  (`a8c6ca4f`), whose respawns, collectors and zones match 0.11e's client exactly.
+- **On the live port's models and materials** (pack `v011e-radar-weather@9`, the owner on Evening (0.11),
+  2026-12-11: "most of those problems we actually fixed before but they are here again": black skeletons,
+  glossy violet walls and cabinets from a conversion without the live port's material fixes). The three
+  versions' projects name the live Vostok v0.11 port's models and materials (`ported/v011e`, the same donor
+  build), with every fix made on them and every fix to come: resource-porter `pack reuse-textures
+  --share-port ported/v011e` takes each of the bundle's models and material instances players have there by
+  the same relative name (551, all but 0.11e's quest container) and drops the textures nothing names then
+  (298), besides the 343 textures players have byte for byte. The pack ships only each weather's own: its
+  probes, sky, colour grading and sounds (`ported/v011w`), 43 MB where @7 was 876 MB. Sharing is read-only;
+  a later edit of a live port's model or material changes the three versions too, which is the point. The
+  lists that made the live day's projects what they are cover the versions by the same rule: grain
+  (`scripts/ported-grain`, 0.02 at 1), the ambient occlusion (`scripts/ported-ao`, every 0.11e port), and,
+  after every list that makes their modes, the breakable lamps, the sitting skeleton's cap, the kitchen ware
+  and the wading water (`breakable-lamps-v011w-1.json`, `skeleton-cap-v011w-1.json`,
+  `kitchen-ware-v011w-1.json`, `water-steps-v011w-1.json`, each by its generator). The vignette stays 0.11e's
+  1 (`no-vignette-1.json` does not name them) until the owner says. The cones are the live day's (its cone
+  material is shared): 0.11e's own (patch 350's `srp_cone_v011w`, no material marks it now) drew next to
+  nothing where the owner looked.
 - **0.11e's own layout** (spawns, zones, objects) in all three: the live day's 0.26g layout came from the
   owner's request of 2026-11-04 (`vostok-v011-spawns.md`), not from a fault of 0.11e's, whose 43 points were
   live here until revision 46.
@@ -40,7 +56,7 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
 - **The picture.** Each of the six projects carries a profile from 0.11e's own post-process material of its
   weather (`v011w-renderer-1.json`), so exe patch 350 draws 0.11e's geometry fog, scattering tables, sky,
   clouds, skylight, post (each weather's filmic curve) and gamma copy, the probes at 0.11e's scale
-  (`v011e-radar-weather-light-1.json`) and 0.11e's lamp cones (`v011-cones-1.json`, `ported/v011w` only).
+  (`v011e-radar-weather-light-1.json`); the lamp cones are the live day's (above).
 - **Main's renderer since.** The view depth in 32 bits (patch 343): 0.11e's programs sample the depth and
   position targets as floats, which an R32_FLOAT target serves as an R16_FLOAT one did. The sun's shadow
   (patch 341, `sun-shadow@1`): untouched (no stage of patch 350 draws the sun). The temporal anti-aliasing
@@ -82,9 +98,9 @@ port for it. This work is Vostok's two weathers only.
 - Four new maps before the edit lists move every pinned size of `maps_dict` by four: Blackout's 30,
   `v011e-vostok-modes-1.json`, `ffa-1.json` (25), `ffa-ported-1.json` (5) and
   `v021d-school-fort-modes-1.json` (4). The next map pack to land shifts them again.
-- Everything this note cites under `/tmp` is gone (the references of 0.11e, the reports, the
-  private runner `run_reference_011e.py`, the diagnostic DLLs' builds). The work files are now under
-  `/mnt/hdd/Projects/v011-weather/`.
+- Everything this note cited under a temporary folder is gone (the references of 0.11e, the reports, the
+  private runner `run_reference_011e.py`, the diagnostic DLLs' builds). The work files are in the private
+  work folder (not in the repository).
 - The pack's four mode configs said `st_level_03_name` (native Vostok's name);
   `v011e-radar-weather-names-1.json` gives them the day map's `st_level_13_name`.
 - `v011e-radar-weather-light-1.json` is the one calibration measured against 0.11e on 2026-11-12
@@ -98,7 +114,7 @@ port for it. This work is Vostok's two weathers only.
   `v011e_level_03`'s image and frame in `scripts/damage-calc/assets/maps/maps.json`.
 - All 261 ported materials have a 0.11e original of the same name and carry its values; 114 differ
   only in the surface settings the converter maps (bump, roughness, fresnel). No glow, flicker or
-  distortion setting differs (`/mnt/hdd/Projects/v011-weather/rig/mataudit011.py`).
+  distortion setting differs (a private material audit).
 - Loaded headless on the candidate with exe patch 130's build: `evening_2` (272) and `rain_2`
   (274), two views each, no missing shader. `evening_4` and `rain_4` and the ten views a weather
   are queued behind the owner's game.
@@ -179,7 +195,7 @@ port for it. This work is Vostok's two weathers only.
   the probes times four). The evening keeps 0.26g's atmosphere (no profile; the look before the fog work,
   c2) with the probes' diffuse times three. Other looks of a weather as maps of their own are on
   `feat/v011-variants`.
-- The 0.11e reference runner is rebuilt (`/mnt/hdd/Projects/v011-weather/ref/ref011e.py`: the legacy
+- The 0.11e reference runner is rebuilt (a private runner, `ref011e.py`: the legacy
   0.10b match server with a rain profile and a port setting, the 0.11e exe with the camera DLL, an
   Xorg dummy display). The legacy server must run with `SRP_STOCK_PROFILE_ONLY=1` and
   `SRP_MATCH_LOADOUT_PROFILE=stock-v0100b`: its demo profile hands 0.11e imported item ids and the

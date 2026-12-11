@@ -5,7 +5,7 @@ usage: python3 -I make_edits.py <live folder> <out.json> [<level prefix>...]
 
 <live folder> holds every project of the ported maps at its game path, as the content build has them
 where the list's row is (every mode's copy made). <level prefix>: the levels the list covers (default
-v011e_ v021d_); London (v0.32) and (v0.42) get the rule from resource-porter's near_build.
+v011e_ v011w_ v021d_: every port of 0.11e's and 0.21d's maps); London (v0.32) and (v0.42) get the rule from resource-porter's near_build.
 
 `ao_saturation` is the exponent of the occlusion (docs/notes/stalker-maps.md): native levels 1 to 8 have
 1 to 1.29; a ported map above that (0.21's rain 1.5, Vostok v0.11 1.5) draws a dark halo round every
@@ -25,7 +25,7 @@ PORTED = 1.0
 
 def main():
     live, out, *levels = sys.argv[1:]
-    levels = levels or ['v011e_', 'v021d_']
+    levels = levels or ['v011e_', 'v011w_', 'v021d_']
     edits = []
     root = os.path.join(live, 'projects')
     for level in sorted(os.listdir(root)):

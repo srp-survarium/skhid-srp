@@ -79,12 +79,6 @@ def additions(section, mode_project, tdm_project):
     return [entry for entry in mode_project[section] if research.entry_key(entry) not in before]
 
 
-def faithful_equivalent(entry):
-    """The live entry as the version names it: its ported/v011e asset is ported/v011w's."""
-    return {key: (value.replace('ported/v011e/', 'ported/v011w/') if isinstance(value, str) else value)
-            for key, value in entry.items()}
-
-
 def config_edits(edits, source, target, project, version):
     _, folder, weather, prefix, weather_id, _ = version
     edits['copy'].append({'files': source, 'from': source, 'to': target})
@@ -126,7 +120,7 @@ def build(live, bundle):
                                   'from': f'projects/{folder}/{weather}_4/', 'to': f'projects/{folder}/{weather}_{mode}/'})
         # Research: the stations
         for gone in clearance:
-            where = faithful_equivalent(gone['where'])
+            where = gone['where']  # the versions name the live port's models (pack v011e-radar-weather@9)
             hits = [e for e in own[gone['list']] if all(same(e.get(k), v) for k, v in where.items())]
             if len(hits) == 1:
                 edits['remove_entry'].append({'file': research_file, 'list': gone['list'], 'where': where})

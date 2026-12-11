@@ -1,5 +1,5 @@
 {
- "_about": "<live folder> holds every project of the ported maps at its game path, as the content build has them where the list's row is (every mode's copy made). <level prefix>: the levels the list covers (default v011e_ v021d_); London (v0.32) and (v0.42) get the rule from resource-porter's near_build.",
+ "_about": "<live folder> holds every project of the ported maps at its game path, as the content build has them where the list's row is (every mode's copy made). <level prefix>: the levels the list covers (default v011e_ v011w_ v021d_: every port of 0.11e's and 0.21d's maps); London (v0.32) and (v0.42) get the rule from resource-porter's near_build.",
  "set": [
   {
    "file": "projects/v011e_level_03/day_2/client_project",
@@ -53,6 +53,96 @@
    "file": "projects/v011e_level_04/day_ah/client_project",
    "path": "client_objects[96]/properties/ao_saturation",
    "from": 1.3,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03/day_2/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03/day_4/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03/day_5/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03/day_8/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03/day_ah/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_2/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.3,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_4/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.3,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_5/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.3,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_8/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.3,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_ah/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.3,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_2/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_4/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_5/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_8/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
+   "to": 1.0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_ah/client_project",
+   "path": "client_objects[0]/properties/ao_saturation",
+   "from": 1.5,
    "to": 1.0
   },
   {

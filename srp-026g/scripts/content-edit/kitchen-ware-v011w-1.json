@@ -1,0 +1,1754 @@
+{
+  "_about": "Vostok Radar Station (v0.11)'s day, evening and rain, every mode's project (v011w_level_03*), which name the live Vostok v0.11 port's models (pack v011e-radar-weather@9) and so take what its projects took, by the same rule: the can, teapot and pan of kitchen-ware-1.json (scripts/kitchen-ware/make_edits.py over them after skeleton-cap-v011w-1.json). The list comes after every list that makes these projects' modes, so it covers each mode's copy itself (the live day's copies inherit it from the projects they are made from); its indices are those of the final render_visuals.",
+  "add_entry": [
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/pan_cooker_01",
+        "position": [
+          -35.314998626708984,
+          5.9120001792907715,
+          -6.322999954223633
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/pan_cooker_01"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_pan_cooker_01_loose",
+        "position": [
+          -35.314998641610146,
+          6.018953398161102,
+          -6.323587574064732
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_pan_cooker_01_loose"
+      },
+      "files": "projects/v011w_level_03/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/can",
+        "position": [
+          -35.57699966430664,
+          5.9079999923706055,
+          -6.250999927520752
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/can"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_can_loose",
+        "position": [
+          -35.576999701559544,
+          6.062506058719009,
+          -6.251000002026558
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_can_loose"
+      },
+      "files": "projects/v011w_level_03/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/teapot",
+        "position": [
+          -34.82400131225586,
+          6.348999977111816,
+          -3.061000108718872
+        ],
+        "rotation": [
+          0.0,
+          0.9340000152587891,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/teapot"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_teapot_loose",
+        "position": [
+          -34.82293129665948,
+          6.510069409618154,
+          -3.059553312753247
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_teapot_loose"
+      },
+      "files": "projects/v011w_level_03/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/pan_cooker_01",
+        "position": [
+          -35.314998626708984,
+          5.9120001792907715,
+          -6.322999954223633
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/pan_cooker_01"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_pan_cooker_01_loose",
+        "position": [
+          -35.314998641610146,
+          6.018953398161102,
+          -6.323587574064732
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_pan_cooker_01_loose"
+      },
+      "files": "projects/v011w_level_03_evn/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/can",
+        "position": [
+          -35.57699966430664,
+          5.9079999923706055,
+          -6.250999927520752
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/can"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_can_loose",
+        "position": [
+          -35.576999701559544,
+          6.062506058719009,
+          -6.251000002026558
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_can_loose"
+      },
+      "files": "projects/v011w_level_03_evn/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/teapot",
+        "position": [
+          -34.82400131225586,
+          6.348999977111816,
+          -3.061000108718872
+        ],
+        "rotation": [
+          0.0,
+          0.9340000152587891,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/teapot"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_teapot_loose",
+        "position": [
+          -34.82293129665948,
+          6.510069409618154,
+          -3.059553312753247
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_teapot_loose"
+      },
+      "files": "projects/v011w_level_03_evn/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/pan_cooker_01",
+        "position": [
+          -35.314998626708984,
+          5.9120001792907715,
+          -6.322999954223633
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/pan_cooker_01"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_pan_cooker_01_loose",
+        "position": [
+          -35.314998641610146,
+          6.018953398161102,
+          -6.323587574064732
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_pan_cooker_01_loose"
+      },
+      "files": "projects/v011w_level_03_rain/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/can",
+        "position": [
+          -35.57699966430664,
+          5.9079999923706055,
+          -6.250999927520752
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/can"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_can_loose",
+        "position": [
+          -35.576999701559544,
+          6.062506058719009,
+          -6.251000002026558
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_can_loose"
+      },
+      "files": "projects/v011w_level_03_rain/*/client_project"
+    },
+    {
+      "at_end": true,
+      "like": {
+        "lib_name": "ported/v011e/props/kitchen/teapot",
+        "position": [
+          -34.82400131225586,
+          6.348999977111816,
+          -3.061000108718872
+        ],
+        "rotation": [
+          0.0,
+          0.9340000152587891,
+          0.0
+        ],
+        "scale": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "visual_name": "ported/v011e/props/kitchen/teapot"
+      },
+      "list": "render_visuals",
+      "values": {
+        "lib_name": "ported/v011e/props/kitchen/srp_teapot_loose",
+        "position": [
+          -34.82293129665948,
+          6.510069409618154,
+          -3.059553312753247
+        ],
+        "visual_name": "ported/v011e/props/kitchen/srp_teapot_loose"
+      },
+      "files": "projects/v011w_level_03_rain/*/client_project"
+    }
+  ],
+  "add_value": [
+    {
+      "files": [
+        "projects/v011w_level_03/day_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1274,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 401,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1275,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 526,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1276,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 578,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_4/client_project",
+        "projects/v011w_level_03/day_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1272,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 400,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_4/client_project",
+        "projects/v011w_level_03/day_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1273,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 525,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_4/client_project",
+        "projects/v011w_level_03/day_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1274,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 577,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1326,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 400,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1327,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 524,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1328,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 576,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1274,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 400,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1275,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 525,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03/day_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1276,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 577,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1273,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 402,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1274,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 522,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1275,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 574,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_4/client_project",
+        "projects/v011w_level_03_evn/evening_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1271,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 401,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_4/client_project",
+        "projects/v011w_level_03_evn/evening_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1272,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 521,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_4/client_project",
+        "projects/v011w_level_03_evn/evening_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1273,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 573,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1326,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 401,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1327,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 521,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1328,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 573,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1273,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 401,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1274,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 521,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_evn/evening_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1275,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 573,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1264,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 399,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1265,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 519,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1266,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 571,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_4/client_project",
+        "projects/v011w_level_03_rain/rain_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1262,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 398,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_4/client_project",
+        "projects/v011w_level_03_rain/rain_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1263,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 518,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_4/client_project",
+        "projects/v011w_level_03_rain/rain_8/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1264,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 570,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1317,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 398,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1318,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 518,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1319,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 570,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 18,
+        "effect_material": 7,
+        "glass_from_x": -35.314998641610146,
+        "glass_from_y": 6.018953398161102,
+        "glass_from_z": -6.323587574064732,
+        "glass_to_x": -35.314998641610146,
+        "glass_to_y": 6.018953398161102,
+        "glass_to_z": -6.323587574064732,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "x",
+            "half": 0.042,
+            "index": 1264,
+            "kind": "ware",
+            "radius": 0.125
+          }
+        },
+        "max_x": -35.14799863100052,
+        "max_y": 6.125000178813934,
+        "max_z": -6.1809999495744705,
+        "min_x": -35.48199862241745,
+        "min_y": 5.9120001792907715,
+        "min_z": -6.46699994802475,
+        "visuals": {
+          "intact0": {
+            "index": 398,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -35.576999701559544,
+        "glass_from_y": 6.062506058719009,
+        "glass_from_z": -6.251000002026558,
+        "glass_to_x": -35.576999701559544,
+        "glass_to_y": 6.062506058719009,
+        "glass_to_z": -6.251000002026558,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.059,
+            "index": 1265,
+            "kind": "ware",
+            "radius": 0.1
+          }
+        },
+        "max_x": -35.47799966484308,
+        "max_y": 6.222000002861023,
+        "max_z": -6.149999924004078,
+        "min_x": -35.6759996637702,
+        "min_y": 5.902999992482364,
+        "min_z": -6.351999931037426,
+        "visuals": {
+          "intact0": {
+            "index": 518,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v011w_level_03_rain/rain_ah/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware2",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -34.82293129665948,
+        "glass_from_y": 6.510069409618154,
+        "glass_from_z": -3.059553312753247,
+        "glass_to_x": -34.82293129665948,
+        "glass_to_y": 6.510069409618154,
+        "glass_to_z": -3.059553312753247,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.034,
+            "index": 1266,
+            "kind": "ware",
+            "radius": 0.129
+          }
+        },
+        "max_x": -34.64469230897043,
+        "max_y": 6.6739999651908875,
+        "max_z": -2.8766659329997317,
+        "min_x": -35.001526443777756,
+        "min_y": 6.3469999770168215,
+        "min_z": -3.2429222649502507,
+        "visuals": {
+          "intact0": {
+            "index": 570,
+            "state": 0
+          }
+        }
+      }
+    }
+  ],
+  "remove_entry": []
+}
