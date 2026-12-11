@@ -68,9 +68,25 @@ pistols' groups with the hands clips each build adds there (0.26g one for all; 0
 | sprints (rifles) | 3 | 0.86 | 38 mm | 2.6 deg | 150 mm, 72 deg |
 | on-site jumps, landings (rifles) | 18 | 0.61 | 0 | 3.2 deg | 25 mm, 7 deg |
 
-So 0.21d's aimed runs hold the gun still in the view (0.26g's aimed still clip holds the gun where its
-unaimed one does, to 0.1 mm: the aim itself is the engine's): the made aimed clips keep the gun at rest in the bobbing
-eye's frame. The idles and their fire clips (direction 0) move the gun under 1 mm: not made.
+0.21d's aimed runs hold the gun still in the view, and so do 0.26g's (the previews: under 0.3 mm
+in 0.26g, under 1 mm made): the aimed clips change only the arms and chest out of sight, nothing
+seen. The idles and their fire clips (direction 0) move the gun under 1 mm in 0.21d: not made.
+
+What the previews measure on the AK-74N (`preview.py`'s `metrics.tsv`, the gun's muzzle end over
+the clip, mm right, up, forward; the port follows 0.21d within a few mm on the rifles):
+
+| clip | 0.26g now | 0.21d | port |
+|---|---|---|---|
+| run forward | 8, 18, 1 | 32, 33, 7 | 32, 33, 7 |
+| run left | 15, 20, 1 | 5, 9, 4 | 4, 9, 5 |
+| run backward | 16, 21, 2 | 32, 34, 6 | 32, 33, 7 |
+| crouched forward | 11, 25, 2 | 25, 41, 5 | 25, 40, 4 |
+| sprint | 173, 109, 59 | 279, 53, 215 | 253, 56, 244 |
+| jump forward | 229, 168, 47 | 17, 148, 8 | 12, 148, 11 |
+
+The pistols' runs follow 0.21d less closely (the TT-33's forward run: 0.21d 32, 35, 7; port 20, 25,
+8): 0.21d's pistol grip is elsewhere on the gun than 0.26g's, so its turns about the grip move the
+muzzle less.
 
 ## Not done, and why
 
