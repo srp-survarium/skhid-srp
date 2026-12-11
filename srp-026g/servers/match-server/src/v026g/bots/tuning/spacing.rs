@@ -2,7 +2,7 @@
 //! teammates within 30 m against 1.65 for the live players). Today's behaviour is the default of each; the other
 //! settings are the bench's diagnosis arms (which of them brings the clump), read per team.
 
-use super::*;
+use super::{Deserialize, Metres, Positive, Serialize};
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

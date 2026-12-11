@@ -1,6 +1,6 @@
 //! The maps' walk grids.
 
-use super::*;
+use super::{Deserialize, Positive, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

@@ -4,7 +4,7 @@
 //! correctness fixes); `traces-20261028/fx-zones-a281-blocked-pickup.md` and
 //! `fx-zones-a282-no-way-collect.md` have the traces.
 
-use super::*;
+use super::{Deserialize, Metres, Positive, Serialize};
 
 /// What a team remembers of its failed takes (A281 (b), A282, A394): the stands its bots gave up are the team's, not one bot's,
 /// for `keep_s`; [A394] a battery whose Collect plays failed `aside_after` times at one place, by any of the team's bots, for

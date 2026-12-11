@@ -1,4 +1,4 @@
-use super::*;
+use super::{BTreeMap, BotTier, Check, Deserialize, Serialize, check};
 use crate::v026g::bots::guns::WeaponClass;
 
 /// The aim at skill 0 (weakest) and 1 (best); `skill` mixes them.

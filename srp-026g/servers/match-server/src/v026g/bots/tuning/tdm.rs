@@ -6,7 +6,7 @@
 //! the death; he was traded within 3 s after 6 % of his kills). The trade partner was paired by place order, a median 34 m
 //! off at the fight start, and the trade walked onto the body's spot after the death.
 
-use super::*;
+use super::{Deserialize, Metres, PlayKind, Positive, Serialize};
 
 /// [A297 item 1] Group up and trade, in TDM only: pairs by position, and the partner covers its mate's fight from a second
 /// bearing before the mate dies (a trade with a cover goal; F.E.A.R.'s cover-while-advancing, Killzone's position picking
@@ -217,6 +217,7 @@ impl TdmTuning {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Tuning;
     use super::*;
 
     /// Level: no change; behind: the holds up and Cut down by the share behind; other plays untouched.
