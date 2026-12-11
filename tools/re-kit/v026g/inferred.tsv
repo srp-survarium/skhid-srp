@@ -55,7 +55,6 @@ va	status	ref_021d	name
 0x0001eaa0	inferred-medium	0x0001924f	vostok::console_impl::on_keyboard_action
 0x0001ef90	inferred-medium	0x000196e8	vostok::render::world::world
 0x0001f100	inferred-medium	0x000197f3	vostok::render::world::~world
-0x0001f190	inferred-medium	0x000198a5	vostok::render::world::end_frame_logic
 0x0001fea0	inferred-medium	0x0001a2e8	vostok::memory::allocator_adapter<vostok::memory::single_size_fixed_allocator<1024,2048,vostok::threading::multi_threading_policy> >::call_malloc
 0x00020de0	inferred-medium	0x0001adf5	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf1<void,vostok::render::game::renderer,vostok::memory::single_size_buffer_allocator<1024,vostok::threading::multi_threading_policy> const &>,boost::_bi::list2<boost::_bi::value<vostok::render::game::renderer *>,boost::arg<1> > > >::manager
 0x00020ec0	inferred-medium	0x0001aeae	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf0<void,vostok::render::world>,boost::_bi::list1<boost::_bi::value<vostok::render::world *> > > >::manager
@@ -3223,7 +3222,6 @@ va	status	ref_021d	name
 0x00279d80	inferred-high		vostok::memory::single_size_buffer_allocator<704,vostok::threading::multi_threading_policy>::malloc_impl
 0x00279c40	inferred-high		vostok::memory::single_size_buffer_allocator<704,vostok::threading::multi_threading_policy>::single_size_buffer_allocator
 0x00019ff0	inferred-high		vostok::engine::engine_world::logic_dispatch_callbacks
-0x0001a390	inferred-high		vostok::engine::engine_world::logic
 0x0001a030	inferred-medium		vostok::engine::engine_world::logic_tick
 0x00297c50	inferred-medium		survarium::weapon_sound_effect::on_animation_event
 0x002981a0	inferred-medium		survarium::weapon_sound_effect::play_from_event
@@ -3959,6 +3957,7 @@ va	status	ref_021d	name
 0x0023c470	inferred-medium		survarium::game_world_ui::show_trap_icons [descriptive]
 0x0023c750	inferred-medium		survarium::game_world_ui::place_object_icon [descriptive]
 0x002d3700	inferred-medium		survarium::game_world_core::drop_world_events_after
+0x002d3780	inferred-high		survarium::game_world_core::newest_local_input_event_time
 0x002d4350	inferred-medium		survarium::timed_list::allocate_node
 0x002b2bd0	inferred-medium		Scaleform::Render::D3D1x::HAL::CreateTempRenderTarget
 0x002b3e40	inferred-medium		Scaleform::Render::D3D1x::HAL::drawUncachedFilter

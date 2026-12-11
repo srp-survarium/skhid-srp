@@ -1108,6 +1108,7 @@ survarium::skill_spring	active_reload	0x3F4	f32	Spring II's active reload node's
 survarium::image	engine_world	0x1F1D310	obj<vostok::engine::engine_world_slot>	the engine world's global: set by the engine's run at 0x1881A (mov [1F1D310h],ebp), 0 again at 0x1898F; message_processor reads its game at 0x18359
 vostok::engine::engine_world_slot	world	0x0	ptr<vostok::engine::engine_world>	the engine world (0 before the engine runs and after)
 vostok::engine::engine_world	game	0x2D0	ptr<survarium::game>	the game: 0 from the constructor (0x138D6), the game module's factory's result at 0x19E58; message_processor calls its slot 44h (game::is_text_input_focused 0x1EE7C0, ECX the game, its +586Ch) through it at 0x1835F
+vostok::engine::engine_world	logic_frame_id	0x2EC	u32	the logic thread's frames ticked (0.10b m_logic_frame_id): 0 at initialize_logic (0x19EE6), one more after each tick (logic_tick 0x1A030 and 0x1A140), one less when the game is enabled again in the wait (0x1A4EB); engine_world::logic waits while it is past the render's frames ended plus one (0x1A405, 0x1A594)
 survarium::medical_pool	name	0x80	ptr<u8>	the part's name, a C string (find_pool 0x2E58C0 compares it; body_part::regenerate hands it to each regeneration modifier at 0x32A505)
 survarium::artefact	spring	0x0	obj<survarium::skill_spring>	itself as a Spring: only after its vtable's enable_active is Spring's (0x3118D0)
 survarium::artefact	lifebone	0x0	obj<survarium::skill_lifebone>	itself as a Lifebone: only after its vtable's enable_active is Lifebone's (0x312250)
@@ -2547,3 +2548,4 @@ survarium::world_event	bullet	0x4	u32	a hit event's bullet's id (the bullet's +4
 survarium::world_event	time	0x24	u32	the event's time (hit_impl 0x2DA063; process_world_events' sealing compares it, 0x1FB692)
 survarium::core_world	event_horizon	0x18FB4	u32	how far back the world is still played again (500 ms on a client): process_world_events seals what is older than the newest time less it (0x1FB678), move's deepest rollback (0x2D2E97)
 survarium::game	timer	0x5308	obj<vostok::timer>	the game's timer: its ms (0x1B810) are the time close_current_match hands the match link's send (0x27A846..0x27A865) and try_send_all its frame's (0x27CFB1)
+vostok::apc::thread_calls	pending	0x28	u32	not 0 while a call is queued for the thread (engine_world::logic's wait runs it, 0x1A525, and clears this, 0x1A538; 0 polls with Sleep(1), 0x1A507)

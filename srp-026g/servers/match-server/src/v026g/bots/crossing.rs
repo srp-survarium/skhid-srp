@@ -1384,4 +1384,73 @@ pub(crate) mod tests {
         assert!(bat_chosen.is_some() && bat_crossed, "battery crossing must be borne ({bat_cost:?})");
         assert!(still_borne(&tactics, &bat_route, 0.0, &battery_body));
     }
+
+    /// [commander cost] `Tactics::only_across_fixed` with its walk with the zones on all match shut kept
+    /// (`Tactics::dry_reach`) answers as it did with both walks made each time (`walked`, its code before): for pairs of
+    /// regions all over the field, each side and objective, a body that crosses and one that does not; and again after a
+    /// zone's control changed (a switching zone no longer shuts its floors all match: the kept sets are made again).
+    #[test]
+    fn only_across_fixed_with_its_dry_walk_kept_answers_as_both_walks_made() {
+        // `Tactics::only_across_fixed` before its first walk was kept: both walks over the regions made each time.
+        fn walked(tactics: &Tactics, from: NodeId, to: NodeId, side: Option<i32>, objective: bool, open: impl Fn(NodeId) -> bool) -> bool {
+            let regions = tactics.regions();
+            let (start, goal) = (regions.of(from), regions.of(to));
+            let reach = |pass: &dyn Fn(NodeId) -> bool| {
+                let mut seen = vec![false; regions.len()];
+                seen[start as usize] = true;
+                let mut queue = vec![start];
+                while let Some(a) = queue.pop() {
+                    if a == goal {
+                        return true;
+                    }
+                    for &(b, _) in regions.out(a) {
+                        let middle = regions.middle(b);
+                        if !seen[b as usize] && (b == goal || (tactics.spawn_ok(middle, side, objective) && pass(middle))) {
+                            seen[b as usize] = true;
+                            queue.push(b);
+                        }
+                    }
+                }
+                false
+            };
+            let opened = |middle: NodeId| !tactics.hazards.fixed_at(middle) || open(middle);
+            if tactics.hazards.fixed_at(to) {
+                return open(to) && reach(&opened);
+            }
+            !reach(&|middle| !tactics.hazards.fixed_at(middle)) && reach(&opened)
+        }
+        fn check(tactics: &Tactics) -> [usize; 2] {
+            let regions = tactics.regions();
+            let n = regions.len() as u32;
+            let step = (n / 60).max(1) as usize;
+            let mut answers = [0; 2];
+            for health in [1.0, 0.42] {
+                let body = fixture(health);
+                let open = |middle| crossable(tactics, middle, &body);
+                for side in [None, Some(0), Some(1)] {
+                    for objective in [false, true] {
+                        for a in (0..n).step_by(step) {
+                            for b in (0..n).step_by(step) {
+                                let (from, to) = (regions.middle(a), regions.middle(b));
+                                let kept = tactics.only_across_fixed(from, to, side, objective, open);
+                                let made = walked(tactics, from, to, side, objective, open);
+                                assert_eq!(kept, made, "regions {a} -> {b}, side {side:?}, objective {objective}, health {health}");
+                                answers[usize::from(kept)] += 1;
+                            }
+                        }
+                    }
+                }
+            }
+            answers
+        }
+        for (gap, ring) in [(0.04, 0.0), (0.0, 0.04), (0.04, 0.04), (0.5, 0.04)] {
+            let mut tactics = tactics(gap, ring);
+            let [no, yes] = check(&tactics);
+            assert!(no > 0 && yes > 0, "gap {gap} ring {ring}: both answers asked ({no} no, {yes} yes)");
+            for zone in &mut tactics.hazards.zones {
+                zone.control = crate::v026g::bots::anomalies::Control::Timer;
+            }
+            check(&tactics);
+        }
+    }
 }

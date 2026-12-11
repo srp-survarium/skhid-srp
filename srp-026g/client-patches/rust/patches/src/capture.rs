@@ -723,7 +723,7 @@ mod tests {
         let script = Script::parse(TEXT).unwrap();
         let tick = |now| Event::Tick { now };
         let mut run = Capture::Waiting { since: 1000 };
-        assert_eq!(run.pose(), Some(0), "the first pose streams in while it waits");
+        assert_eq!(run.pose(), Some((0, 0)), "the first pose streams in while it waits");
         assert_eq!(run.step(&script, tick(15999)), (run, None));
         run = run.step(&script, tick(16000)).0;
         assert_eq!(run, Capture::Settling { pose: 0, since: 16000 });
