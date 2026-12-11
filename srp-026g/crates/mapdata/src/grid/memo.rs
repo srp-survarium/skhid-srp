@@ -5,21 +5,17 @@
 //! A job's key ([`Memo::run`]): the site's id and source digest ([`Site`]), the memo's global inputs (the world, the body: what
 //! every site reads whole), the site's context ([`MemoCtx`]: each field hashed whole), and the item's own part, which the site
 //! gives: the item in stable form ([`StableIds`]: a floor named by its cell and height, never by its index, which the build's
-//! erosion and packing renumber). [read-set keys] What the job reads of the grid and the world is not in the key: each stored
-//! result holds its job's read set ([`ReadSet`]: the floors of the cells it read, the world in the box its queries covered), and a
-//! stored result is taken only where this grid and world still give it.
+//! erosion and packing renumber) and the digest of the grid state the job may read around it ([`Windows`]: a box of cells).
 //!
 //! Three guards against a key that misses an input:
 //! - the job is a function pointer, `fn(&C, &T) -> R`, taking only its context and its item: it captures nothing the key does
 //!   not see. A context is made by [`memo_ctx!`], which hashes every field it declares;
 //! - [`Mode::Verify`] runs again a share of the hits and stops the build at the first result that differs ([`Memo::run`]);
-//! - a stored result naming a floor the grid does not have is a miss and an error ([`MemoCodec::decode`]);
-//! - [read-set keys] a job can read a floor only by an index its recorder notes ([`super::readset`]): a whole-table read inside a
-//!   job is refused.
+//! - a stored result naming a floor the grid does not have is a miss and an error ([`MemoCodec::decode`]).
 //!
 //! Storage: under the memo's folder, one segment file per site and build that had misses, `<site>.<stamp>.seg`: the header
 //! (magic `SRPMEMO` and a zero byte, version, the site's id, the result's tag), records (a 1 byte, key u128, length u32,
-//! bytes: the job's read set, the tie rule's counts of its plays, then its result; a key may have several), the end (a 0 byte, magic `END` and a zero byte, the count, the digest of the records). Written to a name of its own and renamed in; a segment whose end does not check is
+//! bytes), the end (a 0 byte, magic `END` and a zero byte, the count, the digest of the records). Written to a name of its own and renamed in; a segment whose end does not check is
 //! left out whole, never half read. Nothing here deletes a file.
 
 use std::collections::HashMap;
@@ -32,14 +28,8 @@ use crate::digest::Digest128;
 
 const MAGIC: &[u8; 8] = b"SRPMEMO\0";
 const END: &[u8; 4] = b"END\0";
-/// The segment format's version: a reader leaves out a segment of another. [read-set keys] 2: a record's bytes are its job's
-/// read set ([`ReadSet`]) and then its result, and a key may have several records. 3: the tie rule's counts of the job's plays
-/// ([`put_tally`]) between the two.
-pub const VERSION: u32 = 3;
-
-/// [read-set keys] The most stored results a key keeps, newest first ([`Memo::load`]): one a read set (a mode, a weather, an
-/// edit of the map that changed what the job read).
-pub const CANDIDATES: usize = 16;
+/// The segment format's version: a reader leaves out a segment of another.
+pub const VERSION: u32 = 1;
 
 /// How a build uses the memo (`SRP_GRID_MEMO`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -496,49 +486,16 @@ impl super::Body {
 /// [`memo_ctx!`] (which lists every field in the digest), so a field added later is in the key with no line to forget.
 pub trait MemoCtx: Sync {
     fn feed(&self, digest: &mut Digest128);
-    /// [read-set keys] The world its jobs query (a `through` field that is one, [`Through`]): the world in a job's read set. Its
-    /// name is its own: `mapdata-srchash` resolves a method by its name alone, and every site's digest reaches this call.
-    fn memo_world(&self) -> Option<&crate::controller::Collision>;
-}
-
-/// [read-set keys] A [`memo_ctx!`] `through` field's type: whether it is the world the site's jobs query ([`MemoCtx::world`]).
-/// Every `through` type says (a new one does not compile until it does), so a world cannot be left out of the read sets.
-pub trait Through {
-    fn through_world(&self) -> Option<&crate::controller::Collision>;
-}
-
-impl Through for &crate::controller::Collision {
-    fn through_world(&self) -> Option<&crate::controller::Collision> {
-        Some(*self)
-    }
-}
-
-impl Through for &WalkGrid {
-    fn through_world(&self) -> Option<&crate::controller::Collision> {
-        None
-    }
-}
-
-impl Through for super::controlled::WalkStart {
-    fn through_world(&self) -> Option<&crate::controller::Collision> {
-        None
-    }
-}
-
-impl Through for &crate::controller::tick::Settings {
-    fn through_world(&self) -> Option<&crate::controller::Collision> {
-        None
-    }
 }
 
 /// A context struct and its [`MemoCtx`]: `memo_ctx! { pub struct RimCtx<'a> { kits: &'a Kits, leads: u32 } }`. Every field's
-/// type implements [`MemoInput`] (it does not compile otherwise). The grid state a job reads is not a field: it is in the job's
-/// read set ([`ReadSet`]).
+/// type implements [`MemoInput`] (it does not compile otherwise). The grid state a job reads near its item is not a field: it is
+/// the item's window ([`Windows`]), in the key the site's `key` function gives.
 ///
 /// [incremental grids PR 5] A second block, `through { grid: &'a WalkGrid, world: &'a Collision }`, declares the fields a job
-/// reads only through what the key already holds, never hashed whole: the grid and the world (in the job's read set), the
+/// reads only through what the key already holds, never hashed whole: the grid (read in the item's window), the world, the
 /// body and the tick's settings (the memo's global inputs, [`Memo::new`]). Each such field is named in the struct's
-/// declaration, so a reader sees what the key leaves to the read set and the global part.
+/// declaration, so a reader sees what the key leaves to the window and the global part.
 #[macro_export]
 macro_rules! memo_ctx {
     ($(#[$meta:meta])* $vis:vis struct $name:ident $(<$lt:lifetime>)? { $($fvis:vis $field:ident : $ty:ty),* $(,)? }) => {
@@ -556,11 +513,6 @@ macro_rules! memo_ctx {
                 )*
                 // The fields read through the window and the global inputs: their names only.
                 $(digest.str(stringify!($through).as_bytes());)*
-            }
-            fn memo_world(&self) -> Option<&$crate::controller::Collision> {
-                let found: Option<&$crate::controller::Collision> = None;
-                $(let found = found.or_else(|| $crate::grid::memo::Through::through_world(&self.$through));)*
-                found
             }
         }
     };
@@ -690,10 +642,12 @@ impl<T: MemoCodec> MemoCodec for Vec<T> {
     }
 }
 
-/// [incremental grids] A memo job's window: its box of cells grown by [`WORLD_MARGIN_M`] (x0, z0, x1, z1 of the map frame) in its
-/// world. [read-set keys] Not in its key (the read set is): the box is the item's place ([`Placed`]). The default: the memo off.
+/// [incremental grids] A memo job's window: the digest of the floors in its box of cells and of the world's faces and parts there
+/// ([`Windows::window`]), and that box grown by [`WORLD_MARGIN_M`] (x0, z0, x1, z1 of the map frame), which its queries of the
+/// world must stay in ([`crate::controller::query_bound`]). The default: the memo off (no window, no box).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Window {
+    pub digest: u128,
     pub bound: Option<crate::controller::query_bound::WorldBox>,
 }
 
@@ -707,22 +661,87 @@ pub trait Placed {
     fn bound(&self) -> Option<crate::controller::query_bound::WorldBox>;
 }
 
-/// [incremental grids] Where a box of cells is in the map: the grid's frame ([`Self::window`]).
+/// The grid state around each cell, summed over boxes in O(1): each cell's state digest ([`Windows::new`]'s `state`, with the
+/// cell's index in it, so a state moved to another cell digests otherwise), added with wrapping into 2-D prefix sums.
 pub struct Windows {
     nx: usize,
-    /// The grid's corner and cell, m.
+    nz: usize,
+    /// [incremental grids] The grid's corner and cell, m: where a box of cells is in the map ([`Self::window`]).
     x0: f32,
     z0: f32,
     cell: f32,
+    /// `(nx + 1) * (nz + 1)` sums: `sums[(k + 1) * (nx + 1) + i + 1]` is the sum over cells `0..=i`, `0..=k`.
+    sums: Vec<u128>,
 }
 
 impl Windows {
-    /// The frame of `grid`.
-    pub fn of_floors(grid: &WalkGrid) -> Self {
-        Self { nx: grid.nx, x0: grid.x0, z0: grid.z0, cell: grid.cell }
+    /// `state(cell)`: the digest of what a job may read of the grid in that cell (its floors, their links, side tables), each
+    /// floor by its stable id. A cell with nothing to read gives 0.
+    pub fn new(nx: usize, nz: usize, state: impl Fn(usize) -> u128) -> Self {
+        let w = nx + 1;
+        let mut sums = vec![0u128; w * (nz + 1)];
+        for k in 0..nz {
+            let mut row = 0u128;
+            for i in 0..nx {
+                let cell = k * nx + i;
+                let s = state(cell);
+                let h = if s == 0 {
+                    0
+                } else {
+                    let mut d = Digest128::default();
+                    d.u64(cell as u64);
+                    d.u128(s);
+                    d.finish()
+                };
+                row = row.wrapping_add(h);
+                sums[(k + 1) * w + i + 1] = sums[k * w + i + 1].wrapping_add(row);
+            }
+        }
+        Self { nx, nz, x0: 0.0, z0: 0.0, cell: 1.0, sums }
     }
 
-    /// [incremental grids] The window of the cells `i0..=i1`, `k0..=k1`: that box with [`WORLD_MARGIN_M`] about, in `world`.
+    /// The digest of the cells `i0..=i1`, `k0..=k1`, clamped to the grid (empty: 0), with the box itself in it.
+    pub fn of_box(&self, i0: i64, k0: i64, i1: i64, k1: i64) -> u128 {
+        let clamp = |v: i64, n: usize| v.clamp(0, n as i64 - 1) as usize;
+        if self.nx == 0 || self.nz == 0 || i1 < 0 || k1 < 0 || i0 >= self.nx as i64 || k0 >= self.nz as i64 || i0 > i1 || k0 > k1 {
+            return 0;
+        }
+        let (i0, i1, k0, k1) = (clamp(i0, self.nx), clamp(i1, self.nx), clamp(k0, self.nz), clamp(k1, self.nz));
+        let w = self.nx + 1;
+        let at = |i: usize, k: usize| self.sums[k * w + i];
+        let sum = at(i1 + 1, k1 + 1).wrapping_sub(at(i0, k1 + 1)).wrapping_sub(at(i1 + 1, k0)).wrapping_add(at(i0, k0));
+        let mut d = Digest128::default();
+        for v in [i0, k0, i1, k1] {
+            d.u64(v as u64);
+        }
+        d.u128(sum);
+        d.finish()
+    }
+
+    /// [incremental grids PR 5] The windows of the floors themselves: per cell, its floors in order (their count, and each one's
+    /// height, the lowest point of its `walk` faces and its ceiling, as bits): what [`WalkGrid::floor_under`],
+    /// [`WalkGrid::can_stand`], [`WalkGrid::own_top`] and [`WalkGrid::position`] read. Links and side tables are not in it: a
+    /// site whose job reads them puts them in its item or in windows of its own.
+    pub fn of_floors(grid: &WalkGrid) -> Self {
+        let windows = Self::new(grid.nx, grid.nz, |cell| {
+            let floors = grid.start[cell] as usize..grid.start[cell + 1] as usize;
+            if floors.is_empty() {
+                return 0;
+            }
+            let mut d = Digest128::default();
+            d.u64(floors.len() as u64);
+            for f in floors {
+                d.u32(grid.height[f].to_bits());
+                d.u32(grid.walk_low.get(f).copied().unwrap_or(grid.height[f]).to_bits());
+                d.u32(grid.ceiling[f].to_bits());
+            }
+            d.finish()
+        });
+        Self { x0: grid.x0, z0: grid.z0, cell: grid.cell, ..windows }
+    }
+
+    /// [incremental grids] The window of the cells `i0..=i1`, `k0..=k1` ([`Self::of_box`]) with the world's faces and parts in
+    /// them and [`WORLD_MARGIN_M`] about ([`crate::controller::Collision::window_digest`]), and that box.
     pub fn window(&self, world: &crate::controller::Collision, i0: i64, k0: i64, i1: i64, k1: i64) -> Window {
         let m = WORLD_MARGIN_M;
         let bound = [
@@ -731,7 +750,10 @@ impl Windows {
             self.x0 + (i1 + 1) as f32 * self.cell + m,
             self.z0 + (k1 + 1) as f32 * self.cell + m,
         ];
-        Window { bound: Some(crate::controller::query_bound::WorldBox { world: world.id(), area: bound }) }
+        let mut d = Digest128::default();
+        d.u128(self.of_box(i0, k0, i1, k1));
+        d.u128(world.window_digest(bound));
+        Window { digest: d.finish(), bound: Some(crate::controller::query_bound::WorldBox { world: world.id(), area: bound }) }
     }
 
     /// [incremental grids] [`Self::window`] of the box of `radius` cells around a cell index.
@@ -753,11 +775,18 @@ impl Windows {
         }
         self.window(world, i0, k0, i1, k1)
     }
+
+    /// The box of `radius` cells around a cell index.
+    pub fn around(&self, cell: usize, radius: i64) -> u128 {
+        let (i, k) = ((cell % self.nx.max(1)) as i64, (cell / self.nx.max(1)) as i64);
+        self.of_box(i - radius, k - radius, i + radius, k + radius)
+    }
 }
 
 /// [memo windows in parallel] `window` of each of `items`, in order, on the machine's threads ([`super::controlled::parallel`]);
-/// with no windows (the memo off) the default window of each. A window is its box only ([`Windows::window`]), so which thread
-/// makes it changes nothing: the same windows as one loop made, in the same order. The sites' callers built them in a plain loop before, the memo build's largest serial part (level_08/day_4
+/// with no windows (the memo off) the default window of each. A window reads only the floors' digests ([`Windows`]) and the world
+/// (`Collision::window_digest`, read-only), so which thread makes it changes nothing: the same windows as one loop made, in
+/// the same order. The sites' callers built them in a plain loop before, the memo build's largest serial part (level_08/day_4
 /// with nothing changed: 368 s of 645 s outside `Memo::run`, which itself took 7 s).
 #[track_caller]
 pub fn windows_each<T: Sync>(windows: Option<&Windows>, items: &[T], window: impl Fn(&Windows, &T) -> Window + Sync) -> Vec<Window> {
@@ -765,197 +794,6 @@ pub fn windows_each<T: Sync>(windows: Option<&Windows>, items: &[T], window: imp
         None => vec![Window::default(); items.len()],
         Some(w) => super::controlled::parallel(items, |item| window(w, item)),
     }
-}
-
-/// [read-set keys] A cell's floors as a read set holds them: their count, and each one's height, the lowest point of its `walk`
-/// faces and its ceiling, as bits (0: no floor). Read whole: never inside a job ([`super::readset::Recorded::raw`]).
-fn cell_state(grid: &WalkGrid, cell: usize) -> u128 {
-    let (start, height, walk_low, ceiling) = (grid.start.raw(), grid.height.raw(), grid.walk_low.raw(), grid.ceiling.raw());
-    let floors = start[cell] as usize..start[cell + 1] as usize;
-    if floors.is_empty() {
-        return 0;
-    }
-    let mut d = Digest128::default();
-    d.u64(floors.len() as u64);
-    for f in floors {
-        d.u32(height[f].to_bits());
-        d.u32(walk_low.get(f).copied().unwrap_or(height[f]).to_bits());
-        d.u32(ceiling[f].to_bits());
-    }
-    d.finish()
-}
-
-/// [read-set keys] The floors of the cells `runs` names (first cell, count), each cell's [`cell_state`] with the runs: none where
-/// a run is out of the grid.
-fn floors_digest(runs: &[(u32, u32)], states: &[u128]) -> Option<u128> {
-    let mut d = Digest128::default();
-    d.u64(runs.len() as u64);
-    for &(first, n) in runs {
-        d.u32(first);
-        d.u32(n);
-        for cell in first as usize..first as usize + n as usize {
-            d.u128(*states.get(cell)?);
-        }
-    }
-    Some(d.finish())
-}
-
-/// [read-set keys] What a memo job read: the cells whose floors it read (and their floors' digest), and the box its queries of
-/// the world covered (and the world there, in no order). A stored result is taken where this grid and world give the same
-/// ([`Self::holds`]): a job given the same inputs gives the same answer.
-///
-/// - The floors: every read of a floor table by index is noted ([`super::readset`]), and a whole-table read inside a job is
-///   refused, so the cells are all it read.
-/// - The world: every query of it checks its box (`query_bound::check`; a kept answer replays its box), and the digest holds
-///   every face and part a query in the box can meet ([`crate::controller::Collision::window_digest_set`]). In no order: the
-///   queries offer faces and parts in their content's order, so a world reordered elsewhere gives the same answers.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct ReadSet {
-    /// The cells read, sorted, as runs: (first cell, count).
-    runs: Vec<(u32, u32)>,
-    /// [`floors_digest`] of them.
-    floors: u128,
-    /// The box the job's queries of the world covered, x0, z0, x1, z1 of the map frame; none: it queried none.
-    area: Option<[f32; 4]>,
-    /// The world in that box ([`crate::controller::Collision::window_digest_set`]); 0 without a box.
-    world: u128,
-}
-
-impl ReadSet {
-    /// The read set of a job that read `reads` of `grid` (whose cells' states are `states`) and covered `area` of `world`.
-    fn of(
-        grid: &WalkGrid,
-        states: &[u128],
-        world: Option<&crate::controller::Collision>,
-        reads: &super::readset::Reads,
-        area: Option<[f32; 4]>,
-    ) -> Self {
-        let cell_of = grid.cell_of.raw();
-        // A node read names its cell (a read past a table's end is refused inside a job: `Recorded::get`). A `start[i]` read names
-        // cells `i - 1` and `i`: it ends the one's floors and begins the other's.
-        let ncells = states.len() as u32;
-        let mut cells: Vec<u32> = reads.nodes.iter().map(|&n| cell_of[n as usize]).collect();
-        for &i in &reads.cells {
-            if i > 0 && i - 1 < ncells {
-                cells.push(i - 1);
-            }
-            if i < ncells {
-                cells.push(i);
-            }
-        }
-        cells.sort_unstable();
-        cells.dedup();
-        let mut runs: Vec<(u32, u32)> = Vec::new();
-        for c in cells {
-            match runs.last_mut() {
-                Some((first, n)) if *first + *n == c => *n += 1,
-                _ => runs.push((c, 1)),
-            }
-        }
-        let floors = floors_digest(&runs, states).expect("the cells read are the grid's");
-        let world = match (area, world) {
-            (Some(b), Some(w)) => crate::controller::Collision::window_digest_set(w, b),
-            _ => 0,
-        };
-        Self { runs, floors, area, world }
-    }
-
-    /// Whether this grid (its cells' states) and `world` give the same read set: the same floors in its cells, the same world in
-    /// its box.
-    fn holds(&self, states: &[u128], world: Option<&crate::controller::Collision>) -> bool {
-        floors_digest(&self.runs, states) == Some(self.floors)
-            && match (self.area, world) {
-                (None, _) => true,
-                (Some(b), Some(w)) => crate::controller::Collision::window_digest_set(w, b) == self.world,
-                (Some(_), None) => false,
-            }
-    }
-
-    fn encode(&self, out: &mut Codec<'_>) {
-        out.put_u32(self.runs.len() as u32);
-        for &(first, n) in &self.runs {
-            out.put_u32(first);
-            out.put_u32(n);
-        }
-        put_u128(out, self.floors);
-        match self.area {
-            None => out.put_u8(0),
-            Some(b) => {
-                out.put_u8(1);
-                b.iter().for_each(|&v| out.put_f32(v));
-            }
-        }
-        put_u128(out, self.world);
-    }
-
-    fn decode(input: &mut Codec<'_>) -> Option<Self> {
-        let n = input.u32()? as usize;
-        let runs = (0..n).map(|_| Some((input.u32()?, input.u32()?))).collect::<Option<Vec<_>>>()?;
-        let floors = get_u128(input)?;
-        let area = match input.u8()? {
-            0 => None,
-            1 => Some([input.f32()?, input.f32()?, input.f32()?, input.f32()?]),
-            _ => return None,
-        };
-        let world = get_u128(input)?;
-        Some(Self { runs, floors, area, world })
-    }
-}
-
-/// [tie-safe] The tie rule's counts of a job's plays (`controller::ties::grown_since`), stored beside its result: a build that
-/// takes the result adds them to its own, as the job's run would have. The sites with a count only: how many, then each
-/// site's number and its three counts.
-fn put_tally(out: &mut Codec<'_>, tally: &crate::controller::ties::Counts) {
-    let tally_rows: Vec<(usize, &[u64; 3])> = tally.iter().enumerate().filter(|(_, c)| **c != [0; 3]).collect();
-    out.put_u8(tally_rows.len() as u8);
-    for (site_at, c) in tally_rows {
-        out.put_u8(site_at as u8);
-        c.iter().for_each(|&v| put_count(out, v));
-    }
-}
-
-fn get_tally(input: &mut Codec<'_>) -> Option<crate::controller::ties::Counts> {
-    let mut tally: crate::controller::ties::Counts = Default::default();
-    for _ in 0..input.u8()? {
-        let tally_row = tally.get_mut(input.u8()? as usize)?;
-        *tally_row = [get_count(input)?, get_count(input)?, get_count(input)?];
-    }
-    Some(tally)
-}
-
-/// A count in 7-bit groups, the low ones first, the last with its top bit clear.
-fn put_count(out: &mut Codec<'_>, mut v: u64) {
-    while v >= 0x80 {
-        out.put_u8(v as u8 | 0x80);
-        v >>= 7;
-    }
-    out.put_u8(v as u8);
-}
-
-fn get_count(input: &mut Codec<'_>) -> Option<u64> {
-    let mut v = 0u64;
-    for shift in (0..64).step_by(7) {
-        let b = input.u8()?;
-        v |= u64::from(b & 0x7f) << shift;
-        if b < 0x80 {
-            return Some(v);
-        }
-    }
-    None
-}
-
-fn put_u128(out: &mut Codec<'_>, v: u128) {
-    for k in 0..4 {
-        out.put_u32((v >> (32 * k)) as u32);
-    }
-}
-
-fn get_u128(input: &mut Codec<'_>) -> Option<u128> {
-    let mut v = 0u128;
-    for k in 0..4 {
-        v |= u128::from(input.u32()?) << (32 * k);
-    }
-    Some(v)
 }
 
 /// A site: its id (fixed, one a call: `"rim.line"`) and the digest of its job's source (`mapdata::source`).
@@ -972,7 +810,7 @@ pub enum Off {
     NoStableIds,
     /// [incremental grids] A table the build fills only when it packs the grid holds something
     /// ([`WalkGrid::memo_packed_filled`]): a site run on a built grid. Such a table is made from the whole map's geometry, which
-    /// no key holds (a job's read set holds only the geometry its queries met), so no stored result can be trusted there.
+    /// no key holds (each job's window holds only the geometry in its box), so no stored result can be trusted there.
     PackedFilled(&'static str),
 }
 
@@ -997,6 +835,9 @@ pub struct SiteStats {
     pub off: Option<Off>,
     /// [incremental grids] Its keys hold the whole body, not only the fields its jobs name ([`crate::source::site_body`]).
     pub whole_body: bool,
+    /// [incremental grids] Jobs run that queried their world out of their window's box ([`crate::controller::query_bound`]): not
+    /// stored, their keys marked, run again by every build.
+    pub escaped: usize,
 }
 
 /// A build's memo: its mode, its folder, the inputs every site reads whole, and each site's counts.
@@ -1024,9 +865,8 @@ impl Memo {
     }
 
     /// `job` over `items` on the machine's threads ([`super::controlled::parallel`]), each result taken from the memo where its key
-    /// is there and its read set still holds ([`ReadSet`]). `key` gives an item's own part of its key (the item in stable form).
-    /// With [`Mode::Off`], a grid with no stable floor names, or a grid whose packed tables hold something ([`Off`]), `parallel`
-    /// itself.
+    /// is there. `key` gives an item's own part of its key (the item in stable form and its window). With [`Mode::Off`], a grid
+    /// with no stable floor names, or a grid whose packed tables hold something ([`Off`]), `parallel` itself.
     #[track_caller]
     #[allow(clippy::too_many_arguments)]
     pub fn run<C, T, R>(
@@ -1112,86 +952,74 @@ impl Memo {
             }
         }
         ctx.feed(&mut head);
-        // [read-set keys] The grid's frame: a read set names its cells by index.
-        head.str(b"frame");
-        for v in [grid.x0, grid.z0, grid.cell] {
-            head.u32(v.to_bits());
-        }
-        head.u64(grid.nx as u64);
-        head.u64(grid.nz as u64);
         let head = head.finish();
-        // [read-set keys] Each item's key: the site's part and the item's own (its key function's). What the job reads of the
-        // grid and the world is not in it: each stored result holds its job's read set ([`ReadSet`]), and a stored result is taken
-        // only where this grid and world still give that read set.
         let keys: Vec<u128> = super::controlled::parallel(items, |item| {
             let mut d = Digest128::default();
             d.u128(head);
             d.u128(key(ctx, &ids, item));
             d.finish()
         });
-        let world = MemoCtx::memo_world(ctx);
         let stored = if self.mode == Mode::WriteOnly { HashMap::new() } else { self.load(site.id, R::TAG, &mut stats) };
-        // Each cell's floors digested once ([`cell_state`]): the read sets' floors are checked and made against them.
-        let states: Vec<u128> = super::controlled::parallel(&(0..grid.nx * grid.nz).collect::<Vec<_>>(), |&cell| cell_state(grid, cell));
-        // Each item: the newest stored result whose read set this grid and world still give, or none (a miss); and whether that
-        // result failed to read back (an error: it names a floor this grid does not have). [tie-safe] With the tie rule's counts of
-        // the job that made it.
-        type Taken<R> = (Option<(R, crate::controller::ties::Counts)>, bool);
-        let found: Vec<Taken<R>> = super::controlled::parallel(&(0..items.len()).collect::<Vec<_>>(), |&at| {
-            for bytes in stored.get(&keys[at]).into_iter().flatten() {
-                let mut input = Codec::reader(&ids, bytes);
-                let Some(read_set) = ReadSet::decode(&mut input) else { continue };
-                if ReadSet::holds(&read_set, &states, world) {
-                    let tally = get_tally(&mut input);
-                    let result = tally.and_then(|t| Some((R::decode(&mut input)?, t))).filter(|_| input.done());
-                    let failed = result.is_none();
-                    return (result, failed);
-                }
+        // [incremental grids] A job that queried its world out of its window's box read what its key does not hold (the exe's
+        // ground relook casts its ray from a hit point that may lie far from the body, against the whole object hit): its result
+        // is not stored but its key's mark is (an empty entry under `escaped(key)`), and a build that finds the mark runs the job.
+        let escaped = |key: u128| {
+            let mut d = Digest128::default();
+            d.str(b"escaped");
+            d.u128(key);
+            d.finish()
+        };
+        let marked: Vec<bool> = (0..items.len()).map(|at| stored.contains_key(&escaped(keys[at]))).collect();
+        // Each item: its stored result, or none (a miss).
+        let found: Vec<Option<R>> = super::controlled::parallel(&(0..items.len()).collect::<Vec<_>>(), |&at| {
+            if marked[at] {
+                return None;
             }
-            (None, false)
+            let bytes = stored.get(&keys[at])?;
+            let mut input = Codec::reader(&ids, bytes);
+            R::decode(&mut input).filter(|_| input.done())
         });
+        let stored_count: Vec<bool> = (0..items.len()).map(|at| stored.contains_key(&keys[at])).collect();
         drop(stored);
         let verify = |key: u128| match self.mode {
             Mode::Verify { per_million } => (key % 1_000_000) < u128::from(per_million),
             _ => false,
         };
-        let todo: Vec<usize> = (0..items.len()).filter(|&at| found[at].0.is_none() || verify(keys[at])).collect();
-        // [read-set keys] Each job run with what it reads recorded: the floors by index (`readset::Recording`) and the world by
-        // the box its queries covered (`query_bound::recorded`; a kept answer it takes replays its own box there).
-        // [tie-safe] And with the tie rule's counts of its plays: what the thread's counts grow by while it runs.
-        let ran: Vec<(R, ReadSet, crate::controller::ties::Counts)> = super::controlled::parallel(&todo, |&at| {
-            let tally_before = crate::controller::ties::standing();
-            let recording = super::readset::Recording::begin();
-            let (run, area) = match world {
-                Some(w) => crate::controller::query_bound::recorded(crate::controller::Collision::id(w), || job(ctx, &items[at])),
-                None => (job(ctx, &items[at]), None),
-            };
-            let noted = super::readset::Recording::end(recording);
-            (run, ReadSet::of(grid, &states, world, &noted, area), crate::controller::ties::grown_since(tally_before))
-        });
+        let todo: Vec<usize> = (0..items.len()).filter(|&at| found[at].is_none() || verify(keys[at])).collect();
+        // [incremental grids] Each job in its window's box: whether a query of its world went out of it.
+        let ran: Vec<(R, Option<[f32; 4]>)> =
+            super::controlled::parallel(&todo, |&at| crate::controller::query_bound::within(items[at].bound(), || job(ctx, &items[at])));
+        if let Some((&at, (_, Some(out)))) = todo.iter().zip(&ran).find(|(_, (_, out))| out.is_some()) {
+            let n = ran.iter().filter(|(_, out)| out.is_some()).count();
+            eprintln!(
+                "memo: site {} in {}: {n} of {} jobs run queried their world out of their window's box, the first item {at} over \
+                 {out:?} (x0, z0, x1, z1) out of {:?}: not stored, run again by every build (SRP_MEMO_BOUND_TRACE=1 prints each \
+                 query's stack)",
+                site.id,
+                self.dir.display(),
+                todo.len(),
+                items[at].bound()
+            );
+        }
         // [builder profile] The `parallel` call that ran the jobs, for `memo.tsv`.
         let ran_call = super::profile::last_call();
         let mut out: Vec<R> = Vec::with_capacity(items.len());
         let mut fresh: Vec<(u128, Vec<u8>)> = Vec::new();
         let mut ran = todo.iter().copied().zip(ran).peekable();
-        // [tie-safe] The counts of the jobs taken and not run, for this thread's (the build's: its workers' reach it as they end).
-        let mut taken_tally: crate::controller::ties::Counts = Default::default();
-        for (at, (hit, failed)) in found.into_iter().enumerate() {
-            let run = ran.next_if(|(r, _)| *r == at).map(|(_, run)| run);
+        for (at, hit) in found.into_iter().enumerate() {
+            let (run, out_of_box) = match ran.next_if(|(r, _)| *r == at) {
+                Some((_, (run, out))) => (Some(run), out.is_some()),
+                None => (None, false),
+            };
+            stats.escaped += usize::from(out_of_box);
             let encode = |r: &R| {
                 let mut w = Codec::writer(&ids);
                 r.encode(&mut w);
                 w.bytes
             };
             match (hit, run) {
-                (Some((hit, hit_tally)), Some((run, _, run_tally))) => {
+                (Some(hit), Some(run)) => {
                     let (a, b) = (encode(&hit), encode(&run));
-                    assert!(
-                        hit_tally == run_tally,
-                        "memo: VERIFY FAILED at site {}: item {at}, key {:032x}: the stored tie counts are not the job's",
-                        site.id,
-                        keys[at]
-                    );
                     assert!(
                         a == b,
                         "memo: VERIFY FAILED at site {}: item {at}, key {:032x}: the stored result is not the job's (stored {} bytes, \
@@ -1205,27 +1033,25 @@ impl Memo {
                     stats.verified += 1;
                     out.push(run);
                 }
-                (Some((hit, hit_tally)), None) => {
+                (Some(hit), None) => {
                     stats.hits += 1;
-                    for (t, c) in taken_tally.iter_mut().zip(hit_tally) {
-                        t.iter_mut().zip(c).for_each(|(t, c)| *t += c);
-                    }
                     out.push(hit);
                 }
-                (None, Some((run, read_set, run_tally))) => {
+                (None, Some(run)) => {
                     stats.misses += 1;
-                    stats.errors += usize::from(failed);
-                    let mut w = Codec::writer(&ids);
-                    ReadSet::encode(&read_set, &mut w);
-                    put_tally(&mut w, &run_tally);
-                    run.encode(&mut w);
-                    fresh.push((keys[at], w.bytes));
+                    if stored_count[at] && !marked[at] {
+                        stats.errors += 1;
+                    }
+                    if !out_of_box {
+                        fresh.push((keys[at], encode(&run)));
+                    } else if !marked[at] {
+                        fresh.push((escaped(keys[at]), Vec::new()));
+                    }
                     out.push(run);
                 }
                 (None, None) => unreachable!("a miss is run"),
             }
         }
-        crate::controller::ties::add_counts(taken_tally);
         if super::profile::on() {
             Self::profile_rows(site, ctx, &ids, items, key, &out, &todo, ran_call);
         }
@@ -1297,41 +1123,25 @@ impl Memo {
     }
 
     /// The entries of the site's segments in the folder (a segment that does not check is left out whole).
-    /// [read-set keys] The site's stored records by key, each key's newest first, at most [`CANDIDATES`] a key.
-    fn load(&self, site: &str, tag: u32, stats: &mut SiteStats) -> HashMap<u128, Vec<Vec<u8>>> {
-        let mut entries: HashMap<u128, Vec<Vec<u8>>> = HashMap::new();
+    fn load(&self, site: &str, tag: u32, stats: &mut SiteStats) -> HashMap<u128, Vec<u8>> {
+        let mut entries = HashMap::new();
         let Ok(dir) = std::fs::read_dir(&self.dir) else { return entries };
         let mut names: Vec<String> = dir
             .filter_map(|e| e.ok()?.file_name().into_string().ok())
             .filter(|n| segment_of(n, site))
             .collect();
         names.sort();
-        // [read-set keys] Segments of another format version: counted, one line for them all below.
-        let mut other_version = 0usize;
         for name in names {
             match read_segment(&self.dir.join(&name), site, tag) {
-                Err(why) if why.starts_with("version ") => {
-                    stats.segments_refused += 1;
-                    other_version += 1;
-                }
                 Ok(records) => {
                     stats.loaded += records.len();
-                    for (key, bytes) in records {
-                        entries.entry(key).or_default().push(bytes);
-                    }
+                    entries.extend(records);
                 }
                 Err(why) => {
                     stats.segments_refused += 1;
                     eprintln!("memo: segment {name} left out ({why})");
                 }
             }
-        }
-        if other_version > 0 {
-            eprintln!("memo: site {site}: {other_version} segment(s) of another format version left out");
-        }
-        for records in entries.values_mut() {
-            records.reverse();
-            records.truncate(CANDIDATES);
         }
         entries
     }
@@ -1358,7 +1168,7 @@ impl Memo {
             let _ = writeln!(
                 out,
                 "memo {:?} site {:<24} items {:>9} hits {:>9} misses {:>9} verified {:>7} errors {} written {} ({} bytes) loaded {} \
-                 segments refused {}{}{}",
+                 segments refused {} escaped {}{}{}",
                 self.mode,
                 s.site,
                 s.items,
@@ -1370,6 +1180,7 @@ impl Memo {
                 s.bytes,
                 s.loaded,
                 s.segments_refused,
+                s.escaped,
                 match s.off {
                     None => String::new(),
                     Some(Off::NoStableIds) => " OFF (no stable floor names)".to_owned(),

@@ -230,6 +230,8 @@ pub struct MemoRun {
     pub verified: usize,
     /// Stored results that did not read back: run as misses (a key that misses an input?).
     pub errors: usize,
+    /// Jobs that queried their world out of their window: not stored, so run (as misses) by every build.
+    pub escaped: usize,
     /// Its table, one line a site ([`Memo::table`]).
     pub table: String,
 }
@@ -244,6 +246,7 @@ impl MemoRun {
             misses: sum(|s| s.misses),
             verified: sum(|s| s.verified),
             errors: sum(|s| s.errors),
+            escaped: sum(|s| s.escaped),
             table: memo.table(),
         }
     }
@@ -1116,22 +1119,6 @@ fn build(
                             ids(t.lips),
                             ids(t.drop_speeds)
                         );
-                        // [tie-safe] A log's only: the settled plays by kind: played / of them met a tie turning on the order of
-                        // its contacts and played again in another order / of those answered otherwise there (the answer that
-                        // claims less was taken). The map builder has no logger: there the line goes to its standard error, as
-                        // the memo's lines do.
-                        let ties: Vec<String> = stats.ties.iter().map(|(site, plays, again, decided)| format!("{site} {plays}/{again}/{decided}")).collect();
-                        let line = format!(
-                            "Bot map {} ties settled (played/played again/decided): {}; walked links both orders walk on other lines (marked): {}",
-                            path.display(),
-                            if ties.is_empty() { "none".to_owned() } else { ties.join(", ") },
-                            stats.controlled.checks_unsure_line
-                        );
-                        if log::log_enabled!(log::Level::Info) {
-                            log::info!("{line}");
-                        } else {
-                            eprintln!("{line}");
-                        }
                         // [item 2] Each held floor's drop a steep landing closes for a full pool: its take-off, the point the
                         // walk aimed at and its landing (what re-walks it from data), and its landings' speeds, all of them and
                         // on walkable ground alone. A log's only.
@@ -2326,10 +2313,10 @@ pub(crate) mod tests {
         same(&written_files, "write-only");
         let (used, used_files) = prebuilt("built-use", GridMemo::new(Mode::Use, memo_dir.clone()));
         let u = used.memo.clone().expect("the memo's counts");
-        // Every job a hit: a job's read set holds whatever it queried, so write-only stored every result.
+        // Every job a hit but the escaped ones, which no build stores (marked by write-only, run again here).
         assert!(
-            u.items == w.items && u.misses == 0 && u.hits == u.items && u.errors == 0,
-            "use: every job a hit: {u:?}"
+            u.items == w.items && u.misses == u.escaped && u.hits + u.misses == u.items && u.errors == 0,
+            "use: every job a hit but the escaped: {u:?}"
         );
         assert_eq!(u.folder, w.folder, "the world's folder");
         assert_eq!(used.digests, full.digests, "use");

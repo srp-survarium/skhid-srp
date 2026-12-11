@@ -20,7 +20,6 @@ pub(crate) mod jump_clips;
 mod compound_dbvt;
 mod mesh_bvh;
 mod solids;
-pub mod ties;
 pub mod speed;
 pub mod tick;
 
@@ -186,45 +185,11 @@ pub struct Collision {
     faces: Vec<Face>,
     nodes: Vec<Node>,
     sweeps: Sweeps,
-    /// [incremental grids] Each face's digest ([`Self::face_digests`]), made at the first query's or window's.
+    /// [incremental grids] Each face's digest ([`Self::window_digest`]), made at the first window's.
     face_digests: std::sync::OnceLock<Vec<u128>>,
-    /// [content order] Each face's place among the faces sorted by digest ([`Self::face_ranks`]), made with the digests.
-    face_ranks: std::sync::OnceLock<Vec<u32>>,
     /// [bot CPU] This world's own number in the process (a new one for every world built, [`next_world_id`]): a remembered
     /// sweep is one of this world's only ([`sweep_memo`]). Nothing changes a world once built (no method takes it `&mut`).
     id: u64,
-}
-
-thread_local! {
-    /// [content order] One query's faces while they are sorted ([`Collision::faces_in`]): the buffer kept between queries.
-    static QUERY_FACES: std::cell::Cell<Vec<usize>> = const { std::cell::Cell::new(Vec::new()) };
-}
-
-/// [content order] Gives back the buffers this thread's queries keep ([`QUERY_FACES`], the sweeps' parts):
-/// `crate::free_search_memory`.
-pub(crate) fn free_query_buffers() {
-    QUERY_FACES.set(Vec::new());
-    solids::free_sweep_parts();
-}
-
-/// [content order] The bytes of the buffers this thread's queries keep ([`free_query_buffers`]).
-pub(crate) fn query_buffers_bytes() -> usize {
-    let faces = QUERY_FACES.take();
-    let bytes = faces.capacity() * std::mem::size_of::<usize>();
-    QUERY_FACES.set(faces);
-    bytes + solids::sweep_parts_bytes()
-}
-
-/// [content order] Each item's place among `digests` sorted (two of one digest by their index): a subset of the items sorted
-/// by it is in the order of its own digests, whatever else the whole holds.
-fn content_ranks(digests: &[u128]) -> Vec<u32> {
-    let mut order: Vec<u32> = (0..digests.len() as u32).collect();
-    order.sort_unstable_by_key(|&i| (digests[i as usize], i));
-    let mut ranks = vec![0u32; digests.len()];
-    for (rank, &i) in order.iter().enumerate() {
-        ranks[i as usize] = rank as u32;
-    }
-    ranks
 }
 
 /// [bot CPU] A number no other [`Collision`] of this process holds.
@@ -233,10 +198,10 @@ fn next_world_id() -> u64 {
     NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
 }
 
-/// [incremental grids] The box a memo job's queries of the world cover (`grid::memo::Memo::run`), on its thread: a query of the
-/// world checks its box here ([`check`]), and the job's runner takes the box they covered ([`recorded`]). [read-set keys] The
-/// job's read set holds the world in that box (`grid::memo::ReadSet`). With no job recording on the thread, a query reads one
-/// thread-local and nothing else.
+/// [incremental grids] The box a memo job may query the world in (`grid::memo::Memo::run`), on its thread: the job's window holds
+/// the world's faces and parts in that box ([`Collision::window_digest`]), so a query out of it reads what its key does not hold.
+/// A query of the world checks its box here ([`check`]); the job's runner asks whether one went out ([`within`]). With no job
+/// bounded on the thread, a query reads one thread-local and nothing else.
 pub mod query_bound {
     // The calls are written by their full paths: a bare method name (`load`, `get`, `set`) reaches every item of that name in
     // mapdata's source digests (`mapdata-srchash`), and this module is in every memo site's. No atomic either: its type is
@@ -255,6 +220,10 @@ pub mod query_bound {
     }
 
     thread_local! {
+        /// This thread's job's box.
+        static BOUND: Cell<Option<WorldBox>> = const { Cell::new(None) };
+        /// The first query of this thread's job that went out of its box: x0, z0, x1, z1.
+        static OUT: Cell<Option<[f32; 4]>> = const { Cell::new(None) };
         /// [builder cuts] The kept answers being worked out on this thread ([`recorded`]), the innermost last: each its world and
         /// the box its queries there have covered so far (x0, z0, x1, z1; none: no query yet). Only the first [`SEEN_OPEN`] count.
         static SEEN: Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]> = const { Cell::new([(0, None); SEEN_DEPTH]) };
@@ -262,9 +231,8 @@ pub mod query_bound {
         static SEEN_OPEN: Cell<usize> = const { Cell::new(0) };
     }
 
-    /// [builder cuts] The most kept answers worked out one inside another ([`recorded`]): a climb's run-up is two, and the memo
-    /// job they are worked out in one more ([read-set keys]).
-    const SEEN_DEPTH: usize = 5;
+    /// [builder cuts] The most kept answers worked out one inside another ([`recorded`]): a climb's run-up is two.
+    const SEEN_DEPTH: usize = 4;
 
     /// Closes [`recorded`]'s entry however its job ends.
     struct Close(usize);
@@ -277,9 +245,9 @@ pub mod query_bound {
 
     /// [builder cuts] `job`, and the box that its queries of the world `world` covered (none: it queried none). A kept answer
     /// (`motion::flights`' run-ups and climbs, `grid::rim`'s rests, kept on the thread and given again to later jobs) keeps the
-    /// box and gives it to [`replay`] on every hit, so a job that takes the answer from the table covers the box of one that works
-    /// it out. One worked out inside another adds its queries (and its replays) to the outer one's box too: a memo job's
-    /// (`grid::memo::Memo::run`) is the outermost.
+    /// box and gives it to [`replay`] on every hit, so a job that takes the answer from the table is marked out of its box
+    /// ([`within`]) exactly as one that works it out: a box holds a union of boxes if and only if it holds each. One worked out
+    /// inside another adds its queries (and its replays) to the outer one's box too.
     pub fn recorded<R>(world: u64, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
         let depth = std::thread::LocalKey::<Cell<usize>>::get(&SEEN_OPEN);
         assert!(depth < SEEN_DEPTH, "query_bound::recorded nested deeper than {SEEN_DEPTH}");
@@ -302,8 +270,27 @@ pub mod query_bound {
         }
     }
 
-    /// A query of the world `world` ([`super::Collision::id`]) over the box `lo..hi` (the map frame): the open recorders of that
-    /// world take it into their boxes ([`recorded`]).
+    /// Puts the thread's box back however `within`'s job ends.
+    struct Held(Option<WorldBox>);
+
+    impl Drop for Held {
+        fn drop(&mut self) {
+            std::thread::LocalKey::<Cell<Option<WorldBox>>>::set(&BOUND, self.0);
+        }
+    }
+
+    /// `job` with the world's queries on this thread bounded by `bound` (none: unbounded), and the box of its first query out of
+    /// it (none: every query stayed in).
+    pub fn within<R>(bound: Option<WorldBox>, job: impl FnOnce() -> R) -> (R, Option<[f32; 4]>) {
+        let Some(bound) = bound else { return (job(), None) };
+        let _held = Held(std::thread::LocalKey::<Cell<Option<WorldBox>>>::replace(&BOUND, Some(bound)));
+        std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, None);
+        let out = job();
+        (out, std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::replace(&OUT, None))
+    }
+
+    /// A query of the world `world` ([`super::Collision::id`]) over the box `lo..hi` (the map frame): of the thread's job's world
+    /// and out of its box, the job is marked with it (the first; with `SRP_MEMO_BOUND_TRACE` set, its stack is printed).
     #[inline]
     pub(crate) fn check(world: u64, lo: Vec3, hi: Vec3) {
         // [builder cuts] The open kept answers of this world take the query into their boxes ([`recorded`]).
@@ -319,6 +306,21 @@ pub mod query_bound {
                 }
             }
             std::thread::LocalKey::<Cell<[(u64, Option<[f32; 4]>); SEEN_DEPTH]>>::set(&SEEN, seen);
+        }
+        if let Some(WorldBox { world: bounded, area: b }) = std::thread::LocalKey::<Cell<Option<WorldBox>>>::get(&BOUND)
+            && bounded == world
+            && (lo.x < b[0] || lo.z < b[1] || hi.x > b[2] || hi.z > b[3])
+            && std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::get(&OUT).is_none()
+        {
+            std::thread::LocalKey::<Cell<Option<[f32; 4]>>>::set(&OUT, Some([lo.x, lo.z, hi.x, hi.z]));
+            if std::env::var_os("SRP_MEMO_BOUND_TRACE").is_some() {
+                eprintln!(
+                    "memo: a query over {:?}..{:?} out of the job's box {b:?}:\n{}",
+                    lo,
+                    hi,
+                    std::backtrace::Backtrace::force_capture()
+                );
+            }
         }
     }
 }
@@ -484,14 +486,10 @@ pub mod sweep_memo {
 
     /// The answer of the sweep `key` names: remembered, else `sweep`'s (then remembered). Without an [`On`] held, `sweep`'s.
     pub(crate) fn closest(key: impl FnOnce() -> Key, sweep: impl FnOnce() -> Option<Contact>) -> Option<Contact> {
-        // [tie-safe] A watched play, or one in another order, asks the world: the table's answers are the content order's and
-        // carry no tie.
-        let key = match TABLE.with(|t| t.borrow().on > 0) && super::ties::kept_key() == 0 {
+        let key = match TABLE.with(|t| t.borrow().on > 0) {
             true => key(),
             false => return sweep(),
         };
-        // [read-set keys] Not inside a memo job: a remembered answer skips the sweep's queries, which the job's read set takes.
-        assert!(!crate::grid::readset::recording(), "sweep_memo on inside a memo job: its answers would skip the job's read set");
         let found = TABLE.with(|t| {
             let mut t = t.borrow_mut();
             t.counts.asked += 1;
@@ -667,14 +665,6 @@ impl Bound {
     /// wins that tie. Over 0 the cast must run (its fraction may come under the bound).
     pub(crate) fn may_matter(&self, place: &Place) -> bool {
         self.t > 0.0 || self.kept.is_none_or(|kept| place.wins_tie(&kept))
-    }
-
-    /// [tie-safe] Whether a contact at `place` would tie the kept one with no place rule between them (another object, or
-    /// parts of one object with no order): neither takes the other's place, so which stays is the order's pick. A watched
-    /// play's sweep makes such a cast though it cannot matter to the answer ([`Self::may_matter`]), so that the tie is seen
-    /// ([`ties::offer`]).
-    pub(crate) fn open_tie(&self, place: &Place) -> bool {
-        self.kept.is_some_and(|kept| !place.wins_tie(&kept) && !kept.wins_tie(place))
     }
 }
 
@@ -931,14 +921,7 @@ impl Collision {
             let n = faces.len();
             Self::split(&mut faces, 0, n, &mut nodes);
         }
-        Self {
-            faces,
-            nodes,
-            sweeps: Sweeps::Faces(Caster::default()),
-            face_digests: std::sync::OnceLock::new(),
-            face_ranks: std::sync::OnceLock::new(),
-            id: next_world_id(),
-        }
+        Self { faces, nodes, sweeps: Sweeps::Faces(Caster::default()), face_digests: std::sync::OnceLock::new(), id: next_world_id() }
     }
 
     /// The same faces, its sweeps against each face by `caster`.
@@ -961,10 +944,7 @@ impl Collision {
         // [srchash oracle] The shapes' code, for the coverage check of the memo's `world` digest (`crate::coverage`).
         crate::coverage::window("world", || {
             let solids = solids::Solids::build(map)?;
-            let world = Self { sweeps: Sweeps::Solids(Box::new(solids)), ..Self::build(&map.walker_triangles()) };
-            // [content order] Made here, as the parts' is, so that no query of a match's tick is the one that pays for it.
-            let _ = world.face_ranks();
-            Some(world)
+            Some(Self { sweeps: Sweeps::Solids(Box::new(solids)), ..Self::build(&map.walker_triangles()) })
         })
     }
 
@@ -993,9 +973,7 @@ impl Collision {
             Sweeps::Faces(_) => 0,
             Sweeps::Solids(solids) => solids.bytes(),
         };
-        let order = self.face_ranks.get().map_or(0, |r| r.capacity() * std::mem::size_of::<u32>())
-            + self.face_digests.get().map_or(0, |d| d.capacity() * std::mem::size_of::<u128>());
-        self.faces.capacity() * std::mem::size_of::<Face>() + self.nodes.capacity() * std::mem::size_of::<Node>() + order + solids
+        self.faces.capacity() * std::mem::size_of::<Face>() + self.nodes.capacity() * std::mem::size_of::<Node>() + solids
     }
 
     pub fn len(&self) -> usize {
@@ -1011,60 +989,12 @@ impl Collision {
     }
 
     /// Calls `each` with the index of every face whose box meets the box `qlo..qhi`.
-    ///
-    /// [content order] In the order of the faces' content ([`Self::face_ranks`]), not the tree's: the questions that keep the
-    /// first face at an equal measure ([`Self::nearest`], [`Self::nearest_to`], [`Self::ray`], a sweep of the placed faces)
-    /// then answer by the faces they meet alone, whatever the tree of the whole world makes of faces far away.
-    pub fn faces_in(&self, qlo: Vec3, qhi: Vec3, mut each: impl FnMut(usize)) {
+    pub fn faces_in(&self, qlo: Vec3, qhi: Vec3, each: impl FnMut(usize)) {
         query_bound::check(self.id, qlo, qhi);
-        let mut faces = QUERY_FACES.take();
-        faces.clear();
-        self.faces_in_unbounded(qlo, qhi, |f| faces.push(f));
-        if faces.len() > 1 {
-            let ranks = self.face_ranks();
-            // [tie-safe] The content order, or the order a play played again asks for ([`ties::order`]).
-            match ties::order() {
-                0 => faces.sort_unstable_by_key(|&f| ranks[f]),
-                order => faces.sort_unstable_by_key(|&f| ties::sort_key(order, ranks[f], || self.face_digests()[f])),
-            }
-        }
-        faces.iter().for_each(|&f| each(f));
-        QUERY_FACES.set(faces);
+        self.faces_in_unbounded(qlo, qhi, each);
     }
 
-    /// [incremental grids] Each face's digest: its corners, normal and walker behaviour. No index of this world is in it.
-    fn face_digests(&self) -> &[u128] {
-        self.face_digests.get_or_init(|| {
-            self.faces
-                .iter()
-                .map(|f| {
-                    let mut d = crate::digest::Digest128::default();
-                    for v in f.v.iter().chain([&f.normal]) {
-                        [v.x, v.y, v.z].iter().for_each(|c| d.u32(c.to_bits()));
-                    }
-                    d.str(format!("{:?}", f.walker).as_bytes());
-                    d.finish()
-                })
-                .collect()
-        })
-    }
-
-    /// [content order] Each face's place among this world's faces sorted by digest ([`content_ranks`]).
-    fn face_ranks(&self) -> &[u32] {
-        self.face_ranks.get_or_init(|| content_ranks(self.face_digests()))
-    }
-
-    /// [content order] Of a world of the game's objects: its parts, its parts with a box in their compound's tree, its
-    /// objects, and the parts whose place in the sweeps' order their object's digest decides (`Solids::census`).
-    pub fn parts_census(&self) -> Option<(usize, usize, usize, usize)> {
-        match &self.sweeps {
-            Sweeps::Faces(_) => None,
-            Sweeps::Solids(solids) => Some(solids.census()),
-        }
-    }
-
-    /// The faces of the box in the tree's order, with no check of a memo job's box ([`query_bound`]): [`Self::faces_in`]'s
-    /// walk and the windows' own.
+    /// [`Self::faces_in`] with no check of a memo job's box ([`query_bound`]): the windows' own walk.
     fn faces_in_unbounded(&self, qlo: Vec3, qhi: Vec3, mut each: impl FnMut(usize)) {
         if self.nodes.is_empty() {
             return;
@@ -1125,12 +1055,8 @@ impl Collision {
     fn sweep_closest(&self, shape: Shape, way: Way, mut accept: impl FnMut(&Contact) -> bool) -> Option<Contact> {
         let mut best: Option<Contact> = None;
         self.sweep_way_within(shape, way, |c| {
-            if accept(&c) {
-                match best {
-                    // [tie-safe] Taken and not kept: a tie that turns on the order marks the thread ([`ties::offer`]).
-                    Some(b) if !c.replaces(&b) => ties::offer(&c, &b),
-                    _ => best = Some(c),
-                }
+            if accept(&c) && best.is_none_or(|b| c.replaces(&b)) {
+                best = Some(c);
             }
             best.as_ref().map_or(Bound::ALL, Bound::kept)
         });
@@ -1209,32 +1135,39 @@ impl Collision {
     /// [`Self::build_exe`] world) that is done here, by the exe's own arithmetic ([`exe_ray`]). Without one (the placed
     /// triangles know no objects) the ray meets the nearest placed face of any object ([`Self::ray`]).
     pub fn look_ray(&self, object: Option<SolidId>, a: Vec3, b: Vec3) -> Option<Vec3> {
-        // [read-set keys] (C1) The ray's box grown by 1 cm: the parts its gate offers (the ray's box and `solids`' 1 mm pad) and a
-        // primitive's cast reports within 1 cm, so a memo job's read set holds every part a look can meet.
-        let pad = Vec3::new(0.01, 0.01, 0.01);
-        query_bound::check(self.id, a.min(b) - pad, a.max(b) + pad);
+        query_bound::check(self.id, a.min(b), a.max(b));
         match (&self.sweeps, object) {
             (Sweeps::Solids(solids), Some(SolidId(id))) => solids.look_ray(id, a, b),
             _ => self.ray(a, b).map(|(_, normal)| normal),
         }
     }
 
-    /// [read-set keys] The digest of what a query inside the box `b` (x0, z0, x1, z1 of the map frame; every height) can meet, in
-    /// no order: the faces whose box meets it, each by its digest ([`Self::face_digests`]), sorted; and of a world of the game's
-    /// objects its parts there ([`solids::Solids::window_digest_set`]). A memo job's read set holds it for the box its queries
-    /// covered (`grid::memo::ReadSet`): the queries offer faces and parts in their content's order, so a world reordered, or
-    /// changed only out of the box, gives the same answers there.
-    pub fn window_digest_set(&self, b: [f32; 4]) -> u128 {
-        let digests = self.face_digests();
-        let mut faces: Vec<u128> = Vec::new();
-        self.faces_in_unbounded(Vec3::new(b[0], f32::MIN, b[1]), Vec3::new(b[2], f32::MAX, b[3]), |f| faces.push(digests[f]));
-        faces.sort_unstable();
+    /// [incremental grids] The digest of what a query inside the box `b` (x0, z0, x1, z1 of the map frame; every height) can
+    /// meet, in the order a query offers it: the faces whose box meets it, in the faces' tree's order ([`Self::faces_in`]), each
+    /// by its corners, normal and walker behaviour; and of a world of the game's objects, its parts there, in its tree's order
+    /// ([`solids::Solids::window_digest`]). A query offers a subset of these in the same order, and the keep rules read that
+    /// order, never an index, so a world changed only out of the box gives the same digest. A memo job's queries stay in its box
+    /// ([`query_bound`]).
+    pub fn window_digest(&self, b: [f32; 4]) -> u128 {
+        let digests = self.face_digests.get_or_init(|| {
+            self.faces
+                .iter()
+                .map(|f| {
+                    let mut d = crate::digest::Digest128::default();
+                    for v in f.v.iter().chain([&f.normal]) {
+                        [v.x, v.y, v.z].iter().for_each(|c| d.u32(c.to_bits()));
+                    }
+                    d.str(format!("{:?}", f.walker).as_bytes());
+                    d.finish()
+                })
+                .collect()
+        });
         let mut d = crate::digest::Digest128::default();
         d.str(b"faces");
-        faces.iter().for_each(|&f| d.u128(f));
+        self.faces_in_unbounded(Vec3::new(b[0], f32::MIN, b[1]), Vec3::new(b[2], f32::MAX, b[3]), |f| d.u128(digests[f]));
         if let Sweeps::Solids(solids) = &self.sweeps {
             d.str(b"solids");
-            d.u128(solids.window_digest_set(b));
+            d.u128(solids.window_digest(b));
         }
         d.finish()
     }
@@ -1270,18 +1203,9 @@ impl Collision {
                 return;
             }
             let t = e2.dot(q) * inv;
-            if (0.0..=1.0).contains(&t) {
+            if (0.0..=1.0).contains(&t) && best.is_none_or(|b| t < b.0) {
                 let n = if face.normal.dot(d) > 0.0 { -face.normal } else { face.normal };
-                match best {
-                    Some(b) if t > b.0 => {}
-                    // [tie-safe] Two faces crossed at one share with other normals: the first stays, the thread is marked.
-                    Some(b) if t == b.0 => {
-                        if n != b.1 {
-                            ties::mark();
-                        }
-                    }
-                    _ => best = Some((t, n)),
-                }
+                best = Some((t, n));
             }
         });
         best
@@ -1299,19 +1223,8 @@ impl Collision {
                 return;
             }
             let (gap, _, on_face, dir) = shape.gap(&face.v, face.normal);
-            if gap <= reach {
-                match best {
-                    Some(b) if gap > b.0 => {}
-                    // [tie-safe] Two faces as near in another direction: the first stays, the thread is marked. Not for another
-                    // point on the face alone: two faces of one plane are as near at other points of it, and no caller reads
-                    // the point (the walls' push reads the gap and the direction, the stand test the gap).
-                    Some(b) if gap == b.0 => {
-                        if dir != b.2 {
-                            ties::mark();
-                        }
-                    }
-                    _ => best = Some((gap, on_face, dir)),
-                }
+            if gap <= reach && best.is_none_or(|b| gap < b.0) {
+                best = Some((gap, on_face, dir));
             }
         });
         best
@@ -1319,10 +1232,6 @@ impl Collision {
 
     /// The smallest distance from the capsule's surface to a face `keep` accepts within `reach` (negative when it overlaps
     /// one), with that face's closest point and the direction from it to the capsule's segment.
-    ///
-    /// [tie-safe] Of two faces as near, the first in the thread's order is kept ([`ties`]). The gap and the direction are a
-    /// matter of the tie rule (a watched question marks another direction); the face's index and the point on it vary with
-    /// the order and are marked by nothing: no caller of the builder may read them.
     pub fn nearest(&self, capsule: Capsule, reach: f32, keep: impl Fn(&Face) -> bool) -> Option<(f32, Vec3, Vec3, usize)> {
         let pad = Vec3::new(capsule.radius + reach, capsule.radius + reach, capsule.radius + reach);
         let (lo, hi) = aabb([capsule.low, capsule.high]);
@@ -1333,19 +1242,8 @@ impl Collision {
                 return;
             }
             let (gap, _, on_face, dir) = Shape::Capsule(capsule).gap(&face.v, face.normal);
-            if gap <= reach {
-                match best {
-                    Some(b) if gap > b.0 => {}
-                    // [tie-safe] As [`Self::nearest_to`]. The face's index and the point on it are not marked: they vary with
-                    // the order where faces are as near (the index is this world's own), so no caller may read them; the
-                    // builder reads only whether a face is in reach (the walk check's floors by a face no body walks on).
-                    Some(b) if gap == b.0 => {
-                        if dir != b.2 {
-                            ties::mark();
-                        }
-                    }
-                    _ => best = Some((gap, on_face, dir, f)),
-                }
+            if gap <= reach && best.is_none_or(|b| gap < b.0) {
+                best = Some((gap, on_face, dir, f));
             }
         });
         best
@@ -1621,139 +1519,6 @@ mod tests {
 
     fn tri(a: Vec3, b: Vec3, c: Vec3) -> Triangle {
         Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope }
-    }
-
-    /// [content order] The same faces handed over in another order, with more faces far away, answer as the first world does
-    /// every question that keeps the first face at an equal measure: the nearest face to a capsule and to a shape, a ray, a
-    /// sweep of the placed faces, and the faces of a box in their order. The two trees give a box's faces in different
-    /// orders, and for some capsules the first of the equally near faces in one tree's order is not the other's.
-    #[test]
-    fn faces_handed_over_in_another_order_answer_the_same() {
-        // A level floor of squares of two triangles, one half of it a step up: over a shared edge or corner a body is as near
-        // one face as another.
-        let mut triangles: Vec<Triangle> = Vec::new();
-        for i in 0..12 {
-            for k in 0..12 {
-                let p = |dx: f32, dz: f32| Vec3::new(i as f32 + dx, if i >= 6 { 0.5 } else { 0.0 }, k as f32 + dz);
-                triangles.push(tri(p(0.0, 0.0), p(1.0, 1.0), p(1.0, 0.0)));
-                triangles.push(tri(p(0.0, 0.0), p(0.0, 1.0), p(1.0, 1.0)));
-            }
-        }
-        let mut seed = 53u64;
-        let mut roll = move || {
-            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
-            (seed >> 40) as f32 / (1u64 << 24) as f32
-        };
-        let mut other = triangles.clone();
-        for k in (1..other.len()).rev() {
-            let j = (roll() * (k + 1) as f32) as usize % (k + 1);
-            other.swap(k, j);
-        }
-        for n in 0..500 {
-            let at = Vec3::new(1000.0 + 3.0 * (n % 31) as f32, (n % 7) as f32, 2.0 * (n % 53) as f32);
-            other.insert((7 * n) % other.len(), tri(at, at + Vec3::new(1.0, 0.0, 1.0), at + Vec3::new(1.0, 0.5, 0.0)));
-        }
-        let (a, b) = (Collision::build(&triangles), Collision::build(&other));
-
-        let bits = |v: Vec3| v.to_array().map(f32::to_bits);
-        let content = |world: &Collision, f: usize| world.faces[f].v.map(bits);
-        let (mut turned, mut tied, mut parting) = (0usize, 0usize, 0usize);
-        // [tie-safe] The capsules whose nearest face is another in the content order turned round; the questions the turned
-        // order answers otherwise in what a caller reads, and those of them a watch did not mark.
-        let mut picks = 0usize;
-        let (mut parted, mut missed) = (0usize, 0usize);
-        for round in 0..2000 {
-            let mut at = Vec3::new(0.5 + 11.0 * roll(), 0.6 * roll(), 0.5 + 11.0 * roll());
-            // Two of three over a line between squares (every third of those over a corner).
-            if round % 3 != 2 {
-                at.x = at.x.round();
-                if round % 3 == 0 {
-                    at.z = at.z.round();
-                }
-            }
-            if at.x >= 6.0 {
-                at.y += 0.5;
-            }
-            let capsule = Capsule::standing(at, 1.8, 0.38);
-            let reach = 0.5;
-            let nearest = |world: &Collision| {
-                world.nearest(capsule, reach, |_| true).map(|(gap, on_face, dir, f)| (gap.to_bits(), bits(on_face), bits(dir), content(world, f)))
-            };
-            assert_eq!(nearest(&a), nearest(&b), "the nearest face to {capsule:?}");
-            // [tie-safe] In the content order turned round and in a shuffle of it the two worlds answer alike too; the turned
-            // order keeps another face on some ties.
-            for order in [1u8, 2] {
-                let (na, nb) = ties::with_order(order, || (nearest(&a), nearest(&b)));
-                assert_eq!(na, nb, "the nearest face to {capsule:?} in the order {order}");
-                picks += usize::from(order == 1 && na != nearest(&a));
-            }
-            // [tie-safe] A watched question is marked wherever the turned order answers otherwise in what a caller reads: a
-            // nearest face's gap and direction (the point on the face and the face itself may be others: two faces of one
-            // plane are as near at other points, and no caller reads them), a ray's share and normal.
-            type Read = Option<(u32, [u32; 3])>;
-            let read: [&dyn Fn() -> Read; 3] = [
-                &|| a.nearest(capsule, reach, |_| true).map(|(gap, _, dir, _)| (gap.to_bits(), bits(dir))),
-                &|| a.nearest_to(Shape::Sphere { centre: at + Vec3::new(0.0, 0.35, 0.0), radius: 0.3 }, reach, |_| true).map(|(gap, _, dir)| (gap.to_bits(), bits(dir))),
-                &|| a.ray(at + Vec3::new(0.0, 2.0, 0.0), at - Vec3::new(0.0, 2.0, 0.0)).map(|(t, normal)| (t.to_bits(), bits(normal))),
-            ];
-            for ask in read {
-                let mut marked = false;
-                let watched = ties::settled_by(ties::Site::Other, 2, ask, |_, _| false, |first, _| {
-                    marked = true;
-                    first
-                });
-                let turned = ties::with_order(1, ask);
-                assert_eq!(watched, ask(), "watched, a question answers as unwatched");
-                parted += usize::from(turned != watched);
-                missed += usize::from(turned != watched && !marked);
-            }
-            let sphere = Shape::Sphere { centre: at + Vec3::new(0.0, 0.35, 0.0), radius: 0.3 };
-            let nearest_to =
-                |world: &Collision| world.nearest_to(sphere, reach, |_| true).map(|(gap, on_face, dir)| (gap.to_bits(), bits(on_face), bits(dir)));
-            assert_eq!(nearest_to(&a), nearest_to(&b), "the nearest face to {sphere:?}");
-            let (from, to) = (at + Vec3::new(0.0, 2.0, 0.0), at - Vec3::new(0.0, 2.0, 0.0));
-            let ray = |world: &Collision| world.ray(from, to).map(|(t, normal)| (t.to_bits(), bits(normal)));
-            assert_eq!(ray(&a), ray(&b), "the ray down at {at:?}");
-            let by = Vec3::new(roll() - 0.5, -1.0, roll() - 0.5);
-            let swept = |world: &Collision| {
-                let mut out = Vec::new();
-                world.sweep_each(Shape::Capsule(capsule.moved(Vec3::new(0.0, 0.5, 0.0))), by, |c| out.push((c.t.to_bits(), bits(c.point), bits(c.normal))));
-                out
-            };
-            assert_eq!(swept(&a), swept(&b), "the sweep's contacts in their order: {capsule:?} by {by:?}");
-
-            // The box of `nearest`: its faces in the query's order, then as each tree gives them.
-            let pad = Vec3::new(capsule.radius + reach, capsule.radius + reach, capsule.radius + reach);
-            let (lo, hi) = aabb([capsule.low, capsule.high]);
-            let offered = |world: &Collision| {
-                let mut out = Vec::new();
-                world.faces_in(lo - pad, hi + pad, |f| out.push(content(world, f)));
-                out
-            };
-            assert_eq!(offered(&a), offered(&b), "the faces of the box about {capsule:?}");
-            let by_tree = |world: &Collision| {
-                let mut out = Vec::new();
-                world.faces_in_unbounded(lo - pad, hi + pad, |f| {
-                    let face = &world.faces[f];
-                    out.push((Shape::Capsule(capsule).gap(&face.v, face.normal).0, content(world, f)));
-                });
-                out
-            };
-            let (ta, tb) = (by_tree(&a), by_tree(&b));
-            turned += usize::from(ta.iter().map(|x| x.1).ne(tb.iter().map(|x| x.1)));
-            // The faces at the least gap, and whether the trees' first of them part.
-            let least = ta.iter().map(|x| x.0).fold(f32::INFINITY, f32::min);
-            let first_of = |order: &[(f32, [[u32; 3]; 3])]| order.iter().find(|x| x.0 == least).map(|x| x.1);
-            if least <= reach && ta.iter().filter(|x| x.0 == least).count() > 1 {
-                tied += 1;
-                parting += usize::from(first_of(&ta) != first_of(&tb));
-            }
-        }
-        eprintln!("content order, faces: {turned} boxes with the trees' orders apart, {tied} ties, {parting} the trees part on; {picks} keep another face turned round");
-        assert!(turned > 100 && tied > 50 && parting > 10, "{turned} turned, {tied} ties, {parting} parting");
-        assert!(picks > 10, "{picks} capsules keep another face in the order turned round");
-        eprintln!("tie orders, faces: {parted} questions answer otherwise turned round in what a caller reads, {missed} of them unmarked");
-        assert_eq!(missed, 0, "a question another order answers otherwise is marked when watched");
     }
 
     /// A wall in the plane x = `x`, from z -5 to 5 and y 0 to 3.

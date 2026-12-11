@@ -127,12 +127,7 @@ impl super::WalkGrid {
         let step = self.body.step;
         let risers: Vec<(u32, u32)> =
             wide.crouch.iter().copied().filter(|&(a, b)| crouch_riser(self.height[b as usize] - self.height[a as usize])).collect();
-        // [tie-safe] Settled: a riser two lines climb in one order of a tie's contacts and not in the other is not climbed (it
-        // is pressed, or marked).
-        let arrives = super::controlled::parallel(&risers, |&(a, b)| {
-            let climbs = || crouch_lines_arrive(world, s, start, step, self.position(a), self.position(b));
-            crate::controller::ties::settled(crate::controller::ties::Site::Other, 2, climbs, |_, _| false)
-        });
+        let arrives = super::controlled::parallel(&risers, |&(a, b)| crouch_lines_arrive(world, s, start, step, self.position(a), self.position(b)));
         let held: Vec<(u32, u32)> = risers.iter().zip(&arrives).filter(|&(_, arrived)| !arrived).map(|(&l, _)| l).collect();
         let seen: &super::Wide = wide;
         let presses = super::controlled::parallel(&held, |&(a, b)| self.crouch_top_press(seen, world, s, a, b));
