@@ -28,6 +28,18 @@ all 16 bot maps and the matching EXE hash
 `7f80b27ac48b11b973c8644c5f9b4f9619f8468197aac5fed68082d71d9726b0`.
 Existing recordings have no V2 selection and keep their original calculation.
 
+The full saved-world checks on `02cc6e39d2` failed. `world-check` accepted
+20,873 worlds including all 189 labelled revision 94. It rejected 2,893
+older worlds (2,819 game object errors, 56 player state errors and 18
+respawn count mismatches). Another 24,917 lacked match options. These
+recordings predate V2. `world-drift` found 1,822 differences in one of 20
+chunks across 27,072 worlds. A focused rerun on revision 83 recording
+`49ebe456` produced the identical 1,822 differences across 147 worlds and
+2,646 comparisons on both the prior installed `survarium_skhid.exe`
+(`7b2e74bbd3f630b1d316fc79e1a4888979d1bd8d04250ba4597bbc969aae423f`)
+and the new lab EXE. The revision 94 comparison on `6d85b647` at 100700 ms
+matched on both clients. No reader rules were relaxed.
+
 Still to verify in play are the visual match to 0.69d, remote players and
 a live switch across reconnect or rollback. The original host game still
 supplies the animation, optics and kit modifiers. No production release.
