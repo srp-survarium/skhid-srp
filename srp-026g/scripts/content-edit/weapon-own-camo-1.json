@@ -1408,6 +1408,17 @@
     "first_item": 2223,
     "second_item": 3387
    }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338800016",
+   "value": {
+    "first_item": 16,
+    "second_item": 3388
+   }
   }
  ]
 }
