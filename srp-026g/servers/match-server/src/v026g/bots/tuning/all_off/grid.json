@@ -1,0 +1,12 @@
+{
+  "client_controller": false,
+  "crouch_floors": false,
+  "drop_room_walk_faces": false,
+  "exact_erosion": false,
+  "gap_links": false,
+  "honest_drops": false,
+  "jump_cap_m": 1.05,
+  "landing_carry": false,
+  "ramp_faces": false,
+  "walk_off_lips": false
+}
