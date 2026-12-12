@@ -689,7 +689,7 @@ pub fn read_each(path: &Path, mut each: impl FnMut(RecordRef<'_>)) -> io::Result
 
 /// [`read_each`] until `each` says `false`: the blocks after that record's
 /// are not read or unpacked.
-fn read_while(path: &Path, mut each: impl FnMut(RecordRef<'_>) -> bool) -> io::Result<()> {
+pub(super) fn read_while(path: &Path, mut each: impl FnMut(RecordRef<'_>) -> bool) -> io::Result<()> {
     let mut file = io::BufReader::new(File::open(path)?);
     let mut magic = [0u8; 8];
     if io::Read::read_exact(&mut file, &mut magic).is_err() || magic != *MAGIC {

@@ -51,6 +51,7 @@ package
    import scaleform.gfx.MouseCursorEvent;
    import scaleform.gfx.MouseEventEx;
    import survarium.data.Relocation;
+   import survarium.rooms.MapPictures;
    import survarium.Util;
    import survarium.ammo.AmmoShareControll;
    import survarium.ammo.AmmoShareElement;
@@ -336,7 +337,6 @@ package
       
       protected var _superWidth:uint = 1920;
       
-      protected var _load_images:Array = [Level1_day,Level2_day,Level3_day,Level3_evn,Level3_rain,Level4_day,Level1_rain,Level1_evn,Level2_rain,Level2_evn,Level4_rain,Level4_evn,Level5_day,Level5_rain,Level5_evn,Level6_day,Level6_rain,Level6_evn,Level7_day,Level7_rain,Level7_evn,Level8_day,Level8_rain,Level8_evn,Level8_night,Level8_prerain,Level9_day,Level9_evn,Level9_rain,Level_v011e,Level_v069d_rudnya,Level_cs_mp_bath,Level_cs_mp_military_1,Level_cs_training_camp,Level_cs_mp_rembasa,Level_soc_ug_station,Level_soc_ug_depository,null,null,Level_cs_mp_firestation,Level_v011e_chemical,Level9_day,Level9_evn,Level9_rain,Level_cop_close_combat];
       
       private var spriteHighlightContainer:MovieClip = new MovieClip();
       
@@ -4315,13 +4315,13 @@ package
       public function set_loading_level(level:uint) : void
       {
          this.showInterface();
-         trace("set_loading_level",this._load_images[level]);
+         var image:Class = MapPictures.loading(level);
+         trace("set_loading_level",image);
          addChild(this.chat);
          trace("_top_container::this");
          this._top_container.visible = false;
          this._layers.addChild(this.lobbyGameLoad);
          stage.focus = null;
-         var image:Class = this._load_images[level];
          this.lobbyGameLoad.backgroundImage(image);
          // the match loads: the transient windows close (the loading screen is under their layer),
          // the message up goes (closed, not answered as Esc would), else the top modal closes. Not

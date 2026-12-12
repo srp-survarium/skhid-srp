@@ -22,7 +22,20 @@ entry, as its one caller calls it, to its `ret`:
   keeps it signalling there, the CPU makes it quiet; the patch does as the CPU, which its host
   tests prove against this CPU's x87 (`cargo test`, vostok::streaming). On a frame that does
   not launch it (a texture in flight or one loaded), the build writes nothing (the original's
-  records are read by the worker alone, and rewritten before its next launch).
+  records are read by the worker alone, and rewritten before its next launch). The records are
+  slots of the scene's pool (a single_size_buffer_allocator<36> at +118h: 8000h slots of 24h from
+  +148h), taken and given back as the game's allocator does, so free slots lie between them. The
+  original finds them by the textures' lists; the build, from 1024 records on, in the pool's
+  slots: the scenes are of both sizes (and of 1023 and 1024 records), one over a pool once full
+  (a free slot whose link is 0 below the last record), and some after pending removals.
+- scene::clear_streaming (0x153EF0, ESI the scene; a match's end) on scenes with records listed
+  and proxies in the scene's vector, the engine's free (doug_lea_allocator::free_impl 0x1539D0)
+  stood in. The original empties both vectors and frees nothing: every record stays taken in
+  the pool, on no list. The build gives each listed record back to the pool (its count 0, the
+  free list every slot in the slots' order, as the pool's constructor chains it) and each proxy
+  to the render's allocator once; every byte but the pool's and the dropped textures' lists is
+  the same in both. Then textures are gathered again from the pool the build left, and the
+  update run on that scene in both exes: every byte the same.
 - resource_manager::get_texture_video_memory_size (0x3BE280, EAX the manager): a registry map
   (an STLport red-black tree, its header at +8809Ch) of names with and without "$user$" at
   every place, at every alignment, inline in their node as the engine keeps them or elsewhere,
@@ -48,15 +61,24 @@ import random
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE, UC_HOOK_MEM_WRITE
-from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_EDI, UC_X86_REG_EIP,
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EIP,
                                UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_FPCW, UC_X86_REG_FPSW)
 
 import patch_026g as base
 
 UPDATE, UPDATE_RET = 0x155980, 0x1559FE
 REMOVE = 0x155A00                              # process_pending_remove_texture_instances, [esp+4] the scene
-SCENE_POOL, SCENE_REMOVALS, SCENE_PROXIES, SCENE_WORKER = 0x138, 0x2AA194, 0x2A2188, 0x9B765C
+SCENE_REMOVALS, SCENE_PROXIES, SCENE_WORKER = 0x2AA194, 0x2A2188, 0x9B765C
+SCENE_SIZE = 0x9B7670                          # past everything of the scene the code under test touches
+# The records' pool (single_size_buffer_allocator<36> at scene +118h): the free list's head, the
+# records in use, the slots in all, the buffer's address; the buffer itself, 24h a slot.
+RECORDS_FREE, RECORDS_USED, RECORDS_SLOTS, RECORDS_BUFFER, RECORDS_FIRST, RECORD = 0x138, 0x13C, 0x140, 0x144, 0x148, 0x24
+POOL_WALK_FROM = 1024                          # the build walks the pool from that many records in use
+CLEAR = 0x153EF0                               # scene::clear_streaming, ESI the scene
+COMMAND_LINE_KEYS = 0xA9405C                   # clear_streaming's command line key: 0 not yet read, 1 set
+EMPTIED = (0x98054C, 0x120148, 0x9734F4)       # vectors clear_streaming empties besides (begin, end)
+FREE, RENDER_ALLOCATOR = 0x1539D0, 0x1F1D960   # doug_lea_allocator::free_impl (ECX it, EAX the block); the render's
 TEXTURE_MEMORY, TEXTURE_MEMORY_RET = 0x3BE280, 0x3BE2C7
 SURFACE_VTABLE, GRASS_VTABLE, DECAL_VTABLE = 0x9F7060, 0x9F7080, 0x9F70A0
 SCENE_STREAMABLE, REGISTRY = 0x126158, 0x8809C
@@ -96,6 +118,16 @@ class Memory:
     def word(self, at, value):
         self.put(at, struct.pack("<I", value & 0xFFFFFFFF))
 
+    def get(self, at):
+        return struct.unpack_from("<I", self.data, at - DATA)[0]
+
+    def after(self, state):
+        """The same objects as a machine left them (`state`, its memory()), to lay more out."""
+        later = Memory.__new__(Memory)
+        later.rng, later.next = self.rng, self.next
+        later.data, later.edge = bytearray(state[0]), bytearray(state[1])
+        return later
+
     def floats(self, at, bits):
         self.put(at, struct.pack(f"<{len(bits)}I", *bits))
 
@@ -123,18 +155,68 @@ def a_float(rng, special, loaded=False):
     return fbits(rng.uniform(-50.0, 50.0) * rng.choice((1.0, 0.01, 100.0)))
 
 
-def scene(memory, textures, records, special, share=0.3, waiting=None, whole=False):
-    """A scene of `textures` streamable textures and about `records` records, proxies of the
-    three classes (one in `share` taken again from an earlier record), its in-flight and loaded
-    vectors empty but the one `waiting` names (`whole`: room for every field of the scene the
-    removal reads, none of them over the made-up objects); returns its address."""
+class Pool:
+    """A scene's pool of records, kept in the made-up memory as the game's allocator keeps it."""
+
+    def __init__(self, memory, scene):
+        self.memory, self.scene = memory, scene
+
+    @classmethod
+    def make(cls, memory, scene, slots):
+        """As the allocator's constructor leaves it (0x1523E0): every slot on the free list in
+        ascending order, the last one's link 0."""
+        buffer = scene + RECORDS_FIRST
+        for n in range(slots):
+            memory.word(buffer + RECORD * n, buffer + RECORD * (n + 1) if n + 1 < slots else 0)
+        for offset, value in ((RECORDS_FREE, buffer), (RECORDS_USED, 0), (RECORDS_SLOTS, slots), (RECORDS_BUFFER, buffer)):
+            memory.word(scene + offset, value)
+        return cls(memory, scene)
+
+    def used(self):
+        return self.memory.get(self.scene + RECORDS_USED)
+
+    def take(self):
+        """allocate (0x156F40) and gather's count (0x1551C1)."""
+        slot = self.memory.get(self.scene + RECORDS_FREE)
+        assert slot, "the made-up pool is empty"
+        self.memory.word(self.scene + RECORDS_FREE, self.memory.get(slot))
+        self.memory.word(self.scene + RECORDS_USED, self.used() + 1)
+        return slot
+
+    def give(self, slot):
+        """A free, as the game's (0x155AA6..0x155AB9)."""
+        self.memory.word(slot, self.memory.get(self.scene + RECORDS_FREE))
+        self.memory.word(self.scene + RECORDS_FREE, slot)
+        self.memory.word(self.scene + RECORDS_USED, self.used() - 1)
+
+    def free(self):
+        """The free list's slots, checked: each a slot of the buffer, none twice."""
+        buffer, slots = self.scene + RECORDS_FIRST, self.memory.get(self.scene + RECORDS_SLOTS)
+        out, slot = [], self.memory.get(self.scene + RECORDS_FREE)
+        while slot:
+            assert buffer <= slot < buffer + RECORD * slots and (slot - buffer) % RECORD == 0, hex(slot)
+            out.append(slot)
+            assert len(out) <= slots, "the free list loops"
+            slot = self.memory.get(slot)
+        assert len(set(out)) == len(out)
+        return out
+
+
+def gather(memory, at, textures, records, special, share=0.3, each=None, spare=0.3):
+    """Streamable textures for the scene `at`, as gather_streamable_textures leaves them:
+    `textures` of them with about `records` records (`each`: that many a texture), proxies of
+    the three classes (one in `share` taken again from an earlier record), each record a slot
+    taken from the scene's pool. One slot in `spare` more is taken between them and given back
+    after, in any order: free slots between the records, their links into the buffer."""
     rng = memory.rng
+    pool = Pool(memory, at)
     table = memory.alloc(0x148 * textures + 16)
-    proxies = []
-    memory.owners = []
+    proxies, spares = [], []
+    memory.owners, memory.records = [], []
     for t in range(textures):
         head = 0
-        for _ in range(rng.choice((0, 1, 2)) if records == 0 else max(0, int(rng.gauss(records / textures, 3)))):
+        for _ in range(each if each is not None else rng.choice((0, 1, 2)) if records == 0
+                       else max(0, int(rng.gauss(records / textures, 3)))):
             if proxies and rng.random() < share:
                 proxy = rng.choice(proxies)
             else:
@@ -162,27 +244,48 @@ def scene(memory, textures, records, special, share=0.3, waiting=None, whole=Fal
                     memory.word(proxy + 0xC, decal)
                     memory.floats(decal + 0x74, [a_float(rng, special) for _ in range(6)])
                 proxies.append(proxy)
-            node = memory.alloc(0x24, 4)
+            while rng.random() < spare and pool.used() + 1 < memory.get(at + RECORDS_SLOTS):
+                spares.append(pool.take())
+            node = pool.take()
             memory.word(node, proxy)
             memory.word(node + 4, head)
-            memory.word(node + 8, struct.unpack_from("<I", memory.data, proxy + 4 - DATA)[0])   # the owner's copy
+            memory.word(node + 8, memory.get(proxy + 4))          # the owner's copy
+            memory.records.append(node)
             head = node
         memory.word(table + 0x148 * t + 0x110, head)
-    if whole:
-        memory.alloc(SCENE_STREAMABLE)
-    holder = memory.alloc(0x10)
-    memory.word(holder, table)
-    memory.word(holder + 4, table + 0x148 * textures)
-    at = holder - SCENE_STREAMABLE
+        memory.word(table + 0x148 * t + 0x114, 0)                 # no texture for clear_streaming to release
+    rng.shuffle(spares)
+    for slot in spares:
+        pool.give(slot)
+    memory.proxies = proxies
+    memory.word(at + SCENE_STREAMABLE, table)
+    memory.word(at + SCENE_STREAMABLE + 4, table + 0x148 * textures)
+
+
+def scene(memory, textures, records, special, share=0.3, waiting=None, each=None, slots=0x8000, full=False):
+    """A scene of `textures` streamable textures and about `records` records (gather), its
+    records' pool of `slots` (`full`: every slot taken once before, and given back in any
+    order: the free list's end, a link of 0, is then some slot among the others), its in-flight
+    and loaded vectors empty but the one `waiting` names, the other vectors the code under test
+    reads empty, no streaming work in flight; returns its address."""
+    rng = memory.rng
+    at = memory.alloc(SCENE_SIZE)
+    pool = Pool.make(memory, at, slots)
+    if full:
+        taken = [pool.take() for _ in range(slots)]
+        rng.shuffle(taken)
+        for slot in taken:
+            pool.give(slot)
+    gather(memory, at, textures, records, special, share, each)
     for name, offset, size in (("in flight", SCENE_IN_FLIGHT, 0x118), ("loaded", SCENE_LOADED, 0x124)):
         begin = rng.getrandbits(32) & ~3
-        assert at + offset + 8 <= DATA + DATA_SIZE
         memory.word(at + offset, begin)
         memory.word(at + offset + 4, begin + size if waiting == name else begin)
-    if whole:
-        memory.next = at + SCENE_WORKER + 16
-        assert memory.next <= DATA + DATA_SIZE
-        memory.put(at + SCENE_WORKER, b"\0")             # no worker job in flight
+    empty = memory.alloc(4)
+    for offset in (SCENE_REMOVALS, SCENE_PROXIES) + EMPTIED:
+        memory.word(at + offset, empty)
+        memory.word(at + offset + 4, empty)
+    memory.put(at + SCENE_WORKER, b"\0")                 # no worker job in flight
     return at
 
 
@@ -345,6 +448,37 @@ class Machine:
         assert emu.reg_read(UC_X86_REG_FPCW) == control
         return emu.reg_read(UC_X86_REG_EAX)
 
+    def pool_walked(self, scene):
+        """Tells, after the run, whether the pool's size or buffer was read: the build's walk of
+        the pool's slots reads them, a walk of the lists does not."""
+        read = []
+        self.emu.hook_add(UC_HOOK_MEM_READ, lambda *_: read.append(1), begin=scene + RECORDS_SLOTS, end=scene + RECORDS_BUFFER + 3)
+        return lambda: bool(read)
+
+    def clear(self, scene, allocator):
+        """scene::clear_streaming from its entry to its `ret`, its command line key read and not
+        set (no wait of its own: the pending removal's follows), the engine's free stood in: the
+        block's address is noted, the caller's pointer zeroed as free_impl does. Returns the
+        blocks freed, with their allocator."""
+        emu = self.emu
+        emu.mem_write(COMMAND_LINE_KEYS, struct.pack("<I", 2))
+        emu.mem_write(RENDER_ALLOCATOR, struct.pack("<I", allocator))
+        emu.mem_write(FREE, bytes.fromhex("8b542404 c70200000000 c3"))   # mov edx,[esp+4] / mov dword [edx],0 / ret
+        freed = []
+        hook = emu.hook_add(UC_HOOK_CODE, lambda *_: freed.append((emu.reg_read(UC_X86_REG_ECX), emu.reg_read(UC_X86_REG_EAX))),
+                            begin=FREE, end=FREE)
+        emu.mem_write(STACK, struct.pack("<I", STOP))
+        emu.reg_write(UC_X86_REG_ESP, STACK)
+        emu.reg_write(UC_X86_REG_FPCW, 0x27F)
+        for n, register in enumerate(SAVED):
+            emu.reg_write(register, scene if register == UC_X86_REG_ESI else 0x51510000 + n)
+        emu.emu_start(CLEAR, STOP, count=200_000_000)
+        emu.hook_del(hook)
+        assert emu.reg_read(UC_X86_REG_EIP) == STOP and emu.reg_read(UC_X86_REG_ESP) == STACK + 4
+        assert all(emu.reg_read(register) == (scene if register == UC_X86_REG_ESI else 0x51510000 + n)
+                   for n, register in enumerate(SAVED)), "callee-saved"
+        return freed
+
     def pool_sums(self, manager, statistics, shown):
         """renderer::render from its load of the pools to the end of its statistics, in its
         frame there (math::ceil's argument still pushed, the divisor 1048576.0 above it);
@@ -393,31 +527,48 @@ def main():
     patched, _ = base.build(original, "section", code, None, late_join)
     checks = 0
 
-    # Streaming records: random and special values, both control words.
-    for seed in range(12):
+    def updated(memory, at, control=0x27F, what=None):
+        """The update in both exes on the same scene: every byte the same; the build walks the
+        pool's slots from POOL_WALK_FROM records in use, else the lists. Returns the state."""
+        states = []
+        for exe in (original, patched):
+            machine = Machine(exe, memory)
+            walked = machine.pool_walked(at)
+            machine.call(UPDATE, at, control)
+            states.append(machine.memory())
+            assert walked() == (exe is patched and Pool(memory, at).used() >= POOL_WALK_FROM), (what, exe is patched)
+        assert states[0] == states[1], (what, hex(control), differences(states[0][0], states[1][0]))
+        return states[0]
+
+    # Streaming records: random and special values, both control words; by the lists and by the pool.
+    walks = {"the lists": 0, "the pool": 0}
+    shapes = [dict(textures=40, records=160)] * 8 + [dict(textures=40, records=700)] * 4    # 700: over two chunks of 256
+    shapes += [dict(textures=60, records=1500)] * 3 + [dict(textures=120, records=3000)] * 2
+    shapes += [dict(textures=31, records=0, each=33), dict(textures=32, records=0, each=32)]   # 1023 and 1024 records
+    shapes += [dict(textures=50, records=1400, slots=2048, full=True)]
+    for seed, shape in enumerate(shapes):
         memory = Memory(seed)
-        # 700 records: more than one of patch 137's chunks of 256 records
-        at = scene(memory, textures=40, records=160 if seed < 8 else 700, special=0.15 if seed % 3 else 0.5)
+        at = scene(memory, special=0.15 if seed % 3 else 0.5, **shape)
+        used = Pool(memory, at).used()
+        assert used == len(memory.records) and (shape.get("each") is None or used in (1023, 1024)), (seed, used)
+        if shape.get("full"):
+            zero = [slot for slot in Pool(memory, at).free() if memory.get(slot) == 0]
+            assert zero and zero[0] < max(memory.records), "a free slot of link 0 below the last record"
         for control in (0x27F, 0x37F):
-            states = []
-            for exe in (original, patched):
-                machine = Machine(exe, memory)
-                machine.call(UPDATE, at, control)
-                states.append(machine.memory())
-            assert states[0] == states[1], (seed, hex(control), differences(states[0][0], states[1][0]))
-            assert states[0][0] != bytes(memory.data), "the records written"
+            state = updated(memory, at, control, seed)
+            assert state[0] != bytes(memory.data), "the records written"
+            walks["the pool" if used >= POOL_WALK_FROM else "the lists"] += 1
             checks += 1
     for empty in ("zeros", "begin == end"):
         memory = Memory(99)
-        holder = memory.alloc(0x10)
+        at = scene(memory, textures=0, records=0, special=0.0)
+        holder = at + SCENE_STREAMABLE
         memory.word(holder, 0 if empty == "zeros" else holder + 0x100)
         memory.word(holder + 4, 0 if empty == "zeros" else holder + 0x100)
-        for exe in (original, patched):
-            machine = Machine(exe, memory)
-            machine.call(UPDATE, holder - SCENE_STREAMABLE)
-            assert machine.memory() == (bytes(memory.data), bytes(memory.edge)), empty
-            checks += 1
-    print(f"update_streaming_data: {checks} scenes, every byte the same in the original and the build")
+        assert updated(memory, at, what=empty) == (bytes(memory.data), bytes(memory.edge)), empty
+        checks += 1
+    print(f"update_streaming_data: {checks} scenes, every byte the same in the original and the build "
+          f"({walks['the lists']} the build walks by the lists, {walks['the pool']} by the pool's slots)")
     for seed, waiting in enumerate(("in flight", "loaded", "in flight", "loaded")):
         memory = Memory(200 + seed)
         at = scene(memory, textures=40, records=160, special=0.15, waiting=waiting)
@@ -430,12 +581,13 @@ def main():
         assert states[1] == (bytes(memory.data), bytes(memory.edge)), (waiting, "the build writes nothing")
     print("update_streaming_data: 4 scenes with a texture in flight or loaded, the build writes nothing")
 
-    # The pending removals: every record of the owners to remove leaves every list, onto the pool.
-    for seed in range(8):
+    # The pending removals: every record of the owners to remove leaves every list, onto the pool;
+    # then the update over what is left (the last four: enough records for the pool's walk).
+    for seed in range(12):
         memory = Memory(300 + seed)
-        at = scene(memory, textures=30, records=150, special=0.1, share=0.5, whole=True)
+        at = scene(memory, textures=30 if seed < 8 else 100, records=150 if seed < 8 else 2500, special=0.1, share=0.5)
         keys = memory.alloc(4 * 8)
-        owners = memory.rng.sample(memory.owners, min(seed, len(memory.owners))) + [0x5A5A5A5A]
+        owners = memory.rng.sample(memory.owners, min(seed % 8, len(memory.owners))) + [0x5A5A5A5A]
         for n, owner in enumerate(owners):
             memory.word(keys + 4 * n, owner)
         memory.word(at + SCENE_REMOVALS, keys)
@@ -447,17 +599,70 @@ def main():
         for exe in (original, patched):
             machine = Machine(exe, memory)
             if seed == 0 and exe is patched:
-                # Only an absent owner was queued. The fixture allocated every texture,
-                # proxy and instance before the scene, whose queue still needs clearing.
+                # Only an absent owner was queued: no store but the scene's queue, cleared, and
+                # its worker's state (both past the records' pool; every texture, proxy and
+                # instance is past the scene).
                 def unexpected_store(emu, access, address, size, value, user):
                     raise AssertionError(f"absent texture owner caused a store at {address:#x}")
-                machine.emu.hook_add(UC_HOOK_MEM_WRITE, unexpected_store, begin=DATA, end=at - 1)
+                machine.emu.hook_add(UC_HOOK_MEM_WRITE, unexpected_store, begin=DATA, end=at + SCENE_REMOVALS - 1)
+                machine.emu.hook_add(UC_HOOK_MEM_WRITE, unexpected_store, begin=at + SCENE_SIZE, end=DATA + DATA_SIZE - 1)
             machine.call(REMOVE, 0, argument=at)
             states.append(machine.memory())
         assert states[0] == states[1], (seed, differences(states[0][0], states[1][0]))
-        used = lambda state: struct.unpack_from("<I", state[0], at + SCENE_POOL + 4 - DATA)[0]
-        assert seed == 0 or used(states[0]) != used((bytes(memory.data),)), "records removed"
-    print("process_pending_remove_texture_instances: 8 scenes, every byte the same in the original and the build")
+        left = memory.after(states[0])
+        assert seed % 8 == 0 or Pool(left, at).used() < Pool(memory, at).used(), "records removed"
+        assert seed < 8 or Pool(left, at).used() >= POOL_WALK_FROM, "enough left for the pool's walk"
+        assert updated(left, at, what=("after the removal", seed))[0] != states[0][0], "the records written"
+    print("process_pending_remove_texture_instances: 12 scenes, every byte the same in the original and the build, "
+          "and after the update of what is left")
+
+    # clear_streaming: the original drops the records and the proxies; the build frees both.
+    for seed, shape in enumerate((dict(textures=20, records=120), dict(textures=60, records=1500),
+                                  dict(textures=100, records=3000), dict(textures=0, records=0))):
+        memory = Memory(400 + seed)
+        at = scene(memory, special=0.1, **shape)
+        pool = Pool(memory, at)
+        records, proxies, slots = memory.records, memory.proxies + [0], memory.get(at + RECORDS_SLOTS)
+        memory.rng.shuffle(proxies)                           # a 0 among them: a proxy whose allocation failed
+        vector, allocator = memory.alloc(4 * len(proxies)), memory.alloc(0x40)
+        for n, proxy in enumerate(proxies):
+            memory.word(vector + 4 * n, proxy)
+        memory.word(at + SCENE_PROXIES, vector)
+        memory.word(at + SCENE_PROXIES + 4, vector + 4 * len(proxies))
+        table, table_end = memory.get(at + SCENE_STREAMABLE), memory.get(at + SCENE_STREAMABLE + 4)
+        assert pool.used() == len(records) and len(pool.free()) == slots - len(records)
+        states = {}
+        for name, exe in (("original", original), ("build", patched)):
+            machine = Machine(exe, memory)
+            freed = machine.clear(at, allocator)
+            states[name] = after = memory.after(machine.memory())
+            assert after.get(at + SCENE_STREAMABLE + 4) == after.get(at + SCENE_STREAMABLE) == table, "no texture left"
+            assert after.get(at + SCENE_PROXIES + 4) == after.get(at + SCENE_PROXIES) == vector, "no proxy left"
+            if exe is original:
+                # every record still taken, on no list any more; no proxy freed
+                assert freed == [] and Pool(after, at).used() == len(records), (seed, len(freed))
+                assert sorted(Pool(after, at).free()) == sorted(pool.free())
+            else:
+                assert Pool(after, at).used() == 0, (seed, "no slot taken")
+                assert Pool(after, at).free() == [at + RECORDS_FIRST + RECORD * n for n in range(slots)], "every slot free, in order"
+                assert sorted(freed) == sorted((allocator, proxy) for proxy in proxies if proxy), (seed, "each proxy once")
+                assert all(after.get(texture + 0x110) == 0 for texture in range(table, table_end, 0x148))
+        # every other byte the same: the build wrote the pool (its list, its count, the freed
+        # records' first words) and the dropped textures' lists
+        ours = [(at + RECORDS_FREE, at + RECORDS_FIRST + RECORD * slots)]
+        ours += [(texture + 0x110, texture + 0x114) for texture in range(table, table_end, 0x148)]
+        for name in states:
+            for begin, end in ours:
+                states[name].put(begin, bytes(end - begin))
+        assert states["original"].data == states["build"].data, (seed, differences(states["original"].data, states["build"].data))
+        # a new match's textures from the pool the build left, and the update on them
+        again = memory.after(machine.memory())
+        gather(again, at, textures=80, records=2000, special=0.1)
+        assert Pool(again, at).used() == len(again.records) >= POOL_WALK_FROM
+        assert updated(again, at, what=("after the clear", seed))[0] != bytes(again.data), "the records written"
+    print("clear_streaming: 4 scenes; the original leaves every listed record taken in the pool and frees no proxy; "
+          "the build gives every one back (the pool's count 0, its free list every slot in order) and frees each proxy "
+          "once, every other byte the same; the update on textures gathered after it the same in both")
 
     # The registry's texture memory.
     sums = 0
@@ -520,12 +725,11 @@ def main():
 
     # A match's size, counted.
     memory = Memory(4242)
-    at = scene(memory, textures=1000, records=9000, special=0.0, whole=True)
-    keys, empty = memory.alloc(4), memory.alloc(4)
+    at = scene(memory, textures=1000, records=9000, special=0.0)
+    keys = memory.alloc(4)
     memory.word(keys, memory.owners[len(memory.owners) // 2])
-    for offset, begin, end in ((SCENE_REMOVALS, keys, keys + 4), (SCENE_PROXIES, empty, empty)):
-        memory.word(at + offset, begin)
-        memory.word(at + offset + 4, end)
+    memory.word(at + SCENE_REMOVALS, keys)
+    memory.word(at + SCENE_REMOVALS + 4, keys + 4)
     manager, total = registry(memory, count=3000, game=True)
     counts = {}
     for name, exe in (("original", original), ("build", patched)):

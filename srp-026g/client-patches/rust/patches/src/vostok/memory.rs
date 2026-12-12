@@ -94,14 +94,14 @@ fn all_readable(start: usize, end: usize) -> bool {
 }
 
 /// One arena of the engine's list.
-struct Record {
+pub(super) struct Record {
     record: raw::ArenaRecord,
     start: usize,
     end: usize,
 }
 
 impl Record {
-    fn of(record: raw::ArenaRecord) -> Record {
+    pub(super) fn of(record: raw::ArenaRecord) -> Record {
         // SAFETY: a record of the engine's list (from its begin to its
         // end), which only grows at the start: plain words.
         let (low, high, start) = unsafe { (read(record.arena_size_low()), read(record.arena_size_high()), read(record.arena_start())) };
@@ -114,7 +114,7 @@ impl Record {
         self.end.saturating_sub(self.start) as u32
     }
 
-    fn name(&self) -> Name {
+    pub(super) fn name(&self) -> Name {
         let mut bytes = [0u8; NAME];
         // SAFETY: the record's name, a C string of the image (.rdata):
         // read up to its NUL, at most NAME bytes.

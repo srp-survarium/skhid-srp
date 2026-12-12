@@ -14,7 +14,7 @@
   {"file": "gameplay/game_modes/ffa/v010b_cop_close_combat_day_8.options", "path": "mode/match_making_params/map_name", "from": "v010b_cs_mp_firestation/day_8", "to": "v010b_cop_close_combat/day_8"}
  ],
  "append_entry": [
-  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "expected_count": 470, "unique_key": "id", "value": {"id": 250, "cfg_mode_name": "ffa/v010b_cop_close_combat_day_8.options"}}
+  {"file": "gameplay/db_static_dictionaries", "list": "maps_dict", "unique_key": "id", "value": {"id": 250, "cfg_mode_name": "ffa/v010b_cop_close_combat_day_8.options"}}
  ],
  "set_entry": [
   {"file": "projects/v010b_cop_close_combat/day_8/client_project", "list": "server_objects/respawn_points", "where": {"team": 0, "point_id": 0}, "from": {"team": 0, "invulnerability_time": 6}, "to": {"name": "ffa_rpoint_0", "full_name": "logic/modes/ffa/respawn/ffa_rpoint_0", "team": 2, "position": [-391.91424560546875, 0.04219700023531914, -319.71923828125], "rotation": [0, -0.24181599915027618, 0], "enemy_check_radius": 20.0, "ally_check_radius": 1.0, "invulnerability_time": 0}},

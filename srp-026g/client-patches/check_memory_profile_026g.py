@@ -104,10 +104,12 @@ def analyzer():
 
 
 class Run:
-    def __init__(self, data, variable=None, others=None):
+    def __init__(self, data, variable=None, others=None, cpu=None):
         self.variable = variable
         self.others = others or {}
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
+        if cpu is not None:
+            emu.ctl_set_cpu_model(cpu)
         for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
             start = base.IMAGE_BASE + rva
             emu.mem_map(start, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
@@ -137,7 +139,7 @@ class Run:
         emu.hook_add(UC_HOOK_CODE, self.user_data, begin=USER_DATA_DIRECTORY, end=USER_DATA_DIRECTORY)
         self.room = ROOM
         self.steps = self.gates = 0
-        emu.hook_add(UC_HOOK_CODE, self.step)
+        self.step_hook = emu.hook_add(UC_HOOK_CODE, self.step)
         for gate in (MSPACE_MALLOC, MSPACE_REALLOC, MSPACE_FREE):
             emu.hook_add(UC_HOOK_CODE, self.gate, begin=gate, end=gate)
         self.reserved, self.files, self.written = [], {}, {}

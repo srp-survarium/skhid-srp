@@ -6,3 +6,5 @@ patch = 353
 [[hook]]
 site = "match_core.history_sized"
 handler = "on_history_sized"
+# then patch 355 bounds it by what the cook's room holds
+order = 0

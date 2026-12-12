@@ -232,13 +232,19 @@ impl Writer {
         Ok(())
     }
 
+    /// Time of the final type 0 record when the last event has run.
+    pub(super) fn end_time(&self, end: u32) -> u32 {
+        let floor = self.last_time.map_or(0, |time| tick_start(time) + TICK_MS);
+        end.max(floor)
+    }
+
     /// Ends the body at `end` (raised to the end of the last record's
     /// tick): the body's one type 0 record, with that time, which the game
     /// takes as the replay's end time.
     pub fn finish(mut self, end: u32) -> Vec<u8> {
-        let floor = self.last_time.map_or(0, |time| tick_start(time) + TICK_MS);
+        let time = self.end_time(end);
         self.bytes.push(record_type::END);
-        self.bytes.extend(end.max(floor).to_le_bytes());
+        self.bytes.extend(time.to_le_bytes());
         self.bytes
     }
 }

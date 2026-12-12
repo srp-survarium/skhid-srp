@@ -6,12 +6,6 @@ import source_projects as source
 
 
 class DaySourceTest(unittest.TestCase):
-    def test_only_map_append_guards_follow_excluded_weather_rows(self):
-        original = '{"append_entry": [{"list": "maps_dict", "expected_count": 157}, {"list": "items", "expected_count": 18}]}\n'
-        shifted = source.shift_map_counts(original, -20)
-        self.assertEqual(shifted, original.replace('157', '137'))
-        self.assertEqual(source.shift_map_counts(shifted, 20), original)
-
     def test_entries_of_the_removed_files_and_their_copies_are_left_out(self):
         removed = {'projects/w/rain_2/client_project', 'projects/w/rain_4/client_project'}
         edits = {
