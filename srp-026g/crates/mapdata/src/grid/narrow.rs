@@ -491,7 +491,7 @@ impl WalkGrid {
     }
 
     /// [census] A grid read back carries its body's sizes only ([`super::Body::values`]): `body`'s switches with them, for the
-    /// census' flights ([`super::Body::fastest_walk_cap`], [`super::Body::exits_in_reach`]). Panics when the sizes differ.
+    /// census' flights ([`super::Body::fastest_walk_cap`], `exits_in_reach`). Panics when the sizes differ.
     pub fn narrow_census_body(&mut self, body: super::Body) {
         assert_eq!(self.body.values(), body.values(), "the grid's body is another");
         self.body = body;

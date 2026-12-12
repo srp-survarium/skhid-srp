@@ -1,4 +1,4 @@
-//! [A313] Narrow doors ([`Body::narrow_doors`]): the floors the cell erosion took in an opening the body fits, given back.
+//! [A313] Narrow doors (`narrow_doors`): the floors the cell erosion took in an opening the body fits, given back.
 //!
 //! The erosion rounds ([`WalkGrid::erode`]) take a floor when a wall is anywhere in the cell beside it, so up to a cell nearer
 //! than it is. In a doorway 0.8-1.2 m wide every floor is beside a jamb's cell and goes, though the 0.76 m capsule passes: the

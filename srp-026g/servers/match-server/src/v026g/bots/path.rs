@@ -153,7 +153,7 @@ pub struct RiserUp {
 /// [A386] How the grid flew a riser's jump (`mapdata::grid::Riser`).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum RiserPress {
-    /// The grid has no flown risers (built without `Body::rim_jumps`): the jump at the face, as before A385.
+    /// The grid has no flown risers (built without `rim_jumps`): the jump at the face, as before A385.
     Unflown,
     /// The press that gets up it ([`Leap::Gap`] or [`Leap::SprintGap`]).
     Flown(Leap),
@@ -2215,15 +2215,13 @@ fn pull_straight_with(
                     crouched: false,
                     line: DropLine::ToLanding,
                 });
-            } else if grid.body().walk_off_lips
-                && into[i] == LinkKind::GapDrop
+            } else if into[i] == LinkKind::GapDrop
                 && let Some(link) = grid.off_link(nodes[i - 1], nodes[i])
                 && link.press.is_walk_off()
             {
                 // A drop walked off the edge: made only where the body lands on one level at every walk-off speed, a
                 // sprint's included (`gap::WALK_OFF_SPEEDS`), so it is harmless at a sprint. It is the route's own
-                // fall: the lip guard (its take-off is a lip) lets the body over the edge. Only with `grid.walk_off_lips`:
-                // without it the take-off is no lip and nothing brakes the body there.
+                // fall: the lip guard (its take-off is a lip, #710) lets the body over the edge.
                 // [taught presses] A crouched walk-off (`Takeoff::WalkOffCrouched`) lands only as the builder flew it, crouched
                 // at the crouch speed (`drop_check::walk_off_rest` with the crouch key held from the take-off floor, through the
                 // fall and the rest): the crouch held on its leg and through its let-go ([`WalkOffRelease::crouched`]); no sprint.

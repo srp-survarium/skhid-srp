@@ -277,7 +277,7 @@ impl WalkGrid {
         } else {
             0.0
         };
-        let hurt = if down && self.body.held_floors {
+        let hurt = if down {
             held_floors::fall_cost_m(self.height[from as usize] - self.height[to as usize])
         } else {
             0.0

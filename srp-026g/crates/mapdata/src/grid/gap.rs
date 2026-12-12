@@ -344,8 +344,6 @@ struct Clip<'a> {
     ahead: &'a [f32; 13],
     rise: &'a [f32; 13],
     leaves: f32,
-    /// Seconds between two samples (2 frames at the clip's rate).
-    sample_s: f32,
     /// The clip's frame at the first air step ([`TAKEOFF_FRAME`] for the short jump, [`SPRINT_TAKEOFF_FRAME`] for the sprint
     /// jumps): [`air_end`].
     takeoff: f32,
@@ -371,7 +369,7 @@ fn root_at(ahead: &[f32; 13], rise: &[f32; 13], frame: f32) -> (f32, f32) {
 }
 
 /// [A364 P6] Where the game's air phase ends on a clip whose first air step reads frame `takeoff`
-/// ([`crate::Body::jump_air_steps`]): the root's (ahead, rise) at its last air step, frame `takeoff` + 11 x 1.5 (22.5 for the
+/// (`jump_air_steps`): the root's (ahead, rise) at its last air step, frame `takeoff` + 11 x 1.5 (22.5 for the
 /// short jump: 2.50 m on, 0.35 m up; 23.1 for a sprint jump; the clip's frame 24 is never played in the air), and the speed it
 /// falls at from there, m/s down: the root's descent over that last step (`end_jump` 0x7F050 keeps the downward part of the
 /// air branch's root speed, as `jump_arc::Clip::end_descent`).
@@ -395,16 +393,13 @@ impl Clip<'_> {
         Some(self.rise[i - 1] + (self.rise[i] - self.rise[i - 1]) * t)
     }
 
-    fn end_fall_ms(&self) -> f32 {
-        (self.rise[11] - self.rise[12]) / self.sample_s
-    }
 }
 
 /// [A293] Whether a jump's flight went over a face that had held the body: held at a face across its way, it rose with the clip
 /// and, once its feet were over the face, took the clip's travel on past it (the chase rule, `sprint-jump-re/FINDINGS.md` §5,
 /// LIKELY for a top it lands on). Over a rail or a parapet with nothing to stand on, the client does not carry the body over: at
 /// Vector Laboratory's spawn exits (a 0.9 m rail at the edge, the landing 2.5-4.4 m under it) the live bodies stayed on top in
-/// every one of their tries ([`crate::Body::gap_no_vaults`]).
+/// every one of their tries (`gap_no_vaults`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Over {
     /// No face held the body, or it came down where a face held it.
@@ -420,14 +415,14 @@ enum SprintLanding {
     Lands(u32),
     /// Nowhere it can be kept (no level, hurt, short of the edge, sunk).
     Misses,
-    /// Over a face that held it, more than a step down (only with [`crate::Body::gap_no_vaults`]).
+    /// Over a face that held it, more than a step down (only with `gap_no_vaults`).
     VaultsDown,
 }
 
 /// [A293] What the walking presses found at a take-off's edge along a way.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Edge {
-    /// No press vaulted down over a face (always so without [`crate::Body::gap_no_vaults`]).
+    /// No press vaulted down over a face (always so without `gap_no_vaults`).
     Open,
     /// A press vaulted down over a face: no press or sprint link along this way.
     VaultsDown,
@@ -472,7 +467,7 @@ pub const WALK_OFF_SPEEDS: [f32; 3] = [3.0, 3.5, 4.9587];
 pub const WALK_OFF_RUN_UP_M: f32 = 1.0;
 /// `fall_params.gravity`, m/s² (PROVEN, `docs/notes/fall_damage.md`).
 const GRAVITY: f32 = 9.8;
-/// [2a] How far under the feet a ground top must be before a fall counts it as passed ([`crate::Body::fall_stops_on_solids`]):
+/// [2a] How far under the feet a ground top must be before a fall counts it as passed (`fall_stops_on_solids`):
 /// the take-off's own surface, which [`WalkGrid::walk_off_edge`] follows within this much, is not a top the body falls past.
 const TOP_PASSED_M: f32 = 0.06;
 
@@ -484,7 +479,7 @@ enum Down {
     /// A floor.
     On(u32),
     /// A ground top with no floor at it (an eroded slab, a rail's top): the client's capsule rests there, so the flight ends
-    /// with no link ([`crate::Body::fall_stops_on_solids`]).
+    /// with no link (`fall_stops_on_solids`).
     Held,
 }
 /// The heights over the feet at which a face holds a body in the air: its
@@ -1055,7 +1050,7 @@ impl WalkGrid {
     /// highest ground top under it at least [`TOP_PASSED_M`] under `high` and not under `low`.
     fn ground_tops(&self, solids: &Solids, x: f32, z: f32, low: f32, high: f32) -> [Option<f32>; 17] {
         let mut tops = [None; 17];
-        let (Some(ground), top) = (solids.ground.as_ref(), high - TOP_PASSED_M) else { return tops };
+        let (ground, top) = (&solids.ground, high - TOP_PASSED_M);
         if top <= low {
             return tops;
         }
@@ -1083,12 +1078,12 @@ impl WalkGrid {
     }
 
     /// What a body centred at (`x`, `z`) comes down on while its feet go from `high` to `low`: the highest floor in its cell
-    /// in that range; with [`Body::fall_stops_on_solids`], a ground top it passes more than a step over that floor holds it:
+    /// in that range; with `fall_stops_on_solids`, a ground top it passes more than a step over that floor holds it:
     /// the highest floor in [`Self::hold_cells`] at most a step under that top (the body steps down off a crate's or a curb's
     /// edge onto the ground beside it, as off a slope's higher cell), or none ([`Down::Held`]).
     fn come_down(&self, solids: &Solids, (x, z): (f32, f32), low: f32, high: f32) -> Down {
         let centre = self.cell_at(x, z).and_then(|c| self.floor_between(c, low, high));
-        let top = if self.body.fall_stops_on_solids { self.ground_top_passed(solids, x, z, low, high) } else { None };
+        let top = self.ground_top_passed(solids, x, z, low, high);
         let step = self.body.step;
         match (top, centre) {
             (Some(top), centre) if centre.is_none_or(|f| self.height[f as usize] < top - step) => self
@@ -1101,7 +1096,7 @@ impl WalkGrid {
         }
     }
 
-    /// [2a] The Drop links of `wide` whose landing a ground top holds the body over ([`Body::fall_stops_on_solids`]), within
+    /// [2a] The Drop links of `wide` whose landing a ground top holds the body over (`fall_stops_on_solids`), within
     /// [`Body::hold_radius`] of the landing's centre, so the body comes down there or never leaves the take-off's level, not
     /// on the landing. As (take-off, direction, rank 0) for `cut_keeping_reach`:
     /// - a top over the landing by more than a step (off a lower one the body steps down onto the landing) and under the
@@ -1169,7 +1164,7 @@ impl WalkGrid {
     /// it is while the clip lifts it, to go on once it is over the face.
     /// After the clip it falls on ([`Flight::Over`], [`Self::fall_on`]).
     ///
-    /// [A364 P6] With [`crate::Body::jump_air_steps`] and the walk's `speed` at the press: the body travels the clip's way
+    /// [A364 P6] With `jump_air_steps` and the walk's `speed` at the press: the body travels the clip's way
     /// scaled by [`short_jump_carry`] of that speed, and the flight ends at the game's last air step (frame 22.5) and falls
     /// from there.
     fn fly(&self, a: usize, d: usize, lead: f32, speed: Option<f32>, solids: &Solids) -> Option<(Flight, Over)> {
@@ -1179,18 +1174,12 @@ impl WalkGrid {
         let len = ((di * di + dk * dk) as f32).sqrt();
         let (ux, uz) = (di as f32 / len, dk as f32 / len);
         let ds = 0.5 * self.cell;
-        // [A364 P6] With `jump_air_steps` the flight ends at the game's last air step, not at the clip's end, and with the
-        // press's speed the body travels the clip's way scaled by [`short_jump_carry`] (the rise at a point is the clip's
-        // at that point unscaled).
-        let carry = speed.filter(|_| self.body.jump_air_steps).map_or(1.0, short_jump_carry);
+        // [A364 P6] The flight ends at the game's last air step, not at the clip's end, and with the press's speed the body
+        // travels the clip's way scaled by [`short_jump_carry`] (the rise at a point is the clip's at that point unscaled).
+        let carry = speed.map_or(1.0, short_jump_carry);
         let rise_at = |ahead: f32| short_jump_rise(ahead / carry).unwrap_or(0.0);
         let past_apex = |ahead: f32| ahead / carry >= APEX_AHEAD_M;
-        let clip_end = carry
-            * if self.body.jump_air_steps {
-                air_end(&SHORT_JUMP_AHEAD, &SHORT_JUMP_RISE, TAKEOFF_FRAME).0
-            } else {
-                SHORT_JUMP_AHEAD[SHORT_JUMP_AHEAD.len() - 1]
-            };
+        let clip_end = carry * air_end(&SHORT_JUMP_AHEAD, &SHORT_JUMP_RISE, TAKEOFF_FRAME).0;
         let end = clip_end - lead;
         let at = |s: f32| (from.x + ux * s, from.z + uz * s);
         // What the body at `s` comes down on between `y` and `top`.
@@ -1203,15 +1192,10 @@ impl WalkGrid {
         loop {
             if x > end {
                 // After the clip: on at `after` while it falls, from the
-                // clip's last downward speed (J0 g2b). [A364 P6] With
-                // `jump_air_steps`, from the air phase's end.
-                if self.body.jump_air_steps {
-                    let (_, up, down) = air_end(&SHORT_JUMP_AHEAD, &SHORT_JUMP_RISE, TAKEOFF_FRAME);
-                    return Some((Flight::Over { body, y: h + up, last, down }, over));
-                }
-                let n = SHORT_JUMP_RISE.len();
-                let down = (SHORT_JUMP_RISE[n - 2] - SHORT_JUMP_RISE[n - 1]) * CLIP_FPS / 2.0;
-                return Some((Flight::Over { body, y: h, last, down }, over));
+                // clip's last downward speed (J0 g2b), [A364 P6] from the air
+                // phase's end.
+                let (_, up, down) = air_end(&SHORT_JUMP_AHEAD, &SHORT_JUMP_RISE, TAKEOFF_FRAME);
+                return Some((Flight::Over { body, y: h + up, last, down }, over));
             }
             let ahead = x + lead;
             let y = h + rise_at(ahead);
@@ -1370,19 +1354,16 @@ impl WalkGrid {
         let at = |s: f32| (from.x + ux * s, from.z + uz * s);
         let apex = clip.ahead[(0..13).max_by(|&i, &j| clip.rise[i].total_cmp(&clip.rise[j])).unwrap_or(0)];
         let landing = |s: f32, y: f32, top: f32| self.come_down(solids, at(s), y, top);
-        // [A364 P6] With `jump_air_steps` the flight ends at the game's last air step.
-        let air = self.body.jump_air_steps.then(|| air_end(clip.ahead, clip.rise, clip.takeoff));
-        let end = start + air.map_or(clip.ahead[12], |(on, _, _)| on);
+        // [A364 P6] The flight ends at the game's last air step.
+        let (air_on, air_up, air_down) = air_end(clip.ahead, clip.rise, clip.takeoff);
+        let end = start + air_on;
         let mut last = h;
         let mut body = pre;
         let (mut was_held, mut over) = (false, Over::Clear);
         let mut x = start + clip.leaves;
         loop {
             if x > end {
-                return Some(match air {
-                    Some((_, up, down)) => (Flight::Over { body, y: h + up, last, down }, over),
-                    None => (Flight::Over { body, y: h, last, down: clip.end_fall_ms() }, over),
-                });
+                return Some((Flight::Over { body, y: h + air_up, last, down: air_down }, over));
             }
             let ahead = x - start;
             let y = h + clip.rise_at(ahead).unwrap_or(0.0);
@@ -1431,10 +1412,9 @@ impl WalkGrid {
     /// ([`FALL_HURTS_MS`]). Between the press and the jump event the body
     /// walks at the walk cap while the root runs ahead (FINDINGS §3.2); past
     /// the edge (`edge` along) it falls meanwhile.
-    /// [A293] With [`crate::Body::gap_no_vaults`], a flight that vaults down ([`Self::vaults_down`]) is
+    /// [A293] With `gap_no_vaults`, a flight that vaults down ([`Self::vaults_down`]) is
     /// [`SprintLanding::VaultsDown`].
     fn sprint_landing(&self, a: usize, d: usize, lead: f32, edge: f32, solids: &Solids) -> SprintLanding {
-        let sample_s = 2.0 / (CLIP_FPS * SPRINT_CLIP_RATE);
         let mut level: Option<(u32, f32)> = None;
         for prepare in SPRINT_PREPARE_M {
             let to_leave = sprint_press_to_leave_s(prepare);
@@ -1450,7 +1430,7 @@ impl WalkGrid {
                 return SprintLanding::Misses;
             }
             for rise in &SPRINT_JUMP_RISE {
-                let clip = Clip { ahead: &SPRINT_JUMP_AHEAD, rise, leaves: SPRINT_LEAVES_M, sample_s, takeoff: SPRINT_TAKEOFF_FRAME };
+                let clip = Clip { ahead: &SPRINT_JUMP_AHEAD, rise, leaves: SPRINT_LEAVES_M, takeoff: SPRINT_TAKEOFF_FRAME };
                 let Some((flight, over)) = self.fly_clip(a, d, &clip, start, pre, sunk, solids) else {
                     return SprintLanding::Misses;
                 };
@@ -1768,7 +1748,7 @@ impl WalkGrid {
     }
 
     /// [A238] The floor a body comes down on when it slips off `a`'s edge in direction `d` slower than any walk-off is flown for
-    /// (`Body::slip_landings`): it goes over where a walk-off does ([`Self::walk_off_edge`], half a cell on) or where the
+    /// (`slip_landings`): it goes over where a walk-off does ([`Self::walk_off_edge`], half a cell on) or where the
     /// capsule stops being held by the edge ([`WALK_OFF_REACH_M`] past the floor's centre), whichever is further, and falls about
     /// straight down, onto the highest floor lower than a step and within the harmless drop whose cell overlaps the square of the
     /// body's radius and half a cell around that point, and whose free space reaches above the take-off ([`Self::open_to`]): the bots'
@@ -1796,7 +1776,7 @@ impl WalkGrid {
             .max_by(|&p, &q| self.height[p as usize].total_cmp(&self.height[q as usize]))
     }
 
-    /// [A238] `Body::slip_landings`: each walk-off gap drop's take-off and the floor a slip off it comes down on
+    /// [A238] `slip_landings`: each walk-off gap drop's take-off and the floor a slip off it comes down on
     /// ([`Self::slip_landing`]) where that is not the walk-off's own landing level, by take-off: the reach's floods take them
     /// (`Wide::slips`), no link does.
     pub(super) fn slip_landings(&self, wide: &Wide, solids: &Solids) -> Vec<(u32, u32)> {
@@ -1859,11 +1839,11 @@ impl WalkGrid {
         }
     }
 
-    /// [A293] With [`crate::Body::gap_no_vaults`]: whether a flight from `a` that went over a face that held the body
+    /// [A293] Whether a flight from `a` that went over a face that held the body
     /// ([`Over::Vaulted`]) comes down on `to` more than a step lower: a jump down over a rail or a parapet, which the client
     /// does not make. A vault onto a top, or a landing beyond a face no more than a step lower, is kept.
     fn vaults_down(&self, a: usize, to: u32, over: Over) -> bool {
-        self.body.gap_no_vaults && over == Over::Vaulted && self.height[to as usize] < self.height[a] - self.body.step
+        over == Over::Vaulted && self.height[to as usize] < self.height[a] - self.body.step
     }
 
     /// The gap links from floor `a` along `d` (module documentation): for
@@ -1966,20 +1946,11 @@ impl WalkGrid {
                     return (None, false);
                 }
                 // One level whatever the body's speed after the clip.
-                // [A364 P6] With `jump_air_steps` a flight for each walk speed at the press (its share of the clip's travel in
-                // the air, `short_jump_carry`, and the speed after it), else one flight of the clip's own travel and the two
-                // speeds after it.
+                // [A364 P6] A flight for each walk speed at the press (its share of the clip's travel in the air,
+                // `short_jump_carry`, and the speed after it).
                 let [v0, v1] = WALK_JUMP_AFTER_CLIP_MS;
-                let ((f0, over), (f1, over2)) = if self.body.jump_air_steps {
-                    let (Some(f0), Some(f1)) = (self.fly(a, d, lead, Some(v0), solids), self.fly(a, d, lead, Some(v1), solids)) else {
-                        return (None, false);
-                    };
-                    (f0, f1)
-                } else {
-                    let Some(one) = self.fly(a, d, lead, None, solids) else {
-                        return (None, false);
-                    };
-                    (one, one)
+                let (Some((f0, over)), Some((f1, over2))) = (self.fly(a, d, lead, Some(v0), solids), self.fly(a, d, lead, Some(v1), solids)) else {
+                    return (None, false);
                 };
                 let (Some((to, _, _)), Some((other, _, _))) = (self.land(a, d, f0, v0, solids), self.land(a, d, f1, v1, solids)) else {
                     return (None, false);
@@ -2057,18 +2028,8 @@ impl WalkGrid {
         Edge::Open
     }
 
-    /// The gap links of the eroded grid, kept and thinned
-    /// (module documentation), sorted by take-off then landing.
-    pub(super) fn gap_links(&self, wide: &Wide, solids: &Solids, stats: &mut GapStats) -> Vec<OffLink> {
-        // A body that does not jump takes none.
-        if self.body.max_jump <= 0.0 {
-            return Vec::new();
-        }
-        let found = self.gap_found(wide, solids, stats);
-        self.thin_gap_links(wide, found, stats)
-    }
-
-    /// The clip pass's gap links before the thinning (each with its way), in floor order ([`Self::gap_links`]).
+    /// The clip pass's gap links before the thinning (each with its way), in floor order (the flown pass,
+    /// [`Self::gap_links_flown`], flies them).
     pub(super) fn gap_found(&self, wide: &Wide, solids: &Solids, stats: &mut GapStats) -> Vec<(OffLink, usize)> {
         let n = self.len();
         // The floors in runs on the machine's threads, each run's links in floor order and the runs in order: the links and

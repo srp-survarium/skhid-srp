@@ -1,4 +1,4 @@
-//! [A318] The floors the erosion rounds took beside a wall the body clears ([`Body::wall_give_back`]), given back.
+//! [A318] The floors the erosion rounds took beside a wall the body clears (`wall_give_back`), given back.
 //!
 //! The rounds ([`WalkGrid::erode`]) take a floor when a wall is anywhere in the cell beside it, up to a cell nearer than it is.
 //! Along a wall that stands 0.32-0.5 m off a floor's centre the floor goes, though the exact pass's clearance

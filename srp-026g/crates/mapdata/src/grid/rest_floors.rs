@@ -1,5 +1,5 @@
 //! [A389] The floors the erosion took where the client's body comes to rest and no other floor names the place
-//! ([`super::Body::rest_floors`]).
+//! (`rest_floors`).
 //!
 //! A floor is the grid's name for a place a body can be: A385's landings map the feet to the floor within the capsule's radius
 //! across and [`NAME_HEIGHT_M`] in height (`WalkGrid::floor_under`). The erosion takes every floor whose centre is nearer a
@@ -50,7 +50,7 @@ impl WalkGrid {
             .filter(move |&f| self.position(f).distance_xz(at) <= r)
     }
 
-    /// [`super::Body::rest_floors`]: the floors `alive` (the erosion's) leaves out that come back (module documentation).
+    /// `rest_floors`: the floors `alive` (the erosion's) leaves out that come back (module documentation).
     pub(super) fn rest_floors(&self, alive: &[bool], world: &Collision, s: &Settings) -> Vec<usize> {
         let r = self.body.radius;
         let candidates: Vec<usize> = (0..alive.len())

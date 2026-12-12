@@ -170,53 +170,19 @@ pub fn fastest_level_warning(level: f32) -> Result<String, String> {
 impl GridTuning {
     /// The body the maps' grids are built for.
     pub fn body(&self) -> mapdata::Body {
-        // The clients' numbers, proven ON: #613/#701, A128: the clients' numbers (PROVEN).
+        // The clients' numbers, proven ON: #613/#701, A128: the clients' numbers (PROVEN). Every rule S10c proved on is mapdata's
+        // only rule now (step 1 listed each with its proof).
         let body = mapdata::Body::client();
         mapdata::Body {
             erosion: if self.exact_erosion { mapdata::Erosion::Exact } else { mapdata::Erosion::Cells },
             drop_flight_mps: if self.honest_drops { WALK_OFF_MPS } else { 0.0 },
             max_jump: self.jump_cap_m.get(),
-            walk_off_lips: true, // proven ON: #710, A137: 96 and 144-pair benches
-            landing_carry: true, // proven ON: #795, A166: 192 pairs ON vs OFF, PASS
             keep_last_resorts: self.keep_last_resorts,
-            crouch_only_floors: true, // proven ON: #816, A170: 192-pair merge bench
             capsule_steps: self.capsule_steps,
-            drop_room: true, // proven ON: #1005, A206: 192 pairs, stuck -46 %
-            slip_landings: true, // proven ON: #1136, A238: 576 pairs, PASS
-            run_ups_after_erosion: true, // proven ON: #1039, A249: 192-pair bench
-            steep_walk_base: true, // proven ON: #1042, A248 (A237 PROVEN)
-            pocket_exits_walled: true, // proven ON: #1136, A270: 576 pairs, PASS
-            press_window: true, // proven ON: #1484, A347a: client numbers PROVEN
-            exits_in_reach: true, // proven ON: #1483, A347: census, nav-quick2-v6 PASS
-            gap_no_vaults: true, // proven ON: #1219, A293: 192 pairs
-            ramp_faces: true, // proven ON: #1294, A304: drift -6.2 %
-            client_controller: true, // proven ON: #1356, A313: 324 pairs vs OFF, no guard FAIL
-            drop_room_walk_faces: true, // proven ON: #1304, A304: drift lab level 7 -9.2 %
-            narrow_doors: true, // proven ON: #1374, A313 NAV FIRST
-            drop_check: true, // proven ON: #1378, A313 NAV FIRST
-            walk_ceiling_stalls: true, // proven ON: #1770, A364: the exe's verdict
-            rim_jumps: true, // proven ON: #1791, C2: flyer matches the rig to 2 mm
             // [A385] The rim jumps' neighbourhood flies a fixed fastest bot's walk cap ([`GRID_FASTEST_LEVEL`]): no content
             // change moves a grid or tactics key.
             fastest_walk_cap: mapdata::controller::jump::WALK_CAP_MS * GRID_FASTEST_LEVEL,
-            wall_held_tops: true, // proven ON: #1755: routes corpus, human visits
-            drop_lands: true, // proven ON: #1882, A389: the client's walk tick
-            gap_flights: true, // proven ON: #1882, A389: the client's jump tick
-            rest_floors: true, // proven ON: #1882, A389: the client's walk tick
-            held_floors: true, // proven ON: #1882, A389: the client's walk tick
-            walk_face_stands: true, // proven ON: #1882, A389: exe walker byte
-            wall_give_back: true, // proven ON: #1410, A318: the client's walk tick
-            exe_collision: true, // proven ON: #1403, A325: nav gate PASS, Unicorn
-            walk_start_clear: true, // proven ON: #1426, A329: exe 0x763D0
-            crack_bridges: true, // proven ON: #1426, A329 nav-quick2
-            start_witness: true, // proven ON: #1426, A329: Unicorn
             give_back_in_cell: self.give_back_in_cell,
-            fall_stops_on_solids: true, // proven ON: #1647: exe check, 4-cell bench
-            walk_every_link: true, // proven ON: #1667: VERIFY-3, Unicorn
-            jump_air_steps: true, // proven ON: #1660, A364: exe traces 20/20
-            share0_drop: true, // proven ON: #2647: 96-match A/B, exe check
-            rim_walk_on: true, // proven ON: #2647: 96-match A/B, stuck -17 %
-            walk_gait: true, // proven ON: #2647: 96-match A/B, exe 57/57
             exits_flown: self.exits_flown,
             jump_window_cut: self.jump_window_cut,
             jump_window_taught: self.jump_window_taught,
