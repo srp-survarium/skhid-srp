@@ -1133,6 +1133,248 @@
     "first_item": 365,
     "second_item": 3362
    }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_336300364",
+   "value": {
+    "first_item": 364,
+    "second_item": 3363
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_336400016",
+   "value": {
+    "first_item": 16,
+    "second_item": 3364
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_336500366",
+   "value": {
+    "first_item": 366,
+    "second_item": 3365
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_336600366",
+   "value": {
+    "first_item": 366,
+    "second_item": 3366
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_336700366",
+   "value": {
+    "first_item": 366,
+    "second_item": 3367
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_336800364",
+   "value": {
+    "first_item": 364,
+    "second_item": 3368
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_336900364",
+   "value": {
+    "first_item": 364,
+    "second_item": 3369
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337000364",
+   "value": {
+    "first_item": 364,
+    "second_item": 3370
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337102262",
+   "value": {
+    "first_item": 2262,
+    "second_item": 3371
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337202262",
+   "value": {
+    "first_item": 2262,
+    "second_item": 3372
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337302262",
+   "value": {
+    "first_item": 2262,
+    "second_item": 3373
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337400365",
+   "value": {
+    "first_item": 365,
+    "second_item": 3374
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337500365",
+   "value": {
+    "first_item": 365,
+    "second_item": 3375
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337600365",
+   "value": {
+    "first_item": 365,
+    "second_item": 3376
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337702229",
+   "value": {
+    "first_item": 2229,
+    "second_item": 3377
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337800363",
+   "value": {
+    "first_item": 363,
+    "second_item": 3378
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_337902262",
+   "value": {
+    "first_item": 2262,
+    "second_item": 3379
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338000063",
+   "value": {
+    "first_item": 63,
+    "second_item": 3380
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338102271",
+   "value": {
+    "first_item": 2271,
+    "second_item": 3381
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338202229",
+   "value": {
+    "first_item": 2229,
+    "second_item": 3382
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338300365",
+   "value": {
+    "first_item": 365,
+    "second_item": 3383
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338402230",
+   "value": {
+    "first_item": 2230,
+    "second_item": 3384
+   }
   }
  ]
 }

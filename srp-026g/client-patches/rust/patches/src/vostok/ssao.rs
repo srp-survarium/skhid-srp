@@ -3,7 +3,8 @@
 //! techniques: 0 for r_ambient_occlusion_quality 1, 1 for 2 and 3) and the
 //! pass in stage_ambient_occlusion::execute (0x17D880), which picks the
 //! technique and sends the scene view's ao_saturation and ao_radius as
-//! ao_parameters. Every field is fields_026g.tsv's, every site
+//! ao_parameters, after the stage's first pass, the half-resolution position
+//! the SSDO pass reads. Every field is fields_026g.tsv's, every site
 //! sites_026g.tsv's.
 
 use core::ffi::CStr;
@@ -60,6 +61,16 @@ pub fn set_pixel_shader(ctx: &Context<'_>, pass: Pass, name: &'static CStr) {
     };
     // SAFETY: as above; the name is static, kept by name by the registries.
     unsafe { frame.expect("the site's ESP").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
+}
+
+/// Whether the stage draws its SSDO pass this frame: the game's own answer
+/// (options::use_ssdo 0x3CD440, quality 3 with r_ssdo on), which the stage
+/// asks for after its first two passes (0x17D9B6).
+pub fn ssdo_drawn() -> bool {
+    // SAFETY: the render options' global, a pointer the game sets at its
+    // start and keeps (the stage read its fields before any pass, 0x17D8B6);
+    // use_ssdo reads two of its fields and writes nothing.
+    unsafe { raw::engine_use_ssdo(raw::image::render_options_global().options()) != 0 }
 }
 
 /// The technique the pass chose (`ssao.technique`, ECX: 0 or 1) and the
