@@ -7841,3 +7841,6 @@ va	name	location	role	basis
 0x002f7d40	survarium::player_profile::deserialize_dynamic	entry ESP+4	the profile ([player+6B8h], 0x2DB4C5)	observed
 0x002f7d40	survarium::player_profile::deserialize_dynamic	entry ESP+8	the items dictionary ([player+124h], 0x2DB4BD); read by the original's lookup alone	observed
 0x002f7d40	survarium::player_profile::deserialize_dynamic	EDI	the buffer_reader (+4 its cursor)	observed
+0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	entry ESP+4	stats: the memory_stats platform::allocate_arenas fills (0x1B3A1C0; engine_fixed_memory 0x1B3A208)	observed
+0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	ESI	the vector {begin, end, capacity end} (allocate_region: lea esi,[ebp-10h], 0xE11A6)	observed
+0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	EDI	the region {u64 size, address, the arena's record} (lea edi,[ebp-40h], 0xE11A3)	observed

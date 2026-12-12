@@ -2970,3 +2970,6 @@ va	status	ref_021d	name
 0x00570a70	reviewed		Scaleform::GFx::AMP::ViewStats::ViewStats
 0x002b8850	reviewed		Scaleform::AmpFunctionTimer::AmpFunctionTimer [descriptive]
 0x007991a0	reviewed		Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit [descriptive]
+0x002cbb50	observed		survarium::pvp_match_core_cook::pvp_match_core_cook
+0x000e8dc0	observed		vostok::memory::calculate_desirable_resource_arenas
+0x000e2280	observed		vostok::buffer_vector<vostok::memory::platform::region>::push_back
