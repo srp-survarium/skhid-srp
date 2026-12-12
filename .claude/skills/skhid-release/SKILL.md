@@ -228,6 +228,17 @@ release/build-base [--revision <n>] --out <new folder>   # reads only: makes and
 release/upload-base <that folder>                        # publishes it, writes the lists
 ```
 
+Every patch carries only what players lack (the owner, 2026-12-12: "so they
+don't fight"): `build-content` packs only files whose bytes players do not
+have at their path (an overwrite, as a new lobby movie, ships whole), the
+archive writer stores each content once, and `srp-game-data fresh` refuses a
+patch that breaks either (build-content runs it on every patch, release.sh's
+preflight again on `--resources`). Over a base, players' files are the base
+and the patches over it.
+
+With a base the ZIP brings the original exe and splash image: a new player
+downloads the base alone, never the 2.9 GB game archive.
+
 What the base leaves out: the `drop` rows of `release/content.tsv` (a path or
 a folder/, e.g. a retired map's files). `build-base` passes them to
 `skhid-compact` and `srp-game-data same` and records them as `base.tsv`'s
