@@ -3395,6 +3395,9 @@ INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay
 # Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
 INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
                             "stack", None, None)
+# Patch 326 (the Rust patch shadow_caster_find's code hook, shadow_caster_kept_026g.asm)
+INSTALLS[0x17556B] = (CALLEE, "prepare_visibile_objects' push_back of a caster into the cascade's list: "
+                              "shadow_caster_kept_push, the caster's kept byte, then push_back itself", None, None)
 
 # Distance detail: native bounded integer command owns Apply/Cancel/save.
 # Maximum also selects LOD0. Of textures it touches only the requests of records that are not

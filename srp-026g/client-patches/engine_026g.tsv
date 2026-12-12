@@ -509,6 +509,7 @@ engine_wait_for_all_children	0x10d4e0	ESP+4:pool	void engine_wait_for_all_childr
 engine_ps_texture_set	0x3d6960	ESP+4:handler ESP+8:name ESP+12:texture	unsigned char engine_ps_texture_set(struct ps_textures_handler *handler, const char *name, struct res_texture *texture)	stdcall	
 engine_shadow_caster_cached	0x172bf0	EDI:surface ESP+4:cascade	unsigned char engine_shadow_caster_cached(struct render_surface_instance *surface, unsigned int cascade)	thunk	
 engine_shadow_caster_push	0x176000	ESI:list EDI:caster	void engine_shadow_caster_push(struct caster_model_list *list, const struct caster_model *caster)	thunk	
+engine_material_effects_record	0x16b070	ESI:instance ESP+4:key	const struct material_effects *engine_material_effects_record(const struct material_effects_instance *instance, unsigned int key)	thunk	
 engine_movie_get_variable	0x511520	ECX:movie ESP+4:value ESP+8:path	unsigned char engine_movie_get_variable(struct gfx_movie *movie, struct gfx_value *value, const char *path)	thiscall	
 engine_gfx_get_member	0x7cb8a0	ECX:interface ESP+4:target ESP+8:name ESP+12:value ESP+16:display	unsigned char engine_gfx_get_member(struct gfx_object_interface *interface, struct gfx_object *target, const char *name, struct gfx_value *value, unsigned int display)	thiscall	
 engine_gfx_get_element	0x7cc9d0	ECX:interface ESP+4:target ESP+8:index ESP+12:value	unsigned char engine_gfx_get_element(struct gfx_object_interface *interface, struct gfx_object *target, unsigned int index, struct gfx_value *value)	thiscall	
