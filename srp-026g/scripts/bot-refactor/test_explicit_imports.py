@@ -39,6 +39,13 @@ class Names(unittest.TestCase):
         self.assertEqual(self.names('cannot find derive macro `Serialize` in this scope'), {'Serialize'})
         self.assertEqual(self.names('cannot find attribute `serde` in this scope'), set())
 
+    def test_a_super_path_is_its_own_kind(self):
+        self.assertEqual(ei.SUPER_RE.findall('cannot find `UnstickKind` in `super`'), ['UnstickKind'])
+        self.assertEqual(ei.SUPER_RE.findall('cannot find struct, variant or union type `Assignment` in module `super`'),
+                         ['Assignment'])
+        self.assertEqual(ei.SUPER_RE.findall('cannot find type `Ctx` in this scope'), [])
+        self.assertEqual(self.names('cannot find `UnstickKind` in `super`'), set())
+
 
 class ParentOf(unittest.TestCase):
     def test_a_child_file_belongs_to_its_stem_file_or_to_mod_rs(self):
@@ -65,10 +72,16 @@ class TestModule(unittest.TestCase):
         self.assertIsNone(ei.enclosing_test_module(lines, ctx, 2))
         self.assertIsNone(ei.enclosing_test_module(lines, ctx, 11))
 
+    def test_inline_modules_are_found_by_their_braces(self):
+        lines = self.SRC.splitlines(keepends=True)
+        self.assertTrue(ei.inside_inline_module(lines, 8))
+        self.assertFalse(ei.inside_inline_module(lines, 2))
+        self.assertFalse(ei.inside_inline_module(lines, 11))
+
     def test_render_puts_the_names_where_the_globs_were(self):
         lines = self.SRC.splitlines(keepends=True)
         at = lines.index(ei.GLOB)
-        s = {'top': {'Zone', 'Act'}, 'mods': {'mod tests {\n': {'Helper', 'Zone'}},
+        s = {'top': {'Zone', 'Act'}, 'mods': {'mod tests {\n': {'Helper', 'Zone'}}, 'gated': {},
              'text': lines[:at] + ['\x00TOP\n'] + lines[at + 1:]}
         out = ''.join(ei.render(s))
         self.assertTrue(out.startswith('use super::{Act, Zone};\n\nfn a() {}'))
@@ -76,6 +89,48 @@ class TestModule(unittest.TestCase):
         self.assertIn('mod tests {\n    use super::super::Helper;\n    use super::*;\n', out)
         s['mods']['mod tests {\n'] = {'Zone'}
         self.assertIn('mod tests {\n    use super::*;\n', ''.join(ei.render(s)))
+
+
+class Gated(unittest.TestCase):
+    SRC = ('use super::*;\n\nfn a() {\n    #[cfg(test)]\n    {\n        why::count();\n    }\n'
+           '    // a hook\n    #[cfg(any(test, feature = "client-test"))]\n    if hook::on() {}\n}\n')
+
+    def test_the_cfg_of_a_gated_line_is_its_nearest_attribute(self):
+        lines = self.SRC.splitlines(keepends=True)
+        ctx = cb.scan(self.SRC).contexts
+        self.assertEqual(ei.cfg_of(lines, ctx, 5), 'test')
+        self.assertEqual(ei.cfg_of(lines, ctx, 9), 'any(test, feature = "client-test")')
+        self.assertIsNone(ei.cfg_of(lines, ctx, 2))
+
+    def test_a_statement_or_block_cfg_is_found_above_it(self):
+        src = ('fn a() {\n    // the hook\n    #[cfg(feature = "x")]\n    let s = hook();\n'
+               '    #[cfg(not(feature = "x"))]\n    let s: Option<Decision> = None;\n'
+               '    #[cfg(not(test))]\n    {\n        if go {\n            plain(1);\n        }\n    }\n    other();\n}\n')
+        lines = src.splitlines(keepends=True)
+        self.assertEqual(ei.attr_cfg(lines, 3), 'feature = "x"')
+        self.assertEqual(ei.attr_cfg(lines, 5), 'not(feature = "x")')
+        self.assertEqual(ei.attr_cfg(lines, 9), 'not(test)')
+        self.assertIsNone(ei.attr_cfg(lines, 12))
+
+    def test_which_predicates_every_test_build_has(self):
+        self.assertTrue(ei.holds_in_test('test'))
+        self.assertTrue(ei.holds_in_test('any(test, feature = "client-test")'))
+        self.assertFalse(ei.holds_in_test('feature = "client-test"'))
+        self.assertFalse(ei.holds_in_test('all(test, feature = "x")'))
+        self.assertEqual(ei.gate_pred({'test'}), 'test')
+        self.assertEqual(ei.gate_pred({'test', 'feature = "x"'}), 'any(feature = "x", test)')
+
+    def test_render_puts_gated_names_under_their_cfg_after_the_top_line(self):
+        lines = TestModule.SRC.splitlines(keepends=True)
+        at = lines.index(ei.GLOB)
+        s = {'top': {'Act'}, 'mods': {'mod tests {\n': {'why', 'hook', 'Helper'}},
+             'gated': {'why': {'test'}, 'hook': {'any(test, feature = "client-test")'}, 'Act': {'test'}},
+             'text': lines[:at] + ['\x00TOP\n'] + lines[at + 1:]}
+        out = ''.join(ei.render(s))
+        self.assertTrue(out.startswith('use super::Act;\n#[cfg(any(test, feature = "client-test"))]\nuse super::hook;\n'
+                                       '#[cfg(test)]\nuse super::why;\n\nfn a() {}'))
+        # The test module sees the gated names through its glob: only Helper is its own.
+        self.assertIn('mod tests {\n    use super::super::Helper;\n    use super::*;\n', out)
 
 
 if __name__ == '__main__':

@@ -30,6 +30,8 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
   a move is one (string literals byte-equal, the rest equal up to whitespace width).
 - `explicit_imports.py`: replaces a bot file's `use super::*;` with the names it uses from there, found by `cargo check`
   (its header says how test modules and child files get theirs).
+- `glob_imports.py`: replaces a module file's `use <child>::*;` (`bots/mod.rs`'s `commander`, `drive`, `search`) with
+  one `use <child>::<name>;` line per name used anywhere under it, the names only test code uses under `#[cfg(test)]`.
 - `test_*.py`: unit tests (`tools/check bot-refactor`).
 
 ## Moves
