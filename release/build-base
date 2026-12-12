@@ -1,42 +1,52 @@
 #!/usr/bin/env bash
-# usage: release/build-base [--test] --out <new folder>
+# usage: release/build-base [--test] [--revision <n>] [--manifest <file>] --out <new folder>
 #
 # Makes the base: one archive of everything players' games mount now, the
 # stock resources.db ($SKHID_STOCK_DB) with every patch of the offered-patch
-# list (release/patches.tsv) over it, each file once. With it a game mounts
+# list (release/patches.tsv) over it, each file once, without what the drop
+# rows of release/content.tsv say is no longer live. With it a game mounts
 # one resources.db in the place of the stock db and that row of patches,
 # and the list starts anew over it. Players are not sent it: their updater
 # makes the same file of the same archives in their folder
 # (client/updater/README.md, "The base") and takes it only with the sha256
 # recorded here; a new player downloads it.
 #   1. reads the list; every patch in the patch cache (checked, else
-#      downloaded from the patches server), the stock db by its sha256;
+#      downloaded from the patches server), the stock db by its sha256; the
+#      drop rows (a path, or a folder with its `/`), each of which must
+#      cover a path of the archives;
 #   2. skhid-compact, the players' updater's own compaction built for this
 #      PC (client/updater/logic), writes <out>/resources.db.base_<n>, n the
-#      list's highest revision: for each path the file of the last archive
-#      that has one, files of the same bytes stored once, nothing no path
-#      leads to;
+#      list's highest revision or --revision's (the release's own, when it
+#      has no patch of its own: the next patch is n + 1): for each path the
+#      file of the last archive that has one, files of the same bytes stored
+#      once, nothing no path leads to, nothing a drop row covers;
 #   3. srp-game-data same reads it back with this repo's other reader and
-#      compares it with the archives file by file: every path, the same
-#      bytes, no other path, the same empty folders, no byte that is no
-#      file's. Anything else stops here and nothing is recorded;
+#      compares it with the archives file by file: every path but the drops',
+#      the same bytes, no other path, the same empty folders, no byte that
+#      is no file's. Anything else stops here and nothing is recorded;
 #   4. writes <out>/base.tsv, the base's record (lib.sh read_base_list has
 #      its form): the base with its sha256, size and its URL on the patches
-#      server, the stock db, and the list's rows, which are what it is made
-#      of.
+#      server, the stock db, the list's rows, which are what it is made of,
+#      and the drop rules as its leave-out rows (the players' updater makes
+#      the base with them: build-zip puts them in updater_skhid.base).
 # Nothing is published and no list is changed: release/upload-base <out>
 # does both. Reads only, at nice 10; needs the base's size free in <out>
 # (it says how much before it writes).
 #
-#   --test   the test environment's list (release/patches-test.tsv)
+#   --test        the test environment's list (release/patches-test.tsv)
+#   --revision n  the base's revision, at least the list's highest
+#   --manifest f  the drop rows of another content manifest (default
+#                 release/content.tsv)
 . "$(dirname "$0")/lib.sh"
 
-which=live out=''
+which=live out='' revision='' manifest=$ROOT/release/content.tsv
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --test) which='test'; shift ;;
     --out) (($# >= 2)) || usage 1; out=$2; shift 2 ;;
+    --revision) (($# >= 2)) || usage 1; revision=$2; shift 2 ;;
+    --manifest) (($# >= 2)) || usage 1; manifest=$2; shift 2 ;;
     *) die "unknown argument $1 (--help)" ;;
     esac
 done
@@ -56,29 +66,37 @@ read_patch_list
 # stock db (lib.sh all_patches), which that would not be.
 [[ -z $BASE_ROW ]] || die "$BASE_LIST names a base already (revision $BASE_REV): a base over a base is not built"
 [[ -n $LIST ]] || die "$PATCH_LIST names no patch: the stock db alone is no base"
+revision=${revision:-$LIST_TOP}
+is_revision "$revision" && ((revision >= LIST_TOP)) ||
+    die "--revision $revision: a revision of 1 to 255, at least the list's highest ($LIST_TOP)"
 compact=$(compact_bin)
 bin=$(game_data_bin)
 cache_patches
-name=resources.db.base_$LIST_TOP
+name=resources.db.base_$revision
+mkdir -p "$out"
+# The drop rows: drop <rule> - <what>, tabs between (build_content.py checks each rule's form,
+# skhid-compact again, and that each covers a path of the archives).
+[[ -f $manifest ]] || die "$manifest: no such file (the content manifest)"
+awk -F'\t' '$1 == "drop" { print $2 }' "$manifest" >"$out/leave-out"
+leave=(--leave-out "$out/leave-out")
 files=() layers=(--db "$SKHID_STOCK_DB")
 while read -r patch _; do
     files+=("$PATCH_CACHE/$patch")
     layers+=(--patch "$PATCH_CACHE/$patch")
 done <<<"$LIST"
-planned=$("$compact" "$SKHID_STOCK_DB" "${files[@]}")
+planned=$("$compact" "$SKHID_STOCK_DB" "${files[@]}" "${leave[@]}") || die "skhid-compact refused the archives or the drop rows"
 size=$(sed -n 's/^size //p' <<<"$planned")
 [[ $size =~ ^[1-9][0-9]*$ ]] || die "skhid-compact did not say the base's size: $planned"
 have=$(($(size_of "$SKHID_STOCK_DB") + $(awk '{ s += $3 } END { print s }' <<<"$LIST")))
-say "$name: $size bytes, of the stock db and ${#files[@]} patch(es) of $have bytes in all ($((have - size)) less)"
-mkdir -p "$out"
+say "$name: $size bytes, of the stock db and ${#files[@]} patch(es) of $have bytes in all ($((have - size)) less), $(grep -c . "$out/leave-out" || true) drop rule(s)"
 free=$(($(stat -f -c '%a * %S' "$out")))
 ((free > size + (1 << 30))) || die "$out: $free bytes free, the base is $size"
-made=$("$compact" "$SKHID_STOCK_DB" "${files[@]}" --out "$out/$name")
+made=$("$compact" "$SKHID_STOCK_DB" "${files[@]}" "${leave[@]}" --out "$out/$name")
 say "$made"
 sha=$(sed -n 's/^sha256 //p' <<<"$made")
 [[ $sha =~ ^[0-9a-f]{64}$ && $(size_of "$out/$name") == "$size" ]] || die "skhid-compact did not write $out/$name whole"
 say "checking it against the archives, file by file ..."
-"$bin" same "${layers[@]}" --as "$out/$name" || die "$out/$name is not what the archives show: nothing recorded"
+"$bin" same "${layers[@]}" "${leave[@]}" --as "$out/$name" || die "$out/$name is not what the archives show: nothing recorded"
 [[ $(sha256_of "$out/$name") == "$sha" ]] || die "$out/$name: its sha256 on disk is not the one it was written with"
 {
     printf '# The base: what players'"'"' games mount as their resources.db, and what it is made of.\n'
@@ -90,6 +108,7 @@ say "checking it against the archives, file by file ..."
     while read -r patch patch_sha patch_size urls; do
         printf '%s\t%s\t%s\t%s\n' "$patch" "$patch_sha" "$patch_size" "$urls"
     done <<<"$LIST"
+    sed 's/^/leave-out\t/' "$out/leave-out"
 } >"$out/base.tsv"
 say
 say "$out/$name: $size bytes, sha256 $sha"

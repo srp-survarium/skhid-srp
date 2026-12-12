@@ -15,7 +15,9 @@
 //! added, folders merge), and every empty folder. A file reached through
 //! a hard link (0.26g's archive has 19 512) is a file at the link's path.
 //! A file no path leads to any more (replaced by a later patch) is left
-//! out: that is what makes the result smaller than its sources.
+//! out: that is what makes the result smaller than its sources. So is
+//! what the release says no game loads any more ([`LeaveOut`]: the
+//! `drop` rows of `release/content.tsv`, recorded with the base).
 //!
 //! **Bytes stored once.** Files of one size and one checksum (the table's
 //! CRC-32) are written once, and each of their nodes names that place.
@@ -34,7 +36,8 @@
 //! end. So a disk reads each source once, forwards, and writes the result
 //! forwards. An empty file names the start of the bytes.
 
-use alloc::collections::BTreeMap;
+use alloc::collections::{BTreeMap, BTreeSet};
+use core::ops::Bound;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec;
@@ -495,6 +498,79 @@ impl TableWriter<'_> {
     }
 }
 
+/// What the archive leaves out although a source has it: the `drop` rows
+/// of `release/content.tsv` (files no offered map, mode, item or movie
+/// loads), which the release records with the base and the updater's file
+/// names (`base::Base::leave_out`). A rule that ends in `/` covers every
+/// path under that folder, another one that one path. Every rule must
+/// cover a path of the sources ([`plan`]), so a rule that no longer means
+/// anything is found when the base is made.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LeaveOut {
+    /// The rules as given, in their order.
+    rules: Vec<String>,
+    /// The folder rules without their `/`, and the path rules.
+    folders: BTreeSet<String>,
+    paths: BTreeSet<String>,
+}
+
+impl LeaveOut {
+    /// The most rules taken.
+    pub const MOST: usize = 4096;
+
+    /// The rules, checked: each a path the game takes (or a folder's, with
+    /// its `/`), none twice.
+    pub fn new(rules: Vec<String>) -> Result<Self, String> {
+        if rules.len() > Self::MOST {
+            return Err(format!("{} leave-out rules, more than {}", rules.len(), Self::MOST));
+        }
+        let mut leave = Self::default();
+        for rule in &rules {
+            let (path, folder) = match rule.strip_suffix('/') {
+                Some(path) => (path, true),
+                None => (rule.as_str(), false),
+            };
+            if path.is_empty()
+                || rule.len() > MAX_PATH
+                || path.split('/').any(|part| part.is_empty() || part == "." || part == "..")
+                || rule.chars().any(|c| c.is_control() || c == '\\')
+            {
+                return Err(format!("{rule:?}: not a path or folder/ the game takes"));
+            }
+            let set = if folder { &mut leave.folders } else { &mut leave.paths };
+            if !set.insert(path.into()) {
+                return Err(format!("{rule}: a leave-out rule twice"));
+            }
+        }
+        leave.rules = rules;
+        Ok(leave)
+    }
+
+    pub fn rules(&self) -> &[String] {
+        &self.rules
+    }
+
+    /// Whether `path` (a file's, or a folder's) is left out: a path rule
+    /// names it, or a folder rule names it or one of its folders.
+    pub fn covers(&self, path: &str) -> bool {
+        self.paths.contains(path)
+            || self.folders.contains(path)
+            || path.match_indices('/').any(|(at, _)| self.folders.contains(&path[..at]))
+    }
+
+    /// The first rule that covers no key of `files` or `empty` (by path).
+    fn idle<V>(&self, files: &BTreeMap<String, V>, empty: &BTreeMap<String, ()>) -> Option<&str> {
+        fn has_under<V>(map: &BTreeMap<String, V>, inside: &str) -> bool {
+            map.range::<str, _>((Bound::Included(inside), Bound::Unbounded)).next().is_some_and(|(key, _)| key.starts_with(inside))
+        }
+        let has = |path: &str| files.contains_key(path) || empty.contains_key(path);
+        self.rules.iter().map(String::as_str).find(|rule| match rule.strip_suffix('/') {
+            Some(folder) => !(empty.contains_key(folder) || has_under(files, rule) || has_under(empty, rule)),
+            None => !has(rule),
+        })
+    }
+}
+
 /// The archive to write, decided from the sources' tables alone.
 #[derive(Debug)]
 pub struct Plan {
@@ -510,8 +586,9 @@ pub struct Plan {
 }
 
 /// The archive of `listings`, each source's in the order the game mounts
-/// them: `resources.db`, then its patches by their number.
-pub fn plan(listings: Vec<Listing>) -> Result<Plan, String> {
+/// them: `resources.db`, then its patches by their number, without what
+/// `leave_out` covers.
+pub fn plan(listings: Vec<Listing>, leave_out: &LeaveOut) -> Result<Plan, String> {
     let mut paths: BTreeMap<String, (usize, Blob)> = BTreeMap::new();
     let mut empty_folders: BTreeMap<String, ()> = BTreeMap::new();
     for (source, listing) in listings.into_iter().enumerate() {
@@ -522,6 +599,11 @@ pub fn plan(listings: Vec<Listing>) -> Result<Plan, String> {
             empty_folders.insert(path, ());
         }
     }
+    if let Some(rule) = leave_out.idle(&paths, &empty_folders) {
+        return Err(format!("the leave-out rule {rule} covers no path of the archives"));
+    }
+    paths.retain(|path, _| !leave_out.covers(path));
+    empty_folders.retain(|path, ()| !leave_out.covers(path));
     let mut seen: Vec<Seen> = paths
         .values()
         .map(|&(source, blob)| Seen { source, blob, at: 0 })

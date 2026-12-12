@@ -28,7 +28,7 @@ HERE = Path(__file__).resolve().parent
 SRP = HERE.parents[1]
 sys.path.insert(0, str(SRP / "scripts" / "released-game"))
 sys.path.insert(0, str(SRP / "scripts" / "site-texts"))
-from released import LIST, extract, offered, revision, write_built_from  # noqa: E402
+from released import LIST, extract, leave_out, offered, revision, write_built_from  # noqa: E402
 from texts import DICTIONARIES  # noqa: E402
 
 # What the calculator reads of the game: its configs, every language's dictionary, the lobby's.
@@ -60,7 +60,7 @@ def main():
         work = Path(args.work or tmp)
         raw, json_dir, images, icons = (work / d for d in ("raw", "json", "lobby_images", "icons"))
         if not (args.work and raw.is_dir()):
-            extract(args.dbgrab, args.stock, rows, args.patches, WANTED, raw)
+            extract(args.dbgrab, args.stock, rows, args.patches, WANTED, raw, leave_out(args.list))
         json_dir.mkdir(parents=True, exist_ok=True)
         run(HERE / "dump_json.py", raw, json_dir, SRP / "scripts" / "gen-data-026g")
         run(HERE.parent / "wiki" / "shot_motions.py", raw, json_dir, work / "shot-motions.json")

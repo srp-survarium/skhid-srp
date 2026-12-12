@@ -12,7 +12,7 @@
 //! srp-game-data files <layers>
 //! srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
 //! srp-game-data compare <layers> --dir <folder>
-//! srp-game-data same <layers> --as <archive>
+//! srp-game-data same <layers> [--leave-out <file>] --as <archive>
 //!
 //! <archives>: --dir <game folder> [--patch-url <base URL>] [--game <row>]
 //!           | --db <resources.db> [--patch <file>[=<URL>[ <URL>]...]]... [--patch-url <base URL>]
@@ -42,7 +42,7 @@ const USAGE: &str = "usage:
   srp-game-data files <layers>
   srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
   srp-game-data compare <layers> --dir <folder>
-  srp-game-data same <layers> --as <archive>
+  srp-game-data same <layers> [--leave-out <file>] --as <archive>
 
 <archives> is one of
   --dir <game folder> [--patch-url <base URL>] [--game <row>]
@@ -93,7 +93,8 @@ change with it (a file the server reads; of a project, its server cut).
 same says whether --as, one archive, is what the game sees of the layers:
 every path with the same bytes, no other path, the same empty folders, and
 no byte after its table that is no file's (exit status 1 if not): the check
-of a compacted resources.db (release/build-base).
+of a compacted resources.db (release/build-base). --leave-out names a file of
+paths (a folder: with its /) the archive leaves out, a line each.
 
 build and pack never overwrite --out, nor get its folder.";
 

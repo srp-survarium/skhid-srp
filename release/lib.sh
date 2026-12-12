@@ -875,21 +875,43 @@ read_patch_list() {
 #   resources.db           <sha256>  <size>           the db it is made of
 #       (the game's own: players have it, it has no URL)
 #   resources.db.patch_<m> <sha256>  <size>  <urls>   and each patch over
-#       it, in revision order, m up to n: the rows release/patches.tsv had
+#       it, in revision order, m up to n: the rows release/patches.tsv had;
+#       `-` for <urls>: a retired patch, no longer offered (a folder that
+#       lacks it downloads the base whole: client/updater/README.md)
+#   leave-out              <rule>                     last, what the base
+#       leaves out of them although they have it (content.tsv's drop rows
+#       when it was made: a path, or a folder with its `/`), a row each
 # The patches of release/patches.tsv go over the base: every one above n.
 # Sets BASE_ROW (the base's row, spaces between; nothing: no base),
-# BASE_REV (n), BASE_DB (`resources.db <sha256> <size>`) and BASE_FROM (the
-# patches' rows, as LIST).
-BASE_ROW='' BASE_REV=0 BASE_DB='' BASE_FROM=''
+# BASE_REV (n), BASE_DB (`resources.db <sha256> <size>`), BASE_FROM (the
+# patches' rows, as LIST; a retired one without URLs) and BASE_LEAVE (the
+# leave-out rules, a line each).
+BASE_ROW='' BASE_REV=0 BASE_DB='' BASE_FROM='' BASE_LEAVE=''
 read_base_list() {
-    local line name sha size url extra n=0 number top=0 rows=()
-    BASE_ROW='' BASE_REV=0 BASE_DB='' BASE_FROM=''
+    local line name sha size url extra n=0 number top=0 rows=() leave=()
+    BASE_ROW='' BASE_REV=0 BASE_DB='' BASE_FROM='' BASE_LEAVE=''
     [[ -f $BASE_LIST ]] || return 0
     while IFS= read -r line || [[ -n $line ]]; do
         n=$((n + 1))
         line=${line%$'\r'}
         [[ -n $line && $line != '#'* ]] || continue
         IFS=$'\t' read -r name sha size url extra <<<"$line"
+        if [[ $name == leave-out ]]; then
+            [[ -n $BASE_DB && ${#rows[@]} -gt 0 && -n $sha && -z $size ]] ||
+                die "$BASE_LIST:$n: a leave-out row is \`leave-out <rule>\`, after the patches' rows"
+            leave+=("$sha")
+            continue
+        fi
+        ((${#leave[@]} == 0)) || die "$BASE_LIST:$n: the leave-out rows come last"
+        if [[ -n $BASE_DB && $url == - && -z $extra ]]; then
+            number=$(patch_number "$name") || die "$BASE_LIST:$n: $name is not resources.db.patch_<n>"
+            [[ $sha =~ ^[0-9a-f]{64}$ && $size =~ ^[1-9][0-9]*$ ]] || die "$BASE_LIST:$n: not <name> <sha256> <size> -"
+            ((number > top && number <= BASE_REV)) ||
+                die "$BASE_LIST:$n: $name is not above the row before it, or is above the base's revision $BASE_REV"
+            top=$number
+            rows+=("$name $sha $size")
+            continue
+        fi
         if [[ -n $BASE_ROW && -z $BASE_DB ]]; then
             [[ $name == resources.db && $sha =~ ^[0-9a-f]{64}$ && $size =~ ^[1-9][0-9]*$ && -z $url ]] ||
                 die "$BASE_LIST:$n: the second row is the db the base is made of: resources.db <sha256> <size>"
@@ -918,6 +940,7 @@ read_base_list() {
         die "$BASE_LIST: a base names the db and the patches it is made of"
     fi
     BASE_FROM=$(printf '%s\n' "${rows[@]}")
+    if ((${#leave[@]})); then BASE_LEAVE=$(printf '%s\n' "${leave[@]}"); fi
 }
 
 # What the players' game mounts as its resources.db, on this PC: the base
@@ -943,7 +966,10 @@ players_list() {
         printf '%s\n' "$PATCH_LIST"
         return
     fi
-    all_patches | sed 's/ /\t/;s/ /\t/;s/ /\t/' >"$1"
+    {
+        all_patches | sed 's/ /\t/;s/ /\t/;s/ /\t/'
+        if [[ -n $BASE_LEAVE ]]; then sed 's/^/leave-out\t/' <<<"$BASE_LEAVE"; fi
+    } >"$1"
     printf '%s\n' "$1"
 }
 
@@ -954,10 +980,11 @@ base_file_text() {
     [[ -n $BASE_ROW ]] || return 0
     local size
     read -r _ _ size <<<"$BASE_DB"
-    printf 'skhid-base 1\nrevision %s\nfrom %s\n' "$BASE_REV" "$size"
+    printf 'skhid-base 2\nrevision %s\nfrom %s\n' "$BASE_REV" "$size"
     jq -cn --arg row "$BASE_ROW" '$row | split(" ") | {sha256: .[1], size: (.[2] | tonumber), urls: .[3:]}'
     patches_json "$(LIST=$BASE_FROM offered_of_list "")"
     sizes_json "$BASE_FROM"
+    if [[ -n $BASE_LEAVE ]]; then sed 's/^/leave-out /' <<<"$BASE_LEAVE"; fi
 }
 
 # /patch-sizes of rows (as LIST's), as JSON: each patch's sha256 and size.
@@ -1262,7 +1289,7 @@ offered_in() {
 # `patch_<n> <sha256> <urls>` lines, as srp writes it.
 patches_json() {
     jq -cnS --arg list "$1" '$list | split("\n") | map(select(length > 0) | split(" ")
-        | {key: .[0], value: {sha256: .[1], urls: .[2:]}}) | from_entries'
+        | {key: .[0], value: {sha256: .[1], urls: (.[2:] | map(select(length > 0)))}}) | from_entries'
 }
 
 # What /patches will offer, one line each (or `nothing ({})`).

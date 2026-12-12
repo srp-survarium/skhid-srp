@@ -37,7 +37,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use updater_logic::base::{self, Base, Checked, Db, Disk, Room, Way, way};
+use updater_logic::base::{self, Base, Checked, Db, Disk, Lacks, Room, Way, way};
 use updater_logic::compact::{self, Error, Read, Write};
 use updater_logic::file_error::Stop;
 use updater_logic::patches::FILE_PREFIX;
@@ -270,19 +270,10 @@ impl Run<'_> {
         }
     }
 
-    /// The bytes still to download of the patches the base is made of: the
-    /// sizes of those not in the folder with their size.
-    fn missing(&self) -> u64 {
-        self.base
-            .patches
-            .patches
-            .iter()
-            .filter_map(|patch| {
-                let size = self.base.sizes.of(patch)?;
-                let here = win::file_size(&place(self.layout, &patch.file_name())).ok();
-                (here != Some(size)).then_some(size)
-            })
-            .sum()
+    /// What the folder lacks of the patches the base is made of: those not
+    /// in it with their size, to download, or one no longer offered.
+    fn lacks(&self) -> Lacks {
+        base::lacks(self.base, |patch| win::file_size(&place(self.layout, &patch.file_name())).ok())
     }
 
     /// The old resources in the folder: `resources.db` and every patch, by
@@ -302,8 +293,12 @@ impl Run<'_> {
     /// again), or continue: the old resources deleted, the base downloaded.
     fn way_with_room(&mut self, db: Db) -> Result<Way, Fail> {
         loop {
-            let missing = self.missing();
-            let way = way(db, self.base, missing);
+            let lacks = self.lacks();
+            if let Lacks::Retired(number) = lacks {
+                log!("base: patch_{number} is not here and no longer offered: the base is downloaded");
+            }
+            let way = way(db, self.base, lacks);
+            let missing = lacks.bytes();
             let Some(free) = win::free_space(&self.layout.game_dir) else {
                 log!("base: the free space of {} is not known: not checked", self.layout.game_dir);
                 return Ok(way);
@@ -435,7 +430,7 @@ impl Run<'_> {
                 }
             }
         }
-        let plan = match compact::plan(listings) {
+        let plan = match compact::plan(listings, &base.leave_out) {
             Ok(plan) => plan,
             Err(why) => {
                 log!("base: the folder's archives are not one archive ({why}): the base is downloaded");

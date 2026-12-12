@@ -133,7 +133,7 @@ site=srp-026g/servers/web-server pages=(maps damage skills wiki) key=''
 if [[ -z $(git -C "$tree" status --porcelain 2>/dev/null) ]] && commit_tree=$(git -C "$tree" rev-parse --verify -q 'HEAD^{tree}'); then
     key=$({
         printf '%s\n' "$commit_tree" "$py" "$jdk" "$FFDEC_VERSION" "$(cached_sha256 "$SKHID_STOCK_DB")" \
-            "$(sha256_of "$0")" "$(sha256_of "$(dirname "$0")/lib.sh")" "$(sha256_of "$PATCH_LIST")" "$(sha256sum <<<"$BASE_FROM")" "$(sha256_of "$dbgrab")"
+            "$(sha256_of "$0")" "$(sha256_of "$(dirname "$0")/lib.sh")" "$(sha256_of "$PATCH_LIST")" "$(sha256sum <<<"$BASE_FROM$BASE_LEAVE")" "$(sha256_of "$dbgrab")"
         [[ -z $with ]] || cached_sha256 "$with"
     } | sha256sum | cut -c1-64)
 fi

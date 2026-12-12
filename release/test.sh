@@ -1433,6 +1433,8 @@ echo "the same bytes at two paths" >"$T/b/one/gameplay/items/shared"
 echo "the second patch's" >"$T/b/two/gameplay/items/replaced"
 echo "the same bytes at two paths" >"$T/b/two/gameplay/items/copy"
 echo "over the base" >"$T/b/three/gameplay/over"
+echo "no longer live" >"$T/b/one/gameplay/items/dropped"
+printf 'drop\tgameplay/items/dropped\t-\tthe test\n' >"$T/b/content.tsv"
 grep "^#" "$here/patches.tsv" >"$T/b/patches.tsv"
 for n in 201 202 203; do
     case $n in 201) from=one ;; 202) from=two ;; 203) from=three ;; esac
@@ -1445,19 +1447,20 @@ for n in 201 202; do
 done
 benv=$(changed_env "s|^SKHID_PATCH_LIST=.*|SKHID_PATCH_LIST=$T/b/patches.tsv|; s|^SKHID_BASE_LIST=.*|SKHID_BASE_LIST=$T/b/base.tsv|; s|^SKHID_PATCHES_DIR=.*|SKHID_PATCHES_DIR=$T/patches/b|; s|^SKHID_PATCHES_URL=.*|SKHID_PATCHES_URL=$P/b|")
 before=$(cat "$T/b/patches.tsv")
-out=$(env SKHID_RELEASE_ENV="$benv" "$here/build-base" --out "$T/b/out" 2>&1) || true
+out=$(env SKHID_RELEASE_ENV="$benv" "$here/build-base" --manifest "$T/b/content.tsv" --out "$T/b/out" 2>&1) || true
 base=$T/b/out/resources.db.base_202
 check "build-base makes the base of the list's highest revision" test -f "$base"
 check "build-base: it is checked against the archives file by file" has "$out" "^same: "
+check "build-base leaves out what a drop row covers" bash -c "! '$bin' files --db '$base' | grep -q '^gameplay/items/dropped	'"
 check "build-base: one archive is smaller than the stock db and the patches" \
     test "$(stat -c %s "$base")" -lt "$(($(stat -c %s "$T/resources.db") + $(stat -c %s "$T/b/resources.db.patch_201") + $(stat -c %s "$T/b/resources.db.patch_202")))"
-check "build-base: its record names the base, the db and the patches it is made of" \
-    test "$(rows "$T/b/out/base.tsv")" = "resources.db.base_202 resources.db resources.db.patch_201 resources.db.patch_202"
+check "build-base: its record names the base, the db, the patches it is made of and what it leaves out" \
+    test "$(rows "$T/b/out/base.tsv")" = "resources.db.base_202 resources.db resources.db.patch_201 resources.db.patch_202 leave-out"
 check "build-base: the record has the base's sha256 and its URL on the patches server" grep -qP \
     "^resources\\.db\\.base_202\t$(sha256sum <"$base" | cut -d' ' -f1)\t$(stat -c %s "$base")\t$P/b/resources\\.db\\.base_202\$" "$T/b/out/base.tsv"
 check "build-base publishes nothing and changes no list" test ! -e "$T/patches/b/resources.db.base_202" -a ! -e "$T/b/base.tsv" -a "$(cat "$T/b/patches.tsv")" = "$before"
 check "build-base: the same archives give the same bytes" bash -c \
-    "env SKHID_RELEASE_ENV='$benv' '$here/build-base' --out '$T/b/again' >/dev/null 2>&1 && cmp -s '$base' '$T/b/again/resources.db.base_202'"
+    "env SKHID_RELEASE_ENV='$benv' '$here/build-base' --manifest '$T/b/content.tsv' --out '$T/b/again' >/dev/null 2>&1 && cmp -s '$base' '$T/b/again/resources.db.base_202'"
 expect_refused "build-base never writes over a folder" "already there" env SKHID_RELEASE_ENV="$benv" "$here/build-base" --out "$T/b/out"
 out=$(env SKHID_RELEASE_ENV="$benv" "$here/upload-base" --dry-run "$T/b/out" 2>&1) || fail "upload-base --dry-run: $out"
 check "upload-base --dry-run writes nothing" test ! -e "$T/patches/b/resources.db.base_202" -a ! -e "$T/b/base.tsv" -a "$(cat "$T/b/patches.tsv")" = "$before"
@@ -1465,7 +1468,7 @@ out=$(yes_to env SKHID_RELEASE_ENV="$benv" "$here/upload-base" "$T/b/out") || fa
 check "upload-base publishes the base" cmp -s "$base" "$T/patches/b/resources.db.base_202"
 check "upload-base asks its URL for it whole" has "$out" "published: $P/b/resources.db.base_202 (downloaded whole)"
 check "upload-base records the base and what it is made of" \
-    test "$(rows "$T/b/base.tsv")" = "resources.db.base_202 resources.db resources.db.patch_201 resources.db.patch_202"
+    test "$(rows "$T/b/base.tsv")" = "resources.db.base_202 resources.db resources.db.patch_201 resources.db.patch_202 leave-out"
 check "upload-base takes every row out of the list" test -z "$(rows "$T/b/patches.tsv")"
 check "upload-base: the base is in the patch cache" cmp -s "$base" "$XDG_CACHE_HOME/skhid-release/patches/resources.db.base_202"
 expect_refused "build-base refuses a base over a base" "a base over a base is not built" env SKHID_RELEASE_ENV="$benv" "$here/build-base" --out "$T/b/over"
@@ -1479,9 +1482,10 @@ check "build-server-db over a base: the data is made of the base" has "$info" "^
 check "build-server-db over a base: it offers the patch over it and no patch the base holds" \
     test "$(sed -n 's/^  resources\.db\.\(patch_[0-9]*\) .*/\1/p' <<<"$info" | tr '\n' ' ')" = "patch_203 "
 check "build-server-db over a base: it says who is given the list" has "$out" "/patches answers only to ?base=202"
-check "the base's file for the updater: its revision, the db's size, three lists" bash -c \
+check "the base's file for the updater: its revision, the db's size, three lists, what it leaves out" bash -c \
     ". '$here/lib.sh'; SKHID_RELEASE_ENV='$benv'; load_env; use_patches live; read_patch_list; text=\$(base_file_text);
-     [[ \$(sed -n 1,3p <<<\"\$text\") == \$'skhid-base 1\\nrevision 202\\nfrom '$(stat -c %s "$T/resources.db") && \$(wc -l <<<\"\$text\") == 6 ]] &&
+     [[ \$(sed -n 1,3p <<<\"\$text\") == \$'skhid-base 2\\nrevision 202\\nfrom '$(stat -c %s "$T/resources.db") && \$(wc -l <<<\"\$text\") == 7 ]] &&
+     [[ \$(sed -n 7p <<<\"\$text\") == 'leave-out gameplay/items/dropped' ]] &&
      sed -n 5p <<<\"\$text\" | grep -q '\"patch_201\"' && sed -n 6p <<<\"\$text\" | grep -q '\"size\":'"
 printf 'resources.db.patch_150\t%s\t1\t%s\n' "$(printf 'a%.0s' {1..64})" "$P/b/resources.db.patch_150" >"$T/b/below.tsv"
 expect_refused "a list's patch not above the base is refused" "is not above the base" \

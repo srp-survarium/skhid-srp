@@ -27,6 +27,9 @@ The manifest's rows, in this order of kinds (each kind's rows in their order):
          srp-026g/scripts/content-edit/<file>.json applied by content_edit.py to the files as the
          rows above (and the edits before it) leave them; or, with a base row's name, a record;
          (a <table>.tsv too: content_edit.py STATS)
+  drop   <path> | <folder>/      -             a path (or every path under a folder) that should no
+         longer be live: what the rows above make there is neither compared nor packed, and the
+         next base (release/build-base) leaves it out of players' resources.db
 Every Flash tree of srp-026g/flash needs a movie row and every edit list of content-edit a row.
 
 Writes into --work: world/ (every file a movie, pack or edit made, at its path, for build-content's
@@ -35,6 +38,8 @@ them players do not have so: what the next patch carries; absent when there is n
 files.tsv (`<status> <path> <why> <live in>`, a line a file; with --delta-over also delta.tsv,
 `<path> <why>` of each file in patch/), digests.tsv (`<sha256> <path>` of each file in patch/) and
 game-data-id (srp-game-data as the cache knows it).
+A `leave-out <rule>` row of --list (lib.sh players_list, from the base's record) is a drop of the
+base players have: they lack those paths, so a file made there is new to them.
 Prints each file and why, and the
 checks; exits 1 on any problem (nothing in patch/ then). A live file of no base row that no row
 makes is a problem, unless an earlier version of a pack row added it (<packs>/<id>-<n>, n below
@@ -58,7 +63,7 @@ import subprocess
 import sys
 import time
 
-KINDS = ('base', 'movie', 'pack', 'edit')
+KINDS = ('base', 'movie', 'pack', 'edit', 'drop')
 PATCH = re.compile(r'^resources\.db\.patch_([1-9][0-9]{0,2})$')
 SHA = re.compile(r'^[0-9a-f]{64}$')
 LOBBY = 'lobby_menu'
@@ -419,11 +424,41 @@ def run(command, what):
     return result.stdout
 
 
+class LeaveOut:
+    """Paths no longer live (`drop` rows, a base's `leave-out` rows): a path, or a folder with its
+    `/` (every path under it), as client/updater/logic/src/compact.rs LeaveOut takes them."""
+
+    def __init__(self, rules):
+        self.rules = list(rules)
+        self.folders = {rule[:-1] for rule in self.rules if rule.endswith('/')}
+        self.paths = {rule for rule in self.rules if not rule.endswith('/')}
+
+    def covers(self, path):
+        parts = path.split('/')
+        return path in self.paths or any('/'.join(parts[:n]) in self.folders for n in range(1, len(parts) + 1))
+
+
+def rule_problem(rule):
+    """Why `rule` is not a drop rule compact.rs takes, or None."""
+    path = rule[:-1] if rule.endswith('/') else rule
+    if not path or len(rule.encode()) > 249 or any(p in ('', '.', '..') for p in path.split('/')) \
+            or any(ord(c) < 32 or 0x7f <= ord(c) <= 0x9f or c == '\\' for c in rule):
+        return 'not a path or folder/ of the archive'
+    return None
+
+
+def read_leave_out(path):
+    """The `leave-out` rows of a players' list: the drops of the base players have."""
+    return LeaveOut(line.split('\t', 1)[1] for line in Path(path).read_text().splitlines()
+                    if line.startswith('leave-out\t'))
+
+
 def read_list(path):
-    """The offered-patch list: [(name, sha256)] in its order (release/lib.sh checked it)."""
+    """The offered-patch list: [(name, sha256)] in its order (release/lib.sh checked it); a
+    players' list's `leave-out` rows are read_leave_out's."""
     rows = []
     for line in Path(path).read_text().splitlines():
-        if line and not line.startswith('#'):
+        if line and not line.startswith('#') and not line.startswith('leave-out\t'):
             name, sha = line.split('\t')[:2]
             rows.append((name, sha))
     return rows
@@ -458,6 +493,8 @@ def read_manifest(path, offered, tree):
             raise Problem(f'{at}: movie {name}: the source is `-` (the tree)')
         elif kind == 'edit' and not (source == '-' or PATCH.match(source)):
             raise Problem(f'{at}: edit {name}: the source is `-` (applied) or the base row that holds it')
+        elif kind == 'drop' and (source != '-' or rule_problem(name)):
+            raise Problem(f'{at}: drop {name}: a path or folder/ of the archive, the source `-`')
         elif kind == 'pack' and not (SHA.match(source) or PATCH.match(source)):
             raise Problem(f'{at}: pack {name}: the source is the sha256 of its pack.json (composed) or the '
                           'base row that holds it')
@@ -568,6 +605,11 @@ class World:
         if data is not None:
             self.held[path] = data
         self.why.setdefault(path, []).append(reason)
+
+    def remove(self, path):
+        del self.digests[path]
+        self.held.pop(path, None)
+        self.why.pop(path, None)
 
     def sha256(self, path):
         return self.digests[path]
@@ -2110,8 +2152,10 @@ def main():
     game = Game(args.bin, work)
     cache = Cache(args.cache)
     offered = read_list(args.list)
+    gone = read_leave_out(args.list)
     try:
         rows = read_manifest(args.manifest, offered, args.tree)
+        drops = LeaveOut(name for kind, name, *_ in rows if kind == 'drop')
         base_rows = [name for kind, name, _, _, _ in rows if kind == 'base']
         base_names = ['resources.db'] + sorted(base_rows, key=lambda n: int(PATCH.match(n).group(1)))
         archive_of = {'resources.db': args.stock} | {n: args.patches / n for n in base_rows}
@@ -2173,6 +2217,11 @@ def main():
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
 
+            # What a drop row covers is no longer live: neither compared nor packed (the next base
+            # leaves it out of players' files).
+            dropped = sorted(p for p in world if drops.covers(p))
+            for path in dropped:
+                world.remove(path)
             # What the sources make, against what players have (build-content compares world/ again,
             # with the patch, but not with --quick). A file's status is cached by its path and bytes,
             # for the same live files.
@@ -2197,6 +2246,8 @@ def main():
                 compared = {p: found[p] if p in found else tuple(earlier[key_of[p]]) for p in world}
                 if found:
                     cache.put(compared_key, {}, {key_of[p]: compared[p] for p in world})
+                # The base players have left these out: a file made there is new to them.
+                compared |= {p: ('new', None) for p in world if gone.covers(p)}
                 players = Layers(game, cache, reader, live,
                                  {'resources.db': args.stock_sha256} | dict(offered))
             with timed('the stats checks'):
@@ -2207,7 +2258,8 @@ def main():
         problems = []
         with timed('the live files'):
             live_files = players.of
-            unmade = sorted(p for p, name in live_files.items() if name not in base_names and p not in world)
+            unmade = sorted(p for p, name in live_files.items() if name not in base_names and p not in world
+                            and not gone.covers(p) and not drops.covers(p))
             left = left_by_earlier_packs(rows, args.packs, unmade, base_layers.of, live, game, cache, live_id)
         for path in unmade:
             if path not in left:
@@ -2228,6 +2280,12 @@ def main():
             print(f'  {word:9} {path}: {why}; {where}')
             lines.append(f'{status}\t{path}\t{why}\t{name or "-"}\n')
         (work / 'files.tsv').write_text(''.join(lines))
+        if dropped:
+            print()
+            print(f'dropped ({len(dropped)}): made, but a drop row says they are no longer live; not compared, '
+                  'not packed')
+            for rule in drops.rules:
+                print(f'  drop      {rule}')
         if left:
             print()
             print(f'left from earlier versions of the packs ({len(left)}): live, no longer made, nothing refers '
