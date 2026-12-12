@@ -358,7 +358,7 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
 - The digest: each match prints `<project> <n>v<n>: decisions <hash> (<inputs> inputs, <notes> notes)`
   (`Decisions::line`). Equal hashes per cell prove equal decisions. `SRP_TRACE_DECISIONS=<file>` writes every hashed line,
   so two runs' files show where they part.
-- A refactor's gate: `srp-026g/scripts/bot-refactor/gate.sh` (the cfg-boundary rule, non-test and test clippy, the unit
+- A refactor's gate: `srp-026g/scripts/bot-refactor/gate.sh` (the cfg-boundary rule, the bot maps' keys, non-test and test clippy, the unit
   tests, the test names), and a digest run: `run-ab.sh` with `CELLS=cells-digest-smoke.env` per PR or
   `CELLS=cells-digest-checkpoint.env` at a checkpoint (Timed batteries cells included; every cell's decisions and per-tick
   fingerprint, `SRP_BENCH_FINGERPRINT`, identical in both arms).

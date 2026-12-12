@@ -2,6 +2,9 @@
 # The gate of a bot refactor PR (a change that must leave every bot decision as it was):
 #   1. the cfg-boundary rule (cfg_boundary.py) on the working tree against BASE's merge-base: no line added to,
 #      removed from or moved across a #[cfg(test)] / #[cfg(not(test))] boundary;
+#   1b. the bot maps' keys (tools/checks/bot_map_keys.sh, with a mapdata-srchash built here): the record
+#      (crates/mapdata/built-keys.tsv) still matches the tree's source digests, so a move inside mapdata or
+#      bots/tactics.rs / hazards.rs that changes a digest re-records it in the same PR;
 #   2. the server's own build: clippy --release of the match-server lib and bins WITHOUT cfg(test) (the decision
 #      digests prove only the test build), and a check of the lib's tests with the test-only features
 #      (client-test, jump-test) that no other step compiles;
@@ -26,6 +29,7 @@
 #   SRP_MIN_AVAIL_MB=<n>     and starts only with that much memory available
 #   ALLOW_GATED=1     the bench-hook step: report cfg-boundary breaches without failing
 #   SKIP_BOUNDARY=1   skip step 1 (a tree that is not a git checkout)
+#   SKIP_KEYS=1       skip step 1b (a tree that is only part of the repository)
 # Exit 0 only when every step passed; the last line is the verdict.
 set -euo pipefail
 
@@ -77,6 +81,20 @@ if [ "${SKIP_BOUNDARY:-0}" != 1 ]; then
   [ "${ALLOW_GATED:-0}" = 1 ] && args+=(--allow-gated)
   python3 "$HERE/cfg_boundary.py" "${args[@]}" > "$OUT/cfg-boundary.txt" || { tail -40 "$OUT/cfg-boundary.txt"; fail "cfg boundary"; }
   tail -1 "$OUT/cfg-boundary.txt"
+fi
+
+if [ "${SKIP_KEYS:-0}" != 1 ]; then
+  step "1b bot maps' keys"
+  rc=0
+  cargo_locked build --release --manifest-path "$ROOT/srp-026g/Cargo.toml" -p mapdata-srchash --message-format=json \
+    > "$OUT/srchash-build.json" 2> "$OUT/srchash-build.log" || rc=$?
+  [ "$rc" = 0 ] || { tail -20 "$OUT/srchash-build.log"; fail "mapdata-srchash build (log $OUT/srchash-build.log)"; }
+  SRCHASH=$(grep '"executable":"' "$OUT/srchash-build.json" | grep '"name":"mapdata-srchash"' \
+    | sed -E 's/.*"executable":"([^"]+)".*/\1/' | tail -1)
+  [ -x "$SRCHASH" ] || fail "no mapdata-srchash binary in $OUT/srchash-build.json"
+  BOT_MAP_KEYS_ROOT=$ROOT SRP_SRCHASH_BIN=$SRCHASH bash "$ROOT/tools/checks/bot_map_keys.sh" > "$OUT/bot-map-keys.txt" 2>&1 \
+    || { cat "$OUT/bot-map-keys.txt"; fail "bot map keys: re-record (tools/checks/bot_map_keys.sh --record) or bump an *_ALGO"; }
+  tail -1 "$OUT/bot-map-keys.txt"
 fi
 
 # One clippy run; a finding fails the gate unless the base's run had it too, and a failure clippy's findings do not
@@ -167,4 +185,4 @@ elif [ -s "$OUT/failed.txt" ]; then
   fi
   echo "  failing, as in the base run: $(tr '\n' ' ' < "$OUT/failed.txt")"
 fi
-echo "gate PASSED: cfg boundary, non-test clippy, features, test clippy, $total unit tests"
+echo "gate PASSED: cfg boundary, bot map keys, non-test clippy, features, test clippy, $total unit tests"
