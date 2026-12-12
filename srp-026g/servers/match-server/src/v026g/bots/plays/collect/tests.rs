@@ -556,6 +556,26 @@ fn a_battery_within_the_use_ray_needs_no_way() {
     assert_eq!(block(Vec3::new(30.0, 0.0, 12.0)), Some("no way to its stand lately"), "5 m off");
 }
 
+/// [goal floor] A battery whose stand is on no floor (a prop's top) is searched to the floor under it: a search that failed
+/// there lately blocks it too, though the mark lies further under the stand than a mark's height.
+#[test]
+fn a_no_way_at_the_floor_under_a_stand_on_no_floor_blocks_its_battery() {
+    let at = Vec3::new(25.0, 1.9, 12.0);
+    let block = |mark: Option<Vec3>| {
+        let mut s = Scenario::field(Mode::Batteries);
+        s.battery(BatteryState::Free(at));
+        s.bot(0, 0, Vec3::new(5.0, 0.0, 12.0));
+        s.no_way_to = mark.map(|m| (m, s.view.clock + 5_000)).into_iter().collect();
+        let cx = s.cx(0);
+        let stand = cx.stand_to_take(at).expect("a stand");
+        assert!((stand.y - 1.9).abs() < 0.01, "the stand is the battery's own spot, on no floor: {stand:?}");
+        cx.take_block(at)
+    };
+    assert_eq!(block(None), None);
+    assert_eq!(block(Some(Vec3::new(25.0, 0.0, 12.0))), Some("no way to its stand lately"), "the floor under it");
+    assert_eq!(block(Some(Vec3::new(40.0, 0.0, 12.0))), None, "elsewhere");
+}
+
 #[test]
 fn a_battery_no_way_was_found_to_lately_is_left_for_a_while() {
     let mut s = with_toxic(0.3);
