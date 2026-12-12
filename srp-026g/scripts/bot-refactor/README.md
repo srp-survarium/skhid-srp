@@ -32,6 +32,8 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
   (its header says how test modules and child files get theirs).
 - `glob_imports.py`: replaces a module file's `use <child>::*;` (`bots/mod.rs`'s `commander`, `drive`, `search`) with
   one `use <child>::<name>;` line per name used anywhere under it, the names only test code uses under `#[cfg(test)]`.
+- `move_items.py`: moves named column-0 items (a type with its `impl` blocks, or a `fn`) with their doc comments and
+  attributes, verbatim, from one bot file to the end of another; imports and paths are the next commit's.
 - `test_*.py`: unit tests (`tools/check bot-refactor`).
 
 ## Moves
