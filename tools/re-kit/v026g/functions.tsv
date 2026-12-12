@@ -2976,6 +2976,8 @@ va	status	ref_021d	name
 0x002cbb50	observed		survarium::pvp_match_core_cook::pvp_match_core_cook
 0x000e8dc0	observed		vostok::memory::calculate_desirable_resource_arenas
 0x000e2280	observed		vostok::buffer_vector<vostok::memory::platform::region>::push_back
+0x001ed900	observed		survarium::scaleform_movie_cook::translate_query
+0x001ed9c0	observed		survarium::scaleform_movie_cook::delete_resource
 0x005225a0	reviewed		Scaleform::Render::ImageSource::IsDecodeOnlyImageCompatible
 0x00524e90	reviewed		Scaleform::Render::ImageSource::CreateCompatibleImage
 0x0050b9c0	reviewed		Scaleform::Render::JPEG::ImageSource::CreateCompatibleImage

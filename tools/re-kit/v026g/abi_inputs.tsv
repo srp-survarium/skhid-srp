@@ -7854,6 +7854,16 @@ va	name	location	role	basis
 0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	entry ESP+4	stats: the memory_stats platform::allocate_arenas fills (0x1B3A1C0; engine_fixed_memory 0x1B3A208)	observed
 0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	ESI	the vector {begin, end, capacity end} (allocate_region: lea esi,[ebp-10h], 0xE11A6)	observed
 0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	EDI	the region {u64 size, address, the arena's record} (lea edi,[ebp-40h], 0xE11A3)	observed
+0x001ed900	survarium::scaleform_movie_cook::translate_query	ECX	the cook (0x9262388)	observed
+0x001ed900	survarium::scaleform_movie_cook::translate_query	entry ESP+4	the query (its path +0FCh, else +0F8h)	observed
+0x001ed9c0	survarium::scaleform_movie_cook::delete_resource	entry ESP+4	the flash movie resource (110h; +108h its movie block)	observed
+0x0021e9b0	survarium::login_menu::login_menu	EAX	the game (kept at +9Ch)	observed
+0x0021e9b0	survarium::login_menu::login_menu	ESI	the menu's memory (10Ch)	observed
+0x0021ec20	survarium::login_menu::query_resources	entry ESP+4	the login menu (the callback's receiver)	observed
+0x0028d330	survarium::login_menu::on_resources_ready	ECX	the login menu	observed
+0x0028d330	survarium::login_menu::on_resources_ready	entry ESP+4	the query's answers: the nth at +12Ch + n * 2E0h (the EULA text, a managed one, at +0F88h)	observed
+0x0021eb20	survarium::login_menu::on_deactivate	ECX	the login menu	observed
+0x0021ee10	survarium::login_menu::clear_resources	ECX	the login menu (+0F8h the login movie, +0FCh its cursor movie: flash movie resources, counted at +0D0h)	observed
 0x00243cb0	survarium::weapon::set_movable_static	ECX	the weapon (+1808h its attached models' holder, +1810h its model)	observed
 0x00172bf0	vostok::render::stage_shadow_direct::is_cached_caster	at 0x172BF0..0x172C1E	the surface's material record, found as render_surface::get_material_effects 0x158870 finds it (the same branches inlined): [[EDI+38h]+1Ch] the material instance and 0x16B070 by the vertex type [[EDI+38h]+48h], or without an instance or with byte 0x1F1D991 (use_one_material) set the default material's table 0x1E1B7BC through 0x34D7D0. Then record +5 (wind_motion) with cascade 0: AL 0; record +24h 8, 10h, 20h or 40h: 0; [[EDI+3Ch]+115h] (the model's movable byte): 0; else 1	observed
 0x00158870	vostok::render::render_surface::get_material_effects	at 0x158871..0x158894	the surface's +1Ch (its material_effects_instance, 0 none) and +48h (its vertex type, set by render_surface::load 0x158A83..0x158AFF); byte 0x1F1D991, the console variable use_one_material (its cc_bool 0xA94078, made at 0x84FF20; 0 in the image): set, or with no instance, the default material's record of the type (the table 0x1E1B7BC through 0x34D7D0)	observed
