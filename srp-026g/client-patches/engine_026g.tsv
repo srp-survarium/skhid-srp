@@ -519,3 +519,5 @@ engine_create_render_target	0x3bf930	ESP+4:manager ESP+8:name ESP+12:width ESP+1
 engine_release_render_target	0x3bfbc0	ESP+4:resource_manager ESP+8:render_target	void engine_release_render_target(struct resource_manager *manager, struct render_target *target)	stdcall
 engine_render_window_set_size	0x119ab0	EAX:width ESP+4:owner ESP+8:height ESP+12:mode ESP+16:force	void engine_render_window_set_size(unsigned int width, struct render_output_window *window, unsigned int height, unsigned int fullscreen, unsigned int force)	thunk
 engine_use_ssdo	0x3cd440	EAX:options	unsigned int engine_use_ssdo(const struct render_options *options)	thunk	
+engine_image_source_size	Scaleform::Render::ImageSource+0x14	ECX:source ESP+4:size	void engine_image_source_size(struct image_source *source, struct image_size *size)	virtual	
+engine_texture_made_on_this_thread	Scaleform::Render::TextureManager+0x1c	ECX:manager	unsigned char engine_texture_made_on_this_thread(struct texture_manager *manager)	virtual	
