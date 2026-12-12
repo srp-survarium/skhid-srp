@@ -582,3 +582,51 @@ python3 srp-026g/scripts/weapon-own-camo/painted.py toz_34_lefty --material weap
 ```
 
 Not seen in a game: its gloss and Fresnel values follow the TOZ-34 "Victory" paint's ranges.
+
+### Палессе · Across the water
+
+The river rises between two sisters' houses. In winter two sets of tracks cross the ice.
+When the water opens up again, the sisters see each other's lights. Each design keeps
+the two animals together on one side and sets them on opposite banks on the other.
+
+| Appearance | SOCOM 16 | Ash-12 | FN SCAR-H | VSSK |
+| --- | --- | --- | --- | --- |
+| High Water · beavers | 3365 | 3368 | 3371 | 3374 |
+| First Snow · wolves | 3366 | 3369 | 3372 | 3375 |
+| Homeward · lynxes | 3367 | 3370 | 3373 | 3376 |
+
+Each is a separate drop appearance for its own model. The same geometry, normal maps,
+decal charts and equipment compatibility carry over from the four standard looks.
+The three painted channels are color, gloss and Fresnel. Both model variants refer to
+the new materials. The standard models and previously available appearances keep theirs.
+
+The developer inputs for the animal drawings are the original 1992 Belarusian scans on
+Wikimedia Commons. Put the original JPEGs for the [beavers](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-3-Obverse.jpg),
+[wolves](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-5-Obverse.jpg) and
+[lynxes](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-10-Obverse.jpg) in
+`$SCANS` under their original filenames. The baker checks the three SHA-256 values.
+`notes.js` outlines just the animals. `engrave.js` clips their original hatching into
+the new landscapes. Only the baked textures go into the packs.
+
+Use a packs folder containing weapon-modules@34 and its adjacent build record,
+weapon-decal-uv@18, weapon-own-camo@14 and weapons-031@13. The last supplies the
+SCAR-H's lobby pose. Start with empty output paths for versions 35, 19 and 15.
+The tools used for this set were Python 3.13 with NumPy, SciPy and Pillow 13, Node 24,
+librsvg 2.63, a C++20 compiler with OpenMP, libpng and srp-game-data.
+
+```sh
+src=srp-026g/scripts/weapon-own-camo/palesse
+work=$(mktemp -d)
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=5 python3 "$src/collection.py" \
+    --packs "$SKHID_PACKS_DIR" --scans "$SCANS" --out "$work/maps"
+python3 "$src/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --game-data srp-026g/target/release/srp-game-data
+```
+
+The collection shares a source folder. The donor port and the sidecar use
+`hand_painted.py` to skip bodies whose prefix names a folder containing
+`collection.py`. The builder adds all twelve rows in one pass, writes the
+compatibility list, renders both lobby sizes and the wiki pictures, and checks
+the materials on both model variants before moving the packs into place.
+The art was reviewed on offline renders. In-game lighting and hand occlusion
+still need a play test.
