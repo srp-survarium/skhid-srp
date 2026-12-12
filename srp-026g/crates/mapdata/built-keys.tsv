@@ -2,8 +2,8 @@
 # SRC_SIGHT, and SRC_TACTICS (match-server's bots/tactics.rs and hazards.rs, comments left out), beside every
 # *_ALGO number of src/lib.rs and TACTICS_ALGO. tools/check bot-map-keys fails when a digest moved and no
 # *_ALGO of its builder did. Written by: tools/checks/bot_map_keys.sh --record
-SRC_GRID	d4e8f403577a4c72ceecbe53b0d252cc
-SRC_SIGHT	20495fafedf40e3a440cd3f1c11697eb
+SRC_GRID	d71bd167872c1e48a0eaa55ed5372e85
+SRC_SIGHT	abd863aef9feba2e9abcff70d861772a
 SRC_TACTICS	4102340870f6709fab056b24eeb6e3fd
 ALGO	GRID_ALGO	18
 ALGO	GAP_LINKS_ALGO	5

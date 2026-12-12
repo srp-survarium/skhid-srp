@@ -160,6 +160,13 @@ generic ones are shown)".
     four from the atlas; the emission pass binds `texture_emissive` from the material and reads it
     at the model's own UVs. A paint is never baked with a camouflage (no `data/camouflage`).
   - The lamp glass's new meshes are in weapon-decal-uv@16 (every body surface must be).
+  - **In first person** (the owner, 2026-12-12, revision 94: the Firebird's glow not seen at
+    all, a TOZ-34 paint's not "where weapon is"): up to revision 94 the game drew every
+    emission before the first person's pass, at the world's projection, so a held gun's glow
+    lay under the gun's own pixels or beside them, never on them (an optic of its own, as the
+    VSS's: nothing at all). Patch 385 draws it in the first person's pass (`client_patch.md`
+    3.147); third person and the lobby were right. Every glowing paint had it, the 0.69d0 ones
+    of weapon-modules@32 too.
   - Strengths are a start: the captures before the merge decide.
 - **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
   ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
@@ -729,5 +736,93 @@ OPENBLAS_NUM_THREADS=1 python3 "$art/bake.py" \
     --files "$SKHID_PACKS_DIR/weapon-modules-37/files" --scans "$SCANS" --out "$work/maps"
 python3 "$art/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
     --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+### After Hours
+
+These three stories use the standard whole and bare bodies, including their
+existing decal coordinates and fits. Each has a separate appearance and icons.
+
+| ID | Appearance | Where to look |
+| --- | --- | --- |
+| 3385 | RPK-74M “The Last Bar” | A note goes missing every autumn. Turn the model over to find a swallow in its place in the brass cage. |
+| 3386 | Pancor Jackhammer “Route Zero” | The midnight tram carries an extra passenger on the way home. Both sides share the ticket, so its lucky number 808808 reads the same in a mirror. |
+| 3387 | KRISS Vector “On Hold” | The hotel lobster takes a call from room 000. On the other side the dial replaces the operator and the cord becomes a key tag. |
+
+The art in `scripts/weapon-own-camo/afterhours` consists of original vector
+plates for each side and the view from above. Each plate fits the bounds of
+the complete model before the surfaces are grouped by material. The order of
+the materials in `collection.py` selects the corresponding masks in `bake.py`.
+All seven materials have their own diffuse, gloss, Fresnel and normal maps.
+`paint_maps.py` handles UV projection and DDS encoding for this set and One Short.
+
+Rebuild from the repository root with Python 3, NumPy, SciPy, Pillow with DDS
+encoding, Node, resvg and DejaVu Sans. Use weapon-modules@38 with its build
+record, weapon-decal-uv@22 and weapon-own-camo@18. The icon renderer also
+reads the stock database, base patch 19 and weapons-046@13. The output pack
+paths for weapon-modules@39, weapon-decal-uv@23 and weapon-own-camo@19 must be free.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/afterhours
+work=$(mktemp -d)
+OPENBLAS_NUM_THREADS=1 python3 "$art/bake.py" \
+    "$SKHID_PACKS_DIR/weapon-modules-38" "$SKHID_PACKS_DIR/weapon-decal-uv-22" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+### The VSS "Firebird"
+
+"Firebird" (3390, the VSS; weapon-modules@43, weapon-decal-uv@27, weapon-own-camo@23, over
+@39/@23/@19) is the Slavic tale of the firebird as one abstract painting in brush strokes. The strokes
+follow one flow from the muzzle to the butt and cover the gun's large surfaces, their top and bottom
+faces too. The colour tells the tale in order. The suppressor is dark coals, where the golden firebird
+flies. Embers cover the forend, where the grey wolf carries Ivan in silver. Smoke and night cover the
+receiver and the magazine, where the raven is. The stock is indigo, and the butt holds the dark-gold
+orchard of golden apples. Thin ember threads leave the bird and run back through the whole painting.
+They are dark by day and glow at night: each of the three materials has an emission map at
+strength 0.5 that flickers like the Rem 700 "Soot"'s (0.1 Hz, depth 0.7; `painted.Glow`, see "Glow").
+The paint is worn and dusty like 0.69d0's paints. The normals are the plain VSS's.
+
+The maps are painted by each texel's place on the gun (`vss_firebird/`). The side of the gun is one
+canvas in millimetres, and the suppressor is its own strip unrolled around the barrel's axis. The
+stock's sides and the magazine share mirrored texels, so nothing on them reads one way only. The same
+tools give the same bytes.
+
+```sh
+src=srp-026g/scripts/weapon-own-camo/vss_firebird
+$src/make_maps.sh "$SKHID_PACKS_DIR/weapon-modules-39/files" <work>
+python3 $src/build.py --maps <work>/maps --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The art was reviewed on offline renders, by day and at night. Its look in the game's light has not
+been seen yet.
+
+### The Ferryman's Toll
+
+The raven asked for the moon. The ferryman paid with the one in the water.
+By morning his boat had come back alone.
+
+The TOZ-34 appearance (3388) has one river. Follow the crescent into the long
+feathers, past the empty boat and along the two gold banks visible from above.
+`toz_34_moonwake/bake.py` projects `river.svg` across the original surface,
+keeps the grain and worn edges, and uses the original normal map. Both models
+use the `obolus` material. Its emission map gives the moon and the raven's eye
+a warm glow and the water a cooler one. The native shader pulses once every
+four seconds (see [emission](renderer-026g.md#33-emission-gbuffer_emissive_passps)).
+
+Rebuild with Python 3.13, NumPy 2.4.4, SciPy 1.17.1, Pillow 12.2 and resvg 0.50.
+Keep weapon-modules@43 and its build record, weapon-decal-uv@27 and
+weapon-own-camo@23 in the packs directory. The script creates weapon-modules@44,
+weapon-decal-uv@28 and weapon-own-camo@24, including both lobby icons, and
+writes the wiki image and the compatibility list.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/toz_34_moonwake
+OPENBLAS_NUM_THREADS=1 python3 "$art/build.py" \
+    --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
     --game-data srp-026g/target/release/srp-game-data
 ```

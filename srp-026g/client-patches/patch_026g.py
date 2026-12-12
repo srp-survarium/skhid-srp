@@ -938,7 +938,7 @@ WORLD_UNPACK = (
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 93
+REVISION = 94
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -3362,6 +3362,11 @@ INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot
                             "0x3B31BE, otherwise the domain search at 0x3B31A6", None, None)
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
+
+# Patch 360 (the Rust patch model_sort, README "renderer::sort_models in the same order"): the two calls of
+# renderer::sort_models (stdcall, the list, the stage, the LOD flag; `ret 0Ch`)
+INSTALLS[0x177B6F] = (CALLEE, "stage_gbuffer::execute's renderer::sort_models: model_sort (Rust `call` hook)", None, None)
+INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: model_sort (Rust `call` hook)", None, None)
 
 # Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "

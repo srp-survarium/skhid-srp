@@ -27,7 +27,8 @@ the paint's name for it and its maps, of the same length (a binary config's stri
 Prints each pack.json's sha256 for release/content.tsv.
 
 A collection can call build() with several rows and several materials per row in one pack
-version. See palesse/build.py. Each Material supplies only the channels it changes.
+version. See palesse/build.py. Each Material supplies only the channels it changes, and its glow
+if it has one (vss_firebird/build.py).
 """
 import argparse
 from dataclasses import dataclass
@@ -46,6 +47,8 @@ from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'wiki'))
+sys.path.insert(0, str(HERE.parent / 'research-mode'))
+import bcw  # noqa: E402
 import render_paints as art  # noqa: E402
 from render_paints import make_pack as camo, renderer  # noqa: E402
 
@@ -53,6 +56,29 @@ TABLE = 'gameplay/weapon_modules.srpm'
 MAPS = ('', '_nmap', '_smap', '_fmap')
 ICONS = HERE.parents[1] / 'servers/web-server/wiki/icons'
 TEMPLATE = 'gameplay/items/upgrades/camouflages/premium/camo_new_year.options'
+GLOW_OPTIONS = 'textures/weapons/sniper/rem_700/rem_700_summer17_glow.options'  # the Rem 700 "Soot"'s glow
+
+
+@dataclass(frozen=True)
+class Glow:
+    """An emission map, <maps>_glow.dds, drawn by 0.26g's G-buffer emission pass: its colour times
+    `strength`, and with `flicker` (hz, depth) times (1 + 0.5 sin(2 pi hz t)) depth
+    (docs/notes/weapon-camo.md, "Glow")."""
+    strength: float
+    flicker: tuple[float, float] | None
+
+    def set(self, data, texture):
+        config = bcw.loads(data)
+        effect = config['material']['g_stage']['effect']
+        hz, depth = self.flicker or (1.0, 1.0)
+        for key, value in dict(use_emissive=True, use_emissive_map=True, texture_emissive=texture,
+                               constant_emissive=(1.0, 1.0, 1.0, 1.0), constant_emissive_multiplier=self.strength,
+                               use_emissive_flickering=self.flicker is not None,
+                               constant_emissive_flickering_frequency=hz,
+                               constant_emissive_flickering_intensity=depth).items():
+            assert 'value' in effect[key], key
+            effect[key]['value'] = value
+        return bcw.dump(config)
 
 
 def bodies():
@@ -108,6 +134,7 @@ class Material:
     maps: Path                 # Input file prefix (without suffix and extension).
     channels: tuple = MAPS
     texture_name: str | None = None  # If the material and texture basenames differ.
+    glow: Glow | None = None
 
     def add(self, files, added, material):
         """Keep the offsets of the binary configs. The material and its textures need not
@@ -129,6 +156,10 @@ class Material:
             data = data.replace(old.encode() + b'\0', new.encode() + b'\0')
             added[f'textures/{new}.dds'] = Path(f'{self.maps}{suffix}.dds').read_bytes()
             added[f'textures/{new}.options'] = (files / f'textures/{old}.options').read_bytes()
+        if self.glow:
+            data = self.glow.set(data, dest + '_glow')
+            added[f'textures/{dest}_glow.dds'] = Path(f'{self.maps}_glow.dds').read_bytes()
+            added[f'textures/{dest}_glow.options'] = (files / GLOW_OPTIONS).read_bytes()
         added[f'material_instances/{painted}.material'] = data
         return painted
 

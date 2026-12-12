@@ -206,6 +206,8 @@ pub mod shadow_caster_find;
 pub mod god_rays_once;
 // patch 224: a forward stage copies the scene only where a reader is: the sky's for its models, the opaque one never
 pub mod forward_copy;
+// patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
+pub mod first_person_emission;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
 // patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
@@ -331,6 +333,8 @@ pub mod own_input;
 pub mod history_depth;
 // patch 354: a relayed input past the event horizon is played at its tick while the world keeps a state from before it
 pub mod late_relay;
+// patch 360: renderer::sort_models in the same order, its keys read once, without a call per compare
+pub mod model_sort;
 // patch 355: the cook's room keeps 24 MiB of its 112; three fixed arenas are made in the rest, not reserved
 pub mod cook_room;
 // patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena

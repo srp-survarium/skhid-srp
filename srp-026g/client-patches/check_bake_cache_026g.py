@@ -102,6 +102,7 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE, UC_H
 from unicorn.x86_const import UC_CPU_X86_PENRYN, UC_CPU_X86_WESTMERE, UC_X86_REG_CR0, UC_X86_REG_CR4, UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EIP
 
+import check_memory_profile_026g as profile
 import patch_026g as base
 
 COOK = 0xA264E80                                   # the baker (camouflage_decal_texture_type_baker_cook)
@@ -120,7 +121,7 @@ TRIM, STOCK_RECORDS, FOLDER_BYTES, DISK_LOW = 0x131F90, 1024, 3 << 30, 50 << 20
 LOG_FILTER_ON, IS_DEBUGGER_PRESENT = 0x1F1D60C, 0x870194
 NAMES = 0xAC3334
 CRC_STEP, TABLE = 0x42050, 0x1C210                   # the CRC-32 step; the table's maker (0x225FD68)
-BUFFER, CRC_STATE = 0x40000000, 0x31000000 + 0xF0000
+BUFFER, CRC_STATE = 0x60000000, 0x31000000 + 0xF0000  # outside profile.Run's heap
 IAT = {"FindFirstFileA": 0x870238, "FindNextFileA": 0x87023C, "FindClose": 0x870228, "CreateFileA": 0x870048,
        "ReadFile": 0x870064, "WriteFile": 0x870108, "CloseHandle": 0x870040, "DeleteFileA": 0x87021C,
        "CreateDirectoryA": 0x870220, "GetTickCount": 0x870090, "GetCurrentThreadId": 0x870118,
@@ -460,7 +461,7 @@ class Game:
     def start(self):
         """game::game from before its delete's call (the folder's buffer_string at [esp+470h]) to
         0x1E945A."""
-        sp = STACK + 0x8000
+        sp = STACK + 0x80000
         string = self.string(FOLDER, sp + 0x470)
         regs = {UC_X86_REG_EAX: string, UC_X86_REG_EBX: 0x1111, UC_X86_REG_ESI: 0x2222, UC_X86_REG_EDI: 0x3333,
                 UC_X86_REG_EBP: 0x4444}
@@ -598,19 +599,25 @@ class Game:
 
 
 class Crc:
-    """The exe's sections alone, with no hook on every instruction: the CRC-32
-    step on large buffers at full speed, on a processor model (`cpu`, unicorn's: what CPUID tells)."""
+    """Run the CRC step after the patched game's CPU feature selection."""
     def __init__(self, data, size, cpu=None):
-        self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
-        if cpu is not None:
-            emu.ctl_set_cpu_model(cpu)
+        if cpu is None:
+            self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
+            for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
+                begin = base.IMAGE_BASE + rva
+                emu.mem_map(begin, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
+                emu.mem_write(begin, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        else:
+            # Patch 293 selects PCLMULQDQ once at memory.arenas_ready. Jumping
+            # straight to the CRC step leaves even Westmere on the baseline.
+            run = profile.Run(data, cpu=cpu)
+            self.emu = emu = run.emu
+            emu.hook_del(run.step_hook)
         # SSE on, as Windows has it (CR4.OSFXSR, OSXMMEXCPT; CR0.MP, not EM)
         emu.reg_write(UC_X86_REG_CR4, emu.reg_read(UC_X86_REG_CR4) | 0x600)
         emu.reg_write(UC_X86_REG_CR0, (emu.reg_read(UC_X86_REG_CR0) | 0x2) & ~0x4)
-        for _, rva, vsize, raw, rsize, _ in base.Headers(data).sections(data):
-            begin = base.IMAGE_BASE + rva
-            emu.mem_map(begin, (max(vsize, rsize) + 0xFFF) & ~0xFFF, UC_PROT_ALL)
-            emu.mem_write(begin, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
+        if cpu is not None:
+            run.start()
         for at in (STACK, STOP):
             emu.mem_map(at, 0x100000, UC_PROT_ALL)
         emu.mem_map(BUFFER, (size + 0x2000 + 0xFFF) & ~0xFFF, UC_PROT_ALL)
@@ -699,7 +706,7 @@ def main():
         print(f"  {'ok' if ok else 'FAIL'}  {text}")
 
     # the players' game data: patches with textures (12, 54), item stats only (53)
-    data = {12: TEXTURES, 53: STATS, 54: [("textures", None), ("textures/b.dds", (500, 0x99))] + DECALS}
+    data = {12: TEXTURES, 13: [], 53: STATS, 54: [("textures", None), ("textures/b.dds", (500, 0x99))] + DECALS}
     inputs = fingerprint(data)
     stamp = made(inputs)
     a, b = dds(2048, 1024, 1398097), dds(1024, 1024, 1398097, b"DXT5")
@@ -708,6 +715,7 @@ def main():
     for label, exe in (("the original", original), ("the build", built)):
         game = Game(bytes(exe))
         game.data(data)
+        game.files[DATA + "resources.db"] = archive(TEXTURES[:2] + [("textures/character/a_camo.dds", (32, 1))])
         game.dirs.add(FOLDER)
         game.files[FOLDER + "\\" + STAMP] = stamp
         game.files[FOLDER + "\\a_s1d.dds"] = a
@@ -730,11 +738,12 @@ def main():
                and len(tables) == 6 and all(c[0] == ("VirtualAlloc", "VirtualFree")[i % 2] for i, c in enumerate(tables))
                and (game.read(LIST), game.read(LIST + 8)) == (STORAGE, STORAGE + STOCK_RECORDS * RECORD),
                f"a folder stamped with this format and the game data's fingerprint ({stamp.decode().strip()}, the "
-               f"three patches' tables read in pages given back after): kept, {[r[0] for r in records]} in the "
+               f"stock and four patches read with three allocations; smaller tables reuse the pages): kept, {[r[0] for r in records]} in the "
                f"list (CRC 0, sizes, ages 1 and 2, {game.read(BYTES)} bytes), the file cut short deleted, the rest "
                f"left, no delete; the list in the baker's own {STOCK_RECORDS} records")
         log = game.files.get("srp_patches.log", b"")
-        report(log == b"srp: bake_cache: the baked textures kept: " + stamp,
+        report(log.splitlines() == [b"srp: bake_cache: the baked textures kept: " + stamp.strip(),
+                                    b"srp: bake_cache: the game data's own camouflage textures: 1"],
                f"srp_patches.log: {log.decode().strip()!r}")
 
         # a kept file's loads (check_loaded_baked_texture, the game's own)
@@ -762,6 +771,15 @@ def main():
             and FOLDER + "\\a_s1d.dds" not in game.files
         assert ok and kept != gone, (ok, kept, gone, game.calls[-8:])
         return kept, game.files.get(FOLDER + "\\" + STAMP)
+
+    # Patch 13 fits in the preceding table's room but ends early. Its old
+    # trailing bytes must never complete the new patch's header-declared size.
+    game = Game(bytes(built))
+    game.data({12: TEXTURES, 13: TEXTURES})
+    last = DATA + "resources.db.patch_13"
+    game.files[last] = game.files[last][:-1]
+    report(game.start() and game.files.get(FOLDER + "\\" + STAMP) == made(fingerprint({12: TEXTURES, 13: None})),
+           "short read into reused pages: patch 13 counts as unreadable")
 
     stats55 = dict(data | {55: STATS})
     texture55 = dict(data | {55: TEXTURES})

@@ -1090,7 +1090,12 @@ def test_rust_code(original, image, before):
         if x["module"] == "image" and x["field"] in ("baker", "baker_ages"):
             game_flags.update({x["offset"] + f["offset"]: f'{x["field"]}.{f["field"]}' for f in engine_026g.fields()
                                if f["kind"] == x["target"] and f["of"] != "size"})
-    inside = lambda a: any(d.va <= a < d.va + d.size for d in data) or a in shared_fields or a in game_flags
+    # patch 355's size of the cook's room, the bytes the cook keeps (cook_room.rs)
+    for x in engine_026g.fields():
+        if x["module"] == "image" and x["field"] == "cook":
+            game_flags.update({x["offset"] + f["offset"]: f'cook.{f["field"]}' for f in engine_026g.fields()
+                               if f["kind"] == x["target"] and f["field"] == "room_bytes"})
+    inside =lambda a: any(d.va <= a < d.va + d.size for d in data) or a in shared_fields or a in game_flags
     check(all(inside(a) for a in absolute),
           f"its stores to absolute addresses ({len(absolute)}) are all in its own data and state ({', '.join(own)}), or fields of "
           f"an older patch's state it shares (`.srpd`: {', '.join(f'{b:#x} {k}' for b, k in shared)}), or a flag "
