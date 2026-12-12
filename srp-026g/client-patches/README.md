@@ -8098,8 +8098,8 @@ costs about the cached casters times the casters of the frame before: 0.3 ms of 
 at 5 players, 0.9 ms at 16 (each player's surfaces are casters of every cascade that holds them).
 
 Patch 326 (`shadow_direct.split`, 0x173261: the loop's walk of one cascade, after it emptied the
-cascade's two lists) walks the cascade itself, as the game does: the same calls of
-is_cached_caster and push_back (0x176000), in the same order, with the same casters. Only the
+cascade's two lists) walks the cascade itself, as the game does: is_cached_caster's question
+and the same calls of push_back (0x176000), in the same order, with the same casters. The
 search is different: a table made once a cascade from the frame before's list, by surface, holding
 the first caster of the list with that surface, which is what `find` returns. So every caster goes
 to the same list as before, in the same order, every frame. The walk is left to the game for a
@@ -8107,8 +8107,25 @@ list longer than its room of 4096 casters (only after an assert of push_back let
 caster without a surface. The table is 16 KiB on the render thread's stack, made for each cascade:
 nothing in the arena.
 
+is_cached_caster's answer is the surface's material (its record's wind_motion, in the first
+cascade, and a skinned vertex type) and its model's movable byte. At the split the game finds the
+material again for every caster of every cascade (surface, material, record), objects last read
+several culls earlier. The patch keeps the material's part in the caster instead: where
+`prepare_visibile_objects` pushes a caster into the cascade's list (0x17556B, the only push into
+those lists), right after its filter and sort read that record, `shadow_caster_kept_push`
+(`shadow_caster_kept_026g.asm`) writes what the surface's own material says into the caster's
+byte +5 (a byte of the caster the game never reads), then makes the game's push. The walk takes
+the material from that byte. Only what cannot change by the split is kept: a material is made
+before its model is handed out and never written afterwards. What is written at any moment,
+with no regard to the frame, is read by the walk at the split, where the game reads it: the
+model's movable byte (game code: a weapon shown, a battery dropped or taken) and the console's
+`use_one_material`, under
+which, as for a surface with no material of its own, the game's function is asked as before.
+Every caster goes to the same list as before.
+
 Rendering only: nothing a match computes. Checked with `check_shadow_caster_find_026g.py`
-(Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played.
+(Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played; the kept
+byte's saving not measured.
 
 ## The armour rolls of movement (patch 228, unreleased)
 

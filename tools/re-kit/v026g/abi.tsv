@@ -618,7 +618,7 @@ va	name	source	ret_cleanup	result
 0x0016af10	vostok::render::material_effects::get_used_textures	manual	4	
 0x0016af80	vostok::render::material_effects_instance::material_effects_instance	manual	0	EAX: owner
 0x0016b070	vostok::render::material_effects_instance::get_material_effects	manual	4	EAX: selected material-effects record pointer; fallback and null behavior described in notes
-0x0016b0c0	vostok::render::material_effects_instance::get_material_effects_or_new	manual	4	EAX: selected material-effects record pointer; fallback and null behavior described in notes
+0x0016b0c0	vostok::render::material_effects_instance::get_material_effects_or_new	manual	4	EAX: the record whose vertex type (+24h) is the key, else the first unused one (+24h -1), else 0; only on_effect_ready 0x136526 calls it, on the instance it made at 0x1363FB
 0x0016b2c0	vostok::render::effect_system_colored::compile	manual	12	
 0x0016b640	vostok::render::effect_system_line::compile	manual	12	
 0x0016b830	vostok::render::effect_system_ui::compile	manual	12	
@@ -3393,3 +3393,4 @@ va	name	source	ret_cleanup	result
 0x002cbb50	survarium::pvp_match_core_cook::pvp_match_core_cook	manual	0	EAX the cook: the static 0x9261E38 (game::game makes it once, 0x1E99AE, guard bit 2000h of 0xA2B4090), its room the 7000000h bytes of .data before it (+24h the base 0x2261E38 at 0x2CBBAD, +28h the bytes at 0x2CBBB7), registered with register_cook 0x102D10
 0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	manual	0	EDX:EAX the resource arenas' bytes: the useful memory (physical, the page file) and the address space (stats +40h..) each less the kernel's, "engine(fixed)" and the video share, the smaller of the two (0.10b memory_win.cpp; CHECK_OR_EXIT "Not enough memory" when the minimum does not fit); called twice by platform::allocate_arenas (0xE99C6 before the arenas are reserved, then with the detected video memory)
 0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	manual	0	copies the 10h-byte region at EDI to the vector ESI's end and moves the end; a full vector asserts (0xE2284)
+0x00243cb0	survarium::weapon::set_movable_static	manual	0	void; writes 1 to the movable byte (+115h) of the weapon's model instances: [[weapon+1808h]+108h]+108h and [[weapon+1808h]+10Ch]+108h when set, [[weapon+1810h]+108h] (0x243CE4, 0x243D1B, 0x243D2D); the game thread's, from on_show 0x243F6A
