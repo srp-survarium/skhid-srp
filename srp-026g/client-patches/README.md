@@ -289,6 +289,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/own_input.rs`, `src/own_input.toml`, `src/vostok/own_input.rs`, `check_own_input_026g.py` | Patch 351: an own input whose tick is 150 ms or more behind the frame that would send it goes on the last tick before that frame, where the game sends it; under that the game's own tick (README "An own input after a long frame", `../docs/notes/client_patch.md` 3.143). Sites `own_input.snap_tick` (0x2D4EFB) and `own_input.kit_snap_tick` (0x2D503B) |
 | `rust/patches/src/history_depth.rs`, `src/history_depth.toml`, `sites_026g.tsv` (`match_core.history_sized`), `check_history_depth_026g.py` | Patch 353: a game keeps 21 states of its world, a second, where it kept 11 (README "A second of kept worlds"; `../docs/notes/resync_line_loss.md`; `tools/check history-depth`): the server's answer on an own input that came late is taken up to 950 ms after the input's tick, not 450. The event horizon stays 500 ms; nothing a match computes |
 | `rust/patches/src/late_relay.rs`, `src/late_relay.toml`, `src/vostok/input_age.rs`, `sites_026g.tsv` (`change_input.player_age`, `change_input.profile_age`), `fields_026g.tsv` (`core_world.newest_state`, `history_item.older`, `change_input_body`, `change_profile_input_body`), `check_late_relay_026g.py` | Patch 354: an input from the server that comes after the event horizon is played at its tick while the world keeps a state from before it, not moved to a tick of this game's own (README "A late relay at its tick"; `../docs/notes/resync_line_loss.md`; `tools/check late-relay`). With patch 353's 21 states: up to 950 ms after the tick. The server's rule on how late an input may be relayed at its tick is not changed; nothing a match computes |
+| `rust/patches/src/cook_room.rs`, `src/cook_room.toml`, `src/vostok/cook_room.rs`, `sites_026g.tsv` (`cook.room_made`, `memory.fixed_counted`), `fields_026g.tsv` (`cook_room`, `pvp_match_core_cook`, `region_list`), `check_history_depth_026g.py` | Patch 355: the match core's cook keeps 24 MiB of its 112 MiB room in the image's data; the resources helper, survarium and network arenas (80 MiB) are made in the rest, not reserved and committed at the start (README "The cook's room hosts three arenas"). They stay in "engine(fixed)", so the resource arenas and the video budget are the original's; a world's count of kept states is at most the 31 the room holds (`-debug_hash_mismatch`'s 128 too). Nothing a match computes |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -9571,3 +9572,54 @@ step, no registering, and a timed scope's question is answered by a stub.
 `check_amp_server_026g.py` (`tools/check amp-server`) runs the end of `System::Init`, the exit
 handler, `present`'s call and a new movie's question in the original and the build. Not run in a
 game: that movies load and unload and that the game closes cleanly are read from the code above.
+## The cook's room hosts three arenas (patch 355, unreleased)
+
+The match core's cook (`pvp_match_core_cook`, the static 0x9261E38 that game::game makes once)
+builds each match's world in a room of 112 MiB of the image's zero-filled `.data` right before it
+(base 0x2261E38 at 0x2CBBAD, size 7000000h at 0x2CBBB7; the one `.reloc` fixup into the room is
+that base, 0x2CBBB3): the match core, then a state for each tick it keeps, `count x 0C0BCCh +
+3AE40h` bytes (0x2CC012..0x2CC020). A game counts (`max_ping_time_in_ms` + 250) / 50 + 1, 11 to 26
+(21 with patch 353): under 20 MiB. Only `-debug_hash_mismatch`'s 128 states need the 112. Image
+pages are in every process whether touched or not, and cannot be given back; the engine meanwhile
+reserves and commits its fixed arenas from the address space at its start
+(`platform::allocate_arenas` 0xE9580), which players' 32-bit games run out of.
+
+The patch (`cook_room`, three lohooks; `vostok::cook_room`):
+
+- **`cook.room_made`** (0x2CBBCC, the end of the cook's constructor): the room is
+  24 MiB (`CookRoom`, the patch's one size). The cook's own test (0x2CC029) then holds a world to it.
+- **`memory.fixed_counted`** (0xE98CD, in `platform::allocate_arenas` once "engine(fixed)" is
+  summed, before anything is reserved): the arenas "resources helper allocator" (32 MiB, patch
+  124), "survarium" (32 MiB) and "network" (16 MiB) are given starts in the room's tail
+  [0x3A70000, 0x9260000), 64 KiB apart, written to their records (allocator_data +10h), and taken
+  off the list the engine reserves from. allocate_region writes a start only for the regions still
+  on the list (0xE12A1..0xE12B8), and memory::initialize then makes each heap at its record's
+  start, as for the engine's "CRT allocator", whose arena is a static of the image too. An arena
+  that does not fit (a larger `-rh_allocator`) is left to the engine. They are still counted in
+  "engine(fixed)", so `calculate_desirable_resource_arenas` (0xE8DC0) sizes the resource arenas
+  and the video budget as before: the 80 MiB go to the video driver and the rest of the process,
+  not to the engine.
+- **`match_core.history_sized`** (order 1, after patch 353's): a world keeps at most the 31
+  states the 24 MiB hold. The cook's test at 0x2CC029 only asserts and builds the world anyway, so
+  without it a larger count would run into the hosted arenas. `-debug_hash_mismatch` (a developer
+  option) keeps 31 states, not 128.
+
+- **Nothing frees them:** the exe's four VirtualFree calls are 0xE800C and 0xE9280 in the
+  startup arena code and 0x52145C, 0x52149F outside the engine's memory; no arena is freed at the
+  exit. The patches' memory report and profiler read the arenas
+  from their records and accept image pages (readable: committed, `PAGE_WRITECOPY` or
+  `PAGE_READWRITE`).
+- **What changes:** 80 MiB less reserved and committed at the start; where the three arenas lie.
+  Nothing a match computes; no row in `../crates/session/src/v026g/simulation_changes.tsv`.
+
+Measured (2026-12-12, Wine, headless: map 500 from an empty replay at 1920x1080, `SKHID_MEMORY_PROFILE=on`,
+a Scroll Lock snapshot after the first picture; main's exe against this one, one run each): the
+address space free 1362.6 -> 1448.4 MiB (+85.8; thread stacks and other private memory move by a
+few MiB between runs), the largest free region 853.4 MiB in both (the three reservations were not
+beside it; their place is now free regions of 71.1 and 40.3 MiB). "engine(fixed)" 2339569656 bytes
+and the video budget (1803313160 / 1803497480) as before. The log has `cook room: arena ... not
+reserved` for the three, the engine's dump shows them at 0x3A70000, 0x5A70000 and 0x6A70000, and
+the snapshot walks their heaps (helper 2.4 MiB used, survarium 3.9 MiB, network 144 B). The
+match world was built in the 24 MiB and the map drawn. `check_history_depth_026g.py` runs the
+cook's constructor (112 MiB in the original, 24 MiB in the build) and the count (128 with the debug
+option: 31 in the build). Not run on Windows; not played in a match.

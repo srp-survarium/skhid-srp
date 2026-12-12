@@ -224,6 +224,12 @@ survarium::object_environment_probe_methods	rtti	-4	u32	native complete object l
 survarium::object_environment_probe_methods	size	40	size	ten methods, insert/remove at indices 8 and 9
 survarium::image	visual_methods	0xA029B4	obj<survarium::render_visual_methods>	render_visual native vtable including RTTI at -4
 survarium::image	light_methods	0xA0ADEC	obj<survarium::object_light_methods>	object_light native vtable including RTTI at -4
+survarium::image	cook_room	0x2261E38	u32	pvp_match_core_cook's room: 7000000h bytes of the image's zero-filled .data (its constructor 0x2CBB50 writes the base at 0x2CBBAD and the size at 0x2CBBB7), up to the cook itself; the one .reloc fixup into it is that base (0x2CBBB3); on_resources_loaded builds the match world in its first bytes (0x2CC081..0x2CC11A); patch 355
+survarium::image	cook	0x9261E38	obj<survarium::pvp_match_core_cook>	the match core's cook, a function-local static that game::game makes once (0x1E99AE, guard bit 2000h of 0xA2B4090); it lies right past its room
+survarium::pvp_match_core_cook	room	0x24	u32	its room's start (0x2CBBAD; on_resources_loaded's placement new of the match world, 0x2CC0BE)
+survarium::pvp_match_core_cook	room_bytes	0x28	u32	its room's bytes (0x2CBBB7); on_resources_loaded refuses a world that needs more (0x2CC01D..0x2CC029, an assert that goes on to build it), nothing else reads it
+survarium::history_item	size	0xC0BCC	size	a kept state with its pool link: on_resources_loaded counts the states' bytes by it (imul edx,edx,0C0BCCh at 0x2CC012) and the pool (0x2D3EA0) chains them that far apart
+survarium::match_world_beside_states	size	0x3AE40	size	what a match world takes in the cook's room beside its states (lea edi,[esi+3AE40h] at 0x2CC020): the match core at the room's start (19240h, the allocator over the rest from +19240h at 0x2CC096) and the players' 21C00h (0x2CC0CB)
 survarium::image	ambient_light_methods	0xA0AC4C	obj<survarium::object_ambient_light_methods>	object_ambient_light native vtable including RTTI at -4
 survarium::image	particle_methods	0xA0AFAC	obj<survarium::object_particle_visual_methods>	object_particle_visual native vtable (its first, of the object at +0) including RTTI at -4
 survarium::image	probe_methods	0xA0ABEC	obj<survarium::object_environment_probe_methods>	object_environment_probe native vtable including RTTI at -4
@@ -1238,6 +1244,14 @@ vostok::memory::image	video_memory	0x1B3A1F0	obj<vostok::memory::video_memory>	t
 vostok::memory::video_memory	detected_low	0x0	u32	the video memory detected (a u64: its low word; 0x106300's answer, 0xE9C52), the percentages' 100 %
 vostok::memory::video_memory	budget_low	0x8	u32	the engine's video memory budget (a u64: its low word; its "video memory stats for engine" size)
 vostok::memory::video_memory	budget_high	0xC	u32	the engine's video memory budget (a u64: its high word)
+vostok::memory::allocate_arenas_frame	regions	0x11CC	ptr<vostok::memory::region_list>	platform::allocate_arenas' third argument (0xE9580: entry ESP+14h, past the 11A8h of its frame and four pushes; mov ecx,[esp+11DCh] at 0xE9885 under four pushes): allocate_region's list of the fixed arenas to reserve, [ebp-10h] there (0xE11D3)
+vostok::memory::region_list	begin	0x0	ptr<vostok::memory::region>	a buffer_vector<platform::region>'s first region (allocate_region's alloca, 0xE116D..0xE117C)
+vostok::memory::region_list	end	0x4	ptr<vostok::memory::region>	past its last region (push_back 0xE2280 moves it; allocate_arenas 0xE8430 pops the empty ones; the loop at 0xE12A1 walks to it)
+vostok::memory::region	size	0x10	size	platform::region: {u64 size, address, data} (0.10b memory_platform.h; allocate_region fills [ebp-40h]..[ebp-34h] at 0xE11A9..0xE11AF, the fixed sum steps 10h at 0xE98A9)
+vostok::memory::region	bytes_low	0x0	u32	the arena's bytes (a u64: its low word; the fixed sum adds it, 0xE98A0)
+vostok::memory::region	bytes_high	0x4	u32	the arena's bytes (a u64: its high word)
+vostok::memory::region	reserved_at	0x8	u32	where it was reserved, 0 before (allocate_region writes it to the record's start, 0xE12A8..0xE12B0)
+vostok::memory::region	record	0xC	ptr<vostok::memory::arena_record>	the arena's allocator_data record (allocate_region: mov [ebp-34h],ebx at 0xE11AF; [edx+10h] its start at 0xE12B0)
 vostok::memory::mspace	small_map	0x0	u32	malloc_state.smallmap: a bit a small bin that holds chunks (mspace_malloc 0x10135F reads it; 0x10142E clears a bin's bit as it takes its last chunk and leaves the bin's fd at that chunk)
 vostok::memory::mspace	tree_map	0x4	u32	malloc_state.treemap: a bit a tree bin that holds chunks (mspace_malloc 0x101383 tests it before tmalloc_small)
 vostok::memory::mspace	dv_size	0x8	u32	malloc_state.dvsize: the designated victim's bytes, a free chunk in no bin (mspace_malloc 0x101372 compares a small request with it)
