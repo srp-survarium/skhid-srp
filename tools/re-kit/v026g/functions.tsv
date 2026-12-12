@@ -2937,3 +2937,11 @@ va	status	ref_021d	name
 0x002d4c30	verified		survarium::game_state_history::unlink_oldest [descriptive]
 0x002d3c20	verified		survarium::game_state_history::item_at_or_before [descriptive]
 0x0027e6b0	verified		survarium::game_state_history::item_before [descriptive]
+0x000e7710	observed		vostok::resources::queries_result::end_and_delete_self
+0x000e7580	observed		vostok::resources::queries_result::push_to_grm_cache
+0x000e7200	observed		vostok::resources::queries_result::~queries_result
+0x000e7630	observed		vostok::resources::queries_result::mark_inconsistent_qualities_as_failed
+0x00102370	observed		vostok::resources::resources_manager::dispatch_callbacks
+0x001026b0	observed		vostok::resources::resources_manager::dispatch_tasks_finished_callback
+0x000fbed0	observed		vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear
+0x001276b0	observed		boost::detail::function::void_function_obj_invoker1<bind_t<void,mf2<void,render_model_cook,queries_result&,cook_intermediate_data*>,...>,void,queries_result&>::invoke

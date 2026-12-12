@@ -3355,3 +3355,9 @@ va	name	source	ret_cleanup	result
 0x002d4c30	survarium::game_state_history::unlink_oldest [descriptive]	manual	0	EAX the list's oldest state, unlinked (0 for an empty list); the count less one
 0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	manual	0	EAX the newest state whose time (+0C0BB0h) is at or before the time, 0 when none
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	manual	0	EAX the newest state whose time (+0C0BB0h) is before the time, 0 when none ("cannot find game state" in discard_input and move_input)
+0x000e7710	vostok::resources::queries_result::end_and_delete_self	manual	4	void
+0x000e7580	vostok::resources::queries_result::push_to_grm_cache	manual	4	void
+0x000e7200	vostok::resources::queries_result::~queries_result	manual	4	void
+0x00102370	vostok::resources::resources_manager::dispatch_callbacks	manual	4	void
+0x001026b0	vostok::resources::resources_manager::dispatch_tasks_finished_callback	manual	0	void
+0x000fbed0	vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear	manual	0	EAX: the list's first, its +24h links the rest; 0 when empty

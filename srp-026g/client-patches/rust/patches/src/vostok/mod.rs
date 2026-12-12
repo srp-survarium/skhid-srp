@@ -102,6 +102,7 @@ pub mod particle;
 mod options;
 pub mod parse;
 pub mod resources;
+pub mod query_dispatch;
 pub mod skin_cook;
 pub mod renderer;
 pub mod display;

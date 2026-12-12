@@ -1,0 +1,20 @@
+# Patch 356: a frame makes render models for at most BUDGET; the rest wait for the next frames'
+# dispatches, oldest first (model_budget.rs, vostok::query_dispatch).
+name = "model_budget"
+patch = 356
+
+# the dispatch's walk at a finished query: a model's creation, on the thread that ticks frames, queued
+[[hook]]
+site = "resources.query_ready"
+handler = "on_ready"
+
+# the walk ended: the queued ones made, oldest first, in the frame's dispatch while its budget lasts
+[[hook]]
+site = "resources.queries_ended"
+handler = "on_ended"
+
+# engine_world::tick: a new frame, after patch 121's (order 0)
+[[hook]]
+site = "engine.tick"
+handler = "on_frame"
+order = 1

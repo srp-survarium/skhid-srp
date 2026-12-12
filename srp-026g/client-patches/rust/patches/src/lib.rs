@@ -159,6 +159,7 @@ pub mod effect_presenters;
 pub mod scaleform_staging;
 pub mod effect_ready;
 pub mod pool_upload;
+pub mod model_budget;
 pub mod particle_room;
 
 pub mod message_check;

@@ -43,6 +43,8 @@ handler = "on_dispatched"
 [[hook]]
 site = "engine.tick"
 handler = "on_frame"
+# before patch 356's (model_budget.toml, order 1)
+order = 0
 
 # game::exit's start: every pending bake finished
 [[hook]]

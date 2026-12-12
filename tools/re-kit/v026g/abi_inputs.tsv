@@ -7818,3 +7818,9 @@ va	name	location	role	basis
 0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	ECX	time: a match time in ms	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	EAX	list: the history	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	ECX	time: a match time in ms	verified
+0x000e7710	vostok::resources::queries_result::end_and_delete_self	EAX	the finished queries_result (the dispatch's walk: mov eax,esi, 0x1024A0..0x1024A7); unless finalizing and not cancelled (+44h) its callback (+0, invoke 0x205E0 at 0xE774B) runs, inside the tls counter +22Ch, then push_to_grm_cache; always destroyed (0xE7200) and freed through its allocator (+28h, vtable +18h)	observed
+0x000e7710	vostok::resources::queries_result::end_and_delete_self	entry ESP+4	the dispatch's finalizing byte (dispatch_callbacks' [ebp+8]): set, no callback runs	observed
+0x00102370	vostok::resources::resources_manager::dispatch_callbacks	ECX	the resources manager (0x1B3A2A0)	observed
+0x00102370	vostok::resources::resources_manager::dispatch_callbacks	entry ESP+4	finalizing_thread (a byte)	observed
+0x001026b0	vostok::resources::resources_manager::dispatch_tasks_finished_callback	EAX	the popped list of queries with tasks finished (thread data +20Ch), linked by +270h	observed
+0x000fbed0	vostok::intrusive_list<vostok::resources::queries_result>::pop_all_and_clear	ESI	the list (the thread data +0: its finished queries, 0x102495); lock at +8, first at +24h	observed
