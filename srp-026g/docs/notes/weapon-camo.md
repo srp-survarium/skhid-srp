@@ -857,3 +857,67 @@ OPENBLAS_NUM_THREADS=1 python3 "$art/build.py" \
     --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
     --game-data srp-026g/target/release/srp-game-data
 ```
+
+### Rising Sun
+
+One Last Bun (3391), Save Room (3392), Cut Here (3393), Five More Minutes
+(3394) and Soft Reset (3395) each have one side view in
+`scripts/weapon-own-camo/risingsun`. Five More Minutes uses the second
+illustration with the sleeper and the crabs. Soft Reset uses the original
+red bubble and headphones on the pink background. Each
+composition spans the complete model. All surfaces use the same projection
+bounds, including the fourth surface that Save Room has only when assembled.
+
+Use Python 3.13 with Pillow, NumPy and SciPy, and resvg 0.51. Start with
+weapon-modules@45 and its build record, weapon-decal-uv@28, weapon-own-camo@25
+and weapons-031@13, weapons-046@13 and weapons-069@19. This first step writes
+weapon-modules@49, weapon-decal-uv@32 and weapon-own-camo@27.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/risingsun
+export OPENBLAS_NUM_THREADS=1
+python3 "$art/project.py" "$SKHID_PACKS_DIR/weapon-modules-45" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$SKHID_STOCK_DB.patch_19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+#### The crab dance
+
+In first person the eleven crabs on Five More Minutes lean in opposite
+directions on the third, sixth and every subsequent third headshot kill
+in one life. Two full swings and one small swing take about two seconds.
+The little crab on the sleeper stays with the drawing.
+
+The HUD contributes one confirmed line per death. Only the local player's
+headshot icon counts, including a headshot with extra icons. Other kills
+leave the count alone. The count can advance during the dance. Each new
+group of three starts the motion again. Death or match start clears both
+the count and the motion. The player's spawn time separates lives, so a
+line from before a respawn cannot count in the new life. All of this
+runs on the client. No extra match data is saved or transmitted.
+
+Run the last step after building the five illustrations. It needs london-v042@7
+and produces weapon-modules@50 and weapon-decal-uv@33.
+
+```sh
+python3 "$art/dance.py" --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The diffuse texture stays in place. The four poses share a 2048² BC3
+sheet in the Fresnel slot. Alpha holds the original Fresnel field.
+Only this material has the exact Fresnel floor 2⁻¹⁷ that selects this
+layout. Each quadrant stores only the 24 × 24 regions that differ in
+at least one pose, with a four-pixel border for filtering. A central
+directory maps the original coordinates to each region. Empty entries
+keep the diffuse sample. All smaller mips leave the directory blank, so
+a client waiting for the full texture still displays the original drawing.
+
+On an unbaked foreground draw the first two
+channel values give a tile centre, each 0.25 or 0.75. Only 1 selects the
+decal coordinates. A surface with an existing bake keeps its decals and
+the neutral pose. The linked-client fixture in
+`check_weapon_bake_coordinates_026g.py` drives synthetic feed lines through
+the HUD and checks the third and sixth headshots, a respawn, repeated
+lines, normal kills, intervening world draws and existing bakes.
