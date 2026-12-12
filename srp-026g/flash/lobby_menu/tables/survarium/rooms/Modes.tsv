@@ -1,0 +1,27 @@
+# The lobby's modes, by the number srp tells the lobby (a plain mode's is its configs' `mode.mode`;
+# Blackout's 6 and a free-for-all's twists, which have no config of their own, srp's: survarium
+# twist.rs `LobbyMode`). The lobby build makes it the class survarium.rooms.Modes
+# (tools/actionscript/README.md, "Tables"); srp's tests and the site read it too.
+# MODES: each mode in the rooms' create window's order (the protective device's three kinds together,
+#   the owner, 2026-10-26; Blackout next to them, 2026-11-26; the twists after the modes a pool
+#   offers): its name's key (RoomsText.modeName) and its tag's colour on a room's card (RoomsLook.modeColour,
+#   hex; none: the default blue). Every version dealt on a free-for-all card has the same yellow tag.
+# Their loading screen icons: ModeIcons.tsv.
+list	mode:int	name:String	colour:String
+MODES	2	st_srp_mode_protective_device	
+MODES	3	st_srp_mode_chargers	
+MODES	6	st_srp_mode_blackout	E8EEF2
+MODES	4	st_srp_mode_team_deathmatch	B23A2A
+MODES	5	st_srp_mode_research	6E9A3C
+MODES	12	st_srp_mode_freeze_tag	
+MODES	8	st_srp_mode_free_for_all	FFD23F
+MODES	13	st_srp_mode_artefact_hunt	3CB4A8
+MODES	19	st_srp_mode_catch_the_battery	FFD23F
+MODES	20	st_srp_mode_arms_race	FFD23F
+MODES	9	st_srp_mode_racket	FFD23F
+MODES	10	st_srp_mode_cowboy	FFD23F
+MODES	11	st_srp_mode_cowboy_winchester	FFD23F
+MODES	14	st_srp_mode_roulette_low	FFD23F
+MODES	15	st_srp_mode_roulette_mid	FFD23F
+MODES	16	st_srp_mode_roulette_high	FFD23F
+MODES	18	st_srp_mode_pistols	FFD23F

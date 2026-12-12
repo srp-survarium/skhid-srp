@@ -2361,7 +2361,7 @@ st_crouch_toggle_action	Agachar
 st_cs_mp_atp_name	Estação de Veículos
 st_cs_mp_bath_name	Piscina Experimental
 st_cs_mp_darkvalley_name	Vale Sombrio
-st_cs_mp_firestation_name	Quartel dos Bombeiros
+st_cs_mp_firestation_name	Quartel de Bombeiros
 st_cs_mp_military_1_name	Armazéns Militares
 st_cs_mp_rembasa_name	Base de Reparos
 st_cs_mp_sport_center_name	Centro Esportivo
@@ -2909,7 +2909,7 @@ st_level_04_name	Planta Química
 st_level_05_name	Forte Tarakanovsky
 st_level_06_name	Mamayev Kurgan
 st_level_07_name	Laboratório Vector
-st_level_08_name	Ponte da Colônia
+st_level_08_name	Colônia
 st_level_09_name	Londres (v0.32)
 st_level_10_name	Estação de Radar Vostok (v0.21)
 st_level_11_name	Mamayev Kurgan (v0.21)
@@ -2921,7 +2921,7 @@ st_level_26_name	Forte Tarakanovsky (v0.21)
 st_level_27_name	Escola (v0.69)
 st_level_28_name	Estação de Radar Vostok (v0.69)
 st_level_29_name	Rudnya (v0.21)
-st_level_30_name	Ponte da Colônia (v0.69)
+st_level_30_name	Colônia (v0.69)
 st_level_31_name	Planta Química (v0.21)
 st_level_32_name	Londres (v0.42)
 st_lifebone_activation_hint	Espora ativada! Todos os ferimentos críticos curados! Vida restaurada!
@@ -4377,40 +4377,7 @@ st_srp_lobby_title	Lobby
 st_srp_login_account_hint	A conta é criada no primeiro login
 st_srp_login_ban_ends	Termina em %1$s (daqui a %2$s).
 st_srp_login_ban_forever	O banimento é permanente.
-st_srp_map_chemical_plant	Planta Química
-st_srp_map_chemical_plant_v011	Planta Química (v0.11)
-st_srp_map_chemical_plant_v021	Planta Química (v0.21)
-st_srp_map_cologne	Colônia
-st_srp_map_cologne_v069	Colônia (v0.69)
-st_srp_map_cop_close_combat	Combate próximo
-st_srp_map_cs_mp_atp	Estação de Veículos
-st_srp_map_cs_mp_bath	Piscina Experimental
-st_srp_map_cs_mp_darkvalley	Vale Sombrio
-st_srp_map_cs_mp_firestation	Quartel de Bombeiros
-st_srp_map_cs_mp_military_1	Armazéns Militares
-st_srp_map_cs_mp_rembasa	Base de Reparos
-st_srp_map_cs_mp_sport_center	Centro Esportivo
-st_srp_map_cs_training_camp	Campo de Treinamento
-st_srp_map_london	Londres (v0.32)
-st_srp_map_london_v042	Londres (v0.42)
-st_srp_map_mamayev_kurgan	Mamayev Kurgan
-st_srp_map_mamayev_kurgan_v021	Mamayev Kurgan (v0.21)
 st_srp_map_names_option	Nomes no mapa
-st_srp_map_rudnya	Rudnya
-st_srp_map_rudnya_v021	Rudnya (v0.21)
-st_srp_map_rudnya_v069	Rudnya (v0.69)
-st_srp_map_school	Escola
-st_srp_map_school_v021	Escola (v0.21)
-st_srp_map_school_v069	Escola (v0.69)
-st_srp_map_soc_ug_depository	Depósito
-st_srp_map_soc_ug_station	Estação
-st_srp_map_tarakanovsky_fort	Forte Tarakanovsky
-st_srp_map_tarakanovsky_fort_v021	Forte Tarakanovsky (v0.21)
-st_srp_map_vector	Laboratório Vector
-st_srp_map_vostok	Estação de Radar Vostok
-st_srp_map_vostok_v011	Estação de Radar Vostok (v0.11)
-st_srp_map_vostok_v021	Estação de Radar Vostok (v0.21)
-st_srp_map_vostok_v069	Estação de Radar Vostok (v0.69)
 st_srp_matches_another_joining	Outro jogador está entrando
 st_srp_matches_balanced	A partida já está equilibrada
 st_srp_matches_cannot_join	Você não pode entrar agora
