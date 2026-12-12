@@ -681,7 +681,7 @@ fn a_rest_point_on_a_lip_is_moved_inward_to_a_floor_off_the_edge() {
 /// 4 m Drop whose sprint flight cleared the strip was unsafe). A 3 m ledge is safe, and a route made by hand (no grid) has every
 /// drop unsafe.
 #[test]
-fn a_drop_the_sprint_flies_past_its_landing_is_unsafe_and_a_plain_ledge_is_not() {
+fn a_walk_off_over_a_strip_is_safe_at_a_sprint_and_a_drop_on_a_route_by_hand_is_not() {
     use crate::v026g::bots::body::tests::floor;
     use mapdata::Body;
     let route_over = |deck: f32, strip: Option<f32>| {

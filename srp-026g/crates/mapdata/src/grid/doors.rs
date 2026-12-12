@@ -104,9 +104,6 @@ mod tests {
         tris
     }
 
-    /// A diagonal wall across the yard from corner to corner (0.15 m boxes corner to corner) with a doorway 0.85 m wide between
-    /// its two posts at (5.15, 5.15) and (5.75, 5.75): the 0.76 m body fits; the cell rounds close it; the pass opens it and gives
-    /// back no floor away from it.
     /// A wall across the yard from (1, 1) to (9, 9) (0.15 m boxes corner to corner) with no door, and a post standing alone: the
     /// floors the rounds took along them stay taken (no opening 1.2 m or less across a way), so the grid is the one without the
     /// pass.
@@ -124,5 +121,35 @@ mod tests {
         tris.extend(post(7.0, 2.0, 0.3));
         let (_, stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() });
         assert_eq!(stats.doors_opened, 0, "floors given back");
+    }
+
+    /// A wall of 0.15 m boxes along z 4.925-5.075 from x 1 to 9 with a doorway 0.85 m wide (x 4.5-5.35): the 0.76 m body fits;
+    /// the erosion rounds alone ([`Erosion::Cells`], which runs no pass after them) close it, and the way from one side to the
+    /// other goes round the wall's end; with the exact walls the pass opens floors in it (`BuildStats::doors_opened`) and the way
+    /// goes straight through.
+    #[test]
+    fn a_narrow_door_the_rounds_close_is_opened() {
+        let (a, b) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0));
+        let (c, d) = (Vec3::new(10.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 10.0));
+        let mut tris = vec![
+            Triangle { v: [a, c, b], walker: WalkerBehaviour::BySlope },
+            Triangle { v: [a, b, d], walker: WalkerBehaviour::BySlope },
+        ];
+        for i in 0..24 {
+            tris.extend(post(4.35 - 0.15 * i as f32, 4.925, 0.15));
+        }
+        for i in 0..24 {
+            tris.extend(post(5.35 + 0.15 * i as f32, 4.925, 0.15));
+        }
+        let way = |erosion: Erosion| {
+            let (grid, stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body { erosion, ..Body::default() });
+            let (p, q) = (grid.locate(Vec3::new(4.925, 0.0, 3.5), 0.3).unwrap(), grid.locate(Vec3::new(4.925, 0.0, 6.5), 0.3).unwrap());
+            (stats.doors_opened, grid.path(p, q).expect("a way").nodes.len())
+        };
+        let (rounds, exact) = (way(Erosion::Cells), way(Erosion::Exact));
+        assert_eq!(rounds.0, 0);
+        assert!(rounds.1 > 30, "round the wall's end: {rounds:?}");
+        assert!(exact.0 > 0, "the pass opens the door: {exact:?}");
+        assert!(exact.1 < 15, "straight through: {exact:?}");
     }
 }
