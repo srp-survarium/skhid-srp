@@ -434,7 +434,7 @@ impl RegisteredTexture<'_> {
 }
 
 /// Whether the render statistics are drawn (r_show_detailed_statistics), the one reader of
-/// get_texture_video_memory_size's answer.
+/// get_texture_video_memory_size's answer and of the texture pools' two sums.
 pub fn statistics_shown() -> bool {
     // SAFETY: a byte of the image's data, the console variable's value (written by the console on
     // the main thread; a byte, read whole).
@@ -444,6 +444,12 @@ pub fn statistics_shown() -> bool {
 /// get_texture_video_memory_size's answer (EAX), for its `returned` exit.
 pub fn texture_memory_result(ctx: &mut Context<'_>, bytes: u32) {
     ctx.set_reg(Reg::Eax, bytes);
+}
+
+/// renderer::render's statistics at `streaming.pool_statistics`: no texture pools (ECX), so the
+/// game's own test of them (0x13D8AB) passes both sums, as it does for a manager without pools.
+pub fn no_pools_to_sum(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0);
 }
 
 /// A string to find in a name: 1 to 16 bytes, none of them NUL (a match must end before the
