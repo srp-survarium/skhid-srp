@@ -38,7 +38,7 @@ def samples(p, triangles, size):
 
 
 def raster():
-    parts = renderer.rifle_parts(BASE, MODEL)
+    parts = renderer.right_handed(renderer.rifle_parts(BASE, MODEL))
     p = parts[0]
     points = np.concatenate([q.position[np.unique(q.triangles)] for q in parts])
     mid = (points.max(0) + points.min(0)) / 2

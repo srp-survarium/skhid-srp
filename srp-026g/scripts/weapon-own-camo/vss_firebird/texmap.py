@@ -22,7 +22,7 @@ def raster(part, size):
     can = (cen[:, 2] > 0.318) & (np.hypot(cen[:, 0], cen[:, 1] - 0.048) > 0.010)
     order = np.argsort(can, kind="stable")
     if part.name == "sr3_mag_s":
-        order = order[cen[order, 0] < 0.05]
+        order = order[cen[order, 0] > -0.05]   # not the spare beside the gun, on its right
     for a, b, c in part.triangles[order]:          # UVs outside 0..1 wrap: each triangle in its own tile
         tu = uv[[a, b, c]].copy()
         tu -= np.floor(tu.min(0))
@@ -57,7 +57,7 @@ def dilate(pos, nrm, cov, steps):
     return pos, nrm, cov
 
 
-parts = {p.name: p for p in R.rifle_parts(PACK, MODEL)}
+parts = {p.name: p for p in R.right_handed(R.rifle_parts(PACK, MODEL))}
 out = {}
 for name, (_, part) in TEXTURES.items():
     size = Image.open(plain(name)).width

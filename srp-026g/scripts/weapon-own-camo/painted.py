@@ -28,7 +28,8 @@ Prints each pack.json's sha256 for release/content.tsv.
 
 A collection can call build() with several rows and several materials per row in one pack
 version. See palesse/build.py. Each Material supplies only the channels it changes, and its glow
-if it has one (vss_firebird/build.py).
+if it has one (vss_firebird/build.py). With --retune (options()) a build writes the maps of a paint
+laid already, made again, for retune.py (docs/notes/weapon-camo.md, "Retuning laid paints").
 """
 import argparse
 from dataclasses import dataclass
@@ -136,6 +137,17 @@ class Material:
     texture_name: str | None = None  # If the material and texture basenames differ.
     glow: Glow | None = None
 
+    def maps_at(self, files, material):
+        """The paint's texture path (the plain one's folder, as long) and {pack path: map file}."""
+        config = renderer.config_strings((files / f'material_instances/{material}.material').read_bytes())
+        texture = config['material.g_stage.effect.texture_diffuse.value']
+        dest = f"{texture.rsplit('/', 1)[0]}/{self.texture_name or self.name}"
+        assert len(dest) == len(texture) and '' in self.channels
+        maps = {f'textures/{dest}{suffix}.dds': Path(f'{self.maps}{suffix}.dds') for suffix in self.channels}
+        if self.glow:
+            maps[f'textures/{dest}_glow.dds'] = Path(f'{self.maps}_glow.dds')
+        return dest, maps
+
     def add(self, files, added, material):
         """Keep the offsets of the binary configs. The material and its textures need not
         have the same path. Unchanged channels continue to reference the originals."""
@@ -143,9 +155,7 @@ class Material:
         assert len(painted) == len(material) and painted != material
         data = (files / f'material_instances/{material}.material').read_bytes()
         config = renderer.config_strings(data)
-        texture = config['material.g_stage.effect.texture_diffuse.value']
-        dest = f"{texture.rsplit('/', 1)[0]}/{self.texture_name or self.name}"
-        assert len(dest) == len(texture) and '' in self.channels
+        dest, _ = self.maps_at(files, material)
         for suffix in self.channels:
             # Some donor paths end in _smap_069, not _069_smap.
             channel = {'': 'diffuse', '_nmap': 'normal', '_smap': 'roughness', '_fmap': 'fresnel'}[suffix]
@@ -301,14 +311,39 @@ def items(args, paints, work, mods, record, ports, bases):
                 shutil.copyfile(old / f'icons/{sheet}/r{i:02}c{j:02}.png', target)
     subprocess.run([sys.executable, HERE / 'make_pack.py', '--template', raw / art.raw_name(TEMPLATE), '--icons', lobby,
                     '--record', mods.with_suffix('.modules-069d.json'), '--out', out], check=True)
+    drawn = {f'r{i:02}c{j:02}.png' for i, j in (camo.icon_cell(row['id']) for row, _ in paints)}
     for f in old.rglob('*'):
-        if f.is_file() and f.name != 'pack.json':
+        if f.is_file() and f.name != 'pack.json' and not (f.parent.parent.name == 'icons' and f.name in drawn):
             assert f.read_bytes() == (out / f.relative_to(old)).read_bytes(), f'{f}: another paint changed'
     return out
 
 
+def options(parser):
+    """--retune, which every paint's build takes besides its own options."""
+    parser.add_argument('--retune', nargs=2, metavar=('MODULES', 'BUNDLE'),
+                        help='the paint laid already in weapon-modules@MODULES: write its maps made again '
+                             'at their places in BUNDLE/overlay, for retune.py (no pack is made)')
+
+
+def retune(files, paints, bundle):
+    """The maps of paints laid in `files` (a weapon-modules pack's), at the paths the pack has them."""
+    for row, materials in paints:
+        for material, spec in materials.items():
+            for path, source in spec.maps_at(files, material)[1].items():
+                assert (files / path).is_file(), f"{row['name']}: {path} is not laid"
+                target = bundle / 'overlay' / path
+                assert not target.exists(), f'{target}: two paints make it'
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
+                print(path, flush=True)
+
+
 def build(args, paints, note, ports=(), bases=()):
-    """Stage in the same filesystem for hard links. Publish the new versions after verification."""
+    """Stage in the same filesystem for hard links. Publish the new versions after verification.
+    With --retune, the maps alone (retune())."""
+    if args.retune:
+        version, bundle = args.retune
+        return retune(args.packs / f'weapon-modules-{version}' / 'files', paints, Path(bundle))
     destinations = [f'weapon-modules-{args.modules[1]}', f'weapon-decal-uv-{args.decal_uv[1]}',
                     f'weapon-own-camo-{camo.VERSION}', f'weapon-modules-{args.modules[1]}.modules-069d.json']
     for name in destinations:
@@ -336,6 +371,7 @@ def main():
     ap.add_argument('--modules', nargs=2, required=True)
     ap.add_argument('--decal-uv', nargs=2, required=True)
     ap.add_argument('--own-camo', required=True)
+    options(ap)
     args = ap.parse_args()
     row = next(row for row in camo.rows() if row['body'] == args.body)
     material = Material(args.name, args.maps / args.name)

@@ -13,6 +13,7 @@ def main():
     for name in ("maps", "packs", "stock", "base-19"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--game-data", default="srp-game-data")
+    painted.options(parser)
     parser.set_defaults(modules=(37, 38), decal_uv=(21, 22), own_camo=17)
     args = parser.parse_args()
     row = next(r for r in painted.camo.rows() if r["body"] == "neostead_reshta")

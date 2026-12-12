@@ -173,7 +173,7 @@ struct Paint {
             if (id != 0)
                 return false;
             // Cylindrical panorama. The picture wraps in arc length at the edges.
-            float arc = atan2f(y - 39, abs(z + .29f)) * 39;
+            float arc = atan2f(y - 39, abs(z - .29f)) * 39;
             auto uv = warp(x, arc,
                            {{548, 544, 0, 52, .96},
                             {640, 586, 0, 52, .96},

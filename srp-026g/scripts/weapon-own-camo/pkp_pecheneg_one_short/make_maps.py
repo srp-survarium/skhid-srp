@@ -21,6 +21,8 @@ sys.path.insert(0, str(HERE.parent))
 from paint_maps import mix, project, unit, write_dds  # noqa: E402
 
 MAP = Path("textures/weapons/lmg/pkp_pecheneg")
+# The gun's mid-plane (its sight's), mm across in the right-handed frame (renderer.right_handed).
+PLANE = -3.25
 MODEL = Path("models/weapons/remodel_069/pkp_pecheneg/pkp_pecheneg.skinned_model")
 NAMES = ("pkp_pecheneg_uv1", "pkp_pecheneg_uv2")
 SUFFIXES = ("", "_smap", "_fmap", "_nmap")
@@ -73,8 +75,8 @@ def build(base, work, out, index, part):
     # x is the long axis in the print. Positive depth faces the far-side camera.
     if index == 0:
         panels = np.isin(p, [0, 1, 2, 4, 6, 8, 10, 12, 17, 80])
-        deck = (p == 0) & (ny < -0.62) & (y < 62) & (abs(z - 3.3) < 19)
-        keep = (p == 0) & (y < 44) & (x > 355) & (x < 459) & (abs(z - 3.3) < 10)
+        deck = (p == 0) & (ny < -0.62) & (y < 62) & (abs(z - PLANE) < 19)
+        keep = (p == 0) & (y < 44) & (x > 355) & (x < 459) & (abs(z - PLANE) < 10)
         panels &= ~keep
         top = deck & ~keep
         box = np.zeros_like(panels)
@@ -84,9 +86,9 @@ def build(base, work, out, index, part):
         box = np.isin(p, [23, 41, 15, 35, 47, 49])
     panels |= top
     surface = (dist < 9) & panels
-    paint(surface & (z < 3.25) & ~top, "catch", x, y)
-    paint(surface & (z >= 3.25) & ~top, "after", x, y)
-    paint(surface & top, "watch", x, z + 96.75)
+    paint(surface & (z < PLANE) & ~top, "catch", x, y)
+    paint(surface & (z >= PLANE) & ~top, "after", x, y)
+    paint(surface & top, "watch", x, z - PLANE + 100)
     # Abraded returns go nearly to the native metal. The inks are strongest on panels.
     strength = unit((np.abs(nz) - 0.02) * 1.75) * 0.74 + 0.26
     strength[top] = 1.0
@@ -112,9 +114,10 @@ def build(base, work, out, index, part):
         ends = (p == 41) & ~wide & ~floor
         paint(wide, "tin", z + 116.45, y - 149)
         paint(floor, "floor", z + 113.45, x - 508.6)
+        # The end part on the box's one end (piece 15) carries that end's print.
+        ends |= p == 15
         paint(ends & (z < 0), "seal", x - 504.55, y - 158)
         paint(ends & (z > 0), "label", 594.55 - x, y - 158)
-        paint(p == 15, "seal", x - 504.55, y - 158)
         trim = box & ~np.isin(p, [15, 41])
         ink[trim] = [135, 52, 29]
         ink[trim & (y < 164)] = [33, 81, 85]
@@ -194,7 +197,7 @@ def main():
             )
         for index, name in enumerate(NAMES):
             path = args.decals / "files" / MODEL / "render" / (name + "_s") / "converted_model"
-            build(args.modules / "files", work, args.out, index, renderer.mesh(path))
+            build(args.modules / "files", work, args.out, index, renderer.right_handed_mesh(renderer.mesh(path)))
 
 
 if __name__ == "__main__":

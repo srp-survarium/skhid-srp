@@ -29,7 +29,7 @@ def surfaces(modules, decals, model, materials):
         if not key.startswith("lod_hierrarchy.LOD0.surfaces."):
             continue
         material = settings[f"material_settings.{name}.material_name"]
-        mesh = renderer.mesh(decals / root / "render" / name / "converted_model")
+        mesh = renderer.right_handed_mesh(renderer.mesh(decals / root / "render" / name / "converted_model"))
         bounds.append(mesh[0])
         if material in grouped:
             grouped[material].append(mesh)
@@ -95,9 +95,10 @@ def bake(n, i, grid, files, work, out, stem):
 
     facing = 0.28 + 0.72 * unit((abs(nz) - 0.04) * 1.6)
     # Component numbers are ranks in each atlas, fixed by the input decal pack.
-    # The deck is a separate print across the top, aligned to the model's centre line.
+    # The deck is a separate print across the top, aligned to the model's centre line; `center` is that
+    # line across the gun in the right-handed frame (renderer.right_handed).
     if n == "rpk":
-        center = -13.25
+        center = 13.25
         surface = np.isin(p, [1, 2, 3, 4, 6, 10, 20, 23, 26]) if i == 0 else (p >= 0)
         deck = (p == 1) & (ny < -0.27) & (y < 154) if i == 0 else (p == 0) & (ny < -0.62) & (y < 215)
         focus = (p == 2) if i == 0 else (p == 0)
@@ -115,7 +116,7 @@ def bake(n, i, grid, files, work, out, stem):
             facing[focus] = 0.99
             facing[p == 1] = 0.78
     elif n == "kriss_vector":
-        center = 7.6
+        center = -7.6
         surface = [np.isin(p, [0, 2]), p == 0, np.isin(p, [0, 21, 22])][i]
         deck = surface & (ny < -0.63) & (y < 184) & (x > 184) & (x < 1028)
         focus = surface & (y > 193)

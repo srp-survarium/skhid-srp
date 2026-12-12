@@ -22,11 +22,12 @@ def main():
     parser.add_argument('--stock', type=Path, required=True)
     parser.add_argument('--game-data', default='srp-game-data')
     parser.add_argument('--resvg', default='resvg')
+    painted.options(parser)
     parser.set_defaults(modules=(43, 44), decal_uv=(27, 28), own_camo=23)
     args = parser.parse_args()
     files = args.packs / f'weapon-modules-{args.modules[0]}/files'
     row = next(r for r in painted.camo.rows() if r['body'] == 'toz_34_moonwake')
-    mesh = next(p for p in painted.renderer.rifle_parts(files, MODEL) if p.name == 'toz_34_s')
+    mesh = next(p for p in painted.renderer.right_handed(painted.renderer.rifle_parts(files, MODEL)) if p.name == 'toz_34_s')
     with tempfile.TemporaryDirectory() as work:
         material = painted.Material('obolus', Path(work) / 'obolus', ('', '_smap', '_fmap'), glow=GLOW)
         make_maps(mesh, files / 'textures' / MATERIAL, material.maps, args.resvg)

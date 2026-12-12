@@ -40,6 +40,7 @@ if __name__ == "__main__":
     for name in ("maps", "packs", "stock"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--game-data", default="srp-game-data")
+    painted.options(parser)
     parser.set_defaults(modules=(34, 35), decal_uv=(18, 19), own_camo=14)
     args = parser.parse_args()
     batch = list(paints(args.maps, args.packs / "weapon-modules-34/files"))
