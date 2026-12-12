@@ -3,7 +3,7 @@
 
   move_items.py <from.rs> <to.rs> <item> [<item> ...]
 
-An item is `Name` (its `struct`, `enum` or `type` with every `impl .. Name` block of the file: `impl Name`,
+An item is `Name` (its `struct`, `enum`, `type`, `const` or `static` with every `impl .. Name` block of the file: `impl Name`,
 `impl Default for Name`, `impl Trait for Name`) or `fn:name` (a free function). Each block goes with the doc comments
 and attributes right above it, from its first line to the `}` (or `;`) that closes it at column 0, byte for byte, in
 the order the blocks stand in <from.rs>; the blank line after a block goes with it. <to.rs> is made if missing; the
@@ -20,7 +20,7 @@ def starts(name):
     if name.startswith('fn:'):
         return [re.compile(rf'^{VIS}(?:const\s+)?fn {re.escape(name[3:])}\b')]
     n = re.escape(name)
-    return [re.compile(rf'^{VIS}(?:struct|enum|type) {n}\b'),
+    return [re.compile(rf'^{VIS}(?:struct|enum|type|const|static) {n}\b'),
             re.compile(rf'^impl(?:<[^>]*>)?\s+(?:[\w:<>, ]+\s+for\s+)?{n}\b(?:<[^>]*>)?\s*\{{')]
 
 
