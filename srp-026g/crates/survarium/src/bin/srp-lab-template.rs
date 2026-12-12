@@ -101,8 +101,23 @@ const HIP_SHAKE: &[(Stat, &str)] = &[
     (Stat::ShakeTime, "Playback speed (×)"),
 ];
 
-// Read the same JSON literal as scripts/wiki/build.py. Only the comments
-// use the calculator. All playable values still come from the lab game data.
+const WOBBLE: &[(Stat, &str)] = &[
+    (Stat::CameraUp, "Up (degrees, -10 to 10)"),
+    (Stat::CameraSide, "Side (degrees, -10 to 10)"),
+    (
+        Stat::CameraProfile,
+        "Shape only  |  0 = own or simulator fallback, 1 = HK416",
+    ),
+];
+
+const KICK: &[(Stat, &str)] = &[
+    (Stat::GunBack, "Back (mm, -100 to 100)"),
+    (Stat::GunUp, "Up (degrees, -10 to 10)"),
+    (Stat::GunSide, "Side (degrees, -10 to 10)"),
+];
+
+// scripts/wiki/shot_motions.py measures the released clips. Use the same
+// samples that the simulator reads for shapes and signed peak values.
 #[derive(serde::Deserialize)]
 struct Simulator {
     weapons: BTreeMap<String, SimulatorWeapon>,
@@ -160,6 +175,102 @@ fn peak(samples: &[f32]) -> f32 {
             best
         }
     })
+}
+
+impl Motion {
+    fn aimed(&self) -> &Angles {
+        self.camera.aimed.as_ref().unwrap_or(&self.camera.hip)
+    }
+
+    fn peaks(&self) -> [(Stat, f32); 6] {
+        let aimed = self.aimed();
+        [
+            (Stat::CameraUp, peak(&aimed.up)),
+            (Stat::CameraSide, peak(&aimed.side)),
+            (Stat::CameraProfile, 0.0),
+            (Stat::GunBack, peak(&self.gun.back)),
+            (Stat::GunUp, peak(&self.gun.up)),
+            (Stat::GunSide, peak(&self.gun.side)),
+        ]
+    }
+}
+
+// Emit typed, immutable data for just this build. Clip names are from the
+// server's item configs, including variants and last-round animations.
+fn clips<'a>(fire: &'a ConfigValue, key: &str) -> Vec<&'a str> {
+    let Some(ConfigValue::Indexed(list)) = fire.get(key) else {
+        return Vec::new();
+    };
+    list.iter()
+        .filter_map(ConfigValue::as_str)
+        .map(|name| name.strip_prefix("resources/").unwrap_or(name))
+        .collect()
+}
+
+fn axis(samples: &[f32]) -> String {
+    assert!(samples.is_empty() || samples.len() == 33);
+    assert!(samples.iter().all(|v| v.is_finite()));
+    // These are measured samples. Embed their exact f32 bits so even
+    // measurements such as 0.318 cannot be mistaken for math constants.
+    let bits = |v: f32| format!("f32::from_bits({:#010x})", v.to_bits());
+    let values = samples
+        .iter()
+        .copied()
+        .map(bits)
+        .collect::<Vec<_>>()
+        .join(",");
+    format!(
+        "Axis {{ peak: {}, samples: &[{values}] }}",
+        bits(peak(samples))
+    )
+}
+
+fn angles(pair: &Angles) -> String {
+    format!("[{}, {}]", axis(&pair.up), axis(&pair.side))
+}
+
+fn profiles(simulator: &Simulator) -> String {
+    use std::fmt::Write as _;
+    let hk = &simulator.weapons["wpn_hk416"].shot;
+    assert!(!hk.aimed().up.is_empty() && !hk.aimed().side.is_empty());
+    let mut out = format!(
+        "const HK: [Axis; 2] = {};\nstatic PROFILES: &[Profile] = &[\n",
+        angles(hk.aimed())
+    );
+    for row in &Dictionary::shared().items {
+        let Some(key) = text::section(row.cfg_name.as_bytes()).filter(|k| k.starts_with(b"wpn_"))
+        else {
+            continue;
+        };
+        let config = game_data::config(game_data::shared(), &row.cfg_name)
+            .unwrap()
+            .unwrap();
+        if config
+            .get("parameters")
+            .and_then(|v| v.get("rounds_per_minute"))
+            .is_none()
+        {
+            continue;
+        }
+        let name = std::str::from_utf8(key).unwrap();
+        let fire = config
+            .get("states")
+            .and_then(|s| s.get("fire"))
+            .unwrap_or_else(|| panic!("{name} has no fire state"));
+        let hands = clips(fire, "user_animations");
+        let body = clips(fire, "animations");
+        let still = Motion::default();
+        let shot = simulator.weapons.get(name).map_or(&still, |w| &w.shot);
+        let gun = &shot.gun;
+        for (stat, value) in shot.peaks() {
+            assert!(stat.domain().holds(value), "{name} {stat:?} {value}");
+        }
+        writeln!(out, "Profile {{ id: {}, hands: &{hands:?}, body: &{body:?}, hip: {}, aimed: {}, gun: [{}, {}, {}] }},",
+            row.dict_id, angles(&shot.camera.hip), angles(shot.aimed()),
+            axis(&gun.back), axis(&gun.up), axis(&gun.side)).unwrap();
+    }
+    out.push_str("];\n");
+    out
 }
 
 #[derive(Clone, Copy)]
@@ -227,31 +338,17 @@ impl Template {
             .collect();
         self.group(view, &mut values, "Recoil", RECOIL);
         self.group(view, &mut values, "Way back", WAY_BACK);
-        if let Some(row) = row {
-            let camera = &row.shot.camera;
-            let angles = camera.aimed.as_ref().unwrap_or(&camera.hip);
-            let gun = &row.shot.gun;
-            writeln!(
-                self.0,
-                "# Camera wobble (read-only)  |  Up {}°  Side {}°\r",
-                peak(&angles.up),
-                peak(&angles.side)
-            )
-            .unwrap();
-            writeln!(
-                self.0,
-                "# Gun kick (read-only)       |  Back {} mm  Up {}°  Side {}°\r",
-                peak(&gun.back),
-                peak(&gun.up),
-                peak(&gun.side)
-            )
-            .unwrap();
-        }
+        let still = Motion::default();
+        values.extend(row.map_or(&still, |w| &w.shot).peaks());
+        self.group(view, &mut values, "Camera wobble", WOBBLE);
+        self.group(view, &mut values, "Gun kick", KICK);
         self.group(view, &mut values, "Hip shake (recoil)", HIP_SHAKE);
         if let View::Example = view {
             self.put(
                 b"#\r\n# Hip shake is separate from the camera wobble in the firing animation.\r\n",
             );
+            self.put(b"# To copy HK416 wobble, copy its signed Up and Side and set camera_wobble_profile = 1.\r\n");
+            self.put(b"# Gun kick moves the model and sights. Camera wobble moves the view.\r\n");
             self.put(b"# Default Kick time follows Fire rate. The simulator rounds it to 0.001 s.\r\n#\r\n");
             return;
         }
@@ -342,8 +439,12 @@ fn main() {
         .nth(1)
         .expect("path to the release calculator's calc.js");
     let script = std::fs::read_to_string(calculator).expect("read calculator");
+    let simulator = Simulator::read(&script);
+    if let Some(path) = std::env::args_os().nth(2) {
+        std::fs::write(path, profiles(&simulator)).expect("write the client motion profiles");
+    }
     std::io::stdout()
-        .write_all(&template(&Simulator::read(&script)).0)
+        .write_all(&template(&simulator).0)
         .unwrap();
 }
 
@@ -353,7 +454,7 @@ mod tests {
     use std::collections::HashSet;
 
     #[test]
-    fn calculator_labels_leave_the_editable_numbers_unchanged() {
+    fn example_maps_signed_simulator_peaks_to_editable_fields() {
         let simulator = Simulator::read(
             r#"const DATA = {"weapons":{"sample":{"name":"Sample",
             "shot":{"camera":{"hip":{"up":[0,-0.892,0.3],"side":[0,0.91,-0.91]}}}}}}; other();"#,
@@ -375,7 +476,7 @@ mod tests {
         let file = String::from_utf8(out.0).unwrap();
         assert!(file.starts_with("# EXAMPLE  |  Sample"));
         assert!(file.lines().all(|line| line.starts_with('#')));
-        assert!(file.contains("Camera wobble (read-only)  |  Up -0.892°  Side 0.91°"));
+        assert!(!file.contains("read-only"));
         let fields = file
             .lines()
             .filter_map(|line| line.strip_prefix("#   ")?.split_once('#'))
@@ -388,6 +489,12 @@ mod tests {
                 ("top_min = 1.7", "Up min"),
                 ("recoil = 0.55", "Taper"),
                 ("pid_i = 10", "Build-up"),
+                ("camera_wobble_up = -0.892", "Up (degrees, -10 to 10)"),
+                ("camera_wobble_side = 0.91", "Side (degrees, -10 to 10)"),
+                ("camera_wobble_profile = 0", "Shape only"),
+                ("gun_kick_back = 0", "Back (mm, -100 to 100)"),
+                ("gun_kick_up = 0", "Up (degrees, -10 to 10)"),
+                ("gun_kick_side = 0", "Side (degrees, -10 to 10)"),
                 ("shake_min = 0.2", "Minimum strength"),
             ]
         );

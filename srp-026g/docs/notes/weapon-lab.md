@@ -71,12 +71,30 @@ when the simulator rounds it to the nearest millisecond.
 | Aimed and Crouched | `aimed_recoil`, `crouch_recoil` | Multipliers |
 | Delay | `recoil_delay` | Seconds before recovery |
 | Pull, Build-up and Brake | `pid_p`, `pid_i`, `pid_d` | Recovery controls |
+| Camera wobble Up and Side | `camera_wobble_up`, `camera_wobble_side` | Signed peaks in degrees, −10 to 10 |
+| Camera wobble shape | `camera_wobble_profile` | 0 uses the weapon's own shape or the simulator fallback. 1 uses the HK416 shape |
+| Gun kick Back | `gun_kick_back` | Signed peak in millimetres, −100 to 100 |
+| Gun kick Up and Side | `gun_kick_up`, `gun_kick_side` | Signed peaks in degrees, −10 to 10 |
 
-**Camera wobble** and **Gun kick** are read-only animation peaks from the
-simulator. The file shows them for weapons listed there. Camera wobble moves
-the view. Gun kick moves the gun in the view. **Hip shake** is a separate
-recoil effect that plays while firing without aiming. The simulator's camera
-and gun controls change its preview only.
+**Camera wobble** moves the view during the shot, including while aiming.
+**Gun kick** moves the model and its sights relative to the view.
+**Hip shake** is a separate recoil effect that plays while firing without aiming.
+
+To try the HK416 wobble on the AK-12, change these three lines in the existing
+`[wpn_ak_12]` section under `# Weapons` and save. Use `[wpn_ak_12_premium]`
+if that is the variant equipped.
+
+```ini
+camera_wobble_up = -0.892
+camera_wobble_side = 0.91
+camera_wobble_profile = 1
+```
+
+The profile selects the shape only. Keep both signs when copying the peaks.
+For a visible model movement, try `gun_kick_back = 12` and `gun_kick_up = 1`.
+Return the values to their original numbers to restore the stock pose.
+The first actual edit of each type to reach a firing animation logs
+`weapon_lab: sampled Camera wobble` or `weapon_lab: sampled Gun kick` once per match.
 
 ### Editing the file
 
@@ -90,8 +108,7 @@ Use a section per item or set with `name = value` lines. A `#` starts a comment.
   ```
 
 - **Names:** the weapon is its config's name (`gameplay/items/weapons/<name>.options`); a
-  value's name is its `weapon-stats.tsv` column, so a tuned file reads straight into an edit
-  list for a release.
+  config value uses its column name in `weapon-stats.tsv`. The six animation controls are lab-only.
 - **Meaning:** a value is the weapon's base value, before the gun's own modifications, as in
   the game data. A weapon or a value the file does not name keeps the game data's value.
   The file is the whole state: a save replaces everything the last save set.
@@ -109,7 +126,7 @@ Use a section per item or set with `name = value` lines. A `#` starts a comment.
 
 ## Values
 
-All of a weapon's match values, by their `weapon-stats.tsv` names:
+In addition to the six animation controls above, the lab exposes these `weapon-stats.tsv` names:
 
 - damage: `damage`, `pierce`, `stopping`, `stamina_damage`, `near_m`, `far_m`, `far_damage`,
   `melee`;
@@ -148,6 +165,24 @@ Not in the lab, and why:
 - the fire modes, the weapon's states, whether it chambers a round, its ammunition kinds:
   the shape of the weapon and of its bytes in the world, not a value.
 - ammunition's own values (`ammo.tsv`): a later step.
+
+### How a shot is posed
+
+The balance build generates per-item profiles from the lab dictionary's fire
+clips and the calculator samples measured by `scripts/wiki/shot_motions.py`.
+It uses the signed aimed peaks as file defaults. A missing curve has a zero
+reference peak. Leaving a value at its default passes the native sample through.
+An edited axis uses its clip's 33 samples or the simulator's fallback shape,
+which peaks at 6/32 of the pass. The HK416 profile substitutes its two
+camera curves. Clip timing, blending and events remain in the engine.
+
+When the lab version includes motion changes, patch 296 calls the lab after
+evaluating a bone and before mixing it. Only a configured fire clip of the
+matching player or gun qualifies. The hands' `Item` bone controls the eye
+used by the game. The gun's `offset` bone controls its visual pose. Changes
+are relative to frame zero of that clip. Other axes and shared assets stay
+untouched. Each client poses all players, including bots, using the active
+table restored with the world. The server bot planner has no animation rig.
 
 ## Armour and sets
 
@@ -351,9 +386,8 @@ state, switched at one tick:
 
 ## A session as a retune
 
-The retune script accepts only weapon sections. For a mixed session, copy the weapon
-sections into a separate file before using the script. Keep the original file for
-the armour and set values.
+The retune script accepts only weapon config columns. Copy those lines with their weapon
+headings into a separate file, leaving out the six animation keys, armour and sets.
 
 ```
 python3 -I srp-026g/scripts/content-edit/weapon_lab_retune.py weapon-lab.current.txt            # what differs

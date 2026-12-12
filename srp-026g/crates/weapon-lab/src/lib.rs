@@ -213,6 +213,13 @@ stats! {
     SetBreath "breath_vibration" "set" "breath_vibration" from(-0.9, 1.0);
     SetBlast "blast_damage" "set" "srp_blast_damage_modifier" from(-0.64, 0.635);
     SetQuiet "quiet_steps" "set" "srp_quiet_steps_modifier" from(-0.64, 0.635);
+    // Sampled shot animations. Keep the existing wire numbers above stable.
+    CameraUp "camera_wobble_up" "motion" "camera_up" from(-10.0, 10.0);
+    CameraSide "camera_wobble_side" "motion" "camera_side" from(-10.0, 10.0);
+    CameraProfile "camera_wobble_profile" "motion" "camera_profile" Domain::Whole { min: 0, max: 1 };
+    GunBack "gun_kick_back" "motion" "gun_back" from(-100.0, 100.0);
+    GunUp "gun_kick_up" "motion" "gun_up" from(-10.0, 10.0);
+    GunSide "gun_kick_side" "motion" "gun_side" from(-10.0, 10.0);
 }
 
 impl Stat {
@@ -384,7 +391,7 @@ mod tests {
 
     #[test]
     fn the_stats_are_the_spec_list_and_their_bytes_read_back() {
-        assert_eq!(Stat::ALL.iter().filter(|s| s.for_gun()).count(), 51);
+        assert_eq!(Stat::ALL.iter().filter(|s| s.for_gun()).count(), 57);
         for (n, stat) in Stat::ALL.iter().enumerate() {
             assert_eq!(usize::from(stat.byte()), n);
             assert_eq!(Stat::from_byte(stat.byte()), Some(*stat));
@@ -413,9 +420,9 @@ mod tests {
             }
         }
         assert!(seen > 3000);
-        // every lab column is a column of the table
+        // Every config column is in the table. Motion peaks come from clips.
         for stat in Stat::ALL {
-            assert!(!stat.for_gun() || header.contains(&stat.name()), "{}", stat.name());
+            assert!(!stat.for_gun() || stat.motion() || header.contains(&stat.name()), "{}", stat.name());
         }
     }
 

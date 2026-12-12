@@ -69,3 +69,8 @@ order = -1
 site = "keeper.world_loaded"
 handler = "on_world_loaded"
 order = 1
+
+# Patch 296 calls this entry on a sampled Item or offset, in lab builds only.
+[[hook]]
+site = "weapon_lab.sample"
+handler = "on_sample"

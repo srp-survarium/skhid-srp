@@ -228,6 +228,28 @@ animation_layers_local_bone_matrix:     ; the jump from 0x3B23A0, the stack as a
     lea ecx, [VALUES]
     push ecx
     call engine_evaluate_frame
+%ifdef SRP_LAB_MOTION
+    ; Avoid a Rust entry on the rest of the skeleton. The handler checks
+    ; the full names and the held gun's fire clips before changing a sample.
+    extern weapon_lab_on_sample
+    extern SRP_LAB_HAS_MOTION
+    cmp dword [SRP_LAB_HAS_MOTION], 0
+    je .unchanged
+    mov ecx, BONE
+    mov edx, [ecx]
+    test edx, edx
+    jz .unchanged
+    mov al, [edx]
+    or al, 20h
+    cmp al, 'i'
+    je .sample
+    cmp al, 'o'
+    jne .unchanged
+.sample:
+    mov eax, STATE
+    call weapon_lab_on_sample
+.unchanged:
+%endif
     add esp, 14h
     mov eax, STATE
     append TRANSLATIONS, VALUES

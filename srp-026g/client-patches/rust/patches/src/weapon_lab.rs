@@ -15,6 +15,7 @@ mod apply;
 mod bases;
 mod guns;
 mod lab;
+mod motion;
 mod watch;
 
 use weapon_lab::gear::{Set, Sets, SET_TAG};
@@ -57,7 +58,7 @@ const ANSWERS: usize = weapon_lab::KEPT + 4;
 
 const FILE: &[u8] = b"weapon-lab.txt\0";
 const CURRENT: &[u8] = b"weapon-lab.current.txt\0";
-/// The most bytes of the file read (the game data's template is about 120 KB).
+/// The most bytes of the file read (the game data template is about 130 KB).
 const FILE_ROOM: usize = 1024 * 1024;
 
 fn step(thread: &Thread, event: Event<'_>) -> Action {
@@ -92,6 +93,7 @@ fn options(ctx: &Context<'_>, options: Option<OptionsRead<'_>>) {
     });
     native::reset_equipment(thread);
     step(thread, Event::Options(on));
+    native::motion::reset();
     GUNS.with(thread, Guns::clear);
     WATCH.set(thread, (Watch::First, 0));
     TOLD.set(thread, Version::GAME_DATA);
@@ -114,6 +116,7 @@ pub fn on_replay_options(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_finish(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    native::motion::reset();
     step(ctx.thread(), Event::End);
     Flow::Continue
 }
@@ -138,10 +141,14 @@ fn bring(thread: &Thread, gun: &Gun<'_>, version: Version, table: &Table, fit: b
         // A gun with no room is left as it was built.
         let _ = GUNS.with(thread, |guns| guns.add(id, weapon, built).is_ok());
     }
+    let holder = gun.holder();
     let written = GUNS.with(thread, |guns| {
-        let known = guns.get_mut(id).filter(|known| known.holds != version)?;
+        let known = guns.get_mut(id)?;
+        known.holder = holder;
+        if known.holds == version { return None }
         known.holds = version;
         let weapon = WeaponId::new(known.weapon.0)?;
+        known.motion = motion::Motion::from_table(weapon, table);
         let data = gun.weapon()?;
         Some(apply(&known.built, changes(table, &data, weapon)))
     });
@@ -154,6 +161,19 @@ fn bring(thread: &Thread, gun: &Gun<'_>, version: Version, table: &Table, fit: b
     }
 }
 
+/// Lab-only call from patch 296 before the engine mixes a shot into the pose.
+pub fn on_sample(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(mut sample) = native::motion::Sample::at(ctx)
+        && let Some(motion) = GUNS.with(ctx.thread(), |guns| guns.motion(sample.target()))
+        && let Some((clip, phase)) = sample.clip()
+        && let Some(offset) = motion.sample(sample.target(), clip, phase)
+    {
+        sample.note(clip);
+        sample.pose(offset);
+    }
+    Flow::Continue
+}
+
 /// Brings every gun of the match to the version in force.
 fn bring_all(core: &Core<'_>, fit: bool) {
     let thread = core.thread();
@@ -162,6 +182,7 @@ fn bring_all(core: &Core<'_>, fit: bool) {
         Lab::Off => None,
     }) else { return };
     core.for_each_gun(|_, gun| bring(thread, &gun, version, &table, fit));
+    native::motion::select(&table);
     SETS.with(thread, |sets| core.equipment(version, &table, sets));
 }
 

@@ -555,4 +555,5 @@ impl<'t> Weapon<'t> {
 }
 
 mod equipment;
+pub mod motion;
 pub use equipment::{armour_linked, reset_equipment};

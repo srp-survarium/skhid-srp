@@ -658,7 +658,8 @@ def compile_source(source, tools, folder, name):
                                 "nightly with rust-src it needs)")
             build_crate(path, tools, out)
         elif path.suffix == ".asm":
-            run([tools["nasm"], "-f", "elf32", "-I", str(path.parent) + os.sep, str(path), "-o", str(out)],
+            lab = ["-DSRP_LAB_MOTION"] if path.name == "animation_layers_026g.asm" and os.environ.get("SRP_LAB_MOTIONS") else []
+            run([tools["nasm"], *lab, "-f", "elf32", "-I", str(path.parent) + os.sep, str(path), "-o", str(out)],
                 f"nasm {source}")
         else:
             run([tools["cc"], *CFLAGS, "-I", str(path.parent), "-c", str(path), "-o", str(out)], f"cc {source}")

@@ -5,6 +5,8 @@
 use weapon_lab::Version;
 
 use super::apply::Values;
+use super::motion::Motion;
+use crate::vostok::weapon_lab::motion::{Actor, Target};
 use crate::vostok::second_sight::WeaponId;
 use crate::vostok::weapon_lab::DictId;
 
@@ -15,6 +17,8 @@ pub struct Gun {
     pub built: Values,
     /// The version whose values it holds.
     pub holds: Version,
+    pub holder: Option<Actor>,
+    pub motion: Option<Motion>,
 }
 
 /// Room for every gun of a match: the registry's 255, with the picked copies a gun is swapped for.
@@ -38,7 +42,19 @@ impl Guns {
     /// A gun seen for the first time: its baseline, holding version 0.
     pub fn add(&mut self, id: WeaponId, weapon: DictId, built: Values) -> Result<&mut Gun, Full> {
         let slot = self.guns.iter_mut().find(|slot| slot.is_none()).ok_or(Full)?;
-        Ok(slot.insert(Gun { id, weapon, built, holds: Version::GAME_DATA }))
+        Ok(slot.insert(Gun { id, weapon, built, holds: Version::GAME_DATA, holder: None, motion: None }))
+    }
+
+    /// Draw workers take a copy and release the lock before sampling the clip.
+    pub fn motion(&self, target: Target) -> Option<Motion> {
+        self.guns.iter().flatten().find_map(|gun| {
+            let motion = gun.motion?;
+            let applies = match target {
+                Target::Camera(player) => gun.holder == Some(player) && motion.camera_changed(),
+                Target::Body(id) => gun.id == id && motion.body_changed(),
+            };
+            applies.then_some(motion)
+        })
     }
 
     /// A gun destroyed: its address may be another gun's next.

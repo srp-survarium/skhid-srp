@@ -2698,3 +2698,6 @@ survarium::lab_resistance	kind	0x4	u32	armor::on_holder_assigned 0x33F2D0, HitTy
 survarium::lab_resistance	total	0x8	f32	armor::on_holder_assigned 0x33F2DD..0x33F2EA, sum across worn pieces
 survarium::player_params_modifiers_container	lab_base	0x0	f32	kit's 68 modifier floats before the 68 lists at 0x110 (apply_modifier 0x2D5AE0)
 survarium::image	armour_vtable	0xA1C944	u32	armor::armor 0x33EAC9 sets this before constructing its part vector
+vostok::animation::animation_node	interval_count	0x48	u32	number of intervals at +18h (resolve_links 0x3958D0)
+vostok::animation::lab_sample_frame	values	0x4	ptr<f32>	animation_layers_026g.asm after engine_evaluate_frame, the sample (at least six floats)
+vostok::animation::lab_sample_frame	channels	0x8	ptr<u8>	that call's channels, for sampling the clip's rest pose

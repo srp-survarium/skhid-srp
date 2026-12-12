@@ -46,13 +46,14 @@ options=(--server="$server" --revision="$revision" --required-patches="$required
 # Embed the sorted text from the same data the match server mounts.
 # The resulting executable is the only file a player needs to copy.
 template=$(mktemp)
-trap 'rm -f "$template"' EXIT
+motions=$(mktemp)
+trap 'rm -f "$template" "$motions"' EXIT
 cd "$root"
 SRP_GAME_DATA="${SRP_GAME_DATA:-$out/server-game-data.db}" "$root/tools/dev" cargo run --quiet --locked --release \
     --manifest-path srp-026g/Cargo.toml -p survarium --bin srp-lab-template -- \
-    srp-026g/servers/web-server/damage/calc.js >"$template"
+    srp-026g/servers/web-server/damage/calc.js "$motions" >"$template"
 [[ -s $template ]] || die "empty equipment lab template"
-export SRP_LAB_TEMPLATE="$template"
+export SRP_LAB_TEMPLATE="$template" SRP_LAB_MOTIONS="$motions"
 cd "$root/srp-026g/client-patches"
 SRP_ARENA_CACHE=off "$root/tools/dev" python3 patch_026g.py "$original" "$out/survarium_balance.exe.new" "${options[@]}"
 mv "$out/survarium_balance.exe.new" "$out/survarium_balance.exe"

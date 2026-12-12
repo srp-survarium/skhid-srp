@@ -63,6 +63,7 @@ impl GameData for Data<'_, '_> {
 
     fn base(&self, weapon: WeaponId, stat: Stat) -> Option<f32> {
         if let Some(set) = self.sets.get(weapon) { return set.base(stat) }
+        if stat.motion() { return super::motion::base(weapon, stat) }
         base(&self.find(weapon)?, stat)
     }
 }

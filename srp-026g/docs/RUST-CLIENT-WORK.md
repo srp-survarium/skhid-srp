@@ -3,6 +3,30 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-12 — Live shot motion in the revision 94 lab
+
+Implemented six additional values on the existing lab protocol. The lab
+client now edits the sampled hands and gun poses before layer mixing. The
+first matching sample of each type goes to the patch log. No shared clip
+changes. Lab matches still have no replay, and the ordinary build has no
+call from the mixer. World bytes are unchanged.
+
+The release-data generator produced 103 profiles and 421 unique sections
+with 6,698 editable values. Two template tests, three focused protocol and
+domain tests and all 18 client lab tests passed. The HK416 transfer test
+compares both AK-12 axes to the calculator samples across a shot. The other
+test checks model translation, rotation, last-round clips, reset and idle
+and reload exclusion. These were host tests. Still to verify in play are the
+first sampled log lines, visible motion on an already held item, a second
+player, and restore after a live switch. No production release.
+
+The targeted animation-layers comparison also passed with the ordinary
+build. Shared Clippy passed. Client Clippy completed with 19 warnings in
+unrelated code. The isolated hop lab started with all 16 bot maps and
+the balance EXE hash
+`066ee162bc30f0c720290a075821a4a6fcf4a47e6eb94994140cba71d65fcba8`.
+That EXE launched under Wine. Launch alone does not verify a shot.
+
 ## 2026-12-12 — Equipment lab on revision 94
 
 Implemented patch 330, the server and bot integration, and the single-file
@@ -43,7 +67,7 @@ two-player changes to held equipment are still unverified in play.
 
 A commented example at the top of the file maps the H&K 416A5 settings
 to the simulator's Custom gun labels. The editable sections follow the same
-field order. For the 79 listed weapons the calculator also supplies signed
+field order. In this earlier build the 79 simulator weapons had signed
 camera and gun animation peaks as read-only comments. These are separate
 from hip shake. Both template tests passed. The generated default file has
 the same 421 sections and 6,080 values as before. The updated EXE contains

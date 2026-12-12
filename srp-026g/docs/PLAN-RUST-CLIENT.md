@@ -19,7 +19,9 @@ released. No release is authorized by this plan.
   The December 12 [work log](RUST-CLIENT-WORK.md) separates network tests from
   native play. The balance build embeds a sorted equipment file from the
   lab server data. Its startup hook creates the file only when missing.
-  This adds no migration or release gate.
+  The same table carries live camera wobble and gun kick. The balance
+  client applies them while mixing shot animation samples, including on
+  restored ticks. This adds no migration or release gate.
 
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the
