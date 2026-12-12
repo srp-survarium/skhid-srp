@@ -2217,17 +2217,18 @@ def main():
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
 
-            # What a drop row covers is no longer live: neither compared nor packed (the next base
-            # leaves it out of players' files).
+            # What a drop row covers is no longer live: not written for the check with the patch, and
+            # after the stats checks (which read every config a table row names) neither listed nor
+            # packed (the next base leaves it out of players' files).
             dropped = sorted(p for p in world if drops.covers(p))
-            for path in dropped:
-                world.remove(path)
+            gone_too = set(dropped)
             # What the sources make, against what players have (build-content compares world/ again,
             # with the patch, but not with --quick). A file's status is cached by its path and bytes,
             # for the same live files.
             with timed('the made files, written'):
                 for path in [] if args.quick else world:
-                    world.write(path, work / 'world' / path)
+                    if path not in gone_too:
+                        world.write(path, work / 'world' / path)
             with timed('the comparison with players\' files'):
                 compared_key = Cache.key('players\' files', live_id)
                 earlier = (cache.get(compared_key) or ({}, {}))[1]
@@ -2253,6 +2254,9 @@ def main():
             with timed('the stats checks'):
                 stats_checks(rows, base_layers, players, world, args.tree, compared, cache)
             players.save()
+            for path in dropped:
+                world.remove(path)
+                del compared[path]
         finally:
             base_layers.save()
         problems = []
