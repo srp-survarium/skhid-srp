@@ -31,7 +31,11 @@ def main():
              for mode in (2, 4, 8, 'ah', 5)]
     names += [(name, False) for name in ('', 'v021d', 'v021d_level', 'level_01/day_2',
               'level_01/rain_2', 'level_05/evening_4', 'level_04/rain_ah',
-              'v011e_level_03/day_2', 'v069d_level_01/day_2', 'lobby_scene/day')]
+              'v011e_level_03/day_2', 'v069d_level_01/day_2', 'lobby_scene/day',
+              'v025c_level_08/day_4', 'v025c_level_07')]
+    # Vector Laboratory's 0.21 redux (0.25c's scene): ambient lights native, particle lights as 0.21's.
+    redux = [f'v025c_level_07/day_{mode}' for mode in (2, 3, 4, 5, 8, 'ah')]
+    names += [(name, False) for name in redux]
     for name, legacy in names:
         g.emu.mem_write(game + 0x55ec, name.encode() + b'\0')
         for scene in (world, lobby):
@@ -106,7 +110,7 @@ def main():
                 for reg, value in regs.items(): g.emu.reg_write(reg, value)
                 g.emu.emu_start(0x14f305, 0x14f312, count=10000)
                 assert g.emu.reg_read(UC_X86_REG_EIP) == 0x14f312
-                expected = intensity if legacy and own_world else intensity * 3
+                expected = intensity if (legacy or name in redux) and own_world else intensity * 3
                 expected_bits = int.from_bytes(struct.pack('<f', expected), 'little')
                 for reg, value in regs.items():
                     want = expected_bits if reg == UC_X86_REG_XMM0 else value

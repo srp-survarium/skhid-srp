@@ -7,7 +7,7 @@
 # (the loading screen's; the rooms' cards are cut from its tile, bitmaps/<picture>Tile.jpg, made by
 # map_tiles.py), its day one for a weather it has none of, but for:
 # LIKE: a level drawn as another's (name: that picture's name before its weather; the v0.21 ports,
-#   an older look of the same map, School, Vostok and Cologne (v0.69) as School, Vostok and Cologne, London (v0.42) as London, and Vector and Cologne (v0.25) as Vector and Cologne);
+#   an older look of the same map, School, Vostok and Cologne (v0.69) as School, Vostok and Cologne, London (v0.42) as London, and Vector and Cologne (v0.21 redux) as Vector and Cologne);
 # ONE: a level with one picture whatever the weather (the v0.11, v0.69 and STALKER maps' loading image).
 list	id:int	name:String
 WEATHERS	1	day

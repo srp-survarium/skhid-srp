@@ -2923,8 +2923,8 @@ st_level_29_name	Rudnia (v0.21)
 st_level_30_name	Most w Kolonii (v0.69)
 st_level_31_name	Zakłady chemiczne (v0.21)
 st_level_32_name	Londyn (v0.42)
-st_level_34_name	Laboratorium "Wektor" (v0.25)
-st_level_35_name	Most w Kolonii (v0.25)
+st_level_34_name	Laboratorium "Wektor" (v0.21 redux)
+st_level_35_name	Most w Kolonii (v0.21 redux)
 st_lifebone_activation_hint	Żywokost aktywowany! Wszystkie rany krytyczne zostały wyleczone! Zdrowie przywrócone!
 st_lifebone_pickup_hint	Artefakt Żywokost. Przyspiesza regenerację zdrowia.
 st_lightning_quality_option	Jakość oświetlenia
@@ -4382,7 +4382,7 @@ st_srp_map_chemical_plant	Zakłady chemiczne
 st_srp_map_chemical_plant_v011	Zakłady chemiczne (v0.11)
 st_srp_map_chemical_plant_v021	Zakłady chemiczne (v0.21)
 st_srp_map_cologne	Most w Kolonii
-st_srp_map_cologne_v025	Most w Kolonii (v0.25)
+st_srp_map_cologne_v021r	Most w Kolonii (v0.21 redux)
 st_srp_map_cologne_v069	Most w Kolonii (v0.69)
 st_srp_map_cs_mp_atp	Dworzec autobusowy
 st_srp_map_cs_mp_bath	Basen
@@ -4408,7 +4408,7 @@ st_srp_map_soc_ug_station	Stacja
 st_srp_map_tarakanovsky_fort	Fort Tarakanów
 st_srp_map_tarakanovsky_fort_v021	Fort Tarakanów (v0.21)
 st_srp_map_vector	Laboratorium "Wektor"
-st_srp_map_vector_v025	Laboratorium "Wektor" (v0.25)
+st_srp_map_vector_v021r	Laboratorium "Wektor" (v0.21 redux)
 st_srp_map_vostok	Stacja Radarowa "Vostok"
 st_srp_map_vostok_v011	Stacja Radarowa "Vostok" (v0.11)
 st_srp_map_vostok_v021	Stacja Radarowa "Vostok" (v0.21)

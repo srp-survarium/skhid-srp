@@ -4,7 +4,11 @@
  * No authored light is selected by position, name or measured brightness. */
 typedef unsigned char u8;
 struct ambient_parameters { float red, green, blue, intensity; };
-enum ambient_model { NATIVE_AMBIENT, ORIGINAL_021_AMBIENT };
+/* NATIVE: 0.26g's rules. ORIGINAL_021: a 0.21d map's, its ambient lights and particle lights both.
+ * PARTICLES_021: a newer build's scene drawn by the 0.21 maps' rules (Vector Laboratory's 0.21 redux, 0.25c's
+ * scene): its particle lights as 0.21 lit them, its ambient lights native, as 0.25c authored them for the split
+ * at intensity 1 (0.25c's ambient list predicate 0x11F615, as 0.26g's 0x1858E0). */
+enum ambient_model { NATIVE_AMBIENT, ORIGINAL_021_AMBIENT, PARTICLES_021 };
 
 static const void *pointer(const void *p, unsigned offset)
 {
@@ -26,7 +30,9 @@ static enum ambient_model model_for_game(const void *game)
      * list of modes here left the ones added later (Artifact Hunt, Free for
      * All in rain and evening) on the native rule, their fill lights added. */
     const char *name = pointer(game, 0x55e0);
-    return name && after_prefix(name, "v021d_level_") ? ORIGINAL_021_AMBIENT : NATIVE_AMBIENT;
+    if (!name) return NATIVE_AMBIENT;
+    if (after_prefix(name, "v021d_level_")) return ORIGINAL_021_AMBIENT;
+    return after_prefix(name, "v025c_level_07/") ? PARTICLES_021 : NATIVE_AMBIENT;
 }
 
 static enum ambient_model model_for(const void *object)
@@ -54,7 +60,7 @@ int particle_021_original_intensity(const void *particle_engine, const void *eng
     if (!game) return 0;
     const void *scene = pointer(particle_engine, 8);
     if (!scene || scene != pointer(game, 0x18 + 4)) return 0;
-    return model_for_game(game) == ORIGINAL_021_AMBIENT;
+    return model_for_game(game) != NATIVE_AMBIENT;
 }
 
 void ambient_021_insert(const void *object, struct ambient_parameters *light)

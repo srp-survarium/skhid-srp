@@ -9,7 +9,7 @@ package survarium.rooms
     public class RoomsText
     {
         // By level: 10..13 early ports, 14 Rudnya v0.69, 15..24 STALKER, 25/26 School/Fort v0.21, 27 School v0.69, 28 Vostok v0.69, 29 Rudnya v0.21,
-        // 30 Cologne v0.69, 31 Chemical Plant v0.21, 32 London v0.42, 33 Vostok v0.11 (its own branch), 34/35 Vector and Cologne v0.25.
+        // 30 Cologne v0.69, 31 Chemical Plant v0.21, 32 London v0.42, 33 Vostok v0.11 (its own branch), 34/35 Vector and Cologne v0.21 redux (0.25c's scenes).
         private static const LEVELS:Array = [null, "st_srp_map_rudnya", "st_srp_map_school", "st_srp_map_vostok",
             "st_srp_map_chemical_plant", "st_srp_map_tarakanovsky_fort", "st_srp_map_mamayev_kurgan",
             "st_srp_map_vector", "st_srp_map_cologne", "st_srp_map_london", "st_srp_map_vostok_v021",
@@ -18,7 +18,7 @@ package survarium.rooms
             "st_srp_map_cs_mp_darkvalley", "st_srp_map_cs_mp_atp", "st_srp_map_cs_mp_firestation", "st_srp_map_cs_mp_sport_center",
             "st_srp_map_school_v021", "st_srp_map_tarakanovsky_fort_v021", "st_srp_map_school_v069", "st_srp_map_vostok_v069", "st_srp_map_rudnya_v021",
             "st_srp_map_cologne_v069", "st_srp_map_chemical_plant_v021", "st_srp_map_london_v042",
-            null, "st_srp_map_vector_v025", "st_srp_map_cologne_v025"];
+            null, "st_srp_map_vector_v021r", "st_srp_map_cologne_v021r"];
         private static const MODES:Object = {
             "2": "st_srp_mode_protective_device",
             "3": "st_srp_mode_chargers",

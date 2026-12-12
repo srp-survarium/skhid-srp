@@ -2923,8 +2923,8 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Ponte da Colônia (v0.69)
 st_level_31_name	Planta Química (v0.21)
 st_level_32_name	Londres (v0.42)
-st_level_34_name	Laboratório Vector (v0.25)
-st_level_35_name	Ponte da Colônia (v0.25)
+st_level_34_name	Laboratório Vector (v0.21 redux)
+st_level_35_name	Ponte da Colônia (v0.21 redux)
 st_lifebone_activation_hint	Espora ativada! Todos os ferimentos críticos curados! Vida restaurada!
 st_lifebone_pickup_hint	Artefato Espora. Aumenta a regeneração de vida. 
 st_lightning_quality_option	Qualidade da iluminação
@@ -4382,7 +4382,7 @@ st_srp_map_chemical_plant	Planta Química
 st_srp_map_chemical_plant_v011	Planta Química (v0.11)
 st_srp_map_chemical_plant_v021	Planta Química (v0.21)
 st_srp_map_cologne	Colônia
-st_srp_map_cologne_v025	Colônia (v0.25)
+st_srp_map_cologne_v021r	Colônia (v0.21 redux)
 st_srp_map_cologne_v069	Colônia (v0.69)
 st_srp_map_cs_mp_atp	Estação de Veículos
 st_srp_map_cs_mp_bath	Piscina Experimental
@@ -4408,7 +4408,7 @@ st_srp_map_soc_ug_station	Estação
 st_srp_map_tarakanovsky_fort	Forte Tarakanovsky
 st_srp_map_tarakanovsky_fort_v021	Forte Tarakanovsky (v0.21)
 st_srp_map_vector	Laboratório Vector
-st_srp_map_vector_v025	Laboratório Vector (v0.25)
+st_srp_map_vector_v021r	Laboratório Vector (v0.21 redux)
 st_srp_map_vostok	Estação de Radar Vostok
 st_srp_map_vostok_v011	Estação de Radar Vostok (v0.11)
 st_srp_map_vostok_v021	Estação de Radar Vostok (v0.21)
