@@ -14,7 +14,7 @@
 //! keyed by stay where they are; a leg of those is left as it is. So does a jump's or a drop's run-up: the corner before its
 //! take-off and the leg into it (the press is aimed along that line; a turned run-up made Rudnya's 0.94 m step jump fail). A grid without the clearance table changes nothing.
 
-use super::*;
+use super::{DROP_LINK_MIN_M, NodeId, Route, Vec3, WalkGrid, Waypoint, straight};
 
 /// The distance to a wall the controller holds a body at, and the radius of the capsule: the clearances of [`WalkGrid::wall_clearance`].
 pub const WALL_HOLD_M: f32 = 0.41;
@@ -341,6 +341,7 @@ impl Route {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{DropLine, Leap, LetGo, RiserPress, RiserUp, WalkOffRelease};
     use super::*;
     use mapdata::{Body, Erosion, Triangle, WalkerBehaviour};
 

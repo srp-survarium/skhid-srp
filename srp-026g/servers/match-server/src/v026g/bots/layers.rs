@@ -3,7 +3,7 @@
 //! A new layer (the human routes, the bushes, ...) is a field here and a line in `attach`; `Bots::tactics_ready`
 //! does not list them.
 
-use super::*;
+use super::{Arc, Tactics, foliage, grass, routes};
 
 /// The map's layers, till the tactics are built.
 #[derive(Default)]

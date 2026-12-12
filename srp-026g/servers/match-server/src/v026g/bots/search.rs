@@ -1,4 +1,4 @@
-use super::*;
+use super::{Bot, Bots, MATCHES_WITH_BOTS, MatchView, NodeId, Place, RouteFilter, Vec3, crossing, path};
 
 /// A goal no way was found to is not planned to again for this long, ms.
 pub(super) const NO_WAY_RETRY_MS: u32 = 500;

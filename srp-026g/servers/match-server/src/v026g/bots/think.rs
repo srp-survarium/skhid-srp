@@ -1,4 +1,15 @@
-use super::*;
+use super::{
+    Arc, BatteryState, Bot, BotFacts, Bots, Clock, Ctx, Go, Intent, Made, MatchView, Memory, NO_WAY_KEEP_MS, Note,
+    Percept, Place, PlaceView, PlayKind, REPLAN_ERROR_M, RayBudget, START_AFTER_MS, Source, Step, Tactics, TeamState,
+    Tracker, Tuning, Vec3, aimpoint, cheats, drive_tick, goal_shut, key, know, nav_log, path, plays, reflex, sense,
+    signals, stuck, threat, trap_react, traps, unreachable, view, walks_crossing,
+};
+#[cfg(any(test, feature = "client-test"))]
+use super::client_tests;
+#[cfg(not(feature = "jump-test"))]
+use super::Decision;
+#[cfg(test)]
+use super::{Assignment, Pace};
 use know::{LookOutcome, Miss};
 
 impl Bots {
@@ -2221,6 +2232,7 @@ fn take_ended(
 
 #[cfg(test)]
 mod phase_tests {
+    use super::super::{BotTier, CheatClock, MatchSignals, Mods, Skill, TeamFeatures, commander, tactics};
     use super::*;
 
     use crate::v026g::bots::know::{Percept, SIGHT_GRACE_MS};
