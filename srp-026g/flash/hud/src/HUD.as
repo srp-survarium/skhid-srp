@@ -1446,9 +1446,10 @@ package
          this._aimCharge.show(null,cell == null ? permille : 0);
       }
 
-      public function set_quick_slot_activity(slot:uint, phase:uint, remaining:uint, duration:uint) : void
+      // power: a worn artefact's (phases 5 and 6), in millionths of full.
+      public function set_quick_slot_activity(slot:uint, phase:uint, remaining:uint, duration:uint, power:uint = 0) : void
       {
-         if(this.quick_slots.setActivity(slot,phase,remaining,duration) && !this._reflow)
+         if(this.quick_slots.setActivity(slot,phase,remaining,duration,power) && !this._reflow)
          {
             _reflow = true;
             addEventListener(Event.RENDER,this.onRender);
