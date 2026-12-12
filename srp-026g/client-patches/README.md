@@ -9460,3 +9460,52 @@ the game's own compare keeps it. With patch 353's 21 states that is up to 950 ms
 `check_late_relay_026g.py` (`tools/check late-relay`) runs both tests' blocks of the game's code in
 the original and the build over histories of 21, 11, one and no state, for every age, from the
 network and local, on a game and on a server. Not played.
+
+## No Scaleform AMP server (patch 376, unreleased)
+
+The exe's Scaleform is built with AMP, its remote profiler. GFx's `System::Init` (0x5057F0) ends in
+a jump to `AMP::Server::Init` (0x542600), which makes the server (a heap named "AMP", a 0x270-byte
+object, vtable 0x8C05E0) and stores it in the singleton 0xAF3128. Nothing of the game uses a
+profiler, and the server works all the same:
+
+- `flash_renderer::present` (0x2AF0F0) calls its `AdvanceFrame` (0x543A90) every frame on the render
+  thread: with no profiler attached it still walks its lists under their locks, and in the first
+  walk (0x53F350) empties its list of movie statistics and makes it again, a 12-byte handle
+  allocated for each movie alive.
+  0.36 to 0.55 % of the render thread in four replay profiles of revision 87 (0.03 ms a frame; 8 to
+  11 % of everything under `present`; #3698), whatever the HUD shows.
+- Every new movie asks it `IsEnabled` (0x520635, slot +38h), takes its 288-byte statistics object
+  from the AMP heap and registers (`AddMovie` 0x53E510); load processes and loaders register too.
+
+`AMP_SERVER_NOT_MADE` (two sites, five bytes changed):
+
+- 0x505802: the jump goes to `AmpServer::GetInstance` (0x50E9C0) instead. With the singleton empty
+  it makes the library's own null server (the static 0xAF312C, vtable 0x8BDD30, every slot a stub)
+  and returns it from then on. It is made here, before any other thread can ask for it
+  (GetInstance's first call is not safe from two threads at once).
+- 0x86EF50: GetInstance registers this exit handler for the static, and it sets the static's vtable
+  to the abstract base's (0x8BDC40, every slot `_purecall`) while the game closes. It returns at
+  once, so the null server stays whole to the end, as the server did (nothing destroyed it: the
+  singleton's only references are GetInstance's and Server::Init's).
+
+Read in the code, slot by slot (60 slots, +00h to +ECh): each of the null server's stubs pops what
+the server's function pops, and the 122 calls of GetInstance use these answers:
+
+| what the game asks | the server, no profiler attached | the null server |
+|---|---|---|
+| `AdvanceFrame` (+04h, `present`) | the work above | `ret` |
+| `IsEnabled` (+38h: a new movie 0x520635, a load process 0x56A8E9, three ActionScript 2 calls) | yes, so they register | no: the movie's statistics come from its own heap (0x5206A1) and go with it; a load process has none (every reader of its +358h takes a null) |
+| the profiling questions (+3Ch to +48h; +40h in every timed scope, 0x2B8850) | no | no |
+| +4Ch (how the statistics are collected: 0x56DBF0, 0x56FEF0, 0x5705B0, reached from the server, from a scope that is profiling, or from `Movie::GetStats` 0x512260) | yes | no: the other walk, over statistics nothing has filled |
+| `GetProfileLevel` (+50h, 22 calls) | 0 | -1: each is compared with 1, or comes after a no to +40h |
+| registering and unregistering (+90h, +94h, +9Ch to +CCh, +D4h, +E0h), a log line's copy (+84h to +8Ch) | lists and messages made under locks | nothing |
+| `FindMovieByHeap` (+98h, the ActionScript 3 heap limit 0x7991C4) | the movie, for the collection's timing scope | none: the same collection without the scope (0x799254) |
+| `GetNextSwdHandle` (+D0h) | a counter, read back only by AMP calls (+D4h) | 0 |
+| `GetDisplayStats` (+E4h, the renderer's timed scopes) | an object the scope drops (not profiling) | null, which the scope takes |
+
+So nothing drawn or computed changes; no "AMP" heap (22 KiB in the memory profile), no per-frame
+step, no registering, and a timed scope's question is answered by a stub.
+
+`check_amp_server_026g.py` (`tools/check amp-server`) runs the end of `System::Init`, the exit
+handler, `present`'s call and a new movie's question in the original and the build. Not run in a
+game: that movies load and unload and that the game closes cleanly are read from the code above.

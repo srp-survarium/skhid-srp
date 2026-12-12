@@ -1,9 +1,13 @@
-//! player::mt_draw 0x2474A0 at its two lohook sites (sites_026g.tsv): the
-//! cull (`player_draw.cull`) and the bones made (`player_draw.bones`).
+//! player::mt_draw 0x2474A0 at its lohook sites (sites_026g.tsv): the cull
+//! (`player_draw.cull`), the bones made (`player_draw.bones`) and the held
+//! item's draw (`carry.weapon`, patch 45's bench).
 //! What each site's registers hold is said here, once.
 
+use weapon_modules::DictId;
+
+use super::Thread;
 use super::context::{Context, Flag, Flow, Reg};
-use super::world::{Player, Skeleton, floats, read};
+use super::world::{Player, Skeleton, floats, read, write_floats};
 use crate::raw;
 
 /// The player at `player_draw.held_item`, when it holds nothing: mt_draw
@@ -221,5 +225,85 @@ impl DeadTick {
             spawned: player.spawned(),
             inserted: player.inserted(),
         })
+    }
+}
+
+/// A set of a model's bones: bone i is bit i (its first 32).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BoneMask(pub u32);
+
+impl BoneMask {
+    /// The set of these bones (each below 32).
+    pub const fn of(bones: &[u8]) -> BoneMask {
+        let mut mask = 0;
+        let mut n = 0;
+        while n < bones.len() {
+            mask |= 1 << bones[n];
+            n += 1;
+        }
+        BoneMask(mask)
+    }
+}
+
+/// The held weapon patch 45 draws at the bench, at `carry.weapon` (mt_draw
+/// about to draw a player's held item, the item's bones made).
+pub struct BenchWeapon<'t> {
+    gun: Option<DictId>,
+    bones: raw::Float4x4,
+    count: u32,
+    _thread: &'t Thread,
+}
+
+impl<'t> BenchWeapon<'t> {
+    /// The weapon, when this draw is patch 45's: mt_draw draws the held item
+    /// with its frame's decal transform outside the decal pose only after
+    /// patch 45's matrix entry (weapon_table_026g.asm) took the table's
+    /// player there: the bench's transform, or the decal pose's 10 m under
+    /// the floor while the window's player is being made.
+    pub fn at(ctx: &'t Context<'_>) -> Option<BenchWeapon<'t>> {
+        use raw::site::carry_weapon as site;
+        // SAFETY: the context is this site's: the player mt_draw draws, its
+        // frame and the transform it draws the held item with, alive while
+        // it draws, on its thread.
+        let (player, frame, transform) = unsafe { (site::player(ctx)?, site::frame(ctx)?, site::transform(ctx)?) };
+        // SAFETY: the frame's own local, its address alone.
+        let decal_transform = unsafe { frame.decal_transform() }.address();
+        // SAFETY: the player's flag, which mt_draw read at 0x24778F.
+        if transform.address() != decal_transform || unsafe { read(player.decal_pose()) } != 0 {
+            return None;
+        }
+        // SAFETY: the item mt_draw is drawing (+128h), a client weapon by
+        // its exact vtable; its inventory item (+10h, its own) and that
+        // item's dictionary entry, made before any weapon (update_weight
+        // 0x2FC71C reads it of every item).
+        let gun = unsafe {
+            let held = player.held_item()?;
+            if read(held.vtable()) != raw::image::WEAPON_VTABLE {
+                return None;
+            }
+            held.weapon().item().entry().and_then(|entry| DictId::new(read(entry.dict_id())))
+        };
+        // SAFETY: the frame's array of the held item's bones and its count
+        // (0x2476AB made them; weapon::draw reads them right after the site).
+        let (bones, count) = unsafe { (frame.item_bones()?, read(frame.item_bone_count())) };
+        Some(BenchWeapon { gun, bones, count, _thread: ctx.thread() })
+    }
+
+    /// Its dictionary id.
+    pub fn gun(&self) -> Option<DictId> {
+        self.gun
+    }
+
+    /// The bones of `mask` collapsed to a point for this draw (rows 0..2 of
+    /// their matrices 0, as a clip's scale 0: the Magnum's idle hides its
+    /// spare rounds so): their vertices are drawn nowhere. A bone past the
+    /// count is none of the model's; the next frame's bones are made anew.
+    pub fn collapse(&self, mask: BoneMask) {
+        for index in (0..self.count.min(32)).filter(|index| mask.0 >> index & 1 != 0) {
+            // SAFETY: a matrix of the frame's array, below its count, which
+            // weapon::draw reads next on this thread: ours to write before
+            // it (as mt_draw's own decal pose overwrites the bones, 0x247714).
+            unsafe { write_floats::<12>(self.bones.at(index as usize).value(), [0.0; 12]) };
+        }
     }
 }

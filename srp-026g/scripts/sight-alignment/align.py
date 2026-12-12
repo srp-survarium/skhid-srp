@@ -10,6 +10,7 @@ import math
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 
 import numpy as np
 from PIL import Image
@@ -19,9 +20,9 @@ import render
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
-# A collimator's dot mesh: patch 21's glowing dot (red and green), the Walther Competition II's point.
-# Not the EOTech's emissive reticle (a ring and a dot: its box centre is no pick of ours).
-EMITTERS = ("glowing_dot", "reddot", "walther_comp2_point")
+# A collimator's dot mesh: patch 21's glowing dot (red and green), the Walther Competition II's point,
+# the EOTech 552's emissive reticle (a ring round its dot: the box's centre is the dot).
+EMITTERS = ("glowing_dot", "reddot", "walther_comp2_point", "eotech_552_emissive")
 # `plan` centres a collimator whose dot is further off than this, px at 1080 lines (1.5 px at 720:
 # about half the glowing dot, ~2.5 px there; the AK family's 1 px stays as it is).
 TOLERANCE_PX_1080 = 2.25
@@ -57,6 +58,8 @@ def extract(args):
     prefixes = (
         "gameplay/items/weapons/",
         "gameplay/items/scopes/",
+        "gameplay/items/upgrades/camouflages/own/",
+        "gameplay/weapon_modules.srpm",
         "models/weapons/",
         "animations/skeletons/weapons/",
         "material_instances/weapons/",
@@ -72,10 +75,15 @@ def extract(args):
             and "/item/" in path
         ):
             paths.append(path)
-    # The get command refuses to overwrite the destination.
-    subprocess.run(
-        [str(args.bin), "get", *archives, "--out", str(args.out), *paths], check=True
-    )
+    # The get command refuses to overwrite the destination; the paths go in a
+    # file (tens of thousands of them are past the argument list's limit).
+    with tempfile.NamedTemporaryFile("w", suffix=".txt") as listed:
+        listed.write("".join(path + "\n" for path in paths))
+        listed.flush()
+        subprocess.run(
+            [str(args.bin), "get", *archives, "--out", str(args.out), "--paths", listed.name],
+            check=True,
+        )
     (args.out / "alignment-sources.json").write_text(
         json.dumps(
             {
@@ -91,60 +99,63 @@ def extract(args):
 
 
 def catalog(root):
+    """Every weapon and its own optic, on each body it is drawn on (a module optic's place and eye
+    are the modules table's: `survey --records`)."""
     items = model.config(root / "gameplay/db_static_dictionaries")["items_dict"]
     by_id = {row["dict_id"]: row for row in items}
-    by_name = {row["name"]: row for row in items}
     weapons = [row for row in items if row["item_category"] in (8, 13, 14, 15, 16, 17)]
-    scopes = [row for row in items if row["item_category"] == 22]
     result = []
     for row in weapons:
         cfg = model.config(root / row["cfg_name"])
         sid = cfg.get("addons", {}).get("rifle_scope_dict_id")
         scope = by_id[sid] if sid is not None else None
-        result.append(
-            {
-                "id": row["name"] + "--stock",
-                "weapon": row["name"],
-                "weapon_file": row["cfg_name"],
-                "cfg": cfg,
-                "scope_file": scope["cfg_name"] if scope else None,
-            }
-        )
-    for row in scopes:
-        scope = model.config(root / row["cfg_name"])
-        if "srp_scope_fit" not in scope:
-            continue
-        modification = scope["parameters"]["modification"]
-        mods = [m for m in scope["modifications"] if m["id"] == modification]
-        if len(mods) != 1:
-            raise ValueError(f"{row['name']}: modification missing or ambiguous")
-        for key in scope["srp_scope_fit"]["weapons"]:
-            w = by_id[key] if isinstance(key, int) else by_name[key]
-            cfg = copy.deepcopy(model.config(root / w["cfg_name"]))
-            for mod in mods[0]["modifiers"]:
-                path = mod["path"]
-                target = cfg
-                for part in path[:-1]:
-                    target = target[part]
-                if mod["type"] == 0:
-                    target[path[-1]] = mod["value"]
-                elif mod["type"] == 3:
-                    name, value = mod["value"]
-                    target[path[-1]][name] = value
-                else:
-                    raise ValueError(
-                        f"{row['name']}: unsupported modifier {mod['type']}"
-                    )
+        for body in bodies(root, row, cfg, by_id) if scope else [cfg["object"]["model"]]:
+            own = copy.deepcopy(cfg)
+            own["object"]["model"] = body
+            suffix = "" if body == cfg["object"]["model"] else "--" + body.rsplit("/", 1)[-1]
             result.append(
                 {
-                    "id": w["name"] + "--" + row["name"],
-                    "weapon": w["name"],
-                    "weapon_file": w["cfg_name"],
-                    "cfg": cfg,
-                    "scope_file": row["cfg_name"],
+                    "id": row["name"] + "--stock" + suffix,
+                    "weapon": row["name"],
+                    "weapon_file": row["cfg_name"],
+                    "cfg": own,
+                    "scope_file": scope["cfg_name"] if scope else None,
                 }
             )
     return sorted(result, key=lambda row: row["id"])
+
+
+def bodies(root, row, cfg, by_id):
+    """Every body the game draws a gun's own optic on, each with that optic at its own
+    scope_point and the eye its own aim (nothing of the modules table moves them): the config's
+    whole body; the bare body a fitted muzzle device or grip puts in its place (patch 161:
+    `<whole>_bare`); and the whole and bare bodies of each of the gun's own camouflages
+    (`camo_own_*`, whose modification sets object/model; they are its items_compatibility rows)."""
+    dictionary = model.config(root / "gameplay/db_static_dictionaries")
+    wholes = [cfg["object"]["model"]]
+    for pair in dictionary["items_compatibility"].values():
+        camo = by_id.get(pair["second_item"]) if pair["first_item"] == row["dict_id"] else None
+        if camo is None or not camo["name"].startswith("camo_own_"):
+            continue
+        own = model.config(root / camo["cfg_name"])
+        mod = [m for m in own["modifications"] if m["id"] == own["parameters"]["modification"]]
+        wholes += [m["value"] for m in mod[0]["modifiers"] if m["path"] == ["object", "model"]]
+    found = []
+    for whole in dict.fromkeys(wholes):
+        for body in (whole, whole + "_bare"):
+            try:
+                model.model_dir(root, body)
+            except FileNotFoundError:
+                continue
+            found.append(body)
+    return found
+
+
+def lens(meshes):
+    """A 0.26g magnified scope's aimed lens (its material a lens's): the PSO-1's chevron tip,
+    the 1P69's and the Leupold's crosshair stand at its middle, on the optic's axis."""
+    found = [mesh for mesh in meshes if "lens" in mesh.material]
+    return found[0] if len(found) == 1 else None
 
 
 def scene(root, entry, time):
@@ -176,6 +187,8 @@ def scene(root, entry, time):
     candidates = [
         mesh for mesh in optical if emitter(mesh.name)
     ]
+    if kind == "scope" and not candidates and lens(optical) is not None:
+        candidates = [lens(optical)]
     # A textured grid's centre is not necessarily its zero (chevrons in particular).
     # Do not invent one or batch-centre it. The viewer permits an explicit pick.
     marker = (
@@ -201,7 +214,7 @@ def scene(root, entry, time):
         "meshes": visible,
         "optical_names": optical_names,
         "marker": marker,
-        "marker_basis": "emitter geometry centre; verify in game"
+        "marker_basis": "emitter or aimed lens geometry centre; verify in game"
         if marker is not None
         else "manual pick required",
     }
@@ -323,6 +336,9 @@ def on_axis(s):
     loc = {"position": list(s["locator"]["position"]), "rotation": angles(rotation)}
     if np.abs(model.rotation(loc["rotation"]) - rotation).max() > 1e-6:
         raise ValueError(f"{s['id']}: the optic's frame is no rotation of locator angles")
+    if np.abs(np.subtract(loc["rotation"], s["locator"]["rotation"])).max() < 1e-5:
+        # already along the axis (within 10 microradians): only moved across it
+        loc["rotation"] = list(s["locator"]["rotation"])
     camera = (
         model.matrix((0, 0, s["offset"]))
         @ model.HALF
@@ -338,8 +354,9 @@ def on_axis(s):
 
 
 def plan(args):
-    """A plan centring every collimator whose dot is off by more than TOLERANCE_PX_1080, one
-    change a model; every pair sharing a model must be a collimator that the change centres."""
+    """A plan centring every optic of the catalog whose reticle point (a collimator's dot, a
+    magnified scope's aimed lens) is off by more than TOLERANCE_PX_1080, one change a model; every
+    pair sharing a model must be an optic that the change centres."""
     scenes = {}
     for row in catalog(args.live):
         s = scene(args.live, row, args.time)
@@ -353,15 +370,15 @@ def plan(args):
         off = [
             s
             for s in group
-            if s["kind"] == "collimator"
+            if s["kind"] != "iron"
             and s["marker"] is not None
             and math.hypot(*error_pixels(s)) > TOLERANCE_PX_1080
         ]
         if not off:
             continue
-        if any(s["kind"] != "collimator" or s["marker"] is None for s in group):
+        if any(s["kind"] == "iron" or s["marker"] is None for s in group):
             raise ValueError(
-                f"{file}: shared by {[s['id'] for s in group]}, not all collimators with a dot"
+                f"{file}: shared by {[s['id'] for s in group]}, not all optics with a reticle point"
             )
         after = on_axis(off[0])
         for s in group:
@@ -396,7 +413,7 @@ def plan(args):
                 .strip()
                 .splitlines()[-1]
                 .split("\t")[0],
-                "status": f"every collimator off by more than {TOLERANCE_PX_1080 * 720 / 1080:.1f} px at 720 "
+                "status": f"every optic off by more than {TOLERANCE_PX_1080 * 720 / 1080:.1f} px at 720 "
                 "lines: its eye on the optic's axis",
             },
             f,
@@ -406,6 +423,52 @@ def plan(args):
     print("# pair\tmodel\tright\tdown\tright after\tdown after (px at 720 lines)")
     print("\n".join(report))
     print(f"{args.out}: {len(changes)} model(s), {len(report)} pair(s)")
+
+
+# The reticle in a module optic's aimed model: a collimator's dot (the players' emitter the pack
+# puts there), else a magnified scope's first-person lens, whose middle is its optical axis (0.69d0's
+# reticle grid and its lit point are not: the PSO-1's chevron tip is the top of its lit point).
+MODULE_RETICLES = ("collimator_glowing_dot_s", "scope_lense_1p_s")
+
+
+def survey(args):
+    """Every sight players can look through, by the game's own alignment, px at 720 lines:
+    each gun's own optic on every body it is drawn on (the catalog), and every scope and second
+    sight of the modules table (`--records`, the weapon-modules example `sight_records` over the
+    same files' gameplay/weapon_modules.srpm): the eye's record and the sight's frame as patch 161
+    writes them, posed as the gun's aimed idle pose, calculate_aim_alignment's camera, the
+    reticle's place in it. A gun's own optic is drawn with the world's projection (uro_fov 65 times
+    its fov_factor), a module's in the first person's (65 times the gun's aimed weapon fov
+    factor, srp_weapon_views); docs/notes/attachments-scopes.md."""
+    dictionary = model.config(args.live / "gameplay/db_static_dictionaries")
+    items = {row["dict_id"]: row for row in dictionary["items_dict"]}
+    weapon_of = {pair["second_item"]: pair["first_item"] for pair in dictionary["items_compatibility"].values()
+                 if items.get(pair["second_item"], {}).get("name", "").startswith("camo_own_")}
+    aimed_factor = {view["gun"]: view["fov"][1] for view in dictionary["srp_weapon_views"].values()}
+    rows = []
+    for row in catalog(args.live):
+        if row["scope_file"] is None:
+            continue
+        s = scene(args.live, row, args.time)
+        right, down = error_pixels(s, 720) or [math.nan, math.nan]
+        rows.append([row["id"], "own optic", s["fov"], right, -down])
+    reticles = {}
+    for line in args.records.read_text().splitlines():
+        r = json.loads(line)
+        if r["aimed"] not in reticles:
+            meshes = {m.name: m for m in model.meshes(model.model_dir(args.live, r["aimed"]))}
+            mesh = next(meshes[name] for name in MODULE_RETICLES if name in meshes)
+            reticles[r["aimed"]] = (mesh.points.min(0) + mesh.points.max(0)) / 2
+        frame = lambda at: model.HALF @ model.ce_affine(at["offset"]) @ model.ce_affine(at["pose"])
+        q = model.transform(reticles[r["aimed"]], frame(r["at"]) @ np.linalg.inv(frame(r["eye"])))
+        gun = weapon_of.get(r["gun"], r["gun"])
+        fov = 65 * aimed_factor.get(gun, 1.0)
+        f = 360 / math.tan(math.radians(fov) / 2)
+        name = items[r["gun"]]["name"] + "--" + items[r["sight"]]["name"]
+        rows.append([name, r["kind"], fov, f * q[0] / q[2], f * q[1] / q[2]])
+    print("# pair\tsight\tvertical fov\tright\tup (px at 720 lines; the screen's centre 0)")
+    for name, kind, fov, right, up in sorted(rows, key=lambda r: (-math.hypot(r[3], r[4]), r[0])):
+        print(f"{name}\t{kind}\t{fov:.2f}\t{right:+.2f}\t{up:+.2f}")
 
 
 def checked_edits(root, plan):
@@ -516,6 +579,13 @@ def main():
     p.add_argument("--out", required=True, type=Path)
     p.add_argument("--time", type=float, default=0)
     p.set_defaults(run=plan)
+    p = commands.add_parser(
+        "survey", help="every own optic and every module sight's reticle against the screen's centre"
+    )
+    p.add_argument("--live", required=True, type=Path)
+    p.add_argument("--records", required=True, type=Path)
+    p.add_argument("--time", type=float, default=0)
+    p.set_defaults(run=survey)
     p = commands.add_parser(
         "export", help="validate a viewer plan and emit a content edit list"
     )

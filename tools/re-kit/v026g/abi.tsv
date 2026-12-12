@@ -3357,3 +3357,24 @@ va	name	source	ret_cleanup	result
 0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	manual	0	EAX the newest state whose time (+0C0BB0h) is at or before the time, 0 when none
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	manual	0	EAX the newest state whose time (+0C0BB0h) is before the time, 0 when none ("cannot find game state" in discard_input and move_input)
 0x003cd440	vostok::render::options::use_ssdo	manual	0	EAX: 1 when r_ambient_occlusion_quality (+0ECh) is 3 and r_ssdo (+106h, a byte) is not 0, else 0
+0x0050e9c0	Scaleform::GFx::AmpServer::GetInstance	manual	0	EAX: the singleton [0xAF3128]; while that is 0, the null server (the static 0xAF312C, vtable 0x8BDD30, its exit handler 0x86EF50 registered with atexit on the first call), stored as the singleton. cdecl, no arguments; the first call is not safe from two threads
+0x0086ef50	Scaleform::GFx::AmpServer::GetInstance::default_server_exit [descriptive]	manual	0	none; the null server's vtable becomes the abstract base's (0x8BDC40, every slot _purecall)
+0x00542600	Scaleform::GFx::AMP::Server::Init	manual	0	none; cdecl. The heap "AMP", a 0x270-byte Server in it, its interface (object + 8) stored in the singleton 0xAF3128; the tail of GFx's System::Init (0x505802)
+0x00541e70	Scaleform::GFx::AMP::Server::Server	manual	0	EAX: this (ECX)
+0x00543a90	Scaleform::GFx::AMP::Server::AdvanceFrame	manual	0	none; ECX the interface (vtable 0x8C05E0 slot +4), once a frame from flash_renderer::present 0x2AF0FD
+0x0053e830	Scaleform::GFx::AMP::Server::OpenConnection	manual	0	AL; ECX the interface (slot +10h)
+0x0053e8c0	Scaleform::GFx::AMP::Server::CloseConnection	manual	0	none; ECX the interface (slot +14h)
+0x0053ed90	Scaleform::GFx::AMP::Server::SetState [descriptive]	manual	8	none; ECX the object, (the new state flags, bool: send the state)
+0x0053d040	Scaleform::GFx::AMP::Server::SetListeningPort	manual	4	none; ECX the interface (slot +64h)
+0x00540cd0	Scaleform::GFx::AMP::Server::IsEnabled	manual	0	AL: the state's flag 2 (disabled) is clear; ECX the interface (slot +38h). The null server's: no
+0x0053c900	Scaleform::GFx::AMP::Server::IsProfiling [descriptive]	manual	0	AL: the flag at interface+1F0h, which AdvanceFrame sets from IsValidConnection; slot +40h, asked by every timed scope (0x2B886D)
+0x0053c8a0	Scaleform::GFx::AMP::Server::IsValidConnection [descriptive]	manual	0	AL; ECX the object
+0x0053f350	Scaleform::GFx::AMP::Server::CollectMovieData [descriptive]	manual	4	none; ECX the object, (the frame's profile or 0). Under the movie lock: the statistics list (object+B8h) emptied and made again, a 12-byte handle per registered movie (object+ACh)
+0x0053e510	Scaleform::GFx::AMP::Server::AddMovie	manual	4	none; ECX the interface (slot +90h), (the movie); from the movie's constructor 0x52068D after IsEnabled
+0x0053ee60	Scaleform::GFx::AMP::Server::RemoveMovie	manual	4	none; ECX the interface (slot +94h), (the movie)
+0x0053cd10	Scaleform::GFx::AMP::Server::FindMovieByHeap	manual	8	AL: found; (the heap, where the movie goes, a reference added). Slot +98h; the null server's: no, nothing written
+0x005b1ae0	Scaleform::GFx::AMP::ThreadMgr::ThreadMgr	manual	28	EAX: this (ECX)
+0x005b12f0	Scaleform::GFx::AMP::ThreadMgr::InitAmp	manual	16	AL
+0x00570a70	Scaleform::GFx::AMP::ViewStats::ViewStats	manual	0	EAX: this (ECX), 0x120 bytes
+0x002b8850	Scaleform::AmpFunctionTimer::AmpFunctionTimer [descriptive]	manual	16	EAX: this (ECX); (the statistics or 0, the name, the level, a number). Keeps the statistics only when IsProfiling and GetProfileLevel (slot +50h) is at least the level; reads the clock (0x52B5F0) only then
+0x007991a0	Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit [descriptive]	manual	4	(the heap); the collection is the same with the movie FindMovieByHeap gives (0x7991E3) and without one (0x799254), but for its timing scope's statistics

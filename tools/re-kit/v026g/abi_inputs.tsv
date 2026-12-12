@@ -2562,7 +2562,7 @@ va	name	location	role	basis
 0x00244c50	survarium::weapon::remove_aimed_rifle_scope_from_scene	EDI	scene_reference: the address of a scene reference, pushed as add_model's and remove_model's scene (0x244C7D, 0x244CAD); weapon::draw's a local copy (lea edi,[esp+10h]), patch 309's the world's own (world+4)	observed
 0x00244e10	survarium::weapon::draw	ECX	client weapon active object; model wrapper+1810, render instance wrapper+108	observed
 0x00244e10	survarium::weapon::draw	entry ESP+4	world transform, row-vector4x4, copied to weapon+9BC and enqueued unchanged at244F3A	observed
-0x00244e10	survarium::weapon::draw	entry ESP+8	weapon model-local bone matrix array enqueued at244F5A	observed
+0x00244e10	survarium::weapon::draw	entry ESP+8	weapon model-local bone matrix array enqueued at244F5A; matrix i is the render model's bind_pose bone i (the skinning pairs it with inverse bind i, render model +140h, 0x15A7DC; load_bind_pose 0x15A000 keeps the file's order); mt_draw passes its [ebp-0Ch], made by the item's vtable+44h (weapon_core::compute_bones_matrices 0x2E2F50) at 0x2476AB	observed
 0x00244e10	survarium::weapon::draw	entry ESP+C	weapon bone count	observed
 0x00244e10	survarium::weapon::draw	entry ESP+10	optional first-person UI state, zero for remote players	observed
 0x00245250		ECX		auto
