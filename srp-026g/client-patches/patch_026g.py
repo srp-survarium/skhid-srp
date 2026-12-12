@@ -2939,6 +2939,25 @@ POSITION_PRECISION = (
 # view.
 STREAMING_MIP_AHEAD = (0x1C8942, bytes.fromhex("f30f5cca"), bytes.fromhex("90909090"))
 
+# No Scaleform AMP server (patch 376, README "No Scaleform AMP server"). GFx's
+# System::Init (0x5057F0) ends in a jump to AMP::Server::Init (0x542600), which
+# makes the profiler's server (its "AMP" heap, a 0x270-byte object, vtable
+# 0x8C05E0) and stores it in the singleton 0xAF3128. Nothing attaches to it, and
+# flash_renderer::present (0x2AF0F0) steps it every frame on the render thread
+# (AdvanceFrame 0x543A90: its lists of every movie rebuilt, a 12-byte handle
+# allocated per movie). The jump goes to AmpServer::GetInstance (0x50E9C0)
+# instead: with the singleton empty it makes the library's own null server (the
+# static 0xAF312C, vtable 0x8BDD30, every slot a stub popping what the server's
+# pops) and returns it from then on, made here before any other thread asks.
+# The static's exit handler (0x86EF50) would set its vtable to the abstract
+# base's (0x8BDC40, every slot _purecall) while the game closes; it returns at
+# once, so the null server stays whole to the end, as the server did (nothing
+# destroyed it). A relative jump and an opcode byte: no relocation under either.
+AMP_SERVER_NOT_MADE = (
+    (0x505802, bytes.fromhex("e9f9cd0300"), bytes.fromhex("e9b9910000")),
+    (0x86EF50, b"\xc7", b"\xc3"),
+)
+
 # A maps_dict id over a byte (patch 154, README "Map ids over a byte";
 # client_patch.md, the same). match_options::deserialize (0x1F0E70) stores the
 # map as one byte at +577B4h (0x1F0EAD), and these six read it as one:
@@ -4932,6 +4951,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for change in POSITION_PRECISION:
                     patch(data, *change)
                 patch(data, *STREAMING_MIP_AHEAD)
+                for change in AMP_SERVER_NOT_MADE:
+                    patch(data, *change)
                 for change in MAP_ID_READERS:
                     patch(data, *change)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
