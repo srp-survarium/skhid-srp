@@ -15,9 +15,9 @@
 //!   their 8 s timeout (`body_part::regenerate` 0x32A4B0, PROVEN; `standin_damage.rs`).
 
 use super::view::{MatchView, Place};
-use serde::{Deserialize, Serialize};
 
 use super::know::TeamKnowledge;
+use super::tuning::WorthTuning;
 
 /// Fallback body regeneration timeout (ms) and speed (share/s) when `damage::human()` lacks a body part.
 const FALLBACK_REGEN_TIMEOUT_MS: u32 = 8_000;

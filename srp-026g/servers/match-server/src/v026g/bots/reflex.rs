@@ -107,7 +107,7 @@ use super::recoil::{Cadence, Recoil, hold_of};
 use super::rng::Rng;
 use super::signals::mix;
 use super::tactics::{SpotQuery, Tactics};
-use super::tuning::{AimTuning, SenseTuning};
+use super::tuning::{AimTuning, CombatTuning, SenseTuning};
 use super::view::{CHEST, MatchView, Place, PlaceView, SoundKind, still_eye};
 use super::worth::{Known, Worth, WorthStats};
 use crate::v026g::drive::key;
@@ -8903,7 +8903,7 @@ impl Reflex {
     /// turns to, `point` with `error`, each `lift` higher as
     /// [`Self::clear_shot`]'s), and how far ahead of the view's clock
     /// teammates are led for the tick decided, `now`, seconds
-    /// ([`super::friends::FriendlyFireTuning::lead`]). `me` and `point` are
+    /// ([`super::tuning::FriendlyFireTuning::lead`]). `me` and `point` are
     /// what the gun is pointed with: the eye led to the tick
     /// (`CombatTuning::lead_own`) and the aim point led along the target
     /// (`lead_target`), not his body.
@@ -8912,7 +8912,7 @@ impl Reflex {
         view: &MatchView,
         (point, error, lift): (Vec3, (f32, f32), f32),
         now: u32,
-        t: &super::friends::FriendlyFireTuning,
+        t: &super::tuning::FriendlyFireTuning,
     ) -> ([Vec3; 2], f32) {
         use super::friends::along;
         let to = point - me.eye();
@@ -8945,7 +8945,7 @@ impl Reflex {
         (gun, sights): (&Gun, super::friends::Sights),
         fired: bool,
         now: u32,
-        t: &super::friends::FriendlyFireTuning,
+        t: &super::tuning::FriendlyFireTuning,
     ) {
         let Some(near) =
             super::friends::closest(me, view, dirs, distance, t.spread(gun, sights), *ahead_s, t)

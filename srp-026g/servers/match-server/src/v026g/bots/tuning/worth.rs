@@ -1,3 +1,5 @@
+use super::{Deserialize, Serialize};
+
 /// The numbers of the target's worth and of the finishing push (`CombatTuning::worth`).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

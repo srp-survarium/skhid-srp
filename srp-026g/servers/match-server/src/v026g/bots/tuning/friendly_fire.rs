@@ -1,3 +1,7 @@
+use super::{Deserialize, Serialize};
+use crate::v026g::bots::friends::{Sights, spread_of_data};
+use crate::v026g::bots::guns::Gun;
+
 /// How wide a berth a bot gives a teammate when it fires.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]

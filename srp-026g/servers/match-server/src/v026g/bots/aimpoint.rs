@@ -943,7 +943,8 @@ mod tests {
 
     use super::*;
     use crate::v026g::bots::know::{Memory, Percept, Source};
-    use crate::v026g::bots::reflex::{CombatTuning, Reflex};
+    use crate::v026g::bots::reflex::Reflex;
+    use crate::v026g::bots::tuning::CombatTuning;
     use crate::v026g::bots::rng::Rng;
     use crate::v026g::bots::tuning::{AimTuning, SenseTuning};
     use crate::v026g::drive::key;
@@ -1382,7 +1383,7 @@ mod tests {
 
     #[test]
     fn a_bot_goes_on_firing_a_moment_through_cover_that_lets_its_bullets_pass() {
-        use crate::v026g::bots::reflex::CombatTuning;
+        use crate::v026g::bots::tuning::CombatTuning;
         let on = AimTuning::default();
         let off = AimTuning { combat: CombatTuning { fire_through_ms: 0, ..CombatTuning::default() }, ..AimTuning::default() };
         let shut_at = 2_500;

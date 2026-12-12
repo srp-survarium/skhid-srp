@@ -49,7 +49,7 @@ fn blast_debug(run: &Run, blast: &Blast, place: Place, kind: &'static str, dmg: 
 /// The bot is to hold its look, and not fire, from the press to this long after the launch, ms
 /// (`CombatTuning::grenade_look_after_ms`).
 fn look_after_ms() -> u32 {
-    crate::v026g::bots::reflex::CombatTuning::default().grenade_look_after_ms
+    crate::v026g::bots::tuning::CombatTuning::default().grenade_look_after_ms
 }
 
 /// The fuse from the press, ms: the bots' grenade's (`arc::Grenade::bots`, the game data's `ttl_ms`).

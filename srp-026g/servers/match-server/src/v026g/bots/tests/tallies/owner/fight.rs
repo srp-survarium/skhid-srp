@@ -686,7 +686,7 @@ pub(crate) fn fire_past_the_class_range_is_counted_with_its_hits_and_the_shots_t
 /// variant of the tuning (the shotgun at 35 m) leaves the yardstick alone.
 #[test]
 pub(crate) fn the_counts_class_ranges_are_the_tunings_defaults() {
-    let tuning = crate::v026g::bots::reflex::CombatTuning::default();
+    let tuning = crate::v026g::bots::tuning::CombatTuning::default();
     for (class, range) in CLASS_RANGE_M {
         assert_eq!(tuning.range_floor_m(class), range, "{class}");
     }

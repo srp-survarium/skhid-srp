@@ -1,3 +1,8 @@
+use super::{Deserialize, Serialize};
+use crate::v026g::bots::guns::{AutoClass, Gun, Handling, WeaponClass};
+use crate::v026g::bots::reflex::{BurstPause, BurstRow, HumanBursts, WaitRow};
+use crate::v026g::bots::rng::Rng;
+
 /// How the bots fire each kind of weapon ([`super::guns::Handling`], read
 /// from the weapon's config), from the best players of the 631 recorded
 /// matches of 6+ players of 2026-10-16..22 (`player_bots_weapons.md` §3,

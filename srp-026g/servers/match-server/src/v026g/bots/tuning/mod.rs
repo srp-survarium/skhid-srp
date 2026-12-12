@@ -86,7 +86,10 @@ pub struct Tuning {
 pub use survarium::v026g::loadouts::BotTier;
 
 mod aim;
+mod combat;
 mod cover;
+mod fire;
+mod friendly_fire;
 mod grid;
 mod hazard;
 mod heal;
@@ -107,6 +110,7 @@ mod team;
 mod teams;
 mod traps;
 mod unstick;
+mod worth;
 
 pub use aim::AimCalibration;
 pub use aim::AimTuning;
@@ -119,6 +123,7 @@ pub use aim::Tactic;
 pub use aim::TacticRow;
 pub use aim::TierSkill;
 pub use aim::TypeCalibration;
+pub use combat::CombatTuning;
 pub use cover::BulletPierce;
 pub use cover::CoverRule;
 pub use cover::CoverTuning;
@@ -127,6 +132,8 @@ pub use cover::ExposureWeight;
 pub use cover::PierceCover;
 pub use cover::Share;
 pub use cover::SpotCost;
+pub use fire::FireTuning;
+pub use friendly_fire::FriendlyFireTuning;
 pub use grid::FASTEST_LEVEL_BAND;
 pub use grid::GRID_FASTEST_LEVEL;
 pub use grid::GridTuning;
@@ -204,6 +211,7 @@ pub use unstick::DeadLinksTuning;
 pub use unstick::DropShut;
 pub use unstick::SUICIDE_AFTER_OWNER_MS;
 pub use unstick::UnstickTuning;
+pub use worth::WorthTuning;
 
 /// `patch` merged into `target` as RFC 7386 merges, but for its `null`: an object merges key by key, a `null` is
 /// put in as the key's value (the field's none), anything else replaces what is there. RFC 7386 takes a `null`'s

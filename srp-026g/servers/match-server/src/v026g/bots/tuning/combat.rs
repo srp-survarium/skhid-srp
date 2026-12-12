@@ -1,3 +1,10 @@
+use super::{Deserialize, FireTuning, Serialize};
+use crate::v026g::bots::arc;
+use crate::v026g::bots::guns::Gun;
+use crate::v026g::bots::reflex::{
+    ClientGate, HUMAN_SMOKE_HOLD_MS, HoldDraw, LOST_MS, NO_FLOOR_M, SightsUpWindow, WeaponKind, players_hit_reach_m,
+};
+
 /// The reflex's numbers besides the aim (`AimTuning::combat`). None of
 /// them is mixed by skill but the pull against the kick (`recoil_pull_low`
 /// to `recoil_pull`): play 23 changes only aim and reaction.

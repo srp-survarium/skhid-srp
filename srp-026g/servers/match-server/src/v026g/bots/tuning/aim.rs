@@ -41,9 +41,9 @@ pub struct AimTuning {
     pub class_aim: ClassAim,
     /// The reflex's other numbers (plays 5, 7, 11, 19, 20, 21, reloads),
     /// the same at every skill.
-    pub combat: super::super::reflex::CombatTuning,
+    pub combat: super::CombatTuning,
     /// No shot through a teammate ([`super::super::friends`]).
-    pub friends: super::super::friends::FriendlyFireTuning,
+    pub friends: super::FriendlyFireTuning,
 }
 
 impl Default for AimTuning {
@@ -75,8 +75,8 @@ impl Default for AimTuning {
             range_m: 80.0,
             reaction_ms: (450.0, 120.0),
             class_aim: ClassAim::default(),
-            combat: super::super::reflex::CombatTuning::default(),
-            friends: super::super::friends::FriendlyFireTuning::default(),
+            combat: super::CombatTuning::default(),
+            friends: super::FriendlyFireTuning::default(),
         }
     }
 }

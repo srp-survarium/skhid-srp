@@ -70,6 +70,7 @@ fn the_aim_in_counts_from_the_clients_gate_with_the_switch() {
 
 use super::*;
 use crate::v026g::bots::pools::Pools;
+use crate::v026g::bots::tuning::FireTuning;
 use std::sync::Arc;
 
 /// The best players' pause: under 20 m it is the flat draw's business; far, it is drawn through the quartiles.
