@@ -36,7 +36,7 @@ static SEEN: GameCell<[Seen; CELLS]> = GameCell::new([Seen::Idle; CELLS]);
 fn step(seen: Seen, observed: Observed, now: GameTime) -> (Seen, Shown) {
     match (seen, observed) {
         (_, Observed::Idle) => (Seen::Idle, Shown::Inactive),
-        (_, Observed::Artefact { id, wear, rate }) => (Seen::Idle, Shown::Artefact { id, wear, rate }),
+        (_, Observed::Artefact { id, wear, rate, power }) => (Seen::Idle, Shown::Artefact { id, wear, rate, power }),
         (_, Observed::Boosted) => (Seen::Idle, Shown::Boosted),
         (_, Observed::InUse { drug, course }) => (Seen::InUse(drug), Shown::InUse(course)),
         (Seen::InUse(was), Observed::Stopped { drug }) if was == drug => {

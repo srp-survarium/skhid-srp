@@ -78,7 +78,7 @@ fn walk_link_survey() {
         spots.extend(map.spawns.iter().map(|s| ("spawn", s.position)));
         spots.extend(map.containers.iter().map(|c| ("container", c.position)));
         spots.extend(map.battery_spawners.iter().map(|b| ("battery", b.position)));
-        spots.extend(map.stations.iter().map(|&s| ("station", s)));
+        spots.extend(map.stations.iter().map(|s| ("station", s.position)));
         let extras = mapdata::GridExtras {
             wall_clearance: t.needs_wall_clearance(),
             open_sides: t.needs_open_sides(),

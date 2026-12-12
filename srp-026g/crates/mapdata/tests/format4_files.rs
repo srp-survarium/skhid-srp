@@ -51,7 +51,7 @@ fn the_new_files_are_the_old_ones_and_the_zones_part_names() {
             ("spawns", before.spawns == after.spawns),
             ("containers", before.containers == after.containers),
             ("battery_spawners", before.battery_spawners == after.battery_spawners),
-            ("stations", before.stations == after.stations),
+            ("stations", before.stations.iter().map(|s| s.position).eq(after.stations.iter().map(|s| s.position))),
             ("zones", before.zones == after.zones),
             ("anomalies", before.anomalies == after.anomalies),
             ("artefact_cores", before.artefact_cores == after.artefact_cores),

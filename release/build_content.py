@@ -1655,6 +1655,71 @@ def keeper_check(rows, base, world):
     print(f'keeper: every one of {len(projects)} map project(s) has its pool')
 
 
+# What fill_items_dictionary_impl (0x286410) reads of every dictionary item whose config has ui_desc,
+# at the client's start (the lobby movie's items): each by binary_config_value::operator[]
+# (0xF6B10), which finds a key by its CRC and compares the name it lands on without checking that
+# it landed inside the table. A key the table lacks reads past it: an access violation at 0xF6BC2
+# in every client, fitted or not (a muzzle device item without props_list, 2026-11-21).
+CARD_KEYS = ('ui_desc/text_descriptions/name', 'ui_desc/text_descriptions/description', 'ui_desc/icon',
+             'ui_desc/props_list')
+
+
+def item_card_problems(path, buf):
+    """The CARD_KEYS a dictionary item's config with a ui_desc lacks."""
+    ce = own_content_edit()
+
+    def has(key):
+        try:
+            ce.find(buf, key)
+        except KeyError:
+            return False
+        return True
+
+    if not has('ui_desc'):
+        return []
+    return [f'{path}: has ui_desc and no {key}' for key in CARD_KEYS if not has(key)]
+
+
+def item_card_check(base, world, cache):
+    """Every config the items dictionary names, as players will have it, has each of CARD_KEYS when
+    it has ui_desc (item_card_problems). A config's problems are cached by its path and bytes and
+    the check's source."""
+    ce = own_content_edit()
+    if ce.DICTIONARY not in world and ce.DICTIONARY not in base.of:
+        return  # the release scripts' small fixtures have no dictionary
+    dictionary = bytearray(world.data(ce.DICTIONARY) if ce.DICTIONARY in world
+                           else base.game.get(base.archives, [ce.DICTIONARY])[ce.DICTIONARY])
+    try:
+        entries = ce.children(dictionary, ce.find(dictionary, 'items_dict'))
+    except KeyError:
+        return  # nor always items
+    configs = sorted({ce.value_of(dictionary, ce.find(dictionary, f'items_dict[{i}]/cfg_name'))
+                      for i, _ in enumerate(entries)})
+    missing = [f'{p}: named by the items dictionary and in no file' for p in configs
+               if p not in world and p not in base.of]
+    configs = [p for p in configs if p in world or p in base.of]
+    key = Cache.key('the card keys of items', code_digest(item_card_problems),
+                    files_digest([Path(ce.__file__)]), sys.version)
+    earlier = (cache.get(key) or ({}, {}))[1]
+    digests, files = base.digests([p for p in configs if p not in world])
+    key_of = {p: f'{world.sha256(p) if p in world else digests[p]} {p}' for p in configs}
+    todo = [p for p in configs if key_of[p] not in earlier]
+    files.update(base.game.get(base.archives, [p for p in todo if p not in world and p not in files]))
+    files.update({p: world.data(p) for p in todo if p in world})
+    found = {key_of[p]: item_card_problems(p, bytearray(files[p])) for p in todo}
+    each = {key_of[p]: found.get(key_of[p], earlier.get(key_of[p])) for p in configs}
+    if found:
+        cache.put(key, {}, each)
+    problems = missing + [problem for p in configs for problem in each[key_of[p]]]
+    if problems:
+        print()
+        for problem in problems:
+            print(f'CARD: {problem}')
+        raise Problem(f'{len(problems)} item config(s) without what every client reads of an item at its '
+                      'start (an access violation in every client): no patch made')
+    print(f'item cards: of {len(configs)} item config(s), each with a ui_desc has {", ".join(CARD_KEYS)}')
+
+
 def walker_twin_problems(path, buf):
     """A project's temporary collision objects with same_walker_collision whose `walker_<name>` the
     project does not have: 0.26g's battery rule (0x3153B0) looks the twin up for each one a battery
@@ -2099,6 +2164,8 @@ def main():
                 walker_check(base_layers, world, cache)
             with timed('the project names'):
                 project_name_check(base_layers, world, cache)
+            with timed('the item cards'):
+                item_card_check(base_layers, world, cache)
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
 

@@ -517,6 +517,22 @@ pub(super) fn rate(thread: &Thread, item: raw::Artefact) -> WearRate {
     holder(item).map_or(WearRate::Standard, |player| holder_rate(thread, player))
 }
 
+/// A copy's share of full power as its quick slot shows it: on the restoration's line
+/// ([`Restoration::line`] at its holder's time) for a resting copy whose living holder's kit
+/// restores, as [`restore`] gives the uses back; its wear's power for any other.
+pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> f32 {
+    let (wear, rate) = (wear(item), rate(thread, item));
+    // SAFETY: the live copy's own state.
+    let resting = State::parse(unsafe { *item.state() }) == State::Passive;
+    // SAFETY: the holder's alive byte.
+    let restoring = holder(item).filter(|&player| resting && unsafe { *player.alive() } != 0).and_then(|player| {
+        let restoration = Restoration::per_second(super::srp_modifiers::of(thread, player, SrpModifier::ArtefactRestore))?;
+        // SAFETY: the holder's time, set at each of its ticks (0x2DAA7F), as `restore`'s EDI.
+        Some((restoration, GameTime(unsafe { *player.time() })))
+    });
+    restoring.map_or(wear.power(rate), |(restoration, now)| restoration.line(wear, rate, now))
+}
+
 /// A copy's power in `phase`, at its holder's rate.
 pub(super) fn power(thread: &Thread, item: raw::Artefact, phase: Phase) -> f32 {
     phase_wear(item, phase).power(rate(thread, item))
