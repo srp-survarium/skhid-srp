@@ -225,10 +225,15 @@ impl RouteFilter {
             .clone()
     }
 
-    /// [shut links] Whether the trap links shut any link to this filter's search ([`Self::walks`]): its no-way is no proof for the
-    /// plays, as the route check takes some such legs at the guard's contact (the narrow fallback's search finds them).
-    pub fn shuts_trap_links(&self) -> bool {
-        self.trap_links.as_ref().is_some_and(|links| links.for_ends(self.trap_ends.0, self.trap_ends.1).is_some())
+    /// [shut links] Whether a trap link shut to this filter's search ([`Self::walks`]) starts on a floor the search reached
+    /// (`reached`, `path::Planning::reached`): the search met it, so its no-way is no proof for the plays, as the route check takes
+    /// some such legs at the guard's contact (the narrow fallback's search finds them). Links it never came to prove nothing.
+    pub fn met_trap_links(&self, reached: impl Fn(NodeId) -> bool) -> bool {
+        self.trap_links.as_ref().is_some_and(|links| {
+            links
+                .for_ends(self.trap_ends.0, self.trap_ends.1)
+                .is_some_and(|walks| walks.shut_walk_pairs().iter().any(|&(from, _)| reached(from)))
+        })
     }
 
     /// [held fail-fast] This filter with no walk step shut: the last resort's (`unstick.drop_shut_last_resort`), as the dead

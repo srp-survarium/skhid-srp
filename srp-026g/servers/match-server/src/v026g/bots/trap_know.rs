@@ -876,6 +876,9 @@ pub(crate) mod tests {
             .shutting_walks(Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(vec![stuck]))));
         let walks = filter.walks().expect("walks shut");
         assert!(walks.shut_walk_is(from, to) && walks.shut_walk_is(stuck.0, stuck.1), "{:?}", walks.shut_walk_pairs());
+        // A search that reached the drop's start met a shut trap link; one that never came to any start did not.
+        assert!(filter.met_trap_links(|node| node == from));
+        assert!(!filter.met_trap_links(|_| false));
         // A trap 4 m to the side shuts no link.
         let side = TrapField::round_within(vec![trap + Vec3::new(0.0, 0.0, 4.0)], &grid, OWN_TRAP_CLEAR_M).shutting_links(&grid);
         assert!(side.links().all().is_none_or(|all| !all.shut_walk_is(from, to)));
