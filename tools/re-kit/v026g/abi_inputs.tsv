@@ -7844,3 +7844,20 @@ va	name	location	role	basis
 0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	entry ESP+4	stats: the memory_stats platform::allocate_arenas fills (0x1B3A1C0; engine_fixed_memory 0x1B3A208)	observed
 0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	ESI	the vector {begin, end, capacity end} (allocate_region: lea esi,[ebp-10h], 0xE11A6)	observed
 0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	EDI	the region {u64 size, address, the arena's record} (lea edi,[ebp-40h], 0xE11A3)	observed
+0x001523e0	vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::single_size_buffer_allocator [descriptive]	EAX	the allocator	observed
+0x001523e0	vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::single_size_buffer_allocator [descriptive]	entry ESP+4	its buffer, 120000h bytes	observed
+0x00156f40	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::node>::allocate	ECX	the address of the free list's head (lea ecx,[esi+20h], ESI the allocator)	observed
+0x001536b0	vostok::buffer_vector<vostok::render::streamable_texture_info>::destroy(iterator, iterator const&) [descriptive]	EAX	the first texture to destroy	observed
+0x001536b0	vostok::buffer_vector<vostok::render::streamable_texture_info>::destroy(iterator, iterator const&) [descriptive]	EDI	pointer to the past-last texture pointer	observed
+0x001536f0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::destroy(iterator, iterator const&) [descriptive]	EAX	the first entry to destroy	observed
+0x001536f0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::destroy(iterator, iterator const&) [descriptive]	EDI	pointer to the past-last entry pointer	observed
+0x00153ea0	vostok::render::remove_texture_predicate::operator()	ECX	the streamable texture (148h bytes)	observed
+0x00153ea0	vostok::render::remove_texture_predicate::operator()	EDX	the predicate: its first word the records' pool's allocator (scene +118h)	observed
+0x00157270	stlp_std::find_if<vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	EAX	the first texture	observed
+0x00157270	stlp_std::find_if<vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	entry ESP+4	the past-last texture	observed
+0x00157270	stlp_std::find_if<vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	entry ESP+8	the predicate by value: the records' pool's allocator	observed
+0x001568b0	stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	ECX	the first texture to look at	observed
+0x001568b0	stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	EAX	where the kept ones go	observed
+0x001568b0	stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	entry ESP+4	the past-last texture	observed
+0x001568b0	stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	entry ESP+8	the predicate by value: the records' pool's allocator	observed
+0x00153ef0	vostok::render::scene::clear_streaming [descriptive]	ESI	the scene	observed
