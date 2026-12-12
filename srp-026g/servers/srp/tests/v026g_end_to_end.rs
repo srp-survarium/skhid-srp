@@ -1832,6 +1832,18 @@ fn play_against_bots(folder: &str, lab: survarium::v026g::match_msgs::static_inf
     let gear = {
         let account = stack.accounts.get(account_id(&stack, "E2ePvb")).unwrap();
         let account = account.locked();
+        match lab {
+            survarium::v026g::match_msgs::static_info::WeaponLab::On => {
+                assert_eq!(account.level(), 100);
+                assert_eq!(account.generic_money, 100_000_000);
+                let owned = account.owned_dict_ids();
+                let dictionary = survarium::v026g::dictionary::Dictionary::shared();
+                for item in dictionary.items.iter().filter(|item| survarium::v026g::prices::inventory_item(item)) {
+                    assert!(owned.contains(&item.dict_id), "{}", item.name);
+                }
+            }
+            survarium::v026g::match_msgs::static_info::WeaponLab::Off => assert!(account.level() < 100),
+        }
         let level = |kit| session::v026g::matchmaking::kit_level(&account, kit);
         account.kits.iter().map(level).max().unwrap()
     };

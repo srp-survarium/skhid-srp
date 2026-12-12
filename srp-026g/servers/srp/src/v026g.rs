@@ -581,6 +581,9 @@ impl Stack {
         let stop = Arc::new(AtomicBool::new(false));
         // The lobby (who is a bot when a match is made), the rewards and
         // the ranking read it from the accounts.
+        if options.weapon_lab == survarium::v026g::match_msgs::static_info::WeaponLab::On {
+            accounts.enable_lab_starter_pack();
+        }
         accounts.set_bots(&options.bots);
         if !options.bots.is_empty() {
             log::warn!(

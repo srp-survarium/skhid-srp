@@ -68,6 +68,7 @@ const INVALID: usize = usize::MAX;
 const GENERIC_READ: u32 = 1 << 31;
 const GENERIC_WRITE: u32 = 1 << 30;
 const FILE_SHARE_READ: u32 = 1;
+const CREATE_NEW: u32 = 1;
 const CREATE_ALWAYS: u32 = 2;
 const OPEN_EXISTING: u32 = 3;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
@@ -84,6 +85,11 @@ impl File {
     /// An existing file, for reading (others may read it too).
     pub fn open(path: Path) -> Option<File> {
         File::create(path, GENERIC_READ, OPEN_EXISTING)
+    }
+
+    /// Create only if absent. Never truncate another editor's file.
+    pub fn create_new(path: Path) -> Option<File> {
+        File::create(path, GENERIC_WRITE, CREATE_NEW)
     }
 
     /// The file made anew (emptied when it was there), for writing.

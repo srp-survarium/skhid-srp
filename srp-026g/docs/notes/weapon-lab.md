@@ -12,6 +12,15 @@ worn armour and active set bonuses on that tick. A save usually takes about a
 second to be noticed, plus the time for all the games to acknowledge it. Save
 during the match even if you prepared the file earlier.
 
+## Lab accounts
+
+New lab accounts start at level 100 with 100 million silver and maximum
+reputation with all four playable factions. The pack includes all active
+weapons, armour, modules, cosmetics and supplies. Ammo uses the game's starter
+quantities and each other supply starts at 100. On lab server startup, existing
+accounts get any missing items and amounts. Higher balances, equipped kits and
+existing item modifications are preserved. Use a separate database for this lab.
+
 ## Switch
 
 - **Server:** `SRP_WEAPON_LAB=on`. Every match of that server is then a lab match, rooms with
@@ -25,11 +34,19 @@ during the match even if you prepared the file earlier.
 
 ## The file
 
-- **Where:** `weapon-lab.txt` beside the game's exe (`game\binaries\x86`, the folder the game
-  is started in).
-- **Made by the game** at the first lab match when it is missing: the editable weapons, armour
-  and set bonuses from the game data. The game never writes it again.
-- **Format:** plain text; a section per item or set, then `name = value` lines; `#` starts a comment.
+The balance EXE creates `weapon-lab.txt` beside itself at startup if it is
+missing. It never replaces an existing file. To regenerate it, move the old
+file out of the game folder and start the EXE again. The build reads the lab
+server's game data and includes the resulting text in the EXE. The installed
+game still supplies the models, sounds and runtime values.
+
+The file lists **Weapons**, **Armor** and **Sets** in that order. Each group
+is sorted alphabetically. Armour keys include their directory, so
+`[helmet/duty_exo_026]` and `[gloves/duty_exo_026]` refer to different items.
+Older short names work where they identify one item. Revision 94 has 46 sets.
+Five have editable bonuses. The rest have empty sections.
+
+Use a section per item or set with `name = value` lines. A `#` starts a comment.
 
   ```
   [wpn_ak_74m]
@@ -46,9 +63,10 @@ during the match even if you prepared the file earlier.
   The file is the whole state: a save replaces everything the last save set.
 - **A save is taken** when the file has stood unchanged for two looks in a row (an editor that
   writes in two steps is never read half way). The game looks twice a second.
-- **A file that does not parse** changes nothing: the console and the patch log say the line
-  and why (unknown weapon, unknown name, not a number, out of the value's range). The whole
-  file is taken or none of it.
+- A rejected save leaves the previous version in force. The console and patch log
+  identify the line and the valid range. For example, `rpm = 6500` reports
+  `0 < rpm <= 6000`. Magazine size must be a whole number from 1 to 255.
+  The game checks every line before sending any changes.
 - **`weapon-lab.current.txt`** beside it: the values in force now, whoever saved, written by
   the game at each change, in the same format (only what differs from the game data). Copy it
   over `weapon-lab.txt` to go on from someone else's values.
@@ -281,8 +299,8 @@ state, switched at one tick:
 
 1. Everyone copies `survarium_balance.exe` into `game\binaries\x86` of their Skhid folder,
    starts it and signs in with a name of their choice (`deploy/lab-server/README.md`).
-2. Make or enter a room (bots can fill it) and start the match. A moment after the first match
-   loads, `weapon-lab.txt` is beside the exe: the values of the installed game data.
+2. Find `weapon-lab.txt` beside the EXE. Create or join a room and start a match.
+   Bots can fill the other places.
 3. Open it in any text editor (the game can stay open: Alt+Tab), change numbers, save. About a
    second later every game in the match has them, the bots too; the console (`~`) says who
    saved, the version and how many values differ. A line the game cannot read changes nothing
@@ -333,9 +351,9 @@ own, `Documents\survarium_balance` (`--user-folder=`).
   asks that function (the mount of `user_data`: `user.cfg`, the log, `crashes`,
   `streamed_textures`; the patches' `engine_user_data_directory`). The players' build has the
   call as it was (the self-test's check of the default build).
-- The lab exe builds with the revision 94 patch list. Windows startup, resource reuse,
-  the separate Documents folder and changes to equipment in hand still need a native
-  play session. Scripted clients exercise the server and protocol.
+- The revision 94 build started under Wine using the installed resources and
+  the separate Documents folder. Two-player edits to held equipment still
+  need a play session. Scripted clients exercise the server and protocol.
 
 ## Offline lab (the branch of 2026-11-17)
 

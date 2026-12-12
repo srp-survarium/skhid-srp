@@ -25,7 +25,23 @@ weapon, armour and set line together. The server logged the save at
 excludes the file watcher. The scripted client reported no protocol faults
 and left the match after the switch.
 
-The balance executable was built with the revision 94 patch list. Its
+The first Wine session entered an 8v8 bot match on hop. Its log showed
+that saving the generated file failed on line 3870. Four Duty parts shared a
+config stem, as did four Freedom parts. The template now uses the armour
+directory in each key. The build embeds 103 weapons, 272 armour pieces
+and 46 sets in three sorted groups. All 421 headings were distinct and
+their defaults matched the first game's data after restoring the edited
+AK-12 section. The console now prints the accepted bounds.
+
+Focused tests passed for range messages, empty sets, sorted headings, new
+and existing accounts and ordinary and lab bot matches through results.
+After deployment all four existing accounts had 2,185 distinct items,
+at least 100 million silver, level 100 XP and final rank points in each
+playable faction. The updated EXE opened under Wine at 2560×1440 with
+the complete file installed. Automatic creation on a fresh install and
+two-player changes to held equipment are still unverified in play.
+
+The earlier balance executable was built with the revision 94 patch list. Its
 Unicorn world round trip passed 60 cases but the coverage check still
 reports 0x2DB7F3 and 0x2F7D5B. A native session with two games still needs
 to verify creating and editing the file, the in-hand switch, respawn, set

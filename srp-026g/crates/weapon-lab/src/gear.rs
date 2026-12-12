@@ -20,6 +20,47 @@ pub const PARTS: [&str; 12] = [
     "right_foot",
 ];
 
+/// The game and the balance build read the same values through two config readers.
+pub enum Hit { Ranged, Toxic }
+
+pub trait Config {
+    fn armour(&self) -> bool;
+    fn number(&self, section: &str, key: &str) -> Option<f32>;
+    fn chamber(&self) -> bool;
+    fn protection(&self, part: &str, kind: Hit) -> Option<f32>;
+}
+
+/// A value of the game data, as the exe reads it.
+pub fn base(weapon: &impl Config, stat: Stat) -> Option<f32> {
+    if weapon.armour() {
+        return match stat {
+            Stat::Weight => weapon.number("parameters", "weight"),
+            Stat::Armor | Stat::Back | Stat::Arms => PARTS.iter().filter(|part| Stat::physical(part) == stat)
+                .find_map(|part| weapon.protection(part, Hit::Ranged)),
+            Stat::Anomaly => PARTS.iter().find_map(|part| weapon.protection(part, Hit::Toxic)),
+            _ => None,
+        };
+    }
+    if !stat.for_gun() { return None }
+    let (section, key) = stat.key();
+    let own = weapon.number(section, key);
+    match stat {
+        // query_weapon_states 0x30B393, 0x30B3CB: the whole reload's time when it has none.
+        Stat::ReloadStart | Stat::ReloadEnd => own.or_else(|| weapon.number("parameters", "reload_time")),
+        // Read only for a gun whose states have chambering (0x30B42B); none has no such value.
+        Stat::Chamber => weapon.chamber().then_some(own).flatten(),
+        // load_config_parameters 0x30AC6D: 0.2.
+        Stat::AimTime => own.or(Some(0.2)),
+        // weapon_dispersion_parameters::load 0x330FE3, 0x331034: 1.
+        Stat::HipSpread | Stat::AimSpread => own.or(Some(1.0)),
+        // dictionary_item_params::load 0x2C8420: a modifier it has not is 0.
+        Stat::Movement => own.or(Some(0.0)),
+        // Patch 274's keys: the rule's own when a config has none (a kick's time, the shot
+        // interval of the game data's fire rate).
+        _ => own.or_else(|| stat.unsaid(weapon.number("parameters", "rounds_per_minute")?)),
+    }
+}
+
 impl Stat {
     pub fn for_gun(self) -> bool {
         self <= Self::CrouchRecoil

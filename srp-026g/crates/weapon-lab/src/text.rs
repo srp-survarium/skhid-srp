@@ -14,7 +14,7 @@
 //! reads back to the same bits, for every finite f32: a template written from
 //! the game data reads back as no override at all.
 
-use crate::{Entry, InsertError, Stat, Table, WeaponId};
+use crate::{Domain, Entry, InsertError, Low, Stat, Table, WeaponId};
 
 /// What the file is read against: the game's own weapons and their values.
 pub trait GameData {
@@ -42,7 +42,7 @@ pub enum Reason {
     UnknownName,
     NotANumber,
     /// The number is not of the value's domain ([`Stat::domain`]).
-    OutOfRange,
+    OutOfRange(Stat),
     /// The weapon has no such value in the game data.
     NotOfWeapon,
     /// The weapon's value is set twice in the file.
@@ -53,26 +53,74 @@ pub enum Reason {
 
 impl Reason {
     /// What the console and the patch log say.
-    pub const fn text(self) -> &'static str {
-        match self {
+    pub fn describe(self, out: &mut impl Sink) {
+        let reason = match self {
             Reason::NotALine => "not a [weapon] or a name = value line",
             Reason::NoWeapon => "a value before any [weapon]",
             Reason::UnknownWeapon => "unknown weapon, armour piece or set",
             Reason::UnknownName => "unknown name",
             Reason::NotANumber => "not a number",
-            Reason::OutOfRange => "out of the value's range",
+            Reason::OutOfRange(stat) => return write_range(out, stat),
             Reason::NotOfWeapon => "this item or set has no such value",
             Reason::Twice => "the value is set twice",
             Reason::TooMany => "more changed values than the lab holds (512)",
+        };
+        out.put(reason.as_bytes());
+    }
+}
+
+/// Show the same bounds enforced by Entry, including exclusive endpoints.
+pub fn write_range(out: &mut impl Sink, stat: Stat) {
+    match stat.domain() {
+        Domain::Whole { min, max } => {
+            out.put(stat.name().as_bytes());
+            out.put(b" must be a whole number from ");
+            out.put(number(f32::from(min)).as_bytes());
+            out.put(b" to ");
+            out.put(number(f32::from(max)).as_bytes());
+        }
+        Domain::Real { low, max } => {
+            let (min, sign) = match low {
+                Low::Above(min) => (min, " < "),
+                Low::From(min) => (min, " <= "),
+            };
+            out.put(number(min).as_bytes());
+            out.put(sign.as_bytes());
+            out.put(stat.name().as_bytes());
+            out.put(b" <= ");
+            out.put(number(max).as_bytes());
+            if stat.modifier().and_then(crate::gear::Modifier::packed).is_some() {
+                out.put(b" in steps of 0.005");
+            }
         }
     }
+}
+
+/// Guns use their config stem. Armour keeps its slot directory too because
+/// several pieces of a suit can have identical file names.
+pub fn section(path: &[u8]) -> Option<&[u8]> {
+    let path = path.strip_suffix(b".options").unwrap_or(path);
+    let stem = path.rsplit(|c| matches!(c, b'/' | b'\\')).next()?;
+    if stem.starts_with(b"wpn_") {
+        return Some(stem);
+    }
+    let rest = path.strip_prefix(b"gameplay/items/armour/")
+        .or_else(|| path.strip_prefix(br"gameplay\items\armour\"))?;
+    (!rest.is_empty()).then_some(rest)
 }
 
 /// The table a file makes: each value that differs from the game data's
 /// bits. The whole file, or an error and nothing.
 pub fn parse(text: &[u8], data: &impl GameData) -> Result<Table, ParseError> {
     let mut table = Table::EMPTY;
-    let mut weapon = None;
+    // A set with no editable bonuses still has a heading in the file.
+    // Only sets carrying numeric lines need a matching server option.
+    enum Section {
+        Before,
+        EmptySet,
+        Item(WeaponId),
+    }
+    let mut section = Section::Before;
     let text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(text);
     for (index, line) in text.split(|&c| c == b'\n').enumerate() {
         let at = |reason| ParseError { line: u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1), reason };
@@ -82,13 +130,21 @@ pub fn parse(text: &[u8], data: &impl GameData) -> Result<Table, ParseError> {
         }
         if let Some(name) = line.strip_prefix(b"[") {
             let name = name.strip_suffix(b"]").ok_or(at(Reason::NotALine))?.trim_ascii();
-            weapon = Some(data.weapon(name).ok_or(at(Reason::UnknownWeapon))?);
+            section = match data.weapon(name) {
+                Some(id) => Section::Item(id),
+                None if name.starts_with(b"set.") && name.len() > 4 => Section::EmptySet,
+                None => return Err(at(Reason::UnknownWeapon)),
+            };
             continue;
         }
         let at_sign = line.iter().position(|&c| c == b'=').ok_or(at(Reason::NotALine))?;
         let (name, value) = line.split_at_checked(at_sign).ok_or(at(Reason::NotALine))?;
         let value = value.get(1..).unwrap_or_default().trim_ascii();
-        let weapon = weapon.ok_or(at(Reason::NoWeapon))?;
+        let weapon = match section {
+            Section::Before => return Err(at(Reason::NoWeapon)),
+            Section::EmptySet => return Err(at(Reason::NotOfWeapon)),
+            Section::Item(id) => id,
+        };
         let stat = Stat::named(name.trim_ascii()).ok_or(at(Reason::UnknownName))?;
         let value = read_number(value).ok_or(at(Reason::NotANumber))?;
         let base = data.base(weapon, stat).ok_or(at(Reason::NotOfWeapon))?;
@@ -97,7 +153,7 @@ pub fn parse(text: &[u8], data: &impl GameData) -> Result<Table, ParseError> {
             // only for overrides, as it changes nothing.
             continue;
         }
-        let entry = Entry::new(weapon, stat, value).ok_or(at(Reason::OutOfRange))?;
+        let entry = Entry::new(weapon, stat, value).ok_or(at(Reason::OutOfRange(stat)))?;
         table.insert(entry).map_err(|error| {
             at(match error {
                 InsertError::Full => Reason::TooMany,
@@ -443,14 +499,35 @@ mod tests {
             (b"[wpn_ak74m\n", 1, Reason::NotALine),
             (b"[wpn_ak74m]\nreload_empty = 3", 2, Reason::UnknownName),
             (b"[wpn_ak74m]\ndamage = lots", 2, Reason::NotANumber),
-            (b"[wpn_ak74m]\nmagazine = 256", 2, Reason::OutOfRange),
-            (b"[wpn_ak74m]\nmagazine = 29.5", 2, Reason::OutOfRange),
-            (b"[wpn_ak74m]\nreload = 0", 2, Reason::OutOfRange),
+            (b"[wpn_ak74m]\nmagazine = 256", 2, Reason::OutOfRange(Stat::Magazine)),
+            (b"[wpn_ak74m]\nmagazine = 29.5", 2, Reason::OutOfRange(Stat::Magazine)),
+            (b"[wpn_ak74m]\nreload = 0", 2, Reason::OutOfRange(Stat::Reload)),
             (b"[wpn_toz]\nreload_start = 1", 2, Reason::NotOfWeapon),
             (b"[wpn_ak74m]\nrpm = 1\n[wpn_ak74m]\nrpm = 2", 4, Reason::Twice),
         ] {
             assert_eq!(parse(file, &Data), Err(ParseError { line, reason }), "{}", String::from_utf8_lossy(file));
         }
+    }
+
+    #[test]
+    fn errors_show_the_numeric_bounds_and_discrete_steps() {
+        for (line, message) in [
+            ("rpm = 6500", "0 < rpm <= 6000"),
+            ("magazine = 300", "magazine must be a whole number from 1 to 255"),
+            ("armor = -1", "0 <= armor <= 1"),
+            ("quiet_steps = 0.003", "-0.64 <= quiet_steps <= 0.635 in steps of 0.005"),
+        ] {
+            let error = parse(format!("[wpn_ak74m]\n{line}").as_bytes(), &Data).unwrap_err();
+            let mut out = Text(Vec::new());
+            error.reason.describe(&mut out);
+            assert_eq!(String::from_utf8(out.0).unwrap(), message);
+        }
+    }
+
+    #[test]
+    fn empty_sets_are_headings_only() {
+        assert_eq!(parse(b"[set.thug]\n\n[wpn_toz]\n", &Data), Ok(Table::EMPTY));
+        assert_eq!(parse(b"[set.thug]\nmovement_speed = 0.1", &Data).unwrap_err().reason, Reason::NotOfWeapon);
     }
 
     struct Text(Vec<u8>);

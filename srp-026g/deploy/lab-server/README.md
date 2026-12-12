@@ -96,28 +96,26 @@ cp srp-026g/deploy/lab-server/lab.env.example private/lab-server/lab.env   # fil
 srp-026g/deploy/lab-server/build-balance-exe private/lab-server/lab.env private/lab-server
 ```
 
-It is the checkout's game exe (`patch_026g.py`) with:
+The build reads `server-game-data.db` in the output directory by default.
+Set `SRP_GAME_DATA` to the absolute path of the file mounted on the lab
+server to use another location. `srp-lab-template` generates the sorted
+equipment file from those data and the arena linker embeds it in the EXE.
+The EXE also carries the lab address, public sign-in key, separate
+`Documents\survarium_balance` folder and required release patch list.
 
-- the lab server's login address inside (`--server=`), so it needs no launcher
-  and no argument;
-- the lab server's public key (`--sign-in-key=`);
-- a user folder of its own, `Documents\survarium_balance` (`--user-folder=`):
-  its `user.cfg`, logs and crash reports. Skhid's `Documents\survarium` is
-  never read or written, so the Skhid account kept there, its settings and its
-  exe are as they were;
-- the live revision and the list of patches a Skhid install has.
+Use a dedicated database. The lab grants level 100, max faction reputation,
+all playable inventory items and 100 million silver to new accounts and
+tops up existing accounts when the service starts.
 
-Nothing else differs from the players' exe of that commit: the lab's patch is
-in every exe and is switched on by the server's options.
-
-For a player:
+### Joining the lab
 
 1. Copy `survarium_balance.exe` into `game\binaries\x86` of the Skhid folder,
    beside `survarium_skhid.exe`.
-2. Double-click it. Type a name and a password: a new name is a new account
-   on the lab server (not the Skhid one; another password is wise).
-3. Play: every match there is a lab match. `weapon-lab.txt` appears beside the
-   exe a moment after the first match loads (`docs/notes/weapon-lab.md`, "How to").
+2. Double-click it and choose a separate lab username and password. A new
+   name creates an account. The EXE creates `weapon-lab.txt` beside itself
+   if missing, keeping any existing edits.
+3. Save the file during a match. See [the lab guide](../../docs/notes/weapon-lab.md)
+   for the file format and how shared saves work.
 
 What a player meets:
 

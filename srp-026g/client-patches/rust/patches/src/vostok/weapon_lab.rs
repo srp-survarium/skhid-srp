@@ -436,24 +436,22 @@ impl<'t> Dictionary<'t> {
         unsafe { Self::of(raw::site::game_tick::game(ctx)?.dictionary()?, ctx.thread()) }
     }
 
-    /// Its guns, in its order: entries whose config is `wpn_*` and has a fire rate.
-    pub fn for_each_weapon(&self, mut visit: impl FnMut(Weapon<'t>)) {
-        for n in 0..self.count {
-            // SAFETY: an entry of the dictionary's array, below its count.
-            if let Some(weapon) = Weapon::of(unsafe { self.first.at(n) }) {
-                visit(weapon);
-            }
-        }
-    }
-
-    /// Only read the config of the requested section. A full template
-    /// should not parse each item once per section.
+    /// Full path for armour, or a legacy bare name only when unambiguous.
     pub fn named(&self, name: &[u8]) -> Option<Weapon<'t>> {
-        (0..self.count).find_map(|n| {
+        let mut found = None;
+        for n in 0..self.count {
             // SAFETY: n is below the dictionary's loaded entry count.
             let entry = unsafe { self.first.at(n) };
-            (name_of(entry)? == name).then(|| Weapon::of(entry)).flatten()
-        })
+            let Some(key) = name_of(entry) else { continue };
+            if key == name {
+                return Weapon::of(entry);
+            }
+            if !name.contains(&b'/') && key.rsplit(|&c| c == b'/').next() == Some(name) {
+                if found.is_some() { return None }
+                found = Weapon::of(entry);
+            }
+        }
+        found
     }
 
     /// The gun of `id`.
@@ -478,13 +476,11 @@ unsafe fn write_some(at: *mut f32, value: Option<f32>) {
     }
 }
 
-/// An entry's config name: its path's last part without its extension (`wpn_ak74m` of
-/// `gameplay/items/weapons/wpn_ak74m.options`, the dictionary's cfg_name, 0x2C911B).
+/// Same section key as the build's template, borrowed from the live path.
 fn name_of<'t>(entry: raw::ItemEntry) -> Option<&'t [u8]> {
     // SAFETY: the entry's path, a C string kept with the dictionary.
     let path = unsafe { super::ui::c_string(entry.cfg_path(), 260)? }.to_bytes();
-    let name = path.rsplit(|&c| c == b'/' || c == b'\\').next()?;
-    Some(name.split(|&c| c == b'.').next().unwrap_or(name))
+    weapon_lab::text::section(path)
 }
 
 /// The most bytes of a config key path's part.
@@ -529,7 +525,7 @@ impl<'t> Weapon<'t> {
         DictId(unsafe { read(self.entry.dict_id()) })
     }
 
-    /// Its config's name: the path's last part without its extension (`wpn_ak74m`).
+    /// The lab's section name.
     pub fn name(&self) -> Option<&'t [u8]> {
         name_of(self.entry)
     }

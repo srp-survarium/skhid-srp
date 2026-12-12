@@ -378,7 +378,10 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
         WATCH.set(thread, (watch, now));
         match look {
             Look::Nothing => {}
-            Look::Make => make_template(thread, &dictionary),
+            Look::Make => {
+                make_template();
+                WATCH.set(thread, (Watch::Taken(seen()), files::tick_count()));
+            }
             Look::Take => take(thread, &dictionary, connection.as_ref()),
         }
     }
@@ -454,37 +457,27 @@ impl Drop for Writer {
     }
 }
 
-/// `weapon-lab.txt` made at the first lab match without one: every weapon of the game data with
-/// every value it has, as the game data has it.
-fn make_template(thread: &Thread, dictionary: &Dictionary<'_>) {
-    let Some(mut writer) = Writer::create(FILE) else {
-        return log::line(&[Text("weapon_lab: weapon-lab.txt could not be made")]);
-    };
-    writer.put(b"# Equipment lab. Save during a match to update every player and bot. The last save replaces all changes.\r\n");
-    dictionary.for_each_weapon(|weapon| {
-        let Some(name) = weapon.name() else { return };
-        writer.put(b"\r\n");
-        text::write_weapon(&mut writer, name);
-        for &stat in Stat::ALL {
-            if let Some(value) = base(&weapon, stat) {
-                text::write_value(&mut writer, stat, value);
-            }
+impl Sink for Line {
+    fn put(&mut self, bytes: &[u8]) {
+        if let Ok(text) = core::str::from_utf8(bytes) {
+            self.push(text);
         }
-    });
-    SETS.with(thread, |sets| {
-        writer.put(b"\r\n# Complete sets only. blast_damage and quiet_steps use steps of 0.005.\r\n");
-        for set in sets.iter() {
-            writer.put(b"\r\n");
-            text::write_weapon(&mut writer, set.name());
-            for (stat, value) in set.lines() {
-                text::write_value(&mut writer, stat, value);
-            }
-        }
-    });
-    drop(writer);
-    // The look sees the file it made, not a save.
-    WATCH.set(thread, (Watch::Taken(seen()), files::tick_count()));
-    log::line(&[Text("weapon_lab: weapon-lab.txt made from the game data")]);
+    }
+}
+
+/// The balance build carries defaults from its own server game data.
+/// CREATE_NEW preserves any file the player has already edited.
+fn make_template() {
+    #[cfg(feature = "lab-template")]
+    if let Some(mut file) = Path::new(FILE).and_then(File::create_new) {
+        file.write(include_bytes!(env!("SRP_LAB_TEMPLATE")));
+        log::line(&[Text("weapon_lab: created weapon-lab.txt from the lab game data")]);
+    }
+}
+
+pub fn on_process_start(_: &mut Context<'_>) -> Flow<NoExit> {
+    make_template();
+    Flow::Continue
 }
 
 /// The file stood unchanged for two looks: read it whole; a refusal changes nothing.
@@ -504,7 +497,7 @@ fn take(thread: &Thread, dictionary: &Dictionary<'_>, connection: Option<&Connec
             line.push("not taken: line ");
             line.number(error.line);
             line.push(": ");
-            line.push(error.reason.text());
+            error.reason.describe(&mut line);
         }
         Ok(Ok(table)) => {
             line.push("saved: ");

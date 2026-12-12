@@ -603,6 +603,8 @@ def build_crate(manifest, tools, out):
             given to rustc but the folders, and the bytes of the rlibs it
             links (in the order given)."""
             lto = ["-C", "lto=fat"] if kind == "staticlib" else []
+            if name == "patches" and os.environ.get("SRP_LAB_TEMPLATE"):
+                lto += ["--cfg", 'feature="lab-template"']
             identity = {"edition": RUST_EDITION, "name": name, "type": kind, "flags": [*RUSTFLAGS, *lto],
                         "remap": ["srp-026g", "rustc"], "sysroot": sysroot.name, "root": portable(root),
                         "externs": list(linked)}
