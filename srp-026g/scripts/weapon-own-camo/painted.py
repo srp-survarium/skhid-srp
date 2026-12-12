@@ -52,8 +52,8 @@ TEMPLATE = 'gameplay/items/upgrades/camouflages/premium/camo_new_year.options'
 
 
 def bodies():
-    """The bodies that are hand-painted: the folders here."""
-    return sorted(d.name for d in HERE.iterdir() if d.is_dir() and not d.name.startswith(('_', '.')))
+    """The bodies that are hand-painted and laid by this: camouflages.tsv's bodies with a folder here."""
+    return sorted(row['body'] for row in camo.rows() if (HERE / row['body']).is_dir())
 
 
 def alias(table, base, dict_id, bare):

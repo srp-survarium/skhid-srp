@@ -1,8 +1,9 @@
 # A weapon's own camouflages (make_pack.py): id (3260..3399, never given to another), the item's name,
-# the live weapon it goes on, and the 0.69d0 item that is that weapon in this paint (its body: a gun of
+# the live weapon it goes on, and the item that is that weapon in this paint (its body: a gun of
 # ../remodel-069/remodel-069d.json, or of paints-069d.json, which sidecar.py makes from this table).
-# A hand-painted paint's body is no 0.69d0 item: it has a folder here (what makes its maps), the port
-# leaves it out and painted.py lays it over the port's packs.
+# A hand-painted paint's body is no 0.69d0 item: the port leaves it out, and it is laid over the port's
+# packs: by painted.py when it has a folder here named as its body (what makes its maps), the
+# ASh-12's by ariadne/build.py.
 # The names in the twelve languages: client-patches/localization (st_<name>).
 id	name	weapon	body
 3260	camo_own_ak_74n_82	ak_74n	ak_74n_premium
@@ -108,4 +109,5 @@ id	name	weapon	body
 3360	camo_own_akmn_premium	akmn	akmn_premium
 3361	camo_own_mp7_silencer	mp7	mp7_silencer
 3362	camo_own_vssk_camo	vssk	vssk_camo
+3363	camo_own_ash_12_ariadne	ash_12	ash_12_ariadne
 3364	camo_own_toz_34_lefty	toz_34	toz_34_lefty

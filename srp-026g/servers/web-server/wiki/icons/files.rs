@@ -1616,6 +1616,7 @@ files! {
     "paints/camo_own_akmn_victoryday2019.webp" => "image/webp",
     "paints/camo_own_akmsu_sum19.webp" => "image/webp",
     "paints/camo_own_aps_hallowen_2020.webp" => "image/webp",
+    "paints/camo_own_ash_12_ariadne.webp" => "image/webp",
     "paints/camo_own_ash_12_ny16.webp" => "image/webp",
     "paints/camo_own_benelli_m4_newyear2018.webp" => "image/webp",
     "paints/camo_own_benelli_m4_patrick20.webp" => "image/webp",

@@ -83,8 +83,8 @@ def main():
         rows = list(csv.DictReader((line for line in stream if not line.startswith('#')), delimiter='\t'))
     for row in rows:
         paint, host = row['body'], donor_of[row['weapon']]
-        if (HERE / paint).is_dir():
-            continue  # hand-painted: no 0.69d0 item; painted.py lays it over the port's packs
+        if (HERE / paint).is_dir() or paint == 'ash_12_ariadne':
+            continue  # hand-painted: no 0.69d0 item; laid over the port's packs (painted.py, ariadne/build.py)
         if paint in spec['guns']:
             if paint in PLAIN:
                 plain[paint] = {'item': host, **PLAIN[paint]}
