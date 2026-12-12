@@ -3445,6 +3445,19 @@ DETAIL_PATCHES = (
 for _va, _old, _symbol, _opcode in DETAIL_HOOKS:
     INSTALLS[_va] = (JUMP, "distance detail: " + _symbol + "; native stack and ownership retained", None, None)
 
+# Patch 381, decode codebooks: _make_words' only caller (0x681FE) reverses each returned
+# word again. Store its final left-aligned representation at the first visit.
+# The complete-tree checks and their free-on-error still precede 0x67DB6.
+VORBIS_WORD_HOOKS = (
+    (0x67D18, bytes.fromhex("893b83c3048bd6"), "vorbis_store_decode_word", 0xE9),
+)
+INSTALLS[0x67D18] = (JUMP, "_make_words: store the decoder's left-aligned code and resume the marker update",
+                     None, None)
+VORBIS_WORD_EDITS = (
+    (0x67DB6, bytes.fromhex("33d2"), bytes.fromhex("eb46")),        # return the completed array
+    (0x68241, bytes.fromhex("8b45f88b08"), bytes.fromhex("8b4df8eb0a")),  # keep filling codep, skip reversal
+)
+
 # Texture filtering, 16x or 8x (patch 348, README "Texture filtering: 16x or 8x"; anisotropy_026g.asm;
 # docs/notes/graphics-options.md). register_samplers (0x157730) made s_anisotropic, the world's sampler,
 # with MaxAnisotropy 8 as a constant (0x1577BA); r_max_anisotropic (options+CCh, 0..16, the stock default
@@ -3731,6 +3744,7 @@ ARENA = (
     ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
+    ArenaBlock("vorbis_words.code", "code", 0x10, ("vorbis_words_026g.asm",)),
     ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 348
     ArenaBlock("thread_stacks.code", "code", 0x10, ("thread_stacks_026g.asm",)), # patch 128, #3617
 )
@@ -4949,7 +4963,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + STARTUP_CLOCK_HOOKS + OVERLAP_PAIRS_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
-                        + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + rust_hooks(original):
+                        + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + VORBIS_WORD_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
@@ -4988,6 +5002,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *PROFILE_DYNAMIC_LOOKUP)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in (PROFILE_DYNAMIC_LOOKUP,)]):
                     sys.exit("a base relocation under the profile's dictionary lookup")
+                for change in VORBIS_WORD_EDITS:
+                    patch(data, *change)
                 for change in GRAPHICS_CHOICE_COUNTS + SHADING_SHADOW_CULL + ANISOTROPY_LIST:
                     patch(data, *change)
                 for change in GRAPHICS_DATA:

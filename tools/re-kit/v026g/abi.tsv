@@ -3478,3 +3478,5 @@ va	name	source	ret_cleanup	result
 0x005242e0	Scaleform::Render::RawImage::GetTexture	manual	4	EAX: its texture for the manager, made the first time (CreateTexture with its use without the map bits, itself as the image, 0x524362)
 0x0059c4f0	Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::GetTexture	manual	4	EAX: its texture for the manager, made the first time (CreateTexture with its format, size and use, itself as the image to decode, 0x59C55C)
 0x002bdf40	Scaleform::Render::D3D1x::TextureManager::CreateTexture	manual	24	EAX: the texture or 0; (format, levels, size, use, image, a manager's locks). precreateTexture, a D3D1x::Texture (0x2BC640), then postCreateTexture on the render thread (0x2BE018) or the queued way
+0x00067caa	_make_words	manual	0	EAX (allocated codewords or null if rejected)
+0x000681af	vorbis_book_init_decode	manual	0	EAX (0 on success, -1 if rejected)

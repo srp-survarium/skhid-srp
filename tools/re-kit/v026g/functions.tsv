@@ -3048,3 +3048,5 @@ va	status	ref_021d	name
 0x005242e0	reviewed		Scaleform::Render::RawImage::GetTexture
 0x0059c4f0	reviewed		Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::GetTexture
 0x002bdf40	reviewed		Scaleform::Render::D3D1x::TextureManager::CreateTexture
+0x00067caa	reviewed		_make_words
+0x000681af	reviewed		vorbis_book_init_decode

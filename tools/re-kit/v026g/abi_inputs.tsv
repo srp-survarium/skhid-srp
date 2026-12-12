@@ -7947,3 +7947,8 @@ va	name	location	role	basis
 0x0050c600	Scaleform::Render::FileImageSource::GetSize	entry ESP+4	where the size is written (the hidden result pointer)	observed
 0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	ECX	the wrapper image source (this)	observed
 0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	entry ESP+4	where the size is written (the hidden result pointer)	observed
+0x00067caa	_make_words	ESP+4	codeword lengths	observed
+0x00067caa	_make_words	ESP+8	entry count	observed
+0x00067caa	_make_words	ESP+12	number of used entries	observed
+0x000681af	vorbis_book_init_decode	EDI	destination decode codebook	observed
+0x000681af	vorbis_book_init_decode	EAX	source static codebook	observed
