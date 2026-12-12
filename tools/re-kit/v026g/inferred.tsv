@@ -4161,3 +4161,7 @@ va	status	ref_021d	name
 0x0027e6b0	inferred-high		survarium::game_state_history::newest_before [descriptive]
 0x002d3c20	inferred-high		survarium::game_state_history::newest_at_or_before [descriptive]
 0x0027e870	inferred-high		survarium::input_event_list::first_after [descriptive]
+0x0013e160	inferred-high		vostok::render::renderer::draw_geometry_pools_stats [descriptive]
+0x0013e7e0	inferred-high		vostok::render::renderer::draw_texture_pool_stats [descriptive]
+0x0015dd10	inferred-high		vostok::render::statistics_value<int>::start [descriptive]
+0x0015de20	inferred-high		vostok::render::statistics_value<int>::average [descriptive]
