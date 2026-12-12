@@ -516,3 +516,35 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   not seen in a game.
 - If the 4.0 tiling looks too big on a weapon, give it its own `data/camo_scale`.
 - A second decal on scoped guns: done by the weapon kit (patch 68, [weapon-kit.md](weapon-kit.md)).
+
+### Ariadne
+
+Ariadne (3363) is a drop camouflage for the ASh-12 (364). The thread leaves
+Ariadne’s hair on top, turns through the maze on both sides, passes through
+the ring and becomes the wake of a black sail. The Minotaur’s face spans the
+body and the magazine. Its eyes are painted. The seven stars face the holder.
+
+The editable plates in `scripts/weapon-own-camo/ariadne` are drawn for the
+plain model. The baker projects them onto its material UVs, retaining the
+game’s worn edges and adding slight relief and gloss to the thread. The two
+new bodies share the original geometry, skeleton and decal charts. Their
+material uses separate maps so the New Year version keeps its own finish.
+The appearance record aliases the original spans in the modules table. The
+server and client use the normal item compatibility and appearance paths.
+
+To reproduce the three packs, use a packs directory containing the input
+packs weapon-modules@32 (including its adjacent build record),
+weapon-decal-uv@16 and weapon-own-camo@12. The script writes fresh versions
+33, 17 and 13, the compatibility list and the wiki icon. Run it at the repo
+root with Python 3, NumPy, SciPy, Pillow 13, resvg 0.51 and srp-game-data.
+
+```sh
+python3 srp-026g/scripts/weapon-own-camo/ariadne/build.py \
+    --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The donor port and sidecar skip this row. When replacing the entire donor
+pack in future, carry the hand-painted layer forward over the new donor
+versions before updating the manifest. Run the weapon-modules-table,
+weapon-decal-uv and weapon-iron-sights checks on the combined packs.
