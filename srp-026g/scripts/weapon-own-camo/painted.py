@@ -25,8 +25,12 @@ source's (hard links):
 --material and --as: the material the painted surface draws (as the body's settings name it) and
 the paint's name for it and its maps, of the same length (a binary config's strings stay in place).
 Prints each pack.json's sha256 for release/content.tsv.
+
+A collection can call build() with several rows and several materials per row in one pack
+version. See palesse/build.py. Each Material supplies only the channels it changes.
 """
 import argparse
+from dataclasses import dataclass
 import hashlib
 import json
 import os
@@ -96,12 +100,34 @@ def advance(src, dst, added, replaced, note):
     return pack
 
 
-def lay(args, row, work):
-    """weapon-modules and weapon-decal-uv with the paint's bodies; the record and the whole body's model."""
-    body, packs = row['body'], args.packs
-    src, mods = (packs / f'weapon-modules-{v}' for v in args.modules)
-    decals, uv = (packs / f'weapon-decal-uv-{v}' for v in args.decal_uv)
-    record = json.loads((packs / f'{src.name}.modules-069d.json').read_text())
+@dataclass(frozen=True)
+class Material:
+    name: str                  # New basename, in the same folder as the original.
+    maps: Path                 # Input file prefix (without suffix and extension).
+    channels: tuple = MAPS
+
+    def add(self, files, added, material):
+        """Keep the offsets of the binary configs. The material and its textures need not
+        have the same path. Unchanged channels continue to reference the originals."""
+        painted = f"{material.rsplit('/', 1)[0]}/{self.name}"
+        assert len(painted) == len(material) and painted != material
+        data = (files / f'material_instances/{material}.material').read_bytes()
+        texture = renderer.config_strings(data)['material.g_stage.effect.texture_diffuse.value']
+        dest = f"{texture.rsplit('/', 1)[0]}/{self.name}"
+        assert len(dest) == len(texture) and '' in self.channels
+        for suffix in self.channels:
+            old, new = texture + suffix, dest + suffix
+            assert data.count(old.encode() + b'\0') == 1, (material, old)
+            data = data.replace(old.encode() + b'\0', new.encode() + b'\0')
+            added[f'textures/{new}.dds'] = Path(f'{self.maps}{suffix}.dds').read_bytes()
+            added[f'textures/{new}.options'] = (files / f'textures/{old}.options').read_bytes()
+        added[f'material_instances/{painted}.material'] = data
+        return painted
+
+
+def body(files, record, row, materials, decal_ops):
+    """Both versions of one appearance and their original mesh charts."""
+    body = row['body']
     item, plain = record['items'][row['weapon']]
     gun = dict(record['guns'][plain])
     assert gun['fits_like'] == plain, gun['fits_like']
@@ -113,93 +139,148 @@ def lay(args, row, work):
         assert path.startswith(folder + plain), path
         return new_folder + body + path[len(folder + plain):]
 
-    material, base = args.material, args.material.rsplit('/', 1)
-    painted = f'{base[0]}/{args.name}'
-    assert len(args.name) == len(base[1]) and args.name != base[1], 'the paint names its material as long as the weapon does'
     added = {}
-    for path in sorted((src / 'files' / folder).rglob('*')):
+    replacements = {key: value.add(files, added, key) for key, value in materials.items()}
+    for path in sorted((files / folder).rglob('*')):
         if path.is_file():
             data = path.read_bytes()
             if path.name == 'settings':
-                assert data.count(material.encode() + b'\0') == 1, f'{path}: one surface draws {material}'
-                data = data.replace(material.encode() + b'\0', painted.encode() + b'\0')
-            added[moved(path.relative_to(src / 'files').as_posix())] = data
-    plain_material = (src / 'files' / f'material_instances/{material}.material').read_bytes()
-    assert plain_material.count(material.encode()) == len(MAPS), f'{material}: its four maps and nothing else of its name'
-    added[f'material_instances/{painted}.material'] = plain_material.replace(material.encode(), painted.encode())
-    for suffix in MAPS:
-        added[f'textures/{painted}{suffix}.dds'] = (args.maps / f'{args.name}{suffix}.dds').read_bytes()
-        added[f'textures/{painted}{suffix}.options'] = (src / 'files' / f'textures/{material}{suffix}.options').read_bytes()
+                for material, painted in replacements.items():
+                    old = material.encode() + b'\0'
+                    assert old in data, f'{path}: no surface draws {material}'
+                    data = data.replace(old, painted.encode() + b'\0')
+            added[moved(path.relative_to(files).as_posix())] = data
     for key in ('model', 'bare'):
         gun[key] = moved('models/' + gun[key])[7:]
     record['guns'][body] = gun
     record['paints'][row['name']] = [row['id'], body]
-    table = alias((src / 'files' / TABLE).read_bytes(), item, row['id'], gun['bare'])
+    charts = {moved(op['path']): op for op in decal_ops if op['path'].startswith(folder + plain)}
+    assert charts, f'no decal coordinates of {plain}'
+    return added, charts, item, gun['bare']
+
+
+def lay(args, paints, note, stage):
+    """Append each record to the same table. Advance each pack just once."""
+    src = args.packs / f'weapon-modules-{args.modules[0]}'
+    mods = stage / f'weapon-modules-{args.modules[1]}'
+    decals = args.packs / f'weapon-decal-uv-{args.decal_uv[0]}'
+    uv = stage / f'weapon-decal-uv-{args.decal_uv[1]}'
+    record = json.loads(src.with_suffix('.modules-069d.json').read_text())
+    table = (src / 'files' / TABLE).read_bytes()
+    decal_ops = json.loads((decals / 'pack.json').read_text())['operations']
+    added, charts = {}, {}
+    for row, materials in paints:
+        new, coords, item, bare = body(src / 'files', record, row, materials, decal_ops)
+        assert not (added.keys() & new.keys() or charts.keys() & coords.keys()), row['name']
+        added.update(new)
+        charts.update(coords)
+        table = alias(table, item, row['id'], bare)
     record['table_bytes'] = len(table)
     record['files'] += len(added)
-    note = (f"{row['name']} ({row['id']}), hand-painted (scripts/weapon-own-camo/painted.py): the {row['weapon']}'s two "
-            f"bodies at {gun['model']}{{,_bare}} drawing {painted} (its four maps, scripts/weapon-own-camo/{body}), and "
-            f"the camouflage's record of the table (the weapon's, with that bare body); every other file @{args.modules[0]}'s")
     pack = advance(src, mods, added, {TABLE: table}, note)
     (mods / 'pack.json').write_text(json.dumps(pack, indent=2) + '\n')
-    (packs / f'{mods.name}.modules-069d.json').write_text(json.dumps(record, indent=2) + '\n')
-    # The same meshes take the weapon's own decal coordinates.
-    charts = {moved(op['path']): op for op in json.loads((decals / 'pack.json').read_text())['operations']
-              if op['path'].startswith(folder + plain)}
-    assert charts, f'{decals.name} has no decal coordinates of {plain}'
+    mods.with_suffix('.modules-069d.json').write_text(json.dumps(record, indent=2) + '\n')
     uv_pack = advance(decals, uv, {path: (decals / 'files' / op['path']).read_bytes() for path, op in charts.items()}, {},
-                      f"the decal coordinates of {row['name']}'s two bodies (weapon-modules@{args.modules[1]}): its weapon's")
+                      f"the decal coordinates for {note} (weapon-modules@{args.modules[1]})")
     for op in uv_pack['operations']:
         if op['path'] in charts:
             op.update(charts[op['path']], path=op['path'])
             assert hashlib.sha256((mods / 'files' / op['path']).read_bytes()).hexdigest() == op['base_sha256'], op['path']
     (uv / 'pack.json').write_text(json.dumps(uv_pack, indent=2) + '\n')
-    want = np.asarray(Image.open(args.maps / f'{args.name}.dds').convert('RGBA'))
-    for key in ('model', 'bare'):
-        drawn = [np.array_equal(part.diffuse, want) for part in renderer.rifle_parts(mods / 'files', f'models/{gun[key]}.skinned_model')]
-        assert any(drawn), f'{gun[key]} draws no painted surface'
-    return mods, uv, record, gun['model'], record['guns'][plain]['model']
+    for row, materials in paints:
+        gun = record['guns'][row['body']]
+        for key in ('model', 'bare'):
+            model = f"models/{gun[key]}.skinned_model"
+            settings = renderer.config_strings((mods / 'files' / model / 'settings').read_bytes())
+            parts = renderer.rifle_parts(mods / 'files', model)
+            for material, spec in materials.items():
+                target = f"{material.rsplit('/', 1)[0]}/{spec.name}"
+                drawn = [part for part in parts if settings[f'material_settings.{part.name}.material_name'] == target]
+                want = np.asarray(Image.open(f'{spec.maps}.dds').convert('RGBA'))
+                assert drawn and all(np.array_equal(p.diffuse, want) for p in drawn), (model, target)
+    return mods, uv, record
 
 
-def items(args, row, work, mods, model, plain_model):
-    """The paint's pictures (the site's, the lobby's) and weapon-own-camo with its item."""
+def items(args, paints, work, mods, record, ports):
+    """Draw the new pictures and carry forward every existing icon and item unchanged."""
     raw = work / 'raw'
     raw.mkdir()
 
     def get(*paths):
-        """The stock game's files into raw, named as render_paints reads them (a call a folder: get never overwrites)."""
-        once = work / f'get-{len(list(work.glob("get-*")))}'
-        subprocess.run([args.game_data, 'get', '--db', args.stock, '--out', once, *paths], check=True)
+        missing = []
         for path in paths:
-            (once / path).rename(raw / art.raw_name(path))
+            if (raw / art.raw_name(path)).exists():
+                continue
+            for port in ports:
+                source = port / 'files' / path
+                if source.is_file():
+                    shutil.copyfile(source, raw / art.raw_name(path))
+                    break
+            else:
+                missing.append(path)
+        if missing:
+            once = work / f'get-{len(list(work.glob("get-*")))}'
+            subprocess.run([args.game_data, 'get', '--db', args.stock, '--out', once, *missing], check=True)
+            for path in missing:
+                (once / path).rename(raw / art.raw_name(path))
 
     get(TEMPLATE, art.DICTIONARY)
-    config, category = art.items(raw)[row['weapon']]
-    get(config)
-    clip = art.idle_clip((raw / art.raw_name(config)).read_bytes())
-    skeleton = renderer.config_strings((mods / 'files' / f'models/{model}.skinned_model/skeleton').read_bytes())['skeleton']
-    get(clip + '.b-spline', clip + '.bones_names', skeleton.removeprefix('resources/') + '.skeleton')
-    name, _, picture, cells = art.draw((row['name'], model, plain_model, clip, category == art.PISTOL,
-                                        str(ICONS / 'items' / f"{row['weapon']}.webp"), [str(mods / 'files')], str(raw)))
-    picture.save(ICONS / 'paints' / f'{name}.webp', 'WEBP', lossless=True, quality=100, method=6, exact=True)
+    inventory = art.items(raw)
+    for port in ports:
+        for op in json.loads((port / 'pack.json').read_text())['operations']:
+            if op.get('table') == 'items_dict':
+                for item in op['entries']:
+                    inventory[item['name']] = item['cfg_name'], item['item_category']
+    images = {}
+    for row, _ in paints:
+        weapon = row['weapon']
+        config, category = inventory[weapon]
+        get(config)
+        clip = art.idle_clip((raw / art.raw_name(config)).read_bytes())
+        model = record['guns'][row['body']]['model']
+        plain_model = record['guns'][record['items'][weapon][1]]['model']
+        skeleton = renderer.config_strings((mods / 'files' / f'models/{model}.skinned_model/skeleton').read_bytes())['skeleton']
+        get(clip + '.b-spline', clip + '.bones_names', skeleton.removeprefix('resources/') + '.skeleton')
+        print(f"Rendering {row['name']}", flush=True)
+        name, _, picture, cells = art.draw((row['name'], model, plain_model, clip, category == art.PISTOL,
+                                            str(ICONS / 'items' / f"{weapon}.webp"), [str(mods / 'files')], str(raw)))
+        picture.save(ICONS / 'paints' / f'{name}.webp', 'WEBP', lossless=True, quality=100, method=6, exact=True)
+        images[name] = cells
     art.files_rs(ICONS)
-    old, out = args.packs / f'weapon-own-camo-{args.own_camo}', args.packs / f'weapon-own-camo-{camo.VERSION}'
+    old, out = args.packs / f'weapon-own-camo-{args.own_camo}', mods.parent / f'weapon-own-camo-{camo.VERSION}'
     lobby = work / 'lobby'
     lobby.mkdir()
     for other in camo.rows():
         i, j = camo.icon_cell(other['id'])
         for sheet, size in camo.SHEETS:
             target = lobby / f"{other['name']}.{size}.png"
-            if other['name'] == row['name']:
-                cells[size].save(target)
+            if other['name'] in images:
+                images[other['name']][size].save(target)
             else:
                 shutil.copyfile(old / f'icons/{sheet}/r{i:02}c{j:02}.png', target)
     subprocess.run([sys.executable, HERE / 'make_pack.py', '--template', raw / art.raw_name(TEMPLATE), '--icons', lobby,
-                    '--record', args.packs / f'{mods.name}.modules-069d.json', '--out', out], check=True)
+                    '--record', mods.with_suffix('.modules-069d.json'), '--out', out], check=True)
     for f in old.rglob('*'):
         if f.is_file() and f.name != 'pack.json':
             assert f.read_bytes() == (out / f.relative_to(old)).read_bytes(), f'{f}: another paint changed'
     return out
+
+
+def build(args, paints, note, ports=()):
+    """Stage in the same filesystem for hard links. Publish the new versions after verification."""
+    destinations = [f'weapon-modules-{args.modules[1]}', f'weapon-decal-uv-{args.decal_uv[1]}',
+                    f'weapon-own-camo-{camo.VERSION}', f'weapon-modules-{args.modules[1]}.modules-069d.json']
+    for name in destinations:
+        if (args.packs / name).exists():
+            raise FileExistsError(args.packs / name)
+    with tempfile.TemporaryDirectory(dir=args.packs) as stage:
+        work = Path(stage)
+        mods, uv, record = lay(args, paints, note, work)
+        out = items(args, paints, work, mods, record, ports)
+        for pack in (mods, uv, out):
+            print(f"{pack.name}\t{hashlib.sha256((pack / 'pack.json').read_bytes()).hexdigest()}")
+        for name in destinations:
+            (work / name).rename(args.packs / name)
 
 
 def main():
@@ -216,15 +297,8 @@ def main():
     ap.add_argument('--own-camo', required=True)
     args = ap.parse_args()
     row = next(row for row in camo.rows() if row['body'] == args.body)
-    made = [args.packs / f'weapon-modules-{args.modules[1]}', args.packs / f'weapon-decal-uv-{args.decal_uv[1]}',
-            args.packs / f'weapon-own-camo-{camo.VERSION}']
-    for target in made:
-        assert not target.exists(), f'{target}: refusing to replace a pack'
-    with tempfile.TemporaryDirectory() as work:
-        mods, uv, _, model, plain_model = lay(args, row, Path(work))
-        out = items(args, row, Path(work), mods, model, plain_model)
-    for pack in (mods, uv, out):
-        print(f"{pack.name}\t{hashlib.sha256((pack / 'pack.json').read_bytes()).hexdigest()}")
+    material = Material(args.name, args.maps / args.name)
+    build(args, [(row, {args.material: material})], row['name'])
 
 
 if __name__ == '__main__':
