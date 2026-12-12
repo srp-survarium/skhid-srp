@@ -229,7 +229,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/memory_profile.rs`, `src/memory_profile.toml`, `src/vostok/memory_profile.rs`, `memory_profile_026g.asm`, `check_memory_profile_026g.py`, `../scripts/memory-profile/analyze.py` | Patch 127: a memory profiler of the engine's arenas for the owner and for workers' local tests, never players: on with `SKHID_MEMORY_PROFILE=on` in the game's environment. Off, the exe keeps the game's allocator bytes: its five gates (dlmalloc's three entries, ptmalloc3's two frees of mapped blocks) and the out-of-memory hook are installed on demand (`install = "on_demand"`, written at the start only when on). On, each block is counted to its arena and the call site that asked; snapshots (each arena's use, holes and sites; the address space) go to `srp_memory_profile.txt` in the user data folder at a world in, a match closing, a full arena and Scroll Lock; `analyze.py` prints the report; its check runs dlmalloc on a made-up arena in both exes and reads the snapshot (needs Unicorn; `../docs/notes/memory-profile.md`) |
 | `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken gets a new slot of that size, as a load does (add_texture 0x3D3010), when the engine made its table at full size, the pool has room, the slots made stay within 256 MiB for the game and the device makes such a texture right then (add_texture has no soft failure), and otherwise takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...; few for some sizes: 30 of 2048x2048 BC3, which Cologne fills with its own, 10 of 512x256 BC1, which the players' boots, helmets and torsos fill; the camouflage a game bakes holds big slots at full size outside the streaming); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
 | `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
-| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn, and a third over process_pending_remove_texture_instances' walk (by the record's copy of its owner), the records asked of memory a few ahead of their update; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
+| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn, and a third over process_pending_remove_texture_instances' walk (by the record's copy of its owner), the records asked of memory a few ahead of their update, and a fourth that passes renderer::render's two sums over the texture pools while the render statistics are not drawn; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
 | `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
@@ -6447,6 +6447,13 @@ of the cycles, get_texture_video_memory_size 48 % of the instructions and 34 to 
 - get_texture_video_memory_size only while r_show_detailed_statistics draws the render statistics, its
   value's one reader; else 0. While the statistics show, the same value; in the first 16 frames after
   they are turned on their average (and for 32 their least) still holds the zeros of before.
+- the texture pools' two sums (2026-12-12) only while the same statistics are drawn. After that sum
+  renderer::render calls texture_storage::occupied_memory and total_allocated_memory (0x13D8AF,
+  0x13D8EE), each a walk of every slot of every texture pool, for the lines "texture pool used" and
+  "texture pool total". A fourth lohook (`streaming.pool_statistics`, 0x13D8A8, before the game's own
+  test of the pools) gives that test no pools while the statistics are not drawn, so the game passes
+  both sums as it does without pools; the two lines stay at the 0 each frame's start gives them. With
+  the statistics drawn, the same sums; after they are turned on, the same 16 and 32 frames as above.
 
 In the rev75 replay of a 16-player match the worker launches on 79 to 85 % of the frames; the two functions
 took 11.9 % of the render thread before, 7.9 % after.
@@ -9485,3 +9492,82 @@ the game's own compare keeps it. With patch 353's 21 states that is up to 950 ms
 `check_late_relay_026g.py` (`tools/check late-relay`) runs both tests' blocks of the game's code in
 the original and the build over histories of 21, 11, one and no state, for every age, from the
 network and local, on a game and on a server. Not played.
+
+## A world's load without the items dictionary (patch 372, unreleased)
+
+`player_profile::deserialize_dynamic` (0x2F7D40) runs for every player of every world load: a frame's
+load of the newest kept state and every rollback. For each item of the profile it reads one dword of
+the world (the item's `condition`, or `amount_in_storage` for a stack), and before each the original
+looked the item up in the items dictionary (`item_by_id` 0x1F0090, a binary search over entries of
+928 bytes: each probe another cache line) to test the entry's `is_stack` (+22Ah). Both arms of that
+test read the same dword into the same field, so the compare (0x2F7D65) has no jump after it: the
+lookup decides nothing. In a rev87 replay of 16 players it was 9 to 11 samples a run, about 0.01 ms a
+frame (#3693).
+
+**The patch** (`PROFILE_DYNAMIC_LOOKUP`, 17 bytes at 0x2F7D5B): a jump over the `push`, the
+dictionary's load, the call and the compare. `item_by_id` pops its own argument, so the stack is as
+it was; the loop reads the same dwords into the same items and moves the reader as before. The call
+no longer changes EDX, which the caller writes before it reads (0x2DB4E5, 0x2DB519). Nothing a match
+computes.
+
+**An id the dictionary lacks.** `item_by_id` then writes "There is no dictionary item with id[%u]"
+and returns null, and the original's compare read 22Ah: the game stopped at 0x2F7D65. The build
+loads that world. `serialize_dynamic` (0x2F7CC0) makes the same lookup for a compare that is live
+(it names the saved field) with the same null read (0x2F7CE5), at each state `tick_events` saves
+(0x2D230A, 0x2D244D): such a profile still stops the game, at the world's next save and not at its
+load. A profile's ids are not in a world; they are the static info's, which the server makes from
+the same game data.
+
+`check_profile_dynamic_026g.py` (`tools/check profile-dynamic`) runs the function in the original
+and the build over profiles of 0, 1, 7 and 69 items: the same memory, registers (but EDX) and
+flags, a lookup an item in the original and none in the build; and over an id the dictionary
+lacks: the original's null read, the build's load. Not played.
+
+## No Scaleform AMP server (patch 376, unreleased)
+
+The exe's Scaleform is built with AMP, its remote profiler. GFx's `System::Init` (0x5057F0) ends in
+a jump to `AMP::Server::Init` (0x542600), which makes the server (a heap named "AMP", a 0x270-byte
+object, vtable 0x8C05E0) and stores it in the singleton 0xAF3128. Nothing of the game uses a
+profiler, and the server works all the same:
+
+- `flash_renderer::present` (0x2AF0F0) calls its `AdvanceFrame` (0x543A90) every frame on the render
+  thread: with no profiler attached it still walks its lists under their locks, and in the first
+  walk (0x53F350) empties its list of movie statistics and makes it again, a 12-byte handle
+  allocated for each movie alive.
+  0.36 to 0.55 % of the render thread in four replay profiles of revision 87 (0.03 ms a frame; 8 to
+  11 % of everything under `present`; #3698), whatever the HUD shows.
+- Every new movie asks it `IsEnabled` (0x520635, slot +38h), takes its 288-byte statistics object
+  from the AMP heap and registers (`AddMovie` 0x53E510); load processes and loaders register too.
+
+`AMP_SERVER_NOT_MADE` (two sites, five bytes changed):
+
+- 0x505802: the jump goes to `AmpServer::GetInstance` (0x50E9C0) instead. With the singleton empty
+  it makes the library's own null server (the static 0xAF312C, vtable 0x8BDD30, every slot a stub)
+  and returns it from then on. It is made here, before any other thread can ask for it
+  (GetInstance's first call is not safe from two threads at once).
+- 0x86EF50: GetInstance registers this exit handler for the static, and it sets the static's vtable
+  to the abstract base's (0x8BDC40, every slot `_purecall`) while the game closes. It returns at
+  once, so the null server stays whole to the end, as the server did (nothing destroyed it: the
+  singleton's only references are GetInstance's and Server::Init's).
+
+Read in the code, slot by slot (60 slots, +00h to +ECh): each of the null server's stubs pops what
+the server's function pops, and the 122 calls of GetInstance use these answers:
+
+| what the game asks | the server, no profiler attached | the null server |
+|---|---|---|
+| `AdvanceFrame` (+04h, `present`) | the work above | `ret` |
+| `IsEnabled` (+38h: a new movie 0x520635, a load process 0x56A8E9, three ActionScript 2 calls) | yes, so they register | no: the movie's statistics come from its own heap (0x5206A1) and go with it; a load process has none (every reader of its +358h takes a null) |
+| the profiling questions (+3Ch to +48h; +40h in every timed scope, 0x2B8850) | no | no |
+| +4Ch (how the statistics are collected: 0x56DBF0, 0x56FEF0, 0x5705B0, reached from the server, from a scope that is profiling, or from `Movie::GetStats` 0x512260) | yes | no: the other walk, over statistics nothing has filled |
+| `GetProfileLevel` (+50h, 22 calls) | 0 | -1: each is compared with 1, or comes after a no to +40h |
+| registering and unregistering (+90h, +94h, +9Ch to +CCh, +D4h, +E0h), a log line's copy (+84h to +8Ch) | lists and messages made under locks | nothing |
+| `FindMovieByHeap` (+98h, the ActionScript 3 heap limit 0x7991C4) | the movie, for the collection's timing scope | none: the same collection without the scope (0x799254) |
+| `GetNextSwdHandle` (+D0h) | a counter, read back only by AMP calls (+D4h) | 0 |
+| `GetDisplayStats` (+E4h, the renderer's timed scopes) | an object the scope drops (not profiling) | null, which the scope takes |
+
+So nothing drawn or computed changes; no "AMP" heap (22 KiB in the memory profile), no per-frame
+step, no registering, and a timed scope's question is answered by a stub.
+
+`check_amp_server_026g.py` (`tools/check amp-server`) runs the end of `System::Init`, the exit
+handler, `present`'s call and a new movie's question in the original and the build. Not run in a
+game: that movies load and unload and that the game closes cleanly are read from the code above.

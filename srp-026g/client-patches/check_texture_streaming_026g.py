@@ -29,6 +29,13 @@ entry, as its one caller calls it, to its `ret`:
   one ending on the last byte of a page with nothing mapped after it, with the render statistics
   drawn (r_show_detailed_statistics, 0x1F1D9C9): the same EAX in both, and no byte written. And an
   empty registry. With the statistics not drawn the build answers 0 (nothing else reads it).
+- renderer::render's statistics from its load of the texture pools (0x13D8A2) to their end
+  (0x13D921): texture_storage::occupied_memory (0x3D3420) and total_allocated_memory (0x3D33E0)
+  over a pool map (an STLport tree at the manager's +94914h, each pool's slots 1Ch bytes), the
+  two sums in MiB into the statistics' "texture pool used" and "texture pool total" (+9BF8h,
+  +9CF0h). With the statistics drawn: both functions entered once in both, every byte and the
+  registers at 0x13D921 the same. With them not drawn the build enters neither and writes
+  nothing, and arrives at 0x13D921 as the original does for a manager without pools.
 - the callee-saved registers, ESP and the x87 stack after each, as the original leaves them.
 
 Then both on a scene and a registry of a match's size (1000 streamable textures with 9000
@@ -36,6 +43,7 @@ records; 3000 textures named as the game names them), and how many instructions 
 Says nothing about the real scene's sizes, which only the game has (the measured share of the
 render thread is in client_patch.md 3.79).
 """
+import math
 import random
 import struct
 import sys
@@ -54,6 +62,10 @@ SURFACE_VTABLE, GRASS_VTABLE, DECAL_VTABLE = 0x9F7060, 0x9F7080, 0x9F70A0
 SCENE_STREAMABLE, REGISTRY = 0x126158, 0x8809C
 SCENE_IN_FLIGHT, SCENE_LOADED = 0x1CA164, 0x210170      # vectors: begin, end
 STATISTICS_SHOWN = 0x1F1D9C9                           # r_show_detailed_statistics's byte
+POOL_SUMS, POOL_SUMS_END = 0x13D8A2, 0x13D921          # renderer::render's statistics: the pools' two sums
+OCCUPIED, ALLOCATED = 0x3D3420, 0x3D33E0               # texture_storage::occupied_memory, total_allocated_memory
+MANAGER_SLOT, STATISTICS_SLOT = 0x226047C, 0x226048C   # the image's pointers to the two objects
+MANAGER_POOLS, POOL_USED, POOL_TOTAL = 0x94914, 0x9BF8, 0x9CF0
 DATA, DATA_SIZE = 0x30000000, 0x01000000      # the made-up objects
 EDGE = 0x33000000                              # one page, nothing mapped after it
 STACK, STOP = 0x2F000000, 0x2E000000
@@ -244,6 +256,51 @@ def registry(memory, count, edge=True, game=False):
     return header - REGISTRY, total
 
 
+def pools(memory, counts):
+    """A resource manager whose texture pools (+94914h: an STLport map, the pool at its node's
+    +28h) have `counts` slots each (1Ch bytes: +14h its bytes, +18h in use), none when `counts`
+    is None, and a statistics object; returns both and the two sums in MiB as the game rounds
+    them (a float's quotient, math::ceil)."""
+    rng = memory.rng
+    manager, statistics = memory.alloc(MANAGER_POOLS + 4, 4), memory.alloc(0xA200, 4)
+    if counts is None:
+        memory.word(manager + MANAGER_POOLS, 0)
+        return manager, statistics, None
+    storage = memory.alloc(0x14, 4)
+    header = storage + 4
+    nodes = [memory.alloc(0x2C, 4) for _ in counts]
+    used = total = 0
+    for node, count in zip(nodes, counts):
+        pool, slots = memory.alloc(0x6C, 4), memory.alloc(0x1C * count + 4, 4)
+        memory.word(node + 0x28, pool)
+        memory.word(pool + 0x64, slots)
+        memory.word(pool + 0x68, slots + 0x1C * count)
+        for slot in range(slots, slots + 0x1C * count, 0x1C):
+            size = rng.getrandbits(32) if rng.random() < 0.02 else rng.randrange(1 << 23)
+            in_use = rng.choice((0, 0, 1, 0xFF))
+            memory.word(slot + 0x14, size)
+            memory.put(slot + 0x18, bytes([in_use]))
+            total += size
+            used += size if in_use else 0
+
+    def link(lo, hi, parent):
+        if lo >= hi:
+            return 0
+        mid = (lo + hi) // 2 if rng.random() < 0.7 else rng.randrange(lo, hi)
+        node = nodes[mid]
+        memory.word(node + 4, parent)
+        memory.word(node + 8, link(lo, mid, node))
+        memory.word(node + 0xC, link(mid + 1, hi, node))
+        return node
+
+    memory.word(header + 4, link(0, len(nodes), header))
+    memory.word(header + 8, nodes[0] if nodes else header)
+    memory.word(header + 0xC, nodes[-1] if nodes else header)
+    memory.word(manager + MANAGER_POOLS, storage)
+    mib = lambda size: math.ceil(struct.unpack("<f", struct.pack("<f", (size & 0xFFFFFFFF) / 1048576.0))[0])
+    return manager, statistics, (mib(used), mib(total))
+
+
 class Machine:
     def __init__(self, exe, memory):
         self.emu = emu = Uc(UC_ARCH_X86, UC_MODE_32)
@@ -287,6 +344,33 @@ class Machine:
         assert emu.reg_read(UC_X86_REG_FPSW) & 0x3800 == 0, "the x87 stack left non-empty"
         assert emu.reg_read(UC_X86_REG_FPCW) == control
         return emu.reg_read(UC_X86_REG_EAX)
+
+    def pool_sums(self, manager, statistics, shown):
+        """renderer::render from its load of the pools to the end of its statistics, in its
+        frame there (math::ceil's argument still pushed, the divisor 1048576.0 above it);
+        returns the registers the code after reads, and which of the two sums were entered."""
+        emu = self.emu
+        emu.mem_write(STATISTICS_SHOWN, bytes([shown]))
+        emu.mem_write(MANAGER_SLOT, struct.pack("<I", manager))
+        emu.mem_write(STATISTICS_SLOT, struct.pack("<I", statistics))
+        emu.mem_write(STACK, struct.pack("<I12xf", 0x0BADF00D, 1048576.0))        # [esp+10h] the divisor
+        emu.reg_write(UC_X86_REG_ESP, STACK)
+        emu.reg_write(UC_X86_REG_EDI, manager)
+        emu.reg_write(UC_X86_REG_ESI, statistics)
+        emu.reg_write(UC_X86_REG_EBX, 0x51510000)
+        emu.reg_write(UC_X86_REG_EBP, 0x51510001)
+        emu.reg_write(UC_X86_REG_FPCW, 0x27F)
+        entered = []
+        hooks = [emu.hook_add(UC_HOOK_CODE, lambda *_, at=at: entered.append(at), begin=at, end=at)
+                 for at in (OCCUPIED, ALLOCATED)]
+        self.counted = 0
+        emu.emu_start(POOL_SUMS, POOL_SUMS_END, count=200_000_000)
+        for hook in hooks:
+            emu.hook_del(hook)
+        assert emu.reg_read(UC_X86_REG_EIP) == POOL_SUMS_END
+        assert emu.reg_read(UC_X86_REG_FPSW) & 0x3800 == 0, "the x87 stack left non-empty"
+        registers = (UC_X86_REG_ESP, UC_X86_REG_EDI, UC_X86_REG_EBX, UC_X86_REG_EBP)
+        return tuple(emu.reg_read(register) for register in registers), entered
 
     def memory(self):
         return bytes(self.emu.mem_read(DATA, DATA_SIZE)), bytes(self.emu.mem_read(EDGE, 0x1000))
@@ -399,6 +483,40 @@ def main():
         assert machine.call(TEXTURE_MEMORY, manager, shown=False) == 0, seed
         assert machine.memory() == (bytes(memory.data), bytes(memory.edge)), "nothing written"
     print("get_texture_video_memory_size: 3 registries, the statistics not drawn: 0 in the build")
+
+    # The statistics' two sums over the texture pools.
+    def words(state, statistics):
+        return tuple(struct.unpack_from("<I", state[0], statistics + offset - DATA)[0] for offset in (POOL_USED, POOL_TOTAL))
+
+    for seed, counts in enumerate(([], [0], [1], [7, 0, 3], [40] * 30, [100] * 100)):
+        memory = Memory(1200 + seed)
+        manager, statistics, sums = pools(memory, counts)
+        untouched = (bytes(memory.data), bytes(memory.edge))
+        runs = {}
+        for name, exe, shown in (("original", original, True), ("original, not drawn", original, False),
+                                 ("build", patched, True), ("build, not drawn", patched, False)):
+            machine = Machine(exe, memory)
+            machine.count(True)
+            registers, entered = machine.pool_sums(manager, statistics, shown)
+            runs[name] = (registers, entered, machine.memory(), machine.counted)
+        registers, entered, state, counted = runs["original"]
+        assert entered == [OCCUPIED, ALLOCATED] and words(state, statistics) == sums, (seed, entered)
+        assert registers == (STACK + 4, manager, 0x51510000, 0x51510001), seed
+        assert runs["original, not drawn"][:3] == runs["build"][:3] == (registers, entered, state), (seed, "drawn or the original")
+        quiet = runs["build, not drawn"]
+        assert quiet[:3] == (registers, [], untouched), (seed, "the build, not drawn: no sum, nothing written")
+    none = Memory(1299)
+    manager, statistics, _ = pools(none, None)
+    for exe, shown in ((original, True), (patched, True), (patched, False)):
+        machine = Machine(exe, none)
+        after = ((STACK + 4, manager, 0x51510000, 0x51510001), [])
+        assert machine.pool_sums(manager, statistics, shown) == after, "a manager without pools"
+        assert machine.memory() == (bytes(none.data), bytes(none.edge))
+    print("the statistics' texture pool sums: 6 pool maps, the statistics drawn: the same two sums and registers in "
+          "the original and the build; not drawn: the build sums nothing, writes nothing and goes on as the "
+          "original does without pools")
+    print(f"100 pools of 100 slots: {runs['original'][3]} instructions in the original, {runs['build'][3]} in the "
+          f"build with the statistics drawn, {quiet[3]} with them not drawn")
 
     # A match's size, counted.
     memory = Memory(4242)
