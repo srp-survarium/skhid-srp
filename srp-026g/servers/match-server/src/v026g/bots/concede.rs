@@ -342,12 +342,6 @@ pub fn into_hit_lane(picture: &Picture, hit: &Hit, to: Vec3, feet: Vec3, rules: 
     })
 }
 
-/// The bearing of `from` seen from the spot `at`, degrees in [0, 360).
-pub fn bearing(at: Vec3, from: Vec3) -> f32 {
-    let deg = (from.z - at.z).atan2(from.x - at.x).to_degrees();
-    if deg < 0.0 { deg + 360.0 } else { deg }
-}
-
 /// The smaller angle between two bearings, degrees in [0, 180].
 fn apart(a: f32, b: f32) -> f32 {
     let d = (a - b).abs() % 360.0;

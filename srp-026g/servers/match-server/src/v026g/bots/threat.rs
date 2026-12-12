@@ -879,11 +879,6 @@ fn in_lane(bearings: &[f32], at: Vec3, p: Vec3) -> bool {
     bearings.iter().any(|&b| angle_between(bearing, b) <= LANE_DEG.to_radians())
 }
 
-/// The yaw from `from` to `to` on the ground plane.
-fn bearing(from: Vec3, to: Vec3) -> f32 {
-    (to.x - from.x).atan2(to.z - from.z)
-}
-
 /// The angle between two yaws, radians, 0 to pi.
 fn angle_between(a: f32, b: f32) -> f32 {
     ((a - b + std::f32::consts::PI).rem_euclid(std::f32::consts::TAU) - std::f32::consts::PI).abs()

@@ -189,12 +189,6 @@ pub fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-/// The ground point `m` from `from` along `yaw`.
-fn along(from: Vec3, yaw: f32, m: f32) -> Vec3 {
-    let f = kin::forward(yaw);
-    Vec3::new(from.x + f[0] * m, from.y, from.z + f[1] * m)
-}
-
 /// The degrees between `him`'s facing and the way from him to `at`.
 fn off_facing(him: &PlaceView, at: Vec3) -> f32 {
     let (dx, dz) = (at.x - him.feet.x, at.z - him.feet.z);

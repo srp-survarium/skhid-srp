@@ -181,14 +181,6 @@ pub fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
         && flat_to_segment(middle, before, feet) < WALK_PASSED_M
 }
 
-/// The flat distance from `point` to the segment `a` -> `b`, m.
-fn flat_to_segment(point: Vec3, a: Vec3, b: Vec3) -> f32 {
-    let (dx, dz) = (b.x - a.x, b.z - a.z);
-    let len2 = dx * dx + dz * dz;
-    let t = if len2 > 0.0 { (((point.x - a.x) * dx + (point.z - a.z) * dz) / len2).clamp(0.0, 1.0) } else { 0.0 };
-    ((a.x + dx * t - point.x).powi(2) + (a.z + dz * t - point.z).powi(2)).sqrt()
-}
-
 /// [held fail-fast] A walk step the body was held at is shut to its searches this long, ms: a jump's landing's time
 /// ([`JUMP_SHUT_MS`]); the match's dead walks stay shut for the match.
 pub const WALK_SHUT_MS: u32 = JUMP_SHUT_MS;

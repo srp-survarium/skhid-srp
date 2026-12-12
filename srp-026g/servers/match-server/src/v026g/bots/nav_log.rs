@@ -351,14 +351,6 @@ fn next_link(route: &super::path::Route) -> NextLink {
     NextLink::Link { from: from.at, to: to.at, how }
 }
 
-/// How far `p` is from the segment `a`-`b`, flat, m.
-fn flat_to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
-    let (dx, dz) = (b.x - a.x, b.z - a.z);
-    let length2 = dx * dx + dz * dz;
-    let t = if length2 < 1e-6 { 0.0 } else { (((p.x - a.x) * dx + (p.z - a.z) * dz) / length2).clamp(0.0, 1.0) };
-    (p.x - (a.x + t * dx)).hypot(p.z - (a.z + t * dz))
-}
-
 pub(crate) fn at(p: Vec3) -> String {
     format!("({:.1}, {:.1}, {:.1})", p.x, p.y, p.z)
 }
