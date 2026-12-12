@@ -202,7 +202,8 @@ so the Keeper's counts stay; 455 MB of files (458).
 
 ## Building the pack
 
-resource-porter `port/069d` (every 0.69d map; until @11 `feat/rudnya-069d`), the 0.69d volumes as a `.split` list:
+Use resource-porter `v0.10b` for current builds and a `.split` list of the 0.69d volumes.
+For a historical build, check out its recorded commit from `release/pack-sources.tsv`.
 
 ```sh
 vostok-port build-survarium-069d-map --manifest ports/survarium-069d-rudnya-to-026g.json \
