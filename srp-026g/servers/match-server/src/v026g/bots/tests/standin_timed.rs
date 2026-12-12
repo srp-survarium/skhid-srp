@@ -34,11 +34,26 @@ impl TimedRule {
         }
     }
 
-    /// When the next battery is due (what the live server reads of the worlds for the bots today, `game/driven.rs`).
-    pub(crate) fn due(&self, placed: usize) -> Option<u32> {
+    /// What a player sees of the rule with `placed` batteries come ([`TimedSpawns::clock`]). The old rule starts at 0
+    /// with no give and no end, so its next mark is its next battery.
+    pub(crate) fn clock(&self, placed: usize) -> Option<crate::v026g::bots::view::BatteryClock> {
         match self {
-            Self::Drawn(rule) => rule.due(placed),
-            Self::InTurn(rule) => Some(rule.next),
+            Self::Drawn(rule) => rule.clock(placed),
+            Self::InTurn(rule) => Some(crate::v026g::bots::view::BatteryClock {
+                start: 0,
+                every_ms: rule.every,
+                give_ms: 0,
+                placed: placed as u32,
+                total: u32::MAX,
+            }),
+        }
+    }
+
+    /// The stations in play, by station; `None` for the old rule, which has no draw (every station may be).
+    pub(crate) fn in_play(&self) -> Option<&[bool]> {
+        match self {
+            Self::Drawn(rule) => Some(&rule.in_play),
+            Self::InTurn(_) => None,
         }
     }
 }
@@ -132,13 +147,16 @@ impl TimedSpawns {
         }
     }
 
-    /// The rule's due time of the next battery (`m_next_spawn_time_ms`), once it started and while one is to come: what
-    /// the live server reads of the worlds for the bots today (`game/driven.rs`).
-    pub(crate) fn due(&self, placed: usize) -> Option<u32> {
-        match self.clock {
-            Clock::Running { due, .. } if placed < self.places.len() => Some(due),
-            _ => None,
-        }
+    /// What a player sees of the rule with `placed` batteries come, once it started (`game/driven.rs` reads the same of
+    /// the worlds).
+    pub(crate) fn clock(&self, placed: usize) -> Option<crate::v026g::bots::view::BatteryClock> {
+        self.start().map(|start| crate::v026g::bots::view::BatteryClock {
+            start,
+            every_ms: self.every_ms,
+            give_ms: self.give_ms,
+            placed: placed as u32,
+            total: self.places.len() as u32,
+        })
     }
 }
 
@@ -193,7 +211,7 @@ mod tests {
         let mut came = Vec::new();
         let mut now = 0;
         while now <= 240_000 {
-            assert_eq!(rule.due(came.len()), Some(20_000 * (came.len() as u32 + 1)));
+            assert_eq!(rule.clock(came.len()).and_then(|clock| clock.next_mark()), Some(20_000 * (came.len() as u32 + 1)));
             if let Some(at) = rule.tick(now, came.len()) {
                 came.push((now, at));
             }

@@ -99,6 +99,9 @@ pub(crate) fn soak_volume(
         let places: Vec<Vec3> = world.map.battery_spawners.iter().map(|s| s.item).collect();
         super::standin_timed::TimedRule::Drawn(super::standin_timed::TimedSpawns::new(drawn, &places, every_s * 1000, every_s * 250))
     });
+    if let Some(in_play) = timed.as_ref().and_then(|timed| timed.in_play()) {
+        bots.set_stations_in_play(crate::v026g::bots::view::StationsInPlay::of(in_play));
+    }
     let mut game = Game::new(world, &teams, seed, tickets, timed);
     game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.volume = volume;

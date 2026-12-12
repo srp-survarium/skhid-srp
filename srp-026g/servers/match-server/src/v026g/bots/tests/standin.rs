@@ -3455,7 +3455,7 @@ impl Game {
             stats: self.stats.clone(),
             points: Some(self.tickets.unwrap_or(self.points)),
             can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
-            next_battery: self.timed.as_ref().and_then(|timed| timed.due(self.batteries.len())),
+            battery_clock: self.timed.as_ref().and_then(|timed| timed.clock(self.batteries.len())),
             batteries: self
                 .batteries
                 .iter()
