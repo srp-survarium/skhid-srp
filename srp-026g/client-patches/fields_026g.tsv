@@ -2572,3 +2572,28 @@ vostok::render::render_output_window	width	0x108	u32	m_current_size.x, the windo
 vostok::render::render_output_window	height	0x10C	u32	m_current_size.y (0x119B18)
 vostok::render::render_output_window	windowed	0x114	u8	m_windowed: 1 when set_size's fullscreen argument was 0 (sete al, 0x119B0A)
 vostok::render::render_frame	window	0x2C	ptr<vostok::render::render_output_window>	renderer::render's [esp+2Ch] between its set_scene_view (0x13D244) and its present stage (0x13DB16): the output window it was given (pushed to setup_render_output_window at 0x13D278 as [esp+34h] after two pushes)
+survarium::image	sort_switches	0x1F1D978	obj<vostok::render::sort_switches>	the model sort's console switches (cc_bool r_sort_by_distance, r_sort0, r_sort2: objects 0xA93A58, 0xA93AA0, 0xA93B30, registered at 0x84FBD9..0x84FCC9) at +3, +4 and +6 of this dword-aligned block of the renderer's console bools, 0 in the image; only the console or user.cfg writes them
+vostok::render::sort_switches	by_distance	0x3	u8	r_sort_by_distance: sort_surfaces_predicate (0x13C090) then orders by the surfaces' +5Ch alone (0x13C09C)
+vostok::render::sort_switches	sort0	0x4	u8	r_sort0: the predicate orders by the material effects' bytes +4 and +0Dh and the vertex shader before the pixel shader (0x13C0F2..0x13C11D)
+vostok::render::sort_switches	sort2	0x6	u8	r_sort2: the predicate orders by +5Ch's band around 0xA2D73C first (0x13C0A2..0x13C0F0)
+vostok::render::surface_list	begin	0x0	ptr<vostok::render::surface_slot>	a buffer_vector<render_surface_instance*> renderer::sort_models (0x13C160) sorts: its first slot (0x13C16D)
+vostok::render::surface_list	end	0x4	ptr<vostok::render::surface_slot>	its end (0x13C169); sort_models rewrites the slots from begin in the sorted order (0x13C240..0x13C25E, push_back 0x141FF0 after end = begin), so end is as before
+vostok::render::surface_slot	instance	0x0	ptr<vostok::render::render_surface_instance>	a surface of the list
+vostok::render::surface_slot	size	0x4	size	a slot is the surface's pointer (sort_models: (end - begin) >> 2 entries, 0x13C175)
+vostok::render::render_surface_instance	sort_factor	0x5C	f32	what sort_models orders the surfaces of one pixel shader and one texture list by, the larger first (the entry's +10h, copied by fld/fstp at 0x13C070; the predicate's b.f > a.f, comiss 0x13C148)
+vostok::render::material_effects	effects	0x28	obj<vostok::render::effect_slot>	the effects by render stage (1 the G-buffer's, 1Ah the sun shadow's: sort_surfaces_predicate_entry's [esi+ebx*4+28h], 0x13BFF8)
+vostok::render::effect_slot	effect	0x0	ptr<vostok::render::res_effect>	a stage's effect, 0 for none
+vostok::render::effect_slot	size	0x4	size	an effect's pointer a stage
+vostok::render::res_effect	techniques	0x5624	ptr<vostok::render::technique_slot>	its techniques' vector, begin (0x13BFFC; renderer-026g.md 3.1); the entry takes the one of the shader LOD, unchecked against the end
+vostok::render::technique_slot	technique	0x0	ptr<vostok::render::res_technique>	a technique of the effect
+vostok::render::technique_slot	size	0x4	size	a technique's pointer (0x13C002: [edx+eax*4])
+vostok::render::res_technique	passes	0x8	ptr<vostok::render::pass_slot>	its passes' vector, begin; the entry takes the first pass (0x13C005..0x13C008)
+vostok::render::pass_slot	pass	0x0	ptr<vostok::render::res_pass>	a pass of the technique
+vostok::render::res_pass	pixel_shader	0x10	ptr<vostok::render::res_ps>	its pixel shader (renderer-026g.md 3.1): the entry's held reference (0x13C046..0x13C057)
+vostok::render::res_ps	hardware	0x4	ptr<vostok::render::ps_hardware>	its hardware shader's holder (0x13C02B)
+vostok::render::res_ps	textures	0xC	ptr<vostok::render::res_texture_list>	its texture list (renderer-026g.md 3.1), what the predicate compares second (0x13C12F..0x13C137)
+vostok::render::ps_hardware	shader	0x8	u32	the hardware pixel shader, compared by its address alone: the entry's +0Ch, the predicate's first order (0x13C02E, 0x13C11F..0x13C129)
+vostok::render::res_texture_list	begin	0x4	ptr<vostok::render::texture_list_entry>	its textures, begin (res_texture_list::compare 0x3D8960)
+vostok::render::res_texture_list	end	0x8	ptr<vostok::render::texture_list_entry>	their end; compare takes (end - begin) >> 2 (sar) textures
+vostok::render::texture_list_entry	texture	0x0	u32	a texture of the list, compared by its address alone (unsigned, 0x3D89A7)
+vostok::render::texture_list_entry	size	0x4	size	a texture's pointer

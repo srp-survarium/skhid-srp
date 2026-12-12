@@ -1142,9 +1142,9 @@ va	name	location	role	basis
 0x0013bfa0	vostok::render::sort_surfaces_predicate_entry::sort_surfaces_predicate_entry	stack+12	variation-enable flag	inferred
 0x0013c090	vostok::render::sort_surfaces_predicate::operator()	stack+4	first compared sorting entry	inferred
 0x0013c090	vostok::render::sort_surfaces_predicate::operator()	ESI	second compared sorting entry	inferred
-0x0013c160	vostok::render::renderer::sort_models	stack+4	model pointer vector	inferred
-0x0013c160	vostok::render::renderer::sort_models	stack+8	render pass index	inferred
-0x0013c160	vostok::render::renderer::sort_models	stack+12	variation-enable flag	inferred
+0x0013c160	vostok::render::renderer::sort_models	entry ESP+4	the surfaces' vector (buffer_vector<render_surface_instance*>), sorted in place (0x13C166; stage_gbuffer::execute 0x177B5B, prepare_visibile_objects 0x175502)	observed
+0x0013c160	vostok::render::renderer::sort_models	entry ESP+8	the render stage (pass) whose effects it orders by: 1 the G-buffer's, 1Ah the sun shadow's (0x177B53, 0x1754F9)	observed
+0x0013c160	vostok::render::renderer::sort_models	entry ESP+12	the shader LOD flag: its low byte not 0 takes each surface's technique from get_shader_lod_index (0x13BFE4)	observed
 0x0013c660	vostok::render::renderer::perform_surfaces_clearing	stack+4	renderer receiver	inferred
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	ESI	renderer receiver	inferred
 0x0013c9a0	vostok::render::renderer::prepare_scene_to_render	EDI	scene pointer	inferred
@@ -7818,3 +7818,54 @@ va	name	location	role	basis
 0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	ECX	time: a match time in ms	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	EAX	list: the history	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	ECX	time: a match time in ms	verified
+0x00146e50	stlp_std::priv::__introsort_loop<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,int,vostok::render::sort_surfaces_predicate>	entry ESP+4	the first entry	observed
+0x00146e50	stlp_std::priv::__introsort_loop<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,int,vostok::render::sort_surfaces_predicate>	entry ESP+8	the end	observed
+0x00146e50	stlp_std::priv::__introsort_loop<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,int,vostok::render::sort_surfaces_predicate>	entry ESP+16	the depth limit left (2 floor(log2 n) from sort_models 0x13C21C), heap sort at 0	observed
+0x00146e50	stlp_std::priv::__introsort_loop<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,int,vostok::render::sort_surfaces_predicate>	entry ESP+20	the predicate (an empty object)	observed
+0x00146fa0	stlp_std::priv::__final_insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>	ESI	the first entry	observed
+0x00146fa0	stlp_std::priv::__final_insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>	entry ESP+4	the end	observed
+0x00147370	stlp_std::priv::__unguarded_partition<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	EAX	the end	observed
+0x00147370	stlp_std::priv::__unguarded_partition<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+4	the first entry	observed
+0x00147370	stlp_std::priv::__unguarded_partition<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+12	the pivot, a copy of the median of three (18h bytes)	observed
+0x00147400	stlp_std::priv::__insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+4	the first entry	observed
+0x00147400	stlp_std::priv::__insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	EDI	the end	observed
+0x00147400	stlp_std::priv::__insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+8	the predicate's address	observed
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+4	the first entry	observed
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+8	the middle (the end, from __introsort_loop)	observed
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	EAX	the end	observed
+0x001478b0	stlp_std::priv::__linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	ECX	the first entry	observed
+0x001478b0	stlp_std::priv::__linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	EAX	the last: the entry inserted	observed
+0x001478b0	stlp_std::priv::__linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+4	the predicate	observed
+0x001478b0	stlp_std::priv::__linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+8	the inserted entry's copy (18h bytes)	observed
+0x00147960	stlp_std::priv::__unguarded_insertion_sort_aux<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	EAX	the first entry	observed
+0x00147960	stlp_std::priv::__unguarded_insertion_sort_aux<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	EDI	the end	observed
+0x00147a80	vostok::render::sort_surfaces_predicate_entry::operator=	ESI	the destination entry, its held pixel shader released	observed
+0x00147a80	vostok::render::sort_surfaces_predicate_entry::operator=	EDI	the source entry, its pixel shader's reference added	observed
+0x00147b30	stlp_std::priv::__pop_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate,int>	EAX	the first entry	observed
+0x00147b30	stlp_std::priv::__pop_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate,int>	entry ESP+4	the result and the heap's new end	observed
+0x00147b30	stlp_std::priv::__pop_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate,int>	entry ESP+12	the value (18h bytes)	observed
+0x00147be0	stlp_std::sort_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>	entry ESP+4	the first entry	observed
+0x00147be0	stlp_std::sort_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>	EAX	the end	observed
+0x00147c80	stlp_std::priv::__unguarded_linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+4	the last: where the value goes back from	observed
+0x00147c80	stlp_std::priv::__unguarded_linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+12	the value (18h bytes)	observed
+0x00147ee0	stlp_std::priv::__make_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate,vostok::render::sort_surfaces_predicate_entry,int>	entry ESP+4	the first entry	observed
+0x00147ee0	stlp_std::priv::__make_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate,vostok::render::sort_surfaces_predicate_entry,int>	EAX	the end	observed
+0x00147f70	stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+4	the first entry	observed
+0x00147f70	stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+8	the hole's index	observed
+0x00147f70	stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+12	the heap's length	observed
+0x00147f70	stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+16	the predicate (a byte)	observed
+0x00147f70	stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+20	the value (18h bytes)	observed
+0x001480c0	stlp_std::iter_swap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	EAX	the first entry swapped	observed
+0x001480c0	stlp_std::iter_swap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	entry ESP+4	the second entry swapped	observed
+0x001482a0	stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+4	the first entry	observed
+0x001482a0	stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+8	the hole's index	observed
+0x001482a0	stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+12	the top index	observed
+0x001482a0	stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+16	the predicate (a byte)	observed
+0x001482a0	stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	entry ESP+20	the value (18h bytes)	observed
+0x00148410	stlp_std::priv::__copy_backward<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	entry ESP+4	the first source entry	observed
+0x00148410	stlp_std::priv::__copy_backward<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	ECX	the source end	observed
+0x00148410	stlp_std::priv::__copy_backward<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	EAX	the result end	observed
+0x00143cc0	vostok::buffer_vector<vostok::render::sort_surfaces_predicate_entry>::push_back	EDI	the vector (begin, end, capacity end)	observed
+0x00143cc0	vostok::buffer_vector<vostok::render::sort_surfaces_predicate_entry>::push_back	ESI	the entry copied in, its pixel shader's reference added	observed
+0x003d8960	vostok::render::res_texture_list::compare	EDI	the second list (begin +4, end +8)	observed
+0x003d8960	vostok::render::res_texture_list::compare	entry ESP+4	the first list	observed

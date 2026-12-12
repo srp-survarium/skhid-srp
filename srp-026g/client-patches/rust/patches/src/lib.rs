@@ -328,3 +328,5 @@ pub mod own_input;
 pub mod history_depth;
 // patch 354: a relayed input past the event horizon is played at its tick while the world keeps a state from before it
 pub mod late_relay;
+// patch 360: renderer::sort_models in the same order, its keys read once, without a call per compare
+pub mod model_sort;

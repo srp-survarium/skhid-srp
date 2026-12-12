@@ -3355,3 +3355,21 @@ va	name	source	ret_cleanup	result
 0x002d4c30	survarium::game_state_history::unlink_oldest [descriptive]	manual	0	EAX the list's oldest state, unlinked (0 for an empty list); the count less one
 0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	manual	0	EAX the newest state whose time (+0C0BB0h) is at or before the time, 0 when none
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	manual	0	EAX the newest state whose time (+0C0BB0h) is before the time, 0 when none ("cannot find game state" in discard_input and move_input)
+0x00146e50	stlp_std::priv::__introsort_loop<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,int,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00146fa0	stlp_std::priv::__final_insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147370	stlp_std::priv::__unguarded_partition<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	EAX: the cut
+0x00147400	stlp_std::priv::__insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x001478b0	stlp_std::priv::__linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147960	stlp_std::priv::__unguarded_insertion_sort_aux<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147a80	vostok::render::sort_surfaces_predicate_entry::operator=	manual	0	EAX: the destination
+0x00147b30	stlp_std::priv::__pop_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate,int>	manual	0	
+0x00147be0	stlp_std::sort_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147c80	stlp_std::priv::__unguarded_linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147ee0	stlp_std::priv::__make_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate,vostok::render::sort_surfaces_predicate_entry,int>	manual	0	
+0x00147f70	stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x001480c0	stlp_std::iter_swap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	manual	0	
+0x001482a0	stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00148410	stlp_std::priv::__copy_backward<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	manual	0	EAX: the result's first
+0x00143cc0	vostok::buffer_vector<vostok::render::sort_surfaces_predicate_entry>::push_back	manual	0	
+0x003d8960	vostok::render::res_texture_list::compare	manual	4	EAX: -1, 0 or 1: the two lists' texture addresses compared one by one (unsigned), the shorter of two that agree first

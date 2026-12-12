@@ -97,6 +97,7 @@ pub mod round_countdown;
 pub mod memory;
 pub mod memory_profile;
 pub mod models_tree;
+pub mod model_sort;
 pub mod grass_tree;
 pub mod particle;
 mod options;
@@ -188,6 +189,8 @@ mod generated {
     use super::attachments::FingerCorrector;
     #[allow(unused_imports)]
     use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
+    #[allow(unused_imports)]
+    use super::model_sort::ModelList;
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]
