@@ -26,6 +26,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `rng.rs`: each bot's own random numbers (SplitMix64), seeded from the match and the place.
 - `curve.rs`: utility scoring: considerations through response curves, multiplied into a play's score.
 - `kin.rs`: the bots' model of the client's movement for the keys held (`Kinematics`).
+- `geom.rs`: ground geometry the bots share, each helper named by its convention (`compass_deg`, `angle_zx`, `angle_xz`, `yaw_to`, `step_along`, `view_dir`, and the twins `flat_to_segment_hypot` and `flat_to_segment_sqrt`, kept apart for their rounding).
 - `pitch.rs`: the view's pitch: the client's `[-1, 1]` unit and the elevation the bots reckon in.
 - `jump_arc.rs`: the client's jump arc for the reckoned body, from the jump clip's root.
 - `sprint_gates.rs`: what the client's keys cannot do for the reckoned body (no sprint while aiming, reloading, staggered).

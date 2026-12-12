@@ -606,7 +606,7 @@ fn a_conceded_area_weighs_the_objective() {
     let now = s.view.clock;
     let last = crate::v026g::bots::concede::Try {
         kind: crate::v026g::bots::concede::TryKind::Peek,
-        bearing: crate::v026g::bots::concede::bearing(line.at, battery),
+        bearing: crate::v026g::bots::geom::compass_deg(line.at, battery),
         at: now.saturating_sub(10_000),
     };
     let concede = crate::v026g::bots::concede::Offers { conceded: Vec::new(), tried: vec![(7, last)] };

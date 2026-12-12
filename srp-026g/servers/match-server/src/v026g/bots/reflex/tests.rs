@@ -5368,18 +5368,18 @@ fn a_wall_the_shooters_bullet_goes_through_is_no_cover_from_a_hit() {
     };
     let start = Vec3::new(38.0, 0.0, 30.0);
     let shooter_at = Vec3::new(158.0, 0.0, 30.0);
-    let truth = bearing(start, shooter_at);
+    let truth = yaw_to(start, shooter_at);
     let aim = AimTuning::default();
     let hides = (0..6)
         .filter(|&seed| {
             let me = body(0, 0, start, std::f32::consts::FRAC_PI_2);
-            let view = view_of(vec![me.clone(), body(1, 1, shooter_at, bearing(shooter_at, start))]);
+            let view = view_of(vec![me.clone(), body(1, 1, shooter_at, yaw_to(shooter_at, start))]);
             let sit = Situation { tactics: Some(&tactics), side: Some(0), cover: Some(rule), ..Situation::of(&view) };
             let memory = Memory::default();
             let mut reflex = Reflex {
                 duel_until: 5_000,
                 threat: Some(Threat {
-                    at: along(start, truth, aim.combat.hit_look_m),
+                    at: step_along(start, truth, aim.combat.hit_look_m),
                     error_m: 0.0,
                     until: 5_000,
                     hit: true,
@@ -5404,7 +5404,7 @@ fn a_teammates_shot_from_callout_is_glanced_along_once() {
     let view = view_of(vec![me.clone()]);
     let aim = AimTuning::default();
     let c = &aim.combat;
-    let toward = bearing(Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0));
+    let toward = yaw_to(Vec3::ZERO, Vec3::new(1.0, 0.0, 0.0));
     let from = Vec3::new(-10.0, 0.0, 0.0);
     for (by, far, glances) in [(3, false, true), (0, false, false), (3, true, false)] {
         let at = if far {
@@ -5435,7 +5435,7 @@ fn a_teammates_shot_from_callout_is_glanced_along_once() {
             let o = reflex.tick(&me, &view, &memory, now, true, &aim, 0.5, &mut rng);
             if let Some(look) = o.look_at {
                 assert!(o.glance);
-                assert!(look.distance_xz(along(at, toward, c.hit_look_m)) < 0.1);
+                assert!(look.distance_xz(step_along(at, toward, c.hit_look_m)) < 0.1);
                 looks += 1;
             }
             now += 50;
@@ -6084,7 +6084,7 @@ fn a_nearer_enemy_who_faces_the_bot_is_taken_before_a_hurt_one() {
     let half_view = aim.combat.threat_off_deg.to_radians();
     let near_at = Vec3::new(0.0, 0.0, 12.0);
     // Facing the bot: the yaw of the line from him to the origin.
-    let at_me = bearing(near_at, Vec3::ZERO);
+    let at_me = yaw_to(near_at, Vec3::ZERO);
     let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
     for (off, taken) in [
         (0.0, 1),
@@ -6188,7 +6188,7 @@ fn a_hurt_enemy_who_hit_the_bot_keeps_his_worth_over_a_nearer_one_who_faces_it()
     team.wounds.landed(2, 0, 0.9, 0, 1_000);
     let aim = AimTuning::default();
     let near_at = Vec3::new(0.0, 0.0, 12.0);
-    let near = body(1, 1, near_at, wrap(bearing(near_at, Vec3::ZERO) + 40f32.to_radians()));
+    let near = body(1, 1, near_at, wrap(yaw_to(near_at, Vec3::ZERO) + 40f32.to_radians()));
     let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
     let seeing = |reflex: Reflex| reflex_seeing(&[near.clone(), hurt.clone()], Some(&team), &aim, reflex);
     let hit = Reflex { latest_hit: Some(LatestHit { who: 2, at: 800 }), ..Reflex::default() };
@@ -6222,7 +6222,7 @@ fn a_third_enemy_taken_after_a_hold_off_is_noted_and_not_counted() {
     team.wounds.landed(2, 0, 0.9, 0, 1_000);
     let aim = AimTuning::default();
     let facing_at = Vec3::new(0.0, 0.0, 14.0);
-    let facing = body(1, 1, facing_at, bearing(facing_at, Vec3::ZERO));
+    let facing = body(1, 1, facing_at, yaw_to(facing_at, Vec3::ZERO));
     let hurt = body(2, 1, Vec3::new(0.0, 0.0, 18.0), 0.0);
     let third = body(3, 1, Vec3::new(0.0, 0.0, 12.0), 0.0);
     let mut reflex = reflex_seeing(&[facing, hurt, third], Some(&team), &aim, Reflex::default());
