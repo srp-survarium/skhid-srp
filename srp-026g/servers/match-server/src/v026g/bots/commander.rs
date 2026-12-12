@@ -1,4 +1,11 @@
-use super::*;
+use super::{
+    Arc, Asking, Assignment, Bot, BotFacts, Bots, CheatClock, Ctx, Go, MatchSignals, MatchView, Mode, Mods,
+    NO_WAY_KEEP_MS, Note, Place, PlaceView, REPLAN_MOVED_M, Rng, RouteEnd, Skill, TEAM_NO_WAY_KEEP_MS, Tactics,
+    TeamFeatures, TeamKnowledge, Tuning, Vec3, breach, goal_shut, group, know, objective, plays, reflex, tactics, team,
+    threat, traps, tuning, view, walks_crossing,
+};
+#[cfg(test)]
+use super::escape;
 
 /// A team's shared state: knowledge, modifiers, skill, the commander's
 /// clock.

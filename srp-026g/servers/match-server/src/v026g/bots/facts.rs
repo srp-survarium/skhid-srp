@@ -1,4 +1,7 @@
-use super::*;
+use super::{
+    BatteryState, Bots, Clock, DangerSpot, Duel, LookSpot, Loss, MatchView, Note, Place, Source, Vec3, WorldFacts,
+    death_log, know, plays, threat, view,
+};
 
 /// A dead enemy carrier's look spot is made only from a sense of him this
 /// recent, ms.
@@ -558,6 +561,7 @@ impl Bots {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Arc, Fix, Trace, Tuning};
     use super::*;
 
     /// Two bots of either team, entered, and their bodies' worlds: alive at `x` with the world's speed, or dead.

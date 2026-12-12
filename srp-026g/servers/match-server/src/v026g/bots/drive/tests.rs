@@ -1,4 +1,5 @@
 use super::*;
+use super::super::World;
 
 /// [fix-lip] A route jump's flight: carried while the carry holds, then flown on in the air until the body is on the ground or
 /// `JUMP_AIR_MAX_MS` after the carry; a new carry starts again.
