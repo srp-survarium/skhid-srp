@@ -7818,3 +7818,9 @@ va	name	location	role	basis
 0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	ECX	time: a match time in ms	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	EAX	list: the history	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	ECX	time: a match time in ms	verified
+0x000787c0	vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back	ESI	the vector's header (begin, end, capacity end)	observed
+0x000787c0	vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back	entry ESP+4	points to the controller pointer to append	observed
+0x00078840	vostok::buffer_vector<btTransform>::push_back	ESI	the vector's header (begin, end, capacity end)	observed
+0x00078840	vostok::buffer_vector<btTransform>::push_back	entry ESP+4	points to the transform to append (40h bytes)	observed
+0x00074620	vostok::physics::from_bullet	entry ESP+4	the game matrix to write (float4x4, 40h bytes)	observed
+0x00074620	vostok::physics::from_bullet	entry ESP+8	the Bullet transform (basis rows at +0, +10h, +20h, origin +30h)	observed
