@@ -108,7 +108,7 @@ pub fn pack(dir: &Path) -> Result<(Vec<u8>, Files), Error> {
 
 /// Whether `bytes`, read as an archive, has exactly `files`.
 pub fn check(bytes: &[u8], files: &Files) -> Result<(), Error> {
-    let mut archive = Archive::new(Cursor::new(bytes))?;
+    let archive = Archive::new(Cursor::new(bytes))?;
     if archive.len() != files.len() || archive.empty_folders().next().is_some() {
         return Err(content(format!(
             "the archive read back has {} files, not {}",
@@ -117,10 +117,18 @@ pub fn check(bytes: &[u8], files: &Files) -> Result<(), Error> {
         )));
     }
     for (path, expected) in files {
-        match archive.read(path)? {
-            Some(found) if found == *expected => {}
-            Some(_) => return Err(content(format!("{path}: other bytes read back"))),
-            None => return Err(content(format!("{path}: not in the archive read back"))),
+        let Some(entry) = archive.entry(path) else {
+            return Err(content(format!("{path}: not in the archive read back")));
+        };
+        let found = usize::try_from(entry.offset)
+            .ok()
+            .and_then(|start| bytes.get(start..))
+            .and_then(|rest| rest.get(..entry.size as usize))
+            .ok_or_else(|| {
+                crate::format(format!("{path}: its bytes end past the end of the file"))
+            })?;
+        if found != expected {
+            return Err(content(format!("{path}: other bytes read back")));
         }
     }
     Ok(())

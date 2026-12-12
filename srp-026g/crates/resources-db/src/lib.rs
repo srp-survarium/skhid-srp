@@ -157,11 +157,15 @@ pub struct Entry {
 
 /// An archive: its file table read; its files read when asked for.
 pub struct Archive<R> {
-    reader: R,
-    /// How many bytes the reader has.
-    len: u64,
+    data: ArchiveData<R>,
     files: BTreeMap<String, Entry>,
     empty_folders: Vec<String>,
+}
+
+/// Backing bytes of an archive, retained after its entries move into an overlay.
+struct ArchiveData<R> {
+    reader: R,
+    len: u64,
 }
 
 impl<R> fmt::Debug for Archive<R> {
@@ -257,7 +261,14 @@ impl<R: Read + Seek> Archive<R> {
             }
         })?;
         let (files, empty_folders) = index(&Table(&table))?;
-        Ok((Self { reader, len, files, empty_folders }, table))
+        Ok((
+            Self {
+                data: ArchiveData { reader, len },
+                files,
+                empty_folders,
+            },
+            table,
+        ))
     }
 
     /// The bytes of the file at `path`; `None` if the archive has none.
@@ -265,6 +276,12 @@ impl<R: Read + Seek> Archive<R> {
         let Some(&entry) = self.files.get(path) else {
             return Ok(None);
         };
+        self.data.read(path, entry).map(Some)
+    }
+}
+
+impl<R: Read + Seek> ArchiveData<R> {
+    fn read(&mut self, path: &str, entry: Entry) -> Result<Vec<u8>, Error> {
         let past_end = || format(format!("{path}: its bytes end past the end of the file"));
         if entry
             .offset
@@ -282,7 +299,7 @@ impl<R: Read + Seek> Archive<R> {
                 Error::Io(cause)
             }
         })?;
-        Ok(Some(bytes))
+        Ok(bytes)
     }
 }
 

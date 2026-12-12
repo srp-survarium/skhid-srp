@@ -162,3 +162,15 @@ fn a_check_against_other_files_fails() {
     assert!(check(&bytes, &renamed).is_err());
     assert!(check(&bytes, &files).is_ok());
 }
+
+#[test]
+fn the_checked_slice_must_fit_even_for_an_empty_file() {
+    let files = Files::from([("a".to_owned(), Vec::new())]);
+    let mut archive = write(&files).unwrap();
+    check(&archive, &files).unwrap();
+    let first = HEADER_SIZE as usize + ROOT_FIRST_CHILD;
+    let base = u64::from_le_bytes(archive[first..first + 8].try_into().unwrap()) as usize;
+    let offset = HEADER_SIZE as usize + base - crate::FILE_BASE + 8;
+    archive[offset..offset + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+    assert!(matches!(check(&archive, &files), Err(Error::Format(_))));
+}
