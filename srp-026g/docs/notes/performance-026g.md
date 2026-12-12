@@ -226,3 +226,28 @@ Why a far pair cannot overlap. The overlap test is two segments closer than 0.76
 The functions skipped write only their own stack, except `characters_overlap`'s two guarded statics (0xA264450 to 0xA26445C, guard 0xA2644B0), which nothing else reads: they are now made at the first pair that reaches the test.
 
 The `overlap-pairs` check runs the original loop and the patched one in Unicorn, from the static capsule's set-up to the loop's end, on 18,080 made-up ticks (49,320 pairs: two players at set distances from 0 to 50 m in eight directions, crowds of up to 16 in one room, NaN, infinite and largest-float positions, with and without FTZ/DAZ). Every controller byte, the kept feet and the order of the AABB updates are the same; every pair of two teams the original found overlapping reached the patched body; the patched exe ran the body for 12,990 pairs. A bound of 1.3 m instead of 2 m fails it. Not run in a game; no replay hashes compared.
+
+## Screen factor at the end of the projection loop (#3675)
+
+At 0x1590AA the two arguments on the stack are the larger box extent
+(already a float) and exactly 1.0f. Load the first one straight into ST0.
+Patch 40 still multiplies it by 100 and applies the camera scale. The
+original caller still removes both arguments. No other power call changes.
+
+A native i386 sweep called the original exe's 0x3A9B0 with each bit pattern
+from 0x00000000 through 0x7FFFFFFF and exponent 1. It compared the float
+bits after the x87 multiplication by 100 against loading the input and
+multiplying by 100. With CW 0x007F and MXCSR 0x9FC0, the bits matched for
+all inputs with the CRT flag at 0xA2B40B8 both clear and set. Negative
+zero, negative infinity and a negative NaN matched too. The harness gave
+the CRT a private thread data block for error reporting. The comparison
+covers the result, not CRT error state. The Unicorn check exercises the
+whole function with the call restored and with the new instructions,
+including zoom and the wider camera's second multiplication.
+
+On a Ryzen 9 5900X the linked 0x158D80 took 209.6 → 181.2 ns per surface
+with the SSE2 path and 233.3 → 181.2 ns with the x87 path. Those are median
+thread CPU times for 12 alternating pairs per path on one logical CPU,
+each traversing 1,024 synthetic boxes 512 times at camera scale 1. Every
+pair improved and all final factors matched. Frame time also depends on
+how many surfaces need an update.

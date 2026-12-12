@@ -2334,6 +2334,10 @@ FOV_PATCHES = (FOV_MINIMUM,)
 # projection) they leave the original's. Each site held the constant's
 # address: its base relocation is disabled (FOV_LOD_RELOCS). Rendering
 # only: nothing a match computes reads either value.
+# calculate_screen_factor has just spilled the larger extent and 1.0f.
+# The two CRT pow paths agree with reloading that float (performance-026g.md).
+# Keep the original argument slots and caller cleanup, then scale ST0 as usual.
+SCREEN_EXTENT = (0x1590AA, bytes.fromhex("e80119eeff"), bytes.fromhex("d904249090"))
 FOV_LOD_HOOKS = (
     (0x16F2A4, bytes.fromhex("f30f5905447a9200"), 1760, 0xE8),  # select_lod's `mulss xmm0,[0x927A44]` (0.5)
     (0x1590AF, bytes.fromhex("d80dd010a700"), 1792, 0xE8),      # the screen factor's `fmul dword [0xA710D0]` (100)
@@ -3126,6 +3130,7 @@ INSTALLS = {
     0x2D1055: (CALLEE, "a first world's kit choices: first_load_kit", None, None),
     0x242900: (ENTRY, "the camera's projection: fov_projection", None, None),
     0x16F2A4: (INLINE, "select_lod's x0.5: fov_lod_scale", None, None),
+    0x1590AA: (INLINE, "screen factor: reload the extent instead of pow(extent, 1)", None, None),
     0x1590AF: (INLINE, "the screen factor's x100: fov_screen_scale", None, None),
     0x23537A: (ABI, "the scoreboard's row: tab_row", 0,
                "the site's `push eax / push ebx / push eax / call edx` is SetElement(data, place, row), thiscall, "
@@ -4569,6 +4574,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 or FOV_LOD_STATE_OFFSET + FOV_LOD_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the FOV LOD scale does not fit after the scoreboard's state")
         k_address = struct.pack("<I", late_join_state_va(late_join) + FOV_LOD_STATE_OFFSET)
+        patch(data, *SCREEN_EXTENT)
         for va, expected, offset, opcode in FOV_LOD_HOOKS:
             stub = late_join[offset:offset + 32]
             if stub[:len(expected)] != expected or stub.count(k_address) != 2:

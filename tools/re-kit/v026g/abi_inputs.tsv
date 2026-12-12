@@ -7947,3 +7947,9 @@ va	name	location	role	basis
 0x0050c600	Scaleform::Render::FileImageSource::GetSize	entry ESP+4	where the size is written (the hidden result pointer)	observed
 0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	ECX	the wrapper image source (this)	observed
 0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	entry ESP+4	where the size is written (the hidden result pointer)	observed
+0x008260f0	_CIpow	ST0	exponent	observed
+0x008260f0	_CIpow	ST1	base	observed
+0x00828550	_CIpow_sse2 [descriptive]	ST0	exponent	observed
+0x00828550	_CIpow_sse2 [descriptive]	ST1	base	observed
+0x00828569	__libm_sse2_pow [descriptive]	entry ESP+4	base, double	observed
+0x00828569	__libm_sse2_pow [descriptive]	entry ESP+12	exponent, double	observed
