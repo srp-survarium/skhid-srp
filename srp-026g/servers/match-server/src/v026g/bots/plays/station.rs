@@ -28,6 +28,9 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("ahead_s", 25.0),
     // Kept on this long past the mark's give with no battery come, seconds.
     ("after_s", 4.0),
+    // Once the mark has passed (the battery overdue), a new wait only at a station this near, m: a player does not
+    // start a long walk for a battery that may come any second, he waits near one or does something else.
+    ("overdue_near_m", 25.0),
     ("give_up_s", 60.0),
 ];
 
@@ -69,8 +72,10 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if cx.me.carrying.is_some() || (!running && due > cx.num(PlayKind::Station, "ahead_s")) {
         return;
     }
+    let overdue_far = |at: Vec3| !running && due < 0.0 && cx.me.feet.distance_xz(at) > cx.num(PlayKind::Station, "overdue_near_m");
     for (index, at) in cx.tactics.world.map.stations.iter().map(|s| s.position).enumerate() {
         if !in_play(cx, index)
+            || overdue_far(at)
             || (!cx.tactics.fine_goal(at, cx.now, None) && !cx.tactics.fine_goal(at, cx.now, cx.bot.side))
         {
             continue;
@@ -187,6 +192,20 @@ mod tests {
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station));
         s.view.stations_in_play = Some(crate::v026g::bots::view::StationsInPlay::of(&[true]));
         assert_eq!(s.candidates(0)[0].kind, PlayKind::Station);
+        // The mark passed 3 s ago (a 10 s give): no new wait from 30 m off; from 10 m, yes.
+        s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
+        s.view.battery_clock = Some(crate::v026g::bots::view::BatteryClock {
+            start: s.view.clock - 63_000,
+            every_ms: 60_000,
+            give_ms: 10_000,
+            placed: 0,
+            total: 10,
+        });
+        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station));
+        s.bot(0, 0, Vec3::new(31.0, 0.0, 33.0));
+        assert_eq!(s.candidates(0)[0].kind, PlayKind::Station);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+        due_in(&mut s, 15_000);
         // The plain battery mode has no stations to wait at.
         s.view.mode = Mode::Batteries;
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station));
