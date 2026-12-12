@@ -29,6 +29,11 @@ class AppendEntry(unittest.TestCase):
         buf=self.config();before=bytes(buf)
         with self.assertRaises(ValueError):ce.append_entry(buf,'skills_tree',2,None,{'ui':{}})
         self.assertEqual(bytes(buf),before)
+    def test_a_keyed_list_needs_no_count(self):
+        buf=self.config()
+        self.assertEqual(ce.append_entry(buf,'skills_tree',None,'id',{'id':2}),1)
+        with self.assertRaises(ValueError):ce.append_entry(buf,'skills_tree',None,'id',{'id':2})
+        with self.assertRaises(ValueError):ce.append_entry(buf,'skills_tree',None,None,{'id':3})
     def test_vectors_and_empty_lists_as_the_games_objects_have_them(self):
         buf=self.config()
         value={'id':302,'position':[0.0,-1000.0,0.0],'containers':[],'pool':[{'dict_id':54,'count':20}]}

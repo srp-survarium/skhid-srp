@@ -29,19 +29,6 @@ def file_sha256(path):
 WEATHER_PACK = re.compile(r'maps-021d-(chemical-)?weathers@')
 
 
-def shift_map_counts(text, delta):
-    """Adjust the checked map-table lengths without rewriting unrelated source."""
-    expected = json.loads(text)
-    for row in expected.get('append_entry', []):
-        if row.get('list') == 'maps_dict':
-            row['expected_count'] += delta
-    pattern = r'("list"\s*:\s*"maps_dict"\s*,\s*"expected_count"\s*:\s*)(\d+)'
-    changed = re.sub(pattern, lambda m: m[1] + str(int(m[2]) + delta), text)
-    if json.loads(changed) != expected:
-        raise ValueError('map dictionary count layout changed; update the source export')
-    return changed
-
-
 # Edit lists laid over the finished projects of the day and each weather alike (their models and lamp
 # rows): none of their entries on a 0.21 map is part of the authored day source. Their entries on other
 # maps stay: later lists build on them (ffa-london-v042-1 on skeleton-cap-2's London cap).
@@ -130,9 +117,9 @@ def without_files(edits, removed):
     return out if changed else None
 
 
-def day_edit_tree(work, rows, removed, root=ROOT, weather_rows=0):
+def day_edit_tree(work, rows, removed, root=ROOT):
     """View the original edit sources without the weather packs: no row of modes.tsv for their modes,
-    no entry of an edit list for their files (without_files), the map table's counts less their rows."""
+    no entry of an edit list for their files (without_files)."""
     tree = work / 'day-source'
     edits = tree / 'srp-026g/scripts/content-edit'
     edits.mkdir(parents=True)
@@ -145,8 +132,7 @@ def day_edit_tree(work, rows, removed, root=ROOT, weather_rows=0):
         listed = json.loads(original)
         laid = day_source_entries(name, listed)
         kept = without_files(laid or listed, removed) or laid
-        text = original if kept is None else json.dumps(kept, indent=1, ensure_ascii=False) + '\n'
-        made[name] = shift_map_counts(text, -weather_rows) if weather_rows else text
+        made[name] = original if kept is None else json.dumps(kept, indent=1, ensure_ascii=False) + '\n'
     for source in (root / 'srp-026g/scripts/content-edit').iterdir():
         target = edits / source.name
         if source.name == 'modes.tsv':
@@ -170,7 +156,7 @@ def main():
         p.error('output already exists')
     offered = build.read_list(ROOT / 'release/patches.tsv')
     rows = build.read_manifest(ROOT / 'release/content.tsv', offered, ROOT)
-    weather_rows, removed = 0, set()
+    removed = set()
     for kind, name, pin, *_ in rows:
         if kind == 'pack' and WEATHER_PACK.match(name):
             pack_id, version = name.split('@')
@@ -178,8 +164,6 @@ def main():
             if file_sha256(recipe) != pin:
                 raise RuntimeError('weather pack source pin differs')
             operations = json.loads(recipe.read_text())['operations']
-            weather_rows += sum(len(op['entries']) for op in operations
-                                if op['op'] == 'dictionary_add' and op['table'] == 'maps_dict')
             removed |= {op['path'] for op in operations if 'path' in op}
     # The renderer keys (exe patch 130) are laid over the finished projects, the weather packs' too:
     # they are no part of the authored day source the weather packs are made from (nor are LAID_OVER's
@@ -200,7 +184,7 @@ def main():
         drawn = build.build_movies(rows, ROOT, archive_of, sha_of, game, args.flash_tools, work, world, cache)
         build.compose_packs(rows, base, list(sha_of.items()), args.porter, args.packs, work, world, cache, drawn)
         base_layers = build.Layers(game, cache, reader, base, sha_of)
-        tree = day_edit_tree(work, rows, removed, weather_rows=weather_rows)
+        tree = day_edit_tree(work, rows, removed)
         # A list the day source takes nothing of (a 0.21 Free for All's picks) is left out.
         rows = [r for r in rows if not (r[0] == 'edit' and r[1].endswith('.json') and not any(
             entries for op, entries in json.loads((tree / 'srp-026g/scripts/content-edit' / r[1]).read_text()).items()

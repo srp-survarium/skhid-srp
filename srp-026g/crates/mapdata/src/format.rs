@@ -12,7 +12,7 @@
 //!                   i32 point_id, string layer
 //! list containers:  vec3 position, i32 team, i32 id, list shapes
 //! list spawners:    vec3 position, vec3 item, string layer
-//! list stations:    vec3
+//! list stations:    vec3, then (version 9) u8 has_draw, [u32 weight, list u32 spawners]
 //! list zones:       u8 kind, string name, i32 team, vec3 position,
 //!                   string damage_type, u8 has_damage, [damage], list shapes
 //! list anomalies:   string name, vec3 position, list string zones,
@@ -118,13 +118,13 @@ use crate::math::{Rotation, Vec3};
 use crate::project::{
     Anomaly, AnomalyArtefacts, AnomalyEnergy, AnomalyState, ArtefactContainer, ArtefactCore,
     BatterySpawner, Container, Damage,
-    MapData, Placement, Protection, Shape, ShapeKind, Spawn, Zone, ZoneGroup, ZoneKind,
+    MapData, Placement, Protection, Shape, ShapeKind, Spawn, Station, StationDraw, Zone, ZoneGroup, ZoneKind,
 };
 use crate::resources::Error;
 
 const MAGIC: &[u8; 8] = b"SRPMAPD\0";
 const END: &[u8; 4] = b"END\0";
-pub const VERSION: u32 = 8;
+pub const VERSION: u32 = 9;
 /// The oldest version [`MapData::from_bytes`] still reads.
 pub const OLDEST: u32 = 2;
 /// The first version that carries the bullet armor of the faces: an older file is read with every face of unknown
@@ -142,6 +142,14 @@ const _: () = assert!(FIRST_WITH_PROTECTION <= VERSION);
 /// older file is [`bullet::Added::Unknown`].
 pub const FIRST_WITH_CHILD_ADDED: u32 = 8;
 const _: () = assert!(FIRST_WITH_CHILD_ADDED <= VERSION);
+/// The first version that carries each charging station's part in the draw of the stations in play ([`StationDraw`]): a
+/// station of an older file has none.
+pub const FIRST_WITH_STATION_DRAW: u32 = 9;
+const _: () = assert!(FIRST_WITH_STATION_DRAW <= VERSION);
+/// The version whose bytes [`MapData::grid_inputs_digest`] takes: the last before the stations' draw, which no grid reads,
+/// so the grids' keys stay those of the files before it.
+const GRID_INPUTS_VERSION: u32 = 8;
+const _: () = assert!(GRID_INPUTS_VERSION < FIRST_WITH_STATION_DRAW);
 /// The file name extension.
 pub const EXTENSION: &str = "mapdata";
 
@@ -158,7 +166,7 @@ impl MapData {
     }
 
     /// [grid-key-inputs] The digest of what a walk grid reads of the map file ([`crate::World::map_grid_key`]): the file's
-    /// bytes ([`Self::to_bytes`]) with the zones (their damage, part names and protection), the anomalies, the artefact cores
+    /// bytes at version 8 ([`GRID_INPUTS_VERSION`]: no station's part in the draw) with the zones (their damage, part names and protection), the anomalies, the artefact cores
     /// and every face's bullet armor left out. The grid's build reads the walker and the game's shapes (the libraries'
     /// names, vertices, faces and walker behaviours, the placements, [`crate::bullet`]'s world: `controller::Solids::build`),
     /// the spawns, the seeds and the play area, whose values its key holds on their own; no code of `grid`, `controller` or
@@ -175,7 +183,7 @@ impl MapData {
             face.surface.armor = FaceArmor::Unknown;
         }
         let mut digest = crate::digest::Digest::new();
-        digest.bytes(&map.to_bytes());
+        digest.bytes(&map.to_bytes_of(GRID_INPUTS_VERSION));
         digest.finish()
     }
 
@@ -206,7 +214,16 @@ impl MapData {
             w.vec3(s.item);
             w.str(&s.layer);
         });
-        w.list(&self.stations, |w, &s| w.vec3(s));
+        w.list(&self.stations, |w, s| {
+            w.vec3(s.position);
+            if version >= FIRST_WITH_STATION_DRAW {
+                w.bool(s.draw.is_some());
+                if let Some(draw) = &s.draw {
+                    w.u32(draw.weight);
+                    w.list(&draw.spawners, |w, &i| w.u32(i));
+                }
+            }
+        });
         w.list(&self.zones, |w, z| {
             w.0.push(z.kind as u8);
             w.str(&z.name);
@@ -383,7 +400,25 @@ impl MapData {
                 layer: r.str()?,
             })
         })?;
-        map.stations = r.list(12, Reader::vec3)?;
+        map.stations = r.list(12, |r| {
+            let position = r.vec3()?;
+            let draw = if version >= FIRST_WITH_STATION_DRAW && r.bool()? {
+                Some(StationDraw { weight: r.u32()?, spawners: r.list(4, Reader::u32)? })
+            } else {
+                None
+            };
+            Ok(Station { position, draw })
+        })?;
+        let spawners = map.battery_spawners.len();
+        if let Some(index) = map
+            .stations
+            .iter()
+            .filter_map(|s| s.draw.as_ref())
+            .flat_map(|d| d.spawners.iter())
+            .find(|&&i| i as usize >= spawners)
+        {
+            return Err(Error(format!("map data names battery spawner {index} of a station, the file has {spawners}")));
+        }
         map.zones = r.list(30, |r| {
             let kind = r.u8()?;
             Ok(Zone {
@@ -515,22 +550,23 @@ impl MapData {
         map.libraries = r.list(16, |r| {
             let name = r.str()?;
             let primitives = r.u32()?;
-            let vertices = r.list(12, Reader::vec3)?;
-            let triangles = r.list(12, |r| Ok([r.u32()?, r.u32()?, r.u32()?]))?;
-            if triangles
-                .iter()
-                .flatten()
-                .any(|&i| i as usize >= vertices.len())
-            {
+            let vertices: Vec<_> = r.triples()?.iter().map(|record| {
+                let [x, y, z] = triple_words(record).map(f32::from_bits);
+                Vec3::new(x, y, z)
+            }).collect();
+            let triangles = r.triples()?;
+            // Corners and walker bytes occupy separate contiguous tables on disk.
+            // Borrow both while building the final face records.
+            let (indices, _) = triangles.as_flattened().as_chunks::<4>();
+            let max_index = indices.iter().map(|&word| u32::from_le_bytes(word)).max();
+            if max_index.is_some_and(|i| i as usize >= vertices.len()) {
                 return Err(Error(format!("{name}: a triangle names no vertex")));
             }
-            let walker: Vec<WalkerBehaviour> = r
-                .take(triangles.len())?
-                .iter()
-                .map(|&b| WalkerBehaviour::from_u8(b))
-                .collect();
+            let walkers = r.take(triangles.len())?;
             let mut faces = Vec::with_capacity(triangles.len());
-            for (corners, walker) in triangles.into_iter().zip(walker) {
+            for (record, &walker) in triangles.iter().zip(walkers) {
+                let corners = triple_words(record);
+                let walker = WalkerBehaviour::from_u8(walker);
                 // Before format 5 nothing says what a face is made of.
                 let armor = if version >= 5 {
                     let value = r.f32()?;
@@ -720,6 +756,11 @@ impl Writer {
     }
 }
 
+fn triple_words(bytes: &[u8; 12]) -> [u32; 3] {
+    let (words, _) = bytes.as_chunks::<4>();
+    [words[0], words[1], words[2]].map(u32::from_le_bytes)
+}
+
 struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -773,6 +814,15 @@ impl<'a> Reader<'a> {
         let n = self.u32()? as usize;
         String::from_utf8(self.take(n)?.to_vec())
             .map_err(|_| Error("map data file has a bad string".into()))
+    }
+
+    /// Vertex coordinates and face indices each occupy twelve bytes on disk.
+    fn triples(&mut self) -> Result<&'a [[u8; 12]], Error> {
+        let n = self.u32()? as usize;
+        if n > (self.bytes.len() - self.at) / 12 {
+            return Err(Error(format!("map data list of {n} is longer than the file")));
+        }
+        Ok(self.take(n * 12)?.as_chunks::<12>().0)
     }
 
     /// A list whose items take at least `min_size` bytes each.
@@ -919,7 +969,7 @@ mod tests {
                 item: Vec3::ONE,
                 layer: "mode_2".into(),
             }],
-            stations: vec![Vec3::new(5.0, 0.0, 5.0)],
+            stations: vec![Station::at(Vec3::new(5.0, 0.0, 5.0))],
             zones: vec![Zone {
                 kind: ZoneKind::Damage,
                 name: "logic/zone".into(),
@@ -1026,7 +1076,7 @@ mod tests {
     }
 
     /// [grid-key-inputs] A map file that differs only in its zones (damage, part names, protection), anomalies, artefact
-    /// cores or faces' armor keeps the grid's key (and moves the file's whole digest, the tactics' key's); one that differs in
+    /// cores, faces' armor or stations' part in the draw keeps the grid's key (and moves the file's whole digest, the tactics' key's); one that differs in
     /// a shape (a placement, a vertex, a walker behaviour, the game's shapes) moves it.
     #[test]
     fn the_grid_key_holds_what_the_grid_reads_of_the_file() {
@@ -1055,6 +1105,9 @@ mod tests {
         let mut armor = base.clone();
         armor.libraries[0].faces[0].surface.armor = FaceArmor::Material(Armor::new(0.5).unwrap());
         same.push(("a face's armor", armor));
+        let mut station = base.clone();
+        station.stations[0].draw = Some(StationDraw { weight: 3, spawners: vec![0] });
+        same.push(("a station's part in the draw", station));
         for (what, map) in &same {
             assert_eq!(key(map), key(&base), "{what}: the grid's key");
             assert_ne!(file(map), file(&base), "{what}: the file's (the tactics' key's) digest");
@@ -1175,6 +1228,26 @@ mod tests {
         assert_eq!(old, without);
         map.zones[0].protection = Some(protection);
         assert!(MapData::from_bytes(&map.to_bytes()).is_err(), "a damage zone with a spawn protection");
+    }
+
+    /// A version 9 file keeps each station's part in the draw; a version 8 file is read with none and the rest of the map
+    /// the same; a station that names a spawner past the file's is an error. The grids' inputs do not take it.
+    #[test]
+    fn a_version_9_file_keeps_the_stations_draw() {
+        let plain = sample();
+        let mut map = plain.clone();
+        map.stations[0].draw = Some(StationDraw { weight: 5, spawners: vec![0] });
+        map.stations.push(Station { position: Vec3::new(9.0, 1.0, 9.0), draw: Some(StationDraw { weight: 10, spawners: vec![] }) });
+        let read = MapData::from_bytes(&map.to_bytes()).unwrap();
+        assert_eq!(read, map);
+        let old = MapData::from_bytes(&map.to_bytes_of(8)).unwrap();
+        let mut without = map.clone();
+        without.stations.iter_mut().for_each(|s| s.draw = None);
+        assert_eq!(old, without);
+        assert_eq!(map.grid_inputs_digest(), without.grid_inputs_digest(), "no grid reads the draw");
+        assert_eq!(plain.grid_inputs_digest(), MapData::from_bytes(&plain.to_bytes_of(8)).unwrap().grid_inputs_digest());
+        map.stations[0].draw = Some(StationDraw { weight: 5, spawners: vec![7] });
+        assert!(MapData::from_bytes(&map.to_bytes()).is_err(), "a spawner past the file's");
     }
 
     /// A version 2 file (written before the artefact cores) is still read, with none.

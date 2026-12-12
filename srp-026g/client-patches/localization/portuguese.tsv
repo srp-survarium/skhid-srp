@@ -879,6 +879,9 @@ st_camo_multicam_name	Miragem
 st_camo_new_year	Ano Novo 2015
 st_camo_own_a545_newyear2018	A-545 "NY 2018"
 st_camo_own_a9_91_newyear2019	9A-91 "NY 2019"
+st_camo_own_afterhours_jackhammer_route_zero	Pancor Jackhammer "Linha zero"
+st_camo_own_afterhours_kriss_vector_on_hold	KRISS Vector "Em espera"
+st_camo_own_afterhours_rpk_last_bar	RPK-74M "Último compasso"
 st_camo_own_ak_12_halloween_2020	AK-12 "Halloween 2020"
 st_camo_own_ak_12_premium	AK-12M1
 st_camo_own_ak_74m_victoryday2020	AK-74M "Vitória"
@@ -890,6 +893,7 @@ st_camo_own_akmn_premium_2	AKM "Vingador"
 st_camo_own_akmn_victoryday2019	AKM "Vitória"
 st_camo_own_akmsu_sum19	AKMSU "Sol quente"
 st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
+st_camo_own_ash_12_ariadne	Ash-12 "Ariadne"
 st_camo_own_ash_12_ny16	Ash-12 "NY 2016"
 st_camo_own_benelli_m4_newyear2018	Benelli M4 "NY 2018"
 st_camo_own_benelli_m4_patrick20	Benelli M4 "São Patrício 2020"
@@ -931,9 +935,29 @@ st_camo_own_mp7_silencer_special	H&K MP7 "Lenda"
 st_camo_own_mp_153_halloween2018	MP-153 Baikal "Halloween 2018"
 st_camo_own_msbs_carbine_summer21	MSBS Radon "Calor do Verão 2021"
 st_camo_own_neostead	NeoStead 2000 M2
+st_camo_own_neostead_reshta	NeoStead 2000 "Troco"
+st_camo_own_palesse_ash_12_beavers	Ash-12 "Cheia"
+st_camo_own_palesse_ash_12_lynxes	Ash-12 "De volta a casa"
+st_camo_own_palesse_ash_12_wolves	Ash-12 "Primeira neve"
+st_camo_own_palesse_scar_h_beavers	FN SCAR-H "Cheia"
+st_camo_own_palesse_scar_h_lynxes	FN SCAR-H "De volta a casa"
+st_camo_own_palesse_scar_h_wolves	FN SCAR-H "Primeira neve"
+st_camo_own_palesse_socom16_beavers	SOCOM 16 "Cheia"
+st_camo_own_palesse_socom16_lynxes	SOCOM 16 "De volta a casa"
+st_camo_own_palesse_socom16_wolves	SOCOM 16 "Primeira neve"
+st_camo_own_palesse_vssk_beavers	VSSK "Cheia"
+st_camo_own_palesse_vssk_lynxes	VSSK "De volta a casa"
+st_camo_own_palesse_vssk_wolves	VSSK "Primeira neve"
+st_camo_own_pkp_pecheneg_one_short	PKP Pecheneg "Falta uma"
 st_camo_own_pkp_pecheneg_premium	PKP Pecheneg "Pixel"
 st_camo_own_pp2000_summer17	PP-2000 "Ornamento"
 st_camo_own_ppsh_event_09_05_2017	PPSh-41 "Estrela"
+st_camo_own_ravens_ak_12_roots	AK-12 "Junto ao poço"
+st_camo_own_ravens_pkp_pecheneg_ferry	PKP Pecheneg "Última travessia"
+st_camo_own_ravens_scar_h_twins	FN SCAR-H "Dois regressos"
+st_camo_own_ravens_svd_cloth	SVD "A toalha"
+st_camo_own_ravens_svu_a_ember	SVU-A "Devorador do sol"
+st_camo_own_ravens_vssk_tide	VSSK "Primeira maré"
 st_camo_own_rem_700_premium	Remingtom 700 "Executor"
 st_camo_own_rem_700_summer17	Remington 700 "Fuligem"
 st_camo_own_rem_870_premium	Remington 870 "Urbano"
@@ -956,6 +980,7 @@ st_camo_own_svu_a_newyear2019	SVU "NY 2019"
 st_camo_own_svu_a_premium	SVU "M1"
 st_camo_own_toz_122_hw2017	TOZ-122 "Caçador"
 st_camo_own_toz_122_premium	TOZ-122 "Couro"
+st_camo_own_toz_34_lefty	TOZ-34 "Canhoto"
 st_camo_own_toz_34_victoryday2019	TOZ-34 "Vitória"
 st_camo_own_ump45_halloween2018	H&K UMP45 "Halloween 2018"
 st_camo_own_ump45_ny16	H&K UMP45 "NY 2016"
@@ -974,6 +999,7 @@ st_camo_own_vityaz_newyear2018	Vityaz "NY 2018"
 st_camo_own_vityaz_winter	Vityaz "Inverno"
 st_camo_own_vsk_94_premium	VSK-94 "Guardião"
 st_camo_own_vsk_94_summer_heat_2020	VSK-94 "Calor do Verão 2020"
+st_camo_own_vss_firebird	VSS "Pássaro de Fogo"
 st_camo_own_vss_forest	VSS "Floresta"
 st_camo_own_vss_victoryday2021	VSS "Vitória"
 st_camo_own_vssk_camo	SV-1367 "Dusk"
@@ -2361,7 +2387,7 @@ st_crouch_toggle_action	Agachar
 st_cs_mp_atp_name	Estação de Veículos
 st_cs_mp_bath_name	Piscina Experimental
 st_cs_mp_darkvalley_name	Vale Sombrio
-st_cs_mp_firestation_name	Quartel dos Bombeiros
+st_cs_mp_firestation_name	Quartel de Bombeiros
 st_cs_mp_military_1_name	Armazéns Militares
 st_cs_mp_rembasa_name	Base de Reparos
 st_cs_mp_sport_center_name	Centro Esportivo
@@ -2909,7 +2935,7 @@ st_level_04_name	Planta Química
 st_level_05_name	Forte Tarakanovsky
 st_level_06_name	Mamayev Kurgan
 st_level_07_name	Laboratório Vector
-st_level_08_name	Ponte da Colônia
+st_level_08_name	Colônia
 st_level_09_name	Londres (v0.32)
 st_level_10_name	Estação de Radar Vostok (v0.21)
 st_level_11_name	Mamayev Kurgan (v0.21)
@@ -2921,7 +2947,7 @@ st_level_26_name	Forte Tarakanovsky (v0.21)
 st_level_27_name	Escola (v0.69)
 st_level_28_name	Estação de Radar Vostok (v0.69)
 st_level_29_name	Rudnya (v0.21)
-st_level_30_name	Ponte da Colônia (v0.69)
+st_level_30_name	Colônia (v0.69)
 st_level_31_name	Planta Química (v0.21)
 st_level_32_name	Londres (v0.42)
 st_lifebone_activation_hint	Espora ativada! Todos os ferimentos críticos curados! Vida restaurada!
@@ -4377,40 +4403,7 @@ st_srp_lobby_title	Lobby
 st_srp_login_account_hint	A conta é criada no primeiro login
 st_srp_login_ban_ends	Termina em %1$s (daqui a %2$s).
 st_srp_login_ban_forever	O banimento é permanente.
-st_srp_map_chemical_plant	Planta Química
-st_srp_map_chemical_plant_v011	Planta Química (v0.11)
-st_srp_map_chemical_plant_v021	Planta Química (v0.21)
-st_srp_map_cologne	Colônia
-st_srp_map_cologne_v069	Colônia (v0.69)
-st_srp_map_cop_close_combat	Combate próximo
-st_srp_map_cs_mp_atp	Estação de Veículos
-st_srp_map_cs_mp_bath	Piscina Experimental
-st_srp_map_cs_mp_darkvalley	Vale Sombrio
-st_srp_map_cs_mp_firestation	Quartel de Bombeiros
-st_srp_map_cs_mp_military_1	Armazéns Militares
-st_srp_map_cs_mp_rembasa	Base de Reparos
-st_srp_map_cs_mp_sport_center	Centro Esportivo
-st_srp_map_cs_training_camp	Campo de Treinamento
-st_srp_map_london	Londres (v0.32)
-st_srp_map_london_v042	Londres (v0.42)
-st_srp_map_mamayev_kurgan	Mamayev Kurgan
-st_srp_map_mamayev_kurgan_v021	Mamayev Kurgan (v0.21)
 st_srp_map_names_option	Nomes no mapa
-st_srp_map_rudnya	Rudnya
-st_srp_map_rudnya_v021	Rudnya (v0.21)
-st_srp_map_rudnya_v069	Rudnya (v0.69)
-st_srp_map_school	Escola
-st_srp_map_school_v021	Escola (v0.21)
-st_srp_map_school_v069	Escola (v0.69)
-st_srp_map_soc_ug_depository	Depósito
-st_srp_map_soc_ug_station	Estação
-st_srp_map_tarakanovsky_fort	Forte Tarakanovsky
-st_srp_map_tarakanovsky_fort_v021	Forte Tarakanovsky (v0.21)
-st_srp_map_vector	Laboratório Vector
-st_srp_map_vostok	Estação de Radar Vostok
-st_srp_map_vostok_v011	Estação de Radar Vostok (v0.11)
-st_srp_map_vostok_v021	Estação de Radar Vostok (v0.21)
-st_srp_map_vostok_v069	Estação de Radar Vostok (v0.69)
 st_srp_matches_another_joining	Outro jogador está entrando
 st_srp_matches_balanced	A partida já está equilibrada
 st_srp_matches_cannot_join	Você não pode entrar agora

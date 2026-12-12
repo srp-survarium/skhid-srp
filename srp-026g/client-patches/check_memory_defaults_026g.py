@@ -127,11 +127,13 @@ def render_arena(data, value, valid=True):
     return arena_size(data, 0xA7C088, 0x13A81, 0x13AF4, 0x78, value, valid)
 
 
-def thread_stack(data):
+def thread_stack(data, caller):
     """Patch 128: what CreateThread is given for an engine thread. Runs
     threading::spawn from its size (0xE37BA) into spawn_internal (0xE0930) to
-    its `call [CreateThread]` (0xE094A): (dwStackSize, dwCreationFlags)."""
+    its `call [CreateThread]` (0xE094A), spawn called from `caller` (its
+    return address, at [esp+48h] there): (dwStackSize, dwCreationFlags)."""
     m = Machine(data)
+    m.word(STACK + 0x48, caller)
     m.run(0xE37BA, 0xE094A)
     sp = m.uc.reg_read(UC_X86_REG_ESP)
     return m.read(sp + 4), m.read(sp + 16)
@@ -258,15 +260,19 @@ def main():
     assert render_arena(built, None) == render_arena(built, 99, False) == 320 * MIB
     for value, size in ((100, 224), (224, 224), (256, 256), (320, 320), (512, 512)):
         assert render_arena(built, value) == render_arena(original, value) == size * MIB
-    # Patch 128: an engine thread's stack, committed (flags 0).
-    assert thread_stack(original) == (8 * MIB, 0)
-    assert thread_stack(built) == (2 * MIB, 0)
+    # Patch 128: an engine thread's stack, committed (flags 0): the task pool's
+    # (spawn called at 0xFC4F1) 1 MiB, every named thread's (logic's 0x19F8D,
+    # res_cook's 0x1C0C6, hdd's and dvd's 0x1B979, ...) 2 MiB.
+    for caller in (0xFC4F6, 0x12474, 0x19971, 0x19C31, 0x19F92, 0x1B149, 0x1B63A, 0x1B97E, 0x1BFC1, 0x1C0CB,
+                   0xE67FD):
+        assert thread_stack(original, caller) == (8 * MIB, 0)
+        assert thread_stack(built, caller) == ((1 if caller == 0xFC4F6 else 2) * MIB, 0)
     # Patch 129: allocate_arenas counts the stacks there are.
     for threads in (4, 8, 24, 32, 64):
         assert stack_term(original, threads) == (threads * 2 + 8) * 8 * MIB
         assert stack_term(built, threads) == (threads * 2 + 8) * 2 * MIB
     print('PASS: native defaults, independent/explicit/invalid option paths, fragmentation fixture, '
-          'address-space fallback limitation, helper/render arena defaults and options, thread stacks, '
+          'address-space fallback limitation, helper/render arena defaults and options, thread stacks (task 1 MiB, named 2), '
           "the multithreaded arena's floor and the budget's stack term")
 
 

@@ -33,15 +33,15 @@ release makes them again from its own patches. Writes <out>/ anew:
   `faction_id` of SrvQuestFactionTab's `icon` (ButtonQuestFaction sets its
   data's icon to faction_id; ButtonIconCenter: icon.gotoAndStop(icon)), in
   its colours;
-- maps/<level>_<weather>.webp: the picture the rooms draw a map with, small (128x72): the
-  picture (the lobby's pictures/<name>.jpg or .png, its loading screen's) the lobby's table
-  tables/survarium/rooms/MapRenders.tsv names for the level
-  (match_making_params.map_id) and weather (map_weather_id), by the rule of the rooms' own
-  RoomsLook.renderClass, which reads the same table; one for every level and weather that has a
-  picture, so the site's match lists and the rooms cannot part;
+- maps/<level>_<weather>.webp: the picture the rooms draw a map with, small (128x72): its
+  configs' loading screen (`ui.loading_screen_id`), the picture (the lobby's pictures/<name>.jpg
+  or .png) the lobby's table tables/survarium/rooms/LoadingPictures.tsv names for it, as the
+  rooms' own RoomsLook.renderClass draws it; one for every level (match_making_params.map_id) and
+  weather (map_weather_id) a maps_dict config gives, so the site's match lists and the rooms
+  cannot part;
 - modes/<frame>.webp: each frame of the loading screen's mode icon, SrvGameModeIcons (a config's
   `ui.icon` n shows frame n + 1, LobbyGameLoad.setMode): the movie's own frames as FFDec exports
-  them, srp's (SrvGameModeIcons.as: a frame constant and the bitmap class `art` gives it) from the
+  them, srp's (the lobby's table ModeIcons.tsv: a frame and its bitmap class) from the
   lobby's bitmaps/<class>.png, the ones the movie is built with; and modes/twist-<lobby mode>.webp,
   the frame SrvGameModeIcons.forTwist shows for a free-for-all's twist (its lobby mode number),
   in their colours;
@@ -219,24 +219,16 @@ MODE_ICONS = "SrvGameModeIcons"
 MODE_SIDE = 64
 
 
-def mode_icons(swf_path, ffdec, lobby, tmp):
+def mode_icons(swf_path, ffdec, lobby, tmp, played):
     """({frame: picture}, {twist lobby mode: frame}) of SrvGameModeIcons: the movie's own frames
     (FFDec's export of the sprite; srp's frames show frame 1 with its art hidden) and srp's, each
-    the bitmap class its `art` gives for its constant, from the lobby's bitmaps; the twists' frames
-    by forTwist's cases (`case 9: return RACKET - 1;`: lobby mode 9 shows frame RACKET)."""
-    source = (lobby / "src" / f"{MODE_ICONS}.as").read_text(encoding="utf-8")
-    frames = {name: int(value) for name, value in re.findall(r"public static const (\w+):int = (\d+);", source)}
-    own = {frames[name]: cls for name, cls in re.findall(r"case (\w+):\s*return new (\w+)\(\);", source)}
-    body = source.split("function forTwist", 1)[1].split("\n      }\n", 1)[0]
-    twists, cases = {}, []
-    for case, returned in re.findall(r"case (\d+):|return (\w+) - 1;", body):
-        if case:
-            cases.append(int(case))
-        elif returned:
-            twists.update((number, frames[returned]) for number in cases)
-            cases = []
+    the bitmap of the lobby's table ModeIcons.tsv, from the lobby's bitmaps; a twist (a lobby mode
+    no config of `played` plays: `mode.mode`) shows its row's frame (forTwist)."""
+    _, rows = read_table(lobby / "tables" / "survarium" / "rooms" / "ModeIcons.tsv")
+    own = {int(frame): art for _, frame, art, _ in rows}
+    twists = {int(mode): int(frame) for _, frame, _, mode in rows if int(mode) not in played}
     if not own or not twists:
-        raise SystemExit(f"{MODE_ICONS}.as: no frames of srp's or no twists read")
+        raise SystemExit("ModeIcons.tsv: no frames of srp's or no twists read")
     _, tags = swf.split(swf_path.read_bytes())
     ids = {name: cid for cid, name in swf.symbol_classes(tags)}
     if MODE_ICONS not in ids:
@@ -260,36 +252,33 @@ def mode_square(image):
 
 # A map's picture in a match list: 16:9 as the rooms' cards, twice the 64x36 it is shown at.
 MAP_SIZE = (128, 72)
-# Levels are match_making_params.map_id, a byte's worth; none is above this.
-MAP_LEVELS = range(1, 128)
-
-
-def map_pictures(lobby):
-    """{(level, weather): picture} by the rooms' rule (RoomsLook.renderClass) over the lobby's
-    table MapRenders.tsv: ONE's picture whatever the weather; else LIKE's name, or `Level<level>`,
-    with the weather's word, its day one for a weather it has none of. The pictures are the lobby's
-    pictures/<name>.jpg or .png; a level with no picture is not there."""
-    _, table = read_table(lobby / "tables" / "survarium" / "rooms" / "MapRenders.tsv")
-    lists = {}
-    for name, key, value in table:
-        lists.setdefault(name, {})[int(key)] = value
-    weathers, like, one = lists["WEATHERS"], lists.get("LIKE", {}), lists.get("ONE", {})
+def map_pictures(lobby, json_dir, dictionaries):
+    """{(level, weather): picture} as the rooms draw a map (RoomsLook.renderClass, MapPictures): its
+    configs' loading screen (`ui.loading_screen_id`), the lobby's table LoadingPictures.tsv naming its
+    picture, the lobby's pictures/<name>.jpg or .png; for every level (match_making_params.map_id) and
+    weather (map_weather_id) a maps_dict config gives."""
+    _, table = read_table(lobby / "tables" / "survarium" / "rooms" / "LoadingPictures.tsv")
+    names = {int(key): value for _, key, value in table}
     exported = {path.stem: path for path in (lobby / "pictures").iterdir()
                 if path.suffix in (".jpg", ".png") and not path.name.endswith(".alpha.png")}
+    shown = {}
+    for entry in dictionaries["maps_dict"]:
+        path = json_dir / ("gameplay__game_modes__" + entry["cfg_mode_name"].replace("/", "__") + ".json")
+        if not path.is_file():
+            continue
+        mode = json.loads(path.read_text(encoding="utf-8")).get("mode", {})
+        making, loading = mode.get("match_making_params", {}), mode.get("ui", {}).get("loading_screen_id")
+        if "map_id" not in making or loading is None:
+            continue
+        at = (making["map_id"], making["map_weather_id"])
+        if shown.setdefault(at, loading) != loading:
+            raise SystemExit(f"level {at[0]} weather {at[1]}: loading screens {loading} and {shown[at]}")
     found = {}
-    for level in MAP_LEVELS:
-        for weather, word in weathers.items():
-            if level in one:
-                names = [one[level]]
-            else:
-                base = like.get(level, f"Level{level}")
-                names = [f"{base}_{word}", f"{base}_day"]
-            picture = next((exported[name] for name in names if name in exported), None)
-            if picture is not None:
-                found[level, weather] = picture
-    missing = sorted(name for name in one.values() if name not in exported)
-    if missing:
-        raise SystemExit(f"MapRenders.tsv names pictures the lobby's pictures/ has not: {', '.join(missing)}")
+    for at, loading in shown.items():
+        name = names.get(loading)
+        if name not in exported:
+            raise SystemExit(f"level {at[0]} weather {at[1]}: loading screen {loading} has no picture of the lobby's")
+        found[at] = exported[name]
     return found
 
 
@@ -451,14 +440,19 @@ def main():
                     write(f"quests/{frame - 1}.webp", webp(glyph(fitted(picture, box, side))))
                 else:
                     write(f"factions/{frame}.webp", webp(fitted(picture, box, side)))
-        pictures, twists = mode_icons(args.swf, args.ffdec, args.lobby, Path(tmp))
+        played = set()
+        for entry in dictionaries["maps_dict"]:
+            path = args.json / ("gameplay__game_modes__" + entry["cfg_mode_name"].replace("/", "__") + ".json")
+            if path.is_file():
+                played.add(json.loads(path.read_text(encoding="utf-8")).get("mode", {}).get("mode"))
+        pictures, twists = mode_icons(args.swf, args.ffdec, args.lobby, Path(tmp), played)
         for frame, picture in sorted(pictures.items()):
             write(f"modes/{frame}.webp", webp(mode_square(picture)))
         for number, frame in sorted(twists.items()):
             write(f"modes/twist-{number}.webp", webp(mode_square(pictures[frame])))
 
     small = {}
-    pictures = map_pictures(args.lobby)
+    pictures = map_pictures(args.lobby, args.json, dictionaries)
     for (level, weather), picture in sorted(pictures.items()):
         if picture not in small:
             data = io.BytesIO()
