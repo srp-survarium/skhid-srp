@@ -4498,6 +4498,8 @@ st_srp_mode_roulette_low	Svatko za sebe: Rulet
 st_srp_mode_roulette_mid	Svatko za sebe: Rulet
 st_srp_mode_team_deathmatch	Ekipna borba
 st_srp_motion_blur_quality_hint	Zamućuje sliku dok se okrećeš.\n+ Pokret izgleda glađe pri malom broju slika\n- Lošije se vidi pri okretu; svaka razina košta isto\nPotrebna je naknadna obrada iznad najniže.
+st_srp_mountain_rucksack_desc	Platneni planinarski ruksak s dva bočna džepa i ojačanim dnom. Naramenice su se tijekom godina izlizale.
+st_srp_mountain_rucksack_name	Ruksak Bundeswehra, 35 l
 st_srp_mouse_lock_option	Zaključaj okomitu osjetljivost
 st_srp_mouse_vertical_option	Okomita osjetljivost
 st_srp_muzzle_slot	Nastavak cijevi

@@ -1309,6 +1309,7 @@ files! {
     "items/srp_grip_mauser_m712_foregrip.webp" => "image/webp",
     "items/srp_grip_pkp_pecheneg_foregrip.webp" => "image/webp",
     "items/srp_grip_troy_modular_foregrip.webp" => "image/webp",
+    "items/srp_mountain_rucksack.webp" => "image/webp",
     "items/srp_muzzle_aek919k_m12x1l_muzzlebrake.webp" => "image/webp",
     "items/srp_muzzle_akmsu_m24x15_muzzlebrake.webp" => "image/webp",
     "items/srp_muzzle_aks74u_m24x15_muzzlebrake.webp" => "image/webp",
