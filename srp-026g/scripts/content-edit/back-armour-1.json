@@ -1,5 +1,5 @@
 {
-  "_about": "The backpacks' rolled back armour (the owner, 2026-12-03; docs/notes/built-in-bonuses.md \"Rolled kinds of srp's\"): +1/+1/+2/+2/+3 armour against bullets on the back hit box only (hit_params/back/hit_types/ranged/armor, added to the vest's: a back hit takes D x (1 - clamp(A - P, 0, 1)) and passes that on to the body and pain pools), the stock rolls' drop weights, 1430-1434, type 52, card property 186 (shown x100 like Armor), icon cell 29 of the lobby's modifiers atlas. Rolled by the 18 backpacks that rolled regeneration (armor.tsv's mods: the item mask's character type - 1), not the oxygen tanks nor the Duty exoskeleton's pack. Each of them gets hit_params with that one key at 0 (they had none): the item cook skips a modifier whose key the config lacks. modifications.tsv holds the values, armor.tsv who rolls them (its back column 0).",
+  "_about": "The backpacks' rolled back armour (the owner, 2026-12-03; docs/notes/built-in-bonuses.md \"Rolled kinds of srp's\"): +1/+1/+2/+2/+3 armour against bullets on the back hit box only (hit_params/back/hit_types/ranged/armor, added to the vest's: a back hit takes D x (1 - clamp(A - P, 0, 1)) and passes that on to the body and pain pools), the stock rolls' drop weights, 1430-1434, type 52, card property 186 (shown x100 like Armor), icon cell 29 of the lobby's modifiers atlas. Rolled by the 19 backpacks that rolled regeneration (armor.tsv's mods: the item mask's character type - 1), not the oxygen tanks nor the Duty exoskeleton's pack. Each of them gets hit_params with that one key at 0 (they had none): the item cook skips a modifier whose key the config lacks. modifications.tsv holds the values, armor.tsv who rolls them (its back column 0).",
   "add_entry": [
     {"files": "gameplay/static_game_parameters.options", "list": "ui_properties", "after": {"prop_id": 185}, "like": {"prop_id": 6}, "values": {"prop_id": 186, "prop_name": "st_srp_back_armor", "comparable": false}}
   ],
@@ -22,6 +22,7 @@
       "gameplay/items/armour/back/scavenger_back_1.options",
       "gameplay/items/armour/back/scavenger_back_7.options",
       "gameplay/items/armour/back/scavenger_back_8.options",
+      "gameplay/items/armour/back/srp_mountain_rucksack.options",
       "gameplay/items/armour/back/stk2_novice_026_back.options"
     ]}
   ],

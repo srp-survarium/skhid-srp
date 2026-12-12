@@ -4498,6 +4498,8 @@ st_srp_mode_roulette_low	FFA: Roulette
 st_srp_mode_roulette_mid	FFA: Roulette
 st_srp_mode_team_deathmatch	Kommandokampf
 st_srp_motion_blur_quality_hint	Verwischt das Bild beim Drehen.\n+ Bewegung wirkt bei wenig Bildern pro Sekunde flüssiger\n- Beim Drehen schlechter zu sehen; jede Stufe kostet gleich viel\nBraucht Postprozessoren über Minimal.
+st_srp_mountain_rucksack_desc	Ein Gebirgsrucksack aus Segeltuch mit zwei Seitentaschen und verstärktem Boden. Die Schultergurte sind nach Jahren im Einsatz glatt gescheuert.
+st_srp_mountain_rucksack_name	Bundeswehr-Gebirgsrucksack, 35 l
 st_srp_mouse_lock_option	Vertikale Empfindlichkeit koppeln
 st_srp_mouse_vertical_option	Vertikale Empfindlichkeit
 st_srp_muzzle_slot	Mündungsaufsatz

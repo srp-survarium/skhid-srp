@@ -4498,6 +4498,8 @@ st_srp_mode_roulette_low	FFA: Рулетка
 st_srp_mode_roulette_mid	FFA: Рулетка
 st_srp_mode_team_deathmatch	Камандны бой
 st_srp_motion_blur_quality_hint	Размывае выяву пры паваротах.\n+ Рух здаецца плаўнейшым пры нізкай частаце кадраў\n- Пры павароце горш відаць; кожны ўзровень каштуе аднолькава\nПатрэбна постапрацоўка вышэй за Мінімум.
+st_srp_mountain_rucksack_desc	Брызентавы горны заплечнік з дзвюма бакавымі кішэнямі і ўмацаваным дном. За гады службы шлейкі на плячах выцерліся да бляску.
+st_srp_mountain_rucksack_name	Заплечнік бундэсвера, 35 л
 st_srp_mouse_lock_option	Зафіксаваць вертыкальную адчувальнасць
 st_srp_mouse_vertical_option	Вертыкальная адчувальнасць
 st_srp_muzzle_slot	Дульная прылада

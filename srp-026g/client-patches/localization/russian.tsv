@@ -4498,6 +4498,8 @@ st_srp_mode_roulette_low	FFA: Рулетка
 st_srp_mode_roulette_mid	FFA: Рулетка
 st_srp_mode_team_deathmatch	Командный бой
 st_srp_motion_blur_quality_hint	Размывает картинку при поворотах.\n+ Движение кажется плавнее при низкой частоте кадров\n- При повороте хуже видно; каждый уровень стоит одинаково\nНужны постпроцессы выше Минимума.
+st_srp_mountain_rucksack_desc	Брезентовый горный рюкзак с двумя боковыми карманами и усиленным дном. За годы службы лямки на плечах вытерлись до блеска.
+st_srp_mountain_rucksack_name	Рюкзак бундесвера, 35 л
 st_srp_mouse_lock_option	Зафиксировать вертикальную чувствительность
 st_srp_mouse_vertical_option	Вертикальная чувствительность
 st_srp_muzzle_slot	Дульная насадка

@@ -180,7 +180,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
   masks end `100001` (45 and 49), the boots' `000001`, the trousers' `0000001`. Types 42 to 44 are others' (44 the
   Artifact-master's mark, 42 and 43 #2129's).
-- **Backpacks** (the owner, 2026-12-03): the 18 backpacks that rolled regeneration (type 21) roll
+- **Backpacks** (the owner, 2026-12-03): the 19 backpacks that rolled regeneration (type 21) roll
   backpedal speed and explosion damage in its place (masks ending `0000000011`, each pack's key at 0
   in both edit lists); the five oxygen tanks and the Duty exoskeleton's back never rolled
   regeneration and roll neither. Each sums with the trousers' or the vest's roll (srp modifiers are
@@ -234,7 +234,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 - **Back armour** (the owner, 2026-12-03: backpacks lose their regeneration roll and get small kinds
   of their own). All vests can also roll the three grades, including premium variants and both exoskeletons. Content-edit `back-armour-1.json`, icon cell 29 (a pack with a shield on it); the
   stock armour roll's strengths and drop weights, on the back hit box's bullet armour only. A backpack
-  had no `hit_params`, so each of the 18 that rolled regeneration (not the oxygen tanks, not the Duty
+  had no `hit_params`, so each of the 19 with this roll (not the oxygen tanks, not the Duty
   exoskeleton's pack) gets `hit_params/back/hit_types/ranged/armor` 0 (armor.tsv's `back` column 0) and
   rolls type 52 (its mask's character 51). The client sums a box's armour over every worn item
   (`armor::on_holder_assigned`, armour-params.md), so the roll adds to the vest's back. A hit on `back`
@@ -246,7 +246,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   0.225 to the body and to the pain; with +3, 0.5 x (1 - 0.58) = 0.21 (still 5 back hits to empty a pool).
 - **Ammo crate refill time** (the owner, 2026-12-03: "refill time in ammo crates", deliberately
   weak). Edit list `crate-refill-time-1.json` (the rows, card property 188, the key at 0), icon cell
-  30 (a crate with a cartridge and a stopwatch). The 18 backpacks that roll regeneration roll it
+  30 (a crate with a cartridge and a stopwatch). The 19 backpacks that roll regeneration roll it
   (mask character 53; not the oxygen tanks, not the Duty exoskeleton's); none has it built in (no
   armor.tsv column). The crate's 3 s (`resupply_time_in_ms`) times 1 + the kit's sum
   (`srp-modifiers.md`). The bots hold the use key 3.2 s whatever they wear (a hold past the end

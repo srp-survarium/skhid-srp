@@ -4498,6 +4498,8 @@ st_srp_mode_roulette_low	FFA: Roulette
 st_srp_mode_roulette_mid	FFA: Roulette
 st_srp_mode_team_deathmatch	Team Deathmatch
 st_srp_motion_blur_quality_hint	Blurs the picture while you turn.\n+ Motion looks smoother at a low frame rate\n- Harder to see while turning; every level costs the same\nNeeds Postprocessing above Minimal.
+st_srp_mountain_rucksack_desc	A canvas mountain pack with two side pockets and a reinforced base. Years of use have worn the shoulder straps smooth.
+st_srp_mountain_rucksack_name	Bundeswehr 35 L backpack
 st_srp_mouse_lock_option	Lock vertical sensitivity
 st_srp_mouse_vertical_option	Vertical sensitivity
 st_srp_muzzle_slot	Muzzle device
