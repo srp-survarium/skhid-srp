@@ -735,7 +735,7 @@ pub struct Search<'a> {
     pub spawners: &'a [Vec3],
     /// [carrier ways] The team's carriers' ways home kept for the map ([`carrier_ways_of`]): no trap within [`OWN_TRAP_CLEAR_M`]
     /// of one on its floor ([`on_carrier_way`]).
-    pub carrier_ways: &'a [Arc<Vec<Vec3>>],
+    pub carrier_ways: Option<&'a CarrierWays<'a>>,
     /// Whether a point is in a spawn area.
     pub in_spawn: &'a dyn Fn(Vec3) -> bool,
     /// [A145] The spots of killed holders this bot's route passes.
@@ -1970,6 +1970,29 @@ pub fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
     })
 }
 
+/// [carrier ways] The ways home of [`carrier_ways_of`] for a [`Search`], made at the first candidate that reaches their check (a
+/// think whose candidates all fail the rules before it reads none), once.
+pub struct CarrierWays<'a> {
+    ways: std::cell::OnceCell<Vec<Arc<Vec<Vec3>>>>,
+    make: Option<&'a dyn Fn() -> Vec<Arc<Vec<Vec3>>>>,
+}
+
+impl<'a> CarrierWays<'a> {
+    /// The ways `make` gives, made when first asked.
+    pub fn later(make: &'a dyn Fn() -> Vec<Arc<Vec<Vec3>>>) -> Self {
+        Self { ways: std::cell::OnceCell::new(), make: Some(make) }
+    }
+
+    /// The ways `ways`, known already.
+    pub fn known(ways: Vec<Arc<Vec<Vec3>>>) -> Self {
+        Self { ways: std::cell::OnceCell::from(ways), make: None }
+    }
+
+    pub fn get(&self) -> &[Arc<Vec<Vec3>>] {
+        self.ways.get_or_init(|| self.make.map_or_else(Vec::new, |make| make()))
+    }
+}
+
 /// [carrier ways] The ways home of the team `team`'s carriers (map side `side`) that the map keeps (`Tactics::carrier_static_way`,
 /// read only: none is searched here): from the stand of every battery spawner `spawners` and of every battery lying now.
 pub(super) fn carrier_ways_of(
@@ -2079,7 +2102,7 @@ pub fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len(
             refuse(Candidate::Objective);
             continue;
         }
-        if s.carrier_ways.iter().any(|way| on_carrier_way(way, spot)) {
+        if s.carrier_ways.is_some_and(|ways| ways.get().iter().any(|way| on_carrier_way(way, spot))) {
             refuse(Candidate::CarrierWay);
             continue;
         }
@@ -3777,7 +3800,9 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .iter()
         .map(|sp| sp.item)
         .collect();
-    let carrier_ways = carrier_ways_of(due.tactics, due.view, me.team, bot.side, &spawners);
+    let side = bot.side;
+    let make_ways = || carrier_ways_of(due.tactics, due.view, me.team, side, &spawners);
+    let carrier_ways = CarrierWays::later(&make_ways);
     // [A324] A sent bot's point is the one wished spot (the calm habit wishes none: a camper's place is the job's); [bot traps
     // T1] a passing bot's, the open points its walk passes.
     let job_spots: Vec<Vec3> = if job.is_some() { job.map(|(at, _)| at).into_iter().collect() } else { passing.clone() };
@@ -3800,7 +3825,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         own: &own,
         containers: &containers,
         spawners: &spawners,
-        carrier_ways: &carrier_ways,
+        carrier_ways: Some(&carrier_ways),
         in_spawn: &in_spawn,
         wish,
         homes: None,
