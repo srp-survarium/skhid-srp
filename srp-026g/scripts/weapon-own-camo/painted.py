@@ -64,7 +64,7 @@ def alias(table, base, dict_id, bare):
     """The table with one more gun: `base`'s record under `dict_id` with another bare body
     (crates/weapon-modules/src/table.rs: 84-byte gun records first, each section's spans its own,
     texts in the last section). The copy keeps the spans, so it has the weapon's slots, pose, parts
-    and fits, and its fits-of names the weapon."""
+    and fits, and its fits-of still names the original owner."""
     header = struct.Struct('<4sH14I')
     magic, version, *counts = header.unpack_from(table)
     assert (magic, version) == (b'SRPM', 4), (magic, version)
@@ -73,7 +73,9 @@ def alias(table, base, dict_id, bare):
     assert dict_id not in ids, f'{dict_id} has a record already'
     index = ids.index(base)
     record = bytearray(table[header.size + index * 84:][:84])
-    assert struct.unpack_from('<H', record, 6)[0] == index, 'the weapon takes its own fits'
+    # A body can already share another body's fits (NeoStead 2000). Keep the direct link.
+    owner = struct.unpack_from('<H', record, 6)[0]
+    assert owner < len(ids) and struct.unpack_from('<H', table, header.size + owner * 84 + 6)[0] == owner
     name = bare.encode()
     struct.pack_into('<H', record, 0, dict_id)
     struct.pack_into('<IH', record, 28, counts[-1], len(name))
@@ -136,7 +138,8 @@ def body(files, record, row, materials, decal_ops):
     body = row['body']
     item, plain = record['items'][row['weapon']]
     gun = dict(record['guns'][plain])
-    assert gun['fits_like'] == plain, gun['fits_like']
+    owner = gun['fits_like']
+    assert record['guns'][owner]['fits_like'] == owner, owner
     folder = f"models/{gun['model'].rsplit('/', 1)[0]}/"
     assert gun['model'] == f'{folder[7:]}{plain}' and gun['bare'] == f'{folder[7:]}{plain}_bare', gun
     new_folder = f"{folder.rstrip('/').rsplit('/', 1)[0]}/{body}/"

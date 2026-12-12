@@ -691,3 +691,43 @@ python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
     --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
     --game-data srp-026g/target/release/srp-game-data
 ```
+
+### Рэшта · Small Change
+
+> At Mum’s kiosk I could change a hare for two squirrels all afternoon. I’d walk
+> round the kiosk, come back to the window and trade them in again. She always
+> called “Next, please!” even when I was the only one there.
+>
+> Years later I went back. All three notes were still in the till. A rowan had
+> grown through the coin tray.
+
+A hare on the green face is worth the two squirrels sharing a berry on the
+russet face. Look down at the top to see the hare again where the two colours
+weave together. The plates carry no lettering or numerals.
+
+Small Change (3384) goes on the standard NeoStead 2000 (2230). The M2 (3356)
+remains a separate appearance. Both use the same mesh. The baker takes the
+surface wear from the M2. The new material has its own colour and gloss maps
+and shares the standard normal and Fresnel maps. The standard body already
+shares its equipment compatibility with another record, so `painted.py`
+preserves that direct reference in the new record.
+
+Put the original 1992 Belarusian [one ruble](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-1-Obverse.jpg)
+and [fifty kopecks](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-0.5-Obverse.jpg)
+JPEGs in `$SCANS` under their original names. `printwork.py` checks both hashes
+before clipping the original engravings. The scans stay outside the packs.
+
+Use Python 3.13, NumPy 2.4, SciPy 1.17, Pillow 13, resvg 0.51 and srp-game-data.
+The inputs are weapon-modules@37 with its build record, weapon-decal-uv@21,
+weapon-own-camo@17, the stock database and base patch 19. Start with empty
+output paths for weapon-modules@38, weapon-decal-uv@22 and weapon-own-camo@18.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/neostead_reshta
+work=$(mktemp -d)
+OPENBLAS_NUM_THREADS=1 python3 "$art/bake.py" \
+    --files "$SKHID_PACKS_DIR/weapon-modules-37/files" --scans "$SCANS" --out "$work/maps"
+python3 "$art/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
