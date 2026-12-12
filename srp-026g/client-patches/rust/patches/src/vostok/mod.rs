@@ -113,6 +113,7 @@ pub mod perf;
 pub mod ssao;
 pub mod effect_compile;
 pub mod scaleform_staging;
+pub mod scaleform_image;
 pub mod material_effects;
 pub mod names;
 pub mod gun_cook;
