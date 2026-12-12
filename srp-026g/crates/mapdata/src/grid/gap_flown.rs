@@ -1,4 +1,4 @@
-//! [A389] The gap links flown by the client's own jump code ([`super::Body::gap_flights`]).
+//! [A389] The gap links flown by the client's own jump code (`gap_flights`).
 //!
 //! The clip pass ([`WalkGrid::gap_links`]) judges a gap's presses by the jump clip's root carried over the grid's cells
 //! (`SHORT_JUMP_AHEAD`, `fly`): an approximation of the client's flight, which misses ways the client makes. Mamayev Kurgan's
@@ -411,7 +411,7 @@ impl WalkGrid {
         out
     }
 
-    /// [`super::Body::gap_flights`]: the gap links of the eroded grid flown by the client's jump on `world` (module
+    /// `gap_flights`: the gap links of the eroded grid flown by the client's jump on `world` (module
     /// documentation), with the walk-offs, kept and thinned as [`Self::gap_links`]'s, sorted by take-off then landing; and [S3]
     /// the cells of the thin tops the gaps over one cross ([`Self::over_thin_top`]), for [`Self::line_tops_of`].
     pub(super) fn gap_links_flown(

@@ -1,4 +1,4 @@
-//! [A313] The Drop links the client's own walk tick does not take a body down ([`super::Body::drop_check`]).
+//! [A313] The Drop links the client's own walk tick does not take a body down (`drop_check`).
 //!
 //! The cells see a Drop where a floor ends and a lower one lies a cell on. The client's capsule does not always go down there: it
 //! stands on past the take-off cell on a rim the erosion took from the grid, or on a deck that goes on over the landing.
@@ -15,14 +15,14 @@
 //!
 //! [blocked walk-offs] A line whose body cannot move says nothing of the drop (a start boxed in by the port's placing), except
 //! where a wall or a ceiling no gait passes stands on the way ([`walk_line_blocked`]): when that holds on every line and no jump
-//! off the edge lands either, no client way goes down there, and the link is taken away ([`super::Body::drop_lands`]: a Drop
+//! off the edge lands either, no client way goes down there, and the link is taken away (`drop_lands`: a Drop
 //! link cut, a walk-off GapDrop removed). So is a walk-off no client way tried lands from (kept until now: an off-mesh link has
 //! no reach guard) where such a wall or ceiling stands on every line. Level 7's S011 (a walk-off GapDrop from (-41.99, 20.88, -7.04), a wall 0.47 m ahead
 //! from the knee to over the head) and S083 (a Drop link from (31.51, 22.03, -14.04), a wall 0.01 m ahead, a ceiling 0.13 m
 //! over the head): the client's body walked, sprinted and crouched at them at seven headings, from the take-off and with a
 //! run-up, and reached neither landing (exe_walkoff_point_v2 on rig_real_v3, 84 and 55 runs).
 
-use super::{DIRS, LIP_DROP_M, LinkKind, NONE, SEED_M, SPAWN_M, Triangle, Vec3, WalkGrid, Wide};
+use super::{DIRS, LIP_DROP_M, LinkKind, NONE, SEED_M, SPAWN_M, Vec3, WalkGrid, Wide};
 use super::controlled::{STARTS, Stance, WalkStart, out_of_walls, parallel};
 use crate::motion::place;
 use super::gap_flown::THIN_TOP_M;
@@ -30,9 +30,6 @@ use super::gap::{GAP_PRESS_MAX_M, GAP_PRESS_MIN_M, GAP_PRESS_STEP_M, GridWay, Pr
 use crate::controller::{jump, ties, Collision, Shape};
 use crate::controller::tick::{Controller, CrouchInput, Settings, TickInput};
 
-/// The tick, s: the client's step, 50 ms (0x9CC878; every step of the traces is 50 ms). It was the census's 30 a second (C2 row
-/// 44); the phases below keep their times.
-const DT: f32 = 0.05;
 /// A walking body's speed, m/s: `player_params`' `desired` `walk_fwd` (rev 76+), the cap `base_player::max_speed` (0x2DC010)
 /// puts on a walking step's vector (docs/notes/sprint_state.md, Speed).
 const WALK_MPS: f32 = 3.71;
@@ -42,53 +39,6 @@ const LEAVE_M: f32 = 0.4;
 const MOVED_M: f32 = 0.3;
 /// How far past the landing across the body walks on along the link, m.
 const WALK_ON_M: f32 = 1.5;
-/// The ticks of each phase at [`DT`]: steering at the landing (3 s), walking on (2 s), settling (1 s).
-const STEER_TICKS: usize = 60;
-const ON_TICKS: usize = 40;
-const SETTLE_TICKS: usize = 20;
-
-impl WalkGrid {
-    /// The Drop links of `wide` the client's walk tick does not take a body down, as (take-off, direction, rank 0). Only those
-    /// out of a floor a body gets to from the seeds or a spawn are walked: a link out of any other floor is never on a route.
-    /// The links are walked on the machine's threads; the result is in link order whatever the threads.
-    pub(super) fn unfollowed_drops(&self, wide: &Wide, triangles: &[Triangle], seeds: &[Vec3], spawns: &[Vec3]) -> Vec<(u32, usize, f32)> {
-        let n = self.height.len();
-        let mut reached = vec![false; n];
-        let mut queue: Vec<u32> = seeds
-            .iter()
-            .filter_map(|&p| self.locate(p, SEED_M))
-            .chain(spawns.iter().filter_map(|&p| self.locate(p, SPAWN_M)))
-            .collect();
-        for &a in &queue {
-            reached[a as usize] = true;
-        }
-        while let Some(a) = queue.pop() {
-            for b in wide.out(a as usize).chain(wide.slips_from(a)) {
-                if !reached[b as usize] {
-                    reached[b as usize] = true;
-                    queue.push(b);
-                }
-            }
-        }
-        let links: Vec<(u32, usize, Vec3, Vec3)> = (0..n)
-            .filter(|&a| reached[a])
-            .flat_map(|a| {
-                (0..DIRS.len()).filter_map(move |d| {
-                    let b = wide.links[a][d];
-                    (b != NONE && wide.kinds[a][d] == LinkKind::Drop).then(|| (a as u32, d, self.position(a as u32), self.position(b)))
-                })
-            })
-            .collect();
-        if links.is_empty() {
-            return Vec::new();
-        }
-        let (caster, s) = self.body.controller();
-        let world = Collision::build(triangles).with_caster(caster);
-        // [tie-safe] Settled: a drop the body follows in one order of a tie's contacts and not in the other is not followed.
-        let follow = parallel(&links, |l| ties::settled(ties::Site::Drop, 2, || follows(&world, &s, l.2, l.3), |_, _| false));
-        links.iter().zip(follow).filter(|(_, ok)| !ok).map(|(l, _)| (l.0, l.1, 0.0)).collect()
-    }
-}
 
 fn flat(a: Vec3, b: Vec3) -> f32 {
     (a.x - b.x).hypot(a.z - b.z)
@@ -122,69 +72,6 @@ pub(super) fn walk_line_blocked(world: &Collision, s: &Settings, body: &super::B
     };
     let way = flat_way * (len.clamp(MIN_BLOCK_SWEEP_M, 1.5) / len);
     world.sweep_shape(shape, way, |f| f.normal.y < s.max_slope_cos).is_some()
-}
-
-/// Whether the client's walk tick takes a body walking off `from` down to `to` (module documentation): on any of the
-/// controller pass's [`STARTS`] lines (across the link), each start moved out of the walls the body would overlap there
-/// ([`out_of_walls`]: the grid keeps floors 0.3175 m from a wall, the body's move test 0.42 m). A link is unfollowed only when
-/// every line fails, so one line's corner does not decide it (the controller pass's rule, learnt on Cologne's mossy log).
-pub(super) fn follows(world: &Collision, s: &Settings, from: Vec3, to: Vec3) -> bool {
-    let len = flat(from, to).max(1e-3);
-    let side = Vec3::new(-(to.z - from.z) / len, 0.0, (to.x - from.x) / len);
-    STARTS.iter().any(|&off| follows_line(world, s, out_of_walls(world, from + side * off), to + side * off))
-}
-
-/// One line of [`follows`]: the body set standing on `from`, steered at `to`, then on along the line. It follows when it leaves
-/// the take-off's level on the way down ([`left_take_off`]), wherever it then lands: a body that slides past the landing or
-/// stops on a ledge partway down still went down the drop, and the reckoning needs the link to take it down (fx-bench's drift
-/// score of the first rule, which asked for the landing itself: drop-only landings 0.87 -> 0.99 points, the body held up while
-/// the world fell). Unfollowed is a body that walks on ([`MOVED_M`] or more from its start) and stays on the take-off's level: a
-/// landing under a deck that goes on, a rim the erosion took. A body that cannot move from its start at all (a start boxed in by
-/// walls, every move refused) says nothing of the drop: that line follows (fx-bench's second score: level_07's shallow steps).
-fn follows_line(world: &Collision, s: &Settings, from: Vec3, to: Vec3) -> bool {
-    let mut body = place::standing(from);
-    let down = left_take_off(from.y, to.y);
-    let gone = |feet: Vec3| feet.y <= down;
-    let mut moved = 0.0f32;
-    // Steered at the landing; over it, on along the line.
-    for _ in 0..STEER_TICKS {
-        let feet = body.feet();
-        if gone(feet) {
-            return true;
-        }
-        moved = moved.max(flat(feet, from));
-        let d = flat(feet, to);
-        if d <= 0.05 {
-            break;
-        }
-        let step = (WALK_MPS * DT).min(d);
-        body.walk = Vec3::new((to.x - feet.x) / d * step, 0.0, (to.z - feet.z) / d * step);
-        body.step(world, DT, s);
-    }
-    let len = flat(from, to).max(1e-3);
-    let (ux, uz) = ((to.x - from.x) / len, (to.z - from.z) / len);
-    for _ in 0..ON_TICKS {
-        let feet = body.feet();
-        if gone(feet) {
-            return true;
-        }
-        moved = moved.max(flat(feet, from));
-        if flat(feet, to) >= WALK_ON_M {
-            break;
-        }
-        body.walk = Vec3::new(ux * WALK_MPS * DT, 0.0, uz * WALK_MPS * DT);
-        body.step(world, DT, s);
-    }
-    body.walk = Vec3::ZERO;
-    for _ in 0..SETTLE_TICKS {
-        if gone(body.feet()) {
-            return true;
-        }
-        if !body.step(world, DT, s).airborne {
-            break;
-        }
-    }
-    gone(body.feet()) || moved.max(flat(body.feet(), from)) < MOVED_M
 }
 
 /// The height under which the feet have left a take-off at `from_y` for a landing at `to_y`: [`LEAVE_M`] down, or half the drop
@@ -239,7 +126,7 @@ pub enum DropWalk {
     NoMove,
 }
 
-/// [feed 67] [`super::Body::drop_lands`]: the client's body set standing at `from` ([`place::body`]) walks at 3.5 m/s at `to`,
+/// [feed 67] `drop_lands`: the client's body set standing at `from` ([`place::body`]) walks at 3.5 m/s at `to`,
 /// re-aimed each 50 ms step, and on along the link's line once within [`WALK_ON_WITHIN_M`] of it, as a bot walks on to its next
 /// node; the exactness session's walk of the Drop links (`private/grid/rig/link-walk`, `kinds.rs` `drop_one`, FINDINGS-FEED-exactness
 /// 2026-11-12 09:56Z), its leave rule ([`left_take_off`]) and its arrival.
@@ -555,7 +442,7 @@ pub struct DropStats {
     pub walk_offs_blocked: usize,
 }
 
-/// [feed 67] What [`super::Body::drop_lands`] does with one Drop link.
+/// [feed 67] What `drop_lands` does with one Drop link.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 enum Verdict {
     /// A line arrives, or a line's body cannot move (it says nothing).
@@ -646,7 +533,7 @@ impl WalkGrid {
         reached
     }
 
-    /// [A389] [`super::Body::drop_lands`]: the gap pass's walk-offs (off-mesh GapDrop links walked off, no key: its fall over the
+    /// [A389] `drop_lands`: the gap pass's walk-offs (off-mesh GapDrop links walked off, no key: its fall over the
     /// cells, not the client's) out of a floor a body gets to, walked by the client's body as a Drop link is
     /// ([`Self::drop_verdict`]): a link the body comes to stand elsewhere from goes to that floor (none added where the take-off
     /// has a link there already). One no client way tried stands on a floor stays as it is (an off-mesh link has no reach guard
@@ -731,7 +618,7 @@ impl WalkGrid {
         (todo.len(), moved, none, released, held, removed)
     }
 
-    /// [feed 67] [`super::Body::drop_lands`]: every Drop link ([`Self::all_drops`]) walked by the client's body to its landing
+    /// [feed 67] `drop_lands`: every Drop link ([`Self::all_drops`]) walked by the client's body to its landing
     /// ([`walk_drop`], on the three [`STARTS`] lines across it). A link is kept when a line arrives (or a line's body cannot
     /// move). When none does and a line's body comes to stand on another floor lower than the take-off, and the body walked at
     /// that floor arrives there, the link is re-aimed at it; else it is cut. Returns the links to cut (take-off, direction,
@@ -822,7 +709,7 @@ impl WalkGrid {
     /// [deep walk-offs] The deep landings [`Self::landing_drops`] kept beside a way down within the harmless fall: each an
     /// off-mesh [`LinkKind::GapDrop`] standing walk-off ([`Takeoff::WalkOff`]) from the take-off to the walk's deep landing, at
     /// its true depth, as before 000f re-aimed the Drop link there (its own slot now holds the way within the fall). The route
-    /// prices it by the client's fall ([`super::Body::held_floors`]: a pool's loss is a long way) and refuses it where the fall
+    /// prices it by the client's fall (`held_floors`: a pool's loss is a long way) and refuses it where the fall
     /// kills the body ([`super::Reach::lethal_fall`]), so it is the last way down; players take such falls (School batteries
     /// (-3.30, 26.09, 106.97) -> (-5.55, 17.10, 106.72), 8.99 m). None where the take-off links to that landing already.
     /// Run after [`Self::reaim_drops`]. Returns each link made (take-off, landing), for the build's log.

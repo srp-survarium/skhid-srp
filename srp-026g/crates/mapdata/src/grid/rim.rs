@@ -1,4 +1,4 @@
-//! [A364 C2 rows 11/12, A385] The rim jumps ([`Body::rim_jumps`]): jumps up a ledge, or across a gap, to a top higher than the
+//! [A364 C2 rows 11/12, A385] The rim jumps (`rim_jumps`): jumps up a ledge, or across a gap, to a top higher than the
 //! Jump and gap links reach, each flown on the exact tick ([`crate::controller::jump`]) over the presses a client can make, made
 //! a GapJump link carrying the press that lands most robustly and its share, and not made where none lands.
 //!
@@ -325,7 +325,7 @@ impl WalkGrid {
     /// Plant (-64.71, 7.58, 45.97): a walking press let go at its landing rests there, on the 7.625 strip (one cell row, its
     /// floors' centres at z 45.625, 0.35 m across), its own cell's floors 12.2 m up.
     pub(super) fn floor_under(&self, feet: Vec3) -> Option<NodeId> {
-        // [A389] On a `walk` face the body is on the floor anywhere down the face in the cell ([`super::Body::walk_face_stands`]).
+        // [A389] On a `walk` face the body is on the floor anywhere down the face in the cell (`walk_face_stands`).
         let near = |f: NodeId| self.stand_gap(f, feet.y) <= LAND_HEIGHT_M;
         let i = ((feet.x - self.x0) / self.cell).floor() as i32;
         let k = ((feet.z - self.z0) / self.cell).floor() as i32;
@@ -1727,7 +1727,7 @@ pub(super) fn gap_leads() -> Vec<f32> {
 pub const RIM_GAP_ACROSS_M: f32 = 2.65 - gap::GAP_PRESS_MIN_M + 0.38;
 
 /// [body physics S5d, rule A] How many floors a rim jump's take-off may be back from its edge along a way down a slope
-/// ([`super::Body::rim_walk_on`]): each walked by a Walk link along the way and lower than the last by [`WALK_ON_DROP_M`].
+/// (`rim_walk_on`): each walked by a Walk link along the way and lower than the last by [`WALK_ON_DROP_M`].
 /// Tarakanovsky TDM's ramp (0.12 m a cell): its floors one and two back from the edge land onto the wall top, the edge does not.
 /// Only bounds the search; each link is flown.
 pub const WALK_ON_CELLS: usize = 3;
@@ -1746,7 +1746,7 @@ impl WalkGrid {
     /// cells with no floor within a step of it, the first cell no farther than [`RIM_GAP_ACROSS_M`] with a floor rising more
     /// than `low` and no more than `high` (a floor higher than `high` is a wall and ends the search), as (from, to, way); none
     /// where `from` has an off-mesh link to `to` already.
-    /// [body physics S5d, rule A] With [`super::Body::rim_walk_on`], also from a floor whose side has a Walk link down a slope
+    /// [body physics S5d, rule A] With `rim_walk_on`, also from a floor whose side has a Walk link down a slope
     /// to the edge ([`Self::walked_on`]): across the cells past a floor walked on, the first floor rising more than
     /// [`WALK_ON_EDGE_RISE_M`] (and a step) over that floor and no more than [`WALK_ON_RISE_M`] over the take-off.
     fn edges_up(&self, wide: &Wide, solids: &super::Solids, low: f32, high: f32) -> Vec<(u32, u32, usize)> {
@@ -1806,14 +1806,10 @@ impl WalkGrid {
         None
     }
 
-    /// [body physics S5d, rule A] The floors walked on from `a` along `d` down to an edge ([`super::Body::rim_walk_on`]): up to
-    /// [`WALK_ON_CELLS`], each by a Walk link along `d` and lower than the one before by [`WALK_ON_DROP_M`]. None without the
-    /// switch.
+    /// [body physics S5d, rule A] The floors walked on from `a` along `d` down to an edge (#2647): up to [`WALK_ON_CELLS`], each
+    /// by a Walk link along `d` and lower than the one before by [`WALK_ON_DROP_M`].
     fn walked_on(&self, wide: &Wide, a: usize, d: usize) -> Vec<u32> {
         let mut out = Vec::new();
-        if !self.body.rim_walk_on {
-            return out;
-        }
         let mut e = a;
         for _ in 0..WALK_ON_CELLS {
             let n = wide.links[e][d];
@@ -1848,7 +1844,7 @@ impl WalkGrid {
         b != NONE && wide.kinds[a][d] == LinkKind::Jump && self.height[b as usize] - self.height[a] > self.body.step
     }
 
-    /// [`Body::rim_jumps`]: every edge up from a floor whose side has no link up ([`Self::edges_up`]: across cells with no floor
+    /// `rim_jumps`: every edge up from a floor whose side has no link up ([`Self::edges_up`]: across cells with no floor
     /// within a step, the first floor more than a step up and no higher than [`RIM_REACH_M`]; a Jump link up a ledge takes the
     /// side), flown over the presses ([`Self::best_press`]: the jumps and, [S1], the sprint climb) and made a GapJump with the
     /// press that lands. After the gap links (`wide.off`, kept sorted). Returns the stats and the jumps no press made, as
@@ -1870,7 +1866,7 @@ impl WalkGrid {
     }
 
     /// [`Self::fly_rim_jumps`] over the jumps `todo` (take-off, top, way): each flown over the presses and made a GapJump with
-    /// the press that lands and stays. [S4] Also the Jump links the landing carry rule took away ([`super::Body::landing_carry`]):
+    /// the press that lands and stays. [S4] Also the Jump links the landing carry rule took away (`landing_carry`):
     /// whether a body stays on a short top is the flight's to say, priced by its share, not a width's.
     pub(super) fn fly_rim_todo(
         &self,

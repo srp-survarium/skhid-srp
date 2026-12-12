@@ -1,5 +1,5 @@
 //! [A389] Floors only where the client's capsule is held, and the way down from the last held floor as one drop, priced by the
-//! client's fall damage ([`super::Body::held_floors`]).
+//! client's fall damage (`held_floors`).
 //!
 //! The rasteriser makes a floor from any piece of a walkable face in a cell, so a broken edge leaves small floors no body stands
 //! on, joined to the ground's last floors by Walk links and leaving by a Drop measured from their own height. Chemical Plant
@@ -446,7 +446,7 @@ impl WalkGrid {
         }
     }
 
-    /// [`super::Body::held_floors`] (module documentation): takes the edge floors no body stays on and returns the drops from
+    /// `held_floors` (module documentation): takes the edge floors no body stays on and returns the drops from
     /// the last held floors as (take-off, landing) positions, to be made off-mesh links once the floors are renumbered.
     pub(super) fn drop_unheld(&mut self, wide: &mut Wide, world: &Collision, s: &Settings) -> (HeldStats, Vec<(Vec3, Vec3, Landings)>, Vec<SteepClosed>) {
         let n = self.len();

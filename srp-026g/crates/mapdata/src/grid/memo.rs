@@ -208,45 +208,10 @@ impl MemoInput for super::Body {
             max_jump,
             drop_flight_mps,
             erosion,
-            walk_off_lips,
-            landing_carry,
             keep_last_resorts,
-            crouch_only_floors,
             capsule_steps,
-            drop_room,
-            slip_landings,
-            run_ups_after_erosion,
-            steep_walk_base,
-            pocket_exits_walled,
-            press_window,
-            exits_in_reach,
-            gap_no_vaults,
-            ramp_faces,
-            client_controller,
-            drop_room_walk_faces,
-            narrow_doors,
-            drop_check,
-            walk_ceiling_stalls,
-            rim_jumps,
             fastest_walk_cap,
-            wall_held_tops,
-            drop_lands,
-            gap_flights,
-            rest_floors,
-            held_floors,
-            walk_face_stands,
-            wall_give_back,
-            exe_collision,
-            walk_start_clear,
-            crack_bridges,
-            start_witness,
             give_back_in_cell,
-            fall_stops_on_solids,
-            walk_every_link,
-            jump_air_steps,
-            share0_drop,
-            rim_walk_on,
-            walk_gait,
             press_rest_centre,
             exits_flown,
             jump_window_cut,
@@ -273,84 +238,14 @@ impl MemoInput for super::Body {
         drop_flight_mps.feed(digest);
         digest.str(b"erosion");
         digest.str(format!("{erosion:?}").as_bytes());
-        digest.str(b"walk_off_lips");
-        walk_off_lips.feed(digest);
-        digest.str(b"landing_carry");
-        landing_carry.feed(digest);
         digest.str(b"keep_last_resorts");
         keep_last_resorts.feed(digest);
-        digest.str(b"crouch_only_floors");
-        crouch_only_floors.feed(digest);
         digest.str(b"capsule_steps");
         capsule_steps.feed(digest);
-        digest.str(b"drop_room");
-        drop_room.feed(digest);
-        digest.str(b"slip_landings");
-        slip_landings.feed(digest);
-        digest.str(b"run_ups_after_erosion");
-        run_ups_after_erosion.feed(digest);
-        digest.str(b"steep_walk_base");
-        steep_walk_base.feed(digest);
-        digest.str(b"pocket_exits_walled");
-        pocket_exits_walled.feed(digest);
-        digest.str(b"press_window");
-        press_window.feed(digest);
-        digest.str(b"exits_in_reach");
-        exits_in_reach.feed(digest);
-        digest.str(b"gap_no_vaults");
-        gap_no_vaults.feed(digest);
-        digest.str(b"ramp_faces");
-        ramp_faces.feed(digest);
-        digest.str(b"client_controller");
-        client_controller.feed(digest);
-        digest.str(b"drop_room_walk_faces");
-        drop_room_walk_faces.feed(digest);
-        digest.str(b"narrow_doors");
-        narrow_doors.feed(digest);
-        digest.str(b"drop_check");
-        drop_check.feed(digest);
-        digest.str(b"walk_ceiling_stalls");
-        walk_ceiling_stalls.feed(digest);
-        digest.str(b"rim_jumps");
-        rim_jumps.feed(digest);
         digest.str(b"fastest_walk_cap");
         fastest_walk_cap.feed(digest);
-        digest.str(b"wall_held_tops");
-        wall_held_tops.feed(digest);
-        digest.str(b"drop_lands");
-        drop_lands.feed(digest);
-        digest.str(b"gap_flights");
-        gap_flights.feed(digest);
-        digest.str(b"rest_floors");
-        rest_floors.feed(digest);
-        digest.str(b"held_floors");
-        held_floors.feed(digest);
-        digest.str(b"walk_face_stands");
-        walk_face_stands.feed(digest);
-        digest.str(b"wall_give_back");
-        wall_give_back.feed(digest);
-        digest.str(b"exe_collision");
-        exe_collision.feed(digest);
-        digest.str(b"walk_start_clear");
-        walk_start_clear.feed(digest);
-        digest.str(b"crack_bridges");
-        crack_bridges.feed(digest);
-        digest.str(b"start_witness");
-        start_witness.feed(digest);
         digest.str(b"give_back_in_cell");
         give_back_in_cell.feed(digest);
-        digest.str(b"fall_stops_on_solids");
-        fall_stops_on_solids.feed(digest);
-        digest.str(b"walk_every_link");
-        walk_every_link.feed(digest);
-        digest.str(b"jump_air_steps");
-        jump_air_steps.feed(digest);
-        digest.str(b"share0_drop");
-        share0_drop.feed(digest);
-        digest.str(b"rim_walk_on");
-        rim_walk_on.feed(digest);
-        digest.str(b"walk_gait");
-        walk_gait.feed(digest);
         digest.str(b"press_rest_centre");
         press_rest_centre.feed(digest);
         digest.str(b"exits_flown");
@@ -383,45 +278,10 @@ impl super::Body {
             max_jump,
             drop_flight_mps,
             erosion,
-            walk_off_lips,
-            landing_carry,
             keep_last_resorts,
-            crouch_only_floors,
             capsule_steps,
-            drop_room,
-            slip_landings,
-            run_ups_after_erosion,
-            steep_walk_base,
-            pocket_exits_walled,
-            press_window,
-            exits_in_reach,
-            gap_no_vaults,
-            ramp_faces,
-            client_controller,
-            drop_room_walk_faces,
-            narrow_doors,
-            drop_check,
-            walk_ceiling_stalls,
-            rim_jumps,
             fastest_walk_cap,
-            wall_held_tops,
-            drop_lands,
-            gap_flights,
-            rest_floors,
-            held_floors,
-            walk_face_stands,
-            wall_give_back,
-            exe_collision,
-            walk_start_clear,
-            crack_bridges,
-            start_witness,
             give_back_in_cell,
-            fall_stops_on_solids,
-            walk_every_link,
-            jump_air_steps,
-            share0_drop,
-            rim_walk_on,
-            walk_gait,
             press_rest_centre,
             exits_flown,
             jump_window_cut,
@@ -441,45 +301,10 @@ impl super::Body {
             "max_jump" => max_jump.feed(digest),
             "drop_flight_mps" => drop_flight_mps.feed(digest),
             "erosion" => digest.str(format!("{erosion:?}").as_bytes()),
-            "walk_off_lips" => walk_off_lips.feed(digest),
-            "landing_carry" => landing_carry.feed(digest),
             "keep_last_resorts" => keep_last_resorts.feed(digest),
-            "crouch_only_floors" => crouch_only_floors.feed(digest),
             "capsule_steps" => capsule_steps.feed(digest),
-            "drop_room" => drop_room.feed(digest),
-            "slip_landings" => slip_landings.feed(digest),
-            "run_ups_after_erosion" => run_ups_after_erosion.feed(digest),
-            "steep_walk_base" => steep_walk_base.feed(digest),
-            "pocket_exits_walled" => pocket_exits_walled.feed(digest),
-            "press_window" => press_window.feed(digest),
-            "exits_in_reach" => exits_in_reach.feed(digest),
-            "gap_no_vaults" => gap_no_vaults.feed(digest),
-            "ramp_faces" => ramp_faces.feed(digest),
-            "client_controller" => client_controller.feed(digest),
-            "drop_room_walk_faces" => drop_room_walk_faces.feed(digest),
-            "narrow_doors" => narrow_doors.feed(digest),
-            "drop_check" => drop_check.feed(digest),
-            "walk_ceiling_stalls" => walk_ceiling_stalls.feed(digest),
-            "rim_jumps" => rim_jumps.feed(digest),
             "fastest_walk_cap" => fastest_walk_cap.feed(digest),
-            "wall_held_tops" => wall_held_tops.feed(digest),
-            "drop_lands" => drop_lands.feed(digest),
-            "gap_flights" => gap_flights.feed(digest),
-            "rest_floors" => rest_floors.feed(digest),
-            "held_floors" => held_floors.feed(digest),
-            "walk_face_stands" => walk_face_stands.feed(digest),
-            "wall_give_back" => wall_give_back.feed(digest),
-            "exe_collision" => exe_collision.feed(digest),
-            "walk_start_clear" => walk_start_clear.feed(digest),
-            "crack_bridges" => crack_bridges.feed(digest),
-            "start_witness" => start_witness.feed(digest),
             "give_back_in_cell" => give_back_in_cell.feed(digest),
-            "fall_stops_on_solids" => fall_stops_on_solids.feed(digest),
-            "walk_every_link" => walk_every_link.feed(digest),
-            "jump_air_steps" => jump_air_steps.feed(digest),
-            "share0_drop" => share0_drop.feed(digest),
-            "rim_walk_on" => rim_walk_on.feed(digest),
-            "walk_gait" => walk_gait.feed(digest),
             "press_rest_centre" => press_rest_centre.feed(digest),
             "exits_flown" => exits_flown.feed(digest),
             "jump_window_cut" => jump_window_cut.feed(digest),

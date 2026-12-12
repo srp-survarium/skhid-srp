@@ -1,4 +1,4 @@
-//! [crouch arrival] A crouch-only riser ([`super::Body::walk_ceiling_stalls`], [`super::WalkGait::Crouch`]) that no crouched walk
+//! [crouch arrival] A crouch-only riser (`walk_ceiling_stalls`, [`super::WalkGait::Crouch`]) that no crouched walk
 //! climbs in the walk's own ticks is jumped where a press lands on its top, else marked.
 //!
 //! The walk check ([`super::controlled`], `WalkGrid::walk_link_floors`) walks a standing body that stops short again crouched, and

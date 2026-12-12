@@ -1,4 +1,4 @@
-//! [body physics S5d] The share-0 sprint links no client variant makes ([`super::Body::share0_drop`]).
+//! [body physics S5d] The share-0 sprint links no client variant makes (`share0_drop`).
 //!
 //! A sprint press lands only when each of the client's sprint variants does: the supporting leg (the selector's
 //! `m_right_leg_is_supporting`, +50h, read at 0x3371F3) and the first air frame (the prepare's phase, 0x3375A0). The bot does not

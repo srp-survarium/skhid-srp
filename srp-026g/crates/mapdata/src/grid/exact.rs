@@ -35,7 +35,7 @@ pub(super) struct Walls {
 pub(super) enum WallFaces {
     /// Not a `walk` face (always ground to the slope test): the exact erosion's walls.
     NotWalk,
-    /// Any walker behaviour ([`Body::drop_room_walk_faces`]).
+    /// Any walker behaviour (`drop_room_walk_faces`).
     AnyWalker,
 }
 
@@ -274,7 +274,7 @@ impl WalkGrid {
         (self.body.radius - EXACT_SLACK_CELLS * self.cell).max(0.0)
     }
 
-    /// How near a wall may come to a walk-off's way ([`Body::drop_room`]), metres: the radius less half a cell. The way runs between
+    /// How near a wall may come to a walk-off's way (`drop_room`), metres: the radius less half a cell. The way runs between
     /// cell centres; a body walks off anywhere across its take-off's cell, up to half a cell aside of that line. With the radius
     /// less a quarter ([`Self::exact_clearance`]) the live bodies walked off 9 of the cut links (45 times; walls 0.19-0.29 m from
     /// the way at Tarakanovsky Fort); with half a cell 4 (14 times, all at one spot), and the cut take-offs had a live stuck note
@@ -337,7 +337,7 @@ impl WalkGrid {
             if !self.capsule_meets(walls, x, z, feet, self.body.stand_height) {
                 continue;
             }
-            if !self.body.crouch_only_floors || self.capsule_meets(walls, x, z, feet, self.body.crouch_height) {
+            if self.capsule_meets(walls, x, z, feet, self.body.crouch_height) {
                 alive[a] = false;
                 removed += 1;
             } else {
@@ -347,7 +347,7 @@ impl WalkGrid {
         (removed, crouch_only)
     }
 
-    /// Takes away the walk-offs ([`Body::drop_room`]) a wall blocks: a Drop link, or a GapDrop walked off ([`gap::Takeoff::WalkOff`]),
+    /// Takes away the walk-offs (`drop_room`) a wall blocks: a Drop link, or a GapDrop walked off ([`gap::Takeoff::WalkOff`]),
     /// whose way from the take-off's centre to the landing, or [`WALK_OFF_REACH_M`] on where the landing is nearer (the edge holds the
     /// capsule until there), comes nearer than [`Self::walk_off_clearance`] to a wall ahead of the take-off ([`Walls::nearest_ahead`])
     /// between a step over the take-off (stepped over) and the crouched height (a crouched body passes under what is higher). The

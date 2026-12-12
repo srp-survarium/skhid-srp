@@ -384,8 +384,8 @@ fn sight(folder: &Folder, map: &MapData) -> Result<RayTree, String> {
 }
 
 /// The key the bench's grid cache files a map's grid by (`bots::tests::grid_cache::world`): the server's grid key of the walker
-/// triangles, the play area, the cell, the body, the seeds and the links, then the spawns, and the map file's digest when the
-/// body flies the rim jumps. A file of another key is not read ([`WalkGrid::read`] checks it), so a key that differs only
+/// triangles, the play area, the cell, the body, the seeds and the links, then the spawns, and the map file's digest (every
+/// body flies the rim jumps since S10c). A file of another key is not read ([`WalkGrid::read`] checks it), so a key that differs only
 /// finds no file.
 fn bench_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, body: mapdata::Body, links: mapdata::OffMeshLinks) -> u64 {
     let mut digest = Digest::new();
@@ -401,9 +401,7 @@ fn bench_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, body: m
     for spawn in &map.spawns {
         [spawn.position.x, spawn.position.y, spawn.position.z].into_iter().for_each(|v| digest.f32(v));
     }
-    if body.rim_jumps {
-        digest.u64(map_file);
-    }
+    digest.u64(map_file);
     digest.finish()
 }
 

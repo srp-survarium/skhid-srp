@@ -1,4 +1,4 @@
-//! [bot traps, ledge line-up] The low risers a walking body does not get up ([`super::Body::walk_gait`]).
+//! [bot traps, ledge line-up] The low risers a walking body does not get up (`walk_gait`).
 //!
 //! A Walk link rising less than [`super::Body::walked_step`] is walked at any gait ([`super::WalkGait::Any`]), and the routes, the
 //! motor's look-ahead and the pull walk it. Some do not walk. On level_06 day 4 the bots held forward for 4 s or more at
