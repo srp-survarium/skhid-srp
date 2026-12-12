@@ -268,6 +268,7 @@ engine_query_usables	0x2dc390	ESI:result ESP+4:geometry ESP+8:cast ESP+12:offset
 engine_can_use	survarium::usable_object+0x30	ECX:usable ESP+4:user	unsigned char engine_can_use(struct usable_object *usable, struct usable_user *user)	virtual	
 engine_usable_transform	survarium::usable_object+0x44	ECX:usable ESP+4:matrix	void engine_usable_transform(struct usable_object *usable, float *matrix)	virtual	
 engine_mt_free	0x0eb5b0	ECX:allocator ESP+4:block ESP+8:function ESP+12:file ESP+16:line	void engine_mt_free(struct pthreads3_allocator *allocator, void *block, const char *function, const char *file, unsigned int line)	thiscall	
+engine_archive_sign_size	0x043750	-	unsigned int engine_archive_sign_size(void)	cdecl	
 engine_discard_playing_order	0x2717e0	ESP+4:lobby ESP+8:left	void engine_discard_playing_order(struct lobby_client *client, unsigned int left)	stdcall	
 engine_finish_key_binding	0x2015a0	EDI:options	void engine_finish_key_binding(struct game_options *options)	thunk	
 engine_process_key_input	0x2010e0	EDX:key ESP+4:menu	unsigned char engine_process_key_input(unsigned int key, struct game_options *menu)	thunk	

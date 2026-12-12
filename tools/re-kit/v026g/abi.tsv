@@ -141,6 +141,9 @@ va	name	source	ret_cleanup	result
 0x00043320	vostok::vfs::archive_mounter::mount_fat	manual	8	
 0x00044760	vostok::vfs::query_mount_arguments::query_mount_arguments	manual	0	
 0x00044bd0	vostok::vfs::query_mount_arguments::mount_archive	manual	0	
+0x00043100	vostok::vfs::archive_mounter::mount_archive_to_parent	manual	12	void: the archive's file table read into a block of the mount's allocator ([edi+4C0h], vtable +10h at 0x431B2: the table's bytes + 1, "archive nodes") kept at [edi+534h], then mount_fat; no block: [edi+44h] = 3 (out of memory) and "can't mount archive: out of memory"
+0x00043750	vostok::vfs::archive_mounter get_sign_size callback call (boost::function 0x21E5138) [descriptive]	manual	0	EAX: the bytes of a file table's signature, from the function installed at 0x21E5138 (0x12A00: 100h); an empty one throws (0x113100)
+0x0004aee0	vostok::vfs::free_node_impl	manual	0	void: the node freed by its kind with the allocator's vtable +18h (ECX = EBX, the allocator, from 0x4B056); an archive mount root's file table (the root's +398h) at free_node.cpp line 9Ch (0x4B2F7..0x4B343); calls itself for the root's erased nodes (0x4B078)
 0x00045140	vostok::vfs::vfs_hashset::find_no_branch_lock	manual	20	
 0x00045270	vostok::vfs::vfs_hashset::find_no_branch_lock	manual	8	
 0x000452e0	vostok::vfs::vfs_hashset::find_no_lock	manual	8	EAX: the first node of the path's equal range, or 0
