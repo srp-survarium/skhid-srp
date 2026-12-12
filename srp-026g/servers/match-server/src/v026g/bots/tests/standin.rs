@@ -580,9 +580,8 @@ pub(crate) struct Game {
     pub(crate) points: [u32; 2],
     /// Team Deathmatch's tickets.
     pub(crate) tickets: Option<[u32; 2]>,
-    /// Timed batteries: the next one's time, and every how long one
-    /// appears by a station (round the stations in turn).
-    pub(crate) timed: Option<(u32, u32)>,
+    /// Timed batteries: the game's rule ([`super::standin_timed`]).
+    pub(crate) timed: Option<super::standin_timed::TimedRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
     /// By place: its bot's kit now (`Reflex::arms`), which a body's weapon is
     /// filled from at a spawn or a switch (A277, [`standin_weapon::Fill`]);
@@ -865,7 +864,7 @@ pub(crate) fn soak_world_with(solids: &[mapdata::Triangle]) -> Arc<World> {
             use_shapes: vec![use_box(Vec3::new(x, 0.0, z))],
         };
         map.containers = vec![container(0, 0, 12.0, 30.0), container(1, 1, 68.0, 30.0)];
-        map.stations = vec![Vec3::new(40.0, 0.0, 33.0), Vec3::new(30.0, 0.0, 5.0)];
+        map.stations = vec![mapdata::project::Station::at(Vec3::new(40.0, 0.0, 33.0)), mapdata::project::Station::at(Vec3::new(30.0, 0.0, 5.0))];
         map.battery_spawners = [(40.0, 33.0), (25.0, 12.0), (55.0, 12.0)]
             .iter()
             .map(|&(x, z)| BatterySpawner {
@@ -949,7 +948,7 @@ impl Game {
         teams: &[u8],
         seed: u64,
         tickets: Option<u32>,
-        timed: Option<u32>,
+        timed: Option<super::standin_timed::TimedRule>,
     ) -> Self {
         let containers = world
             .map
@@ -1043,7 +1042,7 @@ impl Game {
             last_kills: vec![0; teams.len()],
             points: [0, 0],
             tickets: tickets.map(|t| [t, t]),
-            timed: timed.map(|every| (every, every)),
+            timed,
             inputs: vec![VecDeque::new(); teams.len()],
             kits: vec![None; teams.len()],
             history: VecDeque::new(),
@@ -1953,15 +1952,10 @@ impl Game {
             self.nudge = Some((m, next + NUDGE_EVERY_MS));
             self.nudge_one(m, tick);
         }
-        // Timed batteries: one appears by the next station in turn.
-        if let Some((next, every)) = self.timed
-            && tick >= next
-        {
-            let stations = &self.world.map.stations;
-            let at = stations[self.batteries.len() % stations.len()];
-            self.batteries
-                .push(Lying::Free(at + Vec3::new(1.5, 0.3, 0.0), 0));
-            self.timed = Some((next + every, every));
+        // Timed batteries: the game's rule.
+        let placed = self.batteries.len();
+        if let Some(at) = self.timed.as_mut().and_then(|timed| timed.tick(tick, placed)) {
+            self.batteries.push(Lying::Free(at, 0));
         }
     }
 
@@ -3461,7 +3455,7 @@ impl Game {
             stats: self.stats.clone(),
             points: Some(self.tickets.unwrap_or(self.points)),
             can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
-            next_battery: self.timed.map(|(next, _)| next),
+            next_battery: self.timed.as_ref().and_then(|timed| timed.due(self.batteries.len())),
             batteries: self
                 .batteries
                 .iter()

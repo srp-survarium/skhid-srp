@@ -217,6 +217,7 @@ va	status	ref_021d	name
 0x000e5120	reviewed	0x000b0979	vostok::memory::doug_lea_allocator::call_malloc
 0x000e5140	reviewed	0x000b098d	vostok::memory::doug_lea_allocator::call_realloc
 0x000e5160	reviewed	0x000b09a3	vostok::memory::doug_lea_allocator::call_free
+0x000e57a0	verified		vostok::timing::initialize
 0x000eb590	observed		vostok::memory::mt_allocator::call_realloc
 0x000eb5b0	observed		vostok::memory::mt_allocator::call_free
 0x000e51a0	reviewed	0x000b09b3	vostok::memory::doug_lea_allocator::total_size

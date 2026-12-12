@@ -3218,6 +3218,12 @@ WEIGHT_UI_HOOKS = (
 INSTALLS[0x22110F] = (JUMP, "cache player stamina config for this lobby; preserve machine, replay mov eax,[esi+108h]", None, None)
 INSTALLS[0x2222EB] = (CALLEE, "weight GFx Invoke: same current/capacity plus weight penalties and sprint state; ret 16", None, None)
 
+# timing::initialize measures TSC MHz for its startup log against the performance counter.
+STARTUP_CLOCK_HOOKS = (
+    (0xE5828, bytes.fromhex("8b4808034c24188b400c1344241c"), "startup_clock_deadline", 0xE9),
+)
+INSTALLS[0xE5828] = (JUMP, "shorten the CPU MHz sampling interval; EAX:ECX is the QPC deadline, EDX:ESI the current TSC", None, None)
+
 # Bullet lifetime is bounded by the level, never by past transient bodies.
 BULLET_BOUNDS_HOOKS = (
     (0x758E1, bytes.fromhex("f6450c0a0f844c010000"), "bullet_bounds_static", 0xE9),
@@ -3629,6 +3635,7 @@ ArenaBlock = linker.ArenaBlock
 ARENA = (
     ArenaBlock("bullet_bounds.code", "code", 0x1000, ("bullet_bounds_026g.asm",)),
     ArenaBlock("match_stat_map.code", "code", 0x10, ("match_stat_map_026g.asm",)),
+    ArenaBlock("startup_clock.code", "code", 0x10, ("startup_clock_026g.asm",)),
     ArenaBlock("weight_ui.code", "code", 0x1000, ("weight_ui_026g.asm", "weight_ui_026g.c")),
     ArenaBlock("weight_ui.state", "state", 0x1000, ("weight_ui_026g.c",)),
     # Research, patch 53: four aligned asm entries and stubs, then Rust
@@ -4883,7 +4890,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *REPLAY_OPEN_RESULT)
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
-                        + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
+                        + STARTUP_CLOCK_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
                         + ANISOTROPY_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].

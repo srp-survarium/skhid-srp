@@ -26,10 +26,32 @@ these rules in the lockstep; the server only relays entries and inputs and ends 
   Counted: the draw replayed from a world's seed gives the point used in 49,250 of 49,256 clean cases; bodies spawn
   as near an enemy as the average point of their team (a mean 83.2 m against 83.2).
 - A spawn takes the kit chosen for the next life, resets the body and the damage model, and sets the protection.
-- **The stations of the timed battery mode**: only `spawn_points_count` of a map's stations are active (3; 2 on one
-  map), drawn at the match's start by each station's `spawners_weight` on the gather rule's generator (0x315250),
-  whose seed is the match's seed advanced a fixed number of steps a map (535 of 535 recordings). The server chooses
-  the match's seed, so the active stations can be computed from the server's own data.
+- **The stations of the timed battery mode** (`match_time_vi_spawn_rule`, read 2026-12-11; the code:
+  `mapdata::stations`, the stand-in's rule `bots/tests/standin_timed.rs`):
+  - The rule's generator (`m_spawner_random`, +0x140) starts at the options' match id (the constructor 0x3139DF reads
+    it from the world, where `match_options::deserialize` put it). A step is x 0x08088405 + 1; a draw below `n` is the
+    high half of the step times `n`.
+  - At the rule's cook (0x2F3D4E) `spawn_points_count` stations are put in play (3; 2 on level_08), one a round
+    (0x315250): `r` drawn below the weights (`spawners_weight`) of the stations not in play yet, then those stations
+    walked in the project's order, `r` not above a station's weight putting it in play, else dropping by it.
+  - The batteries' places, at the same cook: the spawners (`attached_objects.spawners`) of the stations in play, station
+    after station, each in its own order (0x314D50), shuffled (0x3175C0: one step and a swap for each place from the
+    second); then walked again and again from the start (slot 20, 0x315130), taking a spawner not taken yet whose
+    station, counted with it, leaves the stations in play at most 2 apart (0x315090), until each battery has one.
+  - The tick (0x3148A0): at the start the first is due one period on; at each instant `(variation - start + now) %
+    period == 0` the due time is drawn again as `now` plus a number below twice the variation; at the due time battery
+    `k` comes at its place and the due time moves on a period. So battery `k` comes `k` periods (60 s) after the start,
+    give or take the variation (10 s), whatever came before; then `st_on_spawn_victory_item` goes to everyone, with no
+    place.
+  - What a player sees: the stations in play have their props switched on and are the minimap's station icons from the
+    match's start (`on_match_ready` 0x315450, `fill_match_hud_state` 0x315F70, `update_minimap_objects` 0x238CC9);
+    the others have no icon (their props, LIKELY, are not in the world). The world carries the generator but not which
+    stations are in play: each game draws them.
+  - Checked on live recordings (`crates/mapdata/tests/station_draw_recordings.rs`, `srp-station-draw`): 313 of 313
+    Timed matches of levels 1-8 (2026-10-16..11-12; 111 on the day maps, each day map 6 to 25), every weather the
+    stock projects have: the first world's generator is the one after the draw and the shuffle from the options'
+    match id in every match, and 2,989 of 2,989 batteries seen lying in the world of their spawn lay at the spawner
+    the draw gives them. Not covered: London and the ported 0.69 maps (no Player vs Bots there).
 
 ## Spawn protection (the damage model's invulnerability end and attenuation)
 
