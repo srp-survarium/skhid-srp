@@ -3,6 +3,33 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-12 — Five More Minutes, moving artwork
+
+Local match 0x6d85b647 on level_08/day_4 reached play with the
+every-third-headshot client and eleven bots. The owner saw the whole
+skin blur on the moving poses. The original 4096² sheet exceeded the
+largest texture pool. The revised packs use 2048², keep the diffuse
+sample outside the moving regions and use it everywhere while the
+sheet streams in. Built with `risingsun/dance.py`. The updated shader
+has not been tried in game. No release.
+
+## 2026-12-12 — Five More Minutes, every third headshot
+
+The HUD now uses the existing cause icon’s low byte and the local
+player’s spawn time. Each third confirmed headshot kill in a life
+starts the dance. Death and match start clear progress and motion.
+This affects presentation only. The local revision 94 preview is in
+`private/five-more-minutes-bots`. No release.
+
+`tools/check kill-feed-once` passed on its own after a concurrent
+archive build failed. In `tools/check patches-crate weapon-bake-coordinates
+kill-feed-once`, the four crab tests passed and the linked renderer
+fixture saw the third and sixth headshots, stale and duplicate events,
+bakes and death. The suites still hit the earlier skill timing failure
+(915 passed, 1 failed, 5 ignored) and the separate camo fixture’s
+unmapped read. Clippy reproduced the existing diagnostics. Live visual
+confirmation of the third headshot remains open.
+
 ## 2026-12-12 — Five More Minutes
 
 The [crab dance](notes/weapon-camo.md#the-crab-dance) uses the existing HUD

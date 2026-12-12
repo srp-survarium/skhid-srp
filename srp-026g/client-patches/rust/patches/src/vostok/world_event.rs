@@ -6,7 +6,7 @@
 //! death").
 
 use super::context::Context;
-use super::types::Place;
+use super::types::{GameTime, Place};
 use super::world::read;
 use crate::raw;
 
@@ -89,15 +89,37 @@ pub fn line_death(ctx: &Context<'_>) -> Option<Death> {
     Some(Death { place: Place::new(u32::from(place))?, life: Life(life) })
 }
 
-/// The killer and the local place at the feed call. Both must name players.
-pub fn line_players(ctx: &Context<'_>) -> Option<(Place, Place)> {
-    // SAFETY: on_player_killed's stack arguments live through this hook.
-    let frame = unsafe { raw::site::kill_feed_line::frame(ctx) }?;
-    // SAFETY: the walker passes the HUD of its live game world and the
-    // low byte of its third argument is the killer's place.
-    let (world, killer) = unsafe { (frame.ui()?.world()?, read(frame.killer())) };
-    let local = super::world::GameWorld::of(world, ctx.thread()).network_client()?.local_place()?;
-    Some((Place::new(u32::from(killer))?, Place::new(u32::from(local))?))
+/// A shown line that changes the local player's headshot count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LocalLine {
+    Death,
+    Headshot(Life),
+}
+
+pub fn local_line(ctx: &Context<'_>, death: Death) -> Option<LocalLine> {
+    use raw::site::kill_feed_line as site;
+    // SAFETY: on_player_killed's arguments and the UI passed by the walker
+    // are live through this hook.
+    let frame = unsafe { site::frame(ctx) }?;
+    // SAFETY: the live HUD's world, as above.
+    let world = unsafe { frame.ui()?.world()? };
+    let player = super::world::GameWorld::of(world, ctx.thread()).network_client()?.local_player()?;
+    let local = Place::new(u32::from(player.place()))?;
+    // A suicide or a death without a killer still ends this run.
+    if local == death.place {
+        return Some(LocalLine::Death);
+    }
+    // SAFETY: as above. The cause is the low byte, separate from the
+    // other icons carried in the same argument.
+    let (killer, cause) = unsafe { (read(frame.killer()), read(frame.cause())) };
+    if cause != 1 || Place::new(u32::from(killer))? != local || !player.alive() {
+        return None;
+    }
+    // The HUD waits for a sealed event. A fast respawn can precede its line.
+    // SAFETY: the walker still owns this same kill event while adding its line.
+    let time = GameTime(unsafe { read(site::event(ctx)?.time()) });
+    let spawn = GameTime(player.spawned());
+    spawn.not_after(time).then_some(LocalLine::Headshot(Life(spawn.0)))
 }
 
 /// A hit event the hud's walker handed sealed (`hud.world_event_hit`): the

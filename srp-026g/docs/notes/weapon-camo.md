@@ -883,28 +883,39 @@ python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
 #### The crab dance
 
 In first person the eleven crabs on Five More Minutes lean in opposite
-directions after a local kill. Two full swings and one small swing take
-about two seconds. The little crab on the sleeper stays with the drawing.
-The next kill restarts the motion. The event is the single line admitted
-by the HUD for that death. Missing players, self kills and repeats have
-no effect. The clock is local to the client and resets at match start.
-No extra match data is saved or transmitted.
+directions on the third, sixth and every subsequent third headshot kill
+in one life. Two full swings and one small swing take about two seconds.
+The little crab on the sleeper stays with the drawing.
+
+The HUD contributes one confirmed line per death. Only the local player's
+headshot icon counts, including a headshot with extra icons. Other kills
+leave the count alone. The count can advance during the dance. Each new
+group of three starts the motion again. Death or match start clears both
+the count and the motion. The player's spawn time separates lives, so a
+line from before a respawn cannot count in the new life. All of this
+runs on the client. No extra match data is saved or transmitted.
 
 Run the last step after building the four illustrations. It needs london-v042@7
-and produces weapon-modules@47 and weapon-decal-uv@30.
+and produces weapon-modules@48 and weapon-decal-uv@31.
 
 ```sh
 python3 "$art/dance.py" --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
     --game-data srp-026g/target/release/srp-game-data
 ```
 
-The neutral pose keeps the original diffuse texture. The moving poses use
-the four quadrants of a 4096² BC3 sheet in the Fresnel slot. Alpha holds
-the original Fresnel field. Only this material has the exact Fresnel floor
-2⁻¹⁸ that selects that layout. On an unbaked foreground draw the first two
+The diffuse texture stays in place. The four poses share a 2048² BC3
+sheet in the Fresnel slot. Alpha holds the original Fresnel field.
+Only this material has the exact Fresnel floor 2⁻¹⁷ that selects this
+layout. Each quadrant stores only the 24 × 24 regions that differ in
+at least one pose, with a four-pixel border for filtering. A central
+directory maps the original coordinates to each region. Empty entries
+keep the diffuse sample. All smaller mips leave the directory blank, so
+a client waiting for the full texture still displays the original drawing.
+
+On an unbaked foreground draw the first two
 channel values give a tile centre, each 0.25 or 0.75. Only 1 selects the
 decal coordinates. A surface with an existing bake keeps its decals and
 the neutral pose. The linked-client fixture in
-`check_weapon_bake_coordinates_026g.py` drives a synthetic kill through the
-HUD and inspects the renderer’s constants, including intervening world
-and baked draws.
+`check_weapon_bake_coordinates_026g.py` drives synthetic feed lines through
+the HUD and checks the third and sixth headshots, a respawn, repeated
+lines, normal kills, intervening world draws and existing bakes.

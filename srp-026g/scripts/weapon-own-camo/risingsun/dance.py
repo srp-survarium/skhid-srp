@@ -22,7 +22,7 @@ import importlib.util
 spec = importlib.util.spec_from_file_location('decal_uv', HERE.parents[1] / 'weapon-decal-uv/make_pack.py')
 decal_uv = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(decal_uv)
-from shaders import POSE_SHEET  # noqa: E402
+from shaders import POSE_SHEET, POSE_SIZE, POSE_TILE, POSE_BORDER  # noqa: E402
 
 ORIGINAL = 'weapons/assault/ash_12/ash_12'
 PAINT = 'weapons/assault/ash_12/nap_12'
@@ -61,46 +61,81 @@ def poses(files, work):
             raise ValueError('Neutral projection differs from the selected plate')
 
 
-def sheet(frames, original):
-    """BC3 alpha is the full original Fresnel field. Each RGB quadrant holds one 2K pose."""
+def pose_blocks(frames, neutral):
+    """Keep the original BC1 blocks. Store only tiles changed by at least one pose."""
+    side = POSE_SIZE // 4
+    tile = POSE_TILE // 4
+    edge = POSE_BORDER // 4
+    stride = tile + 2 * edge
+    grid = (side + tile - 1) // tile
+    origin = (side - grid) // 2
+
+    def colours(dds):
+        if dds[84:88] != b'DXT1' or struct.unpack_from('<II', dds, 12) != (POSE_SIZE, POSE_SIZE):
+            raise ValueError('Expected native 2K colour maps')
+        blocks = np.frombuffer(dds, '<u8', count=side**2, offset=128).reshape(side, side)
+        if np.any((blocks & 65535) < ((blocks >> 16) & 65535)):
+            raise ValueError('Transparent BC1 mode in an opaque pose')
+        return blocks
+
+    poses = np.stack([colours(frame) for frame in frames])
+    changed = (poses != colours(neutral)).any(axis=0)
+    pad = grid * tile - side
+    occupied = np.pad(changed, ((0, pad), (0, pad))).reshape(grid, tile, grid, tile).any(axis=(1, 3))
+    # A directory block per source tile in the middle of the four quadrants.
+    # R and B are five-bit slot coordinates, G is the presence bit.
+    # Only the corner facing the centre of the sheet is reserved in each
+    # quadrant. The slot coordinates are mirrored when addressing the right
+    # or bottom quadrant, so every pose has the same 988 available slots.
+    slots = [(y, x) for y in range(32) for x in range(32) if y < 26 or x < 26]
+    if occupied.sum() > len(slots):
+        raise ValueError(f'Crab poses need {occupied.sum()} slots, have {len(slots)}')
+    packed = np.zeros((side, side), '<u8')
+    padded = np.pad(poses, ((0, 0), (edge, edge + pad), (edge, edge + pad)), mode='wrap')
+    for (row, col), (y, x) in zip(np.argwhere(occupied), slots):
+        colour = (x << 11) | (63 << 5) | y
+        packed[origin + row, origin + col] = colour | (colour << 16)
+        sy, sx = row * tile, col * tile
+        for i in range(4):
+            ty = (63 - y if i >= 2 else y) * stride
+            tx = (63 - x if i % 2 else x) * stride
+            packed[ty:ty+stride, tx:tx+stride] = padded[i, sy:sy+stride, sx:sx+stride]
+    return packed
+
+
+def sheet(frames, neutral, original):
+    """A native-size sRGB sheet. Alpha remains the original linear Fresnel field."""
     header = bytearray(original[:128])
-    assert struct.unpack_from('<II', header, 12) == (2048, 2048) and header[84:88] == b'DXT1'
-    assert len(frames) == 4 and all(frame[84:88] == b'DXT1' for frame in frames)
-    size = 4096
-    mips = size.bit_length() - 2
-    struct.pack_into('<II', header, 12, size, size)
-    struct.pack_into('<I', header, 28, mips)
     header[84:88] = b'DXT5'
-    alpha = Image.open(io.BytesIO(original)).getchannel('G').resize((size, size), Image.Resampling.BILINEAR)
+    tiles = pose_blocks(frames, neutral)
+    # Downsample the padded tiles for filtered reads. A black directory in
+    # every smaller mip keeps the resting art until the top mip is resident.
+    colour = Image.open(io.BytesIO(neutral[:128] + tiles.tobytes())).convert('RGB')
     blocks = bytearray()
     position = 128
-    for level in range(mips):
-        side = size >> level
-        rgba = Image.new('RGBA', (side, side))
+    for level in range(struct.unpack_from('<I', header, 28)[0]):
+        side = POSE_SIZE >> level
+        small_header = bytearray(original[:128])
+        struct.pack_into('<II', small_header, 12, side, side)
+        struct.pack_into('<I', small_header, 28, 1)
+        end = position + side * side // 2
+        alpha = Image.open(io.BytesIO(small_header + original[position:end])).getchannel('G')
+        position = end
+        rgba = colour.convert('RGBA')
         rgba.putalpha(alpha)
-        if side == 4:
-            # One last block shared by the four quadrants.
-            rgba.paste(Image.open(io.BytesIO(frames[0])).convert('RGB').resize((4, 4)), (0, 0))
-            rgba.putalpha(alpha)
         buf = io.BytesIO()
         rgba.save(buf, format='DDS', pixel_format='DXT5')
         packed = np.frombuffer(buf.getbuffer(), np.uint8, offset=128).reshape(side//4, side//4, 16)
-        if side > 4:
-            n = side // 8
-            for i, frame in enumerate(frames):
-                x, y = i % 2 * n, i // 2 * n
-                tile = np.frombuffer(frame, np.uint8, count=n*n*8, offset=position).reshape(n, n, 8)
-                # Opaque BC1 uses the same colour block as BC3.
-                endpoints = tile.view('<u2')
-                if np.any(endpoints[..., 0] < endpoints[..., 1]):
-                    raise ValueError('Transparent BC1 mode in an opaque pose')
-                packed[y:y+n, x:x+n, 8:] = tile
-            position += n*n*8
+        if level == 0:
+            packed[:, :, 8:] = tiles.view(np.uint8).reshape(side//4, side//4, 8)
+        else:
+            lo = max(0, (side * 13 // 32 - 1) // 4)
+            packed[lo:side//4-lo, lo:side//4-lo, 8:] = 0
         blocks.extend(packed.tobytes())
-        alpha = alpha.resize((side//2, side//2), Image.Resampling.BOX)
-    assert all(position == len(frame)-1 for frame in frames)
+        colour = colour.resize((side//2, side//2), Image.Resampling.BOX)
+    assert position == len(original) - 1
     struct.pack_into('<I', header, 20, len(blocks)+1)
-    return bytes(header + blocks + original[-1:])
+    return bytes(header + blocks + neutral[-1:])
 
 
 def run(args, work):
@@ -118,16 +153,19 @@ def run(args, work):
     assert painted.bcw.loads(new_mat)['material']['g_stage']['effect']['constant_fresnel_min']['value'] == POSE_SHEET
     source = files / f'textures/{ORIGINAL}_fmap.dds'
     frames = list(poses(files, work))
-    added = {f'textures/{PAINT}_fmap.dds': sheet(frames, source.read_bytes()),
-             f'textures/{PAINT}_fmap.options': source.with_suffix('.options').read_bytes()}
+    base = files / f'textures/{PAINT}.dds'
+    options = painted.bcw.loads(base.with_suffix('.options').read_bytes())
+    options['options']['format'] = 'DXT5'
+    added = {f'textures/{PAINT}_fmap.dds': sheet(frames, base.read_bytes(), source.read_bytes()),
+             f'textures/{PAINT}_fmap.options': painted.bcw.dump(options)}
     inputs = decal_uv.shader_sources(args.game_data, ['--db', args.stock], [args.packs / 'london-v042-7'], work)
     programs = {}
     for path, (_, original) in inputs.items():
         if '/gbuffer_pass.ps/' in path and (old_uv / 'files' / path).exists():
             programs[path] = decal_uv.FAMILIES['gbuffer_pass.ps'](original.read_bytes())
     assert len(programs) == 184
-    note = 'Five More Minutes crab poses (scripts/weapon-own-camo/risingsun/dance.py)'
-    mods, uv = work / 'weapon-modules-47', work / 'weapon-decal-uv-30'
+    note = 'Five More Minutes sparse crab poses (scripts/weapon-own-camo/risingsun/dance.py)'
+    mods, uv = work / 'weapon-modules-48', work / 'weapon-decal-uv-31'
     record = json.loads(src.with_suffix('.modules-069d.json').read_text())
     record['files'] += len(added)
     record_path = mods.with_suffix('.modules-069d.json')

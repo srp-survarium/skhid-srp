@@ -50,12 +50,18 @@ def check(original, built):
     patched.emu.mem_write(tick, b'\xa1' + (tick + 16).to_bytes(4, 'little') + b'\xc3')
     patched.word(0x870090, tick)
 
-    def line(ms, victim, killer, repeat=False):
+    patched.word(player + 0x328, 100)
+    patched.word(player + 0x33c, 0xff)
+
+    def line(ms, victim, killer, cause=1, *, repeat=False, life=77):
         patched.word(tick + 16, ms)
         patched.word(event, victim | (killer << 8))
-        patched.word(event + 8, 77)
+        patched.word(event + 4, cause)
+        patched.word(event + 8, life)
+        patched.word(event + 0x24, ms)
         patched.word(sp + 8, victim)
         patched.word(sp + 12, killer)
+        patched.word(sp + 20, cause)
         patched.span(0x237C70, 0x238224 if repeat else 0x237C76, {UC_X86_REG_EDI: event})
 
     def pose(ms, x=0., y=0., foreground=True, baked=False):
@@ -69,15 +75,37 @@ def check(original, built):
     line(100, 4, 2)
     line(110, 3, 3)
     line(120, 1, 0xff)
-    pose(310)
-    line(1000, 5, 3)
+    line(200, 5, 3)
+    line(220, 5, 3, repeat=True)
+    line(240, 2, 3, 0x0100)  # extra icon alone
+    line(260, 6, 3)
+    pose(460)
+    line(500, 3, 0xff, 3, life=100)  # local death without a killer
+    patched.word(player + 0x33c, 0)
+    line(600, 7, 3)
+    patched.word(player + 0x33c, 0xff)
+    patched.word(player + 0x328, 710)
+    line(700, 8, 3)  # sealed after respawn, from before it
+    line(750, 9, 3)
+    line(780, 10, 3, 0)
+    line(800, 11, 3)
+    line(820, 11, 3, repeat=True)
+    pose(990)
+    line(1000, 12, 3, 0x0201)  # third, even with an extra icon
     pose(1200, .75, .75)
     pose(1200, foreground=False)
     pose(1200, baked=True)
-    line(1300, 5, 3, repeat=True)
+    line(1300, 12, 3, repeat=True)
+    line(1350, 13, 3)
     pose(1600, .25, .25)
     pose(3100)
-    print("local HUD kill turned both ways, skipped a duplicate, self and other kills, preserved bakes, then rested")
+    line(3150, 14, 3)
+    pose(3350)
+    line(3400, 15, 3)  # sixth
+    pose(3600, .75, .75)
+    line(3650, 3, 2, life=710)
+    pose(3700)
+    print("crabs danced on headshots 3 and 6 only, kept bakes, ignored stale and repeated lines, reset on death")
 
 
 if __name__ == '__main__':

@@ -1,21 +1,36 @@
-//! Five More Minutes. Only the local player's confirmed feed line starts
-//! the illustration. The render thread samples the same clock as the HUD.
+//! Five More Minutes. Every third confirmed local headshot kill in one
+//! life starts the animation. The renderer samples the HUD's clock.
 #![forbid(unsafe_code)]
 
+use crate::vostok::world_event::{Life, LocalLine};
 use crate::vostok::{Lock, Thread, files};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 struct Millis(u32);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-enum Dance {
+enum Count {
+    Zero,
+    One,
+    Two,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Motion {
     Still,
     Playing(Millis),
 }
 
+// The next group of three can start while the previous dance is playing.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Dance {
+    Idle,
+    Live { life: Life, count: Count, motion: Motion },
+}
+
 enum Event {
     Reset,
-    LocalKill(Millis),
+    Headshot(Life, Millis),
     Draw(Millis),
 }
 
@@ -51,35 +66,51 @@ impl Dance {
         const SWING: [Pose; 10] = [Rest, Right, FarRight, FarRight, Right, Rest, Left, FarLeft, FarLeft, Left];
         const SETTLE: [Pose; 5] = [Rest, Right, Right, Left, Left];
         match (self, event) {
-            (_, Event::Reset) | (Self::Still, Event::Draw(_)) => (Self::Still, Rest),
-            (_, Event::LocalKill(start)) => (Self::Playing(start), Rest),
-            (Self::Playing(start), Event::Draw(now)) => {
+            (_, Event::Reset) => (Self::Idle, Rest),
+            (Self::Live { life, count, motion }, Event::Headshot(current, now)) if current == life => {
+                let (count, motion) = match count {
+                    Count::Zero => (Count::One, motion),
+                    Count::One => (Count::Two, motion),
+                    Count::Two => (Count::Zero, Motion::Playing(now)),
+                };
+                (Self::Live { life, count, motion }, Rest)
+            }
+            (_, Event::Headshot(life, _)) => {
+                (Self::Live { life, count: Count::One, motion: Motion::Still }, Rest)
+            }
+            (Self::Live { life, count, motion: Motion::Playing(start) }, Event::Draw(now)) => {
                 let elapsed = now.0.wrapping_sub(start.0);
                 if elapsed >= 2084 {
-                    return (Self::Still, Rest);
+                    return (Self::Live { life, count, motion: Motion::Still }, Rest);
                 }
                 let frame = (elapsed * 12 / 1000) as usize;
                 (self, if frame < 20 { SWING[frame % 10] } else { SETTLE[frame - 20] })
             }
+            (_, Event::Draw(_)) => (self, Rest),
         }
     }
 }
 
-static DANCE: Lock<Dance> = Lock::new(Dance::Still);
+static DANCE: Lock<Dance> = Lock::new(Dance::Idle);
 
 pub(crate) fn reset(thread: &Thread) {
     DANCE.with(thread, |state| *state = state.step(Event::Reset).0);
 }
 
-pub(crate) fn local_kill(thread: &Thread) {
-    DANCE.with(thread, |state| *state = state.step(Event::LocalKill(Millis(files::tick_count()))).0);
+pub(crate) fn on_line(thread: &Thread, line: LocalLine) {
+    match line {
+        LocalLine::Death => reset(thread),
+        LocalLine::Headshot(life) => DANCE.with(thread, |state| {
+            *state = state.step(Event::Headshot(life, Millis(files::tick_count()))).0;
+        }),
+    }
 }
 
 pub(crate) fn draw(thread: &Thread) -> Pose {
     DANCE.with(thread, |state| {
-        if *state == Dance::Still {
+        let Dance::Live { motion: Motion::Playing(_), .. } = state else {
             return Pose::Rest;
-        }
+        };
         let (next, pose) = state.step(Event::Draw(Millis(files::tick_count())));
         *state = next;
         pose
@@ -90,10 +121,18 @@ pub(crate) fn draw(thread: &Thread) -> Pose {
 mod tests {
     use super::*;
 
+    fn head(dance: Dance, spawned: u32, now: u32) -> Dance {
+        dance.step(Event::Headshot(Life::spawned_at(spawned), Millis(now))).0
+    }
+
+    fn three(now: u32) -> Dance {
+        head(head(head(Dance::Idle, 1, 0), 1, 1), 1, now)
+    }
+
     #[test]
     fn two_swings_then_rest_across_clock_wrap() {
         let start = u32::MAX - 101;
-        let (dance, _) = Dance::Still.step(Event::LocalKill(Millis(start)));
+        let dance = three(start);
         let draw = |dt| dance.step(Event::Draw(Millis(start.wrapping_add(dt))));
         for offset in [0, 834] {
             assert_eq!(draw(offset + 180).1, Pose::FarRight);
@@ -104,15 +143,38 @@ mod tests {
         }
         assert_eq!(draw(1850).1, Pose::Right);
         assert_eq!(draw(2010).1, Pose::Left);
-        assert_eq!(draw(2084), (Dance::Still, Pose::Rest));
+        assert_eq!(draw(2084).1, Pose::Rest);
         assert_eq!(draw(2500).1.channels(), [0.0; 4]);
     }
 
     #[test]
-    fn a_second_kill_restarts_and_the_next_match_resets() {
-        let (dance, _) = Dance::Still.step(Event::LocalKill(Millis(12)));
-        let (again, _) = dance.step(Event::LocalKill(Millis(2012)));
-        assert_eq!(again.step(Event::Draw(Millis(2220))).1, Pose::FarRight);
-        assert_eq!(again.step(Event::Reset).0.step(Event::Draw(Millis(2220))), (Dance::Still, Pose::Rest));
+    fn every_third_headshot_in_a_life() {
+        let mut dance = Dance::Idle;
+        for n in 1..=9 {
+            let time = n * 3000;
+            dance = head(dance, 77, time);
+            let expected = if n % 3 == 0 { Pose::FarRight } else { Pose::Rest };
+            assert_eq!(dance.step(Event::Draw(Millis(time + 200))).1, expected);
+            dance = dance.step(Event::Draw(Millis(time + 2084))).0;
+        }
+    }
+
+    #[test]
+    fn preserve_progress_when_a_dance_finishes_or_restarts() {
+        let four = head(three(100), 1, 500);
+        assert_eq!(four.step(Event::Draw(Millis(700))).1, Pose::FarLeft);
+        let five = head(four, 1, 600);
+        assert_eq!(head(five, 1, 700).step(Event::Draw(Millis(900))).1, Pose::FarRight);
+        let rested = five.step(Event::Draw(Millis(2500))).0;
+        assert_eq!(head(rested, 1, 3000).step(Event::Draw(Millis(3200))).1, Pose::FarRight);
+    }
+
+    #[test]
+    fn death_match_start_or_changed_spawn_discards_progress_and_motion() {
+        let five = head(head(three(100), 1, 110), 1, 120);
+        let reset = five.step(Event::Reset).0;
+        assert_eq!(reset, Dance::Idle);
+        assert_eq!(head(reset, 1, 130).step(Event::Draw(Millis(330))).1, Pose::Rest);
+        assert_eq!(head(five, 2, 130), head(Dance::Idle, 2, 130));
     }
 }

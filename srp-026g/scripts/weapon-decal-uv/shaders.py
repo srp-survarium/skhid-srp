@@ -430,11 +430,14 @@ def channel_offset(resource):
 
 # An exact, nonzero Fresnel floor marks a four-pose colour sheet. The
 # original Fresnel green is in the sheet's alpha at normal model UVs.
-POSE_SHEET = 2 ** -18
+POSE_SHEET = 2 ** -17
+POSE_SIZE = 2048
+POSE_TILE = 24
+POSE_BORDER = 4
 
 
 def pose_samples(program, samples, cb, index, prefix):
-    """Reuse the original texture slots. Uniform branch, one extra read only during a swing."""
+    """A sparse, full-resolution overlay for the eleven crabs. Keep the native base draw."""
     by_channel = {c: op for op, c in samples}
     if not {0, 2} <= by_channel.keys():
         return
@@ -466,15 +469,55 @@ def pose_samples(program, samples, cb, index, prefix):
         ins(55, dest(f, 2), scalar(flags, 0), scalar(f, 3), scalar(f, 1)),
     ]
     after = program.ops.index(base) + 1
-    # Repeat within a tile. The same sampler, destination and colour
-    # swizzle as the native base read preserve the material's other work.
+    # The 2048 square holds four quadrants of padded tiles. A central
+    # directory has one solid BC block for each 24x24 source tile. A zero
+    # green channel leaves the native diffuse sample alone, including
+    # while streaming (all lower mips have empty directories).
+    stride = POSE_TILE + 2 * POSE_BORDER
+    grid = (POSE_SIZE + POSE_TILE - 1) // POSE_TILE
+    first = ((POSE_SIZE // 4 - grid) // 2 * 4 + 2) / POSE_SIZE
+    addr, dx, dy = program.temp(), program.temp(), program.temp()
+    tex = fresnel[5:7]
+    sampler = base[7:]
     program.ops[after:after] = [
-        ins(31 | (1 << 18), scalar(flags, 1)),  # if_nz
+        ins(31 | (1 << 18), scalar(flags, 1)),  # if_nz, uniform over the draw
+        # Derive the footprint before wrapping UVs or looking up the
+        # individual tile. A tile boundary must never select a coarse mip.
+        ins(11, dest(dx, 3), pair(7, INPUT)),
+        ins(12, dest(dy, 3), pair(7, INPUT)),
+        ins(15, dest(flags, 4), pair(dx), pair(dx)),
+        ins(15, dest(flags, 8), pair(dy), pair(dy)),
+        ins(52, dest(flags, 4), scalar(flags, 2), scalar(flags, 3)),
+        ins(49, dest(flags, 4), scalar(flags, 2), value(float_bits((POSE_BORDER / POSE_SIZE)**2))),
         ins(26, dest(uv, 3), pair(7, INPUT)),
-        ins(50, dest(uv, 3), pair(uv), value(float_bits(.5)), vector(-.25, -.25, 0, 0)),
-        ins(0, dest(uv, 3), pair(uv), [0x208046, cb, index]),
-        ins(69, base[1:3], pair(uv), [base[5], fresnel[6]], base[7:]),
-        ins(21),  # endif
+        ins(56, dest(uv, 3), pair(uv), value(float_bits(POSE_SIZE / POSE_TILE))),
+        ins(65, dest(addr, 3), pair(uv)),  # floor
+        ins(50, dest(addr, 3), pair(addr), value(float_bits(4 / POSE_SIZE)), value(float_bits(first))),
+        ins(72, dest(addr, 15), pair(addr), tex, sampler, value(0)),
+        ins(1, dest(flags, 4), scalar(flags, 2), scalar(addr, 1)),
+        ins(31 | (1 << 18), scalar(flags, 2)),
+        # The sheet uses the same sRGB read as the base. Recover the
+        # directory's five-bit R and B coordinates. Rounding gives the
+        # right answer even at codes 0 and 1 on the linear toe.
+        ins(52, dest(addr, 3), swizzled(addr, 'xzxx'), value(float_bits(1e-6))),
+        ins(47, dest(addr, 3), pair(addr)),
+        ins(56, dest(addr, 3), pair(addr), value(float_bits(1 / 2.4))),
+        ins(25, dest(addr, 3), pair(addr)),
+        ins(50, dest(addr, 3), pair(addr), value(float_bits(31 * 1.055)), value(float_bits(-31 * .055))),
+        ins(52, dest(addr, 3), pair(addr), value(0)),
+        ins(64, dest(addr, 3), pair(addr)),  # round_ne
+        # The two signed directions pick the quadrant, mirrored about
+        # the sheet centre. Only the slot positions are mirrored.
+        ins(50, dest(addr, 3), pair(addr), value(float_bits(-4 * stride / POSE_SIZE)),
+            value(float_bits(2 - 2 * stride / POSE_SIZE))),
+        ins(0, dest(flags, 12), [0x208406, cb, index], value(float_bits(-.5))),
+        ins(50, dest(addr, 3), pair(addr), swizzled(flags, 'zwzw'), value(float_bits(.5))),
+        ins(26, dest(uv, 3), pair(uv)),
+        ins(0, dest(uv, 3), pair(uv), value(float_bits(-.5))),
+        ins(50, dest(uv, 3), pair(uv), value(float_bits(POSE_TILE / POSE_SIZE)), pair(addr)),
+        ins(73, dest(base[2], 7), pair(uv), [base[5], fresnel[6]], sampler, pair(dx), pair(dy)),
+        ins(21),
+        ins(21),
     ]
 
 

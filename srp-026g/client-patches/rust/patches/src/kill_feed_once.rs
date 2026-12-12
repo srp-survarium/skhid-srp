@@ -83,10 +83,8 @@ pub fn on_line(ctx: &mut Context<'_>) -> Flow<KillFeedOnceOnLineExit> {
     match step(ctx, Event::Line(death)) {
         Feed::Repeat => Flow::Exit(KillFeedOnceOnLineExit::Quiet),
         Feed::Show => {
-            if let Some((killer, local)) = world_event::line_players(ctx)
-                && killer == local && killer != death.place
-            {
-                crate::crab_dance::local_kill(ctx.thread());
+            if let Some(line) = world_event::local_line(ctx, death) {
+                crate::crab_dance::on_line(ctx.thread(), line);
             }
             Flow::Continue
         }
