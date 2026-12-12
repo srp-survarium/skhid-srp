@@ -1671,6 +1671,7 @@ files! {
     "paints/camo_own_mp_153_halloween2018.webp" => "image/webp",
     "paints/camo_own_msbs_carbine_summer21.webp" => "image/webp",
     "paints/camo_own_neostead.webp" => "image/webp",
+    "paints/camo_own_neostead_reshta.webp" => "image/webp",
     "paints/camo_own_palesse_ash_12_beavers.webp" => "image/webp",
     "paints/camo_own_palesse_ash_12_lynxes.webp" => "image/webp",
     "paints/camo_own_palesse_ash_12_wolves.webp" => "image/webp",
