@@ -2938,3 +2938,24 @@ va	status	ref_021d	name
 0x002d4c30	verified		survarium::game_state_history::unlink_oldest [descriptive]
 0x002d3c20	verified		survarium::game_state_history::item_at_or_before [descriptive]
 0x0027e6b0	verified		survarium::game_state_history::item_before [descriptive]
+0x0050e9c0	reviewed		Scaleform::GFx::AmpServer::GetInstance
+0x0086ef50	reviewed		Scaleform::GFx::AmpServer::GetInstance::default_server_exit [descriptive]
+0x00542600	reviewed		Scaleform::GFx::AMP::Server::Init
+0x00541e70	reviewed		Scaleform::GFx::AMP::Server::Server
+0x00543a90	reviewed		Scaleform::GFx::AMP::Server::AdvanceFrame
+0x0053e830	reviewed		Scaleform::GFx::AMP::Server::OpenConnection
+0x0053e8c0	reviewed		Scaleform::GFx::AMP::Server::CloseConnection
+0x0053ed90	reviewed		Scaleform::GFx::AMP::Server::SetState [descriptive]
+0x0053d040	reviewed		Scaleform::GFx::AMP::Server::SetListeningPort
+0x00540cd0	reviewed		Scaleform::GFx::AMP::Server::IsEnabled
+0x0053c900	reviewed		Scaleform::GFx::AMP::Server::IsProfiling [descriptive]
+0x0053c8a0	reviewed		Scaleform::GFx::AMP::Server::IsValidConnection [descriptive]
+0x0053f350	reviewed		Scaleform::GFx::AMP::Server::CollectMovieData [descriptive]
+0x0053e510	reviewed		Scaleform::GFx::AMP::Server::AddMovie
+0x0053ee60	reviewed		Scaleform::GFx::AMP::Server::RemoveMovie
+0x0053cd10	reviewed		Scaleform::GFx::AMP::Server::FindMovieByHeap
+0x005b1ae0	reviewed		Scaleform::GFx::AMP::ThreadMgr::ThreadMgr
+0x005b12f0	reviewed		Scaleform::GFx::AMP::ThreadMgr::InitAmp
+0x00570a70	reviewed		Scaleform::GFx::AMP::ViewStats::ViewStats
+0x002b8850	reviewed		Scaleform::AmpFunctionTimer::AmpFunctionTimer [descriptive]
+0x007991a0	reviewed		Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit [descriptive]
