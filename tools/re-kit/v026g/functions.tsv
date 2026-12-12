@@ -3,6 +3,7 @@ va	status	ref_021d	name
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
 0x000148b0	reviewed	0x000134bd	on_mounted_user_data
+0x0001c210	observed		vostok::fs_new::crc32 table initializer [descriptive]
 0x0001c450	observed	0x0001772f	vostok::engine::scaleform_log_output
 0x0001ef10	reviewed	0x00019675	vostok::render::one_way_render_channel::one_way_render_channel
 0x0001f090	reviewed	0x000197ce	vostok::render::one_way_render_channel::~one_way_render_channel
@@ -128,6 +129,7 @@ va	status	ref_021d	name
 0x00040eb0	reviewed	0x0002ff71	vostok::fs_new::windows_hdd_file_system::find_next
 0x00040f00	reviewed	0x0002ffb2	vostok::fs_new::windows_hdd_file_system::find_close
 0x000411e0	reviewed	0x00030153	vostok::fs_new::physical_path_info_data::physical_path_info_data
+0x00041fb0	verified		vostok::fs_new::path_crc32
 0x00042d30	reviewed	0x000379fa	vostok::vfs::archive_mounter::archive_mounter
 0x00043320	reviewed	0x00037db4	vostok::vfs::archive_mounter::mount_fat
 0x00044760	reviewed	0x000315a8	vostok::vfs::query_mount_arguments::query_mount_arguments
@@ -230,6 +232,9 @@ va	status	ref_021d	name
 0x000e7e80	reviewed	0x000b2e0b	vostok::resources::query_mount_physical
 0x000eb600	reviewed	0x000b5394	vostok::memory::doug_lea_allocator::usable_size_impl
 0x000f1850	reviewed	0x000baae3	vostok::resources::unmanaged_resource::~unmanaged_resource
+0x000f6b10	observed		vostok::configs::binary_config_value::operator[]
+0x000f6c00	observed		vostok::configs::binary_config_value::value_exists
+0x000f6d50	observed		vostok::configs::binary_config_value::find_child_by_crc
 0x000f6df0	reviewed	0x000be768	vostok::memory::writer_base::`scalar deleting destructor'
 0x000f6e30	reviewed	0x000be792	vostok::memory::writer_base::open_chunk
 0x000f6e90	reviewed	0x000be7e2	vostok::memory::writer_base::close_chunk
@@ -783,6 +788,8 @@ va	status	ref_021d	name
 0x001c7dd0	reviewed	0x0013939f	vostok::render::culling::portal_sector_system::sort_portals_and_calculate_rects_in_screen_space
 0x001c7e60	reviewed	0x00139413	vostok::render::culling::portal_sector_system::make_frustum_images
 0x001c83b0	observed		vostok::render::calculate_streaming_texture_factor
+0x001c8f60	observed		stlp_std::priv::__introsort_loop<float *>
+0x001c9040	observed		stlp_std::priv::__final_insertion_sort<float *>
 0x001c9370	reviewed	0x00139834	vostok::render::light::light
 0x001c9710	reviewed	0x00139a30	vostok::render::light::on_render_options_changed
 0x001c97d0	reviewed	0x00139a71	vostok::render::light::try_create_static_shadow_buffers
@@ -3048,3 +3055,8 @@ va	status	ref_021d	name
 0x005242e0	reviewed		Scaleform::Render::RawImage::GetTexture
 0x0059c4f0	reviewed		Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::GetTexture
 0x002bdf40	reviewed		Scaleform::Render::D3D1x::TextureManager::CreateTexture
+0x00067caa	reviewed		_make_words
+0x000681af	reviewed		vorbis_book_init_decode
+0x008260f0	observed		_CIpow
+0x00828550	observed		_CIpow_sse2 [descriptive]
+0x00828569	observed		__libm_sse2_pow [descriptive]
