@@ -1959,7 +1959,6 @@ va	status	ref_021d	name
 0x002f6c10	inferred-medium		survarium::log_cast_loss_of_data_warning
 0x002f73f0	inferred-high		survarium::player_profile::player_profile
 0x002f7c10	inferred-high		survarium::inventory_item_descr::inventory_item_descr
-0x002f7cc0	inferred-medium		survarium::player_profile::serialize_dynamic
 0x002f81d0	inferred-medium	0x001e8994	survarium::collision_geometry_subscriber::`scalar deleting destructor'
 0x002f8570	inferred-high		survarium::usable_object::use_initialize
 0x002f85b0	inferred-high		survarium::usable_object::finish_use
@@ -3386,7 +3385,6 @@ va	status	ref_021d	name
 0x00330a20	inferred-high		survarium::hit_animations_selector::deserialize
 0x002e5c30	inferred-high		survarium::game_effect_ptr_wrapper::deserialize_root_emitter
 0x002e5cf0	inferred-high		survarium::game_effect_ptr_wrapper::deserialize
-0x002f7d40	inferred-high		survarium::player_profile::deserialize_dynamic
 0x00309dc0	inferred-high		survarium::grenade_set_core::action
 0x00309e10	inferred-high		survarium::grenade_set_core::on_holder_death [descriptive]
 0x00329cd0	inferred-high		survarium::player_game_core_game_effects_presenter::`scalar deleting destructor'
