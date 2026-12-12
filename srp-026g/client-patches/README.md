@@ -6233,6 +6233,11 @@ streaming's worker (`texture_streaming_async_worker::update_wanted_mips`, 3 s of
 here) is no engine thread: a thread made at 1.7 s, before the engine's 55, that runs Wine's 64-bit
 code and ends.
 
+Run with the build (2026-12-12, main 48d1c57 with and without it, the same Fire Station replay
+under the revision-93 content, 240 s): 48 stacks of 1016 KiB where there were 48 of 2040, the
+named threads' seven still 2040 KiB (the hdd thread again 1880 KiB, logic 396), the task threads at
+most 80 KiB; the address space below 4 GiB at the run's end 2668 MiB against 2724 MiB. No crash.
+
 The task pool runs only the tasks of five callers of task_manager::spawn_task (0xFE810):
 `scene::calculate_screen_factors` and `stage_shadow_direct::execute` (the render, on the main
 thread's 1 MiB), `texture_streaming_async_worker::start`, `game_world::tick` (logic) and
