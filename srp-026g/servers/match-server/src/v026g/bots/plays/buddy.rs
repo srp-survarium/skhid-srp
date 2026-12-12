@@ -36,6 +36,7 @@
 
 use super::{Candidate, Ctx, Intent, Look, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::geom::step_along;
 use crate::v026g::bots::kin;
 
 pub const NUMBERS: &[(&str, f32)] = &[
@@ -218,7 +219,7 @@ fn watch(cx: &Ctx, him: &PlaceView, watch_deg: f32) -> Look {
         })
         .map(|t| t.at);
     Look::At(threat.unwrap_or_else(|| {
-        along(cx.me.eye(), him.yaw + watch_deg.to_radians(), num("look_m"))
+        step_along(cx.me.eye(), him.yaw + watch_deg.to_radians(), num("look_m"))
     }))
 }
 
@@ -296,7 +297,7 @@ fn round_him(cx: &Ctx, feet: Vec3) -> Option<Vec3> {
         .flat_map(|&m| {
             (0..8).map(move |k| {
                 let yaw = k as f32 * std::f32::consts::FRAC_PI_4;
-                along(feet, yaw, m)
+                step_along(feet, yaw, m)
             })
         })
         .filter(|&p| cx.can_go(p))

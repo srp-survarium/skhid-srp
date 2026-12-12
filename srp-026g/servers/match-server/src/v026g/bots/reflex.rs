@@ -98,6 +98,7 @@ use super::guns::{
     ModCounts, PISTOL_CATEGORY, RIFLE_CATEGORY, Reload, ReloadClip, SHOTGUN_CATEGORY, SMG_CATEGORY, SNIPER_CATEGORY,
     WeaponClass,
 };
+use super::geom::{step_along, yaw_to};
 use super::kin::{forward, wrap, yaw_of};
 use super::pitch::Pitch;
 use super::aimpoint::PartsLook;
@@ -778,7 +779,7 @@ struct HeldOff {
 
 /// [FT2] How far, radians in `[0, π]`, a man at `him` whose view is `yaw` looks off the line from him to `me`.
 fn looks_off(yaw: f32, him: Vec3, me: Vec3) -> f32 {
-    wrap(yaw - bearing(him, me)).abs()
+    wrap(yaw - yaw_to(him, me)).abs()
 }
 
 /// [FT1] What an enemy beyond the bot's fire range did that shows he reaches it from there: the outranged rule by the fact,
@@ -3408,7 +3409,7 @@ fn off_by(me: &PlaceView, point: Vec3, error: (f32, f32)) -> f32 {
 /// Play 7: whether a peek from `spot` is another angle on `enemy` than the
 /// last one, from `last`.
 fn another_angle(enemy: Vec3, last: Vec3, spot: Vec3, c: &CombatTuning) -> bool {
-    wrap(bearing(enemy, spot) - bearing(enemy, last)).abs() >= c.repeek_min_deg.to_radians()
+    wrap(yaw_to(enemy, spot) - yaw_to(enemy, last)).abs() >= c.repeek_min_deg.to_radians()
         || spot.distance_xz(last) >= c.repeek_min_m
 }
 
@@ -5035,7 +5036,7 @@ impl Reflex {
         // nearest first.
         let shooter = self.threat.filter(|t| now < t.until).and_then(|threat| {
             if let Some(toward) = threat.bearing {
-                let off = |t: &SeenTrack| wrap(bearing(me.feet, t.at()) - toward).abs();
+                let off = |t: &SeenTrack| wrap(yaw_to(me.feet, t.at()) - toward).abs();
                 return seen
                     .iter()
                     .filter(in_range)
@@ -5501,7 +5502,7 @@ impl Reflex {
             .max_by_key(|s| s.time);
         if let Some(shot) = shot_from {
             self.told_until = shot.time;
-            let at = along(shot.at, shot.bearing, c.hit_look_m);
+            let at = step_along(shot.at, shot.bearing, c.hit_look_m);
             if outside(at) {
                 self.glance = Some((at, now + c.glance_ms));
                 self.next_told = now + c.glance_told_every_ms;
@@ -6240,7 +6241,7 @@ impl Reflex {
             let him = sit.view.place(track.who());
             if by_kind {
                 let facing = him.is_some_and(|him| {
-                    wrap(him.yaw - bearing(track.at(), me.feet)).abs() <= c.outranged_aimed_deg.to_radians()
+                    wrap(him.yaw - yaw_to(track.at(), me.feet)).abs() <= c.outranged_aimed_deg.to_radians()
                 });
                 self.outranged_stats.sightings += 1;
                 self.outranged_stats.facing += u32::from(facing);
@@ -8903,12 +8904,12 @@ impl Reflex {
         now: u32,
         t: &super::tuning::FriendlyFireTuning,
     ) -> ([Vec3; 2], f32) {
-        use super::friends::along;
+        use super::geom::view_dir;
         let to = point - me.eye();
         let (lowest, highest) = Pitch::limits();
         let dirs = [
-            along(me.yaw, (me.pitch + lift).clamp(lowest, highest)),
-            along(
+            view_dir(me.yaw, (me.pitch + lift).clamp(lowest, highest)),
+            view_dir(
                 yaw_of([to.x, to.z]) + error.0,
                 to.y.atan2(to.x.hypot(to.z)) + error.1 + lift,
             ),

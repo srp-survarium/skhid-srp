@@ -18,6 +18,7 @@ use super::{
     considerations,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::geom::step_along;
 use crate::v026g::bots::kin;
 
 pub const NUMBERS: &[(&str, f32)] = &[
@@ -461,7 +462,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
             cx.team.push.target(),
             Some(crate::v026g::bots::push::Target::Container { .. })
         );
-    let look = Look::At(along(
+    let look = Look::At(step_along(
         cx.me.eye(),
         forward_yaw + watch_deg.to_radians(),
         num("look_m"),
@@ -485,9 +486,9 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
             .push
             .escort_index(cx.me.place)
             .map_or(*side_deg, |i| PUSH_ESCORT_ARCS_DEG[i % PUSH_ESCORT_ARCS_DEG.len()]);
-        along(him.feet, forward_yaw + arc.to_radians(), *keep_m)
+        step_along(him.feet, forward_yaw + arc.to_radians(), *keep_m)
     } else {
-        along(
+        step_along(
             him.feet,
             him.yaw + (180.0 + *side_deg).to_radians(),
             *keep_m,

@@ -23,6 +23,7 @@
 
 use mapdata::Vec3;
 
+use super::geom::flat_to_segment_hypot;
 use super::{Note, NoteKind};
 
 /// Every line begins with this (the bench's decision hash leaves these lines out: they decide nothing).
@@ -201,7 +202,7 @@ impl Fall {
             grid.floors_in(area)
                 .filter(|&node| {
                     let p = grid.position(node);
-                    (p.y - a.y).abs() <= LANDING_HEIGHT_M && flat_to_segment(p, a, b) <= EDGE_M
+                    (p.y - a.y).abs() <= LANDING_HEIGHT_M && flat_to_segment_hypot(p, a, b) <= EDGE_M
                 })
                 .flat_map(|node| grid.links(node))
                 .filter(|&(_, kind)| matches!(kind, mapdata::grid::LinkKind::Drop | mapdata::grid::LinkKind::GapDrop))

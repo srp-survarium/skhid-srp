@@ -15,6 +15,7 @@
 //! One state per area ([`SpotState`]), one transition ([`step`]) over the events ([`SpotEvent`]), total. With the switch
 //! off (`ThreatTuning::concede` is `None`) nothing is recorded and every try is offered.
 
+use super::geom::compass_deg;
 use super::threat::{AREA_M, Picture, Role, TeamThreat};
 use super::view::Place;
 use mapdata::Vec3;
@@ -338,7 +339,7 @@ pub fn into_hit_lane(picture: &Picture, hit: &Hit, to: Vec3, feet: Vec3, rules: 
             return false;
         }
         let from = if into_area { feet } else { to };
-        apart(bearing(line.at, from), bearing(line.at, hit.from)) < rules.retry_deg
+        apart(compass_deg(line.at, from), compass_deg(line.at, hit.from)) < rules.retry_deg
     })
 }
 
@@ -384,7 +385,7 @@ pub fn step(state: SpotState, at: Vec3, event: SpotEvent, now: u32, rules: &Conc
         SpotEvent::Found { from } => (TryKind::Peek, from, 0),
         SpotEvent::Failed { kind, from, why } => (kind, from, u8::from(why.counts())),
     };
-    let last = Try { kind, bearing: bearing(at, from), at: now };
+    let last = Try { kind, bearing: compass_deg(at, from), at: now };
     let fails = match state {
         SpotState::Open => add,
         // A failure while he was down takes his kept tries up: a death on his return counts on them.
@@ -462,7 +463,7 @@ pub fn like_last(picture: &Picture, to: Vec3, feet: Vec3, kind: TryKind, now: u3
             return false;
         }
         let from = if into_area { feet } else { to };
-        !differs(&last, &Try { kind, bearing: bearing(line.at, from), at: now }, rules)
+        !differs(&last, &Try { kind, bearing: compass_deg(line.at, from), at: now }, rules)
     })
 }
 
@@ -791,7 +792,7 @@ mod tests {
         use crate::v026g::bots::threat::HeldLine;
         let victim = Vec3::new(0.0, 0.0, 20.0);
         let line = HeldLine::for_test(7, 9, SPOT, &[victim], Some(0));
-        let last = Try { kind: TryKind::Peek, bearing: bearing(SPOT, victim), at: 10_000 };
+        let last = Try { kind: TryKind::Peek, bearing: compass_deg(SPOT, victim), at: 10_000 };
         let picture = Picture { held: vec![line], concede: Offers { conceded: Vec::new(), tried: vec![(7, last)] }, ..Picture::default() };
         let lane = Vec3::new(0.0, 0.0, 25.0);
         let far = Vec3::new(60.0, 0.0, 60.0);

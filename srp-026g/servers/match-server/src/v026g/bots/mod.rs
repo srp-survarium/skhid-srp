@@ -138,6 +138,7 @@ mod drive;
 mod facts;
 pub mod fairness;
 mod features;
+mod geom;
 #[cfg(test)]
 pub mod hold_trace;
 mod layers;

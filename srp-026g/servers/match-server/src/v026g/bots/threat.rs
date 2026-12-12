@@ -38,6 +38,7 @@
 
 use mapdata::Vec3;
 
+use super::geom::angle_xz;
 use super::path::{Route, RouteHeight};
 use super::tactics::Tactics;
 use super::view::{Place, eye_height};
@@ -875,7 +876,7 @@ fn in_lane(bearings: &[f32], at: Vec3, p: Vec3) -> bool {
     if p.distance_xz(at) < LANE_CLOSE_M {
         return true;
     }
-    let bearing = bearing(at, p);
+    let bearing = angle_xz(at, p);
     bearings.iter().any(|&b| angle_between(bearing, b) <= LANE_DEG.to_radians())
 }
 
@@ -1213,7 +1214,7 @@ impl Spot {
                 .iter()
                 .map(|k| {
                     let from = if rules.recentres() { self.at } else { k.from };
-                    (self.at, bearing(from, k.victim))
+                    (self.at, angle_xz(from, k.victim))
                 })
                 .collect(),
             SpotSource::Sensed { .. } => (0..SNIPER_LANES)
@@ -1225,7 +1226,7 @@ impl Spot {
     /// The way he faces: the mean of his victims' bearings from the centre (a sensed sniper's: none, 0).
     pub fn facing(&self) -> f32 {
         let (sx, sz) = self.kills().iter().fold((0.0_f32, 0.0_f32), |(x, z), k| {
-            let b = bearing(self.at, k.victim);
+            let b = angle_xz(self.at, k.victim);
             (x + b.sin(), z + b.cos())
         });
         sx.atan2(sz)
@@ -2146,7 +2147,7 @@ impl HeldLine {
     /// A line for the tests of those who read one: a shooter at `at` who killed `victims`, sensed on it at `seen`.
     #[cfg(test)]
     pub(super) fn for_test(id: u32, shooter: Place, at: Vec3, victims: &[Vec3], seen: Option<u32>) -> Self {
-        let lanes: Vec<(Vec3, f32)> = victims.iter().map(|&v| (at, bearing(at, v))).collect();
+        let lanes: Vec<(Vec3, f32)> = victims.iter().map(|&v| (at, angle_xz(at, v))).collect();
         Self {
             id,
             at,
@@ -3648,7 +3649,7 @@ mod tests {
     #[test]
     fn a_held_line_covers_his_lanes_within_his_reach() {
         // Lanes along +x (bearing pi/2 as `bearing` gives it).
-        let l = line(0, at(0.0), &[bearing(at(0.0), at(30.0))]);
+        let l = line(0, at(0.0), &[angle_xz(at(0.0), at(30.0))]);
         assert!(l.covers(at(30.0)) && l.covers(Vec3::new(30.0, 0.0, 8.0)));
         assert!(!l.covers(Vec3::new(30.0, 0.0, 15.0)), "28 degrees off");
         assert!(!l.covers(at(60.0)), "past his reach");
@@ -3661,9 +3662,9 @@ mod tests {
     #[test]
     fn one_job_a_shooter_and_a_third_of_the_team_at_most() {
         // Two spots of one shooter, a third of another, far apart.
-        let mut a = line(1, at(0.0), &[bearing(at(0.0), at(30.0))]);
-        let mut b = line(2, Vec3::new(0.0, 0.0, 40.0), &[bearing(Vec3::new(0.0, 0.0, 40.0), Vec3::new(30.0, 0.0, 40.0))]);
-        let mut c = line(3, Vec3::new(0.0, 0.0, -40.0), &[bearing(Vec3::new(0.0, 0.0, -40.0), Vec3::new(30.0, 0.0, -40.0))]);
+        let mut a = line(1, at(0.0), &[angle_xz(at(0.0), at(30.0))]);
+        let mut b = line(2, Vec3::new(0.0, 0.0, 40.0), &[angle_xz(Vec3::new(0.0, 0.0, 40.0), Vec3::new(30.0, 0.0, 40.0))]);
+        let mut c = line(3, Vec3::new(0.0, 0.0, -40.0), &[angle_xz(Vec3::new(0.0, 0.0, -40.0), Vec3::new(30.0, 0.0, -40.0))]);
         (a.shooter, b.shooter, c.shooter) = (7, 7, 9);
         let held = [a, b, c];
         let mates: Vec<Mate> = (10..16).map(|place| Mate { place, feet: Vec3::new(-20.0, 0.0, place as f32), busy: None, playing: None, offer: None }).collect();
@@ -3691,7 +3692,7 @@ mod tests {
     #[test]
     fn a_role_goes_to_the_nearest_mate_with_a_spot_and_a_spot_none_has_rests() {
         // [fix-team 1] Mates 10..13 nearer to farther from the spot; only 12 has a flank spot, 11 and 13 a pin spot.
-        let spot = line(4, at(0.0), &[bearing(at(0.0), at(30.0))]);
+        let spot = line(4, at(0.0), &[angle_xz(at(0.0), at(30.0))]);
         let held = [spot];
         let mates: Vec<Mate> =
             (10..14).map(|place| Mate { place, feet: Vec3::new(-10.0 * (place - 9) as f32, 0.0, 0.0), busy: None, playing: None, offer: None }).collect();
@@ -3744,8 +3745,8 @@ mod tests {
 
     #[test]
     fn a_job_opens_only_on_a_hold_of_two_kills() {
-        let one = line(4, at(0.0), &[bearing(at(0.0), at(30.0))]);
-        let two = line(5, at(50.0), &[bearing(at(50.0), at(80.0)), bearing(at(50.0), at(70.0))]);
+        let one = line(4, at(0.0), &[angle_xz(at(0.0), at(30.0))]);
+        let two = line(5, at(50.0), &[angle_xz(at(50.0), at(80.0)), angle_xz(at(50.0), at(70.0))]);
         let held = [one, two];
         let ids = |min| holds(&held, min).iter().map(|l| l.id).collect::<Vec<_>>();
         assert_eq!(ids(2), [5], "one kill and a sighting is no hold");
@@ -3770,7 +3771,7 @@ mod tests {
     /// mate nearest a start, the one nearest the spot (the gun on him) left out; without them, the nearest mate, as before.
     #[test]
     fn a_spare_flanker_is_the_mate_nearest_a_route_start_not_the_front() {
-        let lane = |at: Vec3| [bearing(at, at + Vec3::new(30.0, 0.0, 0.0)), bearing(at, at + Vec3::new(30.0, 0.0, 1.0))];
+        let lane = |at: Vec3| [angle_xz(at, at + Vec3::new(30.0, 0.0, 0.0)), angle_xz(at, at + Vec3::new(30.0, 0.0, 1.0))];
         let held = [HeldLine { shooter: 9, ..line(3, at(0.0), &lane(at(0.0))) }];
         // Out of his lanes (along +x): 10 nearest him, 11 by the route start, 12 farther still.
         let mates = [
@@ -3793,7 +3794,7 @@ mod tests {
     #[test]
     fn a_spot_no_bot_can_take_keeps_no_slot_from_one_that_can() {
         // Lanes along +x; the team's bots stand at x = -20, out of them, near the spots at the origin.
-        let lane = |at: Vec3| [bearing(at, at + Vec3::new(30.0, 0.0, 0.0)), bearing(at, at + Vec3::new(30.0, 0.0, 1.0))];
+        let lane = |at: Vec3| [angle_xz(at, at + Vec3::new(30.0, 0.0, 0.0)), angle_xz(at, at + Vec3::new(30.0, 0.0, 1.0))];
         let spot = |id, at: Vec3, shooter| HeldLine { shooter, ..line(id, at, &lane(at)) };
         let far = Vec3::new(0.0, 0.0, 500.0);
         let mates: Vec<Mate> = (10..16).map(|place| Mate { place, feet: Vec3::new(-20.0, 0.0, place as f32), busy: None, playing: None, offer: None }).collect();
@@ -3822,9 +3823,9 @@ mod tests {
     fn a_role_goes_to_no_bot_in_a_held_line_of_one_kill() {
         // The hold (two kills) at the origin, lanes along +x; a line of one kill from (-40, 0, 0) along +x covers the bot
         // nearest the hold (12 m), which K1 keeps its routes out of as well.
-        let hold = line(4, at(0.0), &[bearing(at(0.0), at(30.0)), bearing(at(0.0), Vec3::new(30.0, 0.0, 1.0))]);
+        let hold = line(4, at(0.0), &[angle_xz(at(0.0), at(30.0)), angle_xz(at(0.0), Vec3::new(30.0, 0.0, 1.0))]);
         let from = Vec3::new(-40.0, 0.0, 0.0);
-        let one = line(9, from, &[bearing(from, Vec3::new(-10.0, 0.0, 0.0))]);
+        let one = line(9, from, &[angle_xz(from, Vec3::new(-10.0, 0.0, 0.0))]);
         let mate = |place, x: f32, z: f32| Mate { place, feet: Vec3::new(x, 0.0, z), busy: None, playing: None, offer: None };
         let mates = [mate(1, -12.0, 0.0), mate(2, -10.0, 30.0), mate(3, -10.0, -30.0)];
         let team = JobTeam { mates: &mates, size: 10, objective_areas: &[], breach_roles: 0, flank_from: None, role_offer: false, strongest_first: false, spot: &any_spot };
@@ -3840,7 +3841,7 @@ mod tests {
 
     #[test]
     fn a_held_spot_gets_a_flanker_and_a_pinner_out_of_its_lanes() {
-        let held = vec![line(4, at(0.0), &[bearing(at(0.0), at(30.0))])];
+        let held = vec![line(4, at(0.0), &[angle_xz(at(0.0), at(30.0))])];
         let mate = |place, x: f32, z: f32, busy| Mate { place, feet: Vec3::new(x, 0.0, z), busy, playing: None, offer: None };
         let mates = [
             // In his lane: not chosen.

@@ -219,7 +219,7 @@ impl Breach {
         self.pinner.iter().map(|p| p.place).chain(self.crossers.iter().map(|c| c.holder.place))
     }
 
-    /// Where its try came from: the middle of its cover points (the spot memory's bearing, `concede::bearing`).
+    /// Where its try came from: the middle of its cover points (the spot memory's bearing, `geom::compass_deg`).
     pub fn from(&self) -> Vec3 {
         let [a, b] = [self.crossers[0].cover, self.crossers[1].cover];
         Vec3::new((a.x + b.x) * 0.5, (a.y + b.y) * 0.5, (a.z + b.z) * 0.5)
