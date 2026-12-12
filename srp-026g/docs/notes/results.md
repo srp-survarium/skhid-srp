@@ -472,7 +472,9 @@ PvE draws its item level from `SRP_PVB_DROP_LEVELS` (`pvb::DropLevels`, `pvb::dr
 from the drop table's row of the match level: by default 12, 13 and 14 at 40 %, 40 % and 20 %,
 never 15, whatever the match's level (the owner, 2026-12-12: "increase bot rewards to lvl13 (so
 that they can rarely give lvl14, but not 15)", and 14 more often than a row's 10 %). The rest of
-the roll is the table's as for any match: the category, the items of that level, the rarity. From
+the roll is the table's as for any match: the category, the items of that level, the rarity; but a
+category with no item of the level drawn falls back to the nearest level at or below 14 (the highest
+weighted; `drops::ItemLevels::AtMost`), never above, where a match of players' takes either side. From
 2026-11-29 to then it was the row of `min(match level, 11)` (`SRP_PVB_MAX_DROP_LEVEL`, now read no
 more): item levels 9, 10 and 11 at 45 %, 45 % and 10 %; before 2026-11-29 the row of 7. The pay's
 cap (`SRP_PVB_MAX_REWARD_LEVEL`) is apart and unchanged. PvP drops roll at the match's own level.

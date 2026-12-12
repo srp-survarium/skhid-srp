@@ -159,7 +159,7 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
 
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::drops::{self, DropTable, Drops, Rng};
+use survarium::v026g::drops::{self, DropTable, Drops, ItemLevels, Rng};
 use survarium::v026g::lobby::{
     self, AccountBody, BonusColumn, FULL_CONDITION, FullResult, ItemDescr, ResultRow,
     ServerMessage, TitleHolder, WireError, limits,
@@ -3144,14 +3144,14 @@ pub fn use_drop_card(
     let levels = table
         .row(u8::try_from(match_level).unwrap_or(u8::MAX))
         .ok_or(DropCardRefusal::NoRoll)?;
-    use_card(account, card_item_id, levels, table, rng)
+    use_card(account, card_item_id, ItemLevels::Row(levels), table, rng)
 }
 
 /// [`use_drop_card`] with the table rolled, its item level drawn by `levels`.
 fn use_card(
     account: &mut Account,
     card_item_id: u32,
-    levels: &[u32],
+    levels: ItemLevels,
     table: &DropTable,
     rng: &mut Rng,
 ) -> Result<Result<DropCardUse, WireError>, DropCardRefusal> {

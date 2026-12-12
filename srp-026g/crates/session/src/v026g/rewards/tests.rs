@@ -1726,7 +1726,7 @@ fn a_roll_that_gives_nothing_keeps_the_card_and_the_match() {
     let mut alice = alice.locked();
     let before = alice.clone();
     assert_eq!(
-        use_card(&mut alice, cards[&10], empty.row(7).unwrap(), &empty, &mut rng).err(),
+        use_card(&mut alice, cards[&10], ItemLevels::Row(empty.row(7).unwrap()), &empty, &mut rng).err(),
         Some(DropCardRefusal::NoRoll)
     );
     assert_eq!(

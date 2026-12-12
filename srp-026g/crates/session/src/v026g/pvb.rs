@@ -25,7 +25,7 @@
 //!   of the drop table's row of the match level. `SRP_PVB_MAX_DROP_LEVEL`,
 //!   the match-level cap it replaced, is read no more: set, it is a warning.
 
-use survarium::v026g::drops::DropTable;
+use survarium::v026g::drops::{DropTable, ItemLevels};
 use survarium::v026g::maps::MapId;
 
 use super::match_kind::PaidAs;
@@ -137,18 +137,20 @@ impl DropLevels {
 
 /// The item-level weights a match's drops are drawn by (the end-of-match
 /// drop and a drop card used on its results screen): `pvb` against bots,
-/// `table`'s row of the match level otherwise.
+/// bounded so that a category with no item of the level drawn never gives
+/// one above the highest weighted level (the owner: "not 15"); `table`'s row
+/// of the match level otherwise, as the game rolls it.
 pub fn drop_weights<'a>(
     table: &'a DropTable,
     match_level: u16,
     paid_as: PaidAs,
     pvb: &'a DropLevels,
-) -> Option<&'a [u32]> {
+) -> Option<ItemLevels<'a>> {
     match paid_as {
-        PaidAs::WithBots => Some(pvb.weights()),
-        PaidAs::Normal | PaidAs::PrivateRoom => {
-            table.row(u8::try_from(match_level).unwrap_or(u8::MAX))
-        }
+        PaidAs::WithBots => Some(ItemLevels::AtMost(pvb.weights())),
+        PaidAs::Normal | PaidAs::PrivateRoom => table
+            .row(u8::try_from(match_level).unwrap_or(u8::MAX))
+            .map(ItemLevels::Row),
     }
 }
 /// `SRP_PVB_PAY` when unset: 0.35 (half until 2026-11-29: at the level-11
