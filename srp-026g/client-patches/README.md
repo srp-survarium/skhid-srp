@@ -164,6 +164,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `warmup_limits_026g.asm`, `warmup_limits_026g.section.bin` | The same camera's end of a drag and its limits (the lobby camera's: distance 1.5 to 4.6, pitch within 60 degrees) and that code assembled for 0xA98 of `.srp`, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `read_order_026g.asm`, `read_order_026g.bin` | The source of patch 33 (the order of the archive reads is a strict weak ordering) and that code assembled at 0x10BCC0, the 0x1A0 bytes of `hdd_manager_sorting_predicate` it replaces, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `check_read_order_026g.py` | Runs the original's and patch 33's predicate, with the game's own path, string and offset helpers, and the game's own sort on made-up read queries over several archives (needs Unicorn) |
+| `rust/patches/src/vfs_path_crc.toml`, `vfs_path_crc_026g.asm`, `engine_026g.tsv` (`engine_initialize_path_crc_table`), `sites_026g.tsv` (`vfs.path_crc32`), `check_vfs_path_crc_026g.py` | Patch 382: vostok::fs_new::path_crc32 (0x41FB0), the hash of every archive path the game looks up or mounts, in one pass, four separator-free bytes a CRC step and the seed's reflection without a branch a bit ("The archive's path hash, four bytes at a time" below); the same CRC; its check runs the function in both exes (Unicorn; `tools/check vfs-path-crc`) |
 | `rust/patches/` (`src/suicide_key.rs`, `src/suicide_key.toml`), `hooks_026g.py`, `port/equiv/suicide_key.py` | Patch 34 (the commit_suicide key kills one's own player), the Rust framework's example: the patch module and its hook TOML (a `[[hook]]` naming the site `input_builder.spot_query`), generated into the block `patches.code`; and its spec for the port-only equivalence gate. Until the framework, NASM at 0x980 of `.srp` |
 | `rust/patches/src/system_report.rs`, `src/system_report.toml`, `src/vostok/system_report.rs` | Patch 227, system info: which hardware and Windows builds our players run, for performance work (CPU, GPU, RAM, monitors, Windows build, Wine, language, time zone, hashed hardware identifiers, a per-PC id, and the game install's own id; the raw values are not sent), read once a run on a thread of its own, client-report kind 5, logged with the match connection in the match server's `logs/system.log`. See [system info](../docs/notes/memory-report.md#system-info-client-patch-227). |
 | `rust/patches/src/file_check.rs`, `src/file_check.toml` | Patch 218 checks archive indexes, map vegetation and sampled character appearance files. The match server writes discrepancies to `logs/resources.log`. See [file checks](../docs/notes/file-check.md). |
@@ -8585,6 +8586,33 @@ The composite cook keeps the room tag on each item. Playback selects the emitter
 room for a positional sound and the listener's room for a HUD sound. The project
 hooks load the map's sound zones and manage the listener's ambient bed. The room
 tags, map data, and mixer behavior are documented in [Room acoustics](../docs/notes/room-acoustics.md).
+
+## The archive's path hash, four bytes at a time (patch 382, unreleased)
+
+vostok::fs_new::path_crc32 (0x41FB0; its one caller in the lookup, find_no_branch_lock, at
+0x452A9; 23 direct callers in all) hashes a virtual path for the archive's index: EDI the bytes,
+EAX the parent's hash (0 for a whole path), [esp+4] the length (the caller pops it). It skips `/`
+and `\`, which it finds in a first pass over the path before it hashes the spans between them in a
+second, and it reflects the seed and the result a bit a turn with a branch on each bit. On a load of
+Rudnya or School, from the game's start to the replay's first tick, it is called about 511,000 times
+over 28 MB of path bytes.
+
+The patch (`vfs_path_crc_026g.asm`, a `code` hook of the Rust patch vfs_path_crc) replaces the
+whole function: one pass, a little-endian word of four bytes with neither separator hashed in one
+step of four table lookups (three 1 KiB tables made by NASM at assembly time beside the game's own
+table at 0x225FD68), a word with a separator and the last bytes a byte at a time with the game's
+rule, and the reflections as shifts, masks and `bswap`. It calls the game's table initializer
+(0x1C210, `engine_initialize_path_crc_table`) first, as the original does even for an empty path,
+reads exactly `length` bytes (nothing past them, NUL included), takes a length of 0 or less as
+empty, and keeps EBX, ESI, EDI, EBP and the stack.
+
+Loading only, the same hashes: no `simulation_changes.tsv` row. `check_vfs_path_crc_026g.py`
+(Unicorn, both exes): 1,044 paths ending at an unmapped page, separators, every byte value, lengths
+to 256, four seeds, zero and negative lengths, the table made on the first call, the saved
+registers. Natively, the exe's code at its addresses on every path of the stock resources.db and
+every file name with its parent's hash as the seed (159,865 hashes, all equal to the original's):
+the original against the built exe in 8 alternating pairs on a reserved core, 35.96 -> 5.83 ms a sweep,
+225 -> 36 ns a hash: about 95 ms less a load (`private/perf-simd-20261211/vfs-path-hash/`).
 
 ## Wine WoW64 startup memory (patch 267, unreleased)
 

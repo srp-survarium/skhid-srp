@@ -3378,6 +3378,9 @@ INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats
 # Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
 INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
                             "SSE lanes, then the tick at 0x3606C5", None, None)
+# Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
+INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
+                    None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)
