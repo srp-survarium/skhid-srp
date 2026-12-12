@@ -164,12 +164,14 @@ def lay(args, row, work):
 def items(args, row, work, mods, model, plain_model):
     """The paint's pictures (the site's, the lobby's) and weapon-own-camo with its item."""
     raw = work / 'raw'
+    raw.mkdir()
 
     def get(*paths):
-        subprocess.run([args.game_data, 'get', '--db', args.stock, '--out', raw, *paths], check=True)
+        """The stock game's files into raw, named as render_paints reads them (a call a folder: get never overwrites)."""
+        once = work / f'get-{len(list(work.glob("get-*")))}'
+        subprocess.run([args.game_data, 'get', '--db', args.stock, '--out', once, *paths], check=True)
         for path in paths:
-            if path != TEMPLATE and (raw / path).is_file():
-                (raw / path).rename(raw / art.raw_name(path))
+            (once / path).rename(raw / art.raw_name(path))
 
     get(TEMPLATE, art.DICTIONARY)
     config, category = art.items(raw)[row['weapon']]
@@ -192,7 +194,7 @@ def items(args, row, work, mods, model, plain_model):
                 cells[size].save(target)
             else:
                 shutil.copyfile(old / f'icons/{sheet}/r{i:02}c{j:02}.png', target)
-    subprocess.run([sys.executable, HERE / 'make_pack.py', '--template', raw / TEMPLATE, '--icons', lobby,
+    subprocess.run([sys.executable, HERE / 'make_pack.py', '--template', raw / art.raw_name(TEMPLATE), '--icons', lobby,
                     '--record', args.packs / f'{mods.name}.modules-069d.json', '--out', out], check=True)
     for f in old.rglob('*'):
         if f.is_file() and f.name != 'pack.json':

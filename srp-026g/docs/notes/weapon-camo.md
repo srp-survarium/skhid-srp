@@ -548,3 +548,37 @@ The donor port and sidecar skip this row. When replacing the entire donor
 pack in future, carry the hand-painted layer forward over the new donor
 versions before updating the manifest. Run the weapon-modules-table,
 weapon-decal-uv and weapon-iron-sights checks on the combined packs.
+
+### Hand-painted paints, and the TOZ-34 "Lefty"
+
+A hand-painted paint is its weapon's own body in other maps: a row of `camouflages.tsv` whose body
+has a folder of that name in `scripts/weapon-own-camo` (what makes its four maps). The donor port
+and the sidecar skip such a row (a folder, no list in code), and `scripts/weapon-own-camo/painted.py`
+lays it over the port's packs, each a new version with every other file the source's: the weapon's
+two bodies again under the paint's name, drawing a material of its own (the weapon's, its four maps
+renamed to a name as long: a binary config's strings stay in place); a record of the modules table
+for the camouflage (its weapon's, with the paint's bare body and the weapon's fits: the same spans);
+the weapon's decal coordinates for the new bodies; the item, its lobby icons and its picture for
+the site (`make_pack.py`, `scripts/wiki/render_paints.py`). The ASh-12's Ariadne came first, with a
+script of its own; `painted.py` is the same steps for any weapon.
+
+"Lefty" (3364, the TOZ-34; weapon-modules@34, weapon-decal-uv@18, weapon-own-camo@14) is Leskov's
+tale of the Tula gunsmiths (1881) on Tula's gun: the English flea shod by Tula's masters, the
+left-hander who forged the nails, and his dying message that muskets are not to be cleaned with
+crushed brick. One line runs the gun at mid-height and is the tale in order: the flea's hops as a
+row of gouge cuts along the stock, the oval on the receiver where it stands shod in brass, then a
+straight groove set with brass tacks out to the muzzle, where the line's brick red is the dust of a
+muzzle scoured bare. Along the rib, in the tale's own spelling: "У НАСЪ ТАКЪ ГЛАЗЪ ПРИСТРѢЛЯВШИ"
+at the breech and "КИРПИЧОМЪ НЕ ЧИСТИТЬ" by the muzzle. The receiver's two sides share texels, so
+the oval is the same on both, the flea facing the muzzle on each. The maps are painted by each
+texel's place on the gun (`toz_34_lefty/`: `texmap.py`, `paint.py`, `dds.py`), over the plain gun's
+own; the same tools give the same bytes.
+
+```sh
+srp-026g/scripts/weapon-own-camo/toz_34_lefty/make_maps.sh "$SKHID_PACKS_DIR/weapon-modules-33/files" <work> <OldStandard-Bold.otf>
+python3 srp-026g/scripts/weapon-own-camo/painted.py toz_34_lefty --material weapons/shotguns/toz_34/toz_34 --as levsha \
+    --maps <work>/maps --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" --game-data srp-026g/target/release/srp-game-data \
+    --modules 33 34 --decal-uv 17 18 --own-camo 13
+```
+
+Not seen in a game: its gloss and Fresnel values follow the TOZ-34 "Victory" paint's ranges.
