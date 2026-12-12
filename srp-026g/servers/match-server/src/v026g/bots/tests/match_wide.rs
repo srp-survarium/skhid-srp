@@ -146,7 +146,7 @@ fn the_defaults_and_all_off_differ_in_these_match_wide_keys() {
 }
 
 /// The match-wide keys tuning/all_off/ sets apart from the defaults (pinned by the test above).
-const ALL_OFF_MATCH_WIDE: [&str; 11] = [
+const ALL_OFF_MATCH_WIDE: [&str; 13] = [
     "grid.client_controller",
     "grid.crouch_floors",
     "grid.drop_room_walk_faces",
@@ -154,7 +154,9 @@ const ALL_OFF_MATCH_WIDE: [&str; 11] = [
     "grid.gap_links",
     "grid.honest_drops",
     "grid.jump_cap_m",
+    "grid.jump_window_taught",
     "grid.landing_carry",
+    "grid.press_rest_centre",
     "grid.ramp_faces",
     "grid.walk_off_lips",
     "feel.press_forecast",

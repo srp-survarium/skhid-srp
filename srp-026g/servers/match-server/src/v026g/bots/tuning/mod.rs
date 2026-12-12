@@ -869,6 +869,50 @@ mod tests {
         }
     }
 
+    /// Every boolean the defaults have on is named by the all-off patch (`all_off/`), or kept by it on purpose: wrong
+    /// by the game (`KEPT_RIGHT`), a cheat (`NO_CHEATS`), or one of `KEPT_ON` below with its reason. A switch added on by
+    /// default and left out of the patch fails here, so the all-off arm cannot keep a new option on unnoticed (as it
+    /// kept `grid.jump_window_taught` and `grid.press_rest_centre` until they were named).
+    #[test]
+    fn the_all_off_patch_names_every_switch_the_defaults_have_on() {
+        const KEPT_ON: &[(&str, &str)] = &[
+            ("/cheats/sight_hold_to_next_think", "off through cheats.sight_hold_ms = 0 in the patch: no hold to carry"),
+            ("/mods/aggression_gap/invert", "a curve's shape, not a switch"),
+            ("/mods/aggression_time/invert", "a curve's shape, not a switch"),
+            ("/mods/urgency_time/invert", "a curve's shape, not a switch"),
+            ("/perch/on", "never in the patch; whether the all-off arm turns it off is the owner's call (S10c)"),
+            ("/traps/enabled", "never in the patch; whether the all-off arm turns it off is the owner's call (S10c)"),
+        ];
+        let patch: serde_json::Value = serde_json::from_str(&all_off_patch()).unwrap();
+        let defaults = serde_json::to_value(Tuning::default()).unwrap();
+        fn on_bools(value: &serde_json::Value, at: String, out: &mut Vec<String>) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    for (key, value) in map {
+                        on_bools(value, format!("{at}/{key}"), out);
+                    }
+                }
+                serde_json::Value::Bool(true) => out.push(at),
+                _ => {}
+            }
+        }
+        let mut on = Vec::new();
+        on_bools(&defaults, String::new(), &mut on);
+        assert!(on.len() > 40, "{}", on.len());
+        let kept: Vec<&str> = KEPT_ON.iter().map(|(pointer, _)| *pointer).collect();
+        let missing: Vec<&String> = on
+            .iter()
+            .filter(|p| patch.pointer(p).is_none())
+            .filter(|p| ![KEPT_RIGHT, NO_CHEATS, kept.as_slice()].iter().any(|list| list.contains(&p.as_str())))
+            .collect();
+        assert!(missing.is_empty(), "on by default, not in all_off/ and not kept on purpose: {missing:?}");
+        for pointer in kept {
+            let on_by_default = defaults.pointer(pointer) == Some(&serde_json::Value::Bool(true));
+            assert!(on_by_default, "{pointer} is no switch on by default: take it off KEPT_ON");
+            assert!(patch.pointer(pointer).is_none(), "{pointer} is in the patch now: take it off KEPT_ON");
+        }
+    }
+
     /// [lane draw] The band is a cost ratio over 1, and a patch sets it alone: the bench's C arm,
     /// `{"spacing": {"lane_draw": {"band": 1.3}}}`, keeps the draw's other values.
     #[test]
