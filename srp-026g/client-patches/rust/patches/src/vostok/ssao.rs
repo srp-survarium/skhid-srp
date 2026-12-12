@@ -4,8 +4,8 @@
 //! pass in stage_ambient_occlusion::execute (0x17D880), which picks the
 //! technique and sends the scene view's ao_saturation and ao_radius as
 //! ao_parameters, after the stage's first pass, the half-resolution position
-//! 0.26g's own techniques and the SSDO pass bind. Every field is
-//! fields_026g.tsv's, every site sites_026g.tsv's.
+//! the SSDO pass reads. Every field is fields_026g.tsv's, every site
+//! sites_026g.tsv's.
 
 use core::ffi::CStr;
 use core::num::NonZeroU32;
@@ -61,22 +61,6 @@ pub fn set_pixel_shader(ctx: &Context<'_>, pass: Pass, name: &'static CStr) {
     };
     // SAFETY: as above; the name is static, kept by name by the registries.
     unsafe { frame.expect("the site's ESP").set_pixel_shader(name.as_ptr().cast_mut().cast()) }
-}
-
-/// The frame's ao_radius at `ssao.decode_position`, before the stage's first
-/// pass: the one the SSAO pass picks its technique by (`technique_at`), the
-/// same scene view's later in the same execute.
-pub fn radius_at_decode_position(ctx: &Context<'_>) -> f32 {
-    // SAFETY: the site's EBP is the stage executing (0x17D88D), on the render
-    // thread, alive for its execute; +4 its renderer context, the renderer's
-    // for its life, whose scene view renderer::render set for the frame
-    // before it ran the stages; its ao_radius is a float the environment
-    // loader wrote.
-    unsafe {
-        let stage = raw::site::ssao_decode_position::stage(ctx).expect("the stage executing");
-        let view = stage.context().and_then(|context| context.scene_view()).expect("the frame's scene view");
-        view.ao_radius().read()
-    }
 }
 
 /// Whether the stage draws its SSDO pass this frame: the game's own answer

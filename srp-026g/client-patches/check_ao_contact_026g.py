@@ -11,9 +11,9 @@ GetCurrentThreadId 1:
 - `ssao.decode_position` (0x17D92B, mov edi,[ebp+4] / mov eax,[ebp+18h]) to the stage's first pass
   (its apply_pass call, 0x17D93D) or past it (0x17D987, the depth downsample): the original always
   draws the pass (decode_position.ps into $user$frame_position_downsampled, render target 1); the
-  build goes past it when the contact program will draw (ao_radius 0 or more) and SSDO will not
-  (options::use_ssdo: quality 3 with r_ssdo), since only 0.26g's SSAO techniques and the SSDO pass
-  bind that target, and draws it as the original does otherwise.
+  build goes past it unless SSDO will draw (options::use_ssdo: quality 3 with r_ssdo), whatever the
+  map's ao_radius, since only the SSDO program reads that target, and draws it as the original
+  does with SSDO.
 - `ssao.technique` (0x17DA44, mov [eax+5620h],ecx) to 0x17DA4A: the original stores the
   technique it chose (0 at r_ambient_occlusion_quality 1, 1 at 2 and 3); the build stores 2 or 3
   when the scene view's ao_radius (+28Ch) is 0 or more (the contact twins the compile adds), the
@@ -67,11 +67,12 @@ DECODES = (
     ("quality 3 without r_ssdo", 3, 0, 1.25, False),
     ("quality 2 with r_ssdo set (no SSDO below quality 3)", 2, 1, 1.25, False),
     ("quality 1, a radius of 0", 1, 0, 0.0, False),
+    ("quality 1, a map switched off (-1.25: 0.26g's technique)", 1, 0, -1.25, False),
+    ("quality 2, a map switched off (-1.5)", 2, 0, -1.5, False),
+    ("quality 3 without r_ssdo, a map switched off", 3, 0, -1.5, False),
+    ("quality 1, a radius that is no number", 1, 0, float("nan"), False),
     ("quality 3 with r_ssdo (the SSDO pass reads the target)", 3, 1, 1.25, True),
-    ("quality 1, a map switched off (-1.25: 0.26g's technique)", 1, 0, -1.25, True),
-    ("quality 2, a map switched off (-1.5)", 2, 0, -1.5, True),
     ("quality 3 with r_ssdo, a map switched off", 3, 1, -1.5, True),
-    ("quality 1, a radius that is no number", 1, 0, float("nan"), True),
 )
 KEPT = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,
         UC_X86_REG_EBP)
@@ -237,7 +238,7 @@ def main():
     print(f"patch 240: {len(PASSES)} passes: the contact twin (technique 2, 3) on a map whose ao_radius is 0 or more, "
           f"0.26g's below 0 with the radius's magnitude sent; registers, flags and stack the original's; the "
           f"compile's three sites hooked; {len(DECODES)} frames: the half-resolution position pass drawn only "
-          f"with 0.26g's programs or SSDO")
+          f"with SSDO")
 
 
 if __name__ == "__main__":

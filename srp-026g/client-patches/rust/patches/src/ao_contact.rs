@@ -24,11 +24,12 @@
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
 //! `$user$frame_position_downsampled`, render target 1) is drawn only for a
-//! frame that may read it. 0.26g's two SSAO techniques and the SSDO pass bind
-//! the target, as `t_frame_position_downsampled`, to a program that declares
-//! that texture; the contact program does not (it reads the full-resolution
-//! depth), so on a map that takes it, without SSDO, the pass is not drawn:
-//! nothing reads the target that frame or a later one (#3651).
+//! frame that reads it: one with the SSDO pass. 0.26g's two SSAO techniques
+//! and the SSDO pass bind the target, as `t_frame_position_downsampled`, to a
+//! program that declares that texture, and of the AO programs only ssdo.ps
+//! does (0.26g's two and the contact ones read the depth), so without SSDO
+//! the pass is not drawn on any map: nothing reads the target that frame or
+//! a later one (#3651).
 
 #![forbid(unsafe_code)]
 
@@ -68,13 +69,6 @@ fn technique(stock: u32, program: Program) -> u32 {
         Program::Stock => stock,
         Program::Contact => stock + 2,
     }
-}
-
-/// Whether a pass of the frame may read the half-resolution position: the
-/// SSDO pass and 0.26g's SSAO techniques bind it, the contact program has no
-/// texture of that name.
-fn reads_downsampled_position(program: Program, ssdo: bool) -> bool {
-    ssdo || program == Program::Stock
 }
 
 // ---------------------------------------------------------------------------
@@ -147,10 +141,9 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnCompiledExi
 // The pass.
 
 /// `ssao.decode_position`: the stage's first pass, drawn only for a frame
-/// that may read its target.
-pub fn on_decode_position(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
-    let program = program(ssao::radius_at_decode_position(ctx));
-    if reads_downsampled_position(program, ssao::ssdo_drawn()) {
+/// whose SSDO pass reads its target.
+pub fn on_decode_position(_ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
+    if ssao::ssdo_drawn() {
         Flow::Continue
     } else {
         Flow::Exit(vostok::AoContactOnDecodePositionExit::Downsample)
