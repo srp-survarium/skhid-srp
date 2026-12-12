@@ -103,6 +103,8 @@ pub struct Sim {
     pub player_raw: Vec<Option<Vec<u8>>>,
     /// No world was loaded yet: the next is this game's first.
     first_world: bool,
+    /// Scripted worlds start with the game's own values in a lab match.
+    pub lab_version: Option<weapon_lab::Version>,
     /// From a tick on the statistics have the tickets of the match's
     /// start: the 0.26g client's own defect, which a game has from a first
     /// world that is a Team Deathmatch in play until its next world
@@ -139,6 +141,7 @@ impl Sim {
             player_raw: Vec::new(),
             player_tails: vec![None; players],
             first_world: true,
+            lab_version: None,
             stale_tickets_from: None,
         }
     }
@@ -382,7 +385,7 @@ impl Sim {
                 .filter(|(from, _)| since(*from))
                 .map_or([true, true], |(_, teams)| teams),
         }
-        .to_bytes();
+        .to_bytes_with_lab(self.lab_version);
         // Keep the large-world transport tests large with valid current
         // records: fixed-size bullets, not bytes in the empty physics
         // section. The salt changes a free header field. Place 0 shoots
@@ -1265,6 +1268,9 @@ impl Client {
         };
         if let Some(options) = &self.model.options {
             self.sim.take_start(options.start);
+            if options.weapon_lab == survarium::v026g::match_msgs::static_info::WeaponLab::On {
+                self.sim.lab_version.get_or_insert(weapon_lab::Version::GAME_DATA);
+            }
             self.sim.profile_items = options
                 .players
                 .iter()

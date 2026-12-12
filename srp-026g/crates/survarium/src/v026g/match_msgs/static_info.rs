@@ -1477,6 +1477,7 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
         return Err(StaticInfoError::SrpBlock);
     }
     let (mut wide, mut block, mut faces, mut notices, mut privacy) = (None, None, None, None, None);
+    let mut lab_sets = weapon_lab::gear::Sets::EMPTY;
     let (mut quick_keys, mut start, mut weapon_lab) = (None, None, None);
     while !reader.bytes.is_empty() {
         let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
@@ -1510,6 +1511,9 @@ fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, Stat
             }
             (SRPX_PRIVATE_ROOM, [1]) => privacy.replace(Privacy::PrivateRoom).is_none(),
             (SRPX_START_AT_ONCE, [1]) => start.replace(Start::AtOnce).is_none(),
+            (weapon_lab::gear::SET_TAG, row) if weapon_lab == Some(WeaponLab::On) => {
+                weapon_lab::gear::Set::parse(row).and_then(|set| lab_sets.insert(set)).is_some()
+            }
             (SRPX_WEAPON_LAB, [1]) => weapon_lab.replace(WeaponLab::On).is_none(),
             (SRPX_QUICK_KEYS, entry) if entry.len() == roster * QUICK_KEYS_PLACE => {
                 let read: Option<Vec<[Order; MAX_KITS]>> = entry
@@ -1600,7 +1604,13 @@ fn write_srp_block(
     }
     match weapon_lab {
         WeaponLab::Off => {}
-        WeaponLab::On => entries.extend(weapon_lab::wire::OPTIONS_ENTRY),
+        WeaponLab::On => {
+            entries.extend(weapon_lab::wire::OPTIONS_ENTRY);
+            for row in crate::v026g::armour_sets::ArmourSets::shared().lab_options() {
+                entries.extend([weapon_lab::gear::SET_TAG, row.len() as u8]);
+                entries.extend(row);
+            }
+        }
     }
     if !entries.is_empty() {
         out.extend(SRPX_MAGIC);
@@ -1792,7 +1802,7 @@ mod tests {
         let without = options_bytes(&plain, dictionary()).unwrap();
         let lab = MatchOptions { weapon_lab: WeaponLab::On, privacy: Privacy::PrivateRoom, ..plain.clone() };
         let bytes = options_bytes(&lab, dictionary()).unwrap();
-        assert_eq!(bytes[without.len()..], b"SRPX\x08\x01\x01\x0D\x01\x01"[..]);
+        assert!(bytes[without.len()..].starts_with(b"SRPX\x08\x01\x01\x0D\x01\x01"));
         assert_eq!(parse_options(&bytes, dictionary()), Ok(lab));
         for bad in [&b"SRPX\x0D\x01\x00"[..], b"SRPX\x0D\x01\x01\x0D\x01\x01", b"SRPX\x0D\x02\x01\x01"] {
             assert_eq!(parse_options(&[&without[..], bad].concat(), dictionary()), Err(StaticInfoError::SrpBlock), "{bad:?}");

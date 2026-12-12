@@ -2687,3 +2687,14 @@ scaleform::texture_manager	render_thread	0x18	u32	Scaleform::Render::TextureMana
 scaleform::image_size	width	0x0	u32	Scaleform::Render::ImageSize::Width, pixels (FileImageSource::GetSize 0x50C600 writes the source's +0Ch)
 scaleform::image_size	height	0x4	u32	ImageSize::Height (the source's +10h)
 scaleform::image_size	size	0x8	size	8 bytes: GetSize's result, written through its hidden pointer
+survarium::item	armour_begin	0x268	ptr<survarium::lab_armour_part>	armor::on_holder_assigned 0x33F0CF, 0x33F130. Only for an armour inventory item.
+survarium::item	armour_end	0x26C	ptr<survarium::lab_armour_part>	armor::on_holder_assigned 0x33F0D9, 0x33F0F8. End of its part vector.
+survarium::lab_armour_part	name	0x0	ptr<u8>	armor::on_holder_assigned 0x33F143 passes this name to the pool lookup
+survarium::lab_armour_part	resistance	0x24	f32	armor::on_holder_assigned 0x33F2C2 adds eight f32 values, one per HitType
+survarium::lab_armour_part	size	0x44	size	armor::on_holder_assigned 0x33F2F4
+survarium::medical_pool	resistances	0x18	ptr<survarium::lab_resistance>	armor::on_holder_assigned 0x33F2C5, first resistance node
+survarium::lab_resistance	next	0x0	ptr<survarium::lab_resistance>	armor::on_holder_assigned 0x33F2D5
+survarium::lab_resistance	kind	0x4	u32	armor::on_holder_assigned 0x33F2D0, HitType 0..7
+survarium::lab_resistance	total	0x8	f32	armor::on_holder_assigned 0x33F2DD..0x33F2EA, sum across worn pieces
+survarium::player_params_modifiers_container	lab_base	0x0	f32	kit's 68 modifier floats before the 68 lists at 0x110 (apply_modifier 0x2D5AE0)
+survarium::image	armour_vtable	0xA1C944	u32	armor::armor 0x33EAC9 sets this before constructing its part vector

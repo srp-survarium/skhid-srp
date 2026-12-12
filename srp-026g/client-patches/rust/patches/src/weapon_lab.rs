@@ -17,6 +17,7 @@ mod guns;
 mod lab;
 mod watch;
 
+use weapon_lab::gear::{Set, Sets, SET_TAG};
 use weapon_lab::text::{self, Sink};
 use weapon_lab::wire::{self, Answer, Message, Serial};
 use weapon_lab::{Stat, Table, Version, WeaponId};
@@ -40,6 +41,7 @@ use guns::Guns;
 use lab::{Action, Event, Lab, Save};
 use watch::{Look, Seen, Watch};
 
+static SETS: Lock<Sets> = Lock::new(Sets::EMPTY);
 static LAB: Lock<Lab> = Lock::new(Lab::Off);
 static GUNS: Lock<Guns> = Lock::new(Guns::EMPTY);
 /// The file's looks and when the last was (tick count, ms).
@@ -62,18 +64,21 @@ fn step(thread: &Thread, event: Event<'_>) -> Action {
     LAB.with(thread, |lab| lab.step(event))
 }
 
-fn on(thread: &Thread) -> bool {
+pub(crate) fn active(thread: &Thread) -> bool {
     LAB.with(thread, |lab| matches!(lab, Lab::On(_)))
 }
 
 /// srp's block after the options names a lab match: tag 13, one byte 1.
-fn lab_in(mut rest: Reader<'_>) -> bool {
+fn lab_in(mut rest: Reader<'_>, sets: &mut Sets) -> bool {
     if rest.array::<4>() != Some(*b"SRPX") {
         return false;
     }
     let mut on = false;
     while let (Some(tag), Some(len)) = (rest.u8(), rest.u8()) {
         let Some(entry) = rest.take(usize::from(len)) else { break };
+        if tag == SET_TAG && on && Set::parse(entry).and_then(|set| sets.insert(set)).is_none() {
+            return false;
+        }
         on |= [tag, len, entry.first().copied().unwrap_or(0)] == wire::OPTIONS_ENTRY && entry.len() == 1;
     }
     on
@@ -81,7 +86,11 @@ fn lab_in(mut rest: Reader<'_>) -> bool {
 
 fn options(ctx: &Context<'_>, options: Option<OptionsRead<'_>>) {
     let thread = ctx.thread();
-    let on = options.is_some_and(|options| lab_in(options.rest()));
+    let on = SETS.with(thread, |sets| {
+        *sets = Sets::EMPTY;
+        options.is_some_and(|options| lab_in(options.rest(), sets))
+    });
+    native::reset_equipment(thread);
     step(thread, Event::Options(on));
     GUNS.with(thread, Guns::clear);
     WATCH.set(thread, (Watch::First, 0));
@@ -153,12 +162,13 @@ fn bring_all(core: &Core<'_>, fit: bool) {
         Lab::Off => None,
     }) else { return };
     core.for_each_gun(|_, gun| bring(thread, &gun, version, &table, fit));
+    SETS.with(thread, |sets| core.equipment(version, &table, sets));
 }
 
 /// A gun bound to the match (a place's at its cook, a late joiner's): its baseline, and the values
 /// of the version in force.
 pub fn on_bound(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if on(ctx.thread())
+    if active(ctx.thread())
         && let Some((core, gun)) = native::bound(ctx)
     {
         let thread = core.thread();
@@ -185,7 +195,7 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// in force.
 pub fn on_place_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if !on(thread) {
+    if !active(thread) {
         return Flow::Continue;
     }
     let Some(tick) = PlaceTick::at(ctx, wire::INPUT) else { return Flow::Continue };
@@ -223,7 +233,7 @@ pub fn on_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if !on(thread) {
+    if !active(thread) {
         return Flow::Continue;
     }
     // The world check (patch 87) refused a world whose record does not read or names a version
@@ -240,7 +250,7 @@ pub fn on_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// Every world's load's end: every gun to the world's version.
 pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if on(ctx.thread())
+    if active(ctx.thread())
         && let Some(core) = native::loaded(ctx)
     {
         bring_all(&core, false);
@@ -252,7 +262,7 @@ pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// What bounds a weapon's loaded rounds at a world's load (patch 115).
 pub fn magazine_bound(thread: &Thread) -> MagazineBound {
-    if on(thread) { MagazineBound::Clips } else { MagazineBound::Capacity }
+    if active(thread) { MagazineBound::Clips } else { MagazineBound::Capacity }
 }
 
 /// The versions a world may name in this game (patch 87's check), and how many: none in a match
@@ -350,7 +360,7 @@ pub fn on_frame_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// second, the console's line and `weapon-lab.current.txt` at a new version.
 pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if !on(thread) {
+    if !active(thread) {
         return Flow::Continue;
     }
     let Some(dictionary) = Dictionary::at_game_tick(ctx) else { return Flow::Continue };
@@ -372,7 +382,7 @@ pub fn on_frame(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Look::Take => take(thread, &dictionary, connection.as_ref()),
         }
     }
-    tell_new_version(thread, &Data::of(&dictionary));
+    SETS.with(thread, |sets| tell_new_version(thread, &Data::of(&dictionary, sets)));
     Flow::Continue
 }
 
@@ -450,13 +460,23 @@ fn make_template(thread: &Thread, dictionary: &Dictionary<'_>) {
     let Some(mut writer) = Writer::create(FILE) else {
         return log::line(&[Text("weapon_lab: weapon-lab.txt could not be made")]);
     };
-    writer.put(b"# The weapon lab: change a value and save; the match takes it (docs/notes/weapon-lab.md).\r\n");
+    writer.put(b"# Equipment lab. Save during a match to update every player and bot. The last save replaces all changes.\r\n");
     dictionary.for_each_weapon(|weapon| {
         let Some(name) = weapon.name() else { return };
         writer.put(b"\r\n");
         text::write_weapon(&mut writer, name);
         for &stat in Stat::ALL {
             if let Some(value) = base(&weapon, stat) {
+                text::write_value(&mut writer, stat, value);
+            }
+        }
+    });
+    SETS.with(thread, |sets| {
+        writer.put(b"\r\n# Complete sets only. blast_damage and quiet_steps use steps of 0.005.\r\n");
+        for set in sets.iter() {
+            writer.put(b"\r\n");
+            text::write_weapon(&mut writer, set.name());
+            for (stat, value) in set.lines() {
                 text::write_value(&mut writer, stat, value);
             }
         }
@@ -471,7 +491,7 @@ fn make_template(thread: &Thread, dictionary: &Dictionary<'_>) {
 fn take(thread: &Thread, dictionary: &Dictionary<'_>, connection: Option<&Connection<'_>>) {
     let started = vostok::clock::milliseconds(thread);
     let read = Path::new(FILE).map_or(Err(ReadRefusal::NotRead), |path| {
-        files::read_whole(path, FILE_ROOM, |text| text::parse(text, &Data::of(dictionary)))
+        files::read_whole(path, FILE_ROOM, |text| SETS.with(thread, |sets| text::parse(text, &Data::of(dictionary, sets))))
     });
     let took = vostok::clock::milliseconds(thread).wrapping_sub(started);
     let mut line = Line::new();

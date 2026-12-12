@@ -4,12 +4,23 @@
 use core::cell::Cell;
 
 use weapon_lab::text::GameData;
+use weapon_lab::gear::{Sets, PARTS};
 use weapon_lab::{Stat, WeaponId};
 
 use crate::vostok::weapon_lab::{DictId, Dictionary, Weapon};
 
 /// A value of the game data, as the exe reads it.
 pub fn base(weapon: &Weapon<'_>, stat: Stat) -> Option<f32> {
+    if weapon.armour() {
+        return match stat {
+            Stat::Weight => weapon.number("parameters", "weight"),
+            Stat::Armor | Stat::Back | Stat::Arms => PARTS.iter().filter(|part| Stat::physical(part) == stat)
+                .find_map(|part| weapon.protection(part, c"ranged")),
+            Stat::Anomaly => PARTS.iter().find_map(|part| weapon.protection(part, c"toxic")),
+            _ => None,
+        };
+    }
+    if !stat.for_gun() { return None }
     let (section, key) = stat.key();
     let own = weapon.number(section, key);
     match stat {
@@ -33,12 +44,13 @@ pub fn base(weapon: &Weapon<'_>, stat: Stat) -> Option<f32> {
 /// file asks for a weapon's values one after another).
 pub struct Data<'d, 't> {
     dictionary: &'d Dictionary<'t>,
+    sets: &'d Sets,
     last: Cell<Option<(WeaponId, Weapon<'t>)>>,
 }
 
 impl<'d, 't> Data<'d, 't> {
-    pub fn of(dictionary: &'d Dictionary<'t>) -> Self {
-        Data { dictionary, last: Cell::new(None) }
+    pub fn of(dictionary: &'d Dictionary<'t>, sets: &'d Sets) -> Self {
+        Data { dictionary, sets, last: Cell::new(None) }
     }
 
     fn find(&self, weapon: WeaponId) -> Option<Weapon<'t>> {
@@ -53,23 +65,23 @@ impl<'d, 't> Data<'d, 't> {
     }
 
     /// A weapon's name.
-    pub fn name(&self, weapon: WeaponId) -> Option<&'t [u8]> {
+    pub fn name(&self, weapon: WeaponId) -> Option<&[u8]> {
+        if let Some(set) = self.sets.get(weapon) { return Some(set.name()) }
         self.find(weapon)?.name()
     }
 }
 
 impl GameData for Data<'_, '_> {
     fn weapon(&self, name: &[u8]) -> Option<WeaponId> {
-        let mut found = None;
-        self.dictionary.for_each_weapon(|weapon| {
-            if found.is_none() && weapon.name() == Some(name) {
-                found = WeaponId::new(weapon.dict_id().0);
-            }
-        });
-        found
+        if let Some(set) = self.sets.iter().find(|set| set.name() == name) { return Some(set.id()) }
+        let item = self.dictionary.named(name)?;
+        let id = WeaponId::new(item.dict_id().0)?;
+        self.last.set(Some((id, item)));
+        Some(id)
     }
 
     fn base(&self, weapon: WeaponId, stat: Stat) -> Option<f32> {
+        if let Some(set) = self.sets.get(weapon) { return set.base(stat) }
         base(&self.find(weapon)?, stat)
     }
 }

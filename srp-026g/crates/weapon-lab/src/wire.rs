@@ -419,7 +419,7 @@ mod tests {
         for n in 0..count {
             let weapon = WeaponId::new(1 + (n / Stat::ALL.len()) as u16).unwrap();
             let stat = Stat::ALL[n % Stat::ALL.len()];
-            table.insert(Entry::new(weapon, stat, 1.0).unwrap()).unwrap();
+            table.insert(Entry::new(weapon, stat, if stat.modifier().is_some() { 0.0 } else { 1.0 }).unwrap()).unwrap();
         }
         table
     }

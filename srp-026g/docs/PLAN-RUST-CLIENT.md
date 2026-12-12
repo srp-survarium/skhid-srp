@@ -14,6 +14,11 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The opt-in [equipment lab](notes/weapon-lab.md) carries a version in the
+  respawn rule so a restored world can select the same settings on each client.
+  The December 12 [work log](RUST-CLIENT-WORK.md) separates network tests from
+  native play. This adds no migration or release gate.
+
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the
   December 4 live match are in the [work log](RUST-CLIENT-WORK.md).

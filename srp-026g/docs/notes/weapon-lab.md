@@ -1,35 +1,16 @@
-# Weapon lab
+# Live equipment lab
 
-Weapon values changed while a match runs, from a text file, for everyone in the match. The
-owner's rules (2026-12-01); the code and the tests follow this list.
+Copy `survarium_balance.exe` beside `survarium_skhid.exe` in `game\binaries\x86` of a
+revision 94 installation. Double-click the balance exe and choose a separate lab account.
+Start a room with other players or choose Player vs Bots. Once the match loads, edit
+`weapon-lab.txt` beside the exe and save. Anyone in the match can do this. Each save
+replaces all overrides for the match. To keep someone else's changes, copy
+`weapon-lab.current.txt` over your file before editing. Save an empty file to reset.
 
-Status: the shared crate `crates/weapon-lab` (values, file, messages, world record) and the
-server are built and tested on the host (`cargo test -p weapon-lab`, the match server's
-`tests/weapon_lab.rs`); the game's side is exe patch 330 (`client-patches/rust/patches/src/
-weapon_lab.rs`), implemented and host-tested (its pure parts: the values a version gives a gun,
-the lab's state, the file's looks; `srp-validate`'s read of the world's record). Since
-2026-12-02 it is over main's recoil rule (patch 274) and sets its seven values too. On 2026-12-07
-it was brought over main again (the options' entry is tag 13 and the patch 330, main having
-taken 10 to 12 and 270), the bots were made again over main's (`bots/lab.rs`, "Bots" below; written,
-not compiled), and the lab
-got a host and an exe of its own (`deploy/lab-server/README.md`, "The balance exe" below).
-Nothing is played yet.
-
-## The owner's rules
-
-- **Why:** balance weapons by feel, together, without a release for each value.
-- **How a value changes:** a person opens a text file, changes values, saves. The game finds
-  the saved file and applies it. There is no panel and no console command.
-- **For whom:** everyone in the match, bots too. The same values in every game at the same
-  moment.
-- **Who may save:** anyone in the match. The last save wins for everyone.
-- **What can change:** every weapon characteristic (the list below), fire rate, magazine size
-  and the timings included.
-- **Loadable:** a file of values put in place is taken up like a save.
-- **Where:** a lab server of its own (the owner, 2026-12-07: his own host, not a Skhid one),
-  its own accounts. The lab is on `main` and does nothing unless a server switches it on.
-- **How a player gets there:** one file, `survarium_balance.exe`, copied into the Skhid game
-  and double-clicked (the owner, 2026-12-07).
+The server and the game agree on a switch tick. The game updates weapons in hand,
+worn armour and active set bonuses on that tick. A save usually takes about a
+second to be noticed, plus the time for all the games to acknowledge it. Save
+during the match even if you prepared the file earlier.
 
 ## Switch
 
@@ -46,12 +27,12 @@ Nothing is played yet.
 
 - **Where:** `weapon-lab.txt` beside the game's exe (`game\binaries\x86`, the folder the game
   is started in).
-- **Made by the game** at the first lab match when it is missing: every weapon of the game
-  data with every value below, as the game data has them. The game never writes it again.
-- **Format:** plain text; a weapon's section, then `name = value` lines; `#` starts a comment.
+- **Made by the game** at the first lab match when it is missing: the editable weapons, armour
+  and set bonuses from the game data. The game never writes it again.
+- **Format:** plain text; a section per item or set, then `name = value` lines; `#` starts a comment.
 
   ```
-  [wpn_ak74m]
+  [wpn_ak_74m]
   damage = 0.42
   rpm = 650
   magazine = 30
@@ -115,6 +96,34 @@ Not in the lab, and why:
 - the fire modes, the weapon's states, whether it chambers a round, its ammunition kinds:
   the shape of the weapon and of its bytes in the world, not a value.
 - ammunition's own values (`ammo.tsv`): a later step.
+
+## Armour and sets
+
+Use the section names in the generated file. An armour piece can expose `armor`
+for its main protection, `arms` for forearms, `back` for the back, `ano` for anomaly
+protection and `weight` for carried weight. Protection is a fraction from 0 to 1.
+The match recomputes affected totals from the original contributions of the
+pieces currently worn. It repeats that step after inventory relinking on a spawn
+or world load. Other protection totals stay untouched.
+
+The server sends set membership and existing values from its game data in lab
+options (tag 14 after tag 13). A complete set counts copies and covered slots.
+The game applies the difference to the kit's original modifier block, preserving
+the other skills and bonuses. A replacement save which omits a line restores its
+original value. Changes affect the match. Lobby cards still show the release data.
+
+| Section in revision 94 | Editable lines |
+| --- | --- |
+| `[set.duty]` | breath_vibration, movement_speed_when_aiming |
+| `[set.freedom]` | movement_speed, dispersion |
+| `[set.heavy_armour]` | blast_damage |
+| `[set.nomad]` | quiet_steps |
+| `[set.zubr_um4]` | max_carried_weight, artefact_synergy |
+
+`quiet_steps` and `blast_damage` use steps of 0.005. Pocket size, artefact slots,
+set membership and item types stay fixed for a running inventory. The Pilgrim
+bonus grants a slot, so there is no numeric Pilgrim line. A file can override up
+to 512 values across the three kinds of sections.
 
 ## How a change reaches every game
 
@@ -273,8 +282,7 @@ state, switched at one tick:
 1. Everyone copies `survarium_balance.exe` into `game\binaries\x86` of their Skhid folder,
    starts it and signs in with a name of their choice (`deploy/lab-server/README.md`).
 2. Make or enter a room (bots can fill it) and start the match. A moment after the first match
-   loads, `weapon-lab.txt` is beside the exe: every weapon with every value, as the game has
-   them now.
+   loads, `weapon-lab.txt` is beside the exe: the values of the installed game data.
 3. Open it in any text editor (the game can stay open: Alt+Tab), change numbers, save. About a
    second later every game in the match has them, the bots too; the console (`~`) says who
    saved, the version and how many values differ. A line the game cannot read changes nothing
@@ -284,15 +292,16 @@ state, switched at one tick:
    the changed values) over `weapon-lab.txt`. A file with no values in it is the game's own
    values again; a deleted file is made anew, whole, at the next match. The file as it stands
    when a match begins is not taken: save it once in the match.
-5. What a save does not change, and what does it later: "What a switch does in a game" below
+5. What a save does not change, and what does it later: "What a switch does in a game" above
    (a reload or a draw under way takes the new pace at its next clip; a gun's modifications keep
    their proportion).
 6. Keep a session: send `weapon-lab.current.txt` to whoever makes the retune.
 
 ## A session as a retune
 
-`weapon-lab.current.txt` names only what differs from the game data, under the columns of
-`scripts/content-edit/weapon-stats.tsv`, the table the game data's weapon values are made of.
+The retune script accepts only weapon sections. For a mixed session, copy the weapon
+sections into a separate file before using the script. Keep the original file for
+the armour and set values.
 
 ```
 python3 -I srp-026g/scripts/content-edit/weapon_lab_retune.py weapon-lab.current.txt            # what differs
@@ -324,10 +333,9 @@ own, `Documents\survarium_balance` (`--user-folder=`).
   asks that function (the mount of `user_data`: `user.cfg`, the log, `crashes`,
   `streamed_textures`; the patches' `engine_user_data_directory`). The players' build has the
   call as it was (the self-test's check of the default build).
-- **Unverified:** the three options are written and their Python parses; no exe was built with
-  them and none was started. The first start has to show: the folder made in Documents, the
-  sign-in at a server with a key of its own, and a Skhid exe beside it unchanged in what it
-  reads.
+- The lab exe builds with the revision 94 patch list. Windows startup, resource reuse,
+  the separate Documents folder and changes to equipment in hand still need a native
+  play session. Scripted clients exercise the server and protocol.
 
 ## Offline lab (the branch of 2026-11-17)
 

@@ -109,7 +109,14 @@ fn a_save_reaches_every_game_and_its_saver_switches_them_all() {
     for client in &bench.clients {
         assert_eq!(client.model.options.as_ref().unwrap().weapon_lab, WeaponLab::On);
     }
-    let tuned = table(0.42);
+    let mut tuned = table(0.42);
+    let piece = Dictionary::shared().items.iter()
+        .find(|item| item.cfg_name.starts_with("gameplay/items/armour/")).unwrap();
+    let id = WeaponId::new(piece.dict_id).unwrap();
+    tuned.insert(Entry::new(id, Stat::Weight, 2.5).unwrap()).unwrap();
+    let set = survarium::v026g::armour_sets::ArmourSets::lab_sets().iter()
+        .find(|set| set.name() == b"set.zubr_um4").unwrap();
+    tuned.insert(Entry::new(set.id(), Stat::SetCarry, 4.0).unwrap()).unwrap();
     save(&mut bench, 0, 1, &tuned);
     bench.run(300);
     for client in &bench.clients {

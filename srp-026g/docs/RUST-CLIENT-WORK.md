@@ -3,6 +3,34 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-12 — Equipment lab on revision 94
+
+Implemented patch 330, the server and bot integration, and the single-file
+balance build. A lab match announces the set bonuses from its game data in
+options tag 14 after the lab flag (tag 13). Its worlds carry the active
+version. The ordinary server keeps the feature off and lab matches do not
+produce replays. See [the file and switch rules](notes/weapon-lab.md).
+
+Host tests passed for the matched two-player save, reconnect, cancellation,
+queued saves, bot switching, options and kit modifier mapping. A scripted
+client reached results against eleven server bots over local sockets with
+the lab on and off. On hop a scripted client signed in with the lab key, saw
+16 bot maps, joined a 6v6 match and uploaded three worlds without a client
+fault. The release data check revealed a missing Duty line, corrected to
+modifier 61 with a regression test against the game's modifier names. The
+final hop run found all eight numeric lines across five sets. In match
+0x123b25fa the scripted client joined eleven bots on map 117 and saved a
+weapon, armour and set line together. The server logged the save at
+09:01:47.556 UTC and version 1 in force at 09:01:47.642 UTC. This interval
+excludes the file watcher. The scripted client reported no protocol faults
+and left the match after the switch.
+
+The balance executable was built with the revision 94 patch list. Its
+Unicorn world round trip passed 60 cases but the coverage check still
+reports 0x2DB7F3 and 0x2F7D5B. A native session with two games still needs
+to verify creating and editing the file, the in-hand switch, respawn, set
+restoration and reconnect. Deployed for testing on hop only. No player release.
+
 ## 2026-12-09 — The oxygen tank has no quick key
 
 Patch 254 now never counts the back slot in the inventory walk, so the tank has

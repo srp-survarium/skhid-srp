@@ -17,13 +17,13 @@ order = 12
 [[hook]]
 site = "game_world.finish"
 handler = "on_finish"
-order = 2
+order = 3
 
 # Every frame: answers and a save's parts that waited for room, the file's looks, a new version told
 [[hook]]
 site = "game.tick"
 handler = "on_frame"
-order = 11
+order = 14
 
 # The frame's end: the switch queued as the saver's profile input (after the Dead Man's Switch's)
 [[hook]]
@@ -45,7 +45,7 @@ handler = "on_bound"
 [[hook]]
 site = "sights.destroyed"
 handler = "on_destroyed"
-order = 2
+order = 3
 
 # The version in force, right after the respawn rule's own bytes (before patch 142's and 160's)
 [[hook]]

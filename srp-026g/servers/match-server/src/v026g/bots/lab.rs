@@ -132,6 +132,8 @@ fn set(w: &mut WeaponParams, stat: Stat, value: f32) {
         Stat::FirstShotAfter => w.recoil_tuning.first_shot_reset_time = Some(value),
         Stat::AimedRecoil => w.recoil_tuning.aimed_recoil_scale = Some(value),
         Stat::CrouchRecoil => w.recoil_tuning.crouch_recoil_scale = Some(value),
+        Stat::Armor | Stat::Back | Stat::Arms | Stat::Anomaly | Stat::SetMovement | Stat::SetDispersion
+        | Stat::SetCarry | Stat::SetAim | Stat::SetSynergy | Stat::SetBreath | Stat::SetBlast | Stat::SetQuiet => {},
         Stat::Melee | Stat::Weight | Stat::ReloadSpread | Stat::ShakeTime | Stat::SwayH | Stat::SwayV | Stat::SwayPeriod => {}
     }
 }

@@ -24,11 +24,12 @@
     )
 )]
 
+pub mod gear;
 pub mod text;
 pub mod wire;
 pub mod world;
 
-/// A weapon: its item dictionary id (`items_dictionary`), never 0.
+/// A lab section, either a dictionary item or a numbered set (gear::Set).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct WeaponId(u16);
 
@@ -200,6 +201,18 @@ stats! {
     FirstShotAfter "first_shot_after" "recoil" "first_shot_reset_time" from(0.0, 60.0);
     AimedRecoil "aimed_recoil" "recoil" "aimed_recoil_scale" from(0.0, 100.0);
     CrouchRecoil "crouch_recoil" "recoil" "crouch_recoil_scale" from(0.0, 100.0);
+    Armor "armor" "hit_params" "armor" from(0.0, 1.0);
+    Back "back" "hit_params" "back" from(0.0, 1.0);
+    Arms "arms" "hit_params" "arms" from(0.0, 1.0);
+    Anomaly "ano" "hit_params" "ano" from(0.0, 1.0);
+    SetMovement "movement_speed" "set" "movement_speed" from(-0.5, 0.5);
+    SetDispersion "dispersion" "set" "dispersion" from(-0.9, 1.0);
+    SetCarry "max_carried_weight" "set" "max_carried_weight" from(0.0, 100.0);
+    SetAim "movement_speed_when_aiming" "set" "movement_speed_when_aiming" from(-0.5, 0.5);
+    SetSynergy "artefact_synergy" "set" "artefact_synergy" from(-0.9, 1.0);
+    SetBreath "breath_vibration" "set" "breath_vibration" from(-0.9, 1.0);
+    SetBlast "blast_damage" "set" "srp_blast_damage_modifier" from(-0.64, 0.635);
+    SetQuiet "quiet_steps" "set" "srp_quiet_steps_modifier" from(-0.64, 0.635);
 }
 
 impl Stat {
@@ -249,6 +262,9 @@ pub struct Entry {
 impl Entry {
     /// `None`: the number is not of the value's domain.
     pub fn new(weapon: WeaponId, stat: Stat, value: f32) -> Option<Self> {
+        if let Some(kind) = stat.modifier().and_then(gear::Modifier::packed) {
+            srp_modifier_kinds::SetLine::new(kind, value)?;
+        }
         stat.domain().holds(value).then_some(Self { weapon, stat, bits: value.to_bits() })
     }
 
@@ -368,13 +384,13 @@ mod tests {
 
     #[test]
     fn the_stats_are_the_spec_list_and_their_bytes_read_back() {
-        assert_eq!(Stat::ALL.len(), 51);
+        assert_eq!(Stat::ALL.iter().filter(|s| s.for_gun()).count(), 51);
         for (n, stat) in Stat::ALL.iter().enumerate() {
             assert_eq!(usize::from(stat.byte()), n);
             assert_eq!(Stat::from_byte(stat.byte()), Some(*stat));
             assert_eq!(Stat::named(stat.name().as_bytes()), Some(*stat));
         }
-        assert_eq!(Stat::from_byte(51), None);
+        assert_eq!(Stat::from_byte(Stat::ALL.len() as u8), None);
         assert_eq!(Stat::named(b"reload_empty"), None);
         assert_eq!(Stat::named(b"level"), None);
     }
@@ -399,7 +415,7 @@ mod tests {
         assert!(seen > 3000);
         // every lab column is a column of the table
         for stat in Stat::ALL {
-            assert!(header.contains(&stat.name()), "{}", stat.name());
+            assert!(!stat.for_gun() || header.contains(&stat.name()), "{}", stat.name());
         }
     }
 
@@ -440,7 +456,7 @@ mod tests {
         for n in 0..MAX_ENTRIES {
             let stat = Stat::ALL[n % Stat::ALL.len()];
             let id = 1 + (n / Stat::ALL.len()) as u16;
-            full.insert(Entry::new(weapon(id), stat, 1.0).unwrap()).unwrap();
+            full.insert(Entry::new(weapon(id), stat, if stat.modifier().is_some() { 0.0 } else { 1.0 }).unwrap()).unwrap();
         }
         assert_eq!(full.insert(Entry::new(weapon(999), Stat::Rpm, 1.0).unwrap()), Err(InsertError::Full));
         assert_eq!(full.len(), MAX_ENTRIES);

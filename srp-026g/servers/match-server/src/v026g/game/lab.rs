@@ -26,12 +26,20 @@ impl Game {
             Upload::Save(part) => {
                 let Some((save, table)) = peer.lab_saves.take(&part) else { return true };
                 let dictionary = Dictionary::shared();
-                let not_a_weapon = table.entries().iter().map(|entry| entry.weapon()).find(|weapon| {
-                    !dictionary
-                        .item(weapon.get())
-                        .is_some_and(|item| item.cfg_name.starts_with("gameplay/items/weapons/wpn_"))
+                let invalid = table.entries().iter().find(|entry| {
+                    let id = entry.weapon();
+                    let stat = entry.stat();
+                    if let Some(index) = id.set_index() {
+                        return survarium::v026g::armour_sets::ArmourSets::lab_sets().get(index)
+                            .and_then(|set| set.base(stat)).is_none();
+                    }
+                    !dictionary.item(id.get()).is_some_and(|item| {
+                        (stat.for_gun() && item.cfg_name.starts_with("gameplay/items/weapons/wpn_"))
+                            || (stat.for_armour() && item.cfg_name.starts_with("gameplay/items/armour/"))
+                    })
                 });
-                if let Some(weapon) = not_a_weapon {
+                if let Some(entry) = invalid {
+                    let weapon = entry.weapon();
                     self.send_lab(place, &Message::Answer { save, answer: Answer::NotAWeapon(weapon) });
                     return true;
                 }

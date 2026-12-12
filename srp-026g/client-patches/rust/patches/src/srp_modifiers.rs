@@ -172,6 +172,7 @@ pub fn on_booster_unmade(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_armour_linked(ctx: &mut Context<'_>) -> Flow<NoExit> {
     hooks::armour_linked(ctx);
+    if crate::weapon_lab::active(ctx.thread()) { crate::vostok::weapon_lab::armour_linked(ctx); }
     Flow::Continue
 }
 

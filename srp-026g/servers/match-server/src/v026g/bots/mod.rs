@@ -945,15 +945,22 @@ impl Bot {
         let weapons = lab::Weapons::under(table);
         if let (Some(role), Some(equipment)) = (self.role, self.equipment) {
             let loadouts = survarium::v026g::loadouts::bot_kits(equipment, role);
-            let modifiers = survarium::v026g::bot_skills::bot_modifiers(&loadouts);
-            // The kits `kits_of` kept (those with arms), in its order.
             let kept = (0..role.kit_roles().len()).filter(|&k| guns::Arms::of_kit(equipment, role, k).is_some());
+            // The starter kits already exist before arm() fills the rates.
+            self.kit_rates.clear();
             for (kit, k) in self.kits.iter_mut().zip(kept) {
+                let mut modifiers = survarium::v026g::bot_skills::bot_kit_modifiers(&loadouts, k);
+                let worn: Vec<_> = loadouts[k].items.iter().map(|item| item.dict_id).collect();
+                for set in survarium::v026g::armour_sets::ArmourSets::lab_sets() {
+                    if set.worn(&worn) { set.apply(table, &mut modifiers); }
+                }
+                self.kit_rates.push(stamina::Rates::of_kit(loadouts[k], &modifiers));
                 if let Some(arms) = weapons.arms(loadouts[k], &modifiers) {
                     kit.0 = arms;
                 }
             }
         }
+        if let Some(&rates) = self.kit_rates.get(self.kit) { self.stamina.set_rates(rates); }
         let arms = self.kits.get(self.kit).map(|kit| kit.0);
         self.reflex.retune(time, arms, recoil::Kicks(weapons.kicks));
     }

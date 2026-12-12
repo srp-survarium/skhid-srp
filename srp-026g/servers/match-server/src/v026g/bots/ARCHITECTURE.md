@@ -34,6 +34,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `hands.rs`: the client's broken-hands gate on a bot's own weapon.
 - `protection.rs`: spawn protection: when an enemy cannot be hurt.
 - `hit_kind.rs`: whether a bot's last hit came from an enemy, from its own statistics record.
+- `lab.rs` changes the weapons and recoil of a lab match from the synchronized table.
 - `guns.rs`: the weapons as the client has them (rounds, fire rate, trigger, reload) and the rounds a bot carries.
 - `recoil.rs`: a weapon's kick as the client moves it, kept for each bot's own weapon.
 - `shot_reach.rs`: how far a shot is heard, per weapon, from the game's sound data.

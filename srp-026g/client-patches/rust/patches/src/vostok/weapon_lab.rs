@@ -391,11 +391,21 @@ impl<'t> PlaceTick<'t> {
     }
 }
 
-/// A weapon of the items dictionary.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Section { Weapon, Armour }
+
+fn armour_entry(entry: raw::ItemEntry) -> bool {
+    // SAFETY: cfg_path is the loaded dictionary's NUL-terminated config path.
+    let Some(path) = (unsafe { super::ui::c_string(entry.cfg_path(), 260) }) else { return false };
+    path.to_bytes().split(|c| matches!(c, b'/' | b'\\')).any(|part| part == b"armour")
+}
+
+/// A lab item of the items dictionary.
 #[derive(Clone, Copy)]
 pub struct Weapon<'t> {
     entry: raw::ItemEntry,
     root: ConfigTable<'t>,
+    kind: Section,
 }
 
 /// The items dictionary of a game.
@@ -436,15 +446,24 @@ impl<'t> Dictionary<'t> {
         }
     }
 
+    /// Only read the config of the requested section. A full template
+    /// should not parse each item once per section.
+    pub fn named(&self, name: &[u8]) -> Option<Weapon<'t>> {
+        (0..self.count).find_map(|n| {
+            // SAFETY: n is below the dictionary's loaded entry count.
+            let entry = unsafe { self.first.at(n) };
+            (name_of(entry)? == name).then(|| Weapon::of(entry)).flatten()
+        })
+    }
+
     /// The gun of `id`.
     pub fn weapon(&self, id: DictId) -> Option<Weapon<'t>> {
-        let mut found = None;
-        self.for_each_weapon(|weapon| {
-            if found.is_none() && weapon.dict_id() == id {
-                found = Some(weapon);
-            }
-        });
-        found
+        (0..self.count).find_map(|n| {
+            // SAFETY: n is below the dictionary's loaded entry count.
+            let entry = unsafe { self.first.at(n) };
+            // SAFETY: the live entry's id.
+            (unsafe { read(entry.dict_id()) } == id.0).then(|| Weapon::of(entry)).flatten()
+        })
     }
 }
 
@@ -482,16 +501,27 @@ fn c_key<'b>(part: &str, buffer: &'b mut [u8; KEY]) -> Option<&'b CStr> {
 impl<'t> Weapon<'t> {
     /// The entry as a gun: its config is `wpn_*` and has a fire rate.
     fn of(entry: raw::ItemEntry) -> Option<Weapon<'t>> {
-        if !name_of(entry)?.starts_with(b"wpn_") {
-            return None;
-        }
+        let kind = if name_of(entry)?.starts_with(b"wpn_") {
+            Section::Weapon
+        } else if armour_entry(entry) {
+            Section::Armour
+        } else { return None };
         // SAFETY: a live entry of the dictionary, its config holder and root loaded with it and kept.
         let weapon = unsafe {
             let root = entry.config()?.root()?;
             let ConfigValue::Table(root) = ConfigValue::read(root).ok()? else { return None };
-            Weapon { entry, root }
+            Weapon { entry, root, kind }
         };
-        weapon.number("parameters", "rounds_per_minute").is_some().then_some(weapon)
+        (kind == Section::Armour || weapon.number("parameters", "rounds_per_minute").is_some()).then_some(weapon)
+    }
+
+    pub fn armour(&self) -> bool { self.kind == Section::Armour }
+
+    pub fn protection(&self, part: &str, kind: &CStr) -> Option<f32> {
+        let mut buffer = [0; KEY];
+        self.table("hit_params")?.required(c_key(part, &mut buffer)?).ok()?.table().ok()?
+            .required(c"hit_types").ok()?.table().ok()?.required(kind).ok()?.table().ok()?
+            .required(c"armor").ok()?.number().ok()
     }
 
     pub fn dict_id(&self) -> DictId {
@@ -527,3 +557,6 @@ impl<'t> Weapon<'t> {
         self.table(section).is_some_and(|table| table.get(key).ok().flatten().is_some())
     }
 }
+
+mod equipment;
+pub use equipment::{armour_linked, reset_equipment};

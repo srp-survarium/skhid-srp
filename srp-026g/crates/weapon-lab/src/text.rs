@@ -21,7 +21,7 @@ pub trait GameData {
     /// The weapon of a config name (`wpn_ak74m`).
     fn weapon(&self, name: &[u8]) -> Option<WeaponId>;
     /// The value the game data gives the weapon (before its gun's own
-    /// modifications); `None`: the weapon has no such value.
+    /// modifications); `None`: this item or set has no such value.
     fn base(&self, weapon: WeaponId, stat: Stat) -> Option<f32>;
 }
 
@@ -57,11 +57,11 @@ impl Reason {
         match self {
             Reason::NotALine => "not a [weapon] or a name = value line",
             Reason::NoWeapon => "a value before any [weapon]",
-            Reason::UnknownWeapon => "unknown weapon",
+            Reason::UnknownWeapon => "unknown weapon, armour piece or set",
             Reason::UnknownName => "unknown name",
             Reason::NotANumber => "not a number",
             Reason::OutOfRange => "out of the value's range",
-            Reason::NotOfWeapon => "the weapon has no such value",
+            Reason::NotOfWeapon => "this item or set has no such value",
             Reason::Twice => "the value is set twice",
             Reason::TooMany => "more changed values than the lab holds (512)",
         }
@@ -73,6 +73,7 @@ impl Reason {
 pub fn parse(text: &[u8], data: &impl GameData) -> Result<Table, ParseError> {
     let mut table = Table::EMPTY;
     let mut weapon = None;
+    let text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(text);
     for (index, line) in text.split(|&c| c == b'\n').enumerate() {
         let at = |reason| ParseError { line: u32::try_from(index).unwrap_or(u32::MAX).saturating_add(1), reason };
         let line = line.split(|&c| c == b'#').next().unwrap_or_default().trim_ascii();

@@ -878,6 +878,7 @@ dependencies = [
  "survarium",
  "udp-transport",
  "vostok",
+ "weapon-lab",
  "web-server",
 ]
 
@@ -1059,6 +1060,7 @@ name = "weapon-lab"
 version = "0.1.0"
 dependencies = [
  "recoil",
+ "srp-modifier-kinds",
 ]
 
 [[package]]

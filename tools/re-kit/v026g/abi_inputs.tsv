@@ -3622,7 +3622,7 @@ va	name	location	role	basis
 0x0033eaa0	survarium::armor::armor	stack+8	configuration	inferred
 0x0033efc0	survarium::armor::`scalar deleting destructor'	ECX	armor receiver	inferred
 0x0033efc0	survarium::armor::`scalar deleting destructor'	stack+4	deletion flags	inferred
-0x0033f0c0	survarium::armor::on_holder_assigned	ECX	armor receiver	inferred
+0x0033f0c0	survarium::armor::on_holder_assigned	ECX	armor receiver (0x33F0CD, part vector +268h..+26Ch)	observed
 0x0033f3a0	survarium::armor::add_modifiers	EDI	the armour: +250h its inventory (+174h the holder, vtable +0Ch the player), +838h its nodes {prev, next, index, value} (one per nonzero modifier float), +83Ch their count; linked at the tail of the kit list +6B8h + kit x 704h + 204h + index x 14h	observed
 0x0033fde0	survarium::player_history_item::serialize	ECX	player history record	inferred
 0x0033fde0	survarium::player_history_item::serialize	EAX	writer	inferred

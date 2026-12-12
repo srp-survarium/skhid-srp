@@ -815,3 +815,19 @@ fn an_artefact_container_is_a_bonus_of_the_whole_set_only() {
         assert!(resolved(&table).is_err(), "{refused}");
     }
 }
+
+#[test]
+fn the_lab_changes_the_slot_of_each_named_kit_modifier() {
+    use weapon_lab::{Stat, gear::Modifier};
+    for &stat in Stat::ALL {
+        if let Some(Modifier::Player(slot)) = stat.modifier() {
+            assert_eq!(skills::MODIFIER_NAMES[slot], stat.name());
+        }
+    }
+    let zubr = ArmourSets::lab_sets().iter().find(|set| set.name() == b"set.zubr_um4").unwrap();
+    assert!(zubr.worn(&worn(&ZUBR)));
+    assert!(!zubr.worn(&worn(&ZUBR[..4])));
+    assert!(zubr.base(Stat::SetCarry).is_some());
+    assert!(zubr.base(Stat::SetMovement).is_some());
+    assert_eq!(zubr.base(Stat::SetBreath), None);
+}

@@ -6,7 +6,16 @@ host, for balancing together: every match on it is a weapon lab match
 its own. Players reach it with one file, `survarium_balance.exe`, dropped into
 their Skhid game.
 
-Status: written 2026-12-07, not deployed and not run. No host exists yet.
+The revision 94 lab runs on the owner’s hop host as Compose project `srplab`,
+service `balance`, in `/opt/srp-lab`. The host has limited disk space, so this
+installation uses the locally compiled release binary with its matching loader
+and libraries in a small image. It runs under uid 10001, with its own database,
+a read-only game data mount, and a loopback web port (8099). It allows two PvB
+matches and offers all 16 maps with prebuilt bot navigation data.
+
+The source-build deployment below describes an alternative for hosts with room
+to compile. It uses a different Compose service layout. Keep the hop installation’s
+own Compose file and private settings when updating it.
 
 ## One commit
 
@@ -133,4 +142,4 @@ What a player meets:
 - No web site for players, no download page, no updater: the exe is handed out
   by hand, and the game's files are the player's Skhid install.
 - No replays: a lab match is not recorded.
-- No deploy from GitHub: an operator runs `srp-lab-deploy <commit>` on the host.
+- Deployments are manual. The source-build host uses `srp-lab-deploy <commit>`.
