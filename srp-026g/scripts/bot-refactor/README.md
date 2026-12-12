@@ -8,6 +8,10 @@ leave every bot decision as it was. A behaviour change (a fix, a new mode) has i
   `nix develop ./srp-026g --command bash srp-026g/scripts/bot-refactor/gate.sh`
   1. `cfg_boundary.py` on the working tree against the merge-base with `BASE` (the branch the PR goes into; default the
      newest `origin/refactor/bots-*`);
+  1b. `tools/checks/bot_map_keys.sh` with a `mapdata-srchash` built here: `crates/mapdata/built-keys.tsv` must still match
+     the tree's digests (SRC_GRID, SRC_SIGHT, and SRC_TACTICS, a text digest of `bots/tactics.rs` and `hazards.rs` whole,
+     tests included), so a move that changes one re-records it in the same PR (#3576 moved `tactics.rs`'s tests and
+     did not); `SKIP_KEYS=1` skips it;
   2. clippy `--release --no-deps` of the match-server lib and bins **without** `cfg(test)` (the decision digests prove
      only the test build, so the server's own build is checked on its own), and a check of the lib's tests with the
      test-only features (`client-test`, `jump-test`);
