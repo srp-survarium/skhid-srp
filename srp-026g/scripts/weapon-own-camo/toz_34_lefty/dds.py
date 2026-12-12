@@ -3,7 +3,6 @@ alpha, Y in green), ten mip levels, each under the plain texture's own header.""
 import struct, sys
 import numpy as np
 from PIL import Image
-from common import *
 
 def blocks(a):
     h, w, c = a.shape
@@ -72,6 +71,7 @@ def write(png, like, out, normal=False):
     out.write_bytes(head + body + tail)
 
 if __name__ == "__main__":
+    from common import *
     src, dst = WORK / "out", WORK / "maps"; dst.mkdir(exist_ok=True)
     for suffix, normal in (("", False), ("_smap", False), ("_fmap", False), ("_nmap", True)):
         write(src / f"lefty{suffix}.png", TEX / f"toz_34{suffix}.dds", dst / f"levsha{suffix}.dds", normal)

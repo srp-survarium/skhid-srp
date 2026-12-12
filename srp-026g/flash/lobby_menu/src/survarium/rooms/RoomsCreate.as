@@ -10,7 +10,6 @@ package survarium.rooms
     import flash.utils.getTimer;
     import survarium.player.LocalPlayerProfile;
     import survarium.controls.PlayerInfo;
-    import survarium.constants.GameMode;
     import survarium.constants.RoomCode;
     import survarium.data.LocalizationData;
 
@@ -23,11 +22,6 @@ package survarium.rooms
     public class RoomsCreate
     {
         private static const FORM_W:Number = 420;
-        // The protective device's three kinds together (the owner, 2026-10-26), then team deathmatch,
-        // Research, free for all and Artifact Hunt.
-        private static const MODE_ORDER:Array = [GameMode.GATHER_VICTORY_ITEMS, GameMode.VICTORY_ITEMS_SPAWN, GameMode.BLACKOUT,
-            GameMode.TEAM_DEATHMATCH, GameMode.RESEARCH, GameMode.FREEZE_TAG, GameMode.FREE_FOR_ALL, GameMode.ARTEFACT_HUNT,
-            GameMode.CATCH_THE_BATTERY, GameMode.ARMS_RACE];
         private static const TRACK_X:Number = 14;
 
         private var win:RoomsWindow;
@@ -233,7 +227,7 @@ package survarium.rooms
                 }
             }
             y += 38;
-            // The modes the server's pool offers, in MODE_ORDER: the three kinds
+            // The modes the server's pool offers, in Modes.tsv's order: the three kinds
             // of protective device apart (plain, chargers, blackout), team
             // deathmatch, Research and free for all; a mode out takes all its
             // entries out of the pool. Rows of 24 px: four fit where three of 30 did.
@@ -535,15 +529,15 @@ package survarium.rooms
             win.render();
         }
 
-        // The modes of the pool's entries, in MODE_ORDER.
+        // The modes of the pool's entries, in Modes.tsv's order.
         private function poolModes():Array
         {
             var modes:Array = [];
-            for (var m:int = 0; m < MODE_ORDER.length; m++)
+            for each (var row:Object in Modes.MODES)
                 for (var i:int = 0; i < win._pool.length; i++)
-                    if (int(win._pool[i].mode) == MODE_ORDER[m])
+                    if (int(win._pool[i].mode) == row.mode)
                     {
-                        modes.push(MODE_ORDER[m]);
+                        modes.push(row.mode);
                         break;
                     }
             return modes;

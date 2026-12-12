@@ -1208,22 +1208,30 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
 /// ([`LaidFiles`]).
 pub trait GameFiles {
     fn file(&self, path: &str) -> Option<&[u8]>;
+    /// Whether the players' game has the project (`level_01/day_2`).
+    fn has_project(&self, project: &str) -> bool;
 }
 
 impl GameFiles for GameData {
     fn file(&self, path: &str) -> Option<&[u8]> {
         GameData::file(self, path)
     }
+
+    fn has_project(&self, project: &str) -> bool {
+        GameData::has_project(self, project)
+    }
 }
 
 /// The `gameplay/` files, the localizations and the walls' materials as the players' game sees them
 /// through archives laid over one another (`resources.db`, then its patches in
 /// ascending n), and last the files of a folder (`<folder>/gameplay/...`,
-/// `<folder>/localization/...`, `<folder>/game_materials/...`: what a content build makes before it packs them). What the lobby's tables are derived
-/// from when the lobby is built ([`super::modifications::lobby_rolls`]); no
+/// `<folder>/localization/...`, `<folder>/game_materials/...`: what a content build makes before it packs them), and
+/// the names of the projects (`<folder>/projects/<project>/client_project`, empty there: the build's own). What the
+/// lobby's tables are derived from when the lobby is built ([`super::modifications::lobby_rolls`]); no
 /// server data, so no provenance.
 pub struct LaidFiles {
     files: BTreeMap<String, Vec<u8>>,
+    projects: std::collections::BTreeSet<String>,
 }
 
 impl LaidFiles {
@@ -1267,8 +1275,17 @@ impl LaidFiles {
             add_folder(&mut files, folder, &folder.join(GAMEPLAY.trim_end_matches('/')))?;
             add_folder(&mut files, folder, &folder.join("localization"))?;
             add_folder(&mut files, folder, &folder.join("game_materials"))?;
+            add_folder(&mut files, folder, &folder.join(PROJECTS.trim_end_matches('/')))?;
         }
-        Ok(Self { files })
+        let project_of = |path: &str| path.strip_prefix(PROJECTS)?.strip_suffix(PROJECT_MARKER).map(str::to_owned);
+        let mut projects: std::collections::BTreeSet<String> =
+            overlay.files_under(PROJECTS).filter_map(|(path, _, _)| project_of(path)).collect();
+        let built: Vec<String> = files.keys().filter(|path| path.starts_with(PROJECTS)).cloned().collect();
+        for path in built {
+            files.remove(&path);
+            projects.extend(project_of(&path));
+        }
+        Ok(Self { files, projects })
     }
 }
 
@@ -1304,6 +1321,10 @@ fn add_folder(
 impl GameFiles for LaidFiles {
     fn file(&self, path: &str) -> Option<&[u8]> {
         self.files.get(path).map(Vec::as_slice)
+    }
+
+    fn has_project(&self, project: &str) -> bool {
+        self.projects.contains(project)
     }
 }
 

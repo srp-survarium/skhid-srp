@@ -147,8 +147,7 @@ impl Table<'_> {
 
     fn name(&self, base: usize) -> Result<&[u8], Refused> {
         let rest = self.0.get(base.checked_add(NAME).ok_or(Refused)?..).ok_or(Refused)?;
-        let end = rest.iter().position(|&b| b == 0).ok_or(Refused)?;
-        Ok(&rest[..end])
+        core::ffi::CStr::from_bytes_until_nul(rest).map(|name| name.to_bytes()).map_err(|_| Refused)
     }
 
     fn first_child(&self, base: usize) -> Result<usize, Refused> {
@@ -331,6 +330,12 @@ fn own_layers(table: &Table<'_>, found: &mut impl FnMut(u64) -> Result<(), Refus
         if name.is_empty() || end > PATH {
             return Err(Refused);
         }
+        // A file ends in the node's name. Reject ordinary texture files
+        // before copying their names into the path.
+        if flags & FOLDER == 0 && !name.strip_suffix(DDS)
+            .is_some_and(|stem| OWN_SUFFIXES.iter().any(|suffix| stem.ends_with(suffix))) {
+            continue;
+        }
         if length != 0 {
             path[length] = b'/';
         }
@@ -346,11 +351,8 @@ fn own_layers(table: &Table<'_>, found: &mut impl FnMut(u64) -> Result<(), Refus
             }
             levels[depth] = (table.first_child(node)?, end);
             depth += 1;
-        } else if in_textures
-            && let Some(stem) = at.strip_suffix(DDS)
-            && OWN_SUFFIXES.iter().any(|suffix| stem.ends_with(suffix))
-        {
-            found(own_layer_key(&[&stem[TEXTURES.len() + 1..]]))?;
+        } else if in_textures {
+            found(own_layer_key(&[&at[TEXTURES.len() + 1..at.len() - DDS.len()]]))?;
         }
     }
     Ok(())

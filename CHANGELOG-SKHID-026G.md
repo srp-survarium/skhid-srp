@@ -9,6 +9,54 @@ release that made it what it is now.
 
 ---
 
+## 12 Dec, 07:15 — TODO: the owner's words (update required)
+
+<!-- Revision 94 (026g-rev94), released 2026-12-12 07:15 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3637 bots: the bot refactor's Phase 2, P2.1-P2.10 (tests out of the big files, imports by name; no behaviour change)
+- TODO: #3638 Quick slot: a restoring artefact's power climbs as it comes back
+- TODO: #3112 World check harness: a stack as large as the game's thread has
+- TODO: #2955 vostok-anomalies: the modes generator's maps_dict count as its list has it
+- TODO: #2341 build-content: every item with a ui_desc has the card keys the client reads at its start
+- TODO: #3591 Shorten the engine startup CPU frequency sample
+- TODO: #3710 Sights: every reticle at the screen's centre by the game's own alignment (Kriss Vector's Walther, Remington 700's Leupold)
+- TODO: #3718 Upgrade bench: the reload parts a gun's idle parks are not drawn
+- TODO: #3727 Patch 376: no Scaleform AMP server (no per-frame step on the render thread)
+- TODO: #3728 Patch 137: the statistics' two texture pool sums only while the statistics are drawn
+- TODO: #3716 Patch 372: a world's load without the items dictionary lookup
+- TODO: #3724 The players' overlap check reads the teams and the distance first (patch 371)
+- TODO: #3726 Patch 240: the AO stage's position pass only for a frame that reads it
+- TODO: #3729 Patch 224: the opaque forward stage never copies the scene
+- TODO: #3730 Engine stacks: the task pool's threads 1 MiB, named threads keep 2 MiB (#3617)
+- TODO: #3731 Patch 355: the cook's room keeps 24 MiB; three fixed arenas made in the rest (80 MiB of address space)
+- TODO: #3745 Patch 379: the archives' file tables in the multithreaded arena
+- TODO: #3749 Patch 326: the shadow cache's question answered from the caster
+- TODO: #3751 Patch 137: clear_streaming frees the records and proxies it drops; the update finds the records in their pool
+- TODO: #3753 Add Ariadne to the ASh-12 appearances
+- TODO: #3754 Patch 378: the menus' bitmaps and the hud's minimaps decoded when first drawn
+- TODO: #3757 TOZ-34 "Lefty": a hand-painted paint (3364), and painted.py for any weapon
+- TODO: #3759 Палессе · Three animal finishes across four level 15 models
+- TODO: #3760 PKP “One Short” · An Odesa cannery on the night shift
+- TODO: #3761 Five raven appearances and First Tide for six level 15 models
+- TODO: #3762 Рэшта · Small Change for the NeoStead 2000
+- TODO: #3763 bot-map-keys: re-recorded; #3576 moved tactics.rs's tests out (pure move), which moves SRC_TACTICS, no built tactics change
+- TODO: #3764 After Hours · The Last Bar, Route Zero and On Hold
+- TODO: #3747 re-kit: the login menu's movies and the movie cook's delete
+- TODO: #3767 VSS "Firebird": a hand-painted paint (3390) with a glow
+- TODO: #3639 resources-db: CRC-32 of archive files with crc32fast
+- TODO: #3640 resources-db: index an archive's files with one tree descent each
+- TODO: #3737 Replays: one pass to the clock note, key frame offsets taken while writing
+- TODO: #3738 mapdata: read map geometry straight from its packed records
+- TODO: #3742 bots: build the route index from each table's sorted runs
+- TODO: #3740 Maps and modes: the lobby names and draws them from data, no maps_dict counts
+- TODO: #3739 mapdata: write built arrays in batches, digest whole words
+- TODO: #3743 bots: ordered slab tests for sight rays that cannot meet a NaN
+- TODO: #3765 The Ferryman's Toll · A TOZ-34 appearance with a moonlit river
+- TODO: #3771 Speed up resource listings and cut packing memory by a third
+- TODO: #3733 Patch 360: renderer::sort_models in the same order, its keys read once, no call per compare (#3622)
+- TODO: #3772 Reuse archive index memory during client startup
+- TODO: #3770 Self-test: patch 355's cook room size is a deliberate game write
+
 ## 11 Dec, 15:28 — TODO: the owner's words (update required)
 
 <!-- Revision 93 (026g-rev93), released 2026-12-11 15:28 UTC. To be worded for players; what it shipped: -->

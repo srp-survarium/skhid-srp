@@ -323,13 +323,17 @@ fn run(args: &[String]) -> Result<(), String> {
             if !rest.paths.is_empty() {
                 return Err(format!("files takes no paths\n{USAGE}"));
             }
+            use std::io::{BufWriter, Write};
+            let mut out = BufWriter::new(std::io::stdout().lock());
             for (path, index, entry) in overlay.files_under("") {
-                println!(
+                writeln!(
+                    out,
                     "{path}\t{}\t{:08x}\t{}",
                     entry.size, entry.hash, names[index]
-                );
+                )
+                .map_err(|e| e.to_string())?;
             }
-            Ok(())
+            out.flush().map_err(|e| e.to_string())
         }
         "get" => get(options),
         "same" => same::same(options),
@@ -557,6 +561,24 @@ fn check(data: &Path, archives: &Archives) -> Result<(), String> {
     }
 }
 
+/// Verify the temporary archive against the complete, checked in-memory image.
+fn check_written(path: &Path, expected: &[u8]) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Read};
+    let mut file = std::fs::File::open(path)?;
+    let mut buffer = vec![0; 64 * 1024];
+    for chunk in expected.chunks(buffer.len()) {
+        let read = &mut buffer[..chunk.len()];
+        file.read_exact(read)?;
+        if read != chunk {
+            return Err(Error::new(ErrorKind::InvalidData, "other archive bytes"));
+        }
+    }
+    if file.read(&mut buffer[..1])? != 0 {
+        return Err(Error::new(ErrorKind::InvalidData, "extra archive bytes"));
+    }
+    Ok(())
+}
+
 /// `pack --dir <folder> --out <file>`.
 fn pack(options: &[String]) -> Result<(), String> {
     let (dir, out) = match options {
@@ -578,18 +600,18 @@ fn pack(options: &[String]) -> Result<(), String> {
     for (path, content) in &files {
         println!("  {path} {} bytes", content.len());
     }
-    // Read back from the disk, as the game will.
+    let count = files.len();
+    drop(files);
+    // pack() parsed these bytes and compared every file to the input.
+    // Check the whole on-disk image against them, including table and padding.
     write_new(&out, &bytes, |written| {
-        let written =
-            std::fs::read(written).map_err(|cause| format!("{}: {cause}", written.display()))?;
-        resources_db::pack::check(&written, &files)
-            .map_err(|e| format!("{} read back: {e}", out.display()))
+        check_written(written, &bytes).map_err(|e| format!("{} read back: {e}", out.display()))
     })?;
     let made = resources_db::server::Input::of(&out).map_err(|e| e.to_string())?;
     println!(
         "{}: {} files, {} bytes, sha256 {}, read back: the same files",
         out.display(),
-        files.len(),
+        count,
         made.size,
         made.sha256
     );

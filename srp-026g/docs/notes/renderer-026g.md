@@ -1032,6 +1032,19 @@ lerp SRC_ALPHA / INV_SRC_ALPHA toward the fog colour, 0x1D44EA, local fog volume
 the post-process (section 10: bloom, eye adaptation, tone curve, LUT). PROVEN. Nothing multiplies emission
 by albedo or by light.
 
+**The first person.** The surfaces are the G-buffer's list (scene view +84ACh, the first person's
+with the world's), drawn by `render_opaque_models` (0x1AB5A0, its one caller 0x1ABD78) before the
+stage's `foreground_begin` (0x1ABD91): a first-person surface's emission at the world's projection
+and depth range, where its G-buffer (0x177C9E..0x177CB6) and its forward models (0x1ABD91..0x1ABDA8)
+are drawn at the first person's own (the weapon view's angle, the depth 0 to renderer +0A8h). Nothing
+in the loop tests the foreground byte (+3Ch's +114h, +63h), which the forward models' does
+(0x1AB412). So a held gun's glow came out where the world's projection puts the gun, under its own
+pixels (their depth is the front of the range) and over the world beside them; with the weapon
+angle equal to the world's (an optic of its own, or `uro_fov` 65) it lay under the gun whole and
+nothing showed. PROVEN (instructions read; seen in a game, `client_patch.md` 3.147). Patch 385
+draws the world's surfaces in the stage's call and the first person's after its
+`foreground_begin`.
+
 ## 7. Water
 
 A material whose effect id is exactly `forward_default_simpe_water` gets material-effects byte +7

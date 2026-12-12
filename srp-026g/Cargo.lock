@@ -730,6 +730,7 @@ name = "resources-db"
 version = "0.1.0"
 dependencies = [
  "binary-config-parser",
+ "crc32fast",
  "sha2",
 ]
 

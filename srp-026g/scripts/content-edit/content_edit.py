@@ -66,9 +66,11 @@ Edits (edits.json):
                     stops it. After retime_reload (it reads the clips as they are); declare the
                     clips in _inputs (docs/notes/reload-commit.md).
   "append_entry":  [{"file", "list", "expected_count", "unique_key", "value"}]
-                    append a new indexed record, refusing stale counts and duplicate identities;
-                    "unique_key": null for a list whose entries are known by their index (the
-                    game reads them by it: a battery's `states`), the count check alone;
+                    append a new indexed record, refusing duplicate identities and stale counts;
+                    a keyed list may leave the count out (`maps_dict`: the identity is the guard,
+                    and a list adding rows before it shifts no count); "unique_key": null for a
+                    list whose entries are known by their index (the game reads them by it: a
+                    battery's `states`), the count check alone, required;
                     arrays in the new value are indexed tables, leaving existing records intact;
                     "files" and "expected_counts" (two lists, a count a file) in place of
                     "file" and "expected_count" append the same record to each file; with
@@ -110,7 +112,8 @@ Edits (edits.json):
                     (localization_026g.VALUE);
                     map each of srp's own texts (st_srp_*) to itself in the UI mapping of the
                     movies that read them (localization_026g.FLASH_MOVIES: each movie its
-                    prefix's), after their rows.
+                    prefix's), after their rows, and in the lobby's the keys the game mode
+                    configs name their maps by (MAP_NAMES_MOVIE).
   "scale":          [{"files", "path", "by"}]          the number at `path` of every matching file times
                                                        `by`, as a float (a matching file without it is
                                                        refused)
@@ -669,7 +672,8 @@ def as_table(value, vectors=False):
 
 
 def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
-    """Append a new record, refusing stale counts and duplicate identities.
+    """Append a new record, refusing duplicate identities and stale counts (`expected_count` None:
+    any count, only with a `unique_key`).
 
     New JSON lists are indexed tables; with `vectors`, a list of 2 to 4 numbers is a native vector
     and an empty list an empty indexed table. This operation never replaces an existing value, so
@@ -677,7 +681,9 @@ def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
     """
     off = find(buf, path)
     _, name, crc, kind, count = rec(buf, off)
-    if kind != T_INDEXED or count != expected_count:
+    if expected_count is None and unique_key is None:
+        raise ValueError(f'{path}: a list known by index needs its expected_count')
+    if kind != T_INDEXED or expected_count not in (None, count):
         raise ValueError(f'{path}: expected indexed table of {expected_count}, got {kind}/{count}')
     entries = children(buf, off)
     if unique_key is not None:
@@ -2872,6 +2878,25 @@ def require_headwear_bind(config, paths):
         raise ValueError('character bind is not extended by append_headwear_bind: ' + reference)
 
 
+# The movie that names a map by its configs' own text (`ui.map_name`: the rooms, the Matches window,
+# Player vs Bots; its table Maps, srp-lobby-tables): those keys are mapped to themselves in its UI mapping.
+MAP_NAMES_MOVIE = 'lobby_menu'
+
+
+def map_names(files):
+    """The keys the game mode configs of `files` name their maps by (`mode/ui/map_name`)."""
+    names = set()
+    for p, f in files.items():
+        if p.startswith('gameplay/game_modes/') and p.endswith('.options'):
+            b = bytearray(open(f, 'rb').read())
+            try:
+                off = find(b, 'mode/ui/map_name')
+            except (KeyError, AssertionError):
+                continue
+            names.add(value_of(b, off))
+    return names
+
+
 def config_numbers(files):
     """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
     its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
@@ -3071,12 +3096,15 @@ def main():
             if errors:
                 raise ValueError('UI mapping contains invalid UTF-8')
             keys = read_translations(directory / 'english.tsv').keys()
+            # (the test maps' configs name theirs by a path no dictionary has)
+            names = map_names(files) & set(keys)
             for movie, prefix in FLASH_MOVIES.items():
                 table = movie + '_strings'
                 have = {row[0]: row[1] for row in config[table]}
-                if any(have.get(key, ui) != ui for ui, key in flash_rows(keys, prefix)):
+                own = flash_rows(keys, prefix) + ([[key, key] for key in sorted(names)] if movie == MAP_NAMES_MOVIE else [])
+                if any(have.get(key, ui) != ui for ui, key in own):
                     raise ValueError(f'{table}: an srp text key mapped to another text')
-                rows = [row for row in flash_rows(keys, prefix) if row[0] not in have]
+                rows = [row for row in own if row[0] not in have]
                 if rows:
                     at = append_rows(buf(mapping), table, rows)
                     for k in range(at, at + len(rows)):
@@ -3085,7 +3113,7 @@ def main():
                     grown.setdefault(mapping, {}).setdefault('/' + table, 0)
                     grown[mapping]['/' + table] += len(rows)
                     config[table] += rows
-                print('UI mapping %s: %d texts of srp mapped to themselves' % (table, len(rows)))
+                print('UI mapping %s: %d texts of srp (and the maps\' names) mapped to themselves' % (table, len(rows)))
             referenced = {row[1] for rows in config.values() for row in rows}
             missing = referenced - keys
             if missing:
@@ -3138,11 +3166,12 @@ def main():
         print('entry %s after %s: %d files' % (e['list'], e.get('after', 'its end'), n))
     for e in edits.get('append_entry', []):
         if 'files' in e:
-            if len(e['files']) != len(e['expected_counts']):
-                raise ValueError('append_entry: %d files, %d expected counts' % (len(e['files']), len(e['expected_counts'])))
-            targets = list(zip(e['files'], e['expected_counts']))
+            counts = e.get('expected_counts', [None] * len(e['files']))
+            if len(e['files']) != len(counts):
+                raise ValueError('append_entry: %d files, %d expected counts' % (len(e['files']), len(counts)))
+            targets = list(zip(e['files'], counts))
         else:
-            targets = [(e['file'], e['expected_count'])]
+            targets = [(e['file'], e.get('expected_count'))]
         for p, expected in targets:
             at = append_entry(buf(p), e['list'], expected, e['unique_key'], e['value'], e.get('vectors', False))
             table = '/' + e['list']
