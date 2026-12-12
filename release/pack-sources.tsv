@@ -15,14 +15,14 @@
 #             lists exactly that earlier version before it and the pack's pack.json requires it, so a
 #             rebuild of the earlier pack (a new version) needs the later one rebuilt against it
 #
-# A PR that adds or bumps a pipeline's pack row adds its `built` row in the same PR; a fix for a 0.69d
-# map is a resource-porter PR into port/069d, and the pack is rebuilt from port/069d after it merges.
-pipeline	rudnya-069d	port/069d	0.69d maps: one integration branch for every 0.69d map (resource-porter, 2026-11-29)
-pipeline	vostok-069d	port/069d
-pipeline	school-069d	port/069d
-pipeline	cologne-069d	port/069d
-pipeline	water-069d	port/069d	scripts/build_water_069d_shader.py of the same tree
-pipeline	three-maps-021-lighting	port/069d-lighting	examples/lighting-021-pack.rs; its stack does not merge cleanly with the map stack, so it is a branch of its own
+# Record the build commit in the same PR that adds or bumps a pipeline pack.
+# Merge map and lighting fixes into resource-porter v0.10b and rebuild affected packs from it.
+pipeline	rudnya-069d	v0.10b
+pipeline	vostok-069d	v0.10b
+pipeline	school-069d	v0.10b
+pipeline	cologne-069d	v0.10b
+pipeline	water-069d	v0.10b	scripts/build_water_069d_shader.py
+pipeline	three-maps-021-lighting	v0.10b	examples/lighting-021-pack.rs
 built	three-maps-021-lighting@22	8e9f97613600d0a2236f05aa241d517cd0564476	fix/069d-lighting-cologne (#109 with #114 and #119), port/069d-lighting's first tip; rebuilt from it on 2026-11-29 byte-identical to the listed folder (pack.json and every file)
 built	three-maps-021-lighting@23	2c6b9302c921f06947a168cce57859de0a2a0d3d	port/069d-lighting with #128 (fix/069d-lighting-23): Vostok's key 0.3102, Rudnya's 0.3368; against @22 only the 10 complex_post_process_blend.ps programs
 built	three-maps-021-lighting@24	c5f96ec5b74f694cbcec4629df134216060369ed	port/069d-lighting with #130 (c5f96ec, the tree of fix/069d-probe-reflection-mip dcac7d6): against @23 only the 8 environment_probe_tier_light.ps programs
