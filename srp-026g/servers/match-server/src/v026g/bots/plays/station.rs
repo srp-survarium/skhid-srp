@@ -95,6 +95,10 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
 pub enum State {
     Going { spot: Vec3, mark: u32 },
     Waiting { spot: Vec3, mark: u32 },
+    /// Its battery came while it was on its way: on to the spot to see whether the battery is at this station. The
+    /// message names no place and a new battery is on no HUD until spotted (`victory_item_core::insert` 0x300900 leaves
+    /// the team mask +1A4h, which only `set_spotted` 0x301C40 sets), so a player on his way goes on and looks.
+    Looking { spot: Vec3 },
 }
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
@@ -127,9 +131,22 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     {
         return Step::Done("waited long enough");
     }
-    let (State::Going { mark, .. } | State::Waiting { mark, .. }) = *state;
-    // The battery came (its message: the next mark is later): the commander picks again.
+    let (spot, mark) = match *state {
+        State::Looking { spot } => {
+            if cx.me.feet.distance_xz(spot) < 1.5 {
+                return Step::Done("looked after the battery came");
+            }
+            return Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0));
+        }
+        State::Going { spot, mark } | State::Waiting { spot, mark } => (spot, mark),
+    };
+    // The battery came (its message: the next mark is later). At the spot, it sees: the commander picks again. On its
+    // way, it goes on to look.
     let Some((_, due, give)) = due(cx).filter(|&(now_mark, _, _)| now_mark == mark) else {
+        if let State::Going { .. } = state {
+            *state = State::Looking { spot };
+            return Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0));
+        }
         return Step::Done("the battery came");
     };
     // Past the mark's give and a little more, and no message: wait no longer.
@@ -144,7 +161,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             }
             Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0))
         }
-        State::Waiting { .. } => {
+        State::Waiting { .. } | State::Looking { .. } => {
             Step::Continue(Intent::stay().crouched().looking(Look::At(station)))
         }
     }
@@ -233,20 +250,38 @@ mod tests {
     }
 
     #[test]
-    fn the_message_of_its_battery_ends_the_wait() {
-        let mut s = Scenario::field(Mode::TimedBatteries);
-        with_station(&mut s);
-        s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
-        due_in(&mut s, 12_000);
+    fn the_message_of_its_battery_ends_the_wait_once_it_sees_the_station() {
+        let fresh = || {
+            let mut s = Scenario::field(Mode::TimedBatteries);
+            with_station(&mut s);
+            s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+            due_in(&mut s, 12_000);
+            s
+        };
+        let came = |s: &mut Scenario| {
+            // The battery came 8 s early, before the mark: the next mark is a period on.
+            s.view.clock += 4_000;
+            if let Some(clock) = s.view.battery_clock.as_mut() {
+                clock.placed = 1;
+            }
+        };
         let target = TargetRef::Point(Vec3::new(40.0, 0.0, 35.0));
         let mut rng = crate::v026g::bots::rng::Rng::new(3);
+        // On its way: the message names no place, so it goes on to its spot to look, and is done there.
+        let mut s = fresh();
         let mut state = start(target, &s.cx(0), &mut rng);
         assert!(matches!(step(&mut state, target, &s.cx(0), &mut rng), Step::Continue(_)));
-        // The battery came 8 s early, before the mark: the next mark is a period on.
-        s.view.clock += 4_000;
-        if let Some(clock) = s.view.battery_clock.as_mut() {
-            clock.placed = 1;
-        }
-        assert_eq!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done("the battery came"));
+        let State::Going { spot, mark } = state else { panic!("{state:?}") };
+        came(&mut s);
+        let goes = step(&mut state, target, &s.cx(0), &mut rng);
+        assert!(matches!(goes, Step::Continue(Intent { go: Go::To { .. }, .. })), "{goes:?}");
+        assert_eq!(state, State::Looking { spot });
+        s.bot(0, 0, spot);
+        assert_eq!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done("looked after the battery came"));
+        // Waiting at its spot: it sees the station, and is done at once.
+        let mut s = fresh();
+        let mut waiting = State::Waiting { spot, mark };
+        came(&mut s);
+        assert_eq!(step(&mut waiting, target, &s.cx(0), &mut rng), Step::Done("the battery came"));
     }
 }
