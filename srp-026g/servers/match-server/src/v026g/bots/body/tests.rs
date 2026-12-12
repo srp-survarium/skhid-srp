@@ -124,22 +124,34 @@ fn a_body_that_slips_off_a_walk_off_lip_comes_down_under_the_edge_by_its_speed()
 }
 
 /// [A313] A floor at 0 and a top `rise` up past one 0.25 m cell holding only the riser (x 5.0-5.25), built with the client's
-/// body and the controller pass (`grid.client_controller`): the bridge the pass makes over it, if any, and the grid.
+/// body and the controller pass: the walk-off bridge the grid keeps over it (standing or crouched), if any, and the grid.
 fn riser_bridge(rise: f32) -> (WalkGrid, Option<mapdata::OffLink>) {
     let mut tris = Vec::new();
     tris.extend(floor(0.0, 0.0, 5.0, 6.0, 0.0));
     tris.extend(floor(5.25, 0.0, 10.0, 6.0, rise));
     tris.push(Triangle { v: [Vec3::new(5.25, 0.0, 0.0), Vec3::new(5.25, rise, 0.0), Vec3::new(5.25, rise, 6.0)], walker: WalkerBehaviour::BySlope });
     tris.push(Triangle { v: [Vec3::new(5.25, 0.0, 0.0), Vec3::new(5.25, rise, 6.0), Vec3::new(5.25, 0.0, 6.0)], walker: WalkerBehaviour::BySlope });
-    let body = Body { client_controller: true, ..Body::client() };
+    let body = Body::client();
     let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, mapdata::OffMeshLinks::Gaps);
     let bridge = grid.off_links().iter().copied().find(|l| {
         l.kind == LinkKind::GapJump
-            && l.press == mapdata::grid::gap::Takeoff::WalkOff
+            && l.press.is_walk_off()
             && grid.position(l.from).y.abs() < 0.05
             && (grid.position(l.to).y - rise).abs() < 0.05
     });
     (grid, bridge)
+}
+
+/// A body walked from `l`'s take-off along it to twice its length, 40 steps, with `bridges`: its node and feet.
+fn walked_along(grid: &WalkGrid, l: mapdata::OffLink, bridges: Bridges) -> (NodeId, Vec3) {
+    let (a, b) = (grid.position(l.from), grid.position(l.to));
+    let (mut node, mut feet) = (l.from, a);
+    let to = Vec3::new(b.x + (b.x - a.x), a.y, b.z + (b.z - a.z));
+    for _ in 0..40 {
+        let step = Vec3::new(feet.x + (to.x - a.x) / 40.0, feet.y, feet.z + (to.z - a.z) / 40.0);
+        (node, feet, _) = slide_supported_by(grid, node, feet, step, f32::INFINITY, SUPPORT_M, WalkOffs::Landings, bridges);
+    }
+    (node, feet)
 }
 
 /// [A318, `kin.fix_blend`] The blend a world finds the body in is the keys of its last ticks played through the mixer: three
@@ -205,27 +217,51 @@ fn a_step_into_a_diagonal_wall_slides_along_it_with_diagonal_wall_slide() {
     assert!((feet.x - 5.1).abs() < 0.05, "square into an axis wall: no slide, at {feet:?}");
 }
 
-/// [A313] Up a 0.75 m riser the pass walks off (the client's tick climbs it in a stride over the riser
-/// cell): a body walked from the bridge's take-off toward the top stalls at the face with [`Bridges::Leap`] (as the bench's
-/// missed jumps) and is on the top with [`Bridges::Walked`].
+/// [A313] Over a level crack of one 0.25 m cell (x 5.0-5.25, a pit 3 m deep) the controller pass makes a standing walk-off
+/// bridge: a body walked from the bridge's take-off toward the far floor stalls at the face with [`Bridges::Leap`] (as the bench's
+/// missed jumps) and is on the far floor with [`Bridges::Walked`].
 #[test]
-fn a_walk_off_bridge_up_a_riser_is_walked_only_with_walk_bridges() {
+fn a_walk_off_bridge_over_a_crack_is_walked_only_with_walk_bridges() {
+    let mut tris = Vec::new();
+    tris.extend(floor(0.0, 0.0, 5.0, 6.0, 0.0));
+    tris.extend(floor(5.25, 0.0, 10.0, 6.0, 0.0));
+    tris.extend(floor(5.0, 0.0, 5.25, 6.0, -3.0));
+    let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), mapdata::OffMeshLinks::Gaps);
+    let l = grid
+        .off_links()
+        .iter()
+        .copied()
+        .find(|l| {
+            let (a, b) = (grid.position(l.from), grid.position(l.to));
+            l.kind == LinkKind::GapJump
+                && l.press == mapdata::grid::gap::Takeoff::WalkOff
+                && a.y.abs() < 0.05
+                && b.y.abs() < 0.05
+                && a.x < 5.0
+                && b.x > 5.25
+                && (b.z - a.z).abs() < 0.01
+        })
+        .unwrap_or_else(|| panic!("no walk-off bridge over the crack: {:?}", grid.off_links()));
+    let (_, stalled) = walked_along(&grid, l, Bridges::Leap);
+    assert!(stalled.x < 5.01, "Leap: held at the face, at {stalled:?}");
+    let (node, over) = walked_along(&grid, l, Bridges::Walked);
+    assert!(grid.position(node).y.abs() < 0.05 && over.x > 5.25, "Walked: on the far floor, at {over:?}");
+}
+
+/// [A313, `drop_lands`] Up a 0.75 m riser the controller pass bridges the riser cell, and the drop check walks the bridge as it
+/// walks every walk-off: the standing lines stop at the face and the crouched one lands on the top, so the bridge carries the
+/// crouched walk-off ([`mapdata::grid::gap::Takeoff::WalkOffCrouched`]), a key script, not a walk: a body walked from its
+/// take-off toward the top stalls at the face with [`Bridges::Leap`] and with [`Bridges::Walked`] (it walks standing walk-offs
+/// only).
+#[test]
+fn a_riser_bridge_walked_off_crouched_is_not_walked() {
     let (grid, bridge) = riser_bridge(0.75);
     let l = bridge.unwrap_or_else(|| panic!("no walk-off bridge up the 0.75 m riser: {:?}", grid.off_links()));
-    let (a, b) = (grid.position(l.from), grid.position(l.to));
-    let walk = |bridges: Bridges| {
-        let (mut node, mut feet) = (l.from, a);
-        let to = Vec3::new(b.x + (b.x - a.x), a.y, b.z + (b.z - a.z));
-        for _ in 0..40 {
-            let step = Vec3::new(feet.x + (to.x - a.x) / 40.0, feet.y, feet.z + (to.z - a.z) / 40.0);
-            (node, feet, _) = slide_supported_by(&grid, node, feet, step, f32::INFINITY, SUPPORT_M, WalkOffs::Landings, bridges);
-        }
-        (node, feet)
-    };
-    let (_, stalled) = walk(Bridges::Leap);
-    assert!(stalled.y < 0.05, "Leap: held at the face, at {stalled:?}");
-    let (node, over) = walk(Bridges::Walked);
-    assert!((grid.position(node).y - 0.75).abs() < 0.05 && over.x > 5.25, "Walked: on the top, at {over:?}");
+    assert_eq!(l.press, mapdata::grid::gap::Takeoff::WalkOffCrouched);
+    for bridges in [Bridges::Leap, Bridges::Walked] {
+        let (node, feet) = walked_along(&grid, l, bridges);
+        assert!(grid.position(node).y < 0.05 && feet.y < 0.05 && feet.x < 5.26, "{bridges:?}: held at the face, at {feet:?}");
+    }
 }
 
 /// [A313] A 1.0 m riser is over the client's step (0.80): the pass makes no walk-off bridge up it, so a body walked into it with
@@ -1861,7 +1897,16 @@ fn under_edge_before_bvh_matches_planned_and_unplanned_drops() {
     let at = *track.estimate().unwrap();
     let unplanned = Stop { kin: &kin, level: 1.0, grid: &grid, planned: &[], hold: 2, margin: RECKONING_M };
     assert!(!stays_up(&at, key::FORWARD | key::SPRINT, 0.0, &unplanned), "unplanned drop off 3 m slab must fail");
-    let landing = [Vec3::new(10.5, 0.0, 5.0)];
+    // The route's drop: the grid's walk-offs off the slab's edge (GapDrops since S5c), each landing where the client's walk off
+    // comes down.
+    let landing: Vec<Vec3> = grid
+        .off_links()
+        .iter()
+        .filter(|l| l.kind == mapdata::LinkKind::GapDrop && grid.position(l.from).y > 2.9 && grid.position(l.to).y < 0.1)
+        .map(|l| grid.position(l.to))
+        .filter(|p| (p.z - 5.0).abs() < 1.0)
+        .collect();
+    assert!(!landing.is_empty(), "the slab's walk-offs");
     let planned = Stop { planned: &landing, ..unplanned };
     assert!(stays_up(&at, key::FORWARD | key::SPRINT, 0.0, &planned), "planned drop landing must be allowed");
 }
@@ -2065,3 +2110,4 @@ fn after_landing_held_steps_climb_onto_landing_while_walk_on_keeps_touchdown_gat
     let held = press_forecast(&at, &PressPlan { walk: key::FORWARD, press_in: 0, take_off, landing, after: AfterLanding::Held { steps: 7 } }, &world);
     assert!(matches!(held, PressOutcome::Lands { rest } if rest.y > 1.3), "Held must climb onto top and land: {held:?}");
 }
+

@@ -538,7 +538,7 @@ fn with_the_setting_at_zero_a_bot_in_a_pit_stays_there() {
 }
 
 /// A pit with no way out is shut: no route is planned into it from the
-/// yard (its rim's drops stay links), while a bot put in it is still in
+/// yard (its rim's drops stay links: walk-offs, GapDrops since S5c), while a bot put in it is still in
 /// its pocket and gives up as before.
 #[test]
 fn no_route_is_planned_into_a_shut_pit_and_a_bot_in_it_still_gives_up() {
@@ -551,7 +551,7 @@ fn no_route_is_planned_into_a_shut_pit_and_a_bot_in_it_still_gives_up() {
     assert!(
         grid.pocket_entries(pocket)
             .iter()
-            .any(|e| e.kind == mapdata::LinkKind::Drop)
+            .any(|e| e.kind == mapdata::LinkKind::GapDrop)
     );
     assert!(crate::v026g::bots::path::plan(grid, yard, bottom).is_none());
     let seen = drive(

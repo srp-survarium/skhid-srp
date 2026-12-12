@@ -1844,7 +1844,7 @@ mod tests {
             quad(&mut tris, Vec3::new(5.0, -3.0, 0.0), Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, -3.0, 6.0));
             let x1 = 5.0 + gap;
             quad(&mut tris, Vec3::new(x1, -3.0, 0.0), Vec3::new(x1, -3.0, 6.0), Vec3::new(x1, 0.0, 6.0), Vec3::new(x1, 0.0, 0.0));
-            let body = Body { client_controller: true, walk_start_clear: true, crack_bridges: true, exe_collision: true, start_witness: true, ..Body::client() };
+            let body = Body::client();
             let start = [Vec3::new(1.0, 0.0, 3.0)];
             let (grid, stats) =
                 WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
@@ -1869,7 +1869,7 @@ mod tests {
         quad(&mut tris, Vec3::new(5.0, -3.0, 0.0), Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, -3.0, 6.0));
         let x1 = 5.0 + gap;
         quad(&mut tris, Vec3::new(x1, -3.0, 0.0), Vec3::new(x1, -3.0, 6.0), Vec3::new(x1, 0.0, 6.0), Vec3::new(x1, 0.0, 0.0));
-        let body = Body { client_controller: true, walk_start_clear: true, crack_bridges: true, exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let dir = std::env::temp_dir().join(format!("srp-memo-bridges-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -1899,9 +1899,8 @@ mod tests {
     }
 
     /// [A329] A floor beside a 0.785 m ledge (the level_04 day_4 case): its centre 0.12 m from the ledge's face, the walk up
-    /// to the top's floor centre. The old start leaves the body inside the ledge and the controller pops it on top (as the exe
-    /// does from there); the clear start puts it where a standing body can be, and the walk stays below, as the exe's walk
-    /// from the client's own spot does (Unicorn: blocked; it climbs a vertical face walking up to 0.75 m, not 0.76).
+    /// to the top's floor centre. The clear start puts the body where a standing body can be, and the walk stays below, as the
+    /// exe's walk from the client's own spot does (Unicorn: blocked; it climbs a vertical face walking up to 0.75 m, not 0.76).
     #[test]
     fn a_floor_beside_a_ledge_higher_than_a_walk_climbs_starts_where_a_body_stands() {
         let mut tris = Vec::new();
@@ -1911,9 +1910,7 @@ mod tests {
         let world = Collision::build(&tris);
         let s = Settings::LIVE;
         let (from, to) = (Vec3::new(2.5, 0.0, 1.88), Vec3::new(2.5, 0.785, 2.12));
-        let (_, old) = walk_share(&world, &s, WalkStart::AboveStep, from, to);
         let (share, clear) = walk_share(&world, &s, WalkStart::Clear, from, to);
-        assert!(old, "the old start climbs it from inside the ledge");
         assert!(!clear && share < CHECK_SHARE, "from where a body stands it does not climb: share {share}");
         assert!(out_of_faces(&world, from).z < 2.0 - STAND_RADIUS_M + 0.01, "pushed out to the capsule's radius");
     }
@@ -1980,27 +1977,17 @@ mod tests {
                 quad(&mut tris, Vec3::new(5.0, 0.0, a), Vec3::new(5.0, 0.0, b), Vec3::new(5.0, 0.3, b), Vec3::new(5.0, 0.3, a));
             }
         }
-        let body = Body { client_controller: true, ..Body::client() };
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
-        let walked = grid
-            .off_links()
-            .iter()
-            .filter(|l| {
-                l.kind == LinkKind::GapJump
-                    && l.press == Takeoff::WalkOff
-                    && grid.position(l.from).y.abs() < 0.05
-                    && (grid.position(l.to).y - 0.6).abs() < 0.05
-            })
-            .count();
-        (walked, stats.controlled.bridges_narrow)
+        // The bridges the pass walked and made: the risers' flight (#1791) presses them again afterwards, so a made bridge is
+        // counted by the pass, not by its link's press.
+        let (_, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &[], &[], OffMeshLinks::Gaps);
+        (stats.controlled.bridges_added, stats.controlled.bridges_narrow)
     }
 
     /// [A329] The level_06 day_2 dip at (18.4, 102.9): a high floor at 0 meets a one-cell dip 0.81 m down only at its corner
     /// (the dip's sides toward it lead down to ground 3 m below, so erosion keeps the dip), and a floor 0.25 m down lies past
-    /// the dip on the diagonal. The grid crosses by a drop into the dip, which the client never takes. With `crack_bridges` the
-    /// controller walks the body over the dip and the walked bridge is made (a run of one: it stands beside the drop); without,
-    /// none.
-    fn crack_bridges(on: bool) -> usize {
+    /// the dip on the diagonal. The grid crosses by a drop into the dip, which the client never takes: the controller walks the
+    /// body over the dip and the walked bridge is made (a run of one: it stands beside the drop).
+    fn crack_bridges() -> usize {
         let mut tris = Vec::new();
         let (lo, far, deep) = (-0.81, -0.25, -3.0);
         // The high floor (x < 5, z > 3.25), the dip (one cell), the far floor (x > 5, z < 3.25 but the dip), ground below.
@@ -2010,8 +1997,7 @@ mod tests {
         floor(&mut tris, 5.0, 0.0, 5.25, 3.0, far);
         floor(&mut tris, 0.0, 0.0, 5.0, 3.25, deep);
         floor(&mut tris, 5.0, 3.25, 10.0, 6.0, deep);
-        let body = Body { client_controller: true, crack_bridges: on, ..Body::client() };
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &[], &[], OffMeshLinks::Gaps);
         grid.off_links()
             .iter()
             .filter(|l| {
@@ -2023,26 +2009,19 @@ mod tests {
 
     #[test]
     fn a_crack_the_grid_crossed_by_a_drop_gets_the_walked_bridge() {
-        assert_eq!(crack_bridges(false), 0, "without the switch the dip has no bridge");
-        assert!(crack_bridges(true) >= 1, "with it: {} bridges", crack_bridges(true));
+        let bridges = crack_bridges();
+        assert!(bridges >= 1, "{bridges} bridges");
     }
 
-    /// [2c] A passage 1.4 m high (a roof plate over x 4-6): its floors have no standing room. Without
-    /// [`Body::walk_every_link`] no link into it is walked (a standing body cannot go there); with it they are walked
+    /// [2c] A passage 1.4 m high (a roof plate over x 4-6): its floors have no standing room. The links into it are walked
     /// crouched, as the route takes them, and kept.
     #[test]
     fn a_low_passage_is_walked_crouched_with_walk_every_link() {
         let mut tris = Vec::new();
         floor(&mut tris, 0.0, 0.0, 10.0, 6.0, 0.0);
         floor(&mut tris, 4.0, 0.0, 6.0, 6.0, 1.4);
-        let build = |walk_every_link: bool| {
-            let body = Body { client_controller: true, walk_start_clear: true, walk_every_link, ..Body::client() };
-            let start = [Vec3::new(1.0, 0.0, 3.0)];
-            WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps)
-        };
-        let (_, off) = build(false);
-        assert_eq!(off.controlled.checks_crouched, 0);
-        let (grid, on) = build(true);
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let (grid, on) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &start, &start, OffMeshLinks::Gaps);
         assert!(on.controlled.checks_crouched > 0, "{:?}", on.controlled);
         assert_eq!(on.controlled.checks_dropped + on.controlled.checks_kept, 0, "a crouched body walks it: {:?}", on.controlled);
         let under = grid.locate(Vec3::new(5.0, 0.0, 3.0), 0.3).expect("a floor under the roof");
@@ -2082,12 +2061,7 @@ mod tests {
         quad(&mut tris, Vec3::new(wall, 0.0, 0.0), Vec3::new(wall, h, 0.0), Vec3::new(wall, h, 6.0), Vec3::new(wall, 0.0, 6.0));
         let body = Body {
             erosion: super::super::Erosion::Exact,
-            wall_give_back: true,
             give_back_in_cell: true,
-            client_controller: true,
-            walk_start_clear: true,
-            walk_every_link: true,
-            exe_collision: true,
             ..Body::client()
         };
         let start = [Vec3::new(3.0, 0.0, 1.0)];
@@ -2116,22 +2090,17 @@ mod tests {
     }
 
     /// [2c] A platform whose only way up is a 0.785 m vertical step (a Walk link with the clients' 0.8 m step, which the
-    /// client's tick does not climb: the exe climbs a vertical face up to 0.75 m, Unicorn): with [`Body::walk_every_link`] its
-    /// failing links up are kept as the platform's only way and marked; without, none is marked.
+    /// client's tick does not climb: the exe climbs a vertical face up to 0.75 m, Unicorn): its failing links up are kept as the
+    /// platform's only way and marked. The step runs a metre past the map area's ends (where its face ended at the area's edge
+    /// the capsule stepped up round its end, so one link passed and the rest had that way round).
     #[test]
     fn a_failing_only_way_up_is_marked_with_walk_every_link() {
         let mut tris = Vec::new();
-        floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
-        floor(&mut tris, 5.0, 0.0, 10.0, 6.0, 0.785);
-        quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.785, 0.0), Vec3::new(5.0, 0.785, 6.0), Vec3::new(5.0, 0.0, 6.0));
-        let build = |walk_every_link: bool| {
-            let body = Body { client_controller: true, walk_start_clear: true, walk_every_link, ..Body::client() };
-            let start = [Vec3::new(1.0, 0.0, 3.0)];
-            WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::None)
-        };
-        let (off, _) = build(false);
-        assert_eq!(off.walk_marked_count(), 0);
-        let (on, stats) = build(true);
+        floor(&mut tris, 0.0, -1.0, 5.0, 7.0, 0.0);
+        floor(&mut tris, 5.0, -1.0, 10.0, 7.0, 0.785);
+        quad(&mut tris, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, 0.785, -1.0), Vec3::new(5.0, 0.785, 7.0), Vec3::new(5.0, 0.0, 7.0));
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let (on, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &start, &start, OffMeshLinks::None);
         // Kept: no walking way round the riser (the step is the platform's whole edge).
         assert!(stats.controlled.checks_no_way_round > 0 && stats.controlled.checks_dropped == 0, "{:?}", stats.controlled);
         assert!(on.walk_marked_count() > 0, "{:?}", stats.controlled);
@@ -2158,14 +2127,14 @@ mod tests {
     #[test]
     fn the_walks_are_checked_on_the_shapes() {
         let mut walker = Vec::new();
-        floor(&mut walker, 0.0, 0.0, 5.0, 6.0, 0.0);
-        floor(&mut walker, 5.0, 0.0, 10.0, 6.0, 0.5);
-        quad(&mut walker, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.5, 0.0), Vec3::new(5.0, 0.5, 6.0), Vec3::new(5.0, 0.0, 6.0));
+        floor(&mut walker, 0.0, -1.0, 5.0, 7.0, 0.0);
+        floor(&mut walker, 5.0, -1.0, 10.0, 7.0, 0.5);
+        quad(&mut walker, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, 0.5, -1.0), Vec3::new(5.0, 0.5, 7.0), Vec3::new(5.0, 0.0, 7.0));
         let mut shaped = Vec::new();
-        floor(&mut shaped, 0.0, 0.0, 5.0, 6.0, 0.0);
-        floor(&mut shaped, 5.0, 0.0, 10.0, 6.0, 0.785);
-        quad(&mut shaped, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.785, 0.0), Vec3::new(5.0, 0.785, 6.0), Vec3::new(5.0, 0.0, 6.0));
-        let body = Body { client_controller: true, walk_start_clear: true, walk_every_link: true, ..Body::client() };
+        floor(&mut shaped, 0.0, -1.0, 5.0, 7.0, 0.0);
+        floor(&mut shaped, 5.0, -1.0, 10.0, 7.0, 0.785);
+        quad(&mut shaped, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, 0.785, -1.0), Vec3::new(5.0, 0.785, 7.0), Vec3::new(5.0, 0.0, 7.0));
+        let body = Body::client();
         let shapes = Collision::build(&shaped).with_caster(body.controller().0);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let build = |shapes: Option<&Collision>| {
@@ -2200,7 +2169,7 @@ mod tests {
         floor(&mut tris, 5.25, 0.0, 10.0, 3.0, 0.0);
         floor(&mut tris, 5.25, 3.25, 10.0, 6.0, 0.0);
         floor(&mut tris, 5.5, 3.0, 10.0, 3.25, 0.0);
-        let body = Body { client_controller: true, ..Body::client() };
+        let body = Body::client();
         let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
         let at = |x: f32, z: f32| grid.locate_within(Vec3::new(x, 0.0, z), 0.05, 0.1).expect("a floor");
         let (a, b) = (at(4.875, 3.125), at(5.625, 3.125));
@@ -2224,7 +2193,7 @@ mod tests {
         let mut tris = Vec::new();
         floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
         floor(&mut tris, 5.25, 0.0, 10.0, 6.0, 0.0);
-        let body = Body { client_controller: true, ..Body::client() };
+        let body = Body::client();
         let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
         let at = |x: f32, z: f32| grid.locate_within(Vec3::new(x, 0.0, z), 0.05, 0.1);
         let rows: Vec<(u32, u32)> =
@@ -2262,7 +2231,7 @@ mod tests {
         assert_eq!(grid.later_bridges(&mut wide, &tris, None, &again), LaterBridges::default());
     }
 
-    /// [S7] The walk check's crouched retry ([`WalkGrid::walk_link`] with [`Body::walk_ceiling_stalls`]) over a 0.785 m vertical
+    /// [S7] The walk check's crouched retry ([`WalkGrid::walk_link`] with `walk_ceiling_stalls`) over a 0.785 m vertical
     /// step: the standing body stops short (the exe climbs a vertical face walking up to 0.75 m), the crouched one too (the
     /// port's crouched body, at 3.5 m/s, climbed a vertical face to 0.70 m, not checked in the exe), so the riser is still failing and marked, and no link is recorded
     /// crouched; a 0.65 m step is walked standing and not recorded crouched.
@@ -2270,11 +2239,11 @@ mod tests {
     fn a_step_a_crouched_body_does_not_climb_either_stays_marked() {
         let build = |h: f32| {
             let mut tris = Vec::new();
-            floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
-            floor(&mut tris, 5.0, 0.0, 10.0, 6.0, h);
-            quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, h, 0.0), Vec3::new(5.0, h, 6.0), Vec3::new(5.0, 0.0, 6.0));
+            floor(&mut tris, 0.0, -1.0, 5.0, 7.0, 0.0);
+            floor(&mut tris, 5.0, -1.0, 10.0, 7.0, h);
+            quad(&mut tris, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, h, -1.0), Vec3::new(5.0, h, 7.0), Vec3::new(5.0, 0.0, 7.0));
             let body =
-                Body { client_controller: true, walk_start_clear: true, walk_every_link: true, walk_ceiling_stalls: true, ..Body::client() };
+                Body::client();
             let start = [Vec3::new(1.0, 0.0, 3.0)];
             WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::None)
         };
@@ -2300,7 +2269,7 @@ mod tests {
         let map = crate::MapData::from_bytes(&std::fs::read(dir.join("level_03_day_2.mapdata")).unwrap()).unwrap();
         let world = Collision::build_exe(&map).unwrap();
         // The bench's grid body's walk: the exe's collision (its wall normals by rays, the start witness) and the clear start.
-        let body = Body { exe_collision: true, start_witness: true, walk_start_clear: true, ..Body::client() };
+        let body = Body::client();
         let (_, s) = body.controller();
         let (pa, pb) = (Vec3::new(-38.78, 11.161, -7.295), Vec3::new(-39.03, 11.760, -7.295));
         let walk = |(from, to): (Vec3, Vec3)| {
@@ -2442,7 +2411,7 @@ mod tie_tests {
     /// may still be played again there: two faces of one plane tie at other contact points).
     #[test]
     fn a_link_walked_in_one_order_of_a_tie_does_not_pass() {
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let grid = WalkGrid::build(&twin_step(TILT, RISE, false), AREA, 0.25, body);
         let (caster, s) = body.controller();
         let start = body.walk_start();
@@ -2462,7 +2431,7 @@ mod tie_tests {
     /// [tie-safe] A bridge's lines up the same step: walked in one order alone; settled, not walked.
     #[test]
     fn a_bridge_walked_in_one_order_of_a_tie_is_not_walked() {
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let (caster, s) = body.controller();
         let start = body.walk_start();
         let world = Collision::build(&twin_step(TILT, RISE, true)).with_caster(caster);

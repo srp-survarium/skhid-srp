@@ -1065,7 +1065,7 @@ mod tests {
     /// a shape (a placement, a vertex, a walker behaviour, the game's shapes) moves it.
     #[test]
     fn the_grid_key_holds_what_the_grid_reads_of_the_file() {
-        let body = crate::Body { rim_jumps: true, ..crate::Body::default() };
+        let body = crate::Body::default();
         let key = |map: &MapData| crate::World::map_grid_key(map, &map.walker_triangles(), crate::CELL, body, crate::OffMeshLinks::Gaps);
         let file = |map: &MapData| {
             let mut digest = crate::digest::Digest::new();
@@ -1073,7 +1073,7 @@ mod tests {
             digest.finish()
         };
         let base = sample();
-        assert!(crate::World::takes_shapes(body) && base.bullet.is_some(), "the key holds the shapes' digest");
+        assert!(base.bullet.is_some(), "the key holds the shapes' digest");
         let mut same: Vec<(&str, MapData)> = Vec::new();
         let mut zone = base.clone();
         zone.zones[0].damage_type.push_str("_other");

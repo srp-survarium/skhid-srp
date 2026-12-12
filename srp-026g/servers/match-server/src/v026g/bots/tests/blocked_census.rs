@@ -1,5 +1,5 @@
 //! [blocked walk-offs] The census of the built grids' walk-offs down which no client way goes
-//! (`mapdata::WalkGrid::walk_offs_with_no_client_way`): what the Drop links' landing pass (`mapdata::Body::drop_lands`) now
+//! (`mapdata::WalkGrid::walk_offs_with_no_client_way`): what the Drop links' landing pass (`drop_lands`) now
 //! takes away. A measurement on real files, the grids read with the server's grid body (`GridTuning::default().body()`) and
 //! walked on the game's shapes, as the build walks them:
 //!

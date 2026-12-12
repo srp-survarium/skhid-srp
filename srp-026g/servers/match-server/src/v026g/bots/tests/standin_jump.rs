@@ -1840,7 +1840,7 @@ fn face_grid(top: f32) -> mapdata::WalkGrid {
         t
     }));
     // The live grids' caster (the exe's collision, `Tuning::grid_body`): the controller's climb needs it.
-    let body = mapdata::Body { exe_collision: true, start_witness: true, ..mapdata::Body::client() };
+    let body = mapdata::Body::client();
     mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 14.0, 10.0], 0.25, body).with_client_walker(&triangles)
 }
 
@@ -1895,7 +1895,7 @@ fn a_kept_controller_in_the_air_climbs_nothing() {
     let mut triangles: Vec<mapdata::Triangle> = floor(0.0, 0.0, 6.0, 10.0, 2.0).to_vec();
     triangles.extend([mapdata::Triangle { v: [a, b, c], walker }, mapdata::Triangle { v: [a, c, d], walker }]);
     triangles.extend(floor(8.0, 0.0, 14.0, 10.0, 0.0));
-    let shape = mapdata::Body { exe_collision: true, start_witness: true, ..mapdata::Body::client() };
+    let shape = mapdata::Body::client();
     let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 14.0, 10.0], 0.25, shape).with_client_walker(&triangles);
     // The stand-in's ground tick at the kept controller's level: the lattice's walk to the controller's end, then the climb.
     let run = || {

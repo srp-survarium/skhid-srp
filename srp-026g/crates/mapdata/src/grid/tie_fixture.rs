@@ -70,7 +70,7 @@ mod tests {
     /// drop onto it and on a press's run-up, and not on a walk along it.
     #[test]
     fn the_orders_part_on_a_ground_laid_twice() {
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let (caster, s) = body.controller();
         let start = body.walk_start();
         let tilt = 0.1;
@@ -102,11 +102,6 @@ mod tests {
     fn a_world_with_ties_handed_over_in_three_orders_builds_one_grid() {
         use crate::grid::{OffMeshLinks, WalkGrid, STANDING_JUMP_M};
         let body = Body {
-            rim_jumps: true,
-            held_floors: true,
-            rest_floors: true,
-            exe_collision: true,
-            start_witness: true,
             max_jump: STANDING_JUMP_M,
             ..Body::client()
         };
@@ -158,7 +153,7 @@ mod tests {
     #[test]
     fn the_orders_part_on_a_step_laid_twice() {
         use crate::grid::controlled::{put_at, walk_on, walk_share, Stance, Walked, SPARE_TICKS};
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let (caster, s) = body.controller();
         let start = body.walk_start();
         let (rise, tilt) = (0.3, 0.1);

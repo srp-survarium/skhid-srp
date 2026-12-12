@@ -1536,7 +1536,7 @@ mod tests {
     /// pressed 1.3 m before the take-off lands (1.2 and 1.4 m miss): that link is cut.
     #[test]
     fn a_narrow_jump_link_is_taught_a_usable_press_or_cut() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (caster, s) = body.controller();
         let built = |top: f32| {
@@ -1575,7 +1575,7 @@ mod tests {
     #[test]
     fn the_walk_on_goes_only_where_the_floor_runs_on() {
         use crate::motion::keys::{FORWARD, LEFT, RIGHT};
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, landing_walk_on: true, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, landing_walk_on: true, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let tris = block(1.0);
         let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
@@ -1611,9 +1611,6 @@ mod tests {
         let sum = |stats: &[SiteStats], f: fn(&SiteStats) -> usize| stats.iter().map(f).sum::<usize>();
         for (walk_on, global) in [(false, 11u128), (true, 12)] {
             let at = |level: f32| Body {
-                rim_jumps: true,
-                exe_collision: true,
-                start_witness: true,
                 max_jump: STANDING_JUMP_M,
                 landing_walk_on: walk_on,
                 fastest_walk_cap: jump::WALK_CAP_MS * level,
@@ -1677,7 +1674,7 @@ mod tests {
     /// (round b: "off link 664: mask 0x1eef against Share(None)"); the build's own check now refuses such a link too.
     #[test]
     fn a_taught_aimed_press_writes_and_reads_back() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (caster, s) = body.controller();
         let tris = block(1.0);
@@ -1767,7 +1764,7 @@ mod tie_tests {
     /// window is cut there), one play played again and decided; on the ground laid once it lands and the rule decides nothing.
     #[test]
     fn a_lead_that_lands_in_one_order_of_a_tie_does_not_land() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (grid, _) = WalkGrid::build_kept_with_links(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
         // The pass runs before the build packs the grid: its tables empty.

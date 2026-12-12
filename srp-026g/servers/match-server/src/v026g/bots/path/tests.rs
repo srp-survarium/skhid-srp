@@ -418,7 +418,7 @@ fn a_pulled_leg_does_not_cut_under_a_low_ceiling_the_path_went_round() {
     let mut triangles: Vec<Triangle> = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
     // A slab 1.3 m up over x 8-12, z 0-7: room for a crouched body only; the way round is z 7-10.
     triangles.extend(floor(8.0, 0.0, 12.0, 7.0, 1.3));
-    let body = Body { erosion: mapdata::grid::Erosion::Exact, crouch_only_floors: true, ..Body::client() };
+    let body = Body { erosion: mapdata::grid::Erosion::Exact, ..Body::client() };
     let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, body);
     let at = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.5).unwrap();
     let under = at(10.0, 3.0);
@@ -675,9 +675,11 @@ fn a_rest_point_on_a_lip_is_moved_inward_to_a_floor_off_the_edge() {
     assert_eq!(off_lip(&grid, Vec3::new(15.0, 0.0, 5.0)), None);
 }
 
-/// The planner marks the drops a sprint carries over the harmless fall: a 4 m ledge over a strip 3.8 m wide with a
-/// pit beyond it is unsafe at a sprint (the flight clears the strip), a 3 m ledge is safe, and a route made by
-/// hand (no grid) has every drop unsafe.
+/// The planner marks the drops a sprint carries over the harmless fall. A 4 m ledge over a strip 3.8 m wide with a pit beyond
+/// it: the grid's ways down off the deck are walk-offs (S5c), made only where the client lands on one level at every walk-off
+/// speed, a sprint's included (`gap::WALK_OFF_SPEEDS`): the route's drop lands on the strip and is safe at a sprint (a plain
+/// 4 m Drop whose sprint flight cleared the strip was unsafe). A 3 m ledge is safe, and a route made by hand (no grid) has every
+/// drop unsafe.
 #[test]
 fn a_drop_the_sprint_flies_past_its_landing_is_unsafe_and_a_plain_ledge_is_not() {
     use crate::v026g::bots::body::tests::floor;
@@ -699,7 +701,8 @@ fn a_drop_the_sprint_flies_past_its_landing_is_unsafe_and_a_plain_ledge_is_not()
     let strip = route_over(4.0, Some(-3.5));
     let ledge = route_over(3.0, None);
     assert!(!strip.drop_landings(0.0, 10.0).is_empty() && !ledge.drop_landings(0.0, 10.0).is_empty());
-    assert!(strip.sprint_unsafe_drop(0.0, 10.0), "the sprint flies past the strip");
+    assert!(strip.drop_landings(0.0, 10.0).iter().all(|p| p.x < 13.8 && p.y > -0.1), "{:?}", strip.drop_landings(0.0, 10.0));
+    assert!(!strip.sprint_unsafe_drop(0.0, 10.0), "the walk-off lands on the strip at a sprint too");
     assert!(!ledge.sprint_unsafe_drop(0.0, 10.0), "a 3 m ledge is harmless at a sprint");
     let by_hand = Route::new(ledge.points().to_vec());
     assert!(by_hand.sprint_unsafe_drop(0.0, 10.0), "none known: unsafe");

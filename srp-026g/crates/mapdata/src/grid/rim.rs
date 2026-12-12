@@ -3098,14 +3098,14 @@ mod tests {
         tris.push(Triangle { v: [a, c, d], walker: WalkerBehaviour::BySlope });
     }
 
-    fn body(rim_jumps: bool) -> Body {
-        Body { rim_jumps, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() }
+    fn body() -> Body {
+        Body { max_jump: STANDING_JUMP_M, ..Body::client() }
     }
 
     /// Ground at 0 for x < 5 and a block from x 5 to 12 whose top is `top` high, 6 m wide; a body starts at x 1: the grid, its
     /// rim stats and whether the top is reached.
-    fn onto(top: f32, rim_jumps: bool) -> (WalkGrid, RimStats, bool) {
-        let b = body(rim_jumps);
+    fn onto(top: f32) -> (WalkGrid, RimStats, bool) {
+        let b = body();
         let mut tris = Vec::new();
         quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
         quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
@@ -3120,8 +3120,8 @@ mod tests {
     /// 3 m down) and a top 1.3 m over the edge (Tarakanovsky TDM's ramp onto the wall top: from its edge 1.30 m under the top no
     /// press lands, from 0.61-0.84 m under all six sprint variants land in the exe): the grid, its rim stats, the edge's height,
     /// and whether the top is reached.
-    fn down_a_ramp(rim_walk_on: bool) -> (WalkGrid, RimStats, f32, bool) {
-        let b = Body { rim_walk_on, ..body(true) };
+    fn down_a_ramp() -> (WalkGrid, RimStats, f32, bool) {
+        let b = body();
         let (edge, top) = (0.0, 1.3);
         let mut tris = Vec::new();
         quad(&mut tris, Vec3::new(-2.0, edge + 1.1, 0.0), Vec3::new(-2.0, edge + 1.1, 6.0), Vec3::new(2.0, edge, 6.0), Vec3::new(2.0, edge, 0.0));
@@ -3136,17 +3136,13 @@ mod tests {
         (grid, stats.rim, edge, up)
     }
 
-    /// [body physics S5d, rule A] With `rim_walk_on` the rim jumps are searched from the floors back down the ramp: a link onto
-    /// the top is made from a floor over the edge's own (walked on to it), its presses landing up from the edge, and the top is
-    /// reached; without it no rim link starts back up the ramp.
+    /// [body physics S5d, rule A] The rim jumps are searched from the floors back down the ramp (#2647): a link onto the top is
+    /// made from a floor over the edge's own (walked on to it), its presses landing up from the edge, and the top is reached.
     #[test]
     fn a_rim_jump_is_searched_from_back_down_a_slope_to_its_edge() {
-        let (grid, rim, edge, up) = down_a_ramp(true);
-        let back = |g: &WalkGrid| g.off_links().iter().filter(|l| l.kind == LinkKind::GapJump && g.position(l.from).y > edge + 0.1).count();
-        assert!(back(&grid) > 0 && up, "{rim:?}");
-        let (grid_off, rim_off, _, _) = down_a_ramp(false);
-        assert_eq!(back(&grid_off), 0, "{rim_off:?}");
-        assert!(rim.tried > rim_off.tried, "{rim:?} {rim_off:?}");
+        let (grid, rim, edge, up) = down_a_ramp();
+        let back = grid.off_links().iter().filter(|l| l.kind == LinkKind::GapJump && grid.position(l.from).y > edge + 0.1).count();
+        assert!(back > 0 && up, "{rim:?}");
     }
 
     /// [body physics S5b] Every stored rim press with a run-up has its stored run-in (`WalkGrid::run_in_of`, RunIn::of): the gait of
@@ -3155,9 +3151,9 @@ mod tests {
     fn a_stored_press_has_the_run_in_it_was_flown_with() {
         use crate::motion::RunGait;
         for top in [1.30, 1.40] {
-            let (grid, _, _) = onto(top, true);
+            let (grid, _, _) = onto(top);
             assert_eq!(grid.run_ins.len(), grid.off.len(), "{top}: one run-in a link");
-            let (caster, s) = body(true).controller();
+            let (caster, s) = body().controller();
             let mut tris = Vec::new();
             quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
             quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
@@ -3185,7 +3181,7 @@ mod tests {
             assert!(with_run_in > 0, "{top}: some stored press has a run-up");
             let path = std::env::temp_dir().join(format!("srp-runin-{}-{top}.bin", std::process::id()));
             grid.write(&path, 11).unwrap();
-            let back = WalkGrid::read(&path, 11, body(true)).unwrap();
+            let back = WalkGrid::read(&path, 11, body()).unwrap();
             std::fs::remove_file(&path).ok();
             assert_eq!(back.run_ins, grid.run_ins, "{top}: the file keeps them");
             for l in grid.off_links() {
@@ -3197,23 +3193,20 @@ mod tests {
     }
 
     /// A 1.30 m top (over the sprint jump's lowest top, 1.28) and a 1.40 m one are got onto by some client press: rim jumps are
-    /// made with the press that lands (a gap link's, in the built file too) and the tops are reached; without rim jumps they are
-    /// not. A 2.10 m top no press gets onto: no rim jump is made, and the build reports every one it flew.
+    /// made with the press that lands (a gap link's, in the built file too) and the tops are reached. A 2.10 m top no press gets onto: no rim jump is made, and the build reports every one it flew.
     #[test]
     fn a_rim_jump_is_made_with_a_press_that_lands_and_not_where_none_does() {
         for top in [1.30, 1.40] {
-            let (grid, rim, up) = onto(top, true);
+            let (grid, rim, up) = onto(top);
             assert!(rim.walked + rim.slowed + rim.sprinted + rim.climbed > 0 && up, "{top}: {rim:?}");
             assert_eq!(grid.rim_unmade().len(), rim.tried - rim.walked - rim.slowed - rim.sprinted - rim.climbed, "{top}");
             let path = std::env::temp_dir().join(format!("srp-rim-{}-{top}.bin", std::process::id()));
             grid.write(&path, 11).unwrap();
-            let back = WalkGrid::read(&path, 11, body(true)).unwrap();
+            let back = WalkGrid::read(&path, 11, body()).unwrap();
             std::fs::remove_file(&path).ok();
             assert_eq!(back.digest(), grid.digest());
-            let (_, _, up_off) = onto(top, false);
-            assert!(!up_off, "{top}: no rim jumps, over the old cap");
         }
-        let (grid, rim, up) = onto(2.10, true);
+        let (grid, rim, up) = onto(2.10);
         assert!(rim.tried > 0 && rim.walked + rim.slowed + rim.sprinted + rim.climbed == 0 && !up, "2.10: {rim:?}");
         assert_eq!(grid.rim_unmade().len(), rim.tried);
     }
@@ -3234,7 +3227,7 @@ mod tests {
         tris.push(t([Vec3::new(5.1, 0.0, 0.0), Vec3::new(5.1, 0.0, 10.0), Vec3::new(5.1, 10.0, 10.0)]));
         tris.push(t([Vec3::new(5.1, 0.0, 0.0), Vec3::new(5.1, 10.0, 10.0), Vec3::new(5.1, 10.0, 0.0)]));
         tris.extend(rect(5.1, 7.0, 10.0));
-        let body = Body { walk_face_stands: true, ..Body::default() };
+        let body = Body::default();
         let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 10.0], 0.25, body);
         for x in [5.05f32, 5.15] {
             let named = grid.floor_under(Vec3::new(x, 1.0, 5.0)).map(|f| grid.height[f as usize]);
@@ -3254,7 +3247,7 @@ mod tests {
     /// kept, and the top is reached.
     #[test]
     fn a_rim_jump_from_under_a_lip_is_pressed_from_the_standing_floor_behind() {
-        let b = body(true);
+        let b = body();
         let (top, lip) = (1.30, 4.5);
         let mut tris = Vec::new();
         quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
@@ -3293,7 +3286,7 @@ mod tests {
     #[test]
     fn a_reanchored_takeoff_through_the_press_sites_is_best_press() {
         use crate::grid::memo::{Memo, Mode};
-        let b = body(true);
+        let b = body();
         let tris = lip_tris();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps);
@@ -3348,7 +3341,7 @@ mod tests {
     #[test]
     fn a_lip_build_through_the_memo_is_the_full_build() {
         use crate::grid::memo::{Memo, Mode, SiteStats};
-        let b = body(true);
+        let b = body();
         let tris = lip_tris();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let dir = std::env::temp_dir().join(format!("srp-memo-lip-{}", std::process::id()));
@@ -3385,7 +3378,7 @@ mod tests {
     #[test]
     fn an_edge_to_1_15_m_is_climbed_at_a_sprint() {
         for top in [0.90, 1.00, 1.10, 1.30] {
-            let (grid, rim, up) = onto(top, true);
+            let (grid, rim, up) = onto(top);
             let climbs = grid.off_links().iter().filter(|l| l.press == Takeoff::Climb).count();
             assert!(up, "{top}: {rim:?}");
             assert_eq!(climbs, rim.climbed, "{top}");
@@ -3393,7 +3386,7 @@ mod tests {
                 assert!(climbs > 0, "{rim:?}");
                 let path = std::env::temp_dir().join(format!("srp-climb-{}.bin", std::process::id()));
                 grid.write(&path, 11).unwrap();
-                let back = WalkGrid::read(&path, 11, body(true)).unwrap();
+                let back = WalkGrid::read(&path, 11, body()).unwrap();
                 std::fs::remove_file(&path).ok();
                 assert_eq!(back.digest(), grid.digest());
                 assert_eq!(back.off_links().iter().filter(|l| l.press == Takeoff::Climb).count(), climbs);
@@ -3429,7 +3422,7 @@ mod tests {
     /// in height; not a floor of that top farther off, nor the ground under the top's edge within reach across.
     #[test]
     fn the_own_top_is_the_landing_and_the_floors_beside_it() {
-        let (grid, _, _) = onto(1.4, false);
+        let (grid, _, _) = onto(1.4);
         let at = |x: f32, y: f32| grid.locate(Vec3::new(x, y, 3.0), 0.3).expect("a floor");
         let to = at(5.3, 1.4);
         assert!(grid.own_top(to, to));
@@ -3470,11 +3463,11 @@ mod tests {
     /// [F1b] A rim link's share keeps its neighbours' bits through the grid file.
     #[test]
     fn a_rim_links_mask_is_kept_in_the_file() {
-        let (grid, _, up) = onto(1.4, true);
+        let (grid, _, up) = onto(1.4);
         assert!(up && grid.off_links().iter().any(|l| l.share.mask().is_some()), "{:?}", grid.off_links());
         let path = std::env::temp_dir().join(format!("srp-masks-{}.bin", std::process::id()));
         grid.write(&path, 12).unwrap();
-        let back = WalkGrid::read(&path, 12, body(true)).unwrap();
+        let back = WalkGrid::read(&path, 12, body()).unwrap();
         std::fs::remove_file(&path).ok();
         assert_eq!(back.digest(), grid.digest());
         assert_eq!(back.off_links(), grid.off_links());
@@ -3543,7 +3536,7 @@ mod tests {
     /// a press or none ([`WalkGrid::riser`]), priced by its share, kept through the built file; without rim jumps none.
     #[test]
     fn a_riser_is_flown_priced_and_kept_in_the_file() {
-        let (grid, rim, up) = onto(0.78, true);
+        let (grid, rim, up) = onto(0.78);
         assert!(up && rim.risers > 0 && grid.riser_count() > 0, "{rim:?}");
         let (a, b, r) = grid.riser[0];
         assert_eq!(grid.link_gait(a, b), Some(super::super::WalkGait::SprintOrJump));
@@ -3554,27 +3547,27 @@ mod tests {
         assert_eq!(rim.risers_walked + rim.risers_slowed + rim.risers_sprinted + rim.risers_climbed, rim.risers_by_share.iter().sum::<usize>());
         let path = std::env::temp_dir().join(format!("srp-riser-{}.bin", std::process::id()));
         grid.write(&path, 11).unwrap();
-        let back = WalkGrid::read(&path, 11, body(true)).unwrap();
+        let back = WalkGrid::read(&path, 11, body()).unwrap();
         std::fs::remove_file(&path).ok();
         assert_eq!(back.digest(), grid.digest());
         assert_eq!(back.riser(a, b), Some(r));
-        let (off, rim_off, _) = onto(0.78, false);
-        assert_eq!((off.riser_count(), rim_off.risers), (0, 0));
     }
 
-    /// [give-back ids] With floors given back beside a wall in the first rows ([`Body::wall_give_back`]: a 2 m wall at x 2.22 over
+    /// [give-back ids] With floors given back beside a wall in the first rows (`wall_give_back`: a 2 m wall at x 2.22 over
     /// z 0-2, the floor centred 0.345 m off it, as `wall_give_back`'s own test; the give-back runs after the risers are flown
     /// and gives each floor a new id, the cells' order), every riser still names a Walk link up the block's 0.78 m face: each
     /// rises [`Body::walked_step`] or more, as the pass made it. Before, the risers kept the old ids, so past the first
     /// given-back floor each named whichever floors took those ids (School day_2: 109 of 114 level links).
     #[test]
     fn the_risers_name_their_links_when_floors_are_given_back() {
-        let b = Body { erosion: super::super::Erosion::Exact, wall_give_back: true, ..body(true) };
+        let b = Body { erosion: super::super::Erosion::Exact, ..body() };
         let top = 0.78;
         let mut tris = Vec::new();
-        quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
-        quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
-        quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
+        // The block's face runs a metre past the area's ends: where it ended at the area's edge the capsule stepped up round its
+        // end, the walk check (#1356) passed that one link and cut the rest of the face's links as having a way round.
+        quad(&mut tris, Vec3::new(-2.0, 0.0, -1.0), Vec3::new(-2.0, 0.0, 7.0), Vec3::new(5.0, 0.0, 7.0), Vec3::new(5.0, 0.0, -1.0));
+        quad(&mut tris, Vec3::new(5.0, top, -1.0), Vec3::new(5.0, top, 7.0), Vec3::new(12.0, top, 7.0), Vec3::new(12.0, top, -1.0));
+        quad(&mut tris, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, top, -1.0), Vec3::new(5.0, top, 7.0), Vec3::new(5.0, 0.0, 7.0));
         quad(&mut tris, Vec3::new(2.22, 0.0, 0.0), Vec3::new(2.22, 0.0, 2.0), Vec3::new(2.22, 2.0, 2.0), Vec3::new(2.22, 2.0, 0.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps);
@@ -3597,7 +3590,7 @@ mod tests {
         let var = |k: &str| std::env::var(k).unwrap_or_else(|_| panic!("set {k}"));
         let map = crate::MapData::from_bytes(&std::fs::read(var("RIM_MAP")).unwrap()).unwrap();
         let world = Collision::build_exe(&map).unwrap();
-        let s = body(true).controller().1;
+        let s = body().controller().1;
         let p = |k: &str| {
             let v: Vec<f32> = var(k).split_whitespace().map(|x| x.parse().unwrap()).collect();
             Vec3::new(v[0], v[2], v[1])
@@ -3633,8 +3626,8 @@ mod tests {
     }
 
     /// Vector Laboratory's shelf, made: ground at 0 for x < 5, a pit 3 m deep across `gap` m, then a top 1.10 m up (over the
-    /// standing jump, so no gap link reaches it). With rim jumps and the gap links: the rim stats and whether the top is reached.
-    fn over_a_gap(gap: f32, rim_jumps: bool) -> (RimStats, bool) {
+    /// standing jump, so no gap link reaches it). With the gap links: the rim stats and whether the top is reached.
+    fn over_a_gap(gap: f32) -> (RimStats, bool) {
         let (x1, top) = (5.0 + gap, 1.10);
         let mut tris = Vec::new();
         quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
@@ -3643,19 +3636,17 @@ mod tests {
         quad(&mut tris, Vec3::new(x1, top, 0.0), Vec3::new(x1, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
         quad(&mut tris, Vec3::new(x1, -3.0, 0.0), Vec3::new(x1, top, 0.0), Vec3::new(x1, top, 6.0), Vec3::new(x1, -3.0, 6.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(rim_jumps), &start, &start, OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
         let up = grid.locate(Vec3::new(9.0, top, 3.0), 0.3).is_some_and(|n| grid.reached(n));
         (stats.rim, up)
     }
 
     /// A 1.10 m top across a 1.25 m pit (the shelf's, 1.26 m and 1.1 m) is got onto: the rim gap pass makes links with a press
-    /// that lands, and the top is reached; without rim jumps it is not.
+    /// that lands, and the top is reached (no gap link reaches 1.10 m: the rim jumps do).
     #[test]
     fn a_top_over_a_gap_higher_than_the_standing_jump_is_reached_by_its_flown_press() {
-        let (rim, up) = over_a_gap(1.25, true);
+        let (rim, up) = over_a_gap(1.25);
         assert!(rim.walked + rim.slowed + rim.sprinted + rim.climbed > 0 && up, "{rim:?}");
-        let (_, up_off) = over_a_gap(1.25, false);
-        assert!(!up_off, "no rim jumps: no gap link reaches 1.10 m");
     }
 
     /// [incremental grids PR 5, PR 6] The rim sites through the memo (`rim.line`, `rim.aimed`) build the full build's grid, byte
@@ -3665,7 +3656,7 @@ mod tests {
     /// 1.30 m top the rim jumps get onto.
     #[test]
     fn a_rim_line_memo_build_is_the_full_build() {
-        let b = body(true);
+        let b = body();
         let top = 1.30;
         let mut tris = Vec::new();
         quad(&mut tris, Vec3::new(-2.0, 0.0, 0.0), Vec3::new(-2.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, 0.0, 0.0));
@@ -3722,7 +3713,7 @@ mod tests {
         quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let dir = std::env::temp_dir().join(format!("srp-memo-rim-fastest-{}", std::process::id()));
-        let at = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body(true) };
+        let at = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body() };
         let build = |b: Body, memo: &mut Memo| {
             WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
         };
@@ -3768,7 +3759,7 @@ mod tests {
             tris
         };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body(true) };
+        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body() };
         let dir = std::env::temp_dir().join(format!("srp-memo-audit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let build = |tris: &[Triangle], memo: &mut Memo| {
@@ -3826,7 +3817,7 @@ mod tests {
         quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
         quad(&mut tris, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 2.0, 0.0), Vec3::new(60.0, 2.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body(true) };
+        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body() };
         let dir = std::env::temp_dir().join(format!("srp-memo-moves-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let build = |tris: &[Triangle], b: Body, memo: &mut Memo| {
@@ -4096,7 +4087,7 @@ mod tests {
     /// press, an aim, the flags and the reach.
     #[test]
     fn a_rim_line_result_reads_back() {
-        let (grid, _, _) = onto(1.30, true);
+        let (grid, _, _) = onto(1.30);
         let ids = StableIds::of(&grid).expect("stable floor names");
         let lead = PressLead::from_metres(1.2);
         let presses = [
@@ -4177,7 +4168,7 @@ mod tests {
     /// walking press's too), which the memo keeps whole.
     #[test]
     fn a_rim_aimed_result_reads_back() {
-        let (grid, _, _) = onto(1.30, true);
+        let (grid, _, _) = onto(1.30);
         let ids = StableIds::of(&grid).expect("stable floor names");
         let lead = PressLead::from_metres(1.2);
         let scattered = Share::landed(3).with_bits(0b1010_0001).expect("three bits of the neighbourhood");
@@ -4236,7 +4227,7 @@ mod tests {
         use crate::controller::query_bound::recorded;
         let mut tris = Vec::new();
         quad(&mut tris, Vec3::new(-8.0, 0.0, -4.0), Vec3::new(-8.0, 0.0, 4.0), Vec3::new(8.0, 0.0, 4.0), Vec3::new(8.0, 0.0, -4.0));
-        let b = body(false);
+        let b = body();
         let (caster, s) = b.controller();
         let world = Collision::build(&tris).with_caster(caster);
         let grid = WalkGrid::build(&tris, [-8.0, -4.0, 8.0, 4.0], 0.25, b);
@@ -4276,7 +4267,7 @@ mod tie_tests {
     /// The grid of the ground laid once with a 1 m top, the world of the ground laid twice, the tick's settings, a take-off
     /// floor by the top and a floor on it.
     fn fixture() -> (WalkGrid, Collision, Settings, NodeId, NodeId) {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (grid, _) = WalkGrid::build_kept_with_links(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
         let grid = grid.memo_unpacked();
