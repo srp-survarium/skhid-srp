@@ -221,7 +221,7 @@ Terrain draws with the static `vertex_base` VS and layout; only its pixel shader
 `render_surface::get_material_effects` (0x158870, surface in EAX): the material instance at
 surface+1Ch and the variant key surface+48h select a record (+21Ch array, +220h count, 94h bytes
 each, key at +24h; an unknown key gives the first) through 0x16B070. With no instance, or the
-default-material switch (byte 0x1F1D991) on, the key maps through 0x34D7D0 into the table at
+default-material switch (byte 0x1F1D991, the console's use_one_material) on, the key maps through 0x34D7D0 into the table at
 0x1E1B7BC. The material effects' G-buffer effect is +2Ch; its techniques are a pointer vector at
 effect +5624h/+5628h, a technique's passes at +8/+0Ch, a pass's VS +8, GS +0Ch, PS +10h;
 `res_effect::apply_pass` always takes the first pass (0x3D724E). The G-buffer draw uses technique
@@ -549,7 +549,11 @@ B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
 The split of C (0x173250..0x1732D9) searches D for each static caster with `find` (0x1762E0), a walk
 from D's start to the first caster of the same surface: the cached casters times D's length a frame.
 Patch 326 (`shadow_caster_find`) does the split with a table of D's first caster by surface, which
-gives the same answer for every caster (client_patch.md 3.142).
+gives the same answer for every caster (client_patch.md 3.142). It also keeps the material's part
+of 0x172BF0's answer (wind_motion, a skinned vertex type) in the caster's byte +5 at the push into
+C (0x17556B) and reads only the model's movable byte and use_one_material at the split: a
+material's records are not written after the model is made; those two are, by game code and the
+console, at any moment.
 
 Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
 is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing

@@ -4157,3 +4157,8 @@ va	status	ref_021d	name
 0x0013e7e0	inferred-high		vostok::render::renderer::draw_texture_pool_stats [descriptive]
 0x0015dd10	inferred-high		vostok::render::statistics_value<int>::start [descriptive]
 0x0015de20	inferred-high		vostok::render::statistics_value<int>::average [descriptive]
+0x001523e0	inferred-high		vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::single_size_buffer_allocator [descriptive]
+0x001536b0	inferred-high		vostok::buffer_vector<vostok::render::streamable_texture_info>::destroy(iterator, iterator const&) [descriptive]
+0x001536f0	inferred-high		vostok::buffer_vector<vostok::render::requested_streamable_texture>::destroy(iterator, iterator const&) [descriptive]
+0x00157270	inferred-high		stlp_std::find_if<vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]
+0x001568b0	inferred-high		stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]

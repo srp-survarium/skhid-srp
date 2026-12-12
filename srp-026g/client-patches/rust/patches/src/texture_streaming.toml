@@ -28,3 +28,9 @@ handler = "on_pool_statistics"
 [[hook]]
 site = "streaming.pending_remove"
 handler = "on_pending_remove"
+
+# scene::clear_streaming (0x153EF0), a match's end: the records and the proxies it is about to
+# drop, freed first.
+[[hook]]
+site = "streaming.clear"
+handler = "on_clear"

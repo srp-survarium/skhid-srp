@@ -1,6 +1,9 @@
 # A weapon's own camouflages (make_pack.py): id (3260..3399, never given to another), the item's name,
-# the live weapon it goes on, and the 0.69d0 item that is that weapon in this paint (its body: a gun of
+# the live weapon it goes on, and the item that is that weapon in this paint (its body: a gun of
 # ../remodel-069/remodel-069d.json, or of paints-069d.json, which sidecar.py makes from this table).
+# A hand-painted paint's body is no 0.69d0 item: the port leaves it out, and it is laid over the port's
+# packs: by painted.py when it has a folder here named as its body (what makes its maps), the
+# ASh-12's by ariadne/build.py. A collection shares a folder (palesse/collection.py).
 # The names in the twelve languages: client-patches/localization (st_<name>).
 id	name	weapon	body
 3260	camo_own_ak_74n_82	ak_74n	ak_74n_premium
@@ -106,3 +109,28 @@ id	name	weapon	body
 3360	camo_own_akmn_premium	akmn	akmn_premium
 3361	camo_own_mp7_silencer	mp7	mp7_silencer
 3362	camo_own_vssk_camo	vssk	vssk_camo
+3363	camo_own_ash_12_ariadne	ash_12	ash_12_ariadne
+3364	camo_own_toz_34_lefty	toz_34	toz_34_lefty
+3365	camo_own_palesse_socom16_beavers	socom16	palesse_socom16_beavers
+3366	camo_own_palesse_socom16_wolves	socom16	palesse_socom16_wolves
+3367	camo_own_palesse_socom16_lynxes	socom16	palesse_socom16_lynxes
+3368	camo_own_palesse_ash_12_beavers	ash_12	palesse_ash_12_beavers
+3369	camo_own_palesse_ash_12_wolves	ash_12	palesse_ash_12_wolves
+3370	camo_own_palesse_ash_12_lynxes	ash_12	palesse_ash_12_lynxes
+3371	camo_own_palesse_scar_h_beavers	scar_h	palesse_scar_h_beavers
+3372	camo_own_palesse_scar_h_wolves	scar_h	palesse_scar_h_wolves
+3373	camo_own_palesse_scar_h_lynxes	scar_h	palesse_scar_h_lynxes
+3374	camo_own_palesse_vssk_beavers	vssk	palesse_vssk_beavers
+3375	camo_own_palesse_vssk_wolves	vssk	palesse_vssk_wolves
+3376	camo_own_palesse_vssk_lynxes	vssk	palesse_vssk_lynxes
+3377	camo_own_pkp_pecheneg_one_short	pkp_pecheneg	pkp_pecheneg_one_short
+3378	camo_own_ravens_ak_12_roots	ak_12	ravens_ak_12_roots
+3379	camo_own_ravens_scar_h_twins	scar_h	ravens_scar_h_twins
+3380	camo_own_ravens_svd_cloth	svd	ravens_svd_cloth
+3381	camo_own_ravens_svu_a_ember	svu_a	ravens_svu_a_ember
+3382	camo_own_ravens_pkp_pecheneg_ferry	pkp_pecheneg	ravens_pkp_pecheneg_ferry
+3383	camo_own_ravens_vssk_tide	vssk	ravens_vssk_tide
+3384	camo_own_neostead_reshta	neostead_2	neostead_reshta
+3385	camo_own_afterhours_rpk_last_bar	rpk	afterhours_rpk_last_bar
+3386	camo_own_afterhours_jackhammer_route_zero	jackhammer	afterhours_jackhammer_route_zero
+3387	camo_own_afterhours_kriss_vector_on_hold	kriss_vector	afterhours_kriss_vector_on_hold

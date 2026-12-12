@@ -229,12 +229,13 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/memory_profile.rs`, `src/memory_profile.toml`, `src/vostok/memory_profile.rs`, `memory_profile_026g.asm`, `check_memory_profile_026g.py`, `../scripts/memory-profile/analyze.py` | Patch 127: a memory profiler of the engine's arenas for the owner and for workers' local tests, never players: on with `SKHID_MEMORY_PROFILE=on` in the game's environment. Off, the exe keeps the game's allocator bytes: its five gates (dlmalloc's three entries, ptmalloc3's two frees of mapped blocks) and the out-of-memory hook are installed on demand (`install = "on_demand"`, written at the start only when on). On, each block is counted to its arena and the call site that asked; snapshots (each arena's use, holes and sites; the address space) go to `srp_memory_profile.txt` in the user data folder at a world in, a match closing, a full arena and Scroll Lock; `analyze.py` prints the report; its check runs dlmalloc on a made-up arena in both exes and reads the snapshot (needs Unicorn; `../docs/notes/memory-profile.md`) |
 | `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken gets a new slot of that size, as a load does (add_texture 0x3D3010), when the engine made its table at full size, the pool has room, the slots made stay within 256 MiB for the game and the device makes such a texture right then (add_texture has no soft failure), and otherwise takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...; few for some sizes: 30 of 2048x2048 BC3, which Cologne fills with its own, 10 of 512x256 BC1, which the players' boots, helmets and torsos fill; the camouflage a game bakes holds big slots at full size outside the streaming); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
 | `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
-| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn, and a third over process_pending_remove_texture_instances' walk (by the record's copy of its owner), the records asked of memory a few ahead of their update, and a fourth that passes renderer::render's two sums over the texture pools while the render statistics are not drawn; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
+| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn, and a third over process_pending_remove_texture_instances' walk (by the record's copy of its owner), the records asked of memory a few ahead of their update, and a fourth that passes renderer::render's two sums over the texture pools while the render statistics are not drawn, a fifth at scene::clear_streaming that gives the records still listed back to their pool and frees their proxies (the game drops both at every match's end), and from 1024 records the update finds them in the pool's slots, not by each texture's list; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
 | `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
 | `rust/patches/src/sun_shadow_cut.rs`, `src/sun_shadow_cut.toml`, `src/vostok/sun_cascades.rs`, `check_sun_shadow_cut_026g.py` | Patch 222: after a camera cut (the eye over 2 m from the frame before's: a respawn, the death camera, a spectator's switch) the sun's cached cascades are drawn again whole (`../docs/notes/renderer-026g.md` 4.5; School (v0.69)'s terrain_06 sunlit after a jump from the gym): a lohook after stage_shadow_direct::execute placed the cascades (`shadow_direct.cascades_placed` 0x172FBF) sets the stage's own cache reset for that frame (+2Ch 1, its count +2Dh 101); rendering only; its check runs the step frame after frame in both exes (Unicorn; `tools/check sun-shadow-cut`) |
 | `rust/patches/src/scaleform_staging.rs`, `src/scaleform_staging.toml`, `src/vostok/scaleform_staging.rs` | Patch 253: a Flash texture's staging copy is let go once MappedTexture::Unmap (0x2BD720) has copied it into the texture (`scaleform.texture_unmapped` 0x2BD82B); MappedTexture::Map makes it again the next time (its slot 0), as it does the first time. The copies held system memory for every image the Flash UI uploads |
+| `rust/patches/src/flash_decode.rs`, `src/flash_decode.toml`, `src/vostok/scaleform_image.rs`, `check_flash_decode_026g.py` | Patch 378: the lobby's, main menu's and login movies' embedded bitmaps and the hud's minimaps keep their compressed bytes and are decoded into their texture when it is first made, not all at the movie's load (`scaleform.image_decode_only` 0x5225AB, inside ImageSource::IsDecodeOnlyImageCompatible); the hud's other bitmaps and every other image as the game does |
 | `rust/patches/src/effect_ready.rs`, `src/effect_ready.toml`, `src/vostok/material_effects.rs` | Patch 233: material_effects_instance_cook::on_effect_ready (0x1363C0) gives back the second array query_effects made for it (the variant masks, 0x136175), which it never freed: a lohook at its exit's join (`material_effects.effect_ready_end` 0x136F7C) frees it to the render's allocator as the game frees the first; about 30 000 blocks a match no longer kept in the render arena |
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/sun_shadow_blend.rs`, `src/sun_shadow_blend.toml`, `src/vostok/sun_shadow_mask.rs` | Patch 341: a sun cascade's shadow pass (`stage_shadow_mask::execute` 0x1A1910) is also given the next cascade's map, matrix and bias (`t_cascaded_shadow_map_next`, `view_to_shadow_next`, `z_bias_next`; hosts registered at `shadow_mask.constructed` 0x1A14FC, set at `shadow_mask.cascade_constants` 0x1A2008), for the pack `sun-shadow`'s programs, which draw a cascade's rim from both (`../docs/notes/renderer-026g.md` 4.6); the game's own programs name none of them; rendering only |
@@ -6469,6 +6470,36 @@ same lists onto the pool in the same order; no proxy read. Checked with the same
 function in both exes, every byte the same). In the replay the function took 0.44 to 0.58 % of the render
 thread before, 0.04 to 0.10 % after.
 
+**clear_streaming's dropped records, and the records by their pool** (2026-12-12, #3682). The records
+come from one pool inside the scene (8000h slots of 24h at scene +148h, a free list through the free
+slots' first word). scene::clear_streaming (0x153EF0) runs at every match's end, and the scene lives
+on: it empties the streamable textures' vector and the vector of proxies without freeing what they
+hold. Every record still listed then stays taken in the pool for the rest of the run, on no list (the
+pool never gives its slot again; when all 8000h are gone the game stops on the allocator's
+assertion), and every proxy stays allocated. A fifth lohook (`streaming.clear`, 0x153F46, after the
+function's pending removal and its wait for the streaming worker) gives each listed record back to the
+pool as the game's own erase of an unused texture does, chains the then empty pool's free list in
+the slots' order as its constructor does, and frees each proxy with the render's allocator as the
+pending removal frees a removed owner's; nothing else holds one. How many records a match's end
+leaves listed was not measured.
+
+With that, every taken slot of the pool is a record on some texture's list, so from 1024 records in
+use update_streaming_data finds them in the pool's slots, in address order (a slot whose first word
+is 0 or an address in the pool is free), instead of following each texture's list: the same records,
+and the order changes nothing written (an update reads its record's proxy and writes its own
+record). Each `next` of a list is a load that waits for the one before, and a texture's records are
+far apart in the pool; the pool's slots come in the order memory brings them, and records made
+together (one model's surfaces) are neighbours, their proxies and instances near each other.
+
+Checked with the same script, its scenes' records now slots of a made-up pool: the update by the
+lists and by the pool, after pending removals, and after a clear and a new gather, every byte the
+same in both exes; the clear itself: the original leaves every record taken and frees no proxy, the
+build leaves no slot taken, the free list every slot in order, each proxy freed once. Timed in a host
+test on a made-up scene of 9000 records (an AMD Ryzen 9 5900X): the update 180 µs by the lists, 157 µs
+by the pool; with the caches flushed before each 217 to 237 µs and 173 to 176 µs
+(`../docs/notes/client_patch.md` section 3.79): 0.02 to 0.05 ms an update, less than the 0.15 ms
+#3682 expected. Not run in a game.
+
 ## Streamed textures one mip ahead (patch 327, unreleased)
 
 The owner, 2026-12-09, at Distance detail Maximum: while walking "different things load" and "mip
@@ -8098,8 +8129,8 @@ costs about the cached casters times the casters of the frame before: 0.3 ms of 
 at 5 players, 0.9 ms at 16 (each player's surfaces are casters of every cascade that holds them).
 
 Patch 326 (`shadow_direct.split`, 0x173261: the loop's walk of one cascade, after it emptied the
-cascade's two lists) walks the cascade itself, as the game does: the same calls of
-is_cached_caster and push_back (0x176000), in the same order, with the same casters. Only the
+cascade's two lists) walks the cascade itself, as the game does: is_cached_caster's question
+and the same calls of push_back (0x176000), in the same order, with the same casters. The
 search is different: a table made once a cascade from the frame before's list, by surface, holding
 the first caster of the list with that surface, which is what `find` returns. So every caster goes
 to the same list as before, in the same order, every frame. The walk is left to the game for a
@@ -8107,8 +8138,25 @@ list longer than its room of 4096 casters (only after an assert of push_back let
 caster without a surface. The table is 16 KiB on the render thread's stack, made for each cascade:
 nothing in the arena.
 
+is_cached_caster's answer is the surface's material (its record's wind_motion, in the first
+cascade, and a skinned vertex type) and its model's movable byte. At the split the game finds the
+material again for every caster of every cascade (surface, material, record), objects last read
+several culls earlier. The patch keeps the material's part in the caster instead: where
+`prepare_visibile_objects` pushes a caster into the cascade's list (0x17556B, the only push into
+those lists), right after its filter and sort read that record, `shadow_caster_kept_push`
+(`shadow_caster_kept_026g.asm`) writes what the surface's own material says into the caster's
+byte +5 (a byte of the caster the game never reads), then makes the game's push. The walk takes
+the material from that byte. Only what cannot change by the split is kept: a material is made
+before its model is handed out and never written afterwards. What is written at any moment,
+with no regard to the frame, is read by the walk at the split, where the game reads it: the
+model's movable byte (game code: a weapon shown, a battery dropped or taken) and the console's
+`use_one_material`, under
+which, as for a surface with no material of its own, the game's function is asked as before.
+Every caster goes to the same list as before.
+
 Rendering only: nothing a match computes. Checked with `check_shadow_caster_find_026g.py`
-(Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played.
+(Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played; the kept
+byte's saving not measured.
 
 ## The armour rolls of movement (patch 228, unreleased)
 
@@ -9609,6 +9657,97 @@ step, no registering, and a timed scope's question is answered by a stub.
 `check_amp_server_026g.py` (`tools/check amp-server`) runs the end of `System::Init`, the exit
 handler, `present`'s call and a new movie's question in the original and the build. Not run in a
 game: that movies load and unload and that the game closes cleanly are read from the code above.
+
+## Flash bitmaps decoded when first drawn (patch 378, unreleased)
+
+Scaleform decodes every embedded bitmap of a movie when the movie loads and holds the pixels, 4 bytes
+each, until the bitmap is first drawn (#3700):
+
+- `flash_factory::build_movie` (0x2AEAB0) gives the loader an image creator with the renderer's
+  texture manager (0x2AEAEC). For each bitmap tag `LoadProcess::AddImageResource` (0x56B4A0) has it
+  make the image at once (0x56B558), in the movie's data heap, with the use 1 (Wrap: no map bit).
+- The tag's image source's `CreateCompatibleImage` first asks
+  `ImageSource::IsDecodeOnlyImageCompatible` (0x5225A0): may the image keep the compressed bytes and
+  be decoded when its texture is made? With the game's texture manager the answer is no (0x5225DF):
+  its caps hold InitOnly (100h; `GetTextureUseCaps` 0x2BE100) and it has no texture cache.
+- The base `CreateCompatibleImage` (0x524E90) then makes the texture now if the thread may
+  (`CanCreateTextureCurrentThread` 0x2BE420: the render thread). A movie is loaded by its cook
+  (0x1EDB01), off the render thread (the memory profile's heaps hold the pixels: no texture was
+  made), so it makes a `RawImage` (0x524FFF) and decodes the bitmap into it whole (0x525065).
+- `TextureManager::postCreateTexture` (0x522620) frees those pixels (0x52270E) when the bitmap's
+  texture is made, at its first draw. A bitmap never drawn stays decoded for the session.
+
+At revision 93 the lobby's movie has 897 bitmaps (233.1 MiB decoded, 58.2 MiB as tags), the hud's
+251 (50.6 MiB, 6.4 MiB), the main menu's 78 (4.5 MiB, 0.6 MiB). The owner's memory profile of
+2026-12-11 has 216.5 MiB in the lobby movie's data heap and 59.8 MiB in the hud's at the first match
+load, 145 and 29 MiB eight matches later.
+
+Patch 378 hooks the function after its test of the manager (`scaleform.image_decode_only` 0x5225AB,
+`mov eax,[esi+8]` / `mov edx,[ecx]`, replayed) and, for the bitmaps below, leaves by the function's
+own other end (0x5225E5: yes unless the image's use asks for a map). The library's own other way
+then runs: the image is a `MemoryBufferZlibImage` (lossless tags), the tag's
+`MemoryBufferJpegImageWithZlibAlphas` itself (JPEG3) or a `JPEG::MemoryBufferImage` (JPEG and JPEG2),
+with its own copy of the tag's bytes, and its texture's first making decodes it
+(`MemoryBufferImage::GetTexture` 0x560830, 0x59C4F0).
+
+**Which bitmaps.** The decode moves from the load to the render thread's first draw of the bitmap.
+The owner's rule for it (2026-12-12): no picture may first be decoded on the render thread while a
+match is played. A bitmap is told by its movie (the name of the data heap it is made in,
+`MovieData "<file>"`: MovieDataDef's constructor 0x55243C) and its size (its source's GetSize); its
+class is not known while its tag loads.
+
+| movie | bitmaps | when decoded |
+|---|---|---|
+| `lobby_menu.swf`, `main_menu.swf`, `login_menu.swf` | all | at the first draw: a match hides the lobby's movie (#2942) and the login's is not shown after the login; the main menu's shows when the player opens it (Esc in a match too: its pictures are then decoded as the menu first shows) |
+| `hud.swf` | a square of 458 pixels or more: the 20 minimaps (458, 512 and 567 pixels; 19.6 MiB decoded, 2.7 MiB as tags) | at the first draw: the Tab map reads the picture's bounds when the exe names the match's map (`set_minimap_props` -> `Minimap.getVisibleRectangle`, `getColorBoundsRect`), which makes its texture then, at the match's load, whether or not the corner map shows |
+| `hud.swf` | every other one (231; 30.9 MiB decoded): the six 1280 x 720 hit, grenade and effect pictures (21.1 MiB), `hudItems` 342 x 2048 (2.7 MiB), a 1244 x 505 picture (2.4 MiB), 223 smaller ones (4.8 MiB; the largest other square is 107 pixels) | at the movie's load, as the game does: any of them may first show in a fight |
+| any other movie (`cursor`, `player_icons`, `replay_player`, `debug_animations`), an image of a file | all | as the game does |
+
+On the render thread (a manager that may make the texture now) and for a use with a map bit the
+game's answer stands.
+
+**The same pixels.** Each kind of bitmap tag the movies have is decoded by the same code either way,
+and the rows reach the texture through the same scanline copy:
+
+- lossless (tags 20 and 36, format 5 in every movie): `ZlibImageSource::Decode` (0x59BFF0) and
+  `MemoryBufferZlibImage::Decode` (0x59C320) both call `ZlibDecodeHelper` (0x59BED0) with the same
+  format, size, bitmap format and colour table;
+- JPEG3 (tag 35): the loader (0x535AC0) always makes the `MemoryBufferJpegImageWithZlibAlphas`; the
+  game decodes that image into a RawImage at the load (`WrapperImageSource::Decode` 0x50B6A0), the
+  patch keeps it and its texture decodes it, the same `Decode` (0x59C2B0);
+- JPEG2 and JPEG (tags 21 and 6; the movies' JPEGTables tags are empty, so there are no tables):
+  `JPEG::ImageSource::Decode` (0x50B3A0) and `JPEG::MemoryBufferImage::Decode` (0x50B400) both end
+  in `JPEG::DecodeHelper` (0x50ABE0). The kept image reads its bytes through a MemoryFile named by
+  the movie's path (0x50B1D0: an empty path would make it invalid), which the engine's file opener
+  gives (0x2AE5DD).
+
+The decoders convert a row to the image's own format (not the destination's) and hand it to the
+scanline copy they are given: `CopyScanlineDefault` into the RawImage, whose rows `RawImage::Decode`
+(0x522F00) later hands the texture's copy, or the texture's copy directly. The texture is made the
+same (`D3D1x::Texture::Initialize` reads of the use only GenMipmaps, the write-again bits with
+InitOnly, and RenderTarget, 0x2BC9A3..0x2BCA18; a kept image's use is 1 or 0, a RawImage's 101h).
+
+**Beside the other patches.** Patch 253 lets a texture's staging copy go after its upload when the
+use has none of the write-again bits: so for a kept image's texture as for a RawImage's. The lobby's
+icons are cut from the movie's sheets as before (#2831: drawn from the sheet's display object); a
+sheet is now decoded when its first cell is cut (the camouflage sheet, 6860 x 2100, when the
+camouflage list first opens). The pictures that are movies of their own (#2807, #2942:
+`Loader.loadBytes`) are decoded as the game does: such a movie is named `*Bytes@<address>*`
+(0x53ACF2), so its data heap is not a menu's.
+
+**What stays.** A kept image holds its compressed bytes for the session (58 MiB for the lobby's
+movie), also after it is drawn, where a RawImage's pixels were freed at the first draw. The textures
+are the same.
+
+`check_flash_decode_026g.py` (`tools/check flash-decode`, Unicorn, the original beside the build)
+runs the function's answers for every row above, and a bitmap tag of each kind (lossless with and
+without alpha, JPEG3, JPEG2, JPEG without tables) through the game's own sources, zlib and libjpeg:
+a RawImage at the load in the original; in the build an image with its own copy of the tag's bytes,
+which, the file's bytes overwritten, decodes to the same bytes as that RawImage and hands the
+scanline copy the same rows. Not run in a game: the memory profile's heaps, the time of a first
+draw (a minimap at a match's load, a lobby window's first opening), and the pictures on screen are
+the owner's to see.
+
 ## The cook's room hosts three arenas (patch 355, unreleased)
 
 The match core's cook (`pvp_match_core_cook`, the static 0x9261E38 that game::game makes once)
