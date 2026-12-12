@@ -733,6 +733,9 @@ pub struct Search<'a> {
     pub containers: &'a [Vec3],
     /// Battery spawners on the map: no trap within [`SPAWNER_KEEP_OUT_M`] on the same floor.
     pub spawners: &'a [Vec3],
+    /// [carrier ways] The team's carriers' ways home kept for the map ([`carrier_ways_of`]): no trap within [`OWN_TRAP_CLEAR_M`]
+    /// of one on its floor ([`on_carrier_way`]).
+    pub carrier_ways: &'a [Arc<Vec<Vec3>>],
     /// Whether a point is in a spawn area.
     pub in_spawn: &'a dyn Fn(Vec3) -> bool,
     /// [A145] The spots of killed holders this bot's route passes.
@@ -1957,6 +1960,50 @@ pub const SPAWNER_KEEP_OUT_M: f32 = 2.0;
 const OBJECTIVE_FLOOR_M: f32 = 2.0;
 
 /// The best spot of the eight round the bot, if one passes.
+/// [carrier ways] Whether a trap at `spot` would lie on the carriers' way `way`: a leg of it on the spot's floor (an end within
+/// [`OTHER_FLOOR_M`] of its height) passes nearer than the own-trap clearance [`OWN_TRAP_CLEAR_M`], the clearance the carriers'
+/// own searches keep. Own traps catch mates (`Kill::Mate`), so a carrier's search refuses every way past one: on level_07 two
+/// carriers stood 30 s in a pit with their batteries, its one way out (the ledge) shut by the trap a mate had put down there
+/// on its camper job's point, refusing every route home till they died.
+pub fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
+    way.windows(2).any(|leg| {
+        (leg[0].y - spot.y).abs().min((leg[1].y - spot.y).abs()) < OTHER_FLOOR_M && off_route_m(leg, spot) < OWN_TRAP_CLEAR_M
+    })
+}
+
+/// [carrier ways] The ways home of the team `team`'s carriers (map side `side`) that the map keeps (`Tactics::carrier_static_way`,
+/// read only: none is searched here): from the stand of every battery spawner `spawners` and of every battery lying now.
+pub(super) fn carrier_ways_of(
+    tactics: &super::tactics::Tactics,
+    view: &super::view::MatchView,
+    team: u8,
+    side: Option<i32>,
+    spawners: &[Vec3],
+) -> Vec<Arc<Vec<Vec3>>> {
+    let Some(home) = view.container_of(team).map(|c| c.at) else {
+        return Vec::new();
+    };
+    let lying = view.batteries.iter().filter_map(|b| match b {
+        super::view::BatteryState::Free(at) => Some(*at),
+        _ => None,
+    });
+    let mut ways: Vec<Arc<Vec<Vec3>>> = Vec::new();
+    for at in spawners.iter().copied().chain(lying) {
+        let Some(stand) = tactics.stand_to_take(at) else {
+            continue;
+        };
+        if !tactics.carrier_key(stand, home, side).is_some_and(|key| tactics.carrier_way_kept(key)) {
+            continue;
+        }
+        if let Some(Some(way)) = tactics.carrier_static_way(stand, home, side, false)
+            && !ways.iter().any(|w| Arc::ptr_eq(w, &way))
+        {
+            ways.push(way);
+        }
+    }
+    ways
+}
+
 pub fn choose(s: &Search) -> Option<Chosen> {
     choose_counted(s, &mut [0; tally::Candidate::ALL.len()])
 }
@@ -2030,6 +2077,10 @@ pub fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len(
                 .any(|sp| (sp.y - spot.y).abs() < OBJECTIVE_FLOOR_M && sp.distance_xz(spot) < SPAWNER_KEEP_OUT_M)
         {
             refuse(Candidate::Objective);
+            continue;
+        }
+        if s.carrier_ways.iter().any(|way| on_carrier_way(way, spot)) {
+            refuse(Candidate::CarrierWay);
             continue;
         }
         if s.own.iter().any(|own| own.distance_xz(spot) < t.near_own_m) {
@@ -3726,6 +3777,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .iter()
         .map(|sp| sp.item)
         .collect();
+    let carrier_ways = carrier_ways_of(due.tactics, due.view, me.team, bot.side, &spawners);
     // [A324] A sent bot's point is the one wished spot (the calm habit wishes none: a camper's place is the job's); [bot traps
     // T1] a passing bot's, the open points its walk passes.
     let job_spots: Vec<Vec3> = if job.is_some() { job.map(|(at, _)| at).into_iter().collect() } else { passing.clone() };
@@ -3748,6 +3800,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         own: &own,
         containers: &containers,
         spawners: &spawners,
+        carrier_ways: &carrier_ways,
         in_spawn: &in_spawn,
         wish,
         homes: None,
@@ -5035,10 +5088,12 @@ pub mod tally {
         LowScore,
         /// Too close to a base container or battery spawner.
         Objective,
+        /// [carrier ways] On a way home the team's carriers keep ([`super::on_carrier_way`]).
+        CarrierWay,
     }
 
     impl Candidate {
-        pub const ALL: [Self; 10] = [
+        pub const ALL: [Self; 11] = [
             Self::Floor,
             Self::NoLook,
             Self::Spawn,
@@ -5049,6 +5104,7 @@ pub mod tally {
             Self::NoLane,
             Self::LowScore,
             Self::Objective,
+            Self::CarrierWay,
         ];
 
         pub const fn index(self) -> usize {
@@ -5063,6 +5119,7 @@ pub mod tally {
                 Self::NoLane => 7,
                 Self::LowScore => 8,
                 Self::Objective => 9,
+                Self::CarrierWay => 10,
             }
         }
 
@@ -5078,6 +5135,7 @@ pub mod tally {
                 Self::NoLane => "no enemy lane",
                 Self::LowScore => "score too low",
                 Self::Objective => "container or spawner",
+                Self::CarrierWay => "a carrier's way home",
             }
         }
     }
