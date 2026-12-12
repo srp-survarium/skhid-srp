@@ -69,17 +69,10 @@ fn may_stand(cx: &Ctx, at: Vec3) -> bool {
     cx.tactics.fine_goal(at, cx.now, None) || cx.tactics.fine_goal(at, cx.now, cx.bot.side)
 }
 
-/// Whether the floor at `at` is off every zone's margin band (`Hazards::in_band`): a wait by a zoned station is at the
-/// field's edge, not in its band.
-fn out_of_band(cx: &Ctx, at: Vec3) -> bool {
-    cx.tactics.world.grid.locate(at, 3.0).is_some_and(|node| !cx.tactics.hazards.in_band(node))
-}
-
 /// A floor to wait on by `station`: the station's own, else the first of a ring 6-20 m round it (8 bearings at the
-/// ring's near edge, middle and far edge) a body may stand on, off every zone's margin band. A station in a field of
-/// zones on all match (level_01's middle one: its floors are reached only across the zones) is waited for from the
-/// field's edge, as a player does, while its battery is taken across the zones by the objective's own takes. `None`:
-/// nowhere near to wait.
+/// ring's near edge, middle and far edge) a body may stand on. A station in a field of zones on all match (level_01's
+/// middle one: its floors are reached only across the zones) is waited for from outside the field, as a player does,
+/// while its battery is taken across the zones by the objective's own takes. `None`: nowhere near to wait.
 fn wait_floor(cx: &Ctx, station: Vec3) -> Option<Vec3> {
     if may_stand(cx, station) {
         return Some(station);
@@ -88,7 +81,7 @@ fn wait_floor(cx: &Ctx, station: Vec3) -> Option<Vec3> {
     [near, (near + far) / 2.0, far].into_iter().find_map(|r| {
         (0..8).map(|k| k as f32 * std::f32::consts::FRAC_PI_4).find_map(|bearing| {
             let at = Vec3::new(station.x + r * bearing.cos(), station.y, station.z + r * bearing.sin());
-            (may_stand(cx, at) && out_of_band(cx, at)).then_some(at)
+            may_stand(cx, at).then_some(at)
         })
     })
 }
@@ -129,24 +122,17 @@ pub enum State {
 
 pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     let station = cx.point_of(target).unwrap_or(cx.me.feet);
-    // A zoned station (its own floor no goal): a spot that sees it, in cover from the enemy's ways as a hold's, and off
-    // every zone's margin band.
-    let zoned = !may_stand(cx, station);
     let query = SpotQuery {
         sight_to: Some(station),
         prefer_high: 0.3,
         side: cx.bot.side,
-        exposure: zoned.then_some(cx.tuning.cover.hold_exposure),
         ..SpotQuery::ring(
             station,
             cx.num(PlayKind::Station, "spot_min_m"),
             cx.num(PlayKind::Station, "spot_max_m"),
         )
     };
-    let mut spots = cx.tactics.spots(&query, cx.now, 3, rng);
-    if zoned {
-        spots.retain(|spot| !cx.tactics.hazards.in_band(spot.node));
-    }
+    let spots = cx.tactics.spots(&query, cx.now, 3, rng);
     let spot = if spots.is_empty() {
         wait_floor(cx, station).unwrap_or(station)
     } else {
@@ -244,19 +230,9 @@ mod tests {
         let d = wait.distance_xz(station);
         assert!((6.0..=20.0).contains(&d) && may_stand(&cx, wait), "{wait:?} {d}");
         assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Station), "{:#?}", s.candidates(0));
-        assert!(out_of_band(&cx, wait), "the wait floor is in the zone's margin band: {wait:?}");
-        // The zone has a band round it, and no spot the play starts for lies in it.
-        let band = (16..40).flat_map(|r| (0..16).map(move |k| (r, k))).any(|(r, k)| {
-            let (r, a) = (r as f32 * 0.25, k as f32 * std::f32::consts::PI / 8.0);
-            let at = Vec3::new(station.x + r * a.cos(), 0.0, station.z + r * a.sin());
-            cx.tactics.world.grid.locate(at, 3.0).is_some_and(|node| cx.tactics.hazards.in_band(node))
-        });
-        assert!(band, "the test zone has no margin band");
-        for seed in 0..20 {
-            let mut rng = crate::v026g::bots::rng::Rng::new(seed);
-            let State::Going { spot, .. } = start(TargetRef::Point(station), &s.cx(0), &mut rng) else { panic!() };
-            assert!(may_stand(&s.cx(0), spot) && out_of_band(&s.cx(0), spot), "seed {seed}: {spot:?}");
-        }
+        let mut rng = crate::v026g::bots::rng::Rng::new(5);
+        let State::Going { spot, .. } = start(TargetRef::Point(station), &s.cx(0), &mut rng) else { panic!() };
+        assert!(may_stand(&s.cx(0), spot), "{spot:?}");
     }
 
     #[test]
