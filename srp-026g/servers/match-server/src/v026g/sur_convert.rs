@@ -248,10 +248,13 @@ impl From<sur::SurError> for ConvertError {
 }
 
 /// The name of the recording's mode config under `gameplay/game_modes/`
-/// (`level_01_day_2.options`): the `maps_dict` row of its map id.
+/// (`level_01_day_2.options`): the `maps_dict` row of its map id, while the
+/// game data can play that map. A retired map (its project left out of the
+/// players' base: `release/content.tsv`'s drop rows) has none: a game could
+/// not load its replay.
 pub fn config_name(records: &[Record]) -> Option<String> {
     let id = maps::MapId::new(u16::try_from(header(records)?.get("map_id")?.as_u64()?).ok()?);
-    maps::map_mode(id).map(|row| row.config.to_string())
+    maps::map_mode(id).filter(|row| row.is_playable()).map(|row| row.config.to_string())
 }
 
 /// The mode config `name` ([`config_name`]) of the game data: the file the
