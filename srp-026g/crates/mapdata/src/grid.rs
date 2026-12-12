@@ -7594,6 +7594,30 @@ pub(crate) mod tests {
         assert_eq!(edge_drop(&ledge, 3.0), (true, true));
     }
 
+    /// [`WalkGrid::drop_harmless_at`] judges a Drop link by its flight: off a 3 m deck (its face at x 10) a body walking off at
+    /// 3.5 m/s comes down on the 1 m ledge below (a 2 m fall), one sprinting off at 5.1 m/s flies past a 3 m ledge into the pit
+    /// 4 m under the ground (7 m, over [`Body::max_drop`]) and over a 5 m ledge does not. The grid is of 0.5 m cells: on 0.25 m
+    /// cells every way down off such a deck is a walk-off GapDrop (S5c, above), and the drop pass keeps no Drop link to ask.
+    #[test]
+    fn a_drop_link_is_harmless_at_a_walk_and_not_at_a_sprint_past_a_narrow_ledge() {
+        let drop_west = |width: f32| {
+            let edge = 10.0 - width;
+            let mut tris = floor(0.0, 0.0, edge, 10.0, -4.0).to_vec();
+            tris.extend(floor(edge, 0.0, 10.0, 10.0, 1.0));
+            let face = wall_x(edge, 0.0, 10.0, 1.0);
+            tris.extend(face.iter().map(|t| Triangle { v: t.v.map(|v| Vec3::new(v.x, if v.y > 0.0 { 1.0 } else { -4.0 }, v.z)), walker: t.walker }));
+            tris.extend(floor(10.0, 0.0, 15.0, 10.0, 3.0));
+            tris.extend(wall_x(10.0, 0.0, 10.0, 3.0));
+            let grid = WalkGrid::build(&tris, [0.0, 0.0, 15.0, 10.0], 0.5, Body { drop_flight_mps: 3.71, ..Body::default() });
+            let at = |p: Vec3| grid.locate(p, 0.05).expect("a floor");
+            let (deck, ledge) = (at(Vec3::new(10.25, 3.0, 4.75)), at(Vec3::new(9.25, 1.0, 4.75)));
+            assert!(grid.links(deck).any(|l| l == (ledge, LinkKind::Drop)), "a Drop link west");
+            (grid.drop_harmless_at(deck, ledge, 3.5), grid.drop_harmless_at(deck, ledge, 5.1))
+        };
+        assert_eq!(drop_west(3.0), (true, false), "the sprint flies past the 3 m ledge");
+        assert_eq!(drop_west(5.0), (true, true), "and lands on the 5 m one");
+    }
+
     /// [bot traps, ledge line-up] A line over a 0.3 m step is walked straight; over the same Walk link marked
     /// ([`WalkGrid::walk_marked`]) or in the risers' table ([`WalkGrid::riser`]) it is not: the pull and the look-ahead stop at
     /// its foot.

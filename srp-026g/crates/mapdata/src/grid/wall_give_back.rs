@@ -217,7 +217,9 @@ mod tests {
         tris.extend(wall(5.22));
         let (on, stats) = floors(&tris);
         let at = |g: &WalkGrid, x: f32| g.locate(Vec3::new(x, 0.0, 5.125), 0.05).is_some();
-        assert!(stats.wall_given_back > 0, "the rounds take floors the pass gives back");
+        let rounds = WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Cells, ..Body::default() });
+        assert!(!at(&rounds, 4.875), "the rounds take it (the rounds alone, Erosion::Cells, run no pass after them)");
+        assert!(stats.wall_given_back > 0, "the pass gives floors back");
         let (world, s) = (Collision::build(&tris), &Settings::LIVE);
         let feet = Vec3::new(4.875, 0.0, 5.125);
         assert_eq!(settled_at(&world, s, feet), Settle::Jammed, "0.345 m off the wall the standing body overlaps it");
@@ -298,5 +300,4 @@ mod tests {
             assert!(!stands(&world, &s, Vec3::new(5.35, 1.0, 5.0)), "0.35 m past the edge");
         }
     }
-
 }

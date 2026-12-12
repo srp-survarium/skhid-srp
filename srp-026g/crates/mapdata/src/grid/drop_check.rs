@@ -1570,10 +1570,11 @@ mod tests {
         assert!(rest.y < 0.05, "{rest:?}");
     }
 
-    /// A take-off boxed in by walls: the client's walk off it cannot move from its start ([`DropWalk::NoMove`]), a line that says
-    /// nothing of the drop (module documentation, [blocked walk-offs]).
+    /// [blocked walk-offs] A take-off boxed in by walls 3 m high: the client's walk off it cannot move from its start on any line
+    /// ([`DropWalk::NoMove`]), a wall stands on every line and no jump off the edge lands, so no client way goes down
+    /// (`no_client_way`): the drop's verdict is [`Verdict::Blocked`], and the built grid keeps no way down from inside the box.
     #[test]
-    fn a_boxed_in_take_off_keeps_its_drop() {
+    fn a_boxed_in_take_off_has_no_client_way_down() {
         let wall = |a: Vec3, b: Vec3| {
             let t = |v: [Vec3; 3]| Triangle { v, walker: WalkerBehaviour::BySlope };
             let (a2, b2) = (a + Vec3::new(0.0, 3.0, 0.0), b + Vec3::new(0.0, 3.0, 0.0));
@@ -1589,6 +1590,14 @@ mod tests {
         let world = Collision::build(&tris);
         let (from, to) = (Vec3::new(-0.25, 2.0, 0.0), Vec3::new(0.25, 0.0, 0.0));
         assert_eq!(walk_drop(&world, &Settings::LIVE, WalkStart::Clear, from, to), DropWalk::NoMove);
+        let body = super::super::Body::client();
+        let grid = WalkGrid::build(&tris, [-6.0, -3.0, 3.0, 3.0], 0.25, body);
+        let a = grid.locate_within(Vec3::new(-0.125, 2.0, 0.125), 0.05, 0.3).expect("a floor in the box");
+        let b = grid.locate_within(Vec3::new(0.375, 0.0, 0.125), 0.05, 0.3).expect("the ground beyond the edge");
+        assert_eq!(grid.drop_verdict(&world, &body.controller().1, body.walk_start(), a, from, b), (Verdict::Blocked, false, None));
+        let boxed: Vec<_> = grid.floors_in([-0.6, -0.35, 0.1, 0.35]).filter(|&n| grid.position(n).y > 1.0).collect();
+        assert!(!boxed.is_empty());
+        assert!(boxed.iter().all(|&n| grid.links(n).all(|(_, kind)| kind == LinkKind::Walk)), "no way down from the box");
     }
 
     /// [body physics S5c] A walk-off the drop check moves onto a floor more than a step under its take-off is a GapDrop (priced
@@ -1750,6 +1759,7 @@ mod tests {
         let (v_door, _, _) = grid.drop_verdict(&door_world, &s, start, a, from, b);
         assert_eq!(v_door, Verdict::Keep, "narrow doorway centred on take-off stays Keep: {v_door:?}");
     }
+
 }
 
 #[cfg(test)]
