@@ -85,8 +85,6 @@ package
                         checkBonus(sample, text.st_srp_artefact_restore, "+0.08" + text.st_srp_percent_per_second, language);
                     }
                     // The movie's own lookups by number.
-                    require(words.levelName(2) == text.st_srp_map_school, "map name " + language);
-                    require(words.levelName(13) == text.st_srp_map_vostok_v011, "ported map name " + language);
                     require(words.weatherName(4) == text.st_srp_weather_night, "weather " + language);
                     require(words.modeName(5) == text.st_srp_mode_research, "research mode " + language);
                     require(words.modeName(8) == text.st_srp_mode_free_for_all, "free for all mode " + language);

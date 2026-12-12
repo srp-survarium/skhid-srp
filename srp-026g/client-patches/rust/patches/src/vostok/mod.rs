@@ -95,8 +95,11 @@ pub mod arms_race;
 pub mod catch_battery;
 pub mod round_countdown;
 pub mod memory;
+pub mod cook_room;
+pub mod file_tables;
 pub mod memory_profile;
 pub mod models_tree;
+pub mod model_sort;
 pub mod grass_tree;
 pub mod particle;
 mod options;
@@ -111,6 +114,7 @@ pub mod perf;
 pub mod ssao;
 pub mod effect_compile;
 pub mod scaleform_staging;
+pub mod scaleform_image;
 pub mod material_effects;
 pub mod names;
 pub mod gun_cook;
@@ -188,6 +192,8 @@ mod generated {
     use super::attachments::FingerCorrector;
     #[allow(unused_imports)]
     use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
+    #[allow(unused_imports)]
+    use super::model_sort::ModelList;
     #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]

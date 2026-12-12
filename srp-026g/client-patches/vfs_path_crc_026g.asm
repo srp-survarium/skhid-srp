@@ -1,4 +1,4 @@
-; Patch 355 (rust/patches/src/vfs_path_crc.toml's `code` hook).
+; Patch 382 (rust/patches/src/vfs_path_crc.toml's `code` hook).
 ; vostok::fs_new::path_crc32, 0x41fb0. VFS lookups and mounts pass a
 ; complete virtual path with seed zero, or a component with its parent's
 ; checksum. EDI = bytes, EAX = seed, entry [esp+4] = byte length (caller

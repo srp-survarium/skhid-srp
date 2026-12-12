@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Patch 355: vostok::fs_new::path_crc32 (0x41FB0) in the original exe and in
+"""Patch 382: vostok::fs_new::path_crc32 (0x41FB0) in the original exe and in
 the built one (Unicorn): every result, the CRC table the game's initializer
 makes on the first call, the saved registers and the stack, on paths that end
 at an unmapped page (separators, every byte value, all lengths to 256, seeds,
