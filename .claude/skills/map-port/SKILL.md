@@ -78,8 +78,10 @@ built from its own branch of a stack).
 6. **Ids** (check stock, every published patch, every pack and parked branches):
    - `maps_dict` id (204; the server reads maps from the game data, not from code);
    - level, `match_making_params.map_id` (14): names, room tiles and play counts key on it;
-   - loading-screen id (30), `st_level_<n>_name`, `st_srp_map_*`, the lobby tile and
-     loading picture (`flash/lobby_menu`), the minimap;
+   - loading-screen id (30) and `st_level_<n>_name` in its configs (`ui`): the lobby names and
+     draws the map by them (its table `Maps`, made of the game data at the build), nothing in
+     code; a new loading picture is a bitmap of `flash/lobby_menu` and its row in
+     `tables/survarium/rooms/LoadingPictures.tsv`; the minimap;
    - clashes: `feat/stalker-maps` claims levels 14-19 and loading ids 30-35 too; the second
      to land renumbers. Duga's local package used 205.
 7. **Modes** are map ids of their own (216 Protective device, 217 with charging stations,

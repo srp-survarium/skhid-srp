@@ -309,23 +309,25 @@ fn header(records: &[Record]) -> Option<serde_json::Value> {
         .and_then(|r| serde_json::from_slice(&r.bytes).ok())
 }
 
+/// A clock note is authoritative. Other time-bearing notes only estimate the offset.
+fn noted_offset(record: RecordRef<'_>) -> Option<(i64, bool)> {
+    let note: serde_json::Value = serde_json::from_slice(record.bytes).ok()?;
+    let time = i64::try_from(note["match_ms"].as_u64()?).ok()?;
+    Some((i64::from(record.at_ms) - time, note["note"] == "clock"))
+}
+
 /// Recording time less match time at the instant the server started the clock.
 fn clock_offset(records: &[Record]) -> Option<i64> {
     let mut offsets = Vec::new();
     for record in records.iter().filter(|r| r.kind == NOTE) {
-        let Ok(note) = serde_json::from_slice::<serde_json::Value>(&record.bytes) else {
-            continue;
-        };
-        let Some(time) = note["match_ms"].as_u64().and_then(|ms| i64::try_from(ms).ok()) else {
-            continue;
-        };
-        let offset = i64::from(record.at_ms) - time;
-        if note["note"] == "clock" {
-            return Some(offset);
+        if let Some((offset, authoritative)) = noted_offset(record.borrowed()) {
+            if authoritative {
+                return Some(offset);
+            }
+            // Older or incomplete recordings: use the former estimate. Roster
+            // changes can name a future tick when they are scheduled.
+            offsets.push(offset);
         }
-        // Older or incomplete recordings: use the former estimate. Roster
-        // changes can name a future tick when they are scheduled.
-        offsets.push(offset);
     }
     offsets.sort_unstable();
     offsets.get(offsets.len() / 2).copied()
@@ -563,9 +565,53 @@ pub fn convert_file(
     config: &[u8],
     settings: Settings,
 ) -> Result<(Vec<u8>, Report), ConvertError> {
-    let mut gather = Gather::new(notes)?;
-    record::read_each(path, |record| gather.push(record)).map_err(ConvertError::Read)?;
-    gather.finish(config, settings)
+    gather_file(path, notes, |_| {})?.finish(config, settings)
+}
+
+fn gather_file(
+    path: &Path,
+    clock_notes: &[Record],
+    mut on_note: impl FnMut(RecordRef<'_>),
+) -> Result<Gather, ConvertError> {
+    let mut gather = Gather::new(clock_notes)?;
+    record::read_each(path, |record| {
+        if record.kind == NOTE {
+            on_note(record);
+        } else {
+            gather.push(record);
+        }
+    }).map_err(ConvertError::Read)?;
+    Ok(gather)
+}
+
+/// A replay and the recording notes used to determine its players and revisions.
+pub struct ConvertedRecording {
+    pub file: Vec<u8>,
+    pub report: Report,
+    pub notes: Vec<Record>,
+}
+
+/// Read only up to the authoritative clock before gathering the replay. Get all
+/// the notes for its sidecar during the full pass over the datagrams. Old
+/// recordings without a clock still use the median of all available estimates.
+pub fn convert_recording(
+    path: &Path,
+    config: &[u8],
+    settings: Settings,
+) -> Result<ConvertedRecording, ConvertError> {
+    let mut clock_notes = Vec::new();
+    record::read_while(path, |record| {
+        if record.kind != NOTE {
+            return true;
+        }
+        let clock = noted_offset(record).is_some_and(|(_, authoritative)| authoritative);
+        clock_notes.push(record.to_record());
+        !clock
+    }).map_err(ConvertError::Read)?;
+    let mut notes = Vec::new();
+    let gather = gather_file(path, &clock_notes, |note| notes.push(note.to_record()))?;
+    let (file, report) = gather.finish(config, settings)?;
+    Ok(ConvertedRecording { file, report, notes })
 }
 
 /// A list that grows a piece at a time: it is never copied whole, as a
@@ -1027,19 +1073,6 @@ fn finish(
     let end = last_event.max(last_world);
     report.end_ms = end;
 
-    let mut writer = Writer::new(start);
-    for event in events.values() {
-        // An input of a player outside the roster the client knows.
-        let mut event = event.clone();
-        event
-            .inputs
-            .retain(|&(player, _)| usize::from(player) < MAX_PLAYERS);
-        writer.push(&event)?;
-    }
-    let body = writer.finish(end);
-    report.body_bytes = body.len();
-    let records_read = sur::read_body(&body).expect("the writer's own body reads back");
-
     // Key frames: the first world; one soon after each late joiner enters
     // (the client has no late join to run in a replay, so the world that
     // holds the newcomer is what puts it there); and one at least every
@@ -1093,13 +1126,24 @@ fn finish(
         time == first_world || !unsure.iter().any(|&(from, to)| from <= time && time <= to)
     });
     report.dropped_unsure_key_frames = before - times.len();
-    let mut frames = Vec::new();
-    for &time in &times {
-        // Where the reading goes on: the first record after the world's time.
-        let offset = records_read
-            .iter()
-            .find(|record| record.event.time > time)
-            .map_or(body.len(), |record| record.offset);
+    let mut writer = Writer::new(start);
+    let mut pending = times.iter().copied().peekable();
+    let mut offsets = Vec::with_capacity(times.len());
+    for mut event in events.into_values() {
+        // The game resumes at the first record strictly after the saved world.
+        while pending.next_if(|&time| time < event.time).is_some() {
+            offsets.push(writer.offset());
+        }
+        event.inputs.retain(|&(player, _)| usize::from(player) < MAX_PLAYERS);
+        writer.push(&event)?;
+    }
+    let end_offset = writer.offset();
+    let end_time = writer.end_time(end);
+    let body = writer.finish(end);
+    offsets.extend(pending.map(|time| if time < end_time { end_offset } else { body.len() }));
+    report.body_bytes = body.len();
+    let mut frames = Vec::with_capacity(times.len());
+    for (&time, offset) in times.iter().zip(offsets) {
         let missing: usize = installs
             .iter()
             .filter(|install| install.at > time)
@@ -1474,8 +1518,7 @@ pub struct Tables {
 
 /// [`Tables`] of a recording, by the converter's own reading (the relays' copies resolved as [`finish`] does).
 pub fn tables_of_file(path: &Path, notes: &[Record]) -> Result<Tables, ConvertError> {
-    let mut gather = Gather::new(notes)?;
-    record::read_each(path, |record| gather.push(record)).map_err(ConvertError::Read)?;
+    let gather = gather_file(path, notes, |_| {})?;
     let Gather { mut report, offset, counts, copies, messages, worlds, accepted_inputs, rosters, .. } = gather;
     let mut starts = Vec::with_capacity(counts.len() + 1);
     let mut total = 0usize;

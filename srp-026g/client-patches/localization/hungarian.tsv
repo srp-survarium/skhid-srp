@@ -879,6 +879,9 @@ st_camo_multicam_name	Délibáb
 st_camo_new_year	Újév 2015
 st_camo_own_a545_newyear2018	A-545 "Újév 2018"
 st_camo_own_a9_91_newyear2019	9A-91 "Újév 2019"
+st_camo_own_afterhours_jackhammer_route_zero	Pancor Jackhammer "Nullás járat"
+st_camo_own_afterhours_kriss_vector_on_hold	KRISS Vector "Tartsa a vonalat"
+st_camo_own_afterhours_rpk_last_bar	RPK-74M "Az utolsó ütem"
 st_camo_own_ak_12_halloween_2020	AK-12 "Halloween 2020"
 st_camo_own_ak_12_premium	AK-12M1
 st_camo_own_ak_74m_victoryday2020	AK-74M "Győzelem"
@@ -890,6 +893,7 @@ st_camo_own_akmn_premium_2	AKM "Avenger"
 st_camo_own_akmn_victoryday2019	AKM "Győzelem"
 st_camo_own_akmsu_sum19	AKMSU "Forró nap"
 st_camo_own_aps_hallowen_2020	APS "Halloween 2020"
+st_camo_own_ash_12_ariadne	Ash-12 "Ariadné"
 st_camo_own_ash_12_ny16	Ash-12 "Újév 2016"
 st_camo_own_benelli_m4_newyear2018	Benelli M4 "Újév 2018"
 st_camo_own_benelli_m4_patrick20	Benelli M4 "Szent Patrik 2020"
@@ -931,9 +935,29 @@ st_camo_own_mp7_silencer_special	H&K MP7 "Legenda"
 st_camo_own_mp_153_halloween2018	MP-153 Baikal "Halloween 2018"
 st_camo_own_msbs_carbine_summer21	MSBS Radon "Nyári hőség 2021"
 st_camo_own_neostead	NeoStead 2000 M2
+st_camo_own_neostead_reshta	NeoStead 2000 "Aprópénz"
+st_camo_own_palesse_ash_12_beavers	Ash-12 "Áradás"
+st_camo_own_palesse_ash_12_lynxes	Ash-12 "Hazatérés"
+st_camo_own_palesse_ash_12_wolves	Ash-12 "Első hó"
+st_camo_own_palesse_scar_h_beavers	FN SCAR-H "Áradás"
+st_camo_own_palesse_scar_h_lynxes	FN SCAR-H "Hazatérés"
+st_camo_own_palesse_scar_h_wolves	FN SCAR-H "Első hó"
+st_camo_own_palesse_socom16_beavers	SOCOM 16 "Áradás"
+st_camo_own_palesse_socom16_lynxes	SOCOM 16 "Hazatérés"
+st_camo_own_palesse_socom16_wolves	SOCOM 16 "Első hó"
+st_camo_own_palesse_vssk_beavers	VSSK "Áradás"
+st_camo_own_palesse_vssk_lynxes	VSSK "Hazatérés"
+st_camo_own_palesse_vssk_wolves	VSSK "Első hó"
+st_camo_own_pkp_pecheneg_one_short	PKP Pecheneg "Egy hiányzik"
 st_camo_own_pkp_pecheneg_premium	PKP Pecheneg "Pixel"
 st_camo_own_pp2000_summer17	PP-2000 "Díszítés"
 st_camo_own_ppsh_event_09_05_2017	PPSh-41 "Csillag"
+st_camo_own_ravens_ak_12_roots	AK-12 "A kútnál"
+st_camo_own_ravens_pkp_pecheneg_ferry	PKP Pecheneg "Utolsó átkelés"
+st_camo_own_ravens_scar_h_twins	FN SCAR-H "Két hazatérés"
+st_camo_own_ravens_svd_cloth	SVD "A kendő"
+st_camo_own_ravens_svu_a_ember	SVU-A "Napfaló"
+st_camo_own_ravens_vssk_tide	VSSK "Első dagály"
 st_camo_own_rem_700_premium	Remington 700 "Executioner"
 st_camo_own_rem_700_summer17	Remington 700 "Korom"
 st_camo_own_rem_870_premium	Remington 870 "Városi"
@@ -956,6 +980,7 @@ st_camo_own_svu_a_newyear2019	SZVU "Újév 2019"
 st_camo_own_svu_a_premium	SZVU "M1"
 st_camo_own_toz_122_hw2017	TOZ-122 "Vadász"
 st_camo_own_toz_122_premium	TOZ-122 "Bőr"
+st_camo_own_toz_34_lefty	TOZ-34 "Balkezes"
 st_camo_own_toz_34_victoryday2019	TOZ-34 "Győzelem"
 st_camo_own_ump45_halloween2018	H&K UMP45 "Halloween 2018"
 st_camo_own_ump45_ny16	H&K UMP45 "Újév 2016"
@@ -974,6 +999,7 @@ st_camo_own_vityaz_newyear2018	Vityaz "Újév 2018"
 st_camo_own_vityaz_winter	Vityaz "Tél"
 st_camo_own_vsk_94_premium	VSK-94 Guardian
 st_camo_own_vsk_94_summer_heat_2020	VSK-94 "Nyári hőség 2020"
+st_camo_own_vss_firebird	VSS "Tűzmadár"
 st_camo_own_vss_forest	VSS "Erdő"
 st_camo_own_vss_victoryday2021	VSS "Győzelem"
 st_camo_own_vssk_camo	SV-1367 Dusk
@@ -4377,40 +4403,7 @@ st_srp_lobby_title	Lobbi
 st_srp_login_account_hint	A fiók az első belépéskor jön létre
 st_srp_login_ban_ends	Lejár: %1$s (%2$s múlva).
 st_srp_login_ban_forever	A tiltás végleges.
-st_srp_map_chemical_plant	Vegyi üzem
-st_srp_map_chemical_plant_v011	Vegyi üzem (v0.11)
-st_srp_map_chemical_plant_v021	Vegyi üzem (v0.21)
-st_srp_map_cologne	Köln
-st_srp_map_cologne_v069	Köln (v0.69)
-st_srp_map_cop_close_combat	Közelharc
-st_srp_map_cs_mp_atp	Vehicle Station
-st_srp_map_cs_mp_bath	Experimental Pool
-st_srp_map_cs_mp_darkvalley	Dark Valley
-st_srp_map_cs_mp_firestation	Fire Station
-st_srp_map_cs_mp_military_1	Military Warehouses
-st_srp_map_cs_mp_rembasa	Repair Depot
-st_srp_map_cs_mp_sport_center	Sports Center
-st_srp_map_cs_training_camp	Training Camp
-st_srp_map_london	London (v0.32)
-st_srp_map_london_v042	London (v0.42)
-st_srp_map_mamayev_kurgan	Mamajev-kurgán
-st_srp_map_mamayev_kurgan_v021	Mamajev-kurgán (v0.21)
 st_srp_map_names_option	Nevek a térképen
-st_srp_map_rudnya	Rudnya
-st_srp_map_rudnya_v021	Rudnya (v0.21)
-st_srp_map_rudnya_v069	Rudnya (v0.69)
-st_srp_map_school	Iskola
-st_srp_map_school_v021	Iskola (v0.21)
-st_srp_map_school_v069	Iskola (v0.69)
-st_srp_map_soc_ug_depository	Depository
-st_srp_map_soc_ug_station	Station
-st_srp_map_tarakanovsky_fort	Tarakanovi erőd
-st_srp_map_tarakanovsky_fort_v021	Tarakanovi erőd (v0.21)
-st_srp_map_vector	Vektor laboratórium
-st_srp_map_vostok	Vosztok radarállomás
-st_srp_map_vostok_v011	Vosztok radarállomás (v0.11)
-st_srp_map_vostok_v021	Vosztok radarállomás (v0.21)
-st_srp_map_vostok_v069	Vosztok radarállomás (v0.69)
 st_srp_matches_another_joining	Másik játékos csatlakozik
 st_srp_matches_balanced	A meccs már kiegyensúlyozott
 st_srp_matches_cannot_join	Most nem csatlakozhatsz

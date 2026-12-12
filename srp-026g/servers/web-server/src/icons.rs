@@ -2,8 +2,8 @@
 //! each modification's (`ui_desc.icon`), each item group's (the shop's
 //! filter buttons), each quest's (`ui.icon`, the quest list's) and each
 //! faction's (the quest window's faction tab), and each map's picture as the
-//! rooms draw it (the lobby's table `MapRenders.tsv` names it: the rooms and
-//! the site read the one table), each mode's loading-screen icon, and the
+//! rooms draw it (its configs' loading screen, whose picture the lobby's table
+//! `LoadingPictures.tsv` names: the rooms and the site read the one table), each mode's loading-screen icon, and the
 //! wiki index's tile pictures the other sets have too small, and each cell of
 //! the camouflage and decal atlases an item names, and each weapon's own camouflage drawn on its
 //! weapon (`render_paints.py`, from the paint's content: kept as they are by the release's

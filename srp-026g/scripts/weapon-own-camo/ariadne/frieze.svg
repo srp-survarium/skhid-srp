@@ -1,0 +1,132 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1600" height="680" viewBox="0 0 1600 680">
+ <defs>
+  <linearGradient id="slip" x2="0.22" y2="1">
+   <stop stop-color="#f6ddb1"/><stop offset=".44" stop-color="#dbae76"/><stop offset="1" stop-color="#875035"/>
+  </linearGradient>
+  <linearGradient id="horn" x2=".12" y2="1">
+   <stop stop-color="#9f6949"/><stop offset=".4" stop-color="#dfbc87"/><stop offset=".61" stop-color="#eed6a4"/><stop offset="1" stop-color="#986549"/>
+  </linearGradient>
+  <linearGradient id="clay" x2="0" y2="1">
+   <stop stop-color="#c46441"/><stop offset="1" stop-color="#662e25"/>
+  </linearGradient>
+  <linearGradient id="water" x2=".16" y2="1">
+   <stop stop-color="#8fafa1"/><stop offset=".56" stop-color="#397478"/><stop offset="1" stop-color="#142d34"/>
+  </linearGradient>
+  <linearGradient id="fade">
+   <stop stop-color="#234044"/><stop offset=".36" stop-color="#558382"/><stop offset=".72" stop-color="#4f7772"/><stop offset="1" stop-color="#1b3238"/>
+  </linearGradient>
+  <path id="string" d="M206 171V278H157V388H184V346H230V279H344Q359 279 373 287C426 318 398 372 427 407C439 459 434 498 499 513L525 521C578 552 602 512 595 472C584 416 595 358 614 322C634 284 677 306 727 282C795 248 831 302 900 262C935 242 944 245 968 250C1005 258 1023 296 1076 288L1168 280"/>
+  <path id="crest" d="M-46 -7Q-26 -21 -16 -22Q-3 -23 -8 -33Q-9 -35 -13 -34Q-10 -38 -6 -37C6 -36 2 -22 -12 -18Q-1 -18 13 -25Q1 -13 -22 -13L-31 -11Q-16 -12 -11 -10Z"/>
+  <path id="lock" d="M0 0Q-5 -14 10 -24Q3 -15 5 -11Q6 -16 13 -18L7 -3L13 -12L10 0Z"/>
+  <path id="spoke" d="M0 -113L-3 -132L0 -144L3 -132Z"/>
+  <g id="triple">
+   <use xlink:href="#spoke"/><use xlink:href="#spoke" transform="rotate(8)"/><use xlink:href="#spoke" transform="rotate(16)"/>
+  </g>
+ </defs>
+ <!-- Knossos. Step the wall courses round the descending length of cord. -->
+ <g fill="none" stroke="url(#fade)" stroke-width="8" opacity=".92">
+  <path d="M103 202H187V258H165V225H103M96 267H137V407H201V364H213V299H338L371 326H386M242 360V322H302M264 286H386M224 178V228H260V199H318V220H282M224 240V259H320V243H364"/>
+  <path d="M150 304H187V325H171V366M183 304V296H161V307M119 421H212L242 392H278M115 384V356H85V450M641 182V229H711V202H668V215H688M735 193V237H821V221H757V199H878V226H900V178M756 309V284H780V317H828V300H800M850 327V278H881V244H919V204H957V224H941M759 365H849V405H817V387H782V437H836V421H802M710 466H766V390H734M760 480H880"/>
+ </g>
+ <g fill="none" stroke="#ad936c" stroke-width="2.2" opacity=".67">
+  <path d="M147 318V397H193V356H221V290H307M212 405V374H227M143 209H177V239M235 190V217H248V191H306M237 249H309M748 192V211H835V223M862 192V213M762 330H840M791 406V425H820M776 471H858"/>
+ </g>
+ <!-- The cup of the sky breaks into rays where the horns meet. -->
+ <g transform="translate(492 321)">
+  <circle r="118" fill="url(#clay)"/>
+  <circle r="106" fill="none" stroke="#ebac6c" stroke-width="2.3"/>
+  <circle r="122" fill="none" stroke="#cc7b4c" stroke-width="1.8"/>
+  <g fill="#cc8b56" opacity=".88">
+   <use xlink:href="#triple" transform="rotate(-80)"/><use xlink:href="#triple" transform="rotate(-56)"/>
+   <use xlink:href="#triple" transform="rotate(-32)"/><use xlink:href="#triple" transform="rotate(-8)"/>
+   <use xlink:href="#triple" transform="rotate(16)"/><use xlink:href="#triple" transform="rotate(40)"/>
+   <use xlink:href="#triple" transform="rotate(64)"/>
+  </g>
+ </g>
+ <!-- Asterion. The horns turn out of a dark base, broken strokes left by the brush. -->
+ <path d="M459 333C403 320 404 297 369 275C329 251 263 290 222 201C275 257 364 186 423 241C440 257 460 288 459 333Z" fill="#141d20"/>
+ <path d="M454 323C407 307 394 261 358 261C296 261 254 259 222 201C278 255 360 199 412 242Q441 265 454 323" fill="url(#horn)"/>
+ <path d="M237 215C289 250 364 206 406 244C357 220 301 259 237 215M260 239C305 265 373 222 405 271C369 237 313 273 260 239" fill="#f3d9a8"/>
+ <path d="M266 247C315 265 344 244 375 258C414 277 413 301 449 315L445 326L408 304C369 246 329 283 266 247M407 242Q424 275 445 283L429 279L446 300Q412 276 407 242" fill="#895137"/>
+ <path d="M533 319C533 252 588 221 648 230C731 243 796 275 889 204C828 304 722 275 649 269C591 265 605 316 535 339" fill="#141d20"/>
+ <path d="M538 317C554 257 584 223 652 237C735 254 798 267 882 210C825 279 754 280 673 265C595 249 607 297 545 326" fill="url(#horn)"/>
+ <path d="M550 298C602 180 730 312 853 230C737 322 613 192 550 298M719 266Q789 277 831 251Q804 277 719 266" fill="#fae2b9"/>
+ <path d="M552 317Q595 257 613 258L593 262Q603 251 646 247Q586 237 552 317M612 269C661 245 758 307 829 257C758 292 676 251 630 257Z" fill="#865536"/>
+ <g fill="none" stroke="#2d2822" stroke-width="3">
+  <path d="M317 222Q309 239 327 261M326 221Q318 243 337 260M397 232Q382 248 386 274M405 237Q390 251 394 282M414 244Q398 256 402 290M427 259L414 277M572 255Q591 254 591 287M581 246Q600 251 599 279M590 242Q609 248 608 272M674 241Q681 251 672 266M681 243Q689 254 679 266"/>
+ </g>
+ <path fill="#ad6744" d="M305 262L375 269L392 281L341 267M624 278Q641 264 681 275L725 285Q639 272 624 278M247 243L267 258L307 269Q262 263 247 243M861 246L902 205L889 226Z"/>
+ <g transform="translate(500 350) skewX(8)">
+  <!-- Ears, with inner ear in red ochre. -->
+  <path d="M-61 -18Q-98 -57 -154 -47Q-139 -18 -99 -9L-111 -7L-64 4M59 -12Q96 -49 123 -49Q112 -24 96 -19L103 -18L58 -2" fill="#142126" stroke="#d7a977" stroke-width="3.3"/>
+  <path d="M-69 -14Q-119 -43 -145 -42Q-133 -26 -113 -22L-125 -30L-91 -14L-96 -22M70 -14Q104 -40 117 -43L104 -30L108 -35L90 -21L95 -27" fill="#b66040"/>
+  <!-- The dark mass stays visible across the horizontal joint. -->
+  <path d="M0 -73L-29 -74L-19 -66L-71 -60L-63 -56L-91 -35L-80 -31L-99 -18L-82 -16L-93 3L-78 3L-86 26L-71 48L-76 63L-57 96L-51 93L-43 123L-54 143L-47 167L-34 180L0 189L31 181L48 168L54 143L44 124L51 94L57 97L74 66L70 45L85 27L78 3L88 8L81 -19L97 -15L78 -35L91 -35L69 -52L75 -57L32 -67L42 -75L13 -71L22 -80Z" fill="#101a1f" stroke="#9d724c" stroke-width="2.8"/>
+  <path d="M-70 -36Q-25 -78 32 -55L13 -53L42 -47Q13 -39 7 -24L-7 -41L-47 -40L-29 -51M49 -37L72 -33L78 -20L54 -23L70 -17L49 -15L58 -10Q35 -14 28 -23M-82 -13L-63 -27L-34 -25L-64 -18L-50 -17L-33 -7L-63 -13L-72 -7Z" fill="#935339"/>
+  <path d="M-73 -36L-40 -58L-12 -57L-32 -54L-21 -53L-62 -40L-56 -47M-57 -28Q-19 -35 -11 -8Q-28 -27 -57 -28M15 -63L52 -51L39 -51L67 -42L51 -43L22 -50L32 -54M29 -38L11 -19L15 -33L8 -29L6 -46Z" fill="#db9961"/>
+  <path fill="#d2a166" d="M-2 -47L1 -29L15 -20L4 -17L0 11L-6 -15L-19 -20L-6 -26Z"/>
+  <path fill="#eacb97" d="M-5 -22L0 -29L3 -21L0 -10Z"/>
+  <g id="eye">
+   <path d="M-82 7L-47 14L-39 24L-9 37L-44 32L-60 21L-56 26L-76 17M-40 45L-22 52L-30 65L-26 82L-31 76L-37 89L-39 79L-47 71L-57 72L-75 51L-71 74L-52 89L-45 114L-34 107L-15 58Z" fill="url(#slip)"/>
+   <path d="M-72 12L-48 18L-24 34L-47 26M-67 58L-39 86L-38 105L-49 83L-55 82" fill="#914931"/>
+   <path d="M-75 30L-35 42Q-64 54 -75 30" fill="#bb4226"/>
+   <path d="M-68 33L-43 41Q-61 50 -68 33" fill="#ffe88f"/>
+   <path d="M-62 36L-53 40L-62 41Z" fill="#2d1714"/>
+   <path d="M-73 41L-58 52L-43 51L-54 56L-48 59L-61 56M-37 63L-38 51L-27 53M-24 75L-21 100L-34 118L-30 89Z" fill="#9b5938"/>
+   <path d="M-9 49Q-16 72 -14 86L-18 83L-18 69L-21 76M-31 98L-32 119L-40 122M-82 27L-75 38L-73 45L-80 39M-76 1L-30 13L-17 26L-45 11" fill="#dbb17b"/>
+  </g>
+  <use xlink:href="#eye" transform="scale(-1 1)"/>
+  <path d="M-13 72L-5 53L-7 99L-1 116L-11 110L-24 119L-17 107M13 57L17 94L14 86L23 115L5 104L7 85L12 90" fill="#2d4d4b"/>
+  <path d="M-33 113L-22 113L-46 137L-11 125L0 128L18 121L40 135L29 115L49 130L51 151L45 162L19 166L5 161L-11 164L-41 163L-51 149L-48 135Z" fill="url(#slip)"/>
+  <path d="M-41 138Q-16 121 -13 154L-24 146L-29 153L-41 148M41 135Q16 124 14 153L28 145L35 150L42 146" fill="#0c191d"/>
+  <path d="M-39 158L-18 156L0 140L18 156L41 158L8 156L0 162L-14 158M-35 172Q0 183 32 171L17 181L0 184L-17 180" fill="#b2754a"/>
+  <path d="M-19 151C-37 199 34 202 20 151" fill="none" stroke="#231d19" stroke-width="12"/>
+  <path d="M-19 151C-37 199 34 202 20 151" fill="none" stroke="#d09044" stroke-width="7.5"/>
+  <path d="M-21 157Q-25 173 -12 181M6 185Q23 181 21 160" fill="none" stroke="#fae7ad" stroke-width="3"/>
+ </g>
+ <!-- At the far end of the maze the strand becomes the wake of a departing ship. -->
+ <g fill="#203d41">
+  <path d="M926 287Q944 244 1007 277C1036 298 1057 278 1074 265Q1089 254 1108 255Q1151 250 1225 289L1322 307L1363 348H979Z"/>
+ </g>
+ <path d="M971 294C1014 293 1013 255 1046 266C1078 280 1089 242 1180 260L1232 279L1279 298L1223 300L1098 305Z" fill="#466867"/>
+ <path d="M1037 244L1060 230L1074 234L1087 225L1110 232L1133 216L1178 246L1193 245L1221 258L1104 262Z" fill="#355253"/>
+ <circle cx="1158" cy="247" r="44" fill="url(#slip)"/>
+ <path d="M1092 242H1153L1074 245M1183 236L1229 239L1161 240M1111 223L1158 221L1119 226" fill="#c6a674"/>
+ <path d="M1115 248L1146 241L1132 247M1189 213L1181 212L1178 215L1171 211L1178 212L1181 211M1211 218L1202 218L1199 221L1192 217L1199 218L1202 216" fill="#1c2b2b"/>
+ <path d="M1161 215V264M1158 220L1105 261M1161 218L1202 263" fill="none" stroke="#262022" stroke-width="2.3"/>
+ <path d="M1159 219L1126 217L1132 212L1119 211L1160 209Z" fill="#c45133"/>
+ <path d="M1128 224L1182 222Q1200 239 1186 254Q1162 248 1130 257Q1137 236 1128 224" fill="#101a1f" stroke="#b48b59" stroke-width="1.8"/>
+ <path d="M1176 225Q1190 235 1182 247L1178 246Q1184 234 1176 225M1135 229L1169 227L1138 231L1138 246Z" fill="#3c4846"/>
+ <path d="M1092 246Q1106 270 1205 257L1215 246L1211 260L1223 264L1197 278Q1148 283 1114 272L1094 256Z" fill="#111a1e" stroke="#ba915f" stroke-width="2.4"/>
+ <path d="M1110 263Q1163 272 1206 261L1196 269Q1133 274 1110 263" fill="#ce9155"/>
+ <circle cx="1205" cy="266" r="2.8" fill="#f3d9a8"/>
+ <path d="M1121 265L1106 281M1134 267L1119 283M1147 268L1132 285M1160 268L1145 285M1173 267L1158 284M1186 266L1171 283" fill="none" stroke="#dbbd88" stroke-width="2.8"/>
+ <path d="M965 311C997 280 1015 299 1045 294C1100 279 1196 288 1216 273Q1250 249 1271 281Q1293 299 1376 264L1370 342H964Z" fill="url(#water)"/>
+ <g fill="none" stroke-linejoin="round">
+  <use xlink:href="#string" stroke="#281d1b" stroke-width="12"/>
+  <use xlink:href="#string" stroke="#a72a1a" stroke-width="8.5"/>
+  <use xlink:href="#string" stroke="#e55432" stroke-width="3.3" transform="translate(-1 -1.6)"/>
+  <use xlink:href="#string" stroke="#ffa655" stroke-width="1.9" stroke-dasharray="2 7" transform="translate(-1 -1.8)"/>
+  <path d="M541 534Q547 526 544 517" stroke="#fdd895" stroke-width="6.4"/>
+ </g>
+ <!-- Red cord dips behind the near ear before it comes forward again. -->
+ <g transform="translate(500 350) skewX(8)">
+  <path d="M-91 -19Q-105 -27 -131 -39Q-113 -40 -91 -32L-76 -28L-76 -15Z" fill="#141e22"/>
+  <path d="M-137 -41Q-114 -47 -79 -35L-81 -31Q-113 -43 -137 -41" fill="#d1aa74"/>
+  <path d="M-129 -40Q-109 -39 -87 -25L-97 -27L-90 -17L-104 -24L-99 -23" fill="#bd714b"/>
+ </g>
+ <path d="M1103 287L1205 275L1188 280L1236 278Q1199 281 1186 289L1158 285L1132 291Z" fill="#cc4c2b"/>
+ <g fill="#9ab7a2">
+  <use xlink:href="#crest" transform="translate(1031 320)"/>
+  <use xlink:href="#crest" transform="translate(1113 323) scale(1.3 .85)"/>
+  <use xlink:href="#crest" transform="translate(1247 310) scale(1.5 1.15)"/>
+  <use xlink:href="#crest" transform="translate(1333 316) scale(1.45 1.15)"/>
+ </g>
+ <path d="M964 325Q1035 281 1078 310L1097 314Q1051 308 1046 312L1089 321L1028 316L1014 322M1100 326Q1162 294 1217 311Q1184 296 1152 299L1193 291Q1156 277 1100 326M1215 322Q1305 276 1332 313Q1279 286 1264 320L1285 312L1275 329" fill="#192f37"/>
+ <path d="M1031 303L1066 295L1048 301M1138 301L1172 291L1205 296L1167 295M1250 294L1305 284L1288 290M1271 277L1310 282L1345 270Q1318 291 1271 277" fill="#dac795"/>
+ <g fill="#d0b779">
+  <circle cx="1020" cy="279" r="2"/><circle cx="1010" cy="285" r="1.6"/>
+  <circle cx="1109" cy="290" r="2.2"/><circle cx="1221" cy="272" r="2.5"/><circle cx="1231" cy="262" r="1.9"/>
+  <circle cx="1340" cy="269" r="1.8"/>
+ </g>
+</svg>
