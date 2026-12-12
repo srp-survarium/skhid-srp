@@ -226,6 +226,9 @@ va	status	ref_021d	name
 0x000e7e80	reviewed	0x000b2e0b	vostok::resources::query_mount_physical
 0x000eb600	reviewed	0x000b5394	vostok::memory::doug_lea_allocator::usable_size_impl
 0x000f1850	reviewed	0x000baae3	vostok::resources::unmanaged_resource::~unmanaged_resource
+0x000f6b10	observed		vostok::configs::binary_config_value::operator[]
+0x000f6c00	observed		vostok::configs::binary_config_value::value_exists
+0x000f6d50	observed		vostok::configs::binary_config_value::find_child_by_crc
 0x000f6df0	reviewed	0x000be768	vostok::memory::writer_base::`scalar deleting destructor'
 0x000f6e30	reviewed	0x000be792	vostok::memory::writer_base::open_chunk
 0x000f6e90	reviewed	0x000be7e2	vostok::memory::writer_base::close_chunk

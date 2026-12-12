@@ -1,0 +1,18 @@
+# Patch 358: a named config lookup's CRC seed without its bit-by-bit reverse
+# (config_key_crc_026g.asm). Only the decision: the sites and the code.
+name = "config_key_crc"
+patch = 358
+
+# binary_config_value::operator[] 0xF6B10, its seed's reverse loop
+[[hook]]
+site = "config.child_crc_seed"
+source = "config_key_crc_026g.asm"
+symbol = "config_child_crc_seed"
+limit = 32
+
+# binary_config_value::value_exists 0xF6C00, its seed's reverse loop
+[[hook]]
+site = "config.exists_crc_seed"
+source = "config_key_crc_026g.asm"
+symbol = "config_has_crc_seed"
+limit = 32

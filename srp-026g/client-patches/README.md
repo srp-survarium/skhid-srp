@@ -271,6 +271,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/animation_layers.toml`, `animation_layers_026g.asm`, `check_animation_layers_026g.py` | Patch 296: computed_local_bone_matrix (0x3B23A0), a bone of a pose, walks the pose's animations once for the bone and makes each layer from the ones that reach it, not one walk a layer, three allocations a walk and the three mixes for an empty layer; the same floats (a `code` hook, the game's own join of the layers); its check runs the function with and without the hook in the same build on made-up poses (needs Unicorn) |
 | `rust/patches/src/quaternion_angles.toml`, `quaternion_angles_026g.asm`, `test_quaternion_angles_026g.c` | Patch 299: quaternion::quaternion(float3 angles) (0xED2E0), every animation of every bone, makes its six sines and cosines in one pass, the x and y halves in the lanes of SSE2 doubles, one reduction a half for both kernels: patch 136's floats (its six `call` hooks dropped), the game's halving and combination (a `code` hook); its native test checks every float against the x87, `check_animation_math_026g.py` the function in both exes (needs Unicorn) |
 | `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
+| `rust/patches/src/config_key_crc.toml`, `config_key_crc_026g.asm`, `check_config_key_crc_026g.py` | Patch 358: binary_config_value::operator[] (0xF6B10) and value_exists (0xF6C00) start a key's CRC at 0xFFFFFFFF instead of reversing that constant bit by bit, about 3.8 million lookups on a map's load ("A config key's CRC seed without its reverse" below); the same hash, the same search; its check runs both functions in both exes (Unicorn; `tools/check config-key-crc`) |
 | `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
 | `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
 | `rust/patches/src/tank_place.toml`, `tank_place_026g.asm`, `check_tank_place_026g.py` | Patch 254: six quick places in all, the oxygen tank's among them (`../docs/notes/quick-slots.md`; the owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks"): inventory::setup_from_profile's count of the artefact containers (min(artefact slots, 13h - the first quick slot with no item)) is at most 12h - that slot with an oxygen tank in the back slot (its vtable 0xA1C874), so the tank and every container have a quick key; one `code` hook at the count's store (0x2FD29F, back at 0x2FD2A5); its check runs setup_from_profile's end in both exes for every first slot and count, the back empty, a backpack, a tank (needs Unicorn). srp fills five pockets at most beside a tank (`KitLayout`) |
@@ -8156,6 +8157,27 @@ Rendering only, the same bytes: no `simulation_changes.tsv` row. `check_box_tran
 (Unicorn, both exes): 40000 cases, 0 differ; the rotations 3.1 M -> 1.9 M instructions. Natively on this machine, the exe's code mapped at its
 addresses: 0 of 3 million cases differ; about 52 -> 19 cycles a call on rotated boxes copied as
 select_lod copies them.
+
+## A config key's CRC seed without its reverse (patch 358, unreleased)
+
+Every named lookup in a binary config, binary_config_value::operator[] (0xF6B10) and value_exists
+(0xF6C00), starts the key's CRC by reflecting the constant 0xFFFFFFFF: 32 turns of a loop with a
+branch each (0xF6B30..0xF6B4F, 0xF6C20..0xF6C3B), before it hashes the key's bytes and searches the
+children by CRC (find_child_by_crc 0xF6D50) and name. The reflection of 0xFFFFFFFF is 0xFFFFFFFF.
+Between the replay client's creation and the first tick of an original 0.26 map's replay the game
+makes about 2.2 million child lookups and 1.6 million existence tests (counted on Rudnya and School).
+
+The patch (`config_key_crc_026g.asm`, two `code` hooks of the Rust patch config_key_crc) sets EBX,
+the running CRC, to 0xFFFFFFFF and goes on at the game's call to its CRC table's initializer
+(0x1C210). The loops' other registers are written again before they are read. The key's hash, the
+table, the search and the string compares are the game's.
+
+Loading only, the same results: no `simulation_changes.tsv` row. `check_config_key_crc_026g.py`
+(Unicorn, both exes): found, missing, empty, 255-byte and non-ASCII keys, two keys with one CRC,
+keys ending at an unmapped page, the saved registers and the stack. Natively, every named child of
+the stock Rudnya and School day_4 client projects looked up with both functions (41,791 pointers,
+all the authored records): 1.83 -> 0.97 ms a sweep on Rudnya, 2.72 -> 1.40 ms on School
+(`private/perf-simd-20261211/config-load/`).
 
 ## The frustum test, four planes at a time (patch 220, unreleased)
 

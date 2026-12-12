@@ -577,9 +577,6 @@ va	status	ref_021d	name
 0x000f45f0	inferred-medium	0x000bce6a	PPM_CONTEXT::refresh
 0x000f5490	inferred-medium	0x000bda6c	PPM_CONTEXT::encodeBinSymbol
 0x000f55b0	inferred-medium	0x000bdb7d	PPM_CONTEXT::decodeBinSymbol
-0x000f6b10	inferred-high		vostok::configs::binary_config_value::operator[]
-0x000f6c00	inferred-high		vostok::configs::binary_config_value::value_exists
-0x000f6d50	inferred-medium		vostok::configs::binary_config_value::find_child_by_crc
 0x000f70f0	inferred-medium	0x000be9be	vostok::resources::resource_base::resource_base
 0x000f7650	inferred-medium	0x000bedb5	malloc
 0x000f7680	inferred-medium	0x000bedfb	realloc
