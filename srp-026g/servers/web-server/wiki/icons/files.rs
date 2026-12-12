@@ -1727,6 +1727,7 @@ files! {
     "paints/camo_own_toz_122_hw2017.webp" => "image/webp",
     "paints/camo_own_toz_122_premium.webp" => "image/webp",
     "paints/camo_own_toz_34_lefty.webp" => "image/webp",
+    "paints/camo_own_toz_34_moonwake.webp" => "image/webp",
     "paints/camo_own_toz_34_victoryday2019.webp" => "image/webp",
     "paints/camo_own_ump45_halloween2018.webp" => "image/webp",
     "paints/camo_own_ump45_ny16.webp" => "image/webp",

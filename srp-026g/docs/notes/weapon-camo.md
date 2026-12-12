@@ -731,3 +731,29 @@ python3 "$art/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
     --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
     --game-data srp-026g/target/release/srp-game-data
 ```
+
+### The Ferryman's Toll
+
+The raven asked for the moon. The ferryman paid with the one in the water.
+By morning his boat had come back alone.
+
+The TOZ-34 appearance (3388) has one river. Follow the crescent into the long
+feathers, past the empty boat and along the two gold banks visible from above.
+`toz_34_moonwake/bake.py` projects `river.svg` across the original surface,
+keeps the grain and worn edges, and uses the original normal map. Both models
+use the `obolus` material. Its emission map gives the moon and the raven's eye
+a warm glow and the water a cooler one. The native shader pulses once every
+four seconds (see [emission](renderer-026g.md#33-emission-gbuffer_emissive_passps)).
+
+Rebuild with Python 3.13, NumPy 2.4.4, SciPy 1.17.1, Pillow 12.2 and resvg 0.50.
+Keep weapon-modules@38 and its build record, weapon-decal-uv@22 and
+weapon-own-camo@18 in the packs directory. The script creates weapon-modules@40,
+weapon-decal-uv@24 and weapon-own-camo@20, including both lobby icons, and
+writes the wiki image and the compatibility list.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/toz_34_moonwake
+OPENBLAS_NUM_THREADS=1 python3 "$art/build.py" \
+    --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
