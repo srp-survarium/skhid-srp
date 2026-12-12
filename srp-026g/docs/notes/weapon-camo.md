@@ -731,3 +731,37 @@ python3 "$art/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
     --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
     --game-data srp-026g/target/release/srp-game-data
 ```
+
+### After Hours
+
+These three stories use the standard whole and bare bodies, including their
+existing decal coordinates and fits. Each has a separate appearance and icons.
+
+| ID | Appearance | Where to look |
+| --- | --- | --- |
+| 3385 | RPK-74M “The Last Bar” | A note goes missing every autumn. Turn the model over to find a swallow in its place in the brass cage. |
+| 3386 | Pancor Jackhammer “Route Zero” | The midnight tram carries an extra passenger on the way home. Both sides share the ticket, so its lucky number 808808 reads the same in a mirror. |
+| 3387 | KRISS Vector “On Hold” | The hotel lobster takes a call from room 000. On the other side the dial replaces the operator and the cord becomes a key tag. |
+
+The art in `scripts/weapon-own-camo/afterhours` consists of original vector
+plates for each side and the view from above. Each plate fits the bounds of
+the complete model before the surfaces are grouped by material. The order of
+the materials in `collection.py` selects the corresponding masks in `bake.py`.
+All seven materials have their own diffuse, gloss, Fresnel and normal maps.
+`paint_maps.py` handles UV projection and DDS encoding for this set and One Short.
+
+Rebuild from the repository root with Python 3, NumPy, SciPy, Pillow with DDS
+encoding, Node, resvg and DejaVu Sans. Use weapon-modules@38 with its build
+record, weapon-decal-uv@22 and weapon-own-camo@18. The icon renderer also
+reads the stock database, base patch 19 and weapons-046@13. The output pack
+paths for weapon-modules@39, weapon-decal-uv@23 and weapon-own-camo@19 must be free.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/afterhours
+work=$(mktemp -d)
+OPENBLAS_NUM_THREADS=1 python3 "$art/bake.py" \
+    "$SKHID_PACKS_DIR/weapon-modules-38" "$SKHID_PACKS_DIR/weapon-decal-uv-22" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
+    --game-data srp-026g/target/release/srp-game-data
+```

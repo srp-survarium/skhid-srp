@@ -50,7 +50,7 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 
 PACK_ID = 'weapon-own-camo'
-VERSION = '18'
+VERSION = '19'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
 # cell follows from the id by the atlas's rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800

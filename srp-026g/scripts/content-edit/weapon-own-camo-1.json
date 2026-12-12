@@ -1375,6 +1375,39 @@
     "first_item": 2230,
     "second_item": 3384
    }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338500222",
+   "value": {
+    "first_item": 222,
+    "second_item": 3385
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338602274",
+   "value": {
+    "first_item": 2274,
+    "second_item": 3386
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_338702223",
+   "value": {
+    "first_item": 2223,
+    "second_item": 3387
+   }
   }
  ]
 }
