@@ -206,6 +206,7 @@ va	name	source	ret_cleanup	result
 0x000e0ae0	vostok::shared_string::destroy	manual	4	
 0x000e0b50	vostok::shared_string::create	manual	4	EAX: the shared string of the text (its count at +0)
 0x000e45d0	vostok::buffer_string::appendf_va_list	manual	8	EAX the string; _vsnprintf_s (0x420EF7) into capacity - begin bytes of the stack (count the same), each byte written copied at the end, a NUL after them (a -1, an output that does not fit, copies towards the end of memory)
+0x000e57a0	vostok::timing::initialize	manual	0	void (debug signature)
 0x000eb590	vostok::memory::mt_allocator::call_realloc	manual	24	EAX: the block, or 0
 0x000eb5b0	vostok::memory::mt_allocator::call_free	manual	16	
 0x0007ac10	vostok::network_core::buffer_writer::w	manual	8	
