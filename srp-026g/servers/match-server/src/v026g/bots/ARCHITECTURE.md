@@ -167,7 +167,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `route_twins.rs`: test builds only: teammates who draw the same human route at nearly the same time.
 - `jump_test.rs`: feature `jump-test` only: the jump test for the real client.
 - `client_tests/`: feature `client-test` only: client tests run by the server while a person plays (`client_tests/mod.rs` the runner, `client_tests/plan.rs`, `client_tests/step.rs`, `client_tests/run.rs`).
-- `tests/`: unit tests, soaks and the bench: `tests/bench.rs` (`real_bot_cost`), the stand-in game (`tests/standin.rs` and `standin_*`), `tests/settings.rs`, `tests/sorted.rs`, `tests/tallies/`.
+- `tests/`: unit tests, soaks and the bench: `tests/bench.rs` (`real_bot_cost`), the stand-in game (`tests/standin.rs` and `standin_*`), `tests/settings.rs`, `tests/sorted.rs`, `tests/layer_table.rs` (the layers' direction), `tests/tallies/`.
 
 ## Layers
 
@@ -183,16 +183,18 @@ From low to high. A layer may use the layers below it, not the ones above.
 
 `tuning/` is read by every layer. The logs, counters and test tools sit beside the layers and decide nothing.
 
-The direction is not enforced yet: about 50 production files `use super::*`, and `mod.rs` globs `commander`, `drive`
-and `search` back, which hides most edges. A known
-back-edge (a low layer naming a constant or function of a higher one) is a debt to fix by moving the item down a layer:
+The direction is checked by `tests/layer_table.rs`: a bot file may name no module of a higher layer (a `use`, a
+`super::` path from `bots/`, or `crate::v026g::bots::`), save the back-edges its `KNOWN` lists, a list that only shrinks.
+A layer is the codemap heading a file stands under; `tuning/` and the logs, counters and test tools are not checked.
+A back-edge (a low layer naming a constant or function of a higher one) is a debt to fix by moving the item down a
+layer, then dropping its line from `KNOWN`. One of them:
 
 - `path.rs` uses `plays::memo::STOREY_GAP_M` (lines 598 and 600, inside a `#[cfg(test)] impl Gap`).
 
 Fixed so: `CROSS_MPS`, `CROSS_MAX_M` and `ARRIVE_M` live in `tactics.rs`, `CROSS_STEP_M` in `crossing.rs` and `is_up` in
 `body.rs`, the lowest layer that uses each.
 
-Other upward names on this tree, not yet catalogued in full: `know.rs` names `reflex::WeaponKind` and `plays::PlayKind`,
+Others, of the 94 `KNOWN` lists (2026-12-12): `know.rs` names `reflex::WeaponKind` and `plays::PlayKind`,
 `plays::TargetRef`, `plays::collect::TeamTakes`; `tactics.rs` names `team::GangTally` and `plays::collect::contract_inputs`;
 `reflex.rs` names `plays::heal::Wish`; `objective.rs` names `know::TeamKnowledge`.
 
