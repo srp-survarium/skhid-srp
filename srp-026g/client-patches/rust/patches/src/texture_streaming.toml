@@ -1,6 +1,6 @@
 # Patch 137, texture streaming's per-frame bookkeeping in Rust (client_patch.md 3.79): two
 # functions the render thread runs every frame, each whole in Rust, by a lohook at its start
-# that leaves by its `ret`.
+# that leaves by its `ret`; the statistics' sums done only while the statistics are drawn.
 name = "texture_streaming"
 patch = 137
 
@@ -17,8 +17,20 @@ order = 2
 site = "streaming.texture_memory"
 handler = "on_texture_memory"
 
+# renderer::render's statistics before texture_storage::occupied_memory (0x3D3420) and
+# total_allocated_memory (0x3D33E0): every slot of every texture pool, twice a frame.
+[[hook]]
+site = "streaming.pool_statistics"
+handler = "on_pool_statistics"
+
 # scene::process_pending_remove_texture_instances (0x155A00): its walk of every record for the
 # removed owners, by the record's copy of its owner.
 [[hook]]
 site = "streaming.pending_remove"
 handler = "on_pending_remove"
+
+# scene::clear_streaming (0x153EF0), a match's end: the records and the proxies it is about to
+# drop, freed first.
+[[hook]]
+site = "streaming.clear"
+handler = "on_clear"

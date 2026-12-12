@@ -11,16 +11,16 @@
 //! A path that is a file in one archive and a folder in another, an empty
 //! one too, is refused: what the game would show there is not known.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::io::{Read, Seek};
 use std::ops::Bound;
 
-use crate::{Archive, Entry, Error};
+use crate::{Archive, ArchiveData, Entry, Error};
 
 /// Archives over one another: for each path the file of the last archive
 /// that has one.
 pub struct Overlay<R> {
-    archives: Vec<Archive<R>>,
+    archives: Vec<ArchiveData<R>>,
     /// Each file seen, by path: the archive it is from (its index) and its
     /// entry there.
     files: BTreeMap<String, (usize, Entry)>,
@@ -56,10 +56,25 @@ fn at_or_under<'a, V>(paths: &'a BTreeMap<String, V>, path: &str) -> Option<(&'a
     paths.get_key_value(path).or_else(|| under(paths, path))
 }
 
-/// The first folder of `path` (a path above it) that is in `paths`.
-fn above<'a, V>(paths: &'a BTreeMap<String, V>, path: &str) -> Option<(&'a String, &'a V)> {
-    path.match_indices('/')
-        .find_map(|(at, _)| paths.get_key_value(&path[..at]))
+/// Folders only accumulate. When a path first needs a folder, check that
+/// it isn't a file and remember all its parents. A known folder already
+/// has its entire chain checked. Only one file can be on that chain.
+fn parents<'a, V>(
+    folders: &mut HashSet<String>,
+    files: &'a BTreeMap<String, V>,
+    mut path: &str,
+) -> Option<(&'a String, &'a V)> {
+    while let Some((folder, _)) = path.rsplit_once('/') {
+        if folders.contains(folder) {
+            break;
+        }
+        if let Some(found) = files.get_key_value(folder) {
+            return Some(found);
+        }
+        folders.insert(folder.to_owned());
+        path = folder;
+    }
+    None
 }
 
 impl<R> Overlay<R> {
@@ -78,29 +93,54 @@ impl<R> Overlay<R> {
                     name(below),
                 ))
             };
-        for (index, archive) in archives.iter().enumerate() {
-            for (path, entry) in &archive.files {
-                // A folder of the path is a file below, or the path is a
-                // folder below: one with files, or an empty one.
-                if let Some((seen, &(below, _))) =
-                    above(&files, path).or_else(|| under(&files, path))
-                {
-                    return Err(clash(index, "file", path, below, seen, "file"));
+        let mut data = Vec::with_capacity(archives.len());
+        let mut folders = HashSet::new();
+        for (index, archive) in archives.into_iter().enumerate() {
+            data.push(archive.data);
+            if index == 0 {
+                // In sorted order every file ancestor precedes its child.
+                // All direct children of a folder have the same ancestors.
+                let mut previous_folder = None;
+                for path in archive.files.keys() {
+                    let folder = path.rsplit_once('/').map(|(folder, _)| folder);
+                    if folder != previous_folder {
+                        if let Some((seen, _)) = parents(&mut folders, &archive.files, path) {
+                            return Err(clash(index, "file", path, index, seen, "file"));
+                        }
+                        previous_folder = folder;
+                    }
                 }
-                if let Some((seen, &below)) = at_or_under(&empty, path) {
-                    return Err(clash(index, "file", path, below, seen, "empty folder"));
+                files = archive
+                    .files
+                    .into_iter()
+                    .map(|(path, entry)| (path, (index, entry)))
+                    .collect();
+            } else {
+                for (path, entry) in archive.files {
+                    if let Some((seen, &(below, _))) = parents(&mut folders, &files, &path) {
+                        return Err(clash(index, "file", &path, below, seen, "file"));
+                    }
+                    // Only a collision needs a tree search for the first witness.
+                    if folders.contains(&path) {
+                        if let Some((seen, &(below, _))) = under(&files, &path) {
+                            return Err(clash(index, "file", &path, below, seen, "file"));
+                        }
+                        if let Some((seen, &below)) = at_or_under(&empty, &path) {
+                            return Err(clash(index, "file", &path, below, seen, "empty folder"));
+                        }
+                    }
+                    files.insert(path, (index, entry));
                 }
-                files.insert(path.clone(), (index, *entry));
             }
-            for path in &archive.empty_folders {
-                // The folder, or one it is in, is a file below.
+            for path in archive.empty_folders {
                 if let Some((seen, &(below, _))) = files
                     .get_key_value(path.as_str())
-                    .or_else(|| above(&files, path))
+                    .or_else(|| parents(&mut folders, &files, &path))
                 {
-                    return Err(clash(index, "empty folder", path, below, seen, "file"));
+                    return Err(clash(index, "empty folder", &path, below, seen, "file"));
                 }
-                empty.insert(path.clone(), index);
+                folders.insert(path.clone());
+                empty.insert(path, index);
             }
         }
         // An empty folder of one archive may hold files, or another empty
@@ -111,7 +151,7 @@ impl<R> Overlay<R> {
             .cloned()
             .collect();
         Ok(Self {
-            archives,
+            archives: data,
             files,
             empty_folders,
         })
@@ -153,10 +193,10 @@ impl<R> Overlay<R> {
 impl<R: Read + Seek> Overlay<R> {
     /// The bytes of the file seen at `path`; `None` if no archive has one.
     pub fn read(&mut self, path: &str) -> Result<Option<Vec<u8>>, Error> {
-        let Some(&(index, _)) = self.files.get(path) else {
+        let Some(&(index, entry)) = self.files.get(path) else {
             return Ok(None);
         };
-        self.archives[index].read(path)
+        self.archives[index].read(path, entry).map(Some)
     }
 }
 

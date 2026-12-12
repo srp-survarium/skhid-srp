@@ -1,0 +1,13 @@
+# Patch 378: the menus' embedded bitmaps and the hud's minimaps keep their
+# compressed bytes and are decoded into their texture when it is first drawn,
+# instead of being decoded whole when the movie loads and held until then
+# (README "Flash bitmaps decoded when first drawn"). Only the decision: the
+# site is sites_026g.tsv's; the logic is flash_decode.rs and
+# vostok/scaleform_image.rs.
+name = "flash_decode"
+patch = 378
+
+# ImageSource::IsDecodeOnlyImageCompatible, with a texture manager.
+[[hook]]
+site = "scaleform.image_decode_only"
+handler = "on_image_source"

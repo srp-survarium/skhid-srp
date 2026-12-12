@@ -100,6 +100,21 @@ fn a_file_over_a_folder_or_a_folder_over_a_file_is_refused() {
     assert_eq!(seen.len(), 3);
 }
 
+// A malformed table may contain a file whose name is also a folder.
+#[test]
+fn the_base_archive_reports_the_first_file_below_a_file() {
+    let bytes = archive_of(&[("a", "file"), ("a.txt", "sibling")]);
+    let mut archive = Archive::new(Cursor::new(bytes)).unwrap();
+    let entry = *archive.entry("a").unwrap();
+    archive.files.insert("a/b/c".into(), entry);
+    archive.files.insert("a/d".into(), entry);
+    let error = Overlay::new(vec![archive], &["base".into()]).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "base has the file a/b/c, base has the file a there: a file and a folder at one path"
+    );
+}
+
 /// An archive of `files` and the empty folders `empty`.
 fn with_empty(files: &[(&str, &str)], empty: &[&str]) -> Vec<u8> {
     let table = files
@@ -165,4 +180,19 @@ fn the_empty_folders_seen_are_those_no_archive_fills() {
     // One archive's own.
     let alone = overlay(&[with_empty(&[("a/x", "0")], &["q"])]).unwrap();
     assert_eq!(alone.empty_folders().collect::<Vec<_>>(), ["q"]);
+}
+
+#[test]
+fn a_new_folder_stays_a_folder_after_a_replacement() {
+    let archives = [
+        archive_of(&[("a/x", "base")]),
+        with_empty(&[("a/b/c/z", "first")], &["a/b/empty"]),
+        archive_of(&[("a/b/c/z", "last")]),
+        archive_of(&[("a/b", "clash")]),
+    ];
+    let error = overlay(&archives).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "archive 3 has the file a/b, archive 2 has the file a/b/c/z there: a file and a folder at one path"
+    );
 }

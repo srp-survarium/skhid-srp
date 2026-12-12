@@ -30,25 +30,28 @@ struct Ranked {
 }
 
 impl Ranked {
-    /// The set of floors whose `range_of` is not empty, and those ranges.
-    fn ranked_of(floors: usize, mut range_of: impl FnMut(NodeId) -> (usize, usize)) -> Self {
+    /// Index consecutive rows with the same floor. The grid's tables are already sorted by floor.
+    fn from_sorted_rows<T>(floors: usize, rows: &[T], floor_of: impl Fn(&T) -> NodeId) -> Self {
         let mut words = vec![0u64; floors.div_ceil(64)];
-        let mut before = Vec::with_capacity(words.len());
         let mut ranges = Vec::new();
-        for (w, word) in words.iter_mut().enumerate() {
-            before.push(ranges.len() as u32);
-            for bit in 0..64 {
-                let node = w * 64 + bit;
-                if node >= floors {
-                    break;
-                }
-                let (first, len) = range_of(node as NodeId);
-                if len > 0 {
-                    *word |= 1 << bit;
-                    ranges.push((first as u32, len as u32));
-                }
+        let mut first = 0;
+        while first < rows.len() {
+            let floor = floor_of(&rows[first]) as usize;
+            let mut end = first + 1;
+            while end < rows.len() && floor_of(&rows[end]) as usize == floor {
+                end += 1;
             }
+            words[floor / 64] |= 1u64 << (floor % 64);
+            ranges.push((first as u32, (end - first) as u32));
+            first = end;
         }
+
+        let mut rank = 0;
+        let before = words.iter().map(|word| {
+            let count = rank;
+            rank += word.count_ones();
+            count
+        }).collect();
         Self { words, before, ranges }
     }
 
@@ -94,35 +97,16 @@ pub struct HotIndex {
 }
 
 impl HotIndex {
-    /// The index of `grid`'s lists, each range taken from the grid's own lookups.
+    /// Build the four search tables from the grid's sorted rows.
     pub fn for_grid(grid: &WalkGrid) -> Self {
         let floors = grid.len();
-        // The lists are sorted by (from, to) (their lookups bisect them), so a floor's entries are one run.
-        let riser = Ranked::ranked_of(floors, |node| {
-            let first = grid.riser.partition_point(|&(f, _, _)| f < node);
-            (first, grid.riser.partition_point(|&(f, _, _)| f <= node) - first)
-        });
-        let marked = Ranked::ranked_of(floors, |node| {
-            let first = grid.walk_marked.partition_point(|&(f, _)| f < node);
-            (first, grid.walk_marked.partition_point(|&(f, _)| f <= node) - first)
-        });
-        let base_off = grid.off.as_ptr() as usize;
-        let off_out = Ranked::ranked_of(floors, |node| {
-            let links = grid.off_out(node);
-            if links.is_empty() {
-                return (0, 0);
-            }
-            ((links.as_ptr() as usize - base_off) / std::mem::size_of::<OffLink>(), links.len())
-        });
-        let base_in = grid.off_in.as_ptr() as usize;
-        let off_into = Ranked::ranked_of(floors, |node| {
-            let links = grid.off_into(node);
-            if links.is_empty() {
-                return (0, 0);
-            }
-            ((links.as_ptr() as usize - base_in) / std::mem::size_of::<u32>(), links.len())
-        });
-        Self { floors, riser, marked, off_out, off_into }
+        Self {
+            floors,
+            riser: Ranked::from_sorted_rows(floors, &grid.riser, |&(from, _, _)| from),
+            marked: Ranked::from_sorted_rows(floors, &grid.walk_marked, |&(from, _)| from),
+            off_out: Ranked::from_sorted_rows(floors, &grid.off, |link| link.from),
+            off_into: Ranked::from_sorted_rows(floors, &grid.off_in, |&i| grid.off[i as usize].to),
+        }
     }
 
     /// Whether it was built for a grid of `grid`'s size.
@@ -692,8 +676,14 @@ mod tests {
             rng
         };
         for floors in [0usize, 1, 63, 64, 65, 1000, 4097] {
-            let want: Vec<(usize, usize)> = (0..floors).map(|_| if next() % 3 == 0 { ((next() % 1000) as usize, (next() % 5 + 1) as usize) } else { (0, 0) }).collect();
-            let ranked = Ranked::ranked_of(floors, |n| want[n as usize]);
+            let mut rows = Vec::new();
+            let want: Vec<_> = (0..floors).map(|floor| {
+                let first = rows.len();
+                let len = if next() % 3 == 0 { (next() % 5 + 1) as usize } else { 0 };
+                rows.extend(std::iter::repeat_n(floor as NodeId, len));
+                (first, len)
+            }).collect();
+            let ranked = Ranked::from_sorted_rows(floors, &rows, |&node| node);
             for (n, &(first, len)) in want.iter().enumerate() {
                 let got = ranked.ranked_range(n as NodeId);
                 assert_eq!((got.start, got.len()), if len > 0 { (first, len) } else { (0, 0) }, "floor {n} of {floors}");

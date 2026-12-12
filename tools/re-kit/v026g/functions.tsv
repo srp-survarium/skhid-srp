@@ -132,6 +132,9 @@ va	status	ref_021d	name
 0x00043320	reviewed	0x00037db4	vostok::vfs::archive_mounter::mount_fat
 0x00044760	reviewed	0x000315a8	vostok::vfs::query_mount_arguments::query_mount_arguments
 0x00044bd0	reviewed	0x0003180a	vostok::vfs::query_mount_arguments::mount_archive
+0x00043100	observed	0x00037cdf	vostok::vfs::archive_mounter::mount_archive_to_parent
+0x00043750	observed		vostok::vfs::archive_mounter get_sign_size callback call (boost::function 0x21E5138) [descriptive]
+0x0004aee0	observed		vostok::vfs::free_node_impl
 0x00045140	reviewed	0x00031b28	vostok::vfs::vfs_hashset::find_no_branch_lock
 0x00045270	reviewed	0x00031bc3	vostok::vfs::vfs_hashset::find_no_branch_lock
 0x000452e0	reviewed	0x00031c0f	vostok::vfs::vfs_hashset::find_no_lock
@@ -217,6 +220,7 @@ va	status	ref_021d	name
 0x000e5120	reviewed	0x000b0979	vostok::memory::doug_lea_allocator::call_malloc
 0x000e5140	reviewed	0x000b098d	vostok::memory::doug_lea_allocator::call_realloc
 0x000e5160	reviewed	0x000b09a3	vostok::memory::doug_lea_allocator::call_free
+0x000e57a0	verified		vostok::timing::initialize
 0x000eb590	observed		vostok::memory::mt_allocator::call_realloc
 0x000eb5b0	observed		vostok::memory::mt_allocator::call_free
 0x000e51a0	reviewed	0x000b09b3	vostok::memory::doug_lea_allocator::total_size
@@ -689,6 +693,8 @@ va	status	ref_021d	name
 0x001ab5a0	reviewed	0x0012238f	vostok::render::stage_forward::render_opaque_models
 0x001ab750	reviewed	0x001224a4	vostok::render::stage_forward::execute_foreground
 0x001ab900	reviewed	0x001225c8	vostok::render::stage_forward::execute
+0x001ac640	reviewed	0x00122e18	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate> [descriptive]
+0x001ac6a0	reviewed	0x00122e5e	stlp_std::priv::__find_if<vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate>
 0x001ac870	reviewed	0x001245d1	vostok::render::stage_screen_space_reflections::stage_screen_space_reflections
 0x001acb90	reviewed	0x0012483d	vostok::render::stage_screen_space_reflections::render_forward_model
 0x001ace60	reviewed	0x00124998	vostok::render::stage_screen_space_reflections::render_models_with_reflections
@@ -2940,3 +2946,108 @@ va	status	ref_021d	name
 0x002d4c30	verified		survarium::game_state_history::unlink_oldest [descriptive]
 0x002d3c20	verified		survarium::game_state_history::item_at_or_before [descriptive]
 0x0027e6b0	verified		survarium::game_state_history::item_before [descriptive]
+0x00146e50	verified		stlp_std::priv::__introsort_loop<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,int,vostok::render::sort_surfaces_predicate>
+0x00146fa0	verified		stlp_std::priv::__final_insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>
+0x00147370	verified		stlp_std::priv::__unguarded_partition<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00147400	verified		stlp_std::priv::__insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x001477d0	verified		stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x001478b0	verified		stlp_std::priv::__linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00147960	verified		stlp_std::priv::__unguarded_insertion_sort_aux<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00147a80	verified		vostok::render::sort_surfaces_predicate_entry::operator=
+0x00147b30	verified		stlp_std::priv::__pop_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate,int>
+0x00147be0	verified		stlp_std::sort_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>
+0x00147c80	verified		stlp_std::priv::__unguarded_linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00147ee0	verified		stlp_std::priv::__make_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate,vostok::render::sort_surfaces_predicate_entry,int>
+0x00147f70	verified		stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x001480c0	verified		stlp_std::iter_swap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>
+0x001482a0	verified		stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>
+0x00148410	verified		stlp_std::priv::__copy_backward<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>
+0x00143cc0	verified		vostok::buffer_vector<vostok::render::sort_surfaces_predicate_entry>::push_back
+0x003d8960	verified		vostok::render::res_texture_list::compare
+0x003cd440	verified		vostok::render::options::use_ssdo
+0x000787c0	observed		vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back
+0x00078840	observed		vostok::buffer_vector<btTransform>::push_back
+0x00075340	reviewed		vostok::physics::bullet_physics_world::characters_overlap
+0x0003e300	reviewed		vostok::math::segments_closer_than
+0x00074620	reviewed	0x00055c16	vostok::physics::from_bullet
+0x002f7cc0	observed		survarium::player_profile::serialize_dynamic
+0x002f7d40	verified		survarium::player_profile::deserialize_dynamic
+0x001f0f40	verified		survarium::items_dictionary::item_lower_bound [descriptive]
+0x0050e9c0	reviewed		Scaleform::GFx::AmpServer::GetInstance
+0x0086ef50	reviewed		Scaleform::GFx::AmpServer::GetInstance::default_server_exit [descriptive]
+0x00542600	reviewed		Scaleform::GFx::AMP::Server::Init
+0x00541e70	reviewed		Scaleform::GFx::AMP::Server::Server
+0x00543a90	reviewed		Scaleform::GFx::AMP::Server::AdvanceFrame
+0x0053e830	reviewed		Scaleform::GFx::AMP::Server::OpenConnection
+0x0053e8c0	reviewed		Scaleform::GFx::AMP::Server::CloseConnection
+0x0053ed90	reviewed		Scaleform::GFx::AMP::Server::SetState [descriptive]
+0x0053d040	reviewed		Scaleform::GFx::AMP::Server::SetListeningPort
+0x00540cd0	reviewed		Scaleform::GFx::AMP::Server::IsEnabled
+0x0053c900	reviewed		Scaleform::GFx::AMP::Server::IsProfiling [descriptive]
+0x0053c8a0	reviewed		Scaleform::GFx::AMP::Server::IsValidConnection [descriptive]
+0x0053f350	reviewed		Scaleform::GFx::AMP::Server::CollectMovieData [descriptive]
+0x0053e510	reviewed		Scaleform::GFx::AMP::Server::AddMovie
+0x0053ee60	reviewed		Scaleform::GFx::AMP::Server::RemoveMovie
+0x0053cd10	reviewed		Scaleform::GFx::AMP::Server::FindMovieByHeap
+0x005b1ae0	reviewed		Scaleform::GFx::AMP::ThreadMgr::ThreadMgr
+0x005b12f0	reviewed		Scaleform::GFx::AMP::ThreadMgr::InitAmp
+0x00570a70	reviewed		Scaleform::GFx::AMP::ViewStats::ViewStats
+0x002b8850	reviewed		Scaleform::AmpFunctionTimer::AmpFunctionTimer [descriptive]
+0x007991a0	reviewed		Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit [descriptive]
+0x002cbb50	observed		survarium::pvp_match_core_cook::pvp_match_core_cook
+0x000e8dc0	observed		vostok::memory::calculate_desirable_resource_arenas
+0x000e2280	observed		vostok::buffer_vector<vostok::memory::platform::region>::push_back
+0x001ed900	observed		survarium::scaleform_movie_cook::translate_query
+0x001ed9c0	observed		survarium::scaleform_movie_cook::delete_resource
+0x005225a0	reviewed		Scaleform::Render::ImageSource::IsDecodeOnlyImageCompatible
+0x00524e90	reviewed		Scaleform::Render::ImageSource::CreateCompatibleImage
+0x0050b9c0	reviewed		Scaleform::Render::JPEG::ImageSource::CreateCompatibleImage
+0x0050b6b0	reviewed		Scaleform::Render::WrapperImageSource::CreateCompatibleImage
+0x0059c670	reviewed		Scaleform::GFx::ZlibImageSource::CreateCompatibleImage
+0x0059bf50	reviewed		Scaleform::GFx::ZlibImageSource::ZlibImageSource
+0x0059bff0	reviewed		Scaleform::GFx::ZlibImageSource::Decode
+0x0059bed0	reviewed		Scaleform::GFx::ZlibDecodeHelper
+0x0059c580	reviewed		Scaleform::GFx::MemoryBufferZlibImage::MemoryBufferZlibImage
+0x0059c320	reviewed		Scaleform::GFx::MemoryBufferZlibImage::Decode
+0x0059c3e0	reviewed		Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::MemoryBufferJpegImageWithZlibAlphas
+0x0059c2b0	reviewed		Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::Decode
+0x0059c070	reviewed		Scaleform::GFx::JpegAlphaDecodeHelper
+0x0050b7c0	reviewed		Scaleform::Render::JPEG::MemoryBufferImage::MemoryBufferImage
+0x0050b930	reviewed		Scaleform::Render::JPEG::MemoryBufferImage::MemoryBufferImage
+0x005606b0	reviewed		Scaleform::Render::MemoryBufferImage::MemoryBufferImage
+0x0050bb00	reviewed		Scaleform::Render::JPEG::FileReader::CreateMemoryBufferImage
+0x0050b750	reviewed		Scaleform::Render::JPEG::FileReader::CreateWrapperImageSource
+0x00524150	reviewed		Scaleform::Render::RawImage::Create
+0x00522f00	reviewed		Scaleform::Render::RawImage::Decode
+0x00521e30	reviewed		Scaleform::Render::RawImage::freeData
+0x00522620	reviewed		Scaleform::Render::TextureManager::postCreateTexture
+0x002be100	reviewed		Scaleform::Render::D3D1x::TextureManager::GetTextureUseCaps
+0x002be420	reviewed		Scaleform::Render::TextureManager::CanCreateTextureCurrentThread
+0x005250a0	reviewed		Scaleform::Render::TextureManager::TextureManager
+0x0050a450	reviewed		Scaleform::GFx::ImageCreator::ImageCreator
+0x0050a400	reviewed		Scaleform::GFx::ImageCreator::CreateImage
+0x0056b4a0	reviewed		Scaleform::GFx::LoadProcess::AddImageResource
+0x00535d00	reviewed		Scaleform::GFx::GFx_DefineBitsLossless2Loader
+0x00535ac0	reviewed		Scaleform::GFx::GFx_DefineBitsJpeg3Loader
+0x005523d0	reviewed		Scaleform::GFx::MovieDataDef::MovieDataDef
+0x0050c600	reviewed		Scaleform::Render::FileImageSource::GetSize
+0x0050b670	reviewed		Scaleform::Render::WrapperImageSource::GetSize
+0x002ae5b0	reviewed		survarium::vostok_file_opener::OpenFile
+0x0050b2e0	reviewed		Scaleform::Render::JPEG::ImageSource::ReadHeader
+0x0050b3a0	reviewed		Scaleform::Render::JPEG::ImageSource::Decode
+0x0050b400	reviewed		Scaleform::Render::JPEG::MemoryBufferImage::Decode
+0x0050abe0	reviewed		Scaleform::Render::JPEG::DecodeHelper
+0x0050b0f0	reviewed		Scaleform::Render::JPEG::FileReader::CreateInput
+0x0050b160	reviewed		Scaleform::Render::JPEG::FileReader::CreateSwfJpeg2HeaderOnly
+0x0050add0	reviewed		Scaleform::Render::JPEG::FileReader::CreateSwfJpeg2HeaderOnly
+0x0050b520	reviewed		Scaleform::Render::JPEG::FileReader::CreateImageSource
+0x005357b0	reviewed		Scaleform::GFx::GFx_DefineBitsJpegLoader
+0x00535960	reviewed		Scaleform::GFx::GFx_DefineBitsJpeg2Loader
+0x00537260	reviewed		Scaleform::GFx::GFx_JpegTablesLoader
+0x0050b1d0	reviewed		Scaleform::MemoryFile::MemoryFile
+0x002aee70	reviewed		Scaleform::MemoryFile::MemoryFile
+0x00521e90	reviewed		Scaleform::Render::TextureManager::precreateTexture
+0x00560830	reviewed		Scaleform::Render::MemoryBufferImage::GetTexture
+0x005242e0	reviewed		Scaleform::Render::RawImage::GetTexture
+0x0059c4f0	reviewed		Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::GetTexture
+0x002bdf40	reviewed		Scaleform::Render::D3D1x::TextureManager::CreateTexture

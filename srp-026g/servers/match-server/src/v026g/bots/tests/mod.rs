@@ -137,6 +137,7 @@ mod standin_slide;
 mod standin_smoke;
 mod standin_stagger;
 mod standin_stamina;
+mod standin_timed;
 mod standin_trap_habit;
 mod standin_traps;
 mod standin_watch;

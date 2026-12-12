@@ -1265,11 +1265,35 @@ pub(crate) fn real_bot_cost() {
             let ready_ms = started.elapsed().as_secs_f32() * 1e3;
             let ready_mb = memory_mb().map(|(now, _)| now);
             reset_peak_memory();
-            let (tickets, timed) = match mode {
-                RuleMode::TeamDeathmatch => (Some(60), None),
-                RuleMode::TimedBatteries => (None, Some(20_000)),
-                _ => (None, None),
-            };
+            // Timed batteries by the game's rule (`standin_timed.rs`): the stations in play and the batteries' spawners
+            // drawn from a match id of this run, the period and its give from the mode's config. Map data with no draw
+            // (before version 9, or a station the draw cannot use) keeps the stand-in's old rule: one battery every 20 s
+            // by the stations in turn.
+            let timed = (mode == RuleMode::TimedBatteries).then(|| {
+                let row = survarium::v026g::maps::find(level, survarium::v026g::maps::weather::DAY, mode.into())
+                    .expect("the timed batteries' config of the map");
+                let match_id = crate::v026g::registry::static_id((per_team as u32).wrapping_add(seed.wrapping_mul(1000)).wrapping_mul(0x9E37_79B9));
+                match mapdata::stations::draw(&world.map.stations, match_id, row.spawn_points_count, row.victory_items_count as usize) {
+                    Some(drawn) => {
+                        eprintln!("  timed batteries: match id {match_id:#x}, stations in play {:?}", drawn.in_play);
+                        let places: Vec<Vec3> = world.map.battery_spawners.iter().map(|s| s.item).collect();
+                        super::standin_timed::TimedRule::Drawn(super::standin_timed::TimedSpawns::new(
+                            drawn,
+                            &places,
+                            row.vi_spawn_time * 1000,
+                            row.vi_spawn_variation * 1000,
+                        ))
+                    }
+                    None => {
+                        eprintln!("  timed batteries: no stations' draw in this map data (before version 9): one every 20 s by the stations in turn");
+                        super::standin_timed::TimedRule::InTurn(super::standin_timed::InTurn::new(
+                            world.map.stations.iter().map(|s| s.position).collect(),
+                            20_000,
+                        ))
+                    }
+                }
+            });
+            let tickets = (mode == RuleMode::TeamDeathmatch).then_some(60);
             let mut game = Game::new(
                 world.clone(),
                 &teams,
@@ -1321,7 +1345,7 @@ pub(crate) fn real_bot_cost() {
             // this many batteries at spawners drawn at random (the mode's
             // count is 10), not one at every spawner.
             if let Some(count) = bench_settings().number::<usize>("SRP_BENCH_BATTERIES")
-                && timed.is_none()
+                && mode != RuleMode::TimedBatteries
                 && mode != RuleMode::TeamDeathmatch
             {
                 let mut items: Vec<Vec3> =

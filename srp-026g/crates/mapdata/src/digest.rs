@@ -89,14 +89,32 @@ impl Default for Digest128 {
 impl Digest128 {
     pub fn bytes(&mut self, bytes: &[u8]) {
         self.count += bytes.len() as u64;
-        for &byte in bytes {
-            self.word[self.filled] = byte;
-            self.filled += 1;
-            if self.filled == 8 {
-                self.push(u64::from_le_bytes(self.word));
-                self.filled = 0;
+        if bytes.len() < 8 {
+            for &byte in bytes {
+                self.word[self.filled] = byte;
+                self.filled += 1;
+                if self.filled == 8 {
+                    self.push(u64::from_le_bytes(self.word));
+                    self.filled = 0;
+                }
             }
+            return;
         }
+        // Complete the previous write's partial word before consuming whole words in place.
+        let bytes = if self.filled == 0 {
+            bytes
+        } else {
+            let (prefix, rest) = bytes.split_at(8 - self.filled);
+            self.word[self.filled..].copy_from_slice(prefix);
+            self.push(u64::from_le_bytes(self.word));
+            rest
+        };
+        let (words, tail) = bytes.as_chunks::<8>();
+        for word in words {
+            self.push(u64::from_le_bytes(*word));
+        }
+        self.word[..tail.len()].copy_from_slice(tail);
+        self.filled = tail.len();
     }
 
     fn push(&mut self, word: u64) {
@@ -138,6 +156,26 @@ impl Digest128 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn stream_digest_accepts_every_word_split() {
+        let bytes: Vec<u8> = (0..35).collect();
+        for end in 0..=bytes.len() {
+            let input = &bytes[..end];
+            let mut reference = Digest128::default();
+            for byte in input {
+                reference.bytes(std::slice::from_ref(byte));
+            }
+            let expected = reference.finish();
+            for split in 0..=end {
+                let mut digest = Digest128::default();
+                digest.bytes(&input[..split]);
+                digest.bytes(&[]);
+                digest.bytes(&input[split..]);
+                assert_eq!(digest.finish(), expected, "length {end}, split {split}");
+            }
+        }
+    }
 
     #[test]
     fn order_and_every_bit_count() {

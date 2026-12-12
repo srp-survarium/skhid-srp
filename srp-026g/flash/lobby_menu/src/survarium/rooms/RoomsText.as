@@ -8,36 +8,6 @@ package survarium.rooms
     // dictionary texts (client-patches/localization).
     public class RoomsText
     {
-        // By level: 10..13 early ports, 14 Rudnya v0.69, 15..24 STALKER, 25/26 School/Fort v0.21, 27 School v0.69, 28 Vostok v0.69, 29 Rudnya v0.21,
-        // 30 Cologne v0.69, 31 Chemical Plant v0.21, 32 London v0.42.
-        private static const LEVELS:Array = [null, "st_srp_map_rudnya", "st_srp_map_school", "st_srp_map_vostok",
-            "st_srp_map_chemical_plant", "st_srp_map_tarakanovsky_fort", "st_srp_map_mamayev_kurgan",
-            "st_srp_map_vector", "st_srp_map_cologne", "st_srp_map_london", "st_srp_map_vostok_v021",
-            "st_srp_map_mamayev_kurgan_v021", "st_srp_map_chemical_plant_v011", "st_srp_map_vostok_v011",
-            "st_srp_map_rudnya_v069", "st_srp_map_cs_mp_bath", "st_srp_map_cs_mp_military_1", "st_srp_map_cs_training_camp", "st_srp_map_cs_mp_rembasa", "st_srp_map_soc_ug_station", "st_srp_map_soc_ug_depository",
-            "st_srp_map_cs_mp_darkvalley", "st_srp_map_cs_mp_atp", "st_srp_map_cs_mp_firestation", "st_srp_map_cs_mp_sport_center",
-            "st_srp_map_school_v021", "st_srp_map_tarakanovsky_fort_v021", "st_srp_map_school_v069", "st_srp_map_vostok_v069", "st_srp_map_rudnya_v021",
-            "st_srp_map_cologne_v069", "st_srp_map_chemical_plant_v021", "st_srp_map_london_v042", null, "st_srp_map_cop_close_combat"];
-        private static const MODES:Object = {
-            "2": "st_srp_mode_protective_device",
-            "3": "st_srp_mode_chargers",
-            "4": "st_srp_mode_team_deathmatch",
-            "5": "st_srp_mode_research",
-            "6": "st_srp_mode_blackout",
-            "8": "st_srp_mode_free_for_all",
-            "12": "st_srp_mode_freeze_tag",
-            "13": "st_srp_mode_artefact_hunt",
-            "19": "st_srp_mode_catch_the_battery",
-            "20": "st_srp_mode_arms_race",
-            // A free-for-all's twist (docs/notes/ffa.md, "Twists"): no maps of its own, a card's mode.
-            "9": "st_srp_mode_racket",
-            "10": "st_srp_mode_cowboy",
-            "11": "st_srp_mode_cowboy_winchester",
-            "14": "st_srp_mode_roulette_low",
-            "15": "st_srp_mode_roulette_mid",
-            "16": "st_srp_mode_roulette_high",
-            "18": "st_srp_mode_pistols"
-        };
         // maps_dict's map_weather_id: 1 day, 2 rain, 3 evening, 4 night, 5 prerain.
         private static const WEATHER:Object = {
             "1": "st_srp_weather_day",
@@ -63,10 +33,12 @@ package survarium.rooms
         };
 
         // A level's name's key (the Matches window and the bot match menu
-        // too), null for a level without one.
+        // too): its configs' `ui.map_name` (Maps, of the game data), null for
+        // a level the game has not.
         public static function levelKey(level:int):String
         {
-            return level >= 0 && level < LEVELS.length ? LEVELS[level] as String : null;
+            var row:Object = MapPictures.map(level, 0);
+            return row != null ? row.name : null;
         }
 
         public static function levelName(level:int):String
@@ -83,8 +55,19 @@ package survarium.rooms
 
         public static function modeName(mode:int):String
         {
-            var key:String = MODES[String(mode)] as String;
-            return key != null ? LocalizationData.getName(key) : "";
+            var row:Object = modeRow(mode);
+            return row != null ? LocalizationData.getName(row.name) : "";
+        }
+
+        // Modes' row of a lobby mode (tables/survarium/rooms/Modes.tsv), null for a number srp has not.
+        public static function modeRow(mode:int):Object
+        {
+            for each (var row:Object in Modes.MODES)
+            {
+                if (row.mode == mode)
+                    return row;
+            }
+            return null;
         }
 
         // "" for a code without a text.

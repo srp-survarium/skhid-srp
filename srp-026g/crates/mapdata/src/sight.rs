@@ -84,6 +84,7 @@ struct Prepared {
 }
 
 pub struct RayTree {
+    /// Every box finite: built from finite corners, refused otherwise when read ([`slab`]).
     nodes: Vec<Node>,
     triangles: Vec<Prepared>,
     /// What a bullet meets in each of `triangles` (the same order).
@@ -296,35 +297,36 @@ impl RayTree {
                 if let Some(value) = bad.get() {
                     return Err(format!("armor {value} is no armor"));
                 }
-                let tree = Self { nodes, triangles, armor };
-                tree.check()?;
-                Ok(tree)
+                Self::from_cached_parts(nodes, triangles, armor)
             },
             Self::digest,
         )
     }
 
-    /// Whether every index of a tree read from a file is in range: a
+    /// A cached tree with every box finite and every index in range: a
     /// branch's children after it, a leaf's triangles in the list.
-    fn check(&self) -> Result<(), String> {
-        let (nodes, triangles) = (self.nodes.len(), self.triangles.len());
-        if self.armor.len() != triangles {
-            return Err(format!("{} armors for {triangles} triangles", self.armor.len()));
+    fn from_cached_parts(nodes: Vec<Node>, triangles: Vec<Prepared>, armor: Vec<FaceArmor>) -> Result<Self, String> {
+        let triangle_count = triangles.len();
+        if armor.len() != triangle_count {
+            return Err(format!("{} armors for {triangle_count} triangles", armor.len()));
         }
-        for (index, node) in self.nodes.iter().enumerate() {
+        for (index, node) in nodes.iter().enumerate() {
+            if !(node.min.is_finite() && node.max.is_finite()) {
+                return Err(format!("node {index} has a box that is not finite"));
+            }
             let fine = if node.count == 0 {
                 let right = node.right();
-                index + 1 < nodes && right > index + 1 && right < nodes && node.axis() < 3
+                index + 1 < nodes.len() && right > index + 1 && right < nodes.len() && node.axis() < 3
             } else {
                 (node.first_or_right as usize)
                     .checked_add(node.count as usize)
-                    .is_some_and(|end| end <= triangles)
+                    .is_some_and(|end| end <= triangle_count)
             };
             if !fine {
                 return Err(format!("node {index} is out of range"));
             }
         }
-        Ok(())
+        Ok(Self { nodes, triangles, armor })
     }
 
     /// Whether nothing lies between `a` and `b` (both excluded by 1 cm).
@@ -607,13 +609,14 @@ impl RayTree {
             return false;
         }
         let inv = Vec3::new(1.0 / dir.x, 1.0 / dir.y, 1.0 / dir.z);
+        let ordered = ordered_intervals(inv, min_t, max_t);
         let mut stack = [0u32; STACK];
         let mut top = 1;
         while top > 0 {
             top -= 1;
             let index = stack[top] as usize;
             let node = &self.nodes[index];
-            if !slab(origin, inv, node.min, node.max, min_t, max_t) {
+            if !slab(origin, inv, node.min, node.max, min_t, max_t, ordered) {
                 continue;
             }
             if node.count > 0 {
@@ -652,13 +655,14 @@ impl RayTree {
             return;
         }
         let inv = Vec3::new(1.0 / dir.x, 1.0 / dir.y, 1.0 / dir.z);
+        let ordered = ordered_intervals(inv, min_t, max_t);
         let mut stack = [0u32; STACK];
         let mut top = 1;
         while top > 0 {
             top -= 1;
             let index = stack[top] as usize;
             let node = &self.nodes[index];
-            if !slab(origin, inv, node.min, node.max, min_t, max_t) {
+            if !slab(origin, inv, node.min, node.max, min_t, max_t, ordered) {
                 continue;
             }
             if node.count > 0 {
@@ -823,17 +827,34 @@ fn sah_split(
     (lower > 0 && lower < order.len()).then_some((axis, lower))
 }
 
+/// Whether no slab end of a finite box can be NaN for a finite origin: a finite reciprocal direction (a zero component
+/// gives an infinite one) and limits that are numbers.
+fn ordered_intervals(inv: Vec3, min_t: f32, max_t: f32) -> bool {
+    inv.is_finite() && !min_t.is_nan() && !max_t.is_nan()
+}
+
 /// Whether the ray meets the box before `max_t`.
-fn slab(origin: Vec3, inv: Vec3, min: Vec3, max: Vec3, min_t: f32, max_t: f32) -> bool {
+fn slab(origin: Vec3, inv: Vec3, min: Vec3, max: Vec3, min_t: f32, max_t: f32, ordered: bool) -> bool {
     let mut near = min_t.max(0.0);
     let mut far = max_t;
     for axis in 0..3 {
         let (o, i) = (origin.axis(axis), inv.axis(axis));
         let t1 = (min.axis(axis) - o) * i;
         let t2 = (max.axis(axis) - o) * i;
-        // NaN (a flat box along a zero direction) leaves the bounds as they are.
-        near = near.max(t1.min(t2));
-        far = far.min(t1.max(t2));
+        if ordered {
+            // No NaN: plain comparisons give what the NaN-aware min and max below give.
+            let (enter, leave) = if t1 < t2 { (t1, t2) } else { (t2, t1) };
+            if enter > near {
+                near = enter;
+            }
+            if leave < far {
+                far = leave;
+            }
+        } else {
+            // NaN (a flat box along a zero direction) leaves the bounds as they are.
+            near = near.max(t1.min(t2));
+            far = far.min(t1.max(t2));
+        }
     }
     near <= far
 }
@@ -868,6 +889,34 @@ mod tests {
         let (a, b) = (Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0));
         let (c, d) = (Vec3::new(1.0, 2.0, 0.0), Vec3::new(-1.0, 2.0, 0.0));
         [[a, b, c], [a, c, d]]
+    }
+
+    #[test]
+    fn interval_comparisons_match_at_shared_faces_and_float_limits() {
+        let points = [
+            Vec3::ZERO,
+            Vec3::new(-1.0, 0.0, -0.0),
+            Vec3::new(1.0, 2.0, 1.0),
+            Vec3::new(f32::MAX, f32::MIN, 0.0),
+        ];
+        for &origin in &points {
+            for dx in [-0.0, 0.0, 1.0, -1.0, f32::from_bits(1), f32::MAX] {
+                for dy in [0.0, -1.0, 1.0] {
+                    let inv = Vec3::new(1.0 / dx, 1.0 / dy, 0.5);
+                    for &lo in &points {
+                        for &hi in &points {
+                            for (start, end) in [(0.0, 1.0), (1.0, 1.0), (0.0, f32::INFINITY), (0.0, f32::NAN)] {
+                                let ordered = ordered_intervals(inv, start, end);
+                                assert_eq!(
+                                    slab(origin, inv, lo, hi, start, end, ordered),
+                                    slab(origin, inv, lo, hi, start, end, false),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     /// [CPU hot paths] The monomorphic any-hit gives the walk's answer for random rays through random triangle soups, the

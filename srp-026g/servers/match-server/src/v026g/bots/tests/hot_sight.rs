@@ -89,7 +89,7 @@ fn hot_sight_visible_on_real_maps() {
 /// held to the digest they had when the copy was last checked against them: the original changed without its copy fails
 /// here. Then make the change in the copy too, run `hot_sight_visible_on_real_maps`, and put the new digest printed below in
 /// [`SIGHT_COPIES`].
-const SIGHT_COPIES: &[(&str, &str, &str)] = &[("RayTree::hit_any_hot", "RayTree::walk", "6de85458f3aec073be03e558f6eac2e2")];
+const SIGHT_COPIES: &[(&str, &str, &str)] = &[("RayTree::hit_any_hot", "RayTree::walk", "8eb72e4ba7e03294e694bce51d0fa9d0")];
 
 #[test]
 fn hot_sight_copies_follow_their_originals() {

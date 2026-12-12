@@ -224,9 +224,13 @@ pub fn make(settings: &ReplaySettings, match_id: u32) -> Result<Sidecar, MakeErr
         .ok_or_else(|| MakeError::lasting("the recording names no known map"))?;
     let config = sur_convert::config(&name)
         .ok_or_else(|| MakeError::lasting(format!("the game data has no mode config {name}")))?;
-    let notes = record::read_notes(&recording).map_err(MakeError::read)?;
-    let (file, report) = sur_convert::convert_file(&recording, &notes, config, Settings::default())
-        .map_err(|error| MakeError::lasting(error.to_string()))?;
+    let sur_convert::ConvertedRecording { file, report, notes } =
+        sur_convert::convert_recording(&recording, config, Settings::default()).map_err(|error| {
+            match error {
+                sur_convert::ConvertError::Read(io) => MakeError::read(io),
+                other => MakeError::lasting(other.to_string()),
+            }
+        })?;
     if let Some((time, why)) = report.refusals.first() {
         log::warn!(
             "Replays: match {match_id:#x}: {} uploaded worlds of its recording are no key \
