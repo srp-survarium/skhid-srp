@@ -53,6 +53,10 @@ impl<'d, 't> Data<'d, 't> {
 }
 
 impl GameData for Data<'_, '_> {
+    fn profile(&self, id: WeaponId) -> Option<weapon_lab::pattern::Profile> {
+        weapon_lab::pattern::Profile::find(super::RECOIL_BANK,id.get())
+    }
+
     fn weapon(&self, name: &[u8]) -> Option<WeaponId> {
         if let Some(set) = self.sets.iter().find(|set| set.name() == name) { return Some(set.id()) }
         let item = self.dictionary.named(name)?;

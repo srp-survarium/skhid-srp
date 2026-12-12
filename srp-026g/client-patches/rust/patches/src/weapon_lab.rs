@@ -52,6 +52,20 @@ pub(crate) fn pattern(thread: &Thread, id: second_sight::WeaponId) -> Option<::r
     GUNS.with(thread, |guns| guns.get_mut(id)?.pattern)
 }
 
+/// Copy the live identity before looking up its synchronized row. Never nest
+/// the gun and version locks. No pointer to a retained table escapes a switch.
+pub(crate) fn edit_step(thread: &Thread, gun: second_sight::WeaponId, step: &mut ::recoil::pattern::Selection) {
+    let Some((id, version)) = GUNS.with(thread, |guns| {
+        let known = guns.get_mut(gun)?;
+        Some((WeaponId::new(known.weapon.0)?, known.holds))
+    }) else { return };
+    LAB.with(thread, |lab| {
+        if let Lab::On(on) = lab && let Some(table) = on.tables.get(version) {
+            table.edit_step(id, step, crate::vostok::recoil::sin_cos);
+        }
+    });
+}
+
 static SETS: Lock<Sets> = Lock::new(Sets::EMPTY);
 static LAB: Lock<Lab> = Lock::new(Lab::Off);
 static GUNS: Lock<Guns> = Lock::new(Guns::EMPTY);
@@ -155,6 +169,7 @@ fn bring(thread: &Thread, gun: &Gun<'_>, version: Version, table: &Table, fit: b
     let written = GUNS.with(thread, |guns| {
         let known = guns.get_mut(id)?;
         known.holder = holder;
+        known.view = gun.view();
         if known.holds == version { return None }
         known.holds = version;
         let weapon = WeaponId::new(known.weapon.0)?;
@@ -180,12 +195,21 @@ fn bring(thread: &Thread, gun: &Gun<'_>, version: Version, table: &Table, fit: b
 /// Lab-only call from patch 296 before the engine mixes a shot into the pose.
 pub fn on_sample(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(mut sample) = native::motion::Sample::at(ctx)
-        && let Some(motion) = GUNS.with(ctx.thread(), |guns| guns.motion(sample.target()))
-        && let Some((clip, phase)) = sample.clip()
-        && let Some(offset) = motion.sample(sample.target(), clip, phase)
+        && let Some((clip, phase)) = sample.clip(motion::is_fire)
+        && let Some((motion, target)) = GUNS.with(ctx.thread(), |guns| {
+            guns.motion(sample.actor, sample.item, sample.bone)
+        })
     {
-        sample.note(clip);
-        sample.pose(offset);
+        let joint = motion.joint(target, clip, phase, sample.bone);
+        let anchor = match target {
+            native::motion::Target::Camera(_) => sample.bone.eq_ignore_ascii_case(b"Item"),
+            native::motion::Target::Body(_) => sample.bone.eq_ignore_ascii_case(b"offset"),
+        };
+        let custom = if anchor { motion.sample(target, clip, phase) } else { None };
+        if joint.is_some() || custom.is_some() {
+            if anchor { sample.note(target, clip); }
+            sample.pose(joint, custom);
+        }
     }
     Flow::Continue
 }
@@ -577,7 +601,7 @@ fn tell_new_version(thread: &Thread, data: &Data<'_, '_>) {
             writer.put(b"\r\n");
             text::write_weapon(&mut writer, data.name(entry.weapon()).unwrap_or(b"?"));
         }
-        text::write_value(&mut writer, entry.stat(), entry.value());
+        text::write_entry(&mut writer, *entry);
     }
 }
 

@@ -14,7 +14,15 @@ static SRP_LAB_HAS_MOTION: AtomicU32 = AtomicU32::new(0);
 pub fn select(table: &weapon_lab::Table) {
     #[cfg(feature = "lab-template")]
     SRP_LAB_HAS_MOTION.store(
-        u32::from(table.entries().iter().any(|e| e.stat().motion())),
+        if table
+            .entries()
+            .iter()
+            .any(|e| e.stat() == weapon_lab::Stat::RecoilVersion && e.value() == 2.0)
+        {
+            2
+        } else {
+            u32::from(table.entries().iter().any(|e| e.stat().motion()))
+        },
         Ordering::Release,
     );
     #[cfg(not(feature = "lab-template"))]
@@ -32,13 +40,36 @@ pub fn reset() {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Actor(u32);
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Optics {
+    Bare,
+    Equipped,
+}
+
 #[derive(Clone, Copy)]
 pub enum Target {
-    Camera(Actor),
-    Body(WeaponId),
+    Camera(recoil::Aim),
+    Body(Optics),
 }
 
 impl Gun<'_> {
+    pub fn view(&self) -> (recoil::Aim, Optics) {
+        // SAFETY: the live weapon is retained for the registry walk or bind.
+        let (aim, optic) = unsafe { (read(self.weapon.aimed()), self.weapon.optics()) };
+        (
+            if aim != 0 {
+                recoil::Aim::Aimed
+            } else {
+                recoil::Aim::Hip
+            },
+            if optic.is_some() {
+                Optics::Equipped
+            } else {
+                Optics::Bare
+            },
+        )
+    }
+
     /// The player whose hands this gun is in, as an identity only.
     pub fn holder(&self) -> Option<Actor> {
         // SAFETY: in the registry walk or on bind the weapon and its
@@ -59,7 +90,9 @@ pub struct Offset {
 }
 
 pub struct Sample<'a> {
-    target: Target,
+    pub actor: Actor,
+    pub item: WeaponId,
+    pub bone: &'a [u8],
     frame: raw::LabSampleFrame,
     state: raw::AnimationState,
     _site: core::marker::PhantomData<&'a super::Thread>,
@@ -73,31 +106,22 @@ impl<'a> Sample<'a> {
         let (state, bone, frame) =
             unsafe { (site::state(ctx)?, site::bone(ctx)?, site::frame(ctx)?) };
         // SAFETY: the skeleton owns this zero-terminated name throughout the pass.
-        let name = unsafe { c_string(bone.name(), 8)? }.to_bytes();
+        let name = unsafe { c_string(bone.name(), 64)? }.to_bytes();
         // SAFETY: the mixer already selected this live node by this identity.
         let id = unsafe { read(state.node()?.animated_object()) };
-        let target = if name.eq_ignore_ascii_case(b"Item") {
-            Target::Camera(Actor(id))
-        } else if name.eq_ignore_ascii_case(b"offset") {
-            Target::Body(WeaponId(id))
-        } else {
-            return None;
-        };
         Some(Self {
-            target,
+            actor: Actor(id),
+            item: WeaponId(id),
+            bone: name,
             frame,
             state,
             _site: core::marker::PhantomData,
         })
     }
 
-    pub fn target(&self) -> Target {
-        self.target
-    }
-
     /// The active resource and phase of the pass. A shot split over
     /// multiple intervals still plays just once.
-    pub fn clip(&self) -> Option<(&[u8], f32)> {
+    pub fn clip(&self, selected: impl FnOnce(&[u8]) -> bool) -> Option<(&[u8], f32)> {
         // SAFETY: the mixer holds the node and its contiguous interval
         // array (+18h, +48h count, resolve_links 0x3958B4) for this pass.
         let (at, intervals, count, mut elapsed) = unsafe {
@@ -117,6 +141,9 @@ impl<'a> Sample<'a> {
         let resource = unsafe { intervals.at(at as usize).clip()? };
         // SAFETY: same retained resource, as in lobby_idle.
         let name = unsafe { c_string(resource.name_entry()?.name(), 256)? };
+        if !selected(name.to_bytes()) {
+            return None;
+        }
         let mut duration = 0.0;
         for i in 0..count {
             // SAFETY: i is inside this live array.
@@ -136,9 +163,9 @@ impl<'a> Sample<'a> {
     }
 
     /// Confirm the first actual shot sample of each kind once per match.
-    pub fn note(&self, clip: &[u8]) {
+    pub fn note(&self, target: Target, clip: &[u8]) {
         use crate::vostok::log::{Piece::Text, line};
-        let (bit, label) = match self.target {
+        let (bit, label) = match target {
             Target::Camera(_) => (1, "Camera wobble"),
             Target::Body(_) => (2, "Gun kick"),
         };
@@ -154,7 +181,13 @@ impl<'a> Sample<'a> {
         }
     }
 
-    pub fn pose(&mut self, offset: Offset) {
+    pub fn pose(&mut self, joint: Option<[f32; 6]>, custom: Option<Offset>) {
+        let mut delta = joint.map_or([None; 6], |axes| axes.map(Some));
+        if let Some(offset) = custom {
+            delta[2] = offset.z.or(delta[2]);
+            delta[3] = offset.x_angle.or(delta[3]);
+            delta[4] = offset.y_angle.or(delta[4]);
+        }
         let mut rest = [0.0; 6];
         let mut domains = [0; 6];
         // SAFETY: the very same channels patch 296 just sampled, with
@@ -168,18 +201,11 @@ impl<'a> Sample<'a> {
                 6,
             );
         }
-        // SAFETY: the output is this thread's local sample of at least
-        // six floats. Only translation.z and Euler x, y are replaced.
-        unsafe {
-            let values = self.frame.values();
-            if let Some(z) = offset.z {
-                values.add(2).write(rest[2] + z);
-            }
-            if let Some(x) = offset.x_angle {
-                values.add(3).write(rest[3] + x);
-            }
-            if let Some(y) = offset.y_angle {
-                values.add(4).write(rest[4] + y);
+        for (i, (base, change)) in rest.into_iter().zip(delta).enumerate() {
+            if let Some(value) = change {
+                // SAFETY: the output is this thread's local sample of at least
+                // six floats. The six-element zip bounds the channel index.
+                unsafe { self.frame.values().add(i).write(base + value) };
             }
         }
     }

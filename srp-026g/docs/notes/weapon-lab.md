@@ -171,7 +171,7 @@ Not in the lab, and why:
 
 The balance build generates per-item profiles from the lab dictionary's fire
 clips and the calculator samples measured by `scripts/wiki/shot_motions.py`.
-It uses the signed aimed peaks as file defaults. A missing curve has a zero
+Version 1 uses the signed aimed peaks as file defaults. A missing curve has a zero
 reference peak. Leaving a value at its default passes the native sample through.
 An edited axis uses its clip's 33 samples or the simulator's fallback shape,
 which peaks at 6/32 of the pass. The HK416 profile substitutes its two
@@ -185,11 +185,20 @@ are relative to frame zero of that clip. Other axes and shared assets stay
 untouched. Each client poses all players, including bots, using the active
 table restored with the world. The server bot planner has no animation rig.
 
+V2 embeds the 0.69d fire clips as cubic segments. Each matching joint
+takes its translation and rotation from the host clip's first frame plus
+the donor's movement since frame zero. The game still supplies the skeleton,
+phase, clip duration and blending. A sorted list of the host fire paths
+keeps other layers out of the gun lookup. The mixer selects the matching
+shot variant, including empty shots and the alternate pair on guns with a
+sight attached. A missing joint keeps its host animation. Explicit simulator
+peaks override their individual axes on `Item` and `offset`.
+
 ## Recoil versions
 
-In a weapon's existing section, edit these four lines and save the file.
+Set `recoil_version = 2` under the weapon's existing heading and save.
 The change uses the usual synchronized lab switch, including the weapon in
-hand. On older files, add the lines once under the existing heading.
+hand. A new EXE creates the full template at startup if the file is absent.
 
 ```ini
 [wpn_ak_12]
@@ -197,14 +206,33 @@ recoil_version = 2
 v2_vertical = 1
 v2_horizontal = 1
 v2_randomness = 1
+v2_camera = 1
+v2_arms = 1
+v2_gun = 1
+v2_aim[1] = 1.25, 90, 4
 ```
 
 Version 1 is the default. Version 2 uses this item's 0.69d hip and aimed
 sequences. Each multiplier accepts 0 to 5. Start with 1 for the original
 pattern, or use 0 randomness to follow the centre of each step. With 0
-vertical or horizontal, that axis gets no new movement. The result still
-includes any camera wobble, gun kick and sway you have configured. These
-are independent animation effects. Shot dispersion also remains separate.
+vertical or horizontal, that axis gets no new movement. The last three
+multipliers control the camera, player joints and weapon joints. A still
+source track stays still at any multiplier. The AK-12 has a still camera
+track. For visible camera movement on it, edit the camera peaks above.
+
+- `v2_hip[n]` and `v2_aim[n]` set strength, angle in degrees (90 points up)
+  and the spread added by shot `n`. Counting starts at 1. The last row
+  repeats. Each weapon has its own number of rows.
+- `v2_hip_zoom[n]` and `v2_aim_zoom[n]` set extra recoil and extra spread
+  for zoom slots 1 through 8. A value of 0.25 adds 25 percent.
+- Each mode has `pid_p`, `pid_i` and `pid_d` for the proportional, integral
+  and derivative terms of the return controller. `cooldown` delays return
+  and `recovery_per_shot` controls how fast the sequence resets, both in
+  seconds. Higher `accuracy` reduces the random variation.
+
+Only changed columns count toward the limit. `weapon-lab.current.txt`
+writes those columns separately, for example `v2_aim_strength[1] = 2`.
+Use either form for a given column. A save replaces the whole active table.
 
 Both versions use the current fire rate. The V1 ranges, taper, first shot,
 kick time, hip shake and return settings apply only to version 1. Switching
@@ -239,7 +267,7 @@ original value. Changes affect the match. Lobby cards still show the release dat
 `quiet_steps` and `blast_damage` use steps of 0.005. Pocket size, artefact slots,
 set membership and item types stay fixed for a running inventory. The Pilgrim
 bonus grants a slot, so there is no numeric Pilgrim line. A file can override up
-to 512 values across the three kinds of sections.
+to 768 values across the three kinds of sections.
 
 ## How a change reaches every game
 
@@ -264,10 +292,10 @@ state, switched at one tick:
 - **No timers:** each step waits for the answer of the step before; a saver that leaves
   before step 3 ends that change.
 - **Numbers travel as bits:** the saver's game is the only one that reads text. The table on
-  the wire is (weapon, value name, 32-bit float) entries; the server and the other games
-  check and use those bits as they are.
-- **A table holds 512 overrides at most** (a few values of a few dozen guns at a time): a save
-  goes to the server in 8 carriers at most, a table to the games in one message.
+  the wire includes the item ID, field, row index (zero for a scalar) and
+  32-bit float. Every participant checks the same bits.
+- A table holds up to **768 overrides**. A save goes to the server in up to
+  16 carriers of 48 entries. The games receive the table in one message.
 - **A change that ends before its switch** (its saver left) switched nothing: the next change
   takes its version number, announced again with its own table. Each announcement has a
   serial of its own; a game keeps, for a version, the table of the newest serial, and answers
@@ -279,8 +307,8 @@ state, switched at one tick:
   so no world names an older one; a game that joins gets those tables, and the one under way,
   once it has loaded the level.
 - **On the wire:** the save goes in 0xE0 carriers of their own impossible prefix
-  (`ff ff ff ff ff ff 05 00`), resent until acked, a game's answer that it holds a table too;
-  the server's tables, the switch and its answers to the saver are 0xE4s of `ff 'W' 'L' 01`,
+  (`ff ff ff ff ff ff 05 01`), resent until acked, a game's answer that it holds a table too;
+  the server's tables, the switch and its answers to the saver are 0xE4s of `ff 'W' 'L' 02`,
   kept until acked (`weapon_lab::wire`). The switch is the saver's profile input 0x81 (beside
   the Dead Man's Switch's 0x80); the server relays it only when it is the one awaited and
   discards any other. A game gets the kept tables when it has loaded the level, before its

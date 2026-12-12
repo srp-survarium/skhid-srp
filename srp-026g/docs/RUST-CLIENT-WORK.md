@@ -3,6 +3,41 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — Live V2 steps, dispersion and fire joints in the revision 94 lab
+
+Implemented a shared indexed table for individual hip and aimed shot
+columns, zoom corrections, recovery and return gains. The balance client
+uses 0.69d animation deltas on matching 0.26g fire joints. See the
+[lab settings](notes/weapon-lab.md#recoil-versions) and
+[calculation](notes/recoil.md#lab-version-2). The native skeleton, clock,
+optics, blending, modifiers and spread cap still apply. The synchronized
+table format changed. Everyone on this lab needs the new balance EXE.
+World bytes and recorded matches are unchanged. Lab games do not record.
+
+- The generated template has 421 unique headings, 14,861 setting lines
+  and 4,558 shot rows. The compiler read 174 distinct clips and emitted
+  1,472 joint tracks for 103 weapons. A comparison of 17,745 samples with
+  `scripts/sight-alignment/model.py` gave a largest absolute difference
+  of 3.56e-15 before conversion to f32.
+- Both shared crate checks passed. The two template tests, five match
+  server lab and bot tests and 22 focused balance client tests passed.
+  These cover parsing all generated V2 rows with zero overrides, row
+  edits, bounds, AK-12 joints and the host fire path lookup. The server
+  and generator lint passed. Client Clippy retained 19 existing warnings.
+  The older recording failures below remain open.
+- Verified that the EXE embeds the generated file and the exact bank on
+  hop. The isolated service started with 103 profiles and offered all
+  16 bot maps. HTTP responded and the accepted EXE hash matched both
+  local copies. The balance game opened a window under Wine.
+  No live firing, multiplayer play or visual parity check in this pass.
+  No production release.
+
+| Artifact | SHA-256 |
+| --- | --- |
+| Balance EXE | `8dbfeb4a6a5d074416211ed33f02a23083c4ecf0dea1f6bd36c15d6b089af0f4` |
+| Profile bank | `f49f9f6a885e32b31b4912bd3858febb4ea77bc55a2bce07358f6d9d02f18f5d` |
+| Lab server | `5be3cef13572b8d276a8d45f98e7c84cc32655eef300fe8bebb713447fee68b2` |
+
 ## 2026-12-12 — Optional 0.69d recoil in the revision 94 lab
 
 Implemented `recoil_version = 2` on the existing synchronized table.

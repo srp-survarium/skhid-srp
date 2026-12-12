@@ -82,6 +82,15 @@ existing `scripts/weapon-balance/roles.tsv` maps renamed configurations.
   The step uses the current zoom slot and kit modifier. The jitter radius
   uses the step's length and accuracy (0x2004024d0). The horizontal view
   unit spans twice the angle of the vertical unit. Bots predict the centre.
+- The `P069` bank retains the editable strength, direction and spread
+  alongside the original vector. Unchanged vectors keep their exact bits.
+  An edited angle or length recomputes the vector. Shot and zoom row edits
+  apply to the selected step on the same table version as the return gains.
+- The 0.69d dispersion step (0x200402180) supplies the third column times
+  one plus the zoom spread adjustment. In the 0.26g fire state, the lab
+  sets this increment immediately before `dispersion_calculator::fire`
+  (0x331150). The existing modifier, cap and recovery apply. Switching back
+  restores the item's normal dispersion parameters.
 - The kick lasts one firing interval with a 50 ms minimum. The profile's
   cooldown starts at the shot. As soon as that ends the return controller
   takes over (0x200401ae0). Between shots the index loses whole steps on
@@ -95,6 +104,6 @@ existing `scripts/weapon-balance/roles.tsv` maps renamed configurations.
   the controller and keeps the seed. A world load preserves the restored
   values. No new bytes or native shot hooks are needed.
 
-The animation rig, simulation clock, kit modifiers and optics belong to
-0.26g. Matching the imported steps alone cannot establish visual identity
-with a full 0.69d game. See [the lab controls](weapon-lab.md#recoil-versions).
+The balance build compiles 0.69d animation curves for the host's fire
+clips. The skeleton, simulation clock, kit modifiers and optics still
+belong to 0.26g. The result can differ from a full 0.69d game. See [the lab controls](weapon-lab.md#recoil-versions).

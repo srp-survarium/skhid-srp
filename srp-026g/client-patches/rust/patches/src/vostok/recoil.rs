@@ -117,6 +117,11 @@ impl Calculator {
     }
 }
 
+pub(crate) fn sin_cos(angle: f32) -> (f32,f32) {
+    // SAFETY: the two engine math routines have only scalar arguments and results.
+    unsafe { (raw::engine_sin(angle),raw::engine_cos(angle)) }
+}
+
 /// A shot at `recoil.shot`, the calculator's shot's start.
 pub struct Shooting {
     calculator: Calculator,
@@ -159,6 +164,15 @@ impl Shooting {
         let (x, y) = unsafe { (raw::engine_cos(radians), raw::engine_sin(radians)) };
         let jitter = ::recoil::pattern::Jitter { x: x * radius, y: y * radius };
         ::recoil::pattern::Shot { at: self.at, aim, zoom, jitter }
+    }
+
+    /// The native fire state invokes dispersion_calculator::fire immediately
+    /// after recoil (0x2e2564..0x2e2573). It consumes this row once, through
+    /// the regular modifier, cap and recovery. V1 switches restore the base.
+    pub fn spread(&self, value: f32) {
+        // SAFETY: the simulation owns this live weapon through the shot.
+        // The second of its eight dispersion floats is read at 0x33117d.
+        unsafe { self.calculator.weapon.dispersion().add(1).write(value) }
     }
 
     /// The shot: its draws taken from the calculator's generator, the

@@ -117,7 +117,12 @@ pub fn on_shot(ctx: &mut Context<'_>) -> Flow<RecoilOnShotExit> {
     let fired = match crate::weapon_lab::pattern(ctx.thread(), shooting.weapon()) {
         Some(pattern) => {
             let shot = shooting.pattern_shot(ctx.thread());
-            pattern.shot(shooting.before(), shooting.kick().interval_s, shot, &shooting)
+            let (fired, spread) = pattern.shot_with(
+                shooting.before(), shooting.kick().interval_s, shot, &shooting,
+                |selected| crate::weapon_lab::edit_step(ctx.thread(), shooting.weapon(), selected),
+            );
+            shooting.spread(spread);
+            fired
         }
         None => {
             let rule = rule(ctx.thread(), shooting.weapon(), shooting.kick());

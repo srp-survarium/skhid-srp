@@ -3696,7 +3696,8 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x400000  # The lab retains five tables and the original values of each equipped item.
+# The balance build also embeds the text, shot bank and joint curves.
+ARENA_LIMIT = 0x500000 if os.environ.get("SRP_LAB_TEMPLATE") else 0x400000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

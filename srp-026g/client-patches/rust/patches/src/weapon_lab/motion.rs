@@ -3,6 +3,8 @@
 //! phase, layer weights, blends and shot events, including during rollback.
 #![forbid(unsafe_code)]
 
+mod retail;
+
 use crate::vostok::weapon_lab::motion::{Offset, Target};
 use weapon_lab::{Stat, Table, WeaponId};
 
@@ -13,6 +15,7 @@ struct Axis {
 }
 
 struct Profile {
+    name: &'static str,
     id: u16,
     hands: &'static [&'static str],
     body: &'static [&'static str],
@@ -86,6 +89,7 @@ enum Camera {
 pub(super) struct Motion {
     weapon: WeaponId,
     camera: Camera,
+    retail: Option<retail::Scales>,
     back: Option<f32>,
     up: Option<f32>,
     side: Option<f32>,
@@ -108,14 +112,24 @@ impl Motion {
         let motion = Self {
             weapon,
             camera,
+            retail: retail::Scales::new(weapon, table),
             back: get(Stat::GunBack),
             up: get(Stat::GunUp),
             side: get(Stat::GunSide),
         };
-        if !motion.camera_changed() && !motion.body_changed() {
+        if motion.retail.is_none() && !motion.camera_changed() && !motion.body_changed() {
             return None;
         }
         Some(motion)
+    }
+
+    pub fn uses_joints(self) -> bool {
+        self.retail.is_some()
+    }
+
+    pub fn joint(self, target: Target, clip: &[u8], phase: f32, bone: &[u8]) -> Option<[f32; 6]> {
+        self.retail?
+            .sample(profile(self.weapon)?, target, clip, phase, bone)
     }
 
     pub fn camera_changed(self) -> bool {
@@ -165,9 +179,25 @@ impl Motion {
 
 /// A resource's virtual name may include its root and file extension.
 /// Compare the full configured path so idle, reload and look never match.
-fn clip_slot(names: &[&str], clip: &[u8]) -> Option<usize> {
+fn path(clip: &[u8]) -> &[u8] {
     let clip = clip.strip_prefix(b"resources/").unwrap_or(clip);
-    let clip = clip.strip_suffix(b".b-spline").unwrap_or(clip);
+    clip.strip_suffix(b".b-spline").unwrap_or(clip)
+}
+
+#[cfg(not(feature = "lab-template"))]
+static FIRE_PATHS: &[&str] = &[];
+
+/// Skip the gun registry lock and the interval walk on unrelated layers.
+pub(super) fn is_fire(clip: &[u8]) -> bool {
+    let clip = path(clip);
+    !clip.is_empty()
+        && FIRE_PATHS
+            .binary_search_by(|name| name.bytes().cmp(clip.iter().map(u8::to_ascii_lowercase)))
+            .is_ok()
+}
+
+fn clip_slot(names: &[&str], clip: &[u8]) -> Option<usize> {
+    let clip = path(clip);
     names
         .iter()
         .position(|name| !name.is_empty() && name.as_bytes().eq_ignore_ascii_case(clip))
@@ -185,6 +215,7 @@ mod tests {
             samples: &[],
         };
         let row = Profile {
+            name: "test",
             id: 1,
             hands: &["hands/shoot"],
             body: &["body/shoot", "body/last"],
@@ -218,6 +249,53 @@ mod tests {
             assert_eq!(m.body(&row, b"body/shoot", phase).unwrap().z, Some(0.0));
         }
         assert!(Motion::from_table(id, &Table::EMPTY).is_none());
+    }
+
+    #[cfg(feature = "lab-template")]
+    #[test]
+    fn v2_poses_matching_fire_joints_and_scales_them_independently() {
+        use crate::vostok::weapon_lab::motion::Optics;
+        use recoil::Aim;
+
+        let hands = Target::Camera(Aim::Aimed);
+        let body = Target::Body(Optics::Bare);
+        let ak = PROFILES.iter().find(|row| row.name == "wpn_ak_12").unwrap();
+        let id = WeaponId::new(ak.id).unwrap();
+        let mut table = Table::EMPTY;
+        table
+            .insert(Entry::new(id, Stat::RecoilVersion, 2.0).unwrap())
+            .unwrap();
+        let sample = |table: &Table, target, clip: &[u8], bone: &[u8]| {
+            Motion::from_table(id, table)
+                .unwrap()
+                .joint(target, clip, 0.25, bone)
+        };
+        let fire = ak.hands[0].as_bytes();
+        let gun = ak.body[0].as_bytes();
+        assert!(is_fire(gun) && is_fire(fire) && !is_fire(b"reload"));
+        for item in PROFILES {
+            for path in item.hands.iter().chain(item.body).filter(|s| !s.is_empty()) {
+                assert!(is_fire(path.as_bytes()), "{path}");
+            }
+        }
+        let arm = sample(&table, hands, fire, b"RightArm").unwrap();
+        let offset = sample(&table, body, gun, b"offset").unwrap();
+        assert_eq!(sample(&table, hands, fire, b"Item"), Some([0.0; 6]));
+        assert!(arm.iter().any(|v| v.abs() > 0.00001));
+        assert!(offset.iter().any(|v| v.abs() > 0.00001));
+        assert!(sample(&table, hands, b"reload", b"RightArm").is_none());
+        assert!(sample(&table, body, gun, b"RightArm").is_none());
+        table
+            .insert(Entry::new(id, Stat::V2Arms, 0.0).unwrap())
+            .unwrap();
+        table
+            .insert(Entry::new(id, Stat::V2Gun, 2.0).unwrap())
+            .unwrap();
+        assert_eq!(sample(&table, hands, fire, b"RightArm"), Some([0.0; 6]));
+        assert_eq!(
+            sample(&table, body, gun, b"offset"),
+            Some(offset.map(|v| v * 2.0))
+        );
     }
 
     #[cfg(feature = "lab-template")]

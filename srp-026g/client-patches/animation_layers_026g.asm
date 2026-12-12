@@ -229,7 +229,7 @@ animation_layers_local_bone_matrix:     ; the jump from 0x3B23A0, the stack as a
     push ecx
     call engine_evaluate_frame
 %ifdef SRP_LAB_MOTION
-    ; Avoid a Rust entry on the rest of the skeleton. The handler checks
+    ; Only V2 needs joints beyond Item and offset. The handler checks
     ; the full names and the held gun's fire clips before changing a sample.
     extern weapon_lab_on_sample
     extern SRP_LAB_HAS_MOTION
@@ -239,6 +239,8 @@ animation_layers_local_bone_matrix:     ; the jump from 0x3B23A0, the stack as a
     mov edx, [ecx]
     test edx, edx
     jz .unchanged
+    cmp dword [SRP_LAB_HAS_MOTION], 2
+    je .sample
     mov al, [edx]
     or al, 20h
     cmp al, 'i'

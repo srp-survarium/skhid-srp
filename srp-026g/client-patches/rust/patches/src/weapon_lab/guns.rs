@@ -6,7 +6,7 @@ use weapon_lab::Version;
 
 use super::apply::Values;
 use super::motion::Motion;
-use crate::vostok::weapon_lab::motion::{Actor, Target};
+use crate::vostok::weapon_lab::motion::{Actor, Optics, Target};
 use crate::vostok::second_sight::WeaponId;
 use crate::vostok::weapon_lab::DictId;
 
@@ -18,6 +18,7 @@ pub struct Gun {
     /// The version whose values it holds.
     pub holds: Version,
     pub holder: Option<Actor>,
+    pub view: (recoil::Aim, Optics),
     pub motion: Option<Motion>,
     pub pattern: Option<weapon_lab::pattern::Rule>,
 }
@@ -43,18 +44,24 @@ impl Guns {
     /// A gun seen for the first time: its baseline, holding version 0.
     pub fn add(&mut self, id: WeaponId, weapon: DictId, built: Values) -> Result<&mut Gun, Full> {
         let slot = self.guns.iter_mut().find(|slot| slot.is_none()).ok_or(Full)?;
-        Ok(slot.insert(Gun { id, weapon, built, holds: Version::GAME_DATA, holder: None, motion: None, pattern: None }))
+        Ok(slot.insert(Gun { id, weapon, built, holds: Version::GAME_DATA, holder: None, view: (recoil::Aim::Hip, Optics::Bare), motion: None, pattern: None }))
     }
 
     /// Draw workers take a copy and release the lock before sampling the clip.
-    pub fn motion(&self, target: Target) -> Option<Motion> {
+    pub fn motion(&self, actor: Actor, item: WeaponId, bone: &[u8]) -> Option<(Motion, Target)> {
         self.guns.iter().flatten().find_map(|gun| {
             let motion = gun.motion?;
-            let applies = match target {
-                Target::Camera(player) => gun.holder == Some(player) && motion.camera_changed(),
-                Target::Body(id) => gun.id == id && motion.body_changed(),
-            };
-            applies.then_some(motion)
+            if gun.holder == Some(actor)
+                && (motion.uses_joints() || (motion.camera_changed() && bone.eq_ignore_ascii_case(b"Item")))
+            {
+                Some((motion, Target::Camera(gun.view.0)))
+            } else if gun.id == item
+                && (motion.uses_joints() || (motion.body_changed() && bone.eq_ignore_ascii_case(b"offset")))
+            {
+                Some((motion, Target::Body(gun.view.1)))
+            } else {
+                None
+            }
         })
     }
 

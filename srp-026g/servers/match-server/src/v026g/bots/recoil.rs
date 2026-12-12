@@ -95,7 +95,15 @@ pub struct Kick {
     /// `recoil_power`.
     pub power: f32,
     rule: Weapon,
-    pub(super) pattern: Option<(recoil::pattern::Rule, f32)>,
+    pub(super) pattern: Option<Pattern>,
+}
+
+#[derive(Clone,Copy,Debug,PartialEq)]
+pub(super) struct Pattern {
+    pub rule: recoil::pattern::Rule,
+    pub table: &'static weapon_lab::Table,
+    pub id: weapon_lab::WeaponId,
+    pub zoom: f32,
 }
 
 impl Kick {
@@ -365,7 +373,7 @@ impl Recoil {
             let next = (t + TICK_MS).min(now);
             if let Some((fired, aim)) = &mut self.fired {
                 match self.kick.pattern {
-                    Some((pattern, _)) => pattern.tick(fired, rule.kick.interval_s, *aim, GameTime(t), GameTime(next)),
+                    Some(pattern) => pattern.rule.tick(fired, rule.kick.interval_s, *aim, GameTime(t), GameTime(next)),
                     None => fired.tick(&rule, GameTime(t), GameTime(next)),
                 }
             }
@@ -385,12 +393,16 @@ impl Recoil {
         let before = self.fired.map(|(fired, _)| fired);
         let game = KitGame(self.scale);
         let fired = match self.kick.pattern {
-            Some((pattern, zoom)) => pattern.shot(
-                before,
-                rule.kick.interval_s,
-                recoil::pattern::Shot { at: shot.at, aim, zoom, jitter: recoil::pattern::Jitter::CENTRE },
-                &game,
-            ),
+            Some(pattern) => {
+                let zoom = if aim == Aim::Aimed { pattern.zoom } else { 1.0 };
+                pattern.rule.shot_with(
+                    before,
+                    rule.kick.interval_s,
+                    recoil::pattern::Shot { at: shot.at, aim, zoom, jitter: recoil::pattern::Jitter::CENTRE },
+                    &game,
+                    |step| pattern.table.edit_step(pattern.id, step, f32::sin_cos),
+                ).0
+            }
             None => recoil::shot(before, rule, &shot, &game),
         };
         self.fired = Some((fired, aim));

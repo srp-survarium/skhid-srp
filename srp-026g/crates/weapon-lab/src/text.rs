@@ -23,6 +23,7 @@ pub trait GameData {
     /// The value the game data gives the weapon (before its gun's own
     /// modifications); `None`: this item or set has no such value.
     fn base(&self, weapon: WeaponId, stat: Stat) -> Option<f32>;
+    fn profile(&self, _weapon: WeaponId) -> Option<crate::pattern::Profile> { None }
 }
 
 /// Why a file is not taken: its line (from 1) and the reason.
@@ -63,7 +64,7 @@ impl Reason {
             Reason::OutOfRange(stat) => return write_range(out, stat),
             Reason::NotOfWeapon => "this item or set has no such value",
             Reason::Twice => "the value is set twice",
-            Reason::TooMany => "more changed values than the lab holds (512)",
+            Reason::TooMany => "more changed values than the lab holds (768)",
         };
         out.put(reason.as_bytes());
     }
@@ -118,7 +119,7 @@ pub fn parse(text: &[u8], data: &impl GameData) -> Result<Table, ParseError> {
     enum Section {
         Before,
         EmptySet,
-        Item(WeaponId),
+        Item(WeaponId, Option<crate::pattern::Profile>),
     }
     let mut section = Section::Before;
     let text = text.strip_prefix(b"\xef\xbb\xbf").unwrap_or(text);
@@ -131,7 +132,7 @@ pub fn parse(text: &[u8], data: &impl GameData) -> Result<Table, ParseError> {
         if let Some(name) = line.strip_prefix(b"[") {
             let name = name.strip_suffix(b"]").ok_or(at(Reason::NotALine))?.trim_ascii();
             section = match data.weapon(name) {
-                Some(id) => Section::Item(id),
+                Some(id) => Section::Item(id, data.profile(id)),
                 None if name.starts_with(b"set.") && name.len() > 4 => Section::EmptySet,
                 None => return Err(at(Reason::UnknownWeapon)),
             };
@@ -140,26 +141,43 @@ pub fn parse(text: &[u8], data: &impl GameData) -> Result<Table, ParseError> {
         let at_sign = line.iter().position(|&c| c == b'=').ok_or(at(Reason::NotALine))?;
         let (name, value) = line.split_at_checked(at_sign).ok_or(at(Reason::NotALine))?;
         let value = value.get(1..).unwrap_or_default().trim_ascii();
-        let weapon = match section {
+        let (weapon, profile) = match section {
             Section::Before => return Err(at(Reason::NoWeapon)),
             Section::EmptySet => return Err(at(Reason::NotOfWeapon)),
-            Section::Item(id) => id,
+            Section::Item(id, profile) => (id,profile),
         };
-        let stat = Stat::named(name.trim_ascii()).ok_or(at(Reason::UnknownName))?;
-        let value = read_number(value).ok_or(at(Reason::NotANumber))?;
-        let base = data.base(weapon, stat).ok_or(at(Reason::NotOfWeapon))?;
-        if value.to_bits() == base.to_bits() {
-            // The game data's own value; set twice is still caught below
-            // only for overrides, as it changes nothing.
-            continue;
+        let name = name.trim_ascii();
+        let (name,index)=if let Some(key)=name.strip_suffix(b"]") {
+            let at_index=key.iter().position(|&b|b==b'[').ok_or(at(Reason::UnknownName))?;
+            let (field,tail)=key.split_at_checked(at_index).ok_or(at(Reason::UnknownName))?;
+            let index=tail.get(1..).and_then(|b|b.iter().try_fold(0u8, |n,b| {
+                n.checked_mul(10)?.checked_add(b.checked_sub(b'0').filter(|v|*v<=9)?)
+            })).filter(|n|*n!=0).ok_or(at(Reason::NotOfWeapon))?;
+            (field,index)
+        } else {(name,0)};
+        let one;
+        let stats:&[Stat]=match name {
+            b"v2_hip" => &crate::tuning::SHOTS[0],
+            b"v2_aim" => &crate::tuning::SHOTS[1],
+            b"v2_hip_zoom" => &crate::tuning::ZOOM[0],
+            b"v2_aim_zoom" => &crate::tuning::ZOOM[1],
+            _=>{one=Stat::named(name).ok_or(at(Reason::UnknownName))?;core::slice::from_ref(&one)}
+        };
+        let mut fields=value.split(|&b|b==b',');
+        for &stat in stats {
+            if (index==0)!=(stat.index_limit()==0) || index>stat.index_limit() {return Err(at(Reason::NotOfWeapon))}
+            let value=fields.next().and_then(|s|read_number(s.trim_ascii())).ok_or(at(Reason::NotANumber))?;
+            let base=if stat.profile_value() {
+                profile.and_then(|p|stat.profile_base(p,index))
+            } else {data.base(weapon,stat)}.ok_or(at(Reason::NotOfWeapon))?;
+            if value.to_bits()==base.to_bits(){continue}
+            let entry=Entry::indexed(weapon,stat,index,value).ok_or(at(Reason::OutOfRange(stat)))?;
+            table.insert(entry).map_err(|error|at(match error {
+                InsertError::Full=>Reason::TooMany,
+                InsertError::Twice=>Reason::Twice,
+            }))?;
         }
-        let entry = Entry::new(weapon, stat, value).ok_or(at(Reason::OutOfRange(stat)))?;
-        table.insert(entry).map_err(|error| {
-            at(match error {
-                InsertError::Full => Reason::TooMany,
-                InsertError::Twice => Reason::Twice,
-            })
-        })?;
+        if fields.next().is_some(){return Err(at(Reason::NotANumber))}
     }
     Ok(table)
 }
@@ -181,6 +199,17 @@ pub fn write_value(sink: &mut impl Sink, stat: Stat, value: f32) {
     sink.put(stat.name().as_bytes());
     sink.put(b" = ");
     sink.put(number(value).as_bytes());
+    sink.put(b"\r\n");
+}
+
+/// Write a sparse row without filling in any of its neighbouring values.
+pub fn write_entry(sink: &mut impl Sink, entry:Entry) {
+    if entry.index()==0 {return write_value(sink,entry.stat(),entry.value())}
+    sink.put(entry.stat().name().as_bytes());
+    sink.put(b"[");
+    sink.put(number(f32::from(entry.index())).as_bytes());
+    sink.put(b"] = ");
+    sink.put(number(entry.value()).as_bytes());
     sink.put(b"\r\n");
 }
 
@@ -470,6 +499,7 @@ mod tests {
         }
         fn base(&self, weapon: WeaponId, stat: Stat) -> Option<f32> {
             match (weapon.get(), stat) {
+                (_, s) if s.profile_value() => None, // This fixture has no donor profiles.
                 (20, Stat::ReloadStart) => None,
                 (_, Stat::Damage) => Some(0.5),
                 (_, Stat::Magazine) => Some(30.0),

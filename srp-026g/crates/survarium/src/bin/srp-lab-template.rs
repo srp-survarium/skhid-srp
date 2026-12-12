@@ -84,6 +84,12 @@ const PATTERN: &[(Stat, &str)] = &[
     ),
 ];
 
+const ANIMATION: &[(Stat, &str)] = &[
+    (Stat::V2Camera, "Camera track multiplier (0 to 5)"),
+    (Stat::V2Arms, "Hands and arms multiplier (0 to 5)"),
+    (Stat::V2Gun, "Item motion multiplier (0 to 5)"),
+];
+
 const RECOIL: &[(Stat, &str)] = &[
     (Stat::Rpm, "Fire rate (rpm)"),
     (Stat::TopMin, "Up min"),
@@ -247,6 +253,7 @@ fn angles(pair: &Angles) -> String {
 
 fn profiles(simulator: &Simulator) -> String {
     use std::fmt::Write as _;
+    let mut paths = std::collections::BTreeSet::new();
     let hk = &simulator.weapons["wpn_hk416"].shot;
     assert!(!hk.aimed().up.is_empty() && !hk.aimed().side.is_empty());
     let mut out = format!(
@@ -275,17 +282,25 @@ fn profiles(simulator: &Simulator) -> String {
             .unwrap_or_else(|| panic!("{name} has no fire state"));
         let hands = clips(fire, "user_animations");
         let body = clips(fire, "animations");
+        paths.extend(
+            hands
+                .iter()
+                .chain(&body)
+                .map(|name| name.to_ascii_lowercase()),
+        );
         let still = Motion::default();
         let shot = simulator.weapons.get(name).map_or(&still, |w| &w.shot);
         let gun = &shot.gun;
         for (stat, value) in shot.peaks() {
             assert!(stat.domain().holds(value), "{name} {stat:?} {value}");
         }
-        writeln!(out, "Profile {{ id: {}, hands: &{hands:?}, body: &{body:?}, hip: {}, aimed: {}, gun: [{}, {}, {}] }},",
+        writeln!(out, "Profile {{ name: {name:?}, id: {}, hands: &{hands:?}, body: &{body:?}, hip: {}, aimed: {}, gun: [{}, {}, {}] }},",
             row.dict_id, angles(&shot.camera.hip), angles(shot.aimed()),
             axis(&gun.back), axis(&gun.up), axis(&gun.side)).unwrap();
     }
     out.push_str("];\n");
+    let paths = paths.into_iter().collect::<Vec<_>>();
+    writeln!(out, "static FIRE_PATHS: &[&str] = &{paths:?};").unwrap();
     out
 }
 
@@ -357,6 +372,13 @@ impl Template {
             self.put(b"# V2 uses this weapon's 0.69 shot sequence and recovery. Leave all three multipliers at 1 to start.\r\n");
             self.put(b"# Both versions use rpm. V2 ignores V1 recoil, Way back and Hip shake. Camera wobble and Gun kick stay separate.\r\n");
         }
+        self.group(view, &mut values, "V2 animation", ANIMATION);
+        if let View::Example = view {
+            self.put(b"# V2 uses 0.69d animation. 1 = original movement, 0 = still. Explicit camera and gun edits take priority.\r\n");
+            self.put(b"# V2 step columns are strength, direction in degrees (90 = up), spread added after this shot.\r\n");
+            self.put(b"#   v2_aim[1] = 1.25, 90, 4\r\n# V2 zoom columns are extra recoil and extra spread. 0.25 adds 25%.\r\n");
+            self.put(b"#   v2_aim_zoom[4] = 0.35, 0.2\r\n# Cooldown and recovery per shot are seconds. Higher accuracy reduces variation.\r\n");
+        }
         self.group(view, &mut values, "Fire rate and V1 recoil", RECOIL);
         self.group(view, &mut values, "Way back", WAY_BACK);
         let still = Motion::default();
@@ -380,7 +402,8 @@ impl Template {
     }
 }
 
-fn template(simulator: &Simulator) -> Template {
+fn template(simulator: &Simulator, bank: &'static [u8]) -> Template {
+    let mut ids = BTreeMap::new();
     let mut weapons = BTreeMap::new();
     let mut armor = BTreeMap::new();
     for row in &Dictionary::shared().items {
@@ -396,6 +419,7 @@ fn template(simulator: &Simulator) -> Template {
             if item.number("parameters", "rounds_per_minute").is_none() {
                 continue;
             }
+            ids.insert(key, row.dict_id);
             weapons.insert(key, item)
         } else {
             armor.insert(key, Item::Armor(config))
@@ -424,6 +448,39 @@ fn template(simulator: &Simulator) -> Template {
             out.put(b"\r\n");
             if let Item::Weapon(_) = &item {
                 out.weapon(View::Editable, key, &item, simulator);
+                if !bank.is_empty() {
+                    let profile = weapon_lab::pattern::Profile::find(bank, ids[key])
+                        .expect("missing V2 weapon");
+                    for (aim, controls, _, _) in weapon_lab::tuning::modes() {
+                        let mode = match aim {
+                            weapon_lab::pattern::Aim::Hip => "hip",
+                            weapon_lab::pattern::Aim::Aimed => "aim",
+                        };
+                        writeln!(out.0, "# V2 {mode} recovery and accuracy\r").unwrap();
+                        for stat in controls {
+                            text::write_value(
+                                &mut out,
+                                stat,
+                                stat.profile_base(profile, 0).unwrap(),
+                            );
+                        }
+                        writeln!(out.0, "# Zoom level | extra recoil, extra spread\r").unwrap();
+                        for slot in 1..=8 {
+                            let [kick, spread] = profile.zoom(aim, slot).unwrap();
+                            writeln!(out.0, "v2_{mode}_zoom[{slot}] = {kick}, {spread}\r").unwrap();
+                        }
+                        writeln!(out.0, "# Shot | strength, direction, spread\r").unwrap();
+                        for n in 1..=profile.steps(aim) {
+                            let row = profile.step(aim, n).unwrap();
+                            writeln!(
+                                out.0,
+                                "v2_{mode}[{n}] = {}, {}, {}\r",
+                                row.strength, row.degrees, row.spread
+                            )
+                            .unwrap();
+                        }
+                    }
+                }
                 continue;
             }
             text::write_weapon(&mut out, key);
@@ -461,18 +518,21 @@ fn main() {
         .expect("path to the release calculator's calc.js");
     let script = std::fs::read_to_string(calculator).expect("read calculator");
     let simulator = Simulator::read(&script);
-    if let Some(path) = std::env::args_os().nth(3) {
+    let bank = if let Some(path) = std::env::args_os().nth(3) {
         let leaves =
             std::env::var_os("SRP_LAB_RECOIL_LEAVES").expect("0.69d game.options --leaves dump");
         let bank =
             pattern::build(&std::fs::read_to_string(leaves).expect("read 0.69d game.options dump"));
         std::fs::write(path, bank).expect("write the lab recoil bank");
-    }
+        bank
+    } else {
+        &[]
+    };
     if let Some(path) = std::env::args_os().nth(2) {
         std::fs::write(path, profiles(&simulator)).expect("write the client motion profiles");
     }
     std::io::stdout()
-        .write_all(&template(&simulator).0)
+        .write_all(&template(&simulator, bank).0)
         .unwrap();
 }
 
@@ -524,6 +584,9 @@ mod tests {
                     "v2_randomness = 1",
                     "Variation (0 to 5, 0 repeats the exact pattern)"
                 ),
+                ("v2_camera = 1", "Camera track multiplier (0 to 5)"),
+                ("v2_arms = 1", "Hands and arms multiplier (0 to 5)"),
+                ("v2_gun = 1", "Item motion multiplier (0 to 5)"),
                 ("top_min = 1.7", "Up min"),
                 ("recoil = 0.55", "Taper"),
                 ("pid_i = 10", "Build-up"),
@@ -543,7 +606,7 @@ mod tests {
         let simulator = Simulator {
             weapons: BTreeMap::new(),
         };
-        let file = String::from_utf8(template(&simulator).0).unwrap();
+        let file = String::from_utf8(template(&simulator, &[]).0).unwrap();
         let (example, _) = file.split_once("# Weapons\r\n").unwrap();
         assert!(example.starts_with("# EXAMPLE"));
         assert!(

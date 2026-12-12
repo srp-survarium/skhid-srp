@@ -1,12 +1,12 @@
 //! The lab's messages. All integers little endian; an entry is
-//! `u16 weapon, u8 stat, u32 f32 bits` ([`ENTRY`] bytes), entries in a
+//! `u16 weapon, u8 stat, u8 index, u32 f32 bits` ([`ENTRY`] bytes), entries in a
 //! table's order. Every decode checks every byte and gives typed values.
 //!
 //! ```text
 //! game -> server: 0xE0 carriers of the impossible prefix SAVE_MAGIC, resent until acked
 //!   magic[8]  u32 match_id  u8 kind
 //!     kind 1 save part: u32 save  u8 part  u8 parts  u8 count  count x entry
-//!            parts 1..=8, part < parts, PER_PART entries in each but the last
+//!            parts 1..=16, part < parts, PER_PART entries in each but the last
 //!     kind 2 holds:     u32 serial   (this game holds the table of that announcement)
 //! server -> game: 0xE4 of MAGIC, kept until acked
 //!   magic[4]  u32 match_id  u8 kind
@@ -22,10 +22,10 @@ use crate::{Entry, Stat, Table, Version, WeaponId, MAX_ENTRIES};
 /// An 0xE0 chunk never starts so (offset 0xFFFF past any total); the other
 /// carriers have other bytes 6 (0, 1: the receipts; 3: the reports; 4: the
 /// executable).
-pub const SAVE_MAGIC: [u8; 8] = [255, 255, 255, 255, 255, 255, 5, 0];
+pub const SAVE_MAGIC: [u8; 8] = [255, 255, 255, 255, 255, 255, 5, 1];
 /// Not a prefix of any other 0xE4: the game's own has no 0xFF first byte,
 /// srp's others other second bytes (`LJ`, `EX`, `RC`).
-pub const MAGIC: [u8; 4] = [255, b'W', b'L', 1];
+pub const MAGIC: [u8; 4] = [255, b'W', b'L', 2];
 /// srp's options entry of a lab match (the block after the options,
 /// `static_info::SRPX_MAGIC`): this tag, one byte, 1.
 pub const OPTIONS_TAG: u8 = 13;
@@ -35,11 +35,11 @@ pub const OPTIONS_ENTRY: [u8; 3] = [OPTIONS_TAG, 1, 1];
 pub const INPUT: u8 = 0x81;
 
 /// An entry's bytes.
-pub const ENTRY: usize = 7;
+pub const ENTRY: usize = 8;
 /// A save part's entries at most; all but the last part hold this many.
-pub const PER_PART: usize = 64;
+pub const PER_PART: usize = 48;
 /// The parts of a save at most: a whole table.
-pub const MAX_PARTS: u8 = 8;
+pub const MAX_PARTS: u8 = 16;
 const _: () = assert!(PER_PART * MAX_PARTS as usize == MAX_ENTRIES);
 /// An 0xE0 carrier's bytes at most.
 pub const MAX_CARRIER: usize = 480;
@@ -109,13 +109,13 @@ fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Option<()> {
 fn read_entry(bytes: &[u8]) -> Option<Entry> {
     let weapon = WeaponId::new(half(bytes, 0)?)?;
     let stat = Stat::from_byte(*bytes.get(2)?)?;
-    Entry::new(weapon, stat, f32::from_bits(word(bytes, 3)?))
+    Entry::indexed(weapon, stat, *bytes.get(3)?, f32::from_bits(word(bytes, 4)?))
 }
 
 fn write_entry(out: &mut [u8], entry: Entry) -> Option<()> {
     put(out, 0, &entry.weapon().get().to_le_bytes())?;
-    put(out, 2, &[entry.stat().byte()])?;
-    put(out, 3, &entry.bits().to_le_bytes())
+    put(out, 2, &[entry.stat().byte(), entry.index()])?;
+    put(out, 4, &entry.bits().to_le_bytes())
 }
 
 /// `count` entries in a table's order (each after the one before), into `table`.
@@ -127,7 +127,7 @@ fn read_entries(bytes: &[u8], table: &mut Table) -> Option<()> {
     let mut last: Option<Entry> = None;
     for bytes in entries {
         let entry = read_entry(bytes)?;
-        if last.is_some_and(|last| (last.weapon(), last.stat()) >= (entry.weapon(), entry.stat())) {
+        if last.is_some_and(|last| last.key() >= entry.key()) {
             return None;
         }
         last = Some(entry);
@@ -259,7 +259,7 @@ struct Gathering {
     save: SaveId,
     parts: u8,
     /// Bit n: part n is in.
-    got: u8,
+    got: u16,
     table: Table,
 }
 
@@ -279,7 +279,7 @@ impl Saves {
             _ => Gathering { save: part.save, parts: part.parts, got: 0, table: Table::EMPTY },
         };
         let mut gathering = gathering;
-        let bit = 1u8.checked_shl(u32::from(part.part))?;
+        let bit = 1u16.checked_shl(u32::from(part.part))?;
         if gathering.got & bit == 0 {
             for &entry in part.entries.entries() {
                 if gathering.table.insert(entry).is_err() {
@@ -289,7 +289,7 @@ impl Saves {
             }
             gathering.got |= bit;
         }
-        let all = u8::try_from(1u16.checked_shl(u32::from(gathering.parts))?.saturating_sub(1)).ok()?;
+        let all = u16::try_from(1u32.checked_shl(u32::from(gathering.parts))?.saturating_sub(1)).ok()?;
         if gathering.got == all {
             self.last_whole = Some(gathering.save);
             return Some((gathering.save, gathering.table));
@@ -481,7 +481,7 @@ mod tests {
         }
         // a weapon 0, an entry not after the one before, a stat past the list, a number out of its domain
         let entry = PART_HEAD + ENTRY;
-        for (at, value) in [(entry, 0u8), (entry + 2, 0), (entry + 2, 44), (entry + 6, 0x7F)] {
+        for (at, value) in [(entry, 0u8), (entry + 2, 0), (entry + 2, 255), (entry + 3, 1), (entry + 7, 0x7F)] {
             let mut bad = bytes.to_vec();
             bad[at] = value;
             assert!(Carrier::parse(&bad).is_none(), "byte {at} = {value}");

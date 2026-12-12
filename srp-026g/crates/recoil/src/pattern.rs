@@ -3,12 +3,13 @@
 //! bank generated from the donor configuration by srp-lab-template.
 #![forbid(unsafe_code)]
 
-use super::{Aim, Fired, Game, GameTime};
+pub use super::Aim;
+use super::{Fired, Game, GameTime};
 
-pub const MAGIC: &[u8; 4] = b"R069";
+pub const MAGIC: &[u8; 4] = b"P069";
 pub const ZOOMS: usize = 8;
-pub const HEADER: usize = (6 + ZOOMS) * 4;
-pub const STEP: usize = 12;
+pub const HEADER: usize = (6 + 2 * ZOOMS) * 4;
+pub const STEP: usize = 20;
 
 /// The number of shots still to recover. Stored as the discrete integral
 /// of shot events in the third controller lane, unused by this rule.
@@ -35,6 +36,7 @@ pub struct Scales {
 #[derive(Clone, Copy, Debug, PartialEq)]
 struct Pattern {
     header: &'static [u8; HEADER],
+    controls: [f32; 6],
     steps: &'static [[u8; STEP]],
 }
 
@@ -65,7 +67,15 @@ impl Pattern {
         let (header, bytes) = bytes.split_first_chunk::<HEADER>()?;
         let (steps, tail) = bytes.split_at_checked(usize::from(count) * STEP)?;
         let (steps, _) = steps.as_chunks::<STEP>();
-        Some((Self { header, steps }, tail))
+        let controls = core::array::from_fn(|i| number(&header[i * 4..]));
+        Some((
+            Self {
+                header,
+                steps,
+                controls,
+            },
+            tail,
+        ))
     }
 
     fn valid(self) -> bool {
@@ -78,7 +88,20 @@ impl Pattern {
     }
 
     fn field(self, n: usize) -> f32 {
-        self.header.get(n * 4..).map_or(0.0, number)
+        self.controls
+            .get(n)
+            .copied()
+            .unwrap_or_else(|| self.header.get(n * 4..).map_or(0.0, number))
+    }
+
+    fn step(self, index: usize) -> Option<Step> {
+        let bytes = self.steps.get(index)?;
+        Some(Step {
+            strength: number(bytes),
+            degrees: number(&bytes[4..]),
+            spread: number(&bytes[8..]),
+            vector: [number(&bytes[12..]), number(&bytes[16..])],
+        })
     }
 
     fn cooldown_ms(self) -> u32 {
@@ -130,7 +153,61 @@ pub fn validate(bytes: &'static [u8]) -> Option<usize> {
     (count != 0).then_some(count)
 }
 
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Step {
+    pub strength: f32,
+    pub degrees: f32,
+    pub spread: f32,
+    vector: [f32; 2],
+}
+
+impl Step {
+    /// Preserve the source vector until a user changes its length or angle.
+    pub fn edit(&mut self, strength: f32, degrees: f32, sin_cos: impl FnOnce(f32) -> (f32, f32)) {
+        if self.strength != strength || self.degrees != degrees {
+            let (s, c) = sin_cos(degrees.to_radians());
+            self.strength = strength;
+            self.degrees = degrees;
+            self.vector = [c * (strength / 100.0), s * (strength / 100.0)];
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Selection {
+    pub aim: Aim,
+    pub index: u8,
+    pub zoom: u8,
+    pub step: Step,
+    pub zoom_recoil: f32,
+    pub zoom_spread: f32,
+}
+
 impl Profile {
+    pub fn steps(self, aim: Aim) -> u8 {
+        self.select(aim).steps.len() as u8
+    }
+
+    pub fn step(self, aim: Aim, index: u8) -> Option<Step> {
+        self.select(aim).step(usize::from(index.checked_sub(1)?))
+    }
+
+    pub fn zoom(self, aim: Aim, slot: u8) -> Option<[f32; 2]> {
+        let n = usize::from(slot.checked_sub(1)?);
+        if n >= ZOOMS {
+            return None;
+        }
+        let p = self.select(aim);
+        Some([p.field(6 + n), p.field(6 + ZOOMS + n)])
+    }
+
+    pub fn controls(&mut self, aim: Aim) -> &mut [f32; 6] {
+        match aim {
+            Aim::Aimed => &mut self.aimed.controls,
+            Aim::Hip => &mut self.hip.controls,
+        }
+    }
+
     pub fn find(bank: &'static [u8], id: u16) -> Option<Self> {
         let mut bytes = bank.strip_prefix(MAGIC)?;
         while !bytes.is_empty() {
@@ -180,17 +257,41 @@ impl Rule {
     }
 
     pub fn shot(self, before: Option<Fired>, interval: f32, shot: Shot, game: &impl Game) -> Fired {
+        self.shot_with(before, interval, shot, game, |_| {}).0
+    }
+
+    /// The selected row also supplies the dispersion applied after this shot.
+    pub fn shot_with(
+        self,
+        before: Option<Fired>,
+        interval: f32,
+        shot: Shot,
+        game: &impl Game,
+        edit: impl FnOnce(&mut Selection),
+    ) -> (Fired, f32) {
         let profile = self.profile.select(shot.aim);
         let count = before.map_or(0, |f| profile.remaining(f, shot.at, game));
         let at = before.map_or([0.0; 3], |f| f.at);
         // next_kick 0x2004024d0 holds the last step past the end of the list.
-        let step = &profile.steps[usize::from(count).min(profile.steps.len() - 1)];
-        let x = number(step);
-        let y = number(&step[4..]);
-        let length = number(&step[8..]);
-        let slot = ((shot.zoom + 0.5) as usize).clamp(1, ZOOMS) - 1;
+        let index = count.saturating_add(1).min(self.profile.steps(shot.aim));
+        let zoom = ((shot.zoom + 0.5) as u8).clamp(1, ZOOMS as u8);
+        let mut selected = Selection {
+            aim: shot.aim,
+            index,
+            zoom,
+            step: self
+                .profile
+                .step(shot.aim, index)
+                .expect("a validated sequence has steps"),
+            zoom_recoil: profile.field(5 + usize::from(zoom)),
+            zoom_spread: profile.field(5 + ZOOMS + usize::from(zoom)),
+        };
+        edit(&mut selected);
+        let [x, y] = selected.step.vector;
+        let length = selected.step.strength / 100.0;
+        let spread = selected.step.spread * (1.0 + selected.zoom_spread);
         let size = game
-            .modified(length * (1.0 + profile.field(6 + slot)))
+            .modified(length * (1.0 + selected.zoom_recoil))
             .max(0.0);
         let scale = if length > 0.0 { size / length } else { 0.0 };
         let radius = length / profile.field(5) * self.scales.randomness;
@@ -202,13 +303,16 @@ impl Rule {
         let duration = Self::duration(interval);
         let speed =
             core::array::from_fn(|i| ((at[i] + delta[i]).clamp(-1.0, 1.0) - at[i]) / duration);
-        Fired {
-            shot: shot.at,
-            at,
-            speed,
-            error: [0.0; 3],
-            integral: [0.0, 0.0, f32::from(count.saturating_add(1))],
-        }
+        (
+            Fired {
+                shot: shot.at,
+                at,
+                speed,
+                error: [0.0; 3],
+                integral: [0.0, 0.0, f32::from(count.saturating_add(1))],
+            },
+            spread,
+        )
     }
 
     /// The cooldown starts at the shot. At its end the return controller
@@ -259,8 +363,38 @@ mod tests {
         bytes.extend([7, 0, 2, 2]);
         for amount in [0.02_f32, 0.01] {
             for n in [
-                10.0, 0.0, 0.0, 0.125, 0.25, 4.0, 0.0, 0.0, 0.25, 0.5, 0.5, 0.5, 0.5, 0.5, 0.0,
-                amount, amount, -amount, 0.0, amount,
+                10.0,
+                0.0,
+                0.0,
+                0.125,
+                0.25,
+                4.0,
+                0.0,
+                0.0,
+                0.25,
+                0.5,
+                0.5,
+                0.5,
+                0.5,
+                0.5,
+                0.0,
+                0.0,
+                0.0,
+                0.25,
+                0.0,
+                0.0,
+                0.0,
+                0.0,
+                amount * 100.0,
+                90.0,
+                2.0,
+                0.0,
+                amount,
+                amount * 100.0,
+                180.0,
+                1.0,
+                -amount,
+                0.0,
             ] {
                 bytes.extend(n.to_le_bytes());
             }

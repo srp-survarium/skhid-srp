@@ -26,6 +26,7 @@
 
 pub use recoil::pattern;
 pub mod gear;
+pub mod tuning;
 pub mod text;
 pub mod wire;
 pub mod world;
@@ -225,6 +226,31 @@ stats! {
     V2Vertical "v2_vertical" "pattern" "vertical" from(0.0, 5.0);
     V2Horizontal "v2_horizontal" "pattern" "horizontal" from(0.0, 5.0);
     V2Randomness "v2_randomness" "pattern" "randomness" from(0.0, 5.0);
+    V2Camera "v2_camera" "pattern" "v2_camera" from(0.0, 5.0);
+    V2Arms "v2_arms" "pattern" "v2_arms" from(0.0, 5.0);
+    V2Gun "v2_gun" "pattern" "v2_gun" from(0.0, 5.0);
+    V2HipP "v2_hip_pid_p" "pattern" "v2_hip_pid_p" from(0.0, 1000.0);
+    V2HipI "v2_hip_pid_i" "pattern" "v2_hip_pid_i" from(0.0, 1000.0);
+    V2HipD "v2_hip_pid_d" "pattern" "v2_hip_pid_d" from(0.0, 10.0);
+    V2HipCooldown "v2_hip_cooldown" "pattern" "v2_hip_cooldown" from(0.0, 10.0);
+    V2HipRecovery "v2_hip_recovery_per_shot" "pattern" "v2_hip_recovery_per_shot" from(0.0, 5.0);
+    V2HipAccuracy "v2_hip_accuracy" "pattern" "v2_hip_accuracy" above(0.0, 1000.0);
+    V2HipStrength "v2_hip_strength" "pattern" "v2_hip_strength" from(0.0, 100.0);
+    V2HipAngle "v2_hip_angle" "pattern" "v2_hip_angle" from(-360.0, 360.0);
+    V2HipSpread "v2_hip_spread" "pattern" "v2_hip_spread" from(0.0, 100.0);
+    V2HipZoomKick "v2_hip_zoom_kick" "pattern" "v2_hip_zoom_kick" from(-1.0, 10.0);
+    V2HipZoomSpread "v2_hip_zoom_spread" "pattern" "v2_hip_zoom_spread" from(-1.0, 10.0);
+    V2AimP "v2_aim_pid_p" "pattern" "v2_aim_pid_p" from(0.0, 1000.0);
+    V2AimI "v2_aim_pid_i" "pattern" "v2_aim_pid_i" from(0.0, 1000.0);
+    V2AimD "v2_aim_pid_d" "pattern" "v2_aim_pid_d" from(0.0, 10.0);
+    V2AimCooldown "v2_aim_cooldown" "pattern" "v2_aim_cooldown" from(0.0, 10.0);
+    V2AimRecovery "v2_aim_recovery_per_shot" "pattern" "v2_aim_recovery_per_shot" from(0.0, 5.0);
+    V2AimAccuracy "v2_aim_accuracy" "pattern" "v2_aim_accuracy" above(0.0, 1000.0);
+    V2AimStrength "v2_aim_strength" "pattern" "v2_aim_strength" from(0.0, 100.0);
+    V2AimAngle "v2_aim_angle" "pattern" "v2_aim_angle" from(-360.0, 360.0);
+    V2AimSpread "v2_aim_spread" "pattern" "v2_aim_spread" from(0.0, 100.0);
+    V2AimZoomKick "v2_aim_zoom_kick" "pattern" "v2_aim_zoom_kick" from(-1.0, 10.0);
+    V2AimZoomSpread "v2_aim_zoom_spread" "pattern" "v2_aim_zoom_spread" from(-1.0, 10.0);
 }
 
 impl Stat {
@@ -268,16 +294,23 @@ impl Stat {
 pub struct Entry {
     weapon: WeaponId,
     stat: Stat,
+    index: u8,
     bits: u32,
 }
 
 impl Entry {
     /// `None`: the number is not of the value's domain.
     pub fn new(weapon: WeaponId, stat: Stat, value: f32) -> Option<Self> {
+        Self::indexed(weapon, stat, u8::from(stat.index_limit() > 0), value)
+    }
+
+    /// Indexed rows start at 1. Scalar values have no index on the wire.
+    pub fn indexed(weapon: WeaponId, stat: Stat, index: u8, value: f32) -> Option<Self> {
+        if (index == 0) != (stat.index_limit() == 0) || index > stat.index_limit() { return None }
         if let Some(kind) = stat.modifier().and_then(gear::Modifier::packed) {
             srp_modifier_kinds::SetLine::new(kind, value)?;
         }
-        stat.domain().holds(value).then_some(Self { weapon, stat, bits: value.to_bits() })
+        stat.domain().holds(value).then_some(Self { weapon, stat, index, bits: value.to_bits() })
     }
 
     pub const fn weapon(self) -> WeaponId {
@@ -296,16 +329,18 @@ impl Entry {
         self.bits
     }
 
-    const fn key(self) -> (WeaponId, Stat) {
-        (self.weapon, self.stat)
+    pub const fn index(self) -> u8 { self.index }
+
+    const fn key(self) -> (WeaponId, Stat, u8) {
+        (self.weapon, self.stat, self.index)
     }
 
-    const PLACEHOLDER: Entry = Entry { weapon: WeaponId(1), stat: Stat::Damage, bits: 0 };
+    const PLACEHOLDER: Entry = Entry { weapon: WeaponId(1), stat: Stat::Damage, index: 0, bits: 0 };
 }
 
 /// The most overrides a table holds: a few values of a few dozen guns at a
 /// time, with room. It goes to the server in [`wire::MAX_PARTS`] carriers.
-pub const MAX_ENTRIES: usize = 512;
+pub const MAX_ENTRIES: usize = 768;
 
 /// Why an entry does not go into a table.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -332,7 +367,7 @@ impl Table {
         if self.get(id, Stat::RecoilVersion) != Some(2.0) { return None }
         let scale = |stat| self.get(id, stat).unwrap_or(1.0);
         Some(pattern::Rule {
-            profile: pattern::Profile::find(bank, id.get())?,
+            profile: self.tuned_profile(id, pattern::Profile::find(bank, id.get())?),
             scales: pattern::Scales {
                 vertical: scale(Stat::V2Vertical),
                 horizontal: scale(Stat::V2Horizontal),
@@ -357,8 +392,12 @@ impl Table {
 
     /// The override of `weapon`'s `stat`, if the table has one.
     pub fn get(&self, weapon: WeaponId, stat: Stat) -> Option<f32> {
+        self.get_at(weapon, stat, 0)
+    }
+
+    pub fn get_at(&self, weapon: WeaponId, stat: Stat, index: u8) -> Option<f32> {
         let entries = self.entries();
-        let at = entries.binary_search_by_key(&(weapon, stat), |entry| entry.key()).ok()?;
+        let at = entries.binary_search_by_key(&(weapon, stat, index), |entry| entry.key()).ok()?;
         entries.get(at).map(|entry| entry.value())
     }
 
@@ -410,7 +449,7 @@ mod tests {
 
     #[test]
     fn the_stats_are_the_spec_list_and_their_bytes_read_back() {
-        assert_eq!(Stat::ALL.iter().filter(|s| s.for_gun()).count(), 61);
+        assert_eq!(Stat::ALL.iter().filter(|s| s.for_gun()).count(), 86);
         for (n, stat) in Stat::ALL.iter().enumerate() {
             assert_eq!(usize::from(stat.byte()), n);
             assert_eq!(Stat::from_byte(stat.byte()), Some(*stat));

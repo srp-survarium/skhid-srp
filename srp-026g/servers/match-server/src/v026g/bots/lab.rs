@@ -36,13 +36,14 @@ impl Weapons {
         if table.is_empty() {
             return Self::game_data();
         }
-        static MADE: Mutex<Vec<(Box<Table>, Weapons)>> = Mutex::new(Vec::new());
+        static MADE: Mutex<Vec<(&'static Table, Weapons)>> = Mutex::new(Vec::new());
         let mut made = MADE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Some((_, weapons)) = made.iter().find(|(of, _)| **of == *table) {
             return *weapons;
         }
+        let table: &'static Table = Box::leak(Box::new(*table));
         let weapons = Self::with_table(survarium::v026g::weapons::all().iter().map(|w| tuned(w, table)).collect(), table);
-        made.push((Box::new(*table), weapons));
+        made.push((table, weapons));
         weapons
     }
 
@@ -51,14 +52,16 @@ impl Weapons {
         Self::with_table(rows, &Table::EMPTY)
     }
 
-    fn with_table(rows: Vec<WeaponParams>, table: &Table) -> Self {
+    fn with_table(rows: Vec<WeaponParams>, table: &'static Table) -> Self {
         let guns = guns::Table::of(rows);
         let mut kicks = recoil::kicks_of(guns.weapons);
         if !table.is_empty() {
             let bank = crate::v026g::weapon_lab::patterns();
             for (kick, w) in kicks.iter_mut().zip(guns.weapons) {
                 if let Some(id) = WeaponId::new(w.dict_id) {
-                    kick.pattern = table.pattern(id, bank).map(|rule| (rule, w.optic.zoom().recip()));
+                    kick.pattern = table.pattern(id, bank).map(|rule| recoil::Pattern {
+                        rule, table, id, zoom: w.optic.zoom().recip(),
+                    });
                 }
             }
         }
@@ -92,7 +95,14 @@ pub fn tuned(w: &WeaponParams, table: &Table) -> WeaponParams {
 fn set(w: &mut WeaponParams, stat: Stat, value: f32) {
     match stat {
         // Selected separately on the kick in Weapons::with_table.
-        Stat::RecoilVersion | Stat::V2Vertical | Stat::V2Horizontal | Stat::V2Randomness => {}
+        Stat::RecoilVersion | Stat::V2Vertical | Stat::V2Horizontal | Stat::V2Randomness
+        | Stat::V2Camera | Stat::V2Arms | Stat::V2Gun | Stat::V2HipP
+        | Stat::V2HipI | Stat::V2HipD | Stat::V2HipCooldown | Stat::V2HipRecovery
+        | Stat::V2HipAccuracy | Stat::V2HipStrength | Stat::V2HipAngle | Stat::V2HipSpread
+        | Stat::V2HipZoomKick | Stat::V2HipZoomSpread | Stat::V2AimP | Stat::V2AimI
+        | Stat::V2AimD | Stat::V2AimCooldown | Stat::V2AimRecovery | Stat::V2AimAccuracy
+        | Stat::V2AimStrength | Stat::V2AimAngle | Stat::V2AimSpread | Stat::V2AimZoomKick
+        | Stat::V2AimZoomSpread => {}
         Stat::Damage => w.bullet_damage = value,
         Stat::Pierce => w.bullet_pierce = value,
         Stat::Stopping => w.stopping_power = value,
@@ -235,6 +245,13 @@ mod tests {
         assert!(held.x() < 0.0);
         held.retune(stock.kicks);
         assert_eq!((held.x(), held.y()), (0.0, 0.0));
+        let id = WeaponId::new(Dictionary::shared().item_named("ak_12").unwrap().dict_id).unwrap();
+        let mut edits = table(&[("ak_12", Stat::RecoilVersion, 2.0), ("ak_12", Stat::Rpm, 600.0)]);
+        edits.insert(Entry::indexed(id, Stat::V2AimStrength, 1, 2.5).unwrap()).unwrap();
+        held.retune(Weapons::under(&edits).kicks);
+        held.mean_shot(190.0, (Aim::Aimed, Posture::Standing));
+        held.update(290);
+        assert!((held.y() - 0.025).abs() < 1e-6);
     }
 
     /// A lab whose version 1, `table`, is switched to at `at`.

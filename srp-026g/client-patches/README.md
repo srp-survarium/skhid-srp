@@ -8582,9 +8582,10 @@ the match's own sides by the options' tag 10. The design and what was built:
 ## Weapon lab (patch 330, unreleased)
 
 In a match whose options carry srp's lab entry (tag 13, a lab server's `SRP_WEAPON_LAB=on`),
-`weapon-lab.txt` beside the game's exe is a table of weapon, armour and set values. The game makes it from its
-game data at the first lab match, looks at it twice a second and takes a save that stood for
-two looks; it sends the table to the match server, holds the tables the server announces, and
+`weapon-lab.txt` beside the game's exe is a table of weapon, armour and set values. The balance build creates
+the file at startup if missing. It embeds the sorted template, the 0.69d shot data and fire
+curves in a lab-only arena with a 5 MiB limit. During a match the game checks twice a second
+and takes a save after two stable reads. It sends the table to the match server, holds the tables the server announces, and
 plays the saver's switch input (0x81) at its tick in every replay of it. Each gun's values as
 it was built are kept once and every version is applied from them: the fields its loaders set,
 the paces of its states (`fields_026g.tsv`) and patch 274's recoil tuning (`recoil::tune`). The

@@ -38,6 +38,9 @@ fn encode(fields: &Fields<'_>, mode: &str) -> (u8, Vec<u8>) {
     for slot in 0..ZOOMS {
         put(get(&format!("zoom_factor_recoil_multiplier[{slot}]")));
     }
+    for slot in 0..ZOOMS {
+        put(get(&format!("zoom_factor_dispersion_multiplier[{slot}]")));
+    }
     let count = fields
         .keys()
         .filter(|key| {
@@ -50,9 +53,11 @@ fn encode(fields: &Fields<'_>, mode: &str) -> (u8, Vec<u8>) {
         let (sin, cos) = angle.sin_cos();
         // Loader 0x200400dff..0x200400e95. The fourth float in each
         // engine step is for dispersion and never enters next_kick.
+        put(get(&format!("shots_params[{index}][0]")));
+        put(get(&format!("shots_params[{index}][1]")));
+        put(get(&format!("shots_params[{index}][2]")));
         put(cos * strength);
         put(sin * strength);
-        put(strength);
     }
     (u8::try_from(count).unwrap(), bytes)
 }

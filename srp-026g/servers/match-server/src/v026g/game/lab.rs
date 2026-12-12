@@ -33,10 +33,12 @@ impl Game {
                         return survarium::v026g::armour_sets::ArmourSets::lab_sets().get(index)
                             .and_then(|set| set.base(stat)).is_none();
                     }
-                    if stat.pattern()
-                        && weapon_lab::pattern::Profile::find(crate::v026g::weapon_lab::patterns(), id.get()).is_none()
-                    {
-                        return true;
+                    if stat.pattern() {
+                        let bank = crate::v026g::weapon_lab::patterns();
+                        let Some(profile) = weapon_lab::pattern::Profile::find(bank, id.get()) else { return true };
+                        if stat.profile_value() && stat.profile_base(profile, entry.index()).is_none() {
+                            return true;
+                        }
                     }
                     !dictionary.item(id.get()).is_some_and(|item| {
                         (stat.for_gun() && item.cfg_name.starts_with("gameplay/items/weapons/wpn_"))
