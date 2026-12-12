@@ -39,6 +39,7 @@ def main():
     for name in ("maps", "packs", "stock", "base-19"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--game-data", default="srp-game-data")
+    painted.options(parser)
     parser.set_defaults(modules=(38, 39), decal_uv=(22, 23), own_camo=18)
     args = parser.parse_args()
     rows = {r["body"]: r for r in painted.camo.rows()}

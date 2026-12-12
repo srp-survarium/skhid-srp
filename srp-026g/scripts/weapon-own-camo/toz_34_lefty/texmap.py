@@ -1,6 +1,7 @@
 """Per texel of the TOZ-34 body's texture: the 3D point drawn there, its normal, the stored tangent
 frame, the true derivatives of position by texel (for normal maps from heights), the UV island.
-Mirrored islands (receiver and barrel sides share texels) keep the +x side's point."""
+Mirrored islands (receiver and barrel sides share texels) keep the weapon's right side's point
+(-x in the right-handed frame), as do texels two parts share."""
 import numpy as np
 from common import *
 
@@ -10,7 +11,7 @@ tan = np.zeros((H, W, 3), np.float32); bit = np.zeros((H, W, 3), np.float32)
 pu = np.zeros((H, W, 3), np.float32); pv = np.zeros((H, W, 3), np.float32)
 ident = np.full((H, W), -1, np.int16)
 cen = part.position[part.triangles].mean(1)
-order = np.argsort(cen[:, 0], kind="stable")          # -x first, +x last (wins)
+order = np.argsort(-cen[:, 0], kind="stable")         # +x first, -x (the right side) last: it wins
 for t in order:
     a, b, c = part.triangles[t]
     tu = part.uv[[a, b, c]].copy(); tu -= np.floor(tu.min(0))

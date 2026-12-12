@@ -168,7 +168,7 @@ def render(files, p, coords, plate, folder, limit):
 def materials(files, model):
     path = Path("models/weapons/remodel_069") / model / (model + ".skinned_model")
     conf = renderer.config_strings((files / path / "settings").read_bytes())
-    parts = renderer.rifle_parts(files, path)
+    parts = renderer.right_handed(renderer.rifle_parts(files, path))
     for p in parts:
         p.material = conf[f"material_settings.{p.name}.material_name"]
         data = renderer.config_strings(

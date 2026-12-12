@@ -54,7 +54,7 @@ def materials(files, model):
     root = Path(f"models/weapons/remodel_069/{model}/{model}.skinned_model")
     settings = renderer.config_strings((files / root / "settings").read_bytes())
     grouped = {}
-    for part in renderer.rifle_parts(files, root):
+    for part in renderer.right_handed(renderer.rifle_parts(files, root)):
         key = settings[f"material_settings.{part.name}.material_name"]
         if key.endswith("/scar_h_sight"):
             continue
