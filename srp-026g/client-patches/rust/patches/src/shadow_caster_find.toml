@@ -8,3 +8,12 @@ patch = 326
 [[hook]]
 site = "shadow_direct.split"
 handler = "on_split"
+
+# prepare_visibile_objects' push of a caster into C: what its material says to
+# the cache's question, kept in the caster for the walk (shadow_caster_kept_026g.asm)
+[[hook]]
+site = "shadow_direct.caster_push"
+source = "shadow_caster_kept_026g.asm"
+symbol = "shadow_caster_kept_push"
+opcode = 0xE8
+limit = 96

@@ -37,6 +37,7 @@ use super::{
     Candidate, Ctx, Input, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef, Vec3,
     considerations,
 };
+use crate::v026g::bots::know::Theft;
 use crate::v026g::bots::path::RouteHeight;
 use crate::v026g::bots::reflex::WeaponKind;
 use crate::v026g::bots::view::BatteryState;
@@ -140,6 +141,17 @@ impl Ctx<'_> {
         known.then_some(carrier)
     }
 
+    /// The theft a theft spot stands for: the newest there whose battery an enemy (or no one the bot knows) still carries.
+    /// Every theft from one container is recorded at the container (`facts.rs`), so a spot can hold several: the newest
+    /// alone may be a battery dropped or home again while an older one is still on its way, and the play would end at
+    /// its first step on the one its candidate chased.
+    fn intercept_theft(&self, at: Vec3) -> Option<&Theft> {
+        self.team.thefts.iter().rev().filter(|t| t.at == at).find(|t| {
+            matches!(self.view.batteries.get(t.battery), Some(BatteryState::Carried(carrier))
+                if carrier.is_none_or(|p| self.intercept_is_enemy(p)))
+        })
+    }
+
     /// The carry the target stands for, while an enemy carries.
     fn intercept_carry(&self, target: TargetRef) -> Option<Carry> {
         match target {
@@ -149,17 +161,13 @@ impl Ctx<'_> {
                 }))
             .then_some(Carry { carrier: Some(p) }),
             TargetRef::Point(at) => {
-                let theft = self.team.thefts.iter().rev().find(|t| t.at == at)?;
-                match self.view.batteries.get(theft.battery)? {
-                    BatteryState::Carried(carrier)
-                        if carrier.is_none_or(|p| self.intercept_is_enemy(p)) =>
-                    {
-                        Some(Carry {
-                            carrier: self.intercept_known_carrier(theft.battery, *carrier).or(theft.thief),
-                        })
-                    }
-                    _ => None,
-                }
+                let theft = self.intercept_theft(at)?;
+                let Some(BatteryState::Carried(carrier)) = self.view.batteries.get(theft.battery) else {
+                    return None;
+                };
+                Some(Carry {
+                    carrier: self.intercept_known_carrier(theft.battery, *carrier).or(theft.thief),
+                })
             }
             _ => None,
         }
@@ -185,7 +193,7 @@ impl Ctx<'_> {
             return self.now.saturating_sub(track.time);
         }
         if let TargetRef::Point(at) = target
-            && let Some(theft) = self.team.thefts.iter().rev().find(|t| t.at == at)
+            && let Some(theft) = self.intercept_theft(at)
         {
             return self.now.saturating_sub(theft.time);
         }
@@ -238,13 +246,7 @@ impl Ctx<'_> {
                 .batteries
                 .iter()
                 .position(|b| *b == BatteryState::Carried(Some(p))),
-            TargetRef::Point(at) => self
-                .team
-                .thefts
-                .iter()
-                .rev()
-                .find(|t| t.at == at)
-                .map(|t| t.battery),
+            TargetRef::Point(at) => self.intercept_theft(at).map(|t| t.battery),
             _ => None,
         }
     }
@@ -634,7 +636,7 @@ mod tests {
     use super::super::{Go, default_tuning};
     use super::super::tests::Scenario;
     use super::*;
-    use crate::v026g::bots::know::{CheatKind, Source, Theft};
+    use crate::v026g::bots::know::{CheatKind, Source};
     use crate::v026g::bots::team::{Asking, Commit, Assignment, assign};
     use crate::v026g::bots::view::Mode;
 
@@ -904,6 +906,33 @@ mod tests {
         home.enemy(1, 1, Vec3::new(64.0, 0.0, 30.0), Some(Source::Seen));
         home.current = s.current;
         assert!(intercepts(&home, 0).iter().all(|c| c.rank != Rank::Alarm));
+    }
+
+    /// Two thefts from one container (both recorded at it): the older battery still on its way, the newer dropped since.
+    /// The spot stands for the one still carried, so the run its candidate offers holds at its first step (it ended
+    /// there, "he no longer carries it", and was taken again every tick: 352 times in one Timed bench match).
+    #[test]
+    fn a_thefts_spot_stands_for_the_theft_still_carried() {
+        let mut s = scene(true);
+        s.memory = Default::default();
+        let spot = Vec3::new(12.0, 0.0, 30.0);
+        s.battery(BatteryState::Free(Vec3::new(30.0, 0.0, 30.0)));
+        s.team.thefts.push(Theft { battery: 1, at: spot, time: s.view.clock - 500, thief: Some(1) });
+        let found = intercepts(&s, 0);
+        assert!(!found.is_empty() && found.iter().all(|c| c.target == TargetRef::Point(spot)), "{found:#?}");
+        let cx = s.cx(0);
+        assert_eq!(cx.intercept_battery(TargetRef::Point(spot)), Some(0));
+        assert!(cx.intercept_carry(TargetRef::Point(spot)).is_some());
+        let mut rng = Rng::new(1);
+        let mut state = start(TargetRef::Point(spot), &cx, &mut rng);
+        assert!(
+            !matches!(step(&mut state, TargetRef::Point(spot), &cx, &mut rng), Step::Done("he no longer carries it")),
+            "the run ended at its first step"
+        );
+        // Both home or dropped: the spot stands for nothing.
+        s.view.batteries[0] = BatteryState::Free(THIEF);
+        assert_eq!(s.cx(0).intercept_battery(TargetRef::Point(spot)), None);
+        assert!(intercepts(&s, 0).is_empty());
     }
 
     /// A run at a theft's spot (the thief not known yet) keeps that target

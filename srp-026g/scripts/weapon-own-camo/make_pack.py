@@ -14,7 +14,7 @@ usage: python3 make_pack.py --template <stock camo_new_year.options> --icons <re
             the gun whose fits it takes, and each paint's record (its `paints`).
 
 camouflages.tsv is the source: a row an item, but for the rows of held.tsv (no item for now). Its
-`weapon` is the live gun it goes on, its `body` the 0.69d0 item that is that weapon in this paint, a
+`weapon` is the live gun it goes on, its `body` the model that is that weapon in this paint, a
 gun of the weapon-modules pack (its sidecar's, or sidecar.py's paints-069d.json): 0.69d0's own model
 of the paint, with the weapon's fits. The
 table (gameplay/weapon_modules.srpm) has a record for each camouflage, keyed by its own dict id
@@ -49,7 +49,7 @@ sys.path.insert(0, str(HERE.parent / 'content-edit'))
 import content_edit as ce  # noqa: E402
 
 PACK_ID = 'weapon-own-camo'
-VERSION = '12'
+VERSION = '13'
 # The ids are the camouflage atlas's after its own (2800..3259 are its to grow into): the icon's
 # cell follows from the id by the atlas's rule (camo-atlas/icons.py), so no two items share one.
 ATLAS_FIRST = 2800
@@ -193,7 +193,7 @@ def main():
     ops.append({'op': 'dictionary_add', 'table': 'items_dict', 'entries': entries})
     ops.extend(icon_ops)
     manifest = dict(format_version=1, id=PACK_ID, version=VERSION, target_build='0.26g',
-                    description="The weapons' own camouflages: each a weapon in another paint of 0.69d0's",
+                    description="The weapons' own camouflages: 0.69d0 paints and Ariadne",
                     operations=ops, server={'items': [{'dict_id': entry['dict_id']} for entry in entries]},
                     notes=notes)
     manifest_bytes = (json.dumps(manifest, indent=2, ensure_ascii=False) + '\n').encode()

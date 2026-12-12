@@ -229,7 +229,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/memory_profile.rs`, `src/memory_profile.toml`, `src/vostok/memory_profile.rs`, `memory_profile_026g.asm`, `check_memory_profile_026g.py`, `../scripts/memory-profile/analyze.py` | Patch 127: a memory profiler of the engine's arenas for the owner and for workers' local tests, never players: on with `SKHID_MEMORY_PROFILE=on` in the game's environment. Off, the exe keeps the game's allocator bytes: its five gates (dlmalloc's three entries, ptmalloc3's two frees of mapped blocks) and the out-of-memory hook are installed on demand (`install = "on_demand"`, written at the start only when on). On, each block is counted to its arena and the call site that asked; snapshots (each arena's use, holes and sites; the address space) go to `srp_memory_profile.txt` in the user data folder at a world in, a match closing, a full arena and Scroll Lock; `analyze.py` prints the report; its check runs dlmalloc on a made-up arena in both exes and reads the snapshot (needs Unicorn; `../docs/notes/memory-profile.md`) |
 | `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken gets a new slot of that size, as a load does (add_texture 0x3D3010), when the engine made its table at full size, the pool has room, the slots made stay within 256 MiB for the game and the device makes such a texture right then (add_texture has no soft failure), and otherwise takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...; few for some sizes: 30 of 2048x2048 BC3, which Cologne fills with its own, 10 of 512x256 BC1, which the players' boots, helmets and torsos fill; the camouflage a game bakes holds big slots at full size outside the streaming); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
 | `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
-| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn, and a third over process_pending_remove_texture_instances' walk (by the record's copy of its owner), the records asked of memory a few ahead of their update, and a fourth that passes renderer::render's two sums over the texture pools while the render statistics are not drawn; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
+| `rust/patches/src/texture_streaming.rs`, `src/texture_streaming.toml`, `src/vostok/streaming.rs`, `check_texture_streaming_026g.py` | Patch 137: texture streaming's per-frame bookkeeping in Rust, the same values: scene::update_streaming_data (every streaming record from its proxy, the three proxy classes' virtuals read once by their vtable, one square root a surface) and resource_manager::get_texture_video_memory_size (the registry's texture memory without the "$user$" names, searched 16 bytes at a time); two lohooks, each the whole function, the update only on a frame that launches the streaming worker and the sum only while the render statistics are drawn, and a third over process_pending_remove_texture_instances' walk (by the record's copy of its owner), the records asked of memory a few ahead of their update, and a fourth that passes renderer::render's two sums over the texture pools while the render statistics are not drawn, a fifth at scene::clear_streaming that gives the records still listed back to their pool and frees their proxies (the game drops both at every match's end), and from 1024 records the update finds them in the pool's slots, not by each texture's list; its check runs both functions on made-up scenes and registries in both exes, every byte the same, and counts their instructions (needs Unicorn; `../docs/notes/client_patch.md` section 3.79) |
 | `rust/patches/src/texture_pool.rs`, `src/texture_pool.toml`, `src/vostok/texture_pool.rs` | Patch 182: a streamed texture that wants a size whose pool slots are all taken takes the largest smaller size with a free slot, instead of keeping its small load-time mips until a slot of exactly that size frees (the pools are a fixed table of slots per size: 60 of 2048x2048 BC1, 30 of BC3, 120 of 1024x1024, ...); a lohook at process_streaming's no-slot path (0x15433E); `SKHID_TEXTURE_STREAMING_LOG=on` logs each such request (`../docs/notes/client_patch.md` section 3.99) |
 | `rust/patches/src/light_occlusion.rs`, `src/light_occlusion.toml`, `src/vostok/occlusion.rs` | Patch 190: the hi-Z occlusion no longer drops the light of a place for a frame (`../docs/notes/renderer-026g.md` 5.7): three lohooks at the stores of the hi-Z answers in stage_visibility::occlusion_culling (`hiz.probe_answer` 0x1B81E3, `hiz.ambient_light_answer` 0x1B8043, `hiz.light_answer` 0x1B7C2B): an environment probe or ambient light is always stored visible, a point or spot light occluded only after four occluded answers in a row; rendering only |
 | `rust/patches/src/first_person_occlusion.rs`, `src/first_person_occlusion.toml`, `src/vostok/occlusion.rs`, `check_first_person_occlusion_026g.py` | Patch 213: the hi-Z occlusion never leaves a first-person surface out (`../docs/notes/renderer-026g.md` 5.7; the red dot that flickered when scoping or moving): a lohook at the store of a model surface's answer in stage_visibility::get_results_and_prepare_bounds_models (`hiz.model_answer` 0x1B7AB7) stores it visible when the surface is drawn in the first-person pass (its model's foreground byte +114h or its own +63h), a world surface's as the game answered; rendering only; its check runs the function whole in both exes (Unicorn) |
@@ -291,6 +291,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/history_depth.rs`, `src/history_depth.toml`, `sites_026g.tsv` (`match_core.history_sized`), `check_history_depth_026g.py` | Patch 353: a game keeps 21 states of its world, a second, where it kept 11 (README "A second of kept worlds"; `../docs/notes/resync_line_loss.md`; `tools/check history-depth`): the server's answer on an own input that came late is taken up to 950 ms after the input's tick, not 450. The event horizon stays 500 ms; nothing a match computes |
 | `rust/patches/src/late_relay.rs`, `src/late_relay.toml`, `src/vostok/input_age.rs`, `sites_026g.tsv` (`change_input.player_age`, `change_input.profile_age`), `fields_026g.tsv` (`core_world.newest_state`, `history_item.older`, `change_input_body`, `change_profile_input_body`), `check_late_relay_026g.py` | Patch 354: an input from the server that comes after the event horizon is played at its tick while the world keeps a state from before it, not moved to a tick of this game's own (README "A late relay at its tick"; `../docs/notes/resync_line_loss.md`; `tools/check late-relay`). With patch 353's 21 states: up to 950 ms after the tick. The server's rule on how late an input may be relayed at its tick is not changed; nothing a match computes |
 | `rust/patches/src/cook_room.rs`, `src/cook_room.toml`, `src/vostok/cook_room.rs`, `sites_026g.tsv` (`cook.room_made`, `memory.fixed_counted`), `fields_026g.tsv` (`cook_room`, `pvp_match_core_cook`, `region_list`), `check_history_depth_026g.py` | Patch 355: the match core's cook keeps 24 MiB of its 112 MiB room in the image's data; the resources helper, survarium and network arenas (80 MiB) are made in the rest, not reserved and committed at the start (README "The cook's room hosts three arenas"). They stay in "engine(fixed)", so the resource arenas and the video budget are the original's; a world's count of kept states is at most the 31 the room holds (`-debug_hash_mismatch`'s 128 too). Nothing a match computes |
+| `rust/patches/src/file_tables.rs`, `src/file_tables.toml`, `src/vostok/file_tables.rs`, `sites_026g.tsv` (`archive_mount.table_asked`, `free_node.table_freed`), `engine_026g.tsv` (`engine_archive_sign_size`), `fields_026g.tsv` (`mt_region.start`), `check_file_tables_026g.py` | Patch 379: each mounted archive's file table (37 MiB for 74 archives, more with every content revision) is taken from the multithreaded arena, whose pages are reserved and committed at the start and never all used, not from the resources (unmanaged) arena, which reached 238.5 of its 256 MiB (README "The archives' file tables are in the multithreaded arena"; `tools/check file-tables`). The same bytes at another address, the block sized for the signature the mounter reads after the table; freed to the arena it lies in. No address space spent or gained; nothing a match computes |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -6469,6 +6470,36 @@ same lists onto the pool in the same order; no proxy read. Checked with the same
 function in both exes, every byte the same). In the replay the function took 0.44 to 0.58 % of the render
 thread before, 0.04 to 0.10 % after.
 
+**clear_streaming's dropped records, and the records by their pool** (2026-12-12, #3682). The records
+come from one pool inside the scene (8000h slots of 24h at scene +148h, a free list through the free
+slots' first word). scene::clear_streaming (0x153EF0) runs at every match's end, and the scene lives
+on: it empties the streamable textures' vector and the vector of proxies without freeing what they
+hold. Every record still listed then stays taken in the pool for the rest of the run, on no list (the
+pool never gives its slot again; when all 8000h are gone the game stops on the allocator's
+assertion), and every proxy stays allocated. A fifth lohook (`streaming.clear`, 0x153F46, after the
+function's pending removal and its wait for the streaming worker) gives each listed record back to the
+pool as the game's own erase of an unused texture does, chains the then empty pool's free list in
+the slots' order as its constructor does, and frees each proxy with the render's allocator as the
+pending removal frees a removed owner's; nothing else holds one. How many records a match's end
+leaves listed was not measured.
+
+With that, every taken slot of the pool is a record on some texture's list, so from 1024 records in
+use update_streaming_data finds them in the pool's slots, in address order (a slot whose first word
+is 0 or an address in the pool is free), instead of following each texture's list: the same records,
+and the order changes nothing written (an update reads its record's proxy and writes its own
+record). Each `next` of a list is a load that waits for the one before, and a texture's records are
+far apart in the pool; the pool's slots come in the order memory brings them, and records made
+together (one model's surfaces) are neighbours, their proxies and instances near each other.
+
+Checked with the same script, its scenes' records now slots of a made-up pool: the update by the
+lists and by the pool, after pending removals, and after a clear and a new gather, every byte the
+same in both exes; the clear itself: the original leaves every record taken and frees no proxy, the
+build leaves no slot taken, the free list every slot in order, each proxy freed once. Timed in a host
+test on a made-up scene of 9000 records (an AMD Ryzen 9 5900X): the update 180 µs by the lists, 157 µs
+by the pool; with the caches flushed before each 217 to 237 µs and 173 to 176 µs
+(`../docs/notes/client_patch.md` section 3.79): 0.02 to 0.05 ms an update, less than the 0.15 ms
+#3682 expected. Not run in a game.
+
 ## Streamed textures one mip ahead (patch 327, unreleased)
 
 The owner, 2026-12-09, at Distance detail Maximum: while walking "different things load" and "mip
@@ -8098,8 +8129,8 @@ costs about the cached casters times the casters of the frame before: 0.3 ms of 
 at 5 players, 0.9 ms at 16 (each player's surfaces are casters of every cascade that holds them).
 
 Patch 326 (`shadow_direct.split`, 0x173261: the loop's walk of one cascade, after it emptied the
-cascade's two lists) walks the cascade itself, as the game does: the same calls of
-is_cached_caster and push_back (0x176000), in the same order, with the same casters. Only the
+cascade's two lists) walks the cascade itself, as the game does: is_cached_caster's question
+and the same calls of push_back (0x176000), in the same order, with the same casters. The
 search is different: a table made once a cascade from the frame before's list, by surface, holding
 the first caster of the list with that surface, which is what `find` returns. So every caster goes
 to the same list as before, in the same order, every frame. The walk is left to the game for a
@@ -8107,8 +8138,25 @@ list longer than its room of 4096 casters (only after an assert of push_back let
 caster without a surface. The table is 16 KiB on the render thread's stack, made for each cascade:
 nothing in the arena.
 
+is_cached_caster's answer is the surface's material (its record's wind_motion, in the first
+cascade, and a skinned vertex type) and its model's movable byte. At the split the game finds the
+material again for every caster of every cascade (surface, material, record), objects last read
+several culls earlier. The patch keeps the material's part in the caster instead: where
+`prepare_visibile_objects` pushes a caster into the cascade's list (0x17556B, the only push into
+those lists), right after its filter and sort read that record, `shadow_caster_kept_push`
+(`shadow_caster_kept_026g.asm`) writes what the surface's own material says into the caster's
+byte +5 (a byte of the caster the game never reads), then makes the game's push. The walk takes
+the material from that byte. Only what cannot change by the split is kept: a material is made
+before its model is handed out and never written afterwards. What is written at any moment,
+with no regard to the frame, is read by the walk at the split, where the game reads it: the
+model's movable byte (game code: a weapon shown, a battery dropped or taken) and the console's
+`use_one_material`, under
+which, as for a surface with no material of its own, the game's function is asked as before.
+Every caster goes to the same list as before.
+
 Rendering only: nothing a match computes. Checked with `check_shadow_caster_find_026g.py`
-(Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played.
+(Unicorn; `tools/check shadow-caster-find`) and the patches crate's tests. Not played; the kept
+byte's saving not measured.
 
 ## The armour rolls of movement (patch 228, unreleased)
 
@@ -9751,3 +9799,67 @@ the snapshot walks their heaps (helper 2.4 MiB used, survarium 3.9 MiB, network 
 match world was built in the 24 MiB and the map drawn. `check_history_depth_026g.py` runs the
 cook's constructor (112 MiB in the original, 24 MiB in the build) and the count (128 with the debug
 option: 31 in the build). Not run on Windows; not played in a match.
+
+## The archives' file tables are in the multithreaded arena (patch 379, unreleased)
+
+Every mounted archive (`resources.db` and each `resources.db.patch_<n>`) keeps its whole file table
+in memory for the run: the archive's node tree, used in place after a pointer fix-up
+(`recursive_fixup_node` 0x49520), about 123 bytes a file. `archive_mounter::mount_archive_to_parent`
+(0x43100) asks the mount's allocator for it ([mounter+4C0h]: the "resources (unmanaged) allocator"
+arena's, 256 MiB): "archive nodes", the table's bytes + 1, the vtable's +10h at 0x431B2. The block
+is kept at [mounter+534h] and as the mount root's `nodes_buffer` (+398h, `mount_fat` 0x4335D).
+
+Measured (#3662; the owner's memory profile, 1,271 snapshots of 189 runs): the tables of 74
+archives are 37.2 MiB (16.8 MiB for 38 archives on 2026-11-10), and the arena's use is 136.6 MiB at
+the median, 187.2 at p95 and 238.5 at the most, of 256. An arena that fills ends the game ("out of
+memory in arena"); a table that does not fit is "Cannot mount resources.db.patch_<n>".
+
+The patch (`file_tables`, two lohooks; `vostok::file_tables`):
+
+- **`archive_mount.table_asked`** (0x43197, before the mounter takes its allocator's vtable): the
+  block is asked of the multithreaded allocator (0xA8001C, the "global multithreaded" arena)
+  instead, by the game's own call, so its return address is still 0x431B4 (the memory profile shows
+  the same site, in arena 3). Nothing else of the mount moves: the mount's other blocks, the mount
+  root's allocator (+8) and a sub-fat's table (`mount_sub_fat` 0x46D30) are the mount's allocator's.
+- **`free_node.table_freed`** (0x4B301): `free_node_impl` (0x4AEE0, the only body that reads the
+  root's +398h) frees a mount root's table with the allocator it is given, the unmount's. A table
+  that lies in the multithreaded region (its start 0xA2B5248, its bytes 0xA2B5254) goes back to that
+  arena's allocator; any other to the one given. In the profile's 189 runs no table is freed
+  before the game closes.
+
+**Its readers.** The block's address is kept in two places: [mounter+534h] (written at 0x431B4;
+read by the mounter's read, signature check and `mount_fat`, 0x432AC..0x43357) and the root's +398h
+(one write, 0x4335D, and one read, 0x4B2F7, in the file system's code). Everything else reaches the
+nodes by pointers the fix-up makes from the block's own address (the tree's links, the path
+hashset, the mount's root), which hold wherever the block lies. Both arenas' heaps are the same
+dlmalloc (`mspace_malloc` 0x101330), a block aligned to 8 in either.
+
+**The signature.** The mounter reads the table and its signature into the block (0x432C2: the
+table's bytes + the 100h of 0x43750), 255 bytes more than it asked for. In the unmanaged arena's
+heap those went past the block's end into what followed it (the original's fault, on every mount).
+In the multithreaded arena what follows a block can be another thread's block or the region's own
+list of free pages, whose links lie in the free pages (0x10F8E0). So the block is asked with room
+for all the mounter reads: the table's bytes + the signature's. That is 255 bytes more a table.
+
+**Address space.** None is spent and none is gained. The multithreaded arena is 1024 MiB reserved
+and committed at the start (patch 129), and ptmalloc3 takes every page of it from that region
+(0x10F8C0, its only source: 0x106A90), so the tables lie in pages the process already held. In the
+profile that arena's use is 357.9 MiB at the median, 476.9 at p95 and 677.1 at the most: 347 MiB
+never taken at its fullest, 310 with the tables in it. What a player gains is room in the
+unmanaged arena: its largest use in the profile falls from 238.5 to 206.3 MiB of 256 (17.5 MiB of
+room become 49.7), and a content revision's table no longer takes from it. That arena is not cut
+here; cutting it is what would turn the room into address space (#3662 leaves the size to a
+measurement after the grass block and the sound buffers).
+
+- **What changes:** where the tables lie, and 255 bytes more for each. A table that finds no room
+  now ends the game with the multithreaded arena's own fatal error (0xEB390), not the mounter's
+  "can't mount archive". Nothing a match computes; no row in
+  `../crates/session/src/v026g/simulation_changes.tsv`.
+
+`check_file_tables_026g.py` (`tools/check file-tables`, Unicorn) runs the game's code in the
+original and the build at four stack alignments: the mounter from the table's bytes to the block
+kept (the original asks the mount's allocator for the bytes + 1, the build the multithreaded
+allocator for the bytes + 100h, the same return address, description, file and line, the same
+registers after), and `free_node_impl`'s free of a root's table (the original with the allocator
+given; the build with the multithreaded one for a table inside the region, at its first and last
+bytes too, the given one outside it, no call for no table). Not run in a game.
