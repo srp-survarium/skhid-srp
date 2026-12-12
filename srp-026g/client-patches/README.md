@@ -9436,3 +9436,33 @@ the game's own compare keeps it. With patch 353's 21 states that is up to 950 ms
 `check_late_relay_026g.py` (`tools/check late-relay`) runs both tests' blocks of the game's code in
 the original and the build over histories of 21, 11, one and no state, for every age, from the
 network and local, on a game and on a server. Not played.
+
+## A world's load without the items dictionary (patch 372, unreleased)
+
+`player_profile::deserialize_dynamic` (0x2F7D40) runs for every player of every world load: a frame's
+load of the newest kept state and every rollback. For each item of the profile it reads one dword of
+the world (the item's `condition`, or `amount_in_storage` for a stack), and before each the original
+looked the item up in the items dictionary (`item_by_id` 0x1F0090, a binary search over entries of
+928 bytes: each probe another cache line) to test the entry's `is_stack` (+22Ah). Both arms of that
+test read the same dword into the same field, so the compare (0x2F7D65) has no jump after it: the
+lookup decides nothing. In a rev87 replay of 16 players it was 9 to 11 samples a run, about 0.01 ms a
+frame (#3693).
+
+**The patch** (`PROFILE_DYNAMIC_LOOKUP`, 17 bytes at 0x2F7D5B): a jump over the `push`, the
+dictionary's load, the call and the compare. `item_by_id` pops its own argument, so the stack is as
+it was; the loop reads the same dwords into the same items and moves the reader as before. The call
+no longer changes EDX, which the caller writes before it reads (0x2DB4E5, 0x2DB519). Nothing a match
+computes.
+
+**An id the dictionary lacks.** `item_by_id` then writes "There is no dictionary item with id[%u]"
+and returns null, and the original's compare read 22Ah: the game stopped at 0x2F7D65. The build
+loads that world. `serialize_dynamic` (0x2F7CC0) makes the same lookup for a compare that is live
+(it names the saved field) with the same null read (0x2F7CE5), at each state `tick_events` saves
+(0x2D230A, 0x2D244D): such a profile still stops the game, at the world's next save and not at its
+load. A profile's ids are not in a world; they are the static info's, which the server makes from
+the same game data.
+
+`check_profile_dynamic_026g.py` (`tools/check profile-dynamic`) runs the function in the original
+and the build over profiles of 0, 1, 7 and 69 items: the same memory, registers (but EDX) and
+flags, a lookup an item in the original and none in the build; and over an id the dictionary
+lacks: the original's null read, the build's load. Not played.
