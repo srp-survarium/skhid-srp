@@ -70,6 +70,9 @@ class ReleaseTests(unittest.TestCase):
         cert = self.game / overlay.CERT_REL
         cert.parent.mkdir(parents=True)
         cert.write_bytes(b'original certificate fixture')
+        splash = self.game / overlay.SPLASH_REL
+        splash.parent.mkdir(parents=True)
+        splash.write_bytes(b'splash fixture')
         self.dll = self.root / 'bugtrap.dll'
         dll = bytearray(128)
         dll[:2] = b'MZ'
@@ -219,6 +222,9 @@ class ReleaseTests(unittest.TestCase):
         output = self.root / 'based'
         self.build(output, '--base=' + str(named), '--downloads=' + str(row))
         self.assertEqual((output / 'game' / 'binaries' / 'x86' / 'updater_skhid.base').read_bytes(), named.read_bytes())
+        # The original exe and splash come with it: a new folder fetches no game archive.
+        self.assertEqual((output / 'game' / 'binaries' / 'x86' / 'survarium.exe').read_bytes(), b'original fixture')
+        self.assertEqual((output / 'game' / overlay.SPLASH_REL).read_bytes(), b'splash fixture')
         alone = (output / overlay.WITHOUT_UPDATER).read_bytes().decode('ascii')
         self.assertTrue(alone.endswith(
             f'#skhid-file resources.db.base_202 {"a" * 64} 5000 http://h/x/resources.db.base_202 https://m/y\r\n'))
@@ -229,6 +235,7 @@ class ReleaseTests(unittest.TestCase):
         # Without one: no such file.
         self.build(self.root / 'plain')
         self.assertFalse((self.root / 'plain' / 'game' / 'binaries' / 'x86' / 'updater_skhid.base').exists())
+        self.assertFalse((self.root / 'plain' / 'game' / 'binaries' / 'x86' / 'survarium.exe').exists())
         wrong = self.root / 'wrong.base'
         wrong.write_bytes(b'skhid-base 2\n')
         with self.assertRaises(SystemExit):
