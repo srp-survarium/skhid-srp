@@ -1,0 +1,12 @@
+# Patch 356: a static surface's position and UV records for its streaming
+# factor, two vertices at a time (static_mesh_uv_026g.asm). Only the decision:
+# the site and the code.
+name = "static_mesh_uv"
+patch = 356
+
+# static_render_surface::load's record loop 0x16EC08..0x16EC5A
+[[hook]]
+site = "static_surface.uv_records"
+source = "static_mesh_uv_026g.asm"
+symbol = "static_mesh_uv"
+limit = 512
