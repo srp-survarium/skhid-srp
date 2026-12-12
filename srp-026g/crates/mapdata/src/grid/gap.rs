@@ -599,18 +599,6 @@ impl GapStats {
 /// The floors one thread of [`WalkGrid::gap_links`] takes at a time.
 const GAP_RUN: usize = 2048;
 
-/// Which off-mesh links a build makes
-/// ([`WalkGrid::build_kept_with_links`]). Without them a grid is the one
-/// built before they were made: the same key, digest and file
-/// ([`crate::grid_key_with_links`]).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum OffMeshLinks {
-    #[default]
-    None,
-    /// The gap links of this module.
-    Gaps,
-}
-
 /// [F1b] Which flights of a press's neighbourhood ([`jump::neighbourhood`], in its order) land on the link's own top: bit `i` for
 /// neighbour `i` (the press itself, the leads -0.2 / -0.1 / +0.1 / +0.2, the sides -0.15 / +0.15, the turns -0.1 / +0.1, the
 /// world's heights, the fastest kit).

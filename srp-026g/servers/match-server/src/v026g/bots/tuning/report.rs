@@ -89,7 +89,7 @@ impl SwitchReport {
 }
 
 impl SwitchReport {
-    /// The golden text's lines: [`Self::lines`] with each entry on a line of its own (`switches ON grid: gap_links`), in
+    /// The golden text's lines: [`Self::lines`] with each entry on a line of its own (`switches ON grid: press_rest_centre`), in
     /// the same order; a kind with no entries is its one `none` line. Joined back per kind and section, they are the lines.
     pub fn golden_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();

@@ -244,11 +244,6 @@ pub trait Check {
 }
 
 impl Tuning {
-    /// The off-mesh links of the maps' grids ([`GridTuning::gap_links`]).
-    pub fn off_mesh_links(&self) -> mapdata::OffMeshLinks {
-        self.grid.off_mesh_links()
-    }
-
     /// The body of the maps' grids ([`GridTuning::client_numbers`]).
     pub fn grid_body(&self) -> mapdata::Body {
         self.grid.body()
@@ -520,9 +515,6 @@ fn all_off_patch() -> String {
 /// the all-off arm keeps the default. Each field's doc gives its proof. An old value that is only weaker (a habit, a
 /// guard, less information) is no bug and stays in the patch. The switch report shows each with its value ([`Tuning::switch_report`]).
 pub(super) const KEPT_RIGHT: &[&str] = &[
-    "/grid/drop_landings_flown",
-    "/grid/exits_flown",
-    "/grid/window_leads_flown",
     "/sense/use_ray_m",
 ];
 

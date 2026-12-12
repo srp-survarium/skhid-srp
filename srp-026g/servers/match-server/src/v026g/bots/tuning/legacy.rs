@@ -7,7 +7,6 @@ use serde_json::Value;
 /// `(old pointer, new pointer)`, RFC 6901. A value keeps its form (the new field reads what the old one did).
 pub(super) const MOVED: &[(&str, &str)] = &[
     ("/hazard_margin", "/hazard/margin_m"),
-    ("/gap_links", "/grid/gap_links"),
 ];
 
 /// `value` with every old key of [`MOVED`] at its new place. Both the old and the new key given is refused.

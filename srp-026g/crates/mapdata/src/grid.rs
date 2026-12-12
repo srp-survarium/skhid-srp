@@ -40,9 +40,7 @@
 //!    neighbour slots as off-mesh links ([`OffLink`], [`LinkKind::GapJump`],
 //!    [`LinkKind::GapDrop`]). [`WalkGrid::links`] and every walk over the
 //!    links (searches, regions, the reach and pocket marks) take them.
-//!    Only a build asked for them makes them ([`OffMeshLinks::Gaps`],
-//!    [`WalkGrid::build_kept_with_links`]); without, the grid is the one
-//!    built before they were made.
+//!    Every build makes them (S10c step 3).
 //! 5. With seeds (a map's spawns and objectives, [`WalkGrid::build_kept`]):
 //!    only the floors a body gets to stay: those reached from a seed's
 //!    floor, those leading into them, and what those link to. The rest
@@ -99,6 +97,12 @@ mod hot;
 pub use hot::{HotIndex, HotOpen, LinkBias};
 /// g, m/s^2 (`fall_params.gravity` 9.8, PROVEN).
 const GRAVITY: f32 = 9.8;
+/// How fast a body walks off a ledge for the Drop links, m/s: the walk cap ([`crate::controller::jump::WALK_CAP_MS`], 3.71,
+/// rev 76 `kin`). A Drop is kept only if the body that walks off at it, carried on through the air (fall time sqrt(2 h / g)),
+/// comes down on a floor within [`Body::max_drop`] of the edge ([`WalkGrid::drop_deep_flights`]): a ledge below which the ground
+/// falls away in steps is one fall, not several harmless drops (Chemical Plant, the team 1 spawn deck: 1.43 m then 4.66 m, 7.5 m
+/// in all; A95, owner decision #701).
+pub const DROP_FLIGHT_MPS: f32 = crate::controller::jump::WALK_CAP_MS;
 /// A flight looks this many cells on for its landing ([`WalkGrid::flight_fall`]).
 const FLIGHT_CELLS: i32 = 48;
 /// A floor this far under the body's feet in the air still catches it, metres.
@@ -114,7 +118,7 @@ pub mod readset;
 mod rest_floors;
 pub mod profile;
 pub mod timing;
-pub use gap::{Aim, GapStats, GridWay, Mask, OffLink, OffMeshLinks, PressLead, Share, SpeedBand, TakeoffWindow};
+pub use gap::{Aim, GapStats, GridWay, Mask, OffLink, PressLead, Share, SpeedBand, TakeoffWindow};
 pub use rim::{press_choice, Riser, LAND_HEIGHT_M};
 pub use line_tops::{LineTop, TopFace, ACROSS_WAYS, MEASURE_STEP_M};
 
@@ -151,15 +155,6 @@ pub struct Body {
     /// `player_bots_stuck.md`; was 1.3). The maps' grids set it from `GridTuning::jump_cap_m` (the clip's root tops at
     /// [`STANDING_JUMP_M`], PROVEN; whether the body reaches a ledge above it is what the client test G-V4 settles).
     pub max_jump: f32,
-    /// How fast a body walks off a ledge, m/s, for the Drop links: 0 (the default) is the cell model (a Drop is the
-    /// step down to the floor of the next cell, [`Self::max_drop`] deep); over 0 a Drop is kept only if the body that
-    /// walks off at this speed, carried on through the air (fall time sqrt(2 h / g)), comes down on a floor within
-    /// `max_drop` of the edge ([`WalkGrid::drop_deep_flights`]): a ledge below which the ground falls away in steps is
-    /// one fall, not several harmless drops (Chemical Plant, the team 1 spawn deck: 1.43 m then 4.66 m, 7.5 m in all).
-    /// A build input only: not in the digest or the file, in the key when set.
-    pub drop_flight_mps: f32,
-    /// How the floors near walls are eroded ([`Erosion`]). Not in the grid file: a grid read back has the cells'.
-    pub erosion: Erosion,
     /// With `landing_carry`: whether a Jump link no press keeps the body on the top of is kept where it is the only way to a
     /// floor or back from it. Off: every such link is taken away but those that are the only way back out of a floor a body can walk
     /// to (a pit), and the floors only they led to are out of reach (A170: the live
@@ -192,14 +187,6 @@ pub struct Body {
     /// (level_03 day 2's 2.13 m climb (8.41, 1.68, -21.26): slow 4 steps 0.2 m out, the end of its run, resting 0.29 m under the
     /// take-off; the exe lands it 0.0-0.1). Read by the memoized rim and gap scans: in the memo's key and the grid key when set.
     pub press_rest_centre: bool,
-    /// [nav-pocket (a)] Whether a pocket's exit counts toward its way out ([`WalkGrid::in_shut_pocket`]) only where a client
-    /// press flown from its take-off ([`narrow`]: every press the rim jumps fly, on the game's shapes) lands on a floor out of the
-    /// pocket with a usable press window ([`narrow::usable`]). Off: the exit's geometry alone counts (rise, across, ceiling, the
-    /// walls with [`Self::pocket_exits_walled`]): Mamayev Kurgan day 2's pocket (93.0, 32.3, 144.2) kept the 0.59 m exit
-    /// (93.15, 32.34, 144.38) -> (93.15, 32.93, 145.38) the exe's tick cannot take (rock over the take-off stops the jump after
-    /// 9 cm), so it was no shut pocket and four bots of the owner's 2026-11-28 test were routed down its 2.1 m drop. A build
-    /// input: in the key when set.
-    pub exits_flown: bool,
     /// [nav-pocket (b)] Whether a flown jump link whose stored press lands with a lead window under 0.2 m ([`narrow::usable`])
     /// is flown again over every press the rim jumps fly, and goes where none lands with
     /// that window ([`narrow`]). Off: kept with its knife-edge press (Vector Laboratory's 1.57 m ledge: 1 press of 41 lands in
@@ -210,35 +197,11 @@ pub struct Body {
     /// where one is found (with [`Self::landing_walk_on`], one its walk-on lands), though the cut is off: the teaching half of
     /// (b), every other narrow link left as it is. A build input: in the key when set.
     pub jump_window_taught: bool,
-    /// [window leads] Whether each flown jump link's lead window is kept to the leads that land: the leads between its press and
-    /// each landing lead neighbour flown every [`narrow::WINDOW_SCAN_M`], a neighbour cleared from the mask at the first that does
-    /// not land ([`WalkGrid::trim_window`]). Off: a neighbour 0.1 m out that lands makes the window reach it (level_03's twins:
-    /// slow=4 stored 0.00..0.20, the exe misses at 0.18). A build input: in the key when set.
-    pub window_leads_flown: bool,
-    /// [drop landings] Whether each pressed down-gap link's own press is flown and the link lands where it comes down
-    /// ([`WalkGrid::judge_drop`]): taught a usable press onto its own landing, else moved onto the floor its press rests on
-    /// within the harmless drop, else cut. Off: kept onto a landing its press flies past (owner-14's exe runs: 7 of 7 down-gap
-    /// links checked came down 1.2-4.5 m past the landing). A build input: in the key when set.
-    pub drop_landings_flown: bool,
     /// [landing walk-on] Whether the passes that fly a link's presses (the pocket exits, the drop landings, the narrow jumps:
     /// [`narrow`]) fly them again with the walk-on where no let-go flight of any press lands: the move keys toward a way on from
     /// the landing held from the touchdown, no turn, the motor's second pass (#2880). Off: such a link is judged by its let-go
     /// flights alone, and cut where the motor's walk-on lands it. A build input: in the key when set.
     pub landing_walk_on: bool,
-}
-
-/// How the floors a body's radius from walls are taken away.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Erosion {
-    /// By cells: a floor goes when a wall is in the cell beside it along a side, round after round
-    /// ([`erosion_rounds`]); the walls diagonal to a cell and the far edge of the next cell are missed, up to
-    /// the cell's width.
-    #[default]
-    Cells,
-    /// The rounds, then every floor a wall comes nearer to than the radius less a quarter of a cell
-    /// ([`WalkGrid::exact_clearance`]), measured exactly on the ground (the module `exact`): A84 item 13, a floor
-    /// 0.25 m from a post in a 0.65 m opening.
-    Exact,
 }
 
 impl WalkGrid {
@@ -345,18 +308,13 @@ impl Body {
             min_ground_normal_y: v[4],
             max_drop: v[5],
             max_jump: v[6],
-            drop_flight_mps: 0.0,
-            erosion: Erosion::Cells,
             keep_last_resorts: true,
             capsule_steps: false,
             fastest_walk_cap: crate::controller::jump::WALK_CAP_MS,
             give_back_in_cell: false,
             press_rest_centre: false,
-            exits_flown: false,
             jump_window_cut: false,
             jump_window_taught: false,
-            window_leads_flown: false,
-            drop_landings_flown: false,
             landing_walk_on: false,
         }
     }
@@ -438,18 +396,13 @@ impl Default for Body {
             min_ground_normal_y: 0.642_787_6,
             max_drop: 5.0,
             max_jump: 1.05,
-            drop_flight_mps: 0.0,
-            erosion: Erosion::Cells,
             keep_last_resorts: true,
             capsule_steps: false,
             fastest_walk_cap: crate::controller::jump::WALK_CAP_MS,
             give_back_in_cell: false,
             press_rest_centre: false,
-            exits_flown: false,
             jump_window_cut: false,
             jump_window_taught: false,
-            window_leads_flown: false,
-            drop_landings_flown: false,
             landing_walk_on: false,
         }
     }
@@ -1214,7 +1167,7 @@ pub struct WalkGrid {
     /// without the switch.
     ramp: Vec<u8>,
     /// [A347] The pockets' exits a body cannot take ([`Self::walled_exits_of`]), as (take-off, landing), sorted: marked
-    /// [`ExitReach::Walled`] by [`Self::pocket_exits`] with `exits_in_reach` where the build had the walls ([`Erosion::Exact`]). In the file (after
+    /// [`ExitReach::Walled`] by [`Self::pocket_exits`] with `exits_in_reach` where the build had the walls (the exact erosion's). In the file (after
     /// the ramp slopes) and the digest. Empty without the switch.
     walled_exits: Vec<(NodeId, NodeId)>,
     /// [2c] The Walk links the client's tick does not walk but kept as a floor's only way in or back (`walk_every_link`),
@@ -1467,9 +1420,9 @@ pub struct BuildStats {
     pub walk_gait: walk_gait::WalkGaitStats,
     /// [crouch arrival] The crouch-only Walk links walked again (`walk_ceiling_stalls`, `grid::crouch_arrive`).
     pub crouch_arrive: crouch_arrive::CrouchArriveStats,
-    /// [drop landings] The pressed down-gap links flown ([`Body::drop_landings_flown`]).
+    /// [drop landings] The pressed down-gap links flown (`WalkGrid::fly_drop_landings`).
     pub drops: narrow::DropStats,
-    /// [window leads] The flown jump presses' windows trimmed to the leads that land ([`Body::window_leads_flown`]).
+    /// [window leads] The flown jump presses' windows trimmed to the leads that land (`WalkGrid::trim_windows`).
     pub windows: narrow::WindowStats,
     /// [nav-pocket (b)] The narrow jump links flown again ([`Body::jump_window_cut`]).
     pub narrow: narrow::NarrowStats,
@@ -1482,16 +1435,16 @@ pub struct BuildStats {
     /// [press rest] The rest test's work during the build: rests settled, rests read from the cache, seconds settling (summed
     /// over threads; process-wide, as [`Self::press_choice`]).
     pub press_rests: (u64, u64, f64),
-    /// [nav-pocket (a)] The pocket exits flown ([`Body::exits_flown`]).
+    /// [nav-pocket (a)] The pocket exits flown (`WalkGrid::mark_no_exit`).
     pub exits: narrow::ExitStats,
     /// [body physics S5b] The stored run-ins' replays ([`run_ins`]).
     pub run_ins: run_ins::RunInStats,
     /// [S4] The Jump links the landing carry rule took away (`landing_carry`), flown as rim jumps
     /// ([`WalkGrid::fly_rim_todo`]): `tried` of them, the made by press.
     pub carry_flown: rim::RimStats,
-    /// The floors the exact pass took after the rounds ([`Erosion::Exact`]).
+    /// The floors the exact pass took after the rounds (`grid::exact`).
     pub exact_eroded: usize,
-    /// The Drop links the honest drops took away ([`Body::drop_flight_mps`]): for a fall deeper than the harmless one
+    /// The Drop links the honest drops took away ([`DROP_FLIGHT_MPS`]): for a fall deeper than the harmless one
     /// (a chain of steps included) or none found.
     pub drops_deep: usize,
     /// The Drop links kept that the body that walks off crosses (its flight comes down within a step of the
@@ -1587,29 +1540,10 @@ impl WalkGrid {
         seeds: &[Vec3],
         spawns: &[Vec3],
     ) -> (Self, BuildStats) {
-        Self::build_kept_with_links(triangles, area, cell, body, seeds, spawns, OffMeshLinks::None)
+        Self::build_kept_with_shapes(triangles, None, area, cell, body, seeds, spawns)
     }
 
-    /// [`Self::build`] with the off-mesh links `links` (step 4 of the
-    /// module documentation), not seeded.
-    pub fn build_with_links(triangles: &[Triangle], area: [f32; 4], cell: f32, body: Body, links: OffMeshLinks) -> Self {
-        Self::build_kept_with_links(triangles, area, cell, body, &[], &[], links).0
-    }
-
-    /// [`Self::build_kept_with_stats`] with the off-mesh links `links`.
-    pub fn build_kept_with_links(
-        triangles: &[Triangle],
-        area: [f32; 4],
-        cell: f32,
-        body: Body,
-        seeds: &[Vec3],
-        spawns: &[Vec3],
-        links: OffMeshLinks,
-    ) -> (Self, BuildStats) {
-        Self::build_kept_with_shapes(triangles, None, area, cell, body, seeds, spawns, links)
-    }
-
-    /// [`Self::build_kept_with_links`] with the game's shapes for the walking body's collision (`shapes`:
+    /// [`Self::build_kept_with_stats`] with the game's shapes for the walking body's collision (`shapes`:
     /// [`crate::controller::Collision::build_exe`] of a format 6 map), which `rim_jumps` flies its jumps on: the client
     /// meets the game's objects (a box, a cylinder, a placed mesh) as Bullet does, and a jump's landing on a top's edge depends on
     /// them (exactness's Chemical Plant flights: on the shapes 144 of 144 sprint landings as the rig flies them, on the walker
@@ -1623,9 +1557,8 @@ impl WalkGrid {
         body: Body,
         seeds: &[Vec3],
         spawns: &[Vec3],
-        links: OffMeshLinks,
     ) -> (Self, BuildStats) {
-        Self::build_kept_memo(triangles, shapes, area, cell, body, seeds, spawns, links, &mut memo::Memo::off())
+        Self::build_kept_memo(triangles, shapes, area, cell, body, seeds, spawns, &mut memo::Memo::off())
     }
 
     /// [incremental grids PR 5] [`Self::build_kept_with_shapes`] with the job memo `memo` ([`memo::Memo`]): its sites take
@@ -1640,7 +1573,6 @@ impl WalkGrid {
         body: Body,
         seeds: &[Vec3],
         spawns: &[Vec3],
-        links: OffMeshLinks,
         memo: &mut memo::Memo,
     ) -> (Self, BuildStats) {
         assert!(cell > 0.0, "cell size must be positive");
@@ -1820,7 +1752,6 @@ impl WalkGrid {
         // The world the client's body is flown and walked on (the rest floors, the rim jumps, [A389] the gap flights and the Drop
         // links' walk, the wall give-back's stand test): the game's shapes, else the walker triangles with the body's caster.
         let (caster, s) = body.controller();
-        let gaps = links == OffMeshLinks::Gaps;
         let own;
         let world = match shapes {
             Some(shapes) => shapes,
@@ -1831,7 +1762,7 @@ impl WalkGrid {
         };
         clock.lap("world (walker triangles)");
         (stats.exact_eroded, stats.wall_given_back, stats.rest_floors, stats.doors_opened) =
-            grid.erode(&mut wide, &cut, &solids, (body.erosion == Erosion::Exact).then_some(&walls), (world, &s));
+            grid.erode(&mut wide, &cut, &solids, &walls, (world, &s));
         wide.held.sort_unstable();
         wide.held.dedup();
         clock.lap("erode");
@@ -1845,29 +1776,22 @@ impl WalkGrid {
         (stats.sprint_cut, stats.capped_no_run_up) = grid.drop_short_run_ups(&mut wide, SPRINT_RUN_UP_M);
         clock.lap("run-ups after erosion");
         // [S3] The thin tops the gaps over one cross: their floors get a line ([`Self::line_tops_of`]) once the grid is final.
-        let mut thin_tops = Vec::new();
-        wide.off = match links {
-            OffMeshLinks::None => Vec::new(),
-            OffMeshLinks::Gaps => {
-                let off;
-                (off, thin_tops) = grid.gap_links_flown(&wide, &solids, world, &s, &mut stats.gaps, memo);
-                off
-            }
-        };
+        let thin_tops;
+        (wide.off, thin_tops) = grid.gap_links_flown(&wide, &solids, world, &s, &mut stats.gaps, memo);
         clock.lap("gap links");
         // [A364 C2 rows 11/12] The rim jumps, made as gap links where a client press lands (on the game's shapes, else the walker
         // triangles with the body's caster): after the erosion, no press from a floor only a crouched body fits.
-        let mut rim_unmade: Vec<(Vec3, Vec3)> = Vec::new();
-        if gaps {
+        let rim_unmade: Vec<(Vec3, Vec3)>;
+        {
             let (unmade, cut);
             (stats.rim, unmade, cut) = grid.fly_rim_jumps(&mut wide, world, &s, &solids, memo);
             clock.lap("rim jumps");
-            // [C2 rows 11/12/14] The plain jumps no press lands on go, but none that is a floor's only way in or back. [nav-pocket
-            // (a)] With the exits flown, none is kept as a way back: the floors it alone led back from are a pit, a pocket whose
-            // exits are flown (Mamayev Kurgan day 2's 0.59 m exit (93.15, 32.34, 144.38) was such a jump, so its floors were in
-            // no pocket at all).
+            // [C2 rows 11/12/14] The plain jumps no press lands on go, but none that is a floor's only way in. [nav-pocket (a)] The
+            // exits are flown, so none is kept as a way back: the floors it alone led back from are a pit, a pocket whose exits are
+            // flown (Mamayev Kurgan day 2's 0.59 m exit (93.15, 32.34, 144.38) was such a jump, so its floors were in no pocket at
+            // all).
             (stats.rim.jumps_cut, stats.rim.jumps_kept) =
-                grid.cut_keeping_reach(&mut wide, cut, seeds, spawns, body.keep_last_resorts, false, !body.exits_flown);
+                grid.cut_keeping_reach(&mut wide, cut, seeds, spawns, body.keep_last_resorts, false, false);
             clock.lap("rim jumps' cut (reach)");
             grid.fly_risers(&mut wide, world, &s, &mut stats.rim, memo);
             rim_unmade = unmade.into_iter().map(|(a, b)| (grid.position(a), grid.position(b))).collect();
@@ -1911,9 +1835,7 @@ impl WalkGrid {
         clock.lap("crouch arrival");
         // [bot traps, ledge line-up] The low risers no walk gets up: a riser where a press lands, else marked. After the walk
         // check (its cut and its marks, which it sets whole) and the risers' flight (with the rim jumps' presses).
-        if gaps {
-            stats.walk_gait = grid.walk_gait_links(&mut wide, world, &s, memo);
-        }
+        stats.walk_gait = grid.walk_gait_links(&mut wide, world, &s, memo);
         clock.lap("low risers (walk gait)");
         drop(solids);
         {
@@ -1928,7 +1850,7 @@ impl WalkGrid {
             clock.lap("landing carry (reach)");
             // [S4] The jumps the carry rule took away, flown as rim jumps: a link where a press lands and stays, priced by its share
             // (`railings-design.md` §8: width is not the limit, the flown share is).
-            if gaps && !gone.is_empty() {
+            if !gone.is_empty() {
                 // Its links are gone already: no plain Jump link is left to cut there (its cut list is empty).
                 (stats.carry_flown, _, _) = grid.fly_rim_todo(&mut wide, world, &s, gone, memo);
             }
@@ -1962,28 +1884,28 @@ impl WalkGrid {
         }
         clock.lap("later bridges");
         // [body physics S5b] R1: each stored press's P on the take-off's side, before the reach flood (it drops and re-presses links).
-        if gaps && !wide.off.is_empty() {
+        if !wide.off.is_empty() {
             stats.r1 = grid.take_off_side_presses(&mut wide, world, &s);
         }
         clock.lap("R1 (take-off side)");
         // [body physics S5d] The share-0 sprint links no variant rests on the landing of, before the reach flood.
-        if gaps && !wide.off.is_empty() {
+        if !wide.off.is_empty() {
             stats.share0 = grid.drop_unlanded_share0(&mut wide, world, &s);
         }
         clock.lap("share-0 drop");
         // [drop landings] Each pressed down-gap link landed where its own press comes down, before the windows are trimmed.
-        if gaps && body.drop_landings_flown && !wide.off.is_empty() {
+        if !wide.off.is_empty() {
             stats.drops = grid.fly_drop_landings(&mut wide, world, &s);
             stats.off_finalized.accumulate_off_finalize(stats.drops.finalized);
         }
         clock.lap("drop landings");
         // [window leads] Each flown jump press's window kept to the leads that land, before the narrow links are judged by it.
-        if gaps && body.window_leads_flown && !wide.off.is_empty() {
+        if !wide.off.is_empty() {
             stats.windows = grid.trim_windows(&mut wide, world, &s, memo);
         }
         clock.lap("window leads");
         // [nav-pocket (b)] The jump links whose press lands at its exact point only, flown again: taught a usable press, or cut.
-        if gaps && (body.jump_window_cut || body.jump_window_taught) && !wide.off.is_empty() {
+        if (body.jump_window_cut || body.jump_window_taught) && !wide.off.is_empty() {
             stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s, body.jump_window_cut, memo);
             stats.off_finalized.accumulate_off_finalize(stats.narrow.finalized);
         }
@@ -2032,9 +1954,8 @@ impl WalkGrid {
             stats.run_ins = grid.record_run_ins(world, &s);
         }
         clock.lap("run-ins");
-        // [nav-pocket (a)] With the flights, an exit counts only where a usable client press lands it.
-        let flown = body.exits_flown.then_some((world, &s));
-        stats.exits = grid.mark_no_exit(Some(&walls), flown);
+        // [nav-pocket (a)] An exit counts only where a usable client press lands it.
+        stats.exits = grid.mark_no_exit(Some(&walls), (world, &s));
         // [A347] The exits a body cannot take, left out of the escape's tries.
         grid.walled_exits = grid.walled_exits_of(&walls);
         grid.mark_near(&fall, NEAR_FALL);
@@ -2314,7 +2235,8 @@ impl WalkGrid {
     /// Walk link that is the only walking way to a floor or back stays though a jump or a drop still gets there (a route that
     /// may not jump or drop has no other). [2c] School's 10-a-side TDM in the bench of the riser cuts alone: a riser cut left
     /// a floor no walking way, a jump link the only one (x 31, z 130), and the searches there failed (no_way 6 -> 276).
-    /// [nav-pocket (a)] Without `ways_back` a link is not kept for being a floor's only way back ([`Body::exits_flown`]).
+    /// [nav-pocket (a)] Without `ways_back` a link is not kept for being a floor's only way back (the rim jumps' cut: the pocket
+    /// exits are flown).
     #[allow(clippy::too_many_arguments)]
     fn cut_keeping_reach(
         &self,
@@ -2475,7 +2397,7 @@ impl WalkGrid {
         None
     }
 
-    /// Takes away the Drop links of a body that walks off ([`Body::drop_flight_mps`]) whose real fall is deeper than
+    /// Takes away the Drop links of a body that walks off ([`DROP_FLIGHT_MPS`]) whose real fall is deeper than
     /// [`Body::max_drop`], the chain of harmless drops included (the cell model sees each step of it as one).
     ///
     /// How many went, and how many of the Drops kept are ones the body crosses (its flight comes down on a floor
@@ -2483,16 +2405,13 @@ impl WalkGrid {
     /// stay Drops: they are a quarter of all Drop links of a map (a census over the 8 maps), and taking them away
     /// changes what the planner can reach into trenches and wells; counted, to be decided on.
     fn drop_deep_flights(&self, wide: &mut Wide) -> (usize, usize) {
-        if self.body.drop_flight_mps <= 0.0 {
-            return (0, 0);
-        }
         let (mut deep, mut crossable) = (0, 0);
         for a in 0..self.height.len() {
             for d in 0..8 {
                 if wide.links[a][d] == NONE || wide.kinds[a][d] != LinkKind::Drop {
                     continue;
                 }
-                match self.flight_fall(a, d, self.body.drop_flight_mps) {
+                match self.flight_fall(a, d, DROP_FLIGHT_MPS) {
                     Some(fall) if fall <= self.body.step => crossable += 1,
                     Some(fall) if fall <= self.body.max_drop => {}
                     _ => {
@@ -2720,15 +2639,15 @@ impl WalkGrid {
     /// rounds of erosion past it: a body that drops beside a wall lands
     /// clear of it.
     ///
-    /// With `walls` ([`Erosion::Exact`]) the floors still within the radius of a wall go after the rounds. Returns how many, how
-    /// many the wall give-back gave back after the rounds (on `world`, the client's collision), the rest floors, and the floors
-    /// the narrow-doors pass gave back.
+    /// After the rounds the floors still within the radius of a wall of `walls` go (the exact erosion, A84 item 13: a floor
+    /// 0.25 m from a post in a 0.65 m opening). Returns how many, how many the wall give-back gave back after the rounds (on
+    /// `world`, the client's collision), the rest floors, and the floors the narrow-doors pass gave back.
     fn erode(
         &mut self,
         wide: &mut Wide,
         cut: &[u8],
         solids: &Solids,
-        walls: Option<&exact::Walls>,
+        walls: &exact::Walls,
         (world, s): (&crate::controller::Collision, &crate::controller::tick::Settings),
     ) -> (usize, usize, usize, usize) {
         let n = self.height.len();
@@ -2763,27 +2682,22 @@ impl WalkGrid {
                 alive[a] = false;
             }
         }
-        let doors = walls.map_or(0, |walls| self.open_narrow_doors(wide, &mut alive, walls));
+        let doors = self.open_narrow_doors(wide, &mut alive, walls);
         // `wall_give_back`: the floors it gives back are put aside (`given`) and the grid is built on as without it: they
         // come back, with walks only, after the reach ([`Self::give_back_aside`]). A318: given-back floors seen by the passes
         // after the rounds moved bot stalls (level_02: a jump up a 1 m ledge from a given-back strip) and cut ways (level_07:
         // 8,007 kept floors, then a gap link the grid without them has).
-        let (given_back, mut given) = match walls {
-            Some(walls) => {
-                let mut back = alive.clone();
-                let count = self.give_back_by_walls(&mut back, walls, world, s);
-                (count, (0..n).map(|a| back[a] && !alive[a]).collect())
-            }
-            None => (0, Vec::new()),
+        let (given_back, mut given): (usize, Vec<bool>) = {
+            let mut back = alive.clone();
+            let count = self.give_back_by_walls(&mut back, walls, world, s);
+            (count, (0..n).map(|a| back[a] && !alive[a]).collect())
         };
         // [A389] `rest_floors`: the taken floors where the client's body rests and no kept floor names the place come back
         // as standing floors (the passes after the rounds read them: a landing there is named), and the exact pass leaves them.
         let rests = self.rest_floors(&alive, world, s);
         for &a in &rests {
             alive[a] = true;
-            if let Some(g) = given.get_mut(a) {
-                *g = false;
-            }
+            given[a] = false;
         }
         let furthest = rounds as i32 + 1;
         let standing = alive.clone();
@@ -2829,10 +2743,10 @@ impl WalkGrid {
                 }
             }
         }
-        let exact = walls.map_or(0, |walls| {
+        let exact = {
             // The given-back floors go through the exact erosion with the others (a floor's own test: the others' are as without
             // them); the count is the standing floors'.
-            let mut all: Vec<bool> = (0..n).map(|a| alive[a] || given.get(a).copied().unwrap_or(false)).collect();
+            let mut all: Vec<bool> = (0..n).map(|a| alive[a] || given[a]).collect();
             let (_, crouch_only) = self.erode_exact(&mut all, walls);
             let removed = (0..n).filter(|&a| alive[a] && !all[a]).count();
             // With [`Body::give_back_in_cell`] a given-back floor the exact pass takes at its centre stays: the client's walk tick
@@ -2841,9 +2755,7 @@ impl WalkGrid {
             let in_cell = self.body.give_back_in_cell;
             for a in 0..n {
                 alive[a] &= all[a];
-                if let Some(g) = given.get_mut(a) {
-                    *g &= in_cell || all[a];
-                }
+                given[a] &= in_cell || all[a];
             }
             for &a in &rests {
                 alive[a] = true;
@@ -2864,7 +2776,7 @@ impl WalkGrid {
                 }
             }
             removed
-        });
+        };
         // The floors kept at an unwalled side over a fall: no link, no cut
         // climb, no wall, and no floor beside within a step up or the
         // harmless drop down (a body walking off falls further).
@@ -2880,7 +2792,7 @@ impl WalkGrid {
             })
             .collect();
         wide.aside = (0..n)
-            .filter(|&a| given.get(a).copied().unwrap_or(false))
+            .filter(|&a| given[a])
             .map(|a| Aside { cell: self.cell_of[a], height: self.height[a], ceiling: self.ceiling[a] })
             .collect();
         self.compact(wide, &alive);
@@ -4398,10 +4310,10 @@ impl WalkGrid {
     /// floor here. Before, it was never marked, and a bot in it got no shut-pocket handling (Vector Laboratory: ~5,600 floors
     /// a mode of pits past the limit, the m7 pit's kind; the escape found no exit and the bot waited out the minute).
     ///
-    /// With `walls` (`pocket_exits_walled`) only the exits a body can take count ([`Self::exit_takes`]); [nav-pocket (a)]
-    /// with `flown` ([`Body::exits_flown`]) only those a usable client press lands ([`Self::pocket_verdict`]). What the flights
-    /// did, for the build's log.
-    fn mark_no_exit(&mut self, walls: Option<&exact::Walls>, flown: Option<(&crate::controller::Collision, &crate::controller::tick::Settings)>) -> narrow::ExitStats {
+    /// With `walls` (`pocket_exits_walled`) only the exits a body can take count ([`Self::exit_takes`]); [nav-pocket (a)] of
+    /// those only the ones a usable client press flown on `flown` lands ([`Self::pocket_verdict`]). What the flights did, for the
+    /// build's log.
+    fn mark_no_exit(&mut self, walls: Option<&exact::Walls>, flown: (&crate::controller::Collision, &crate::controller::tick::Settings)) -> narrow::ExitStats {
         let takes = |exit: &PocketExit| walls.is_none_or(|walls| self.exit_takes(exit, walls));
         let (stats, shut) = self.exit_pass(&takes, flown);
         for i in 0..self.pockets.len() {

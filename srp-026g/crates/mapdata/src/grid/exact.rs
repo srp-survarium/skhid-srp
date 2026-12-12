@@ -1,4 +1,6 @@
-//! Exact-distance erosion ([`Erosion::Exact`]).
+//! Exact-distance erosion: after the erosion rounds, every floor a wall comes nearer to than the radius less a quarter of a
+//! cell ([`WalkGrid::exact_clearance`]), measured exactly on the ground (A84 item 13: a floor 0.25 m from a post in a 0.65 m
+//! opening).
 //!
 //! The erosion rounds of [`WalkGrid::erode`] work on cells: a floor goes when a wall is in a cell beside it
 //! along a side, so a wall standing diagonally to a floor's cell (a post's corner) or a face at the far edge
@@ -268,7 +270,7 @@ const EXACT_SLACK_CELLS: f32 = 0.25;
 const CAP_SLABS: usize = 32;
 
 impl WalkGrid {
-    /// How far a floor is kept from a wall by [`Erosion::Exact`], metres: the body's radius less
+    /// How far a floor is kept from a wall by the exact erosion, metres: the body's radius less
     /// [`EXACT_SLACK_CELLS`] of a cell.
     pub fn exact_clearance(&self) -> f32 {
         (self.body.radius - EXACT_SLACK_CELLS * self.cell).max(0.0)
@@ -381,14 +383,14 @@ impl WalkGrid {
     }
 
     /// The wall nearest to the floor centre (`x`, `z`) at feet height `y`, among those within `limit` metres on the ground: its distance and
-    /// triangle, for the audit of a neck ([`Erosion::Exact`] takes the floors nearer than [`Self::exact_clearance`]). Builds the walls of
+    /// triangle, for the audit of a neck (the exact erosion takes the floors nearer than [`Self::exact_clearance`]). Builds the walls of
     /// `triangles` for every call: for a few points, not a sweep.
     pub fn nearest_wall(&self, triangles: &[Triangle], x: f32, z: f32, y: f32, limit: f32) -> Option<(f32, [Vec3; 3])> {
         let walls = Walls::new(triangles, self.x0, self.z0, self.cell, self.nx, self.nz);
         walls.nearest_wall(x, z, y + self.body.step, y + self.body.stand_height, limit)
     }
 
-    /// How many floors of the grid have a wall of `triangles` (the walls [`Erosion::Exact`] erodes by) nearer than
+    /// How many floors of the grid have a wall of `triangles` (the walls the exact erosion erodes by) nearer than
     /// `radius` metres: the audit of a grid, built either way. Also the nearest one, metres (`f32::MAX` when none
     /// is within `radius`).
     pub fn floors_near_walls(&self, triangles: &[Triangle], radius: f32) -> (usize, f32) {
