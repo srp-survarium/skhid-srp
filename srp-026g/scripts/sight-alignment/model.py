@@ -63,6 +63,13 @@ HALF = matrix(angles=(0.0, math.pi, 0.0))
 TO_VIEW = np.diag([1.0, 1.0, -1.0, 1.0])  # D3D's +Z projection to preview -Z
 
 
+def ce_affine(floats):
+    """A 4x4 of the 12 floats of an affine's rows (weapon-modules' `Affine::floats`)."""
+    out = np.eye(4)
+    out[:4, :3] = np.asarray(floats, float).reshape(4, 3)
+    return out
+
+
 def transform(points, m):
     return points @ m[:3, :3] + m[3, :3]
 

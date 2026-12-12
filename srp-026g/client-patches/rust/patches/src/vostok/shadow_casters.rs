@@ -19,6 +19,22 @@
 //! and is_cached_caster writes neither. So C and D stay as the walk found
 //! them.
 //!
+//! is_cached_caster's answer is three facts: the surface's material record
+//! has wind_motion (+5) and the cascade is 0; the record's vertex type (+24h)
+//! is a skinned one; the surface's model is movable (+115h). The first two
+//! are the material's, which is made before its model is handed out and
+//! never written again (the records by on_effect_ready 0x1363C0 alone, the
+//! surface's material by set_material_effects 0x1588A0 from the model cooks
+//! alone): the push into C writes them into the caster's byte +5
+//! (shadow_caster_kept_push, shadow_caster_kept_026g.asm), where nothing of
+//! the game reads, and the walk takes them from there. What is written with
+//! no regard to the render thread's frame is not kept, and is read here, at
+//! the split, as the game reads it: the model's movable byte
+//! (game code: weapon::set_movable_static 0x243CB0, the battery's 0x246B6F,
+//! ours for a fitted part) and the console's use_one_material (0x1F1D991),
+//! under which the material is the default one's and the game's function
+//! answers.
+//!
 //! Every field is fields_026g.tsv's, the site sites_026g.tsv's.
 
 use core::marker::PhantomData;
@@ -55,10 +71,45 @@ pub struct Before {
     pub crosses_edge: bool,
 }
 
+/// What a caster's own material says to the cache's question, as the push
+/// kept it in the caster (`caster_model.kept`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Material {
+    /// Kept by every cascade's cache.
+    Plain,
+    /// wind_motion: not kept by cascade 0's.
+    Wind,
+    /// A skinned vertex type: kept by none.
+    Skinned,
+}
+
+impl Material {
+    /// The kept byte's meaning (shadow_caster_kept_026g.asm's KEPT_*); None
+    /// for a surface with no material of its own, and for any other byte.
+    fn kept(byte: u8) -> Option<Material> {
+        match byte {
+            0x80 => Some(Material::Plain),
+            0x81 => Some(Material::Wind),
+            0x82 => Some(Material::Skinned),
+            _ => None,
+        }
+    }
+
+    /// Whether `cascade`'s cache keeps a surface of it whose model does not move.
+    fn cached_in(self, cascade: u32) -> bool {
+        match self {
+            Material::Plain => true,
+            Material::Wind => cascade != 0,
+            Material::Skinned => false,
+        }
+    }
+}
+
 /// A caster of this frame (C's).
 #[derive(Clone, Copy, Debug)]
 pub struct Caster {
     entry: raw::CasterModel,
+    material: Option<Material>,
 }
 
 /// Where the walk puts a caster.
@@ -167,7 +218,11 @@ impl Split<'_> {
 
     /// C's casters (this frame's), in order.
     pub fn casters(&self) -> impl Iterator<Item = Caster> + '_ {
-        (0..self.casters.count).map(|i| Caster { entry: self.casters.at(i) })
+        (0..self.casters.count).map(|i| {
+            let entry = self.casters.at(i);
+            // SAFETY: a caster of C, its kept byte.
+            Caster { entry, material: Material::kept(unsafe { read(entry.kept()) }) }
+        })
     }
 
     /// A caster's surface as `find` compares it.
@@ -176,9 +231,30 @@ impl Split<'_> {
         unsafe { key(caster.entry) }
     }
 
-    /// Whether the cascade's cache keeps the caster (is_cached_caster
-    /// 0x172BF0, as the loop calls it at 0x17327D).
+    /// Whether the cascade's cache keeps the caster: is_cached_caster's
+    /// answer (0x172BF0, as the loop calls it at 0x17327D). With the
+    /// material's part kept in the caster and use_one_material off, only
+    /// the model's movable byte is read, now, and only when the material
+    /// leaves the question open; else the game's function is asked.
     pub fn is_cached(&self, caster: Caster) -> bool {
+        let Some(material) = caster.material else { return self.ask(caster) };
+        // SAFETY: a byte of the image, the console variable's value.
+        if unsafe { read(raw::image::material_flags().use_one_material()) } != 0 {
+            return self.ask(caster);
+        }
+        if !material.cached_in(self.cascade) {
+            return false;
+        }
+        // SAFETY: a caster of C: its surface and that surface's model, alive
+        // for the frame's draw as is_cached_caster reads them.
+        match unsafe { movable(caster.entry) } {
+            Some(movable) => !movable,
+            None => self.ask(caster),
+        }
+    }
+
+    /// is_cached_caster itself.
+    fn ask(&self, caster: Caster) -> bool {
         // SAFETY: the game's own call: the caster's surface (not 0: `split`
         // checked every caster of C) and the cascade, on the render thread.
         unsafe { raw::engine_shadow_caster_cached(caster.entry.surface(), self.cascade) != 0 }
@@ -217,6 +293,16 @@ impl Walked {
         unsafe { self.frame.set_casters_end(Some(self.end)) };
         ctx.set_reg(Reg::Ebp, self.end.address());
     }
+}
+
+/// The caster's model's movable byte (is_cached_caster 0x172C48..0x172C52),
+/// None without a surface or a model.
+///
+/// # Safety
+/// `entry` is a caster inside C, its surface alive.
+unsafe fn movable(entry: raw::CasterModel) -> Option<bool> {
+    // SAFETY: the caller's: the surface's model word, the model's byte.
+    unsafe { Some(read(entry.surface()?.model()?.movable()) != 0) }
 }
 
 /// # Safety
