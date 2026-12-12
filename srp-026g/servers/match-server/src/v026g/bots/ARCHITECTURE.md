@@ -139,7 +139,9 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `signals.rs`: adjusting the bots during a match: match signals, team modifiers, the skill.
 - `team.rs`: the commander's rules: rank bands, scores, slots and commitment.
 - `commander.rs`: `TeamState` and `Bots::commander`, the team pass that hands out plays, jobs and Breaches.
-- `think.rs`: `impl Bots`: a bot's think when due (`think`), its ticks (`ticks`) and its smoke uses.
+- `think.rs`: `impl Bots`: a bot's think when due (`think`) and its ticks (`ticks`).
+- `think/`: `think/smoke_uses.rs`, the think's smoke uses (`smoke_uses`: against an outranging sniper, across a held
+  lane). Under `think/`, not `plays/`: it uses the think's `Due` and `share`, and a play naming `think` is a back-edge.
 - `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll.
 - `drive.rs`: a bot's tick (`drive_tick`): the play's intent and the reflex's override through ordered stages into keys.
 - `drive/`: the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
