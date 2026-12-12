@@ -354,13 +354,38 @@ pub fn player() -> &'static PlayerLimits {
     })
 }
 
+/// Keep the rows sorted for iteration. Sparse IDs index a separate array so
+/// a lookup only touches the requested parameter row.
+struct ItemTable {
+    rows: Vec<ItemParams>,
+    indices: Vec<Option<u16>>,
+}
+
+impl ItemTable {
+    fn shared() -> &'static Self {
+        static TABLE: std::sync::OnceLock<ItemTable> = std::sync::OnceLock::new();
+        TABLE.get_or_init(|| {
+            let rows = derive(super::game_data::shared(), Dictionary::shared()).expect("the item configs read");
+            let size = rows.last().map_or(0, |row| usize::from(row.dict_id) + 1);
+            let mut indices = vec![None; size];
+            for (index, row) in rows.iter().enumerate() {
+                // derive rejects duplicate u16 IDs, so every row index fits.
+                indices[usize::from(row.dict_id)] = Some(u16::try_from(index).expect("one row per dictionary ID"));
+            }
+            ItemTable { rows, indices }
+        })
+    }
+
+    fn get(&self, id: u16) -> Option<&ItemParams> {
+        let index = (*self.indices.get(usize::from(id))?)?;
+        self.rows.get(usize::from(index))
+    }
+}
+
 /// Every item's parameters, by `dict_id`: one row for each item of the
 /// dictionary, from its config ([`derive`]).
 pub fn all() -> &'static [ItemParams] {
-    static SHARED: std::sync::OnceLock<Vec<ItemParams>> = std::sync::OnceLock::new();
-    SHARED.get_or_init(|| {
-        derive(super::game_data::shared(), Dictionary::shared()).expect("the item configs read")
-    })
+    &ItemTable::shared().rows
 }
 
 /// One row for each item of `dictionary`, by `dict_id`, from its config in
@@ -627,10 +652,7 @@ pub fn covered_slots(dict_id: u16) -> &'static [u8] {
 
 /// The parameters of `dict_id`, if it is an item.
 pub fn item_params(dict_id: u16) -> Option<&'static ItemParams> {
-    let all = all();
-    all.binary_search_by_key(&dict_id, |item| item.dict_id)
-        .ok()
-        .map(|index| &all[index])
+    ItemTable::shared().get(dict_id)
 }
 
 /// The units of `dict_id` one step of the shop's slider buys or sells: a
@@ -691,6 +713,19 @@ mod tests {
             );
         }
         assert!(item_params(73).is_none());
+    }
+
+    #[test]
+    fn every_id_resolves_to_its_original_row_or_none() {
+        let rows = all();
+        for id in 0..=u16::MAX {
+            let expected = rows.binary_search_by_key(&id, |row| row.dict_id).ok();
+            assert_eq!(
+                item_params(id).map(std::ptr::from_ref),
+                expected.map(|i| std::ptr::from_ref(&rows[i])),
+                "dictionary ID {id}"
+            );
+        }
     }
 
     #[test]
