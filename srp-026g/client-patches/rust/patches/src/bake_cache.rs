@@ -306,34 +306,50 @@ fn patch_number(name: &[u8]) -> Option<u8> {
     u8::try_from(n).ok().filter(|&n| n != 0)
 }
 
-/// An archive's file table (the bytes after its header) read whole into
-/// pages of our own, given to `f`, then given back; none when it could not
-/// be read. `name` a C string's buffer.
-fn read_table<R>(thread: &Thread, name: &[u8], f: impl FnOnce(&[u8]) -> R) -> Option<R> {
-    let mut file = File::open(path(name))?;
-    let mut header = [0u8; inputs::HEADER];
-    let size = (file.read(&mut header) == Some(inputs::HEADER as u32)).then(|| inputs::table_size(&header)).flatten();
-    let mut table = size.and_then(|size| memory_profile::reserve::<u8>(thread, size as usize))?;
-    let bytes = table.items();
-    let mut got = 0;
-    while got < bytes.len() {
-        match file.read(&mut bytes[got..]) {
-            Some(more) if more > 0 => got += more as usize,
-            _ => return None,
+/// Scratch pages for the archive tables read during one scan of the game data.
+#[derive(Default)]
+struct TableBuffer(Option<memory_profile::Room<u8>>);
+
+impl TableBuffer {
+    /// Read exactly the current archive's table. A shorter table can use the
+    /// previous allocation, and its parser only sees the bytes this read filled.
+    fn read(&mut self, thread: &Thread, name: &[u8]) -> Option<&[u8]> {
+        let mut file = File::open(path(name))?;
+        let mut header = [0u8; inputs::HEADER];
+        if file.read(&mut header) != Some(inputs::HEADER as u32) {
+            return None;
         }
+        let size = inputs::table_size(&header)? as usize;
+        if size == 0 {
+            return None;
+        }
+        if self.0.as_mut().is_none_or(|room| room.items().len() < size) {
+            // Release the smaller allocation before asking for a larger range
+            // in the client's 32-bit address space.
+            self.0 = None;
+            self.0 = memory_profile::reserve(thread, size);
+        }
+        let bytes = self.0.as_mut()?.items().get_mut(..size)?;
+        let mut got = 0;
+        while got < bytes.len() {
+            match file.read(&mut bytes[got..]) {
+                Some(more) if more > 0 => got += more as usize,
+                _ => return None,
+            }
+        }
+        Some(bytes)
     }
-    Some(f(bytes))
 }
 
 /// What the patch `n` gives the fingerprint; its own camouflage layers go
 /// into `own` (an error kept there when it could not be read or walked).
-fn read_patch(thread: &Thread, n: u8, own: &mut Result<OwnLayers, ()>) -> Patch {
+fn read_patch(buffer: &mut TableBuffer, thread: &Thread, n: u8, own: &mut Result<OwnLayers, ()>) -> Patch {
     let mut name = [0u8; 48];
     let at = GAME_DATA.len() + PATCH_NAME.len();
     name[..GAME_DATA.len()].copy_from_slice(GAME_DATA);
     name[GAME_DATA.len()..at].copy_from_slice(PATCH_NAME);
     decimal(&mut name[at..], u32::from(n));
-    let read = read_table(thread, &name, |table| {
+    let read = buffer.read(thread, &name).map(|table| {
         add_own_layers(own, table);
         inputs::patch(table)
     });
@@ -363,7 +379,10 @@ fn game_data(thread: &Thread, own: &mut Result<OwnLayers, ()>) -> Option<GameDat
         return None;
     };
     drop(stock);
-    if read_table(thread, &at, |table| add_own_layers(own, table)).is_none() {
+    let mut buffer = TableBuffer::default();
+    if let Some(table) = buffer.read(thread, &at) {
+        add_own_layers(own, table);
+    } else {
         *own = Err(());
     }
     let mut data = GameData([Patch::Nothing; 256]);
@@ -373,7 +392,7 @@ fn game_data(thread: &Thread, own: &mut Result<OwnLayers, ()>) -> Option<GameDat
         if !found.is_folder()
             && let Some(n) = patch_number(found.name())
         {
-            data.0[usize::from(n)] = read_patch(thread, n, own);
+            data.0[usize::from(n)] = read_patch(&mut buffer, thread, n, own);
         }
         if !find.next(&mut found) {
             break;
