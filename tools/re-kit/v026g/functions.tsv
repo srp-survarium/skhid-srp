@@ -132,6 +132,9 @@ va	status	ref_021d	name
 0x00043320	reviewed	0x00037db4	vostok::vfs::archive_mounter::mount_fat
 0x00044760	reviewed	0x000315a8	vostok::vfs::query_mount_arguments::query_mount_arguments
 0x00044bd0	reviewed	0x0003180a	vostok::vfs::query_mount_arguments::mount_archive
+0x00043100	observed	0x00037cdf	vostok::vfs::archive_mounter::mount_archive_to_parent
+0x00043750	observed		vostok::vfs::archive_mounter get_sign_size callback call (boost::function 0x21E5138) [descriptive]
+0x0004aee0	observed		vostok::vfs::free_node_impl
 0x00045140	reviewed	0x00031b28	vostok::vfs::vfs_hashset::find_no_branch_lock
 0x00045270	reviewed	0x00031bc3	vostok::vfs::vfs_hashset::find_no_branch_lock
 0x000452e0	reviewed	0x00031c0f	vostok::vfs::vfs_hashset::find_no_lock

@@ -397,6 +397,16 @@ va	name	location	role	basis
 0x00043320	vostok::vfs::archive_mounter::mount_fat	entry ESP+8	parent folder	observed
 0x00044760	vostok::vfs::query_mount_arguments::query_mount_arguments	EAX	arguments	observed
 0x00044bd0	vostok::vfs::query_mount_arguments::mount_archive	EDI	arguments to fill	observed
+0x00043100	vostok::vfs::archive_mounter::mount_archive_to_parent	EDI	the archive_mounter (+4C0h its arguments' allocator, +534h the file table's block, +538h the byte order differs)	observed
+0x00043100	vostok::vfs::archive_mounter::mount_archive_to_parent	entry ESP+4	the archive's open file (the fat header's 18h bytes read at 0x4313B; then the table and its signature, 0x432C2)	observed
+0x00043100	vostok::vfs::archive_mounter::mount_archive_to_parent	entry ESP+8	the folder the mount root goes under, or 0 (mount_fat's second, 0x432F9)	observed
+0x00043100	vostok::vfs::archive_mounter::mount_archive_to_parent	entry ESP+12	the synchronous device (its interface at +4 reads, 0x41810)	observed
+0x0004aee0	vostok::vfs::free_node_impl	entry ESP+4	the virtual_file_system (+20168h its on_node_unmount)	observed
+0x0004aee0	vostok::vfs::free_node_impl	entry ESP+8	the node to free (+30h its flags)	observed
+0x0004aee0	vostok::vfs::free_node_impl	entry ESP+12	the root write lock's place (a node pointer, moved on when the node is it)	observed
+0x0004aee0	vostok::vfs::free_node_impl	entry ESP+16	the node's path hash (the hashset's erase)	observed
+0x0004aee0	vostok::vfs::free_node_impl	entry ESP+20	the allocator the node's memory goes back to (EBX from 0x4B056)	observed
+0x0004aee0	vostok::vfs::free_node_impl	entry ESP+24	whether the node leaves the hashset (0 for a root's erased nodes, 0x4B070)	observed
 0x00045140	vostok::vfs::vfs_hashset::find_no_branch_lock	EAX	constant 1 from the path overload	observed
 0x00045270	vostok::vfs::vfs_hashset::find_no_branch_lock	ESI	path text	observed
 0x000452e0	vostok::vfs::vfs_hashset::find_no_lock	EAX	path text	observed

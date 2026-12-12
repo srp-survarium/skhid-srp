@@ -290,6 +290,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/history_depth.rs`, `src/history_depth.toml`, `sites_026g.tsv` (`match_core.history_sized`), `check_history_depth_026g.py` | Patch 353: a game keeps 21 states of its world, a second, where it kept 11 (README "A second of kept worlds"; `../docs/notes/resync_line_loss.md`; `tools/check history-depth`): the server's answer on an own input that came late is taken up to 950 ms after the input's tick, not 450. The event horizon stays 500 ms; nothing a match computes |
 | `rust/patches/src/late_relay.rs`, `src/late_relay.toml`, `src/vostok/input_age.rs`, `sites_026g.tsv` (`change_input.player_age`, `change_input.profile_age`), `fields_026g.tsv` (`core_world.newest_state`, `history_item.older`, `change_input_body`, `change_profile_input_body`), `check_late_relay_026g.py` | Patch 354: an input from the server that comes after the event horizon is played at its tick while the world keeps a state from before it, not moved to a tick of this game's own (README "A late relay at its tick"; `../docs/notes/resync_line_loss.md`; `tools/check late-relay`). With patch 353's 21 states: up to 950 ms after the tick. The server's rule on how late an input may be relayed at its tick is not changed; nothing a match computes |
 | `rust/patches/src/cook_room.rs`, `src/cook_room.toml`, `src/vostok/cook_room.rs`, `sites_026g.tsv` (`cook.room_made`, `memory.fixed_counted`), `fields_026g.tsv` (`cook_room`, `pvp_match_core_cook`, `region_list`), `check_history_depth_026g.py` | Patch 355: the match core's cook keeps 24 MiB of its 112 MiB room in the image's data; the resources helper, survarium and network arenas (80 MiB) are made in the rest, not reserved and committed at the start (README "The cook's room hosts three arenas"). They stay in "engine(fixed)", so the resource arenas and the video budget are the original's; a world's count of kept states is at most the 31 the room holds (`-debug_hash_mismatch`'s 128 too). Nothing a match computes |
+| `rust/patches/src/file_tables.rs`, `src/file_tables.toml`, `src/vostok/file_tables.rs`, `sites_026g.tsv` (`archive_mount.table_asked`, `free_node.table_freed`), `engine_026g.tsv` (`engine_archive_sign_size`), `fields_026g.tsv` (`mt_region.start`), `check_file_tables_026g.py` | Patch 379: each mounted archive's file table (37 MiB for 74 archives, more with every content revision) is taken from the multithreaded arena, whose pages are reserved and committed at the start and never all used, not from the resources (unmanaged) arena, which reached 238.5 of its 256 MiB (README "The archives' file tables are in the multithreaded arena"; `tools/check file-tables`). The same bytes at another address, the block sized for the signature the mounter reads after the table; freed to the arena it lies in. No address space spent or gained; nothing a match computes |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
@@ -9659,3 +9660,67 @@ the snapshot walks their heaps (helper 2.4 MiB used, survarium 3.9 MiB, network 
 match world was built in the 24 MiB and the map drawn. `check_history_depth_026g.py` runs the
 cook's constructor (112 MiB in the original, 24 MiB in the build) and the count (128 with the debug
 option: 31 in the build). Not run on Windows; not played in a match.
+
+## The archives' file tables are in the multithreaded arena (patch 379, unreleased)
+
+Every mounted archive (`resources.db` and each `resources.db.patch_<n>`) keeps its whole file table
+in memory for the run: the archive's node tree, used in place after a pointer fix-up
+(`recursive_fixup_node` 0x49520), about 123 bytes a file. `archive_mounter::mount_archive_to_parent`
+(0x43100) asks the mount's allocator for it ([mounter+4C0h]: the "resources (unmanaged) allocator"
+arena's, 256 MiB): "archive nodes", the table's bytes + 1, the vtable's +10h at 0x431B2. The block
+is kept at [mounter+534h] and as the mount root's `nodes_buffer` (+398h, `mount_fat` 0x4335D).
+
+Measured (#3662; the owner's memory profile, 1,271 snapshots of 189 runs): the tables of 74
+archives are 37.2 MiB (16.8 MiB for 38 archives on 2026-11-10), and the arena's use is 136.6 MiB at
+the median, 187.2 at p95 and 238.5 at the most, of 256. An arena that fills ends the game ("out of
+memory in arena"); a table that does not fit is "Cannot mount resources.db.patch_<n>".
+
+The patch (`file_tables`, two lohooks; `vostok::file_tables`):
+
+- **`archive_mount.table_asked`** (0x43197, before the mounter takes its allocator's vtable): the
+  block is asked of the multithreaded allocator (0xA8001C, the "global multithreaded" arena)
+  instead, by the game's own call, so its return address is still 0x431B4 (the memory profile shows
+  the same site, in arena 3). Nothing else of the mount moves: the mount's other blocks, the mount
+  root's allocator (+8) and a sub-fat's table (`mount_sub_fat` 0x46D30) are the mount's allocator's.
+- **`free_node.table_freed`** (0x4B301): `free_node_impl` (0x4AEE0, the only body that reads the
+  root's +398h) frees a mount root's table with the allocator it is given, the unmount's. A table
+  that lies in the multithreaded region (its start 0xA2B5248, its bytes 0xA2B5254) goes back to that
+  arena's allocator; any other to the one given. In the profile's 189 runs no table is freed
+  before the game closes.
+
+**Its readers.** The block's address is kept in two places: [mounter+534h] (written at 0x431B4;
+read by the mounter's read, signature check and `mount_fat`, 0x432AC..0x43357) and the root's +398h
+(one write, 0x4335D, and one read, 0x4B2F7, in the file system's code). Everything else reaches the
+nodes by pointers the fix-up makes from the block's own address (the tree's links, the path
+hashset, the mount's root), which hold wherever the block lies. Both arenas' heaps are the same
+dlmalloc (`mspace_malloc` 0x101330), a block aligned to 8 in either.
+
+**The signature.** The mounter reads the table and its signature into the block (0x432C2: the
+table's bytes + the 100h of 0x43750), 255 bytes more than it asked for. In the unmanaged arena's
+heap those went past the block's end into what followed it (the original's fault, on every mount).
+In the multithreaded arena what follows a block can be another thread's block or the region's own
+list of free pages, whose links lie in the free pages (0x10F8E0). So the block is asked with room
+for all the mounter reads: the table's bytes + the signature's. That is 255 bytes more a table.
+
+**Address space.** None is spent and none is gained. The multithreaded arena is 1024 MiB reserved
+and committed at the start (patch 129), and ptmalloc3 takes every page of it from that region
+(0x10F8C0, its only source: 0x106A90), so the tables lie in pages the process already held. In the
+profile that arena's use is 357.9 MiB at the median, 476.9 at p95 and 677.1 at the most: 347 MiB
+never taken at its fullest, 310 with the tables in it. What a player gains is room in the
+unmanaged arena: its largest use in the profile falls from 238.5 to 206.3 MiB of 256 (17.5 MiB of
+room become 49.7), and a content revision's table no longer takes from it. That arena is not cut
+here; cutting it is what would turn the room into address space (#3662 leaves the size to a
+measurement after the grass block and the sound buffers).
+
+- **What changes:** where the tables lie, and 255 bytes more for each. A table that finds no room
+  now ends the game with the multithreaded arena's own fatal error (0xEB390), not the mounter's
+  "can't mount archive". Nothing a match computes; no row in
+  `../crates/session/src/v026g/simulation_changes.tsv`.
+
+`check_file_tables_026g.py` (`tools/check file-tables`, Unicorn) runs the game's code in the
+original and the build at four stack alignments: the mounter from the table's bytes to the block
+kept (the original asks the mount's allocator for the bytes + 1, the build the multithreaded
+allocator for the bytes + 100h, the same return address, description, file and line, the same
+registers after), and `free_node_impl`'s free of a root's table (the original with the allocator
+given; the build with the multithreaded one for a table inside the region, at its first and last
+bytes too, the given one outside it, no call for no table). Not run in a game.
