@@ -90,6 +90,7 @@ mod job_spot_stages;
 mod jump_pool;
 mod kits;
 mod late_map;
+mod layer_table;
 mod live_zones;
 mod match_wide;
 mod motion_fidelity;
