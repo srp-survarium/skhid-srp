@@ -254,13 +254,13 @@ impl Tuning {
         self.grid.body()
     }
 
-    /// The tuning with every option that the defaults have on put back off (`all_off.json`): the bots as they were
+    /// The tuning with every option that the defaults have on put back off (`all_off/`): the bots as they were
     /// before the owner's set shipped, except where the old value is wrong by the client or the game (the pitch unit, the
     /// use ray, the zones' pools: A223) or a cheat, information no player has (sight through smoke, the true health: A234),
     /// which keeps the default. The switch report is against it
     /// ([`Tuning::switch_report`]), the tests of what an option changes start from it, and its JSON is the bench's OFF arm.
     pub fn all_off() -> Self {
-        Self::parse(include_str!("all_off.json")).expect("all_off.json is a valid patch")
+        Self::parse(&all_off_patch()).expect("all_off/ is a valid patch")
     }
 
     /// The defaults with the changes of the patch in the file (see [`Tuning::patched`]).
@@ -489,7 +489,32 @@ impl LoadedTuning {
     }
 }
 
-/// [A223] JSON pointers of the options the all-off patch never names (`all_off.json`, its test).
+/// The all-off patch's sections, one file each (`all_off/<section>.json`), sorted: a PR that changes one section's OFF
+/// values touches that section's file and its line here, and no other.
+const ALL_OFF: &[(&str, &str)] = &[
+    ("aim", include_str!("all_off/aim.json")),
+    ("cheats", include_str!("all_off/cheats.json")),
+    ("feel", include_str!("all_off/feel.json")),
+    ("grid", include_str!("all_off/grid.json")),
+    ("kit", include_str!("all_off/kit.json")),
+    ("mods", include_str!("all_off/mods.json")),
+    ("pace", include_str!("all_off/pace.json")),
+    ("skill", include_str!("all_off/skill.json")),
+    ("spacing", include_str!("all_off/spacing.json")),
+    ("take", include_str!("all_off/take.json")),
+    ("tdm", include_str!("all_off/tdm.json")),
+    ("threat", include_str!("all_off/threat.json")),
+    ("traps", include_str!("all_off/traps.json")),
+    ("unstick", include_str!("all_off/unstick.json")),
+];
+
+/// The all-off patch (`all_off/`): one JSON object of its sections ([`Tuning::all_off`], the bench's OFF arm).
+fn all_off_patch() -> String {
+    let sections: Vec<String> = ALL_OFF.iter().map(|(name, json)| format!("\"{name}\": {json}")).collect();
+    format!("{{{}}}", sections.join(","))
+}
+
+/// [A223] JSON pointers of the options the all-off patch never names (`all_off/`, its test).
 /// Switches whose old value is wrong by the client or the game, read in the exe or the data or measured (A223, the
 /// owner: "All that is wrong for sure shouldnt be returned even if we testing all-off"): the patch never names them, so
 /// the all-off arm keeps the default. Each field's doc gives its proof. An old value that is only weaker (a habit, a
@@ -790,13 +815,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// `all_off.json` is the patch that puts every option the defaults have on back off (the bench's OFF arm,
+    /// `all_off/` is the patch that puts every option the defaults have on back off (the bench's OFF arm,
     /// `SRP_BENCH_TUNING`): each of its values differs from the default it patches, so none is stale, the tuning it
     /// makes is a valid one with the options off, and it never brings back a value wrong by the game (`KEPT_RIGHT`) or a
     /// cheat (`NO_CHEATS`).
     #[test]
     fn the_all_off_patch_switches_off_what_the_defaults_have_on() {
-        let patch: serde_json::Value = serde_json::from_str(include_str!("all_off.json")).unwrap();
+        let patch: serde_json::Value = serde_json::from_str(&all_off_patch()).unwrap();
         let defaults = serde_json::to_value(Tuning::default()).unwrap();
         fn leaves<'a>(value: &'a serde_json::Value, at: String, out: &mut Vec<(String, &'a serde_json::Value)>) {
             match value {

@@ -179,7 +179,7 @@ impl TdmStrikeTuning {
 #[serde(default, deny_unknown_fields)]
 pub struct TdmTuning {
     /// ON (2026-11-05): 336 pairs vs the hunter stand-in, his deaths vs the ON team +0.125 a match (z ~ +2.5), the
-    /// no-group-feed guards level (#1269). `all_off.json` names it null.
+    /// no-group-feed guards level (#1269). `all_off/tdm.json` names it null.
     pub behind_holds: Option<BehindHolds>,
     /// [fix-team 4] The team's score gap in Team Deathmatch is fully behind ([`crate::v026g::bots::signals::BEHIND_FULL`]
     /// points) at this many tickets: 5, `behind_holds.full_tickets`'s value, so the aggression, the endgame's time and the
