@@ -11,6 +11,9 @@ use super::Decision;
 #[cfg(test)]
 use super::{Assignment, Pace};
 use know::{LookOutcome, Miss};
+use smoke_uses::smoke_uses;
+
+mod smoke_uses;
 
 impl Bots {
     /// A bot's think, when due: senses, memory, reflex, the play's step.
@@ -1420,6 +1423,7 @@ fn take_ended(
 #[cfg(test)]
 mod phase_tests {
     use super::super::{BotTier, CheatClock, MatchSignals, Mods, Skill, TeamFeatures, commander, tactics};
+    use super::smoke_uses::sniper_eyes;
     use super::*;
 
     use crate::v026g::bots::know::{Percept, SIGHT_GRACE_MS};

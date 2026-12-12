@@ -1,12 +1,14 @@
+use super::{BatteryState, Bot, Due, Note, PlayKind, Vec3, key, know, reflex, signals};
+
 /// [smoke] How far past a lane's crossing the open stretch is looked for, metres (`smoke.lane_open_m`'s test).
 const LANE_OPEN_LOOK_M: f32 = 20.0;
 
 /// [smoke use] A smoke from the kit for one of its uses, each its own switch (`SmokeTuning`): against the sniper that
 /// outranges it (`anti_sniper`), or across a held lane its route enters ahead (`cross_lane`). Only against an enemy
-/// the team sensed within [`super::smoke::FAIR_SENSED_MS`], with a smoke in the kit and the hands free; one note
+/// the team sensed within [`super::super::smoke::FAIR_SENSED_MS`], with a smoke in the kit and the hands free; one note
 /// per throw decided.
-fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, notes: &mut Vec<Note>) {
-    use super::smoke::{self, SmokeUse};
+pub(super) fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, notes: &mut Vec<Note>) {
+    use super::super::smoke::{self, SmokeUse};
     let Due {
         now,
         view,
@@ -20,7 +22,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     #[cfg(test)]
     {
         let why = match bot.last_route_end() {
-            Some((super::route_end::RouteEnd::Replanned, _)) => bot.bench_replan,
+            Some((super::super::route_end::RouteEnd::Replanned, _)) => bot.bench_replan,
             Some((why, _)) => why.name(),
             None => "none",
         };
@@ -42,7 +44,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     }
     let grenade = *smoke::SmokeGrenade::of_game_data();
     // A held lane's shooter sees from a camper's eye on his spot (`lane_ahead::camper_eye`: the body's own, standing).
-    let camper_eye = super::lane_ahead::camper_eye;
+    let camper_eye = super::super::lane_ahead::camper_eye;
     let chest_over = Vec3::new(0.0, 1.3, 0.0);
     // The first point of its route within `lane_ahead_m` that `exposed` holds for (2 m steps), and how far on.
     let crossing_of = |exposed: &dyn Fn(Vec3) -> bool| -> Option<(f32, Vec3)> {
@@ -69,7 +71,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     };
     // [A208] Under a mate's cloud (`CloudWaiters::Crossers`): a bot, a carrier too, whose route enters a held lane ahead
     // that a team cloud in the air or forming will hide but does not hide yet holds short of it until it does.
-    if t.wait_for_cloud.who == super::tuning::CloudWaiters::Crossers
+    if t.wait_for_cloud.who == super::super::tuning::CloudWaiters::Crossers
         && !bot.reflex.holds_for_cloud()
         && !bot.smoke_threat.is_empty()
         && !bot.lanes.is_empty()
@@ -126,10 +128,10 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
     let reach = smoke::Reach {
         mesh: &tactics.world.sight,
         grenade,
-        thrower: super::arc::Thrower {
+        thrower: super::super::arc::Thrower {
             feet: me.feet,
-            crouched: me.throw_crouched() || bot.hurt.leg_damage.at(now) == super::legs::LegGate::Stand,
-            launch_ms: super::arc::launch_after_ms(hold_ms),
+            crouched: me.throw_crouched() || bot.hurt.leg_damage.at(now) == super::super::legs::LegGate::Stand,
+            launch_ms: super::super::arc::launch_after_ms(hold_ms),
         },
     };
     let thin = t.thin_m.get();
@@ -349,8 +351,8 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         if sprinting {
             return None;
         }
-        let (b, role) = super::breach::role_in(&knowledge.breaches, bot.place)?;
-        if !matches!(b.phase, super::breach::Phase::Gather { .. } | super::breach::Phase::Go { .. }) {
+        let (b, role) = super::super::breach::role_in(&knowledge.breaches, bot.place)?;
+        if !matches!(b.phase, super::super::breach::Phase::Gather { .. } | super::super::breach::Phase::Go { .. }) {
             return None;
         }
         let held = knowledge.threat.held.iter().find(|l| l.id == b.spot)?;
@@ -362,8 +364,8 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
         }
         let eye = camper_eye(b.at);
         let crossing = match role {
-            super::breach::BreachRole::Crosser(i) => b.crossers[i].cover,
-            super::breach::BreachRole::Pinner => b.from(),
+            super::super::breach::BreachRole::Crosser(i) => b.crossers[i].cover,
+            super::super::breach::BreachRole::Pinner => b.from(),
         };
         let chest = crossing + chest_over;
         if smoke_there(eye, chest) {
@@ -465,10 +467,10 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             return None;
         }
         let (anchor, label) = match &knowledge.push {
-            super::push::Push::Commit { target, escorts, .. } if escorts.contains(&bot.place) => {
+            super::super::push::Push::Commit { target, escorts, .. } if escorts.contains(&bot.place) => {
                 (target.at(), "push target")
             }
-            super::push::Push::Home { carrier, escorts, .. } if escorts.contains(&bot.place) => {
+            super::super::push::Push::Home { carrier, escorts, .. } if escorts.contains(&bot.place) => {
                 let him = view.place(*carrier).filter(|p| p.alive)?;
                 let home = view.container_of(bot.team).map(|c| c.at)?;
                 let left = him.feet.distance_xz(home);
@@ -496,7 +498,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             return None;
         }
         let anchor = match &knowledge.tdm_strike {
-            super::tdm_strike::TdmStrike::Commit { anchor, members, .. } if members.contains(&bot.place) => *anchor,
+            super::super::tdm_strike::TdmStrike::Commit { anchor, members, .. } if members.contains(&bot.place) => *anchor,
             _ => return None,
         };
         assault_smoke_for(anchor, "strike anchor", "TdmStrike")
@@ -523,7 +525,7 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
             return None;
         }
         const PROBE_OFFSETS: [f32; 7] = [6.0, 8.0, 10.0, 12.0, 14.0, 16.0, 18.0];
-        let mut best: Option<(&super::threat::HeldLine, f32, Vec3)> = None;
+        let mut best: Option<(&super::super::threat::HeldLine, f32, Vec3)> = None;
         for line in &knowledge.threat.held {
             if line.kills < 1 || line.battery.is_some() || line.at.distance_xz(me.feet) < 28.0 {
                 continue;
@@ -798,15 +800,15 @@ fn smoke_uses(due: &Due, bot: &mut Bot, knowledge: &mut know::TeamKnowledge, not
 /// The six candidate eye positions of a sensed outranging sniper, built purely
 /// from his sensed position and posture (`out.crouched`) without reading live
 /// `MatchView` state.
-fn sniper_eyes(me_feet: Vec3, out: reflex::OutrangedBy, spread: f32) -> [Vec3; 6] {
+pub(super) fn sniper_eyes(me_feet: Vec3, out: reflex::OutrangedBy, spread: f32) -> [Vec3; 6] {
     let at = out.at;
-    let up = super::view::eye_height(out.crouched, 0.0, 0.0);
+    let up = super::super::view::eye_height(out.crouched, 0.0, 0.0);
     let eye = at + Vec3::new(0.0, up, 0.0);
     let (dx, dz) = (me_feet.x - at.x, me_feet.z - at.z);
     let length = dx.hypot(dz).max(1e-3);
     let side = Vec3::new(-dz / length, 0.0, dx / length) * spread;
     let along = Vec3::new(dx / length, 0.0, dz / length) * spread;
-    let low = Vec3::new(0.0, super::view::eye_height(true, 0.0, 0.0) - up, 0.0);
+    let low = Vec3::new(0.0, super::super::view::eye_height(true, 0.0, 0.0) - up, 0.0);
     let crouch = if out.crouched { Vec3::ZERO } else { low };
     [eye, eye + side, eye - side, eye + along, eye - along, eye + crouch]
 }
