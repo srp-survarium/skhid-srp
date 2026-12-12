@@ -228,7 +228,7 @@ mod tests {
         let default = serde_json::to_value(Tuning::all_off()).unwrap();
         let mut all = Vec::new();
         bools(&mut Vec::new(), &default, &mut all);
-        assert!(all.len() > 20, "the tuning has a score of switches or more: {}", all.len());
+        assert!(all.len() > 10, "the tuning has more than ten switches: {}", all.len());
         let report = Tuning::all_off().switch_report();
         let name = |(section, text): &(String, String)| format!("{section}.{text}");
         let on: Vec<String> = report.on.iter().map(name).collect();
@@ -244,7 +244,7 @@ mod tests {
         let report = Tuning::default().switch_report();
         let on: Vec<String> = report.on.iter().map(name).collect();
         assert!(on.contains(&"unstick.suicide_after_ms=60000".to_owned()), "{on:?}");
-        assert!(on.contains(&"take.clear_first".to_owned()) && on.contains(&"grid.gap_links".to_owned()), "{on:?}");
+        assert!(on.contains(&"take.clear_first".to_owned()) && on.contains(&"grid.press_rest_centre".to_owned()), "{on:?}");
         assert!(!report.changed.is_empty());
     }
 

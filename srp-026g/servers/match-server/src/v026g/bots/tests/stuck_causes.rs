@@ -169,8 +169,7 @@ fn stuck_causes() {
     for (project, rows) in projects {
         let map = mapdata::MapData::read(&std::path::Path::new(&maps).join(mapdata::format::file_name(&project))).unwrap();
         let sections = Sections::new(&map.walker_triangles(), mapdata::Body::client().min_ground_normal_y);
-        let links = Tuning::default().grid.off_mesh_links();
-        let world = World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links);
+        let world = World::build(map, mapdata::CELL, mapdata::Body::default());
         let mut segs = Vec::new();
         let mut per: HashMap<(String, Cause), u32> = HashMap::new();
         let humans = humans_of(&project);
@@ -268,8 +267,7 @@ fn grid_floor_clearance() {
     for project in projects.split(';').filter(|p| !p.trim().is_empty()) {
         let map = mapdata::MapData::read(&std::path::Path::new(&maps).join(mapdata::format::file_name(project))).unwrap();
         let sections = Sections::new(&map.walker_triangles(), mapdata::Body::client().min_ground_normal_y);
-        let links = Tuning::default().grid.off_mesh_links();
-        let world = World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links);
+        let world = World::build(map, mapdata::CELL, mapdata::Body::default());
         let grid = &world.grid;
         let mut segs = Vec::new();
         let (mut floors, mut sample_bands) = ([0u32; 4], [0u32; 4]);
@@ -310,8 +308,7 @@ fn capsule_spot_report() {
         let (project, x, z, y) = (f[0], f[1].parse::<f32>().unwrap(), f[2].parse::<f32>().unwrap(), f[3].parse::<f32>().unwrap());
         let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).unwrap();
         let sections = Sections::new(&map.walker_triangles(), mapdata::Body::client().min_ground_normal_y);
-        let links = Tuning::default().grid.off_mesh_links();
-        let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+        let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
         let grid = &world.grid;
         let clearance = |px: f32, pz: f32, py: f32| {
             let mut segs = Vec::new();
@@ -493,7 +490,7 @@ fn bench_world(dir: &std::path::Path, project: &str) -> (Arc<mapdata::World>, su
         pull_walk: true,
         walker_shapes: true,
     };
-    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), extras));
     let tactics = super::tactics::Tactics::new(world.clone(), super::hazards::Marking::of(&t.hazard));
     (world, tactics)
 }

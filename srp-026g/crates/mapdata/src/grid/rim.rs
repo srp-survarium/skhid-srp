@@ -2977,7 +2977,7 @@ impl MemoCodec for RimAimedOut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, BuildStats, OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{Body, BuildStats, STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
 
     /// [press rest] The choice with the rules judged: the usable press in the middle of a run of three landing leads is taken
@@ -3111,7 +3111,7 @@ mod tests {
         quad(&mut tris, Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
         quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start);
         let up = grid.locate(Vec3::new(9.0, top, 3.0), 0.3).is_some_and(|n| grid.reached(n));
         (grid, stats.rim, up)
     }
@@ -3131,7 +3131,7 @@ mod tests {
         quad(&mut tris, Vec3::new(3.0, -3.0, 0.0), Vec3::new(3.0, top, 0.0), Vec3::new(3.0, top, 6.0), Vec3::new(3.0, -3.0, 6.0));
         quad(&mut tris, Vec3::new(3.0, top, 0.0), Vec3::new(3.0, top, 6.0), Vec3::new(10.0, top, 6.0), Vec3::new(10.0, top, 0.0));
         let start = [Vec3::new(-4.0, edge + 1.1, 3.0)];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-6.0, 0.0, 10.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [-6.0, 0.0, 10.0, 6.0], 0.25, b, &start, &start);
         let up = grid.locate(Vec3::new(7.0, top, 3.0), 0.3).is_some_and(|n| grid.reached(n));
         (grid, stats.rim, edge, up)
     }
@@ -3255,7 +3255,7 @@ mod tests {
         quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top - 0.1, 0.0), Vec3::new(5.0, top - 0.1, 6.0), Vec3::new(5.0, 0.0, 6.0));
         quad(&mut tris, Vec3::new(lip, top - 0.1, 0.0), Vec3::new(5.0, top - 0.1, 0.0), Vec3::new(5.0, top - 0.1, 6.0), Vec3::new(lip, top - 0.1, 6.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start);
         let rim = stats.rim;
         let under = grid.locate(Vec3::new(4.85, 0.0, 3.0), 0.3).expect("a floor under the lip");
         assert!(!grid.can_stand(under), "the floor under the lip is crouch-only");
@@ -3289,7 +3289,7 @@ mod tests {
         let b = body();
         let tris = lip_tris();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start);
         // The pass runs before the build packs the grid: its tables empty, as a memo site sees them.
         let grid = grid.memo_unpacked();
         let (caster, s) = b.controller();
@@ -3346,7 +3346,7 @@ mod tests {
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let dir = std::env::temp_dir().join(format!("srp-memo-lip-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo);
+        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, memo);
         let (full, full_stats) = build(&mut Memo::off());
         assert!(full_stats.rim.reanchored > 0, "{:?}", full_stats.rim);
         let check = |memo: &Memo, (grid, stats): (WalkGrid, BuildStats), what: &str, ok: &dyn Fn(&SiteStats) -> bool| {
@@ -3560,7 +3560,7 @@ mod tests {
     /// given-back floor each named whichever floors took those ids (School day_2: 109 of 114 level links).
     #[test]
     fn the_risers_name_their_links_when_floors_are_given_back() {
-        let b = Body { erosion: super::super::Erosion::Exact, ..body() };
+        let b = body();
         let top = 0.78;
         let mut tris = Vec::new();
         // The block's face runs a metre past the area's ends: where it ended at the area's edge the capsule stepped up round its
@@ -3570,7 +3570,7 @@ mod tests {
         quad(&mut tris, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, top, -1.0), Vec3::new(5.0, top, 7.0), Vec3::new(5.0, 0.0, 7.0));
         quad(&mut tris, Vec3::new(2.22, 0.0, 0.0), Vec3::new(2.22, 0.0, 2.0), Vec3::new(2.22, 2.0, 2.0), Vec3::new(2.22, 2.0, 0.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start);
         assert!(stats.wall_given_back > 0 && grid.riser_count() > 0, "given back {}, risers {}", stats.wall_given_back, grid.riser_count());
         // The build's log: the risers' table moved with the floors and names links only.
         let risers = stats.give_back_tables.risers;
@@ -3636,7 +3636,7 @@ mod tests {
         quad(&mut tris, Vec3::new(x1, top, 0.0), Vec3::new(x1, top, 6.0), Vec3::new(12.0, top, 6.0), Vec3::new(12.0, top, 0.0));
         quad(&mut tris, Vec3::new(x1, -3.0, 0.0), Vec3::new(x1, top, 0.0), Vec3::new(x1, top, 6.0), Vec3::new(x1, -3.0, 6.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start);
         let up = grid.locate(Vec3::new(9.0, top, 3.0), 0.3).is_some_and(|n| grid.reached(n));
         (stats.rim, up)
     }
@@ -3665,7 +3665,7 @@ mod tests {
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let dir = std::env::temp_dir().join(format!("srp-memo-rim-line-{}", std::process::id()));
         let build = |memo: &mut Memo| {
-            WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
+            WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, memo).0
         };
         let full_grid = build(&mut Memo::off());
         let (full, full_off) = (full_grid.digest_full(), full_grid.off_links().to_vec());
@@ -3715,7 +3715,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("srp-memo-rim-fastest-{}", std::process::id()));
         let at = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body() };
         let build = |b: Body, memo: &mut Memo| {
-            WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
+            WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, memo).0
         };
         let (old, new) = (at(1.166), at(1.164_666_7));
         let full = build(new, &mut Memo::off());
@@ -3759,11 +3759,11 @@ mod tests {
             tris
         };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body() };
+        let b = Body { jump_window_cut: true, ..body() };
         let dir = std::env::temp_dir().join(format!("srp-memo-audit-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let build = |tris: &[Triangle], memo: &mut Memo| {
-            WalkGrid::build_kept_memo(tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
+            WalkGrid::build_kept_memo(tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, memo).0
         };
         let mut written = Memo::new(Mode::WriteOnly, dir.clone(), 29);
         build(&tiles(None), &mut written);
@@ -3817,11 +3817,11 @@ mod tests {
         quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, top, 0.0), Vec3::new(5.0, top, 6.0), Vec3::new(5.0, 0.0, 6.0));
         quad(&mut tris, Vec3::new(60.0, 0.0, 0.0), Vec3::new(60.0, 2.0, 0.0), Vec3::new(60.0, 2.0, 6.0), Vec3::new(60.0, 0.0, 6.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let b = Body { jump_window_cut: true, window_leads_flown: true, ..body() };
+        let b = Body { jump_window_cut: true, ..body() };
         let dir = std::env::temp_dir().join(format!("srp-memo-moves-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let build = |tris: &[Triangle], b: Body, memo: &mut Memo| {
-            WalkGrid::build_kept_memo(tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0
+            WalkGrid::build_kept_memo(tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, b, &start, &start, memo).0
         };
         // [read-set keys] At verify=1: every job taken from the memo is run again and must give the stored result.
         let same = |tris: &[Triangle], b: Body, what: &str| {
@@ -4260,7 +4260,7 @@ mod tests {
 mod tie_tests {
     use super::*;
     use crate::grid::tie_fixture::{ground_y, twin_ground, AREA};
-    use crate::grid::{Body, OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{Body, STANDING_JUMP_M};
 
     const TILT: f32 = 0.1;
 
@@ -4269,7 +4269,7 @@ mod tie_tests {
     fn fixture() -> (WalkGrid, Collision, Settings, NodeId, NodeId) {
         let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start);
         let grid = grid.memo_unpacked();
         let (caster, s) = body.controller();
         let world = Collision::build(&twin_ground(TILT, 1.0, true)).with_caster(caster);

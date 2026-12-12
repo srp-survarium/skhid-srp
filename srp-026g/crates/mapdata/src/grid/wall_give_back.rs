@@ -203,7 +203,7 @@ mod tests {
     }
 
     fn floors(tris: &[Triangle]) -> (WalkGrid, crate::grid::BuildStats) {
-        WalkGrid::build_with_stats(tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() })
+        WalkGrid::build_with_stats(tris, AREA, 0.25, Body::default())
     }
 
     /// A wall at x = 5.22: the floor centred at x 4.875 is 0.345 m off it, so the rounds take it (the wall is in the cell beside)
@@ -217,8 +217,6 @@ mod tests {
         tris.extend(wall(5.22));
         let (on, stats) = floors(&tris);
         let at = |g: &WalkGrid, x: f32| g.locate(Vec3::new(x, 0.0, 5.125), 0.05).is_some();
-        let rounds = WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Cells, ..Body::default() });
-        assert!(!at(&rounds, 4.875), "the rounds take it (the rounds alone, Erosion::Cells, run no pass after them)");
         assert!(stats.wall_given_back > 0, "the pass gives floors back");
         let (world, s) = (Collision::build(&tris), &Settings::LIVE);
         let feet = Vec3::new(4.875, 0.0, 5.125);
@@ -239,7 +237,7 @@ mod tests {
         let mut tris = ground();
         tris.extend(wall(5.175));
         let build = |in_cell: bool| {
-            WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, give_back_in_cell: in_cell, ..Body::default() })
+            WalkGrid::build(&tris, AREA, 0.25, Body { give_back_in_cell: in_cell, ..Body::default() })
         };
         let (off, on) = (build(false), build(true));
         let at = |g: &WalkGrid, x: f32| g.locate(Vec3::new(x, 0.0, 5.125), 0.05).is_some();

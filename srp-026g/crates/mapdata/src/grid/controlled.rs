@@ -1847,7 +1847,7 @@ mod tests {
             let body = Body::client();
             let start = [Vec3::new(1.0, 0.0, 3.0)];
             let (grid, stats) =
-                WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+                WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
             let far = grid.locate(Vec3::new(10.0, 0.0, 3.0), 0.3).is_some_and(|n| grid.reached(n));
             (stats.controlled.bridges_added, far)
         };
@@ -1873,7 +1873,7 @@ mod tests {
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let dir = std::env::temp_dir().join(format!("srp-memo-bridges-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps, memo);
+        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, memo);
         let (full, full_stats) = build(&mut Memo::off());
         assert!(full_stats.controlled.bridges_added > 0, "{:?}", full_stats.controlled);
         let check = |memo: &Memo, (grid, stats): (WalkGrid, BuildStats), what: &str, ok: &dyn Fn(&SiteStats) -> bool| {
@@ -1979,7 +1979,7 @@ mod tests {
         }
         // The bridges the pass walked and made: the risers' flight (#1791) presses them again afterwards, so a made bridge is
         // counted by the pass, not by its link's press.
-        let (_, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &[], &[], OffMeshLinks::Gaps);
+        let (_, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &[], &[]);
         (stats.controlled.bridges_added, stats.controlled.bridges_narrow)
     }
 
@@ -1997,7 +1997,7 @@ mod tests {
         floor(&mut tris, 5.0, 0.0, 5.25, 3.0, far);
         floor(&mut tris, 0.0, 0.0, 5.0, 3.25, deep);
         floor(&mut tris, 5.0, 3.25, 10.0, 6.0, deep);
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &[], &[], OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &[], &[]);
         grid.off_links()
             .iter()
             .filter(|l| {
@@ -2021,7 +2021,7 @@ mod tests {
         floor(&mut tris, 0.0, 0.0, 10.0, 6.0, 0.0);
         floor(&mut tris, 4.0, 0.0, 6.0, 6.0, 1.4);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, on) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &start, &start, OffMeshLinks::Gaps);
+        let (grid, on) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &start, &start);
         assert!(on.controlled.checks_crouched > 0, "{:?}", on.controlled);
         assert_eq!(on.controlled.checks_dropped + on.controlled.checks_kept, 0, "a crouched body walks it: {:?}", on.controlled);
         let under = grid.locate(Vec3::new(5.0, 0.0, 3.0), 0.3).expect("a floor under the roof");
@@ -2060,13 +2060,12 @@ mod tests {
         quad(&mut tris, Vec3::new(1.5, 0.0, 3.0), Vec3::new(1.5, top, 3.0), Vec3::new(wall, top, 3.0), Vec3::new(wall, 0.0, 3.0));
         quad(&mut tris, Vec3::new(wall, 0.0, 0.0), Vec3::new(wall, h, 0.0), Vec3::new(wall, h, 6.0), Vec3::new(wall, 0.0, 6.0));
         let body = Body {
-            erosion: super::super::Erosion::Exact,
             give_back_in_cell: true,
             ..Body::client()
         };
         let start = [Vec3::new(3.0, 0.0, 1.0)];
         let area = [0.0, 0.0, 6.0, 6.0];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, area, 0.25, body, &start, &start, OffMeshLinks::None);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, area, 0.25, body, &start, &start);
         println!("GBTEST given back {}; {:?}", stats.wall_given_back, stats.controlled);
         let mut up: Vec<(Vec3, Vec3, bool)> = Vec::new();
         for a in grid.floors_in(area) {
@@ -2100,7 +2099,7 @@ mod tests {
         floor(&mut tris, 5.0, -1.0, 10.0, 7.0, 0.785);
         quad(&mut tris, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, 0.785, -1.0), Vec3::new(5.0, 0.785, 7.0), Vec3::new(5.0, 0.0, 7.0));
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (on, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &start, &start, OffMeshLinks::None);
+        let (on, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &start, &start);
         // Kept: no walking way round the riser (the step is the platform's whole edge).
         assert!(stats.controlled.checks_no_way_round > 0 && stats.controlled.checks_dropped == 0, "{:?}", stats.controlled);
         assert!(on.walk_marked_count() > 0, "{:?}", stats.controlled);
@@ -2138,7 +2137,7 @@ mod tests {
         let shapes = Collision::build(&shaped).with_caster(body.controller().0);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let build = |shapes: Option<&Collision>| {
-            WalkGrid::build_kept_with_shapes(&walker, shapes, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::None)
+            WalkGrid::build_kept_with_shapes(&walker, shapes, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start)
         };
         let (walked, stats) = build(None);
         assert_eq!(walked.walk_marked_count(), 0, "on the walker triangles the 0.5 m step is walked: {:?}", stats.controlled);
@@ -2170,7 +2169,7 @@ mod tests {
         floor(&mut tris, 5.25, 3.25, 10.0, 6.0, 0.0);
         floor(&mut tris, 5.5, 3.0, 10.0, 3.25, 0.0);
         let body = Body::client();
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[]);
         let at = |x: f32, z: f32| grid.locate_within(Vec3::new(x, 0.0, z), 0.05, 0.1).expect("a floor");
         let (a, b) = (at(4.875, 3.125), at(5.625, 3.125));
         let link = grid.off_link(a, b);
@@ -2194,7 +2193,7 @@ mod tests {
         floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
         floor(&mut tris, 5.25, 0.0, 10.0, 6.0, 0.0);
         let body = Body::client();
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[]);
         let at = |x: f32, z: f32| grid.locate_within(Vec3::new(x, 0.0, z), 0.05, 0.1);
         let rows: Vec<(u32, u32)> =
             (2..22).map(|r| 0.125 + 0.25 * r as f32).filter_map(|z| Some((at(4.875, z)?, at(5.375, z)?))).collect();
@@ -2245,7 +2244,7 @@ mod tests {
             let body =
                 Body::client();
             let start = [Vec3::new(1.0, 0.0, 3.0)];
-            WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::None)
+            WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start)
         };
         let (high, _) = build(0.785);
         assert!(high.walk_marked_count() > 0);

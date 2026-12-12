@@ -1271,7 +1271,7 @@ mod tests {
         // Two floors with a 0.5 m gap between them: the gap pass makes pressed GapJump links across (the default body).
         let mut tris = quad(0.0, 4.0, 0.0, 4.0, 0.0).to_vec();
         tris.extend(quad(4.5, 9.0, 0.0, 4.0, 0.0));
-        let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 9.0, 4.0], 0.25, mapdata::Body::default(), mapdata::OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 9.0, 4.0], 0.25, mapdata::Body::default());
         let off = grid.off_links();
         assert!(!off.is_empty() && off.iter().all(|l| l.kind == LinkKind::GapJump && matches!(l.press, Takeoff::Press(_))), "{off:?}");
         for l in off {

@@ -1081,7 +1081,7 @@ mod tests {
     #[test]
     fn the_grid_key_holds_what_the_grid_reads_of_the_file() {
         let body = crate::Body::default();
-        let key = |map: &MapData| crate::World::map_grid_key(map, &map.walker_triangles(), crate::CELL, body, crate::OffMeshLinks::Gaps);
+        let key = |map: &MapData| crate::World::map_grid_key(map, &map.walker_triangles(), crate::CELL, body);
         let file = |map: &MapData| {
             let mut digest = crate::digest::Digest::new();
             digest.bytes(&map.to_bytes());

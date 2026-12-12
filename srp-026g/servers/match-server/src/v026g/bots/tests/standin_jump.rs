@@ -1718,12 +1718,11 @@ pub(crate) fn the_grids_gap_links_are_made_by_the_honest_jump() {
             ]));
             area = [0.0, 0.0, 14.0, 32.0];
         }
-        let grid = mapdata::WalkGrid::build_with_links(
+        let grid = mapdata::WalkGrid::build(
             &triangles,
             area,
             0.25,
             mapdata::Body::default(),
-            mapdata::OffMeshLinks::Gaps,
         );
         let walls = mapdata::RayTree::build(&triangles);
         let east: Vec<_> = grid

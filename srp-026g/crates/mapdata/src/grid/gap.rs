@@ -2491,7 +2491,7 @@ mod tests {
         t.extend(quad(24.0, 0.0, 26.0, 8.0, 4.0));
         t.extend(quad(10.0, 6.0, 24.0, 8.0, 4.0));
         let start = [Vec3::new(5.0, 4.0, 2.0)];
-        let on = WalkGrid::build_kept_with_links(&t, [0.0, -1.0, 27.0, 9.0], 0.25, Body::default(), &start, &start, OffMeshLinks::Gaps).0;
+        let on = WalkGrid::build_kept_with_stats(&t, [0.0, -1.0, 27.0, 9.0], 0.25, Body::default(), &start, &start).0;
         assert!(on.off_links().iter().any(|l| l.press == Takeoff::WalkOff), "the lip's walk-off");
         let n = on.locate(Vec3::new(10.875, 0.5, 2.0), 0.3).filter(|&n| (on.position(n).y - 0.5).abs() < 0.05).expect("the ledge is kept");
         assert!(on.reached(n) && !on.returns(n) && on.in_pocket(n), "reached, no way back: a pocket");
@@ -2525,12 +2525,12 @@ mod tests {
         let area = [0.0, -1.0, 27.0, 9.0];
         let at = |grid: &WalkGrid, x: f32, y: f32| grid.locate(Vec3::new(x, y, 2.0), 0.3).filter(|&n| (grid.position(n).y - y).abs() < 0.05);
         // Every floor: the shelf is one, under the lip's top; the ledge is open above it.
-        let all = WalkGrid::build_with_links(&t, area, 0.25, body, OffMeshLinks::Gaps);
+        let all = WalkGrid::build(&t, area, 0.25, body);
         let shelf = at(&all, 9.875, 2.5).expect("the shelf is a floor under the lip");
         assert!(!all.open_to(shelf, 4.0), "the lip is over the shelf");
         assert!(all.open_to(at(&all, 10.875, 0.5).expect("the ledge"), 4.0), "nothing is over the ledge");
         // The reached floors: the slip lands on the ledge; the shelf, higher and in the square, is not reached, so not kept.
-        let kept = WalkGrid::build_kept_with_links(&t, area, 0.25, body, &start, &start, OffMeshLinks::Gaps).0;
+        let kept = WalkGrid::build_kept_with_stats(&t, area, 0.25, body, &start, &start).0;
         let ledge = at(&kept, 10.875, 0.5).expect("the ledge is kept");
         assert!(kept.reached(ledge) && kept.in_pocket(ledge), "the slip lands on the ledge");
         assert!(at(&kept, 9.875, 2.5).is_none_or(|n| !kept.reached(n)), "and not on the shelf");
@@ -2550,7 +2550,7 @@ mod tests {
     fn world(a: f32, b: f32, gap: f32, ground: f32, extra: &[Triangle]) -> WalkGrid {
         let mut t = world_triangles(a, b, gap, ground);
         t.extend_from_slice(extra);
-        WalkGrid::build_with_links(&t, AREA, 0.25, Body::default(), OffMeshLinks::Gaps)
+        WalkGrid::build(&t, AREA, 0.25, Body::default())
     }
 
     /// A way back up from the far block (top `b`) to the near one's (top
@@ -2577,7 +2577,7 @@ mod tests {
         let mut t = world_triangles(a, b, gap, ground);
         let (back, area) = way_back(a, b, 1.0);
         t.extend(back);
-        WalkGrid::build_with_links(&t, area, 0.25, Body::default(), OffMeshLinks::Gaps)
+        WalkGrid::build(&t, area, 0.25, Body::default())
     }
 
     /// A drop into a yard with no way back up: no link (it would keep the
@@ -2616,7 +2616,7 @@ mod tests {
         };
         let build = |rail: bool| {
             let (t, area) = railed(rail);
-            WalkGrid::build_with_links(&t, area, 0.25, Body::default(), OffMeshLinks::Gaps)
+            WalkGrid::build(&t, area, 0.25, Body::default())
         };
         assert_eq!(jumps_down(&build(true)), 0, "no vault down over the rail");
         // The open edge: gone down (a walk-off there, and any press).
@@ -2658,7 +2658,7 @@ mod tests {
         };
         let build = |slab: bool| {
             let (t, area) = world(slab);
-            WalkGrid::build_with_links(&t, area, 0.25, Body::default(), OffMeshLinks::Gaps)
+            WalkGrid::build(&t, area, 0.25, Body::default())
         };
         let under_slab = |grid: &WalkGrid| {
             grid.off_links()
@@ -2688,7 +2688,7 @@ mod tests {
         t.extend(back);
         t.extend(quad(6.25, 0.0, 9.0, 10.0, 3.0));
         let start = [Vec3::new(3.0, 3.0, 5.0)];
-        let (on, stats) = WalkGrid::build_kept_with_links(&t, area, 0.25, Body::default(), &start, &start, OffMeshLinks::None);
+        let (on, stats) = WalkGrid::build_kept_with_stats(&t, area, 0.25, Body::default(), &start, &start);
         let into_slot = |grid: &WalkGrid| {
             (0..grid.len() as NodeId)
                 .flat_map(|a| grid.links(a).map(move |(b, kind)| (a, b, kind)))
@@ -2717,7 +2717,7 @@ mod tests {
             let x = 10.0 + 0.5 * i as f32;
             t.extend(block(x, x + 0.5, 0.2 * (i + 1) as f32, 0.0));
         }
-        let on = WalkGrid::build_with_links(&t, [0.0, 0.0, 18.0, 10.0], 0.25, Body::default(), OffMeshLinks::None);
+        let on = WalkGrid::build(&t, [0.0, 0.0, 18.0, 10.0], 0.25, Body::default());
         let slopes = |part: &dyn Fn(Vec3) -> bool| {
             (0..on.len() as NodeId).filter(|&n| part(on.position(n))).map(|n| on.ramp_slope_deg(n)).collect::<Vec<_>>()
         };
@@ -2815,7 +2815,7 @@ mod tests {
     /// quarter metre from a kept landing (on its top) is left out.
     #[test]
     fn the_per_metre_key_keeps_a_link_to_each_landing_top() {
-        let grid = WalkGrid::build_with_links(&quad(0.0, 0.0, 10.0, 10.0, 0.0), [0.0, 0.0, 10.0, 10.0], 0.25, Body::default(), OffMeshLinks::None);
+        let grid = WalkGrid::build(&quad(0.0, 0.0, 10.0, 10.0, 0.0), [0.0, 0.0, 10.0, 10.0], 0.25, Body::default());
         let at = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.2).expect("a floor");
         let link = |to| OffLink {
             from: at(2.125, 5.125),
@@ -2873,10 +2873,10 @@ mod tests {
         let mut walled = open.clone();
         walled.extend(face_x(6.4, 0.0, 25.0, 0.0, 6.0));
         walled.extend(face_x(6.74, 0.0, 25.0, 0.0, 6.0));
-        let grid = WalkGrid::build_with_links(&walled, area, 0.25, Body::default(), OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&walled, area, 0.25, Body::default());
         assert!(!walked_past(&grid, 7.0), "{}", grid.off_links().len());
         // The same without the wall is jumped (else the wall's test is vacuous).
-        let grid = WalkGrid::build_with_links(&open, area, 0.25, Body::default(), OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&open, area, 0.25, Body::default());
         assert!(walked_past(&grid, 7.0), "{}", grid.off_links().len());
     }
 
@@ -2909,7 +2909,7 @@ mod tests {
         t.extend(face_x(4.2, 5.0, 10.0, 0.0, box_h));
         t.extend(face_z(5.0, 0.5, 4.2, 0.0, box_h));
         t.extend(face_z(10.0, 0.5, 4.2, 0.0, box_h));
-        let grid = WalkGrid::build_with_links(&t, area, 0.25, Body::default(), OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&t, area, 0.25, Body::default());
         let at = |f: NodeId| grid.position(f);
         let off = grid.off_links();
         // From the ground, none lands beyond the wall.
@@ -2989,7 +2989,7 @@ mod tests {
         let (back, area) = way_back(2.0, 0.8, 1.0);
         t.extend(back);
         let body = Body::default();
-        let grid = WalkGrid::build_with_links(&t, area, 0.25, body, OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&t, area, 0.25, body);
         let walk_offs: Vec<_> = grid.off_links().iter().filter(|l| l.press == Takeoff::WalkOff).collect();
         assert!(!walk_offs.is_empty());
         for l in &walk_offs {
@@ -3059,13 +3059,13 @@ mod tests {
         t.extend(block(10.0, 14.0, 0.3, -7.0));
         let (back, area) = way_back(2.0, 0.3, 4.0);
         t.extend(back);
-        let grid = WalkGrid::build_with_links(&t, area, 0.25, Body::default(), OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&t, area, 0.25, Body::default());
         assert!(sprints_across(&grid, 5.5, 2.0, 0.3), "{:?}", grid.off_links());
         // A ledge 1 m long beside the way as well: no run-up.
         let mut t = quad(0.0, 0.0, 14.0, 10.0, -7.0).to_vec();
         t.extend(quad(5.0, 4.5, 6.0, 5.5, 2.0));
         t.extend(block(9.0, 14.0, 0.3, -7.0));
-        let grid = WalkGrid::build_with_links(&t, AREA, 0.25, Body::default(), OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&t, AREA, 0.25, Body::default());
         assert!(grid.off_links().iter().all(|l| !matches!(l.press, Takeoff::Sprint(_))), "{:?}", grid.off_links());
     }
 
@@ -3133,32 +3133,5 @@ mod tests {
         let l = grid.off_links()[0];
         let found = grid.path(l.from, l.to).expect("a way");
         assert_eq!(found.nodes, vec![l.from, l.to]);
-    }
-
-    /// Without the gap links (the switch's default) a build makes no gap link: its off links are the walks' own (the walk-offs
-    /// and releases of the drop check, S5c, and the bridges walked over the 1 m gap, A364 row 52), none pressed as a jump; the key
-    /// is [`crate::grid_key`]'s, and the file reads back as written.
-    #[test]
-    fn a_build_without_gap_links_is_the_one_before_them() {
-        let t = world_triangles(2.0, 2.0, 1.0, 0.0);
-        let grid = WalkGrid::build(&t, AREA, 0.25, Body::default());
-        assert!(!grid.off_links().is_empty());
-        assert!(grid.off_links().iter().all(|l| matches!(l.press, Takeoff::WalkOff | Takeoff::Release { .. })), "{:?}", grid.off_links());
-        assert_eq!(grid.digest(), WalkGrid::build_with_links(&t, AREA, 0.25, Body::default(), OffMeshLinks::None).digest());
-        let body = Body::default();
-        assert_eq!(
-            crate::grid_key(&t, AREA, 0.25, body, &[]),
-            crate::grid_key_with_links(&t, AREA, 0.25, body, &[], OffMeshLinks::None)
-        );
-        assert_ne!(
-            crate::grid_key(&t, AREA, 0.25, body, &[]),
-            crate::grid_key_with_links(&t, AREA, 0.25, body, &[], OffMeshLinks::Gaps)
-        );
-        let path = std::env::temp_dir().join(format!("no-gap-links-{}.grid", std::process::id()));
-        grid.write(&path, 6).unwrap();
-        let back = WalkGrid::read(&path, 6, Body::default()).unwrap();
-        let _ = std::fs::remove_file(&path);
-        assert_eq!(back.digest(), grid.digest());
-        assert_eq!(back.off_links(), grid.off_links());
     }
 }

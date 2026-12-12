@@ -442,26 +442,20 @@ mod tests {
     }
 
     /// A post's corner leaves floors nearer than the radius to the cell rounds (the one diagonal to it 0.18 m
-    /// from the corner); the exact pass takes every floor nearer than its clearance, and no other: the floor
-    /// 0.375 m from a face (the radius less a hair) stays.
+    /// from the corner, `BuildStats::exact_eroded`); the exact pass takes every floor nearer than its clearance, and no other:
+    /// the floor 0.375 m from a face (the radius less a hair) stays.
     #[test]
     fn the_exact_pass_takes_the_floors_nearer_a_post_than_its_clearance() {
         let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
         tris.extend(post(5.0, 5.0, 0.5));
-        let build = |erosion| {
-            let body = Body { erosion, ..Body::default() };
-            WalkGrid::build(&tris, AREA, 0.25, body)
-        };
-        let (cells, exact) = (build(Erosion::Cells), build(Erosion::Exact));
+        let (exact, stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body::default());
         let clearance = exact.exact_clearance();
         assert!((clearance - (0.38 - 0.0625)).abs() < 1e-4, "{clearance}");
-        let (under_cells, _) = cells.floors_near_walls(&tris, clearance);
+        assert!(stats.exact_eroded > 0, "the rounds leave floors under the clearance from the post, the pass takes them");
         let (under_exact, _) = exact.floors_near_walls(&tris, clearance);
-        assert!(under_cells > 0, "the rounds leave floors under the clearance from the post");
         assert_eq!(under_exact, 0);
         // The diagonal floor of the corner is gone, a floor 0.6 m from the post is not.
         let corner = Vec3::new(4.875, 0.0, 4.875);
-        assert!(cells.locate(corner, 0.05).is_some());
         assert!(exact.locate(corner, 0.05).is_none());
         let far = Vec3::new(4.375, 0.0, 5.125);
         assert!(exact.locate(far, 0.05).is_some(), "floors outside the radius stay");
@@ -485,7 +479,7 @@ mod tests {
             }
             tris
         };
-        let build = |tris: &[Triangle]| WalkGrid::build(tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() });
+        let build = |tris: &[Triangle]| WalkGrid::build(tris, AREA, 0.25, Body::default());
         let near = Vec3::new(4.875, 0.0, 5.125);
         let beam = build(&box_from(1.7, 2.4));
         assert!(beam.locate(near, 0.05).is_some(), "the floor 0.225 m from a beam at 1.7 m stays");
@@ -553,7 +547,7 @@ mod tests {
         let (a, b, c, d) = (Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 10.0), Vec3::new(5.0, 2.0, 10.0), Vec3::new(5.0, 2.0, 0.0));
         tris.extend([Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope }, Triangle { v: [a, c, d], walker: WalkerBehaviour::BySlope }]);
         tris.extend(block(4.6, 4.79, 4.8, 4.95, 2.7, 3.0));
-        let (room, room_stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() });
+        let (room, room_stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body::default());
         let drops = |grid: &WalkGrid, at: Vec3| {
             let node = grid.locate(at, 0.05).expect("the take-off is a floor");
             // The ways down off the edge: walked off (S5c: GapDrops).
@@ -591,7 +585,7 @@ mod tests {
             let up = normal.y.abs() / normal.length();
             Triangle { walker: if up < 0.5 { WalkerBehaviour::Walk } else { t.walker }, ..t }
         }));
-        let (walk, walk_stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() });
+        let (walk, walk_stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body::default());
         let straight = |grid: &WalkGrid| {
             let node = grid.locate(Vec3::new(5.125, 2.0, 5.125), 0.05).expect("the take-off is a floor");
             // Any way down straight off it (a Drop, or a walk-off GapDrop, S5c, landing on along its row).

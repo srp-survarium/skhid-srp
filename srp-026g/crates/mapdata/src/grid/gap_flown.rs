@@ -1314,7 +1314,7 @@ mod tests {
         assert_eq!((tops(&clip.0), clip.1), (Some((1, vec![whole.share])), vec![('l', 0), ('l', 1)]));
     }
     use crate::grid::gap::Takeoff;
-    use crate::grid::{OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{STANDING_JUMP_M};
     use crate::WalkerBehaviour;
 
     const AREA: [f32; 4] = [0.0, 0.0, 14.0, 10.0];
@@ -1343,7 +1343,7 @@ mod tests {
 
     fn grid(t: &[Triangle]) -> WalkGrid {
         let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
-        WalkGrid::build_with_links(t, AREA, 0.25, body, OffMeshLinks::Gaps)
+        WalkGrid::build(t, AREA, 0.25, body)
     }
 
     /// The flown links across x 6 (take-off before it, landing past `past`).
@@ -1358,7 +1358,7 @@ mod tests {
         use crate::grid::memo::{Memo, Mode, SiteStats};
         let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let dir = std::env::temp_dir().join(format!("srp-memo-{name}-{}", std::process::id()));
-        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(t, None, AREA, 0.25, body, start, start, OffMeshLinks::Gaps, memo).0;
+        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(t, None, AREA, 0.25, body, start, start, memo).0;
         let full_grid = build(&mut Memo::off());
         let (full, full_off) = (full_grid.digest_full(), full_grid.off_links().to_vec());
         assert!(!full_off.is_empty(), "{name}: off links to compare");
@@ -1404,7 +1404,7 @@ mod tests {
             ..Body::client()
         };
         let dir = std::env::temp_dir().join(format!("srp-memo-gap-fastest-{}", std::process::id()));
-        let build = |b: Body, memo: &mut Memo| WalkGrid::build_kept_memo(&t, None, AREA, 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0;
+        let build = |b: Body, memo: &mut Memo| WalkGrid::build_kept_memo(&t, None, AREA, 0.25, b, &start, &start, memo).0;
         let (old, new) = (at(1.166), at(1.164_666_7));
         let full = build(new, &mut Memo::off());
         assert!(!full.off_links().is_empty(), "off links to compare");
@@ -1430,7 +1430,7 @@ mod tests {
     fn the_memo_global_leaves_the_fastest_kit_to_its_sites() {
         let map = crate::MapData::default();
         let body = Body::client();
-        let g = |b: Body| crate::World::memo_global(&map, &[], 7, 0.25, b, OffMeshLinks::Gaps);
+        let g = |b: Body| crate::World::memo_global(&map, &[], 7, 0.25, b);
         let cap = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body };
         assert_eq!(g(cap(1.166)), g(cap(1.164_666_7)));
         assert_eq!(g(cap(1.166)), g(body));
@@ -1442,7 +1442,7 @@ mod tests {
             spawns: vec![crate::Spawn { position: Vec3::new(1.0, 2.0, 3.0), rotation: Vec3::ZERO, team: 0, priority: 0, point_id: 0, layer: String::new() }],
             ..walled.clone()
         };
-        let in_map = |m: &crate::MapData| crate::World::memo_global(m, &[], 7, 0.25, body, OffMeshLinks::Gaps);
+        let in_map = |m: &crate::MapData| crate::World::memo_global(m, &[], 7, 0.25, body);
         assert_eq!(walled.play_area(crate::AREA_MARGIN), spawned.play_area(crate::AREA_MARGIN), "one play area");
         assert_eq!(in_map(&walled), in_map(&spawned), "a spawn (and seed) added");
     }
@@ -1589,7 +1589,7 @@ mod tests {
     fn every_top_the_presses_land_and_stay_on_gets_a_link() {
         let t = quad(0.0, 14.0, 0.0).to_vec();
         let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
-        let g = WalkGrid::build_with_links(&t, AREA, 0.25, body, OffMeshLinks::None);
+        let g = WalkGrid::build(&t, AREA, 0.25, body);
         let (caster, s) = body.controller();
         let world = Collision::build(&t).with_caster(caster);
         let at = |x: f32| g.locate(Vec3::new(x, 0.0, 5.0), 0.3).expect("a floor");
@@ -1620,7 +1620,7 @@ mod tests {
         t.extend(face_x(6.0, 0.0, 6.0));
         let fastest = 3.941;
         let body = Body { max_jump: STANDING_JUMP_M, fastest_walk_cap: fastest, ..Body::client() };
-        let g = WalkGrid::build_with_links(&t, AREA, 0.25, body, OffMeshLinks::Gaps);
+        let g = WalkGrid::build(&t, AREA, 0.25, body);
         let (caster, s) = body.controller();
         let world = Collision::build(&t).with_caster(caster);
         let takeoff = g.position(g.locate(Vec3::new(5.6, 6.0, 5.0), 0.3).expect("a take-off"));
@@ -1651,7 +1651,7 @@ mod tests {
         t.extend(face_x(6.25, -3.0, 1.0));
         let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(3.0, 2.0, 5.0)];
-        let (g, stats) = WalkGrid::build_kept_with_links(&t, AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (g, stats) = WalkGrid::build_kept_with_stats(&t, AREA, 0.25, body, &start, &start);
         assert!(stats.gaps.over_thin > 0, "{:?}", stats.gaps);
         let over: Vec<OffLink> = g.off_links().iter().copied().filter(|l| g.position(l.from).x < 6.0 && g.position(l.to).x > 6.25).collect();
         println!("over the railing: {} made, {over:?}", stats.gaps.over_thin_made);
@@ -1665,7 +1665,7 @@ mod tests {
         for (a, b, gap) in [(2.0, 2.0, 1.0), (2.0, 2.0, 2.5), (2.0, 2.0, 4.0), (2.0, 2.0, 6.0), (2.0, 2.9, 1.5), (2.0, 0.8, 2.0)] {
             let t = blocks(a, b, gap, -3.0);
             let start = [Vec3::new(3.0, a, 5.0), Vec3::new(13.0, b, 5.0)];
-            let (g, stats) = WalkGrid::build_kept_with_links(&t, AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+            let (g, stats) = WalkGrid::build_kept_with_stats(&t, AREA, 0.25, body, &start, &start);
             let unflown: Vec<&OffLink> = g
                 .off_links()
                 .iter()
@@ -1694,7 +1694,7 @@ mod tests {
             }
             let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
             let start = [Vec3::new(3.0, 2.0, 5.0), Vec3::new(11.0, 2.4, 5.0)];
-            let (g, stats) = WalkGrid::build_kept_with_links(&t, AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+            let (g, stats) = WalkGrid::build_kept_with_stats(&t, AREA, 0.25, body, &start, &start);
             let links: Vec<OffLink> = across(&g, 7.5).into_iter().filter(|l| l.share.flown().is_some()).collect();
             println!("deck {deck:?}: {} flown links across; {:?}", links.len(), stats.gaps);
             links

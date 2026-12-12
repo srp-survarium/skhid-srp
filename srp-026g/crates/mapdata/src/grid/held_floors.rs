@@ -639,7 +639,7 @@ mod tests {
         assert_eq!(fall_cost_m(5.0), 0.0);
     }
 
-    use crate::grid::{OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
 
     fn quad(x0: f32, x1: f32, y: f32) -> [Triangle; 2] {
@@ -664,7 +664,7 @@ mod tests {
         t.extend(face_x(4.99, 0.0, 6.0));
         t.extend(quad(5.0, 5.05, 5.6));
         let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
-        let on = WalkGrid::build_with_links(&t, [0.0, 0.0, 10.0, 4.0], 0.25, body, OffMeshLinks::Gaps);
+        let on = WalkGrid::build(&t, [0.0, 0.0, 10.0, 4.0], 0.25, body);
         let strip = on.floors_in([5.0, 0.5, 5.25, 3.5]).filter(|&f| (on.position(f).y - 5.6).abs() < 0.1).count();
         assert!(strip > 0, "held, kept");
         assert!(!on.off_links().iter().any(|l| l.press == Takeoff::WalkOff && on.position(l.to).y.abs() < 0.1 && on.position(l.from).y > 5.0));

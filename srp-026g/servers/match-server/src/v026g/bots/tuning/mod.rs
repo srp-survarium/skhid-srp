@@ -680,10 +680,7 @@ mod tests {
     #[test]
     fn the_defaults_are_the_options_the_owner_turned_on() {
         let on = Tuning::default();
-        assert!(on.traps.enabled);
         assert_eq!((on.traps.per_life, on.traps.cap_team), (1, 4));
-        assert!(on.grid.gap_links);
-        assert!(on.grid.exact_erosion && on.grid.honest_drops);
         assert_eq!(on.cheats.sight_hold_ms, 450);
         assert_eq!(on.unstick.progress_ms, Some(6_000));
         assert_eq!(on.unstick.suicide_after_ms, Some(SUICIDE_AFTER_OWNER_MS));
@@ -823,7 +820,7 @@ mod tests {
             assert!(on.as_ref().is_some_and(|on| on != off), "{pointer} is {on:?} by default, the patch says {off}");
         }
         let off = Tuning::patched(patch).unwrap();
-        assert!(!off.take.clear_first && !off.grid.gap_links && !off.feel.press_forecast);
+        assert!(!off.take.clear_first && !off.grid.press_rest_centre && !off.feel.press_forecast);
         assert_eq!(off.unstick.progress_ms, None);
         let off = serde_json::to_value(off).unwrap();
         for pointer in KEPT_RIGHT.iter().chain(NO_CHEATS) {
@@ -843,7 +840,6 @@ mod tests {
             ("/mods/aggression_time/invert", "a curve's shape, not a switch"),
             ("/mods/urgency_time/invert", "a curve's shape, not a switch"),
             ("/perch/on", "never in the patch; whether the all-off arm turns it off is the owner's call (S10c)"),
-            ("/traps/enabled", "never in the patch; whether the all-off arm turns it off is the owner's call (S10c)"),
         ];
         let patch: serde_json::Value = serde_json::from_str(&all_off_patch()).unwrap();
         let defaults = serde_json::to_value(Tuning::default()).unwrap();
@@ -860,7 +856,7 @@ mod tests {
         }
         let mut on = Vec::new();
         on_bools(&defaults, String::new(), &mut on);
-        assert!(on.len() > 10, "{}", on.len());
+        assert!(on.len() > 5, "{}", on.len());
         let kept: Vec<&str> = KEPT_ON.iter().map(|(pointer, _)| *pointer).collect();
         let missing: Vec<&String> = on
             .iter()

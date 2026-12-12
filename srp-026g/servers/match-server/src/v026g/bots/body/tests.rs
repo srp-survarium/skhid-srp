@@ -90,7 +90,7 @@ fn a_body_that_slips_off_a_walk_off_lip_comes_down_under_the_edge_by_its_speed()
     tris.push(Triangle { v: [Vec3::new(20.0, 2.0, 0.0), Vec3::new(24.0, 4.0, 4.0), Vec3::new(20.0, 2.0, 4.0)], walker: WalkerBehaviour::BySlope });
     tris.extend(floor(24.0, 0.0, 26.0, 8.0, 4.0));
     tris.extend(floor(10.0, 6.0, 24.0, 8.0, 4.0));
-    let grid = WalkGrid::build_with_links(&tris, [0.0, -1.0, 27.0, 9.0], 0.25, Body::default(), mapdata::OffMeshLinks::Gaps);
+    let grid = WalkGrid::build(&tris, [0.0, -1.0, 27.0, 9.0], 0.25, Body::default());
     let ledge = |n: NodeId| (grid.position(n).y - 0.5).abs() < 0.05;
     let landing = |n: NodeId| (grid.position(n).y - 2.0).abs() < 0.05;
     // The grid's way down is the walk-off onto the far floor (one a metre of edge: from one of the lip's last floors);
@@ -132,7 +132,7 @@ fn riser_bridge(rise: f32) -> (WalkGrid, Option<mapdata::OffLink>) {
     tris.push(Triangle { v: [Vec3::new(5.25, 0.0, 0.0), Vec3::new(5.25, rise, 0.0), Vec3::new(5.25, rise, 6.0)], walker: WalkerBehaviour::BySlope });
     tris.push(Triangle { v: [Vec3::new(5.25, 0.0, 0.0), Vec3::new(5.25, rise, 6.0), Vec3::new(5.25, 0.0, 6.0)], walker: WalkerBehaviour::BySlope });
     let body = Body::client();
-    let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, mapdata::OffMeshLinks::Gaps);
+    let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body);
     let bridge = grid.off_links().iter().copied().find(|l| {
         l.kind == LinkKind::GapJump
             && l.press.is_walk_off()
@@ -226,7 +226,7 @@ fn a_walk_off_bridge_over_a_crack_is_walked_only_with_walk_bridges() {
     tris.extend(floor(0.0, 0.0, 5.0, 6.0, 0.0));
     tris.extend(floor(5.25, 0.0, 10.0, 6.0, 0.0));
     tris.extend(floor(5.0, 0.0, 5.25, 6.0, -3.0));
-    let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), mapdata::OffMeshLinks::Gaps);
+    let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client());
     let l = grid
         .off_links()
         .iter()
@@ -904,7 +904,8 @@ fn a_body_walks_off_a_ledge_to_the_floor_below() {
     let start = grid.locate(Vec3::new(8.0, 2.0, 5.0), 0.5).unwrap();
     let skips = (0..grid.len() as NodeId).any(|n| {
         grid.links(n).any(|(m, kind)| {
-            kind == LinkKind::Drop && grid.position(n).distance_xz(grid.position(m)) > 0.4
+            // A Drop, or the walk-off GapDrop the rim pass and the drop check make of it (S5c).
+            matches!(kind, LinkKind::Drop | LinkKind::GapDrop) && grid.position(n).distance_xz(grid.position(m)) > 0.4
         })
     });
     assert!(skips, "the drops here skip a cell");

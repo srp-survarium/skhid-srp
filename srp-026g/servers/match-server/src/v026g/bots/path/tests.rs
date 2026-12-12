@@ -418,7 +418,7 @@ fn a_pulled_leg_does_not_cut_under_a_low_ceiling_the_path_went_round() {
     let mut triangles: Vec<Triangle> = floor(0.0, 0.0, 20.0, 10.0, 0.0).to_vec();
     // A slab 1.3 m up over x 8-12, z 0-7: room for a crouched body only; the way round is z 7-10.
     triangles.extend(floor(8.0, 0.0, 12.0, 7.0, 1.3));
-    let body = Body { erosion: mapdata::grid::Erosion::Exact, ..Body::client() };
+    let body = Body::client();
     let grid = WalkGrid::build(&triangles, [0.0, 0.0, 20.0, 10.0], 0.25, body);
     let at = |x: f32, z: f32| grid.locate(Vec3::new(x, 0.0, z), 0.5).unwrap();
     let under = at(10.0, 3.0);

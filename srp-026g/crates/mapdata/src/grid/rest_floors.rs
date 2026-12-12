@@ -101,11 +101,13 @@ mod tests {
     }
 
     /// The rounds take every floor of the corridor (each is nearer a wall than the radius), and no floor outside the walls is
-    /// within the radius of it; the client's body set there rests in the corridor: its floors come back.
+    /// within the radius of it; the client's body fits and rests in the corridor: its floors come back, given back by the narrow
+    /// doors pass (with the exact walls of every build since S10c step 3) before the rest floors pass looks.
     #[test]
     fn a_corridor_the_erosion_empties_gets_its_floors_back_where_the_body_rests() {
         let inside = |g: &WalkGrid| g.floors_in([2.0, 4.55, 8.0, 5.45]).filter(|&f| g.position(f).y.abs() < 0.1).count();
         let (on, stats) = grid();
-        assert!(inside(&on) > 0 && stats.rest_floors > 0, "the body rests there: its floors come back ({} given back)", stats.rest_floors);
+        // The narrow doors pass (the exact walls: the body fits the corridor) gives its floors back before the rest floors look.
+        assert!(inside(&on) > 0 && stats.doors_opened > 0, "its floors come back ({} opened)", stats.doors_opened);
     }
 }

@@ -1481,7 +1481,7 @@ impl WalkGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, OffMeshLinks, Share, STANDING_JUMP_M};
+    use crate::grid::{Body, Share, STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
 
     /// A usable press's window is 0.2 m of landing leads through it, on either side or across it; the leads are the
@@ -1539,7 +1539,7 @@ mod tests {
         let (caster, s) = body.controller();
         let built = |top: f32| {
             let tris = block(top);
-            let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+            let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
             let made = grid.off_links().iter().find(|l| l.kind == LinkKind::GapJump).copied().expect("a rim link onto the top");
             (grid, Collision::build(&tris).with_caster(caster), made)
         };
@@ -1576,7 +1576,7 @@ mod tests {
         let body = Body { max_jump: STANDING_JUMP_M, landing_walk_on: true, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let tris = block(1.0);
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let top = |g: NodeId| grid.height[g as usize] > 0.5;
         let middle = grid.locate(Vec3::new(6.0, 1.0, 3.0), 0.3).expect("a floor in the top's middle");
         assert_eq!(grid.walk_on_keys(middle, (1.0, 0.0), &top), vec![FORWARD, FORWARD | LEFT, FORWARD | RIGHT, LEFT, RIGHT]);
@@ -1588,7 +1588,7 @@ mod tests {
         assert_eq!(grid.walk_on_keys(end, (1.0, 0.0), &top), vec![LEFT, RIGHT]);
         let (caster, s) = body.controller();
         let tris = block(1.40);
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let made = grid.off_links().iter().find(|l| l.kind == LinkKind::GapJump).copied().expect("a rim link onto the top");
         let world = Collision::build(&tris).with_caster(caster);
         assert!(matches!(grid.judge_narrow(&made, &world, &s), Some(Pressed::Narrow)), "{made:?}");
@@ -1616,7 +1616,7 @@ mod tests {
             };
             let build = |body: Body, top: f32| {
                 let tris = block(top);
-                let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+                let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
                 let (caster, s) = body.controller();
                 (grid, Collision::build(&tris).with_caster(caster), s)
             };
@@ -1676,7 +1676,7 @@ mod tests {
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (caster, s) = body.controller();
         let tris = block(1.0);
-        let (mut grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (mut grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let world = Collision::build(&tris).with_caster(caster);
         let i = grid.off.iter().position(|l| l.kind == LinkKind::GapJump).expect("a rim link onto the top");
         let l = grid.off[i];
@@ -1753,7 +1753,7 @@ mod tie_tests {
     use super::*;
     use crate::controller::ties;
     use crate::grid::tie_fixture::{ground_y, twin_ground, AREA};
-    use crate::grid::{Body, OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{Body, STANDING_JUMP_M};
 
     const TILT: f32 = 0.1;
 
@@ -1764,7 +1764,7 @@ mod tie_tests {
     fn a_lead_that_lands_in_one_order_of_a_tie_does_not_land() {
         let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start);
         // The pass runs before the build packs the grid: its tables empty.
         let grid = grid.memo_unpacked();
         let (caster, s) = body.controller();

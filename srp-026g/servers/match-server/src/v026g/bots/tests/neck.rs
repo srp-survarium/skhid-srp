@@ -17,8 +17,7 @@ fn chemical_plant_neck_stage_by_stage() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_04/day_2"))).unwrap();
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let mut tactics = Tactics::new(world.clone(), Tuning::default().hazard.margin_m.get());
     tactics.hazards.attach(crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0x8000_0001));
     let grid = &world.grid;
@@ -96,8 +95,7 @@ fn vostok_carriers_stage_by_stage() {
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_03/day_2"))).unwrap();
     println!("containers: {:?}", map.containers.iter().map(|c| (c.id, c.team, c.use_point())).collect::<Vec<_>>());
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let grid = &world.grid;
     let goal = Vec3::new(38.2, 0.4, 4.3);
     let starts = [Vec3::new(-29.8, 6.4, -4.0), Vec3::new(-26.8, 5.9, -2.7), Vec3::new(-35.1, 6.3, -4.0)];
@@ -147,8 +145,7 @@ fn vostok_exits_by_stage() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_03/day_2"))).unwrap();
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let grid = &world.grid;
     let mut tactics = Tactics::new(world.clone(), Tuning::default().hazard.margin_m.get());
     tactics.hazards.attach(crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0x8000_0001));
@@ -260,8 +257,7 @@ fn vostok_human_shortcuts() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_03/day_2"))).unwrap();
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let grid = &world.grid;
     let any = |_: NodeId| true;
     for line in std::fs::read_to_string(tsv).unwrap().lines() {
@@ -312,8 +308,7 @@ fn vostok_pocket_exits() {
     };
     let at_ms: u32 = std::env::var("SRP_AT_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_03/day_2"))).unwrap();
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let grid = &world.grid;
     let mut tactics = Tactics::new(world.clone(), Tuning::default().hazard.margin_m.get());
     tactics.hazards.attach(crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0x8000_0001));
@@ -391,8 +386,7 @@ fn vostok_gate_crossings() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_03/day_2"))).unwrap();
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let grid = &world.grid;
     let mut tactics = Tactics::new(world.clone(), Tuning::default().hazard.margin_m.get());
     tactics.hazards.attach(crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0x8000_0001));
@@ -460,8 +454,7 @@ fn vostok_band_points() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_03/day_2"))).unwrap();
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let grid = &world.grid;
     let mut tactics = Tactics::new(world.clone(), Tuning::default().hazard.margin_m.get());
     tactics.hazards.attach(crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0x8000_0001));
@@ -499,8 +492,7 @@ fn vostok_pocket_seam() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_03/day_2"))).unwrap();
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let grid = &world.grid;
     let mut tactics = Tactics::new(world.clone(), Tuning::default().hazard.margin_m.get());
     tactics.hazards.attach(crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0x8000_0001));
