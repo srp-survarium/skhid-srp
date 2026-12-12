@@ -3,6 +3,7 @@ owner-test: dry 25.0 s (deaths 0), reloading 13.0 s (deaths 8), reloads 269 in a
   owner-test walk cache: 0 hits 0 misses (0.0 % hit), 0 goals kept, 0 KB; fire ticks in the air by play Crossfire 4, Cut 2, Heal 1, Trade 3; by flight planned_drop 0, unplanned_fall 0, short_step 10, jump 0, not_landed 0
 {
   "deaths_dry": 0,
+  "deaths_dry_at": [],
   "deaths_reloading": 8,
   "died_unturned": 2,
   "dry_s": 25.0,
