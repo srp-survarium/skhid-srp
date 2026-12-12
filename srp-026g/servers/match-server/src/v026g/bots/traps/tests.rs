@@ -225,6 +225,7 @@ fn search<'a>(
         own: &[],
         containers: &[],
         spawners: &[],
+        carrier_ways: &[],
         in_spawn,
         wish: None,
         homes: None,
@@ -291,6 +292,31 @@ fn the_spot_is_on_the_enemys_lane_off_the_bots_own_route_and_clear_of_mates() {
     // No enemy presence: a spot scoring under the least is not taken.
     let none = HumanLanes::default();
     assert_eq!(choose(&search(&s, &tuning, feet, &none, &not_spawn)), None);
+}
+
+/// [carrier ways] A pit with one way out: the enemy's lane runs through its exit 3 m to +x of the bot, where the spot would
+/// go, and so does the team's carriers' way home from the battery in the pit. No spot within the own-trap clearance of that way
+/// is taken (the carriers' searches would refuse every route home past it); a way on another floor (4 m over it) refuses
+/// nothing.
+#[test]
+fn no_trap_is_put_on_a_way_home_the_teams_carriers_keep() {
+    let s = Scenario::field(Mode::Batteries);
+    let tuning = t();
+    let feet = Vec3::new(30.0, 0.0, 10.0);
+    let not_spawn = |_: Vec3| false;
+    let lanes = lanes_at(Vec3::new(33.0, 0.0, 10.0), 6, 100_000);
+    let free = choose(&search(&s, &tuning, feet, &lanes, &not_spawn)).expect("a spot");
+    // The way out of the pit: from the battery at -x, past the bot and out through the exit at +x.
+    let way: Vec<Arc<Vec<Vec3>>> = vec![Arc::new((0..=20).map(|k| Vec3::new(20.0 + k as f32, 0.0, 10.0)).collect())];
+    assert!(on_carrier_way(&way[0], free.spot), "the free choice lies on the way: {free:?}");
+    let kept = choose(&Search { carrier_ways: &way, ..search(&s, &tuning, feet, &lanes, &not_spawn) });
+    assert!(kept.is_none_or(|k| off_route_m(&way[0], k.spot) >= OWN_TRAP_CLEAR_M), "{kept:?}");
+    let mut refused = [0; tally::Candidate::ALL.len()];
+    let _ = choose_counted(&Search { carrier_ways: &way, ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
+    assert!(refused[tally::Candidate::CarrierWay.index()] >= 2, "{refused:?}");
+    // The same way on the floor 4 m over the bot's: no refusal, the free choice again.
+    let above: Vec<Arc<Vec<Vec3>>> = vec![Arc::new(way[0].iter().map(|p| *p + Vec3::new(0.0, 4.0, 0.0)).collect())];
+    assert_eq!(choose(&Search { carrier_ways: &above, ..search(&s, &tuning, feet, &lanes, &not_spawn) }), Some(free));
 }
 
 /// [A145] A candidate on the spot of a killed holder is taken though no lane runs there, over a spot the lanes like, and not with

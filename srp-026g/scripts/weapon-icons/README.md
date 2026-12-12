@@ -8,9 +8,12 @@ retail 0.26 references above, original donor icons and the new renders below.
 The 0.31, 0.46 and 0.69 imported images were taken from those builds' item
 icons and levelled. Levelling an image leaves its perspective: the top,
 front and thickness of the weapon remain visible. These replacements render
-the actual shipped meshes with an orthographic camera. Screen right is model
-+Z, screen up is +Y, and the camera looks along +X; there is no yaw, pitch,
-roll or perspective division. All muzzles point right.
+the actual shipped meshes with an orthographic camera on the weapon's right
+side. Screen right is model +Z, screen up is +Y, and the camera looks along -X
+(the model's frame is the engine's, left-handed: +X is the weapon's right);
+there is no yaw, pitch, roll or perspective division. All muzzles point right.
+Until 2026-12-12 the renderer took that frame as right-handed and drew each gun
+as the mirror image of its left side; the icons made before then are that.
 
 The rasterizer comes from resource-porter's equipment/weapon icon workflow
 (`render-duty-026-icons.py`, `render-mask-026-icons.py` and

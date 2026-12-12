@@ -7,7 +7,7 @@ variant of its render-duty-026-icons.py / render-mask-026-icons.py workflow.
 Reads the converted 0.26g geometry and its diffuse, normal, Fresnel and
 roughness textures.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import struct
 import zlib
 
@@ -120,6 +120,26 @@ def mesh(path):
     return pos, normal, tangent, bitangent, uv, idx
 
 
+# A model's own frame is the engine's: left-handed, +y up, +z the muzzle's way, +x the weapon's
+# right. Taken as right-handed as it is, a gun is its own mirror image: its left side's letters read
+# backwards. MIRROR takes it into a right-handed frame, +x on the weapon's left: the frame render()
+# draws in and the hand-painted paints are drawn in (../weapon-own-camo).
+MIRROR = np.array([-1.0, 1.0, 1.0])
+
+
+def right_handed_mesh(mesh):
+    """A mesh() in the right-handed frame: positions and the tangent frame mirrored, so the normal
+    map's tangent-space values come out the same, and the triangles and UVs as they are."""
+    pos, normal, tangent, bitangent, uv, idx = mesh
+    return pos * MIRROR, normal * MIRROR, tangent * MIRROR, bitangent * MIRROR, uv, idx
+
+
+def right_handed(parts):
+    """rifle_parts() in the right-handed frame, as right_handed_mesh()."""
+    return [replace(p, position=p.position * MIRROR, normal=p.normal * MIRROR,
+                    tangent=p.tangent * MIRROR, bitangent=p.bitangent * MIRROR) for p in parts]
+
+
 def rifle_parts(o, root):
     settings = config_strings((o / root / 'settings').read_bytes())
     parts = []
@@ -145,7 +165,7 @@ def rifle_parts(o, root):
 
 def render(parts, view, size, margin=0.03, light=(-0.45, 0.75, 0.8), exposure=1.0, super_sample=3):
     W, H = size[0] * super_sample, size[1] * super_sample
-    view = np.asarray(view, float)
+    view = np.asarray(view, float) * MIRROR  # parts in the model's frame, drawn in the right-handed one
     allp = np.concatenate([p.position[np.unique(p.triangles)] for p in parts]) @ view.T
     lo, hi = allp.min(0), allp.max(0)
     scale = min(W * (1 - 2 * margin) / (hi[0] - lo[0]), H * (1 - 2 * margin) / (hi[1] - lo[1]))
@@ -223,8 +243,8 @@ def with_shadow(icon, offset=(2, 3), blur=2.5, strength=0.55):
     return Image.fromarray((np.dstack([out_rgb, out_a]) * 255).astype(np.uint8), 'RGBA')
 
 
-# Views: rows are screen x, screen y, depth (larger is nearer). Meshes face
-# +z (muzzle) with +x on the weapon's left.
+# Views: rows are screen x, screen y, depth (larger is nearer), in the right-handed frame (MIRROR:
+# +z the muzzle's way, +x on the weapon's left). RIGHT: the weapon's right side, the muzzle to the right.
 RIGHT = [[0, 0, 1], [0, 1, 0], [-1, 0, 0]]
 
 
