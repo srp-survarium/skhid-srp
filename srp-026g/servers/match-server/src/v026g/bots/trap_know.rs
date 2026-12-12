@@ -453,23 +453,25 @@ impl TrapField {
 ///
 /// That clearance is the check's for ends outside the disc. With the body's feet or the goal within a disc's reach (in xz, at
 /// any height) the check holds the way to less (`clearance_leaving`, `clearance_for`: a body on a ledge above its own trap, a
-/// guard's spot 1.2-1.4 m from its trap), so [`Self::for_ends`] leaves that disc's links open to a search from such a floor or
-/// to one, and the check judges them.
+/// guard's spot 1.2-1.4 m from its trap), so [`Self::for_ends`] shuts a disc's link only where it passes nearer than the check's
+/// own need for those ends (`traps::clearance_need`): the search keeps off exactly the links the check would refuse.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct TrapLinks {
-    /// The discs that shut any link.
+    /// The discs that shut any link (ends outside them).
     discs: Vec<DiscLinks>,
     /// Every disc's links: what a search whose ends lie outside every disc keeps off. None: no link shut.
     all: Option<Arc<ShutWalks>>,
 }
 
-/// [shut links] A disc of a [`TrapLinks`] and the links it shuts.
+/// [shut links] A disc of a [`TrapLinks`] and the links it shuts for ends outside it.
 #[derive(Clone, Debug, PartialEq)]
 struct DiscLinks {
-    /// Sorted, each once.
-    links: Vec<(NodeId, NodeId)>,
-    /// The floors within its field's reach of it in xz, at any height (sorted): a search from or to one keeps its links open.
-    holds: Vec<NodeId>,
+    at: Vec3,
+    /// Its field's reach, metres.
+    reach: f32,
+    /// The links with an end on its floor whose leg passes it nearer than its reach less the slack, each with how near (xz),
+    /// metres; sorted, each once.
+    links: Vec<((NodeId, NodeId), f32)>,
 }
 
 impl TrapLinks {
@@ -477,43 +479,32 @@ impl TrapLinks {
     fn crossing(discs: &[Vec3], grid: &WalkGrid, reach: f32, shut: &[NodeId]) -> Self {
         let need = reach - super::traps::CLEAR_SLACK_M;
         let open = |n: NodeId| shut.binary_search(&n).is_err();
-        let mut links: Vec<Vec<(NodeId, NodeId)>> = vec![Vec::new(); discs.len()];
+        let mut by_disc: Vec<DiscLinks> = discs.iter().map(|&at| DiscLinks { at, reach, links: Vec::new() }).collect();
         if !discs.is_empty() {
             for l in grid.off_links().iter().filter(|l| open(l.from) && open(l.to)) {
                 let (a, b) = (grid.position(l.from), grid.position(l.to));
-                for (disc, links) in discs.iter().zip(links.iter_mut()) {
-                    if leg_passes_disc(*disc, a, b, need) {
-                        links.push((l.from, l.to));
-                    }
+                for disc in by_disc.iter_mut().filter(|disc| leg_passes_disc(disc.at, a, b, need)) {
+                    disc.links.push(((l.from, l.to), off_route_m(&[a, b], disc.at)));
                 }
             }
         }
-        let by_disc = discs
-            .iter()
-            .zip(links)
-            .filter(|(_, links)| !links.is_empty())
-            .map(|(&at, mut links)| {
-                links.sort_unstable();
-                links.dedup();
-                let mut holds: Vec<NodeId> = grid
-                    .floors_in([at.x - reach, at.z - reach, at.x + reach, at.z + reach])
-                    .filter(|&node| grid.position(node).distance_xz(at) < reach)
-                    .collect();
-                holds.sort_unstable();
-                holds.dedup();
-                DiscLinks { links, holds }
-            })
-            .collect();
+        by_disc.retain(|disc| !disc.links.is_empty());
+        for disc in by_disc.iter_mut() {
+            disc.links.sort_unstable_by_key(|x| x.0);
+            disc.links.dedup_by(|x, y| x.0 == y.0);
+        }
         Self::of(by_disc)
     }
 
     fn of(discs: Vec<DiscLinks>) -> Self {
-        let all = Self::merged(discs.iter());
+        let all = Self::merged(discs.iter().map(|disc| (disc, f32::INFINITY)));
         Self { discs, all }
     }
 
-    fn merged<'a>(discs: impl Iterator<Item = &'a DiscLinks>) -> Option<Arc<ShutWalks>> {
-        let pairs: Vec<(NodeId, NodeId)> = discs.flat_map(|disc| disc.links.iter().copied()).collect();
+    /// The links of each disc passing it nearer than its need.
+    fn merged<'a>(discs: impl Iterator<Item = (&'a DiscLinks, f32)>) -> Option<Arc<ShutWalks>> {
+        let pairs: Vec<(NodeId, NodeId)> =
+            discs.flat_map(|(disc, need)| disc.links.iter().filter(move |(_, pass)| *pass < need).map(|(link, _)| *link)).collect();
         (!pairs.is_empty()).then(|| Arc::new(ShutWalks::shut_walks_of(pairs)))
     }
 
@@ -522,20 +513,20 @@ impl TrapLinks {
         self.all.is_none()
     }
 
-    /// Every disc's links (none: no link shut).
+    /// Every disc's links, for ends outside every disc (none: no link shut).
     pub fn all(&self) -> Option<&ShutWalks> {
         self.all.as_deref()
     }
 
-    /// The links a search keeps off for a body on the floor `start` going to the floor `goal` (none: not known): those of every
-    /// disc whose reach holds neither in xz. None: none.
-    pub fn for_ends(&self, start: Option<NodeId>, goal: Option<NodeId>) -> Option<Arc<ShutWalks>> {
-        let on = |disc: &DiscLinks, floor: Option<NodeId>| floor.is_some_and(|n| disc.holds.binary_search(&n).is_ok());
-        let held = |disc: &DiscLinks| on(disc, start) || on(disc, goal);
-        if !self.discs.iter().any(held) {
+    /// The links a search keeps off for a body with its feet at `feet` going to `goal` (none: not known, as outside every disc):
+    /// each disc's links that pass it nearer than the route check's need for those ends (`traps::clearance_need`). None: none.
+    pub fn for_ends(&self, feet: Option<Vec3>, goal: Option<Vec3>) -> Option<Arc<ShutWalks>> {
+        let full = |disc: &DiscLinks| disc.reach - super::traps::CLEAR_SLACK_M;
+        let need = |disc: &DiscLinks| super::traps::clearance_need(disc.at, feet, goal, disc.reach);
+        if self.discs.iter().all(|disc| need(disc) >= full(disc)) {
             return self.all.clone();
         }
-        Self::merged(self.discs.iter().filter(|disc| !held(disc)))
+        Self::merged(self.discs.iter().map(|disc| (disc, need(disc))))
     }
 
     /// Both sets: a link shut by either.
@@ -599,7 +590,7 @@ pub struct TeamTraps {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::route_filter::RouteFilter;
@@ -831,7 +822,7 @@ mod tests {
 
     /// [shut links] A walk-off drop from a lip 2 m down onto a floor 1.8 m past the edge (the gap test's world): the grid, and the
     /// drop's floors (from, to).
-    fn lip_drop() -> (WalkGrid, NodeId, NodeId) {
+    pub(crate) fn lip_drop() -> (WalkGrid, NodeId, NodeId) {
         use crate::v026g::bots::body::tests::floor;
         use mapdata::{Body, Triangle, WalkerBehaviour};
         let mut tris = Vec::new();
@@ -877,11 +868,11 @@ mod tests {
         let (far, goal) = (Vec3::new(0.0, 4.0, 2.0), Vec3::new(19.0, 2.0, 2.0));
         assert!(!route_keeps_clear(&[top, low], &[trap], far, Some(goal), OWN_TRAP_CLEAR_M));
         // A search between far ends keeps off it, with a stuck walk set after the trap links as well.
-        let (far_n, goal_n) = (grid.locate(far, 1.5).unwrap(), grid.locate(goal, 1.5).unwrap());
+        let far_n = grid.locate(far, 1.5).unwrap();
         let stuck = (far_n, far_n + 1);
         let filter = RouteFilter::open()
-            .shutting_trap_links(field.links(), Some(far_n))
-            .with_trap_goal(Some(goal_n))
+            .shutting_trap_links(field.links())
+            .with_trap_ends(far, Some(goal))
             .shutting_walks(Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(vec![stuck]))));
         let walks = filter.walks().expect("walks shut");
         assert!(walks.shut_walk_is(from, to) && walks.shut_walk_is(stuck.0, stuck.1), "{:?}", walks.shut_walk_pairs());
@@ -892,10 +883,10 @@ mod tests {
 
     /// [shut links] A body on the lip 0.3 m (in xz) from its own trap 2 m below, the drop landing 2 m or more off it: the route check
     /// lets the drop through from there (its clearance leaving the disc is the feet's own distance less the slack), so the search
-    /// from there keeps it open, as it does for a goal within the disc's reach (a guard's spot by its trap); from far ends to a
-    /// far goal the same link is shut.
+    /// from there keeps it open; from far off to a far goal, or to a guard's spot 1.3 m from the trap (the check's need 1.05 m, the
+    /// drop 0.3 m off), it is shut. For every link the field holds and each of those ends, the search's verdict is the check's.
     #[test]
-    fn trap_links_are_open_to_a_search_whose_start_or_goal_lies_within_the_discs_reach() {
+    fn trap_links_are_shut_for_a_search_exactly_where_the_route_check_refuses_them() {
         use crate::v026g::bots::traps::{OWN_TRAP_CLEAR_M, route_keeps_clear};
         let (grid, from, to) = lip_drop();
         let (top, low) = (grid.position(from), grid.position(to));
@@ -905,24 +896,26 @@ mod tests {
         let trap = Vec3::new(top.x + along.x * 0.3, low.y, top.z + along.z * 0.3);
         let field = TrapField::round_within(vec![trap], &grid, OWN_TRAP_CLEAR_M).shutting_links(&grid);
         assert!(field.open(from) && field.open(to), "both ends open");
-        assert!(field.links().all().is_some_and(|all| all.shut_walk_is(from, to)), "the field's links hold the drop");
+        let all = field.links().all().expect("the field's links");
+        assert!(all.shut_walk_is(from, to), "the field's links hold the drop");
         let (far, goal) = (Vec3::new(0.0, 4.0, 2.0), Vec3::new(19.0, 2.0, 2.0));
-        // Main's check: refused from far off, let through from the lip.
-        assert!(!route_keeps_clear(&[top, low], &[trap], far, Some(goal), OWN_TRAP_CLEAR_M));
-        assert!(route_keeps_clear(&[top, low], &[trap], top, Some(goal), OWN_TRAP_CLEAR_M));
-        let floor = |p: Vec3| grid.locate(p, 1.5).expect("a floor");
-        let (far_n, goal_n) = (floor(far), floor(goal));
-        let shut = |a: NodeId, b: NodeId| field.links().for_ends(Some(a), Some(b)).is_some_and(|w| w.shut_walk_is(from, to));
-        assert!(shut(far_n, goal_n), "far ends: shut");
-        assert!(!shut(from, goal_n), "from the lip: open");
-        // A goal 1.3 m from the trap in xz (a guard's spot by it), on the lip's floor farther back.
-        let guard = floor(Vec3::new(trap.x + along.x * 1.3, top.y, trap.z + along.z * 1.3));
-        assert!(grid.position(guard).distance_xz(trap) < OWN_TRAP_CLEAR_M, "the guard's spot within the reach");
-        assert!(!shut(far_n, guard), "to the guard's spot: open");
-        // Through the filter: the body's floor at its trap links, the goal's floor after.
-        let walks = |start: NodeId, goal: NodeId| RouteFilter::open().shutting_trap_links(field.links(), Some(start)).with_trap_goal(Some(goal)).walks();
-        assert!(walks(from, goal_n).is_none_or(|w| !w.shut_walk_is(from, to)));
-        assert!(walks(far_n, goal_n).is_some_and(|w| w.shut_walk_is(from, to)));
+        let guard = Vec3::new(trap.x + along.x * 1.3, top.y, trap.z + along.z * 1.3);
+        let shut = |feet: Vec3, goal: Vec3, a: NodeId, b: NodeId| field.links().for_ends(Some(feet), Some(goal)).is_some_and(|w| w.shut_walk_is(a, b));
+        assert!(shut(far, goal, from, to), "far ends: shut");
+        assert!(!shut(top, goal, from, to), "from the lip: open");
+        assert!(shut(far, guard, from, to), "to the guard's spot: shut, the check's need 1.05 m");
+        for (feet, goal) in [(far, goal), (top, goal), (far, guard), (top, guard)] {
+            for &(a, b) in all.shut_walk_pairs() {
+                let refused = !route_keeps_clear(&[grid.position(a), grid.position(b)], &[trap], feet, Some(goal), OWN_TRAP_CLEAR_M);
+                assert_eq!(shut(feet, goal, a, b), refused, "link {a} -> {b}, feet {feet:?}, goal {goal:?}");
+            }
+        }
+        // Through the filter, by the ends it is given.
+        let walks = |feet: Vec3| RouteFilter::open().shutting_trap_links(field.links()).with_trap_ends(feet, Some(goal)).walks();
+        assert!(walks(top).is_none_or(|w| !w.shut_walk_is(from, to)));
+        assert!(walks(far).is_some_and(|w| w.shut_walk_is(from, to)));
+        // With no ends: as from far off.
+        assert!(RouteFilter::open().shutting_trap_links(field.links()).walks().is_some_and(|w| w.shut_walk_is(from, to)));
     }
 
     #[test]

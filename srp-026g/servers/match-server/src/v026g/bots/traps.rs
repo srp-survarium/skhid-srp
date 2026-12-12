@@ -2504,8 +2504,7 @@ fn clearance_leaving(at: f32, reach: f32) -> f32 {
 /// [`INSIDE_FLOOR_M`]. A step (no goal) keeps the start's rule alone: it never steps in.
 pub fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Option<Vec3>, reach: f32) -> bool {
     discs.iter().all(|disc| {
-        let need = clearance_leaving(from.distance_xz(*disc), reach);
-        let need = goal.map_or(need, |g| need.min(clearance_for(g.distance_xz(*disc), reach)));
+        let need = clearance_need(*disc, Some(from), goal, reach);
         let near = |p: Vec3| (p.y - disc.y).abs() < OTHER_FLOOR_M;
         match points {
             [] => true,
@@ -2513,6 +2512,14 @@ pub fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Opti
             _ => points.windows(2).all(|leg| (!near(leg[0]) && !near(leg[1])) || off_route_m(leg, *disc) >= need),
         }
     })
+}
+
+/// [#2081] [shut links] The nearest a way walked from `from` to `goal` may pass `disc` ([`route_keeps_clear`]'s need): the start's
+/// rule ([`clearance_leaving`]; none, a start outside the disc) and the goal's ([`clearance_for`]; none, a step). The searches' trap
+/// links shut a link by the same need (`TrapLinks::for_ends`), so the search and the check agree on every link.
+pub(super) fn clearance_need(disc: Vec3, from: Option<Vec3>, goal: Option<Vec3>, reach: f32) -> f32 {
+    let need = from.map_or(reach - CLEAR_SLACK_M, |from| clearance_leaving(from.distance_xz(disc), reach));
+    goal.map_or(need, |g| need.min(clearance_for(g.distance_xz(disc), reach)))
 }
 
 /// [shut links] Whether the leg from `a` to `b` passes the disc at `disc` nearer than `need` with an end on its floor (within
@@ -3527,7 +3534,7 @@ fn filter_of(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut
 fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
     // [shut links] The off-mesh links the field's discs shut, apart from the walk steps a caller shuts (`shutting_walks`); a disc
     // whose reach holds the body's floor keeps its links open (as one holding the goal's, `RouteFilter::with_trap_goal`).
-    let filter = RouteFilter::shutting_landings(landings).shutting_trap_links(field.links(), start);
+    let filter = RouteFilter::shutting_landings(landings).shutting_trap_links(field.links());
     let fresh = state.fresh_shut.clone();
     // [#2081] The noticed traps whose way over the guard held at rest (`React::block`).
     let blocked = state.react.blocked_field().clone();
@@ -5002,6 +5009,10 @@ pub struct BotState {
     /// at [`FALLBACK_REACH_M`] with the field it was built from.
     pub fallback: Option<FallbackRoute>,
     pub fallback_pending: Option<Vec3>,
+    /// [shut links] The goal whose search went on over several polls and ended with no way while trap links were shut to it
+    /// (`crossing::Found::trap_links_shut`): its next search goes to the narrow fallback at once (drive.rs), which a search in one
+    /// poll runs after the plain one finds none.
+    pub fallback_first: Option<Vec3>,
     pub fallback_field: Option<(Arc<TrapField>, Arc<TrapField>)>,
     /// [bot traps] When the route check last took a search's route at the guard's contact ([`own_trap_route_within`]): the route set
     /// next is marked as the fallback's (`Bot::set_route` takes it, set or not).

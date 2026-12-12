@@ -464,7 +464,7 @@ impl grenade_threat::Surroundings for BlastAround<'_> {
         routed: bool,
     ) -> Option<(Vec3, StepOutPick)> {
         let from = self.tactics.world.grid.locate(me.feet, 1.5)?;
-        let hard = traps::filter_state(self.traps, self.stuck.shut_landings(self.time).collect(), Some(from));
+        let hard = traps::filter_state(self.traps, self.stuck.shut_landings(self.time).collect(), Some(from)).with_trap_ends(me.feet, None);
         if routed {
             self.tactics.step_out_routes(
                 from,
@@ -562,7 +562,8 @@ pub(super) fn zone_way_out(
         return Some(to);
     }
     let landings = bot.stuck.shut_landings(time).collect();
-    let hard = traps::filter(bot, landings, Some(from));
+    // [shut links] From the feet: a trap link the route check takes from there stays open.
+    let hard = traps::filter(bot, landings, Some(from)).with_trap_ends(feet, None);
     // [A390] By any way when its pool falls (`crossing::escape_borne`): the landings it gave up open again.
     let (out, line) = crossing::escape_borne(tactics, from, None, time, bot.side, objective, &hard, body, &bot.stuck.spent_landings());
     if let Some((line, note)) = line {
@@ -1314,6 +1315,25 @@ fn there_step_radius(intent: &Intent, at: Vec3, arrive_m: f32) -> Option<f32> {
         within_m.max(TIGHT_ARRIVE_MIN_M)
     };
     Some(radius)
+}
+
+/// [shut links] `filter` with the ends the route check judges its trap links by (`RouteFilter::with_trap_ends`): the feet (a
+/// stranded body's too) and the goal's floor's point (`traps::own_trap_route_checked` checks the route to its end).
+fn route_trap_ends(filter: RouteFilter, feet: Vec3, goal: Option<NodeId>, grid: &mapdata::WalkGrid) -> RouteFilter {
+    filter.with_trap_ends(feet, goal.map(|goal| grid.position(goal)))
+}
+
+/// The hard part of a drive search's filter: the team's traps' (`traps::filter`, but for the body's floor `here`), with the feet and
+/// the goal's floor its trap links are judged by ([`route_trap_ends`]).
+fn drive_hard_filter(
+    bot: &Bot,
+    landings: Vec<stuck::Shut>,
+    here: Option<NodeId>,
+    feet: Vec3,
+    goal: Option<NodeId>,
+    grid: &mapdata::WalkGrid,
+) -> RouteFilter {
+    route_trap_ends(traps::filter(bot, landings, here), feet, goal, grid)
 }
 
 /// Builds the fallback filter for `unshut`: opens drops/dead links (when `unshut_landings` is `Some`) and
@@ -2255,7 +2275,7 @@ fn drive_tick_inner(
             // [lane draw] A search kept to a drawn lane's room that ended over the lane's cap (the band on L1's cost, or more jumps
             // than L1's leap links): not walked; L1 for the walk, planned at the next tick.
             let found = match (found, tuning.spacing.lane_draw) {
-                (Some(crossing::Found { goal, route: Some(way), crossed, was_unshut }), Some(set)) => {
+                (Some(crossing::Found { goal, route: Some(way), crossed, was_unshut, trap_links_shut }), Some(set)) => {
                     let jumps = lane_draw::route_leaps(&way, &tactics.world.grid);
                     match bot.features.lane.over_cap(goal, way.length(), jumps, set.away_m.get()) {
                         Some(cap) => {
@@ -2264,7 +2284,7 @@ fn drive_tick_inner(
                             bot.end_route(RouteEnd::Replanned, time);
                             None
                         }
-                        None => Some(crossing::Found { goal, route: Some(way), crossed, was_unshut }),
+                        None => Some(crossing::Found { goal, route: Some(way), crossed, was_unshut, trap_links_shut }),
                     }
                 }
                 (found, _) => found,
@@ -2273,7 +2293,7 @@ fn drive_tick_inner(
             // (a prop or pipe 1.5-2.5 m above the floor `locate` found): prepend `me.feet` so the
             // drop leg off the edge stays on the route.
             let needs_stand = here.is_none_or(|n| me.feet.y - tactics.world.grid.position(n).y > path::OFF_ROUTE_HEIGHT_M);
-            if let Some(crossing::Found { goal, route, crossed, was_unshut }) = found {
+            if let Some(crossing::Found { goal, route, crossed, was_unshut, trap_links_shut }) = found {
                 // [#2081] The way keeps the clearance from the team's own traps, or there is none; a fallback search's way is held
                 // to its own reach (`traps::FALLBACK_REACH_M`).
                 let fallback = bot.features.traps.fallback_pending.take().is_some_and(|g| g.distance_xz(goal) <= REPLAN_MOVED_M);
@@ -2283,7 +2303,13 @@ fn drive_tick_inner(
                 bot.features.crossing.goal = crossed.then_some(goal);
                 // Both ends were on floors, from one it may walk on: proven, unless the body's own shut drops are what
                 // shut the way (`Stuck::no_way_is_proof`) and the search did not finish on the unshut filter (`was_unshut`).
-                if route.is_none() && !own_trap_refused && (bot.stuck.no_way_is_proof(time) || was_unshut) {
+                // [shut links] Nor while the own traps' links shut some link to it: the route check takes some such legs at the
+                // guard's contact, which the narrow fallback's search finds; a search in one poll runs it after the plain one, so
+                // the next search for this goal is the fallback's at once.
+                if route.is_none() && trap_links_shut {
+                    bot.features.traps.fallback_first = Some(goal);
+                }
+                if route.is_none() && !own_trap_refused && !trap_links_shut && (bot.stuck.no_way_is_proof(time) || was_unshut) {
                     bot.no_way_to.retain(|&(old, until)| {
                         time < until && old.distance_xz(goal) > REPLAN_MOVED_M
                     });
@@ -2386,14 +2412,10 @@ fn drive_tick_inner(
                 // [unstick.drop_shut_last_resort] A275: the landings less the drops it shut, for a search that finds no way
                 // with them (below); only while it holds a drop shut.
                 let unshut_landings = bot.stuck.last_resort(&landings);
-                // [shut links] The goal's floor: a disc of an own trap whose reach holds it keeps its links open.
+                // [shut links] The goal's floor: with the feet, the ends the route check judges a trap link by.
                 let trap_goal = path::goal_floor(grid, at);
-                let hard_with = |landings, trap_filter: fn(&Bot, Vec<stuck::Shut>, Option<NodeId>) -> RouteFilter| {
-                    let hard = trap_filter(bot, landings, here).with_trap_goal(trap_goal);
-                    // [S6] A carrier's body ([`body_reach`]).
-                    hard.with_reach(body_reach(bot, me, time))
-                };
-                let hard_of = |landings| hard_with(landings, traps::filter);
+                // [S6] A carrier's body ([`body_reach`]).
+                let hard_of = |landings| drive_hard_filter(bot, landings, here, me.feet, trap_goal, grid).with_reach(body_reach(bot, me, time));
                 // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
                 // soft/dead walk steps with the dead links' landings, while keeping `GiveUp`-shut walk steps closed during their TTL.
                 let walks = bot.stuck.shut_walks(time);
@@ -2530,6 +2552,12 @@ fn drive_tick_inner(
                     route
                 } else if there {
                     None
+                } else if !bot.features.traps.field.is_empty()
+                    && bot.features.traps.fallback_first.take().is_some_and(|goal| goal.distance_xz(at) <= REPLAN_MOVED_M)
+                {
+                    // [shut links] A search over several polls for this goal ended with no way with trap links shut: the narrow
+                    // fallback's search, below, at once (`traps::BotState::fallback_first`).
+                    None
                 } else if let Some((from, to)) = ends {
                     match tactics.start_route(from, to, time, side, objective, &filter, floors) {
                         Ok(None) if avoiding => {
@@ -2662,8 +2690,7 @@ fn drive_tick_inner(
                 {
                     let narrow = traps::fallback_field(bot, grid);
                     let landings: Vec<stuck::Shut> = bot.stuck.shut_landings_from(time, me.feet, true).collect();
-                    let fb = traps::filter_within(bot, &narrow, landings, here)
-                        .with_trap_goal(Some(to))
+                    let fb = route_trap_ends(traps::filter_within(bot, &narrow, landings, here), me.feet, Some(to), grid)
                         .with_reach(body_reach(bot, me, time))
                         .shutting_walks(bot.stuck.shut_walks(time))
                         .biasing_failing(bot.stuck.failing_landings());
