@@ -21,6 +21,15 @@
 //! programs (on the 0.21 ports, the lighting pack's guarded copy of quality 1),
 //! which get the radius's magnitude: the per-map switch. Quality 0 runs no pass
 //! at all, as before. Presentation only: nothing a match computes reads it.
+//!
+//! The stage's first pass (decode_position.ps into the half-resolution
+//! `$user$frame_position_downsampled`, render target 1) is drawn only for a
+//! frame that reads it: one with the SSDO pass. 0.26g's two SSAO techniques
+//! and the SSDO pass bind the target, as `t_frame_position_downsampled`, to a
+//! program that declares that texture, and of the AO programs only ssdo.ps
+//! does (0.26g's two and the contact ones read the depth), so without SSDO
+//! the pass is not drawn on any map: nothing reads the target that frame or
+//! a later one (#3651).
 
 #![forbid(unsafe_code)]
 
@@ -38,11 +47,28 @@ fn contact_program(pass: Pass) -> &'static CStr {
     }
 }
 
+/// The programs the SSAO pass draws with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Program {
+    /// 0.26g's own (techniques 0 and 1).
+    Stock,
+    /// The contact twins (techniques 2 and 3).
+    Contact,
+}
+
+/// The program of a map: the contact one when its ao_radius is 0 or more. A
+/// radius that is no number keeps 0.26g's.
+fn program(radius: f32) -> Program {
+    if radius >= 0.0 { Program::Contact } else { Program::Stock }
+}
+
 /// The technique the pass applies: 0.26g's `stock` (0 or 1), or its contact
-/// twin (2 or 3) on a map whose ao_radius is 0 or more. A radius that is no
-/// number keeps 0.26g's.
-fn technique(stock: u32, radius: f32) -> u32 {
-    if radius >= 0.0 { stock + 2 } else { stock }
+/// twin (2 or 3).
+fn technique(stock: u32, program: Program) -> u32 {
+    match program {
+        Program::Stock => stock,
+        Program::Contact => stock + 2,
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -114,10 +140,20 @@ pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnCompiledExi
 // ---------------------------------------------------------------------------
 // The pass.
 
+/// `ssao.decode_position`: the stage's first pass, drawn only for a frame
+/// whose SSDO pass reads its target.
+pub fn on_decode_position(_ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDecodePositionExit> {
+    if ssao::ssdo_drawn() {
+        Flow::Continue
+    } else {
+        Flow::Exit(vostok::AoContactOnDecodePositionExit::Downsample)
+    }
+}
+
 /// `ssao.technique`: the contact twin on a map that takes it.
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let (stock, radius) = ssao::technique_at(ctx);
-    ssao::set_technique(ctx, technique(stock, radius));
+    ssao::set_technique(ctx, technique(stock, program(radius)));
     Flow::Continue
 }
 
@@ -150,12 +186,12 @@ mod tests {
 
     #[test]
     fn a_map_takes_the_contact_program_unless_its_radius_is_below_0() {
-        assert_eq!(technique(0, 1.25), 2);
-        assert_eq!(technique(1, 1.5), 3);
-        assert_eq!(technique(0, 0.0), 2);
-        assert_eq!(technique(0, -1.25), 0);
-        assert_eq!(technique(1, -0.5), 1);
-        assert_eq!(technique(0, f32::NAN), 0);
+        assert_eq!(technique(0, program(1.25)), 2);
+        assert_eq!(technique(1, program(1.5)), 3);
+        assert_eq!(technique(0, program(0.0)), 2);
+        assert_eq!(technique(0, program(-1.25)), 0);
+        assert_eq!(technique(1, program(-0.5)), 1);
+        assert_eq!(technique(0, program(f32::NAN)), 0);
     }
 
     #[test]
