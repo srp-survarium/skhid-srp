@@ -4395,9 +4395,11 @@ st_srp_loadout_slot_to_pocket	Pravé tlačítko: kapsa
 st_srp_loadout_slot_to_weapon	Pravé tlačítko: druhá zbraň
 st_srp_loadout_title	Výbava
 st_srp_loadout_unfit	nelze hrát
+st_srp_lobby_bar	Bar
 st_srp_lobby_basement	Sklep
 st_srp_lobby_bunker	Bunkr
 st_srp_lobby_hangar	Hangár
+st_srp_lobby_range	Střelnice
 st_srp_lobby_room	Pokoj
 st_srp_lobby_sync_pending	Probíhá synchronizace se serverem. Nepotvrzené změny mohou být vráceny.
 st_srp_lobby_title	Lobby
