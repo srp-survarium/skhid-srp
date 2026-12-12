@@ -215,10 +215,16 @@ pub fn write(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, Error> {
             ))
         })
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
-    let mut out = Vec::new();
-    write_to(&mut out, &stored, &BTreeSet::new(), |path| {
-        Ok(files[path].clone())
-    })?;
+    let empty = BTreeSet::new();
+    let layout = layout(&stored, &empty)?;
+    let mut out = layout.head;
+    let len = usize::try_from(layout.size).map_err(|_| unwritable("the archive is too large"))?;
+    out.try_reserve_exact(len - out.len())
+        .map_err(|_| unwritable("the archive is too large"))?;
+    // The table was just computed from these same immutable slices.
+    for (path, _) in layout.payloads {
+        out.extend_from_slice(&files[path]);
+    }
     Ok(out)
 }
 
@@ -234,6 +240,30 @@ pub fn write_to<W: Write>(
     empty_folders: &BTreeSet<String>,
     mut bytes: impl FnMut(&str) -> Result<Vec<u8>, Error>,
 ) -> Result<u64, Error> {
+    let layout = layout(files, empty_folders)?;
+    out.write_all(&layout.head)?;
+    for (path, stored) in layout.payloads {
+        let payload = bytes(path)?;
+        if payload.len() != stored.size as usize || crc32(&payload) != stored.hash {
+            return Err(unwritable(format!(
+                "{path}: its bytes are not the size and checksum given for it"
+            )));
+        }
+        out.write_all(&payload)?;
+    }
+    Ok(layout.size)
+}
+
+struct Layout<'a> {
+    head: Vec<u8>,
+    payloads: Vec<(&'a str, Stored)>,
+    size: u64,
+}
+
+fn layout<'a>(
+    files: &'a BTreeMap<String, Stored>,
+    empty_folders: &'a BTreeSet<String>,
+) -> Result<Layout<'a>, Error> {
     let mut root = BTreeMap::new();
     fn names_of(path: &str) -> Result<Vec<&[u8]>, Error> {
         if path.len() > MAX_PATH {
@@ -307,17 +337,11 @@ pub fn write_to<W: Write>(
     head.extend_from_slice(&table_size.to_le_bytes());
     head.extend_from_slice(&writer.table);
     head.resize(origin as usize, 0);
-    out.write_all(&head)?;
-    for (path, stored) in writer.payloads {
-        let payload = bytes(path)?;
-        if payload.len() != stored.size as usize || crc32(&payload) != stored.hash {
-            return Err(unwritable(format!(
-                "{path}: its bytes are not the size and checksum given for it"
-            )));
-        }
-        out.write_all(&payload)?;
-    }
-    Ok(writer.pos)
+    Ok(Layout {
+        head,
+        payloads: writer.payloads,
+        size: writer.pos,
+    })
 }
 
 #[cfg(test)]
