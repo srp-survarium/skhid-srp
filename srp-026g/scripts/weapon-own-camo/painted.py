@@ -105,6 +105,7 @@ class Material:
     name: str                  # New basename, in the same folder as the original.
     maps: Path                 # Input file prefix (without suffix and extension).
     channels: tuple = MAPS
+    texture_name: str | None = None  # If the material and texture basenames differ.
 
     def add(self, files, added, material):
         """Keep the offsets of the binary configs. The material and its textures need not
@@ -112,11 +113,16 @@ class Material:
         painted = f"{material.rsplit('/', 1)[0]}/{self.name}"
         assert len(painted) == len(material) and painted != material
         data = (files / f'material_instances/{material}.material').read_bytes()
-        texture = renderer.config_strings(data)['material.g_stage.effect.texture_diffuse.value']
-        dest = f"{texture.rsplit('/', 1)[0]}/{self.name}"
+        config = renderer.config_strings(data)
+        texture = config['material.g_stage.effect.texture_diffuse.value']
+        dest = f"{texture.rsplit('/', 1)[0]}/{self.texture_name or self.name}"
         assert len(dest) == len(texture) and '' in self.channels
         for suffix in self.channels:
-            old, new = texture + suffix, dest + suffix
+            # Some donor paths end in _smap_069, not _069_smap.
+            channel = {'': 'diffuse', '_nmap': 'normal', '_smap': 'roughness', '_fmap': 'fresnel'}[suffix]
+            old = config[f'material.g_stage.effect.texture_{channel}.value']
+            new = dest + suffix
+            assert len(old) == len(new) and old != new, (old, new)
             assert data.count(old.encode() + b'\0') == 1, (material, old)
             data = data.replace(old.encode() + b'\0', new.encode() + b'\0')
             added[f'textures/{new}.dds'] = Path(f'{self.maps}{suffix}.dds').read_bytes()
