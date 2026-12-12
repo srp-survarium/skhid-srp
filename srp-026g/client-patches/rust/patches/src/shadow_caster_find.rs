@@ -9,12 +9,14 @@
 //! new to the cascade walks the whole list, so a frame costs about the
 //! cached casters times the casters of the frame before: 0.9 ms of the
 //! render thread at 16 players. Here the walk of one cascade is the game's,
-//! step for step (the same calls of is_cached_caster and push_back, in the
-//! same order, with the same casters), but each search is a look-up in a
-//! table made once from the frame before's list: by surface, the first of
-//! that list with it, which is what `find` returns. A caster is left out of
-//! the static list exactly when `find`'s caster did not cross the cascade's
-//! edge; every other answer is the game's own.
+//! step for step (is_cached_caster's question and the same calls of
+//! push_back, in the same order, with the same casters; the question's
+//! answer from what the push kept in the caster: vostok::shadow_casters),
+//! but each search is a look-up in a table made once from the frame
+//! before's list: by surface, the first of that list with it, which is what
+//! `find` returns. A caster is left out of the static list exactly when
+//! `find`'s caster did not cross the cascade's edge; every other answer is
+//! the game's own.
 
 #![forbid(unsafe_code)]
 

@@ -141,6 +141,9 @@ va	name	source	ret_cleanup	result
 0x00043320	vostok::vfs::archive_mounter::mount_fat	manual	8	
 0x00044760	vostok::vfs::query_mount_arguments::query_mount_arguments	manual	0	
 0x00044bd0	vostok::vfs::query_mount_arguments::mount_archive	manual	0	
+0x00043100	vostok::vfs::archive_mounter::mount_archive_to_parent	manual	12	void: the archive's file table read into a block of the mount's allocator ([edi+4C0h], vtable +10h at 0x431B2: the table's bytes + 1, "archive nodes") kept at [edi+534h], then mount_fat; no block: [edi+44h] = 3 (out of memory) and "can't mount archive: out of memory"
+0x00043750	vostok::vfs::archive_mounter get_sign_size callback call (boost::function 0x21E5138) [descriptive]	manual	0	EAX: the bytes of a file table's signature, from the function installed at 0x21E5138 (0x12A00: 100h); an empty one throws (0x113100)
+0x0004aee0	vostok::vfs::free_node_impl	manual	0	void: the node freed by its kind with the allocator's vtable +18h (ECX = EBX, the allocator, from 0x4B056); an archive mount root's file table (the root's +398h) at free_node.cpp line 9Ch (0x4B2F7..0x4B343); calls itself for the root's erased nodes (0x4B078)
 0x00045140	vostok::vfs::vfs_hashset::find_no_branch_lock	manual	20	
 0x00045270	vostok::vfs::vfs_hashset::find_no_branch_lock	manual	8	
 0x000452e0	vostok::vfs::vfs_hashset::find_no_lock	manual	8	EAX: the first node of the path's equal range, or 0
@@ -615,7 +618,7 @@ va	name	source	ret_cleanup	result
 0x0016af10	vostok::render::material_effects::get_used_textures	manual	4	
 0x0016af80	vostok::render::material_effects_instance::material_effects_instance	manual	0	EAX: owner
 0x0016b070	vostok::render::material_effects_instance::get_material_effects	manual	4	EAX: selected material-effects record pointer; fallback and null behavior described in notes
-0x0016b0c0	vostok::render::material_effects_instance::get_material_effects_or_new	manual	4	EAX: selected material-effects record pointer; fallback and null behavior described in notes
+0x0016b0c0	vostok::render::material_effects_instance::get_material_effects_or_new	manual	4	EAX: the record whose vertex type (+24h) is the key, else the first unused one (+24h -1), else 0; only on_effect_ready 0x136526 calls it, on the instance it made at 0x1363FB
 0x0016b2c0	vostok::render::effect_system_colored::compile	manual	12	
 0x0016b640	vostok::render::effect_system_line::compile	manual	12	
 0x0016b830	vostok::render::effect_system_ui::compile	manual	12	
@@ -3390,6 +3393,7 @@ va	name	source	ret_cleanup	result
 0x002cbb50	survarium::pvp_match_core_cook::pvp_match_core_cook	manual	0	EAX the cook: the static 0x9261E38 (game::game makes it once, 0x1E99AE, guard bit 2000h of 0xA2B4090), its room the 7000000h bytes of .data before it (+24h the base 0x2261E38 at 0x2CBBAD, +28h the bytes at 0x2CBBB7), registered with register_cook 0x102D10
 0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	manual	0	EDX:EAX the resource arenas' bytes: the useful memory (physical, the page file) and the address space (stats +40h..) each less the kernel's, "engine(fixed)" and the video share, the smaller of the two (0.10b memory_win.cpp; CHECK_OR_EXIT "Not enough memory" when the minimum does not fit); called twice by platform::allocate_arenas (0xE99C6 before the arenas are reserved, then with the detected video memory)
 0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	manual	0	copies the 10h-byte region at EDI to the vector ESI's end and moves the end; a full vector asserts (0xE2284)
+0x00243cb0	survarium::weapon::set_movable_static	manual	0	void; writes 1 to the movable byte (+115h) of the weapon's model instances: [[weapon+1808h]+108h]+108h and [[weapon+1808h]+10Ch]+108h when set, [[weapon+1810h]+108h] (0x243CE4, 0x243D1B, 0x243D2D); the game thread's, from on_show 0x243F6A
 0x001523e0	vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::single_size_buffer_allocator [descriptive]	manual	4	EAX: the allocator; its buffer kept at +2Ch, 8000h slots at +28h, none in use (+24h), every 24h-byte slot chained onto the free list (+20h) in ascending order, the last one's link 0 (0x152410); its one call the scene's constructor (0x14F52D: the allocator scene +118h, the buffer scene +148h)
 0x00156f40	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::node>::allocate	manual	0	EAX: the free list's first slot, the head moved to its link; an empty list: the out-of-memory assertion, then 0. Its two calls are gather_streamable_textures' (0x1551BC, 0x1552A2), which count the slot in use (+24h) whatever it got
 0x001536b0	vostok::buffer_vector<vostok::render::streamable_texture_info>::destroy(iterator, iterator const&) [descriptive]	manual	0	none: each 148h-byte texture's reference (+114h) released; its list of records (+110h) is not touched, nor the records' pool

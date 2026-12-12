@@ -161,7 +161,6 @@ va	status	ref_021d	name
 0x000427d0	inferred-medium	0x000309fa	vostok::intrusive_list<vostok::vfs::vfs_mount,vostok::intrusive_ptr<vostok::vfs::vfs_mount,vostok::vfs::vfs_intrusive_mount_base,vostok::threading::simple_lock>,20,vostok::threading::simple_lock,vostok::size_policy,vostok::no_debug_policy>::push_back
 0x000429a0	inferred-medium	0x00030a98	vostok::memory::delete_helper<vostok::memory::base_allocator,vostok::vfs::vfs_mount>
 0x000429e0	inferred-medium	0x00030ae8	vostok::vfs::node_cast<vostok::vfs::archive_folder_mount_root_node,vostok::vfs::mount_root_node_base,1>
-0x00043100	inferred-medium	0x00037cdf	vostok::vfs::archive_mounter::mount_archive_to_parent
 0x00043960	inferred-medium	0x00031464	vostok::vfs::cast_folder<1>
 0x000439c0	inferred-high	0x00031298	vostok::vfs::cast_physical_file<1>
 0x00045c20	inferred-medium	0x000323c8	vostok::vfs::find_in_mount_history
@@ -4080,7 +4079,6 @@ va	status	ref_021d	name
 0x00042e60	inferred-medium		vostok::vfs::archive_mounter::mount_archive
 0x00042f50	inferred-medium		vostok::vfs::archive_mounter::mount_archive_impl
 0x00043550	inferred-medium		vostok::vfs::archive_mounter::recursive_merge
-0x00043750	inferred-medium		vostok::vfs::archive_mounter get_sign_size callback call (boost::function 0x21E5138) [descriptive]
 0x000437a0	inferred-medium		vostok::vfs::archive_mounter verify_sign callback call (boost::function 0x21E5158) [descriptive]
 0x00046d30	inferred-high		vostok::vfs::archive_mounter::mount_sub_fat
 0x00046e60	inferred-medium		vostok::vfs::archive_mounter::read_sub_fat
