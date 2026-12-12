@@ -77,8 +77,11 @@ for gun, plain in paints.get("plain", {}).items():
     spec["guns"][gun]["plain"] = plain
 json.dump(spec, open(sys.argv[3], "w"), indent=1)' "$here/../remodel-069/remodel-069d.json" \
     "$here/../weapon-own-camo/paints-069d.json" "$work/spec/remodel-069d.json"
-# The hand-painted body is added to the finished port by weapon-own-camo/ariadne/build.py.
-grep -v $'\tash_12_ariadne$' "$here/../weapon-own-camo/camouflages.tsv" >"$work/spec/donor-paints.tsv"
+# A hand-painted paint is no 0.69d0 item: the port leaves it out, and it is laid over the finished
+# packs (its body a folder of ../weapon-own-camo: painted.py; the ASh-12's: ariadne/build.py).
+awk -F'\t' 'NR == FNR { painted[$1]; next } /^#/ || !($4 in painted)' \
+    <(cd "$here/../weapon-own-camo" && ls -d */ | tr -d /; echo ash_12_ariadne) \
+    "$here/../weapon-own-camo/camouflages.tsv" >"$work/spec/donor-paints.tsv"
 "$port" port-modules --id "$id" --donor-spec "$work/spec/remodel-069d.json" \
     --items "$here/../remodel-069/items.tsv" --paints "$work/spec/donor-paints.tsv" \
     --ids "$here/ids.tsv" "${only[@]}" \
