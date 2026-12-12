@@ -87,7 +87,7 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, until: u32) -> Run {
             bot.hurt.last_hit_ms = Some(clock);
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, &clock_now, &view, None, &mut made);
         for made in made {
             out.sprint_keys += u32::from(made.input.actions & key::SPRINT != 0);
             let r = made.input.rotation;

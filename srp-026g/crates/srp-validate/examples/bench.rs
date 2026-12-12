@@ -495,6 +495,7 @@ fn context(state: &[u8], m: Match) -> Context<'static> {
         dict_ids: None,
         artefact_hunt: None,
         catch_the_battery: None,
+        weapon_lab: srp_validate::world::WeaponLab::Off,
     }
 }
 

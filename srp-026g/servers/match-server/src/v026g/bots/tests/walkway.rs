@@ -196,7 +196,7 @@ pub(crate) fn walk_to_goals(
             bot.set_intent(Intent::to(goal(clock), Pace::Run).within(1.0));
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, &clock_now, &view, None, &mut made);
         if let Some(bot) = bots.bots[0].as_mut()
             && let Some(text) = bot.dropped.take()
         {

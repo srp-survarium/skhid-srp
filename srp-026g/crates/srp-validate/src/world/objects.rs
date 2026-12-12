@@ -1856,6 +1856,7 @@ mod tests {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
+            weapon_lab: crate::world::WeaponLab::Off,
         }
     }
 

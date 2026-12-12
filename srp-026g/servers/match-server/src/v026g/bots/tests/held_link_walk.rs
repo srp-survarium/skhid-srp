@@ -94,7 +94,7 @@ pub(crate) fn walk(world: &Arc<World>, tuning: Tuning, start: Vec3, goal: Vec3, 
             bot.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.1), ..Intent::stay() };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, &clock_now, &view, None, &mut made);
         bots.nav_notes(0, &mut notes);
         for made in made {
             let r = made.input.rotation;

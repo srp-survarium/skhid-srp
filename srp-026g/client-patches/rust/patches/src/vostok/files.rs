@@ -31,6 +31,38 @@ impl<'a> Path<'a> {
     }
 }
 
+/// Why [`read_whole`] gave nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReadRefusal {
+    NotRead,
+    /// Longer than it may be.
+    TooBig,
+    /// The game's allocator gave no room.
+    NoRoom,
+}
+
+/// The whole file at `path`, `most` bytes at most, in room of the game's allocator for `with`
+/// alone, given back when it returns.
+pub fn read_whole<R>(path: Path, most: usize, with: impl FnOnce(&[u8]) -> R) -> Result<R, ReadRefusal> {
+    let mut file = File::open(path).ok_or(ReadRefusal::NotRead)?;
+    let allocator = super::gun_cook::allocator().ok_or(ReadRefusal::NoRoom)?;
+    let room = most.checked_add(1).ok_or(ReadRefusal::TooBig)?;
+    // SAFETY: the game's allocator, a size, a C string for its log.
+    let at = unsafe { raw::engine_malloc(allocator, room as u32, c"srp read_whole".as_ptr().cast()) };
+    if at.is_null() {
+        return Err(ReadRefusal::NoRoom);
+    }
+    // SAFETY: the room just allocated, `room` bytes, ours alone until freed below.
+    let buffer = unsafe { core::slice::from_raw_parts_mut(at.cast::<u8>(), room) };
+    let result = match file.read_at(0, buffer) {
+        None => Err(ReadRefusal::NotRead),
+        Some(len) if len > most => Err(ReadRefusal::TooBig),
+        Some(len) => Ok(with(buffer.get(..len).unwrap_or_default())),
+    };
+    super::gun_cook::free(at as usize as u32);
+    result
+}
+
 /// CreateFileA's INVALID_HANDLE_VALUE, FindFirstFileA's none.
 const INVALID: usize = usize::MAX;
 const GENERIC_READ: u32 = 1 << 31;

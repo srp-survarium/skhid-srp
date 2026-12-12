@@ -15,6 +15,10 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<MessageCheckOnMessageExit> {
     };
     if message.executable_reply() { return Flow::Exit(MessageCheckOnMessageExit::Refused); }
     if message.file_check_request() { return Flow::Exit(MessageCheckOnMessageExit::Refused); }
+    if let Some(lab) = message.weapon_lab() {
+        crate::weapon_lab::on_message(ctx.thread(), lab);
+        return Flow::Exit(MessageCheckOnMessageExit::Refused);
+    }
     let Some(fault) = message.fault() else { return Flow::Continue; };
     let (id, len) = (message.id(), message.payload_len().unwrap_or(0));
     message.discard();

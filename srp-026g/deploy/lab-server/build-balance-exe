@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# deploy/lab-server/build-balance-exe <lab.env> [<out folder>]
+#
+# survarium_balance.exe: this checkout's game exe built for the lab server
+# <lab.env> names (lab.env.example beside this file), into <out folder> (here
+# when left out). A player copies the one file beside survarium_skhid.exe
+# (game\binaries\x86 of a Skhid install) and double-clicks it: it signs in at
+# the lab server, keeps its settings in a folder of its own, and requires the
+# resources.db patches of release/patches.tsv, which the Skhid install has.
+#
+# Build it from the commit the lab server runs (README.md, "One commit"): the
+# two simulate a match with the same code or part at the first difference.
+# The exe's Rust is built from source, as a release's is.
+set -euo pipefail
+root=$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)
+die() { echo "build-balance-exe: $*" >&2; exit 2; }
+(($# >= 1 && $# <= 2)) || { sed -n '2,14s/^# \{0,1\}//p' "${BASH_SOURCE[0]}" >&2; exit 2; }
+[[ -f $1 ]] || die "$1: no such settings file (copy lab.env.example)"
+out=${2:-$PWD}
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+
+# A setting of the file: `NAME=value`, the last one, quotes dropped. Nothing of
+# the file is run.
+value() { sed -n "s/^$2=//p" "$1" | tail -n 1 | sed "s/^[\"']//; s/[\"']\$//"; }
+server=$(value "$1" LAB_SERVER)
+key=$(value "$1" LAB_SIGN_IN_PUBLIC)
+folder=$(value "$1" LAB_USER_FOLDER)
+revision=$(value "$1" LAB_REVISION)
+original=$(value "$1" LAB_ORIGINAL_EXE)
+[[ -n $server ]] || die "$1 names no LAB_SERVER (host:port)"
+folder=${folder:-survarium_balance}
+main=$(dirname "$(git -C "$root" rev-parse --path-format=absolute --git-common-dir)")
+original=${original:-$main/private/function-map/inputs/026g/survarium.exe}
+[[ -f $original ]] || die "$original: no original exe (LAB_ORIGINAL_EXE names it)"
+
+# The patches a Skhid install has: the exe stops at its start without one.
+required=$(sed -n 's/^resources\.db\.patch_\([0-9][0-9]*\)\t.*/\1/p' "$root/release/patches.tsv" | sort -n | paste -sd,)
+[[ -n $required ]] || die "release/patches.tsv lists no patch"
+recorded=$(sed -n 's/^REVISION = \([0-9][0-9]*\)$/\1/p' "$root/srp-026g/client-patches/patch_026g.py")
+newest=${required##*,}
+revision=${revision:-$((newest > recorded ? newest : recorded))}
+
+options=(--server="$server" --revision="$revision" --required-patches="$required" --user-folder="$folder")
+[[ -z $key ]] || options+=(--sign-in-key="$key")
+cd "$root/srp-026g/client-patches"
+SRP_ARENA_CACHE=off "$root/tools/dev" python3 patch_026g.py "$original" "$out/survarium_balance.exe.new" "${options[@]}"
+mv "$out/survarium_balance.exe.new" "$out/survarium_balance.exe"
+echo "commit $(git -C "$root" rev-parse --short HEAD), revision $revision, patches $required"
+[[ -n $key ]] || echo "no LAB_SIGN_IN_PUBLIC: this exe signs in only at a server given Skhid's own secret key" >&2
+sha256sum "$out/survarium_balance.exe"

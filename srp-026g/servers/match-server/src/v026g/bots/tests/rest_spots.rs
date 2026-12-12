@@ -96,7 +96,7 @@ pub(super) fn cross(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Ve
             bot.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, &clock_now, &view, None, &mut made);
         for made in made {
             if made.input.actions & key::JUMP != 0 {
                 out.presses += 1;

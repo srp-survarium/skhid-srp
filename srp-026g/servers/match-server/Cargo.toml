@@ -51,6 +51,8 @@ client-body = { path = "../../crates/client-body" }
 technical-skills = { path = "../../crates/technical-skills" }
 # A whole armour set's srp modifiers in a kit's block: the bots' quiet steps and speeds.
 srp-modifier-kinds = { path = "../../crates/srp-modifier-kinds" }
+# The weapon lab (`v026g::weapon_lab`): its values, messages and switch, as the games speak them.
+weapon-lab = { path = "../../crates/weapon-lab" }
 
 # The replay conversion thread runs at nice 19 (`v026g::replay`).
 [target.'cfg(target_os = "linux")'.dependencies]

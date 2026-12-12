@@ -234,6 +234,10 @@ pub fn check(message: u8, payload: &[u8]) -> Result<(), Refusal> {
             }
             place(12)
         }
+        // The weapon lab's (`weapon_lab::wire::Message`): only the whole decode.
+        id::STATIC_INFO if payload.starts_with(&weapon_lab::wire::MAGIC) => weapon_lab::wire::Message::decode(payload)
+            .map(drop)
+            .ok_or_else(|| refuse(0, Reason::WeaponLabMessage)),
         id::STATIC_INFO => {
             if len < 2 {
                 return Err(refuse(0, Reason::MessageShort { len, least: 2 }));
@@ -505,9 +509,10 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
         // the quick keys' `{9, 9 x roster, three kits' orders a place}`
         // (`quick_order::Order::of_nibbles` each, not every one the default),
         // and `{12, 1, 1}` of a match that plays from its first entry (patch
-        // 310: the time rule's countdown 0 s; any mode, any roster).
+        // 310: the time rule's countdown 0 s; any mode, any roster). A weapon lab match's
+        // `{13, 1, 1}` (`weapon_lab::wire::OPTIONS_ENTRY`; any mode).
         let (mut mode, mut faces, mut notices, mut private) = (false, false, false, false);
-        let (mut quick, mut at_once) = (false, false);
+        let (mut quick, mut at_once, mut lab) = (false, false, false);
         // The mode's entry is one of a mode with a notice.
         let mut noticed = false;
         while !reader.is_done() {
@@ -556,6 +561,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
                 }
                 [8, 1, 1, ..] => !core::mem::replace(&mut private, true),
                 [12, 1, 1, ..] => !core::mem::replace(&mut at_once, true),
+                [weapon_lab::wire::OPTIONS_TAG, 1, 1, ..] => !core::mem::replace(&mut lab, true),
                 [9, len, entry @ ..] if usize::from(*len) == QUICK_KEYS_PLACE * usize::from(roster) => {
                     entry.get(..usize::from(*len)).is_some_and(|entry| {
                         let order = |kit: &[u8]| {
@@ -573,7 +579,7 @@ pub fn options(bytes: &[u8], dictionary: &dyn Dictionary) -> Result<u8, Refusal>
             let [_tag, len] = reader.array().map_err(short)?;
             reader.skip(usize::from(len)).map_err(short)?;
         }
-        if !mode && (own_sides || (wide.is_none() && !faces && !private && !quick && !at_once)) {
+        if !mode && (own_sides || (wide.is_none() && !faces && !private && !quick && !at_once && !lab)) {
             return Err(trailing(&reader));
         }
     } else if own_sides {
@@ -685,6 +691,15 @@ mod tests {
 
     fn reason(id: u8, payload: &[u8]) -> Option<Reason> {
         check(id, payload).err().map(|refusal| refusal.reason)
+    }
+
+    #[test]
+    fn a_weapon_lab_message_is_taken_whole_or_refused() {
+        use weapon_lab::wire::{Message, Serial};
+        let switch = Message::Switch { serial: Serial::FIRST, version: weapon_lab::Version::new(1) };
+        let (bytes, len) = switch.encode(7).unwrap();
+        assert_eq!(check(id::STATIC_INFO, &bytes[..len]), Ok(()));
+        assert_eq!(reason(id::STATIC_INFO, &bytes[..len - 1]), Some(Reason::WeaponLabMessage));
     }
 
     #[test]

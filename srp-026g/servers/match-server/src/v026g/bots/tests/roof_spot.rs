@@ -78,7 +78,7 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, until: u32) -> (Option<u32>,
             bot.intent = Intent { go: Go::To { at: goal, within_m: 0.0 }, pace: Pace::Run, fire: false, exact_arrive_m: Some(0.3), ..Intent::stay() };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &clock_now, &view, &mut made);
+        bots.ticks(0, &clock_now, &view, None, &mut made);
         for made in made {
             presses += u32::from(made.input.actions & key::JUMP != 0);
             let r = made.input.rotation;

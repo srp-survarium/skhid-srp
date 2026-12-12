@@ -124,6 +124,19 @@ pub struct Context<'a> {
     /// reader reads them (the game: its rule's own; the server: the mode
     /// config's). A world of mode 19 without them is refused.
     pub catch_the_battery: Option<catch_battery_rule::Limits>,
+    /// Whether the match is a weapon lab's (exe patch 330).
+    pub weapon_lab: WeaponLab<'a>,
+}
+
+/// A weapon lab match's worlds carry the version in force right after the respawn rule's own bytes
+/// (`weapon_lab::world`, before a free-for-all's spawn history or Freeze Tag's rule); no other
+/// world has it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WeaponLab<'a> {
+    Off,
+    /// `held`, when known: the versions the receiving game holds tables of (the game data's
+    /// among them). The server leaves it `None`; a game refuses a world of another version.
+    On { held: Option<&'a [weapon_lab::Version]> },
 }
 
 /// What a world's player block is checked against.

@@ -3988,6 +3988,7 @@ va	status	ref_021d	name
 0x002d59c0	inferred-medium		survarium::modifier_list::sort [descriptive]
 0x002d5a90	inferred-high		survarium::player_params_modifiers_container::link_modifier [descriptive]
 0x0023a9d0	inferred-high		survarium::game_world_ui::show_replay_ui
+0x002d5a90	inferred-medium		survarium::player_params_modifiers_container::link_node [descriptive]
 0x002f2460	inferred-high		survarium::gather_victory_items_rule_cook::create [descriptive]
 0x002f24a0	inferred-high		survarium::gather_victory_items_rule_cook::translate_query [descriptive]
 0x002f2880	inferred-high		survarium::gather_victory_items_rule_cook::on_project_and_items_loaded [descriptive]

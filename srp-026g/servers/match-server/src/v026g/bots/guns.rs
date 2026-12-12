@@ -1213,6 +1213,25 @@ impl Hands {
 }
 
 impl Load {
+    /// A weapon lab switch: the same weapon with its new values; a magazine over the new size holds the new size, as in
+    /// the games.
+    fn retune(&mut self, gun: &'static Gun) {
+        self.gun = gun;
+        self.rounds = self.rounds.min(gun.magazine);
+    }
+}
+
+impl Hands {
+    /// A weapon lab switch: its weapons are `arms`' ([`Load::retune`]).
+    pub fn retune(&mut self, arms: &Arms) {
+        self.primary.retune(arms.primary.0);
+        if let (Some(pistol), Some((gun, _))) = (self.pistol.as_mut(), arms.pistol) {
+            pistol.retune(gun);
+        }
+    }
+}
+
+impl Load {
     /// [Gap 3] Since when a round-by-round reload's loop runs (its key's tick), if one does.
     pub fn loading_since(&self) -> Option<u32> {
         self.loading.map(|loading| loading.at)

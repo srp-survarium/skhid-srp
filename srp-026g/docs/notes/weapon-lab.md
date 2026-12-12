@@ -1,0 +1,374 @@
+# Weapon lab
+
+Weapon values changed while a match runs, from a text file, for everyone in the match. The
+owner's rules (2026-12-01); the code and the tests follow this list.
+
+Status: the shared crate `crates/weapon-lab` (values, file, messages, world record) and the
+server are built and tested on the host (`cargo test -p weapon-lab`, the match server's
+`tests/weapon_lab.rs`); the game's side is exe patch 330 (`client-patches/rust/patches/src/
+weapon_lab.rs`), implemented and host-tested (its pure parts: the values a version gives a gun,
+the lab's state, the file's looks; `srp-validate`'s read of the world's record). Since
+2026-12-02 it is over main's recoil rule (patch 274) and sets its seven values too. On 2026-12-07
+it was brought over main again (the options' entry is tag 13 and the patch 330, main having
+taken 10 to 12 and 270), the bots were made again over main's (`bots/lab.rs`, "Bots" below; written,
+not compiled), and the lab
+got a host and an exe of its own (`deploy/lab-server/README.md`, "The balance exe" below).
+Nothing is played yet.
+
+## The owner's rules
+
+- **Why:** balance weapons by feel, together, without a release for each value.
+- **How a value changes:** a person opens a text file, changes values, saves. The game finds
+  the saved file and applies it. There is no panel and no console command.
+- **For whom:** everyone in the match, bots too. The same values in every game at the same
+  moment.
+- **Who may save:** anyone in the match. The last save wins for everyone.
+- **What can change:** every weapon characteristic (the list below), fire rate, magazine size
+  and the timings included.
+- **Loadable:** a file of values put in place is taken up like a save.
+- **Where:** a lab server of its own (the owner, 2026-12-07: his own host, not a Skhid one),
+  its own accounts. The lab is on `main` and does nothing unless a server switches it on.
+- **How a player gets there:** one file, `survarium_balance.exe`, copied into the Skhid game
+  and double-clicked (the owner, 2026-12-07).
+
+## Switch
+
+- **Server:** `SRP_WEAPON_LAB=on`. Every match of that server is then a lab match, rooms with
+  bots too. Off (the default, and the live server): no lab message is taken or sent, and a
+  match's options, worlds and bots are exactly as without this feature.
+- **Game:** no switch of its own. The lab is on for a match whose options carry the lab entry
+  (srp's block after the match options, tag 13). In any other match the patch
+  reads no file, takes no lab message and writes nothing into a world.
+- **A lab match** is not recorded as a replay (it would play out with the wrong values). Pay,
+  statistics and history are the lab server's own and stay as they are.
+
+## The file
+
+- **Where:** `weapon-lab.txt` beside the game's exe (`game\binaries\x86`, the folder the game
+  is started in).
+- **Made by the game** at the first lab match when it is missing: every weapon of the game
+  data with every value below, as the game data has them. The game never writes it again.
+- **Format:** plain text; a weapon's section, then `name = value` lines; `#` starts a comment.
+
+  ```
+  [wpn_ak74m]
+  damage = 0.42
+  rpm = 650
+  magazine = 30
+  ```
+
+- **Names:** the weapon is its config's name (`gameplay/items/weapons/<name>.options`); a
+  value's name is its `weapon-stats.tsv` column, so a tuned file reads straight into an edit
+  list for a release.
+- **Meaning:** a value is the weapon's base value, before the gun's own modifications, as in
+  the game data. A weapon or a value the file does not name keeps the game data's value.
+  The file is the whole state: a save replaces everything the last save set.
+- **A save is taken** when the file has stood unchanged for two looks in a row (an editor that
+  writes in two steps is never read half way). The game looks twice a second.
+- **A file that does not parse** changes nothing: the console and the patch log say the line
+  and why (unknown weapon, unknown name, not a number, out of the value's range). The whole
+  file is taken or none of it.
+- **`weapon-lab.current.txt`** beside it: the values in force now, whoever saved, written by
+  the game at each change, in the same format (only what differs from the game data). Copy it
+  over `weapon-lab.txt` to go on from someone else's values.
+- **Told to everyone:** a console line in each game at each change: who saved, the version,
+  how many values differ from the game data.
+
+## Values
+
+All of a weapon's match values, by their `weapon-stats.tsv` names:
+
+- damage: `damage`, `pierce`, `stopping`, `stamina_damage`, `near_m`, `far_m`, `far_damage`,
+  `melee`;
+- fire and magazine: `rpm`, `magazine`;
+- timings: `reload`, `reload_start`, `reload_end`, `chamber`, `aim_time`, `show_time`,
+  `hide_time`;
+- handling: `zoom`, `weight`, `movement`;
+- spread: `spread`, `shot_spread`, `max_spread`, `spread_growth`, `aim_speed`, `hip_spread`,
+  `aim_spread`, `reload_spread`;
+- recoil: `recoil`, `top_min`, `top_max`, `left_min`, `left_max`, `right_min`, `right_max`,
+  `pid_p`, `pid_i`, `pid_d`, `shake_min`, `shake_max`, `shake_time`, and patch 274's (`recoil.md`):
+  `recoil_delay`, `kick_time`, `recoil_limit`, `first_shot`, `first_shot_after`, `aimed_recoil`,
+  `crouch_recoil`;
+- sway: `sway_h`, `sway_v`, `sway_period`.
+
+Each value has a range (a closed set of names, each a number in its own bounds; `magazine` a
+whole number 1..255, the times, the fire rate, the shake time and the sway period above zero,
+chambering from zero: guns that chamber nothing have 0). The bounds are `Stat::domain` in
+`crates/weapon-lab`, wide of every gun of the game data. A value outside it refuses the file.
+A value equal to the game data's (to the bit) is no override: the template, read back, is the
+game data. Numbers are plain decimals (sign, digits, point, digits); the game writes the
+shortest that reads back to the same bits.
+
+Patch 274's seven recoil values need not be in a weapon's config. A weapon without one has the
+recoil rule's own value (`Stat::unsaid`: delay 0.05 s, limit 63.735, first shot 1 after 0.3 s,
+aimed and crouched 1), and the template writes that. `kick_time` unsaid is the shot interval: the
+template writes 60 / the game data's `rpm`, and while the file leaves that number as it is the
+kick's time follows the fire rate in force; any other number is the kick's time whatever the rate.
+
+Not in the lab, and why:
+
+- `level`, `mm_level`, `rarity`, the `*_bonus` columns: the lobby's and the item's make-up,
+  nothing a running match reads.
+- `reload_empty`: baked into the reload's clips by the content build; the game reads no
+  number for it.
+- the fire modes, the weapon's states, whether it chambers a round, its ammunition kinds:
+  the shape of the weapon and of its bytes in the world, not a value.
+- ammunition's own values (`ammo.tsv`): a later step.
+
+## How a change reaches every game
+
+The games are in lockstep: each simulates the whole match, replays ticks when a late input
+arrives, and hashes its world against the others'. So a change is a part of the match's
+state, switched at one tick:
+
+- **Version:** a match's weapon values are a numbered table. Version 0 is the game data.
+  The version in force is a part of the world (saved and loaded with it, in a lab match
+  only), so a replayed tick, a resync and a late joiner use the values of the tick they are at.
+- **Order of a change:**
+  1. the saver's game parses the file and sends the table to the server;
+  2. the server checks it, numbers it (the next version) and sends it to every game of the
+     match, again until each has answered;
+  3. when every game has it, the server tells the saver's game, which plays "the next
+     version" as an input of its place at a tick; the server relays it like any input;
+  4. every game switches at that tick, in every replay of that tick.
+- **One change at a time:** a save that comes while a change is on its way waits for it, and
+  only the newest waiting save is kept.
+- **A game that joins or is resynced** gets the tables its world may need before the world.
+  A world naming a version the game does not hold is refused, never played with other values.
+- **No timers:** each step waits for the answer of the step before; a saver that leaves
+  before step 3 ends that change.
+- **Numbers travel as bits:** the saver's game is the only one that reads text. The table on
+  the wire is (weapon, value name, 32-bit float) entries; the server and the other games
+  check and use those bits as they are.
+- **A table holds 512 overrides at most** (a few values of a few dozen guns at a time): a save
+  goes to the server in 8 carriers at most, a table to the games in one message.
+- **A change that ends before its switch** (its saver left) switched nothing: the next change
+  takes its version number, announced again with its own table. Each announcement has a
+  serial of its own; a game keeps, for a version, the table of the newest serial, and answers
+  by serial. So the switch input means "the next version" and never skips one.
+- **What the saver is told** besides the switch: its save waits for a change under way; a
+  newer save took the waiting place; or the table names an item the server has no weapon of.
+- **Kept tables:** the server and each game keep the table in force and the three before it.
+  A world for a late join or a resync is seconds old, and each change waits for every game,
+  so no world names an older one; a game that joins gets those tables, and the one under way,
+  once it has loaded the level.
+- **On the wire:** the save goes in 0xE0 carriers of their own impossible prefix
+  (`ff ff ff ff ff ff 05 00`), resent until acked, a game's answer that it holds a table too;
+  the server's tables, the switch and its answers to the saver are 0xE4s of `ff 'W' 'L' 01`,
+  kept until acked (`weapon_lab::wire`). The switch is the saver's profile input 0x81 (beside
+  the Dead Man's Switch's 0x80); the server relays it only when it is the one awaited and
+  discards any other. A game gets the kept tables when it has loaded the level, before its
+  first world; the server checks that a table names weapons of its data
+  (`gameplay/items/weapons/wpn_*`).
+
+## What a switch does in a game
+
+- **Every weapon object of that kind** in the match gets the new values at the switch tick:
+  every place's kits, guns on the ground, guns made later (a late joiner's, a picked one's)
+  when they are made.
+- **A gun's own modifications stay:** where the gun's built value differs from the base
+  (a roll, a module, an upgrade), the new built value keeps the same proportion to the new
+  base. Exactly (`weapon_lab/apply.rs`): each gun's values as it was built are kept once, the
+  first time the lab sees it, and every version is applied from them, never from the version
+  before (a rollback applies an older one the same way). A value the table does not change
+  keeps the gun's bits. A changed one is built / base x new, in the exe's own unit (a recoil
+  range kept / 21.48, a pace kept as a clip's length over a time: the same proportion); with
+  a base of 0 (most guns' `movement`, `pid_d`) the gun's difference to it is kept (built +
+  new). `magazine` is rounded to a whole number, 1..255. A time of 0 (chambering on a gun that
+  chambers) leaves that pace as it was.
+- **Patch 274's seven** are kept in its rule's own units (`recoil::Tuning`: whole milliseconds,
+  the limit a part of the look range), the base and the new value taken into them as the rule
+  takes a config's (`Tuning::parse`); built / base x new there, a time rounded to the
+  millisecond, a limit the whole look range at most. A `kick_time` the table changes becomes a
+  fixed time, from the gun's own (its shot interval while it followed the fire rate); one it
+  does not change stays as built, so a gun whose config has none follows the fire rate in force.
+- **Derived values follow:** the fire rate's shot interval (which patch 274's rule reads at every
+  shot and tick: the way back's start, and a kick's time while it follows the fire rate) and its
+  clips' pace, each timing's clip pace, the carried weight.
+- **State that no longer fits:** a magazine holding more than the new size holds the new size
+  from the switch tick. An aim under way goes on at the new pace (its time is read each tick).
+  A reload, a draw or a chambering takes the new pace from its state's next pick of its clip
+  (`get_weapon_lexeme`): whether a clip already playing follows is the animation's, not
+  proved; the first play test looks at it.
+- **A double barrel holds two at most:** its idle state has a clip for 0, 1 and 2 rounds
+  loaded and picks it by the count with no bound (0x30F274), so its magazine stays at most 2
+  whatever the table says. A world's load bounds a weapon's loaded rounds by that alone in a
+  lab match (patch 115 bounds it by the magazine elsewhere): a world of an older version may
+  hold more than the magazine in force before its version is set.
+- **`movement` and the weapon-penalty skill:** a gun's movement value is a node of its user's
+  kit list, linked when the gun is taken out (and at a world's load) unless the kit's
+  `move_speed_weapon_penalty` is above 0 and the value is not. The switch changes the node's
+  value in place (and has the list sorted again); a value whose sign it changes under that
+  skill is linked or not as it was until the gun is taken out again.
+- **Skills, gear and boosters** apply on top as they do, at their own sites.
+
+## In the game (patch 330)
+
+- **When guns change:** at the switch's tick (the saver's place tick, `technical.place_tick`,
+  every game, every replay of it); at every world's load's end (`keeper.world_loaded`: the
+  world's version); a gun bound to the match (`weapon.bound`, bind_to_game_core 0x2E30F0: a
+  place's guns, a late joiner's) at once; a gun in the registry the lab has not seen (a picked
+  copy, which patch 85 binds itself) at the next tick's first place.
+- **The world's record** is right after the respawn rule's own bytes, before a free-for-all's
+  spawn history and Freeze Tag's rule (`respawn.save`/`respawn.load` order -1).
+  `srp-validate` reads it in a lab match's world (`world::Context::weapon_lab`), refuses a
+  lab match's world without it and any other world with it; the receiving game (patch 87)
+  refuses a world of a version it does not hold, the existing refusal of a world (the server
+  sends another).
+- **The game data's value** of a gun is its items dictionary entry's config with the exe's
+  defaults: `reload_start` and `reload_end` the reload's time when absent (0x30B393,
+  0x30B3CB), `aim_time` 0.2, `hip_spread` and `aim_spread` 1, `movement` 0, patch 274's seven
+  `Stat::unsaid`; `chamber` only for a gun whose states chamber (0x30B42B), none for another
+  (the file refuses it there).
+- **A gun's recoil tuning** is patch 274's (`recoil.rs`'s table, by the weapon's address): made
+  from its config at its constructor, before the lab first sees the gun. The lab reads it into
+  the gun's baseline then (`recoil::tuning`) and sets each version's through `recoil::tune`,
+  the table's one way in besides the constructor; the destructor drops both (patch 274's hook
+  first, then the lab's). The table holds 512 tuned weapons (`recoil.md`): every gun of a lab
+  match may be tuned, and a gun left without room in one game and not in another would play
+  otherwise.
+- **The arena** grows by about 120 KB (each gun's baseline with its tuning, 320 at most; five
+  tables; patch 274's table from 256 weapons to 512): `ARENA_LIMIT` 0x310000 -> 0x340000.
+
+## Bots
+
+- A bot's weapons come from the match's table: the game data's weapon rows with the version in
+  force over them, from the switch tick. Their hits are the games' own, like everyone's.
+- **One way in:** the bots make their guns and kicks from weapon rows
+  (`survarium::v026g::weapons::WeaponParams`: `bots::guns::Table`, `bots::recoil::kicks_of`), the
+  game data's in every other match. In a lab match the rows are the game data's with each value
+  the table names put in (`bots::lab::tuned`, one arm for each lab value), and the same code
+  makes the guns and kicks of them (`bots::lab::Weapons::under`, one set per distinct table).
+- **What follows:** every lab value the bots read: the fire rate, the magazine, the reload and
+  its start and end, chambering, the aim, draw and holster times, an iron sight's zoom, the
+  damage and its distances, piercing, stopping, the stamina hit, the spread's seven, and the
+  twenty recoil values (the kick's thirteen and patch 274's seven; a `kick_time` the table
+  names is that time whatever the rate, one it does not name follows the rate in force). The
+  other clip of a two-clip reload keeps its proportion to the first.
+- **What does not:** `melee`, `weight`, `reload_spread`, `shake_time` and the sway's three: the
+  bots read nothing of them (the games apply them to a bot's body like anyone's). `movement`
+  is in the row, but the bots' reckoning of their own pace does not read a weapon's.
+- **Modifications:** a bot's gun with its kit's modifications and factors is made from the
+  table's base values the way it is made from the game data's (`guns::arms_in`). The games keep
+  a built value's proportion to its base; for a modification that adds instead of multiplying
+  the two differ by that addition's share.
+- **At the switch:** a magazine over the new size holds the new size (the ammo carried stays);
+  a trigger held, a reload and a press's wait go on at the new pace (a reload's rest by the
+  ratio of a whole reload from empty), the kick under way by the new rule, its climb so far
+  kept (`Reflex::retune`). Its kits get the new values too, each keeping its rounds left, and a
+  new life keeps the kicks.
+- **Its tick, not the clock:** a bot takes the values in force at each tick it decides
+  (`Lab::in_force_at`). It decides up to two ticks ahead of the match clock, so ticks it decided
+  before the server relayed the switch keep the old values; its ledger of rounds is set right
+  by the next world it reads its gun from.
+- On the server the match's `weapon_lab::Lab` owns the tables; each bot keeps the version its
+  weapons are of (`Bot::follow_lab`). Outside a lab match the bots never call it: their values
+  and code paths are as without the lab.
+- **Memory:** a table's guns are kept for good (a `Gun` is a `&'static`), about 40 KB a
+  distinct table: a lab server's cost, a save being a person's.
+
+## How to (balancing with it)
+
+1. Everyone copies `survarium_balance.exe` into `game\binaries\x86` of their Skhid folder,
+   starts it and signs in with a name of their choice (`deploy/lab-server/README.md`).
+2. Make or enter a room (bots can fill it) and start the match. A moment after the first match
+   loads, `weapon-lab.txt` is beside the exe: every weapon with every value, as the game has
+   them now.
+3. Open it in any text editor (the game can stay open: Alt+Tab), change numbers, save. About a
+   second later every game in the match has them, the bots too; the console (`~`) says who
+   saved, the version and how many values differ. A line the game cannot read changes nothing
+   and the console says which line and why.
+4. The last save wins: your file is the whole state, so start from the others' values when
+   someone else saved last: copy `weapon-lab.current.txt` (beside it, what is in force now, only
+   the changed values) over `weapon-lab.txt`. A file with no values in it is the game's own
+   values again; a deleted file is made anew, whole, at the next match. The file as it stands
+   when a match begins is not taken: save it once in the match.
+5. What a save does not change, and what does it later: "What a switch does in a game" below
+   (a reload or a draw under way takes the new pace at its next clip; a gun's modifications keep
+   their proportion).
+6. Keep a session: send `weapon-lab.current.txt` to whoever makes the retune.
+
+## A session as a retune
+
+`weapon-lab.current.txt` names only what differs from the game data, under the columns of
+`scripts/content-edit/weapon-stats.tsv`, the table the game data's weapon values are made of.
+
+```
+python3 -I srp-026g/scripts/content-edit/weapon_lab_retune.py weapon-lab.current.txt            # what differs
+python3 -I srp-026g/scripts/content-edit/weapon_lab_retune.py weapon-lab.current.txt --write    # into the table
+```
+
+The first prints each value with the table's (`wpn_ak_74m rpm 650 -> 700`); `--write` puts the
+numbers into the table's cells and changes nothing else, so `git diff` of the table is the
+proposed retune, reviewed and released as any other change of it. A value the table leaves empty
+is compared with the game's default for it. Run on a copy of the table and one sample file
+(2026-12-07); not yet on a file a game wrote.
+
+## The balance exe
+
+`survarium_balance.exe` is the game's exe built for the lab server
+(`deploy/lab-server/build-balance-exe`, three options of `patch_026g.py`): the lab server's
+login address inside (`--server=`), its login server's public key (`--sign-in-key=`,
+`SRP_SIGN_IN_KEY` of `vostok/build.rs`, Skhid's in every other build), and a user folder of its
+own, `Documents\survarium_balance` (`--user-folder=`).
+
+- **Why a folder of its own:** the game keeps the account it last signed in with, its settings
+  and its logs in `Documents\survarium`. A second exe signing in elsewhere would put the lab's
+  account where Skhid's exe reads its own. With its own folder it never reads or writes
+  Skhid's, at the price of settings that start anew (a copy of `user.cfg` carries them over).
+- **How:** `engine_world::get_user_data_directory` (0x18BD0) makes the folder's path once: the
+  Documents folder (SHGetFolderPathA, lower-cased), a backslash and the product's name, which it
+  asks 0xE4390 for (`call` at 0x18C61, a C string in EAX, "survarium"). The build makes that call
+  `mov eax,<SRP_USER_FOLDER>`, a text of the arena's. Everything that asks for the user folder
+  asks that function (the mount of `user_data`: `user.cfg`, the log, `crashes`,
+  `streamed_textures`; the patches' `engine_user_data_directory`). The players' build has the
+  call as it was (the self-test's check of the default build).
+- **Unverified:** the three options are written and their Python parses; no exe was built with
+  them and none was started. The first start has to show: the folder made in Documents, the
+  sign-in at a server with a key of its own, and a Skhid exe beside it unchanged in what it
+  reads.
+
+## Offline lab (the branch of 2026-11-17)
+
+- `feat/offline-weapon-lab` (one commit, not merged) had a separate exe without a server, a
+  HUD panel, console commands and target dummies. Its findings of where a weapon keeps its
+  values come over; its exe, panel and commands do not. Alone, the lab is a local server
+  with bots.
+
+## Where a weapon keeps each value (the exe)
+
+A weapon reads none of these from its config in a match: its object holds them, set when it is
+built (the ctor `weapon_core::weapon_core` 0x2DF0D0 and its loaders, `load_config_parameters`
+0x30AB40, the states' constructors from the block of `query_weapon_states` 0x30B2B0). Rows of
+`fields_026g.tsv`; every one below is read live where the match uses it (the addresses there).
+
+| values | where | encoding |
+|---|---|---|
+| damage, pierce, stopping, stamina_damage, near_m, far_m, far_damage | weapon +51Ch..+534h | as in the config |
+| melee | +544h (the stock's bullet data +53Ch, its +8) | as in the config |
+| spread, shot_spread, reload_spread, aim_speed, spread_growth, max_spread, hip_spread, aim_spread | +3D8h..+3F4h | as in the config |
+| left_min/max, right_min/max | +430h..+43Ch | config / 21.48 |
+| top_min/max | +440h, +444h | config / 63.735 |
+| shake_min/max, recoil | +448h, +44Ch, +454h (patch 274's rule) | as in the config |
+| shake_time | +450h (the camera shake's time scale while the weapon fires, get_camera_shake_lexeme 0x2E13EA; patch 274's rule does not read it) | as in the config |
+| pid_p, pid_i, pid_d | +458h..+460h (patch 274's rule) | as in the config |
+| sway_h, sway_v, sway_period | +27Ch..+284h | as in the config |
+| aim_time | +5F8h | as in the config |
+| zoom | +5B4h | 1 / config |
+| rpm | +464h (60 / rpm, patch 274's rule); each fire state's clip scale +138h (len / 30 x rpm / 60) | |
+| reload | the reload state's +138h (len / 30 / time); a tube reload's one-round substate +14Ch (len / 30 x magazine / time) | |
+| reload_start, reload_end | a tube reload's start and finish substates +14Ch | len / 30 / time |
+| show_time, hide_time | the show and hide states' +150h | len / 30 / time |
+| chamber | the chamber state's +138h | len / 30 / time |
+| magazine | +5E4h (u8); a tube reload's one-round scale | |
+| weight | the weapon's inventory item +218h; its inventory's weight is recomputed when +184h is set | as in the config |
+| movement | the item's modifier 4 (+118h) and the weapon's node value +61Ch, linked into its user's kit list 4 | as in the config |
+| recoil_delay, kick_time, recoil_limit, first_shot, first_shot_after, aimed_recoil, crouch_recoil | not in the weapon: patch 274's table by its address (`recoil::Tuning`) | whole ms; the limit / 63.735, 1 at most; a kick time the shot interval or whole ms |
+
+The game's copy of the PID gains at +4B0h..+4B8h (the constructor's, 0x2DF37E) is read only by the
+game's controller 0x3321E0, whose one caller is the tick patch 274 replaces: the lab leaves it.
+
+A weapon's states are the list at +328h (next at +4), each known by its vtable (the image rows of
+`fields_026g.tsv`, a plain class and its sound handler's); a tube reload holds its three
+substates at +130h..+138h.

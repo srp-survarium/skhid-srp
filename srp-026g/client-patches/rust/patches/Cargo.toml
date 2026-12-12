@@ -45,3 +45,5 @@ recoil = { path = "../../../crates/recoil" }
 second-sight = { path = "../../../crates/second-sight" }
 # patch 229: srp's own player modifiers and a whole set's lines of them, which srp packs
 srp-modifier-kinds = { path = "../../../crates/srp-modifier-kinds" }
+# the weapon lab: its values, file, messages and world record, which srp speaks too
+weapon-lab = { path = "../../../crates/weapon-lab" }

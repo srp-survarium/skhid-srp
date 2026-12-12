@@ -97,6 +97,7 @@ impl<'t> ConfigValue<'t> {
     }
 }
 
+#[derive(Clone, Copy)]
 pub struct ConfigTable<'t> { node: raw::EngineCfg, entries: ConfigEntries<'t> }
 
 impl<'t> ConfigTable<'t> {
@@ -115,8 +116,10 @@ impl<'t> ConfigTable<'t> {
     pub fn entries(self) -> ConfigEntries<'t> { self.entries }
 }
 
+#[derive(Clone, Copy)]
 pub struct ConfigEntries<'t>(Entries<'t>);
 
+#[derive(Clone, Copy)]
 enum Entries<'t> {
     Empty,
     Populated { first: raw::EngineCfg, count: NonZeroU16, lifetime: PhantomData<&'t Thread> },

@@ -35,6 +35,17 @@ USAGE (this script never touches the source exe):
         user data folder. A local build for us (never a release's:
         release/build-zip does not pass it); only the Rust crate's
         SRP_DIAGNOSTICS and the PE checksum differ
+    python patch_026g.py <survarium.exe> <survarium_balance.exe> --server=<host>:<port>
+            --user-folder=<name> [--sign-in-key=<64 hex>]
+        the default build for another server than Skhid's, beside the
+        players' exe in the same game folder (the weapon lab's
+        survarium_balance.exe, docs/notes/weapon-lab.md): its settings, logs
+        and crash reports in Documents/<name> instead of Documents/survarium
+        (lower-case letters, digits, `_` and `-`, 31 at most), and its sign-in
+        to a login server with a key of its own (the public half srp prints
+        at its start; without the option, Skhid's). Only these values, the
+        five bytes at 0x18C61 and the PE checksum differ. A build of ours
+        (deploy/lab-server/build-balance-exe), never a release's
     python patch_026g.py <survarium.exe> --check [--cave=...] [--cert-only]
         every check and patch in memory, nothing written
     python selftest_026g.py
@@ -3685,7 +3696,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x380000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307, 0x340000 until patch 300's looks made ahead, 0x360000 until the lobby stack of revision 88 (99.7 % of it), 0x370000 until the merges of 2026-12-10 (99.9 % of it, 4,388 bytes left)
+ARENA_LIMIT = 0x400000  # The lab retains five tables and the original values of each equipped item.
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
@@ -5386,12 +5397,90 @@ def with_diagnostics(data):
     return bytes(data)
 
 
+# A build for another server than Skhid's, beside the players' exe (docs/notes/
+# weapon-lab.md, "The balance exe"): the values of rust/patches/src/vostok/build.rs.
+# sign_in_cipher::SKHID, what SRP_SIGN_IN_KEY is in every other build.
+SIGN_IN_KEY_SKHID = bytes.fromhex("858df2b7ad42c2a5ae047e9e9cae5a7baad2dba212a242d2512aab5605cab44b")
+# SRP_USER_FOLDER in every other build, and its room (build.rs's USER_FOLDER_ROOM).
+USER_FOLDER_ROOM = 32
+USER_FOLDER_STOCK = b"survarium".ljust(USER_FOLDER_ROOM, b"\0")
+# engine_world::get_user_data_directory 0x18BD0 (the Documents folder,
+# lower-cased, a backslash and a name; made once, kept at [0xA264568]): the
+# name is `call 0E4390h` at 0x18C61, the product's narrow name ("survarium",
+# a C string in EAX; the caller sets every other register it reads after it,
+# 0x18C66..0x18C87). -> `mov eax,<SRP_USER_FOLDER>`. Everything that asks for
+# the user folder asks this function (the mount of `user_data`, the patches'
+# engine_user_data_directory).
+USER_FOLDER_CALL = (0x18C61, bytes.fromhex("e82ab70c00"))
+
+
+def arena_file_offset(data, name):
+    """Where the arena's symbol `name` is in the built exe `data`."""
+    va = arena().symbols.get(name)
+    if va is None:
+        raise SystemExit(f"{name} is no symbol of the build's arena")
+    at = next((raw + va - IMAGE_BASE - rva for _, rva, vsize, raw, rsize, _ in Headers(data).sections(data)
+               if IMAGE_BASE + rva <= va < IMAGE_BASE + rva + min(vsize, rsize)), None)
+    if at is None:
+        raise SystemExit(f"{name} at {va:#x} is in no section of the build")
+    return va, at
+
+
+def with_checksum(data):
+    headers = Headers(data)
+    struct.pack_into("<I", data, headers.checksum_at, pe_checksum(data, headers.checksum_at))
+    return bytes(data)
+
+
+def parse_sign_in_key(text):
+    """--sign-in-key=<64 hex>: a login server's public key of the sign-in
+    cipher, as srp prints it at its start."""
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", text):
+        sys.exit("--sign-in-key: the login server's public key, 64 hex characters")
+    return bytes.fromhex(text)
+
+
+def parse_user_folder(text):
+    """--user-folder=<name>: the game's folder in Documents. Lower case as
+    the game makes the path (0x18C3D), and no name Windows reads otherwise."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9_-]{0,30}", text) or text == "survarium":
+        sys.exit("--user-folder: a name of lower-case letters, digits, `_` and `-`, 31 at most, not the game's own")
+    return text
+
+
+def with_sign_in_key(data, key):
+    """The build that signs in to the login server whose public key is `key`
+    (SRP_SIGN_IN_KEY, Skhid's in every other build)."""
+    data = bytearray(data)
+    va, at = arena_file_offset(data, "SRP_SIGN_IN_KEY")
+    if bytes(data[at:at + 32]) != SIGN_IN_KEY_SKHID:
+        raise SystemExit(f"SRP_SIGN_IN_KEY at {va:#x} is not Skhid's key")
+    data[at:at + 32] = key
+    return with_checksum(data)
+
+
+def with_user_folder(data, name):
+    """The build whose user folder is Documents\\<name> (SRP_USER_FOLDER,
+    read where get_user_data_directory took the product's name)."""
+    data = bytearray(data)
+    va, at = arena_file_offset(data, "SRP_USER_FOLDER")
+    if bytes(data[at:at + USER_FOLDER_ROOM]) != USER_FOLDER_STOCK:
+        raise SystemExit(f"SRP_USER_FOLDER at {va:#x} is not the game's own name")
+    data[at:at + USER_FOLDER_ROOM] = name.encode("ascii").ljust(USER_FOLDER_ROOM, b"\0")
+    site, old = USER_FOLDER_CALL
+    call = file_offset(site)
+    if bytes(data[call:call + len(old)]) != old:
+        raise SystemExit(f"{site:#x} is not get_user_data_directory's call of the product's name")
+    data[call:call + len(old)] = b"\xB8" + struct.pack("<I", va)
+    return with_checksum(data)
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--") or a == "--check"]
     options = [a for a in sys.argv[1:] if a.startswith("--") and a != "--check"]
     mode, bin_path, server, list_installs = "section", None, None, False
     late_join, late_join_path, revision, required = True, None, None, None
-    diagnostics = False
+    diagnostics, sign_in_key, user_folder = False, None, None
     for option in options:
         if option == "--installs":
             list_installs = True
@@ -5413,6 +5502,10 @@ def main():
             required = parse_required_patches(option[len("--required-patches="):])
         elif option == "--ragdoll-trace":
             diagnostics = True
+        elif option.startswith("--sign-in-key="):
+            sign_in_key = parse_sign_in_key(option[len("--sign-in-key="):])
+        elif option.startswith("--user-folder="):
+            user_folder = parse_user_folder(option[len("--user-folder="):])
         else:
             sys.exit(f"unknown option {option}\n\n{__doc__}")
     if len(args) == 3:                                    # the draft's form: <exe> <out> <bin>
@@ -5440,6 +5533,15 @@ def main():
             sys.exit("--ragdoll-trace goes with the default build only (patch 76 is in the late join's arena)")
         data = with_diagnostics(data)
         description += ", the ragdoll's diagnostics on (srp_ragdoll.csv; a local build, never a release)"
+    if sign_in_key is not None or user_folder is not None:
+        if late_join_code is None or server is None:
+            sys.exit("--sign-in-key and --user-folder go with the default build and --server= (a build for another server)")
+        if sign_in_key is not None:
+            data = with_sign_in_key(data, sign_in_key)
+            description += f", signing in to the login server of the key {sign_in_key.hex()[:16]}..."
+        if user_folder is not None:
+            data = with_user_folder(data, user_folder)
+            description += f", its user folder Documents\\{user_folder}"
     if target != "--check":
         with open(target, "wb") as out:
             out.write(data)
