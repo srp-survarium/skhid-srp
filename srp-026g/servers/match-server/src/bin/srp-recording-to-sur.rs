@@ -61,16 +61,18 @@ fn main() -> ExitCode {
             .filter_map(|t| t.trim().parse().ok())
             .collect();
     }
-    // The notes first, then the datagrams as they are read: a long match
-    // is never all in memory (`sur_convert::convert_file`).
-    let notes = match record::read_notes(Path::new(input)) {
-        Ok(notes) => notes,
+    let header = match record::read_header(Path::new(input)) {
+        Ok(Some(header)) => header,
+        Ok(None) => {
+            eprintln!("{input}: no header note");
+            return ExitCode::FAILURE;
+        }
         Err(error) => {
             eprintln!("{input}: {error}");
             return ExitCode::FAILURE;
         }
     };
-    let Some(config_name) = sur_convert::config_name(&notes) else {
+    let Some(config_name) = sur_convert::config_name(std::slice::from_ref(&header)) else {
         eprintln!("{input}: no header note");
         return ExitCode::FAILURE;
     };
@@ -78,9 +80,9 @@ fn main() -> ExitCode {
         eprintln!("{input}: the game data has no mode config {config_name}");
         return ExitCode::FAILURE;
     };
-    let converted = sur_convert::convert_file(Path::new(input), &notes, config, settings);
+    let converted = sur_convert::convert_recording(Path::new(input), config, settings);
     let (file, report) = match converted {
-        Ok(done) => done,
+        Ok(done) => (done.file, done.report),
         Err(error) => {
             eprintln!("{input}: {error}");
             return ExitCode::FAILURE;

@@ -77,8 +77,10 @@ for gun, plain in paints.get("plain", {}).items():
     spec["guns"][gun]["plain"] = plain
 json.dump(spec, open(sys.argv[3], "w"), indent=1)' "$here/../remodel-069/remodel-069d.json" \
     "$here/../weapon-own-camo/paints-069d.json" "$work/spec/remodel-069d.json"
+# Hand-painted bodies and collections are added over the finished port (painted.py).
+python3 -I "$here/../weapon-own-camo/hand_painted.py" >"$work/spec/donor-paints.tsv"
 "$port" port-modules --id "$id" --donor-spec "$work/spec/remodel-069d.json" \
-    --items "$here/../remodel-069/items.tsv" --paints "$here/../weapon-own-camo/camouflages.tsv" \
+    --items "$here/../remodel-069/items.tsv" --paints "$work/spec/donor-paints.tsv" \
     --ids "$here/ids.tsv" "${only[@]}" \
     --released "$here/../scope-fits/released-pairs.tsv" --donor "$work/donor.db" \
     --target-db "$SKHID_STOCK_DB" "${layers[@]}" ${SKHID_RENDERS:+--renders "$SKHID_RENDERS"} --output "$work/bundle" \

@@ -122,7 +122,7 @@ index  name                          format
   39   $user$bloom_combine; 40..51 bloom levels, RGBA16_FLOAT
   52   $user$present                 RGBA8
   55   $user$generic0                HDR   composed scene colour
-  56   $user$generic1                HDR   copy of generic0 for water/SSR/emission
+  56   $user$generic1                HDR   copy of generic0 for water; scratch of SSR, OLTA, post
   71   $user$mie_scattering          10 RGBA16_FLOAT, 256x128
   72   $user$rayleigh_scattering     10 RGBA16_FLOAT, 256x128
 ```
@@ -221,7 +221,7 @@ Terrain draws with the static `vertex_base` VS and layout; only its pixel shader
 `render_surface::get_material_effects` (0x158870, surface in EAX): the material instance at
 surface+1Ch and the variant key surface+48h select a record (+21Ch array, +220h count, 94h bytes
 each, key at +24h; an unknown key gives the first) through 0x16B070. With no instance, or the
-default-material switch (byte 0x1F1D991) on, the key maps through 0x34D7D0 into the table at
+default-material switch (byte 0x1F1D991, the console's use_one_material) on, the key maps through 0x34D7D0 into the table at
 0x1E1B7BC. The material effects' G-buffer effect is +2Ch; its techniques are a pointer vector at
 effect +5624h/+5628h, a technique's passes at +8/+0Ch, a pass's VS +8, GS +0Ch, PS +10h;
 `res_effect::apply_pass` always takes the first pass (0x3D724E). The G-buffer draw uses technique
@@ -549,7 +549,11 @@ B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
 The split of C (0x173250..0x1732D9) searches D for each static caster with `find` (0x1762E0), a walk
 from D's start to the first caster of the same surface: the cached casters times D's length a frame.
 Patch 326 (`shadow_caster_find`) does the split with a table of D's first caster by surface, which
-gives the same answer for every caster (client_patch.md 3.142).
+gives the same answer for every caster (client_patch.md 3.142). It also keeps the material's part
+of 0x172BF0's answer (wind_motion, a skinned vertex type) in the caster's byte +5 at the push into
+C (0x17556B) and reads only the model's movable byte and use_one_material at the split: a
+material's records are not written after the model is made; those two are, by game code and the
+console, at any moment.
 
 Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
 is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing
@@ -863,6 +867,12 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
 
+rt 1 is bound by 0.26g's two SSAO techniques and the SSDO pass alone (`t_frame_position_downsampled`,
+by name: 0x1CE6F3, 0x1CE88C, 0x1CEA3A), to a program that declares it: ssdo.ps does, the two stock SSAO
+programs do not (the resource names in the stock blobs). Patch 240's contact programs do not
+either, and without SSDO the first pass is not drawn, on any map (`ssao.decode_position` 0x17D92B,
+client-patches README "The ambient occlusion's contact program").
+
 PROVEN (targets 0x17DB99..0x17DD88, formats 0x163460..0x16373D). SSAO multiplies: the ambient
 diffuse (5.5) and the probe specular (5.3); nothing else. `t_ssdo_result` (rt 29, full resolution
 RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition sun term (6.1)
@@ -1114,10 +1124,38 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
 - Forward sky (slot 13, forward mode 1, opt+117h): `forward_sky.ps` multiplies the background
   (section 8). Atmosphere slot 10: tables + dome (section 8); slot 12 in 6.2.
 - The scene copies: `stage_forward::execute` (0x1AB900) copies generic0 into generic1
-  (CopyResource 0x1ABAAD) for both forward stages, slot 13 and 15, whether or not they list a
-  model; the SSR stage copies (0x1AD574) only when it has water to draw (its empty list jumps to
-  0x1AD660 first). So slot 13's copy with no model is read by nothing: patch 224 skips it. PROVEN
-  (code).
+  (CopyResource 0x1ABAAD) for both forward stages, slot 13 and 15, whatever they draw; the SSR
+  stage copies (0x1AD574) only when it has water to draw (its empty list jumps to 0x1AD660 first).
+  Who reads generic1 (every reference of its name 0x9F2284, of its table slot +2398h/+239Ch and of
+  index 38h at `get_rt` 0x11C1D0 and `get_t` 0x1392E0):
+  - the water, `effect_fstage_simpe_water_materials` (0x1E60D0), the one material effect that
+    names it. Both forward stages take water out of their list (0x1ABA1E..0x1ABA39: `remove_if`
+    with 0.21d's `remove_models_with_local_reflections_predicate`, material effects byte +7,
+    section 7; `__find_if` 0x1AC6A0, the copying loop 0x1AC640), and the SSR stage draws it after
+    its own copy. The stock db and patches 12 to 93 name the effect in 29 materials, all
+    `*/water/*`; no material and no particle names a `$user$` texture;
+  - `effect_rain`'s technique 0 (0x1D3CDC; `rain.ps` samples `t_frame_color`), which nothing
+    applies: `stage_rain::execute` (slot 17) draws only technique 1, the sprite drops
+    (0x1ADFA4; `rain_sprite_drops.ps` reads `t_rain_drop` and `t_rain_shadow_map`), and the
+    stage's effect (+34h) has no other user. The stage makes no copy, so an applied technique 0
+    would read slot 15's. It draws nothing unless the scene view's `use_rain` (+2C8h) is set
+    (0x1ADB5B, the first of its gates);
+  - `effect_apply_distortion` (slot 19), after `olta_blend` filled the whole of generic1 in the
+    same branch (0x1AE451: no blend, depth or stencil; the program has no discard); the
+    post-process's FXAA, MLAA, SRAA and sharpen, after `complex_blend` filled it (0x1B2C74);
+    `effect_ssr`, the composition's (slot 11, which also draws into generic1 as its second
+    target), and `effect_wet_surface`, the pre-rain's (slot 4), both before slot 15;
+    `effect_editor_view_mode`, which the renderer makes (+2B0h) and never applies.
+  `renderer::render` clears generic0 and generic1 before the stages (`perform_surfaces_clearing`
+  0x13C660 at 0x13D468; the backend's clears have a console switch, byte 0xA6F846, on by
+  default), so a copy does not last into the next frame. The opaque stage's own draws after the
+  copy bind none of it: its emissive models (`render_opaque_models` 0x1AB5A0), its forward models
+  twice (the list without water), forward decals (stage +14h) and the bullet tracers (scene
+  +97C518h, each with its material's forward effect; the water materials are the maps'
+  surfaces). So slot 13's copy with no model is read by nothing, and neither is slot 15's, in
+  rain or out of it: patch 224 skips the first, and the second always. PROVEN (code, the
+  programs' bytecode, the materials); a traced dry frame has the copy with no reader (the d3d11
+  proxy's op trace, match 4424, 2026-12-04). OBSERVED.
 - SSR (slot 14): `ssr_*` shaders, also draws water (section 7); local reflections only for
   water materials.
 - Rain (slot 17, opt+118h; pre_rain slot 4 modifies normals/wetness before lighting): `rain.ps`,
