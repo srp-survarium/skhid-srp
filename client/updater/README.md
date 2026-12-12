@@ -931,6 +931,10 @@ what it leaves out of them: the `drop` rows of `release/content.tsv` when it
 was made, a path or a folder each, such as a retired map's files);
 `logic/src/base.rs` has the form. Without that file nothing here runs: the
 original db with its patches, as before (a local build).
+With a base the ZIP also brings the original `survarium.exe` and splash
+image (`make_client_026g.py --base`): a new folder then has the game
+(`game::present`) and never fetches the 2.9 GB game archive, whose
+`resources.db` the base replaces; it downloads the base alone.
 
 **The step** (`exe/src/base.rs`), under the installation lock, before the
 patch step, which runs only when it ended with the base in place:
