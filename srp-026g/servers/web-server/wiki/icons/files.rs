@@ -1683,6 +1683,7 @@ files! {
     "paints/camo_own_palesse_vssk_beavers.webp" => "image/webp",
     "paints/camo_own_palesse_vssk_lynxes.webp" => "image/webp",
     "paints/camo_own_palesse_vssk_wolves.webp" => "image/webp",
+    "paints/camo_own_pkp_pecheneg_one_short.webp" => "image/webp",
     "paints/camo_own_pkp_pecheneg_premium.webp" => "image/webp",
     "paints/camo_own_pp2000_summer17.webp" => "image/webp",
     "paints/camo_own_ppsh_event_09_05_2017.webp" => "image/webp",
