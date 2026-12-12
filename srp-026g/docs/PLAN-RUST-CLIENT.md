@@ -14,6 +14,13 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- The confirmed-view trial (the owner, 2026-12-10: 0.69's design tried in one
+  future revision) is an intentional behavior change made beside the ports: a
+  match plays it only when the server says so, and a match without it is
+  unchanged byte for byte. It keeps the stock protocol and the native match
+  machine. Design: [confirmed-view-trial.md](notes/confirmed-view-trial.md);
+  the December 10 [work log](RUST-CLIENT-WORK.md) has the state of its parts.
+
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the
   December 4 live match are in the [work log](RUST-CLIENT-WORK.md).
