@@ -3,6 +3,7 @@ va	status	ref_021d	name
 0x00014710	reviewed	0x000133ca	vostok::render::one_way_render_channel::owner_finalize
 0x000147e0	reviewed	0x00013457	on_mounted_resources
 0x000148b0	reviewed	0x000134bd	on_mounted_user_data
+0x0001c210	observed		vostok::fs_new::crc32 table initializer [descriptive]
 0x0001c450	observed	0x0001772f	vostok::engine::scaleform_log_output
 0x0001ef10	reviewed	0x00019675	vostok::render::one_way_render_channel::one_way_render_channel
 0x0001f090	reviewed	0x000197ce	vostok::render::one_way_render_channel::~one_way_render_channel
@@ -128,6 +129,7 @@ va	status	ref_021d	name
 0x00040eb0	reviewed	0x0002ff71	vostok::fs_new::windows_hdd_file_system::find_next
 0x00040f00	reviewed	0x0002ffb2	vostok::fs_new::windows_hdd_file_system::find_close
 0x000411e0	reviewed	0x00030153	vostok::fs_new::physical_path_info_data::physical_path_info_data
+0x00041fb0	verified		vostok::fs_new::path_crc32
 0x00042d30	reviewed	0x000379fa	vostok::vfs::archive_mounter::archive_mounter
 0x00043320	reviewed	0x00037db4	vostok::vfs::archive_mounter::mount_fat
 0x00044760	reviewed	0x000315a8	vostok::vfs::query_mount_arguments::query_mount_arguments

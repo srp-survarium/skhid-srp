@@ -4071,7 +4071,6 @@ va	status	ref_021d	name
 0x00011450	inferred-high		vostok::intrusive_ptr<managed_resource>::release
 0x00040510	inferred-high		vostok::fs_new::windows_hdd_file_system::close
 0x00012a00	inferred-medium		vostok::crypt::get_sign_size [descriptive]
-0x0001c210	inferred-medium		vostok::fs_new::crc32 table init (boost::crc_optimal<32,0x04C11DB7> reflected, table 0x225FD68) [descriptive]
 0x0001c320	inferred-medium		boost::detail::reflector<32>::reflect [descriptive]
 0x00042050	inferred-medium		boost::crc_optimal<32,0x04C11DB7,0,0,true,false>::process_bytes [descriptive]
 0x00041740	inferred-medium		vostok::fs_new::synchronous_device_interface::open [descriptive]

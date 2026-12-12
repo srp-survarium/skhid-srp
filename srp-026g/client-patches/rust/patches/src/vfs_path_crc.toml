@@ -1,0 +1,11 @@
+# Patch 355: the archive's path hash four bytes at a time, the same CRC
+# (vfs_path_crc_026g.asm). Only the decision: the site and the code.
+name = "vfs_path_crc"
+patch = 355
+
+# vostok::fs_new::path_crc32 0x41FB0, whole
+[[hook]]
+site = "vfs.path_crc32"
+source = "vfs_path_crc_026g.asm"
+symbol = "vfs_path_crc"
+limit = 3392
