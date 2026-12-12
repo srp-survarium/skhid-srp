@@ -1749,6 +1749,7 @@ files! {
     "paints/camo_own_vityaz_winter.webp" => "image/webp",
     "paints/camo_own_vsk_94_premium.webp" => "image/webp",
     "paints/camo_own_vsk_94_summer_heat_2020.webp" => "image/webp",
+    "paints/camo_own_vss_firebird.webp" => "image/webp",
     "paints/camo_own_vss_forest.webp" => "image/webp",
     "paints/camo_own_vss_victoryday2021.webp" => "image/webp",
     "paints/camo_own_vssk_camo.webp" => "image/webp",

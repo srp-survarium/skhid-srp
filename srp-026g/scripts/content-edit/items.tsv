@@ -1407,6 +1407,7 @@ items	name	base_cost	premium	like	start	form	retired
 3386	camo_own_afterhours_jackhammer_route_zero	1	false				
 3387	camo_own_afterhours_kriss_vector_on_hold	1	false				
 3388	camo_own_toz_34_moonwake	1	false				
+3390	camo_own_vss_firebird	1	false				
 3400	camo_own_scav_torso_6_premium	1	false				
 3401	camo_own_scav_legs_6_premium	1	false				
 3402	camo_own_bm_torso_5_premium	1	false				

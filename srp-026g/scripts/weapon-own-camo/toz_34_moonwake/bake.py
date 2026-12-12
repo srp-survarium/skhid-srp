@@ -118,7 +118,7 @@ def finish(mesh, paint, glow):
         texture = np.clip(old * (1 - amount) + layer * amount, 0, 255)
         yield suffix, Image.fromarray(texture.astype('u1'))
     lit = glow * (1 - wear[:, :, None])
-    yield '_emission', Image.fromarray(lit.astype('u1'))
+    yield '_glow', Image.fromarray(lit.astype('u1'))
 
 
 def dds(image, original):
@@ -142,5 +142,5 @@ def make_maps(mesh, original, maps, resvg):
     subprocess.run([resvg, '-z', '4', HERE / 'river.svg', png], check=True)
     design = np.array(Image.open(png).convert('RGBA'))
     for suffix, image in finish(mesh, *bake(mesh, design)):
-        template = '' if suffix == '_emission' else suffix
+        template = '' if suffix == '_glow' else suffix
         Path(f'{maps}{suffix}.dds').write_bytes(dds(image, Path(f'{original}{template}.dds')))

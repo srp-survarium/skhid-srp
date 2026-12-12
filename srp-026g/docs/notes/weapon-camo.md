@@ -766,6 +766,34 @@ python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
     --game-data srp-026g/target/release/srp-game-data
 ```
 
+### The VSS "Firebird"
+
+"Firebird" (3390, the VSS; weapon-modules@43, weapon-decal-uv@27, weapon-own-camo@23, over
+@39/@23/@19) is the Slavic tale of the firebird as one abstract painting in brush strokes. The strokes
+follow one flow from the muzzle to the butt and cover the gun's large surfaces, their top and bottom
+faces too. The colour tells the tale in order. The suppressor is dark coals, where the golden firebird
+flies. Embers cover the forend, where the grey wolf carries Ivan in silver. Smoke and night cover the
+receiver and the magazine, where the raven is. The stock is indigo, and the butt holds the dark-gold
+orchard of golden apples. Thin ember threads leave the bird and run back through the whole painting.
+They are dark by day and glow at night: each of the three materials has an emission map at
+strength 0.5 that flickers like the Rem 700 "Soot"'s (0.1 Hz, depth 0.7; `painted.Glow`, see "Glow").
+The paint is worn and dusty like 0.69d0's paints. The normals are the plain VSS's.
+
+The maps are painted by each texel's place on the gun (`vss_firebird/`). The side of the gun is one
+canvas in millimetres, and the suppressor is its own strip unrolled around the barrel's axis. The
+stock's sides and the magazine share mirrored texels, so nothing on them reads one way only. The same
+tools give the same bytes.
+
+```sh
+src=srp-026g/scripts/weapon-own-camo/vss_firebird
+$src/make_maps.sh "$SKHID_PACKS_DIR/weapon-modules-39/files" <work>
+python3 $src/build.py --maps <work>/maps --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The art was reviewed on offline renders, by day and at night. Its look in the game's light has not
+been seen yet.
+
 ### The Ferryman's Toll
 
 The raven asked for the moon. The ferryman paid with the one in the water.
@@ -780,9 +808,9 @@ a warm glow and the water a cooler one. The native shader pulses once every
 four seconds (see [emission](renderer-026g.md#33-emission-gbuffer_emissive_passps)).
 
 Rebuild with Python 3.13, NumPy 2.4.4, SciPy 1.17.1, Pillow 12.2 and resvg 0.50.
-Keep weapon-modules@39 and its build record, weapon-decal-uv@23 and
-weapon-own-camo@19 in the packs directory. The script creates weapon-modules@41,
-weapon-decal-uv@25 and weapon-own-camo@21, including both lobby icons, and
+Keep weapon-modules@43 and its build record, weapon-decal-uv@27 and
+weapon-own-camo@23 in the packs directory. The script creates weapon-modules@44,
+weapon-decal-uv@28 and weapon-own-camo@24, including both lobby icons, and
 writes the wiki image and the compatibility list.
 
 ```sh
