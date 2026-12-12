@@ -201,7 +201,7 @@ pub mod sun_shadow_blend;
 pub mod shadow_caster_find;
 // patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
 pub mod god_rays_once;
-// patch 224: a forward stage copies the scene only where a reader may be: the sky's for its models, the opaque one in rain
+// patch 224: a forward stage copies the scene only where a reader is: the sky's for its models, the opaque one never
 pub mod forward_copy;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;

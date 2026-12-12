@@ -1,4 +1,4 @@
-//! Patch 224: a forward stage copies the scene only where a reader may be
+//! Patch 224: a forward stage copies the scene only where a reader is
 //! (renderer-026g.md 9.2).
 //!
 //! stage_forward::execute copies generic0 into generic1 (CopyResource,
@@ -14,8 +14,7 @@
 //!   0x1ABA1E..0x1ABA39), and nothing drawn between its copy and the OLTA
 //!   resolve reads generic1. One effect there names it: the rain's technique
 //!   0 (rain.ps, t_frame_color), which stage_rain::execute does not apply
-//!   (it draws technique 1, the sprite drops). The copy is kept where that
-//!   stage draws, in an environment with use_rain, and skipped elsewhere.
+//!   (it draws technique 1, the sprite drops). The stage never copies.
 //!
 //! The picture is the same.
 
@@ -25,15 +24,15 @@ use crate::vostok::render_stage::{self, ForwardStage};
 use crate::vostok::{Context, Flow, ForwardCopyOnCopyExit};
 
 /// Whether the stage copies: the sky's for its models, the opaque one
-/// where the rain stage draws.
+/// never.
 fn copies(stage: ForwardStage) -> bool {
     match stage {
-        ForwardStage::Opaque { rain } => rain,
+        ForwardStage::Opaque => false,
         ForwardStage::Sky { empty } => !empty,
     }
 }
 
-/// `forward.copy`: a stage whose copy nothing can read skips it.
+/// `forward.copy`: a stage whose copy nothing reads skips it.
 pub fn on_copy(ctx: &mut Context<'_>) -> Flow<ForwardCopyOnCopyExit> {
     match render_stage::forward_copy(ctx) {
         Some(stage) if !copies(stage) => {
@@ -49,10 +48,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_stage_copies_only_where_a_reader_may_be() {
+    fn a_stage_copies_only_where_a_reader_is() {
         assert!(!copies(ForwardStage::Sky { empty: true }));
         assert!(copies(ForwardStage::Sky { empty: false }));
-        assert!(!copies(ForwardStage::Opaque { rain: false }));
-        assert!(copies(ForwardStage::Opaque { rain: true }));
+        assert!(!copies(ForwardStage::Opaque));
     }
 }

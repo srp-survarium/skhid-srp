@@ -1142,11 +1142,10 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
   copy bind none of it: its emissive models (`render_opaque_models` 0x1AB5A0), its forward models
   twice (the list without water), forward decals (stage +14h) and the bullet tracers (scene
   +97C518h, each with its material's forward effect; the water materials are the maps'
-  surfaces). So slot 13's copy with no model is read by nothing, and neither is slot 15's: patch 224 skips
-  the first, and the second in an environment without `use_rain` (with it the copy stays, for the
-  rain effect's technique 0). PROVEN (code, the programs' bytecode, the materials); a traced dry
-  frame has the copy with no reader (the d3d11 proxy's op trace, match 4424, 2026-12-04).
-  OBSERVED.
+  surfaces). So slot 13's copy with no model is read by nothing, and neither is slot 15's, in
+  rain or out of it: patch 224 skips the first, and the second always. PROVEN (code, the
+  programs' bytecode, the materials); a traced dry frame has the copy with no reader (the d3d11
+  proxy's op trace, match 4424, 2026-12-04). OBSERVED.
 - SSR (slot 14): `ssr_*` shaders, also draws water (section 7); local reflections only for
   water materials.
 - Rain (slot 17, opt+118h; pre_rain slot 4 modifies normals/wetness before lighting): `rain.ps`,
