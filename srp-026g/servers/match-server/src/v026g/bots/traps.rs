@@ -2522,21 +2522,6 @@ pub fn leg_passes_disc(disc: Vec3, a: Vec3, b: Vec3, need: f32) -> bool {
     (near(a) || near(b)) && off_route_m(&[a, b], disc) < need
 }
 
-/// [shut links] `walks` (the steps a search keeps off, one way) with the links `field` shuts ([`TrapField::shut_links`]).
-pub(super) fn with_trap_links(
-    field: &TrapField,
-    walks: Option<Arc<mapdata::regions::ShutWalks>>,
-) -> Option<Arc<mapdata::regions::ShutWalks>> {
-    if field.shut_links().is_empty() {
-        return walks;
-    }
-    let mut pairs = field.shut_links().to_vec();
-    if let Some(walks) = &walks {
-        pairs.extend_from_slice(walks.shut_walk_pairs());
-    }
-    Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(pairs)))
-}
-
 /// The polyline of `route` from its progress at `feet`, `ahead` metres of it (all of it with `f32::MAX`): the point there, the
 /// route's own waypoints after it, and the point `ahead` on. Its legs are the route's legs, each at its own floor's height (points
 /// sampled along it would join two legs of different floors: a jump above a trap read as a pass on its floor).
@@ -2689,6 +2674,9 @@ pub(super) fn own_trap_route_checked(
     // and a search again gives the same way), and that keeps the guard's contact ([`FALLBACK_REACH_M`]), is taken at that
     // contact, as the fallback search's way is (marked as the fallback's when it is set, `Bot::set_route`). The bench's tdm-m7-s2 at d2993ba6d: 4 bots refused the one climb
     // out of a low spot (1.21 m from a team trap) 285 times; batt-m7-s2: a drop to a battery 1.34 m from one, 31 times.
+    // Since the searches keep off the off-mesh links the field's discs shut (`TrapField::links`), such a leg reaches here only as a
+    // walk or climb link, or as a link of a disc whose reach holds the route's start or goal (`TrapLinks::for_ends` leaves those
+    // open, the check's clearance being less there).
     let points = route_points(&route, feet, f32::MAX);
     let keeps_contact = route_keeps_clear(&points, field.discs(), feet, Some(route.end()), FALLBACK_REACH_M);
     if within.is_none()
@@ -3461,7 +3449,7 @@ pub(super) fn fallback_field(bot: &mut Bot, grid: &WalkGrid) -> Arc<TrapField> {
     {
         return narrow.clone();
     }
-    let narrow = Arc::new(TrapField::round_within(field.discs().to_vec(), grid, FALLBACK_REACH_M));
+    let narrow = Arc::new(TrapField::round_within(field.discs().to_vec(), grid, FALLBACK_REACH_M).shutting_links(grid));
     bot.features.traps.fallback_field = Some((field, narrow.clone()));
     narrow
 }
@@ -3537,8 +3525,9 @@ fn filter_of(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut
 }
 
 fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
-    // [shut links] The links the field shuts; a caller that shuts walk steps of its own adds them ([`with_trap_links`]).
-    let filter = RouteFilter::shutting_landings(landings).shutting_walks(with_trap_links(field, None));
+    // [shut links] The off-mesh links the field's discs shut, apart from the walk steps a caller shuts (`shutting_walks`); a disc
+    // whose reach holds the body's floor keeps its links open (as one holding the goal's, `RouteFilter::with_trap_goal`).
+    let filter = RouteFilter::shutting_landings(landings).shutting_trap_links(field.links(), start);
     let fresh = state.fresh_shut.clone();
     // [#2081] The noticed traps whose way over the guard held at rest (`React::block`).
     let blocked = state.react.blocked_field().clone();

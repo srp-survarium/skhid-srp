@@ -1325,7 +1325,7 @@ fn unshut_route_filter(
     unshut_landings: Option<Vec<stuck::Shut>>,
     hard_of: impl FnOnce(Vec<stuck::Shut>) -> RouteFilter,
 ) -> Option<RouteFilter> {
-    let give_up_walks = traps::with_trap_links(&bot.features.traps.field, bot.stuck.give_up_shut_walks(time));
+    let give_up_walks = bot.stuck.give_up_shut_walks(time);
     match unshut_landings {
         Some(lifted) => Some(hard_of(lifted).shutting_walks(give_up_walks)),
         None => bot
@@ -2386,15 +2386,17 @@ fn drive_tick_inner(
                 // [unstick.drop_shut_last_resort] A275: the landings less the drops it shut, for a search that finds no way
                 // with them (below); only while it holds a drop shut.
                 let unshut_landings = bot.stuck.last_resort(&landings);
+                // [shut links] The goal's floor: a disc of an own trap whose reach holds it keeps its links open.
+                let trap_goal = path::goal_floor(grid, at);
                 let hard_with = |landings, trap_filter: fn(&Bot, Vec<stuck::Shut>, Option<NodeId>) -> RouteFilter| {
-                    let hard = trap_filter(bot, landings, here);
+                    let hard = trap_filter(bot, landings, here).with_trap_goal(trap_goal);
                     // [S6] A carrier's body ([`body_reach`]).
                     hard.with_reach(body_reach(bot, me, time))
                 };
                 let hard_of = |landings| hard_with(landings, traps::filter);
                 // [held fail-fast] The walk steps it was held at and the match's dead walks, shut one way; the last resort lifts
                 // soft/dead walk steps with the dead links' landings, while keeping `GiveUp`-shut walk steps closed during their TTL.
-                let walks = traps::with_trap_links(&bot.features.traps.field, bot.stuck.shut_walks(time));
+                let walks = bot.stuck.shut_walks(time);
                 let mut hard = hard_of(landings)
                     .shutting_walks(walks)
                     .biasing_failing(bot.stuck.failing_landings());
@@ -2410,7 +2412,7 @@ fn drive_tick_inner(
                 let on_floor = here;
                 let stranded = on_floor.is_none();
                 let start_floor = on_floor.or_else(|| stranded.then(|| path::stranded_floor(grid, me.feet)).flatten());
-                let ends = start_floor.zip(path::goal_floor(grid, at));
+                let ends = start_floor.zip(trap_goal);
                 // Already on the goal's floor (the nearest to a goal on none):
                 // as near as it gets, nothing to search. A stranded body is not on it yet.
                 let there = !needs_stand && ends.is_some_and(|(from, to)| from == to);
@@ -2661,8 +2663,9 @@ fn drive_tick_inner(
                     let narrow = traps::fallback_field(bot, grid);
                     let landings: Vec<stuck::Shut> = bot.stuck.shut_landings_from(time, me.feet, true).collect();
                     let fb = traps::filter_within(bot, &narrow, landings, here)
+                        .with_trap_goal(Some(to))
                         .with_reach(body_reach(bot, me, time))
-                        .shutting_walks(traps::with_trap_links(&narrow, bot.stuck.shut_walks(time)))
+                        .shutting_walks(bot.stuck.shut_walks(time))
                         .biasing_failing(bot.stuck.failing_landings());
                     match tactics.start_route(from, to, time, side, objective, &fb, floors) {
                         Ok(Some(way)) => {
