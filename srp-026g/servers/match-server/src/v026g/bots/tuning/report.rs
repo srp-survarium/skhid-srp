@@ -14,8 +14,9 @@
 //! The text has one line per kind and section, sections in alphabetical order, with fixed prefixes for the scripts that read
 //! the logs (`switches ON <section>:`, `switches OFF <section>:`, `switch values <section>:`, `changed numbers <section>:`);
 //! each line is `name name=value ...`. A kind with no entries is one line `switches ON: none` (and so on). A change to one
-//! section's switches touches only that section's lines, so two changes to different sections never touch the same line of
-//! the golden text.
+//! section's switches touches only that section's lines. The golden text (`report_golden.txt`) has one entry a line
+//! ([`SwitchReport::golden_lines`]: the same entries, split), so two changes to different switches never touch the same
+//! line of it; the logs keep one line per section ([`SwitchReport::lines`]).
 
 use std::fmt;
 
@@ -82,6 +83,23 @@ impl SwitchReport {
             [("switches ON", &self.on), ("switches OFF", &self.off), ("switch values", &self.values), ("changed numbers", &self.changed)]
         {
             lines.extend(section_lines(prefix, entries));
+        }
+        lines
+    }
+}
+
+impl SwitchReport {
+    /// The golden text's lines: [`Self::lines`] with each entry on a line of its own (`switches ON grid: gap_links`), in
+    /// the same order; a kind with no entries is its one `none` line. Joined back per kind and section, they are the lines.
+    pub fn golden_lines(&self) -> Vec<String> {
+        let mut lines = Vec::new();
+        for (prefix, entries) in
+            [("switches ON", &self.on), ("switches OFF", &self.off), ("switch values", &self.values), ("changed numbers", &self.changed)]
+        {
+            if entries.is_empty() {
+                lines.push(format!("{prefix}: none"));
+            }
+            lines.extend(entries.iter().map(|(section, text)| format!("{prefix} {section}: {text}")));
         }
         lines
     }
@@ -312,11 +330,35 @@ mod tests {
         assert_eq!(on.iter().filter(|l| l.starts_with("switches ON sense:")).count(), 1, "one line a section");
     }
 
-    /// The default tuning's report lines, as the logs carry them (against the tuning with the owner's options off): a
-    /// change of a default, or a new switch, changes this text on purpose. `SRP_WRITE_GOLDEN=1` prints the new text instead of comparing.
+    /// The golden lines, joined back per kind and section, are the log lines: the same entries in the same order.
+    #[test]
+    fn the_golden_lines_join_back_to_the_log_lines() {
+        for tuning in [Tuning::default(), Tuning::all_off()] {
+            let report = tuning.switch_report();
+            let mut joined: Vec<String> = Vec::new();
+            let mut open: Option<String> = None;
+            for line in report.golden_lines() {
+                let (head, text) = line.split_once(": ").expect("`prefix section: entry` or `prefix: none`");
+                match open.as_deref() {
+                    Some(h) if h == head && !line.ends_with(": none") => {
+                        let last = joined.last_mut().unwrap();
+                        last.push(' ');
+                        last.push_str(text);
+                    }
+                    _ => joined.push(line.clone()),
+                }
+                open = Some(head.to_owned());
+            }
+            assert_eq!(joined, report.lines());
+        }
+    }
+
+    /// The default tuning's report, one entry a line (against the tuning with the owner's options off; the logs carry the
+    /// same entries one line a section): a change of a default, or a new switch, changes this text on purpose.
+    /// `SRP_WRITE_GOLDEN=1` prints the new text instead of comparing.
     #[test]
     fn the_default_tuning_report_is_what_it_was() {
-        let text = format!("{}\n", Tuning::default().switch_report());
+        let text = format!("{}\n", Tuning::default().switch_report().golden_lines().join("\n"));
         if std::env::var_os("SRP_WRITE_GOLDEN").is_some() {
             println!("{text}");
             return;

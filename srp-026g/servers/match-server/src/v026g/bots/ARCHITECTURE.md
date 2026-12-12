@@ -146,7 +146,7 @@ One entry per file directly in `bots/`, and one per subfolder. The headings go f
 - `search.rs`: the poll's route-search queue (`Searching`): a bounded number of searches and floors a poll.
 - `drive.rs`: a bot's tick (`drive_tick`): the play's intent and the reflex's override through ordered stages into keys.
 - `drive/`: the unit tests of `drive.rs`: `drive/tests.rs`, `drive/held_tests.rs` and `drive/carrier_tests.rs`.
-- `tuning/`: every number the bots go by: one section per area file, `all_off.json` and `report_golden.txt`.
+- `tuning/`: every number the bots go by: one section per area file, `all_off/` (the all-off patch, one file a section) and `report_golden.txt` (the switch report, one entry a line).
 
 ### Logs, counters and test tools (they decide nothing)
 
@@ -323,7 +323,7 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
    `Tuning::validate`.
 2. A new section is a new file: `mod <area>;` in the sorted `mod` list of `tuning/mod.rs`, one sorted
    `pub use <area>::<Type>;` line per type, and a field on `Tuning`.
-3. A switch that the defaults have ON gets its OFF value in `tuning/all_off.json` (the bench's OFF arm), unless the old
+3. A switch that the defaults have ON gets its OFF value in its section's `tuning/all_off/<section>.json` (the bench's OFF arm; a new section adds its file and its line to `ALL_OFF` in `tuning/mod.rs`), unless the old
    value is wrong by the game (`KEPT_RIGHT`) or a cheat (`NO_CHEATS`), both in `tuning/mod.rs`. A match-wide key also
    updates `MATCH_WIDE` or `ALL_OFF_MATCH_WIDE` in `tests/match_wide.rs`.
 4. Regenerate `tuning/report_golden.txt`: run the test `the_default_tuning_report_is_what_it_was` with
