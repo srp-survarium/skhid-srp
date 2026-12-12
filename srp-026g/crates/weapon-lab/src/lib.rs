@@ -24,6 +24,7 @@
     )
 )]
 
+pub use recoil::pattern;
 pub mod gear;
 pub mod text;
 pub mod wire;
@@ -220,6 +221,10 @@ stats! {
     GunBack "gun_kick_back" "motion" "gun_back" from(-100.0, 100.0);
     GunUp "gun_kick_up" "motion" "gun_up" from(-10.0, 10.0);
     GunSide "gun_kick_side" "motion" "gun_side" from(-10.0, 10.0);
+    RecoilVersion "recoil_version" "pattern" "version" Domain::Whole { min: 1, max: 2 };
+    V2Vertical "v2_vertical" "pattern" "vertical" from(0.0, 5.0);
+    V2Horizontal "v2_horizontal" "pattern" "horizontal" from(0.0, 5.0);
+    V2Randomness "v2_randomness" "pattern" "randomness" from(0.0, 5.0);
 }
 
 impl Stat {
@@ -322,6 +327,20 @@ pub struct Table {
 }
 
 impl Table {
+    /// Resolve the per-item choice once per switch. Absence means the original rule.
+    pub fn pattern(&self, id: WeaponId, bank: &'static [u8]) -> Option<pattern::Rule> {
+        if self.get(id, Stat::RecoilVersion) != Some(2.0) { return None }
+        let scale = |stat| self.get(id, stat).unwrap_or(1.0);
+        Some(pattern::Rule {
+            profile: pattern::Profile::find(bank, id.get())?,
+            scales: pattern::Scales {
+                vertical: scale(Stat::V2Vertical),
+                horizontal: scale(Stat::V2Horizontal),
+                randomness: scale(Stat::V2Randomness),
+            },
+        })
+    }
+
     pub const EMPTY: Table = Table { entries: [Entry::PLACEHOLDER; MAX_ENTRIES], len: 0 };
 
     pub fn entries(&self) -> &[Entry] {
@@ -391,7 +410,7 @@ mod tests {
 
     #[test]
     fn the_stats_are_the_spec_list_and_their_bytes_read_back() {
-        assert_eq!(Stat::ALL.iter().filter(|s| s.for_gun()).count(), 57);
+        assert_eq!(Stat::ALL.iter().filter(|s| s.for_gun()).count(), 61);
         for (n, stat) in Stat::ALL.iter().enumerate() {
             assert_eq!(usize::from(stat.byte()), n);
             assert_eq!(Stat::from_byte(stat.byte()), Some(*stat));
@@ -422,7 +441,7 @@ mod tests {
         assert!(seen > 3000);
         // Every config column is in the table. Motion peaks come from clips.
         for stat in Stat::ALL {
-            assert!(!stat.for_gun() || stat.motion() || header.contains(&stat.name()), "{}", stat.name());
+            assert!(!stat.for_gun() || stat.motion() || stat.pattern() || header.contains(&stat.name()), "{}", stat.name());
         }
     }
 

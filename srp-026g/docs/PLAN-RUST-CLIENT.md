@@ -21,7 +21,10 @@ released. No release is authorized by this plan.
   lab server data. Its startup hook creates the file only when missing.
   The same table carries live camera wobble and gun kick. The balance
   client applies them while mixing shot animation samples, including on
-  restored ticks. This adds no migration or release gate.
+  restored ticks. The optional [V2 recoil model](notes/recoil.md#lab-version-2)
+  shares 0.69d hip and aimed patterns between the balance EXE and bot
+  prediction. Version 1 remains the default. This adds no migration or
+  release gate.
 
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the

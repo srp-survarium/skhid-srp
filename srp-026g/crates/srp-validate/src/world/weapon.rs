@@ -284,6 +284,12 @@ impl Shot {
     pub fn integral(&self) -> [Finite; 3] {
         self.integral
     }
+
+    /// When the match lab table selects V2, the unused third integral
+    /// stores the shot count. V1 permits any finite controller value here.
+    pub fn pattern_burst(&self) -> Option<weapon_lab::pattern::Burst> {
+        weapon_lab::pattern::Burst::parse(self.integral[2].get())
+    }
 }
 
 /// The recoil (`recoil_calculator::serialize` 0x331FF0, weapon+0x468).

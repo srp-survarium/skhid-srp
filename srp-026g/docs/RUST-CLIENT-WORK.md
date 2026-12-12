@@ -3,6 +3,35 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-12 — Optional 0.69d recoil in the revision 94 lab
+
+Implemented `recoil_version = 2` on the existing synchronized table.
+Version 1 remains the default. The shared rule takes hip and aimed sequences
+from the same generated file for bots and the client. The saved shot count
+uses the spare integral lane. See [the calculation](notes/recoil.md#lab-version-2)
+and [build inputs](../deploy/lab-server/README.md).
+
+The template generator passed two tests. The shared recoil and lab checks
+passed 12 and 20 tests respectively plus Clippy. The balance client passed
+20 focused tests, including the first aimed, second aimed and first hip step
+of the AK-12 with zero variation. Client Clippy completed with the same 19
+unrelated warnings. All three bot lab tests passed with the revision 94
+game data and the generated bank, including retuning a held AK-12 and
+switching back. The EXE contains the 421 sections, 7,110 settings and all
+103 pairs of profiles. The bank's SHA-256 is
+`8b8f1ce623a3eb53b3cc41407ae3d30c2277a8b216abd1044fcbaecd5e89cb25`.
+
+Clippy passed for the server, template generator and world view. The
+ordinary client's `tools/check recoil` passed. I launched the balance
+build under Wine and verified the isolated hop lab started with 103 profiles,
+all 16 bot maps and the matching EXE hash
+`7f80b27ac48b11b973c8644c5f9b4f9619f8468197aac5fed68082d71d9726b0`.
+Existing recordings have no V2 selection and keep their original calculation.
+
+Still to verify in play are the visual match to 0.69d, remote players and
+a live switch across reconnect or rollback. The original host game still
+supplies the animation, optics and kit modifiers. No production release.
+
 ## 2026-12-12 — Live shot motion in the revision 94 lab
 
 Implemented six additional values on the existing lab protocol. The lab

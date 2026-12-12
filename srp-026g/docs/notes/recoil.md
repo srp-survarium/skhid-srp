@@ -63,3 +63,38 @@ simulator); the check `client-patches/check_recoil_026g.py`.
 - **Not done:** a side kick still turns the view about 0.1 degree a config number (it scrubs
   `recoil_horiz`); the stock kick numbers were tuned with the climb held down and are not retuned
   here.
+
+## Lab version 2
+
+The balance build accepts `recoil_version = 2` on an item. The default
+and the ordinary client retain patch 274's original rule above.
+
+The 0.69d loader converts each step into a view displacement from its
+strength and direction (0x200400dff). The lab generator does this once for
+each hip and aimed sequence. `recoil::pattern` reads this data in both the
+client and the bot predictor. The item dictionary supplies the IDs. The
+existing `scripts/weapon-balance/roles.tsv` maps renamed configurations.
+
+- At full effective aim, select the aimed steps. A sight change lowers
+  effective aim. The same offset, shot count and history cross a change
+  of aim (0x200401a60). The last step repeats past the end of the sequence.
+- Each shot takes two draws from the saved generator for a point in a disk.
+  The step uses the current zoom slot and kit modifier. The jitter radius
+  uses the step's length and accuracy (0x2004024d0). The horizontal view
+  unit spans twice the angle of the vertical unit. Bots predict the centre.
+- The kick lasts one firing interval with a 50 ms minimum. The profile's
+  cooldown starts at the shot. As soon as that ends the return controller
+  takes over (0x200401ae0). Between shots the index loses whole steps on
+  the eased recovery curve `1 - exp(-(3t)^2)`, where `t` is the fraction
+  of the recovery duration since cooldown. Recovery lasts the shot count
+  times the profile's per-shot time (0x200401f20).
+- The world still carries the seed, shot time, offsets, speeds, errors and
+  integrals. V2 uses two axes. Its third integral stores the pending count
+  as an exact integer from 0 through 255. `Shot::pattern_burst` exposes
+  this view when the lab table selects V2. A live version change clears
+  the controller and keeps the seed. A world load preserves the restored
+  values. No new bytes or native shot hooks are needed.
+
+The animation rig, simulation clock, kit modifiers and optics belong to
+0.26g. Matching the imported steps alone cannot establish visual identity
+with a full 0.69d game. See [the lab controls](weapon-lab.md#recoil-versions).

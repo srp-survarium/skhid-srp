@@ -19,6 +19,7 @@ pub struct Gun {
     pub holds: Version,
     pub holder: Option<Actor>,
     pub motion: Option<Motion>,
+    pub pattern: Option<weapon_lab::pattern::Rule>,
 }
 
 /// Room for every gun of a match: the registry's 255, with the picked copies a gun is swapped for.
@@ -42,7 +43,7 @@ impl Guns {
     /// A gun seen for the first time: its baseline, holding version 0.
     pub fn add(&mut self, id: WeaponId, weapon: DictId, built: Values) -> Result<&mut Gun, Full> {
         let slot = self.guns.iter_mut().find(|slot| slot.is_none()).ok_or(Full)?;
-        Ok(slot.insert(Gun { id, weapon, built, holds: Version::GAME_DATA, holder: None, motion: None }))
+        Ok(slot.insert(Gun { id, weapon, built, holds: Version::GAME_DATA, holder: None, motion: None, pattern: None }))
     }
 
     /// Draw workers take a copy and release the lock before sampling the clip.

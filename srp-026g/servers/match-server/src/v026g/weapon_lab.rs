@@ -17,9 +17,22 @@ use survarium::v026g::match_msgs::static_info::WeaponLab;
 use weapon_lab::wire::{Answer, Message, Place, SaveId, Serial};
 use weapon_lab::{KEPT, Table, Version};
 
+/// The lab server and its sealed client are built with the same profile file.
+pub(super) fn patterns() -> &'static [u8] {
+    static BANK: std::sync::OnceLock<&'static [u8]> = std::sync::OnceLock::new();
+    BANK.get_or_init(|| {
+        let Some(path) = std::env::var_os("SRP_LAB_RECOIL") else { return &[] };
+        let bytes = std::fs::read(path).expect("read SRP_LAB_RECOIL").leak();
+        let count = weapon_lab::pattern::validate(bytes).expect("invalid SRP_LAB_RECOIL");
+        log::info!("weapon lab: {count} 0.69 recoil profiles");
+        bytes
+    })
+}
+
 /// `SRP_WEAPON_LAB` (default off): whether every match is a lab match.
 pub fn from_env() -> WeaponLab {
     if session::switch("SRP_WEAPON_LAB", false) {
+        let _ = patterns();
         log::warn!("SRP_WEAPON_LAB is on: every match is a weapon lab match, its games change weapon values");
         WeaponLab::On
     } else {

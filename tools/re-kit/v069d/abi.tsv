@@ -23,3 +23,8 @@ va	name	source	ret_cleanup	result
 0x20062b500	vostok::sound::sound_propagator::amplitude	manual	0	XMM0 the amplitude
 0x20062a380	vostok::sound::sound_instance_proxy::set_sound_environment	manual	0	void
 0x20023af50	survarium::sound_environment_controller::room_at	manual	0	the room record written at RDX
+0x200401ae0	survarium::recoil::tick	manual	0	void
+0x200401ea0	survarium::recoil::begin_shot	manual	0	void
+0x200401f20	survarium::recoil::recovered_index	manual	0	AL
+0x200401a60	survarium::recoil::transfer	manual	0	void
+0x200402f00	survarium::recoil::reset	manual	0	void

@@ -41,6 +41,7 @@ pub fn base(weapon: &impl Config, stat: Stat) -> Option<f32> {
             _ => None,
         };
     }
+    if stat.pattern() { return Some(1.0) }
     if !stat.for_gun() || stat.motion() { return None }
     let (section, key) = stat.key();
     let own = weapon.number(section, key);
@@ -63,7 +64,11 @@ pub fn base(weapon: &impl Config, stat: Stat) -> Option<f32> {
 
 impl Stat {
     pub fn for_gun(self) -> bool {
-        self <= Self::CrouchRecoil || self.motion()
+        self <= Self::CrouchRecoil || self.motion() || self.pattern()
+    }
+
+    pub fn pattern(self) -> bool {
+        matches!(self, Self::RecoilVersion | Self::V2Vertical | Self::V2Horizontal | Self::V2Randomness)
     }
 
     pub fn motion(self) -> bool {

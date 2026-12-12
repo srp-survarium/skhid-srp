@@ -217,6 +217,20 @@ impl<'t> Gun<'t> {
         }
     }
 
+    /// Clear the incompatible state at a live V1/V2 switch. Keep the RNG sequence.
+    pub fn reset_recoil(&self) {
+        // SAFETY: this live gun owns the embedded calculator. The lab switch runs
+        // between simulation steps on its thread, as for the other gun writes.
+        unsafe {
+            let calc = self.weapon.calculator();
+            calc.last_shot().write(u32::MAX);
+            write_floats(calc.recoil(), [0.0; 3]);
+            write_floats(calc.speed(), [0.0; 3]);
+            write_floats(calc.error(), [0.0; 3]);
+            write_floats(calc.integral(), [0.0; 3]);
+        }
+    }
+
     /// Writes `built` into the gun, the copy the game keeps of a value with it: the item's
     /// modifier 4. Its inventory weighs itself again, and its user's movement list is
     /// sorted again at its next read (a node's value changed in place). A state the gun does not

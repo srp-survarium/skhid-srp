@@ -52,7 +52,7 @@ The file opens with a commented H&K 416A5 example. It pairs each setting
 with its simulator label and units. For example, **Taper** maps to `recoil`.
 Leave the example commented and make changes under `# Weapons`.
 
-Find the weapon by its section name or its English simulator name. The **Recoil**
+Find the weapon by its section name or its English simulator name. The **Fire rate and V1 recoil**
 and **Way back** blocks follow the order of the simulator's **Custom gun**
 panel. Copy the number in the input box into the matching line, leaving the
 key unchanged. For Up and Climb limit the adjacent degree readout is a preview.
@@ -126,7 +126,8 @@ Use a section per item or set with `name = value` lines. A `#` starts a comment.
 
 ## Values
 
-In addition to the six animation controls above, the lab exposes these `weapon-stats.tsv` names:
+The lab has six animation controls, four [recoil version controls](#recoil-versions)
+and the following settings from `weapon-stats.tsv`.
 
 - damage: `damage`, `pierce`, `stopping`, `stamina_damage`, `near_m`, `far_m`, `far_damage`,
   `melee`;
@@ -183,6 +184,34 @@ used by the game. The gun's `offset` bone controls its visual pose. Changes
 are relative to frame zero of that clip. Other axes and shared assets stay
 untouched. Each client poses all players, including bots, using the active
 table restored with the world. The server bot planner has no animation rig.
+
+## Recoil versions
+
+In a weapon's existing section, edit these four lines and save the file.
+The change uses the usual synchronized lab switch, including the weapon in
+hand. On older files, add the lines once under the existing heading.
+
+```ini
+[wpn_ak_12]
+recoil_version = 2
+v2_vertical = 1
+v2_horizontal = 1
+v2_randomness = 1
+```
+
+Version 1 is the default. Version 2 uses this item's 0.69d hip and aimed
+sequences. Each multiplier accepts 0 to 5. Start with 1 for the original
+pattern, or use 0 randomness to follow the centre of each step. With 0
+vertical or horizontal, that axis gets no new movement. The result still
+includes any camera wobble, gun kick and sway you have configured. These
+are independent animation effects. Shot dispersion also remains separate.
+
+Both versions use the current fire rate. The V1 ranges, taper, first shot,
+kick time, hip shake and return settings apply only to version 1. Switching
+versions resets the active recoil controller. Adjusting the multipliers
+preserves the current burst. A saved world restores its own controller.
+See [how the pattern advances](recoil.md#lab-version-2). The wiki simulator
+still shows the version 1 calculation.
 
 ## Armour and sets
 
@@ -351,9 +380,9 @@ state, switched at one tick:
   the two differ by that addition's share.
 - **At the switch:** a magazine over the new size holds the new size (the ammo carried stays);
   a trigger held, a reload and a press's wait go on at the new pace (a reload's rest by the
-  ratio of a whole reload from empty), the kick under way by the new rule, its climb so far
-  kept (`Reflex::retune`). Its kits get the new values too, each keeping its rounds left, and a
-  new life keeps the kicks.
+  ratio of a whole reload from empty). `Reflex::retune` keeps the climb so far when
+  tuning the same model and resets it on a V1/V2 change. Bots use the centre of
+  each V2 step. Each kit keeps its rounds left and a new life keeps the settings.
 - **Its tick, not the clock:** a bot takes the values in force at each tick it decides
   (`Lab::in_force_at`). It decides up to two ticks ahead of the match clock, so ticks it decided
   before the server relayed the switch keep the old values; its ledger of rounds is set right

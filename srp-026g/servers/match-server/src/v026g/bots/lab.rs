@@ -41,15 +41,28 @@ impl Weapons {
         if let Some((_, weapons)) = made.iter().find(|(of, _)| **of == *table) {
             return *weapons;
         }
-        let weapons = Self::of(survarium::v026g::weapons::all().iter().map(|w| tuned(w, table)).collect());
+        let weapons = Self::with_table(survarium::v026g::weapons::all().iter().map(|w| tuned(w, table)).collect(), table);
         made.push((Box::new(*table), weapons));
         weapons
     }
 
     /// Of the weapon rows `rows`.
     pub fn of(rows: Vec<WeaponParams>) -> Self {
+        Self::with_table(rows, &Table::EMPTY)
+    }
+
+    fn with_table(rows: Vec<WeaponParams>, table: &Table) -> Self {
         let guns = guns::Table::of(rows);
-        Self { guns, kicks: Box::leak(recoil::kicks_of(guns.weapons).into_boxed_slice()) }
+        let mut kicks = recoil::kicks_of(guns.weapons);
+        if !table.is_empty() {
+            let bank = crate::v026g::weapon_lab::patterns();
+            for (kick, w) in kicks.iter_mut().zip(guns.weapons) {
+                if let Some(id) = WeaponId::new(w.dict_id) {
+                    kick.pattern = table.pattern(id, bank).map(|rule| (rule, w.optic.zoom().recip()));
+                }
+            }
+        }
+        Self { guns, kicks: Box::leak(kicks.into_boxed_slice()) }
     }
 
     /// A kit's arms with these weapons, as [`guns::Arms::of_kit`] makes the
@@ -78,6 +91,8 @@ pub fn tuned(w: &WeaponParams, table: &Table) -> WeaponParams {
 
 fn set(w: &mut WeaponParams, stat: Stat, value: f32) {
     match stat {
+        // Selected separately on the kick in Weapons::with_table.
+        Stat::RecoilVersion | Stat::V2Vertical | Stat::V2Horizontal | Stat::V2Randomness => {}
         Stat::Damage => w.bullet_damage = value,
         Stat::Pierce => w.bullet_pierce = value,
         Stat::Stopping => w.stopping_power = value,
@@ -193,6 +208,33 @@ mod tests {
             assert_eq!(guns::gun_in(lab.guns.guns, gun.item), Some(gun));
             assert_eq!(kick_in(lab.kicks, gun.item), kick_in(data.kicks, gun.item));
         }
+    }
+
+    /// Run with the generated lab bank and the game data it was built for.
+    #[test]
+    fn held_pattern_resets_only_when_the_version_changes() {
+        use ::recoil::{Aim, Posture};
+        if std::env::var_os("SRP_LAB_RECOIL").is_none() {
+            return;
+        }
+        let stock = Weapons::game_data();
+        let lab = Weapons::under(&table(&[("ak_12", Stat::RecoilVersion, 2.0), ("ak_12", Stat::Rpm, 600.0)]));
+        let kick = kick_in(lab.kicks, "ak_12");
+        assert!(kick.pattern.is_some());
+        let mut held = recoil::Recoil::new(kick);
+        held.update(0);
+        held.mean_shot(0.0, (Aim::Aimed, Posture::Standing));
+        held.update(100);
+        assert!((held.y() - 0.0125).abs() < 1e-6);
+        let tuned = Weapons::under(&table(&[("ak_12", Stat::RecoilVersion, 2.0), ("ak_12", Stat::V2Vertical, 0.0)]));
+        held.retune(tuned.kicks);
+        assert!((held.y() - 0.0125).abs() < 1e-6);
+        held.mean_shot(100.0, (Aim::Aimed, Posture::Standing));
+        held.update(190);
+        assert!((held.y() - 0.0125).abs() < 1e-6);
+        assert!(held.x() < 0.0);
+        held.retune(stock.kicks);
+        assert_eq!((held.x(), held.y()), (0.0, 0.0));
     }
 
     /// A lab whose version 1, `table`, is switched to at `at`.

@@ -1,6 +1,9 @@
 //! Build the balance executable's startup file from the exact game data used by the lab.
 #![forbid(unsafe_code)]
 
+#[path = "srp-lab-template/pattern.rs"]
+mod pattern;
+
 use binary_config_parser::tree::ConfigValue;
 use std::collections::BTreeMap;
 use std::io::Write;
@@ -68,6 +71,19 @@ impl Sink for Template {
 
 // Same order and labels as the wiki simulator's Custom gun panel. Numbers
 // are the input values, before the simulator's additional degree readouts.
+const PATTERN: &[(Stat, &str)] = &[
+    (
+        Stat::RecoilVersion,
+        "1 = current, 2 = 0.69 pattern (hip and aimed)",
+    ),
+    (Stat::V2Vertical, "Up multiplier (0 to 5)"),
+    (Stat::V2Horizontal, "Side multiplier (0 to 5)"),
+    (
+        Stat::V2Randomness,
+        "Variation (0 to 5, 0 repeats the exact pattern)",
+    ),
+];
+
 const RECOIL: &[(Stat, &str)] = &[
     (Stat::Rpm, "Fire rate (rpm)"),
     (Stat::TopMin, "Up min"),
@@ -336,7 +352,12 @@ impl Template {
             .copied()
             .filter_map(|stat| Some((stat, gear::base(item, stat)?)))
             .collect();
-        self.group(view, &mut values, "Recoil", RECOIL);
+        self.group(view, &mut values, "Recoil version", PATTERN);
+        if let View::Example = view {
+            self.put(b"# V2 uses this weapon's 0.69 shot sequence and recovery. Leave all three multipliers at 1 to start.\r\n");
+            self.put(b"# Both versions use rpm. V2 ignores V1 recoil, Way back and Hip shake. Camera wobble and Gun kick stay separate.\r\n");
+        }
+        self.group(view, &mut values, "Fire rate and V1 recoil", RECOIL);
         self.group(view, &mut values, "Way back", WAY_BACK);
         let still = Motion::default();
         values.extend(row.map_or(&still, |w| &w.shot).peaks());
@@ -440,6 +461,13 @@ fn main() {
         .expect("path to the release calculator's calc.js");
     let script = std::fs::read_to_string(calculator).expect("read calculator");
     let simulator = Simulator::read(&script);
+    if let Some(path) = std::env::args_os().nth(3) {
+        let leaves =
+            std::env::var_os("SRP_LAB_RECOIL_LEAVES").expect("0.69d game.options --leaves dump");
+        let bank =
+            pattern::build(&std::fs::read_to_string(leaves).expect("read 0.69d game.options dump"));
+        std::fs::write(path, bank).expect("write the lab recoil bank");
+    }
     if let Some(path) = std::env::args_os().nth(2) {
         std::fs::write(path, profiles(&simulator)).expect("write the client motion profiles");
     }
@@ -486,6 +514,16 @@ mod tests {
         assert_eq!(
             fields,
             [
+                (
+                    "recoil_version = 1",
+                    "1 = current, 2 = 0.69 pattern (hip and aimed)"
+                ),
+                ("v2_vertical = 1", "Up multiplier (0 to 5)"),
+                ("v2_horizontal = 1", "Side multiplier (0 to 5)"),
+                (
+                    "v2_randomness = 1",
+                    "Variation (0 to 5, 0 repeats the exact pattern)"
+                ),
                 ("top_min = 1.7", "Up min"),
                 ("recoil = 0.55", "Taper"),
                 ("pid_i = 10", "Build-up"),

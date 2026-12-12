@@ -93,8 +93,22 @@ pass for Skhid's login server.
 
 ```
 cp srp-026g/deploy/lab-server/lab.env.example private/lab-server/lab.env   # fill in
+export SRP_LAB_RECOIL_LEAVES=/absolute/path/to/0.69d/game75.leaves
 srp-026g/deploy/lab-server/build-balance-exe private/lab-server/lab.env private/lab-server
 ```
+
+Use the numeric `game.options` leaves from the 0.69d survey (the input
+of `scripts/weapon-balance/donor-069.tsv`). Its SHA-256 for this build is
+`f1c745537742534e2c55ff3ed6810f5ea9bc1a26a3f8e594d72b148fecc9a436`.
+The generator joins both recoil profiles to the current item dictionary
+and writes `lab-recoil.bin` next to the executable. The client embeds it.
+For the hop service put the same file in `/opt/srp-lab/download/`, readable
+by uid 10001, and set `SRP_LAB_RECOIL=/srv/srp/download/lab-recoil.bin`
+in the service environment. Update the accepted EXE hash together with
+the server. At startup check the profile count in the lab log. A server
+without the file configured refuses V2 overrides. Players only copy the
+EXE. An older settings file still works and accepts the four new lines in
+an existing section as described in [the lab guide](../../docs/notes/weapon-lab.md#recoil-versions).
 
 The build reads `server-game-data.db` in the output directory by default.
 Set `SRP_GAME_DATA` to the absolute path of the file mounted on the lab

@@ -114,9 +114,17 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The calculator's shot, whole.
 pub fn on_shot(ctx: &mut Context<'_>) -> Flow<RecoilOnShotExit> {
     let Some(mut shooting) = Shooting::at(ctx) else { return Flow::Continue };
-    let rule = rule(ctx.thread(), shooting.weapon(), shooting.kick());
-    let shot = shooting.shot();
-    let fired = ::recoil::shot(shooting.before(), &rule, &shot, &shooting);
+    let fired = match crate::weapon_lab::pattern(ctx.thread(), shooting.weapon()) {
+        Some(pattern) => {
+            let shot = shooting.pattern_shot(ctx.thread());
+            pattern.shot(shooting.before(), shooting.kick().interval_s, shot, &shooting)
+        }
+        None => {
+            let rule = rule(ctx.thread(), shooting.weapon(), shooting.kick());
+            let shot = shooting.shot();
+            ::recoil::shot(shooting.before(), &rule, &shot, &shooting)
+        }
+    };
     shooting.finish(fired);
     Flow::Exit(RecoilOnShotExit::Returned)
 }
@@ -125,8 +133,15 @@ pub fn on_shot(ctx: &mut Context<'_>) -> Flow<RecoilOnShotExit> {
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<RecoilOnTickExit> {
     let Some(ticking) = Ticking::at(ctx) else { return Flow::Continue };
     if let Some(mut fired) = ticking.fired() {
-        let rule = rule(ctx.thread(), ticking.weapon(), ticking.kick());
-        fired.tick(&rule, ticking.from, ticking.now);
+        match crate::weapon_lab::pattern(ctx.thread(), ticking.weapon()) {
+            Some(pattern) => pattern.tick(
+                &mut fired, ticking.kick().interval_s, ticking.aim(ctx.thread()), ticking.from, ticking.now,
+            ),
+            None => {
+                let rule = rule(ctx.thread(), ticking.weapon(), ticking.kick());
+                fired.tick(&rule, ticking.from, ticking.now);
+            }
+        }
         ticking.finish(fired);
     }
     Flow::Exit(RecoilOnTickExit::Returned)

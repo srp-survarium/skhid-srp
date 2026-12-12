@@ -95,6 +95,7 @@ pub struct Kick {
     /// `recoil_power`.
     pub power: f32,
     rule: Weapon,
+    pub(super) pattern: Option<(recoil::pattern::Rule, f32)>,
 }
 
 impl Kick {
@@ -171,6 +172,7 @@ pub fn kicks_of(weapons: &[survarium::v026g::weapons::WeaponParams]) -> Vec<Kick
         .iter()
         .map(|w| Kick {
             item: w.name,
+            pattern: None,
             rpm: w.rounds_per_minute,
             top_deg: w.top_recoil,
             power: w.recoil_power,
@@ -261,7 +263,7 @@ pub struct Recoil {
     held: &'static str,
     kick: &'static Kick,
     /// None since the weapon was taken in hand or reset.
-    fired: Option<Fired>,
+    fired: Option<(Fired, Aim)>,
     /// The last weapon tick, ms.
     ticked: Option<u32>,
     /// [A307] What every shot's kick is multiplied by: the kit's `max(0, 1 + recoil_modifier)` ([`Self::scaled`]); 1 alone.
@@ -297,9 +299,13 @@ impl Recoil {
         Self::of(item, kick)
     }
 
-    /// A weapon lab switch: the weapon in hand kicks by `all`'s rule from now on; the kick under way goes on by it.
+    /// A weapon lab switch: the weapon in hand kicks by `all`'s rule from now on; changing models clears incompatible controller state.
     pub fn retune(&mut self, all: &'static [Kick]) {
-        self.kick = kick_in(all, self.held);
+        let next = kick_in(all, self.held);
+        if next.pattern.is_some() != self.kick.pattern.is_some() {
+            self.reset();
+        }
+        self.kick = next;
     }
 
     fn of(held: &'static str, kick: &'static Kick) -> Self {
@@ -329,12 +335,12 @@ impl Recoil {
     /// The vertical kick: the view is the base pitch plus this (pitch
     /// units).
     pub fn y(&self) -> f32 {
-        self.fired.map_or(0.0, |fired| fired.at[1])
+        self.fired.map_or(0.0, |(fired, _)| fired.at[1])
     }
 
     /// The side kick.
     pub fn x(&self) -> f32 {
-        self.fired.map_or(0.0, |fired| fired.at[0])
+        self.fired.map_or(0.0, |(fired, _)| fired.at[0])
     }
 
     /// The view's pitch over the base pitch `base`.
@@ -357,8 +363,11 @@ impl Recoil {
         let rule = self.kick.rule;
         while t < now {
             let next = (t + TICK_MS).min(now);
-            if let Some(fired) = &mut self.fired {
-                fired.tick(&rule, GameTime(t), GameTime(next));
+            if let Some((fired, aim)) = &mut self.fired {
+                match self.kick.pattern {
+                    Some((pattern, _)) => pattern.tick(fired, rule.kick.interval_s, *aim, GameTime(t), GameTime(next)),
+                    None => fired.tick(&rule, GameTime(t), GameTime(next)),
+                }
             }
             t = next;
         }
@@ -373,7 +382,18 @@ impl Recoil {
             aim,
             posture,
         };
-        self.fired = Some(recoil::shot(self.fired, rule, &shot, &KitGame(self.scale)));
+        let before = self.fired.map(|(fired, _)| fired);
+        let game = KitGame(self.scale);
+        let fired = match self.kick.pattern {
+            Some((pattern, zoom)) => pattern.shot(
+                before,
+                rule.kick.interval_s,
+                recoil::pattern::Shot { at: shot.at, aim, zoom, jitter: recoil::pattern::Jitter::CENTRE },
+                &game,
+            ),
+            None => recoil::shot(before, rule, &shot, &game),
+        };
+        self.fired = Some((fired, aim));
     }
 
     /// A shot at `at_ms` held as `hold` ([`hold_of`]), kicking `top` up and
@@ -398,7 +418,7 @@ impl Recoil {
     /// A pitch turn `d`: the part of it the kick takes (the base pitch
     /// moves by `d` and this).
     pub fn turn(&mut self, d: f32) -> f32 {
-        self.fired.as_mut().map_or(0.0, |fired| fired.turned(d) - d)
+        self.fired.as_mut().map_or(0.0, |(fired, _)| fired.turned(d) - d)
     }
 }
 

@@ -42,6 +42,16 @@ use guns::Guns;
 use lab::{Action, Event, Lab, Save};
 use watch::{Look, Seen, Watch};
 
+#[cfg(feature = "lab-template")]
+const RECOIL_BANK: &[u8] = include_bytes!(env!("SRP_LAB_RECOIL"));
+#[cfg(not(feature = "lab-template"))]
+const RECOIL_BANK: &[u8] = &[];
+
+pub(crate) fn pattern(thread: &Thread, id: second_sight::WeaponId) -> Option<::recoil::pattern::Rule> {
+    if RECOIL_BANK.is_empty() { return None }
+    GUNS.with(thread, |guns| guns.get_mut(id)?.pattern)
+}
+
 static SETS: Lock<Sets> = Lock::new(Sets::EMPTY);
 static LAB: Lock<Lab> = Lock::new(Lab::Off);
 static GUNS: Lock<Guns> = Lock::new(Guns::EMPTY);
@@ -150,9 +160,15 @@ fn bring(thread: &Thread, gun: &Gun<'_>, version: Version, table: &Table, fit: b
         let weapon = WeaponId::new(known.weapon.0)?;
         known.motion = motion::Motion::from_table(weapon, table);
         let data = gun.weapon()?;
-        Some(apply(&known.built, changes(table, &data, weapon)))
+        let pattern = table.pattern(weapon, RECOIL_BANK);
+        // Only a live switch resets the controller. A world load restores
+        // the very controller that belongs to the loaded table.
+        let reset = fit && known.pattern.is_some() != pattern.is_some();
+        known.pattern = pattern;
+        Some((apply(&known.built, changes(table, &data, weapon)), reset))
     });
-    if let Some(values) = written {
+    if let Some((values, reset)) = written {
+        if reset { gun.reset_recoil(); }
         gun.write(&values.gun);
         recoil::tune(thread, id, values.tuning);
     }
@@ -563,4 +579,34 @@ fn tell_new_version(thread: &Thread, data: &Data<'_, '_>) {
         }
         text::write_value(&mut writer, entry.stat(), entry.value());
     }
+}
+
+#[cfg(all(test, feature = "lab-template"))]
+#[test]
+fn included_patterns_switch_the_ak12_and_keep_the_original_default() {
+    use ::recoil::{Aim, Game, GameTime, pattern::{Jitter, Shot}};
+    use weapon_lab::Entry;
+
+    struct Plain;
+    impl Game for Plain {
+        fn pow(&self, base: f32, exponent: f32) -> f32 { base.powf(exponent) }
+        fn modified(&self, amount: f32) -> f32 { amount }
+    }
+
+    let id = WeaponId::new(363).unwrap();
+    let mut table = Table::EMPTY;
+    assert_eq!(weapon_lab::pattern::validate(RECOIL_BANK), Some(103));
+    assert!(table.pattern(id, RECOIL_BANK).is_none());
+    assert!(Entry::new(id, Stat::RecoilVersion, 1.5).is_none());
+    table.insert(Entry::new(id, Stat::RecoilVersion, 2.0).unwrap()).unwrap();
+    table.insert(Entry::new(id, Stat::V2Randomness, 0.0).unwrap()).unwrap();
+    let rule = table.pattern(id, RECOIL_BANK).unwrap();
+    let shot = Shot { at: GameTime(0), aim: Aim::Aimed, zoom: 1.0, jitter: Jitter { x: 0.2, y: 0.5 } };
+    let first = rule.shot(None, 0.1, shot, &Plain);
+    let hip = rule.shot(None, 0.1, Shot { aim: Aim::Hip, ..shot }, &Plain);
+    assert!((first.speed[1] * 0.1 - 0.0125).abs() < 1e-7);
+    assert!((hip.speed[1] * 0.1 - 0.014375).abs() < 1e-7);
+    let next = rule.shot(Some(first), 0.1, Shot { at: GameTime(92), ..shot }, &Plain);
+    assert!((next.speed[0] * 0.1 + 0.0004575684).abs() < 1e-7);
+    assert!((next.speed[1] * 0.1 - 0.010460044).abs() < 1e-7);
 }
