@@ -162,44 +162,72 @@ fn peak(samples: &[f32]) -> f32 {
     })
 }
 
+#[derive(Clone, Copy)]
+enum View {
+    Example,
+    Editable,
+}
+
 impl Template {
-    fn group(&mut self, values: &mut BTreeMap<Stat, f32>, name: &str, fields: &[(Stat, &str)]) {
+    fn group(
+        &mut self,
+        view: View,
+        values: &mut BTreeMap<Stat, f32>,
+        name: &str,
+        fields: &[(Stat, &str)],
+    ) {
         let mut lines = fields
             .iter()
-            .filter_map(|(stat, label)| {
-                let value = values.remove(stat)?;
-                Some((stat.name(), value, label))
-            })
+            .filter_map(|&(stat, label)| Some((stat, values.remove(&stat)?, label)))
             .peekable();
         if lines.peek().is_none() {
             return;
         }
         writeln!(self.0, "# {name}\r").unwrap();
-        for (key, value, label) in lines {
-            let number = text::number(value);
-            let number = std::str::from_utf8(number.as_bytes()).unwrap();
-            let field = format!("{key} = {number}");
-            writeln!(self.0, "{field:<32}# {label}\r").unwrap();
+        for (stat, value, label) in lines {
+            match view {
+                View::Editable => text::write_value(self, stat, value),
+                View::Example => {
+                    let number = text::number(value);
+                    let number = std::str::from_utf8(number.as_bytes()).unwrap();
+                    let field = format!("{} = {number}", stat.name());
+                    writeln!(self.0, "#   {field:<29}# {label}\r").unwrap();
+                }
+            }
         }
     }
 
-    fn weapon(&mut self, item: &Item, simulator: Option<&SimulatorWeapon>) {
-        if let Some(row) = simulator {
-            writeln!(
-                self.0,
-                "# {}  |  Simulator > Custom gun\r",
-                row.name.replace(['\r', '\n'], " ")
-            )
-            .unwrap();
+    fn weapon(&mut self, view: View, key: &[u8], item: &Item, simulator: &Simulator) {
+        let name = std::str::from_utf8(key).expect("weapon section");
+        let row = simulator.weapons.get(name);
+        let title = row.map(|w| w.name.replace(['\r', '\n'], " "));
+        match view {
+            View::Example => {
+                writeln!(
+                    self.0,
+                    "# EXAMPLE  |  {}  |  Simulator > Custom gun\r",
+                    title.as_deref().unwrap_or(name)
+                )
+                .unwrap();
+                self.put(b"# Lines starting with # are comments. Edit the matching lines below # Weapons.\r\n");
+                self.put(b"# Copy the input numbers. The degrees beside Up and Climb limit are a preview.\r\n#\r\n");
+                writeln!(self.0, "#   [{name}]\r").unwrap();
+            }
+            View::Editable => {
+                text::write_weapon(self, key);
+                if let Some(title) = title {
+                    writeln!(self.0, "# {title}\r").unwrap();
+                }
+            }
         }
         let mut values: BTreeMap<_, _> = Stat::ALL
             .iter()
             .copied()
             .filter_map(|stat| Some((stat, gear::base(item, stat)?)))
             .collect();
-        self.group(&mut values, "Recoil", RECOIL);
-        self.group(&mut values, "Way back", WAY_BACK);
-        if let Some(row) = simulator {
+        self.group(view, &mut values, "Recoil", RECOIL);
+        self.group(view, &mut values, "Way back", WAY_BACK);
+        if let Some(row) = row {
             let camera = &row.shot.camera;
             let angles = camera.aimed.as_ref().unwrap_or(&camera.hip);
             let gun = &row.shot.gun;
@@ -219,7 +247,14 @@ impl Template {
             )
             .unwrap();
         }
-        self.group(&mut values, "Hip shake (recoil)", HIP_SHAKE);
+        self.group(view, &mut values, "Hip shake (recoil)", HIP_SHAKE);
+        if let View::Example = view {
+            self.put(
+                b"#\r\n# Hip shake is separate from the camera wobble in the firing animation.\r\n",
+            );
+            self.put(b"# Default Kick time follows Fire rate. The simulator rounds it to 0.001 s.\r\n#\r\n");
+            return;
+        }
         self.put(b"# Other weapon settings\r\n");
         for (stat, value) in values {
             text::write_value(self, stat, value);
@@ -250,38 +285,30 @@ fn template(simulator: &Simulator) -> Template {
         assert!(old.is_none(), "duplicate lab section for {path}");
     }
     let mut out = Template::default();
+    // Use the same values and field order as the editable sections. Prefer an
+    // example with visible camera motion when the release includes it.
+    if let Some((&key, item)) = weapons
+        .get_key_value(b"wpn_hk416".as_slice())
+        .or_else(|| weapons.first_key_value())
+    {
+        out.weapon(View::Example, key, item, simulator);
+    }
     out.put(b"# Equipment lab. Save during a match to update every player and bot. The last save replaces all changes.\r\n# ");
     text::write_range(&mut out, Stat::Rpm);
     out.put(b". ");
     text::write_range(&mut out, Stat::Magazine);
     out.put(b".\r\n");
-    out.put(
-        b"# Match each comment to Simulator > Custom gun. Edit the number after = and save.\r\n",
-    );
-    out.put(
-        b"# For Up and Climb limit, copy the input number. The nearby degrees are a preview.\r\n",
-    );
-    out.put(
-        b"# Default Kick time follows Fire rate. The simulator rounds its display to 0.001 s.\r\n",
-    );
-    out.put(
-        b"# Camera wobble and Gun kick show the original animation peaks for listed weapons.\r\n",
-    );
-    out.put(
-        b"# These are read-only. Hip shake is a separate effect when firing without aiming.\r\n",
-    );
     for (heading, items) in [("Weapons", weapons), ("Armor", armor)] {
         out.put(b"\r\n# ");
         out.put(heading.as_bytes());
         out.put(b"\r\n");
         for (key, item) in items {
             out.put(b"\r\n");
-            text::write_weapon(&mut out, key);
             if let Item::Weapon(_) = &item {
-                let name = std::str::from_utf8(key).expect("weapon section");
-                out.weapon(&item, simulator.weapons.get(name));
+                out.weapon(View::Editable, key, &item, simulator);
                 continue;
             }
+            text::write_weapon(&mut out, key);
             for &stat in Stat::ALL {
                 if let Some(value) = gear::base(&item, stat) {
                     text::write_value(&mut out, stat, value);
@@ -344,12 +371,14 @@ mod tests {
                 ("min_shake_recoil".into(), ConfigValue::Float(0.2)),
             ]),
         )]));
-        out.weapon(&item, simulator.weapons.get("sample"));
+        out.weapon(View::Example, b"sample", &item, &simulator);
         let file = String::from_utf8(out.0).unwrap();
+        assert!(file.starts_with("# EXAMPLE  |  Sample"));
+        assert!(file.lines().all(|line| line.starts_with('#')));
         assert!(file.contains("Camera wobble (read-only)  |  Up -0.892°  Side 0.91°"));
         let fields = file
             .lines()
-            .filter_map(|line| line.split_once('#'))
+            .filter_map(|line| line.strip_prefix("#   ")?.split_once('#'))
             .filter(|(field, _)| !field.trim().is_empty())
             .map(|(field, hint)| (field.trim(), hint.trim().split("  |").next().unwrap()))
             .collect::<Vec<_>>();
@@ -370,6 +399,13 @@ mod tests {
             weapons: BTreeMap::new(),
         };
         let file = String::from_utf8(template(&simulator).0).unwrap();
+        let (example, _) = file.split_once("# Weapons\r\n").unwrap();
+        assert!(example.starts_with("# EXAMPLE"));
+        assert!(
+            example
+                .lines()
+                .all(|line| line.is_empty() || line.starts_with('#'))
+        );
         let mut names = HashSet::new();
         let mut last = "";
         let mut groups = Vec::new();

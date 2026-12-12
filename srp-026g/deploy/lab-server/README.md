@@ -103,7 +103,8 @@ equipment file from those data and the arena linker embeds it in the EXE.
 The helper reads the JSON data in `servers/web-server/damage/calc.js` from
 the same checkout for the simulator names and animation comments. Editable
 values always come from the lab game data. Older files stay valid. Players
-who want the new labels can move their file aside and launch the updated EXE.
+who want the new example at the top can move their file aside and launch
+the updated EXE. The example is entirely commented out.
 The EXE also carries the lab address, public sign-in key, separate
 `Documents\survarium_balance` folder and required release patch list.
 

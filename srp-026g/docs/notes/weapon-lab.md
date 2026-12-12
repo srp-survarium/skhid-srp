@@ -48,6 +48,10 @@ Five have editable bonuses. The rest have empty sections.
 
 ### Copying values from the simulator
 
+The file opens with a commented H&K 416A5 example. It pairs each setting
+with its simulator label and units. For example, **Taper** maps to `recoil`.
+Leave the example commented and make changes under `# Weapons`.
+
 Find the weapon by its section name or its English simulator name. The **Recoil**
 and **Way back** blocks follow the order of the simulator's **Custom gun**
 panel. Copy the number in the input box into the matching line, leaving the
