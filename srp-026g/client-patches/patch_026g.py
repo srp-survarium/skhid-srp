@@ -1103,9 +1103,15 @@ ARENA_DEFAULTS = (
 # network_client::draw_match_stats (0x27F780, 5.8 MiB, the logic thread),
 # drawn only with -net_stats on the command line, which nothing passes.
 # platform::allocate_arenas' stack term (0xE98C6) is patch 129's.
+# Since #3617 the size is a call (thread_stacks_026g.asm, thread_stack_size):
+# the task pool's threads, spawn called from 0xFC4F1, get TASK_STACK_MIB; the
+# named threads keep THREAD_STACK_MIB (the grass cook takes 16 bytes of stack
+# a grass instance on a resource thread: 1.9 MiB at 120,000). The budget's
+# term stays THREAD_STACK_MIB a thread, so the freed space stays free.
 THREAD_STACK_MIB = 2
-THREAD_STACKS = (
-    (0xE37BA, bytes.fromhex("ba00008000"), b"\xba" + struct.pack("<I", THREAD_STACK_MIB << 20)),
+TASK_STACK_MIB = 1
+THREAD_STACK_HOOKS = (
+    (0xE37BA, bytes.fromhex("ba00008000"), "thread_stack_size", 0xE8),
 )
 
 # Patch 129: the global multithreaded arena (the allocator 0xA8001C,
@@ -3452,6 +3458,8 @@ ANISOTROPY_HOOKS = (
      "option_initialize", 0xE9),
     (0x2612AA, bytes.fromhex("8a461d88461e"), "option_apply_value", 0xE9),
 )
+INSTALLS[0xE37BA] = (INLINE, "threading::spawn's `mov edx,800000h`: thread_stack_size, EDX 1 MiB for the task pool's "
+                     "threads (spawn's return address 0xFC4F6), 2 MiB for the rest", None, None)
 INSTALLS[0x1577BA] = (JUMP, "register_samplers: s_anisotropic's MaxAnisotropy 16 from r_max_anisotropic 4 and above, "
                       "8 below", None, None)
 INSTALLS[0x261130] = (JUMP, "options_item_int::initialize: the index no further than the list's last; Texture "
@@ -3716,6 +3724,7 @@ ARENA = (
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
     ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 348
+    ArenaBlock("thread_stacks.code", "code", 0x10, ("thread_stacks_026g.asm",)), # patch 128, #3617
 )
 
 
@@ -4496,7 +4505,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
         sites.append((AI_ARENA_VA, AI_ARENA_VA + len(AI_ARENA[1])))
         patch(data, *ENGINE_ARENA)
         sites.append((ENGINE_ARENA[0], ENGINE_ARENA[0] + len(ENGINE_ARENA[1])))
-        for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + THREAD_STACKS + MT_ARENA:
+        for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + MT_ARENA:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
         for site in SOUND_POOLS + ITEM_CONFIG_ARENAS:
@@ -4932,7 +4941,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + STARTUP_CLOCK_HOOKS + OVERLAP_PAIRS_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
-                        + ANISOTROPY_HOOKS + rust_hooks(original):
+                        + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
@@ -5031,7 +5040,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                      f"the ai arena is {AI_ARENA_SIZE >> 20} MiB, "
                      f"the engine arena {ENGINE_ARENA_SIZE >> 10} KiB, "
                      f"the resources helper and render arenas {ARENA_HELPER_MIB} and {ARENA_RENDER_MIB} MiB by default, "
-                     f"an engine thread's stack is {THREAD_STACK_MIB} MiB, "
+                     f"an engine thread's stack is {THREAD_STACK_MIB} MiB, a task thread's {TASK_STACK_MIB} MiB, "
                      f"the multithreaded arena at least {MT_ARENA_MIB} MiB, "
                      f"the game world's sound scene has {SOUND_INSTANCES} sound instances and propagators, "
                      f"an upgraded item's config is rebuilt in {ITEM_CONFIG_ARENA >> 10} KiB, "

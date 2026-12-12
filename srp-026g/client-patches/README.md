@@ -6198,6 +6198,55 @@ against 3085 MiB. Three of four loads clean; the fourth filled the multithreaded
 Play, as one of the two loads with 8 MiB did. Not run on native Windows, nor with a replay, a late
 join, the death camera or another map.
 
+### The task pool's threads: 1 MiB (#3617)
+
+The task pool's 2 x min(32, cores) threads get 1 MiB; every named thread keeps 2 MiB. 16, 32 and
+48 MiB more free address space (and commit charge on Windows) on 8, 16 and 24 logical CPUs, 64 MiB
+from 32. The budget's term (patch 129, 0xE98C6) still counts 2 MiB a thread, so the freed space
+stays free for the driver.
+
+**The patch** (`THREAD_STACK_HOOKS`, `thread_stacks_026g.asm`): spawn's `mov edx,800000h` at
+0xE37BA becomes `call thread_stack_size`, which gives EDX 1 MiB when spawn's return address
+(`[esp+48h]` at the site) is 0xFC4F6, the task pool's one call of spawn (thread_pool::initialize),
+and 2 MiB otherwise. `check_memory_defaults_026g.py` runs spawn from 0xE37BA to CreateThread for
+each of the eleven callers' return addresses: 8 MiB for all in the original, 1 MiB for the pool's
+and 2 MiB for the ten others in the build.
+
+**Measured** (2026-12-12, Wine 11.8 wow64, a 24-thread CPU, the revision-91 exe with 2 MiB for
+every thread; replays of live revision-91 matches; each stack's deepest touched page from
+`/proc/<pid>/pagemap` every 2 s, its thread from perf's samples of the user stack pointer and from
+the order the threads and their stacks were made):
+
+| Thread | Fire Station, 4 places, 120,000 grass | level_03 day, 16 places | level_02 rain, 17 places |
+|---|---|---|---|
+| the 48 task threads | 64-80 KiB | 64-80 KiB | 64-80 KiB |
+| hdd (`thread_function<device_ticker>`) | **1880 KiB** | 1428 KiB | 524 KiB |
+| logic | 396 KiB | 660 KiB | 660 KiB |
+| the five other named threads (sound, network and three of the resources') | 64 KiB | 64 KiB | 64 KiB |
+| the main thread (1 MiB, the exe's; not changed) | 856 KiB | 856 KiB | 856 KiB |
+
+64 KiB is Wine's floor (every new stack has it). The hdd thread finishes the grass's queries and
+runs the grass cook (`grass_cook::on_layers_loaded` 0x12A820, 16 bytes of stack a grass instance:
+120,000 on Fire Station): it is why the named threads stay at 2 MiB. Task #1 runs texture
+streaming's worker (`texture_streaming_async_worker::update_wanted_mips`, 3 s of CPU in the
+17-place replay) at 64 KiB. The deepest stack of the earlier audit (536 KiB, again 536-540 KiB
+here) is no engine thread: a thread made at 1.7 s, before the engine's 55, that runs Wine's 64-bit
+code and ends.
+
+Run with the build (2026-12-12, main 48d1c57 with and without it, the same Fire Station replay
+under the revision-93 content, 240 s): 48 stacks of 1016 KiB where there were 48 of 2040, the
+named threads' seven still 2040 KiB (the hdd thread again 1880 KiB, logic 396), the task threads at
+most 80 KiB; the address space below 4 GiB at the run's end 2668 MiB against 2724 MiB. No crash.
+
+The task pool runs only the tasks of five callers of task_manager::spawn_task (0xFE810):
+`scene::calculate_screen_factors` and `stage_shadow_direct::execute` (the render, on the main
+thread's 1 MiB), `texture_streaming_async_worker::start`, `game_world::tick` (logic) and
+`bullet_manager::tick`; no patch spawns one. A task's own depth is what it takes on the thread that
+spawned it, which runs its tasks itself first and has more frames below them than a task thread's
+loop. Not run: a late join of one's own, the death camera with the stack watcher (both replays with
+deaths ended in the revision-91 exe's access violation at 0x2E2467 on the logic thread, a read of
+0x2AC, not a stack overflow), native Windows.
+
 ## The multithreaded arena: at least 1024 MiB (patch 129, unreleased)
 
 In the bake-stress load (one headless client, 19 bots in live players' gear, map 61, an empty
