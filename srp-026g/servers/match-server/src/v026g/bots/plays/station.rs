@@ -64,6 +64,28 @@ fn in_play(cx: &Ctx, station: usize) -> bool {
     cx.view.stations_in_play.is_none_or(|stations| stations.has(station))
 }
 
+/// Whether a body may stand at `at` now (its floor walkable and allowed for either side's rules the bot may use).
+fn may_stand(cx: &Ctx, at: Vec3) -> bool {
+    cx.tactics.fine_goal(at, cx.now, None) || cx.tactics.fine_goal(at, cx.now, cx.bot.side)
+}
+
+/// A floor to wait on by `station`: the station's own, else the first of a ring 6-20 m round it (8 bearings at the
+/// ring's near edge, middle and far edge) a body may stand on. A station in a field of zones on all match (level_01's
+/// middle one: its floors are reached only across the zones) is waited for from outside the field, as a player does,
+/// while its battery is taken across the zones by the objective's own takes. `None`: nowhere near to wait.
+fn wait_floor(cx: &Ctx, station: Vec3) -> Option<Vec3> {
+    if may_stand(cx, station) {
+        return Some(station);
+    }
+    let (near, far) = (cx.num(PlayKind::Station, "spot_min_m"), cx.num(PlayKind::Station, "spot_max_m"));
+    [near, (near + far) / 2.0, far].into_iter().find_map(|r| {
+        (0..8).map(|k| k as f32 * std::f32::consts::FRAC_PI_4).find_map(|bearing| {
+            let at = Vec3::new(station.x + r * bearing.cos(), station.y, station.z + r * bearing.sin());
+            may_stand(cx, at).then_some(at)
+        })
+    })
+}
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Station, ..)));
     let Some((_, due, _)) = due(cx) else {
@@ -74,10 +96,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     }
     let overdue_far = |at: Vec3| !running && due < 0.0 && cx.me.feet.distance_xz(at) > cx.num(PlayKind::Station, "overdue_near_m");
     for (index, at) in cx.tactics.world.map.stations.iter().map(|s| s.position).enumerate() {
-        if !in_play(cx, index)
-            || overdue_far(at)
-            || (!cx.tactics.fine_goal(at, cx.now, None) && !cx.tactics.fine_goal(at, cx.now, cx.bot.side))
-        {
+        if !in_play(cx, index) || overdue_far(at) || wait_floor(cx, at).is_none() {
             continue;
         }
         for k in 0..2 {
@@ -115,7 +134,7 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     };
     let spots = cx.tactics.spots(&query, cx.now, 3, rng);
     let spot = if spots.is_empty() {
-        station
+        wait_floor(cx, station).unwrap_or(station)
     } else {
         spots[rng.below(spots.len())].at
     };
@@ -190,6 +209,30 @@ mod tests {
             map.stations = vec![mapdata::project::Station::at(Vec3::new(40.0, 0.0, 35.0))];
         });
         s.tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
+    }
+
+    /// A station in a zone on all match (its own floor no goal): waited for from a floor outside the zone, 6-20 m off,
+    /// not left out (level_01's middle station was never waited at).
+    #[test]
+    fn a_station_in_a_zone_is_waited_for_from_outside_it() {
+        let mut s = Scenario::field(Mode::TimedBatteries);
+        let station = Vec3::new(40.0, 0.0, 35.0);
+        let world = crate::v026g::bots::tactics::tests::field_with(|map| {
+            map.stations = vec![mapdata::project::Station::at(station)];
+            map.zones.push(crate::v026g::bots::tactics::tests::box_zone("field", station, Vec3::new(4.0, 3.0, 4.0), 0.5));
+        });
+        s.tactics = crate::v026g::bots::tactics::Tactics::new(world, 1.0);
+        s.bot(0, 0, Vec3::new(20.0, 0.0, 30.0));
+        due_in(&mut s, 15_000);
+        let cx = s.cx(0);
+        assert!(!may_stand(&cx, station), "the station's floor is in the zone");
+        let wait = wait_floor(&cx, station).expect("a floor outside the zone");
+        let d = wait.distance_xz(station);
+        assert!((6.0..=20.0).contains(&d) && may_stand(&cx, wait), "{wait:?} {d}");
+        assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Station), "{:#?}", s.candidates(0));
+        let mut rng = crate::v026g::bots::rng::Rng::new(5);
+        let State::Going { spot, .. } = start(TargetRef::Point(station), &s.cx(0), &mut rng) else { panic!() };
+        assert!(may_stand(&s.cx(0), spot), "{spot:?}");
     }
 
     #[test]
