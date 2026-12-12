@@ -224,9 +224,32 @@ It is made between two releases, in two commands and a PR; the release
 after it ships it by itself (no option of `release.sh` or `build-content`):
 
 ```sh
-release/build-base --out <new folder>     # reads only: makes and checks it
-release/upload-base <that folder>         # publishes it, writes the lists
+release/build-base [--revision <n>] --out <new folder>   # reads only: makes and checks it
+release/upload-base <that folder>                        # publishes it, writes the lists
 ```
+
+Every patch carries only what players lack (the owner, 2026-12-12: "so they
+don't fight"): `build-content` packs only files whose bytes players do not
+have at their path (an overwrite, as a new lobby movie, ships whole), the
+archive writer stores each content once, and `srp-game-data fresh` refuses a
+patch that breaks either (build-content runs it on every patch, release.sh's
+preflight again on `--resources`). Over a base, players' files are the base
+and the patches over it.
+
+With a base the ZIP brings the original exe and splash image: a new player
+downloads the base alone, never the 2.9 GB game archive.
+
+What the base leaves out: the `drop` rows of `release/content.tsv` (a path or
+a folder/, e.g. a retired map's files). `build-base` passes them to
+`skhid-compact` and `srp-game-data same` and records them as `base.tsv`'s
+`leave-out` rows; the ZIP's `updater_skhid.base` carries them; each must
+cover a path of the archives. `build-content` neither compares nor packs
+what a drop covers.
+
+Release 95 (the owner, 2026-12-12) is the first: its base is its whole
+content, `build-base --revision 95` (no patch of its own; the next is
+`patch_96`). If content was merged for 95, build it first (`build-content 95
+--full`, `upload-patch` it into the list), then the base of the list.
 
 - `build-base` makes `<folder>/resources.db.base_<n>` (n the list's highest
   revision) of the stock db and the list's patches with `skhid-compact`,
@@ -234,14 +257,15 @@ release/upload-base <that folder>         # publishes it, writes the lists
   `srp-game-data same` reads it back with the repo's other reader against
   those archives: every path, the same bytes, no other path, the same empty
   folders, no byte that is no file's. Anything else stops it. It needs the
-  base's size free in the folder (17 GB) and reads about 60 GB: half an
-  hour on the SSD. Run it with nothing else heavy.
+  base's size free in the folder (17.7 GB at 95: put it on /mnt/hdd) and
+  reads about 60 GB. Run it with nothing else heavy.
 - `upload-base` uploads it to the patches server (and Dropbox), asks the
   URL for it whole, then writes `release/base.tsv` (the base's row; the
   stock db's; the list's rows, which are what it is made of) and takes every
   row out of `release/patches.tsv`. **Commit both by a PR.** The patches the
-  base is made of stay on the patches server and their mirrors: a player
-  who skipped releases completes them before the base is made.
+  base is made of stay on the patches server and their mirrors (Skhid-without-
+  updater.bat and the release PC read them); a player who lacks any of them
+  downloads the base whole (the owner, 2026-12-12).
 - The next release then goes as any: `build-content <revision> --full`
   reads players' files as before (the patches in the base and the offered
   ones over the stock db, which show what the base shows) and checks its
@@ -251,10 +275,16 @@ release/upload-base <that folder>         # publishes it, writes the lists
   base's row for `Skhid-without-updater.bat` into the ZIP; `build-torrent`
   takes the base as `game/resources.db`; the preflight checks the base's
   URLs and that the ZIP and the data name the same base.
-- **That release must bring a patch** (`--resources`): its exe requires the
-  patches over the base, and a folder whose db is not the base yet has none
-  of them (the updater fetches them only over the base). That is what stops
-  a game started by hand on the old files. The preflight says so.
+- **That release brings a patch** (`--resources`) unless the base is of its
+  own revision (`--revision`, as 95): its exe requires the patches over the
+  base, and a folder whose db is not the base yet has none of them (the
+  updater fetches them only over the base). That is what stops a game
+  started by hand on the old files. A base of the release's own revision
+  holds nothing those files lack, so it needs none (and takes none). The
+  preflight says so.
+- A patch of the base retired later: its row in `base.tsv` gets `-` for its
+  URLs (the next ZIP then names it without addresses); an updater that
+  lacks it downloads the base whole.
 - This PC keeps the stock db and the patches of `base.tsv` in the patch
   cache: `build-content` and `build-site` read them (re-downloaded from the
   patches server when missing).

@@ -12,7 +12,7 @@
 //! srp-game-data files <layers>
 //! srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
 //! srp-game-data compare <layers> --dir <folder>
-//! srp-game-data same <layers> --as <archive>
+//! srp-game-data same <layers> [--leave-out <file>] --as <archive>
 //!
 //! <archives>: --dir <game folder> [--patch-url <base URL>] [--game <row>]
 //!           | --db <resources.db> [--patch <file>[=<URL>[ <URL>]...]]... [--patch-url <base URL>]
@@ -25,6 +25,8 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+#[path = "srp-game-data/fresh.rs"]
+mod fresh;
 #[path = "srp-game-data/same.rs"]
 mod same;
 
@@ -42,7 +44,8 @@ const USAGE: &str = "usage:
   srp-game-data files <layers>
   srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
   srp-game-data compare <layers> --dir <folder>
-  srp-game-data same <layers> --as <archive>
+  srp-game-data same <layers> [--leave-out <file>] --as <archive>
+  srp-game-data fresh <layers> --as <resources.db.patch_<n>>
 
 <archives> is one of
   --dir <game folder> [--patch-url <base URL>] [--game <row>]
@@ -93,7 +96,11 @@ change with it (a file the server reads; of a project, its server cut).
 same says whether --as, one archive, is what the game sees of the layers:
 every path with the same bytes, no other path, the same empty folders, and
 no byte after its table that is no file's (exit status 1 if not): the check
-of a compacted resources.db (release/build-base).
+of a compacted resources.db (release/build-base). --leave-out names a file of
+paths (a folder: with its /) the archive leaves out, a line each. fresh says
+whether --as, a patch, carries only what the layers (players' files) lack:
+no file with the bytes they give at its path, no bytes stored twice (exit
+status 1 if not).
 
 build and pack never overwrite --out, nor get its folder.";
 
@@ -337,6 +344,7 @@ fn run(args: &[String]) -> Result<(), String> {
         }
         "get" => get(options),
         "same" => same::same(options),
+        "fresh" => fresh::fresh(options),
         "compare" => {
             for line in compare(options)? {
                 println!("{line}");

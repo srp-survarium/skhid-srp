@@ -6,6 +6,16 @@ big"; "old players don't need to redownload the whole thing; for them this is ju
 script; new players get a single resources.db"; "we also get a chance to compact repeats that we
 have already".
 
+Release 95 is the first base (the owner, 2026-12-12: "start preparing compaction patch 95, its goal
+is to compact and remove all unused content and dedup, we also retire 0.69 map versions for now from
+it"). His rules for it: a player of any earlier revision ends with one compact `resources.db` of
+everything up to 95; a new player downloads that one file, never the stock db and patches; old
+patches are retired later, and a folder whose way needs a patch no longer offered downloads the base
+whole; the numbers are not reset (the next patch is `patch_96`: "this incrementalism might solve some
+problems in the future", over the earlier "reset patches"); with too little disk the player chooses
+between freeing space and trying again, and deleting the old resources to download the base, each
+with its size, never a half-made base, in every language the launcher has.
+
 Where each part is: the compaction `client/updater/logic/src/compact.rs` (and `skhid-compact`, the
 same code for the release PC); the updater's step `client/updater/exe/src/base.rs`, its file
 `logic/src/base.rs`; the check `srp-game-data same` (`crates/resources-db`); the release
@@ -86,9 +96,10 @@ The rows are in `tools/re-kit/v026g` (`inferred.tsv`, `abi.tsv`, `abi_inputs.tsv
 | a folder | what the updater does | downloaded |
 |---|---|---|
 | the release before (stock db, every patch) | makes the base here | nothing for it |
-| skipped releases (stock db, some patches) | downloads the patches it lacks, makes the base | those patches |
-| new (no db) | downloads the base | the base (and the 2.9 GB game archive, for the exe) |
+| skipped releases (stock db, some patches; any patch of the base missing, offered or not) | downloads the base (the owner, 2026-12-12: local compaction only when every patch is on the disk) | the base |
+| new (no db) | downloads the base | the base alone: with a base the ZIP brings the original exe and splash image, the rest of what the 2.9 GB game archive gave (`make_client_026g.py --base`), and the updater and `Skhid-without-updater.bat` then find the game there |
 | stock db, no patches; a db that is neither | downloads the base | the base |
+| a patch of the base missing and retired (its row in `base.tsv` has `-` for addresses) | downloads the base | the base |
 | the base already | nothing | nothing |
 
 Made or downloaded, the bytes go to `game\.skhid-base.<sha256>.part`, are read back and hashed, and
@@ -129,9 +140,30 @@ check would find the path that reads back wrong and stop, and no folder is given
 `compact.rs` must go on writing those bytes while folders on the old files exist: a newer updater
 that writes others makes them download the base instead (the SHA-256 decides, nothing breaks).
 
+## What the base leaves out
+
+`release/content.tsv`'s `drop` rows (a path, or a folder with its `/`): files that should no longer be
+live. `release/build-base` gives them to `skhid-compact --leave-out` and to `srp-game-data same
+--leave-out`, records them as the base's `leave-out` rows, and the ZIP's `updater_skhid.base` (form
+2) carries them, so a player's updater makes the same file of the same archives. Each rule must cover
+a path of the archives when the base is made. `build-content` neither compares nor packs what a drop
+covers; over a base, the base's own rules say what players no longer have (a file made there is new
+to them, so taking a rule out again brings the files back in the next patch).
+
+Release 95 drops the 0.69 map versions (Rudnya, School, Vostok Radar Station and Cologne v0.69: their
+projects, models, textures, material instances and Rudnya's water collision; 20,688 files, 1.42 GB of
+the base). Their configs and `maps_dict` rows stay, so history still names them; the server finds no
+project and offers none (`MapMode::is_playable`). Measured on revision 94's files: the stock db and
+74 patches, 30.96 GB; the base of revision 95, 17.73 GB (19.15 GB without the drops).
+
+Not dropped, measured: what earlier pack versions left (build-content's "left", 33,613 files, 962 MB at
+their paths; 18,020 of them named by no live file, but they are the same bytes as their new versions:
+24 MB of the base), and textures no other file names (92 MB, the engine's own textures loaded by name).
+
 ## The numbers after it
 
-Nothing is renumbered. The base of revision n holds the patches up to n; the next release's patch
+Nothing is renumbered. The base of revision n holds the patches up to n (`build-base --revision`:
+the release's own when it ships no patch, as 95); the next release's patch
 is `resources.db.patch_<n+1>`, mounted over the base as before (the exe mounts `resources.db`, then
 each `patch_<m>` there, m from 1 to 255). `SRP_MIN_PATCH_REVISION` and the exe's revision byte are
 the release's, as at every release. The exe's required patches are the list's: those over the base.
@@ -145,11 +177,6 @@ The exe itself is unchanged.
   in the ZIP; srp's `mirrors.tsv` adds to patches and the game's archive only.
 - **A base over a base** (`release/build-base` refuses): `build-content` reads players' files as
   the patches over the stock db.
-- **Dropping files nothing uses.** The base keeps every path the game sees. Removing one (a
-  renamed clip's old name, what an earlier pack version left) needs a list of paths to leave out,
-  known to every updater.
-- **The 2.9 GB game archive for a new player.** It is still fetched for the exe, the crash DLL, the
-  certificate and the splash image; its `resources.db` is no longer unpacked.
 
 ## Animations and misspelled names (measured, not changed)
 

@@ -5,14 +5,14 @@
 //!
 //! - The db is the base already (by the record of its hash, a week at
 //!   most, else hashed): nothing to do. Every start after the first.
-//! - The folder has the game's own db: the patches the base is made of
-//!   are completed as the patch step completes a list (a missing or
-//!   damaged one is downloaded, none is deleted), and the base is made of
-//!   them here (`updater_logic::compact`). Nothing large is downloaded by
-//!   a player who has the release before.
-//! - Else (a new folder, a db that is neither, files that do not make this
-//!   base): the base is downloaded from its addresses, as the game's
-//!   archive is (`game::fetch_whole`: mirrors, a part gone on from).
+//! - The folder has the game's own db and every patch the base is made of
+//!   (each at its size): they are checked as the patch step checks a list,
+//!   and the base is made of them here (`updater_logic::compact`). Nothing
+//!   is downloaded by a player who has the release before.
+//! - Else (a new folder, a db that is neither, a patch of the base missing,
+//!   files that do not make this base): the base is downloaded whole from
+//!   its addresses, as the game's archive is (`game::fetch_whole`: mirrors,
+//!   a part gone on from). No missing patch is fetched to make it.
 //!
 //! - Too little room on the game's drive for the way it takes
 //!   (`base::room`): the player is asked ([`Run::way_with_room`]). Free
@@ -37,7 +37,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-use updater_logic::base::{self, Base, Checked, Db, Disk, Room, Way, way};
+use updater_logic::base::{self, Base, Checked, Db, Disk, Lacks, Room, Way, way};
 use updater_logic::compact::{self, Error, Read, Write};
 use updater_logic::file_error::Stop;
 use updater_logic::patches::FILE_PREFIX;
@@ -270,19 +270,10 @@ impl Run<'_> {
         }
     }
 
-    /// The bytes still to download of the patches the base is made of: the
-    /// sizes of those not in the folder with their size.
-    fn missing(&self) -> u64 {
-        self.base
-            .patches
-            .patches
-            .iter()
-            .filter_map(|patch| {
-                let size = self.base.sizes.of(patch)?;
-                let here = win::file_size(&place(self.layout, &patch.file_name())).ok();
-                (here != Some(size)).then_some(size)
-            })
-            .sum()
+    /// Whether the folder has every patch the base is made of, each at its
+    /// size: else the base is downloaded whole, never made here.
+    fn lacks(&self) -> Lacks {
+        base::lacks(self.base, |patch| win::file_size(&place(self.layout, &patch.file_name())).ok())
     }
 
     /// The old resources in the folder: `resources.db` and every patch, by
@@ -302,8 +293,11 @@ impl Run<'_> {
     /// again), or continue: the old resources deleted, the base downloaded.
     fn way_with_room(&mut self, db: Db) -> Result<Way, Fail> {
         loop {
-            let missing = self.missing();
-            let way = way(db, self.base, missing);
+            let lacks = self.lacks();
+            if let (Lacks::Patch(number), Db::Other(_)) = (lacks, db) {
+                log!("base: patch_{number} is not here (or not its size): the base is downloaded, not made");
+            }
+            let way = way(db, self.base, lacks);
             let Some(free) = win::free_space(&self.layout.game_dir) else {
                 log!("base: the free space of {} is not known: not checked", self.layout.game_dir);
                 return Ok(way);
@@ -312,7 +306,6 @@ impl Run<'_> {
             let disk = Disk {
                 free,
                 part: win::file_size(&self.part).unwrap_or(0),
-                missing,
                 old: old.iter().map(|(_, size)| size).sum(),
             };
             let (more, download) = match base::room(way, self.base, disk) {
@@ -435,7 +428,7 @@ impl Run<'_> {
                 }
             }
         }
-        let plan = match compact::plan(listings) {
+        let plan = match compact::plan(listings, &base.leave_out) {
             Ok(plan) => plan,
             Err(why) => {
                 log!("base: the folder's archives are not one archive ({why}): the base is downloaded");

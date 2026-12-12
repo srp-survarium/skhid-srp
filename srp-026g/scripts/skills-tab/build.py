@@ -66,7 +66,7 @@ SRP = HERE.parents[1]
 sys.path.insert(0, str(SRP / "scripts" / "released-game"))
 sys.path.insert(0, str(SRP.parent / "tools" / "actionscript"))
 sys.path.insert(0, str(SRP / "scripts" / "site-texts"))
-from released import LIST, die, extract, offered, write_built_from  # noqa: E402
+from released import LIST, die, extract, leave_out, offered, write_built_from  # noqa: E402
 from texts import CODES, DICTIONARIES, LANG, Texts  # noqa: E402
 from game_maps import load  # noqa: E402
 import swf  # noqa: E402
@@ -501,7 +501,7 @@ def main():
         raw = work / "raw"
         if not (args.work and raw.is_dir()):
             raw.mkdir(parents=True, exist_ok=True)
-            extract(args.dbgrab, args.stock, rows, args.patches, WANTED, raw)
+            extract(args.dbgrab, args.stock, rows, args.patches, WANTED, raw, leave_out(args.list))
         for sub in ("script", "art"):
             shutil.rmtree(work / sub, ignore_errors=True)
         tree = skills_of(raw)
