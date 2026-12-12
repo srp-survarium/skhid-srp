@@ -4,6 +4,9 @@ Implemented as an **experimental, opt-in** client path: start a newly patched
 client with `-peer_prediction`. Both peers need this option and the updated
 login/match servers. No release revision is reserved by this change.
 
+How a direct input is used once other players are shown with an age per target, and the
+stability risks with their tests, are in [direct_paths.md](direct_paths.md).
+
 The server introduces currently live match members. Each client then sends its
 own fixed-tick input directly to introduced peers over a separate, nonblocking
 UDP socket. It still sends the ordinary input to the match server. The direct
