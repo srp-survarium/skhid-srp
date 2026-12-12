@@ -158,6 +158,8 @@ pub mod key_remap;
 pub mod deserialize_guards;
 pub mod effect_presenters;
 pub mod scaleform_staging;
+// patch 378: the menus' bitmaps and the hud's minimaps decoded when first drawn
+pub mod flash_decode;
 pub mod effect_ready;
 pub mod pool_upload;
 pub mod particle_room;

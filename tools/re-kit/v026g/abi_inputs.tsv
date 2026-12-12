@@ -7879,3 +7879,10 @@ va	name	location	role	basis
 0x001568b0	stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	entry ESP+4	the past-last texture	observed
 0x001568b0	stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	entry ESP+8	the predicate by value: the records' pool's allocator	observed
 0x00153ef0	vostok::render::scene::clear_streaming [descriptive]	ESI	the scene	observed
+0x005225a0	Scaleform::Render::ImageSource::IsDecodeOnlyImageCompatible	ECX	the image source (this)	observed
+0x005225a0	Scaleform::Render::ImageSource::IsDecodeOnlyImageCompatible	entry ESP+4	the ImageCreateArgs: use +0, heap +4, texture manager +8, update sync +0Ch, format +10h	observed
+0x002be420	Scaleform::Render::TextureManager::CanCreateTextureCurrentThread	ECX	the texture manager (this)	observed
+0x0050c600	Scaleform::Render::FileImageSource::GetSize	ECX	the image source (this)	observed
+0x0050c600	Scaleform::Render::FileImageSource::GetSize	entry ESP+4	where the size is written (the hidden result pointer)	observed
+0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	ECX	the wrapper image source (this)	observed
+0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	entry ESP+4	where the size is written (the hidden result pointer)	observed
