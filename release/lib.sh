@@ -967,7 +967,7 @@ players_list() {
         return
     fi
     {
-        all_patches | sed 's/ /\t/;s/ /\t/;s/ /\t/'
+        printf '%s\n' "$(all_patches)" | sed 's/ /\t/;s/ /\t/;s/ /\t/'
         if [[ -n $BASE_LEAVE ]]; then sed 's/^/leave-out\t/' <<<"$BASE_LEAVE"; fi
     } >"$1"
     printf '%s\n' "$1"
