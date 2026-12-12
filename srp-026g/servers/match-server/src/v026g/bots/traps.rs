@@ -1959,7 +1959,6 @@ pub const SPAWNER_KEEP_OUT_M: f32 = 2.0;
 /// Vertical window for objective keep-out checks around containers and spawners, metres.
 const OBJECTIVE_FLOOR_M: f32 = 2.0;
 
-/// The best spot of the eight round the bot, if one passes.
 /// [carrier ways] Whether a trap at `spot` would lie on the carriers' way `way`: a leg of it on the spot's floor (an end within
 /// [`OTHER_FLOOR_M`] of its height) passes nearer than the own-trap clearance [`OWN_TRAP_CLEAR_M`], the clearance the carriers'
 /// own searches keep. Own traps catch mates (`Kill::Mate`), so a carrier's search refuses every way past one: on level_07 two
@@ -2004,6 +2003,7 @@ pub(super) fn carrier_ways_of(
     ways
 }
 
+/// The best spot of the eight round the bot, if one passes.
 pub fn choose(s: &Search) -> Option<Chosen> {
     choose_counted(s, &mut [0; tally::Candidate::ALL.len()])
 }
