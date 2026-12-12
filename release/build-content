@@ -311,6 +311,13 @@ while read -r row sha size urls; do
     layers+=(--patch "$PATCH_CACHE/$row")
     data_key+=" $row $sha $urls"
 done <<<"$LIST"
+# The patch carries only what players lack: no file whose bytes they have at its path (an
+# overwrite, a changed file, ships whole), no bytes twice (build-patch stores each content once).
+if [[ -z $delta_from ]]; then
+    fresh=$("$bin" fresh "${layers[@]}" --as "$out/$name" 2>&1) ||
+        die "$out/$name carries what players have, or bytes twice: ${fresh//$'\n'/$'\n'  }"
+    say "$name: ${fresh#fresh: }"
+fi
 extra=''
 for patch in "${chain[@]}" "$out/$name"; do
     url="$PATCHES_URL/${patch##*/}"

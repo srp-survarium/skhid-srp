@@ -1556,6 +1556,20 @@ if [[ -n $resources ]]; then
             problem "--resources: srp-game-data cannot read $resources over the stock db: $(tail -n 3 "$work/patch-check.log" | tr '\n' ' ')"
         fi
         rm -f "$work/patch-check.db"
+        # It carries only what players lack: no file with the bytes they have at its path, no
+        # bytes twice (build-content checks it when it makes the patch; again here, on its bytes).
+        fresh=(--db "$(players_db)") fresh_cached=1
+        while read -r row _; do
+            [[ -z $row ]] || fresh+=(--patch "$PATCH_CACHE/$row")
+            [[ -z $row || -f $PATCH_CACHE/$row ]] || fresh_cached=0
+        done <<<"$LIST"
+        if ((!fresh_cached)) || [[ ! -f ${fresh[1]} ]]; then
+            okay "--resources: what players lack: not checked here (players' archives not all in $PATCH_CACHE; build-content checked it)"
+        elif fresh_out=$("$bin" fresh "${fresh[@]}" --as "$resources" 2>&1); then
+            okay "--resources: only what players lack: ${fresh_out#fresh: }"
+        else
+            problem "--resources: $(head -n 4 <<<"$fresh_out" | tr '\n' ' ')"
+        fi
     fi
     if ((patches_ok)) && [[ -f $resources ]]; then
         there=$(on_patches "cd $(q "$PATCHES_DIR") && if test -e $(q "$name"); then sha256sum < $(q "$name"); else echo none; fi" || echo "unknown")

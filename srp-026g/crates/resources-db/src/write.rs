@@ -30,7 +30,7 @@
 //! A path is at most [`crate::MAX_PATH`] bytes, the longest the game looks
 //! up.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io::Write;
 
 use crate::{
@@ -197,22 +197,20 @@ impl<'a> Writer<'a> {
 
 /// The archive of `files` (path, bytes). A path is its folders' names and
 /// its own, by `/`; no name may be empty, and no path may be a folder of
-/// another.
+/// another. Files of the same bytes are stored once (a patch carries each
+/// content once, as the base does: `client/updater/logic/src/compact.rs`),
+/// each of their nodes naming that copy.
 pub fn write(files: &BTreeMap<String, Vec<u8>>) -> Result<Vec<u8>, Error> {
+    let mut contents: HashMap<&[u8], u64> = HashMap::new();
     let stored = files
         .iter()
         .map(|(path, bytes)| {
             let size =
                 u32::try_from(bytes.len()).map_err(|_| unwritable(format!("{path}: over 4 GB")))?;
             let hash = crc32(bytes);
-            Ok((
-                path.clone(),
-                Stored {
-                    size,
-                    hash,
-                    share: None,
-                },
-            ))
+            let next = contents.len() as u64;
+            let share = Some(*contents.entry(bytes.as_slice()).or_insert(next));
+            Ok((path.clone(), Stored { size, hash, share }))
         })
         .collect::<Result<BTreeMap<_, _>, Error>>()?;
     let empty = BTreeSet::new();
