@@ -255,6 +255,13 @@ for _view, _kind, _how in (("Turbulence", "ParticleActionTurbulence", "&"),
         "orig_type": f"{_how}{' ' if _how == '&mut' else ''}{_view}", "orig_raw": "Some({n}.raw())",
         "pass": "&mut {n}" if _how == "&mut" else "&{n}", "null": "{a}",
     }
+# Patch 360's model sort (vostok::model_sort): the surfaces' list renderer::sort_models is given.
+TYPES["ModelList"] = {
+    "raw": "Option<SurfaceList>", "fallible": True,
+    "build": "ModelList::from_raw(&thread, {a})",
+    "orig_type": "&mut ModelList", "orig_raw": "Some({n}.raw())",
+    "pass": "&mut {n}", "null": "{a}",
+}
 TYPES["TreeTransform"] = {
     "raw": "*const f32",
     "binding": "let {n} = unsafe {{ TreeTransform::from_raw(&thread, {a}) }};",

@@ -520,6 +520,9 @@ engine_timer_ms	0x01b810	EAX:timer	unsigned int engine_timer_ms(struct timer *ti
 engine_create_render_target	0x3bf930	ESP+4:manager ESP+8:name ESP+12:width ESP+16:height ESP+20:format ESP+24:option ESP+28:texture ESP+32:ordinary ESP+36:existing ESP+40:opaque	struct render_target *engine_create_render_target(struct resource_manager *manager, const char *name, unsigned int width, unsigned int height, unsigned int format, unsigned int usage, struct res_texture *texture, unsigned int memory_usage, unsigned int slice, unsigned int pooled)	stdcall
 engine_release_render_target	0x3bfbc0	ESP+4:resource_manager ESP+8:render_target	void engine_release_render_target(struct resource_manager *manager, struct render_target *target)	stdcall
 engine_render_window_set_size	0x119ab0	EAX:width ESP+4:owner ESP+8:height ESP+12:mode ESP+16:force	void engine_render_window_set_size(unsigned int width, struct render_output_window *window, unsigned int height, unsigned int fullscreen, unsigned int force)	thunk
+engine_sort_models	0x13c160	ESP+4:vector ESP+8:pass ESP+12:flag	void engine_sort_models(struct surface_list *list, unsigned int stage, unsigned int lod)	stdcall	list: ModelList, stage: u32, lod: u32 ->
+engine_surface_material_effects	0x158870	EAX:surface	struct material_effects *engine_surface_material_effects(struct render_surface *surface)	thunk	
+engine_shader_lod_index	0x158d20	ESP+4:receiver	unsigned char engine_shader_lod_index(struct render_surface_instance *instance)	stdcall	
 engine_use_ssdo	0x3cd440	EAX:options	unsigned int engine_use_ssdo(const struct render_options *options)	thunk	
 engine_image_source_size	Scaleform::Render::ImageSource+0x14	ECX:source ESP+4:size	void engine_image_source_size(struct image_source *source, struct image_size *size)	virtual	
 engine_texture_made_on_this_thread	Scaleform::Render::TextureManager+0x1c	ECX:manager	unsigned char engine_texture_made_on_this_thread(struct texture_manager *manager)	virtual	

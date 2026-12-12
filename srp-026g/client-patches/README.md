@@ -6625,6 +6625,33 @@ frame), 0.5 % after (0.07 ms).
 
 Nothing a match computes (rendering only). Checked: `check_matrix_setup_026g.py` (`tools/check
 matrix-setup`). **Not run in a game** but the replay.
+## renderer::sort_models in the same order (patch 360, unreleased)
+
+renderer::sort_models (0x13C160) orders a stage's surfaces before they are drawn: stage_gbuffer::execute's
+list (0x177B6F, stage 1, the shader LOD) and each sun shadow cascade's casters (0x175503, stage 1Ah). It
+built a 24-byte entry per surface (a reference-counted pixel shader, its hardware shader, the factor
++5Ch, ...), sorted them with STLport's introsort and a predicate called per compare
+(sort_surfaces_predicate 0x13C090: the hardware pixel shader, then res_texture_list::compare 0x3D8960 of
+the two texture lists, then the larger factor first), every move and swap adding and dropping
+references, and wrote the surfaces back. In the 16-player replay it was 1.09 ms of the render thread's
+frame (#3622).
+
+The patch (`model_sort.rs`, `call` hooks on both calls): each surface's keys are read once, through the
+game's own render_surface::get_material_effects (0x158870) and get_shader_lod_index (0x158D20); the
+distinct texture lists are ranked once in compare's order (equal textures, equal rank); then the same
+introsort (depth 2 floor(log2 n), median of three, unguarded partition, heap sort at the limit, final
+insertion sort, 16 the threshold) runs on (shader, rank, factor), so every compare gives the game's
+answer and the order is the game's, ties included; the list is rewritten in place. The game's own
+function runs instead while r_sort_by_distance, r_sort0 or r_sort2 is on, for a NaN factor (the
+predicate is then no strict weak order) and for a null on a surface's look-up. Its room
+(VirtualAlloc) grows to the largest list.
+
+Nothing a match computes (rendering only). Checked: `check_model_sort_026g.py` (`tools/check
+model-sort`): 1500 made-up lists at both sites and four LOD flags, four adversary lists (McIlroy's,
+played against the original's predicate) that send the original into its heap sort, the switches and
+a NaN on the game's sort: the same slots, objects and kept registers; the build sorts every other list
+itself. **Not run in a game.**
+
 ## The animation's math, faster and the same (patch 136, unreleased)
 
 The simulation thread spent about 6 % of its time in three x87 instructions (fsin, fcos, fpatan:

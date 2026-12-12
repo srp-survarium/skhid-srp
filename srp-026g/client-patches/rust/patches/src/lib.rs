@@ -331,6 +331,8 @@ pub mod own_input;
 pub mod history_depth;
 // patch 354: a relayed input past the event horizon is played at its tick while the world keeps a state from before it
 pub mod late_relay;
+// patch 360: renderer::sort_models in the same order, its keys read once, without a call per compare
+pub mod model_sort;
 // patch 355: the cook's room keeps 24 MiB of its 112; three fixed arenas are made in the rest, not reserved
 pub mod cook_room;
 // patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena

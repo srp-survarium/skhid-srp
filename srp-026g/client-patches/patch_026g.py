@@ -3363,6 +3363,11 @@ INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
 
+# Patch 360 (the Rust patch model_sort, README "renderer::sort_models in the same order"): the two calls of
+# renderer::sort_models (stdcall, the list, the stage, the LOD flag; `ret 0Ch`)
+INSTALLS[0x177B6F] = (CALLEE, "stage_gbuffer::execute's renderer::sort_models: model_sort (Rust `call` hook)", None, None)
+INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: model_sort (Rust `call` hook)", None, None)
+
 # Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
 INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
                              "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
