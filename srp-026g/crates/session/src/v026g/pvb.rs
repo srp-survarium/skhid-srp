@@ -17,10 +17,15 @@
 //!   floor top-up, and loot drops;
 //! - `SRP_PVB_DROP_CHANCE` (default 1: every qualifying match drops, the owner 2026-12-03; 0 to 1): probability that a
 //!   qualifying PvB match rolls the end-of-match drop table;
-//! - `SRP_PVB_MAX_REWARD_LEVEL` (default 11, 1 to 15) and
-//!   `SRP_PVB_MAX_DROP_LEVEL` (default 11, 1 to 15): level caps for PvB
-//!   reward multipliers and drops.
+//! - `SRP_PVB_MAX_REWARD_LEVEL` (default 11, 1 to 15): the level cap of PvB
+//!   reward multipliers (silver and experience);
+//! - `SRP_PVB_DROP_LEVELS` (default `12:40,13:40,14:20`, the owner
+//!   2026-12-12): the item levels a PvB drop and a drop card used on a PvB
+//!   match's results are drawn among, by weight ([`DropLevels`]), in place
+//!   of the drop table's row of the match level. `SRP_PVB_MAX_DROP_LEVEL`,
+//!   the match-level cap it replaced, is read no more: set, it is a warning.
 
+use survarium::v026g::drops::{DropTable, ItemLevels};
 use survarium::v026g::maps::MapId;
 
 use super::match_kind::PaidAs;
@@ -55,8 +60,6 @@ pub const MAPS: [MapId; 16] = [
 pub const DEFAULT_MAX_MATCHES: usize = 5;
 /// Highest reward-table level for PvE when `SRP_PVB_MAX_REWARD_LEVEL` is unset.
 pub const MAX_REWARD_LEVEL: u16 = 11;
-/// Highest drop-table level for PvE when `SRP_PVB_MAX_DROP_LEVEL` is unset.
-pub const MAX_DROP_LEVEL: u16 = 11;
 /// `SRP_PVB_FINISH_SILVER` when unset: flat silver paid for finishing a
 /// qualifying match against bots.
 pub const DEFAULT_FINISH_SILVER: u32 = 20_000;
@@ -70,21 +73,85 @@ pub const MOST_MIN_ACTIONS: u32 = 1000;
 /// `SRP_PVB_DROP_CHANCE` when unset: probability a qualifying PvB match rolls
 /// the end-of-match drop table.
 pub const DEFAULT_DROP_CHANCE: f64 = 1.0;
-/// Highest level cap accepted by `SRP_PVB_MAX_REWARD_LEVEL` and `SRP_PVB_MAX_DROP_LEVEL`.
+/// Highest level cap accepted by `SRP_PVB_MAX_REWARD_LEVEL`, and the highest
+/// item level of [`DropLevels`].
 pub const MOST_LEVEL: u16 = 15;
 
-/// The match level a match's drops are rolled at: the end-of-match drop and
-/// a drop card used on its results screen. At most `cap` against bots.
-pub fn drop_level_with(match_level: u16, paid_as: PaidAs, cap: u16) -> u16 {
-    match paid_as {
-        PaidAs::WithBots => match_level.min(cap),
-        PaidAs::Normal | PaidAs::PrivateRoom => match_level,
+/// The item levels a drop against bots is drawn among, by weight (the index
+/// is the item level, 0 to [`MOST_LEVEL`]): `SRP_PVB_DROP_LEVELS`. Some
+/// weight is above 0, and they sum within a `u32`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DropLevels([u32; MOST_LEVEL as usize + 1]);
+
+impl DropLevels {
+    /// `SRP_PVB_DROP_LEVELS` when unset: item levels 12, 13 and 14 at 40 %,
+    /// 40 % and 20 %, never 15 (the owner, 2026-12-12: "increase bot rewards
+    /// to lvl13 (so that they can rarely give lvl14, but not 15)", and 14
+    /// more often than a drop table row's 10 %).
+    pub const DEFAULT: Self = {
+        let mut weights = [0; MOST_LEVEL as usize + 1];
+        weights[12] = 40;
+        weights[13] = 40;
+        weights[14] = 20;
+        Self(weights)
+    };
+
+    /// `level:weight` pairs separated by commas, e.g. `12:40,13:40,14:20`:
+    /// levels 0 to [`MOST_LEVEL`], none twice.
+    pub fn parse(value: &str) -> Result<Self, String> {
+        let mut weights = [None; MOST_LEVEL as usize + 1];
+        for pair in value.split(',').map(str::trim) {
+            let (level, weight) = pair
+                .split_once(':')
+                .ok_or_else(|| format!("`{pair}` is no level:weight"))?;
+            let level = level
+                .trim()
+                .parse::<usize>()
+                .ok()
+                .filter(|&level| level <= usize::from(MOST_LEVEL))
+                .ok_or_else(|| format!("`{level}` is no level of 0 to {MOST_LEVEL}"))?;
+            let weight = weight
+                .trim()
+                .parse::<u32>()
+                .map_err(|_| format!("`{weight}` is no weight"))?;
+            if weights[level].replace(weight).is_some() {
+                return Err(format!("level {level} is given twice"));
+            }
+        }
+        let weights = weights.map(|weight| weight.unwrap_or(0));
+        match weights
+            .iter()
+            .try_fold(0u32, |sum, &weight| sum.checked_add(weight))
+        {
+            Some(0) => Err("no level has a weight above 0".into()),
+            Some(_) => Ok(Self(weights)),
+            None => Err(format!("the weights sum past {}", u32::MAX)),
+        }
+    }
+
+    /// The weights by item level, as a drop table's row has them.
+    pub fn weights(&self) -> &[u32] {
+        &self.0
     }
 }
 
-/// [`drop_level_with`] using `SRP_PVB_MAX_DROP_LEVEL` (default [`MAX_DROP_LEVEL`]).
-pub fn drop_level(match_level: u16, paid_as: PaidAs) -> u16 {
-    drop_level_with(match_level, paid_as, max_drop_level())
+/// The item-level weights a match's drops are drawn by (the end-of-match
+/// drop and a drop card used on its results screen): `pvb` against bots,
+/// bounded so that a category with no item of the level drawn never gives
+/// one above the highest weighted level (the owner: "not 15"); `table`'s row
+/// of the match level otherwise, as the game rolls it.
+pub fn drop_weights<'a>(
+    table: &'a DropTable,
+    match_level: u16,
+    paid_as: PaidAs,
+    pvb: &'a DropLevels,
+) -> Option<ItemLevels<'a>> {
+    match paid_as {
+        PaidAs::WithBots => Some(ItemLevels::AtMost(pvb.weights())),
+        PaidAs::Normal | PaidAs::PrivateRoom => table
+            .row(u8::try_from(match_level).unwrap_or(u8::MAX))
+            .map(ItemLevels::Row),
+    }
 }
 /// `SRP_PVB_PAY` when unset: 0.35 (half until 2026-11-29: at the level-11
 /// cap, experience about as at level 7 with half, silver a third more).
@@ -211,9 +278,16 @@ pub fn max_reward_level_from(value: Option<&str>) -> u16 {
     level_cap_from("SRP_PVB_MAX_REWARD_LEVEL", value, MAX_REWARD_LEVEL)
 }
 
-/// `SRP_PVB_MAX_DROP_LEVEL`: 1 to [`MOST_LEVEL`].
-pub fn max_drop_level_from(value: Option<&str>) -> u16 {
-    level_cap_from("SRP_PVB_MAX_DROP_LEVEL", value, MAX_DROP_LEVEL)
+/// `SRP_PVB_DROP_LEVELS` ([`DropLevels::parse`]); unset or empty is
+/// [`DropLevels::DEFAULT`], and so is a bad value, with an error in the log.
+pub fn drop_levels_from(value: Option<&str>) -> DropLevels {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return DropLevels::DEFAULT;
+    };
+    DropLevels::parse(value).unwrap_or_else(|why| {
+        log::error!("SRP_PVB_DROP_LEVELS is `{value}`: {why}. Using 12:40,13:40,14:20");
+        DropLevels::DEFAULT
+    })
 }
 
 fn var(name: &str) -> Option<String> {
@@ -260,10 +334,17 @@ pub fn max_reward_level() -> u16 {
     *VALUE.get_or_init(|| max_reward_level_from(var("SRP_PVB_MAX_REWARD_LEVEL").as_deref()))
 }
 
-/// [`max_drop_level_from`] of the environment, read once.
-pub fn max_drop_level() -> u16 {
-    static VALUE: std::sync::OnceLock<u16> = std::sync::OnceLock::new();
-    *VALUE.get_or_init(|| max_drop_level_from(var("SRP_PVB_MAX_DROP_LEVEL").as_deref()))
+/// [`drop_levels_from`] of the environment, read once.
+pub fn drop_levels() -> DropLevels {
+    static VALUE: std::sync::OnceLock<DropLevels> = std::sync::OnceLock::new();
+    *VALUE.get_or_init(|| {
+        if var("SRP_PVB_MAX_DROP_LEVEL").is_some() {
+            log::warn!(
+                "SRP_PVB_MAX_DROP_LEVEL is read no more: SRP_PVB_DROP_LEVELS gives the levels"
+            );
+        }
+        drop_levels_from(var("SRP_PVB_DROP_LEVELS").as_deref())
+    })
 }
 
 /// How many bots' maps the match server may keep in memory at once: what
@@ -311,9 +392,22 @@ mod tests {
         assert_eq!(max_reward_level_from(None), MAX_REWARD_LEVEL);
         assert_eq!(max_reward_level_from(Some("15")), 15);
         assert_eq!(max_reward_level_from(Some("0")), MAX_REWARD_LEVEL);
-        assert_eq!(max_drop_level_from(None), MAX_DROP_LEVEL);
-        assert_eq!(max_drop_level_from(Some("13")), 13);
-        assert_eq!(max_drop_level_from(Some("20")), MAX_DROP_LEVEL);
+        assert_eq!(drop_levels_from(None), DropLevels::DEFAULT);
+        assert_eq!(
+            drop_levels_from(Some(" 12:40, 13:40 ,14:20 ")),
+            DropLevels::DEFAULT
+        );
+        assert_eq!(drop_levels_from(Some("15:1,0:0")).weights()[15], 1);
+        for bad in [
+            "14",
+            "16:1",
+            "12:1,12:2",
+            "12:0",
+            "12:-1",
+            "12:4294967295,13:1",
+        ] {
+            assert_eq!(drop_levels_from(Some(bad)), DropLevels::DEFAULT, "{bad}");
+        }
         // The maps follow the cap only with the mode on.
         assert_eq!(maps_at_once(1, true, 5), 5);
         assert_eq!(maps_at_once(1, false, 5), 1);

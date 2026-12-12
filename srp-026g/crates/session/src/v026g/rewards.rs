@@ -81,11 +81,13 @@
 //!   [`MatchResult::paid_as`]; the owner's of 2026-10-16): its rows pay
 //!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default 0.35) of their silver
 //!   and experience, and so does the items' bonus counted from them and the
-//!   flat silver for staying to the end; reputation, the drop and the pay of
-//!   a level reached are as in any match, but at most at match level 11
-//!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
-//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop), and a player whose score
-//!   is 0 finds no drop (the owner's of 2026-12-03). It
+//!   flat silver for staying to the end; reputation and the pay of a level
+//!   reached are as in any match, but at most at match level 11
+//!   ([`super::pvb::MAX_REWARD_LEVEL`]). Its drop (and a drop card used on
+//!   its results) is an item of level 12, 13 or 14 at 40 %, 40 % and 20 %
+//!   whatever the match's level ([`Terms::pvb_drop_levels`],
+//!   `SRP_PVB_DROP_LEVELS`; the owner's of 2026-12-12), and a player whose
+//!   score is 0 finds no drop (the owner's of 2026-12-03). It
 //!   counts for no quest and no daily bonus, and, as every match with a bot
 //!   of the server's, moves no balance rating. **It pays only when it came to its own end** (the
 //!   mode's rule or the time limit) with its player in it (the owner's of
@@ -157,7 +159,7 @@ use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
 
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::drops::{self, DropTable, Drops, Rng};
+use survarium::v026g::drops::{self, DropTable, Drops, ItemLevels, Rng};
 use survarium::v026g::lobby::{
     self, AccountBody, BonusColumn, FULL_CONDITION, FullResult, ItemDescr, ResultRow,
     ServerMessage, TitleHolder, WireError, limits,
@@ -517,8 +519,9 @@ pub struct Terms {
     pub pvb_drop_chance: f64,
     /// Maximum reward-table level used for PvB (`SRP_PVB_MAX_REWARD_LEVEL`, default 11).
     pub pvb_max_reward_level: u16,
-    /// Maximum drop-table level used for PvB (`SRP_PVB_MAX_DROP_LEVEL`, default 11).
-    pub pvb_max_drop_level: u16,
+    /// The item levels a PvB drop is drawn among (`SRP_PVB_DROP_LEVELS`,
+    /// default 12, 13 and 14 at 40, 40 and 20).
+    pub pvb_drop_levels: super::pvb::DropLevels,
 }
 
 impl Terms {
@@ -528,7 +531,7 @@ impl Terms {
     /// `SRP_BALANCE_RATED_PLAYERS` (default 4), `SRP_PVB_PAY` (default
     /// 0.35), `SRP_PVB_FINISH_SILVER` (default 20,000), `SRP_PVB_MIN_ACTIONS`
     /// (default 8), `SRP_PVB_DROP_CHANCE` (default 1),
-    /// `SRP_PVB_MAX_REWARD_LEVEL` / `SRP_PVB_MAX_DROP_LEVEL` (default 11),
+    /// `SRP_PVB_MAX_REWARD_LEVEL` (default 11), `SRP_PVB_DROP_LEVELS`,
     /// the weights srp's matches are made with, srp's kill
     /// ([`pay::SRP_KILL`]) and the flat silver for staying to the end
     /// ([`pay::FINISH_SILVER`]).
@@ -547,7 +550,7 @@ impl Terms {
             pvb_min_actions: super::pvb::min_actions(),
             pvb_drop_chance: super::pvb::drop_chance(),
             pvb_max_reward_level: super::pvb::max_reward_level(),
-            pvb_max_drop_level: super::pvb::max_drop_level(),
+            pvb_drop_levels: super::pvb::drop_levels(),
         }
     }
 }
@@ -672,8 +675,8 @@ pub struct MatchReport {
     pub end: MatchEnd,
     pub match_level: u16,
     /// [`MatchResult::paid_as`]: a room with a PIN's screen takes no drop card, a
-    /// card on one against the server's bots rolls at its capped drop level
-    /// ([`super::pvb::drop_level`]). Kept as the two fields `private` and
+    /// card on one against the server's bots rolls at the PvB drop levels
+    /// ([`super::pvb::drop_weights`]). Kept as the two fields `private` and
     /// `vs_bots` ([`kept_pay`]); a report kept before them is paid as usual.
     #[serde(flatten, with = "kept_pay")]
     pub paid_as: PaidAs,
@@ -1611,8 +1614,8 @@ impl Results {
     }
 
     /// `46 03`: the account uses a drop card on the results screen of
-    /// `match_id` ([`use_drop_card`], at the match's drop level,
-    /// [`super::pvb::drop_level`]). One card for
+    /// `match_id` ([`use_drop_card`], at the match's drop levels,
+    /// [`super::pvb::drop_weights`]). One card for
     /// each player that finished the match, once (the owner's rule,
     /// 2026-10-20; the original's screen takes one card too:
     /// `docs/notes/drop_cards.md`). Refused, and nothing changed, for a
@@ -1622,7 +1625,7 @@ impl Results {
     /// for already, an item that is no drop card of the account, or a roll
     /// that gave nothing. Lock the account before calling it; mark it dirty
     /// after.
-    /// Returns the level the card rolled at and what the card did.
+    /// Returns the match's level and what the card did.
     ///
     /// The mark is the account's own ([`Account::drop_cards`]): it is
     /// checked and made under the account's lock, which the caller holds
@@ -1690,15 +1693,18 @@ impl Results {
         if account.drop_cards.contains(&match_id) {
             return Err(DropCardRefusal::Used);
         }
-        let level = super::pvb::drop_level(report.match_level, report.paid_as);
-        let used = use_card(account, card_item_id, level, table, rng)?;
+        let pvb = super::pvb::drop_levels();
+        let levels =
+            super::pvb::drop_weights(table, report.match_level, report.paid_as, &pvb)
+                .ok_or(DropCardRefusal::NoRoll)?;
+        let used = use_card(account, card_item_id, levels, table, rng)?;
         // Marked even when its `98` cannot be written: the card is spent
         // and the item given.
         account.drop_cards = kept;
         if let Err(at) = account.drop_cards.binary_search(&match_id) {
             account.drop_cards.insert(at, match_id);
         }
-        Ok((level, used))
+        Ok((report.match_level, used))
     }
 }
 
@@ -2201,9 +2207,6 @@ struct Shared<'a> {
     reward_level: u16,
     /// The reward level's multipliers: money, experience, reputation.
     multipliers: (f64, f64, f64),
-    /// Drop-table level, capped at [`super::pvb::MAX_DROP_LEVEL`] for PvE. The match's actual
-    /// level and equipment remain unchanged.
-    drop_level: u16,
     /// A test bot was in the match, or it is not a normal one
     /// ([`MatchResult::paid_as`]): nobody's balance rating moves.
     unrated: bool,
@@ -2230,11 +2233,6 @@ impl<'a> Shared<'a> {
             PaidAs::WithBots => result.match_level.min(terms.pvb_max_reward_level),
             PaidAs::Normal | PaidAs::PrivateRoom => result.match_level,
         };
-        let drop_level = super::pvb::drop_level_with(
-            result.match_level,
-            result.paid_as,
-            terms.pvb_max_drop_level,
-        );
         let multipliers = Dictionary::shared()
             .match_level(usize::from(reward_level))
             .map_or((1.0, 1.0, 1.0), |level| {
@@ -2254,7 +2252,6 @@ impl<'a> Shared<'a> {
             weights: pay_weights(result, terms),
             reward_level,
             multipliers,
-            drop_level,
             unrated: false,
             money_floor: 0,
         }
@@ -2901,15 +2898,22 @@ impl<'a> Shared<'a> {
                 let rolls = roll_chance >= 1.0
                     || f64::from(rng.below(10_000)) < roll_chance * 10_000.0;
                 if rolls {
-                    let level = self.drop_level.min(u16::from(u8::MAX)) as u8;
-                    let rolled = drops::roll(
+                    let rolled = super::pvb::drop_weights(
                         table,
-                        Dictionary::shared(),
-                        &account.owned_dict_ids(),
-                        level,
-                        0,
-                        rng,
-                    );
+                        self.result.match_level,
+                        self.result.paid_as,
+                        &self.terms.pvb_drop_levels,
+                    )
+                    .and_then(|levels| {
+                        drops::roll(
+                            table,
+                            Dictionary::shared(),
+                            &account.owned_dict_ids(),
+                            levels,
+                            0,
+                            rng,
+                        )
+                    });
                     if let Some(rolled) = rolled {
                         let (dropped, shown) = give_drop(account, &rolled, rng);
                         full.dropped = Some(shown);
@@ -3122,12 +3126,13 @@ pub struct DropCardUse {
 }
 
 /// Use a drop card (the voucher `drop_card`, the screen's stash map): one
-/// card for one roll of the `drop_card_drop` table, which always gives.
-/// `match_level` is the drop level of the match the screen shows
-/// ([`super::pvb::drop_level`]). Refused, and nothing changed, when the
-/// item is no drop card of the account ([`DropCardRefusal::NoCard`]) or
-/// the roll gives nothing ([`DropCardRefusal::NoRoll`]): deny with the
-/// game's `st_cannot_use_drop_card`. The lobby goes through
+/// card for one roll of the `drop_card_drop` table, which always gives, at
+/// the table's row of `match_level` (a match of players'; one against the
+/// server's bots goes by [`super::pvb::drop_weights`]). Refused, and nothing
+/// changed, when the item is no drop card of the account
+/// ([`DropCardRefusal::NoCard`]) or the roll gives nothing
+/// ([`DropCardRefusal::NoRoll`]): deny with the game's
+/// `st_cannot_use_drop_card`. The lobby goes through
 /// [`Results::use_drop_card`], which allows one card a finisher of a match.
 pub fn use_drop_card(
     account: &mut Account,
@@ -3135,20 +3140,18 @@ pub fn use_drop_card(
     match_level: u16,
     rng: &mut Rng,
 ) -> Result<Result<DropCardUse, WireError>, DropCardRefusal> {
-    use_card(
-        account,
-        card_item_id,
-        match_level,
-        &Drops::shared().drop_card,
-        rng,
-    )
+    let table = &Drops::shared().drop_card;
+    let levels = table
+        .row(u8::try_from(match_level).unwrap_or(u8::MAX))
+        .ok_or(DropCardRefusal::NoRoll)?;
+    use_card(account, card_item_id, ItemLevels::Row(levels), table, rng)
 }
 
-/// [`use_drop_card`] with the table rolled.
+/// [`use_drop_card`] with the table rolled, its item level drawn by `levels`.
 fn use_card(
     account: &mut Account,
     card_item_id: u32,
-    match_level: u16,
+    levels: ItemLevels,
     table: &DropTable,
     rng: &mut Rng,
 ) -> Result<Result<DropCardUse, WireError>, DropCardRefusal> {
@@ -3165,10 +3168,9 @@ fn use_card(
     if owned.dict_id != card || owned.condition_or_stack == 0 {
         return Err(DropCardRefusal::NoCard);
     }
-    let level = match_level.min(u16::from(u8::MAX)) as u8;
     // Rolled before anything changes: a roll that gives nothing keeps the
     // card.
-    let rolled = drops::roll(table, dictionary, &account.owned_dict_ids(), level, 0, rng)
+    let rolled = drops::roll(table, dictionary, &account.owned_dict_ids(), levels, 0, rng)
         .ok_or(DropCardRefusal::NoRoll)?;
     let (dropped, shown) = give_drop(account, &rolled, rng);
     let cards_left = match account

@@ -247,6 +247,15 @@ fn unit(rng: &mut Rng) -> f32 {
 }
 
 impl DropTable {
+    /// The item-level weights of a match of `match_level` (0..=20, the last
+    /// row past them), the index being the level: what [`roll`] draws by.
+    pub fn row(&self, match_level: u8) -> Option<&[u32]> {
+        self.levels
+            .get(usize::from(match_level))
+            .or(self.levels.last())
+            .map(Vec::as_slice)
+    }
+
     /// The chance, of 1, that a roll gives an item at all.
     pub fn item_chance(&self) -> f32 {
         let total: u32 = self.categories.iter().map(|group| group.weight).sum();
@@ -302,22 +311,27 @@ impl DropTable {
     }
 
     /// As [`Self::candidates`], but the items nearest to `level` when the
-    /// category has none of it.
+    /// category has none of it: of level `most` at most, when given.
     pub fn nearest_candidates(
         &self,
         dictionary: &Dictionary,
         category: u8,
         level: u8,
+        most: Option<u8>,
     ) -> Vec<&'static ItemParams> {
         let exact = self.candidates(dictionary, category, level);
         if !exact.is_empty() {
             return exact;
         }
+        let near = || {
+            droppable(dictionary, category)
+                .filter(move |params| most.is_none_or(|most| params.item_level <= most))
+        };
         let distance = |params: &ItemParams| params.item_level.abs_diff(level);
-        let Some(nearest) = droppable(dictionary, category).map(distance).min() else {
+        let Some(nearest) = near().map(distance).min() else {
             return exact;
         };
-        droppable(dictionary, category)
+        near()
             .filter(|params| distance(params) == nearest)
             .collect()
     }
@@ -379,7 +393,37 @@ fn rolled(table: &DropTable, dictionary: &Dictionary, params: &ItemParams, rng: 
     }
 }
 
-/// One roll of `table` for a match of `match_level` (0..=20), with
+/// How a roll draws its item level: by weights whose index is the level.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ItemLevels<'a> {
+    /// A match's row of the table ([`DropTable::row`]): a category with no
+    /// item of the level drawn gives one of the nearest level, above or below.
+    Row(&'a [u32]),
+    /// Weights that bound the level ([srp] a match against bots): the nearest
+    /// level is never above the highest weighted one.
+    AtMost(&'a [u32]),
+}
+
+impl ItemLevels<'_> {
+    fn weights(&self) -> &[u32] {
+        match self {
+            Self::Row(weights) | Self::AtMost(weights) => weights,
+        }
+    }
+
+    /// The highest level the nearest-level fallback may take, if bounded.
+    fn most(&self) -> Option<u8> {
+        match self {
+            Self::Row(_) => None,
+            Self::AtMost(weights) => {
+                let top = weights.iter().rposition(|&weight| weight > 0).unwrap_or(0);
+                Some(u8::try_from(top).unwrap_or(u8::MAX))
+            }
+        }
+    }
+}
+
+/// One roll of `table` with the item level drawn by `levels`, with
 /// `bonus_percent` more chance of an item
 /// ([`PlaytimeDependence::bonus_percent`], or 0), for a player who has the
 /// items `owned` (dictionary ids). `None` is no drop.
@@ -387,7 +431,7 @@ pub fn roll(
     table: &DropTable,
     dictionary: &Dictionary,
     owned: &[u16],
-    match_level: u8,
+    levels: ItemLevels,
     bonus_percent: u32,
     rng: &mut Rng,
 ) -> Option<Drop> {
@@ -409,18 +453,14 @@ pub fn roll(
         .filter(|group| group.categories != [NOTHING] && group.categories.iter().any(gives))
         .collect();
     let weights: Vec<u32> = groups.iter().map(|group| group.weight).collect();
-    let row = table
-        .levels
-        .get(usize::from(match_level))
-        .or(table.levels.last())?;
     // The group once, so that each keeps its share of the drops; then its
     // category and the level until some item has them.
     let group = groups[rng.pick(&weights)?];
     let pick = |nearest: bool, rng: &mut Rng| {
         let category = group.categories[rng.below(group.categories.len() as u32) as usize];
-        let level = rng.pick(row).unwrap_or(0) as u8;
+        let level = rng.pick(levels.weights()).unwrap_or(0) as u8;
         let mut candidates = if nearest {
-            table.nearest_candidates(dictionary, category, level)
+            table.nearest_candidates(dictionary, category, level, levels.most())
         } else {
             table.candidates(dictionary, category, level)
         };
@@ -547,11 +587,11 @@ mod tests {
         assert!(rifles.iter().any(|params| params.dict_id == 13));
         // No rifle of level 0: nothing, or the nearest level if asked.
         assert!(generic.candidates(dictionary, 8, 0).is_empty());
-        let low = generic.nearest_candidates(dictionary, 8, 0);
+        let low = generic.nearest_candidates(dictionary, 8, 0, None);
         assert!(!low.is_empty());
         let level = low[0].item_level;
         assert!(level > 0 && low.iter().all(|params| params.item_level == level));
-        assert_eq!(generic.nearest_candidates(dictionary, 8, 5), rifles);
+        assert_eq!(generic.nearest_candidates(dictionary, 8, 5, None), rifles);
         // Premium copies never drop: their weight is 0.
         for category in [8, 13, 14, 15, 16, 17] {
             for level in 0..16 {
@@ -573,6 +613,49 @@ mod tests {
         assert_eq!(generic.candidates(dictionary, 28, 3)[0].dict_id, 214);
         assert_eq!(generic.candidates(dictionary, 29, 3)[0].dict_id, 215);
         assert!(generic.candidates(dictionary, 0, 3).is_empty());
+    }
+
+    /// A category whose items are all above the highest weighted level (as
+    /// one of only level 15 is for the PvB weights' 14): bounded weights give
+    /// none of it, a match's row the nearest level above.
+    #[test]
+    fn bounded_levels_never_fall_back_above_their_highest() {
+        let dictionary = Dictionary::shared();
+        let generic = &Drops::shared().generic;
+        let mut checked = 0;
+        for group in &generic.categories {
+            for &category in &group.categories {
+                if category == NOTHING || generic.level_independent.contains(&category) {
+                    continue;
+                }
+                let Some(lowest) = droppable(dictionary, category)
+                    .map(|params| params.item_level)
+                    .min()
+                    .filter(|&lowest| lowest > 0)
+                else {
+                    continue;
+                };
+                let table = DropTable {
+                    categories: vec![CategoryGroup {
+                        weight: 1,
+                        categories: vec![category],
+                    }],
+                    ..generic.clone()
+                };
+                let mut weights = [0; 16];
+                weights[usize::from(lowest - 1)] = 1;
+                let mut rng = Rng::new(u64::from(category));
+                for _ in 0..50 {
+                    let bounded = ItemLevels::AtMost(&weights);
+                    assert_eq!(roll(&table, dictionary, &[], bounded, 0, &mut rng), None);
+                    let row = ItemLevels::Row(&weights);
+                    let drop = roll(&table, dictionary, &[], row, 0, &mut rng).unwrap();
+                    assert_eq!(item_params(drop.dict_id).unwrap().item_level, lowest);
+                }
+                checked += 1;
+            }
+        }
+        assert!(checked > 3, "{checked} categories");
     }
 
     #[test]
@@ -601,7 +684,7 @@ mod tests {
                 for level in 0..=20 {
                     assert!(
                         table
-                            .nearest_candidates(dictionary, category, level)
+                            .nearest_candidates(dictionary, category, level, None)
                             .iter()
                             .all(|params| params.dict_id != dict_id),
                         "{dict_id} at level {level}"
@@ -620,7 +703,7 @@ mod tests {
         // Gold is paid in silver: its counts times 100, by its own pairs.
         let gold = item_params(dictionary.item_named(GOLD_ITEM).unwrap().dict_id).unwrap();
         for _ in 0..10_000 {
-            let Some(drop) = roll(generic, dictionary, &[], 5, 0, &mut rng) else {
+            let Some(drop) = roll(generic, dictionary, &[], ItemLevels::Row(generic.row(5).unwrap()), 0, &mut rng) else {
                 continue;
             };
             drops += 1;
@@ -669,7 +752,7 @@ mod tests {
         // The first game of a play period: twice the chance.
         let mut drops = 0;
         for _ in 0..10_000 {
-            drops += u32::from(roll(generic, dictionary, &[], 5, 100, &mut rng).is_some());
+            drops += u32::from(roll(generic, dictionary, &[], ItemLevels::Row(generic.row(5).unwrap()), 100, &mut rng).is_some());
         }
         assert!(
             (7800..8200).contains(&drops),
@@ -684,7 +767,7 @@ mod tests {
         let mut rng = Rng::new(11);
         for _ in 0..500 {
             // A new player: a weapon or armour of level 1 or 2, best rarity.
-            let drop = roll(&drops.new_player, dictionary, &[], 0, 0, &mut rng).unwrap();
+            let drop = roll(&drops.new_player, dictionary, &[], ItemLevels::Row(drops.new_player.row(0).unwrap()), 0, &mut rng).unwrap();
             let item = dictionary.item(drop.dict_id).unwrap();
             assert!(matches!(item.category, 1..=8 | 13..=17), "{}", item.name);
             assert!(!item.is_stack);
@@ -693,7 +776,7 @@ mod tests {
             assert_eq!(drop.rarity, 3);
 
             // A drop card: a cosmetic, armour or a weapon.
-            let drop = roll(&drops.drop_card, dictionary, &[], 20, 0, &mut rng).unwrap();
+            let drop = roll(&drops.drop_card, dictionary, &[], ItemLevels::Row(drops.drop_card.row(20).unwrap()), 0, &mut rng).unwrap();
             let item = dictionary.item(drop.dict_id).unwrap();
             assert!(
                 matches!(item.category, 1..=8 | 13..=17 | 25 | 26),
@@ -719,15 +802,15 @@ mod tests {
         let (missing, owned) = cosmetics.split_last().unwrap();
         let mut rng = Rng::new(5);
         for _ in 0..300 {
-            let drop = roll(&table, dictionary, owned, 20, 0, &mut rng).unwrap();
+            let drop = roll(&table, dictionary, owned, ItemLevels::Row(table.row(20).unwrap()), 0, &mut rng).unwrap();
             assert_eq!(drop.dict_id, *missing);
             // Every one owned: a table of cosmetics alone gives nothing.
-            assert_eq!(roll(&table, dictionary, &cosmetics, 20, 0, &mut rng), None);
+            assert_eq!(roll(&table, dictionary, &cosmetics, ItemLevels::Row(table.row(20).unwrap()), 0, &mut rng), None);
         }
         // The drop card's own table: a player with every cosmetic finds gear.
         let card = &Drops::shared().drop_card;
         for _ in 0..300 {
-            let drop = roll(card, dictionary, &cosmetics, 20, 0, &mut rng).unwrap();
+            let drop = roll(card, dictionary, &cosmetics, ItemLevels::Row(card.row(20).unwrap()), 0, &mut rng).unwrap();
             assert!(!cosmetics.contains(&drop.dict_id), "{drop:?}");
         }
     }
@@ -769,7 +852,7 @@ mod tests {
         let mut shares = |owned: &[u16]| {
             let mut counts = [0u32; 2];
             for _ in 0..rolls {
-                let drop = roll(&table, dictionary, owned, 10, 0, &mut rng).unwrap();
+                let drop = roll(&table, dictionary, owned, ItemLevels::Row(table.row(10).unwrap()), 0, &mut rng).unwrap();
                 let category = dictionary.item(drop.dict_id).unwrap().category;
                 if let Some(at) = COSMETIC_CATEGORIES.iter().position(|&c| c == category) {
                     counts[at] += 1;
@@ -804,7 +887,7 @@ mod tests {
         }];
         let mut rng = Rng::new(3);
         for _ in 0..300 {
-            let drop = roll(&table, dictionary, &[], 5, 0, &mut rng).unwrap();
+            let drop = roll(&table, dictionary, &[], ItemLevels::Row(table.row(5).unwrap()), 0, &mut rng).unwrap();
             let params = item_params(drop.dict_id).unwrap();
             assert_eq!(drop.count % params.clip_size, 0);
             assert!((60..=150).contains(&drop.count));
@@ -902,7 +985,7 @@ mod tests {
             assert_eq!(params.drop_weight, 0, "{name}");
             for table in tables {
                 for level in 0..=15 {
-                    let pool = table.nearest_candidates(dictionary, item.category, level);
+                    let pool = table.nearest_candidates(dictionary, item.category, level, None);
                     assert!(pool.iter().all(|candidate| candidate.dict_id != dict_id), "{name}");
                 }
             }
