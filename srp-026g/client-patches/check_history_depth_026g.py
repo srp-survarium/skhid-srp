@@ -16,9 +16,10 @@ Each case runs the game's own code:
   (0x2CC02D), for a game at every max_ping_time_in_ms a game may have, with
   -debug_hash_mismatch and on a server: the original's 11 at 250 ms is the
   build's 21; 16 at 500 ms is 21; 21 and more, the 128 and the server's 1 are
-  the original's; every other register and the frame's slot the original's
-  for the same count; the cook's room (the constructor's 112 MiB at
-  0x2CBBB7) holds each;
+  the original's, but the 128 is 31 in the build (what patch 355 leaves the
+  cook's room holds); every other register and the frame's slot the
+  original's for the same count; the cook's room holds each (the constructor,
+  0x2CBB50, run to its end: 112 MiB in the original, 24 MiB in the build);
 - the states' pool (0x2D3EA0) over those bytes: its capacity the count, as
   many states chained free, a state apart;
 - the search a verdict on an own input makes (0x27E6B0 from discard_input
@@ -32,7 +33,7 @@ import struct
 import sys
 
 from unicorn import Uc, UcError, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
+from unicorn.x86_const import UC_X86_REG_EIP, UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, \
     UC_X86_REG_ESI, UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP, UC_X86_REG_EFLAGS
 
 import patch_026g as base
@@ -44,6 +45,9 @@ COUNT_FROM, ROOM_PASSED, ROOM_REFUSED = 0x2CBFDC, 0x2CC081, 0x2CC02D
 DEBUG_HASH_MISMATCH, MAX_PING = 0x1F1D32C, 0xA71148
 COOK_ROOM_INIT = 0x2CBBB7              # mov dword [cook + 28h], 7000000h
 COOK_ROOM = 0x7000000
+COOK_MADE, COOK_ROOM_START = 0x2CBB50, 0x9261E5C   # the cook's constructor; its room's start, then its bytes
+COOK_CALLS = {0x2CBB83: 0x2CBB89, 0x2CBBC7: 0x2CBBCC}  # GetCurrentThreadId, register_cook: stepped over
+ROOM_KEPT = 24 << 20                   # patch 355: the bytes the cook keeps
 POOL_BUILD = 0x2D3EA0                  # eax = the bytes, [esp+4] the pool, [esp+8] its buffer; ret 8
 POOL_FREE, POOL_HELD, POOL_CAPACITY, POOL_BUFFER = 0x20, 0x24, 0x28, 0x2C
 STATE_BEFORE = 0x27E6B0                # eax = the history's list, ecx = a time: the newest state before it
@@ -53,6 +57,7 @@ STATES_ROOM = 27 * STATE
 REGISTERS = (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EBX, UC_X86_REG_ESI, UC_X86_REG_EDI,
              UC_X86_REG_EBP, UC_X86_REG_ESP)
 GAME, GAME_BUILT = 11, 21
+ROOM_STATES = 31                       # patch 355: what the cook's 24 MiB hold, the most a world keeps
 
 
 class Game:
@@ -66,7 +71,10 @@ class Game:
             emu.mem_map(at, size, UC_PROT_ALL)
         for at in (STOP, ROOM_PASSED, ROOM_REFUSED):
             emu.hook_add(UC_HOOK_CODE, self.on_stop, begin=at, end=at)
+        for at, past in COOK_CALLS.items():
+            emu.hook_add(UC_HOOK_CODE, lambda emu, *_, past=past: emu.reg_write(UC_X86_REG_EIP, past), begin=at, end=at)
         self.stopped = None
+        self.room = COOK_ROOM
 
     def on_stop(self, emu, address, size, _):
         self.stopped = address
@@ -91,18 +99,26 @@ class Game:
         assert self.stopped is not None, f"{va:#x} did not come to a stop"
         return self.stopped, tuple(self.emu.reg_read(register) for register in REGISTERS)
 
-    def count(self, align, debug, server, max_ping, room=COOK_ROOM):
+    def count(self, align, debug, server, max_ping, room=None):
         """The cook's count: (where it went on, the registers there, the frame's slot of the world's bytes)."""
         frame, cook = STACK + 0x8000, MEMORY + 0x100
         self.emu.mem_write(DEBUG_HASH_MISMATCH, bytes([debug]))
         self.word(MAX_PING, max_ping)
         self.emu.mem_write(cook, bytes(0x40))
-        self.word(cook + 0x28, room)
+        self.word(cook + 0x28, self.room if room is None else room)
         self.emu.mem_write(cook + 0x2C, bytes([server]))
         self.word(frame - 0x14, cook)
         self.word(frame + 0x30, 0)
         stopped, registers = self.run(COUNT_FROM, frame - 0x100 - align, {UC_X86_REG_EBP: frame})
         return stopped, registers, self.read(frame + 0x30)
+
+    def cook_made(self, align):
+        """The cook's constructor run to its return: its room's (start, bytes)."""
+        sp = STACK + 0x8000 - align - 4
+        self.word(sp, STOP)
+        self.run(COOK_MADE, sp, {})
+        self.room = self.read(COOK_ROOM_START + 4)
+        return self.read(COOK_ROOM_START), self.room
 
     def pool(self, align, states):
         """The states' pool built over `states` states' bytes: (capacity, held, its free states)."""
@@ -154,15 +170,20 @@ def check(original, built):
                f"{name}: the cook's room is 112 MiB (0x2CBBB7)")
     for align in range(4):
         stock, ours = Game(original), Game(built)
+        expect(stock.cook_made(align) == (0x2261E38, COOK_ROOM), "the original's cook: its room is 112 MiB")
+        expect(ours.cook_made(align) == (0x2261E38, ROOM_KEPT), "the build's cook: its room is 24 MiB")
         # (debug, server, max_ping_time_in_ms) -> the original's count, the build's
         cases = [((0, 0, ping), ((ping + 250) // 50 + 1, max((ping + 250) // 50 + 1, GAME_BUILT)))
                  for ping in range(250, 1001, 50)]
-        cases += [((1, 0, 250), (128, 128)), ((1, 1, 250), (128, 128)), ((0, 1, 250), (1, 1)), ((0, 1, 1000), (1, 1))]
+        cases += [((1, 0, 250), (128, ROOM_STATES)), ((1, 1, 250), (128, ROOM_STATES)), ((0, 1, 250), (1, 1)),
+                  ((0, 1, 1000), (1, 1))]
         for (debug, server, ping), (was, now) in cases:
             what = f"debug {debug}, server {server}, max ping {ping}"
-            went = [game.count(align, debug, server, ping) for game in (stock, ours)]
-            for (stopped, registers, slot), states, name in zip(went, (was, now), ("original", "build")):
-                expect(stopped == ROOM_PASSED, f"{what}: the {name}'s world fits the cook's room")
+            # both over the original's room, so that every register can be compared (EAX is the room)
+            went = [game.count(align, debug, server, ping, room=COOK_ROOM) for game in (stock, ours)]
+            for (stopped, registers, slot), states, game, name in zip(went, (was, now), (stock, ours),
+                                                                      ("original", "build")):
+                expect(stopped == ROOM_PASSED and slot <= game.room, f"{what}: the {name}'s world fits its cook's room")
                 expect(registers[4] == states * STATE, f"{what}: the {name} keeps {states} ({registers[4] // STATE})")
                 expect(slot == registers[5] == states * STATE + CORE_AND_PLAYERS,
                        f"{what}: the {name}'s world's bytes in EDI and the frame's slot ({slot:#x})")
@@ -198,8 +219,8 @@ def check(original, built):
                     expect(found == 0, f"the {name}: no state before a tick {back} ms back")
     print(f"history_depth: {checks} checks pass (a game's world keeps {GAME_BUILT} states where the original keeps "
           f"{GAME}: a verdict on an own input finds its state up to {50 * (GAME_BUILT - 2)} ms after the tick, "
-          f"{50 * (GAME - 2)} in the original; -debug_hash_mismatch's 128, a server's 1 and a larger "
-          f"max_ping_time_in_ms as the original)")
+          f"{50 * (GAME - 2)} in the original; a server's 1 and a larger max_ping_time_in_ms as the original, "
+          f"-debug_hash_mismatch's 128 the {ROOM_STATES} the cook's room holds)")
 
 
 def main():
