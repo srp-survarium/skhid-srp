@@ -100,6 +100,10 @@ The build reads `server-game-data.db` in the output directory by default.
 Set `SRP_GAME_DATA` to the absolute path of the file mounted on the lab
 server to use another location. `srp-lab-template` generates the sorted
 equipment file from those data and the arena linker embeds it in the EXE.
+The helper reads the JSON data in `servers/web-server/damage/calc.js` from
+the same checkout for the simulator names and animation comments. Editable
+values always come from the lab game data. Older files stay valid. Players
+who want the new labels can move their file aside and launch the updated EXE.
 The EXE also carries the lab address, public sign-in key, separate
 `Documents\survarium_balance` folder and required release patch list.
 

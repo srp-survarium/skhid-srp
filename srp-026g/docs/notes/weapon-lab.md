@@ -46,6 +46,36 @@ is sorted alphabetically. Armour keys include their directory, so
 Older short names work where they identify one item. Revision 94 has 46 sets.
 Five have editable bonuses. The rest have empty sections.
 
+### Copying values from the simulator
+
+Find the weapon by its section name or its English simulator name. The **Recoil**
+and **Way back** blocks follow the order of the simulator's **Custom gun**
+panel. Copy the number in the input box into the matching line, leaving the
+key unchanged. For Up and Climb limit the adjacent degree readout is a preview.
+The default Kick time follows Fire rate. The file keeps the full value even
+when the simulator rounds it to the nearest millisecond.
+
+| Simulator field | File key | Meaning |
+| --- | --- | --- |
+| Fire rate | `rpm` | Rounds per minute |
+| Up min and max | `top_min`, `top_max` | Vertical range in simulator input units |
+| Left and Right min and max | `left_min`, `left_max`, `right_min`, `right_max` | Horizontal ranges |
+| Taper | `recoil` | How much kick remains as the view climbs |
+| Climb limit | `recoil_limit` | Upper bound on climb |
+| Kick time | `kick_time` | Seconds to reach full kick |
+| First shot and First shot after | `first_shot`, `first_shot_after` | Multiplier and reset time in seconds |
+| Aimed and Crouched | `aimed_recoil`, `crouch_recoil` | Multipliers |
+| Delay | `recoil_delay` | Seconds before recovery |
+| Pull, Build-up and Brake | `pid_p`, `pid_i`, `pid_d` | Recovery controls |
+
+**Camera wobble** and **Gun kick** are read-only animation peaks from the
+simulator. The file shows them for weapons listed there. Camera wobble moves
+the view. Gun kick moves the gun in the view. **Hip shake** is a separate
+recoil effect that plays while firing without aiming. The simulator's camera
+and gun controls change its preview only.
+
+### Editing the file
+
 Use a section per item or set with `name = value` lines. A `#` starts a comment.
 
   ```

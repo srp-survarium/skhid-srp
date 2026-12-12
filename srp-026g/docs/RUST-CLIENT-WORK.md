@@ -41,6 +41,13 @@ playable faction. The updated EXE opened under Wine at 2560×1440 with
 the complete file installed. Automatic creation on a fresh install and
 two-player changes to held equipment are still unverified in play.
 
+The simulator's Custom gun labels now accompany the editable values in the
+balance build. For the 79 listed weapons the calculator also supplies signed
+camera and gun animation peaks as read-only comments. These are separate
+from hip shake. Both template tests passed. The generated default file has
+the same 421 sections and 6,080 values as before. The updated EXE contains
+that template and has not been played. No match or protocol change.
+
 The earlier balance executable was built with the revision 94 patch list. Its
 Unicorn world round trip passed 60 cases but the coverage check still
 reports 0x2DB7F3 and 0x2F7D5B. A native session with two games still needs

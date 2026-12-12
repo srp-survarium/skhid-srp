@@ -49,7 +49,8 @@ template=$(mktemp)
 trap 'rm -f "$template"' EXIT
 cd "$root"
 SRP_GAME_DATA="${SRP_GAME_DATA:-$out/server-game-data.db}" "$root/tools/dev" cargo run --quiet --locked --release \
-    --manifest-path srp-026g/Cargo.toml -p survarium --bin srp-lab-template >"$template"
+    --manifest-path srp-026g/Cargo.toml -p survarium --bin srp-lab-template -- \
+    srp-026g/servers/web-server/damage/calc.js >"$template"
 [[ -s $template ]] || die "empty equipment lab template"
 export SRP_LAB_TEMPLATE="$template"
 cd "$root/srp-026g/client-patches"
