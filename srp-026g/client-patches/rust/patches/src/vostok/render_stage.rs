@@ -146,37 +146,52 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
     Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
 }
 
-/// Which of the renderer's two forward stages runs (stage_forward +94h).
+/// Which of the renderer's two forward stages runs (stage_forward +94h),
+/// with what decides whether its copy of generic0 into generic1 can be read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForwardStage {
-    /// 0: the opaque forward models' (slot 15).
-    Opaque,
-    /// 1: the sky's (slot 13).
-    Sky,
+    /// 0: the opaque forward models' (slot 15). `rain`: the frame's
+    /// environment has use_rain, without which the rain stage, whose effect
+    /// names generic1, draws nothing (stage_rain::execute 0x1ADB5B).
+    Opaque { rain: bool },
+    /// 1: the sky's (slot 13). `empty`: it lists no model to draw.
+    Sky { empty: bool },
 }
 
 /// The forward stage at `forward.copy`, before its copy of generic0 into
-/// generic1: which stage it is and whether it lists no model to draw (None
-/// for a mode neither stage has).
-pub fn forward_copy(ctx: &Context<'_>) -> Option<(ForwardStage, bool)> {
+/// generic1 (None for a mode neither stage has, or no scene view).
+pub fn forward_copy(ctx: &Context<'_>) -> Option<ForwardStage> {
     // SAFETY: the site's EBX is the stage executing (the renderer's, alive
-    // with it), +94h a field its constructor wrote; EBP its execute's frame,
-    // whose two list words it wrote before the site (0x1ABA0E, 0x1ABA15).
-    let (mode, begin, end) = unsafe {
+    // with it), +94h a field its constructor wrote.
+    let (stage, mode) = unsafe {
         let stage = raw::site::forward_copy::stage(ctx)?;
-        let frame = raw::site::forward_copy::frame(ctx)?;
-        (stage.mode().read(), frame.models_begin().read(), frame.models_end().read())
+        (stage, stage.mode().read())
     };
-    let stage = match mode {
-        0 => ForwardStage::Opaque,
-        1 => ForwardStage::Sky,
-        _ => return None,
-    };
-    Some((stage, begin == end))
+    match mode {
+        0 => {
+            // SAFETY: the stage's renderer context (+4, the renderer's for
+            // its life) and the scene view renderer::render stored in it for
+            // this frame before the stages ran, alive for the frame; its
+            // use_rain byte is the one execute read at 0x1AB98B.
+            let rain = unsafe { stage.context()?.scene_view()?.use_rain().read() };
+            Some(ForwardStage::Opaque { rain: rain != 0 })
+        }
+        1 => {
+            // SAFETY: the site's EBP is the stage's execute's frame, whose
+            // two list words it wrote before the site (0x1ABA0E, 0x1ABA15).
+            let (begin, end) = unsafe {
+                let frame = raw::site::forward_copy::frame(ctx)?;
+                (frame.models_begin().read(), frame.models_end().read())
+            };
+            Some(ForwardStage::Sky { empty: begin == end })
+        }
+        _ => None,
+    }
 }
 
 /// What `forward.copy`'s skip leaves: ESI 0, as the skipped span does
-/// (0x1ABAC9), for the sky's draw that pushes it (0x1ABB04).
+/// (0x1ABAC9), for the sky's draw that pushes it (0x1ABB04) and the opaque
+/// stage's target slots (0x1ABB63..0x1ABBB1).
 pub fn skip_forward_copy(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Esi, 0);
 }

@@ -687,6 +687,8 @@ va	status	ref_021d	name
 0x001ab5a0	reviewed	0x0012238f	vostok::render::stage_forward::render_opaque_models
 0x001ab750	reviewed	0x001224a4	vostok::render::stage_forward::execute_foreground
 0x001ab900	reviewed	0x001225c8	vostok::render::stage_forward::execute
+0x001ac640	reviewed	0x00122e18	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate> [descriptive]
+0x001ac6a0	reviewed	0x00122e5e	stlp_std::priv::__find_if<vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate>
 0x001ac870	reviewed	0x001245d1	vostok::render::stage_screen_space_reflections::stage_screen_space_reflections
 0x001acb90	reviewed	0x0012483d	vostok::render::stage_screen_space_reflections::render_forward_model
 0x001ace60	reviewed	0x00124998	vostok::render::stage_screen_space_reflections::render_models_with_reflections

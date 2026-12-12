@@ -239,7 +239,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/shadow_cache_kept.rs`, `src/shadow_cache_kept.toml`, `src/vostok/shadow_cache.rs` | Patch 230: a sun cascade that did not move keeps its cache (`../docs/notes/renderer-026g.md` 4.5): with a scroll of 0 (`shadow_direct.scroll` 0x173640) its map is the cache's CopyResource instead of the copy_shadow_map draw, and without a static caster drawn into it that frame (`shadow_direct.static_draw` 0x173892) its cache is neither cleared (`shadow_direct.cache_clear` 0x173719) nor copied back (`shadow_direct.cache_copy` 0x1739FD); only with the CopyResource copy-back (feature level 10_1, r_csm_depth_stencil_copy); rendering only |
 | `rust/patches/src/sun_shadow_blend.rs`, `src/sun_shadow_blend.toml`, `src/vostok/sun_shadow_mask.rs` | Patch 341: a sun cascade's shadow pass (`stage_shadow_mask::execute` 0x1A1910) is also given the next cascade's map, matrix and bias (`t_cascaded_shadow_map_next`, `view_to_shadow_next`, `z_bias_next`; hosts registered at `shadow_mask.constructed` 0x1A14FC, set at `shadow_mask.cascade_constants` 0x1A2008), for the pack `sun-shadow`'s programs, which draw a cascade's rim from both (`../docs/notes/renderer-026g.md` 4.6); the game's own programs name none of them; rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
-| `rust/patches/src/forward_sky_copy.rs`, `src/forward_sky_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: the sky's forward stage (slot 13) copies generic0 into generic1 only when it lists a model to draw (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (+94h 1) with no model; nothing reads generic1 before the next copy into it, so the picture is the same; rendering only |
+| `rust/patches/src/forward_copy.rs`, `src/forward_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: a forward stage copies generic0 into generic1 only where a reader may be (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (slot 13, +94h 1) with no model, and for the opaque stage (slot 15, +94h 0) in an environment without use_rain (scene view +2C8h): its list has no water, and the one effect after it that names generic1 before the next write of the whole of it is the rain's; so the picture is the same; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
 | `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve `temporal-aa@5`; rendering only |
@@ -7964,18 +7964,31 @@ stage as before. Both applies stay: the picture is the one the game drew.
 
 Rendering only: nothing a match computes.
 
-## The sky's forward stage copies the scene only for its models (patch 224, unreleased)
+## A forward stage copies the scene only where a reader may be (patch 224, unreleased)
 
-stage_forward::execute copies generic0 into generic1 (CopyResource, 0x1ABAAD) before it draws
-its forward models, which read the copy. The sky's stage (slot 13) copies also when it lists no
-model, and then draws nothing: on a map without forward sky models, a full-screen copy of the
-scene each frame that nothing reads. The next reader copies first: the reflections' stage (slot
-14) copies before it draws and draws nothing without water, and the opaque forward stage (slot 15)
-always copies (`../docs/notes/renderer-026g.md` 9.2).
+stage_forward::execute copies generic0 into generic1 (CopyResource, 0x1ABAAD) before it draws: a
+full-screen copy of the scene in each of the two forward stages, each frame, whatever they draw
+(`../docs/notes/renderer-026g.md` 9.2).
 
-Patch 224 hooks the stage before the copy (`forward.copy` 0x1ABA55) and, for the sky's stage with
-no model, goes past it to its marker (0x1ABADE) with ESI 0, as the copy's span leaves it. The
-opaque stage keeps its copy. The picture is the one the game drew.
+- The sky's stage (slot 13) with no model draws nothing, and the next reader copies first: the
+  reflections' stage (slot 14) copies before it draws its water and draws nothing without water.
+- The opaque stage (slot 15) takes the water out of its list (`remove_if` with
+  `remove_models_with_local_reflections_predicate`, 0x1ABA1E..0x1ABA39: material effects byte +7,
+  the `forward_default_simpe_water` effect, the one material effect that names generic1), so
+  nothing it draws reads the copy. Every later reader of generic1 comes after a pass that writes
+  the whole of it: the OLTA resolve (slot 19, `olta_blend` into generic1 before `apply_distortion`
+  reads it) and the post-process (`complex_blend` into generic1 before the anti-aliasing and
+  sharpen passes read it). Between the copy and the resolve one effect names generic1: the rain's
+  (slot 17) technique 0, `rain.ps` with `t_frame_color`. stage_rain::execute applies only
+  technique 1, the sprite drops, which do not read it, and draws nothing unless the scene view's
+  `use_rain` (+2C8h) is set (the first of its gates, 0x1ADB5B). renderer::render clears generic1
+  before the stages (0x13D468), so nothing of a copy lasts into the next frame.
+
+Patch 224 hooks the stage before the copy (`forward.copy` 0x1ABA55) and goes past it to its marker
+(0x1ABADE) with ESI 0, as the copy's span leaves it, for the sky's stage with no model and for the
+opaque stage without `use_rain`. With `use_rain` the opaque stage copies as before: the rain
+effect's first technique would read the copy if it were drawn. The picture is the one the game
+drew.
 
 Rendering only: nothing a match computes.
 

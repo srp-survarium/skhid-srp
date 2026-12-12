@@ -1,0 +1,10 @@
+# Patch 224: a forward stage copies the scene only where a reader may be: the
+# sky's for its models, the opaque one where the rain stage draws
+# (renderer-026g.md 9.2). The site is sites_026g.tsv's; the logic is
+# forward_copy.rs.
+name = "forward_copy"
+patch = 224
+
+[[hook]]
+site = "forward.copy"
+handler = "on_copy"
