@@ -194,7 +194,7 @@ impl MemoInput for StableId {
 }
 
 /// [incremental grids] Every field of the body, by name: written as a pattern with no `..`, so a field added to [`Body`] does
-/// not compile until it is in the memo's keys (the grid key, [`crate::grid_key_with_links`], covers the switches and the values
+/// not compile until it is in the memo's keys (the grid key, [`crate::grid_key`], covers the switches and the values
 /// it was made for; a memo key covers them all, the game data's [`Body::fastest_walk_cap`] too).
 impl MemoInput for super::Body {
     fn feed(&self, digest: &mut Digest128) {
@@ -206,18 +206,13 @@ impl MemoInput for super::Body {
             min_ground_normal_y,
             max_drop,
             max_jump,
-            drop_flight_mps,
-            erosion,
             keep_last_resorts,
             capsule_steps,
             fastest_walk_cap,
             give_back_in_cell,
             press_rest_centre,
-            exits_flown,
             jump_window_cut,
             jump_window_taught,
-            window_leads_flown,
-            drop_landings_flown,
             landing_walk_on,
         } = *self;
         digest.str(b"step");
@@ -234,10 +229,6 @@ impl MemoInput for super::Body {
         max_drop.feed(digest);
         digest.str(b"max_jump");
         max_jump.feed(digest);
-        digest.str(b"drop_flight_mps");
-        drop_flight_mps.feed(digest);
-        digest.str(b"erosion");
-        digest.str(format!("{erosion:?}").as_bytes());
         digest.str(b"keep_last_resorts");
         keep_last_resorts.feed(digest);
         digest.str(b"capsule_steps");
@@ -248,16 +239,10 @@ impl MemoInput for super::Body {
         give_back_in_cell.feed(digest);
         digest.str(b"press_rest_centre");
         press_rest_centre.feed(digest);
-        digest.str(b"exits_flown");
-        exits_flown.feed(digest);
         digest.str(b"jump_window_cut");
         jump_window_cut.feed(digest);
         digest.str(b"jump_window_taught");
         jump_window_taught.feed(digest);
-        digest.str(b"window_leads_flown");
-        window_leads_flown.feed(digest);
-        digest.str(b"drop_landings_flown");
-        drop_landings_flown.feed(digest);
         digest.str(b"landing_walk_on");
         landing_walk_on.feed(digest);
     }
@@ -276,18 +261,13 @@ impl super::Body {
             min_ground_normal_y,
             max_drop,
             max_jump,
-            drop_flight_mps,
-            erosion,
             keep_last_resorts,
             capsule_steps,
             fastest_walk_cap,
             give_back_in_cell,
             press_rest_centre,
-            exits_flown,
             jump_window_cut,
             jump_window_taught,
-            window_leads_flown,
-            drop_landings_flown,
             landing_walk_on,
         } = *self;
         digest.str(name.as_bytes());
@@ -299,18 +279,13 @@ impl super::Body {
             "min_ground_normal_y" => min_ground_normal_y.feed(digest),
             "max_drop" => max_drop.feed(digest),
             "max_jump" => max_jump.feed(digest),
-            "drop_flight_mps" => drop_flight_mps.feed(digest),
-            "erosion" => digest.str(format!("{erosion:?}").as_bytes()),
             "keep_last_resorts" => keep_last_resorts.feed(digest),
             "capsule_steps" => capsule_steps.feed(digest),
             "fastest_walk_cap" => fastest_walk_cap.feed(digest),
             "give_back_in_cell" => give_back_in_cell.feed(digest),
             "press_rest_centre" => press_rest_centre.feed(digest),
-            "exits_flown" => exits_flown.feed(digest),
             "jump_window_cut" => jump_window_cut.feed(digest),
             "jump_window_taught" => jump_window_taught.feed(digest),
-            "window_leads_flown" => window_leads_flown.feed(digest),
-            "drop_landings_flown" => drop_landings_flown.feed(digest),
             "landing_walk_on" => landing_walk_on.feed(digest),
             other => panic!("the body has no field `{other}` (mapdata-srchash's site_body)"),
         }

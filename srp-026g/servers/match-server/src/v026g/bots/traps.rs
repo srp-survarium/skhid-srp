@@ -365,7 +365,6 @@ pub fn step(state: State, tick: Tick, t: &TrapTuning) -> (State, Out) {
 /// Why the habit does not place now (for the trace and the tests).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
-    Off,
     NoTrap,
     LifeSpent,
     Busy,
@@ -666,9 +665,6 @@ impl Habit {
     /// Whether it may plan one at all now (the gate's cheap part: no kit,
     /// none left, the life's number placed, or busy).
     pub fn may_plan(&self, t: &TrapTuning) -> Result<(), Refusal> {
-        if !t.enabled {
-            return Err(Refusal::Off);
-        }
         if self.kit.is_none() || self.left == 0 {
             return Err(Refusal::NoTrap);
         }
@@ -5233,7 +5229,7 @@ pub mod tally {
                 Refusal::Reloading => Some(Self::Reloading),
                 Refusal::Jump => Some(Self::Jump),
                 Refusal::TeamCap => Some(Self::TeamCap),
-                Refusal::Off | Refusal::NoTrap | Refusal::LifeSpent | Refusal::Busy | Refusal::Skill => None,
+                Refusal::NoTrap | Refusal::LifeSpent | Refusal::Busy | Refusal::Skill => None,
             }
         }
     }

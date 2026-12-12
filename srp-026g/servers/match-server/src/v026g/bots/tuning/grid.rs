@@ -2,30 +2,18 @@
 
 use super::{Deserialize, Positive, Serialize};
 
+/// The maps' walk grids. A grid is the map's, built once for every match on it: the server's grids take the server's tuning
+/// (`SRP_BOT_TUNING`, read once at its start: `Maps::configured`), the bench's this run's tuning (`SRP_BENCH_TUNING`). Every
+/// grid has the gap links (a walking jump across a gap, up or down: `mapdata::grid::gap`), which bots route over and jump, the
+/// exact erosion, the honest drops, and the pocket exits, lead windows and drop landings flown (S10c step 3: their switches
+/// are gone).
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct GridTuning {
-    /// Whether the maps' walk grids have the gap links (a walking jump
-    /// across a gap, up or down: `mapdata::grid::gap`), which bots then
-    /// route over and jump. A grid is the map's, built once for every
-    /// match on it: the server's grids take the server's tuning
-    /// (`SRP_BOT_TUNING`, read once at its start: `Maps::configured`), the
-    /// bench's this run's tuning (`SRP_BENCH_TUNING`).
-    pub gap_links: bool,
-    /// Whether the maps' walk grids take the floors nearer to a wall than the body's radius, measured exactly,
-    /// after the cell rounds ([`mapdata::Erosion::Exact`]): a floor beside a post's corner, in an opening the
-    /// body does not fit (A84 item 13). Off: the cells' erosion as it was. On by default. A grid is the map's
-    /// (see `gap_links`).
-    pub exact_erosion: bool,
-    /// Whether a Drop link of the maps' walk grids is kept only where the body that walks off the edge (3.5 m/s,
-    /// carried on through the air) comes down on a floor within the harmless fall (`mapdata::Body::drop_flight_mps`):
-    /// a chain of harmless steps below an edge is one fall of 7.5 m (the team 1 spawn deck on Chemical Plant, A95).
-    /// Off: the cell model. On by default. A grid is the map's (see `gap_links`).
-    pub honest_drops: bool,
     /// With `landing_carry`: whether a Jump link no press keeps the body on the top of is kept where it is the only way to a floor
     /// or back from it (`mapdata::Body::keep_last_resorts`). Off (the default): they are taken away, but those that are the only way back out of a
     /// floor a body can walk to (a pit); the floors only they led to are out of reach: the live players stood on those floors in 0-7 lives of 1,000-3,000 a map and never within 2 m of the 4
-    /// objectives that only they reached (A170); on the bench 3 of 81 probe presses of them got up. A grid is the map's (see `gap_links`).
+    /// objectives that only they reached (A170); on the bench 3 of 81 probe presses of them got up. A grid is the map's.
     pub keep_last_resorts: bool,
     /// The standing jump's cap on the clients' body, metres: a Jump link above it is a sprint jump (a run-up with sprint
     /// held, apex 1.28 m, `mapdata::grid::SPRINT_JUMP_LOW_M`), kept without a run-up as the marginal jump the base made.
@@ -37,7 +25,7 @@ pub struct GridTuning {
     /// step plus the part of the radius over which the capsule's round bottom meets an edge within the slope (0.96 m with the
     /// clients' numbers) is a Walk link up, not a jump. Vostok Radar Station's 0.86-0.90 m edge at (8.41, -16.51) is walked up
     /// by the live players with no jump; 59 % of the offered maps' standing-jump links rise that much in one edge (A198). Off
-    /// (the default) until a client test shows the walk. A grid is the map's (see `gap_links`).
+    /// (the default) until a client test shows the walk. A grid is the map's.
     pub capsule_steps: bool,
     /// [A331] With `wall_give_back`: whether a floor the rounds took also comes back where the exact pass takes it at its
     /// cell's centre but the client's push out of walls (the standing cylinder and its margin: 0.42 m off a wall, Unicorn) sets
@@ -47,14 +35,6 @@ pub struct GridTuning {
     /// +0.05 (client-test level_05 +0.06, live level_06 +0.07: a given-back walk up 0.55 m in one cell, live level_07 +0.07).
     /// A grid is the map's.
     pub give_back_in_cell: bool,
-    /// [nav-pocket (a)] Whether the maps' walk grids count a pocket's exit toward its way out only where a client press flown from
-    /// its take-off (every press the rim jumps fly, on the game's shapes) comes to rest on a floor out of the pocket with 0.2 m
-    /// of landing leads through it (`mapdata::Body::exits_flown`, `mapdata::grid::narrow`). A pocket with none is shut, and no
-    /// route is planned into it. Mamayev Kurgan day 2's pocket (93.0, 32.3, 144.2): its one exit, a 0.59 m standing jump, is
-    /// VERIFIED impossible in the exe's tick (rig_real_v3 on the game's capture: rock over the take-off stops the jump after
-    /// 9 cm), and four bots of the owner's 2026-11-28 test were routed down its 2.1 m drop and stood 70-112 s before the
-    /// self-kill. Client-proven: ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's (see `gap_links`).
-    pub exits_flown: bool,
     /// [nav-pocket (b)] Whether the maps' walk grids fly again each jump link whose stored press lands with a lead window
     /// under 0.2 m (the motor presses only inside a run of three landing steps, `press_plan::MIN_RUN`), give it the best press
     /// that has one, and cut it where none has (`mapdata::Body::jump_window_cut`); on the owner's 2026-11-28 grids the
@@ -63,43 +43,28 @@ pub struct GridTuning {
     /// standing presses from 0.1 to 0.3 m, the flyer only at 0.2 m) and no cut link is one humans cross (65 of 13,645 on the
     /// owner's 2026-11-28 grids). Vector Laboratory's 1.57 m ledge:
     /// 1 press of 41 lands in the exe's tick, 5 cm either way none; the bots spent 28 tries on its six links and pressed none.
-    /// A grid is the map's (see `gap_links`).
+    /// A grid is the map's.
     pub jump_window_cut: bool,
     /// [nav-pocket (b)] Whether a narrow jump link (`jump_window_cut`'s) is given the best press with a 0.2 m window onto its
     /// own top where one is found, though the cut is off: every other narrow link is left as it is
     /// (`mapdata::Body::jump_window_taught`). Its presses are let go at the landing, as the motor plays them (with
     /// `landing_walk_on` OFF). Vector Laboratory's 1.57 m ledge (-57.74, 17.80, -4.04) stays as it is: its let-go presses land
     /// on knife edges only, and the exe lands it only with the slow press of 2 steps 0.9 m out and the forward key held on.
-    /// A grid is the map's (see `gap_links`).
+    /// A grid is the map's.
     pub jump_window_taught: bool,
-    /// [window leads] Whether the maps' walk grids keep each flown jump link's lead window to the leads that land: the leads
-    /// between its press and each landing lead neighbour flown every 2 cm, a neighbour cleared at the first that does not land
-    /// (`mapdata::Body::window_leads_flown`). Off: the window reaches a landing neighbour whatever lands between; owner-14's exe
-    /// runs of 2026-11-29 (PR #2864's bench) found stored windows with leads the exe misses: level_03's twins (slow=4 stored
-    /// 0.00..0.20 misses at 0.18; slow=1 stored 0.30..0.60 misses at 0.60), Vector Laboratory's 2.05 m link (slow=3 stored
-    /// -0.10..0.30 misses at 0.00 and 0.30). Client-proven: ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's
-    /// (see `gap_links`).
-    pub window_leads_flown: bool,
-    /// [drop landings] Whether the maps' walk grids fly each pressed down-gap link's own press and land the link where it comes
-    /// down: taught a press with a usable window onto its own landing, else moved onto the floor its press rests on (within the
-    /// harmless drop, pressed on the line to it), else cut (`mapdata::Body::drop_landings_flown`). Off: a link onto a landing its
-    /// press flies past; owner-14's exe runs of 2026-11-29 (PR #2864's bench): 7 of 7 down-gap links checked came down
-    /// 1.2-4.5 m past the landing and 0.4-5 m off its height, and they held 58 of B's 148 failed route jumps. Client-proven:
-    /// ON, and the all-off arm keeps it (`KEPT_RIGHT`). A grid is the map's (see `gap_links`).
-    pub drop_landings_flown: bool,
     /// [landing walk-on] Whether the maps' walk grids fly a link's presses again with the walk-on where no let-go flight of any
     /// press lands (the pocket exits, the drop landings, the narrow jumps): the move keys toward a way on from the landing that
     /// runs on as floor for 1 m (forward, a diagonal, or left or right), held from the touchdown for the stay steps with no turn,
     /// the motor's second pass (#2880) (`mapdata::Body::landing_walk_on`). Off: such a link is judged by its let-go flights
     /// alone. OFF: the motor does not walk on after a landing (#2880's walk-on failed its bench, its presses not up 42 %), so a
-    /// link taught a press only the walk-on lands would be pressed let go and missed. A grid is the map's (see `gap_links`).
+    /// link taught a press only the walk-on lands would be pressed let go and missed. A grid is the map's.
     pub landing_walk_on: bool,
     /// [press rest] Whether the maps' walk grids choose a link's press resting on the take-off's own floor (a slow press whose
     /// walk-up starts on another floor is passed over while another lands) and, among the presses with a 0.2 m window, the one in
     /// the middle of the widest run of landing leads of its gait (`mapdata::Body::press_rest_centre`). Off: the most landing
     /// neighbours first; level_03 day 2's 2.13 m climb (8.41, 1.68, -21.26) then stores slow 4 steps 0.2 m out, the end of its
     /// run, resting 0.29 m under the take-off, where the bots' rests ended (the exe lands it at 0.0-0.1 m, rig_real_v3). A grid
-    /// is the map's (see `gap_links`).
+    /// is the map's.
     pub press_rest_centre: bool,
 }
 
@@ -112,26 +77,17 @@ pub const PULL_HOLD_M: f32 = 0.42;
 impl Default for GridTuning {
     fn default() -> Self {
         Self {
-            gap_links: true,
-            exact_erosion: true,
-            honest_drops: true,
             keep_last_resorts: false,
             jump_cap_m: Positive::of(mapdata::grid::STANDING_JUMP_M),
             capsule_steps: false,
             give_back_in_cell: false,
-            exits_flown: true,
             jump_window_cut: false,
             jump_window_taught: true,
-            window_leads_flown: true,
-            drop_landings_flown: true,
             landing_walk_on: false,
             press_rest_centre: true,
         }
     }
 }
-
-/// How fast a body walks off a ledge, m/s: the walk (3.71, rev 76 `kin`); the bots' motor walks planned drops (`Feel::drop_walk`).
-pub const WALK_OFF_MPS: f32 = mapdata::controller::jump::WALK_CAP_MS;
 
 /// The fastest bot movement level the grids fly, a constant: the rim jumps' fastest-kit flight (one neighbour of a press's
 /// neighbourhood, `mapdata::grid::gap::Mask`) flies [`mapdata::controller::jump::WALK_CAP_MS`] times this. It was the game
@@ -174,8 +130,6 @@ impl GridTuning {
         // only rule now (step 1 listed each with its proof).
         let body = mapdata::Body::client();
         mapdata::Body {
-            erosion: if self.exact_erosion { mapdata::Erosion::Exact } else { mapdata::Erosion::Cells },
-            drop_flight_mps: if self.honest_drops { WALK_OFF_MPS } else { 0.0 },
             max_jump: self.jump_cap_m.get(),
             keep_last_resorts: self.keep_last_resorts,
             capsule_steps: self.capsule_steps,
@@ -183,11 +137,8 @@ impl GridTuning {
             // change moves a grid or tactics key.
             fastest_walk_cap: mapdata::controller::jump::WALK_CAP_MS * GRID_FASTEST_LEVEL,
             give_back_in_cell: self.give_back_in_cell,
-            exits_flown: self.exits_flown,
             jump_window_cut: self.jump_window_cut,
             jump_window_taught: self.jump_window_taught,
-            window_leads_flown: self.window_leads_flown,
-            drop_landings_flown: self.drop_landings_flown,
             landing_walk_on: self.landing_walk_on,
             press_rest_centre: self.press_rest_centre,
             ..body
@@ -204,14 +155,5 @@ impl GridTuning {
             return Err("grid.jump_cap_m".to_owned());
         }
         Ok(())
-    }
-
-    /// The off-mesh links of the maps' grids.
-    pub fn off_mesh_links(&self) -> mapdata::OffMeshLinks {
-        if self.gap_links {
-            mapdata::OffMeshLinks::Gaps
-        } else {
-            mapdata::OffMeshLinks::None
-        }
     }
 }

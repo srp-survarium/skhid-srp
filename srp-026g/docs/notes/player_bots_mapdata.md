@@ -655,7 +655,7 @@ of 133, Mamayev Kurgan 3). The client test that settles the press (owner, Chemic
 
 ### Grid: the exact erosion at necks, the capsule's round top and crouch-only floors (A170, 2026-10-30)
 
-`grid.exact_erosion` (A84 item 13) removes a floor when a wall triangle (steep or `dont_walk`, not `walk`), clipped to the band from
+The exact erosion (A84 item 13; `grid.exact_erosion` until S10c step 3, every grid since) removes a floor when a wall triangle (steep or `dont_walk`, not `walk`), clipped to the band from
 feet + step (0.8) to feet + stand (1.8), is nearer than radius - 0.25 x cell (0.3175 m). B12 (the route recheck on the grid the server
 builds, `GridTuning::body()`) found it cuts the Walk links at necks of the players' paths on Mamayev Kurgan: 10 team-0 routes with no way
 (rows 108-111, 116, 117, 122-125), 3 team-1 detours of 250 m (112, 118, 128).

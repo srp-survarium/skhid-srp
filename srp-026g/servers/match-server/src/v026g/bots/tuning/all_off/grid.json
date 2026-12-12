@@ -1,7 +1,4 @@
 {
-  "exact_erosion": false,
-  "gap_links": false,
-  "honest_drops": false,
   "jump_cap_m": 1.05,
   "jump_window_taught": false,
   "press_rest_centre": false

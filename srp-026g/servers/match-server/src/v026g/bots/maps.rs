@@ -313,7 +313,7 @@ pub struct Maps {
     /// each load.
     built: Option<PathBuf>,
     keep: usize,
-    /// The grids' body and off-mesh links: the server's tuning (`SRP_BOT_TUNING`, read once at its start), which
+    /// The grids' body: the server's tuning (`SRP_BOT_TUNING`, read once at its start), which
     /// every match of the server runs on. A grid is the map's, shared by every match on it.
     grid: GridTuning,
     /// Whether the grids get their table of wall clearances ([`Tuning::needs_wall_clearance`] of the server's tuning).
@@ -472,8 +472,8 @@ impl Maps {
     pub fn built_file_names_algo2(&self, project: &str, src_grid: u128) -> Result<[String; 3], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
         let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
-        let (body, links) = (self.grid.body(), self.grid.off_mesh_links());
-        let grid_key = World::map_grid_key_algo2(&map, &map.walker_triangles(), map_file, mapdata::CELL, body, links, src_grid);
+        let body = self.grid.body();
+        let grid_key = World::map_grid_key_algo2(&map, &map.walker_triangles(), map_file, mapdata::CELL, body, src_grid);
         let sight_key = map.bullet_mesh().key();
         let tactics_key = TacticsBase::key(map_file, grid_key, Self::marking());
         Ok([
@@ -910,7 +910,7 @@ fn read_map(path: &Path) -> Result<(MapData, u64), String> {
 /// (another project). [grid-key-inputs] `_map_file`, the digest of the whole file's bytes ([`read_map`]), is the tactics' key's
 /// only: the grid's holds what the grid reads of the file (`MapData::grid_inputs_digest`).
 fn grid_key(map: &MapData, walker: &[mapdata::Triangle], _map_file: u64, grid_tuning: &GridTuning) -> u64 {
-    World::map_grid_key(map, walker, mapdata::CELL, grid_tuning.body(), grid_tuning.off_mesh_links())
+    World::map_grid_key(map, walker, mapdata::CELL, grid_tuning.body())
 }
 
 /// Reads one map, takes or builds its grid and tree, and builds its
@@ -979,8 +979,6 @@ fn build(
         stage::set("the grid key");
         let (cell, body) = (mapdata::CELL, grid_tuning.body());
         let walker = map.walker_triangles();
-        // With the gap links when the server's tuning has them (`GridTuning::gap_links`).
-        let links = grid_tuning.off_mesh_links();
         let grid_key = grid_key(&map, &walker, map_file, grid_tuning);
         stage::set("the grid");
         let mut memo_run = None;
@@ -1004,11 +1002,11 @@ fn build(
                         // [incremental grids] With a pre-build's job memo, the build takes the jobs whose keys it has; the grid is
                         // the full build's ([`GridMemo`]).
                         let (grid, stats) = match grid_memo {
-                            None => World::map_grid_with_stats(&map, &walker, cell, body, links),
+                            None => World::map_grid_with_stats(&map, &walker, cell, body),
                             Some(grid_memo) => {
-                                let global = World::memo_global(&map, &walker, map_file, cell, body, links);
+                                let global = World::memo_global(&map, &walker, map_file, cell, body);
                                 let mut memo = grid_memo.memo(global);
-                                let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, links, &mut memo);
+                                let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, &mut memo);
                                 memo_run = Some(MemoRun::of(&memo, grid_memo.folder(global)));
                                 (grid, stats)
                             }
