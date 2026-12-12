@@ -550,22 +550,23 @@ impl MapData {
         map.libraries = r.list(16, |r| {
             let name = r.str()?;
             let primitives = r.u32()?;
-            let vertices = r.list(12, Reader::vec3)?;
-            let triangles = r.list(12, |r| Ok([r.u32()?, r.u32()?, r.u32()?]))?;
-            if triangles
-                .iter()
-                .flatten()
-                .any(|&i| i as usize >= vertices.len())
-            {
+            let vertices: Vec<_> = r.triples()?.iter().map(|record| {
+                let [x, y, z] = triple_words(record).map(f32::from_bits);
+                Vec3::new(x, y, z)
+            }).collect();
+            let triangles = r.triples()?;
+            // Corners and walker bytes occupy separate contiguous tables on disk.
+            // Borrow both while building the final face records.
+            let (indices, _) = triangles.as_flattened().as_chunks::<4>();
+            let max_index = indices.iter().map(|&word| u32::from_le_bytes(word)).max();
+            if max_index.is_some_and(|i| i as usize >= vertices.len()) {
                 return Err(Error(format!("{name}: a triangle names no vertex")));
             }
-            let walker: Vec<WalkerBehaviour> = r
-                .take(triangles.len())?
-                .iter()
-                .map(|&b| WalkerBehaviour::from_u8(b))
-                .collect();
+            let walkers = r.take(triangles.len())?;
             let mut faces = Vec::with_capacity(triangles.len());
-            for (corners, walker) in triangles.into_iter().zip(walker) {
+            for (record, &walker) in triangles.iter().zip(walkers) {
+                let corners = triple_words(record);
+                let walker = WalkerBehaviour::from_u8(walker);
                 // Before format 5 nothing says what a face is made of.
                 let armor = if version >= 5 {
                     let value = r.f32()?;
@@ -755,6 +756,11 @@ impl Writer {
     }
 }
 
+fn triple_words(bytes: &[u8; 12]) -> [u32; 3] {
+    let (words, _) = bytes.as_chunks::<4>();
+    [words[0], words[1], words[2]].map(u32::from_le_bytes)
+}
+
 struct Reader<'a> {
     bytes: &'a [u8],
     at: usize,
@@ -808,6 +814,15 @@ impl<'a> Reader<'a> {
         let n = self.u32()? as usize;
         String::from_utf8(self.take(n)?.to_vec())
             .map_err(|_| Error("map data file has a bad string".into()))
+    }
+
+    /// Vertex coordinates and face indices each occupy twelve bytes on disk.
+    fn triples(&mut self) -> Result<&'a [[u8; 12]], Error> {
+        let n = self.u32()? as usize;
+        if n > (self.bytes.len() - self.at) / 12 {
+            return Err(Error(format!("map data list of {n} is longer than the file")));
+        }
+        Ok(self.take(n * 12)?.as_chunks::<12>().0)
     }
 
     /// A list whose items take at least `min_size` bytes each.
