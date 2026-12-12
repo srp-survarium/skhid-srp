@@ -4,9 +4,16 @@ vostok/ssao.rs; ../docs/notes/renderer-026g.md 5.6), in the default build beside
 
     python check_ao_contact_026g.py <original survarium.exe>
 
-Requires Python `unicorn`. Two steps of stage_ambient_occlusion::execute run in both exes over a
-made-up effect, scene view and stack; every import a failure, GetCurrentThreadId 1:
+Requires Python `unicorn`. Three steps of stage_ambient_occlusion::execute run in both exes over a
+made-up stage, effect, scene view, render options and stack; every import a failure,
+GetCurrentThreadId 1:
 
+- `ssao.decode_position` (0x17D92B, mov edi,[ebp+4] / mov eax,[ebp+18h]) to the stage's first pass
+  (its apply_pass call, 0x17D93D) or past it (0x17D987, the depth downsample): the original always
+  draws the pass (decode_position.ps into $user$frame_position_downsampled, render target 1); the
+  build goes past it when the contact program will draw (ao_radius 0 or more) and SSDO will not
+  (options::use_ssdo: quality 3 with r_ssdo), since only 0.26g's SSAO techniques and the SSDO pass
+  bind that target, and draws it as the original does otherwise.
 - `ssao.technique` (0x17DA44, mov [eax+5620h],ecx) to 0x17DA4A: the original stores the
   technique it chose (0 at r_ambient_occlusion_quality 1, 1 at 2 and 3); the build stores 2 or 3
   when the scene view's ao_radius (+28Ch) is 0 or more (the contact twins the compile adds), the
@@ -30,15 +37,18 @@ from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, U
 
 import patch_026g as base
 
+DECODE, DECODE_PASS, DOWNSAMPLE = 0x17D92B, 0x17D93D, 0x17D987
 TECHNIQUE, TECHNIQUE_AFTER = 0x17DA44, 0x17DA4A
 PARAMETERS, PARAMETERS_AFTER = 0x17DA8B, 0x17DA91
-SITES = {TECHNIQUE: "898820560000", PARAMETERS: "f30f11442438", 0x1CE638: "56660fd6400853",
+SITES = {DECODE: "8b7d048b4518", TECHNIQUE: "898820560000", PARAMETERS: "f30f11442438", 0x1CE638: "56660fd6400853",
          0x1CE7B6: "56660fd6400853", 0x1CE920: "5e5b8be55d"}
+OPTIONS_SLOT = 0x2260498                                       # the render options' global
 THREAD_SLOT = 0x870118
 ENGINE_TSV = "engine_026g.tsv"
 DATA, STACK, STUBS = 0x30000000, 0x21000000, 0x31000000
 FORBIDDEN, THREAD = STUBS, STUBS + 0x10
 EFFECT, VIEW = DATA, DATA + 0x8000
+STAGE, CONTEXT, OPTIONS, DECODE_EFFECT = DATA + 0x9000, DATA + 0xA000, DATA + 0xF000, DATA + 0x6000
 SP = STACK + 0x8000
 # (what, the technique the pass chose, the scene view's ao_saturation and ao_radius)
 PASSES = (
@@ -49,6 +59,19 @@ PASSES = (
     ("quality 1, a map switched off (-1.25)", 0, 1.0, -1.25),
     ("quality 2/3, a map switched off (-1.5)", 1, 1.2, -1.5),
     ("quality 1, a radius that is no number", 0, 1.0, float("nan")),
+)
+# (what, r_ambient_occlusion_quality, r_ssdo, the scene view's ao_radius, whether the build draws the pass)
+DECODES = (
+    ("quality 1, a native map (1.25)", 1, 0, 1.25, False),
+    ("quality 2, a native map", 2, 0, 1.25, False),
+    ("quality 3 without r_ssdo", 3, 0, 1.25, False),
+    ("quality 2 with r_ssdo set (no SSDO below quality 3)", 2, 1, 1.25, False),
+    ("quality 1, a radius of 0", 1, 0, 0.0, False),
+    ("quality 3 with r_ssdo (the SSDO pass reads the target)", 3, 1, 1.25, True),
+    ("quality 1, a map switched off (-1.25: 0.26g's technique)", 1, 0, -1.25, True),
+    ("quality 2, a map switched off (-1.5)", 2, 0, -1.5, True),
+    ("quality 3 with r_ssdo, a map switched off", 3, 1, -1.5, True),
+    ("quality 1, a radius that is no number", 1, 0, float("nan"), True),
 )
 KEPT = (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI,
         UC_X86_REG_EBP)
@@ -84,21 +107,46 @@ class Run:
         self.forbidden.append(hex(struct.unpack("<I", bytes(emu.mem_read(emu.reg_read(UC_X86_REG_ESP), 4)))[0]))
         emu.emu_stop()
 
-    def run(self, start, end, regs, xmm0=0):
+    def run(self, start, end, regs, xmm0=0, other_end=None):
         emu = self.emu
         for reg, value in regs.items():
             emu.reg_write(reg, value)
         emu.reg_write(UC_X86_REG_XMM0, xmm0)
         emu.reg_write(UC_X86_REG_ESP, SP)
         emu.reg_write(UC_X86_REG_EFLAGS, 0x202)
+        stop = None
+        if other_end is not None:
+            stop = emu.hook_add(UC_HOOK_CODE, lambda emu, *_: emu.emu_stop(), begin=other_end, end=other_end)
         emu.emu_start(start, end, count=200_000)
+        if stop is not None:
+            emu.hook_del(stop)
         assert not self.forbidden, f"an import called: {self.forbidden}"
-        assert emu.reg_read(UC_X86_REG_EIP) == end, hex(emu.reg_read(UC_X86_REG_EIP))
+        assert emu.reg_read(UC_X86_REG_EIP) in (end, other_end), hex(emu.reg_read(UC_X86_REG_EIP))
         return {
+            "end": emu.reg_read(UC_X86_REG_EIP),
             "registers": {reg: emu.reg_read(reg) for reg in KEPT},
             "flags": emu.reg_read(UC_X86_REG_EFLAGS) & FLAGS,
             "stack pointer": emu.reg_read(UC_X86_REG_ESP) - SP,
         }
+
+    def decode(self, quality, ssdo, radius):
+        emu = self.emu
+        self.word(OPTIONS_SLOT, OPTIONS)
+        emu.mem_write(OPTIONS + 0xEC, struct.pack("<I", quality))
+        emu.mem_write(OPTIONS + 0x106, bytes([ssdo]))
+        emu.mem_write(STAGE + 4, struct.pack("<I", CONTEXT))
+        emu.mem_write(STAGE + 0x18, struct.pack("<I", DECODE_EFFECT))
+        emu.mem_write(CONTEXT + 0x4170, struct.pack("<I", VIEW))
+        emu.mem_write(VIEW + 0x288, struct.pack("<2f", 1.0, radius))
+        emu.mem_write(DECODE_EFFECT + 0x5620, struct.pack("<I", 0x77777777))
+        emu.mem_write(SP, bytes(range(0x40)))
+        regs = {UC_X86_REG_EAX: OPTIONS, UC_X86_REG_EBX: 0x11111101, UC_X86_REG_ECX: 0x55555555,
+                UC_X86_REG_EDX: 0x22222222, UC_X86_REG_ESI: 0, UC_X86_REG_EDI: 0x66666666,
+                UC_X86_REG_EBP: STAGE}
+        out = self.run(DECODE, DECODE_PASS, regs, other_end=DOWNSAMPLE)
+        out["technique"] = struct.unpack("<I", bytes(emu.mem_read(DECODE_EFFECT + 0x5620, 4)))[0]
+        out["frame"] = bytes(emu.mem_read(SP, 0x40))
+        return out
 
     def technique(self, chosen, saturation, radius):
         emu = self.emu
@@ -147,6 +195,24 @@ def main():
              at(original, site, len(want)).hex())
         case(f"{site:#x}: hooked in the build", at(built, site, 1) == b"\xe9", at(built, site, 1).hex())
     stock_run, build_run = Run(original), Run(bytes(built))
+    for what, quality, ssdo, radius, drawn in DECODES:
+        was, now = stock_run.decode(quality, ssdo, radius), build_run.decode(quality, ssdo, radius)
+        case(f"{what}: the original draws the position pass", was["end"] == DECODE_PASS and was["technique"] == 0,
+             f"{was['end']:#x}, technique {was['technique']:#x}")
+        if drawn:
+            case(f"{what}: the build draws it", now["end"] == DECODE_PASS, f"{now['end']:#x}")
+            keys = ("registers", "flags", "stack pointer", "frame", "technique")
+        else:
+            case(f"{what}: the build goes on to the depth downsample", now["end"] == DOWNSAMPLE, f"{now['end']:#x}")
+            case(f"{what}: the pass's effect untouched", now["technique"] == 0x77777777, f"{now['technique']:#x}")
+            # What the downsample takes from before the pass: the stage (EBP), ESI 0 and the stack
+            # (EAX and EDI are the pass's own, the flags its add's; the downsample reads none).
+            for reg in (UC_X86_REG_EAX, UC_X86_REG_EDI):
+                was["registers"].pop(reg), now["registers"].pop(reg)
+            keys = ("registers", "stack pointer", "frame")
+        for key in keys:
+            case(f"{what}: the position pass's {key} as the original's", was[key] == now[key],
+                 f"{was[key]!r} / {now[key]!r}")
     for what, chosen, saturation, radius in PASSES:
         was, now = stock_run.technique(chosen, saturation, radius), build_run.technique(chosen, saturation, radius)
         case(f"{what}: the original applies technique {chosen}", was["technique"] == chosen, was["technique"])
@@ -170,7 +236,8 @@ def main():
         raise SystemExit(f"patch 240: {failed} failed")
     print(f"patch 240: {len(PASSES)} passes: the contact twin (technique 2, 3) on a map whose ao_radius is 0 or more, "
           f"0.26g's below 0 with the radius's magnitude sent; registers, flags and stack the original's; the "
-          f"compile's three sites hooked")
+          f"compile's three sites hooked; {len(DECODES)} frames: the half-resolution position pass drawn only "
+          f"with 0.26g's programs or SSDO")
 
 
 if __name__ == "__main__":

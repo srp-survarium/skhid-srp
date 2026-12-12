@@ -1744,7 +1744,7 @@ va	name	location	role	basis
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	ECX	renderer	inferred
 0x0017cec0	vostok::render::stage_ambient_occlusion::stage_ambient_occlusion	EAX	renderer context	inferred
 0x0017d530	vostok::render::stage_ambient_occlusion::clear_surfaces	ECX	AO stage receiver	inferred
-0x0017d880	vostok::render::stage_ambient_occlusion::execute	ECX	AO stage receiver	inferred
+0x0017d880	vostok::render::stage_ambient_occlusion::execute	ECX	AO stage receiver: +4 the renderer context; its effects +14h effect_ssao_accumulation (0x1CE5D0), +18h effect_decode_position (0x17CDA0: the pass into render target 1, 0x17D92B..0x17D987), +1Ch effect_ssdo (0x1CE930), +20h and +24h the two filter effects (0x17E080, 0x17EBF0: without and with SSDO); its constant hosts +3Ch ao_parameters, +40h s_eye_ray_corner (set for the decode, SSAO and filter passes: 0x17D94C, 0x17DA9A, 0x17DB60), +44h prev_view, +48h prev_ssao_valid (the constructor 0x17CEC0: 0x17CF25..0x17D081)	observed
 0x0017f1c0	vostok::render::effect_sky_ambient_occlusion::compile	entry ESP+4	effect compiler object forwarded to state/pass methods	observed
 0x0017f4f0	vostok::render::stage_ambient_lighting::stage_ambient_lighting	entry ESP+4	ambient-lighting stage receiver	observed
 0x0017f4f0	vostok::render::stage_ambient_lighting::stage_ambient_lighting	EAX	renderer context stored at receiver+4	observed
@@ -7818,3 +7818,4 @@ va	name	location	role	basis
 0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	ECX	time: a match time in ms	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	EAX	list: the history	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	ECX	time: a match time in ms	verified
+0x003cd440	vostok::render::options::use_ssdo	EAX	options: the render options ([2260498h]; stage_ambient_occlusion::execute 0x17D9B1, the one test of whether its SSDO pass runs)	observed

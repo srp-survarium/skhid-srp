@@ -2572,3 +2572,4 @@ vostok::render::render_output_window	width	0x108	u32	m_current_size.x, the windo
 vostok::render::render_output_window	height	0x10C	u32	m_current_size.y (0x119B18)
 vostok::render::render_output_window	windowed	0x114	u8	m_windowed: 1 when set_size's fullscreen argument was 0 (sete al, 0x119B0A)
 vostok::render::render_frame	window	0x2C	ptr<vostok::render::render_output_window>	renderer::render's [esp+2Ch] between its set_scene_view (0x13D244) and its present stage (0x13DB16): the output window it was given (pushed to setup_render_output_window at 0x13D278 as [esp+34h] after two pushes)
+vostok::render::stage_ambient_occlusion	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (its constructor 0x17CEC0 stores EAX there, 0x17CECB; execute reads its +4170h scene view at 0x17DA1A)

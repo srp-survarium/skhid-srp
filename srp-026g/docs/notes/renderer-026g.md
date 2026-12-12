@@ -863,6 +863,12 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
 
+rt 1 is bound by 0.26g's two SSAO techniques and the SSDO pass alone (`t_frame_position_downsampled`,
+by name: 0x1CE6F3, 0x1CE88C, 0x1CEA3A), to a program that declares it: ssdo.ps does, the two stock SSAO
+programs do not (the resource names in the stock blobs). Patch 240's contact programs do not
+either, and with them and without SSDO the first pass is not drawn (`ssao.decode_position` 0x17D92B,
+client-patches README "The ambient occlusion's contact program").
+
 PROVEN (targets 0x17DB99..0x17DD88, formats 0x163460..0x16373D). SSAO multiplies: the ambient
 diffuse (5.5) and the probe specular (5.3); nothing else. `t_ssdo_result` (rt 29, full resolution
 RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition sun term (6.1)

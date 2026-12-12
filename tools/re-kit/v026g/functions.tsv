@@ -2938,3 +2938,4 @@ va	status	ref_021d	name
 0x002d4c30	verified		survarium::game_state_history::unlink_oldest [descriptive]
 0x002d3c20	verified		survarium::game_state_history::item_at_or_before [descriptive]
 0x0027e6b0	verified		survarium::game_state_history::item_before [descriptive]
+0x003cd440	verified		vostok::render::options::use_ssdo
