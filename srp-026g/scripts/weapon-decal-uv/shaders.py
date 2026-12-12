@@ -428,6 +428,56 @@ def channel_offset(resource):
     return offset
 
 
+# An exact, nonzero Fresnel floor marks a four-pose colour sheet. The
+# original Fresnel green is in the sheet's alpha at normal model UVs.
+POSE_SHEET = 2 ** -18
+
+
+def pose_samples(program, samples, cb, index, prefix):
+    """Reuse the original texture slots. Uniform branch, one extra read only during a swing."""
+    by_channel = {c: op for op, c in samples}
+    if not {0, 2} <= by_channel.keys():
+        return
+    base, fresnel = by_channel[0], by_channel[2]
+    if (len(samples) != len(by_channel) or base[1] != 0x1000f2
+            or fresnel[1] != 0x1000f2 or fresnel[5] != 0x107e46):
+        raise ValueError('unexpected pose sample destinations or swizzle')
+    r = program.chunks[b'RDEF']
+    count, start = struct.unpack_from('<II', r)
+    buf, = (start+i*24 for i in range(count) if string(r, uint(r, start+i*24)) == 'srp_dual_material_parameters')
+    _, fields, first = struct.unpack_from('<3I', r, buf)
+    spec, = (first+i*24 for i in range(fields)
+             if string(r, uint(r, first+i*24)) == 'specular_fresnel_roughness_parameters')
+    if uint(r, spec+4) != 0 or uint(r, spec+8) != 16 or not uint(r, spec+12) & 2:
+        raise ValueError('unexpected material parameters')
+    flags, uv = program.temp(), program.temp()
+    # x is the tagged surface with the original Fresnel texture. y is
+    # a fractional x coordinate sent only for unbaked foreground draws.
+    prefix.extend([
+        ins(32, dest(flags, 1), [0x20800a, cb, 0], value(float_bits(POSE_SHEET))),  # ieq
+        ins(32, dest(flags, 2), [0x20802a, cb, index], value(0)),
+        ins(1, dest(flags, 1), scalar(flags, 0), scalar(flags, 1)),
+        ins(26, dest(flags, 2), [0x20800a, cb, index]),  # frc
+        ins(1, dest(flags, 2), scalar(flags, 1), scalar(flags, 0)),
+    ])
+    after = program.ops.index(fresnel) + 1
+    f = fresnel[2]
+    program.ops[after:after] = [
+        ins(55, dest(f, 2), scalar(flags, 0), scalar(f, 3), scalar(f, 1)),
+    ]
+    after = program.ops.index(base) + 1
+    # Repeat within a tile. The same sampler, destination and colour
+    # swizzle as the native base read preserve the material's other work.
+    program.ops[after:after] = [
+        ins(31 | (1 << 18), scalar(flags, 1)),  # if_nz
+        ins(26, dest(uv, 3), pair(7, INPUT)),
+        ins(50, dest(uv, 3), pair(uv), value(float_bits(.5)), vector(-.25, -.25, 0, 0)),
+        ins(0, dest(uv, 3), pair(uv), [0x208046, cb, index]),
+        ins(69, base[1:3], pair(uv), [base[5], fresnel[6]], base[7:]),
+        ins(21),  # endif
+    ]
+
+
 def draw_pixel(resource):
     p = Program(resource)
     slots = {slot: CHANNELS.index(name) for name, _, kind, slot, count in resources(p.chunks[b'RDEF'])
@@ -448,8 +498,11 @@ def draw_pixel(resource):
     p.varying(15, output=False)
     cb, index = channel_constant(p)
     mask = p.temp()
-    prefix = [ins(29, dest(mask, 1), scalar(15, 0, INPUT), value(0)),  # ge
-              ins(1, dest(mask, 15), scalar(mask, 0), [0x208e46, cb, index])]
+    valid = p.temp()
+    prefix = [ins(29, dest(valid, 1), scalar(15, 0, INPUT), value(0)),
+              ins(29, dest(mask, 15), [0x208e46, cb, index], value(float_bits(1))),
+              ins(1, dest(mask, 15), scalar(valid, 0), swizzled(mask, 'xyzw'))]
+    pose_samples(p, samples, cb, index, prefix)
     coordinates = {}
     for channel in sorted({channel for _, channel in samples}):
         uv = p.temp()

@@ -879,3 +879,32 @@ python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
     --stock "$SKHID_STOCK_DB" --base-19 "$SKHID_STOCK_DB.patch_19" \
     --game-data srp-026g/target/release/srp-game-data
 ```
+
+#### The crab dance
+
+In first person the eleven crabs on Five More Minutes lean in opposite
+directions after a local kill. Two full swings and one small swing take
+about two seconds. The little crab on the sleeper stays with the drawing.
+The next kill restarts the motion. The event is the single line admitted
+by the HUD for that death. Missing players, self kills and repeats have
+no effect. The clock is local to the client and resets at match start.
+No extra match data is saved or transmitted.
+
+Run the last step after building the four illustrations. It needs london-v042@7
+and produces weapon-modules@47 and weapon-decal-uv@30.
+
+```sh
+python3 "$art/dance.py" --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The neutral pose keeps the original diffuse texture. The moving poses use
+the four quadrants of a 4096² BC3 sheet in the Fresnel slot. Alpha holds
+the original Fresnel field. Only this material has the exact Fresnel floor
+2⁻¹⁸ that selects that layout. On an unbaked foreground draw the first two
+channel values give a tile centre, each 0.25 or 0.75. Only 1 selects the
+decal coordinates. A surface with an existing bake keeps its decals and
+the neutral pose. The linked-client fixture in
+`check_weapon_bake_coordinates_026g.py` drives a synthetic kill through the
+HUD and inspects the renderer’s constants, including intervening world
+and baked draws.

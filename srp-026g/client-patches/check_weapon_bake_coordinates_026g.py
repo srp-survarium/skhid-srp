@@ -35,6 +35,50 @@ def check(original, built):
         assert [call for _, call in patched.probe_calls] == [('set_ps_constant', fx.HOST, fx.BACKEND, values)]
     print("registered the shader host and selected all 16 combinations of native texture slots on successive draws")
 
+    # Feed the actual local HUD hook and sample the renderer that shares
+    # its clock. A later draw must never inherit an earlier surface's tile.
+    ui, world, game, client, player, event = [stage + i for i in (0x3000, 0x4000, 0x5000, 0xb000, 0xc000, 0xd000)]
+    patched.emu.mem_map(ui, 0xc000)
+    sp = fx.scroll.STACK + 0x70000
+    patched.word(sp + 4, ui)
+    patched.word(ui + 0x18, world)
+    patched.word(world + 0x9c, game)
+    patched.word(game + 0x53ac, client)
+    patched.word(client + 4, player)
+    patched.word(player + 0x114, 3)
+    tick = thread + 0x100
+    patched.emu.mem_write(tick, b'\xa1' + (tick + 16).to_bytes(4, 'little') + b'\xc3')
+    patched.word(0x870090, tick)
+
+    def line(ms, victim, killer, repeat=False):
+        patched.word(tick + 16, ms)
+        patched.word(event, victim | (killer << 8))
+        patched.word(event + 8, 77)
+        patched.word(sp + 8, victim)
+        patched.word(sp + 12, killer)
+        patched.span(0x237C70, 0x238224 if repeat else 0x237C76, {UC_X86_REG_EDI: event})
+
+    def pose(ms, x=0., y=0., foreground=True, baked=False):
+        patched.word(tick + 16, ms)
+        patched.emu.mem_write(surface + 0x63, bytes([int(foreground)]))
+        patched.word(surface, surface + 0x100 if baked else 0)
+        patched.span(0x1777E6, 0x1777ED, draw)
+        values = (1. if baked else x, y, 0., 0.)
+        assert [call for _, call in patched.probe_calls] == [('set_ps_constant', fx.HOST, fx.BACKEND, values)]
+
+    line(100, 4, 2)
+    line(110, 3, 3)
+    line(120, 1, 0xff)
+    pose(310)
+    line(1000, 5, 3)
+    pose(1200, .75, .75)
+    pose(1200, foreground=False)
+    pose(1200, baked=True)
+    line(1300, 5, 3, repeat=True)
+    pose(1600, .25, .25)
+    pose(3100)
+    print("local HUD kill turned both ways, skipped a duplicate, self and other kills, preserved bakes, then rested")
+
 
 if __name__ == '__main__':
     source = Path(sys.argv[1]).read_bytes()
