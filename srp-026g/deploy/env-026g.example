@@ -162,6 +162,9 @@ RUST_LOG=info
 # SRP_PVB_MAX_MATCHES=1
 # SRP_PVB_PAY=0.35
 # SRP_PVB_STALL_S=60
+# The item levels a match against bots drops (and a drop card used on its
+# results gives), level:weight, whatever the match's level; unset is this:
+# SRP_PVB_DROP_LEVELS=12:40,13:40,14:20
 # The kit the rusher bots of the tiers 9-10 and 13-15 wear
 # (docs/notes/pvb-tiers.md, 3.1): the owner's 9-10=alt,13-15=smg when unset
 # (alt: ump45, kriss_vector; smg: the tier's SMG, sr2m, fn_p90), control (the

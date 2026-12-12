@@ -467,14 +467,18 @@ At the ceiling, its silver scales by `(4.97 * 1.7) / (10.17 * 2.2)`, about 28.3k
 subject to per-cell rounding. No live balance is changed retroactively. The floor uses these
 capped base rewards; a sole human already earns their own median and gets no floor addition.
 
-**Drops (owner's choice, 2026-11-01; cap raised 2026-11-29).** The end-of-match drop of PvE is rolled
-at `min(actual match level, 11)` (`pvb::MAX_DROP_LEVEL`, `Shared::drop_level`): the generic table's
-row of match level 11, up to item level 12, so players against bots can gear up for levels 11 to 15,
-which now play together (it was 7, item levels 5 to 8). The pay stays capped at 7. PvP drops roll at
-the match's own level.
+**Drops (owner's choice, 2026-11-01; levels 12 to 14 since 2026-12-12).** The end-of-match drop of
+PvE draws its item level from `SRP_PVB_DROP_LEVELS` (`pvb::DropLevels`, `pvb::drop_weights`), not
+from the drop table's row of the match level: by default 12, 13 and 14 at 40 %, 40 % and 20 %,
+never 15, whatever the match's level (the owner, 2026-12-12: "increase bot rewards to lvl13 (so
+that they can rarely give lvl14, but not 15)", and 14 more often than a row's 10 %). The rest of
+the roll is the table's as for any match: the category, the items of that level, the rarity. From
+2026-11-29 to then it was the row of `min(match level, 11)` (`SRP_PVB_MAX_DROP_LEVEL`, now read no
+more): item levels 9, 10 and 11 at 45 %, 45 % and 10 %; before 2026-11-29 the row of 7. The pay's
+cap (`SRP_PVB_MAX_REWARD_LEVEL`) is apart and unchanged. PvP drops roll at the match's own level.
 It is given every time, as in PvP, but not to a player whose score in the match is 0 (the owner,
 2026-12-03; `Shared::gives_drop`); `SRP_PVB_PAY` does not touch it.
-A drop card used on a PvE match's results screen rolls at the same level (`pvb::drop_level`, the
+A drop card used on a PvE match's results screen draws the same levels (`pvb::drop_weights`, the
 report's `PaidAs::WithBots`, kept as `vs_bots`; a report kept before it has none and is read as
 PvP). A room with bots' match is the same `WithBots` as Play vs Bots'.
 

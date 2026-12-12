@@ -247,6 +247,15 @@ fn unit(rng: &mut Rng) -> f32 {
 }
 
 impl DropTable {
+    /// The item-level weights of a match of `match_level` (0..=20, the last
+    /// row past them), the index being the level: what [`roll`] draws by.
+    pub fn row(&self, match_level: u8) -> Option<&[u32]> {
+        self.levels
+            .get(usize::from(match_level))
+            .or(self.levels.last())
+            .map(Vec::as_slice)
+    }
+
     /// The chance, of 1, that a roll gives an item at all.
     pub fn item_chance(&self) -> f32 {
         let total: u32 = self.categories.iter().map(|group| group.weight).sum();
@@ -379,7 +388,8 @@ fn rolled(table: &DropTable, dictionary: &Dictionary, params: &ItemParams, rng: 
     }
 }
 
-/// One roll of `table` for a match of `match_level` (0..=20), with
+/// One roll of `table` with the item level drawn by the weights `levels`
+/// (the index is the level: [`DropTable::row`] of the match's level), with
 /// `bonus_percent` more chance of an item
 /// ([`PlaytimeDependence::bonus_percent`], or 0), for a player who has the
 /// items `owned` (dictionary ids). `None` is no drop.
@@ -387,7 +397,7 @@ pub fn roll(
     table: &DropTable,
     dictionary: &Dictionary,
     owned: &[u16],
-    match_level: u8,
+    levels: &[u32],
     bonus_percent: u32,
     rng: &mut Rng,
 ) -> Option<Drop> {
@@ -409,16 +419,12 @@ pub fn roll(
         .filter(|group| group.categories != [NOTHING] && group.categories.iter().any(gives))
         .collect();
     let weights: Vec<u32> = groups.iter().map(|group| group.weight).collect();
-    let row = table
-        .levels
-        .get(usize::from(match_level))
-        .or(table.levels.last())?;
     // The group once, so that each keeps its share of the drops; then its
     // category and the level until some item has them.
     let group = groups[rng.pick(&weights)?];
     let pick = |nearest: bool, rng: &mut Rng| {
         let category = group.categories[rng.below(group.categories.len() as u32) as usize];
-        let level = rng.pick(row).unwrap_or(0) as u8;
+        let level = rng.pick(levels).unwrap_or(0) as u8;
         let mut candidates = if nearest {
             table.nearest_candidates(dictionary, category, level)
         } else {
@@ -620,7 +626,7 @@ mod tests {
         // Gold is paid in silver: its counts times 100, by its own pairs.
         let gold = item_params(dictionary.item_named(GOLD_ITEM).unwrap().dict_id).unwrap();
         for _ in 0..10_000 {
-            let Some(drop) = roll(generic, dictionary, &[], 5, 0, &mut rng) else {
+            let Some(drop) = roll(generic, dictionary, &[], generic.row(5).unwrap(), 0, &mut rng) else {
                 continue;
             };
             drops += 1;
@@ -669,7 +675,7 @@ mod tests {
         // The first game of a play period: twice the chance.
         let mut drops = 0;
         for _ in 0..10_000 {
-            drops += u32::from(roll(generic, dictionary, &[], 5, 100, &mut rng).is_some());
+            drops += u32::from(roll(generic, dictionary, &[], generic.row(5).unwrap(), 100, &mut rng).is_some());
         }
         assert!(
             (7800..8200).contains(&drops),
@@ -684,7 +690,7 @@ mod tests {
         let mut rng = Rng::new(11);
         for _ in 0..500 {
             // A new player: a weapon or armour of level 1 or 2, best rarity.
-            let drop = roll(&drops.new_player, dictionary, &[], 0, 0, &mut rng).unwrap();
+            let drop = roll(&drops.new_player, dictionary, &[], drops.new_player.row(0).unwrap(), 0, &mut rng).unwrap();
             let item = dictionary.item(drop.dict_id).unwrap();
             assert!(matches!(item.category, 1..=8 | 13..=17), "{}", item.name);
             assert!(!item.is_stack);
@@ -693,7 +699,7 @@ mod tests {
             assert_eq!(drop.rarity, 3);
 
             // A drop card: a cosmetic, armour or a weapon.
-            let drop = roll(&drops.drop_card, dictionary, &[], 20, 0, &mut rng).unwrap();
+            let drop = roll(&drops.drop_card, dictionary, &[], drops.drop_card.row(20).unwrap(), 0, &mut rng).unwrap();
             let item = dictionary.item(drop.dict_id).unwrap();
             assert!(
                 matches!(item.category, 1..=8 | 13..=17 | 25 | 26),
@@ -719,15 +725,15 @@ mod tests {
         let (missing, owned) = cosmetics.split_last().unwrap();
         let mut rng = Rng::new(5);
         for _ in 0..300 {
-            let drop = roll(&table, dictionary, owned, 20, 0, &mut rng).unwrap();
+            let drop = roll(&table, dictionary, owned, table.row(20).unwrap(), 0, &mut rng).unwrap();
             assert_eq!(drop.dict_id, *missing);
             // Every one owned: a table of cosmetics alone gives nothing.
-            assert_eq!(roll(&table, dictionary, &cosmetics, 20, 0, &mut rng), None);
+            assert_eq!(roll(&table, dictionary, &cosmetics, table.row(20).unwrap(), 0, &mut rng), None);
         }
         // The drop card's own table: a player with every cosmetic finds gear.
         let card = &Drops::shared().drop_card;
         for _ in 0..300 {
-            let drop = roll(card, dictionary, &cosmetics, 20, 0, &mut rng).unwrap();
+            let drop = roll(card, dictionary, &cosmetics, card.row(20).unwrap(), 0, &mut rng).unwrap();
             assert!(!cosmetics.contains(&drop.dict_id), "{drop:?}");
         }
     }
@@ -769,7 +775,7 @@ mod tests {
         let mut shares = |owned: &[u16]| {
             let mut counts = [0u32; 2];
             for _ in 0..rolls {
-                let drop = roll(&table, dictionary, owned, 10, 0, &mut rng).unwrap();
+                let drop = roll(&table, dictionary, owned, table.row(10).unwrap(), 0, &mut rng).unwrap();
                 let category = dictionary.item(drop.dict_id).unwrap().category;
                 if let Some(at) = COSMETIC_CATEGORIES.iter().position(|&c| c == category) {
                     counts[at] += 1;
@@ -804,7 +810,7 @@ mod tests {
         }];
         let mut rng = Rng::new(3);
         for _ in 0..300 {
-            let drop = roll(&table, dictionary, &[], 5, 0, &mut rng).unwrap();
+            let drop = roll(&table, dictionary, &[], table.row(5).unwrap(), 0, &mut rng).unwrap();
             let params = item_params(drop.dict_id).unwrap();
             assert_eq!(drop.count % params.clip_size, 0);
             assert!((60..=150).contains(&drop.count));

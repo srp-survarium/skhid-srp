@@ -33,7 +33,7 @@ fn terms() -> Terms {
         pvb_min_actions: 0,
         pvb_drop_chance: 1.0,
         pvb_max_reward_level: super::super::pvb::MAX_REWARD_LEVEL,
-        pvb_max_drop_level: super::super::pvb::MAX_DROP_LEVEL,
+        pvb_drop_levels: super::super::pvb::DropLevels::DEFAULT,
     }
 }
 
@@ -1726,7 +1726,7 @@ fn a_roll_that_gives_nothing_keeps_the_card_and_the_match() {
     let mut alice = alice.locked();
     let before = alice.clone();
     assert_eq!(
-        use_card(&mut alice, cards[&10], 7, &empty, &mut rng).err(),
+        use_card(&mut alice, cards[&10], empty.row(7).unwrap(), &empty, &mut rng).err(),
         Some(DropCardRefusal::NoRoll)
     );
     assert_eq!(
@@ -3838,88 +3838,50 @@ fn pve_rewards_stop_at_the_cap_including_the_money_rate() {
     assert!(settle(3, true).players[0].reward.money < seven.players[0].reward.money);
 }
 
+/// A match against bots drops gear of item level 12, 13 or 14 whatever its
+/// level, its end-of-match drop and a drop card used on its results alike
+/// (`SRP_PVB_DROP_LEVELS`' default); a match of players rolls its own level's row.
 #[test]
-fn pve_drops_stop_at_the_drop_cap() {
-    let players = alice_and_bob();
-    let settle = |level, vs_bots, seed| {
-        let mut outcome = result(players.clone());
-        outcome.match_level = level;
-        outcome.paid_as = if vs_bots { PaidAs::WithBots } else { PaidAs::Normal };
-        Results::new()
-            .settle(&outcome, &accounts(&players), &terms(), &mut Rng::new(seed))
-            .unwrap()
-            .players[0]
-            .reward
-            .drop
-    };
-    // The highest item level the drop card table's row of the capped level gives.
-    let row = &Drops::shared().drop_card.levels[usize::from(crate::v026g::pvb::MAX_DROP_LEVEL)];
-    let top = row.iter().rposition(|&weight| weight > 0).unwrap() as u8;
-    let level_of = |drop: Option<Dropped>| {
-        drop.filter(|drop| is_gear(drop.dict_id))
-            .map(|drop| item_params(drop.dict_id).unwrap().item_level)
-    };
-    let (mut pve_gear, mut pvp_above) = (0, 0);
-    for seed in 1..=300 {
-        let at_cap = settle(crate::v026g::pvb::MAX_DROP_LEVEL, true, seed);
-        assert_eq!(settle(15, true, seed), at_cap, "seed {seed}");
-        if let Some(level) = level_of(at_cap) {
-            pve_gear += 1;
-            assert!(level <= top, "seed {seed}: level {level} over {top}");
-        }
-        // PvP rolls at its own level.
-        pvp_above += u32::from(level_of(settle(15, false, seed)).is_some_and(|level| level > top));
-    }
-    assert!(
-        pve_gear > 30 && pvp_above > 30,
-        "{pve_gear} PvE gear, {pvp_above} PvP above {top}, row {row:?}"
-    );
-}
-
-#[test]
-fn a_drop_card_on_a_pve_match_rolls_at_the_drop_cap() {
+fn pvb_drops_give_levels_12_to_14_and_pvp_its_own_row() {
     let card = Dictionary::shared().item_named(DROP_CARD).unwrap().dict_id;
     let players = alice_and_bob();
-    // Alice's card on the screen of a match of `level`: the level it rolled
-    // at and what it gave.
-    let use_card = |level, vs_bots, seed| {
+    // Alice's end-of-match drop and the drop of her card on that screen.
+    let drops = |level, vs_bots, seed| {
         let store = accounts(&players);
         let item_id = store.get(10).unwrap().locked().add_item(card, 3);
         let mut outcome = result(players.clone());
         outcome.match_level = level;
         outcome.paid_as = if vs_bots { PaidAs::WithBots } else { PaidAs::Normal };
         let results = Results::new();
-        results
-            .settle(&outcome, &store, &terms(), &mut Rng::new(1))
+        let settled = results
+            .settle(&outcome, &store, &terms(), &mut Rng::new(seed))
             .unwrap();
         let alice = store.get(10).unwrap();
         let mut alice = alice.locked();
-        let (rolled_at, used) = results
+        let (at, used) = results
             .use_drop_card(MATCH, 10, &mut alice, item_id, &mut Rng::new(seed))
             .unwrap();
-        (rolled_at, used.unwrap().dropped)
+        assert_eq!(at, level);
+        [settled.players[0].reward.drop, Some(used.unwrap().dropped)]
     };
-    let row = &Drops::shared().drop_card.levels[usize::from(crate::v026g::pvb::MAX_DROP_LEVEL)];
-    let top = row.iter().rposition(|&weight| weight > 0).unwrap() as u8;
-    let level_of = |dropped: Dropped| {
-        is_gear(dropped.dict_id).then(|| item_params(dropped.dict_id).unwrap().item_level)
+    let level_of = |drop: Option<Dropped>| {
+        drop.filter(|drop| is_gear(drop.dict_id))
+            .map(|drop| item_params(drop.dict_id).unwrap().item_level)
     };
-    let mut pvp_above = 0;
-    for seed in 1..=100 {
-        let cap = crate::v026g::pvb::MAX_DROP_LEVEL;
-        let (at, at_cap) = use_card(cap, true, seed);
-        assert_eq!(at, cap);
-        assert_eq!(use_card(15, true, seed), (cap, at_cap), "seed {seed}");
-        assert!(
-            level_of(at_cap).is_none_or(|level| level <= top),
-            "seed {seed}"
-        );
-        // PvP rolls at its own level.
-        let (at, pvp) = use_card(15, false, seed);
-        assert_eq!(at, 15);
-        pvp_above += u32::from(level_of(pvp).is_some_and(|level| level > top));
+    let (mut pvb, mut pvp_15, mut pvp_low) = ([0u32; 16], 0, 0);
+    for seed in 1..=200 {
+        for level in [3, 15] {
+            for level in drops(level, true, seed).map(level_of).into_iter().flatten() {
+                assert!((12..=14).contains(&level), "seed {seed}: level {level}");
+                pvb[usize::from(level)] += 1;
+            }
+        }
+        let levels = |level| drops(level, false, seed).map(level_of).into_iter().flatten();
+        pvp_15 += levels(15).filter(|&level| level == 15).count();
+        pvp_low += levels(3).filter(|&level| level >= 12).count();
     }
-    assert!(pvp_above > 10, "{pvp_above} PvP cards above {top}");
+    assert!(pvb[12] > 50 && pvb[13] > 50 && pvb[14] > 20, "{pvb:?}");
+    assert!(pvp_15 > 5 && pvp_low == 0, "{pvp_15} PvP 15s, {pvp_low} low PvP 12+");
 }
 
 /// A Team Deathmatch kill against the server's bots pays at the terms' own
