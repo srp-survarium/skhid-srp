@@ -8176,7 +8176,7 @@ Loading only, the same results: no `simulation_changes.tsv` row. `check_config_k
 (Unicorn, both exes): found, missing, empty, 255-byte and non-ASCII keys, two keys with one CRC,
 keys ending at an unmapped page, the saved registers and the stack. Natively, every named child of
 the stock Rudnya and School day_4 client projects looked up with both functions (41,791 pointers,
-all the authored records): 1.83 -> 0.97 ms a sweep on Rudnya, 2.72 -> 1.40 ms on School
+all the authored records), 8 alternating pairs on a reserved core: 1.72 -> 0.93 ms a sweep on Rudnya, 2.54 -> 1.38 ms on School, about 23 ns a call
 (`private/perf-simd-20261211/config-load/`).
 
 ## The frustum test, four planes at a time (patch 220, unreleased)
