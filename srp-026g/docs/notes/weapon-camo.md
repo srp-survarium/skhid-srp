@@ -857,3 +857,25 @@ OPENBLAS_NUM_THREADS=1 python3 "$art/build.py" \
     --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
     --game-data srp-026g/target/release/srp-game-data
 ```
+
+### Rising Sun
+
+One Last Bun (3391), Save Room (3392), Cut Here (3393) and Five More Minutes
+(3394) each have one side view in `scripts/weapon-own-camo/risingsun`. The
+last is the second illustration, with the sleeper and the crabs. Each
+composition spans the complete model. All surfaces use the same projection
+bounds, including the fourth surface that Save Room has only when assembled.
+
+Use Python 3.13 with Pillow, NumPy and SciPy, and resvg 0.51. Start with
+weapon-modules@45 and its build record, weapon-decal-uv@28, weapon-own-camo@25
+and weapons-031@13, weapons-046@13 and weapons-069@19. This first step writes
+weapon-modules@46, weapon-decal-uv@29 and weapon-own-camo@26.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/risingsun
+export OPENBLAS_NUM_THREADS=1
+python3 "$art/project.py" "$SKHID_PACKS_DIR/weapon-modules-45" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$SKHID_STOCK_DB.patch_19" \
+    --game-data srp-026g/target/release/srp-game-data
+```

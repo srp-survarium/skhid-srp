@@ -1430,6 +1430,50 @@
     "first_item": 308,
     "second_item": 3390
    }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_339102227",
+   "value": {
+    "first_item": 2227,
+    "second_item": 3391
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_339202223",
+   "value": {
+    "first_item": 2223,
+    "second_item": 3392
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_339302262",
+   "value": {
+    "first_item": 2262,
+    "second_item": 3393
+   }
+  },
+  {
+   "files": [
+    "gameplay/db_static_dictionaries"
+   ],
+   "table": "items_compatibility",
+   "key": "compatibility_339400364",
+   "value": {
+    "first_item": 364,
+    "second_item": 3394
+   }
   }
  ]
 }

@@ -136,6 +136,7 @@ class Material:
     channels: tuple = MAPS
     texture_name: str | None = None  # If the material and texture basenames differ.
     glow: Glow | None = None
+    whole_only: bool = False  # A removable surface absent from the bare body.
 
     def maps_at(self, files, material):
         """The paint's texture path (the plain one's folder, as long) and {pack path: map file}."""
@@ -197,6 +198,9 @@ def body(files, record, row, materials, decal_ops):
             if path.name == 'settings':
                 for material, painted in replacements.items():
                     old = material.encode() + b'\0'
+                    if materials[material].whole_only and path.parent.name.endswith('_bare.skinned_model'):
+                        assert old not in data, f'{path}: unexpected {material}'
+                        continue
                     assert old in data, f'{path}: no surface draws {material}'
                     data = data.replace(old, painted.encode() + b'\0')
             added[moved(path.relative_to(files).as_posix())] = data
@@ -246,6 +250,9 @@ def lay(args, paints, note, stage):
             for material, spec in materials.items():
                 target = f"{material.rsplit('/', 1)[0]}/{spec.name}"
                 drawn = [part for part in parts if settings[f'material_settings.{part.name}.material_name'] == target]
+                if spec.whole_only and key == 'bare':
+                    assert not drawn, (model, target)
+                    continue
                 want = np.asarray(Image.open(f'{spec.maps}.dds').convert('RGBA'))
                 assert drawn and all(np.array_equal(p.diffuse, want) for p in drawn), (model, target)
     return mods, uv, record

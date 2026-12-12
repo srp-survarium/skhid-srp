@@ -1408,6 +1408,10 @@ items	name	base_cost	premium	like	start	form	retired
 3387	camo_own_afterhours_kriss_vector_on_hold	1	false				
 3388	camo_own_toz_34_moonwake	1	false				
 3390	camo_own_vss_firebird	1	false				
+3391	camo_own_risingsun_bread	1	false				
+3392	camo_own_risingsun_save	1	false				
+3393	camo_own_risingsun_snip	1	false				
+3394	camo_own_risingsun_rush	1	false				
 3400	camo_own_scav_torso_6_premium	1	false				
 3401	camo_own_scav_legs_6_premium	1	false				
 3402	camo_own_bm_torso_5_premium	1	false				
