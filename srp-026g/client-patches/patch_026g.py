@@ -2926,6 +2926,17 @@ MATCH_SEEDING_KEEP = (0x1ED184, bytes.fromhex("7424"), bytes.fromhex("eb24"))
 # of the patch. No relocation is under the site; 0x1603B0 has no other caller.
 GRASS_SORT_ORDER = (0x160430, bytes.fromhex("f30f58f2" "f30f58f0"), bytes.fromhex("f30f58f0" "f30f58f2"))
 
+# Balance EXE only (renderer-026g.md 9.2). stage_forward::execute draws
+# the first-person forward surfaces before distortion. stage_foreground
+# draws them again after it. Leave both material groups to that last pass
+# so the reticle is never in the image the distortion pass resamples.
+# Each span is one whole foreground_begin / render_forward_models /
+# foreground_end sequence. The preceding world call in each stage stays.
+LAB_FORWARD_ONCE = (
+    (0x1ABB13, bytes.fromhex("8b430850e8f424f9ff 6a016a01538d85e8dcffffe814f8ffff 8b4308e8ec25f9ff"), b"\x90" * 33),
+    (0x1ABD8D, bytes.fromhex("8b430850e87a22f9ff 6a0157538d85e8dcffffe89bf5ffff 8b4308e87323f9ff"), b"\x90" * 32),
+)
+
 # The linear depth target in 32 bits (patch 343, README "The view depth in 32
 # bits"; renderer-026g.md 1.1). create_targets (0x162DA0) makes
 # $user$position (target 9), the view depth every stage after the G-buffer
@@ -4987,6 +4998,9 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch_section_value(data, *LOBBY_SEEDING_DEFAULT)
                 patch(data, *MATCH_SEEDING_KEEP)
                 patch(data, *GRASS_SORT_ORDER)
+                if os.environ.get("SRP_LAB_TEMPLATE"):
+                    for change in LAB_FORWARD_ONCE:
+                        patch(data, *change)
                 for change in POSITION_PRECISION:
                     patch(data, *change)
                 patch(data, *STREAMING_MIP_AHEAD)

@@ -3,6 +3,33 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — A single forward pass for the balance client's reticle
+
+The owner still saw the doubled dot after the V2 alignment change, in
+both recoil versions. The 00:41:39 screenshot shows two overlapping red
+shapes, displaced by about one pixel horizontally and two vertically.
+That match started with default V1 and had no lab save. Both motion blur
+and antialiasing were off. The dot meshes in weapon-modules@44 have
+one planar disk each (25 vertices, 24 triangles). The EOTech ring
+models are separate.
+
+[The two draws](notes/renderer-026g.md#92-other-passes-one-line-each)
+straddle the distortion pass. The balance build removes the two early
+first-person calls (one per material group), leaving the later draw in
+place for both versions. Distortion separating those draws is a
+hypothesis until checked during fire. Look for changes in brightness
+of the dot and glass too.
+
+`tools/check forward-effects` passed. Compared with `07468c13`, the new
+balance EXE differs only at those 33 and 32 bytes and the PE checksum.
+The embedded 421 sections, 14,861 values and server bank match. Both
+local EXEs and the isolated hop lab reference have SHA-256
+`02681ba2fbf54e1ad5756c79ac08b95f62ec7b77c69fad554a1017a0df1ac1f1`.
+Hop loaded 103 profiles and offered 16 bot maps. The client launched
+under Wine at 00:50:08 with the original motion blur setting restored.
+The live text file was unchanged. No in-match verification of the new
+draw order or production release.
+
 ## 2026-12-13 — V2 first-person sight alignment
 
 The owner reported a double dot during fire. In the 00-08-34 Wine run

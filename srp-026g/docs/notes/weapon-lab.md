@@ -211,6 +211,15 @@ the original alignment remains in effect. The reference build also
 computes eye relief against its live `body_aim` plane. The lab uses
 the installed eye relief and the host's blend.
 
+## Reticle during fire
+
+Both recoil versions use the same renderer. The balance EXE draws first-person
+forward surfaces, including the red dot, once after distortion. The stock
+renderer also draws them before distortion, so an effect that displaces the
+earlier picture can leave a second dot. This change can also affect the
+brightness of transparent surfaces. See [the draw order](renderer-026g.md#92-other-passes-one-line-each).
+It needs no setting in the text file.
+
 ## Recoil versions
 
 Set `recoil_version = 2` under the weapon's existing heading and save.

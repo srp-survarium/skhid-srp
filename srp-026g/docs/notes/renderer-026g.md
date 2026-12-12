@@ -1168,8 +1168,24 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
   generic0 lookup by distortion * mask. PROVEN (shader).
 - Volume fog (slot 21): exponential fog volumes, alpha = (1 - exp(-d * k)) * density, colour
   constant; lerp. PROVEN (shader tail).
-- Foreground (slot 22): first-person models via `stage_forward::execute_foreground` and
-  `stage_lights::execute_foreground` (vtable slot +8). LIKELY.
+- Foreground (slot 22): `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)
+  calls slots 15 and 16 through vtable +8 at 0x1AF38B and 0x1AF3A7. PROVEN.
+
+**First-person forward surfaces.** Slots 13 and 15 copy the view's forward list (+C4B8h,
+0x1AB9BC) and drop water. Each draws the world and then the first person, selected in
+`render_forward_models` by the model's +114h or the surface's +63h (0x1AB410..0x1AB43B).
+The other argument selects one of two groups by the material's +0Ch (0x1AB47E..0x1AB49A).
+The first-person calls at 0x1ABB27 and 0x1ABDA0 each draw one group. Slot 22 calls
+`stage_forward::execute_foreground` (0x1AB750) over the same list (0x1AB82C), this time
+drawing **both** groups of first-person surfaces at 0x1AB88A and 0x1AB898. PROVEN.
+The forward-only dot belongs to one group, so it has a draw before the slot 19 distortion
+and one after. A displacement at its screen position can separate the two.
+
+The balance build (`SRP_LAB_TEMPLATE`) leaves those surfaces to slot 22. `LAB_FORWARD_ONCE`
+removes just the two early foreground begin/draw/end spans. World draws, opaque emission,
+lights, the distortion effect and the projection used by slot 22 stay in place. This affects
+all first-person forward surfaces, including transparent glass. Check brightness as well as
+the reticle during fire. The standard build keeps both passes.
 
 ### 9.3 One-layer transparency (OLTA, `use_olta`)
 
