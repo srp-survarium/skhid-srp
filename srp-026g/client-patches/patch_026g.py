@@ -3375,6 +3375,11 @@ INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
                      None, None)
+# Patch 358 (the Rust patch config_key_crc's code hooks, config_key_crc_026g.asm)
+INSTALLS[0xF6B2B] = (JUMP, "binary_config_value::operator[]: the key's CRC seed 0xFFFFFFFF in EBX, then the "
+                           "table's initializer at 0xF6B51", None, None)
+INSTALLS[0xF6C20] = (JUMP, "binary_config_value::value_exists: the key's CRC seed 0xFFFFFFFF in EBX, then the "
+                           "table's initializer at 0xF6C3D", None, None)
 # Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
 INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
                             "SSE lanes, then the tick at 0x3606C5", None, None)
