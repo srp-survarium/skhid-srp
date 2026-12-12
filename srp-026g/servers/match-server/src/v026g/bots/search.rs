@@ -814,6 +814,7 @@ impl Bots {
                 route,
                 crossed,
                 was_unshut: pending.was_unshut,
+                trap_links_shut: filter.shuts_trap_links(),
             });
         }
     }
