@@ -69,6 +69,11 @@ pub struct RouteFilter {
     /// [held fail-fast] Walk steps shut one way (hard): the walks the body was held at, and the match's dead walks
     /// (`Stuck::shut_walks`). None: none shut.
     walks: Option<Arc<mapdata::regions::ShutWalks>>,
+    /// [shut links] The off-mesh links the team's own traps shut (hard, one way), kept apart from `walks`: the search keeps off those
+    /// of the discs whose reach holds neither the body's floor nor the goal's ([`Self::walks`]). None: none shut.
+    trap_links: Option<Arc<super::trap_know::TrapLinks>>,
+    /// [shut links] The body's floor and the goal's floor for `trap_links` (none: not known).
+    trap_ends: (Option<NodeId>, Option<NodeId>),
     /// Spots the body got stuck at: floors near them are kept out (soft, as
     /// `soft` says).
     spots: Vec<Vec3>,
@@ -155,6 +160,7 @@ impl std::fmt::Debug for RouteFilter {
         f.debug_struct("RouteFilter")
             .field("landings", &self.landings.len())
             .field("walks", &self.walks.as_ref().map_or(0, |w| w.shut_walk_pairs().len()))
+            .field("trap_links", &self.trap_links.as_ref().and_then(|l| l.all()).map_or(0, |w| w.shut_walk_pairs().len()))
             .field("spots", &self.spots.len())
             .field("room", &self.room.is_some())
             .field("floors", &self.floors.is_some())
@@ -175,19 +181,45 @@ impl RouteFilter {
         Self::default()
     }
 
-    /// [held fail-fast] Keeps the search off `walks`' steps, one way (none: as before).
+    /// [held fail-fast] Keeps the search off `walks`' steps, one way (none: as before), in place of the walk steps set before. The
+    /// trap links ([`Self::shutting_trap_links`]) are kept apart and stay.
     pub fn shutting_walks(mut self, walks: Option<Arc<mapdata::regions::ShutWalks>>) -> Self {
         self.walks = walks.filter(|w| !w.shut_walks_none());
         self
     }
 
-    /// [held fail-fast] The walk steps shut ([`Self::shutting_walks`]), for the search and its pull.
+    /// [shut links] Keeps the search off `links` (the team's own traps' off-mesh links, `TrapField::links`) for a body on `start`
+    /// (its floor), as [`Self::walks`] gives them.
+    pub fn shutting_trap_links(mut self, links: &Arc<super::trap_know::TrapLinks>, start: Option<NodeId>) -> Self {
+        self.trap_links = (!links.is_empty()).then(|| links.clone());
+        self.trap_ends.0 = start;
+        self
+    }
+
+    /// [shut links] The goal's floor of the search this filter is for: the trap links of a disc whose reach holds it stay open
+    /// ([`Self::walks`]).
+    pub fn with_trap_goal(mut self, goal: Option<NodeId>) -> Self {
+        self.trap_ends.1 = goal;
+        self
+    }
+
+    /// [held fail-fast] The walk steps shut ([`Self::shutting_walks`]) and [shut links] the trap links of the discs whose reach holds
+    /// neither the body's floor nor the goal's ([`super::trap_know::TrapLinks::for_ends`]), one way, for the search and its pull.
+    /// None: none.
     pub fn walks(&self) -> Option<Arc<mapdata::regions::ShutWalks>> {
-        self.walks.clone()
+        let Some(links) = self.trap_links.as_ref() else {
+            return self.walks.clone();
+        };
+        match (self.walks.as_ref(), links.for_ends(self.trap_ends.0, self.trap_ends.1)) {
+            (Some(walks), Some(links)) => Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(
+                walks.shut_walk_pairs().iter().chain(links.shut_walk_pairs()).copied().collect(),
+            ))),
+            (walks, links) => walks.cloned().or(links),
+        }
     }
 
     /// [held fail-fast] This filter with no walk step shut: the last resort's (`unstick.drop_shut_last_resort`), as the dead
-    /// links' landings are lifted there.
+    /// links' landings are lifted there. The trap links stay (the route check refuses what they shut).
     pub fn walks_opened(&self) -> Self {
         RouteFilter { walks: None, ..self.clone() }
     }
@@ -421,6 +453,11 @@ impl RouteFilter {
             ))),
             (a, b) => a.or(b),
         };
+        self.trap_links = match (self.trap_links.take(), other.trap_links.clone()) {
+            (Some(a), Some(b)) => Some(Arc::new(a.and(&b))),
+            (a, b) => a.or(b),
+        };
+        self.trap_ends = (self.trap_ends.0.or(other.trap_ends.0), self.trap_ends.1.or(other.trap_ends.1));
         self.spots.extend(other.spots.iter().copied());
         self.room = Room::intersect(self.room.take(), other.room.clone());
         self.reach = self.reach.and(other.reach);
