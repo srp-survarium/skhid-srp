@@ -31,11 +31,6 @@ pub fn fighting(targets: &[(Place, Place)], before: &[Fighting], now: u32) -> Ve
         .collect()
 }
 
-/// The bearing of `to` seen from `from` on the ground, radians.
-fn bearing(from: Vec3, to: Vec3) -> f32 {
-    (to.z - from.z).atan2(to.x - from.x)
-}
-
 /// The angle between two bearings, degrees in `[0, 180]`.
 fn apart_deg(a: f32, b: f32) -> f32 {
     let d = (a - b).rem_euclid(std::f32::consts::TAU);

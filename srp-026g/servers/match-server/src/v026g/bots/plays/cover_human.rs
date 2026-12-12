@@ -344,12 +344,6 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     follow_state(cx, is_push_escort, rng, Some(until))
 }
 
-/// The ground point `m` from `from` along `yaw`.
-fn along(from: Vec3, yaw: f32, m: f32) -> Vec3 {
-    let f = kin::forward(yaw);
-    Vec3::new(from.x + f[0] * m, from.y, from.z + f[1] * m)
-}
-
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let TargetRef::Place(place) = target else {
         return Step::Failed("no human to cover");

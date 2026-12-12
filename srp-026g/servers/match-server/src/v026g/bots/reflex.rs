@@ -3393,11 +3393,6 @@ fn weapon_pierce_of(weapon: &str) -> Option<f32> {
     table.iter().find(|&&(name, _)| name == weapon).map(|&(_, p)| p)
 }
 
-/// The bearing of `to` from `from`, radians.
-fn bearing(from: Vec3, to: Vec3) -> f32 {
-    yaw_of([to.x - from.x, to.z - from.z])
-}
-
 /// How far the view of `me` is off looking at `point` (plus `error`),
 /// radians.
 fn off_by(me: &PlaceView, point: Vec3, error: (f32, f32)) -> f32 {
@@ -3492,12 +3487,6 @@ pub(crate) fn grenade_roll_cooldown_ms(base_ms: u32, skill: f32) -> u32 {
     } else {
         ((base_ms as f32) * (1.0 - 0.25 * readiness)).round() as u32
     }
-}
-
-/// A point `m` metres from `from` along the yaw `bearing`.
-fn along(from: Vec3, bearing: f32, m: f32) -> Vec3 {
-    let [fx, fz] = forward(bearing);
-    Vec3::new(from.x + fx * m, from.y, from.z + fz * m)
 }
 
 impl Reflex {

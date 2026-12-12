@@ -153,13 +153,6 @@ pub struct Held {
 const BODY_STANDING: (f32, f32) = (0.25, 1.75);
 const BODY_CROUCHED: (f32, f32) = (0.15, 1.15);
 
-/// A direction of the view `(yaw, pitch)`.
-pub fn along(yaw: f32, pitch: f32) -> Vec3 {
-    let [fx, fz] = forward(yaw);
-    let (c, s) = (pitch.cos(), pitch.sin());
-    Vec3::new(fx * c, s, fz * c)
-}
-
 /// The nearest teammate of `me` whose body comes within the margin of any
 /// of the lines `dirs` from `me`'s eye, short of `distance` (the target's,
 /// metres) and [`FriendlyFireTuning::past_target_m`] past it, or who
