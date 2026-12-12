@@ -17,6 +17,8 @@ pub(super) struct FightCounts {
     pub(super) dry_ticks: u64,
     pub(super) reload_ticks: u64,
     pub(super) deaths_dry: u32,
+    /// [measure] Each death dry: the place, the tick, the feet and the play (an index into `Run::plays`) of the tick before.
+    pub(super) deaths_dry_at: Vec<(Place, u32, Vec3, u16)>,
     pub(super) deaths_reloading: u32,
     /// Fire ticks by weapon class and band; hits by the same.
     pub(super) fire: BTreeMap<&'static str, [u32; 5]>,
@@ -604,6 +606,8 @@ pub(crate) fn deaths_dry_or_reloading_are_counted() {
     });
     let (_, json) = tally.finish(&game);
     assert_eq!(json["deaths_dry"], 1, "{json}");
+    assert_eq!(json["deaths_dry_at"].as_array().map(Vec::len), Some(1), "{json}");
+    assert_eq!(json["deaths_dry_at"][0][0], 0, "{json}");
     assert_eq!(json["deaths_reloading"], 1);
     assert_eq!(json["reloads"], 2);
     assert_eq!(json["dry_s"], 2.0);
@@ -723,6 +727,9 @@ impl FightCounts {
         // A death: dry or reloading at it.
         if prev.alive && !body.alive {
             self.deaths_dry += u32::from(self.dry[place]);
+            if self.dry[place] {
+                self.deaths_dry_at.push((place, tick, prev.feet, prev.play));
+            }
             self.deaths_reloading += u32::from(self.last_reload[place].is_some_and(
                 |(at, until)| at <= tick && tick <= until + RELOAD_AFTER_MS,
             ));
@@ -1050,6 +1057,14 @@ impl FightCounts {
             "dry_s": (self.dry_ticks as f64 * tick_s).round(),
             "reload_s": (self.reload_ticks as f64 * tick_s).round(),
             "deaths_dry": self.deaths_dry,
+            "deaths_dry_at": self
+                .deaths_dry_at
+                .iter()
+                .map(|&(place, tick, at, play)| {
+                    let at = [at.x, at.y, at.z].map(|c| (f64::from(c) * 10.0).round() / 10.0);
+                    serde_json::json!([place, tick, at, run.plays.get(usize::from(play)).map_or("none", |p| p.as_str())])
+                })
+                .collect::<Vec<_>>(),
             "deaths_reloading": self.deaths_reloading,
             "reloads": self.reloads_n,
             "reloads_in_line": self.reloads_in_line,
