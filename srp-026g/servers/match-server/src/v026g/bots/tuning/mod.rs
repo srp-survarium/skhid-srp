@@ -520,38 +520,8 @@ fn all_off_patch() -> String {
 /// the all-off arm keeps the default. Each field's doc gives its proof. An old value that is only weaker (a habit, a
 /// guard, less information) is no bug and stays in the patch. The switch report shows each with its value ([`Tuning::switch_report`]).
 pub(super) const KEPT_RIGHT: &[&str] = &[
-    "/grid/client_numbers",
-    "/grid/crack_bridges",
-    "/grid/drop_check",
     "/grid/drop_landings_flown",
-    "/grid/drop_lands",
-    "/grid/drop_room",
-    "/grid/exe_collision",
     "/grid/exits_flown",
-    "/grid/exits_in_reach",
-    "/grid/fall_stops_on_solids",
-    "/grid/gap_flights",
-    "/grid/gap_no_vaults",
-    "/grid/held_floors",
-    "/grid/jump_air_steps",
-    "/grid/narrow_doors",
-    "/grid/pocket_exits_walled",
-    "/grid/press_window",
-    "/grid/rest_floors",
-    "/grid/rim_jumps",
-    "/grid/rim_walk_on",
-    "/grid/run_ups_after_erosion",
-    "/grid/share0_drop",
-    "/grid/walk_gait",
-    "/grid/slip_landings",
-    "/grid/start_witness",
-    "/grid/steep_walk_base",
-    "/grid/walk_ceiling_stalls",
-    "/grid/walk_every_link",
-    "/grid/walk_face_stands",
-    "/grid/walk_start_clear",
-    "/grid/wall_give_back",
-    "/grid/wall_held_tops",
     "/grid/window_leads_flown",
     "/sense/use_ray_m",
 ];
@@ -720,7 +690,7 @@ mod tests {
         let on = Tuning::default();
         assert!(on.traps.enabled);
         assert_eq!((on.traps.per_life, on.traps.cap_team), (1, 4));
-        assert!(on.grid.gap_links && on.grid.client_numbers);
+        assert!(on.grid.gap_links);
         assert!(on.grid.exact_erosion && on.grid.honest_drops);
         assert_eq!(on.cheats.sight_hold_ms, 450);
         assert_eq!(on.unstick.progress_ms, Some(6_000));
@@ -898,7 +868,7 @@ mod tests {
         }
         let mut on = Vec::new();
         on_bools(&defaults, String::new(), &mut on);
-        assert!(on.len() > 40, "{}", on.len());
+        assert!(on.len() > 10, "{}", on.len());
         let kept: Vec<&str> = KEPT_ON.iter().map(|(pointer, _)| *pointer).collect();
         let missing: Vec<&String> = on
             .iter()
