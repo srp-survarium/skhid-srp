@@ -160,6 +160,13 @@ generic ones are shown)".
     four from the atlas; the emission pass binds `texture_emissive` from the material and reads it
     at the model's own UVs. A paint is never baked with a camouflage (no `data/camouflage`).
   - The lamp glass's new meshes are in weapon-decal-uv@16 (every body surface must be).
+  - **In first person** (the owner, 2026-12-12, revision 94: the Firebird's glow not seen at
+    all, a TOZ-34 paint's not "where weapon is"): up to revision 94 the game drew every
+    emission before the first person's pass, at the world's projection, so a held gun's glow
+    lay under the gun's own pixels or beside them, never on them (an optic of its own, as the
+    VSS's: nothing at all). Patch 385 draws it in the first person's pass (`client_patch.md`
+    3.147); third person and the lobby were right. Every glowing paint had it, the 0.69d0 ones
+    of weapon-modules@32 too.
   - Strengths are a start: the captures before the merge decide.
 - **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
   ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
