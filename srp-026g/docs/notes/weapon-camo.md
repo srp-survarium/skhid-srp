@@ -160,6 +160,13 @@ generic ones are shown)".
     four from the atlas; the emission pass binds `texture_emissive` from the material and reads it
     at the model's own UVs. A paint is never baked with a camouflage (no `data/camouflage`).
   - The lamp glass's new meshes are in weapon-decal-uv@16 (every body surface must be).
+  - **In first person** (the owner, 2026-12-12, revision 94: the Firebird's glow not seen at
+    all, a TOZ-34 paint's not "where weapon is"): up to revision 94 the game drew every
+    emission before the first person's pass, at the world's projection, so a held gun's glow
+    lay under the gun's own pixels or beside them, never on them (an optic of its own, as the
+    VSS's: nothing at all). Patch 385 draws it in the first person's pass (`client_patch.md`
+    3.147); third person and the lobby were right. Every glowing paint had it, the 0.69d0 ones
+    of weapon-modules@32 too.
   - Strengths are a start: the captures before the merge decide.
 - **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
   ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
@@ -561,6 +568,37 @@ for the camouflage (its weapon's, with the paint's bare body and the weapon's fi
 the weapon's decal coordinates for the new bodies; the item, its lobby icons and its picture for
 the site (`make_pack.py`, `scripts/wiki/render_paints.py`). The ASh-12's Ariadne came first, with a
 script of its own; `painted.py` is the same steps for any weapon.
+
+**The frame a paint is drawn in.** A model's own frame is the engine's: left-handed, +y up, +z the
+muzzle's way, +x the weapon's right (`docs/notes/player_bots_mapdata.md`, "Frame"; the stock SCAR-H's
+"MK 17 MOD 0" reads right only so). The paints' tools and `scripts/weapon-icons/renderer.py` took it
+as right-handed, +x on the weapon's left. A paint whose sides are drawn apart (one print per side,
+or by the side a point is on) then shows in the game as the mirror image of what its tools drew and
+its previews showed: up to weapon-modules@44 every letter and number read backwards on both sides
+(Route Zero's ПІВНІЧ and ДОДОМУ, On Hold's ГОТЕЛЬ, 24h and dial, One Short's tin ends, Lefty's rib),
+and each side's picture was on the other side (Palesse, Small Change, After Hours, One Short). A
+paint projected across the gun (Ravens, The Ferryman's Toll, Ariadne's and Firebird's sides) draws
+the same on either frame; one side of it shows the drawing mirrored, so no lettering goes there.
+The paints' tools now take the model through `renderer.right_handed()` (`right_handed_mesh()`): x
+mirrored with the tangent frame, so the normal maps' values stay; a place across the gun a script
+names (One Short's mid-plane, After Hours' centre lines, Firebird's spare magazine, Lefty's texels
+two sides share) is the mirrored one. `renderer.render()` draws the model's own frame: RIGHT is the
+weapon's right side. Lobby icons and site pictures drawn before 2026-12-12 are mirror images of the
+gun's left side; the hand-painted paints' were drawn again with @45.
+
+**Retuning laid paints.** A paint's build with `--retune <n> <bundle>` writes its maps, made again,
+at their places in weapon-modules@<n> under `<bundle>/overlay` and makes no pack; `retune.py` then
+lays the bundle as one version of weapon-modules (`../weapon-modules/pack_over.py`) and draws every
+hand-painted paint's icons and site picture anew in one weapon-own-camo version (its `VERSION`). The
+bodies, materials, table and decal coordinates stay. weapon-modules@45 and weapon-own-camo@25 are the
+27 paints of @44 and @24 made again in the engine's frame: each paint's maps step as in its section
+below (over weapon-modules@44 and weapon-decal-uv@28), its build with `--retune 44 <bundle>`, then
+
+```sh
+python3 srp-026g/scripts/weapon-own-camo/retune.py --bundle <bundle> --packs "$SKHID_PACKS_DIR" \
+    --modules 44 45 --own-camo 24 --stock "$SKHID_STOCK_DB" --base-19 <resources.db.patch_19> \
+    --game-data srp-026g/target/release/srp-game-data --note "<what changed>"
+```
 
 "Lefty" (3364, the TOZ-34; weapon-modules@34, weapon-decal-uv@18, weapon-own-camo@14) is Leskov's
 tale of the Tula gunsmiths (1881) on Tula's gun: the English flea shod by Tula's masters, the

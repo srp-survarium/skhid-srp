@@ -25,6 +25,7 @@ if __name__ == '__main__':
     for name in ('maps', 'packs', 'stock'):
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--game-data', default='srp-game-data')
+    painted.options(parser)
     parser.set_defaults(modules=(39, 43), decal_uv=(23, 27), own_camo=19)
     args = parser.parse_args()
     row = next(row for row in painted.camo.rows() if row['body'] == 'vss_firebird')

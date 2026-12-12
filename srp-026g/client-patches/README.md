@@ -164,6 +164,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `warmup_limits_026g.asm`, `warmup_limits_026g.section.bin` | The same camera's end of a drag and its limits (the lobby camera's: distance 1.5 to 4.6, pitch within 60 degrees) and that code assembled for 0xA98 of `.srp`, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `read_order_026g.asm`, `read_order_026g.bin` | The source of patch 33 (the order of the archive reads is a strict weak ordering) and that code assembled at 0x10BCC0, the 0x1A0 bytes of `hdd_manager_sorting_predicate` it replaces, which `patch_026g.py` reads. Assembling the source again gives the same bytes |
 | `check_read_order_026g.py` | Runs the original's and patch 33's predicate, with the game's own path, string and offset helpers, and the game's own sort on made-up read queries over several archives (needs Unicorn) |
+| `rust/patches/src/vfs_path_crc.toml`, `vfs_path_crc_026g.asm`, `engine_026g.tsv` (`engine_initialize_path_crc_table`), `sites_026g.tsv` (`vfs.path_crc32`), `check_vfs_path_crc_026g.py` | Patch 382: vostok::fs_new::path_crc32 (0x41FB0), the hash of every archive path the game looks up or mounts, in one pass, four separator-free bytes a CRC step and the seed's reflection without a branch a bit ("The archive's path hash, four bytes at a time" below); the same CRC; its check runs the function in both exes (Unicorn; `tools/check vfs-path-crc`) |
 | `rust/patches/` (`src/suicide_key.rs`, `src/suicide_key.toml`), `hooks_026g.py`, `port/equiv/suicide_key.py` | Patch 34 (the commit_suicide key kills one's own player), the Rust framework's example: the patch module and its hook TOML (a `[[hook]]` naming the site `input_builder.spot_query`), generated into the block `patches.code`; and its spec for the port-only equivalence gate. Until the framework, NASM at 0x980 of `.srp` |
 | `rust/patches/src/system_report.rs`, `src/system_report.toml`, `src/vostok/system_report.rs` | Patch 227, system info: which hardware and Windows builds our players run, for performance work (CPU, GPU, RAM, monitors, Windows build, Wine, language, time zone, hashed hardware identifiers, a per-PC id, and the game install's own id; the raw values are not sent), read once a run on a thread of its own, client-report kind 5, logged with the match connection in the match server's `logs/system.log`. See [system info](../docs/notes/memory-report.md#system-info-client-patch-227). |
 | `rust/patches/src/file_check.rs`, `src/file_check.toml` | Patch 218 checks archive indexes, map vegetation and sampled character appearance files. The match server writes discrepancies to `logs/resources.log`. See [file checks](../docs/notes/file-check.md). |
@@ -242,11 +243,13 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/sun_shadow_blend.rs`, `src/sun_shadow_blend.toml`, `src/vostok/sun_shadow_mask.rs` | Patch 341: a sun cascade's shadow pass (`stage_shadow_mask::execute` 0x1A1910) is also given the next cascade's map, matrix and bias (`t_cascaded_shadow_map_next`, `view_to_shadow_next`, `z_bias_next`; hosts registered at `shadow_mask.constructed` 0x1A14FC, set at `shadow_mask.cascade_constants` 0x1A2008), for the pack `sun-shadow`'s programs, which draw a cascade's rim from both (`../docs/notes/renderer-026g.md` 4.6); the game's own programs name none of them; rendering only |
 | `rust/patches/src/god_rays_once.rs`, `src/god_rays_once.toml`, `src/vostok/render_stage.rs` | Patch 223: the god rays are worked out once a frame (`../docs/notes/renderer-026g.md` 8, "The god rays"): a lohook in the god-rays pass past its gates (`atmosphere.god_rays_mask` 0x1A5562) sends the geometry stage (stage_atmosphere +ACh 1) to the apply (0x1A56EC) when the sky stage drew the mask and the rays for the same scene view that frame; both applies stay, so the picture is the same; rendering only |
 | `rust/patches/src/forward_copy.rs`, `src/forward_copy.toml`, `src/vostok/render_stage.rs` | Patch 224: a forward stage copies generic0 into generic1 only where a reader is (`../docs/notes/renderer-026g.md` 9.2): a lohook before stage_forward::execute's copy (`forward.copy` 0x1ABA55) goes past it (0x1ABADE, ESI 0) for the sky's stage (slot 13, +94h 1) with no model, and always for the opaque stage (slot 15, +94h 0): its list has no water, and the one effect after it that names generic1 before the next write of the whole of it is the rain's, in a technique the rain stage does not apply; so the picture is the same; rendering only |
+| `rust/patches/src/first_person_emission.rs`, `src/first_person_emission.toml`, `src/vostok/emission.rs` | Patch 385: what is held in first person glows where it is drawn (`../docs/notes/renderer-026g.md` 6.2, `../docs/notes/client_patch.md` 3.147): the opaque forward stage drew every surface's emission (render_opaque_models 0x1AB5A0) before its `foreground_begin`, so a held gun's glow (the paints' emission maps: the VSS "Firebird", The Ferryman's Toll, the Rem 700 "Soot" and the other glowing paints) came out at the world's projection, off the gun or under it; a lohook at the top of its loop (`emission.surface` 0x1AB685) leaves a first-person surface out of the stage's own call (to 0x1AB727), and one after the stage's `foreground_begin` (`emission.first_person` 0x1ABD96) calls it again for the first person's surfaces alone (`engine_render_opaque_models`), at the first person's projection and depth range; third person and the lobby as before; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
 | `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve `temporal-aa@5`; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
+| `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the kit's srp crouch-walk speed and a backward state's by 1 + its srp backpedal speed (patch 229: the trousers' rolls), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/movement_bonuses.rs`, `src/movement_bonuses.toml`, `src/vostok/movement.rs`, `check_movement_bonuses_026g.py` | Patch 228: the armour rolls of movement (`../docs/notes/built-in-bonuses.md`, "Rolled kinds of srp's"): two lohooks in base_player::movement_speed 0x2DBB50, `movement.ratios` (0x2DBB93) scales a crouch state's desired and minimal speed ratios by 1 + the fraction of the kit's modifier 37 (`use_artefact`, unread by 0.26g; its whole units the Artifact-master's mark, `kit_marks.rs`: the trousers' crouch-walk speed), `movement.aimed` (0x2DBC42) keeps the aimed speed with modifier 20 (the boots' roll, Battle stance) where the native took the lower without it; every player of every game; its check runs the function in both exes (Unicorn; `tools/check movement-bonuses`) |
 | `rust/patches/src/ao_contact.rs`, `src/ao_contact.toml`, `src/vostok/ssao.rs`, `check_ao_contact_026g.py`, `../shaders/sm_4_0/ssao_contact.ps`, `../shaders/ao.sh` | Patch 240: the ambient occlusion draws 0.69d's contact occlusion (`../shaders/sm_4_0/ssao_contact.ps`, pack `ao-contact`) instead of 0.26g's screen-space programs and their 8-pixel grid (`../docs/notes/renderer-026g.md` 5.6): three lohooks in effect_ssao_accumulation::compile 0x1CE5D0 (`ssao_accumulation.begin_pass0/1`, `.compiled`) compile its two techniques once more with `ssao_contact` and `ssao_contact_hq` (techniques 2 and 3, patch 203's way), `ssao.technique` (0x17DA44) applies 2 or 3 on a map whose ao_radius is 0 or more, `ssao.parameters` (0x17DA8B) sends the radius's magnitude (below 0: the map keeps 0.26g's programs, the per-map switch), `ssao.decode_position` (0x17D92B) leaves out the stage's first pass (the half-resolution position, render target 1) without SSDO, whose program alone reads it; rendering only; its check runs the three pass steps in both exes (Unicorn; `tools/check ao-contact`) |
@@ -273,6 +276,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/animation_layers.toml`, `animation_layers_026g.asm`, `check_animation_layers_026g.py` | Patch 296: computed_local_bone_matrix (0x3B23A0), a bone of a pose, walks the pose's animations once for the bone and makes each layer from the ones that reach it, not one walk a layer, three allocations a walk and the three mixes for an empty layer; the same floats (a `code` hook, the game's own join of the layers); its check runs the function with and without the hook in the same build on made-up poses (needs Unicorn) |
 | `rust/patches/src/quaternion_angles.toml`, `quaternion_angles_026g.asm`, `test_quaternion_angles_026g.c` | Patch 299: quaternion::quaternion(float3 angles) (0xED2E0), every animation of every bone, makes its six sines and cosines in one pass, the x and y halves in the lanes of SSE2 doubles, one reduction a half for both kernels: patch 136's floats (its six `call` hooks dropped), the game's halving and combination (a `code` hook); its native test checks every float against the x87, `check_animation_math_026g.py` the function in both exes (needs Unicorn) |
 | `rust/patches/src/box_transform.toml`, `box_transform_026g.asm`, `check_box_transform_026g.py` | Patch 235: aabb::modify (0xF1FD0), a box moved by a transform, without a branch per term, the same floats (a `code` hook); its check runs the function in both exes on rotations and on boxes and transforms of every float kind, with and without FTZ and DAZ (needs Unicorn) |
+| `rust/patches/src/config_key_crc.toml`, `config_key_crc_026g.asm`, `check_config_key_crc_026g.py` | Patch 358: binary_config_value::operator[] (0xF6B10) and value_exists (0xF6C00) start a key's CRC at 0xFFFFFFFF instead of reversing that constant bit by bit, about 3.8 million lookups on a map's load ("A config key's CRC seed without its reverse" below); the same hash, the same search; its check runs both functions in both exes (Unicorn; `tools/check config-key-crc`) |
 | `rust/patches/src/frustum_test.toml`, `frustum_test_026g.asm`, `check_frustum_test_026g.py` | Patch 220: the render's frustum test of a box (cuboid::test_inexact 0xF2BC0) four planes at a time in SSE registers, the same verdicts (a `code` hook); its check runs the function in both exes on the game's frusta and on made-up planes and boxes of every float kind (needs Unicorn) |
 | `rust/patches/src/matrix_setup.toml`, `matrix_setup_026g.asm`, `check_matrix_setup_026g.py` | Patch 237: a draw's matrices without stalls, the same bytes: transpose (0x58B70, 70 callers) moves a row at a time through four registers instead of through the stack (eight stalled store forwards a call), and renderer_context::set_w (0x149D10, before every draw) makes m_wv, m_wvp and m_wv_inverted_transposed in the context's own fields with the game's multiply_affine, mul4x4 and try_invert, without its six 64-byte `rep movs` copies, and transposes the four matrices with SSE shuffles, then runs its own constant sets (two `code` hooks); its check runs both on made-up matrices of every kind of float in both exes (memory and registers alike) (needs Unicorn) |
 | `rust/patches/src/tank_place.toml`, `tank_place_026g.asm`, `check_tank_place_026g.py` | Patch 254: six quick places in all, the oxygen tank's among them (`../docs/notes/quick-slots.md`; the owner, 2026-11-29: "the idea is to have total 6 slots including oxygen tanks"): inventory::setup_from_profile's count of the artefact containers (min(artefact slots, 13h - the first quick slot with no item)) is at most 12h - that slot with an oxygen tank in the back slot (its vtable 0xA1C874), so the tank and every container have a quick key; one `code` hook at the count's store (0x2FD29F, back at 0x2FD2A5); its check runs setup_from_profile's end in both exes for every first slot and count, the back empty, a backpack, a tank (needs Unicorn). srp fills five pockets at most beside a tank (`KitLayout`) |
@@ -293,7 +297,9 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/late_relay.rs`, `src/late_relay.toml`, `src/vostok/input_age.rs`, `sites_026g.tsv` (`change_input.player_age`, `change_input.profile_age`), `fields_026g.tsv` (`core_world.newest_state`, `history_item.older`, `change_input_body`, `change_profile_input_body`), `check_late_relay_026g.py` | Patch 354: an input from the server that comes after the event horizon is played at its tick while the world keeps a state from before it, not moved to a tick of this game's own (README "A late relay at its tick"; `../docs/notes/resync_line_loss.md`; `tools/check late-relay`). With patch 353's 21 states: up to 950 ms after the tick. The server's rule on how late an input may be relayed at its tick is not changed; nothing a match computes |
 | `rust/patches/src/cook_room.rs`, `src/cook_room.toml`, `src/vostok/cook_room.rs`, `sites_026g.tsv` (`cook.room_made`, `memory.fixed_counted`), `fields_026g.tsv` (`cook_room`, `pvp_match_core_cook`, `region_list`), `check_history_depth_026g.py` | Patch 355: the match core's cook keeps 24 MiB of its 112 MiB room in the image's data; the resources helper, survarium and network arenas (80 MiB) are made in the rest, not reserved and committed at the start (README "The cook's room hosts three arenas"). They stay in "engine(fixed)", so the resource arenas and the video budget are the original's; a world's count of kept states is at most the 31 the room holds (`-debug_hash_mismatch`'s 128 too). Nothing a match computes |
 | `rust/patches/src/file_tables.rs`, `src/file_tables.toml`, `src/vostok/file_tables.rs`, `sites_026g.tsv` (`archive_mount.table_asked`, `free_node.table_freed`), `engine_026g.tsv` (`engine_archive_sign_size`), `fields_026g.tsv` (`mt_region.start`), `check_file_tables_026g.py` | Patch 379: each mounted archive's file table (37 MiB for 74 archives, more with every content revision) is taken from the multithreaded arena, whose pages are reserved and committed at the start and never all used, not from the resources (unmanaged) arena, which reached 238.5 of its 256 MiB (README "The archives' file tables are in the multithreaded arena"; `tools/check file-tables`). The same bytes at another address, the block sized for the signature the mounter reads after the table; freed to the arena it lies in. No address space spent or gained; nothing a match computes |
+| `vorbis_words_026g.asm`, `check_vorbis_words_026g.py` | Patch 381 builds the left-aligned decoder words in one pass. See [measurements and equivalence](../docs/notes/performance-026g.md#vorbis-decode-codewords-on-school). |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
+| `rust/patches/src/static_mesh_uv.toml`, `static_mesh_uv_026g.asm`, `sites_026g.tsv` (`static_surface.uv_records`), `check_static_mesh_uv_026g.py` | Patch 356: static_render_surface::load's position and UV records for the streaming factor (0x16EC08..0x16EC5A) two vertices at a time in SSE2, the halves widened exactly in the lanes instead of a call each and a checked push a vertex ("A static surface's UV records, two vertices at a time" below); the same bytes; its check runs the loop in both exes (Unicorn; `tools/check static-mesh-uv`) |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
@@ -8327,6 +8333,27 @@ Rendering only, the same bytes: no `simulation_changes.tsv` row. `check_box_tran
 addresses: 0 of 3 million cases differ; about 52 -> 19 cycles a call on rotated boxes copied as
 select_lod copies them.
 
+## A config key's CRC seed without its reverse (patch 358, unreleased)
+
+Every named lookup in a binary config, binary_config_value::operator[] (0xF6B10) and value_exists
+(0xF6C00), starts the key's CRC by reflecting the constant 0xFFFFFFFF: 32 turns of a loop with a
+branch each (0xF6B30..0xF6B4F, 0xF6C20..0xF6C3B), before it hashes the key's bytes and searches the
+children by CRC (find_child_by_crc 0xF6D50) and name. The reflection of 0xFFFFFFFF is 0xFFFFFFFF.
+Between the replay client's creation and the first tick of an original 0.26 map's replay the game
+makes about 2.2 million child lookups and 1.6 million existence tests (counted on Rudnya and School).
+
+The patch (`config_key_crc_026g.asm`, two `code` hooks of the Rust patch config_key_crc) sets EBX,
+the running CRC, to 0xFFFFFFFF and goes on at the game's call to its CRC table's initializer
+(0x1C210). The loops' other registers are written again before they are read. The key's hash, the
+table, the search and the string compares are the game's.
+
+Loading only, the same results: no `simulation_changes.tsv` row. `check_config_key_crc_026g.py`
+(Unicorn, both exes): found, missing, empty, 255-byte and non-ASCII keys, two keys with one CRC,
+keys ending at an unmapped page, the saved registers and the stack. Natively, every named child of
+the stock Rudnya and School day_4 client projects looked up with both functions (41,791 pointers,
+all the authored records), 8 alternating pairs on a reserved core: 1.72 -> 0.93 ms a sweep on Rudnya, 2.54 -> 1.38 ms on School, about 23 ns a call
+(`private/perf-simd-20261211/config-load/`).
+
 ## The frustum test, four planes at a time (patch 220, unreleased)
 
 cuboid::test_inexact (0xF2BC0) tests a box against the six planes of a frustum for every octree
@@ -8586,6 +8613,33 @@ room for a positional sound and the listener's room for a HUD sound. The project
 hooks load the map's sound zones and manage the listener's ambient bed. The room
 tags, map data, and mixer behavior are documented in [Room acoustics](../docs/notes/room-acoustics.md).
 
+## The archive's path hash, four bytes at a time (patch 382, unreleased)
+
+vostok::fs_new::path_crc32 (0x41FB0; its one caller in the lookup, find_no_branch_lock, at
+0x452A9; 23 direct callers in all) hashes a virtual path for the archive's index: EDI the bytes,
+EAX the parent's hash (0 for a whole path), [esp+4] the length (the caller pops it). It skips `/`
+and `\`, which it finds in a first pass over the path before it hashes the spans between them in a
+second, and it reflects the seed and the result a bit a turn with a branch on each bit. On a load of
+Rudnya or School, from the game's start to the replay's first tick, it is called about 511,000 times
+over 28 MB of path bytes.
+
+The patch (`vfs_path_crc_026g.asm`, a `code` hook of the Rust patch vfs_path_crc) replaces the
+whole function: one pass, a little-endian word of four bytes with neither separator hashed in one
+step of four table lookups (three 1 KiB tables made by NASM at assembly time beside the game's own
+table at 0x225FD68), a word with a separator and the last bytes a byte at a time with the game's
+rule, and the reflections as shifts, masks and `bswap`. It calls the game's table initializer
+(0x1C210, `engine_initialize_path_crc_table`) first, as the original does even for an empty path,
+reads exactly `length` bytes (nothing past them, NUL included), takes a length of 0 or less as
+empty, and keeps EBX, ESI, EDI, EBP and the stack.
+
+Loading only, the same hashes: no `simulation_changes.tsv` row. `check_vfs_path_crc_026g.py`
+(Unicorn, both exes): 1,044 paths ending at an unmapped page, separators, every byte value, lengths
+to 256, four seeds, zero and negative lengths, the table made on the first call, the saved
+registers. Natively, the exe's code at its addresses on every path of the stock resources.db and
+every file name with its parent's hash as the seed (159,865 hashes, all equal to the original's):
+the original against the built exe in 8 alternating pairs on a reserved core, 35.96 -> 5.83 ms a sweep,
+225 -> 36 ns a hash: about 95 ms less a load (`private/perf-simd-20261211/vfs-path-hash/`).
+
 ## Wine WoW64 startup memory (patch 267, unreleased)
 
 The 0.26g region filler checks the last 64 KiB of a reported free range
@@ -8657,6 +8711,31 @@ log). Nothing a match computes. The weapons' rename shipped in revision 88; the 
 loadouts' (`46 0D`, 2026-12-07) are built, crate tests; not played. The addresses:
 `../docs/notes/client_patch.md` 3.136.
 
+## The streaming factor's ratio found without sorting them all (patch 357, unreleased)
+
+calculate_streaming_texture_factor (0x1C83B0), for every static surface (0x16EC6E) and several
+skinned model loaders, computes one ratio a triangle, sorts them all ascending (std::sort: the
+introsort 0x1C8F60, then the insertion sort 0x1C9040) and returns the one at floor(3n/4) (the rank
+as the x87 makes it, n * -0.75f truncated, 0x1C85E4..0x1C861B). The original Rudnya and School day_4
+projects' distinct LOD0 static surfaces have 681,515 and 720,351 triangles.
+
+The patch (`streaming_factor_rank_026g.asm` and `.c`, an arena block of patch_026g.py) checks every
+ratio first: when each is +0 or a positive normal float, whose ascending order is their 32-bit
+words' order and equal ones are equal words, `select_streaming_factor` puts the ratio of rank
+floor(3n/4) in its place by quickselect (median-of-three, a bounded number of rounds, insertion sort
+below 17) and the game goes on at its own rank and load. NaNs, negatives, -0, subnormals and
+infinities, fewer than 24 ratios or more than 2^22 (where n * 0.75 might not be exact in a float),
+and a selection that runs out of rounds, take the game's sort. The rank is the game's in every case.
+
+Loading only, the same ratio: no `simulation_changes.tsv` row. `check_streaming_factor_rank_026g.py`
+(Unicorn, both exes): ordered, reversed, equal, random and three-valued ratios, each with a NaN,
+infinity, negative, -0 or subnormal in the middle, counts around 16, 24 and 32, the 2^22 limit, two
+MXCSR modes, the saved registers, the FPU control word and the stack. Natively, the whole function
+with its original seven bytes and with the hook in the same mapped exe, on the distinct LOD0 static
+surfaces of the stock Rudnya and School projects (every result equal, bit for bit; 17,424 degenerate
+geometries in every x87 and MXCSR mode too), 12 alternating pairs on a reserved core: 40.84 -> 19.31
+ms a map on Rudnya, 42.15 -> 20.55 ms on School.
+
 ## A buffer's bytes into the geometry pool (patch 277, unreleased)
 
 Every static vertex and index buffer lives in a range of a chunk of the render's geometry pools
@@ -8674,6 +8753,30 @@ a match computes. Measured headless (the owner's match 605e0fba replayed, a loca
 not shipped): the match load's 320 render_model_cook::finish_model_creation calls took 1720 ms, 1190 ms of
 it the pool's copies; with the patch 490 ms, the copies 5 ms. The addresses:
 `../docs/notes/client_patch.md` 3.128.
+
+## A static surface's UV records, two vertices at a time (patch 356, unreleased)
+
+static_render_surface::load (0x16EA30), for every static surface a map loads, makes a 20-byte record
+of each vertex for calculate_streaming_texture_factor (0x1C83B0): the position copied, the two
+binary16 UVs (+18h, +1Ah) widened to floats by a call each (0xF66D0, x87), the record appended
+through buffer_vector's checked push (0x170D30) to a buffer on the stack (0x16EC05..0x16EC5A). The
+original Rudnya and School day_4 projects load 755,192 and 874,377 such vertices in their distinct
+LOD0 static surfaces.
+
+The patch (`static_mesh_uv_026g.asm`, a `code` hook of the Rust patch static_mesh_uv) fills the
+records two vertices a turn: each position as a 16-byte copy whose fourth word the vertex's U then
+overwrites (the strides of 28 and 32 bytes keep it inside the record), the four halves widened in
+SSE2 lanes, normals by shifting and rebiasing, subnormals as their significand times 2^-24 (exact),
+the signs kept. A pair with an infinite or NaN half, and the last odd vertex, take a one-vertex
+path; an infinite or NaN half goes through the game's own code for that vertex, which comes back
+here for the next. A vertex count whose 20 * n wrapped is the game's from the start.
+
+Loading only, the same bytes: no `simulation_changes.tsv` row. `check_static_mesh_uv_026g.py`
+(Unicorn, both exes): every class of half (zeros, subnormals, normals, infinities, NaNs) in a row and
+at a resume, both strides, unaligned buffers, all 16 rounding, FTZ and DAZ modes, a wrapped count.
+Natively, the original loop against the built hook in the same mapped exe on the distinct LOD0 static
+surfaces of the stock Rudnya and School projects (every record's 20 bytes equal), 12 alternating
+batches on a reserved core: 12.01 -> 0.74 ms a map on Rudnya, 13.97 -> 0.96 ms on School.
 
 ## A resync's world carries its replay (patch 278, unreleased)
 
@@ -9231,8 +9334,10 @@ samples were in it and its callees: three fractal noise sums of the particle's l
 
 Patch 297 gives each turbulence action a copy of its vtable whose update is Rust
 (`particle_turbulence.rs`): the two places that make one (construct_action 0x364F10 at 0x365776,
-create_action_by_index 0x372430 at 0x3728D8) put the copy in its vtable word. The update works the
-same steps in the same order: SSE floats where the game's are SSE, the floor's bit trick as integers,
+create_action_by_index 0x372430 at 0x3728D8) put the copy in its vtable word. The three noise axes
+share one coordinate and frequency per octave. The update computes the floor and the distances to
+the two lattice points once, then looks up each axis's gradients with its own seed. Each axis
+accumulates the octaves in the game's order. It uses SSE floats where the game's are SSE, the floor's bit trick as integers,
 the sine times its ratio as vostok::trig's `sin_times` (the double within 2^-49 of the true product,
 the x87's float when it is not within 2^-35 of a float midpoint, refused otherwise), the normalize's
 x87 inverse root and its y and z products as SSE floats. The render thread's x87 control word is

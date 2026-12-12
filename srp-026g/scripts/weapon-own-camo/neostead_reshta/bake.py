@@ -128,7 +128,7 @@ def dds(dst, array, original):
 
 
 def paint(files, work, out):
-    (p,) = renderer.rifle_parts(files, Path(MODEL))
+    (p,) = renderer.right_handed(renderer.rifle_parts(files, Path(MODEL)))
     assert p.name == "neostead_s" and p.diffuse.shape[:2] == (2048, 2048)
     atlas = surface(p)
     # Paint only the five largest connected pieces. Bleed into the unused margin for mipmaps.
