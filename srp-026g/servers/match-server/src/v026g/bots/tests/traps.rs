@@ -143,12 +143,8 @@ pub(crate) fn a_bot_that_carries_traps_puts_one_down_with_one_pulse_of_the_key()
     assert_eq!(bots.place_counts().died_placing, 0);
     assert!(bots.react_counts().line().starts_with("trap react: rolls "));
     assert_eq!(bots.teams[0].knowledge.traps.all().len(), 1);
-    // None without the kit, and none with the habit switched off.
+    // None without the kit.
     let (sent, _) = run(None, Tuning::all_off(), 40);
-    assert!(sent.iter().all(|s| s.1 & key == 0));
-    let mut off = Tuning::all_off();
-    off.traps.enabled = false;
-    let (sent, _) = run(Some(kit), off, 40);
     assert!(sent.iter().all(|s| s.1 & key == 0));
 }
 

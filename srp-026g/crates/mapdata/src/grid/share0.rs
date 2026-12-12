@@ -88,7 +88,7 @@ impl WalkGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, LinkKind, OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{Body, LinkKind, STANDING_JUMP_M};
     use crate::{Triangle, Vec3, WalkerBehaviour};
 
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
@@ -113,7 +113,7 @@ mod tests {
         let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let tris = block();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let (caster, s) = body.controller();
         let world = Collision::build(&tris).with_caster(caster);
         let made = grid

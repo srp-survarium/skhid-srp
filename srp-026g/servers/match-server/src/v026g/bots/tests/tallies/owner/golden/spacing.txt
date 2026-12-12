@@ -963,8 +963,8 @@ owner-test spacing: team 0 [nearest mate mean 13.1 m, under 6 m 8 %, beyond 40 m
           0,
           0,
           0,
-          20,
-          9,
+          16,
+          13,
           0
         ]
       }

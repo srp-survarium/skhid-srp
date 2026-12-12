@@ -100,7 +100,7 @@ mod tests {
     /// and the rule decided plays in it.
     #[test]
     fn a_world_with_ties_handed_over_in_three_orders_builds_one_grid() {
-        use crate::grid::{OffMeshLinks, WalkGrid, STANDING_JUMP_M};
+        use crate::grid::{WalkGrid, STANDING_JUMP_M};
         let body = Body {
             max_jump: STANDING_JUMP_M,
             ..Body::client()
@@ -121,7 +121,7 @@ mod tests {
         assert!(shuffled != laid && shuffled != turned, "three orders");
         let area = [-2.0, 0.0, 12.0, 12.0];
         let built = |tris: &[Triangle]| {
-            let (grid, stats) = WalkGrid::build_kept_with_links(tris, area, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+            let (grid, stats) = WalkGrid::build_kept_with_stats(tris, area, 0.25, body, &start, &start);
             (grid.digest_full(), grid.len(), grid.off_links().len(), stats.ties)
         };
         let first = built(&laid);

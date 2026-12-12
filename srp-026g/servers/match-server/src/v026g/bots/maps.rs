@@ -2350,7 +2350,7 @@ pub(crate) mod tests {
         // The exe's jump cap (1.05 m) for the clients' 0.998: another body, so other keys.
         let exe_cap = crate::v026g::bots::tuning::Positive::of(mapdata::Body::default().max_jump);
         let other = crate::v026g::bots::tuning::Tuning {
-            grid: GridTuning { jump_cap_m: exe_cap, gap_links: false, ..GridTuning::default() },
+            grid: GridTuning { jump_cap_m: exe_cap, ..GridTuning::default() },
             ..Default::default()
         };
         let server =
@@ -2414,11 +2414,10 @@ pub(crate) mod tests {
         assert!(!Arc::ptr_eq(&day.world.sight, &evening.world.sight));
         // A shared grid is the grid the project builds on its own.
         let defaults = crate::v026g::bots::tuning::Tuning::default();
-        let alone = World::build_with_links(
+        let alone = World::build(
             tiny_map("tiny/rain_4"),
             mapdata::CELL,
             defaults.grid_body(),
-            defaults.off_mesh_links(),
         );
         assert_eq!(rain.world.grid.digest(), alone.grid.digest());
         assert_eq!(rain.world.sight.digest(), alone.sight.digest());
@@ -2433,7 +2432,7 @@ pub(crate) mod tests {
         tiny_map("tiny/day_4").write(&dir.join(mapdata::format::file_name("tiny/day_4"))).unwrap();
         // The exe's jump cap (1.05 m) for the clients' 0.998: another body, so another grid.
         let exe_cap = crate::v026g::bots::tuning::Positive::of(mapdata::Body::default().max_jump);
-        let grid_tuning = GridTuning { jump_cap_m: exe_cap, gap_links: false, ..GridTuning::default() };
+        let grid_tuning = GridTuning { jump_cap_m: exe_cap, ..GridTuning::default() };
         assert_ne!(grid_tuning, GridTuning::default());
         let wait = Duration::from_secs(10);
         let tuned = wait_ready(
@@ -2441,11 +2440,10 @@ pub(crate) mod tests {
             "tiny/day_4",
             wait,
         );
-        let alone = World::build_with_links(
+        let alone = World::build(
             tiny_map("tiny/day_4"),
             mapdata::CELL,
             grid_tuning.body(),
-            grid_tuning.off_mesh_links(),
         );
         assert_eq!(tuned.world.grid.digest(), alone.grid.digest());
         let default = wait_ready(&Maps::configured(Some(dir.clone()), KEEP, AT_ONCE, None, GridTuning::default()), "tiny/day_4", wait);
@@ -2465,7 +2463,7 @@ pub(crate) mod tests {
         let tuning = crate::v026g::bots::tuning::Tuning::default();
         let (wall_clearance, open_sides) = (tuning.needs_wall_clearance(), tuning.needs_open_sides());
         let bench =
-            World::build_with_extras(tiny_map("tiny/day_4"), mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras());
+            World::build_with_extras(tiny_map("tiny/day_4"), mapdata::CELL, tuning.grid_body(), tuning.grid_extras());
         // Built by the store, then read back from its built file by a second store.
         for _ in 0..2 {
             let store = Maps::configured_for(
@@ -2505,7 +2503,7 @@ pub(crate) mod tests {
         for project in projects.split(',').filter(|p| !p.is_empty()) {
             let path = dir.join(mapdata::format::file_name(project));
             let map = MapData::from_bytes(&std::fs::read(&path).expect("map file")).expect("map");
-            let bench = World::build_with_extras(map, mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras());
+            let bench = World::build_with_extras(map, mapdata::CELL, tuning.grid_body(), tuning.grid_extras());
             let store = Maps::configured_for(Some(dir.clone()), KEEP, AT_ONCE, None, tuning.grid.clone(), wall_clearance, open_sides, AtLoad::Build);
             let served = wait_ready(&store, project, Duration::from_secs(1800));
             let (a, b) = (bench.grid.digest(), served.world.grid.digest());
@@ -3167,7 +3165,7 @@ pub(crate) mod tests {
         assert!(why.contains("is not this binary's"), "names that match that SRC_GRID are refused too: {why}");
         // Another tuning (a grid switch flipped): refused.
         let mut other = tuning.clone();
-        other.grid.gap_links = !other.grid.gap_links;
+        other.grid.press_rest_centre = !other.grid.press_rest_centre;
         let other_store = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &other, AtLoad::Refuse);
         assert_ne!(other_store.built_file_names_algo2(project, src_grid).unwrap()[0], then[0], "the switch is in the key");
         let why = relabel_plan(&other_store, &listing, &projects, src_grid).unwrap_err();

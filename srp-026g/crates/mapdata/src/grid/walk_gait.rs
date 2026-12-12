@@ -306,7 +306,7 @@ impl MemoCodec for WalkGaitOut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, OffMeshLinks, WalkGait, STANDING_JUMP_M};
+    use crate::grid::{Body, WalkGait, STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
 
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
@@ -343,7 +343,7 @@ mod tests {
     fn a_step_a_walk_gets_up_is_left_as_it_is() {
         let tris = step(0.3);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start);
         assert!(stats.walk_gait.judged > 0, "{:?}", stats.walk_gait);
         assert_eq!(stats.walk_gait.unwalked, 0, "{:?}", stats.walk_gait);
         let (a, b) = (grid.locate(Vec3::new(4.875, 0.0, 3.125), 0.05).unwrap(), grid.locate(Vec3::new(5.125, 0.3, 3.125), 0.05).unwrap());
@@ -362,7 +362,7 @@ mod tests {
             let start = [Vec3::new(1.0, 0.0, 3.0)];
             let name = format!("walk-memo-{top}");
             let dir = std::env::temp_dir().join(format!("srp-memo-{name}-{}", std::process::id()));
-            let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps, memo).0;
+            let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, memo).0;
             let full_grid = build(&mut Memo::off());
             let (full, full_off) = (full_grid.digest_full(), full_grid.off_links().to_vec());
             let check = |memo: &Memo, grid: WalkGrid, what: &str, ok: &dyn Fn(&SiteStats) -> bool| {
@@ -397,7 +397,7 @@ mod tests {
         use crate::grid::memo::{Memo, Mode};
         let tris = step(1.2);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start);
         // The pass runs before the build packs the grid: its tables empty, as a memo site sees them.
         let grid = grid.memo_unpacked();
         let (a, b) = (grid.locate(Vec3::new(4.4, 0.0, 3.1), 0.6).expect("a floor before the step"), grid.locate(Vec3::new(5.6, 1.2, 3.1), 0.6).expect("a floor on its top"));
@@ -434,7 +434,7 @@ mod tests {
     fn a_low_riser_in_the_risers_table_is_sprint_or_jump() {
         let tris = step(0.3);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (mut grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
+        let (mut grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start);
         let (a, b) = (grid.locate(Vec3::new(4.875, 0.0, 3.125), 0.05).unwrap(), grid.locate(Vec3::new(5.125, 0.3, 3.125), 0.05).unwrap());
         assert_eq!(grid.link_gait(a, b), Some(WalkGait::Any));
         grid.riser.push((a, b, Riser::NoPress));

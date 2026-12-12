@@ -80,14 +80,13 @@ fn narrow_doors_open_the_doorways_the_client_walks_through() {
             // The maps' grid as the server builds it (the narrow-doors pass, and the wall give-back, which gives some of these
             // doorways' floors back too).
             let tuning = GridTuning::default();
-            let grid = WalkGrid::build_kept_with_links(
+            let grid = WalkGrid::build_kept_with_stats(
                 &walker,
                 map.play_area(mapdata::AREA_MARGIN),
                 mapdata::CELL,
                 tuning.body(),
                 &map.grid_seeds(),
                 &spawns,
-                tuning.off_mesh_links(),
             )
             .0;
             Some(grid)

@@ -38,7 +38,7 @@ fn map_grid_digests() {
         }
     };
     let tuning = Tuning::default();
-    let (body, links) = (tuning.grid_body(), tuning.off_mesh_links());
+    let body = tuning.grid_body();
     let mut lines = vec!["project,floors,grid,seconds".to_owned()];
     for project in &projects {
         let map = MapData::read(&dir.join(mapdata::format::file_name(project))).expect("map");
@@ -55,7 +55,6 @@ fn map_grid_digests() {
             body,
             &map.grid_seeds(),
             &spawns,
-            links,
         )
         .0;
         let seconds = started.elapsed().as_secs_f32();

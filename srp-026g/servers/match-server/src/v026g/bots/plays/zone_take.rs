@@ -901,7 +901,7 @@ mod tests {
         let dir = crate::v026g::bots::tests::real_maps::dir().expect("set SRP_MAPDATA_DIR");
         let defaults = crate::v026g::bots::tuning::Tuning::default();
         let map = mapdata::MapData::read(&std::path::Path::new(&dir).join("level_02_day_2.mapdata")).unwrap();
-        let world = std::sync::Arc::new(mapdata::World::build_with_links(map, mapdata::CELL, defaults.grid_body(), defaults.off_mesh_links()));
+        let world = std::sync::Arc::new(mapdata::World::build(map, mapdata::CELL, defaults.grid_body()));
         let (mut in_cloud, mut taken) = (0, 0);
         for team in [0u8, 1] {
             let spawn = world.map.spawns.iter().find(|p| p.team == i32::from(team)).unwrap().position;
@@ -1016,7 +1016,7 @@ mod tests {
             pull_walk: true,
             walker_shapes: true,
         };
-        let world = Arc::new(crate::v026g::bots::tests::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+        let world = Arc::new(crate::v026g::bots::tests::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), extras));
         let mut tactics = Tactics::new(world.clone(), crate::v026g::bots::hazards::Marking::of(&t.hazard));
         let mut anomalies = crate::v026g::bots::anomalies::Anomalies::new(&world.map, 0);
         anomalies.advance(1_000);

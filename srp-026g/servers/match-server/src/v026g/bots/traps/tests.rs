@@ -99,15 +99,12 @@ fn the_trap_pocket_holds_what_the_world_shows() {
 }
 
 #[test]
-fn a_bot_with_no_kit_or_switched_off_never_plans() {
-    let mut off = t();
-    off.enabled = false;
+fn a_bot_with_no_kit_never_plans() {
     assert_eq!(Habit::none().may_plan(&t()), Err(Refusal::NoTrap));
     let habit = Habit::carry(TrapKit {
         count: 2,
         key: 0x8000,
     });
-    assert_eq!(habit.may_plan(&off), Err(Refusal::Off));
     assert_eq!(habit.may_plan(&t()), Ok(()));
 }
 
@@ -1429,7 +1426,6 @@ fn rudnya_perch_way_in_is_found_in_the_second_camper_pass() {
         map_file,
         mapdata::CELL,
         defaults.grid_body(),
-        defaults.off_mesh_links(),
         extras,
     ));
     let mut tactics = Tactics::new(

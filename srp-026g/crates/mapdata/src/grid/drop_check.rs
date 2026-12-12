@@ -1633,11 +1633,11 @@ mod tests {
     /// `Body::max_drop`): the client's body walking off the deck overshoots the ledge and comes to rest on the ground. The Drop
     /// link's own way down is the way within the harmless fall (the release, the crouched walk-off, a jump): along the deck's
     /// edge (away from its ends, where a link along the edge has no ledge under it) every take-off goes down onto the ledge.
-    /// [deep walk-offs] The deep rest is kept beside it, never cut: an off-mesh GapDrop walk-off to the ground, which the route
-    /// prices by the fall's damage, so the way onto the ledge is the cheaper. Every rest past the fall is counted, kept at depth
-    /// or beside a way within it.
+    /// The honest drops (every build since S10c step 3: a body walking off at the walk cap, carried on through the air) take the
+    /// deck's Drops to the ground before the drop check walks them: no walk-off is left to rest past the harmless fall, and no
+    /// deep way down is kept beside the ledge.
     #[test]
-    fn a_walk_off_that_overshoots_a_ledge_past_the_harmless_fall_is_not_re_aimed_there() {
+    fn a_deck_over_a_narrow_ledge_goes_down_onto_the_ledge_only() {
         let high = 5.6f32;
         let mut tris = Vec::new();
         tris.extend(quad(0.0, 5.0, 0.0, 10.0, high));
@@ -1648,7 +1648,8 @@ mod tests {
         assert!(high > body.max_drop && 1.0 > body.step);
         let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 12.0, 10.0], 0.25, body, &seeds, &[]);
         let case = format!("{:?}", stats.drops_walked);
-        assert!(stats.drops_walked.past_harmless_fall > 0, "a walk off the deck rests past the harmless fall: {case}");
+        assert!(stats.drops_deep > 0, "the honest drops take the deep Drops: {case}");
+        assert_eq!(stats.drops_walked.past_harmless_fall, 0, "none is left to rest past the harmless fall: {case}");
         let (mut onto_ledge, mut to_ground) = (0, 0);
         for a in (0..grid.len() as u32).filter(|&a| {
             let p = grid.position(a);
@@ -1666,11 +1667,8 @@ mod tests {
             onto_ledge += usize::from(within.is_finite());
         }
         assert!(onto_ledge > 0, "the deck's edge goes down onto the ledge: {case}");
-        assert!(to_ground > 0, "the deep rest is kept beside the ledge: {case}");
-        let walked = stats.drops_walked;
-        assert_eq!(walked.past_harmless_fall_kept + walked.past_harmless_fall_also, walked.past_harmless_fall, "{case}");
-        assert_eq!(stats.drops_past_harmless_cut.len(), walked.past_harmless_fall_kept, "{case}");
-        assert!(!stats.drops_past_harmless_also.is_empty() && stats.drops_past_harmless_also.len() <= walked.past_harmless_fall_also, "{case}");
+        assert_eq!(to_ground, 0, "no deep way down is kept beside the ledge: {case}");
+        assert!(stats.drops_past_harmless_cut.is_empty() && stats.drops_past_harmless_also.is_empty(), "{case}");
     }
 
     /// A thin obstacle (4 cm bar/post) ahead of a one-cell drop:

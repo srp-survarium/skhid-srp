@@ -1,16 +1,10 @@
 {
-  "gap_links": true,
-  "exact_erosion": true,
-  "honest_drops": true,
   "keep_last_resorts": false,
   "jump_cap_m": 0.998,
   "capsule_steps": false,
   "give_back_in_cell": false,
-  "exits_flown": false,
   "jump_window_cut": false,
   "jump_window_taught": false,
-  "window_leads_flown": false,
-  "drop_landings_flown": false,
   "landing_walk_on": false,
   "press_rest_centre": false
 }
