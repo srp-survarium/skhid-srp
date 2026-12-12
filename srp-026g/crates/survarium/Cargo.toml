@@ -21,6 +21,9 @@ quick-order = { path = "../quick-order" }
 # Client patch 85 starts each player's state with its pickup record
 # (`v026g::match_msgs::players::FIELDS_AT`).
 weapon-pickup = { path = "../weapon-pickup" }
+# The confirmed-view trial: a match's rule, an entry of srp's block in the static info
+# (`v026g::match_msgs::static_info::SRPX_CONFIRMED_VIEW`).
+rewind = { workspace = true }
 # A weapon's upgrades packed as the client reads them (`v026g::weapon_kit`;
 # the client's arena builds the same crate, patch 68).
 weapon-kit = { workspace = true }

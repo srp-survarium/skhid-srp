@@ -106,6 +106,7 @@ udp-transport = { path = "crates/udp-transport" }
 vostok = { path = "crates/vostok" }
 world-frame = { path = "crates/world-frame" }
 weapon-kit = { path = "crates/weapon-kit" }
+rewind = { path = "crates/rewind" }
 weapon-modules = { path = "crates/weapon-modules" }
 
 # The release build (servers, grid builds, benches) as one codegen unit with

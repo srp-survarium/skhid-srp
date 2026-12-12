@@ -633,6 +633,7 @@ mod tests {
             privacy: static_info::Privacy::Public,
             ladder: None,
             start: static_info::Start::Countdown,
+            view: rewind::View::Present,
         };
         StaticInfo::new(&options, dictionary()).unwrap()
     }

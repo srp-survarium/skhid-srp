@@ -95,6 +95,8 @@
 //! - `SRP_ROOMS_EXTRA_MAPS` (none): rooms, the players' "servers" (`rooms`,
 //!   whose module says what each does). Their numbers are game data:
 //!   `gameplay/srp/rooms.options` (`RoomRules`).
+//! - `SRP_CONFIRMED_VIEW` (default off; one srp cannot read stops it): the
+//!   confirmed-view trial's matches and numbers (`trial`).
 
 mod away;
 #[cfg(feature = "client-test")]
@@ -115,6 +117,7 @@ mod room_chat;
 pub mod rooms;
 mod shop;
 mod social;
+mod trial;
 
 #[cfg(test)]
 mod tests;
@@ -143,6 +146,7 @@ use udp_transport::PacketLog;
 
 pub use patch_check::{check_min_patch_revision, min_patch_revision_from_env};
 pub use play::{LiveView, MatchHost, MatchPlayer, MatchSetup, MatchTicket, match_profile};
+pub use trial::Trial;
 
 /// The modes played when `SRP_MATCH_MODES` is unset: all the client has but Catch the Battery and
 /// Arms Race (20, the same way),
@@ -218,6 +222,8 @@ pub struct Settings {
     pub pvb: pvb::Config,
     /// Rooms (`RoomRules::rooms_most`, `SRP_ROOMS_EXTRA_MAPS`; `rooms`).
     pub rooms: rooms::Config,
+    /// The confirmed-view trial: which matches are made with its view (`SRP_CONFIRMED_VIEW`; `trial`).
+    pub confirmed_view: Trial,
 }
 
 impl Settings {
@@ -287,6 +293,9 @@ impl Settings {
         if min_patch_revision > 0 {
             log::info!("Games older than patch revision {min_patch_revision} are refused");
         }
+        // srp checked it before it started anything.
+        let confirmed_view = Trial::from_env().unwrap_or_else(|error| panic!("{error}"));
+        log::info!("The confirmed-view trial ({}): {confirmed_view}", trial::ENV);
         let weight = |name: &str, default: f64| match var(name) {
             Some(value) => parse_weight(&value).unwrap_or_else(|| {
                 log::error!(
@@ -320,6 +329,7 @@ impl Settings {
         Self {
             pvb: pvb::Config::from_env(),
             rooms: rooms::Config::from_env(),
+            confirmed_view,
             balance,
             min_patch_revision,
             bind: config.bind_addr(),
@@ -349,6 +359,7 @@ impl Settings {
             balance: Weights::default(),
             pvb: pvb::Config::default(),
             rooms: rooms::Config::default(),
+            confirmed_view: Trial::Off,
         }
     }
 }

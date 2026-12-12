@@ -1384,7 +1384,7 @@ impl Game {
     /// Records this match from now on (`SRP_RECORD_DIR`): its header first.
     pub(crate) fn start_recording(&mut self, recorder: &Recorder, now: Instant) {
         let map = self.formed.played.map();
-        let header = serde_json::json!({
+        let mut header = serde_json::json!({
             "match_id": format!("{:#x}", self.id),
             "map_id": map.id,
             "map": map.name,
@@ -1396,6 +1396,11 @@ impl Game {
             "late_inputs": format!("{:?}", self.settings.late_inputs),
             "places": self.places_note(0),
         });
+        // A trial match says so (its 0xE4s carry the entry too); any other has no such key.
+        if let rewind::View::Confirmed(rule) = self.formed.view {
+            header["confirmed_view"] =
+                serde_json::json!({"cap_ms": rule.cap.age().ms(), "forward_percent": rule.forward.percent()});
+        }
         self.recording = Some(recorder.open(
             &self.formed.replay_id,
             self.formed.kind.vs_bots(),

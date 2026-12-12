@@ -534,6 +534,64 @@ fn kit_choices_before_play_are_counted_for_the_result() {
     bench.assert_no_faults();
 }
 
+/// The confirmed-view trial's view of 150 ms and the whole forward step.
+pub(super) fn trial_view() -> rewind::View {
+    rewind::View::Confirmed(rewind::Rule {
+        cap: rewind::Cap::new(150).unwrap(),
+        forward: rewind::Forward::new(100).unwrap(),
+    })
+}
+
+/// The kit choice's byte is a kit change exactly when the trial's rules read it as a kit: an age
+/// declaration (3..=13), patch 180's Dead Man's Switch (0x80) and any other byte never are, in a
+/// match of either view.
+#[test]
+fn a_kit_change_is_the_byte_the_trials_rules_read_as_a_kit() {
+    use technical_skills::dead_mans_switch::ProfileInput;
+    for value in 0..=u8::MAX {
+        assert_eq!(
+            matches!(ProfileInput::parse(value), ProfileInput::Kit(_)),
+            matches!(rewind::Choice::parse(value), rewind::Choice::Kit(_)),
+            "{value}"
+        );
+    }
+}
+
+/// A match of the confirmed-view trial: every game's static info has its entry; a game's age
+/// declaration (a kit choice's byte of 3..=13) is relayed to the others as any kit choice is and is
+/// not counted as one; a kit choice still is.
+#[test]
+fn in_a_trial_match_every_game_is_told_and_a_declared_age_is_relayed_but_no_kit_change() {
+    let mut trial = super::setup(2, MAP_BATTERIES);
+    trial.view = trial_view();
+    let mut bench = Bench::with_setup(trial, Settings::default(), &[], &[], false);
+    bench.join_all();
+    settle(&mut bench);
+    let told = |client: &Client| client.model.options.as_ref().map(|options| options.view);
+    assert!(bench.clients.iter().all(|client| told(client) == Some(trial_view())));
+    assert_eq!(bench.game().rule_state(), state::COUNTDOWN);
+    let age = rewind::Choice::age_byte(rewind::Level::of_ms(90).unwrap());
+    let tick = bench.clients[1].profile_input(age);
+    bench.run(300);
+    bench.clients[1].profile_input(2);
+    bench.run(300);
+    let mut relays = bench.clients[0].got(|message| match message {
+        ServerMessage::ProfileInputRelay { tick, player, value } => Some((*tick, *player, *value)),
+        _ => None,
+    });
+    relays.dedup();
+    assert_eq!(relays.first(), Some(&(tick, 1, age)));
+    assert_eq!(relays.iter().map(|&(_, _, value)| value).collect::<Vec<_>>(), [age, 2]);
+    bench.run_long(20_000);
+    assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+    bench.clients[0].leave();
+    bench.clients[1].leave();
+    bench.run(1_500);
+    let result = bench.results.try_recv().expect("a result");
+    assert_eq!(result.players.iter().map(|player| player.kit_changes).collect::<Vec<_>>(), [0, 1]);
+    bench.assert_no_faults();
+}
+
 #[test]
 fn a_late_joiner_starts_from_a_fresh_snapshot_and_gets_what_came_since() {
     let mut bench = Bench::new(2, MAP_BATTERIES, Settings::default());

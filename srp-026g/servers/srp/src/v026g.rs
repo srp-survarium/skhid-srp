@@ -171,6 +171,7 @@ impl MatchHost for RegistryHost {
             score_weights: None,
             kind: setup.kind,
             room_minimum: setup.room_minimum,
+            view: setup.view,
         };
         let ticket = match pool {
             session::QueuePool::Standard => self.0.create(setup),
