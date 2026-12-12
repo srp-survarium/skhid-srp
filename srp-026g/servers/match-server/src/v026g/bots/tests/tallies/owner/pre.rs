@@ -1,5 +1,6 @@
 use super::*;
-use crate::v026g::bots::reflex::{CombatTuning, WeaponKind};
+use crate::v026g::bots::reflex::WeaponKind;
+use crate::v026g::bots::tuning::CombatTuning;
 
 /// What a bot did in the seconds before an episode (a stuck one, a missed
 /// jump, a press that freed nothing), read from the record of every tick

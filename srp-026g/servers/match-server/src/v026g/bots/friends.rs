@@ -68,12 +68,12 @@
 //! (`player_bots_behaviour.md` §2.13).
 
 use mapdata::Vec3;
-use serde::{Deserialize, Serialize};
 
 use survarium::v026g::weapons::{Stance, character_dispersion};
 
 use super::guns::{Gun, SHOTGUN_CATEGORY};
 use super::kin::forward;
+use super::tuning::FriendlyFireTuning;
 use super::view::{MatchView, Place, PlaceView};
 use crate::v026g::drive::key;
 
@@ -117,7 +117,7 @@ fn pellet_cone_deg() -> f32 {
 }
 
 /// The half angle, degrees, a bullet of `gun` may take off the line it was aimed along.
-fn spread_of_data(gun: &Gun, sights: Sights) -> f32 {
+pub(super) fn spread_of_data(gun: &Gun, sights: Sights) -> f32 {
     let d = &gun.dispersion;
     let cone = match sights {
         Sights::AimedIn => d.cone_deg(0.0, 0.0, true),

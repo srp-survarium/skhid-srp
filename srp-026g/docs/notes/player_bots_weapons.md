@@ -211,7 +211,7 @@ side-stepped, and only a bolt action crouched.
     constants: the TT-33's empty reload and the TOZ-34's two barrels.
   - The Mosin's times now come from the config: bolt 1.8 s, round-by-round
     reload 1.5 + 0.5 a round + 1.5 s.
-- **Handling by kind** (`guns::Handling`, `reflex::FireTuning`, under
+- **Handling by kind** (`guns::Handling`, `tuning::FireTuning`, under
   `aim.combat.fire` in the tuning file):
   - **Burst:** an automatic weapon, with the SMG or rifle rows by its category.
     - Each burst is a tap (100-200 ms) with the row's chance, else a hold
@@ -236,7 +236,7 @@ side-stepped, and only a bolt action crouched.
   marksman 0.3, bolt 0.25 (`sniper_crouch_chance`), others 0.15.
   - A marksman rifle side-steps for half its targets; the other weapons always
     side-step.
-- **Fight distances** (`band_*` in `reflex::CombatTuning`), from the top
+- **Fight distances** (`band_*` in `tuning::CombatTuning`), from the top
   players' engagement distances (section 4):
   - SMG 5-25 → 10-35 m, rifle 10-45 → 15-50, bolt action 30-80 → 40-95,
     shotgun 0-12 → 5-25; pistol 0-20 unchanged.

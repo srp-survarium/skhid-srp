@@ -10,7 +10,8 @@ use mapdata::Vec3;
 use survarium::v026g::weapons::{self, WeaponParams};
 
 use super::super::guns::{self, AutoClass, Gun, Handling, WeaponClass};
-use super::super::reflex::{CombatTuning, FireTuning, WeaponKind};
+use super::super::reflex::WeaponKind;
+use super::super::tuning::{CombatTuning, FireTuning};
 use super::super::trace::Trace;
 use super::super::tuning::Tuning;
 use super::super::Bots;
