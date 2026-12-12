@@ -656,3 +656,38 @@ python3 pkp_pecheneg_one_short/build.py --maps "$maps" --packs "$packs" \
 ```
 
 This produces weapon-modules@36, weapon-decal-uv@20 and weapon-own-camo@16.
+
+### Ravens and First Tide
+
+Six separate appearance items use the ordinary compatibility and drop rules.
+
+| Item | Model | Finish | Drawing |
+| --- | --- | --- | --- |
+| 3378 | AK-12 | At the Well | A gold drop and a root beneath the ash |
+| 3379 | FN SCAR-H | Two Returns | Two ravens bringing back the ends of one cord |
+| 3380 | SVD | The Towel | Birds in red cross-stitch over the original wood |
+| 3381 | SVU-A | Sun Eater | A flock scattering from an eclipse |
+| 3382 | PKP Pecheneg | Last Crossing | A bone raven, a boat and a star |
+| 3383 | VSSK | First Tide | A fictional interwar print with cranes, sun rays and surf |
+
+The sources in `scripts/weapon-own-camo/ravens` draw in one coordinate system per
+model. Both sides and all its material islands sample that drawing. The baker keeps
+the donor's wear in the diffuse and gloss maps. Normal and Fresnel maps remain
+shared. A material that also occurs on another item gets a private copy for this
+paint. The SVU-A's material and texture stems differ, and its original gloss suffix
+precedes the donor version. The packer reads each original channel from the material.
+
+The inputs are weapon-modules@36 with its build record, weapon-decal-uv@20,
+weapon-own-camo@16, weapons-031@13, weapons-046@13, the original game database and
+the published base patch 19. Use Python 3, NumPy, SciPy, Pillow 13, resvg 0.51 and
+srp-game-data. In a packs directory containing the inputs, the second command
+writes weapon-modules@37, weapon-decal-uv@21 and weapon-own-camo@17. It also
+regenerates the compatibility list and the web icons.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/ravens
+python3 "$art/bake.py" "$SKHID_PACKS_DIR/weapon-modules-36/files" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
