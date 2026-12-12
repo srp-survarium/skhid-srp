@@ -3370,6 +3370,9 @@ INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: parti
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)
+# Patch 356 (the Rust patch static_mesh_uv's code hook, static_mesh_uv_026g.asm)
+INSTALLS[0x16EC08] = (JUMP, "static_render_surface::load's XYZ/UV records: static_mesh_uv, two vertices at a time, "
+                            "then the streaming factor at 0x16EC5F with the buffer in EAX", None, None)
 # Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
 INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
                              "any other format the original's", None, None)

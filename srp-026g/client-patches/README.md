@@ -290,6 +290,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/history_depth.rs`, `src/history_depth.toml`, `sites_026g.tsv` (`match_core.history_sized`), `check_history_depth_026g.py` | Patch 353: a game keeps 21 states of its world, a second, where it kept 11 (README "A second of kept worlds"; `../docs/notes/resync_line_loss.md`; `tools/check history-depth`): the server's answer on an own input that came late is taken up to 950 ms after the input's tick, not 450. The event horizon stays 500 ms; nothing a match computes |
 | `rust/patches/src/late_relay.rs`, `src/late_relay.toml`, `src/vostok/input_age.rs`, `sites_026g.tsv` (`change_input.player_age`, `change_input.profile_age`), `fields_026g.tsv` (`core_world.newest_state`, `history_item.older`, `change_input_body`, `change_profile_input_body`), `check_late_relay_026g.py` | Patch 354: an input from the server that comes after the event horizon is played at its tick while the world keeps a state from before it, not moved to a tick of this game's own (README "A late relay at its tick"; `../docs/notes/resync_line_loss.md`; `tools/check late-relay`). With patch 353's 21 states: up to 950 ms after the tick. The server's rule on how late an input may be relayed at its tick is not changed; nothing a match computes |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
+| `rust/patches/src/static_mesh_uv.toml`, `static_mesh_uv_026g.asm`, `sites_026g.tsv` (`static_surface.uv_records`), `check_static_mesh_uv_026g.py` | Patch 356: static_render_surface::load's position and UV records for the streaming factor (0x16EC08..0x16EC5A) two vertices at a time in SSE2, the halves widened exactly in the lanes instead of a call each and a checked push a vertex ("A static surface's UV records, two vertices at a time" below); the same bytes; its check runs the loop in both exes (Unicorn; `tools/check static-mesh-uv`) |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
 | `rust/patches/src/replay_map.rs`, `src/replay_map.toml`, `src/vostok/ui.rs` (`GameWorldUi::at_enemy_ids`), `check_replay_map_026g.py` | Patch 135: a replay shows every enemy, spotted or not (`../docs/notes/replay-map.md`): its dot (update_minimap_players' spotted test, 0x239505), its marker and red name with Alt (render_name's, 0x1F2B50), the icons movie told `root.srp_show_enemies` before initialize_match's enemy list (0x235709); a replay known by the game's network client's class (`vostok::world::Playback`), no state of its own; its check runs the three sites in both exes (needs Unicorn) |
 | `rust/patches/src/replay_keys.rs`, `src/replay_keys.toml`, `src/vostok/world.rs` (`GameWorld::replay_player`, `places_in_match`), `src/vostok/keyboard.rs` (`GameWorldKey::replay_player`) | Patch 140: a replay's keys and the followed player's return (`../docs/notes/replay-keys.md`): at on_keyboard_action's start (0x25CD00) a key that goes down in a replay is kept, and at the frame's end (game_world::tick after the move, 0x1F7C3C) the replay player movie is told it (`root.srp_key`) and, when they changed, the places in the match (`root.srp_places`); a replay known by the game's network client's class, as patch 135 |
@@ -8511,6 +8512,30 @@ a match computes. Measured headless (the owner's match 605e0fba replayed, a loca
 not shipped): the match load's 320 render_model_cook::finish_model_creation calls took 1720 ms, 1190 ms of
 it the pool's copies; with the patch 490 ms, the copies 5 ms. The addresses:
 `../docs/notes/client_patch.md` 3.128.
+
+## A static surface's UV records, two vertices at a time (patch 356, unreleased)
+
+static_render_surface::load (0x16EA30), for every static surface a map loads, makes a 20-byte record
+of each vertex for calculate_streaming_texture_factor (0x1C83B0): the position copied, the two
+binary16 UVs (+18h, +1Ah) widened to floats by a call each (0xF66D0, x87), the record appended
+through buffer_vector's checked push (0x170D30) to a buffer on the stack (0x16EC05..0x16EC5A). The
+original Rudnya and School day_4 projects load 755,192 and 874,377 such vertices in their distinct
+LOD0 static surfaces.
+
+The patch (`static_mesh_uv_026g.asm`, a `code` hook of the Rust patch static_mesh_uv) fills the
+records two vertices a turn: each position as a 16-byte copy whose fourth word the vertex's U then
+overwrites (the strides of 28 and 32 bytes keep it inside the record), the four halves widened in
+SSE2 lanes, normals by shifting and rebiasing, subnormals as their significand times 2^-24 (exact),
+the signs kept. A pair with an infinite or NaN half, and the last odd vertex, take a one-vertex
+path; an infinite or NaN half goes through the game's own code for that vertex, which comes back
+here for the next. A vertex count whose 20 * n wrapped is the game's from the start.
+
+Loading only, the same bytes: no `simulation_changes.tsv` row. `check_static_mesh_uv_026g.py`
+(Unicorn, both exes): every class of half (zeros, subnormals, normals, infinities, NaNs) in a row and
+at a resume, both strides, unaligned buffers, all 16 rounding, FTZ and DAZ modes, a wrapped count.
+Natively, the original loop against the built hook in the same mapped exe on the distinct LOD0 static
+surfaces of the stock Rudnya and School projects (every record's 20 bytes equal), 12 alternating
+batches on a reserved core: 12.01 -> 0.74 ms a map on Rudnya, 13.97 -> 0.96 ms on School.
 
 ## A resync's world carries its replay (patch 278, unreleased)
 
