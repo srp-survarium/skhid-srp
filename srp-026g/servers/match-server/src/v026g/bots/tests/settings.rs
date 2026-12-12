@@ -82,7 +82,6 @@ pub(crate) const SETTINGS: &[Setting] = &[
     // What is printed or written.
     s("SRP_BENCH_AIR_ROWS", "off", "set: one `airfire` line per fire tick in the air (who, when, where, the play, the keys, hold / travel / route, and the flight: a walk off an edge or a jump, where and when it began) an `airfire-plays` line naming the plays, and one `backside` line per jump press with a back or side key and no forward one (what pressed it, the hide, the keys, the play, its flags); tallies/owner/fight.rs, jumps.rs"),
     s("SRP_BENCH_CARRIER_JUMP", "off", "`on` (or `1`) plans a battery carrier's routes over the jump links up to the standing jump's 0.998 m only (`Feel::carrier_jump_m` Some); off by default: every jump link"),
-    s("SRP_BENCH_CLIENT_NUMBERS", "off", "`on` (or `1`) builds the maps' grids with the numbers the 0.26g clients run (step 0.8, ground walked up to 55 degrees: `mapdata::Body::client`), `GridTuning::client_numbers`; off by default: the exe's 0.6 and 50 degrees"),
     s("SRP_BENCH_CROSSING_CHEAPER", "off", "price every crossing found a second time at the zones' full hit, for the `dzf_bat_cross_cheaper` count (test-only work in the commander's time; no decision changes); off, that count is 0"),
     s("SRP_BENCH_EVENTS", "unset", "a folder for the run's events, one JSON line each"),
     s("SRP_BENCH_EXACT_EROSION", "off", "`on` (or `1`) takes, after the cell rounds, the floors nearer to a wall than the body's radius, measured exactly (`mapdata::Erosion::Exact`), `GridTuning::exact_erosion`; off by default: the cells' erosion"),

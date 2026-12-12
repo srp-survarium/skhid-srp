@@ -2349,8 +2349,10 @@ pub(crate) mod tests {
         let tuning = crate::v026g::bots::tuning::Tuning::default();
         let store = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(built.clone()), &tuning, AtLoad::Build);
         prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap();
+        // The exe's jump cap (1.05 m) for the clients' 0.998: another body, so other keys.
+        let exe_cap = crate::v026g::bots::tuning::Positive::of(mapdata::Body::default().max_jump);
         let other = crate::v026g::bots::tuning::Tuning {
-            grid: GridTuning { client_numbers: false, gap_links: false, ..GridTuning::default() },
+            grid: GridTuning { jump_cap_m: exe_cap, gap_links: false, ..GridTuning::default() },
             ..Default::default()
         };
         let server =
@@ -2431,7 +2433,9 @@ pub(crate) mod tests {
     fn the_grids_are_built_as_the_servers_tuning_says() {
         let dir = temp_dir("tuned-grid");
         tiny_map("tiny/day_4").write(&dir.join(mapdata::format::file_name("tiny/day_4"))).unwrap();
-        let grid_tuning = GridTuning { client_numbers: false, gap_links: false, ..GridTuning::default() };
+        // The exe's jump cap (1.05 m) for the clients' 0.998: another body, so another grid.
+        let exe_cap = crate::v026g::bots::tuning::Positive::of(mapdata::Body::default().max_jump);
+        let grid_tuning = GridTuning { jump_cap_m: exe_cap, gap_links: false, ..GridTuning::default() };
         assert_ne!(grid_tuning, GridTuning::default());
         let wait = Duration::from_secs(10);
         let tuned = wait_ready(
@@ -2763,14 +2767,12 @@ pub(crate) mod tests {
     #[test]
     fn a_real_map_loads() {
         let Some(dir) = real_dir() else { return };
-        // [A364 C2 rows 11/12] With the rim jumps off: their flights are the pre-build's (the grids ship built, the 2f package), a
-        // map's live build with them is many minutes; the rim pass has its own tests (`mapdata::grid::rim`).
-        // The store builds the grid here: no prebuilt grid of this body is read (a `built` folder of the shipped grids holds the
-        // rim jumps' body, under another key, and none tracks the builder in use), so the wait covers the full build. Measured at
-        // 1140 s and 1181 s on 2026-11-21 (two clean runs, both passing but for the old 300 s limit); 3600 s keeps a margin
-        // of about 3x for a loaded machine.
+        // The server's own tuning: a `built` folder of the shipped grids holds this body's grid under its key, and the store
+        // reads it; with none there the store builds it, rim jumps and all (the shipped grids' flights, the 2f package), and the
+        // wait covers that full build. Measured without the rim jumps at 1140 s and 1181 s on 2026-11-21 (two clean runs); the
+        // rim pass adds its flights to that.
         let built = dir.join(BUILT_DIR);
-        let maps = Maps::configured(Some(dir), KEEP, AT_ONCE, Some(built), GridTuning { rim_jumps: false, ..GridTuning::default() });
+        let maps = Maps::configured(Some(dir), KEEP, AT_ONCE, Some(built), GridTuning::default());
         let world = wait_ready(&maps, "level_01/day_4", Duration::from_secs(REAL_MAP_BUILD_LIMIT_S))
             .world
             .clone();

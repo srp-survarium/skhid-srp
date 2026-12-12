@@ -142,9 +142,8 @@ fn walk_cap_line(tuning: &Tuning) -> String {
     let level = survarium::v026g::bot_skills::fastest_bot_movement_level();
     let band = match_server::v026g::bots::tuning::fastest_level_warning(level).unwrap_or_else(|warning| warning);
     format!(
-        "{band}; walk cap the grids fly {:.4} m/s (rim jumps {})",
+        "{band}; walk cap the grids fly {:.4} m/s (rim jumps on)",
         tuning.grid.body().fastest_walk_cap,
-        if tuning.grid.rim_jumps { "on" } else { "off: the body's cap" }
     )
 }
 

@@ -551,10 +551,6 @@ pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     if settings.var("SRP_BENCH_CARRIER_JUMP").is_ok_and(|v| v == "on" || v == "1") {
         set(&mut tuning, "/feel/carrier_jump_m", mapdata::grid::STANDING_JUMP_M.into());
     }
-    // The maps' grids built with the numbers the clients run (`GridTuning::client_numbers`).
-    if settings.var("SRP_BENCH_CLIENT_NUMBERS").is_ok_and(|v| v == "on" || v == "1") {
-        set(&mut tuning, "/grid/client_numbers", true.into());
-    }
     // The floors nearer a wall than the body's radius are taken exactly after the cell rounds (`GridTuning::exact_erosion`).
     if settings.var("SRP_BENCH_EXACT_EROSION").is_ok_and(|v| v == "on" || v == "1") {
         set(&mut tuning, "/grid/exact_erosion", true.into());

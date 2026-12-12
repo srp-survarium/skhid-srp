@@ -228,7 +228,7 @@ mod tests {
         let default = serde_json::to_value(Tuning::all_off()).unwrap();
         let mut all = Vec::new();
         bools(&mut Vec::new(), &default, &mut all);
-        assert!(all.len() > 40, "the tuning has dozens of switches: {}", all.len());
+        assert!(all.len() > 20, "the tuning has a score of switches or more: {}", all.len());
         let report = Tuning::all_off().switch_report();
         let name = |(section, text): &(String, String)| format!("{section}.{text}");
         let on: Vec<String> = report.on.iter().map(name).collect();
