@@ -28,9 +28,18 @@
 //!   where he stood, the closest hit winning (ties to the level, then to
 //!   the lower place).
 //! - With no movement near the ray, keep the game's result.
+//! - In a match that plays the confirmed-view trial (patch 324,
+//!   `confirmed_view`), a target is tested where his shooter was shown him:
+//!   back by the age the shooter had in force when the shot was fired, along
+//!   his ring of grid places, and on from there by the match's share of that
+//!   age at the speed he had there ([`tested_back`]). In any other match
+//!   nothing here differs from the lines above, bit for bit.
 
 #![forbid(unsafe_code)]
 
+use rewind::{Age, Knot, Path, Time};
+
+use crate::confirmed_view::{self, Tested};
 use crate::vostok::ray_test::{Body, Flight, RayTest, Step, Struck};
 use crate::vostok::types::Place;
 use crate::vostok::{Context, Flow, NoExit};
@@ -85,6 +94,39 @@ pub fn back(motion: Vec3, share: f32) -> Option<Vec3> {
     (back != [0.0; 3]).then_some(back)
 }
 
+/// How many ms before the step's end a target of the trial is tested from:
+/// the bullet's crossing, `age` seconds before it but never before the
+/// step's start (as [`share`]), and the shooter's age more.
+pub fn tested_ms(age: f32, step: Step, shown: Age) -> f32 {
+    let crossed = age * 1000.0;
+    let step_ms = step.ms() as f32;
+    (if crossed < step_ms { crossed } else { step_ms }) + shown.ms() as f32
+}
+
+/// How far back a target of the trial is tested: where he stood `ms` before
+/// the step's end, moved on by `on` ms at the speed he had there. Within the
+/// step that is his move's share (the step's own speed); before its start,
+/// from where he started the step back along `path` (his ring;
+/// `rewind::Path::shown_back`). None when that is where he is.
+pub fn tested_back(motion: Vec3, step: Step, ms: f32, on: f32, path: impl FnOnce(Knot) -> Path) -> Option<Vec3> {
+    let step_ms = step.ms() as f32;
+    if ms <= step_ms {
+        let left = ms - on;
+        back(motion, if left > 0.0 { left / step_ms } else { 0.0 })
+    } else {
+        back(path(Knot { ms: step.ms(), back: motion }).shown_back(ms, on), 1.0)
+    }
+}
+
+/// A target's place in the trial's test: back by the crossing and the
+/// shooter's age, on by the match's share of the age.
+fn trial_back(body: &Body<'_>, motion: Vec3, step: Step, age: f32, now: Time, tested: &Tested) -> Option<Vec3> {
+    let ms = tested_ms(age, step, tested.age);
+    tested_back(motion, step, ms, tested.on, |first| {
+        Path::new(&tested.ring, now, body.feet(), first, Time(body.spawned().0))
+    })
+}
+
 /// Whether a body whose middle is at `middle` can meet the ray: within
 /// REACH of the ray's point nearest it.
 pub fn near(origin: Vec3, direction: Vec3, length: f32, middle: Vec3) -> bool {
@@ -112,13 +154,20 @@ pub fn on_ray(ctx: &mut Context<'_>) -> Flow<NoExit> {
 fn test(ray: &mut RayTest<'_>) {
     let (Some(flight), Some(step)) = (ray.flight(), ray.step()) else { return };
     let (origin, direction, length) = (ray.origin(), ray.direction(), ray.length());
+    let (shot, now) = (ray.shot(), Time(ray.now().0));
     let mut near_ray: [Option<Near<'_>>; Place::COUNT] = core::array::from_fn(|_| None);
     let mut count = 0;
     ray.bodies(|body| {
         let root = body.root();
         let middle = [root[0], root[1] + MIDDLE, root[2]];
-        let crossed = share(age(flight, along(origin, direction, length, middle)), step);
-        let back = body.motion(step).and_then(|motion| back(motion, crossed));
+        let crossing = age(flight, along(origin, direction, length, middle));
+        let crossed = share(crossing, step);
+        // none in a match that does not play the trial: the test as it was
+        let trial = body.place().and_then(|target| confirmed_view::tested(body.thread(), shot, target));
+        let back = body.motion(step).and_then(|motion| match &trial {
+            None => back(motion, crossed),
+            Some(tested) => trial_back(&body, motion, step, crossing, now, tested),
+        });
         let stood = back.map_or(middle, |back| sub(middle, back));
         if count < near_ray.len() && near(origin, direction, length, stood) {
             near_ray[count] = Some(Near { body, back });
@@ -240,6 +289,71 @@ mod tests {
         let ray = Flight { start: 0.01, end: 0.01, step_end: 0.05 };
         let a = age(ray, along([1.0; 3], [0.0, 0.0, 1.0], 0.0, [5.0; 3]));
         assert!((a - 0.04).abs() < 1e-7);
+    }
+
+    /// A runner along +x at 5 m/s: his ring's roots at 1000..=1150 (x 0,
+    /// 0.25, 0.5, 0.75), the step 1150 -> 1200 his move of 0.25 to x 1.0.
+    fn runner() -> rewind::Ring {
+        let mut ring = rewind::Ring::EMPTY;
+        for n in 0..4 {
+            ring.record(Time(1000 + 50 * n), [0.25 * n as f32, 0.0, 0.0]);
+        }
+        ring
+    }
+
+    fn ms(age: u32) -> Age {
+        Age::new(age).unwrap()
+    }
+
+    fn close(back: Option<Vec3>, x: f32) -> bool {
+        back.is_some_and(|b| (b[0] - x).abs() < 1e-4 && b[1] == 0.0 && b[2] == 0.0)
+    }
+
+    #[test]
+    fn a_trials_target_is_tested_back_by_the_age_along_his_ring() {
+        let ring = runner();
+        let step = step(1150, 1200);
+        let path = |first| Path::new(&ring, Time(1200), [1.0, 0.0, 0.0], first, Time(0));
+        // crossed 10 ms before the step's end, an age of 90, no forward share:
+        // 100 ms back, x 0.5
+        let at = tested_ms(0.01, step, ms(90));
+        assert!((at - 100.0).abs() < 1e-4, "{at}");
+        assert!(close(tested_back([0.25, 0.0, 0.0], step, at, 0.0, path), 0.5));
+        // still in the step (10 + 30): the step's move's share
+        let at = tested_ms(0.01, step, ms(30));
+        assert!(close(tested_back([0.25, 0.0, 0.0], step, at, 0.0, path), 0.2));
+        // the most (150) and a crossing at the step's start: 200 back, the
+        // ring's oldest (x 0); further is held there
+        let at = tested_ms(0.05, step, Age::MAX);
+        assert_eq!(at, 200.0);
+        assert_eq!(tested_back([0.25, 0.0, 0.0], step, at, 0.0, path), Some([1.0, 0.0, 0.0]));
+        // a target spawned at 1075: his roots of 1000 and 1050 are not his
+        let spawned = |first| Path::new(&ring, Time(1200), [1.0, 0.0, 0.0], first, Time(1075));
+        assert_eq!(tested_back([0.25, 0.0, 0.0], step, 200.0, 0.0, spawned), Some([0.5, 0.0, 0.0]));
+    }
+
+    #[test]
+    fn the_whole_age_forward_tests_a_steady_runner_where_the_bullet_crossed_him() {
+        let ring = runner();
+        let step = step(1150, 1200);
+        let path = |first| Path::new(&ring, Time(1200), [1.0, 0.0, 0.0], first, Time(0));
+        // an age of 90, all of it forward: back by the crossing's 10 ms alone
+        // (5 cm at 5 m/s), from the ring's place of 100 ms ago
+        let at = tested_ms(0.01, step, ms(90));
+        assert!(close(tested_back([0.25, 0.0, 0.0], step, at, 90.0, path), 0.05));
+        // an age inside the step: the same, from the step's own move
+        let at = tested_ms(0.01, step, ms(30));
+        assert!(close(tested_back([0.25, 0.0, 0.0], step, at, 30.0, path), 0.05));
+        // half the age forward: half of it back, and the crossing
+        let at = tested_ms(0.01, step, ms(90));
+        assert!(close(tested_back([0.25, 0.0, 0.0], step, at, 45.0, path), 0.275));
+        // he stopped at the step's start (no move in it) after running: 100 ms
+        // ago he ran, so he is tested 90 ms of running past where he stood then
+        let stopped = |first| Path::new(&ring, Time(1200), [0.75, 0.0, 0.0], first, Time(0));
+        let back = tested_back([0.0; 3], step, at, 90.0, stopped).unwrap();
+        assert!((back[0] - (0.25 - 0.45)).abs() < 1e-4, "{back:?}: shown past where he stopped");
+        // crossed at the step's end with the whole age forward and no move: where he is
+        assert_eq!(tested_back([0.0; 3], step, tested_ms(0.0, step, ms(30)), 30.0, path), None);
     }
 
     #[test]

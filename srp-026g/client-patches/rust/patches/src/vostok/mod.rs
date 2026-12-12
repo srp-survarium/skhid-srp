@@ -44,6 +44,7 @@ pub mod carry_runtime;
 pub mod weapon_hide;
 pub mod match_objects;
 pub mod observer_turn;
+pub mod confirmed_view;
 pub mod carry_ground;
 pub mod carry_flower;
 mod cell;
@@ -207,7 +208,7 @@ pub use input::{Action, ActionMask, ActionState, InputChange, InputHandler, KeyA
 pub use keyboard::{Dik, GameWorldButton, GameWorldKey, GameWorldKeys, KeyEvents, KeyKind, KeyMoves, KeyName, TabTest};
 pub use hud_input::{CursorMovie, Hud, HudCall, HudView, MenuChange, MenuClose};
 pub use lobby::{Lobby, MuteChoice, Muted, NotConnected};
-pub use options::{MapId, OptionsRead, PLACES, Places};
+pub use options::{MapId, OptionsRead, PLACES, Places, srp_entries};
 pub use world_load::{SetTime, WorldLoad};
 pub use upgrades::{AttachedPairs, CookQuery, FlashUpgrade, PreviewApply, PreviewChange, Records};
 pub use rt::c_u32;

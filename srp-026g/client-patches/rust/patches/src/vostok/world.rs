@@ -502,6 +502,14 @@ impl<'t> Player<'t> {
         unsafe { read(self.this.inserted()) != 0 }
     }
 
+    /// Whether the camera takes this player's view: it holds an input
+    /// handler (+F470h), the local player's, or the spectated player's
+    /// while the local one spectates.
+    pub fn has_view(&self) -> bool {
+        // SAFETY: the player is alive for the hook; the pointer is compared only.
+        unsafe { self.this.input_handler().is_some() }
+    }
+
     /// Alive (m_is_alive): a rollback or a loaded world sets it again.
     pub fn alive(&self) -> bool {
         // SAFETY: as inserted.

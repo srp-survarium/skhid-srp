@@ -22,7 +22,7 @@ use super::carry_runtime::Key;
 use super::context::Context;
 use super::hook::Thread;
 use super::roster::Roster;
-use super::types::{GameTime, Tick};
+use super::types::{GameTime, Place, Tick};
 use super::world::{BodyId, floats, read, write_floats};
 use crate::raw;
 
@@ -118,6 +118,15 @@ pub enum Struck {
     Body(BodyId),
 }
 
+/// The shot a bullet is: its shooter's place (one in the world: the core's
+/// active mask) and when it was fired, the ms its segment began at (+5Ch:
+/// the shot's, or a pierce's or ricochet's on its way).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Shot {
+    pub shooter: Place,
+    pub fired: GameTime,
+}
+
 /// A living player's hit model in the physics world: what a bullet's ray
 /// may meet.
 pub struct Body<'t> {
@@ -157,6 +166,25 @@ impl Body<'_> {
     }
 
     pub fn thread(&self) -> &Thread { self._thread }
+
+    /// Its player's place in the match.
+    pub fn place(&self) -> Option<Place> {
+        // SAFETY: the player is alive for the hook.
+        Place::new(u32::from(unsafe { read(self.player.place()) }))
+    }
+
+    /// Its player's feet, game frame: his simulated transform's place, which
+    /// assign_physics_transform moved this body to.
+    pub fn feet(&self) -> [f32; 3] {
+        // SAFETY: the player is alive for the hook; three f32.
+        unsafe { floats(self.player.feet()) }
+    }
+
+    /// When his life began (m_inserted_time_in_ms).
+    pub fn spawned(&self) -> GameTime {
+        // SAFETY: as place.
+        GameTime(unsafe { read(self.player.spawned()) })
+    }
 
     pub fn id(&self) -> BodyId {
         BodyId(self.rigid.address())
@@ -263,6 +291,25 @@ impl<'t> RayTest<'t> {
     fn core(&self) -> Option<raw::CoreWorld> {
         // SAFETY: the bullet's owner, its player's base: alive for the hook.
         unsafe { self.bullet.shooter()?.world_core() }
+    }
+
+    /// The shot, if its shooter is a place in the world.
+    pub fn shot(&self) -> Option<Shot> {
+        let core = self.core()?;
+        // SAFETY: the bullet, its owner and the core are alive for the hook.
+        unsafe {
+            let shooter = Place::new(u32::from(read(self.bullet.shooter()?.place())))?;
+            if read(core.active_places()) >> shooter.get() & 1 == 0 {
+                return None;
+            }
+            Some(Shot { shooter, fired: GameTime(read(self.bullet.origin_time())) })
+        }
+    }
+
+    /// The step's end: the time the bullet was ticked to.
+    pub fn now(&self) -> GameTime {
+        // SAFETY: the bullet is alive for the hook.
+        GameTime(unsafe { read(self.bullet.now()) })
     }
 
     /// The world's step the bullet is ticked in: from the core's time to the

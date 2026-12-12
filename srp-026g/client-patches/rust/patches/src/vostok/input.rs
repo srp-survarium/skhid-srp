@@ -438,6 +438,25 @@ impl<'c, 'm> InputChange<'c, 'm> {
         self.rotation
     }
 
+    /// Another place's input as it reaches this game (a relayed one, or a
+    /// moved one): its place, its time, and the world's newest time (+18FC4h,
+    /// the frame's clock it last moved to): how late the input is by it. None
+    /// for the local place's own, in a world with no local place (a replay's),
+    /// or an input newer than the world.
+    pub fn arrival(&self) -> Option<(super::types::Place, super::types::GameTime, super::types::GameTime)> {
+        use raw::site::change_input_player as site;
+        // SAFETY: the site's frame, its core argument alive while
+        // change_input runs on the game's thread.
+        let (owner, newest) = unsafe {
+            let core = site::frame(&*self.ctx)?.core()?;
+            (core.owner().read_volatile(), core.maximum_time().read_volatile())
+        };
+        super::types::Place::new(u32::from(owner))?;
+        let place = super::types::Place::new(u32::from(self.place)).filter(|p| p.get() != owner)?;
+        let (input, newest) = (super::types::GameTime(self.time), super::types::GameTime(newest));
+        input.not_after(newest).then_some((place, input, newest))
+    }
+
     pub fn time(&self) -> u32 {
         self.time
     }

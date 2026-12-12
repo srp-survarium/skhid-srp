@@ -29,6 +29,7 @@ dependencies = [
  "quick-order",
  "ragdoll",
  "recoil",
+ "rewind",
  "second-sight",
  "sign-in-cipher",
  "srp-modifier-kinds",
@@ -51,6 +52,10 @@ version = "0.1.0"
 
 [[package]]
 name = "recoil"
+version = "0.1.0"
+
+[[package]]
+name = "rewind"
 version = "0.1.0"
 
 [[package]]
