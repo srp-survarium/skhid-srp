@@ -3057,3 +3057,6 @@ va	status	ref_021d	name
 0x002bdf40	reviewed		Scaleform::Render::D3D1x::TextureManager::CreateTexture
 0x00067caa	reviewed		_make_words
 0x000681af	reviewed		vorbis_book_init_decode
+0x008260f0	observed		_CIpow
+0x00828550	observed		_CIpow_sse2 [descriptive]
+0x00828569	observed		__libm_sse2_pow [descriptive]

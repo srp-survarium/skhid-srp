@@ -234,3 +234,28 @@ The 0.26 client produces a Huffman code, reverses its significant bits, then rev
 A 32-bit native harness decoded 32 ambience clips from the original School's `sounds/single/scapes/level_02` in the base resources.db. All 54,126,808 PCM bytes matched. In twelve alternating trials on a Ryzen 9 5900X, opening 160 streams, reading the first block and closing each took a median 122.95 to 115.78 ms of thread CPU. The 6,080 codebook setup calls inside each batch took 67.06 to 59.88 ms. The candidate saved a median 41.6 µs per stream, with a saving in every paired batch. The benchmark runs the game's i386 codebook constructor, with allocation, sorting, memset and unquantization supplied by the same host adapters on each side. Audio output and match frame times were outside the measurement. Raw pairs and sources are in `private/perf-simd-20261211/audio-books/`.
 
 A second comparison used the linked revision 94 test build and the stock executable with libvorbis 1.3.7 on i386, adapting its static length array to the game's 32-bit entries. Both decoded the same 54,126,808 bytes (SHA-256 `c25c729e0b88f27659c5c61624cdaca0010ee4d1b4105549e24b28dabd37bb53`). After one warm-up pair, 12 alternating pairs on CPU 11 each opened, read the first block and closed 320 streams per build. Median thread CPU fell from 157.43 to 146.44 ms. Every pair improved, with a median paired saving of 34.4 µs per open. This measures the cost of opening streams, independent of how often the game does so.
+
+## Screen factor at the end of the projection loop (#3675)
+
+At 0x1590AA the two arguments on the stack are the larger box extent
+(already a float) and exactly 1.0f. Load the first one straight into ST0.
+Patch 40 still multiplies it by 100 and applies the camera scale. The
+original caller still removes both arguments. No other power call changes.
+
+A native i386 sweep called the original exe's 0x3A9B0 with each bit pattern
+from 0x00000000 through 0x7FFFFFFF and exponent 1. It compared the float
+bits after the x87 multiplication by 100 against loading the input and
+multiplying by 100. With CW 0x007F and MXCSR 0x9FC0, the bits matched for
+all inputs with the CRT flag at 0xA2B40B8 both clear and set. Negative
+zero, negative infinity and a negative NaN matched too. The harness gave
+the CRT a private thread data block for error reporting. The comparison
+covers the result, not CRT error state. The Unicorn check exercises the
+whole function with the call restored and with the new instructions,
+including zoom and the wider camera's second multiplication.
+
+On a Ryzen 9 5900X the linked 0x158D80 took 209.6 → 181.2 ns per surface
+with the SSE2 path and 233.3 → 181.2 ns with the x87 path. Those are median
+thread CPU times for 12 alternating pairs per path on one logical CPU,
+each traversing 1,024 synthetic boxes 512 times at camera scale 1. Every
+pair improved and all final factors matched. Frame time also depends on
+how many surfaces need an update.

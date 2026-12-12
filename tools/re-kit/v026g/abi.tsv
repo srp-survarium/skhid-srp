@@ -3484,3 +3484,6 @@ va	name	source	ret_cleanup	result
 0x002bdf40	Scaleform::Render::D3D1x::TextureManager::CreateTexture	manual	24	EAX: the texture or 0; (format, levels, size, use, image, a manager's locks). precreateTexture, a D3D1x::Texture (0x2BC640), then postCreateTexture on the render thread (0x2BE018) or the queued way
 0x00067caa	_make_words	manual	0	EAX (allocated codewords or null if rejected)
 0x000681af	vorbis_book_init_decode	manual	0	EAX (0 on success, -1 if rejected)
+0x008260f0	_CIpow	manual	0	ST0: base to the power of exponent
+0x00828550	_CIpow_sse2 [descriptive]	manual	0	ST0: base to the power of exponent
+0x00828569	__libm_sse2_pow [descriptive]	manual	0	ST0: base to the power of exponent

@@ -7961,3 +7961,9 @@ va	name	location	role	basis
 0x00067caa	_make_words	ESP+12	number of used entries	observed
 0x000681af	vorbis_book_init_decode	EDI	destination decode codebook	observed
 0x000681af	vorbis_book_init_decode	EAX	source static codebook	observed
+0x008260f0	_CIpow	ST0	exponent	observed
+0x008260f0	_CIpow	ST1	base	observed
+0x00828550	_CIpow_sse2 [descriptive]	ST0	exponent	observed
+0x00828550	_CIpow_sse2 [descriptive]	ST1	base	observed
+0x00828569	__libm_sse2_pow [descriptive]	entry ESP+4	base, double	observed
+0x00828569	__libm_sse2_pow [descriptive]	entry ESP+12	exponent, double	observed
