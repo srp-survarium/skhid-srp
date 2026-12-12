@@ -2207,6 +2207,16 @@ impl Ctx<'_> {
         self.take_block_from(at, stand)
     }
 
+    /// [goal floor] The floor the drive plans to for a stand at `stand` ([`crate::v026g::bots::path::goal_floor`]), when it
+    /// lies off the stand by more than the no-way marks' height ([`super::goals::NO_WAY_UP_M`]): a stand on no floor (a prop's
+    /// top `held_floors` took) is searched to the floor 1-6 m under it, and its failed searches are marked there. On level_07
+    /// six bots took Collect on one battery for 60 s, each search failing at the floor 1.9 m under its stand (a zone on).
+    fn stand_goal_floor(&self, stand: Vec3) -> Option<Vec3> {
+        let grid = &self.tactics.world.grid;
+        let floor = grid.position(crate::v026g::bots::path::goal_floor(grid, stand)?);
+        ((floor.y - stand.y).abs() > super::goals::NO_WAY_UP_M).then_some(floor)
+    }
+
     /// [`Self::take_block`]'s tests past the zones, for the battery lying at `at` taken from `stand` (or a crossing's dry
     /// edge, or a zone take's entry).
     fn take_block_from(&self, at: Vec3, stand: Vec3) -> Option<&'static str> {
@@ -2218,7 +2228,7 @@ impl Ctx<'_> {
             if !self.reachable(stand, false) {
                 return Some("no way to its stand");
             }
-            if self.no_way_lately(stand) {
+            if self.no_way_lately(stand) || self.stand_goal_floor(stand).is_some_and(|floor| self.no_way_lately(floor)) {
                 return Some("no way to its stand lately");
             }
         }
