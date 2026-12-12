@@ -45,10 +45,7 @@ fn map_grid_digests() {
         let started = Instant::now();
         let walker = map.walker_triangles();
         let spawns: Vec<mapdata::Vec3> = map.spawns.iter().map(|s| s.position).collect();
-        let shapes = body
-            .rim_jumps
-            .then(|| mapdata::controller::Collision::build_exe(&map))
-            .flatten();
+        let shapes = mapdata::controller::Collision::build_exe(&map);
         let area = map.play_area(mapdata::AREA_MARGIN);
         let grid = WalkGrid::build_kept_with_shapes(
             &walker,

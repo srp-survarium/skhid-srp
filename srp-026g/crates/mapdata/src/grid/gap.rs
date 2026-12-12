@@ -2489,7 +2489,7 @@ mod tests {
     /// `ground`.
     /// [A238] A lip whose walk-off lands 1.8 m out (2 m down), over a ledge 0.75 m past the edge that no link reaches (Vector
     /// Laboratory's 20.6 lip, its 17.80 landing and its 16.22 ledge), with a way back up from the landing: with
-    /// `Body::slip_landings` the ledge is reached (a slip off the walk-off's take-off comes down on it) and a pocket, no walk
+    /// `slip_landings` the ledge is reached (a slip off the walk-off's take-off comes down on it) and a pocket, no walk
     /// returning from it; without, it is not; no link leads onto it either way, so no route plans it.
     #[test]
     fn a_ledge_only_a_slip_gets_to_is_reached_with_the_switch() {
@@ -2503,16 +2503,9 @@ mod tests {
         t.extend(quad(24.0, 0.0, 26.0, 8.0, 4.0));
         t.extend(quad(10.0, 6.0, 24.0, 8.0, 4.0));
         let start = [Vec3::new(5.0, 4.0, 2.0)];
-        let build = |slip_landings: bool| {
-            let body = Body { slip_landings, ..Body::default() };
-            WalkGrid::build_kept_with_links(&t, [0.0, -1.0, 27.0, 9.0], 0.25, body, &start, &start, OffMeshLinks::Gaps).0
-        };
-        let ledge = |grid: &WalkGrid| grid.locate(Vec3::new(10.875, 0.5, 2.0), 0.3).filter(|&n| (grid.position(n).y - 0.5).abs() < 0.05);
-        let off = build(false);
-        assert!(off.off_links().iter().any(|l| l.press == Takeoff::WalkOff), "the lip's walk-off");
-        assert!(ledge(&off).is_none_or(|n| !off.reached(n)), "without the switch the ledge is no floor reached");
-        let on = build(true);
-        let n = ledge(&on).expect("the ledge is kept");
+        let on = WalkGrid::build_kept_with_links(&t, [0.0, -1.0, 27.0, 9.0], 0.25, Body::default(), &start, &start, OffMeshLinks::Gaps).0;
+        assert!(on.off_links().iter().any(|l| l.press == Takeoff::WalkOff), "the lip's walk-off");
+        let n = on.locate(Vec3::new(10.875, 0.5, 2.0), 0.3).filter(|&n| (on.position(n).y - 0.5).abs() < 0.05).expect("the ledge is kept");
         assert!(on.reached(n) && !on.returns(n) && on.in_pocket(n), "reached, no way back: a pocket");
         assert!(on.pocket_of(n).is_some());
         // Not a link: no route plans a slip.
@@ -2540,7 +2533,7 @@ mod tests {
         t.extend(quad(24.0, 0.0, 26.0, 8.0, 4.0));
         t.extend(quad(10.0, 6.0, 24.0, 8.0, 4.0));
         let start = [Vec3::new(5.0, 4.0, 2.0)];
-        let body = Body { slip_landings: true, ..Body::default() };
+        let body = Body::default();
         let area = [0.0, -1.0, 27.0, 9.0];
         let at = |grid: &WalkGrid, x: f32, y: f32| grid.locate(Vec3::new(x, y, 2.0), 0.3).filter(|&n| (grid.position(n).y - y).abs() < 0.05);
         // Every floor: the shelf is one, under the lip's top; the ledge is open above it.
@@ -2611,9 +2604,9 @@ mod tests {
     }
 
     /// [A293] A rail 0.9 m high on the near block's edge, over a drop of 1.5 m to the far block: the flight is held at the rail,
-    /// rises with the clip and goes on past it once the feet are over (the chase rule), so a jump link down is made; with
-    /// [`Body::gap_no_vaults`] it is not (the client keeps the body on top: Vector Laboratory's spawn exits). Without the rail
-    /// the jump down stays a link with the switch too, so only the vault is refused.
+    /// rises with the clip and goes on past it once the feet are over (the chase rule); no jump link down is made (#1219: the
+    /// client keeps the body on top: Vector Laboratory's spawn exits). Without the rail the edge is gone down, so only the vault
+    /// is refused.
     #[test]
     fn a_jump_down_over_a_rail_is_no_link_with_gap_no_vaults() {
         let railed = |rail: bool| {
@@ -2633,13 +2626,12 @@ mod tests {
                 .filter(|l| l.press != Takeoff::WalkOff && grid.position(l.from).y > 1.9 && grid.position(l.to).x > 7.4)
                 .count()
         };
-        let build = |rail: bool, gap_no_vaults: bool| {
+        let build = |rail: bool| {
             let (t, area) = railed(rail);
-            WalkGrid::build_with_links(&t, area, 0.25, Body { gap_no_vaults, ..Body::default() }, OffMeshLinks::Gaps)
+            WalkGrid::build_with_links(&t, area, 0.25, Body::default(), OffMeshLinks::Gaps)
         };
-        assert!(jumps_down(&build(true, false)) > 0, "the chase rule's vault over the rail is a link without the switch");
-        assert_eq!(jumps_down(&build(true, true)), 0, "no vault down over the rail with the switch");
-        // The open edge: the switch changes none of its links (a walk-off there, and any press).
+        assert_eq!(jumps_down(&build(true)), 0, "no vault down over the rail");
+        // The open edge: gone down (a walk-off there, and any press).
         let all_down = |grid: &WalkGrid| {
             let mut v: Vec<(NodeId, NodeId, Takeoff)> = grid
                 .off_links()
@@ -2650,16 +2642,14 @@ mod tests {
             v.sort_by_key(|&(a, b, _)| (a, b));
             v
         };
-        let open = all_down(&build(false, true));
-        assert!(!open.is_empty(), "the open edge is gone down");
-        assert_eq!(open, all_down(&build(false, false)), "the switch leaves the open edge's links");
+        assert!(!all_down(&build(false)).is_empty(), "the open edge is gone down");
     }
 
     /// [2a] A slab 0.9 m under the near top, 0.9 m wide between the near block's face and a parapet, its floors all taken by
     /// the erosion, over open ground 2.9 m down (Vector Laboratory's spawn platform: rail top 25.16, slab 24.26, ground
-    /// 20.76). A body walking off is held by the parapet and comes down on the slab, where the client keeps it; without
-    /// [`Body::fall_stops_on_solids`] the fall asks for floors only and links the near top to the ground under the slab. With
-    /// it no link goes under the slab, and the open edge (no slab) keeps every link it had.
+    /// 20.76). A body walking off is held by the parapet and comes down on the slab, where the client keeps it (#1647: a fall that
+    /// asked for floors only linked the near top to the ground under the slab): no link goes under the slab, and the open edge
+    /// (no slab) is gone down.
     #[test]
     fn a_fall_stops_on_an_eroded_slab_with_fall_stops_on_solids() {
         // With the slab: a deck at 2.9 m (no face down to the ground: the ground under it and under the slab is open), the
@@ -2678,9 +2668,9 @@ mod tests {
             t.extend(back);
             (t, area)
         };
-        let build = |slab: bool, fall_stops_on_solids: bool| {
+        let build = |slab: bool| {
             let (t, area) = world(slab);
-            WalkGrid::build_with_links(&t, area, 0.25, Body { fall_stops_on_solids, ..Body::default() }, OffMeshLinks::Gaps)
+            WalkGrid::build_with_links(&t, area, 0.25, Body::default(), OffMeshLinks::Gaps)
         };
         let under_slab = |grid: &WalkGrid| {
             grid.off_links()
@@ -2691,23 +2681,17 @@ mod tests {
                 })
                 .count()
         };
-        let off = build(true, false);
-        assert!((0..off.len() as NodeId).all(|f| (off.position(f).y - 2.0).abs() >= 0.05), "the slab has no floor");
-        assert!(under_slab(&off) > 0, "without the switch a fall goes through the slab");
-        assert_eq!(under_slab(&build(true, true)), 0, "with it no link lands under the slab");
-        let all = |grid: &WalkGrid| {
-            let mut v: Vec<(NodeId, NodeId, Takeoff)> = grid.off_links().iter().map(|l| (l.from, l.to, l.press)).collect();
-            v.sort_by_key(|&(a, b, _)| (a, b));
-            v
-        };
-        let open = all(&build(false, true));
-        assert!(!open.is_empty(), "the open edge is gone down");
-        assert_eq!(open, all(&build(false, false)), "the switch leaves the open edge's links");
+        let on = build(true);
+        // The erosion takes the slab's floors and the rest floors give them back (#1882, A389): the client's body rests there.
+        let slab = (0..on.len() as NodeId).filter(|&f| (on.position(f).y - 2.0).abs() < 0.05).count();
+        assert!(slab > 0, "the slab's floors, given back where the body rests");
+        assert_eq!(under_slab(&on), 0, "no link lands under the slab");
+        assert!(!build(false).off_links().is_empty(), "the open edge is gone down");
     }
 
     /// [2a] A plain Drop into a crack a cell wide between two decks at 3 m (thin, the ground open under them): the capsule
-    /// rests on both edges, 0.125 m from the crack's centre each side, so with [`Body::fall_stops_on_solids`] the Drop to the
-    /// ground under the crack goes (the ground has another way in).
+    /// rests on both edges, 0.125 m from the crack's centre each side, so the Drop to the ground under the crack goes (#1647; the
+    /// ground has another way in).
     #[test]
     fn a_drop_through_a_slot_narrower_than_the_body_goes_with_fall_stops_on_solids() {
         let mut t = quad(0.0, 0.0, 14.0, 10.0, 0.0).to_vec();
@@ -2715,11 +2699,8 @@ mod tests {
         let (back, area) = way_back(3.0, 0.0, 1.0);
         t.extend(back);
         t.extend(quad(6.25, 0.0, 9.0, 10.0, 3.0));
-        let build = |fall_stops_on_solids: bool| {
-            let body = Body { fall_stops_on_solids, ..Body::default() };
-            let start = [Vec3::new(3.0, 3.0, 5.0)];
-            WalkGrid::build_kept_with_links(&t, area, 0.25, body, &start, &start, OffMeshLinks::None)
-        };
+        let start = [Vec3::new(3.0, 3.0, 5.0)];
+        let (on, stats) = WalkGrid::build_kept_with_links(&t, area, 0.25, Body::default(), &start, &start, OffMeshLinks::None);
         let into_slot = |grid: &WalkGrid| {
             (0..grid.len() as NodeId)
                 .flat_map(|a| grid.links(a).map(move |(b, kind)| (a, b, kind)))
@@ -2728,15 +2709,11 @@ mod tests {
                 })
                 .count()
         };
-        let (off, _) = build(false);
-        assert!(into_slot(&off) > 0, "without the switch the block drops into the slot");
-        let (on, stats) = build(true);
-        assert_eq!(into_slot(&on), 0, "with it no drop goes through the deck: {stats:?}");
+        assert_eq!(into_slot(&on), 0, "no drop goes through the deck: {stats:?}");
         assert!(stats.drops_under_solid > 0);
     }
 
-    /// [A304] With [`Body::ramp_faces`] the floors on a 40 deg ramp keep its slope, the flat ground and a stair's flat treads keep
-    /// none, and the grid's floors and links are those of the grid built without the switch (a mark only).
+    /// [A304] The floors on a 40 deg ramp keep its slope, and the flat ground and a stair's flat treads keep none.
     #[test]
     fn a_ramp_face_is_marked_and_a_stair_tread_is_not_with_ramp_faces() {
         let walker = WalkerBehaviour::BySlope;
@@ -2752,10 +2729,7 @@ mod tests {
             let x = 10.0 + 0.5 * i as f32;
             t.extend(block(x, x + 0.5, 0.2 * (i + 1) as f32, 0.0));
         }
-        let build = |ramp_faces: bool| {
-            WalkGrid::build_with_links(&t, [0.0, 0.0, 18.0, 10.0], 0.25, Body { ramp_faces, ..Body::default() }, OffMeshLinks::None)
-        };
-        let (off, on) = (build(false), build(true));
+        let on = WalkGrid::build_with_links(&t, [0.0, 0.0, 18.0, 10.0], 0.25, Body::default(), OffMeshLinks::None);
         let slopes = |part: &dyn Fn(Vec3) -> bool| {
             (0..on.len() as NodeId).filter(|&n| part(on.position(n))).map(|n| on.ramp_slope_deg(n)).collect::<Vec<_>>()
         };
@@ -2765,12 +2739,6 @@ mod tests {
         assert!(!stair.is_empty() && stair.iter().all(Option::is_none), "the stair's treads keep none: {stair:?}");
         let ground = slopes(&|p: Vec3| p.x > 14.5 && p.y < 0.05);
         assert!(!ground.is_empty() && ground.iter().all(Option::is_none), "the ground keeps none");
-        assert!((0..off.len() as NodeId).all(|n| off.ramp_slope_deg(n).is_none()), "nothing is kept without the switch");
-        assert_eq!(on.len(), off.len());
-        for n in 0..on.len() as NodeId {
-            assert_eq!(on.position(n), off.position(n));
-            assert_eq!(on.links(n).collect::<Vec<_>>(), off.links(n).collect::<Vec<_>>());
-        }
     }
 
     fn world_triangles(a: f32, b: f32, gap: f32, ground: f32) -> Vec<Triangle> {
@@ -2829,23 +2797,28 @@ mod tests {
     }
 
     /// A level gap of 1 m between blocks 2 m high: the grid's links get a
-    /// body down into it and no further; a gap jump gets it across, and a
-    /// way takes it.
+    /// body down into it and no further (walked off: GapDrops, S5c); a gap
+    /// jump gets it across, and a way takes it.
     #[test]
     fn a_short_gap_between_two_blocks_is_jumped() {
         let grid = world(2.0, 2.0, 1.0, 0.0, &[]);
-        assert!(grid.off_links().iter().all(|l| l.kind == LinkKind::GapJump));
+        assert!(grid.off_links().iter().all(|l| match l.kind {
+            LinkKind::GapJump => (grid.position(l.to).y - 2.0).abs() < 0.05,
+            LinkKind::GapDrop => grid.position(l.to).y.abs() < 0.05,
+            _ => false,
+        }));
         let kinds = way_across(&grid, 2.0, 2.0).expect("a way across");
         assert_eq!(kinds.iter().filter(|k| k.is_off_mesh()).count(), 1, "{kinds:?}");
         assert!(kinds.contains(&LinkKind::GapJump));
-        // One link a metre of edge: the blocks are 10 m long.
-        let across = grid.off_links().iter().filter(|l| grid.position(l.from).x < 6.0).count();
-        assert!((5..=40).contains(&across), "{across}");
+        // Jumps across all along the blocks' 10 m.
+        let across = grid.off_links().iter().filter(|l| l.kind == LinkKind::GapJump && grid.position(l.from).x < 6.0).count();
+        assert!(across >= 5, "{across}");
     }
 
-    /// Whether a link that is no sprint jump lands past `x`.
+    /// Whether a link from the near block (x < 6) that is no sprint jump lands past `x` (the far block's own links, its way back
+    /// up and its climbs, are not ways across).
     fn walked_past(grid: &WalkGrid, x: f32) -> bool {
-        grid.off_links().iter().any(|l| !matches!(l.press, Takeoff::Sprint(_)) && grid.position(l.to).x > x)
+        grid.off_links().iter().any(|l| !matches!(l.press, Takeoff::Sprint(_)) && grid.position(l.from).x < 6.0 && grid.position(l.to).x > x)
     }
 
     /// [body physics S5c] The per-metre key keeps one jump link a landing top (human crossing 4837's take-off), a drop one a key:
@@ -2882,12 +2855,12 @@ mod tests {
         assert_eq!(found.iter().map(|(l, _)| l.to).collect::<Vec<_>>(), vec![own]);
     }
 
-    /// Wider than the walking clip carries: no walking way across (the
-    /// sprint jump's, [`a_wide_gap_down_is_sprint_jumped`]).
+    /// Wider than the walking jump carries (the client's flight, A385: 3 m is jumped walking, 3.5 m is not): no walking way
+    /// across (the sprint jump's, [`a_wide_gap_down_is_sprint_jumped`]).
     #[test]
     fn a_gap_wider_than_the_jump_is_not_jumped() {
-        let grid = world(2.0, 2.0, 2.0, 0.0, &[]);
-        assert!(!walked_past(&grid, 8.0));
+        let grid = world(2.0, 2.0, 3.5, 0.0, &[]);
+        assert!(!walked_past(&grid, 9.5));
     }
 
     /// A post over the gap, higher than the jump's head: held, no link.
@@ -3019,20 +2992,16 @@ mod tests {
         assert!(kinds.contains(&LinkKind::GapDrop), "{kinds:?}");
     }
 
-    /// The floor a body walks off an edge from is a lip, as a Drop link's is (a body that strays 0.3 m from it falls), with
-    /// `Body::walk_off_lips`: the guards read the lip bits ([`WalkGrid::is_lip`], [`WalkGrid::near_lip`]); a drop shallower
-    /// than a lip is none; without the switch the take-offs are no lips (the grid as it was), and a grid read back from its
-    /// file is given the switch ([`WalkGrid::read`]).
+    /// [#710] The floor a body walks off an edge from is a lip, as a Drop link's is (a body that strays 0.3 m from it falls): the
+    /// guards read the lip bits ([`WalkGrid::is_lip`], [`WalkGrid::near_lip`]); a drop shallower than a lip is none, and a grid
+    /// read back from its file has the same lips ([`WalkGrid::read`]).
     #[test]
     fn the_take_off_of_a_walk_off_is_a_lip_with_the_switch() {
-        let build = |walk_off_lips: bool| {
-            let mut t = world_triangles(2.0, 0.8, 1.0, -3.0);
-            let (back, area) = way_back(2.0, 0.8, 1.0);
-            t.extend(back);
-            let body = Body { walk_off_lips, ..Body::default() };
-            (WalkGrid::build_with_links(&t, area, 0.25, body, OffMeshLinks::Gaps), body)
-        };
-        let (grid, body) = build(true);
+        let mut t = world_triangles(2.0, 0.8, 1.0, -3.0);
+        let (back, area) = way_back(2.0, 0.8, 1.0);
+        t.extend(back);
+        let body = Body::default();
+        let grid = WalkGrid::build_with_links(&t, area, 0.25, body, OffMeshLinks::Gaps);
         let walk_offs: Vec<_> = grid.off_links().iter().filter(|l| l.press == Takeoff::WalkOff).collect();
         assert!(!walk_offs.is_empty());
         for l in &walk_offs {
@@ -3050,12 +3019,6 @@ mod tests {
         assert!(walk_offs.iter().all(|l| back.is_lip(l.from) == grid.is_lip(l.from)));
         assert_eq!(back.hot_mismatches(), 0);
         let _ = std::fs::remove_file(&path);
-        // Without the switch no take-off is a lip, and the key differs.
-        let (plain, plain_body) = build(false);
-        assert!(plain.off_links().iter().filter(|l| l.press == Takeoff::WalkOff).all(|l| !plain.is_lip(l.from)));
-        assert_ne!(plain.digest(), grid.digest(), "the near-lip flags are in the file");
-        let key = |body| crate::grid_key_with_links(&[], [0.0, 0.0, 1.0, 1.0], 0.25, body, &[], OffMeshLinks::Gaps);
-        assert_ne!(key(body), key(plain_body));
     }
 
     /// Whether a way from (`x`, `y`, 5) to the far block's floor takes a
@@ -3070,15 +3033,15 @@ mod tests {
         })
     }
 
-    /// 3 m across and 1.7 m down over a deep gap (Chemical Plant's rail
-    /// end into area C, the owner's sprint jump, ground 8.5 m down): past
-    /// the walking jump and the walk-off, within the sprint jump at every
-    /// prepare. Over ground within the harmless drop: none (the body drops
-    /// in and walks on).
+    /// 3.5 m across and 1.7 m down over a deep gap (Chemical Plant's rail
+    /// end into area C, the owner's sprint jump, ground 8.5 m down, was
+    /// 3 m: the client's walking flight crosses that now): past the walking
+    /// jump and the walk-off, within the sprint jump at every prepare. (Over ground within the harmless
+    /// drop the flown gap pass, A385, makes the sprint jump too.)
     #[test]
     fn a_wide_gap_down_is_sprint_jumped() {
-        let grid = world_back(2.0, 0.3, 3.0, -7.0);
-        assert!(!walked_past(&grid, 9.0), "no walking way: {:?}", grid.off_links());
+        let grid = world_back(2.0, 0.3, 3.5, -7.0);
+        assert!(!walked_past(&grid, 9.5), "no walking way: {:?}", grid.off_links());
         assert!(sprints_across(&grid, 3.0, 2.0, 0.3), "{:?}", grid.off_links());
         // [S6] A body with no sprint (a carrier) takes a sprint link only by its walking press, priced by that press's share;
         // with none it has no way over. The grid's own body takes it at its own price.
@@ -3096,19 +3059,16 @@ mod tests {
         // Too wide even so.
         let grid = world(2.0, 0.3, 6.0, -7.0, &[]);
         assert!(grid.off_links().iter().all(|l| !matches!(l.press, Takeoff::Sprint(_))));
-        // Over ground 3 m down.
-        let grid = world(2.0, 0.3, 3.0, -1.0, &[]);
-        assert!(grid.off_links().iter().all(|l| !matches!(l.press, Takeoff::Sprint(_))));
     }
 
-    /// A ledge 1 m wide across the way but long beside it (a rail's top):
-    /// no straight run behind the press, a run along the ledge that turns
-    /// onto the line.
+    /// A ledge 1 m wide across the way but long beside it (a rail's top), 4 m from the far block (3.5 m is crossed by an aimed
+    /// walking press):
+    /// no straight run behind the press, a run along the ledge that turns onto the line.
     #[test]
     fn a_sprint_jump_is_run_up_along_a_narrow_ledge() {
         let mut t = quad(0.0, 0.0, 14.0, 10.0, -7.0).to_vec();
         t.extend(block(5.0, 6.0, 2.0, -7.0));
-        t.extend(block(9.0, 14.0, 0.3, -7.0));
+        t.extend(block(10.0, 14.0, 0.3, -7.0));
         let (back, area) = way_back(2.0, 0.3, 4.0);
         t.extend(back);
         let grid = WalkGrid::build_with_links(&t, area, 0.25, Body::default(), OffMeshLinks::Gaps);
@@ -3153,14 +3113,14 @@ mod tests {
         assert_eq!(Takeoff::WalkOff.sprint_run_m(), None);
     }
 
-    /// Up 0.6 m across 0.75 m: within the arc; up 1.2 m: not.
+    /// Up 0.6 m across 0.75 m: within the arc; up 1.6 m: not (the client's flight lands 1.2 m up, and a sprint 1.4 m).
     #[test]
     fn a_higher_block_across_a_gap_is_jumped_to_within_the_arc() {
         let grid = world(2.0, 2.6, 0.75, 0.0, &[]);
         let kinds = way_across(&grid, 2.0, 2.6).expect("a way across");
         assert!(kinds.contains(&LinkKind::GapJump), "{kinds:?}");
-        let grid = world(2.0, 3.2, 0.75, 0.0, &[]);
-        assert!(way_across(&grid, 2.0, 3.2).is_none());
+        let grid = world(2.0, 3.6, 0.75, 0.0, &[]);
+        assert!(way_across(&grid, 2.0, 3.6).is_none());
     }
 
     /// The gap links read back from a file as written, and every query
@@ -3187,14 +3147,15 @@ mod tests {
         assert_eq!(found.nodes, vec![l.from, l.to]);
     }
 
-    /// Without the gap links (the switch's default) a build is the one
-    /// before they were made: no off link, the key of [`crate::grid_key`],
-    /// and a file with no table for them, read back as written.
+    /// Without the gap links (the switch's default) a build makes no gap link: its off links are the walks' own (the walk-offs
+    /// and releases of the drop check, S5c, and the bridges walked over the 1 m gap, A364 row 52), none pressed as a jump; the key
+    /// is [`crate::grid_key`]'s, and the file reads back as written.
     #[test]
     fn a_build_without_gap_links_is_the_one_before_them() {
         let t = world_triangles(2.0, 2.0, 1.0, 0.0);
         let grid = WalkGrid::build(&t, AREA, 0.25, Body::default());
-        assert!(grid.off_links().is_empty());
+        assert!(!grid.off_links().is_empty());
+        assert!(grid.off_links().iter().all(|l| matches!(l.press, Takeoff::WalkOff | Takeoff::Release { .. })), "{:?}", grid.off_links());
         assert_eq!(grid.digest(), WalkGrid::build_with_links(&t, AREA, 0.25, Body::default(), OffMeshLinks::None).digest());
         let body = Body::default();
         assert_eq!(
@@ -3210,6 +3171,6 @@ mod tests {
         let back = WalkGrid::read(&path, 6, Body::default()).unwrap();
         let _ = std::fs::remove_file(&path);
         assert_eq!(back.digest(), grid.digest());
-        assert!(back.off_links().is_empty());
+        assert_eq!(back.off_links(), grid.off_links());
     }
 }

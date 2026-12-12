@@ -1160,6 +1160,7 @@ impl WalkGrid {
 mod tests {
     use super::*;
     use crate::library::WalkerBehaviour;
+    use crate::project::Triangle;
 
     fn quad(x0: f32, x1: f32, z0: f32, z1: f32, y: f32) -> [Triangle; 2] {
         let t = |v: [Vec3; 3]| Triangle { v, walker: WalkerBehaviour::BySlope };
@@ -1298,33 +1299,6 @@ mod tests {
             assert_eq!((pair.len(), pair[0].share, pairs.merged), (1, Share::landed(12), 1));
             assert_eq!(pair[0].way, w(usize::from(second > first)));
         }
-    }
-
-    /// A step off a slab onto the ground 2 m below is followed; one whose landing lies under a deck that goes on past it is
-    /// not (the body stays on the deck).
-    #[test]
-    fn a_walk_off_reaches_its_landing_and_a_landing_under_a_deck_is_not_reached() {
-        let mut tris = Vec::new();
-        tris.extend(quad(-10.0, 10.0, -10.0, 10.0, 0.0));
-        tris.extend(quad(-5.0, 0.0, -2.0, 2.0, 2.0));
-        let world = Collision::build(&tris);
-        let s = Settings::LIVE;
-        assert!(follows(&world, &s, Vec3::new(-0.25, 2.0, 0.0), Vec3::new(0.25, 0.0, 0.0)));
-        let mut deck = tris.clone();
-        deck.extend(quad(0.0, 5.0, -2.0, 2.0, 2.0));
-        let world = Collision::build(&deck);
-        assert!(!follows(&world, &s, Vec3::new(-0.25, 2.0, 0.0), Vec3::new(0.25, 0.0, 0.0)));
-    }
-
-    /// A body that walks off and comes down under the grid's landing (here the ground lies 1 m lower than the landing says) did
-    /// take the drop: the link is followed (fx-bench's drift score of the first rule, which cut such links).
-    #[test]
-    fn a_walk_off_that_lands_under_its_landing_is_followed() {
-        let mut tris = Vec::new();
-        tris.extend(quad(-10.0, 10.0, -10.0, 10.0, 0.0));
-        tris.extend(quad(-5.0, 0.0, -2.0, 2.0, 2.0));
-        let world = Collision::build(&tris);
-        assert!(follows(&world, &Settings::LIVE, Vec3::new(-0.25, 2.0, 0.0), Vec3::new(0.25, 1.0, 0.0)));
     }
 
     /// [feed 67] The client's body walked off a slab stands on the ground below: it arrives. With a ledge 1 m down over the
@@ -1596,7 +1570,8 @@ mod tests {
         assert!(rest.y < 0.05, "{rest:?}");
     }
 
-    /// A take-off boxed in by walls (the body cannot move from it on any line) says nothing of the drop: the link is kept.
+    /// A take-off boxed in by walls: the client's walk off it cannot move from its start ([`DropWalk::NoMove`]), a line that says
+    /// nothing of the drop (module documentation, [blocked walk-offs]).
     #[test]
     fn a_boxed_in_take_off_keeps_its_drop() {
         let wall = |a: Vec3, b: Vec3| {
@@ -1612,7 +1587,8 @@ mod tests {
             tris.extend(wall(Vec3::new(a.0, y, a.1), Vec3::new(b.0, y, b.1)));
         }
         let world = Collision::build(&tris);
-        assert!(follows(&world, &Settings::LIVE, Vec3::new(-0.25, 2.0, 0.0), Vec3::new(0.25, 0.0, 0.0)));
+        let (from, to) = (Vec3::new(-0.25, 2.0, 0.0), Vec3::new(0.25, 0.0, 0.0));
+        assert_eq!(walk_drop(&world, &Settings::LIVE, WalkStart::Clear, from, to), DropWalk::NoMove);
     }
 
     /// [body physics S5c] A walk-off the drop check moves onto a floor more than a step under its take-off is a GapDrop (priced
@@ -1638,7 +1614,7 @@ mod tests {
         let mut tris = Vec::new();
         tris.extend(quad(0.0, 12.0, 0.0, 10.0, 0.0));
         tris.extend(quad(0.0, 5.0, 0.0, 10.0, 3.0));
-        let body = super::super::Body { drop_check: true, drop_lands: true, held_floors: true, ..super::super::Body::client() };
+        let body = super::super::Body::client();
         let seeds = [Vec3::new(9.0, 0.0, 5.0)];
         let (_, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 12.0, 10.0], 0.25, body, &seeds, &[]);
         assert!(stats.drops_walked.walked > 0, "the deck's Drops are walked: {:?}", stats.drops_walked);
@@ -1659,7 +1635,7 @@ mod tests {
         tris.extend(quad(5.0, 5.6, 0.0, 10.0, high - 1.0));
         tris.extend(quad(5.6, 12.0, 0.0, 10.0, 0.0));
         let seeds = [Vec3::new(2.0, high, 5.0)];
-        let body = super::super::Body { drop_check: true, drop_lands: true, held_floors: true, ..super::super::Body::client() };
+        let body = super::super::Body::client();
         assert!(high > body.max_drop && 1.0 > body.step);
         let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 12.0, 10.0], 0.25, body, &seeds, &[]);
         let case = format!("{:?}", stats.drops_walked);
@@ -1730,10 +1706,6 @@ mod tests {
         let (e0, e1, e2, e3) = (Vec3::new(4.0, 0.0, 0.0), Vec3::new(4.0, 0.0, 10.0), Vec3::new(4.0, 3.0, 10.0), Vec3::new(4.0, 3.0, 0.0));
         base.extend([t([e0, e1, e2]), t([e0, e2, e3]), t([e0, e2, e1]), t([e0, e3, e2])]);
         let body = super::super::Body {
-            drop_check: true,
-            drop_lands: true,
-            held_floors: true,
-            walk_start_clear: true,
             ..super::super::Body::client()
         };
         let s = body.controller().1;
@@ -1794,7 +1766,7 @@ mod tie_tests {
     /// ground laid once the link has a way down and the rule decides nothing.
     #[test]
     fn a_drop_that_lands_in_one_order_of_a_tie_has_no_way_down() {
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let grid = WalkGrid::build(&twin_ground(TILT, 1.0, false), AREA, 0.25, body);
         let (caster, s) = body.controller();
         let start = body.walk_start();

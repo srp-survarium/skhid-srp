@@ -7,7 +7,7 @@
 //! - the grid: the server's own key (`mapdata::grid_key_with_links`: the walker triangles as placed, the play area, the cell, the
 //!   grid body, the seeds, the off-mesh links and the build's algorithm numbers), the spawns (`WalkGrid::build_kept_with_links`
 //!   keeps their pockets; the server's key leaves them out because its maps share a grid only between projects of one geometry),
-//!   and, when the grid body flies the rim jumps (`Body::rim_jumps`), the map file's digest: the jumps fly on the game's shapes
+//!   and the map file's digest (every grid body flies the rim jumps since S10c): the jumps fly on the game's shapes
 //!   (`Collision::build_exe`: the map's objects, placements and library meshes), which the walker triangles do not hold;
 //! - the sight tree: the server's own key (`mapdata::sight_key`: the bullet triangles and their armor);
 //! - each: its builder's source, baked into the binary at compile time (its file names carry it, so the files of another builder
@@ -113,9 +113,7 @@ pub(crate) fn world(
                 .into_iter()
                 .for_each(|v| digest.f32(v));
         }
-        if body.rim_jumps {
-            digest.u64(map_file);
-        }
+        digest.u64(map_file);
         digest.finish()
     };
     // [incremental grids PR 5] The job memo (`SRP_BENCH_GRID_MEMO`, off by default): its segments under the cache's `memo/`, a

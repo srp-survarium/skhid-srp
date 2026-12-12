@@ -1,6 +1,6 @@
-//! [A313] `grid.narrow_doors` on the game's maps: the doorways the client's own body walks through both ways and the default grid
-//! closes (the all-maps census of 2026-11-05: 438 openings of 0.6-1.1 m the client walks, 6 closed; the 4 here are doors the
-//! erosion rounds closed). With the switch each has a walk way through it no longer than [`WAY_M`]; without it none. The census's
+//! [A313, #1374] The narrow-doors pass on the game's maps: the doorways the client's own body walks through both ways and the erosion
+//! rounds close (the all-maps census of 2026-11-05: 438 openings of 0.6-1.1 m the client walks, 6 closed; the 4 here are doors the
+//! erosion rounds closed). Each has a walk way through it no longer than [`WAY_M`] (none did before the pass). The census's
 //! other two are not this pass's: level_04 (59.4, 22.1) is 0.75 m at the body's height, narrower than the body by the exact
 //! pass's rule, and Cologne (level_08, 25.0, 21.4) a passage about 1.5 m wide the rounds took for another reason. They run only when
 //! `SRP_MAPDATA_DIR` names the `mapdata-dump` files (and skip with a note otherwise):
@@ -69,7 +69,7 @@ fn narrow_doors_open_the_doorways_the_client_walks_through() {
         eprintln!("skipping: SRP_MAPDATA_DIR is not set");
         return;
     };
-    let mut maps: HashMap<&str, Option<(WalkGrid, WalkGrid)>> = HashMap::new();
+    let mut maps: HashMap<&str, Option<WalkGrid>> = HashMap::new();
     let mut wrong = Vec::new();
     for (project, a, b) in DOORS {
         let grids = maps.entry(project).or_insert_with(|| {
@@ -77,33 +77,30 @@ fn narrow_doors_open_the_doorways_the_client_walks_through() {
             let map = MapData::read(&path).ok()?;
             let walker = map.walker_triangles();
             let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
-            let build = |narrow_doors: bool| {
-                // The maps' body with its narrow-doors pass alone: its wall give-back (ON) gives some of these doorways' floors
-                // back too.
-                let tuning = GridTuning::default();
-                let body = mapdata::Body { narrow_doors, wall_give_back: false, ..tuning.body() };
-                WalkGrid::build_kept_with_links(
-                    &walker,
-                    map.play_area(mapdata::AREA_MARGIN),
-                    mapdata::CELL,
-                    body,
-                    &map.grid_seeds(),
-                    &spawns,
-                    tuning.off_mesh_links(),
-                )
-                .0
-            };
-            Some((build(false), build(true)))
+            // The maps' grid as the server builds it (the narrow-doors pass, and the wall give-back, which gives some of these
+            // doorways' floors back too).
+            let tuning = GridTuning::default();
+            let grid = WalkGrid::build_kept_with_links(
+                &walker,
+                map.play_area(mapdata::AREA_MARGIN),
+                mapdata::CELL,
+                tuning.body(),
+                &map.grid_seeds(),
+                &spawns,
+                tuning.off_mesh_links(),
+            )
+            .0;
+            Some(grid)
         });
-        let Some((off, on)) = grids else {
+        let Some(on) = grids else {
             eprintln!("skipping {project}: no map file");
             continue;
         };
         let (a, b) = (Vec3::new(a[0], a[1], a[2]), Vec3::new(b[0], b[1], b[2]));
-        let (was, now) = (joined(off, a, b) || joined(off, b, a), joined(on, a, b) && joined(on, b, a));
-        println!("{project} {a:?} <-> {b:?}: off {was}, on {now}");
-        if was || !now {
-            wrong.push(format!("{project} {a:?} <-> {b:?}: off {was} (want false), on {now} (want true)"));
+        let now = joined(on, a, b) && joined(on, b, a);
+        println!("{project} {a:?} <-> {b:?}: {now}");
+        if !now {
+            wrong.push(format!("{project} {a:?} <-> {b:?}: not walked through both ways"));
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));

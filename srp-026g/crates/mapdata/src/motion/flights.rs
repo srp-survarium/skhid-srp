@@ -1611,7 +1611,7 @@ mod tests {
         quad(&mut tris, Vec3::new(-5.0, 0.0, -3.0), Vec3::new(-5.0, 0.0, 3.0), Vec3::new(5.0, 0.0, 3.0), Vec3::new(5.0, 0.0, -3.0));
         quad(&mut tris, Vec3::new(5.0, top, -3.0), Vec3::new(5.0, top, 3.0), Vec3::new(12.0, top, 3.0), Vec3::new(12.0, top, -3.0));
         quad(&mut tris, Vec3::new(5.0, 0.0, -3.0), Vec3::new(5.0, top, -3.0), Vec3::new(5.0, top, 3.0), Vec3::new(5.0, 0.0, 3.0));
-        let (caster, _) = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller();
+        let (caster, _) = crate::Body::client().controller();
         Collision::build(&tris).with_caster(caster)
     }
 
@@ -1620,7 +1620,7 @@ mod tests {
     /// [`STAY_STEPS`] steps on it. A jump down by the cut (off a 0.5 m edge) flies the same steps either way, bit for bit.
     #[test]
     fn a_scoring_flight_off_a_deep_edge_falls_on_to_the_ground() {
-        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let s = crate::Body::client().controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS };
         let own = neighbourhood()[0];
         let deep = ledge(6.0);
@@ -1646,7 +1646,7 @@ mod tests {
         quad(&mut tris, Vec3::new(-5.0, 0.5, -3.0), Vec3::new(-5.0, 0.5, 3.0), Vec3::new(4.0, 0.5, 3.0), Vec3::new(4.0, 0.5, -3.0));
         quad(&mut tris, Vec3::new(4.0, -2.0, -3.0), Vec3::new(4.0, -2.0, 3.0), Vec3::new(5.0, -2.0, 3.0), Vec3::new(5.0, -2.0, -3.0));
         quad(&mut tris, Vec3::new(5.0, 0.5, -3.0), Vec3::new(5.0, 0.5, 3.0), Vec3::new(12.0, 0.5, 3.0), Vec3::new(12.0, 0.5, -3.0));
-        let (caster, _) = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller();
+        let (caster, _) = crate::Body::client().controller();
         let gap = Collision::build(&tris).with_caster(caster);
         let at = Vec3::new(5.5, 0.5, 0.0);
         for kind in [Kind::Walk, Kind::Sprint] {
@@ -1663,7 +1663,7 @@ mod tests {
     /// for bit); and [`press_flights_land`] is "every flight lands" of [`press_flights`], with no more flights.
     #[test]
     fn the_exact_cuts_give_what_the_play_gives() {
-        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let s = crate::Body::client().controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
         let own = neighbourhood()[0];
         let bits = |v: Vec3| [v.x.to_bits(), v.y.to_bits(), v.z.to_bits()];
@@ -1728,7 +1728,7 @@ mod tests {
     #[test]
     fn a_kept_answer_covers_its_play_s_box() {
         use crate::controller::query_bound::recorded;
-        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let s = crate::Body::client().controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
         let own = neighbourhood()[0];
         let world = ledge(1.0);
@@ -1769,7 +1769,7 @@ mod tests {
         if !exact_cuts() {
             return; // nothing is kept: every ask plays (the test above covers the play)
         }
-        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let s = crate::Body::client().controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
         let own = neighbourhood()[0];
         let world = ledge(1.0);
@@ -1800,7 +1800,7 @@ mod tests {
     #[test]
     fn a_kept_prefix_s_box_is_covered_by_the_job_that_takes_it() {
         use crate::controller::query_bound::recorded;
-        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let s = crate::Body::client().controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
         let own = neighbourhood()[0];
         let world = ledge(1.0);
@@ -1830,7 +1830,7 @@ mod tests {
     /// (a sprint's variants, a press's world-height neighbours).
     #[test]
     fn a_kept_prefix_gives_what_the_play_gives() {
-        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let s = crate::Body::client().controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS * 1.11 };
         let grounds = [Ground::Steps(STAY_STEPS), Ground::FallOn { drop: 7.0 }, Ground::WalkOn { keys: crate::motion::keys::FORWARD }];
         let mut given = 0;
@@ -1868,14 +1868,14 @@ mod tests {
     /// edge) is not down: [`Ground::FallOn`] flies it on until it is on the ground and still, below the ramp.
     #[test]
     fn a_flight_sliding_off_a_slope_at_the_cut_flies_on_until_still() {
-        let s = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1;
+        let s = crate::Body::client().controller().1;
         let kits = Kits { body: WALK_CAP_MS, fastest: WALK_CAP_MS };
         let mut tris = Vec::new();
         quad(&mut tris, Vec3::new(-5.0, 0.0, -3.0), Vec3::new(-5.0, 0.0, 3.0), Vec3::new(5.0, 0.0, 3.0), Vec3::new(5.0, 0.0, -3.0));
         quad(&mut tris, Vec3::new(5.0, 6.0, -3.0), Vec3::new(5.0, 6.0, 3.0), Vec3::new(12.0, 6.0, 3.0), Vec3::new(12.0, 6.0, -3.0));
         quad(&mut tris, Vec3::new(5.0, 0.0, -3.0), Vec3::new(5.0, 6.0, -3.0), Vec3::new(5.0, 6.0, 3.0), Vec3::new(5.0, 0.0, 3.0));
         quad(&mut tris, Vec3::new(1.0, 0.0, -3.0), Vec3::new(1.0, 0.0, 3.0), Vec3::new(2.5, 3.0, 3.0), Vec3::new(2.5, 3.0, -3.0));
-        let (caster, _) = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller();
+        let (caster, _) = crate::Body::client().controller();
         let world = Collision::build(&tris).with_caster(caster);
         let flights = neighbour_flights_for(&world, &s, Vec3::new(5.5, 6.0, 0.0), (-1.0, 0.0), Kind::Sprint, 1.0, neighbourhood()[0], kits, Ground::FallOn { drop: 7.0 })
             .expect("a run-up");
@@ -1898,7 +1898,7 @@ mod tests {
             quad(&mut tris, Vec3::new(-5.0, -3.0, -3.0), Vec3::new(-5.0, -3.0, 3.0), Vec3::new(edge, -3.0, 3.0), Vec3::new(edge, -3.0, -3.0));
             quad(&mut tris, Vec3::new(edge, 0.0, -3.0), Vec3::new(edge, 0.0, 3.0), Vec3::new(6.0, 0.0, 3.0), Vec3::new(6.0, 0.0, -3.0));
             quad(&mut tris, Vec3::new(edge, -3.0, -3.0), Vec3::new(edge, 0.0, -3.0), Vec3::new(edge, 0.0, 3.0), Vec3::new(edge, -3.0, 3.0));
-            let (caster, _) = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller();
+            let (caster, _) = crate::Body::client().controller();
             Collision::build(&tris).with_caster(caster)
         };
         let press = Vec3::new(4.9, 0.0, 0.0);
@@ -1923,7 +1923,7 @@ mod tests {
 
     /// The grid's controller settings (the exe caster's: the wall normal by rays).
     fn settings() -> Settings {
-        crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller().1
+        crate::Body::client().controller().1
     }
 
     /// Whether a jump pressed `d` m before the face of a `top` ledge with `press`, run up 2 m, stands on the top 4 ground steps
@@ -1999,7 +1999,7 @@ mod tests {
         let map = crate::MapData::from_bytes(&std::fs::read(var("RIG_MAP")).unwrap()).unwrap();
         // `RIG_WORLD=walker`: the map's walker triangles with the grid's caster (the world the grid's checks run on).
         let world = if std::env::var("RIG_WORLD").as_deref() == Ok("walker") {
-            let (caster, _) = crate::Body { exe_collision: true, start_witness: true, ..crate::Body::client() }.controller();
+            let (caster, _) = crate::Body::client().controller();
             Collision::build(&map.walker_triangles()).with_caster(caster)
         } else {
             Collision::build_exe(&map).expect("a format 6 map")

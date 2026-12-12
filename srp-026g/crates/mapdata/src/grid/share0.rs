@@ -110,7 +110,7 @@ mod tests {
     /// from where every variant comes to rest goes; a link not at share 0, or not a sprint, is not judged.
     #[test]
     fn a_share0_sprint_link_goes_only_where_no_variant_rests_on_its_landing() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let tris = block();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);

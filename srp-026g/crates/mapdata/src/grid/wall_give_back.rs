@@ -202,8 +202,8 @@ mod tests {
         vec![Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope }, Triangle { v: [a, c, d], walker: WalkerBehaviour::BySlope }]
     }
 
-    fn floors(tris: &[Triangle], on: bool) -> WalkGrid {
-        WalkGrid::build(tris, AREA, 0.25, Body { erosion: Erosion::Exact, wall_give_back: on, ..Body::default() })
+    fn floors(tris: &[Triangle]) -> (WalkGrid, crate::grid::BuildStats) {
+        WalkGrid::build_with_stats(tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() })
     }
 
     /// A wall at x = 5.22: the floor centred at x 4.875 is 0.345 m off it, so the rounds take it (the wall is in the cell beside)
@@ -215,9 +215,9 @@ mod tests {
         use crate::motion::rest::{settled_at, settle_near, Settle};
         let mut tris = ground();
         tris.extend(wall(5.22));
-        let (off, on) = (floors(&tris, false), floors(&tris, true));
+        let (on, stats) = floors(&tris);
         let at = |g: &WalkGrid, x: f32| g.locate(Vec3::new(x, 0.0, 5.125), 0.05).is_some();
-        assert!(!at(&off, 4.875), "the rounds take it");
+        assert!(stats.wall_given_back > 0, "the rounds take floors the pass gives back");
         let (world, s) = (Collision::build(&tris), &Settings::LIVE);
         let feet = Vec3::new(4.875, 0.0, 5.125);
         assert_eq!(settled_at(&world, s, feet), Settle::Jammed, "0.345 m off the wall the standing body overlaps it");
@@ -226,8 +226,6 @@ mod tests {
         assert!(matches!(near, Settle::Rests { put, .. } if put.x < feet.x - 0.03), "rests from the ring, put away from the wall: {near:?}");
         assert!(at(&on, 4.875), "comes back");
         assert!(!at(&on, 5.125), "under the clearance stays taken");
-        let far = |g: &WalkGrid| g.floors_in(AREA).map(|n| g.position(n)).filter(|p| (p.x - 5.22).abs() > 1.0).count();
-        assert_eq!(far(&on), far(&off), "no floor comes back away from the wall");
     }
 
     /// [A331] A wall at x = 5.175: the floor centred at x 4.875 is 0.30 m off it, nearer than the exact pass's 0.3175 m, so
@@ -239,7 +237,7 @@ mod tests {
         let mut tris = ground();
         tris.extend(wall(5.175));
         let build = |in_cell: bool| {
-            WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, wall_give_back: true, give_back_in_cell: in_cell, ..Body::default() })
+            WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, give_back_in_cell: in_cell, ..Body::default() })
         };
         let (off, on) = (build(false), build(true));
         let at = |g: &WalkGrid, x: f32| g.locate(Vec3::new(x, 0.0, 5.125), 0.05).is_some();
@@ -301,13 +299,4 @@ mod tests {
         }
     }
 
-    /// Off, the grid is the one without the pass.
-    #[test]
-    fn off_is_the_old_grid() {
-        let mut tris = ground();
-        tris.extend(wall(5.22));
-        let a = floors(&tris, false);
-        let b = WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() });
-        assert_eq!(a.digest(), b.digest());
-    }
 }

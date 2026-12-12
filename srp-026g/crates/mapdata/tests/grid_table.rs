@@ -452,7 +452,7 @@ fn the_jump_cap_per_map() {
             .flat_map(|level| [2, 4].map(|mode| format!("level_{level:02}_day_{mode}")))
             .collect(),
     };
-    let header = "project\tcap\tfloors\tjump_standing\tjump_capped\tjump_sprint\tcapped_no_run_up\tsprint_cut\tjump_06_08\treached\tpockets\tobj_unreached\tlips\tlips_without_walk_off_lips\tovershot_cut\tovershot_kept\tovershot_lost";
+    let header = "project\tcap\tfloors\tjump_standing\tjump_capped\tjump_sprint\tcapped_no_run_up\tsprint_cut\tjump_06_08\treached\tpockets\tobj_unreached\tlips\tovershot_cut\tovershot_kept\tovershot_lost";
     eprintln!("{header}");
     let mut lines = vec![header.to_owned()];
     for project in &projects {
@@ -466,9 +466,6 @@ fn the_jump_cap_per_map() {
                 max_jump: cap,
                 erosion: mapdata::Erosion::Exact,
                 drop_flight_mps: 3.71,
-                walk_off_lips: true,
-                // `SRP_GRID_CARRY=1`: the tops the jumps carry the body off are cut (`Body::landing_carry`).
-                landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
                 ..Body::client()
             };
             let (grid, stats) = WalkGrid::build_kept_with_links(
@@ -526,22 +523,8 @@ fn the_jump_cap_per_map() {
                     }
                 }
             }
-            // The lips with and without the walk-off lips (`Body::walk_off_lips`), on the first cap's grid only.
-            let lips = |grid: &WalkGrid| (0..grid.len() as NodeId).filter(|&n| grid.is_lip(n)).count();
-            let lips_column = if cap == mapdata::grid::STANDING_JUMP_M {
-                let (without, _) = WalkGrid::build_kept_with_links(
-                    &map.walker_triangles(),
-                    map.play_area(mapdata::AREA_MARGIN),
-                    mapdata::CELL,
-                    Body { walk_off_lips: false, ..body },
-                    &map.grid_seeds(),
-                    &spawns,
-                    mapdata::OffMeshLinks::Gaps,
-                );
-                format!("{}\t{}", lips(&grid), lips(&without))
-            } else {
-                String::from("-\t-")
-            };
+            // The lips, the walk-offs' included (#710).
+            let lips_column = (0..grid.len() as NodeId).filter(|&n| grid.is_lip(n)).count();
             let line = format!(
                 "{project}\t{cap}\t{}\t{standing}\t{capped}\t{sprint}\t{}\t{}\t{below_step}\t{}\t{}\t{}\t{lips_column}\t{}\t{}",
                 row.floors, stats.capped_no_run_up, stats.sprint_cut, row.reached, row.pockets, row.objectives_unreached, stats.overshot_cut, stats.overshot_kept
@@ -599,7 +582,7 @@ fn the_vector_laboratory_step_of_0_62_m_is_a_jump_with_the_exes_step_and_a_walk_
         jumps
     };
     let exe = jumps_to_the_step(Body::default());
-    let client = jumps_to_the_step(Body { erosion: mapdata::Erosion::Exact, drop_flight_mps: 3.71, walk_off_lips: true, ..Body::client() });
+    let client = jumps_to_the_step(Body { erosion: mapdata::Erosion::Exact, drop_flight_mps: 3.71, ..Body::client() });
     assert!(exe > 0, "the exe's step makes the rise a jump");
     assert_eq!(client, 0, "the clients' step walks it");
 }
@@ -629,9 +612,6 @@ fn the_leaping_links_near_a_spot() {
         max_jump: mapdata::grid::STANDING_JUMP_M,
         erosion: mapdata::Erosion::Exact,
         drop_flight_mps: 3.71,
-        walk_off_lips: true,
-        // `SRP_GRID_CARRY=1`: the grid with the carried landings (`Body::landing_carry`).
-        landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
         ..Body::client()
     };
     let (grid, _) = WalkGrid::build_kept_with_links(
@@ -688,7 +668,6 @@ fn the_floors_around_a_spot() {
         max_jump: mapdata::grid::STANDING_JUMP_M,
         erosion: mapdata::Erosion::Exact,
         drop_flight_mps: 3.71,
-        walk_off_lips: true,
         ..Body::client()
     };
     let (grid, _) = WalkGrid::build_kept_with_links(
@@ -749,9 +728,6 @@ fn the_jump_links_top_depth() {
             max_jump: mapdata::grid::STANDING_JUMP_M,
             erosion: mapdata::Erosion::Exact,
             drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            // `SRP_GRID_CARRY=1`: the grid with the carried landings (`Body::landing_carry`), a press lead a column.
-            landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
             ..Body::client()
         };
         let (grid, _) = WalkGrid::build_kept_with_links(
@@ -831,8 +807,6 @@ fn a_neck_of_the_exact_erosion() {
             max_jump: mapdata::grid::STANDING_JUMP_M,
             erosion,
             drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            landing_carry: true,
             ..Body::client()
         };
         WalkGrid::build_kept_with_links(&triangles, map.play_area(mapdata::AREA_MARGIN), mapdata::CELL, body, &map.grid_seeds(), &spawns, mapdata::OffMeshLinks::Gaps).0
@@ -884,8 +858,6 @@ fn the_floor_list() {
             max_jump: mapdata::grid::STANDING_JUMP_M,
             erosion: mapdata::Erosion::Exact,
             drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            landing_carry: true,
             ..Body::client()
         };
         let (grid, _) = WalkGrid::build_kept_with_links(
@@ -934,8 +906,6 @@ fn the_last_resort_links() {
             max_jump: STANDING_JUMP_M,
             erosion: mapdata::Erosion::Exact,
             drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            landing_carry: true,
             ..Body::client()
         };
         let seeds = map.grid_seeds();
@@ -1196,8 +1166,6 @@ fn the_reach_of_points() {
             max_jump: mapdata::grid::STANDING_JUMP_M,
             erosion: mapdata::Erosion::Exact,
             drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            landing_carry: true,
             ..Body::client()
         };
         let (grid, _) = WalkGrid::build_kept_with_links(

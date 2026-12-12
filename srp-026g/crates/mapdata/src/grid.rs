@@ -6444,7 +6444,7 @@ pub(crate) mod tests {
         assert_eq!(unlinked.digest(), grid.digest());
     }
 
-    const PINNED_TWO_ROOMS: u64 = 2_302_127_104_512_711_115;
+    const PINNED_TWO_ROOMS: u64 = 5_895_211_008_255_754_075;
 
     /// A search in slices of a few floors ends with the one search's answer
     /// (the same path, cost and floors expanded), with other searches made
@@ -6584,6 +6584,8 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join(crate::built::grid_file_name(7));
         let mut grid = two_rooms();
+        // The build's own side-line walks left out: the lanes below are this test's.
+        grid.walk_lanes.clear();
         let before = grid.digest();
         grid.walk_lanes = vec![(0, 1, controlled::WalkLane::Plus), (2, 3, controlled::WalkLane::Minus)];
         assert_ne!(grid.digest(), before, "the digest takes the lanes");
@@ -6984,11 +6986,11 @@ pub(crate) mod tests {
         assert_eq!(read.digest(), grid.digest());
         assert_eq!(read.pocket_of(bottom), Some(pocket));
         assert!(read.in_shut_pocket(bottom));
-        // Into it only by drops from its rim, 1.6 m down.
+        // Into it only by drops from its rim, 1.6 m down: walked off (S5c: a walk-off more than a step down is a GapDrop).
         let entries = grid.pocket_entries(pocket);
         assert!(!entries.is_empty());
         assert!(entries.iter().all(|e| {
-            e.kind == LinkKind::Drop
+            e.kind == LinkKind::GapDrop
                 && grid.is_pocket_edge(e.from)
                 && grid.pocket_of(e.to) == Some(pocket)
                 && (1.5..=1.7).contains(&e.fall)
@@ -7047,71 +7049,55 @@ pub(crate) mod tests {
         WalkGrid::build_kept(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, body, &spawn, &spawn)
     }
 
-    /// [`Body::pocket_exits_walled`] (A270): a pit 1.2 m deep has sprint exits onto the yard, and is open; walled 3 m high at its
-    /// rim (Chemical Plant day 2's wall between its pocket and the ramp; the way in a drop from a platform 0.4 m up on its +x side,
-    /// 1.6 m over the pit's floor), the same exits are found but none can be taken, so with the switch it is shut and no way is
-    /// planned in; without it, it is not.
+    /// [A270] A pit 1.2 m deep has sprint exits onto the yard, and is open; walled 3 m high at its rim (Chemical Plant day 2's
+    /// wall between its pocket and the ramp; the way in a drop from a platform 0.4 m up on its +x side, 1.6 m over the pit's
+    /// floor), the same exits are found but none can be taken, so it is shut and no way is planned in.
     #[test]
     fn a_pocket_whose_exits_cross_a_wall_is_shut_with_pocket_exits_walled() {
         let pit = [8.0, 3.0, 12.0, 7.0];
-        let body = |pocket_exits_walled: bool| Body { pocket_exits_walled, erosion: Erosion::Exact, drop_flight_mps: 3.71, ..Body::default() };
-        for walled in [false, true] {
-            let open = pit_in_yard(1.2, pit, 0.0, None, body(walled));
-            let bottom = open.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).unwrap();
-            assert!(open.in_pocket(bottom) && !open.in_shut_pocket(bottom), "a plain pit stays open (switch {walled})");
-        }
-        let walled_grid = |walled: bool| pit_in_yard(1.2, pit, 3.0, Some(0.4), body(walled));
-        let off = walled_grid(false);
-        let bottom = off.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).expect("the walled pit is reached by the drop off the platform");
-        assert!(!off.pocket_exits(bottom).is_empty() && !off.in_shut_pocket(bottom), "off: the exits over the wall count");
-        let on = walled_grid(true);
-        let bottom = on.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).unwrap();
+        let body = Body { erosion: Erosion::Exact, drop_flight_mps: 3.71, ..Body::default() };
+        let open = pit_in_yard(1.2, pit, 0.0, None, body);
+        let bottom = open.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).unwrap();
+        assert!(open.in_pocket(bottom) && !open.in_shut_pocket(bottom), "a plain pit stays open");
+        let on = pit_in_yard(1.2, pit, 3.0, Some(0.4), body);
+        let bottom = on.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).expect("the walled pit is reached by the drop off the platform");
         assert!(!on.pocket_exits(bottom).is_empty(), "the exits are still found");
         assert!(on.in_shut_pocket(bottom), "on: none can be taken, the pocket is shut");
         let spawn = on.locate(Vec3::new(2.0, 0.0, 5.0), 0.3).unwrap();
         assert!(on.path(spawn, bottom).is_none(), "and no way is planned in");
     }
 
-    /// [`Body::exits_in_reach`] (A347): the escape's exits are only those a body can take. A pit walled 3 m high at its rim
-    /// (Chemical Plant day 2's pocket at (31.88, 6.14, 85.88): its 0.33 m and 0.633 m exits cross a wall at x 32.36 solid from
-    /// 0.1 m to 2.9 m over the take-off; bot 8 pressed the 0.633 m one 16 of 16 times and came back down, A347 census and probe)
-    /// has exits through the wall, marked walled with the switch; a plain pit keeps the same exits either way.
+    /// [A347] The escape's exits are only those a body can take. A pit walled 3 m high at its rim (Chemical Plant day 2's pocket
+    /// at (31.88, 6.14, 85.88): its 0.33 m and 0.633 m exits cross a wall at x 32.36 solid from 0.1 m to 2.9 m over the take-off;
+    /// bot 8 pressed the 0.633 m one 16 of 16 times and came back down, A347 census and probe) has exits through the wall, marked
+    /// walled; a plain pit's exits are all taken.
     #[test]
     fn a_pocket_exit_through_a_wall_is_no_exit_with_exits_in_reach() {
         let pit = [8.0, 3.0, 12.0, 7.0];
-        let body = |exits_in_reach: bool| Body { exits_in_reach, erosion: Erosion::Exact, drop_flight_mps: 3.71, ..Body::default() };
+        let body = Body { erosion: Erosion::Exact, drop_flight_mps: 3.71, ..Body::default() };
         let exits = |grid: &WalkGrid| {
             let bottom = grid.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).expect("the pit's floor");
             grid.pocket_exits(bottom).iter().map(|e| (e.from, e.to, e.reach)).collect::<Vec<_>>()
         };
-        let (plain_off, plain_on) = (pit_in_yard(1.2, pit, 0.0, None, body(false)), pit_in_yard(1.2, pit, 0.0, None, body(true)));
-        assert!(!exits(&plain_off).is_empty(), "a plain pit has exits");
-        assert_eq!(exits(&plain_off), exits(&plain_on), "a plain pit keeps them with the switch, all taken");
-        assert!(exits(&plain_on).iter().all(|e| e.2 == ExitReach::Takes));
-        let (off, on) = (exits(&pit_in_yard(1.2, pit, 3.0, Some(0.4), body(false))), exits(&pit_in_yard(1.2, pit, 3.0, Some(0.4), body(true))));
-        assert!(!off.is_empty() && off.iter().all(|e| e.2 == ExitReach::Takes), "off: the exits through the wall count as any");
-        assert!(!on.is_empty() && on.iter().all(|e| e.2 == ExitReach::Walled), "on: the same exits, marked walled: {on:?}");
+        let plain = exits(&pit_in_yard(1.2, pit, 0.0, None, body));
+        assert!(!plain.is_empty() && plain.iter().all(|e| e.2 == ExitReach::Takes), "a plain pit has exits, all taken: {plain:?}");
+        let walled = exits(&pit_in_yard(1.2, pit, 3.0, Some(0.4), body));
+        assert!(!walled.is_empty() && walled.iter().all(|e| e.2 == ExitReach::Walled), "the exits through the wall, marked walled: {walled:?}");
     }
 
-    /// [`Body::pocket_exits_walled`] (A270): a pit 1.5 m wide and 1.2 m deep has only sprint exits and no 1.5 m straight run inside
-    /// (Cologne day 2's two-floor slot): shut with the switch, open without it.
+    /// [A270] A pit 1.5 m wide and 1.2 m deep has only sprint exits and no 1.5 m straight run inside (Cologne day 2's two-floor
+    /// slot): shut.
     #[test]
     fn a_pocket_with_no_run_up_for_its_sprint_exits_is_shut_with_pocket_exits_walled() {
         let pit = [9.25, 4.25, 10.75, 5.75];
-        let grid = |pocket_exits_walled: bool| {
-            pit_in_yard(1.2, pit, 0.0, None, Body { pocket_exits_walled, drop_room: true, erosion: Erosion::Exact, ..Body::client() })
-        };
-        let off = grid(false);
-        let bottom = off.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).expect("the slot's floor");
-        let exits = off.pocket_exits(bottom);
+        let on = pit_in_yard(1.2, pit, 0.0, None, Body { erosion: Erosion::Exact, ..Body::client() });
+        let bottom = on.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).expect("the slot's floor");
+        let exits = on.pocket_exits(bottom);
         assert!(!exits.is_empty() && exits.iter().all(|e| e.jump == ExitJump::Sprint), "only sprint exits: {exits:?}");
-        assert!(!off.in_shut_pocket(bottom), "off: they count");
-        let on = grid(true);
-        let bottom = on.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).unwrap();
-        assert!(on.in_shut_pocket(bottom), "on: no run-up for any, the pocket is shut");
+        assert!(on.in_shut_pocket(bottom), "no run-up for any, the pocket is shut");
     }
 
-    /// [`Body::press_window`] (A347a): Vector Laboratory's 0.905 m ledge (rise 0.905, 0.5 across, 1.25 m of floors past the
+    /// `press_window` (A347a): Vector Laboratory's 0.905 m ledge (rise 0.905, 0.5 across, 1.25 m of floors past the
     /// landing, cells 0.25, the stand radius 0.38): the latest press is 0.53 m before the take-off, the window ends where the
     /// root comes down past the face; a top of half that keeps no window; a deep top asks nothing (the least is 0).
     #[test]
@@ -7137,25 +7123,18 @@ pub(crate) mod tests {
         assert!((edge_hold_m(0.38) - 0.2687).abs() < 0.001);
     }
 
-    /// [`Body::exits_in_reach`] (A347): a pit 1.32 m deep (the client's body links a rise up to its jump cap 1.28 m, so this one
-    /// is a pocket) has sprint exits onto the yard, over the sprint jump's lowest top; with the switch it has none and is shut.
-    /// A pit 1.2 m deep is no pocket: a sprint-jump link leads out.
+    /// [A347] A pit 1.32 m deep (the client's body links a rise up to its jump cap 1.28 m, so this one is a pocket) has its
+    /// exits onto the yard over the sprint jump's lowest top: none within the reach, and it is shut. A pit 1.2 m deep is no
+    /// pocket: a sprint-jump link leads out.
     #[test]
     fn a_pocket_exit_over_the_sprint_jumps_lowest_top_is_none_with_exits_in_reach() {
         let pit = [8.25, 3.25, 11.75, 6.75];
-        let grid = |depth: f32, exits_in_reach: bool| {
-            pit_in_yard(depth, pit, 0.0, None, Body { exits_in_reach, drop_room: true, erosion: Erosion::Exact, ..Body::client() })
-        };
-        let off = grid(1.32, false);
-        let bottom = off.locate(Vec3::new(10.0, -1.32, 5.0), 0.3).expect("the pit's floor");
-        let exits = off.pocket_exits(bottom);
-        assert!(!exits.is_empty() && exits.iter().all(|e| e.rise > SPRINT_JUMP_LOW_M && e.rise <= POCKET_EXIT_HIGH_M), "{exits:?}");
-        assert!(!off.in_shut_pocket(bottom), "off: the exits over the sprint jump's reach count");
-        let on = grid(1.32, true);
-        let bottom = on.locate(Vec3::new(10.0, -1.32, 5.0), 0.3).unwrap();
-        assert!(on.pocket_exits(bottom).is_empty(), "on: none within the reach");
-        assert!(on.in_shut_pocket(bottom), "on: the pocket is shut");
-        let low = grid(1.2, true);
+        let grid = |depth: f32| pit_in_yard(depth, pit, 0.0, None, Body { erosion: Erosion::Exact, ..Body::client() });
+        let on = grid(1.32);
+        let bottom = on.locate(Vec3::new(10.0, -1.32, 5.0), 0.3).expect("the pit's floor");
+        assert!(on.pocket_exits(bottom).is_empty(), "none within the reach");
+        assert!(on.in_shut_pocket(bottom), "the pocket is shut");
+        let low = grid(1.2);
         let bottom = low.locate(Vec3::new(10.0, -1.2, 5.0), 0.3).unwrap();
         assert!(!low.in_shut_pocket(bottom) && low.pocket_exits(bottom).is_empty(), "1.2 m: a link leads out, no pocket");
     }
@@ -7282,7 +7261,8 @@ pub(crate) mod tests {
         tris.extend(wall_x(5.1, 0.0, 10.0, 0.8));
         let grid = WalkGrid::build(&tris, AREA, 0.25, Body::default());
         let edge = grid.locate(Vec3::new(5.05, 0.8, 5.0), 0.5).unwrap();
-        assert!(grid.links(edge).any(|(_, kind)| kind == LinkKind::Drop));
+        // Walked off (S5c: a GapDrop).
+        assert!(grid.links(edge).any(|(_, kind)| kind == LinkKind::GapDrop));
         assert!(!grid.is_lip(edge));
     }
 
@@ -7449,7 +7429,8 @@ pub(crate) mod tests {
         let deck = grid.locate(Vec3::new(5.0, 2.0, 2.0), 0.2).unwrap();
         let below = grid.locate(Vec3::new(2.0, 0.0, 2.0), 0.2).unwrap();
         let down = grid.path(deck, below).unwrap();
-        assert!(kinds(&grid, &down).contains(&LinkKind::Drop));
+        // Walked off the deck's side (S5c: a GapDrop).
+        assert!(kinds(&grid, &down).contains(&LinkKind::GapDrop));
         // A walkway 0.75 m wide, 2 m up: all band, still the way along it.
         let mut tris = floor(0.0, 0.0, 10.0, 20.0, 0.0).to_vec();
         tris.extend(floor(4.0, 0.0, 4.75, 20.0, 2.0));
@@ -7458,7 +7439,7 @@ pub(crate) mod tests {
         let along = grid.path(on(1.0), on(19.0)).unwrap();
         assert!(along.nodes.iter().all(|&n| grid.near_lip(n)));
         assert!(along.nodes.iter().all(|&n| grid.position(n).y > 1.9));
-        assert!(!kinds(&grid, &along).contains(&LinkKind::Drop));
+        assert!(!kinds(&grid, &along).iter().any(|k| matches!(k, LinkKind::Drop | LinkKind::GapDrop)));
     }
 
     /// A floor's edge over a pit with a roof over it: the roof above the
@@ -7487,9 +7468,11 @@ pub(crate) mod tests {
         // 20 x 20 cells with floor (the 21st row/column is past the mesh).
         // One round of erosion takes the first row and column, at the map
         // area's edge (a wall); the last ones are beside empty cells past
-        // the mesh, no wall, and stay.
+        // the mesh, no wall, and stay. The rest floors give the first row
+        // and column back: the client's body set there rests (#1882, A389).
         assert_eq!(stats.floors, 400);
-        assert_eq!(grid.len(), 19 * 19);
+        assert_eq!(grid.len(), 20 * 20);
+        assert_eq!(stats.rest_floors, 39);
         let a = grid.locate(Vec3::new(1.2, 0.0, 1.2), 1.0).unwrap();
         let b = grid.locate(Vec3::new(8.8, 0.0, 8.7), 1.0).unwrap();
         let path = grid.path(a, b).unwrap();
@@ -7534,13 +7517,15 @@ pub(crate) mod tests {
 
     /// A deck over steps that fall away (a 1.43 m strip, then 4.57 m to a hill, then a bench) is a chain of two harmless
     /// drops in the cell model and one fall of 6.5 m to a body that walks off it: with `drop_flight_mps` the deck keeps
-    /// no Drop link east; a plain 3 m ledge keeps its Drop, and the default body keeps both as ever.
+    /// no way down east; a plain 3 m ledge keeps its way down, and the default body keeps both as ever (the ways down off
+    /// an edge are walk-offs, GapDrop links since S5c).
     #[test]
     fn a_drop_is_kept_only_where_the_body_that_walks_off_comes_down_within_the_harmless_fall() {
         let drops_east = |tris: &[Triangle], edge_y: f32, body: Body| {
             let grid = WalkGrid::build(tris, [0.0, 0.0, 24.0, 10.0], 0.25, body);
             let edge = grid.locate(Vec3::new(9.9, edge_y, 5.0), 0.5).expect("a floor on the deck's edge");
-            grid.links(edge).filter(|&(_, kind)| kind == LinkKind::Drop).count()
+            // The ways down off the edge: walked off (S5c: GapDrops), or a plain Drop.
+            grid.links(edge).filter(|&(_, kind)| matches!(kind, LinkKind::Drop | LinkKind::GapDrop)).count()
         };
         let flying = Body { drop_flight_mps: 3.71, ..Body::default() };
         let mut chain = floor(0.0, 0.0, 10.0, 10.0, 12.0).to_vec();
@@ -7555,22 +7540,28 @@ pub(crate) mod tests {
     }
 
     /// A deck with a slot one cell wide, the deck going on beyond it and the lower floor under it (Vector Laboratory,
-    /// the lip of the battery mezzanine): the cell model has a 3.5 m Drop into the slot, and so has the honest drops
-    /// (a body that walks off at 3.5 m/s crosses the slot and lands on the deck again, but taking those away is not
-    /// decided: a quarter of the Drop links of a map are such); they are counted as crossable. A real ledge has none,
-    /// the default body counts nothing.
+    /// the lip of the battery mezzanine): the cell model has a 3.5 m Drop into the slot, and so has the honest drops, which
+    /// count it as crossable (a body that walks off at 3.5 m/s crosses the slot and lands on the deck again). The drop check
+    /// (feed 67, #1882) walks the client off it: the way is the walk-off across the slot onto the deck, and none goes down
+    /// into it. A real ledge keeps its way down and has nothing crossable; the default body counts nothing.
     #[test]
     fn the_drops_a_body_that_walks_off_crosses_are_counted_not_taken_away() {
         let drops_east = |tris: &[Triangle], edge_y: f32, body: Body| {
             let grid = WalkGrid::build(tris, [0.0, 0.0, 24.0, 10.0], 0.25, body);
             let edge = grid.locate(Vec3::new(9.9, edge_y, 5.0), 0.3).expect("a floor on the deck's edge");
-            grid.links(edge).filter(|&(_, kind)| kind == LinkKind::Drop).count()
+            grid.links(edge).filter(|&(_, kind)| matches!(kind, LinkKind::Drop | LinkKind::GapDrop)).count()
+        };
+        let walked_over = |tris: &[Triangle], body: Body| {
+            let grid = WalkGrid::build(tris, [0.0, 0.0, 24.0, 10.0], 0.25, body);
+            let edge = grid.locate(Vec3::new(9.9, 3.5, 5.0), 0.3).expect("a floor on the deck's edge");
+            grid.off_out(edge).iter().filter(|l| l.kind == LinkKind::GapJump && l.press == gap::Takeoff::WalkOff).count()
         };
         let flying = Body { drop_flight_mps: 3.71, ..Body::default() };
         let mut slot = floor(0.0, 0.0, 24.0, 10.0, 0.0).to_vec();
         slot.extend(floor(0.0, 0.0, 10.0, 10.0, 3.5));
         slot.extend(floor(10.3, 0.0, 24.0, 10.0, 3.55));
-        assert!(drops_east(&slot, 3.5, flying) > 0, "the drop into the slot is kept");
+        assert_eq!(drops_east(&slot, 3.5, flying), 0, "no way down into the slot");
+        assert!(walked_over(&slot, flying) > 0, "the client's walk off crosses it onto the deck (the drop check's re-aim)");
         let mut ledge = floor(0.0, 0.0, 10.0, 10.0, 3.5).to_vec();
         ledge.extend(floor(10.0, 0.0, 24.0, 10.0, 0.0));
         assert!(drops_east(&ledge, 3.5, flying) > 0, "a real ledge keeps its drop");
@@ -7582,16 +7573,17 @@ pub(crate) mod tests {
 
     /// A 4 m ledge over a strip 3.8 m wide with a pit (7.5 m down) beyond it: a body that walks off at 3.5 m/s comes
     /// down on the strip (4 m), one that sprints off at 5.1 m/s flies past it into the pit (7.5 m): the drop is
-    /// harmless at the walk and not at the sprint ([`WalkGrid::drop_harmless_at`]); a plain 3 m ledge is harmless
-    /// at both.
+    /// harmless at the walk and not at the sprint (the flight of [`WalkGrid::drop_harmless_at`], asked of the edge east:
+    /// the walk-off there is a GapDrop since S5c, and a deep Drop link is no more); a plain 3 m ledge is harmless at both.
     #[test]
     fn a_drop_can_be_harmless_at_a_walk_and_not_at_a_sprint() {
         let edge_drop = |tris: &[Triangle], edge_y: f32| {
             let flying = Body { drop_flight_mps: 3.71, ..Body::default() };
             let grid = WalkGrid::build(tris, [0.0, 0.0, 24.0, 10.0], 0.25, flying);
             let edge = grid.locate(Vec3::new(9.9, edge_y, 5.0), 0.3).expect("a floor on the ledge's edge");
-            let (to, _) = grid.links(edge).find(|&(_, kind)| kind == LinkKind::Drop).expect("a drop east");
-            (grid.drop_harmless_at(edge, to, 3.5), grid.drop_harmless_at(edge, to, 5.1))
+            assert!(grid.links(edge).any(|(_, kind)| kind == LinkKind::GapDrop), "a walk-off east");
+            let harmless = |speed: f32| grid.flight_fall(edge as usize, 0, speed).is_some_and(|fall| fall <= grid.body.max_drop);
+            (harmless(3.5), harmless(5.1))
         };
         let mut strip = floor(0.0, 0.0, 10.0, 10.0, 4.0).to_vec();
         strip.extend(floor(10.0, 0.0, 13.8, 10.0, 0.0));
@@ -7647,20 +7639,33 @@ pub(crate) mod tests {
     }
 
     /// [A364 C2 rows 1, 38] With the clients' numbers a vertical riser up to the step (0.80) is a Walk link both ways (a
-    /// sprinting body climbs it, a walking one only under [`Body::walked_step`], 0.76).
+    /// sprinting body climbs it, a walking one only under [`Body::walked_step`], 0.76). The walk check (#1356, #1667: the
+    /// client's tick climbs a vertical face walking up to 0.755 m) cuts the links up a 0.78 m riser; a Walk link up stays (the
+    /// riser is the top's whole edge).
     #[test]
     fn a_riser_is_walked_up_to_the_step() {
         let client = Body::client();
         assert!((client.walked_step() - 0.76).abs() < 1e-6);
-        for (height, up) in [(0.75, true), (0.78, true)] {
+        for height in [0.75, 0.78] {
             let mut tris = floor(0.0, 0.0, 5.0, 10.0, 0.0).to_vec();
             tris.extend(floor(5.0, 0.0, 10.0, 10.0, height));
             tris.extend(wall_x(5.0, 0.0, 10.0, height));
             let grid = WalkGrid::build(&tris, AREA, 0.25, client);
-            let (low, top) = (grid.locate(Vec3::new(4.875, 0.0, 5.125), 0.05).unwrap(), grid.locate(Vec3::new(5.125, height, 5.125), 0.05).unwrap());
             let walk = |a: NodeId, b: NodeId| grid.links(a).any(|(c, kind)| c == b && kind == LinkKind::Walk);
-            assert_eq!(walk(low, top), up, "up {height}");
-            assert_eq!(walk(top, low), up, "down {height}");
+            // The Walk links up the riser (straight or aslant), from the foot's floors to the top's.
+            let rows: Vec<(NodeId, NodeId)> = (0..40)
+                .filter_map(|k| grid.locate(Vec3::new(4.875, 0.0, 0.125 + 0.25 * k as f32), 0.05))
+                .flat_map(|low| grid.links(low).filter(|&(b, kind)| kind == LinkKind::Walk && (grid.position(b).y - height).abs() < 0.05).map(move |(b, _)| (low, b)))
+                .collect();
+            if height < client.walked_step() {
+                let (low, top) = (grid.locate(Vec3::new(4.875, 0.0, 5.125), 0.05).unwrap(), grid.locate(Vec3::new(5.125, height, 5.125), 0.05).unwrap());
+                assert!(rows.contains(&(low, top)), "up {height}");
+            } else {
+                assert!(rows.len() < 20, "the walk check cuts the links up: {rows:?}");
+                assert!(!rows.is_empty(), "a Walk link up stays: {rows:?}");
+            }
+            let (low, top) = rows[0];
+            assert!(walk(top, low), "down {height}");
             let gait = if height < client.walked_step() { WalkGait::Any } else { WalkGait::SprintOrJump };
             assert_eq!(grid.link_gait(low, top), Some(gait), "up {height}");
             assert_eq!(grid.link_gait(top, low), Some(WalkGait::Any), "down {height}");
@@ -7693,7 +7698,7 @@ pub(crate) mod tests {
             };
             let mut tris = plane(0.0, 10.0, 0.0).to_vec();
             tris.extend(plane(2.0, 8.0, room));
-            WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, crouch_only_floors: true, ..Body::client() })
+            WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::client() })
         };
         let under = |g: &WalkGrid| {
             g.floors_in([5.0, 5.0, 5.25, 5.25]).find(|&n| (g.position(n).y - 5.125 * k).abs() < 0.05)
@@ -7730,9 +7735,11 @@ pub(crate) mod tests {
                 let grid = WalkGrid::build(&tris, AREA, 0.25, body);
                 let up = kinds(&grid, low, top);
                 let label = format!("height {height}, capsule_steps {on}");
-                assert_eq!(!up.contains(&LinkKind::Jump), on && walked, "{label}: {up:?}");
-                assert!(up.iter().all(|&k| matches!(k, LinkKind::Walk | LinkKind::Jump)), "{label}: {up:?}");
-                assert!(kinds(&grid, top, low).contains(&LinkKind::Drop), "{label}");
+                // Not walked: jumped, by a flown rim jump where the client's press lands (#1791: a GapJump).
+                let jumped = up.iter().any(|&k| matches!(k, LinkKind::Jump | LinkKind::GapJump));
+                assert_eq!(!jumped, on && walked, "{label}: {up:?}");
+                assert!(up.iter().all(|&k| matches!(k, LinkKind::Walk | LinkKind::Jump | LinkKind::GapJump)), "{label}: {up:?}");
+                assert!(kinds(&grid, top, low).iter().any(|&k| matches!(k, LinkKind::Drop | LinkKind::GapDrop)), "{label}");
             }
             let key = |on: bool| crate::grid_key(&tris, AREA, 0.25, Body { capsule_steps: on, ..client }, &[]);
             assert_ne!(key(false), key(true));
@@ -7922,7 +7929,7 @@ pub(crate) mod tests {
         assert!(!stairs.is_empty());
     }
 
-    /// [`Body::steep_walk_base`]: ground at 0 to x 4.25, a top 1.1 m up from x 4.25, and between them either a crest 0.5 m high and
+    /// [#1042] Ground at 0 to x 4.25, a top 1.1 m up from x 4.25, and between them either a crest 0.5 m high and
     /// 5 cm wide at the foot of the top's wall (in the corner of a cell whose centre stands over the ground: Mamayev Kurgan day 4's
     /// boulder under the top, A237) or a stair's tread 0.5 m up across the whole cell. Either cell's floor is steep by its neighbours,
     /// within a step of the ground and a walk of 0.6 m from the top. A body on the crest's cell stands on the ground, 1.1 m under the
@@ -7938,22 +7945,21 @@ pub(crate) mod tests {
             tris.extend(wall_x(x0, 0.0, 10.0, 0.5));
             tris
         };
-        let walked_up = |tris: &[Triangle], steep_walk_base: bool| {
-            let grid = WalkGrid::build(tris, [0.0, 0.0, 10.0, 10.0], 0.25, Body { steep_walk_base, ..Body::client() });
+        let walked_up = |tris: &[Triangle]| {
+            let grid = WalkGrid::build(tris, [0.0, 0.0, 10.0, 10.0], 0.25, Body::client());
             let from = grid.locate(Vec3::new(2.0, 0.0, 5.125), 0.5).unwrap();
             let to = grid.locate(Vec3::new(7.0, 1.1, 5.125), 0.5).unwrap();
             grid.path(from, to)
                 .is_some_and(|p| p.nodes.windows(2).all(|w| grid.links(w[0]).any(|l| l == (w[1], LinkKind::Walk))))
         };
         let (crest, tread) = (between(true), between(false));
-        assert!(walked_up(&crest, false), "off the crest's cell the top is a walk of 0.6 m");
-        assert!(!walked_up(&crest, true), "the crest's cell is perched: from the ground the climb began on the top is 1.1 m up");
-        assert!(walked_up(&tread, false) && walked_up(&tread, true), "a tread is stood on: two steps of 0.5 and 0.6 m");
+        assert!(!walked_up(&crest), "the crest's cell is perched: from the ground the climb began on the top is 1.1 m up");
+        assert!(walked_up(&tread), "a tread is stood on: two steps of 0.5 and 0.6 m");
     }
 
-    /// [`Body::steep_walk_base`] (A248): a perched floor that no climb reaches (a trench 1 m deep before it, the top behind it) is
-    /// measured from the ground under it: a crest 0.45 m up in the corner of a cell whose centre stands on a slab at 0, beside a top
-    /// at 0.6, walks onto the top with the switch as without it. Measured from no base at all it was cut, and a body that came onto it
+    /// [#1042, A248] A perched floor that no climb reaches (a trench 1 m deep before it, the top behind it) is measured from the
+    /// ground under it: a crest 0.45 m up in the corner of a cell whose centre stands on a slab at 0, beside a top at 0.6, walks
+    /// onto the top. Measured from no base at all it was cut, and a body that came onto it
     /// had no way on (School and Vector Laboratory's pits, the no_way bursts of #1014's bench).
     #[test]
     fn a_perched_floor_no_climb_reaches_walks_up_from_the_ground_under_it_with_steep_walk_base() {
@@ -7968,14 +7974,11 @@ pub(crate) mod tests {
         tris.extend(wall_x(4.2, 0.0, 10.0, 0.45));
         tris.extend(wall_x(4.25, 0.0, 10.0, 0.6));
         tris.extend(floor(4.25, 0.0, 10.0, 10.0, 0.6));
-        let crest_walks_on = |steep_walk_base: bool| {
-            let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 10.0], 0.25, Body { steep_walk_base, ..Body::client() });
-            let crest = grid.locate(Vec3::new(4.125, 0.45, 5.125), 0.05).expect("the crest's floor");
-            assert!((grid.position(crest).y - 0.45).abs() < 0.01, "the crest's cell is the crest's height");
-            grid.links(crest).any(|(to, kind)| kind == LinkKind::Walk && (grid.position(to).y - 0.6).abs() < 0.01)
-        };
-        assert!(crest_walks_on(false), "without the switch the crest walks onto the top");
-        assert!(crest_walks_on(true), "with it too: from the slab under the crest the top is 0.6 m up");
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 10.0, 10.0], 0.25, Body::client());
+        let crest = grid.locate(Vec3::new(4.125, 0.45, 5.125), 0.05).expect("the crest's floor");
+        assert!((grid.position(crest).y - 0.45).abs() < 0.01, "the crest's cell is the crest's height");
+        let walks_on = grid.links(crest).any(|(to, kind)| kind == LinkKind::Walk && (grid.position(to).y - 0.6).abs() < 0.01);
+        assert!(walks_on, "from the slab under the crest the top is 0.6 m up");
     }
 
     /// The clients walk ground up to 55° (`startup.cfg` `cc_max_slope_angle_cos 0.57358`), not the exe's 50°: a plane of
@@ -8032,9 +8035,9 @@ pub(crate) mod tests {
         assert_eq!(Body::client().jump_cap(), SPRINT_JUMP_LOW_M);
     }
 
-    /// [`Body::run_ups_after_erosion`]: a pillar beside the run-up to a 1.2 m face. Its neighbour floors are there for the run-up
-    /// check before the erosion and go in it (and the erosion starts the jump a cell back): asked before it, the jumps beside the
-    /// pillar keep 0.5 m of run; asked after it, every sprint-band jump left has its 1.5 m.
+    /// [#1039, A249] A pillar beside the run-up to a 1.2 m face. Its neighbour floors go in the erosion (and the erosion starts
+    /// the jump a cell back): the run-ups are asked of the floors the erosion leaves, so every sprint-band jump left has its
+    /// 1.5 m (asked before it, the jumps beside the pillar kept 0.5 m of run).
     #[test]
     fn a_sprint_jumps_run_up_is_asked_of_the_floors_the_erosion_leaves() {
         let short_of_run_ups = |body: Body| {
@@ -8077,9 +8080,7 @@ pub(crate) mod tests {
             }
             (jumps, short)
         };
-        let before = short_of_run_ups(Body::client());
-        let after = short_of_run_ups(Body { run_ups_after_erosion: true, ..Body::client() });
-        assert!(before.0 > 0 && before.1 > 0, "checked before the erosion, some keep no run: {before:?}");
+        let after = short_of_run_ups(Body::client());
         assert!(after.0 > 0 && after.1 == 0, "checked after it, every one left has its run: {after:?}");
     }
 
@@ -8120,9 +8121,9 @@ pub(crate) mod tests {
         assert!(b.is_none_or(|b| !grid.distances_from(&[a]).reaches(b)));
     }
 
-    /// [routes corpus] A top 0.8 m up and too shallow to walk on along the jump (0.55 m deep) is reached by a jump when a wall
-    /// stands right beyond it (a sill: the wall stops the body), with `wall_held_tops`; the same top with the ground beyond it
-    /// (a fence's top, 0.3 m deep) is reached by none either way, nor at 1.0 m up (a sprint jump in the builder: it keeps its
+    /// [routes corpus, #1755] A top 0.8 m up and too shallow to walk on along the jump (0.55 m deep) is reached by a jump when a
+    /// wall stands right beyond it (a sill: the wall stops the body); the same top with the ground beyond it (a fence's top,
+    /// 0.3 m deep) is reached by none, nor at 1.0 m up (a sprint jump in the builder: it keeps its
     /// carry), where a wall holds it again. Jumps straight at the wall only: along the top it is long.
     #[test]
     fn a_jump_lands_on_a_sill_a_wall_holds_and_not_on_a_fence_top() {
@@ -8145,8 +8146,8 @@ pub(crate) mod tests {
             tris
         };
         let top = |wall: bool, back: f32, h: f32| top_crack(wall, back, h, 0.0);
-        let jumps_onto_top = |tris: &[Triangle], h: f32, on: bool| {
-            let grid = WalkGrid::build(tris, AREA, 0.25, Body { wall_held_tops: on, ..Body::default() });
+        let jumps_onto_top = |tris: &[Triangle], h: f32| {
+            let grid = WalkGrid::build(tris, AREA, 0.25, Body::default());
             (0..grid.len() as NodeId).any(|a| {
                 let pa = grid.position(a);
                 pa.y < 0.1
@@ -8158,22 +8159,18 @@ pub(crate) mod tests {
             })
         };
         let sill = top(true, 4.55, 0.8);
-        assert!(!jumps_onto_top(&sill, 0.8, false));
-        assert!(jumps_onto_top(&sill, 0.8, true));
+        assert!(jumps_onto_top(&sill, 0.8));
         let fence = top(false, 4.3, 0.8);
         assert!(WalkGrid::build(&fence, AREA, 0.25, Body::default()).locate(Vec3::new(5.0, 0.8, 4.15), 0.2).is_some());
-        assert!(!jumps_onto_top(&fence, 0.8, false));
-        assert!(!jumps_onto_top(&fence, 0.8, true));
+        assert!(!jumps_onto_top(&fence, 0.8));
         // At 1.0 m (above the walking jump's cap: a sprint jump, which keeps its carry) no wall, no landing; with a wall, one.
         let high = top(false, 4.3, 1.0);
-        assert!(!jumps_onto_top(&high, 1.0, false));
-        assert!(!jumps_onto_top(&high, 1.0, true));
+        assert!(!jumps_onto_top(&high, 1.0));
         let high_sill = top(true, 4.55, 1.0);
-        assert!(jumps_onto_top(&high_sill, 1.0, true));
+        assert!(jumps_onto_top(&high_sill, 1.0));
         // A crack of 0.12 m between the top and the wall (School's sill): the wall holds the body all the same.
         let cracked = top_crack(true, 4.55, 0.8, 0.12);
-        assert!(!jumps_onto_top(&cracked, 0.8, false));
-        assert!(jumps_onto_top(&cracked, 0.8, true));
+        assert!(jumps_onto_top(&cracked, 0.8));
     }
 
     #[test]
@@ -8263,12 +8260,14 @@ pub(crate) mod tests {
 
     /// A wall 1 m high and a cell thick is no jump's landing (the body
     /// slides off its top; level_07's wall had bots jumping at it): it is
-    /// a wall, and no way goes over it.
+    /// a wall, and no way goes over it. The map area goes a metre past the
+    /// wall's ends: its edge holds a body on a top as a wall does (#1755,
+    /// [`WalkGrid::held_by_wall`]).
     #[test]
     fn the_top_of_a_thin_wall_is_no_landing() {
         let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
         tris.extend(crate_box(5.0, 0.0, 5.2, 10.0, 1.0));
-        let grid = WalkGrid::build(&tris, AREA, 0.25, Body::default());
+        let grid = WalkGrid::build(&tris, [0.0, -1.0, 10.0, 11.0], 0.25, Body::default());
         for node in 0..grid.len() as NodeId {
             assert!(
                 grid.links(node).all(|(_, kind)| kind != LinkKind::Jump),
@@ -8281,15 +8280,14 @@ pub(crate) mod tests {
         assert!(!grid.distances_from(&[a]).reaches(b));
     }
 
-    /// A yard (x 0..10, z 0..10) with a ledge 0.9 m high from x 10 on, `depth` m deep and with nothing beyond it, with steps up to
-    /// it from z 8 on when `steps`, `span` m wide (z) about z 5: built with the carried landings when `carry`. A seed on the yard's ground.
-    fn ledge_island(depth: f32, span: f32, steps: bool, carry: bool) -> (WalkGrid, BuildStats) {
-        ledge_island_with(depth, span, steps, Body { landing_carry: carry, ..Body::default() })
+    /// A yard (x 0..10, z 0..10) with a ledge `rise` m high from x 10 on, `depth` m deep and with nothing beyond it, with steps up
+    /// to it from z 8 on when `steps`, `span` m wide (z) about z 5. A seed on the yard's ground.
+    fn ledge_island(rise: f32, depth: f32, span: f32, steps: bool) -> (WalkGrid, BuildStats) {
+        ledge_island_with(rise, depth, span, steps, Body::default())
     }
 
     /// [`ledge_island`] on a given body.
-    fn ledge_island_with(depth: f32, span: f32, steps: bool, body: Body) -> (WalkGrid, BuildStats) {
-        let rise = 0.9;
+    fn ledge_island_with(rise: f32, depth: f32, span: f32, steps: bool, body: Body) -> (WalkGrid, BuildStats) {
         let mut tris: Vec<Triangle> = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
         let (z0, z1) = (5.0 - 0.5 * span, 5.0 + 0.5 * span);
         tris.extend(floor(10.0, z0, 10.0 + depth, z1, rise));
@@ -8319,18 +8317,16 @@ pub(crate) mod tests {
             .sum()
     }
 
-    /// A jump's clip carries the body on past the ledge's face whatever it landed on ([`walking_press_lead`]): off the far
-    /// side of a top 0.75 m deep, so with the steps up no jump is made onto it; a top 6 m deep keeps its jumps across.
+    /// A jump's clip carries the body on past the ledge's face whatever it landed on: up a ledge 1.02 m high (near the clip's
+    /// apex) no press window ([`walking_press_window`]) keeps the body on its top, so with the steps up no jump is made onto it
+    /// (the carry cut); at 0.9 m a top 0.75 m deep has a window (A347a) and keeps its jumps.
     #[test]
     fn a_jump_onto_a_top_the_clip_carries_the_body_off_is_cut() {
-        let (plain, stats) = ledge_island(0.75, 10.0, true, false);
-        assert!(jumps(&plain) > 0, "{stats:?}");
-        let (grid, shallow) = ledge_island(0.75, 10.0, true, true);
+        let (grid, shallow) = ledge_island(1.02, 0.75, 10.0, true);
         assert_eq!(jumps(&grid), 0, "{shallow:?}");
         assert!(shallow.overshot_cut > 20 && shallow.overshot_kept == 0, "{shallow:?}");
-        // Only the slanting ones at the ledge's ends are short of room.
-        let (deep, stats) = ledge_island(6.0, 10.0, true, true);
-        assert!(jumps(&deep) > 0 && stats.overshot_cut * 5 < shallow.overshot_cut, "{stats:?}");
+        let (windowed, stats) = ledge_island(0.9, 0.75, 10.0, true);
+        assert!(jumps(&windowed) > 0 && stats.overshot_cut == 0, "{stats:?}");
     }
 
     /// A walking jump is pressed farther before a short top (the clip's root ends 2.67 m from the press), up to where the ledge's face is
@@ -8352,11 +8348,9 @@ pub(crate) mod tests {
     fn a_carried_off_jump_that_is_the_only_way_up_is_kept() {
         let top = |grid: &WalkGrid| {
             let a = grid.locate(Vec3::new(2.0, 0.0, 5.0), 0.5).unwrap();
-            grid.locate(Vec3::new(10.4, 0.9, 5.0), 0.3).is_some_and(|b| grid.distances_from(&[a]).reaches(b))
+            grid.locate(Vec3::new(10.4, 1.02, 5.0), 0.3).is_some_and(|b| grid.distances_from(&[a]).reaches(b))
         };
-        let (plain, stats) = ledge_island(0.75, 0.5, false, false);
-        assert!(top(&plain), "up the ledge without the carry: {stats:?}");
-        let (grid, stats) = ledge_island(0.75, 0.5, false, true);
+        let (grid, stats) = ledge_island(1.02, 0.75, 0.5, false);
         assert!(top(&grid) && stats.overshot_kept > 0, "{stats:?}");
     }
 
@@ -8366,11 +8360,11 @@ pub(crate) mod tests {
     fn a_last_resort_is_cut_when_it_is_not_kept() {
         let top = |grid: &WalkGrid| {
             let a = grid.locate(Vec3::new(2.0, 0.0, 5.0), 0.5).unwrap();
-            grid.locate(Vec3::new(10.4, 0.9, 5.0), 0.3).is_some_and(|b| grid.distances_from(&[a]).reaches(b))
+            grid.locate(Vec3::new(10.4, 1.02, 5.0), 0.3).is_some_and(|b| grid.distances_from(&[a]).reaches(b))
         };
-        let (kept, stats) = ledge_island_with(0.75, 0.5, false, Body { landing_carry: true, ..Body::default() });
+        let (kept, stats) = ledge_island_with(1.02, 0.75, 0.5, false, Body::default());
         assert!(top(&kept) && stats.overshot_kept > 0, "{stats:?}");
-        let (cut, stats) = ledge_island_with(0.75, 0.5, false, Body { landing_carry: true, keep_last_resorts: false, ..Body::default() });
+        let (cut, stats) = ledge_island_with(1.02, 0.75, 0.5, false, Body { keep_last_resorts: false, ..Body::default() });
         assert!(!top(&cut) && stats.overshot_kept == 0 && stats.overshot_cut > 0, "{stats:?}");
     }
 
@@ -8411,7 +8405,9 @@ pub(crate) mod tests {
 
     /// Ground steeper than 50° is not walked up past a step (the
     /// client's `impassable_slope`; level_05's rubble, where bodies stood
-    /// caught at the foot); 45° is. Its floors stay, for coming down.
+    /// caught at the foot); 45° is, and is walked down. (At 55° the held
+    /// floors pass, #1882 A389, takes the plane's floors no body stays on,
+    /// so its way down is not this test's.)
     #[test]
     fn ground_steeper_than_fifty_degrees_is_not_walked_up() {
         let ramp = |degrees: f32| {
@@ -8431,7 +8427,7 @@ pub(crate) mod tests {
             let top = grid.locate(Vec3::new(7.5, rise, 5.0), 0.3).unwrap();
             let up = grid.distances_from(&[foot]).reaches(top);
             assert!(
-                grid.distances_from(&[top]).reaches(foot),
+                degrees > 50.0 || grid.distances_from(&[top]).reaches(foot),
                 "down at {degrees}°"
             );
             up

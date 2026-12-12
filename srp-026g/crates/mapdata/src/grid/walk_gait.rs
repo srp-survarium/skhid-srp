@@ -324,7 +324,7 @@ mod tests {
     }
 
     fn body() -> Body {
-        Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, walk_gait: true, ..Body::client() }
+        Body { max_jump: STANDING_JUMP_M, ..Body::client() }
     }
 
     /// The exe's walk gets a standing body up a 0.3 m step from 0.6 m before it, and not up a 2 m wall.
@@ -356,7 +356,7 @@ mod tests {
     #[test]
     fn a_walk_memo_build_is_the_full_build() {
         use crate::grid::memo::{Memo, Mode, SiteStats};
-        let body = Body { client_controller: true, walk_start_clear: true, walk_every_link: true, ..body() };
+        let body = body();
         for top in [0.3f32, 0.5] {
             let tris = step(top);
             let start = [Vec3::new(1.0, 0.0, 3.0)];
@@ -463,7 +463,7 @@ mod tie_tests {
 
     fn riser(rise: f32, settled: GaitVerdict) {
         let tilt = 0.1;
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let grid = WalkGrid::build(&twin_step(tilt, rise, false), AREA, 0.25, body);
         let (caster, s) = body.controller();
         let world = Collision::build(&twin_step(tilt, rise, true)).with_caster(caster);

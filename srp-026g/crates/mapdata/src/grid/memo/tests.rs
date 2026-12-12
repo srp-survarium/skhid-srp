@@ -241,7 +241,7 @@ fn every_body_field_is_in_a_memo_key() {
     cap.fastest_walk_cap *= 1.1;
     assert_ne!(digest(&base), digest(&cap), "the game data's fastest walk cap");
     let mut steps = base;
-    steps.jump_air_steps = !steps.jump_air_steps;
+    steps.capsule_steps = !steps.capsule_steps;
     assert_ne!(digest(&base), digest(&steps));
     assert_eq!(digest(&base), digest(&crate::Body::default()));
 }

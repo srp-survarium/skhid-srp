@@ -1152,13 +1152,14 @@ mod queue_tests {
             ..mapdata::Reach::FULL
         };
 
-        // Find a real Drop link on `large_world` whose `from` NodeId is out of bounds for `small_world`.
+        // Find a real way down on `large_world` (a Drop, or a walk-off GapDrop since S5c) whose `from` NodeId is out of bounds for
+        // `small_world`.
         let small_len = small_world.grid.len() as NodeId;
-        let (drop_from, drop_to) = (small_len..large_world.grid.len() as NodeId)
+        let (drop_from, drop_to, drop_kind) = (small_len..large_world.grid.len() as NodeId)
             .find_map(|u| {
                 large_world.grid.links(u).find_map(|(v, kind)| {
                     let h = large_world.grid.position(u).y - large_world.grid.position(v).y;
-                    (kind == mapdata::LinkKind::Drop && h >= 6.0).then_some((u, v))
+                    (matches!(kind, mapdata::LinkKind::Drop | mapdata::LinkKind::GapDrop) && h >= 6.0).then_some((u, v, kind))
                 })
             })
             .expect("large grid has a high-index lethal drop link");
@@ -1168,7 +1169,7 @@ mod queue_tests {
         drop(mapdata::take_falls_closed());
         let cost = large_world
             .grid
-            .link_cost_reaching(drop_from, drop_to, mapdata::LinkKind::Drop, lethal_reach);
+            .link_cost_reaching(drop_from, drop_to, drop_kind, lethal_reach);
         assert!(cost.is_infinite(), "7 m drop must be closed as lethal");
 
         let mut small_bots = make_bots(small_world.clone());

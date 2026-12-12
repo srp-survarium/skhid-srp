@@ -255,6 +255,18 @@ pub(super) fn on_the_slab(x: f32, yaw: f32, speed: f32) -> PlaceView {
     }
 }
 
+/// [S5c] Where the client's walk off [`slab`]'s rim at z 33 (along +x) comes down: its walk-off's landing.
+fn rim_landing(grid: &mapdata::WalkGrid) -> Vec3 {
+    grid.off_links()
+        .iter()
+        .filter(|l| l.kind == mapdata::LinkKind::GapDrop && grid.position(l.from).y > 1.9 && grid.position(l.to).y < 0.1)
+        .map(|l| (grid.position(l.from), grid.position(l.to)))
+        .filter(|(a, b)| a.x > 55.5 && (a.z - 33.0).abs() < 0.2 && b.x > a.x)
+        .map(|(_, b)| b)
+        .min_by(|p, q| (p.z - 33.0).abs().total_cmp(&(q.z - 33.0).abs()))
+        .expect("a walk-off off the rim at z 33")
+}
+
 pub(super) fn slab() -> Arc<World> {
     let solids = crate::v026g::bots::body::tests::floor(50.0, 30.0, 56.0, 36.0, 2.0);
     crate::v026g::bots::tactics::tests::field_with_solids(&solids, |_| {})
@@ -280,8 +292,13 @@ fn a_walk_that_would_carry_the_body_over_a_rim_is_let_go() {
     assert_eq!(guard(&on_the_slab(55.4, -toward, 3.5), &[]), LipGuard::Safe);
     assert_eq!(guard(&on_the_slab(55.6, 0.0, 3.5), &[]), LipGuard::Safe);
     assert_eq!(guard(&on_the_slab(52.0, toward, 3.5), &[]), LipGuard::Clear);
-    // The route drops off this rim, to a landing past it: its fall is planned.
-    assert_eq!(guard(&at_rim, &[Vec3::new(56.5, 0.0, 33.0)]), LipGuard::Safe);
+    // The route drops off this rim by its walk-off (S5c), to the walk-off's landing about 1.9 m past the rim. The held walk's own
+    // forecast comes down at x 56.39, past `PLANNED_LANDING_M` short of it, so the guard lets go of the keys: the glide stops on
+    // the rim, and the margin point slid over the edge comes down at the walk-off's landing (`WalkOffs::Landings`), the route's.
+    // It does not brake back.
+    assert_eq!(guard(&at_rim, &[rim_landing(grid)]), LipGuard::Swapped(0));
+    // A landing within a metre of both, where the held walk comes down and where the walk-off sets the margin point, is planned.
+    assert_eq!(guard(&at_rim, &[Vec3::new(57.25, 0.0, 33.0)]), LipGuard::Safe);
     // A landing elsewhere is not.
     assert_eq!(swapped(guard(&at_rim, &[Vec3::new(40.0, 0.0, 10.0)])), Some(key::BACK));
     // With no keys held there is nothing to let go of.
@@ -304,14 +321,15 @@ fn a_given_up_guard_still_stops_a_walk_over_the_rim() {
     assert_eq!(fall(&on_the_slab(55.4, -toward, 3.5), sprint), GaveUpFall::Up, "away");
     assert_eq!(fall(&on_the_slab(55.6, 0.0, 3.5), key::FORWARD), GaveUpFall::Up, "along");
     assert_eq!(fall(&on_the_slab(52.0, toward, 3.5), sprint), GaveUpFall::Up, "far");
-    // The route's way goes down over this rim (its drop from the rim to the slab's foot, the forecast's end, at (56.44, 0, 33.1),
+    // The route's way goes down over this rim (its walk-off from the rim to where the client comes down, S5c: the forecast's end,
     // no more than a lip's height under the drop's leg there): the fall is the route's. A way that stays on top does not take it.
     let route = |points: &[(f32, f32, f32)]| {
         super::super::path::Route::new(
             points.iter().map(|&(x, y, z)| super::super::path::Waypoint { at: Vec3::new(x, y, z), node: 0, jump: None, low: false }).collect(),
         )
     };
-    let down = route(&[(55.0, 2.0, 33.0), (56.0, 2.0, 33.0), (56.6, 0.0, 33.0), (60.0, 0.0, 33.0)]);
+    let l = rim_landing(grid);
+    let down = route(&[(55.0, 2.0, 33.0), (56.0, 2.0, 33.0), (l.x, l.y, l.z), (60.0, 0.0, l.z)]);
     let top = route(&[(55.0, 2.0, 33.0), (55.5, 2.0, 30.0)]);
     let at_rim = on_the_slab(55.4, toward, 3.5);
     let by = |r: &super::super::path::Route| {
@@ -329,8 +347,8 @@ fn a_given_up_guard_still_stops_a_walk_over_the_rim() {
         (55.75, 2.0, 33.0),
         (56.0, 2.0, 33.0),
         (56.25, 1.0, 33.0),
-        (56.6, 0.0, 33.0),
-        (57.0, 0.0, 33.0),
+        (l.x, l.y, l.z),
+        (l.x + 0.4, l.y, l.z),
     ]);
     assert_eq!(by(&fine_down), GaveUpFall::OnTheWay, "fine legs within 3 m ahead");
     // Long 10 m leg: checks 3 m ahead of feet, not past it.
@@ -1520,3 +1538,4 @@ fn stationary_gave_up_breaks_glide_brake_loop_while_moving_gave_up_still_brakes_
     guard_keys_at(&mut bot_mov, &mut dec_mov, &me, here, &tactics, &tuning, 1_000, &mut route_prog);
     assert_ne!(dec_mov.keys, 0, "genuine glide after moving GaveUp must still be braked");
 }
+
