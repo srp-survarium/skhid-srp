@@ -25,7 +25,9 @@ released. No release is authorized by this plan.
   shares 0.69d hip and aimed patterns between the balance EXE and bot
   prediction. Players can edit individual steps, spread, zoom corrections
   and the return controller. The lab mixer samples the matching 0.69d
-  joints with separate camera, player and item scales. Version 1 remains the default. This adds no migration or
+  joints with separate camera, player and item scales. V2 aligns the
+  first-person view to the current sight mount before the aim blend.
+  Version 1 remains the default. This adds no migration or
   release gate.
 
 - An Arms Race client's first snapshot can name a gun held by a prepared kit

@@ -194,6 +194,23 @@ shot variant, including empty shots and the alternate pair on guns with a
 sight attached. A missing joint keeps its host animation. Explicit simulator
 peaks override their individual axes on `Item` and `offset`.
 
+At full aim, V2 follows the current sight mount. On the AK-12 the
+default rear sight sits on `offset`, bone 1. The model's own `aim` sits on
+the root, bone 0. With the eye held at the idle pose, the sight moves
+past the eye when the offset turns or translates. After the native
+alignment call and before the aim blend, the client applies
+`inverse(current mount) × idle mount × alignment` in row-vector order.
+The user's sight distance adjustment still applies. This changes only
+the first-person alignment for that frame. The camera, numerical recoil
+and hip animation still run. V1 keeps patch 172's idle alignment.
+
+The mount comes from the current modules table. A fitted eye names
+its own bone. The default rear sight can have its eye baked into the
+model, so its slot identifies the mount. If a matrix is unavailable
+the original alignment remains in effect. The reference build also
+computes eye relief against its live `body_aim` plane. The lab uses
+the installed eye relief and the host's blend.
+
 ## Recoil versions
 
 Set `recoil_version = 2` under the weapon's existing heading and save.

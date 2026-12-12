@@ -871,6 +871,38 @@ impl HandSet {
     }
 }
 
+/// The first-person gun's current pose at `hands_ik.aim_alignment`.
+#[cfg(feature = "lab-template")]
+pub(crate) struct SightPose<'t> {
+    gun: Records<'t>,
+    bones: raw::Float4x4,
+}
+
+#[cfg(feature = "lab-template")]
+impl<'t> SightPose<'t> {
+    pub(crate) fn at(ctx: &'t Context<'_>) -> Option<Self> {
+        use raw::site::hands_ik_aim_alignment as site;
+        // SAFETY: as for AimedGun::at_alignment, the frame holds the
+        // live weapon and ECX its just-evaluated matrices.
+        let (weapon, bones) = unsafe { (site::frame(ctx)?.weapon()?, site::bones(ctx)?) };
+        Some(Self { gun: Records { weapon, thread: ctx.thread() }, bones })
+    }
+
+    pub(crate) fn key(&self) -> super::second_sight::WeaponId {
+        super::second_sight::WeaponId(self.gun.weapon.address())
+    }
+
+    pub(crate) fn bone(&self, index: BoneIndex) -> Option<Affine> {
+        let i = usize::from(index.0);
+        if i >= self.gun.bones()? { return None }
+        // SAFETY: process_hands_ik retains one matrix per model bone
+        // through this call. The index is bounded by the live model.
+        let matrix = unsafe { floats(self.bones.at(i).value()) };
+        let pose = Affine::from_matrix(&matrix);
+        pose.is_finite().then_some(pose)
+    }
+}
+
 /// A weapon's records at one of the patch's sites.
 pub struct Records<'t> {
     weapon: raw::Weapon,

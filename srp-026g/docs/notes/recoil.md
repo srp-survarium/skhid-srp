@@ -106,4 +106,7 @@ existing `scripts/weapon-balance/roles.tsv` maps renamed configurations.
 
 The balance build compiles 0.69d animation curves for the host's fire
 clips. The skeleton, simulation clock, kit modifiers and optics still
-belong to 0.26g. The result can differ from a full 0.69d game. See [the lab controls](weapon-lab.md#recoil-versions).
+belong to 0.26g. V2 uses two displacement axes. The legacy shake
+fields present in the 0.69d configuration are not additional V2
+controls. The first-person alignment follows the animated sight mount.
+The result can differ from a full 0.69d game. See [the lab controls](weapon-lab.md#recoil-versions).

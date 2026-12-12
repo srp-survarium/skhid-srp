@@ -3,6 +3,41 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — V2 first-person sight alignment
+
+The owner reported a double dot during fire. In the 00-08-34 Wine run
+the client logged the AK-12 in the eye plane, sampled both of its fire
+clips and applied the three saved tables. The last active table contained
+only `recoil_version = 2` on the AK-12. Its donor `Item` camera track is
+still. The body mount translates and rotates.
+
+The 0.69d AK-12 default rear sight overrides `aim` on the
+`picatinny_ironsight_rear` slot, using the `body_aim` plane. Its
+`render/export_properties` has `aim` on bone 0 and the rear and long
+optic slots on `offset`, bone 1. The reference executable passes the
+animated matrices through `fix_bones_after_animation` and
+`align_weapon_bone_to_aim` to `calculate_aim_alignment`. The installed
+model bakes the default eye into its idle alignment. Checking only for
+an attach eye initially chose the stationary root. The test against
+the installed 208,038-byte `weapon_modules.srpm` caught that.
+
+The [lab adjustment](notes/weapon-lab.md#how-a-shot-is-posed) follows
+the mount for V2 only, before the aim blend. It uses the host's eye
+relief. The saved locator and simulation remain unchanged. V1 keeps
+its idle alignment and the player's sight distance setting still applies.
+
+Passed 17 focused Rust checks with `SRP_LAB_TEST_MODULES` set to the
+installed table, including the default rear and 15 compatible AK-12
+optics. Clippy retained the same 19 unrelated warnings. The ordinary
+client's `tools/check aim-pose` and `second-sights-view` both passed.
+The first aim check lost a temporary compiler object and passed on
+a separate run. The updated balance EXE launched under Wine. Both local
+copies and the isolated service reference SHA-256 are
+`07468c1384c33f12c36260b7f9d71c87d4102d666ea17d7a7e5f7878cb6eb6f6`.
+The bank and template are unchanged. Hop loaded 103 profiles and offered
+16 bot maps. The owner still needs to judge the dot while firing.
+No visual verification of the fix or production release.
+
 ## 2026-12-13 — Live V2 steps, dispersion and fire joints in the revision 94 lab
 
 Implemented a shared indexed table for individual hip and aimed shot

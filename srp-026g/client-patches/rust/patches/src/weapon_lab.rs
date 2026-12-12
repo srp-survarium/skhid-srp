@@ -52,6 +52,16 @@ pub(crate) fn pattern(thread: &Thread, id: second_sight::WeaponId) -> Option<::r
     GUNS.with(thread, |guns| guns.get_mut(id)?.pattern)
 }
 
+/// Only the held gun's active V2 table follows the animated sight.
+#[cfg(feature = "lab-template")]
+pub(crate) fn sight_item(thread: &Thread, id: second_sight::WeaponId) -> Option<weapon_modules::DictId> {
+    GUNS.with(thread, |guns| {
+        let gun = guns.get_mut(id)?;
+        gun.pattern?;
+        weapon_modules::DictId::new(gun.weapon.0)
+    })
+}
+
 /// Copy the live identity before looking up its synchronized row. Never nest
 /// the gun and version locks. No pointer to a retained table escapes a switch.
 pub(crate) fn edit_step(thread: &Thread, gun: second_sight::WeaponId, step: &mut ::recoil::pattern::Selection) {
