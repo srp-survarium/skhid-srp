@@ -55,5 +55,16 @@ class MoveItems(unittest.TestCase):
         self.assertEqual(sorted(l for l in (left + moved).splitlines() if l), sorted(l for l in SRC.splitlines() if l))
 
 
+    def test_a_const_moves_with_its_doc(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, dst = os.path.join(d, 'a.rs'), os.path.join(d, 'b.rs')
+            with open(src, 'w', newline='\n') as f:
+                f.write('/// How far.\nconst FAR_M: f32 = 20.0;\n\nfn kept() {}\n')
+            sys.argv = ['move_items.py', src, dst, 'FAR_M']
+            mi.main()
+            self.assertEqual(open(src).read(), 'fn kept() {}\n')
+            self.assertEqual(open(dst).read(), '/// How far.\nconst FAR_M: f32 = 20.0;\n')
+
+
 if __name__ == '__main__':
     unittest.main()
