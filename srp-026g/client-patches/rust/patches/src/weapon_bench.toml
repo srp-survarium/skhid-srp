@@ -1,0 +1,9 @@
+# Patch 45's weapon at the bench (weapon_bench.rs): the reload parts its
+# 3rd-view idle parks in the hand are not drawn there.
+name = "weapon_bench"
+patch = 45
+
+[[hook]]
+site = "carry.weapon"
+handler = "on_draw"
+order = 2                           # after the carried artefact's (artefact_carry.toml)
