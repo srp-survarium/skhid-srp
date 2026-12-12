@@ -630,3 +630,29 @@ compatibility list, renders both lobby sizes and the wiki pictures, and checks
 the materials on both model variants before moving the packs into place.
 The art was reviewed on offline renders. In-game lighting and hand occlusion
 still need a play test.
+
+### One Short
+
+The night shift at an Odesa cannery is missing a sprat from every tin. The cat
+inspecting the line carries a fish on one side of the PKP. The other side has
+the bones. Look down on the cover for her eyes, and under the tin for her tracks.
+The two wide faces of the tin share UVs, so the lettering sits on the ends.
+
+Appearance 3377 uses both standard PKP models, the standard decal charts and two
+private materials. The eight maps keep the plain maps' compression, mip counts
+and unpainted blocks. Wear follows the original finish. The colour, gloss, Fresnel
+and relief share one ink mask. Base patch 19 supplies the PKP dictionary row,
+config and pose for the icon renderer.
+
+From `srp-026g/scripts/weapon-own-camo` with NumPy, SciPy, Pillow (DDS encoding),
+Node, resvg and srp-game-data on PATH, use a pack store with the three input
+versions and no output versions yet.
+
+```sh
+python3 pkp_pecheneg_one_short/make_maps.py \
+    "$packs/weapon-modules-35" "$packs/weapon-decal-uv-19" "$maps"
+python3 pkp_pecheneg_one_short/build.py --maps "$maps" --packs "$packs" \
+    --stock "$game/resources.db" --base-19 "$game/resources.db.patch_19"
+```
+
+This produces weapon-modules@36, weapon-decal-uv@20 and weapon-own-camo@16.

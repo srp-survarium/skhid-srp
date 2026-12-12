@@ -201,7 +201,7 @@ def lay(args, paints, note, stage):
     return mods, uv, record
 
 
-def items(args, paints, work, mods, record, ports):
+def items(args, paints, work, mods, record, ports, bases):
     """Draw the new pictures and carry forward every existing icon and item unchanged."""
     raw = work / 'raw'
     raw.mkdir()
@@ -220,7 +220,8 @@ def items(args, paints, work, mods, record, ports):
                 missing.append(path)
         if missing:
             once = work / f'get-{len(list(work.glob("get-*")))}'
-            subprocess.run([args.game_data, 'get', '--db', args.stock, '--out', once, *missing], check=True)
+            patches = [arg for path in bases for arg in ('--patch', path)]
+            subprocess.run([args.game_data, 'get', '--db', args.stock, *patches, '--out', once, *missing], check=True)
             for path in missing:
                 (once / path).rename(raw / art.raw_name(path))
 
@@ -266,7 +267,7 @@ def items(args, paints, work, mods, record, ports):
     return out
 
 
-def build(args, paints, note, ports=()):
+def build(args, paints, note, ports=(), bases=()):
     """Stage in the same filesystem for hard links. Publish the new versions after verification."""
     destinations = [f'weapon-modules-{args.modules[1]}', f'weapon-decal-uv-{args.decal_uv[1]}',
                     f'weapon-own-camo-{camo.VERSION}', f'weapon-modules-{args.modules[1]}.modules-069d.json']
@@ -276,7 +277,7 @@ def build(args, paints, note, ports=()):
     with tempfile.TemporaryDirectory(dir=args.packs) as stage:
         work = Path(stage)
         mods, uv, record = lay(args, paints, note, work)
-        out = items(args, paints, work, mods, record, ports)
+        out = items(args, paints, work, mods, record, ports, bases)
         for pack in (mods, uv, out):
             print(f"{pack.name}\t{hashlib.sha256((pack / 'pack.json').read_bytes()).hexdigest()}")
         for name in destinations:
