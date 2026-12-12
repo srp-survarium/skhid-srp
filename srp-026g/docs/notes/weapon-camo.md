@@ -860,16 +860,18 @@ OPENBLAS_NUM_THREADS=1 python3 "$art/build.py" \
 
 ### Rising Sun
 
-One Last Bun (3391), Save Room (3392), Cut Here (3393) and Five More Minutes
-(3394) each have one side view in `scripts/weapon-own-camo/risingsun`. The
-last is the second illustration, with the sleeper and the crabs. Each
+One Last Bun (3391), Save Room (3392), Cut Here (3393), Five More Minutes
+(3394) and Soft Reset (3395) each have one side view in
+`scripts/weapon-own-camo/risingsun`. Five More Minutes uses the second
+illustration with the sleeper and the crabs. Soft Reset uses the original
+red bubble and headphones on the pink background. Each
 composition spans the complete model. All surfaces use the same projection
 bounds, including the fourth surface that Save Room has only when assembled.
 
 Use Python 3.13 with Pillow, NumPy and SciPy, and resvg 0.51. Start with
 weapon-modules@45 and its build record, weapon-decal-uv@28, weapon-own-camo@25
 and weapons-031@13, weapons-046@13 and weapons-069@19. This first step writes
-weapon-modules@46, weapon-decal-uv@29 and weapon-own-camo@26.
+weapon-modules@49, weapon-decal-uv@32 and weapon-own-camo@27.
 
 ```sh
 art=srp-026g/scripts/weapon-own-camo/risingsun
@@ -895,8 +897,8 @@ the count and the motion. The player's spawn time separates lives, so a
 line from before a respawn cannot count in the new life. All of this
 runs on the client. No extra match data is saved or transmitted.
 
-Run the last step after building the four illustrations. It needs london-v042@7
-and produces weapon-modules@48 and weapon-decal-uv@31.
+Run the last step after building the five illustrations. It needs london-v042@7
+and produces weapon-modules@50 and weapon-decal-uv@33.
 
 ```sh
 python3 "$art/dance.py" --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \

@@ -1,4 +1,4 @@
-"""Reproject the four Rising Sun plates onto the high-detail model in the engine's frame."""
+"""Reproject the five Rising Sun plates onto the high-detail model in the engine's frame."""
 import argparse
 from pathlib import Path
 import subprocess
@@ -18,6 +18,7 @@ STORIES = (
     ('save', 'kriss_vector', 1540),
     ('snip', 'scar_h', 1148),
     ('rush', 'ash_12', 1356),
+    ('pop', 'fn_p90', 1410),
 )
 
 

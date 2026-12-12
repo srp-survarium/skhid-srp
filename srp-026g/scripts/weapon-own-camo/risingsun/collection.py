@@ -1,4 +1,4 @@
-"""Install the four Rising Sun plates as individual appearances."""
+"""Install the five Rising Sun plates as individual appearances."""
 import argparse
 from pathlib import Path
 import sys
@@ -27,6 +27,7 @@ SURFACES = {
         for part in ('grip', 'handguard', 'mag', 'receiver', 'sight', 'stock')
     },
     'rush': {'weapons/assault/ash_12/ash_12': 'nap_12'},
+    'pop': {'weapons/smg/fn_p90/fn_p90': 'bubble'},
 }
 
 
@@ -45,7 +46,7 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--game-data', default='srp-game-data')
     painted.options(parser)
-    parser.set_defaults(modules=(45, 46), decal_uv=(28, 29), own_camo=25)
+    parser.set_defaults(modules=(45, 49), decal_uv=(28, 32), own_camo=25)
     args = parser.parse_args()
     files = args.packs / f'weapon-modules-{args.modules[0]}' / 'files'
     rows = {r['body']: r for r in painted.camo.rows()}
@@ -54,7 +55,7 @@ def main():
         row = rows[f'risingsun_{key}']
         assert row['weapon'] == model
         batch.append((row, dict(materials(files, args.maps, key))))
-    painted.build(args, batch, 'Rising Sun (3391–3394, scripts/weapon-own-camo/risingsun)',
+    painted.build(args, batch, 'Rising Sun (3391–3395, scripts/weapon-own-camo/risingsun)',
                   bases=[args.base_19], ports=[args.packs / name for name in
                                               ('weapons-031-13', 'weapons-046-13', 'weapons-069-19')])
 

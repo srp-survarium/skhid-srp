@@ -1646,6 +1646,7 @@ files! {
     "paints/camo_own_ren_torso_4_premium.webp" => "image/webp",
     "paints/camo_own_ren_torso_8_premium.webp" => "image/webp",
     "paints/camo_own_risingsun_bread.webp" => "image/webp",
+    "paints/camo_own_risingsun_pop.webp" => "image/webp",
     "paints/camo_own_risingsun_rush.webp" => "image/webp",
     "paints/camo_own_risingsun_save.webp" => "image/webp",
     "paints/camo_own_risingsun_snip.webp" => "image/webp",

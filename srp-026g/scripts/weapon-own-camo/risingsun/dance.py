@@ -139,9 +139,9 @@ def sheet(frames, neutral, original):
 
 
 def run(args, work):
-    src = args.packs / 'weapon-modules-46'
+    src = args.packs / 'weapon-modules-49'
     files = src / 'files'
-    old_uv = args.packs / 'weapon-decal-uv-29'
+    old_uv = args.packs / 'weapon-decal-uv-32'
     src_mat = f'material_instances/{PAINT}.material'
     config = painted.bcw.loads((files / src_mat).read_bytes())
     effect = config['material']['g_stage']['effect']
@@ -165,7 +165,7 @@ def run(args, work):
             programs[path] = decal_uv.FAMILIES['gbuffer_pass.ps'](original.read_bytes())
     assert len(programs) == 184
     note = 'Five More Minutes sparse crab poses (scripts/weapon-own-camo/risingsun/dance.py)'
-    mods, uv = work / 'weapon-modules-48', work / 'weapon-decal-uv-31'
+    mods, uv = work / 'weapon-modules-50', work / 'weapon-decal-uv-33'
     record = json.loads(src.with_suffix('.modules-069d.json').read_text())
     record['files'] += len(added)
     record_path = mods.with_suffix('.modules-069d.json')
