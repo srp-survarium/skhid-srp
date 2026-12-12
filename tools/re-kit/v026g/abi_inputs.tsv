@@ -7819,3 +7819,18 @@ va	name	location	role	basis
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	EAX	list: the history	verified
 0x0027e6b0	survarium::game_state_history::item_before [descriptive]	ECX	time: a match time in ms	verified
 0x003cd440	vostok::render::options::use_ssdo	EAX	options: the render options ([2260498h]; stage_ambient_occlusion::execute 0x17D9B1, the one test of whether its SSDO pass runs)	observed
+0x000787c0	vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back	ESI	the vector's header (begin, end, capacity end)	observed
+0x000787c0	vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back	entry ESP+4	points to the controller pointer to append	observed
+0x00078840	vostok::buffer_vector<btTransform>::push_back	ESI	the vector's header (begin, end, capacity end)	observed
+0x00078840	vostok::buffer_vector<btTransform>::push_back	entry ESP+4	points to the transform to append (40h bytes)	observed
+0x00074620	vostok::physics::from_bullet	entry ESP+4	the game matrix to write (float4x4, 40h bytes)	observed
+0x00074620	vostok::physics::from_bullet	entry ESP+8	the Bullet transform (basis rows at +0, +10h, +20h, origin +30h)	observed
+0x001f0f40	survarium::items_dictionary::item_lower_bound [descriptive]	ECX	the first entry ([dictionary+130h])	observed
+0x001f0f40	survarium::items_dictionary::item_lower_bound [descriptive]	EAX	the end: the first entry + 3A0h * the count ([dictionary+134h])	observed
+0x001f0f40	survarium::items_dictionary::item_lower_bound [descriptive]	entry ESP+4	pointer to the id (a dword; item_by_id's own argument slot)	observed
+0x002f7cc0	survarium::player_profile::serialize_dynamic	entry ESP+4	the profile ([player+6B8h], 0x2DAF76)	observed
+0x002f7cc0	survarium::player_profile::serialize_dynamic	entry ESP+8	the items dictionary ([player+124h], 0x2DAF70)	observed
+0x002f7cc0	survarium::player_profile::serialize_dynamic	EDI	the buffer_writer	observed
+0x002f7d40	survarium::player_profile::deserialize_dynamic	entry ESP+4	the profile ([player+6B8h], 0x2DB4C5)	observed
+0x002f7d40	survarium::player_profile::deserialize_dynamic	entry ESP+8	the items dictionary ([player+124h], 0x2DB4BD); read by the original's lookup alone	observed
+0x002f7d40	survarium::player_profile::deserialize_dynamic	EDI	the buffer_reader (+4 its cursor)	observed

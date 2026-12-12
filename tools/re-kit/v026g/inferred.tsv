@@ -143,7 +143,6 @@ va	status	ref_021d	name
 0x0003c6f0	inferred-medium	0x0002c7c8	vostok::collision::colliders::cuboid_object::add_objects_by_callback
 0x0003c780	inferred-medium	0x0002c81c	vostok::collision::colliders::cuboid_object::add_triangles
 0x0003d460	inferred-medium	0x0002d2e8	vostok::buffer_vector<vostok::collision::ray_object_result>::push_back
-0x0003e300	inferred-medium		vostok::math::segments_closer_than
 0x0003e830	inferred-medium	0x0002daac	vostok::collision::colliders::ray_test_geometry::test_primitive
 0x0003e880	inferred-medium	0x0002daeb	vostok::collision::colliders::ray_test_geometry::query<vostok::collision::colliders::geometry::vertical_predicate<1> >
 0x0003e9c0	inferred-medium	0x0002dbc3	vostok::collision::colliders::ray_test_geometry::query<vostok::collision::colliders::geometry::vertical_predicate<0> >
@@ -321,7 +320,6 @@ va	status	ref_021d	name
 0x00074410	inferred-medium	0x000559db	bullet_alloc
 0x00074440	inferred-medium	0x000559fc	bullet_free
 0x00074470	inferred-medium	0x00055b9f	vostok::physics::from_vostok
-0x00074620	inferred-medium	0x00055c16	vostok::physics::from_bullet
 0x000747e0	inferred-medium	0x00055cb2	vostok::physics::dimensions_from_bullet_shape
 0x00074950	inferred-medium	0x00055d43	vostok::physics::bullet_physics_world::bullet_physics_world
 0x00074a00	inferred-high	0x00055da7	vostok::physics::bullet_physics_world::`scalar deleting destructor'
@@ -331,7 +329,6 @@ va	status	ref_021d	name
 0x000750c0	inferred-high	0x000563e5	vostok::physics::bullet_physics_world::set_renderer
 0x000750d0	inferred-high	0x000563ed	vostok::physics::bullet_physics_world::draw_object
 0x000750f0	inferred-medium	0x00056404	vostok::physics::bullet_physics_world::update_single_aabb
-0x00075340	inferred-medium		vostok::physics::bullet_physics_world::characters_overlap
 0x00075550	inferred-high	0x00056439	vostok::physics::bullet_physics_world::tick
 0x000758b0	inferred-high	0x00056494	vostok::physics::bullet_physics_world::add
 0x00075a60	inferred-high	0x000565b5	vostok::physics::bullet_physics_world::remove
@@ -1962,7 +1959,6 @@ va	status	ref_021d	name
 0x002f6c10	inferred-medium		survarium::log_cast_loss_of_data_warning
 0x002f73f0	inferred-high		survarium::player_profile::player_profile
 0x002f7c10	inferred-high		survarium::inventory_item_descr::inventory_item_descr
-0x002f7cc0	inferred-medium		survarium::player_profile::serialize_dynamic
 0x002f81d0	inferred-medium	0x001e8994	survarium::collision_geometry_subscriber::`scalar deleting destructor'
 0x002f8570	inferred-high		survarium::usable_object::use_initialize
 0x002f85b0	inferred-high		survarium::usable_object::finish_use
@@ -3388,7 +3384,6 @@ va	status	ref_021d	name
 0x00330a20	inferred-high		survarium::hit_animations_selector::deserialize
 0x002e5c30	inferred-high		survarium::game_effect_ptr_wrapper::deserialize_root_emitter
 0x002e5cf0	inferred-high		survarium::game_effect_ptr_wrapper::deserialize
-0x002f7d40	inferred-high		survarium::player_profile::deserialize_dynamic
 0x00309dc0	inferred-high		survarium::grenade_set_core::action
 0x00309e10	inferred-high		survarium::grenade_set_core::on_holder_death [descriptive]
 0x00329cd0	inferred-high		survarium::player_game_core_game_effects_presenter::`scalar deleting destructor'

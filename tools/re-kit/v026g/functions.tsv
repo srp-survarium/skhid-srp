@@ -2939,6 +2939,14 @@ va	status	ref_021d	name
 0x002d3c20	verified		survarium::game_state_history::item_at_or_before [descriptive]
 0x0027e6b0	verified		survarium::game_state_history::item_before [descriptive]
 0x003cd440	verified		vostok::render::options::use_ssdo
+0x000787c0	observed		vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back
+0x00078840	observed		vostok::buffer_vector<btTransform>::push_back
+0x00075340	reviewed		vostok::physics::bullet_physics_world::characters_overlap
+0x0003e300	reviewed		vostok::math::segments_closer_than
+0x00074620	reviewed	0x00055c16	vostok::physics::from_bullet
+0x002f7cc0	observed		survarium::player_profile::serialize_dynamic
+0x002f7d40	verified		survarium::player_profile::deserialize_dynamic
+0x001f0f40	verified		survarium::items_dictionary::item_lower_bound [descriptive]
 0x0050e9c0	reviewed		Scaleform::GFx::AmpServer::GetInstance
 0x0086ef50	reviewed		Scaleform::GFx::AmpServer::GetInstance::default_server_exit [descriptive]
 0x00542600	reviewed		Scaleform::GFx::AMP::Server::Init
