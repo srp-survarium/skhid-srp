@@ -2443,7 +2443,7 @@ const TIGHT_WALK_P50_M: f32 = 0.18;
 
 /// The slack of the clearance test, metres: a leg between two open floors of the walk grid (`mapdata::CELL` 0.25 m apart, a
 /// diagonal 0.354 m) passes at most 0.011 m nearer a disc of 1.47 m than its two ends.
-const CLEAR_SLACK_M: f32 = 0.05;
+pub(super) const CLEAR_SLACK_M: f32 = 0.05;
 
 /// A trap this far above or below a leg's ends is on another floor (the field's own rule for its shut floors).
 const OTHER_FLOOR_M: f32 = 1.0;
@@ -2513,6 +2513,28 @@ pub fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Opti
             _ => points.windows(2).all(|leg| (!near(leg[0]) && !near(leg[1])) || off_route_m(leg, *disc) >= need),
         }
     })
+}
+
+/// [shut links] Whether the leg from `a` to `b` passes the disc at `disc` nearer than `need` with an end on its floor (within
+/// [`OTHER_FLOOR_M`] of its height): [`route_keeps_clear`]'s test of a leg whose ends are both `need` or more from the disc.
+pub fn leg_passes_disc(disc: Vec3, a: Vec3, b: Vec3, need: f32) -> bool {
+    let near = |p: Vec3| (p.y - disc.y).abs() < OTHER_FLOOR_M;
+    (near(a) || near(b)) && off_route_m(&[a, b], disc) < need
+}
+
+/// [shut links] `walks` (the steps a search keeps off, one way) with the links `field` shuts ([`TrapField::shut_links`]).
+pub(super) fn with_trap_links(
+    field: &TrapField,
+    walks: Option<Arc<mapdata::regions::ShutWalks>>,
+) -> Option<Arc<mapdata::regions::ShutWalks>> {
+    if field.shut_links().is_empty() {
+        return walks;
+    }
+    let mut pairs = field.shut_links().to_vec();
+    if let Some(walks) = &walks {
+        pairs.extend_from_slice(walks.shut_walk_pairs());
+    }
+    Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(pairs)))
 }
 
 /// The polyline of `route` from its progress at `feet`, `ahead` metres of it (all of it with `f32::MAX`): the point there, the
@@ -3515,7 +3537,8 @@ fn filter_of(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut
 }
 
 fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
-    let filter = RouteFilter::shutting_landings(landings);
+    // [shut links] The links the field shuts; a caller that shuts walk steps of its own adds them ([`with_trap_links`]).
+    let filter = RouteFilter::shutting_landings(landings).shutting_walks(with_trap_links(field, None));
     let fresh = state.fresh_shut.clone();
     // [#2081] The noticed traps whose way over the guard held at rest (`React::block`).
     let blocked = state.react.blocked_field().clone();
