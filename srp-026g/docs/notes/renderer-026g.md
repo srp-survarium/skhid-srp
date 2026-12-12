@@ -1505,8 +1505,13 @@ moves the jitter through the Halton (2, 3) sequence's first eight places; the re
   20 lost: the sharpening is what returns the detail.
 
 The targets stay R8G8B8A8 (gamma-encoded): with a share of 0.1 a frame within 5 levels of the history leaves it as it
-is (the change rounds away), so a converged pixel stays within 5 levels of its mean; that is an error fixed in
-place, not a flicker. No new target, no memory. Anti-aliasing off and FXAA run none of it.
+is (the change rounds away), so a converged pixel stayed within 5 levels of its mean, on the side it came from: after
+the eye adapted down (a dark view, then a light one) the picture stayed lighter, after it adapted up, darker. Map 500
+spot 2's wall after the sky and after a dark view (2026-12-11, the owner's settings): `@8` 2.24 levels lighter after
+the dark view (per pixel -1 to +5), revision 90's 2xTAA 0.22, anti-aliasing off 0.24. `@9` adds a dither under half
+a level, a hash of the pixel and of `frame_index` (patch 347 hands it the frame's count, the place its last three
+bits), different each frame, so a step lands as often as its size asks and the pixel's mean is its colour: 0.38.
+No new target, no memory. Anti-aliasing off and FXAA run none of it.
 
 Measured (2026-12-10, the capture rig's bursts, map 500 at 2560 x 1440, the owner's settings with
 motion blur off, revision 90 content with `@5` over it; `private/renders/image-stability/taa/`):

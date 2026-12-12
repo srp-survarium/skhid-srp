@@ -7,7 +7,8 @@
 // mesh (zero, flagged) apart.
 row_major float4x4 prev_view_matrix_parameter;
 float3 s_eye_ray_corner;
-// The jitter's place this frame, 0 to 7 (patch 347; stock: the frame's parity).
+// The frame: its last three bits are the jitter's place, 0 to 7 (patch 347, which counts
+// the frames; stock: the frame's parity).
 int frame_index;
 
 cbuffer static_globals : register(b1)
@@ -363,5 +364,18 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     share = saturate(share);
     float sharpen = (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
     current = clamp(current + sharpen * (current - tent / 16), aroundLow, aroundHigh);
-    return float4(lerp(previous, current, share), 0);
+    // The picture is kept in 8 bits: rounded to the nearest level, a step of a share
+    // of 0.1 under half a level never lands, and a still pixel stopped up to 5 levels
+    // short of its colour, on the side the light came from (brighter after the eye
+    // adapted down to a sunlit view). Dithered by under half a level, a different one
+    // each frame (frame_index counts the frames with patch 347), the steps land as
+    // often as their size asks: the pixel's mean is its colour.
+    uint h = uint(pixel.x) * 1973u + uint(pixel.y) * 9277u + uint(frame_index) * 26699u;
+    h = (h ^ 61u) ^ (h >> 16);
+    h *= 9u;
+    h ^= h >> 4;
+    h *= 0x27d4eb2du;
+    h ^= h >> 15;
+    float dither = (h >> 8) / 16777216.0;
+    return float4(lerp(previous, current, share) + (dither - 0.5) / 255.0, 0);
 }
