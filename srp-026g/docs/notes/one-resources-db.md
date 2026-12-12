@@ -96,7 +96,7 @@ The rows are in `tools/re-kit/v026g` (`inferred.tsv`, `abi.tsv`, `abi_inputs.tsv
 | a folder | what the updater does | downloaded |
 |---|---|---|
 | the release before (stock db, every patch) | makes the base here | nothing for it |
-| skipped releases (stock db, some patches) | downloads the patches it lacks, makes the base | those patches |
+| skipped releases (stock db, some patches; any patch of the base missing, offered or not) | downloads the base (the owner, 2026-12-12: local compaction only when every patch is on the disk) | the base |
 | new (no db) | downloads the base | the base alone: with a base the ZIP brings the original exe and splash image, the rest of what the 2.9 GB game archive gave (`make_client_026g.py --base`), and the updater and `Skhid-without-updater.bat` then find the game there |
 | stock db, no patches; a db that is neither | downloads the base | the base |
 | a patch of the base missing and retired (its row in `base.tsv` has `-` for addresses) | downloads the base | the base |

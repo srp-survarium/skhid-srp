@@ -263,8 +263,9 @@ content, `build-base --revision 95` (no patch of its own; the next is
   URL for it whole, then writes `release/base.tsv` (the base's row; the
   stock db's; the list's rows, which are what it is made of) and takes every
   row out of `release/patches.tsv`. **Commit both by a PR.** The patches the
-  base is made of stay on the patches server and their mirrors: a player
-  who skipped releases completes them before the base is made.
+  base is made of stay on the patches server and their mirrors (Skhid-without-
+  updater.bat and the release PC read them); a player who lacks any of them
+  downloads the base whole (the owner, 2026-12-12).
 - The next release then goes as any: `build-content <revision> --full`
   reads players' files as before (the patches in the base and the offered
   ones over the stock db, which show what the base shows) and checks its

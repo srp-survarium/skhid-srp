@@ -175,59 +175,40 @@ pub enum Db {
 pub enum Way {
     /// It is there.
     InPlace,
-    /// The folder has the game's own db: the patches the base is made of
-    /// are completed, and the base is made of them here.
+    /// The folder has the game's own db and every patch the base is made
+    /// of: the base is made of them here.
     Compact,
-    /// It is downloaded: there is nothing to make it of, more of that
-    /// would have to be downloaded than the base itself, or a patch of it
-    /// that is not here is no longer offered.
+    /// It is downloaded whole: there is nothing to make it of, or a patch
+    /// of it is not in the folder (the owner, 2026-12-12: local compaction
+    /// only when every patch it needs is already on the player's disk).
     Download,
 }
 
-/// What the folder lacks of the patches the base is made of.
+/// Whether the folder has the patches the base is made of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lacks {
-    /// These bytes (their sizes), downloaded from their addresses before
-    /// the base is made here; 0: every one is here.
-    Bytes(u64),
-    /// This patch, which is no longer offered (its row has no address: the
-    /// release retired it): the base is downloaded whole, never made.
-    Retired(u8),
-}
-
-impl Lacks {
-    /// The bytes to download before the base is made here.
-    pub fn bytes(self) -> u64 {
-        match self {
-            Self::Bytes(bytes) => bytes,
-            Self::Retired(_) => 0,
-        }
-    }
+    /// Every one is there, at its size.
+    Nothing,
+    /// This one is not (missing, or another size): the first such.
+    Patch(u8),
 }
 
 /// What the folder lacks, `here` saying each patch's size in the folder
 /// (none: not there).
 pub fn lacks(base: &Base, here: impl Fn(&crate::patches::Patch) -> Option<u64>) -> Lacks {
-    let mut bytes = 0u64;
-    for patch in &base.patches.patches {
-        let Some(size) = base.sizes.of(patch) else { continue };
-        if here(patch) == Some(size) {
-            continue;
-        }
-        if patch.addresses.is_empty() {
-            return Lacks::Retired(patch.number);
-        }
-        bytes = bytes.saturating_add(size);
-    }
-    Lacks::Bytes(bytes)
+    base.patches
+        .patches
+        .iter()
+        .find(|patch| here(patch).is_none_or(|size| Some(size) != base.sizes.of(patch)))
+        .map_or(Lacks::Nothing, |patch| Lacks::Patch(patch.number))
 }
 
-/// The way: made here when the folder has the game's own db and less of
-/// the patches is to be downloaded than the base, none of them retired.
+/// The way: made here when the folder has the game's own db and every
+/// patch the base is made of; else downloaded.
 pub fn way(db: Db, base: &Base, lacks: Lacks) -> Way {
     match (db, lacks) {
         (Db::Base, _) => Way::InPlace,
-        (Db::Other(size), Lacks::Bytes(missing)) if size == base.db_size && missing < base.file.size => Way::Compact,
+        (Db::Other(size), Lacks::Nothing) if size == base.db_size => Way::Compact,
         (Db::Other(_) | Db::Missing, _) => Way::Download,
     }
 }
@@ -242,9 +223,6 @@ pub struct Disk {
     /// The base's part an earlier run left: a compaction writes over it, a
     /// download goes on from it (a compaction's bytes are the base's).
     pub part: u64,
-    /// The patches the base is made of that the folder lacks: downloaded
-    /// before it is made here.
-    pub missing: u64,
     /// The old resources: `resources.db` and every `resources.db.patch_<n>`
     /// in the folder.
     pub old: u64,
@@ -260,8 +238,8 @@ pub enum Room {
     Short { more: u64, download: Option<u64> },
 }
 
-/// Made here, the base needs its size, the missing patches and the margin
-/// beside what is there (the part is written over). Downloaded, its size
+/// Made here, the base needs its size and the margin beside what is there
+/// (the part is written over). Downloaded, its size
 /// less the part's bytes and the margin. A player of the release before has
 /// the stock db and every patch (28.1 GB at revision 87 for a base of 17.3
 /// GB), so deleting them always makes room for the download; a folder with
@@ -271,12 +249,7 @@ pub fn room(way: Way, base: &Base, disk: Disk) -> Room {
     let download = base.file.size.saturating_sub(disk.part).saturating_add(MARGIN);
     let needed = match way {
         Way::InPlace => return Room::Fits,
-        Way::Compact => base
-            .file
-            .size
-            .saturating_add(disk.missing)
-            .saturating_add(MARGIN)
-            .saturating_sub(disk.part),
+        Way::Compact => base.file.size.saturating_add(MARGIN).saturating_sub(disk.part),
         Way::Download => download,
     };
     if disk.free >= needed {
@@ -496,35 +469,35 @@ mod tests {
     #[test]
     fn the_way_follows_what_the_db_is() {
         let base = parse(good().as_bytes()).unwrap();
-        assert_eq!(way(Db::Base, &base, Lacks::Bytes(0)), Way::InPlace);
-        // A player of the release before, and one who skipped a release.
-        assert_eq!(way(Db::Other(6_285_533_906), &base, Lacks::Bytes(0)), Way::Compact);
-        assert_eq!(way(Db::Other(6_285_533_906), &base, Lacks::Bytes(1_570_000_000)), Way::Compact);
-        // The game's own db and none of the patches: more to download than the base.
-        assert_eq!(way(Db::Other(6_285_533_906), &base, Lacks::Bytes(23_000_000_000)), Way::Download);
-        assert_eq!(way(Db::Other(17_331_619_829), &base, Lacks::Bytes(0)), Way::Download);
-        assert_eq!(way(Db::Other(1), &base, Lacks::Bytes(0)), Way::Download);
-        assert_eq!(way(Db::Missing, &base, Lacks::Bytes(0)), Way::Download);
+        let stock = Db::Other(6_285_533_906);
+        assert_eq!(way(Db::Base, &base, Lacks::Patch(12)), Way::InPlace);
+        // A player of the release before: every patch here.
+        assert_eq!(way(stock, &base, Lacks::Nothing), Way::Compact);
+        // One who skipped a release, or lost a patch: the base is downloaded.
+        assert_eq!(way(stock, &base, Lacks::Patch(88)), Way::Download);
+        assert_eq!(way(Db::Other(17_331_619_829), &base, Lacks::Nothing), Way::Download);
+        assert_eq!(way(Db::Other(1), &base, Lacks::Nothing), Way::Download);
+        assert_eq!(way(Db::Missing, &base, Lacks::Nothing), Way::Download);
     }
 
     #[test]
-    fn a_retired_patch_not_here_means_the_download() {
-        // patch_12 no longer offered (no address), patch_88 offered.
-        let retired = good().replace("\"urls\": [\"http://203.0.113.5/p12\"]", "\"urls\": []");
-        let base = parse(retired.as_bytes()).unwrap();
+    fn a_patch_not_here_offered_or_not_means_the_download() {
+        let base = parse(good().as_bytes()).unwrap();
         let both = |patch: &crate::patches::Patch| base.sizes.of(patch);
-        assert_eq!(lacks(&base, both), Lacks::Bytes(0));
+        assert_eq!(lacks(&base, both), Lacks::Nothing);
         let no_88 = |patch: &crate::patches::Patch| (patch.number == 12).then(|| base.sizes.of(patch)).flatten();
-        assert_eq!(lacks(&base, no_88), Lacks::Bytes(1_570_000_000));
-        let no_12 = |patch: &crate::patches::Patch| (patch.number == 88).then(|| base.sizes.of(patch)).flatten();
-        assert_eq!(lacks(&base, no_12), Lacks::Retired(12));
+        assert_eq!(lacks(&base, no_88), Lacks::Patch(88));
         // A damaged one (another size) is not here either.
         let short_12 = |patch: &crate::patches::Patch| Some(base.sizes.of(patch).unwrap() - 1);
-        assert_eq!(lacks(&base, short_12), Lacks::Retired(12));
+        assert_eq!(lacks(&base, short_12), Lacks::Patch(12));
+        // A retired one (no address) the same.
+        let retired = good().replace("\"urls\": [\"http://203.0.113.5/p12\"]", "\"urls\": []");
+        let retired = parse(retired.as_bytes()).unwrap();
+        let no_12 = |patch: &crate::patches::Patch| (patch.number == 88).then(|| retired.sizes.of(patch)).flatten();
+        assert_eq!(lacks(&retired, no_12), Lacks::Patch(12));
         let stock = Db::Other(6_285_533_906);
         assert_eq!(way(stock, &base, lacks(&base, both)), Way::Compact);
-        assert_eq!(way(stock, &base, lacks(&base, no_88)), Way::Compact);
-        assert_eq!(way(stock, &base, lacks(&base, no_12)), Way::Download);
+        assert_eq!(way(stock, &base, lacks(&base, no_88)), Way::Download);
     }
 
     #[test]
@@ -547,46 +520,40 @@ mod tests {
         let size = base.file.size;
         // Revision 87's players: the stock db and every patch, 28.1 GB.
         let release_before = 28_144_603_447;
-        let disk = |free, part, missing, old| Disk { free, part, missing, old };
+        let disk = |free, part, old| Disk { free, part, old };
         // Room: made here, nothing asked.
-        assert_eq!(room(Way::Compact, &base, disk(size + MARGIN, 0, 0, release_before)), Room::Fits);
-        assert_eq!(room(Way::InPlace, &base, disk(0, 0, 0, 0)), Room::Fits);
+        assert_eq!(room(Way::Compact, &base, disk(size + MARGIN, 0, release_before)), Room::Fits);
+        assert_eq!(room(Way::InPlace, &base, disk(0, 0, 0)), Room::Fits);
         // Too little: the bytes to free, and the download.
         assert_eq!(
-            room(Way::Compact, &base, disk(size, 0, 0, release_before)),
+            room(Way::Compact, &base, disk(size, 0, release_before)),
             Room::Short { more: MARGIN, download: Some(size) }
         );
         // A player of the release before always has room once the old
         // files go, however little is free.
         for free in [0, GB, 10 * GB, size] {
             assert!(matches!(
-                room(Way::Compact, &base, disk(free, 0, 0, release_before)),
+                room(Way::Compact, &base, disk(free, 0, release_before)),
                 Room::Short { download: Some(_), .. }
             ));
         }
-        // A release skipped: its patch is downloaded first, and counted.
-        let missing = 1_570_000_000;
-        assert_eq!(
-            room(Way::Compact, &base, disk(size + MARGIN, 0, missing, release_before - missing)),
-            Room::Short { more: missing, download: Some(size) }
-        );
         // A part an earlier run left: written over, or gone on from.
         let part = 5 * GB;
-        assert_eq!(room(Way::Compact, &base, disk(size + MARGIN - part, part, 0, release_before)), Room::Fits);
+        assert_eq!(room(Way::Compact, &base, disk(size + MARGIN - part, part, release_before)), Room::Fits);
         assert_eq!(
-            room(Way::Download, &base, disk(MARGIN, part, 0, 0)),
+            room(Way::Download, &base, disk(MARGIN, part, 0)),
             Room::Short { more: size - part, download: None }
         );
-        assert_eq!(room(Way::Download, &base, disk(size - part + MARGIN, part, 0, 0)), Room::Fits);
+        assert_eq!(room(Way::Download, &base, disk(size - part + MARGIN, part, 0)), Room::Fits);
         // The stock db and two patches, a nearly full drive: deleting them
         // is not room enough; the player frees it.
         assert_eq!(
-            room(Way::Download, &base, disk(GB, 0, 0, 6_285_533_906 + 2 * GB)),
+            room(Way::Download, &base, disk(GB, 0, 6_285_533_906 + 2 * GB)),
             Room::Short { more: size + MARGIN - GB, download: None }
         );
         // A deletion broken off: what is left of the old files still counts.
         assert_eq!(
-            room(Way::Download, &base, disk(size, 0, 0, MARGIN)),
+            room(Way::Download, &base, disk(size, 0, MARGIN)),
             Room::Short { more: MARGIN, download: Some(size) }
         );
     }

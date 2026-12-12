@@ -945,21 +945,19 @@ patch step, which runs only when it ended with the base in place:
    else, when it has the base's size, hashed.
 2. `game\.skhid-base.<sha256>.part` is the whole base (a run before made it
    and could not put it in place): step 5.
-3. The db has the original's size, and the patches the base is made of that
-   are missing here are less to download than the base, none of them retired
-   (its row has no address: the release no longer offers it): those patches are
-   completed as the patch step completes a list (each checked by the quick
-   check or hashed, a missing or damaged one downloaded from its addresses;
-   no patch file deleted, the kept list and the status untouched), and **the
-   base is made here** of the db and them (`logic/src/compact.rs`): for each
-   path the file of the last archive that has one, none the base leaves out,
-   files of one size and CRC-32 stored once, written to the part from its
-   first byte to its last.
-   The launcher shows "Extracting file resources.db" with its bar. A player
-   of the release before downloads nothing for it; one who skipped releases
-   downloads the patches skipped.
+3. The db has the original's size and every patch the base is made of is
+   here at its size (the owner, 2026-12-12: local compaction only when
+   everything it needs is on the player's disk): those patches are checked
+   as the patch step checks a list (by the quick check or hashed; no patch
+   file deleted, the kept list and the status untouched), and **the base is
+   made here** of the db and them (`logic/src/compact.rs`): for each path the
+   file of the last archive that has one, none the base leaves out, files of
+   one size and CRC-32 stored once, written to the part from its first byte
+   to its last. The launcher shows "Extracting file resources.db" with its
+   bar. A player of the release before downloads nothing for it.
 4. Else (a new folder: no db; a db that is neither; a patch it is made of
-   that is not here and no longer offered; archives that do not
+   that is not here, offered or not, as for a player who skipped releases;
+   archives that do not
    make an archive of the base's size, a file of them that cannot be read,
    bytes that are not their checksum): **the base is downloaded** into the
    part from its addresses, as the game's archive is (`game::fetch_whole`:
@@ -990,8 +988,7 @@ patches over the base (patch 49), which a folder gets only after its db is
 the base: a game started by hand before that stops at its start, "Cannot
 open resources.db.patch_<n> ... run the Skhid launcher again".
 
-**The disk.** Making the base needs its size, the patches still to
-download and 1 GB free beside the files that are there (17.3 GB and more
+**The disk.** Making the base needs its size and 1 GB free beside the files that are there (17.3 GB and more
 for the base of revision 87's files); downloading it, its size less what its
 part holds, and 1 GB (`base::room`). After it the original db and the old
 patches are gone: 10.8 GB less than before in that example. With too little,

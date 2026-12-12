@@ -5,14 +5,14 @@
 //!
 //! - The db is the base already (by the record of its hash, a week at
 //!   most, else hashed): nothing to do. Every start after the first.
-//! - The folder has the game's own db: the patches the base is made of
-//!   are completed as the patch step completes a list (a missing or
-//!   damaged one is downloaded, none is deleted), and the base is made of
-//!   them here (`updater_logic::compact`). Nothing large is downloaded by
-//!   a player who has the release before.
-//! - Else (a new folder, a db that is neither, files that do not make this
-//!   base): the base is downloaded from its addresses, as the game's
-//!   archive is (`game::fetch_whole`: mirrors, a part gone on from).
+//! - The folder has the game's own db and every patch the base is made of
+//!   (each at its size): they are checked as the patch step checks a list,
+//!   and the base is made of them here (`updater_logic::compact`). Nothing
+//!   is downloaded by a player who has the release before.
+//! - Else (a new folder, a db that is neither, a patch of the base missing,
+//!   files that do not make this base): the base is downloaded whole from
+//!   its addresses, as the game's archive is (`game::fetch_whole`: mirrors,
+//!   a part gone on from). No missing patch is fetched to make it.
 //!
 //! - Too little room on the game's drive for the way it takes
 //!   (`base::room`): the player is asked ([`Run::way_with_room`]). Free
@@ -270,8 +270,8 @@ impl Run<'_> {
         }
     }
 
-    /// What the folder lacks of the patches the base is made of: those not
-    /// in it with their size, to download, or one no longer offered.
+    /// Whether the folder has every patch the base is made of, each at its
+    /// size: else the base is downloaded whole, never made here.
     fn lacks(&self) -> Lacks {
         base::lacks(self.base, |patch| win::file_size(&place(self.layout, &patch.file_name())).ok())
     }
@@ -294,11 +294,10 @@ impl Run<'_> {
     fn way_with_room(&mut self, db: Db) -> Result<Way, Fail> {
         loop {
             let lacks = self.lacks();
-            if let Lacks::Retired(number) = lacks {
-                log!("base: patch_{number} is not here and no longer offered: the base is downloaded");
+            if let (Lacks::Patch(number), Db::Other(_)) = (lacks, db) {
+                log!("base: patch_{number} is not here (or not its size): the base is downloaded, not made");
             }
             let way = way(db, self.base, lacks);
-            let missing = lacks.bytes();
             let Some(free) = win::free_space(&self.layout.game_dir) else {
                 log!("base: the free space of {} is not known: not checked", self.layout.game_dir);
                 return Ok(way);
@@ -307,7 +306,6 @@ impl Run<'_> {
             let disk = Disk {
                 free,
                 part: win::file_size(&self.part).unwrap_or(0),
-                missing,
                 old: old.iter().map(|(_, size)| size).sum(),
             };
             let (more, download) = match base::room(way, self.base, disk) {
