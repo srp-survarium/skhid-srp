@@ -39,15 +39,23 @@ simulator); the check `client-patches/check_recoil_026g.py`.
   the keys, and the patches' log says which key.
 - **When they are read:** once, when the weapon is made (weapon_core's constructor, after the
   game's own recoil loader), with whatever its modifications did to its config; kept by the
-  weapon's address until it is destroyed. Room for 256 weapons with keys at once; one more has
-  none of them, said once in the log.
+  weapon's address until it is destroyed. In a lab match the weapon lab (patch 330,
+  `weapon-lab.md`) sets a weapon's at a switch (`recoil::tune`, the table's one way in besides
+  the constructor) and reads what the weapon was made with (`recoil::tuning`). Room for 512
+  weapons with values of their own at once; one more has none of them, said once in the log.
+  Every game must have the room its match needs (a weapon left without its values in one game
+  and not another plays otherwise): a match binds 255 guns at most, with the copies a picked
+  gun is swapped for 320 (the lab's own room), every one of them tuned when the lab changes
+  every kind, and a game's lobby and previews add a few. 256 did not cover that.
 - **The world:** what a world saves of the recoil is what it was (the generator's seed, the last
   shot, the three kicks, their speeds, the controller's error and integral). Nothing new is
   saved: a late joiner, a rollback and a replay compute the same from the same config.
 - **Bots:** the server keeps each bot's own kick with the same crate, each range's middle, no
   kit modifier. Every weapon's rule, the new keys too, is read from its config in the server's
   game data (`loadouts::bot_gear::weapon_recoil`), so a retune reaches the bots with the release
-  that ships it. The aim and the crouch a bot's shot is scaled by are its input's keys.
+  that ships it. The aim and the crouch a bot's shot is scaled by are its input's keys. In a
+  weapon lab match a bot's rule is made of its weapon's row with the table in force over it, its
+  twenty recoil values and the fire rate (`bots::lab::Weapons`; `weapon-lab.md`, "Bots").
 - **The site:** the simulator runs the same rule; a custom gun has a field for each key.
 - **Tuning:** the keys are columns of `scripts/content-edit/weapon-stats.tsv` (`recoil_delay`,
   `kick_time`, `recoil_limit`, `first_shot`, `first_shot_after`, `aimed_recoil`,

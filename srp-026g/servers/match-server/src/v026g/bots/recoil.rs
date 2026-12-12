@@ -196,6 +196,17 @@ pub fn kick_in<'a>(all: &'a [Kick], item: &str) -> &'a Kick {
         .expect("the game data has a weapon")
 }
 
+/// The kicks a bot's weapons kick by: the game data's ([`kicks`]) in every match but a weapon lab's, there the table's in
+/// force (`bots::lab::Weapons`).
+#[derive(Clone, Copy, Debug)]
+pub struct Kicks(pub &'static [Kick]);
+
+impl Default for Kicks {
+    fn default() -> Self {
+        Self(kicks())
+    }
+}
+
 /// The kick of the weapon item `item`; the AK-74M's for one not known.
 pub fn kick_of(item: &str) -> &'static Kick {
     kick_in(kicks(), item)
@@ -274,11 +285,21 @@ impl Recoil {
     /// once). The model stays `item`'s ([`Self::held`]), so the weapon in hand
     /// keeps it from tick to tick either way.
     pub fn in_hand(item: &'static str) -> Self {
-        let kick = kick_of(item);
+        Self::in_hand_of(kicks(), item)
+    }
+
+    /// [`Self::in_hand`] with the kicks `all` (a weapon lab table's, `bots::lab::Weapons`).
+    pub fn in_hand_of(all: &'static [Kick], item: &'static str) -> Self {
+        let kick = kick_in(all, item);
         if kick.item != item {
             no_kick(item);
         }
         Self::of(item, kick)
+    }
+
+    /// A weapon lab switch: the weapon in hand kicks by `all`'s rule from now on; the kick under way goes on by it.
+    pub fn retune(&mut self, all: &'static [Kick]) {
+        self.kick = kick_in(all, self.held);
     }
 
     fn of(held: &'static str, kick: &'static Kick) -> Self {

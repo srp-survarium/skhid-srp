@@ -631,6 +631,7 @@ mod tests {
             match_level: 0,
             score_weights: SCORE_WEIGHTS,
             privacy: static_info::Privacy::Public,
+            weapon_lab: static_info::WeaponLab::Off,
             ladder: None,
             start: static_info::Start::Countdown,
         };

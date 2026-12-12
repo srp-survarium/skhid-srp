@@ -13,7 +13,7 @@
 //! or fill, or a comparison, and the game gives none to the arena (one crate: one copy); `rep
 //! movsb` (backward for a move onto its own tail) and `rep stosb`, which
 //! LLVM cannot turn back into a call of themselves. Not in `cargo test`'s
-//! binaries (std has its own).
+//! binaries (std has its own). __udivdi3 and __umoddi3 likewise, for a u64's division.
 
 /// `(unsigned)value` as gcc -m32 compiles it (the C patches' flags): x87
 /// `fistp` to 64 bits, truncating, and the low 32 bits. A negative value
@@ -100,6 +100,38 @@ mod game {
     pub unsafe extern "C" fn bcmp(a: *const u8, b: *const u8, size: usize) -> i32 {
         // SAFETY: the caller's contract is memcmp's.
         unsafe { memcmp(a, b, size) }
+    }
+
+    /// A u64's quotient and remainder by shifts and subtractions: LLVM calls __udivdi3 and
+    /// __umoddi3 for a u64 division on i686 (the weapon lab's decimals), and the arena has no
+    /// compiler-rt. A division by 0 stops, as Rust's own would have.
+    #[inline(never)]
+    fn divide(n: u64, d: u64) -> (u64, u64) {
+        if d == 0 {
+            // SAFETY: `ud2` faults; the crash reporter takes it.
+            unsafe { core::arch::asm!("ud2", options(noreturn)) }
+        }
+        let (mut quotient, mut rest) = (0u64, 0u64);
+        for bit in (0..64).rev() {
+            rest = rest << 1 | (n >> bit & 1);
+            if rest >= d {
+                rest -= d;
+                quotient |= 1 << bit;
+            }
+        }
+        (quotient, rest)
+    }
+
+    #[unsafe(no_mangle)]
+    #[linkage = "weak"]
+    pub extern "C" fn __udivdi3(n: u64, d: u64) -> u64 {
+        divide(n, d).0
+    }
+
+    #[unsafe(no_mangle)]
+    #[linkage = "weak"]
+    pub extern "C" fn __umoddi3(n: u64, d: u64) -> u64 {
+        divide(n, d).1
     }
 
     #[panic_handler]

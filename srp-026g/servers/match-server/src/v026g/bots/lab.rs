@@ -1,0 +1,245 @@
+//! The bots of a weapon lab match (`docs/notes/weapon-lab.md`, "Bots"): the
+//! weapon rows of the game data with a lab table's values over them, and the
+//! guns and kicks the bots make of those rows, as they make the game data's
+//! ([`guns::Table`], [`recoil::kicks_of`]). One per distinct table, kept for
+//! good (a `Gun` and a `Kick` are `&'static`): a lab server's, where a save is
+//! a person's.
+
+use std::sync::Mutex;
+
+use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::loadouts::Loadout;
+use survarium::v026g::skills::MODIFIERS;
+use survarium::v026g::weapons::{Optic, WeaponParams};
+use weapon_lab::{Stat, Table, WeaponId};
+
+use super::guns;
+use super::recoil::{self, Kick};
+
+/// What the bots fire by under one table of weapon values.
+#[derive(Clone, Copy, Debug)]
+pub struct Weapons {
+    pub guns: guns::Table,
+    pub kicks: &'static [Kick],
+}
+
+impl Weapons {
+    /// The game data's: what every match that is no lab match has, and a lab
+    /// match under version 0.
+    pub fn game_data() -> Self {
+        Self { guns: guns::Table::process(), kicks: recoil::kicks() }
+    }
+
+    /// The game data's rows with `table` over them ([`tuned`]). The same
+    /// table gives the same guns again.
+    pub fn under(table: &Table) -> Self {
+        if table.is_empty() {
+            return Self::game_data();
+        }
+        static MADE: Mutex<Vec<(Box<Table>, Weapons)>> = Mutex::new(Vec::new());
+        let mut made = MADE.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some((_, weapons)) = made.iter().find(|(of, _)| **of == *table) {
+            return *weapons;
+        }
+        let weapons = Self::of(survarium::v026g::weapons::all().iter().map(|w| tuned(w, table)).collect());
+        made.push((Box::new(*table), weapons));
+        weapons
+    }
+
+    /// Of the weapon rows `rows`.
+    pub fn of(rows: Vec<WeaponParams>) -> Self {
+        let guns = guns::Table::of(rows);
+        Self { guns, kicks: Box::leak(recoil::kicks_of(guns.weapons).into_boxed_slice()) }
+    }
+
+    /// A kit's arms with these weapons, as [`guns::Arms::of_kit`] makes the
+    /// game data's: the gun's own modifications and the kit's factors over
+    /// the table's base values.
+    pub fn arms(&self, kit: &Loadout, modifiers: &[f32; MODIFIERS]) -> Option<&'static guns::Arms> {
+        let on = survarium::v026g::loadouts::upgrades_on();
+        let arms = guns::arms_in(self.guns, Dictionary::shared(), kit, modifiers, on)?;
+        Some(Box::leak(Box::new(arms)))
+    }
+}
+
+/// The weapon row `w` with each value `table` names for it. A value the bots
+/// read nothing of (the stock's hit, the weight, the sway, the camera shake's
+/// time, the spread a reload adds) changes nothing here: the games apply it.
+pub fn tuned(w: &WeaponParams, table: &Table) -> WeaponParams {
+    let mut tuned = *w;
+    let Some(weapon) = WeaponId::new(w.dict_id) else {
+        return tuned;
+    };
+    for entry in table.of(weapon) {
+        set(&mut tuned, entry.stat(), entry.value());
+    }
+    tuned
+}
+
+fn set(w: &mut WeaponParams, stat: Stat, value: f32) {
+    match stat {
+        Stat::Damage => w.bullet_damage = value,
+        Stat::Pierce => w.bullet_pierce = value,
+        Stat::Stopping => w.stopping_power = value,
+        Stat::StaminaDamage => w.stamina_damage = value,
+        Stat::NearM => w.max_damage_distance = value,
+        Stat::FarM => w.min_damage_distance = value,
+        Stat::FarDamage => w.min_damage_amount = value,
+        Stat::Rpm => w.rounds_per_minute = (value.round() as u32).max(1),
+        Stat::Magazine => w.magazine_capacity = (value.round() as u32).max(1),
+        // The other clip of a two-clip reload plays at the first's pace
+        // (`reload_share` is a ratio), so it follows.
+        Stat::Reload => w.reload_time = value,
+        Stat::ReloadStart => w.reload_start_time = value,
+        Stat::ReloadEnd => w.reload_end_time = value,
+        // A gun with no chamber state chambers nothing, whatever the table.
+        Stat::Chamber => w.chamber_a_round_time = value,
+        Stat::AimTime => w.aim_time = value,
+        Stat::ShowTime => w.show_time = value,
+        Stat::HideTime => w.hide_time = value,
+        // A scope's zoom is the scope's own.
+        Stat::Zoom => {
+            if let Optic::Iron { .. } = w.optic {
+                w.optic = Optic::Iron { zoom: 1.0 / value };
+            }
+        }
+        Stat::Movement => w.movement_speed_modifier = value,
+        Stat::Spread => w.dispersion.base = value,
+        Stat::ShotSpread => w.dispersion.one_shot = value,
+        Stat::MaxSpread => w.dispersion.max = value,
+        Stat::SpreadGrowth => w.dispersion.growth_speed = value,
+        Stat::AimSpeed => w.dispersion.speed_of_aiming = value,
+        Stat::HipSpread => w.dispersion.from_the_hip = value,
+        Stat::AimSpread => w.dispersion.aim = value,
+        Stat::Recoil => w.recoil_power = value,
+        Stat::TopMin => w.top_recoil.0 = value,
+        Stat::TopMax => w.top_recoil.1 = value,
+        Stat::LeftMin => w.left_recoil.0 = value,
+        Stat::LeftMax => w.left_recoil.1 = value,
+        Stat::RightMin => w.right_recoil.0 = value,
+        Stat::RightMax => w.right_recoil.1 = value,
+        Stat::PidP => w.recoil_gains.0 = value,
+        Stat::PidI => w.recoil_gains.1 = value,
+        Stat::PidD => w.recoil_gains.2 = value,
+        Stat::ShakeMin => w.shake_recoil.0 = value,
+        Stat::ShakeMax => w.shake_recoil.1 = value,
+        // Patch 274's keys: a table names one only where it differs from the
+        // weapon's own (a kick's time then a fixed time, as in the games).
+        Stat::RecoilDelay => w.recoil_tuning.compensation_delay = Some(value),
+        Stat::KickTime => w.recoil_tuning.kick_time = Some(value),
+        Stat::RecoilLimit => w.recoil_tuning.recoil_limit = Some(value),
+        Stat::FirstShot => w.recoil_tuning.first_shot_recoil_scale = Some(value),
+        Stat::FirstShotAfter => w.recoil_tuning.first_shot_reset_time = Some(value),
+        Stat::AimedRecoil => w.recoil_tuning.aimed_recoil_scale = Some(value),
+        Stat::CrouchRecoil => w.recoil_tuning.crouch_recoil_scale = Some(value),
+        // Clients pose the shot clips of every player, including the server's bots.
+        Stat::CameraUp | Stat::CameraSide | Stat::CameraProfile
+        | Stat::GunBack | Stat::GunUp | Stat::GunSide => {},
+        Stat::Armor | Stat::Back | Stat::Arms | Stat::Anomaly | Stat::SetMovement | Stat::SetDispersion
+        | Stat::SetCarry | Stat::SetAim | Stat::SetSynergy | Stat::SetBreath | Stat::SetBlast | Stat::SetQuiet => {},
+        Stat::Melee | Stat::Weight | Stat::ReloadSpread | Stat::ShakeTime | Stat::SwayH | Stat::SwayV | Stat::SwayPeriod => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use survarium::v026g::maps::RuleMode;
+    use weapon_lab::wire::{Place, SaveId};
+    use weapon_lab::{Entry, Version};
+
+    use super::*;
+    use crate::v026g::bots::recoil::kick_in;
+    use crate::v026g::bots::trace::Trace;
+    use crate::v026g::bots::tuning::Tuning;
+    use crate::v026g::bots::view::Clock;
+    use crate::v026g::bots::{Bots, START_AFTER_MS};
+    use crate::v026g::weapon_lab::{Event, Lab, Places};
+
+    /// A table of (weapon item, value, number) entries.
+    fn table(entries: &[(&str, Stat, f32)]) -> Table {
+        let mut table = Table::EMPTY;
+        for &(name, stat, value) in entries {
+            let weapon = WeaponId::new(Dictionary::shared().item_named(name).unwrap().dict_id).unwrap();
+            table.insert(Entry::new(weapon, stat, value).unwrap()).unwrap();
+        }
+        table
+    }
+
+    /// Under no table the bots' weapons are the game data's own; under a
+    /// table, each gun it names has its values and every other gun is as the
+    /// game data makes it; the same table gives the same guns again.
+    #[test]
+    fn a_tables_weapons_are_the_game_datas_with_its_values() {
+        let data = Weapons::game_data();
+        assert!(std::ptr::eq(Weapons::under(&Table::EMPTY).guns.guns, data.guns.guns));
+        let table = table(&[
+            ("uzi", Stat::Rpm, 900.0),
+            ("uzi", Stat::Magazine, 50.0),
+            ("uzi", Stat::Reload, 4.0),
+            ("uzi", Stat::TopMax, 6.0),
+            ("uzi", Stat::KickTime, 0.25),
+        ]);
+        let lab = Weapons::under(&table);
+        assert!(std::ptr::eq(Weapons::under(&table).guns.guns, lab.guns.guns));
+        let (uzi, was) = (guns::gun_in(lab.guns.guns, "uzi").unwrap(), guns::gun("uzi").unwrap());
+        assert_eq!((uzi.rpm, uzi.magazine), (900, 50));
+        assert_eq!(uzi.reload_ms(0, 50), 4_000);
+        assert_eq!(guns::Gun { rpm: was.rpm, magazine: was.magazine, reload: was.reload, ..*uzi }, *was);
+        let kick = kick_in(lab.kicks, "uzi");
+        assert_eq!((kick.rpm, kick.top_deg.1), (900, 6.0));
+        for gun in data.guns.guns.iter().filter(|gun| gun.item != "uzi") {
+            assert_eq!(guns::gun_in(lab.guns.guns, gun.item), Some(gun));
+            assert_eq!(kick_in(lab.kicks, gun.item), kick_in(data.kicks, gun.item));
+        }
+    }
+
+    /// A lab whose version 1, `table`, is switched to at `at`.
+    fn lab_of(table: Table, at: u32) -> Lab {
+        let mut lab = Lab::default();
+        let saver = Place::new(1).unwrap();
+        lab.step(Event::Saved { place: saver, save: SaveId(1), table: Box::new(table) }, Places::default());
+        lab.step(Event::Switched { place: saver, at }, Places::default());
+        lab
+    }
+
+    /// A bot's weapons are the game data's up to the switch's tick and the table's from it: the gun in its hands (a
+    /// magazine over the new size holds the new size), its kits' (its next life's) and the kicks it kicks by.
+    #[test]
+    fn a_lab_bot_fires_by_the_values_in_force_at_the_tick_it_plays() {
+        let mut bots = Bots::new(
+            0x1AB,
+            RuleMode::Batteries,
+            0,
+            &[0, 1],
+            &[true, false],
+            &[Some("flanker"), None],
+            Arc::new(Tuning::default()),
+            Trace::none(0),
+        );
+        bots.entered(0, true, 100);
+        let clock = |clock| Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: false };
+        let at = 100 + START_AFTER_MS + 1_000;
+        let was = bots.bots[0].as_ref().unwrap().reflex.held_gun();
+        let table = table(&[(was.item, Stat::Rpm, was.rpm as f32 + 300.0), (was.item, Stat::Magazine, 3.0)]);
+        let lab = lab_of(table, at);
+        bots.poll_lab(clock(at - 200), Some(&lab));
+        let bot = bots.bots[0].as_mut().unwrap();
+        assert_eq!(bot.lab, Version::GAME_DATA);
+        assert!(std::ptr::eq(bot.reflex.held_gun(), was));
+        assert_eq!(bot.reflex.hands().primary.rounds, was.magazine);
+        bots.poll_lab(clock(at), Some(&lab));
+        let bot = bots.bots[0].as_mut().unwrap();
+        assert_eq!(bot.lab, Version::new(1));
+        let held = bot.reflex.held_gun();
+        assert_eq!((held.item, held.rpm, held.magazine), (was.item, was.rpm + 300, 3));
+        assert_eq!(bot.reflex.hands().primary.rounds, 3);
+        assert_eq!(bot.kits[0].0.primary.0.magazine, 3);
+        let kicks = Weapons::under(&table).kicks;
+        assert!(std::ptr::eq(bot.reflex.kicks().0, kicks));
+        bot.new_life(0.5, None, mapdata::Vec3::ZERO);
+        assert_eq!(bot.reflex.hands().primary.rounds, 3);
+        assert!(std::ptr::eq(bot.reflex.kicks().0, kicks));
+    }
+}

@@ -19,6 +19,7 @@ fn context(places: usize, game_mode: u8, batteries: usize) -> Context<'static> {
         dict_ids: None,
         artefact_hunt: None,
         catch_the_battery: None,
+        weapon_lab: srp_validate::world::WeaponLab::Off,
     }
 }
 

@@ -3,6 +3,82 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-12 — Live shot motion in the revision 94 lab
+
+Implemented six additional values on the existing lab protocol. The lab
+client now edits the sampled hands and gun poses before layer mixing. The
+first matching sample of each type goes to the patch log. No shared clip
+changes. Lab matches still have no replay, and the ordinary build has no
+call from the mixer. World bytes are unchanged.
+
+The release-data generator produced 103 profiles and 421 unique sections
+with 6,698 editable values. Two template tests, three focused protocol and
+domain tests and all 18 client lab tests passed. The HK416 transfer test
+compares both AK-12 axes to the calculator samples across a shot. The other
+test checks model translation, rotation, last-round clips, reset and idle
+and reload exclusion. These were host tests. Still to verify in play are the
+first sampled log lines, visible motion on an already held item, a second
+player, and restore after a live switch. No production release.
+
+The targeted animation-layers comparison also passed with the ordinary
+build. Shared Clippy passed. Client Clippy completed with 19 warnings in
+unrelated code. The isolated hop lab started with all 16 bot maps and
+the balance EXE hash
+`066ee162bc30f0c720290a075821a4a6fcf4a47e6eb94994140cba71d65fcba8`.
+That EXE launched under Wine. Launch alone does not verify a shot.
+
+## 2026-12-12 — Equipment lab on revision 94
+
+Implemented patch 330, the server and bot integration, and the single-file
+balance build. A lab match announces the set bonuses from its game data in
+options tag 14 after the lab flag (tag 13). Its worlds carry the active
+version. The ordinary server keeps the feature off and lab matches do not
+produce replays. See [the file and switch rules](notes/weapon-lab.md).
+
+Host tests passed for the matched two-player save, reconnect, cancellation,
+queued saves, bot switching, options and kit modifier mapping. A scripted
+client reached results against eleven server bots over local sockets with
+the lab on and off. On hop a scripted client signed in with the lab key, saw
+16 bot maps, joined a 6v6 match and uploaded three worlds without a client
+fault. The release data check revealed a missing Duty line, corrected to
+modifier 61 with a regression test against the game's modifier names. The
+final hop run found all eight numeric lines across five sets. In match
+0x123b25fa the scripted client joined eleven bots on map 117 and saved a
+weapon, armour and set line together. The server logged the save at
+09:01:47.556 UTC and version 1 in force at 09:01:47.642 UTC. This interval
+excludes the file watcher. The scripted client reported no protocol faults
+and left the match after the switch.
+
+The first Wine session entered an 8v8 bot match on hop. Its log showed
+that saving the generated file failed on line 3870. Four Duty parts shared a
+config stem, as did four Freedom parts. The template now uses the armour
+directory in each key. The build embeds 103 weapons, 272 armour pieces
+and 46 sets in three sorted groups. All 421 headings were distinct and
+their defaults matched the first game's data after restoring the edited
+AK-12 section. The console now prints the accepted bounds.
+
+Focused tests passed for range messages, empty sets, sorted headings, new
+and existing accounts and ordinary and lab bot matches through results.
+After deployment all four existing accounts had 2,185 distinct items,
+at least 100 million silver, level 100 XP and final rank points in each
+playable faction. The updated EXE opened under Wine at 2560×1440 with
+the complete file installed. Automatic creation on a fresh install and
+two-player changes to held equipment are still unverified in play.
+
+A commented example at the top of the file maps the H&K 416A5 settings
+to the simulator's Custom gun labels. The editable sections follow the same
+field order. In this earlier build the 79 simulator weapons had signed
+camera and gun animation peaks as read-only comments. These are separate
+from hip shake. Both template tests passed. The generated default file has
+the same 421 sections and 6,080 values as before. The updated EXE contains
+that template and has not been played. No match or protocol change.
+
+The earlier balance executable was built with the revision 94 patch list. Its
+Unicorn world round trip passed 60 cases but the coverage check still
+reports 0x2DB7F3 and 0x2F7D5B. A native session with two games still needs
+to verify creating and editing the file, the in-hand switch, respawn, set
+restoration and reconnect. Deployed for testing on hop only. No player release.
+
 ## 2026-12-09 — The oxygen tank has no quick key
 
 Patch 254 now never counts the back slot in the inventory walk, so the tank has

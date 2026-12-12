@@ -17,7 +17,7 @@ use survarium::v026g::item_params;
 use survarium::v026g::maps::MatchMap;
 use survarium::v026g::match_msgs::motion::Motion;
 use survarium::v026g::match_msgs::players::Supplies;
-use survarium::v026g::match_msgs::static_info::{KIT_USABLE, MatchProfile};
+use survarium::v026g::match_msgs::static_info::{KIT_USABLE, MatchProfile, WeaponLab};
 
 /// The match a world is checked as: the server's own ([`Roster::of`]), or
 /// the one a recording's 0xE4 gave its clients.
@@ -30,6 +30,8 @@ pub struct Roster<'a> {
     pub initial_players: usize,
     /// Arms Race's ladder (mode 20): what a ladder pick puts in slot 7.
     pub ladder: Option<survarium::v026g::arms_race::Ladder>,
+    /// A lab match's worlds carry the version in force (exe patch 330).
+    pub weapon_lab: WeaponLab,
 }
 
 impl<'a> Roster<'a> {
@@ -39,6 +41,7 @@ impl<'a> Roster<'a> {
             profiles: &formed.profiles,
             initial_players: formed.initial_players,
             ladder: formed.race.map(|race| *race.ladder()),
+            weapon_lab: formed.weapon_lab,
         }
     }
 }
@@ -379,6 +382,11 @@ pub fn with_contexts<R>(
             artefact_hunt: map.artefact_hunt,
             // The mode config's goal and batteries, as the game's rule reads them.
             catch_the_battery: map.catch_battery.map(|params| params.limits()),
+            // Any version: the server numbers them; a game refuses one it does not hold.
+            weapon_lab: match roster.weapon_lab {
+                WeaponLab::Off => world::WeaponLab::Off,
+                WeaponLab::On => world::WeaponLab::On { held: None },
+            },
         })
         .collect();
     read(&contexts)

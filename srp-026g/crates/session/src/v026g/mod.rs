@@ -41,6 +41,7 @@ pub mod favourite;
 pub mod item_names;
 pub mod items_rules;
 pub mod known;
+mod lab_accounts;
 pub mod level_stats;
 pub mod looks_once;
 pub mod match_kind;
@@ -169,6 +170,7 @@ pub struct GameAccounts {
     /// A new account wears the starter kits
     /// ([`tutorial::signup_grant_with`]); off only in tests ([`Self::set_starter_kit`]).
     starter_kit: AtomicBool,
+    lab_pack: std::sync::OnceLock<lab_accounts::StarterPack>,
     /// The match history as the site reads it; `None` kept in memory.
     history: Option<persist::history::MatchHistory>,
     /// Each account's favourite weapon of its recent matches (the Players
@@ -196,6 +198,7 @@ impl GameAccounts {
             flush_hooks: Mutex::new(Vec::new()),
             pending_actions: Mutex::new(Vec::new()),
             starter_kit: AtomicBool::new(true),
+            lab_pack: std::sync::OnceLock::new(),
             history: None,
             favourites: Mutex::new(favourite::FavouriteWeapons::default()),
         }
@@ -346,6 +349,7 @@ impl GameAccounts {
             flush_hooks: Mutex::new(Vec::new()),
             pending_actions: Mutex::new(Vec::new()),
             starter_kit: AtomicBool::new(true),
+            lab_pack: std::sync::OnceLock::new(),
             history,
             favourites: Mutex::new(favourites),
         })
@@ -473,7 +477,11 @@ impl GameAccounts {
         if let Some(account) = accounts.get(&account_id) {
             return account.clone();
         }
-        let account = Arc::new(Mutex::new(Account::new(name)));
+        let mut account = Account::new(name);
+        if let Some(pack) = self.lab_pack.get() {
+            pack.give(&mut account);
+        }
+        let account = Arc::new(Mutex::new(account));
         accounts.insert(account_id, account.clone());
         drop(accounts);
         self.mark_dirty(account_id);
@@ -505,6 +513,9 @@ impl GameAccounts {
             log::info!(
                 "Account {account_id} got its number decal ({dict_id}) with its 0.26g account"
             );
+        }
+        if let Some(pack) = self.lab_pack.get() {
+            pack.give(&mut account);
         }
         let account = Arc::new(Mutex::new(account));
         accounts.insert(account_id, account.clone());

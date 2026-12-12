@@ -43,6 +43,7 @@ fn every_maps_world_with_the_keeper_pool_passes_the_objects_check() {
             dict_ids: None,
             artefact_hunt: None,
             catch_the_battery: None,
+            weapon_lab: srp_validate::world::WeaponLab::Off,
         };
         let section = Section { at: 0, bytes: &bytes };
         assert_eq!(srp_validate::world::objects(&section, &context), Ok(()), "{}", map.project);

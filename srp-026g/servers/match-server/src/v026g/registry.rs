@@ -29,7 +29,7 @@ use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
 use survarium::v026g::match_msgs::static_info::score_weights as static_info_weights;
 use survarium::v026g::match_msgs::static_info::{
-    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
+    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError, WeaponLab,
 };
 
 /// Set in every [`static_id`], clear in every match id.
@@ -235,6 +235,8 @@ pub(crate) struct Formed {
     /// written into the options (entry 11), the kit and the ladder into every profile, a late
     /// joiner's too. Some exactly on a map of mode 20 ([`race_of`]).
     pub race: Option<arms_race::Race>,
+    /// A weapon lab match (`SRP_WEAPON_LAB`, `weapon-lab.md`): its options carry the entry.
+    pub weapon_lab: WeaponLab,
 }
 
 impl Formed {
@@ -484,6 +486,8 @@ impl std::error::Error for JoinError {}
 pub struct MatchRegistry {
     host: String,
     port: u16,
+    /// `SRP_WEAPON_LAB`: every match it makes is a lab match, or none.
+    weapon_lab: WeaponLab,
     inner: Mutex<Inner>,
     /// The pockets the server's own bots' kits are made with (`kit` of the bots' tuning: the store and the smoke).
     bot_pockets: BotPocketKit,
@@ -497,6 +501,7 @@ impl MatchRegistry {
         Self {
             host: host.to_owned(),
             port,
+            weapon_lab: WeaponLab::Off,
             inner: Mutex::new(Inner {
                 last_id: random() | 1,
                 ..Inner::default()
@@ -504,6 +509,12 @@ impl MatchRegistry {
             bot_pockets: BotPocketKit::default(),
             pool_race_tier: arms_race::Tier::Full,
         }
+    }
+
+    /// Every match it makes a weapon lab match, or none (`SRP_WEAPON_LAB`).
+    pub fn with_weapon_lab(mut self, weapon_lab: WeaponLab) -> Self {
+        self.weapon_lab = weapon_lab;
+        self
     }
 
     /// The tier a pool's mode-20 match draws ([`pool_race_tier`]; the full tier unless set).
@@ -677,6 +688,7 @@ impl MatchRegistry {
             privacy: privacy(setup.kind),
             ladder,
             start: Start::of_roster(places.len()),
+            weapon_lab: self.weapon_lab,
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -711,6 +723,7 @@ impl MatchRegistry {
                 room_minimum: setup.room_minimum,
                 keeper,
                 race,
+                weapon_lab: self.weapon_lab,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -846,6 +859,7 @@ impl MatchRegistry {
                 privacy: privacy(next.kind),
                 ladder: next.race.map(|race| *race.ladder()),
                 start: next.start(),
+                weapon_lab: next.weapon_lab,
             },
             Dictionary::shared(),
         )

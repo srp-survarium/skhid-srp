@@ -8,3 +8,5 @@ workspace = true
 
 [dependencies]
 weapon-pickup = { path = "../weapon-pickup" }
+# the weapon lab's switch, a profile input of its own value beside the Dead Man's Switch
+weapon-lab = { path = "../weapon-lab" }

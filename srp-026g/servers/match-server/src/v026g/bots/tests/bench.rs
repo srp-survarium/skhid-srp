@@ -814,7 +814,7 @@ pub(crate) fn timed_poll(bots: &mut Bots, clock: Clock, times: &mut Times) -> (V
         think += thought.as_secs_f64();
         // The spike lines' own timing only with them on: the bench's poll times stay as without them.
         let between = before.map(|before| (before, Instant::now(), super::bench_work::totals()));
-        bots.ticks(index, &clock, &view, &mut made);
+        bots.ticks(index, &clock, &view, None, &mut made);
         bots.zone_walk_note(index, now, &mut notes);
         bots.nav_notes(index, &mut notes);
         let bot_us = a.elapsed().as_secs_f32() * 1e6;

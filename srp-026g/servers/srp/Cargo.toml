@@ -31,6 +31,7 @@ web-server = { path = "../web-server" }
 openssl = { workspace = true }
 
 [dev-dependencies]
+weapon-lab = { path = "../../crates/weapon-lab" }
 # `SessionStore::sign_in` by a user name as text, for the tests.
 session = { workspace = true, features = ["test-support"] }
 socket2 = { workspace = true }

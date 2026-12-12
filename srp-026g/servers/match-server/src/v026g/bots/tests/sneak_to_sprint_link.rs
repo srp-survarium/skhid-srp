@@ -74,7 +74,7 @@ fn run(world: &Arc<World>, start: Vec3, goal: Vec3, pace: Pace, until: u32) -> O
             bot.intent = Intent { fire: false, exact_arrive_m: Some(0.3), ..Intent::to(goal, pace).within(0.0) };
         }
         let mut made = Vec::new();
-        bots.ticks(0, &now, &view, &mut made);
+        bots.ticks(0, &now, &view, None, &mut made);
         for made in made {
             let r = made.input.rotation;
             let turn = (half_value(u16::from_le_bytes([r[0], r[1]])), half_value(u16::from_le_bytes([r[2], r[3]])));

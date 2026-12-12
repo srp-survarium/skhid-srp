@@ -1625,8 +1625,16 @@ impl Rules {
     /// [`Battery::write`] has them; a missing respawn rule as one with no
     /// points).
     pub fn to_bytes(&self) -> Vec<u8> {
+        self.to_bytes_with_lab(None)
+    }
+
+    /// The scripted client's rule section. Only lab matches carry a version.
+    pub fn to_bytes_with_lab(&self, version: Option<weapon_lab::Version>) -> Vec<u8> {
         let mut respawn = Vec::new();
         self.respawn.clone().unwrap_or_default().write(&mut respawn);
+        if let Some(version) = version {
+            respawn.extend(weapon_lab::world::bytes(version));
+        }
         let mut mode_rule = Vec::new();
         if let Some(gather) = &self.gather {
             gather.write(&mut mode_rule);

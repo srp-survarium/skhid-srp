@@ -14,7 +14,7 @@
 
 #![forbid(unsafe_code)]
 
-use sign_in_cipher::{MAX_MESSAGE, SKHID};
+use sign_in_cipher::MAX_MESSAGE;
 use sign_in_cipher::game::{Answer, Call, Session};
 
 use crate::vostok::openssl::{self, SslError, Stream};
@@ -41,7 +41,7 @@ pub fn on_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `SSL_get_error`.
 fn answer(ctx: &Context<'_>, call: Call<'_>, stream: &mut Stream<'_>) -> Option<usize> {
     let answer = KEPT.with(ctx.thread(), |kept| {
-        let answer = kept.session.call(call, SKHID, stream);
+        let answer = kept.session.call(call, crate::vostok::build::sign_in_key(), stream);
         kept.last = match answer {
             Answer::Done(_) => SslError::None,
             Answer::WantRead => SslError::WantRead,

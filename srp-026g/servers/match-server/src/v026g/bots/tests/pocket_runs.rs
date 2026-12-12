@@ -125,7 +125,7 @@ fn drive_on(world: Arc<World>, level: u8, start: Vec3, goal: Vec3, until: u32) -
             bot.intent = Intent::to(goal, Pace::Run).within(1.0);
         }
         let mut made = Vec::new();
-        bots.ticks(0, &now, &view, &mut made);
+        bots.ticks(0, &now, &view, None, &mut made);
         for made in made {
             let r = made.input.rotation;
             let turn = (
@@ -436,7 +436,7 @@ fn run_pit(tuning: Tuning, until: u32) -> PitRun {
             }
         }
         let mut made = Vec::new();
-        bots.ticks(0, &now, &view, &mut made);
+        bots.ticks(0, &now, &view, None, &mut made);
         for made in made {
             let r = made.input.rotation;
             let turn = (

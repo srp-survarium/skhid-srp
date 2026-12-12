@@ -89,15 +89,30 @@ fn kept_ammo(index: u8, count: u8) -> Option<u8> {
 /// from the world) past its magazine capacity becomes the capacity, before
 /// the store, so the double-barrel's idle animation picks a handle by no
 /// more than the gun holds (the state has three, 0x30F0EF).
-pub fn keep_magazine_in_capacity(ctx: &mut Context<'_>) {
+pub fn keep_magazine_in_capacity(ctx: &mut Context<'_>, bound: MagazineBound) {
     // SAFETY: the context is this site's: weapon_core::deserialize on the
     // game's thread, EDI its live weapon, its config (capacity) cooked
     // before the load. Only the capacity is read.
-    let capacity = unsafe { raw::site::deserialize_magazine::weapon(ctx).map(|w| read(w.capacity())) };
-    let Some(capacity) = capacity else { return };
+    let Some(weapon) = (unsafe { raw::site::deserialize_magazine::weapon(ctx) }) else { return };
+    let capacity = match bound {
+        // SAFETY: as above.
+        MagazineBound::Capacity => unsafe { read(weapon.capacity()) },
+        MagazineBound::Clips => super::weapon_lab::most_loaded(weapon, ctx.thread()),
+    };
     if (ctx.reg(Reg::Ecx) & 0xff) as u8 > capacity {
         ctx.set_reg8(Reg::Ecx, capacity);
     }
+}
+
+/// What a weapon's loaded rounds are bound by at a load.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MagazineBound {
+    /// Its magazine.
+    Capacity,
+    /// A weapon lab match: a world of another version than the one in force may hold more than the
+    /// magazine now (its version is set after the weapons load); only a double barrel's idle clips
+    /// bound it.
+    Clips,
 }
 
 /// At `deserialize.fire_queue`: a weapon's `m_fire_queue_type` (CL) past its

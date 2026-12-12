@@ -78,6 +78,7 @@ impl MatchHost for TestHost {
             match_level: setup.match_level,
             score_weights: SCORE_WEIGHTS,
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
+            weapon_lab: survarium::v026g::match_msgs::static_info::WeaponLab::Off,
             ladder: None,
             start: survarium::v026g::match_msgs::static_info::Start::Countdown,
         };
