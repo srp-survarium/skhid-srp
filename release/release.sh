@@ -1506,11 +1506,17 @@ if ((patches_ok)) && [[ -n $BASE_ROW ]]; then
     else
         problem "$BASE_LIST: $name: $why"
     fi
-    if [[ -n $rev ]] && ((BASE_REV >= rev)); then
-        problem "$BASE_LIST: the base holds revision $BASE_REV, not below this release's $rev"
+    if [[ -n $rev ]] && ((BASE_REV > rev)); then
+        problem "$BASE_LIST: the base holds revision $BASE_REV, above this release's $rev"
     fi
-    if [[ -z $LIST && -z $resources ]]; then
+    # A base of this release's own revision (build-base --revision) is its content: a folder not
+    # made the base yet still has every file of it (and the files the base leaves out), so its game
+    # runs as the base's would. A base of an earlier revision needs this release's patch over it.
+    if [[ -z $LIST && -z $resources ]] && { [[ -z $rev ]] || ((BASE_REV < rev)); }; then
         problem "$PATCH_LIST offers no patch over the base and this release brings none (--resources): a base's exe requires a patch over it (a folder that was not made the base has none, and its game stops)"
+    fi
+    if [[ -n $rev && -n $resources ]] && ((BASE_REV == rev)); then
+        problem "$BASE_LIST: the base holds this release's revision $rev already: its patch (--resources) cannot go over it"
     fi
 fi
 URLS_CHECKED_LOG=''
