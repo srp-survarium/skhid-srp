@@ -508,7 +508,7 @@ impl LobbyMode {
     }
 
     /// The key of its name in the game's texts: the one the rooms name it by
-    /// (`RoomsText.as`, `MODES`; a test holds the two together).
+    /// (the lobby's table `Modes.tsv`; a test holds the two together).
     pub const fn name_key(self) -> &'static str {
         match self {
             Self::Plain(GameMode::Batteries) => "st_srp_mode_protective_device",
@@ -631,19 +631,17 @@ mod tests {
     use super::super::maps::{self, playable_in};
     use super::*;
 
-    /// The rooms name each mode by the same key (`RoomsText.as`, `MODES`): the site's names and
+    /// The rooms name each mode by the same key (the lobby's table `Modes.tsv`): the site's names and
     /// the game's cannot part.
     #[test]
     fn the_lobby_modes_are_named_as_the_rooms_name_them() {
-        let rooms = include_str!("../../../../flash/lobby_menu/src/survarium/rooms/RoomsText.as");
-        let modes = rooms.split_once("MODES:Object = {").unwrap().1;
-        let modes = modes.split_once("};").unwrap().0;
-        let mut named: Vec<(u8, &str)> = modes
+        let rooms = include_str!("../../../../flash/lobby_menu/tables/survarium/rooms/Modes.tsv");
+        let mut named: Vec<(u8, &str)> = rooms
             .lines()
-            .filter_map(|line| line.trim().strip_prefix('"'))
+            .filter_map(|line| line.strip_prefix("MODES\t"))
             .map(|line| {
-                let (number, key) = line.split_once("\": \"").unwrap();
-                (number.parse().unwrap(), key.trim_end_matches(',').trim_end_matches('"'))
+                let mut cells = line.split('\t');
+                (cells.next().unwrap().parse().unwrap(), cells.next().unwrap())
             })
             .collect();
         named.sort_unstable();

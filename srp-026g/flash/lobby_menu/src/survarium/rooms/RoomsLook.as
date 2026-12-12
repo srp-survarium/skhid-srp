@@ -54,17 +54,11 @@ package survarium.rooms
         // font out a little wider than it measures (the rooms harness's FIT_MARGIN).
         internal static const FIT_SPARE:Number = 0.05;
         private static var _renders:Object = {};
-        // Every version dealt on a free-for-all card has the same yellow tag.
-        private static const MODE_COLOUR:Object = {
-            "4": 0xB23A2A, "5": 0x6E9A3C, "6": 0xE8EEF2, "13": 0x3CB4A8,
-            "8": YELLOW, "9": YELLOW, "10": YELLOW, "11": YELLOW, "14": YELLOW,
-            "15": YELLOW, "16": YELLOW, "18": YELLOW, "19": YELLOW, "20": YELLOW
-        };
-
+        // A mode's tag on a room's card: its colour of Modes.tsv, else the default.
         public static function modeColour(mode:int):uint
         {
-            var colour:* = MODE_COLOUR[String(mode)];
-            return colour != null ? uint(colour) : 0x5A8FB5;
+            var row:Object = RoomsText.modeRow(mode);
+            return row != null && row.colour != "" ? uint(parseInt(row.colour, 16)) : 0x5A8FB5;
         }
 
         // A game's button in a colour: its art tinted, its label left white
@@ -560,41 +554,13 @@ package survarium.rooms
             return small;
         }
 
-        // A row's name by its id in a list of MapRenders.
-        private static function renderName(list:Array, id:int):String
-        {
-            for each (var row:Object in list)
-            {
-                if (row.id == id)
-                    return row.name;
-            }
-            return null;
-        }
-
-        // The library bitmap of a level's picture in a weather, as MapRenders says
-        // (tables/survarium/rooms/MapRenders.tsv, which the site's match
-        // lists are cut by too), its day one when that weather has none: the
-        // picture's tile (<picture>Tile, a third of its size; the picture is
-        // the loading screen's, decoded only while it shows it).
+        // The library bitmap of a level's picture in a weather: the tile of its
+        // configs' loading screen (MapPictures; the site's match lists are cut
+        // from the same).
         private function renderClass(level:int, weather:int):Class
         {
-            var one:String = renderName(MapRenders.ONE, level);
-            if (one != null)
-                return getDefinitionByName(one + TILE) as Class;
-            var base:String = renderName(MapRenders.LIKE, level);
-            if (base == null)
-                base = "Level" + level;
-            try
-            {
-                return getDefinitionByName(base + "_" + renderName(MapRenders.WEATHERS, weather) + TILE) as Class;
-            }
-            catch (e:Error)
-            {
-            }
-            return getDefinitionByName(base + "_day" + TILE) as Class;
+            return MapPictures.tile(level, weather);
         }
-
-        private static const TILE:String = "Tile";
 
         // A one-line field's text whole in its width, with FIT_SPARE of it to
         // spare: its font a point smaller at a time, down to `smallest`, and
