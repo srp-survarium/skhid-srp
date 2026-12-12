@@ -1465,7 +1465,7 @@ game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur of
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
 
-**Accumulating resolve** (`temporal-aa@8` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
+**Accumulating resolve** (`temporal-aa@10` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
 "the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
 its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
 still view; in motion they decide per pixel and per frame whether the other sample may count, and
@@ -1534,6 +1534,30 @@ and the projection's offset the resolve reads were shown by a debug build drawin
 corner (each the place the rig's log has for that frame). Not seen: a moving character or the gun
 (no player in a capture), Windows, other GPUs, the pass's GPU time (it reads 32 texels a pixel, 40
 where the sub-pixel test runs; `@4` 30 and 38).
+
+**Idle animation** (`temporal-aa@10`, 2026-12-12). The owner saw intermittent blur as the lobby
+character idled. A skinned mesh writes the object flag and a zero vector even while the pose
+changes. With a fixed camera, `@8` could keep about nine tenths of the last pose at the same
+pixel whenever its colour still fit the new 3 × 3 neighbourhood.
+
+On those pixels the history lookup lands exactly on the texel. One load gives its colour.
+The other four reads sample the quadrants of a 3 × 3 tent shifted by the inverse screen jitter
+to line up with the current frame's tent. A change in the tent's Y raises the minimum share of
+the current frame up to 0.8. The tolerance accounts for quantization, local contrast and how
+much the centre's change differs from the tent's. The last term keeps a thin stitch hit by
+only some jitter samples from flashing. This also applies to held meshes in matches. The
+surrounding rings still guard against camera movement alone. Both history paths take five
+reads per pixel before the thin-detail test.
+
+Measured the two packs' DXBC under Wine D3D11 on the CPU, feeding the 8-bit result back over
+96 synthetic frames with all eight jitter positions (`private/taa-history-check/idle/`).
+Mean absolute error against the supersampled current pose fell from 12.15 to 8.03 levels for
+a swaying textured surface and from 5.68 to 4.48 for slower, lower-contrast motion. Mean
+frame-to-frame change at rest rose from 0.440 to 0.449 and 0.263 to 0.269 levels respectively.
+The largest steps at rest rose from 11 to 15 and 10 to 13. With identical history, the RGB
+control changed only flagged zero-vector pixels. With feedback, the thin-detail test also saw
+changes up to three pixels outside the mark in that sequence. Live lobby appearance and GPU
+cost remain unmeasured.
 
 ### 10.2 Motion blur
 
