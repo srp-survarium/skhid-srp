@@ -7,6 +7,7 @@ va	name	source	ret_cleanup	result
 0x000147e0	on_mounted_resources	manual	0	
 0x000148b0	on_mounted_user_data	manual	0	
 0x0001b7b0	vostok::timing::timer::elapsed_ticks	manual	0	EDX:EAX: (QueryPerformanceCounter - [esi+8]) x [esi+10h] (_ftol2 0x424B86) + [esi]
+0x0001c210	vostok::fs_new::crc32 table initializer [descriptive]	manual	0	void; initializes the 256 reflected CRC-32 words at 0x225FD68, then sets the byte at 0x225FD64 (0x1C210..0x1C2CA)
 0x0001c410	vostok::memory::mt_free	manual	0	
 0x0001c450	vostok::engine::scaleform_log_output	manual	0	none; cdecl (unsigned char kind, const char *text), its __FUNCSIG__ string 0x9DBF98: Scaleform's log callback (initialize_system 0x2AE59C stores it at 0x1F1DA0C; the GFx log 0x2AE640 calls it with 2 for an error, 3 for a warning, 1 for the rest, which it drops); kind 2 and 3 copy the text into a buffer_string of 800h and write it through logging::log_message 0x111ED0 (channel "scaleform", format "%s", file ".\engine_scaleform_initialize.cpp" 0x9DBF60) at verbosity 3 and 2
 0x0001c6a0	vostok::memory::mt_allocate	manual	0	EAX: the memory; 0 when [1F1D61Bh] is set or the MT allocator has none
@@ -137,6 +138,7 @@ va	name	source	ret_cleanup	result
 0x00040eb0	vostok::fs_new::windows_hdd_file_system::find_next	manual	8	
 0x00040f00	vostok::fs_new::windows_hdd_file_system::find_close	manual	8	
 0x000411e0	vostok::fs_new::physical_path_info_data::physical_path_info_data	manual	0	
+0x00041fb0	vostok::fs_new::path_crc32	manual	0	EAX
 0x00042d30	vostok::vfs::archive_mounter::archive_mounter	manual	0	EAX: the mounter
 0x00043320	vostok::vfs::archive_mounter::mount_fat	manual	8	
 0x00044760	vostok::vfs::query_mount_arguments::query_mount_arguments	manual	0	

@@ -389,6 +389,9 @@ va	name	location	role	basis
 0x00040f00	vostok::fs_new::windows_hdd_file_system::find_close	stack+4	low handle word	observed
 0x000411e0	vostok::fs_new::physical_path_info_data::physical_path_info_data	ESI	path-info-data destination	observed
 0x000411e0	vostok::fs_new::physical_path_info_data::physical_path_info_data	EDI	path-info-data source	observed
+0x00041fb0	vostok::fs_new::path_crc32	EDI	data: the path bytes (find_no_branch_lock loads the buffer at 0x45298, calls 0x41FB0 at 0x452A9)	observed
+0x00041fb0	vostok::fs_new::path_crc32	EAX	start_value: the previous hash, zero for a fresh path (0x4529F; reflected at 0x41FB3)	observed
+0x00041fb0	vostok::fs_new::path_crc32	entry ESP+4	size: path byte length, consumed as a signed loop bound (0x4529E, 0x41FC7); caller discards the argument	observed
 0x00042d30	vostok::vfs::archive_mounter::archive_mounter	EDI	archive_mounter storage	observed
 0x00042d30	vostok::vfs::archive_mounter::archive_mounter	EAX	forwarded to mounter::mounter 0x466F0	observed
 0x00042d30	vostok::vfs::archive_mounter::archive_mounter	ECX	forwarded to mounter::mounter 0x466F0	observed
