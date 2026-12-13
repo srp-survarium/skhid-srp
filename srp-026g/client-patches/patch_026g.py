@@ -3817,7 +3817,11 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x390000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307, 0x340000 until patch 300's looks made ahead, 0x360000 until the lobby stack of revision 88 (99.7 % of it), 0x370000 until the merges of 2026-12-10 (99.9 % of it, 4,388 bytes left), 0x380000 until Sponge and Rattle
+# Earlier limits were 0x100000 through patch 120, 0x180000 through 160,
+# 0x310000 through 269, then 0x320000, 0x340000 and 0x360000. The lobby
+# stack in revision 88 took the limit to 0x370000, the December 10 merges
+# to 0x380000, Sponge and Rattle to 0x390000 and Vostok to 0x3a0000.
+ARENA_LIMIT = 0x3a0000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

@@ -96,11 +96,8 @@ fn rule(thread: &Thread, weapon: WeaponId, kick: ::recoil::Kick) -> (Weapon, Str
 /// weapon_core::weapon_core, its recoil loaded: the weapon's own values.
 pub fn on_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some((weapon, keys)) = game::loaded(ctx) else { return Flow::Continue };
-    let tuning = Tuning::parse(keys).unwrap_or_else(|key| {
-        log::line(&[Piece::Text("recoil: a weapon's "), Piece::Text(key.name()),
-            Piece::Text(" is no value; the weapon has none of the recoil's new keys")]);
-        Tuning::STOCK
-    });
+    // the server's game data check reads every weapon's keys by the same parse and refuses a value it cannot read
+    let tuning = Tuning::parse(keys).unwrap_or_else(|key| panic!("recoil: a weapon's {} is no value", key.name()));
     let said = TUNED.with(ctx.thread(), |table| {
         let room = table.made(weapon, tuning);
         let first = !room && !table.full;
@@ -158,7 +155,7 @@ pub fn on_saved(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(loading) = Loading::at(ctx) {
         let weapon = loading.weapon();
-        let streak = loading.streak().unwrap_or(Streak::FIRST);
+        let streak = loading.streak();
         TUNED.with(ctx.thread(), |table| table.set_streak(weapon, streak));
     }
     Flow::Continue

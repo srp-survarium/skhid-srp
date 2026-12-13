@@ -20,7 +20,10 @@
 //! ssao_radius and ssao_intensity). A map with ao_radius below 0 keeps 0.26g's
 //! programs (on the 0.21 ports, the lighting pack's guarded copy of quality 1),
 //! which get the radius's magnitude: the per-map switch. Quality 0 runs no pass
-//! at all, as before. Presentation only: nothing a match computes reads it.
+//! at all, as before. Patch 350's scenes take a third pair (4 and 5):
+//! 0.11e's depth comparison, with the original weather's saturation and
+//! radius. Its light shaders decode 1.0 at 102/255 in the R8 target.
+//! Presentation only: nothing a match computes reads it.
 //!
 //! The stage's first pass (decode_position.ps into the half-resolution
 //! `$user$frame_position_downsampled`, render target 1) is drawn only for a
@@ -35,74 +38,59 @@
 
 use core::ffi::CStr;
 
-use crate::vostok::effect_compile::CompilerId;
+use crate::vostok::effect_compile::{CompilerId, ROUNDS};
+use crate::vostok::render_stage::{self, StageSite};
 use crate::vostok::ssao::{self, CompileSite, Pass};
-use crate::vostok::{self, Context, Flow, Lock, NoExit};
+use crate::vostok::{self, Context, Flow, Lock, NoExit, Reg};
 
-/// The program of a pass in the contact round.
-fn contact_program(pass: Pass) -> &'static CStr {
-    match pass {
-        Pass::Quality1 => c"ssao_contact",
-        Pass::Quality23 => c"ssao_contact_hq",
-    }
-}
-
-/// The programs the SSAO pass draws with.
+/// Each extra compile appends one pair of techniques in quality order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Program {
-    /// 0.26g's own (techniques 0 and 1).
-    Stock,
-    /// The contact twins (techniques 2 and 3).
+enum Pair {
     Contact,
+    V011w,
 }
 
-/// The program of a map: the contact one when its ao_radius is 0 or more. A
-/// radius that is no number keeps 0.26g's.
-fn program(radius: f32) -> Program {
-    if radius >= 0.0 { Program::Contact } else { Program::Stock }
-}
+impl Pair {
+    fn shader(self, pass: Pass) -> &'static CStr {
+        match (self, pass) {
+            (Self::Contact, Pass::Quality1) => c"ssao_contact",
+            (Self::Contact, Pass::Quality23) => c"ssao_contact_hq",
+            (Self::V011w, Pass::Quality1) => c"ssao_accumulation_low_v011w",
+            (Self::V011w, Pass::Quality23) => c"ssao_accumulation_high_v011w",
+        }
+    }
 
-/// The technique the pass applies: 0.26g's `stock` (0 or 1), or its contact
-/// twin (2 or 3).
-fn technique(stock: u32, program: Program) -> u32 {
-    match program {
-        Program::Stock => stock,
-        Program::Contact => stock + 2,
+    fn technique(self, stock: u32) -> u32 {
+        match self {
+            Self::Contact => stock + 2,
+            Self::V011w => stock + 4,
+        }
     }
 }
 
-// ---------------------------------------------------------------------------
-// The compile: the effect's two techniques once more with the new program.
-
-/// Compiles at once: one per resource thread at most.
-const ROUNDS: usize = 64;
-
-/// The compilers in their contact round.
-struct Rounds([Option<CompilerId>; ROUNDS]);
+/// One compile per resource thread. No entry during the native round.
+struct Rounds([Option<(CompilerId, Pair)>; ROUNDS]);
 
 impl Rounds {
-    const fn new() -> Rounds {
-        Rounds([None; ROUNDS])
+    const fn new() -> Self {
+        Self([None; ROUNDS])
     }
 
-    fn contact(&self, compiler: CompilerId) -> bool {
-        self.0.contains(&Some(compiler))
+    fn pair(&self, compiler: CompilerId) -> Option<Pair> {
+        self.0.iter().flatten().find(|(id, _)| *id == compiler).map(|&(_, pair)| pair)
     }
 
-    /// The compile by `compiler` is at its end: true to compile the contact
-    /// round next, false when it was the contact round.
-    fn end(&mut self, compiler: CompilerId) -> bool {
-        match self.0.iter().position(|slot| *slot == Some(compiler)) {
-            Some(i) => {
-                self.0[i] = None;
-                false
-            }
-            None => {
-                let free = self.0.iter_mut().find(|slot| slot.is_none()).expect("fewer compiles at once than ROUNDS");
-                *free = Some(compiler);
-                true
-            }
-        }
+    /// Stock -> contact -> 0.11e -> return to the effect cook.
+    fn end(&mut self, compiler: CompilerId) -> Option<Pair> {
+        let index = self.0.iter().position(|slot| slot.is_some_and(|(id, _)| id == compiler))
+            .or_else(|| self.0.iter().position(Option::is_none)).expect("one compile per resource thread");
+        let next = match self.0[index] {
+            None => Some(Pair::Contact),
+            Some((_, Pair::Contact)) => Some(Pair::V011w),
+            Some((_, Pair::V011w)) => None,
+        };
+        self.0[index] = next.map(|pair| (compiler, pair));
+        next
     }
 }
 
@@ -110,27 +98,27 @@ static ROUNDS_NOW: Lock<Rounds> = Lock::new(Rounds::new());
 
 fn begin_pass(ctx: &mut Context<'_>, pass: Pass) -> Flow<NoExit> {
     let compiler = ssao::compiler_id(ctx, CompileSite::Pass(pass));
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.contact(compiler)) {
-        ssao::set_pixel_shader(ctx, pass, contact_program(pass));
+    if let Some(pair) = ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.pair(compiler)) {
+        ssao::set_pixel_shader(ctx, pass, pair.shader(pass));
     }
     Flow::Continue
 }
 
-/// `ssao_accumulation.begin_pass0`: technique 0, or 2 in the contact round.
+/// `ssao_accumulation.begin_pass0`: techniques 0, 2 and 4.
 pub fn on_pass0(ctx: &mut Context<'_>) -> Flow<NoExit> {
     begin_pass(ctx, Pass::Quality1)
 }
 
-/// `ssao_accumulation.begin_pass1`: technique 1, or 3 in the contact round.
+/// `ssao_accumulation.begin_pass1`: techniques 1, 3 and 5.
 pub fn on_pass1(ctx: &mut Context<'_>) -> Flow<NoExit> {
     begin_pass(ctx, Pass::Quality23)
 }
 
 /// `ssao_accumulation.compiled`: after the stock round, back to technique 0's
-/// start for the contact round.
+/// start for each extra pair.
 pub fn on_compiled(ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnCompiledExit> {
     let compiler = ssao::compiler_id(ctx, CompileSite::End);
-    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler)) {
+    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler)).is_some() {
         Flow::Exit(vostok::AoContactOnCompiledExit::Technique)
     } else {
         Flow::Continue
@@ -150,10 +138,33 @@ pub fn on_decode_position(_ctx: &mut Context<'_>) -> Flow<vostok::AoContactOnDec
     }
 }
 
-/// `ssao.technique`: the contact twin on a map that takes it.
+fn alpha(ctx: &Context<'_>, site: StageSite) -> bool {
+    crate::v011w_render::uses_alpha_lighting(ctx, render_stage::drawn_scene(ctx, site))
+}
+
+/// The 0.11e shaders read 2.5 * R8. Clear to its exact neutral value
+/// when the stage skips SSAO, including when quality is set to off.
+pub fn on_clear_full(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if alpha(ctx, StageSite::SsaoClear) {
+        ctx.set_reg(Reg::Eax, 102);
+    }
+    Flow::Continue
+}
+
+fn technique(stock: u32, radius: f32, alpha: bool) -> u32 {
+    if alpha {
+        Pair::V011w.technique(stock)
+    } else if radius >= 0.0 {
+        Pair::Contact.technique(stock)
+    } else {
+        stock
+    }
+}
+
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let (stock, radius) = ssao::technique_at(ctx);
-    ssao::set_technique(ctx, technique(stock, program(radius)));
+    let selected = technique(stock, radius, alpha(ctx, StageSite::SsaoTechnique));
+    ssao::set_technique(ctx, selected);
     Flow::Continue
 }
 
@@ -172,31 +183,37 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_compile_runs_the_contact_round_once() {
+    fn resource_threads_progress_independently_and_release_their_compiler() {
         let mut rounds = Rounds::new();
         let (a, b) = (CompilerId::for_test(1), CompilerId::for_test(2));
-        assert!(!rounds.contact(a));
-        assert!(rounds.end(a));
-        assert!(rounds.contact(a));
-        assert!(rounds.end(b));
-        assert!(!rounds.end(a));
-        assert!(!rounds.contact(a));
-        assert!(rounds.contact(b));
+        assert_eq!(rounds.pair(a), None);
+        assert_eq!(rounds.end(a), Some(Pair::Contact));
+        assert_eq!(rounds.end(b), Some(Pair::Contact));
+        assert_eq!(rounds.end(a), Some(Pair::V011w));
+        assert_eq!(rounds.pair(b), Some(Pair::Contact));
+        assert_eq!(rounds.end(a), None);
+        assert_eq!(rounds.pair(a), None);
+        assert_eq!(rounds.end(b), Some(Pair::V011w));
+        assert_eq!(rounds.end(b), None);
+        assert_eq!(rounds.end(a), Some(Pair::Contact));
     }
 
     #[test]
-    fn a_map_takes_the_contact_program_unless_its_radius_is_below_0() {
-        assert_eq!(technique(0, program(1.25)), 2);
-        assert_eq!(technique(1, program(1.5)), 3);
-        assert_eq!(technique(0, program(0.0)), 2);
-        assert_eq!(technique(0, program(-1.25)), 0);
-        assert_eq!(technique(1, program(-0.5)), 1);
-        assert_eq!(technique(0, program(f32::NAN)), 0);
+    fn only_alpha_scenes_take_the_last_pair() {
+        for stock in [0, 1] {
+            assert_eq!(technique(stock, 1.5, true), stock + 4);
+            assert_eq!(technique(stock, 1.5, false), stock + 2);
+            assert_eq!(technique(stock, 0.0, false), stock + 2);
+            assert_eq!(technique(stock, -0.5, false), stock);
+            assert_eq!(technique(stock, f32::NAN, false), stock);
+        }
     }
 
     #[test]
     fn each_quality_has_its_program() {
-        assert_eq!(contact_program(Pass::Quality1), c"ssao_contact");
-        assert_eq!(contact_program(Pass::Quality23), c"ssao_contact_hq");
+        assert_eq!(Pair::Contact.shader(Pass::Quality1), c"ssao_contact");
+        assert_eq!(Pair::Contact.shader(Pass::Quality23), c"ssao_contact_hq");
+        assert_eq!(Pair::V011w.shader(Pass::Quality1), c"ssao_accumulation_low_v011w");
+        assert_eq!(Pair::V011w.shader(Pass::Quality23), c"ssao_accumulation_high_v011w");
     }
 }

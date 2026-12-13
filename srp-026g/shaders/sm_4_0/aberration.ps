@@ -129,10 +129,18 @@ float3 overdose(float3 colour, float2 uv, float carried)
 }
 #endif
 
+#ifdef V011W_ABERRATION
+#include "../v011w/aberration.h"
+#endif
+
 float4 main(Input input) : SV_TARGET
 {
     float2 uv = input.uv;
-#if ABERRATION
+#ifdef V011W_ABERRATION
+    // 0.11e uses the same radial power and zero centre shift in all
+    // three weather materials. The red channel carries the edge amount.
+    float3 colour = radial_aberration(uv, aberration_parameters.x, 0.f, 0.8f);
+#elif ABERRATION
     float2 centred = uv - 0.5;
     float3 colour;
     colour.r = frame(centred * (1.0 + aberration_parameters.x * screen_res.z) + 0.5).r;

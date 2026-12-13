@@ -60,8 +60,12 @@ simulator); the check `client-patches/check_recoil_026g.py`.
 
 - **A first shot** is also the first since the weapon was taken in hand or reloaded.
 - **A value that cannot be one** (not a number; negative but for a growth or its limit; a
-  growth's limit without a growth): the weapon has none of the keys, and the patches' log says
-  which key.
+  growth's limit without a growth) is refused where the content is made and loaded: by
+  `content_edit.py` (a `weapon-stats.tsv` row), and by the server's game data load
+  (`survarium::v026g::weapons`, which parses every weapon's keys once with `recoil::Tuning::parse`
+  and hands the bots that `Tuning`; `srp-check-game-data` refuses the release's data). The game
+  parses its own config with the same function and stops on one; the wiki's simulator draws
+  nothing for a custom gun with one.
 - **When they are read:** once, when the weapon is made (weapon_core's constructor, after the
   game's own recoil loader), with whatever its modifications did to its config; kept by the
   weapon's address until it is destroyed. Room for 256 weapons with keys at once; one more has

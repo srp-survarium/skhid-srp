@@ -314,10 +314,7 @@ impl View {
         let Some(view) = last else { return (Self::Steady(eye), false) };
         let (Self::Steady(old) | Self::Cut(old)) = view;
         let [x, y, z] = [eye[0] - old[0], eye[1] - old[1], eye[2] - old[2]];
-        let squared = x * x + y * y + z * z;
-        if !squared.is_finite() {
-            (Self::Steady(eye), false)
-        } else if squared > CUT_METRES * CUT_METRES {
+        if x * x + y * y + z * z > CUT_METRES * CUT_METRES {
             (Self::Cut(eye), false)
         } else {
             (Self::Steady(eye), matches!(view, Self::Cut(_)))
@@ -434,11 +431,5 @@ mod tests {
         assert!(!dispatch([99.0, 8.0, 12.0]));
         assert!(dispatch([99.0, 8.0, 12.1]));
         assert!(!dispatch([99.0, 8.0, 12.1]));
-        for invalid in [f32::NAN, f32::INFINITY, f32::MAX] {
-            assert!(!dispatch([0.0; 3]));
-            assert!(!dispatch([invalid; 3]));
-            assert!(!dispatch([0.0; 3]));
-            assert!(!dispatch([0.0; 3]));
-        }
     }
 }

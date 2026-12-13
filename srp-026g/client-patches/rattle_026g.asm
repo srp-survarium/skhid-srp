@@ -80,7 +80,7 @@ construct:
     push ecx                          ; the root
     push dword [esp + 0xC]            ; the scene
     push dword [esp + 0xC]            ; the memory
-    call RATTLE_CONSTRUCT             ; eax the object, 0 for no memory
+    call RATTLE_CONSTRUCT             ; eax the object (the cook calls with memory, 0x25E716)
     pop ecx
     push ecx
     push eax

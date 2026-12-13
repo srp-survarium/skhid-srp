@@ -513,6 +513,13 @@ class WeaponTable(unittest.TestCase):
     def out(self, out, name):
         return bytearray((out / ce.stats_config(WEAPON, name)).read_bytes())
 
+    def test_a_row_the_recoil_parse_refuses_is_refused(self):
+        # a growth's limit without its growth (recoil::Tuning::parse refuses it; the game would play stock)
+        with self.assertRaisesRegex(ValueError, 'wpn_a: top_growth_limit without a top_growth'):
+            row_of(table({'wpn_a': {'top_growth_limit': '3'}}), 'wpn_a')
+        self.assertEqual(row_of(table({'wpn_a': {'top_growth': '0.1', 'top_growth_limit': '3'}}), 'wpn_a')['top_growth'],
+                         '0.1')
+
     def test_each_cell_is_its_configs_value_and_every_card_follows(self):
         text = table({'wpn_a': cells_of('0.5', k_damage=1.5), 'wpn_b': cells_of('0.45'), 'wpn_c': cells_of('0.3')})
         result, out = self.run_table(text, {'wpn_a': weapon(0.55, '55'), 'wpn_b': weapon(0.45, '40'),

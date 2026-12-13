@@ -338,11 +338,12 @@ pub enum Artefact {
 
 impl Artefact {
     /// What an untouched artefact of it (free, never activated) saves after
-    /// artefact_base's record: the Sponge's fields unarmed.
-    pub fn untouched_own(self) -> &'static [u8] {
+    /// artefact_base's record: the Sponge's fields unarmed (`sponge::record`'s
+    /// writer of a held one).
+    pub fn untouched_own(self, out: &mut impl Extend<u8>) {
         match self {
-            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx | Artefact::Rattle => &[],
-            Artefact::Sponge => &SPONGE_UNARMED,
+            Artefact::Lifebone | Artefact::Spring | Artefact::Onyx | Artefact::Rattle => {}
+            Artefact::Sponge => sponge::record::write_bytes(&sponge::record::Saved::Held { base: 0 }, out),
         }
     }
 
@@ -367,10 +368,6 @@ enum Activated {
     Spring,
     Onyx,
 }
-
-/// A Sponge's own fields unarmed (`sponge::record::write` of
-/// `Saved::Held`): no fuse, no pin, not thrown, no contact, nobody, no hold.
-const SPONGE_UNARMED: [u8; 9] = [0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0xFF, 0];
 
 /// An anomaly's state: its zone groups.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -2707,14 +2704,8 @@ mod tests {
 
     /// The Sponge's own fields as the patch writes them.
     fn own(saved: &sponge::record::Saved) -> Vec<u8> {
-        use sponge::record::Field;
         let mut out = Vec::new();
-        sponge::record::write(saved, |field| match field {
-            Field::U32 { value, .. } => out.extend(value.to_le_bytes()),
-            Field::U8 { value, .. } => out.push(value),
-            Field::Matrix { value, .. } => value.iter().for_each(|v| out.extend(v.to_le_bytes())),
-            Field::Float3 { value, .. } => value.iter().for_each(|v| out.extend(v.to_le_bytes())),
-        });
+        sponge::record::write_bytes(saved, &mut out);
         out
     }
 
@@ -2779,14 +2770,6 @@ mod tests {
             thrower: Thrower::Nobody,
             hold: Hold::Free,
         }
-    }
-
-    #[test]
-    fn a_sponges_unarmed_record_is_the_patchs() {
-        use sponge::record::Saved;
-        assert_eq!(own(&Saved::Held { base: 0 }), SPONGE_UNARMED);
-        assert_eq!(Artefact::Sponge.untouched_own(), SPONGE_UNARMED);
-        assert_eq!(Artefact::Onyx.untouched_own(), [0u8; 0]);
     }
 
     #[test]

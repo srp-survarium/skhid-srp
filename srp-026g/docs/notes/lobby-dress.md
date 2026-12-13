@@ -466,9 +466,9 @@ look (`Hands`: the weapon's dict id and records), not the armour's: no skin can 
   `srp_near_modules(weapon id, module id, slot, ...)` in place of `srp_near_items`: each owned
   module the list shows that a double click would put in a slot (`UpgradeWindow.nearSlot`, its
   `slotFor`), the one under the pointer first. The exe reads each into the change patch 48 queues
-  for that click: the module's id, the dict id its record on the weapon holds (a scope's: the
-  variant made for that weapon, the first scope entry whose `srp_scope_fit` names the scope and the
-  weapon, as patch 48's record_dict finds it), the slot. 24 at most.
+  for that click. Each change carries the module's item id, its own dictionary id and the slot.
+  Scopes have used their own dictionary ids since revision 69. The preload and the click must
+  agree for the window to reuse the prepared player. The list holds up to 24 modules.
 - **Made ahead.** After a frame that made no player (patch 45 draws the window's weapon at the
   bench only at such a frame; a cook asked at every frame would keep it under the floor), the frame
   asks for the player of "the window's kit with the nearest module put on", then each item the

@@ -74,6 +74,18 @@ pub enum Field {
     Float3 { name: &'static str, line: u32, value: [f32; 3] },
 }
 
+impl Field {
+    /// Its bytes in a world: little-endian, no padding.
+    pub fn put_bytes(self, out: &mut impl Extend<u8>) {
+        match self {
+            Field::U32 { value, .. } => out.extend(value.to_le_bytes()),
+            Field::U8 { value, .. } => out.extend([value]),
+            Field::Matrix { value, .. } => out.extend(value.iter().flat_map(|v| v.to_le_bytes())),
+            Field::Float3 { value, .. } => out.extend(value.iter().flat_map(|v| v.to_le_bytes())),
+        }
+    }
+}
+
 /// The explosion's transform after the zone's record (0.28 wrote its
 /// geometry's, which is the explosion's).
 pub fn cloud_transform(value: [f32; 16]) -> Field {
@@ -130,6 +142,11 @@ pub fn write(saved: &Saved, mut put: impl FnMut(Field)) {
     put(Field::U8 { name: "m_contact", line: 0x48, value: armed.map_or(0, |a| wire_contact(a.contact)) });
     put(Field::U8 { name: "m_zone_owner", line: 0x49, value: wire_thrower(thrower) });
     put(Field::U8 { name: "m_throw_state_holds", line: 0x4A, value: wire_hold(hold) });
+}
+
+/// [`write`]'s bytes, as a world holds them.
+pub fn write_bytes(saved: &Saved, out: &mut impl Extend<u8>) {
+    write(saved, |field| field.put_bytes(out));
 }
 
 /// Why bytes are no sponge's: where (from the start of the slice) and what.
@@ -275,12 +292,7 @@ mod tests {
 
     fn bytes(saved: &Saved) -> Vec<u8> {
         let mut out = Vec::new();
-        write(saved, |field| match field {
-            Field::U32 { value, .. } => out.extend_from_slice(&value.to_le_bytes()),
-            Field::U8 { value, .. } => out.push(value),
-            Field::Matrix { value, .. } => value.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes())),
-            Field::Float3 { value, .. } => value.iter().for_each(|v| out.extend_from_slice(&v.to_le_bytes())),
-        });
+        write_bytes(saved, &mut out);
         out
     }
 

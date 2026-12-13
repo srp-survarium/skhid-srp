@@ -67,7 +67,10 @@
 //!   anyone joins it from the list; it is still its owner's to start.
 //!
 //! - A public bot vote ([`Host::Level`]) fills each side up to five at
-//!   the vote's end, then grows to eight per side as humans join.
+//!   the vote's end, then grows to eight per side as humans join. A card's
+//!   row is its own ([`Row`], dealt with it): BOTS from the maps whose
+//!   bots' files are ready, PvP from the whole pool, a day map on either
+//!   (the owner's of 2026-12-13: "Let the day maps be both").
 //! - The standing FFA room ([`Host::Lobby`]; the owner's of
 //!   2026-12-01: "one always open room on lvl 15 which is just ffa
 //!   everywhere", "named FFA-only", "join only"): there with nobody in it,
@@ -228,6 +231,31 @@ impl Host {
     }
 }
 
+/// The row of its ballot a card is dealt on: what its match is played as.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Row {
+    /// The room's own: humans alone in an open room (a mixed room's PvP
+    /// row), a private room's as its door says ([`Room::bots_for`]).
+    Room,
+    /// A mixed room's BOTS row: a public bot round, five a side at its
+    /// start ([`BOT_START`]), growing to eight ([`BOT_SIDE`]).
+    Bots,
+}
+
+/// A card of a vote: its row and what its match plays.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Card {
+    pub row: Row,
+    pub played: Played,
+}
+
+impl Card {
+    /// Whether its match is a public bot round.
+    pub fn bots(self) -> bool {
+        self.row == Row::Bots
+    }
+}
+
 /// A public bot match grows from five to eight places per side.
 /// The four remaining lifetime profiles can replace bots during play.
 pub const BOT_START: usize = 5;
@@ -273,8 +301,13 @@ pub struct Room {
     pub key: u32,
     pub host: Host,
     pub spec: Spec,
-    /// The `maps_dict` ids the vote's cards are drawn from.
+    /// The `maps_dict` ids the vote's cards are drawn from: a mixed room's
+    /// PvP row's.
     pub pool: Vec<MapId>,
+    /// The ids a mixed room's BOTS row is drawn from: those of its pool
+    /// whose bots' files were ready when it was made. None in any other
+    /// room, which has no such row.
+    pub bot_pool: Vec<MapId>,
     /// Its members' accounts, in the order they came (a squad mate right
     /// after its mate): the first is its owner.
     pub members: Vec<u32>,
@@ -282,11 +315,11 @@ pub struct Room {
     /// The cards of the vote now; empty while it waits. An open room's
     /// free-for-all card plays its twist or none, drawn with the card
     /// ([`Rooms::deal`]); a private room's is plain.
-    pub cards: Vec<Played>,
+    pub cards: Vec<Card>,
     /// Each voter's card.
     pub votes: HashMap<u32, u8>,
     /// What its last match played; none yet.
-    pub last: Option<Played>,
+    pub last: Option<Card>,
     /// Its match just ended: the next vote is `RoomRules::after_match` longer.
     pub after_match: bool,
     /// The members in its match now.
@@ -335,12 +368,13 @@ pub struct ChatLine {
 
 impl Room {
     /// A room with nobody in it yet, its vote's `cards` there.
-    fn new(key: u32, host: Host, spec: Spec, pool: Vec<MapId>, cards: Vec<Played>, serial: u32) -> Self {
+    fn new(key: u32, host: Host, spec: Spec, pool: Vec<MapId>, bot_pool: Vec<MapId>, cards: Vec<Card>, serial: u32) -> Self {
         Self {
             key,
             host,
             spec,
             pool,
+            bot_pool,
             members: Vec::new(),
             stage: Stage::Waiting,
             cards,
@@ -495,11 +529,6 @@ impl Room {
         self.spec.door.players() == Players::WithBots
     }
 
-    /// A mixed ballot always draws its two rows from disjoint pools.
-    pub fn bot_card(&self, card: Played) -> bool {
-        self.host.mixed() && super::pvb::MAPS.contains(&card.map().id)
-    }
-
     /// Without opposition every possible winner must be a bot map.
     pub fn bot_vote_leads(&self) -> bool {
         if !self.host.mixed() || self.votes.is_empty() {
@@ -509,12 +538,12 @@ impl Room {
         let most = tally.iter().copied().max().unwrap_or(0);
         most > 0
             && self.cards.iter().zip(tally)
-                .all(|(&card, n)| n < most || self.bot_card(card))
+                .all(|(&card, n)| n < most || card.bots())
     }
 
     pub fn playing_bots(&self) -> bool {
         matches!(self.stage, Stage::InMatch { .. })
-            && self.last.is_some_and(|card| self.bot_card(card))
+            && self.last.is_some_and(Card::bots)
     }
 
     pub fn bots_for(&self, seated: [usize; 2]) -> [usize; 2] {
@@ -525,8 +554,8 @@ impl Room {
         }
     }
 
-    pub fn opening_bots(&self, played: Played, seated: [usize; 2]) -> [usize; 2] {
-        if self.bot_card(played) {
+    pub fn opening_bots(&self, card: Card, seated: [usize; 2]) -> [usize; 2] {
+        if card.bots() {
             seated.map(|on| BOT_START.saturating_sub(on))
         } else {
             self.bots_for(seated)
@@ -558,7 +587,7 @@ impl Room {
     /// The card that leads the vote alone: what the room list shows before
     /// the start. `None` on a tie or with no votes (the start then draws
     /// one at random, [`Room::winner`]).
-    pub fn leading(&self) -> Option<Played> {
+    pub fn leading(&self) -> Option<Card> {
         let tally = self.tally();
         let most = *tally.iter().max()?;
         if most == 0 || tally.iter().filter(|&&votes| votes == most).count() > 1 {
@@ -570,7 +599,7 @@ impl Room {
 
     /// What the vote chose: the card with the most votes; of several
     /// alike (or none voted for) one at random. `None` with no cards.
-    pub fn winner(&self, below: &mut impl FnMut(usize) -> usize) -> Option<Played> {
+    pub fn winner(&self, below: &mut impl FnMut(usize) -> usize) -> Option<Card> {
         let tally = self.tally();
         let most = *tally.iter().max()?;
         let tied: Vec<usize> = (0..tally.len()).filter(|&i| tally[i] == most).collect();
@@ -582,9 +611,9 @@ impl Room {
 /// What the lobby must do now ([`Rooms::tick`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Due {
-    /// The room's vote and wait are over: its match is to play `played`,
+    /// The room's vote and wait are over: its match is to play `card`,
     /// the vote's winner then.
-    Start { key: u32, played: Played },
+    Start { key: u32, card: Card },
 }
 
 /// Why an owner's Start did nothing ([`Rooms::start`]).
@@ -884,19 +913,19 @@ impl Rooms {
         let key = self.new_key(below).ok_or(Refused::TooMany)?;
         let serial = self.next_serial();
         // The vote is always there: its cards from the start.
-        let host = if matches!(spec.door, Door::Open { .. })
+        let bot_pool: Vec<MapId> = pool.iter().copied().filter(|id| bot_maps.contains(id)).collect();
+        let (host, bot_pool) = if matches!(spec.door, Door::Open { .. })
             && self.level_room(spec.door.max_level()).is_some()
-            && pool.iter().any(|id| bot_maps.contains(id))
+            && !bot_pool.is_empty()
         {
-            pool.retain(|id| !super::pvb::MAPS.contains(id) || bot_maps.contains(id));
             spec.min_players = 1;
             spec.size = BOT_SIDE as u8;
-            Host::Overflow(owner)
+            (Host::Overflow(owner), bot_pool)
         } else {
-            Host::Player(owner)
+            (Host::Player(owner), Vec::new())
         };
-        let cards = Self::deal(host, &pool, spec.door, below);
-        let mut room = Room::new(key, host, spec, pool, cards, serial);
+        let cards = Self::deal(host, &pool, &bot_pool, spec.door, below);
+        let mut room = Room::new(key, host, spec, pool, bot_pool, cards, serial);
         room.add_member(owner, None);
         self.rooms.insert(key, room);
         self.of_account.insert(owner, key);
@@ -918,7 +947,7 @@ impl Rooms {
         pool: Vec<MapId>,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Result<u32, Refused> {
-        self.stand_as(Host::Lobby, spec, pool, below)
+        self.stand_as(Host::Lobby, spec, pool, Vec::new(), below)
     }
 
     pub fn level_room(&self, max_level: u8) -> Option<&Room> {
@@ -926,10 +955,13 @@ impl Rooms {
             .find(|room| room.host == Host::Level && room.max_level() == max_level)
     }
 
+    /// A permanent level room on `pool`, its BOTS row drawn from `bot_pool`
+    /// (the maps of `pool` whose bots' files are ready).
     pub fn stand_level(
         &mut self,
         max_level: u8,
         pool: Vec<MapId>,
+        bot_pool: Vec<MapId>,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Result<u32, Refused> {
         let spec = Spec {
@@ -938,7 +970,7 @@ impl Rooms {
             door: Door::Open { max_level },
             min_players: 1,
         };
-        self.stand_as(Host::Level, spec, pool, below)
+        self.stand_as(Host::Level, spec, pool, bot_pool, below)
     }
 
     fn stand_as(
@@ -946,6 +978,7 @@ impl Rooms {
         host: Host,
         spec: Spec,
         pool: Vec<MapId>,
+        bot_pool: Vec<MapId>,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Result<u32, Refused> {
         if let Some(room) = self.rooms.values().find(|room| {
@@ -958,9 +991,9 @@ impl Rooms {
         }
         let key = self.new_key(below).ok_or(Refused::TooMany)?;
         let serial = self.next_serial();
-        let cards = Self::deal(host, &pool, spec.door, below);
+        let cards = Self::deal(host, &pool, &bot_pool, spec.door, below);
         self.rooms
-            .insert(key, Room::new(key, host, spec, pool, cards, serial));
+            .insert(key, Room::new(key, host, spec, pool, bot_pool, cards, serial));
         Ok(key)
     }
 
@@ -1550,11 +1583,8 @@ impl Rooms {
         if room.stage != Stage::Waiting {
             return Err(StartRefused::Playing);
         }
-        let played = room.winner(below).ok_or(StartRefused::NoRoom)?;
-        Ok(Due::Start {
-            key: room.key,
-            played,
-        })
+        let card = room.winner(below).ok_or(StartRefused::NoRoom)?;
+        Ok(Due::Start { key: room.key, card })
     }
 
     /// The vote's cards from the pool ([`Self::draw`]), each a map a match
@@ -1576,35 +1606,38 @@ impl Rooms {
     /// The lobby's own room's ([`Host::Lobby`]) are every free-for-all version once, in the wiki's
     /// order, each on a map of its pool ([`twist::deal_each`]; the owner, 2026-12-08: "so all FFA
     /// modes are always there"): [`twist::SHARES`]' eight, as many as the wire's most.
+    /// A mixed room's are two rows, each drawn on its own ([`Row`]; no map twice in a row, one
+    /// map on both may be): BOTS first, from `bot_pool`, then PvP, from the whole `pool`.
     fn deal(
         host: Host,
         pool: &[MapId],
+        bot_pool: &[MapId],
         door: Door,
         below: &mut impl FnMut(usize) -> usize,
-    ) -> Vec<Played> {
+    ) -> Vec<Card> {
+        let room = |played| Card { row: Row::Room, played };
         if let (Host::Lobby, Door::Open { max_level }) = (host, door) {
             let maps: Vec<maps::MatchMap> = pool.iter().copied().filter_map(maps::MatchMap::of).collect();
-            return twist::deal_each(&maps, max_level, below);
+            return twist::deal_each(&maps, max_level, below).into_iter().map(room).collect();
         }
-        let draw = match door {
+        let draw: Vec<(Row, MapId)> = match door {
             Door::Open { .. } if host.mixed() => {
-                let (bots, humans): (Vec<_>, Vec<_>) = pool.iter().copied()
-                    .partition(|id| super::pvb::MAPS.contains(id));
-                let mut cards = Self::draw(&bots, PUBLIC_CARDS / 2, below);
-                cards.extend(Self::draw(&humans, PUBLIC_CARDS / 2, below));
-                cards
+                let bots = Self::draw(bot_pool, PUBLIC_CARDS / 2, below).into_iter().map(|id| (Row::Bots, id));
+                let humans = Self::draw(pool, PUBLIC_CARDS / 2, below).into_iter().map(|id| (Row::Room, id));
+                bots.chain(humans).collect()
             }
-            Door::Open { .. } => Self::draw(pool, PUBLIC_CARDS, below),
-            Door::Private { .. } => Self::draw(pool, PRIVATE_CARDS, below),
+            Door::Open { .. } => Self::draw(pool, PUBLIC_CARDS, below).into_iter().map(|id| (Row::Room, id)).collect(),
+            Door::Private { .. } => Self::draw(pool, PRIVATE_CARDS, below).into_iter().map(|id| (Row::Room, id)).collect(),
         };
-        let maps: Vec<maps::MatchMap> = draw
+        let (rows, maps): (Vec<Row>, Vec<maps::MatchMap>) = draw
             .into_iter()
-            .filter_map(maps::MatchMap::of)
-            .collect();
-        match door {
+            .filter_map(|(row, id)| Some((row, maps::MatchMap::of(id)?)))
+            .unzip();
+        let played = match door {
             Door::Open { max_level } => twist::deal(&maps, max_level, below),
             Door::Private { .. } => maps.into_iter().map(Played::plain).collect(),
-        }
+        };
+        rows.into_iter().zip(played).map(|(row, played)| Card { row, played }).collect()
     }
 
     /// The vote's maps from the pool, each drawn from pools without putting
@@ -1666,7 +1699,7 @@ impl Rooms {
             // The vote is always there: a match that started took its cards,
             // and the next ballot is drawn immediately.
             if room.cards.is_empty() {
-                room.cards = Self::deal(room.host, &room.pool, room.spec.door, below);
+                room.cards = Self::deal(room.host, &room.pool, &room.bot_pool, room.spec.door, below);
                 room.votes.clear();
             }
             let present = room.members.len() >= room.needs();
@@ -1691,10 +1724,7 @@ impl Rooms {
                 // The whole time, a full room too; the map is the vote's
                 // winner at its end.
                 Stage::Vote { until } if now >= until => match room.winner(below) {
-                    Some(played) if enough => due.push(Due::Start {
-                        key: room.key,
-                        played,
-                    }),
+                    Some(card) if enough => due.push(Due::Start { key: room.key, card }),
                     _ => room.stage = Stage::Waiting,
                 },
                 _ => {}
@@ -1708,11 +1738,11 @@ impl Rooms {
         &mut self,
         key: u32,
         match_id: u32,
-        played: Played,
+        card: Card,
         seated: &[u32],
         now: Instant,
     ) {
-        self.started_with_bots(key, match_id, played, seated, 0, now);
+        self.started_with_bots(key, match_id, card, seated, 0, now);
     }
 
     /// Bots have permanent roster indices but hold no account seats.
@@ -1720,7 +1750,7 @@ impl Rooms {
         &mut self,
         key: u32,
         match_id: u32,
-        played: Played,
+        card: Card,
         seated: &[u32],
         bots: usize,
         now: Instant,
@@ -1731,7 +1761,7 @@ impl Rooms {
                 since: now,
                 roster: seated.len() + bots,
             };
-            room.last = Some(played);
+            room.last = Some(card);
             room.in_match = seated.iter().copied().collect();
             room.cards.clear();
             room.votes.clear();
@@ -2164,8 +2194,11 @@ mod tests {
     }
 
     /// A map id's card with no twist.
-    fn plain_map(id: MapId) -> Played {
-        Played::plain(maps::MatchMap::of(id).expect("a playable map"))
+    fn plain_map(id: MapId) -> Card {
+        Card {
+            row: Row::Room,
+            played: Played::plain(maps::MatchMap::of(id).expect("a playable map")),
+        }
     }
 
     fn spec(size: u8, pin: Option<u16>) -> Spec {
@@ -2247,7 +2280,7 @@ mod tests {
             rooms.tick(voted + wait, &mut first, |_| true),
             vec![Due::Start {
                 key,
-                played: cards[0]
+                card: cards[0]
             }]
         );
         rooms.started(key, 77, cards[0], &[1, 2], now);
@@ -2310,7 +2343,7 @@ mod tests {
             rooms.start(2, &mut first),
             Ok(Due::Start {
                 key: private,
-                played: cards[2]
+                card: cards[2]
             })
         );
         rooms.started(private, 77, cards[2], &[2, 3], later);
@@ -2466,7 +2499,7 @@ mod tests {
             first_due,
             vec![Due::Start {
                 key,
-                played: cards[1]
+                card: cards[1]
             }]
         );
         // Not made: the vote and the wait again, whole (the 30 s at the
@@ -2491,7 +2524,7 @@ mod tests {
             rooms.tick(due + rules().vote + wait, &mut first, |_| true),
             vec![Due::Start {
                 key,
-                played: cards[2]
+                card: cards[2]
             }]
         );
         // The maker names it, whoever owns it later.
@@ -2749,7 +2782,7 @@ mod tests {
         assert_eq!((room.host, room.owner()), (Host::Lobby, None));
         // Catch the Battery and Arms Race need matching maps in the data.
         assert!(room.cards.len() >= 6, "{:?}", room.cards);
-        assert!(room.cards.iter().all(|card| card.version().is_some()));
+        assert!(room.cards.iter().all(|card| card.played.version().is_some()));
         assert!(room.is_open() && !room.is_public());
 
         rooms.join(1, 0, key, now).unwrap();
@@ -2927,21 +2960,49 @@ mod tests {
         let mut rng = Rng::new(20_261_213);
         let mut below = |bound: usize| rng.below(bound as u32) as usize;
         for _ in 0..100 {
-            let cards = Rooms::deal(host, &pool, public, &mut below);
+            let cards = Rooms::deal(host, &pool, &[], public, &mut below);
             assert_eq!(cards.len(), 8);
-            assert_eq!(distinct(cards.iter().map(|card| location(card.map().id))).len(), 8);
+            assert!(cards.iter().all(|card| card.row == Row::Room));
+            assert_eq!(distinct(cards.iter().map(|card| location(card.played.map().id))).len(), 8);
             for mode in ONE_CARD_AT_MOST {
-                assert!(cards.iter().filter(|card| mode_of(card.map().id) == Some(mode)).count() <= 1);
+                assert!(cards.iter().filter(|card| mode_of(card.played.map().id) == Some(mode)).count() <= 1);
             }
         }
         let private = Door::Private { pin: Some(42), players: Players::Humans };
         let bots = Door::Private { pin: None, players: Players::WithBots };
         for door in [private, bots] {
-            assert_eq!(Rooms::deal(host, &pool, door, &mut first).len(), 4);
+            assert_eq!(Rooms::deal(host, &pool, &[], door, &mut first).len(), 4);
         }
         // A small server pool can offer fewer cards. A repeated id is still one choice.
         let small = [pool[0], pool[1], pool[0]];
-        assert_eq!(Rooms::deal(host, &small, public, &mut first).len(), 2);
+        assert_eq!(Rooms::deal(host, &small, &[], public, &mut first).len(), 2);
+    }
+
+    /// A mixed room's rows are each card's own (the owner's of 2026-12-13: "Let the day maps be
+    /// both"): BOTS from its bot pool, PvP from its whole pool, a day map on either, the same one
+    /// on both rows of a ballot too, never twice in one row.
+    #[test]
+    fn a_mixed_ballot_deals_a_day_map_on_either_row() {
+        let pool: Vec<MapId> = maps::playable().map(|map| map.id).collect();
+        let bot_pool: Vec<MapId> = super::super::pvb::MAPS.iter().copied().filter(|id| pool.contains(id)).take(4).collect();
+        assert_eq!(bot_pool.len(), 4);
+        let public = Door::Open { max_level: 15 };
+        let mut rng = Rng::new(20_261_213);
+        let mut below = |bound: usize| rng.below(bound as u32) as usize;
+        let (mut day_pvp, mut on_both) = (false, false);
+        for _ in 0..200 {
+            let cards = Rooms::deal(Host::Level, &pool, &bot_pool, public, &mut below);
+            assert_eq!(cards.len(), 8);
+            let (bots, pvp) = cards.split_at(4);
+            assert!(bots.iter().all(|card| card.bots() && bot_pool.contains(&card.played.map().id)));
+            assert!(pvp.iter().all(|card| card.row == Row::Room));
+            for row in [bots, pvp] {
+                assert_eq!(distinct(row.iter().map(|card| location(card.played.map().id))).len(), 4);
+            }
+            day_pvp |= pvp.iter().any(|card| super::super::pvb::MAPS.contains(&card.played.map().id));
+            on_both |= pvp.iter().any(|card| bots.iter().any(|bot| bot.played.map().id == card.played.map().id));
+        }
+        assert!(day_pvp && on_both);
     }
 
     /// A battery map on each of [`PRIVATE_CARDS`] different places, by id, their
@@ -3191,7 +3252,7 @@ mod tests {
         let cards = &rooms.get(key).unwrap().cards;
         let card = cards
             .iter()
-            .position(|card| free_for_all.contains(&card.map().id))
+            .position(|card| free_for_all.contains(&card.played.map().id))
             .expect("a free-for-all card");
         let won = cards[card];
         rooms.vote(1, card as u8);
@@ -3200,7 +3261,7 @@ mod tests {
         let wait = Duration::from_secs(30);
         assert_eq!(
             rooms.tick(now + rules().vote + wait, &mut first, |_| true),
-            vec![Due::Start { key, played: won }]
+            vec![Due::Start { key, card: won }]
         );
     }
 

@@ -72,7 +72,8 @@ impl LightAnswer {
 
 /// How a model surface in the camera's view is drawn: what
 /// render_forward_models (0x1AB412..0x1AB433) and stage_lights'
-/// first-person pass (0x192DC4) go by.
+/// first-person pass (0x192DC4) go by. The NASM's test is the same,
+/// first_person_026g.inc's JUMP_IF_FIRST_PERSON.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Drawn {
     /// In the first-person pass, after the world and over it: its model's

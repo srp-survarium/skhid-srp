@@ -62,7 +62,12 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
   - Each vote draws up to four ready Team Deathmatch or Batteries bot maps
-    followed by up to four other maps for humans. The top row has gold
+    followed by up to four maps for humans from the whole pool. A card's row
+    is its own, dealt with it (`session::v026g::rooms::Row`), not its map's:
+    a day map may be on either row, or on both of one ballot (the owner's of
+    2026-12-13: "Let the day maps be both"), never twice in one row. On a
+    PvP card it is played humans-only, on a BOTS card with bots; a day map
+    whose bots' files are not ready is still a PvP card. The top row has gold
     “With bots” labels. The lower row has blue “PvP” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
   - A player or lone squad must vote for bots. An empty vote, a human lead
@@ -71,7 +76,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     without clearing any votes. With opponents, all cards can win.
   - A PvP win requires two opposing players and pays normal rewards. A bot
     win uses the PvB limits, cooldown and rewards even if humans fill all
-    the starting places.
+    the starting places. The cooldown is checked once at the start, by the
+    card that starts (a BOTS card, or any card of a room with bots): a
+    member on it sits that round out and is told why. A late join into a
+    round with bots is refused while it lasts.
+  - Play fills the level rooms where the server's bots may play a public
+    round (online, Player vs Bots on, a match at once, eight a side, a map of
+    the pool whose bots' files are ready), else the brackets: never by which
+    rooms are there. The room tick alone makes the permanent rooms.
   - At match start bots fill each side up to five. With one human, the first
     six newcomers grow the teams from 5 v 5 to 8 v 8. The next four take
     bots’ places. A squad may take a bot’s place at 8 v 7 to stay together.

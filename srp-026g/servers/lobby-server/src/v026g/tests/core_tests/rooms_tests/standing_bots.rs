@@ -33,7 +33,7 @@ fn release_data_has_four_complete_ballots() {
         let room = rooms.level_room(cap).unwrap();
         assert_eq!(room.cards.len(), 8);
         for (index, &card) in room.cards.iter().enumerate() {
-            assert_eq!(room.bot_card(card), index < 4);
+            assert_eq!(card.bots(), index < 4);
         }
     }
 }
@@ -101,14 +101,13 @@ fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
     let vote = rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
     let offered = cards(&vote);
     assert_eq!(offered.len(), 8);
-    for (i, id) in offered.iter().enumerate() {
-        assert_eq!(ready.contains(id), i < 4);
-        assert_eq!(crate::v026g::pvb::MAPS.contains(id), i < 4);
-        assert!(!offered[..i].contains(id));
+    assert!(offered[..4].iter().all(|id| ready.contains(id)));
+    for row in offered.chunks(4) {
+        assert!(row.iter().enumerate().all(|(i, id)| !row[..i].contains(id)));
     }
     let room = world.core.rooms.get(key).unwrap();
-    assert!(!room.pool.contains(&hidden));
-    assert!(room.cards[..4].iter().all(|card| card.armed().is_none()));
+    assert!(!room.pool.contains(&hidden) && !room.bot_pool.contains(&hidden));
+    assert!(room.cards[..4].iter().all(|card| card.played.armed().is_none()));
     let voted = rows(&mut world, alice, ROOM_VOTE_BASE + 7, 1);
     let winner = offered[7];
     assert!(
@@ -136,7 +135,46 @@ fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
     let next = cards(&state(&mut world, alice));
     assert_eq!(next.len(), 8);
     assert!(next[..4].iter().all(|id| ready.contains(id)));
-    assert!(next[4..].iter().all(|id| !ready.contains(id)));
+}
+
+/// The owner's of 2026-12-13: "Let the day maps be both: a day map can appear in either row. On
+/// a PvP card it's played humans-only, as before #3835; on a BOTS card, with bots. The vote picks
+/// which." A pool of the four bot maps alone deals them on both rows.
+#[test]
+fn a_day_map_is_on_both_rows_and_the_card_voted_decides_bots_and_pay() {
+    for (vote, kind, driven) in [
+        (4, MatchKind::Normal, 0),
+        (0, MatchKind::WithBots(BotsFrom::Standing), 8),
+    ] {
+        let mut world = with_maps();
+        world.core.settings.maps = world.core.settings.pvb.bot_maps.clone();
+        world.core.settings.rooms.extra_maps.clear();
+        let alice = world.connect("Alice");
+        let bob = world.connect("Bob");
+        world.advance(Duration::from_secs(2));
+        let key = world.core.rooms.level_room(15).unwrap().key;
+        let room = world.core.rooms.get(key).unwrap();
+        assert_eq!(room.cards.len(), 8);
+        let (bots, pvp) = room.cards.split_at(4);
+        assert!(bots.iter().all(|card| card.bots()) && pvp.iter().all(|card| !card.bots()));
+        assert!(
+            room.cards
+                .iter()
+                .all(|card| crate::v026g::pvb::MAPS.contains(&card.played.map().id))
+        );
+        let map = room.cards[vote].played.map().id;
+        for player in [alice, bob] {
+            rows(&mut world, player, ROOM_JOIN_BASE + key, 1);
+            rows(&mut world, player, ROOM_VOTE_BASE + vote as u32, 1);
+        }
+        room_match_starts(&mut world, &[alice, bob], QUICK_START);
+        assert_eq!(world.core.rooms.get(key).unwrap().playing_bots(), driven > 0);
+        let made = world.host.made.locked();
+        let setup = &made[0].1;
+        assert_eq!(setup.played.map().id, map);
+        assert_eq!(setup.kind, kind);
+        assert_eq!(setup.players.iter().filter(|p| p.driven).count(), driven);
+    }
 }
 
 #[test]
@@ -192,7 +230,7 @@ fn overflow_has_the_same_split_and_disappears_when_empty() {
     assert!(!overflow.stays());
     assert_eq!(overflow.cards.len(), 8);
     for (index, &card) in overflow.cards.iter().enumerate() {
-        assert_eq!(overflow.bot_card(card), index < 4);
+        assert_eq!(card.bots(), index < 4);
     }
     for player in waiting {
         rows(&mut world, player, ROOM_LEAVE, 1);
@@ -209,9 +247,8 @@ fn a_short_bot_pool_does_not_move_pvp_into_the_bot_row() {
     assert_eq!(&header(&vote)[17..], ["0", "2"]);
     let offered = cards(&vote);
     assert_eq!(offered.len(), 6);
-    for (index, id) in offered.iter().enumerate() {
-        assert_eq!(crate::v026g::pvb::MAPS.contains(id), index < 2);
-    }
+    let bot_maps = &world.core.settings.pvb.bot_maps;
+    assert!(offered[..2].iter().all(|id| bot_maps.contains(id)));
 }
 
 #[test]
@@ -315,7 +352,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     assert!(
         room.cards[..4]
             .iter()
-            .all(|c| world.core.settings.pvb.bot_maps.contains(&c.map().id))
+            .all(|c| world.core.settings.pvb.bot_maps.contains(&c.played.map().id))
     );
     let ticket = room_match_starts(&mut world, &[alice], QUICK_START);
     let room = world.core.rooms.get(key).unwrap();
@@ -400,4 +437,63 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     assert_eq!(room.key, key);
     assert!(room.members.contains(&world.ids[waiting].0));
     assert!(matches!(room.stage, Stage::Vote { .. }));
+}
+
+/// Play that would take an empty room offers instead a room with players only as a switch of gear
+/// its popup can take: never a full room of its own cap with no higher preset (a popup to change
+/// gear that cannot queue); a room whose cap the gear is over, yes.
+#[test]
+fn play_offers_instead_of_an_empty_room_only_a_switch_its_popup_can_take() {
+    use survarium::v026g::lobby::rooms::ROOM_OFFER_BASE;
+    let mut world = with_maps();
+    world.advance(Duration::from_secs(2));
+    let ten = world.core.rooms.level_room(10).unwrap().key;
+    let members: Vec<_> = (0..16)
+        .map(|n| {
+            let member = world.connect(&format!("Member{n}"));
+            rows(&mut world, member, ROOM_JOIN_BASE + ten, 1);
+            member
+        })
+        .collect();
+    assert!(world.core.rooms.get(ten).unwrap().is_full());
+    let erin = world.connect("Erin");
+    with_gear(&mut world, erin, 10);
+    let offer = rows(&mut world, erin, ROOM_OFFER_BASE, 1);
+    assert!(!offer[0].starts_with(&format!("S1;O;{ten};")), "{offer:?}");
+    for &member in &members[2..] {
+        rows(&mut world, member, ROOM_LEAVE, 1);
+    }
+    let frank = world.connect("Frank");
+    with_gear(&mut world, frank, 15);
+    let offer = rows(&mut world, frank, ROOM_OFFER_BASE, 1);
+    assert!(offer[0].starts_with(&format!("S1;O;{ten};")) && offer[0].ends_with(";2;2"), "{offer:?}");
+}
+
+/// The PvB cooldown is checked once, at the start, by the card that starts: a member on it is
+/// left out of a round of the server's bots and told why; the others play it.
+#[test]
+fn a_member_on_the_pvb_cooldown_sits_a_bot_round_out_and_is_told() {
+    let mut world = with_maps();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let alice_id = world.ids[alice].0;
+    world.inbox.idle_removed(0x42, alice_id, "Alice", true);
+    world.settle();
+    world.advance(Duration::from_secs(2));
+    let key = world.core.rooms.level_room(15).unwrap().key;
+    for player in [alice, bob] {
+        rows(&mut world, player, ROOM_JOIN_BASE + key, 1);
+        rows(&mut world, player, ROOM_VOTE_BASE, 1);
+    }
+    world.take(alice);
+    room_match_starts(&mut world, &[bob], QUICK_START);
+    let told = world.take(alice);
+    assert!(
+        told.iter().any(|m| matches!(m, Decoded::ChatText { body, .. } if body.contains("cooldown"))),
+        "{told:?}"
+    );
+    let made = world.host.made.locked();
+    let setup = &made[0].1;
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Standing));
+    assert!(setup.players.iter().all(|p| p.account_id != alice_id));
 }

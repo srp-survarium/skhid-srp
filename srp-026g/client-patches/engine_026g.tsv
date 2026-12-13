@@ -333,6 +333,12 @@ engine_global_lock	0x870078	-	void *engine_global_lock(void *memory)	import
 engine_global_unlock	0x87007c	-	unsigned int engine_global_unlock(void *memory)	import
 engine_global_size	-	-	unsigned int engine_global_size(void *memory)	dynamic
 engine_set_texture	0x3d98b0	ESP+4:receiver ESP+8:binding ESP+12:path ESP+16:option ESP+20:selector ESP+24:unsigned ESP+28:float ESP+32:flag	void engine_set_texture(struct effect_compiler *compiler, const char *slot, const char *texture, unsigned int option, unsigned int request, unsigned int lower, float lower_float, unsigned int flag)	stdcall	
+engine_apply_effect_pass	0x3d7230	EAX:effect	unsigned char engine_apply_effect_pass(struct res_effect *effect)	thunk
+engine_set_vs_constant	0x14ae40	ESI:backend ESP+4:host EAX:value	void engine_set_vs_constant(struct backend *backend, struct constant_host *host, const float *data)	thunk
+engine_fill_post_target	0x1b10e0	ESP+4:target	void engine_fill_post_target(void *target)	stdcall
+engine_render_target	0x11c1d0	ESP+4:context ECX:index EAX:storage	void engine_render_target(struct renderer_context *context, unsigned int index, void **storage)	thunk
+engine_fill_atmosphere	0x1a3690	ESP+4:stage ESP+8:primary ESP+12:secondary ESP+16:flag	void engine_fill_atmosphere(struct stage_atmosphere *stage, void *primary, void *secondary, unsigned int flag)	thunk
+engine_sun_direction	0x34e020	EAX:environment ESI:output	float *engine_sun_direction(struct environment_properties *environment, float *output)	thunk
 engine_trap_switch_state	0x305210	ECX:trap ESP+4:state	void engine_trap_switch_state(struct booby_trap_core *trap, unsigned int state)	thiscall	
 engine_trap_insert_collision	0x304e20	ESI:trap	void engine_trap_insert_collision(struct booby_trap_core *trap)	thunk	
 engine_trap_remove	0x304f00	ESI:trap	void engine_trap_remove(struct booby_trap_core *trap)	thunk	
@@ -555,6 +561,7 @@ engine_rattle_loaded	0x2605f0	EDI:artefact ESP+4:queries_result	void engine_ratt
 engine_rattle_set_world	0x25fb30	ECX:artefact ESP+4:game_world_core	void engine_rattle_set_world(struct artefact *artefact, unsigned int world)	thiscall	artefact: Sponge, world: u32 ->
 engine_rattle_draw	0x25fb80	ECX:callback	void engine_rattle_draw(struct scene_drawable *drawable)	thiscall	drawable: SpongeDrawable ->
 engine_rattle_destroy	0x260860	ECX:artefact ESP+4:flags	unsigned int engine_rattle_destroy(struct artefact *artefact, unsigned int flags)	thiscall	artefact: Sponge, flags: u32 -> u32
+rattle_vtable_address	-	-	unsigned int rattle_vtable_address(void)	arena	
 engine_cook_finish_query	0x2ee8d0	ECX:cook EDX:resource_ptr ESI:artefact EDI:query	void engine_cook_finish_query(void *cook, void *resource, void *artefact, void *query)	thunk	
 engine_artefact_tick	0x313200	ECX:artefact ESP+4:dt ESP+8:time	void engine_artefact_tick(struct artefact *artefact, unsigned int dt, unsigned int time)	thiscall	artefact: Sponge, dt: u32, time: u32 ->
 engine_artefact_serialize	0x313670	ECX:artefact ESP+4:writer ESP+8:optional_effect_serialization_context	void engine_artefact_serialize(struct artefact *artefact, struct buffer_writer *writer, unsigned int dumper)	thiscall	artefact: Sponge, writer: SpongeWriter, dumper: u32 ->

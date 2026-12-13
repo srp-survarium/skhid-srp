@@ -39,8 +39,10 @@ file makes of them (vostok::hook::Only) before it saves anything, and for any
 other value replays the site's bytes at once (pushfd, a compare, a bit test,
 popfd). For a site the game runs at every call of a hot function whose
 handler acts on a few values only (a modifier getter's index): the handler
-must do nothing for the other values, which it then never sees. A filtered
-site is not shared.
+must do nothing for the other values, which it then never sees. With
+`only = { <held> = { in = "<array>", indices = "<CONST>" } }` the value tested
+is the index of the held element in the array, and the handler takes it as
+its second argument. A filtered site is not shared.
 
 A `code` or `lohook` row with `install = "on_demand"` is linked but not
 written into the exe: its site keeps the game's bytes, and the patch writes
@@ -647,17 +649,24 @@ def lohook_entry(h):
         lines += [f"extern {gate}", "    pushfd", f"    cmp byte [{gate}], 0",
                   f"    jne {e}_save", "    popfd", f"    jmp {e}_replay",
                   f"{e}_save:", "    popfd"]
-    if h.get("only"):                                   # the handler's values only: a bit test, nothing saved
+    save = ["    lea esp, [esp - 4]",                  # dispatch slot; keep the game's flags for pushfd
+            "    pushfd"]
+    if h.get("only") and h["only"].index:               # an element's index: found once, handed over
+        # The saved flags and EAX sit where the save puts its dispatch slot
+        # and its flags. Kept, the index takes the slot until the handler
+        # returns (the shim's Frame::only_index) and the flags go below it.
         only = h["only"]
-        reg = only.register
-        # For an index, restore EAX once. The out-of-range compare
-        # leaves carry clear and POP preserves the result of either test.
-        setup = only.index.instructions() if only.index else []
-        outside = f"{e}_tested" if only.index else f"{e}_pass"
-        restore = [f"{e}_tested:", "    pop eax"] if only.index else []
-        lines += [f"extern {e}_only", "    pushfd", *setup,
-                  f"    cmp {reg}, 256", f"    jae {outside}",
-                  f"    bt dword [{e}_only], {reg}", *restore, f"    jc {e}_save",
+        lines += [f"extern {e}_only", "    pushfd", *only.index.instructions(),
+                  "    cmp eax, 256", f"    jae {e}_pass",
+                  f"    bt dword [{e}_only], eax", f"    jc {e}_found",
+                  f"{e}_pass:", "    pop eax", "    popfd", f"    jmp {e}_replay",
+                  f"{e}_found:", "    xchg eax, [esp + 4]", "    xchg eax, [esp]"]
+        save = []
+    elif h.get("only"):                                 # the handler's values only: a bit test, nothing saved
+        reg = h["only"].register
+        lines += [f"extern {e}_only", "    pushfd",
+                  f"    cmp {reg}, 256", f"    jae {e}_pass",
+                  f"    bt dword [{e}_only], {reg}", f"    jc {e}_save",
                   f"{e}_pass:", "    popfd", f"    jmp {e}_replay",
                   f"{e}_save:", "    popfd"]
     if h.get("filter"):
@@ -666,8 +675,7 @@ def lohook_entry(h):
         lines += [f"extern {h['filter']}", "    pushfd", f"    call {h['filter']}",
                   f"    jc {e}_enter", "    popfd", f"    jmp {e}_replay",
                   f"{e}_enter:", "    popfd"]
-    lines += ["    lea esp, [esp - 4]",                  # dispatch slot; keep the game's flags for pushfd
-             "    pushfd", "    pushad", "    cld",
+    lines += [*save, "    pushad", "    cld",
              "    mov ebp, esp",                        # ebp -> Regs; [ebp+36] the slot
              "    sub esp, 512", "    and esp, -16", "    fxsave [esp]", "    mov edi, esp",
              "    sub esp, 8", "    and esp, -16",      # the Context Frame {regs, fxsave}
@@ -963,10 +971,15 @@ def rs_text(hs, tables=()):
             at = h["site_name"] if h["site"] is None else f"{h['site']:#x}"
             whence = (f"from our own code's call ({h['site_name']})" if h["site"] is None
                       else f"from the game's jump at {h['site']:#x}")
+            call = f"crate::{h['patch']}::{h['handler']}(&mut ctx)"
+            found = []
             if h.get("only"):
                 held, reg, const, index = h["only"]
                 if index:
                     held = f"index of {held}"
+                    call = f"crate::{h['patch']}::{h['handler']}(&mut ctx, index)"
+                    found = ["    // SAFETY: this entry's shim, before its handler: the index it found.",
+                             "    let index = unsafe { frame.only_index() };"]
                 lines += [
                     f"/// The values of `{held}` ({reg.upper()}) the entry `{h['entry']}` calls its handler for",
                     f"/// (`only`): crate::{h['patch']}::{const}; for any other it replays the site's bytes.",
@@ -979,10 +992,11 @@ def rs_text(hs, tables=()):
                 f"/// The entry `{h['entry']}` ({at}, {h['what']}) calls this with the saved machine.",
                 "#[unsafe(no_mangle)]",
                 f"pub extern \"C\" fn {h['shim']}(frame: &mut Frame) -> u32 {{",
+                *found,
                 f"    // SAFETY: only the entry `{h['entry']}` calls this, {whence},",
                 "    // on the game's thread; `frame` is its saved registers and fxsave area.",
                 "    let mut ctx = unsafe { Context::new(frame) };",
-                f"    match crate::{h['patch']}::{h['handler']}(&mut ctx) {{",
+                f"    match {call} {{",
                 *arms,
                 "    }",
                 "}",

@@ -249,7 +249,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/first_person_emission.rs`, `src/first_person_emission.toml`, `src/vostok/emission.rs` | Patch 385: what is held in first person glows where it is drawn (`../docs/notes/renderer-026g.md` 6.2, `../docs/notes/client_patch.md` 3.147): the opaque forward stage drew every surface's emission (render_opaque_models 0x1AB5A0) before its `foreground_begin`, so a held gun's glow (the paints' emission maps: the VSS "Firebird", The Ferryman's Toll, the Rem 700 "Soot" and the other glowing paints) came out at the world's projection, off the gun or under it; a lohook at the top of its loop (`emission.surface` 0x1AB685) leaves a first-person surface out of the stage's own call (to 0x1AB727), and one after the stage's `foreground_begin` (`emission.first_person` 0x1ABD96) calls it again for the first person's surfaces alone (`engine_render_opaque_models`), at the first person's projection and depth range; third person and the lobby as before; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
-| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve from `../shaders/taa_pack.py`; rendering only |
+| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19), the object motion read only for the frame the stage drew it for (`motion_vectors.accumulate` 0x1B1B50); with the resolve from `../shaders/taa_pack.py`; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
@@ -3182,7 +3182,7 @@ round trip live); then the character's player is made again; a camouflage's firs
 of GPU and compression (the game's own log lines). Now the drop itself changes what the character
 is built from; what is sent is not changed and the server's account stays the truth.
 
-`upgrade_preview_026g.asm` at `.srpw`+2000h (1638 bytes, the section's third page), its state
+`upgrade_preview_026g.asm` at `.srpw`+2000h (1273 bytes, the section's third page), its state
 (A0h bytes: the window's item, the queue of changes, the revision last given and its upgrades,
 the last query's time and kit) at `.srpd`+D60h, after the patches' mount's and before patch 32's; seven `jmp near`, its entries:
 
@@ -3192,9 +3192,12 @@ the last query's time and kit) at `.srpd`+D60h, after the patches' mount's and b
   For the window's weapon (patch 32's mode 1, its item the host, the lobby character's window
   open): the change is queued ({upgrade, the record's dict id, slot}, or "take off"), a log line
   is written ("srp: upgrade preview: item <host>, upgrade <id>, slot <n>") and setup_profile is
-  called at once. A scope's record holds the variant made for the weapon, as the server's
-  (`ScopeFits`): the first category-22 entry of the items dictionary whose config's
-  `srp_scope_fit` names the scope and the weapon (by name or dict id); none: nothing is queued.
+  called at once. The record's dict id is the upgrade item's own, a scope's too (since the
+  scopes are modules of the table, `attachments-scopes.md`; until 2026-12-07 a scope was looked up
+  as a per-weapon variant by `srp_scope_fit`; since revision 69 no record names one: most
+  pairs found none and were not queued, and the 169 released pairs whose variant is a base
+  patch's entry, still in the dictionary (`fit_ak_74m_pso_1`, 2006, for the AK-74M's PSO-1),
+  were shown with that old variant until the answer put the scope item on).
 - **account** (+0Ah): the 0x87 reader's last call (`call 0x270320` at 0x270313): each account
   answers the oldest queued change (srp pushes the account after every `46 01` / `46 02`, a
   refusal too).
@@ -7086,6 +7089,95 @@ with `check_rain_v021d_026g.py` (with the 0.21d exe, 0.21d's own drop parameters
 patch crate's tests. Not run in a game. It needs the content pack's files and keys in the same
 release.
 
+## The 0.11 weathers render their atmosphere the 0.11 way (patch 350, unreleased)
+
+The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered as 0.11e renders them; (2026-12-11)
+"let's also port v0.11 radar 3 weather variants", "to keep them as close to reality as possible": Vostok Radar
+Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@10`), each drawn so,
+compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the
+sky, skylight and post (`../docs/notes/client_patch.md` section 3.143). The project's profile also selects
+the third deferred composition technique (`v011e-radar-composition@4`). It decodes the native 0.26g albedo and combines the sun and the
+other light buffers in 0.11e's square-root space. Thin surfaces use the original transmission
+term with the environment's sun colour and intensity. The native and London techniques keep their indices.
+
+
+- 0.11e fogs the geometry in two passes of `effect_atmospheric_scattering`: it multiplies the frame by
+  1 - min(depth, D) / D / 10 (blend ZERO, SRC_COLOR), then adds the light the air scatters toward the eye,
+  read from the Rayleigh and Mie tables (ONE, ONE); D is the weather's `atmosphere_inscatter_distance`.
+  0.26g still compiles both (techniques 3 and 4) but draws only technique 5, one pass of another equation.
+- On the scene of a project whose config root has the table `srp_renderer_v011w` (its profile: 0.11e's post
+  material values of the weather, `inscatter_distance` and the filmic curve's eight; edit list
+  `v011w-renderer-1.json`: Vostok (v0.11)'s day, 300 m, evening, 200 m, and rain, 300 m) the geometry stage draws 3 in
+  5's place and, at its god rays' entry, 4: the constants 0.11e sets for it (to_sun_direction_parameter as
+  the geometry pass's (0, 1, 0, 1), inscatter_parameters, s_eye_ray_corner), target 37h
+  and fill_surfaces as stage_atmosphere::execute's own pass. Once a frame; the sky stage never.
+- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@17` gives its
+  file 0.11e's program, compiled from source for 0.26g's layout (`../shaders/v011w.sh`,
+  `scripts/v011-weather/make_fog_pack.py`).
+  Nothing else draws technique 4: no other map changes. The lobby's scene, unmarked projects and every
+  native map draw technique 5 as before.
+- The scattering tables (the 256x128 Rayleigh and Mie targets the sky and the fog read) and the sky are
+  another program each in 0.26g (half the tables' samples, another Rayleigh extinction and scale height;
+  another sky equation). effect_atmospheric_scattering compiles twins of its techniques 0 and 1 after its six
+  (6 and 7: the same passes with the pixel shaders `make_mie_rayleigh_texture_v011w` and `atmosphere_v011w`,
+  the pack's builds of 0.11e's sources), on every map, as patch 130's effects do; on the marked scene the sky
+  stage applies 6 for the tables and 7 for the sky, and gives the tables 0.11e's four scattering multipliers
+  (0.26g sends the sun's intensity in place of the first, rayleighSun: its Rayleigh table came out 0.42 of 0.11e's). The tables are made once and kept while nothing changes;
+  a frame whose look (0.11 or native) is not theirs remakes them.
+- The post: 0.26g's blend has another exposure clamp, an exponential tone curve, an sRGB-coded grading and
+  another vignette, and never sets the filmic constants it still registers. Each of its three blend effects
+  compiles technique 1 with the matching plain, DOF or textured bokeh variant of the 0.11e post
+  blend. On the marked scene whose profile names the curve the post stage applies it and
+  sets filmic_tonemap_packed_parameters_0/1 from the profile, packed as 0.11e: all three of Vostok (v0.11)'s
+  profiles name it (each weather's own curve). Its program is the
+  pack's under the family's plain key (`shaders/masks` lists no define of the new family).
+- The clouds: 0.26g draws them with its own program (fogged by its scattering tables). Each of its four cloud
+  effects compiles twins of its two cloud techniques with 0.11e's programs (`atmosphere_clouds_alpha_blend_v011w`,
+  `atmosphere_clouds_modulate_v011w`, from source, reading 0.26g's vertex shader's outputs); on a marked scene
+  whose profile names the clouds the stage applies them and sets 0.11e's sky_clouds_parameters0/1 (the linear
+  colour, the u tiling, the horizon fade's power and band).
+- The skylight: 0.26g never draws one (stage_ambient_lighting's gate +E4h is zeroed by its constructor and
+  never set). On a marked scene whose profile names the skylight the gate draws it, with 0.11e's program
+  (`skylight_v011w`, the twins of effect_skylight's two techniques, from source), 0.11e's eight
+  skylight_parameters (6 to the vertex shader too) and s_eye_ray_corner, and no depth-stencil bound, as 0.11e
+  draws it. As in 0.11e the environment probes then blend over it (alpha their attenuation): it lights what no
+  probe covers.
+- Sphere and box probes read the original cubes with the alpha diffuse gather and specular mip
+  selection. The authored multipliers stay unchanged. Patch 203 shares the box compiler and draw loop.
+- Patch 240 selects 0.11e's 16- or 32-tap ambient occlusion for this scene. The probes and
+  skylight decode its visibility scale. Quality zero clears to the neutral value.
+- The filmic post gathers bright pixels from the full frame, sums five blurred levels,
+  and adds 0.11e's halo and masked lens ghosts before exposure.
+- Motion blur uses one full-resolution 0.11e velocity gather when enabled. The engine's
+  motion scale, object mask, pause and off switches apply. See `../docs/notes/v011-weather.md`.
+
+**The patch** (the Rust patch `v011w_render`, `rust/patches/src/v011w_render.rs`, the stage's side in
+`vostok/render_stage.rs`, the twins' rounds in `vostok/effect_compile.rs`, shared with patch 130;
+65 lohooks): `atmosphere.geometry_fog` (technique 3 in 5's place), `atmosphere.geometry_fog_applied` (its
+constant, set once its program is bound), `atmosphere.god_rays` (the additive pass; after patch 130's),
+`scattering.compiled`, `scattering.tables_pass`, `scattering.sky_pass` (the twins), `atmosphere.tables_due`,
+`atmosphere.tables_apply`, `atmosphere.tables_constants`, `atmosphere.sky_apply` (the tables and the sky), `post_blend_00/10/11.compiled`
+and `.pass` (the post's twins), `postprocess.blend_apply`, `postprocess.blend_constants` (the post),
+`skylight.compiled`, `skylight.pass_0/1`, `ambient.skylight_gate`, `ambient.skylight_apply`,
+`ambient.skylight_constants` (the skylight), `clouds_<ab>.compiled`, `clouds_<ab>.pass_0/1` (ab 00, 10, 01, 11),
+`atmosphere.clouds_apply`, `atmosphere.clouds_constants` (the clouds), `copy.compiled`, `copy.pass_0`, `postprocess.copy_apply` (0.11e's gamma copy with its post), `material.begin_pass` (0.11e's lamp
+cones for a material with `srp_cone_v011w`: Vostok (v0.11)'s ported/v011w one; the live v0.11-skhid day's ported/v011e
+  one has no key and keeps 0.26g's cones: forward_volume_cone_base_v011w_<vertex input 1-6>; after patch 130's grass),
+`probe_lighting_0001.begin_pass0/1` and `.compiled` (the sphere),
+`bloom.gather`, `.gather_inputs`, `.flare`, `.flare_inputs`, `.combine` and `.compiled`,
+`postprocess.bloom_gather`, `.bloom_combine` and `.flare_target`,
+`motion_blur.pass_0`, `.frame`, `.after_first` and `.compiled`, `postprocess.motion_input`,
+`.motion_apply`, `.motion_target` and `.motion_done`,
+`project.insert`, `project.removed`, `project.destroy` (the map).
+Nothing a match computes. Checked with `check_v011w_render_026g.py` (Unicorn, original and patched exe) and
+the patch crate's tests. Both packs and the profile edit ship with the executable. With main's later renderer: the view depth in 32 bits (patch
+343) is read as a float by 0.11e's programs, as R16_FLOAT was; the sun's shadow (341) is no stage of this patch;
+the filmic profile supplies the grain texture to the three post blends and moves grain ahead of grading.
+The last pass applies the weather's radial aberration. The temporal AA option still controls whether
+the stage runs. On a filmic scene, patch 347 leaves the two stock jitter offsets and the original
+history source in place. The second technique of the temporal effect blends the two samples.
+The other scenes keep their eight offsets and accumulated history.
+
 ## Face choice (patch 123, unreleased)
 
 0.26g draws every character with one head, `gameplay/bodyparts/default`'s `body_parts.head`. With
@@ -8301,6 +8393,12 @@ contact program does the same (Cologne's shed grass, 14 % of its light). Renderi
 match computes. Checked with `check_ao_contact_026g.py` (Unicorn; `tools/check ao-contact`) and the
 captures. Not run in a game with a player.
 
+For patch 350 the same compiler appends the two 0.11e techniques after the contact pair.
+Only the scene of a marked Vostok project selects 4 or 5. The lobby, native levels and other
+ports retain their existing selection. The stage still skips accumulation at quality 0.
+At `ssao.clear_full` the neutral red for these scenes is 102/255, since the 0.11e programs
+decode visibility as 2.5 times the sample. See `../docs/notes/v011-weather.md`.
+
 The stage's first pass is drawn only for a frame that reads it (#3651). execute starts with
 decode_position.ps (the stage's +18h effect) into `$user$frame_position_downsampled` (render target 1,
 RGBA16F at half resolution; 0x17D92B..0x17D987), whatever runs after. Three techniques bind the
@@ -8950,8 +9048,11 @@ Patch 347 makes it accumulate, with the resolve `temporal-aa@5` (`../shaders/taa
   frame sampled each pixel. Shown in a capture (2026-12-10, a debug build of `@5` drawing
   `frame_index` and its projection's third column into a corner): the number is the place the
   burst's log has for that frame, and the projection's offset is the same place.
+- `motion_vectors.accumulate` (0x1B1B50, accumulate_motion_vectors' start, called only at 0x1B236F):
+  the scene view and frame the stage draws the objects' motion for, by its own test (with the TAA's
+  switch or the motion blur's); the resolve reads the vectors only for that frame (bit 17 otherwise).
 
-All three sites are on temporal anti-aliasing's path alone (push_jittering's jittered branch runs
+The three sites above it are on temporal anti-aliasing's path alone (push_jittering's jittered branch runs
 only with r_antialiasing_method 2, 0x13D388; the two others are inside stage_postprocess's TAA
 branch, [esp+13h]): with anti-aliasing off or FXAA nothing changes. `@4` and the stock resolve must
 not run with this patch (they would take their own output as the other jitter sample): the patch and
@@ -9226,9 +9327,8 @@ design `../docs/notes/lobby-view.md`):
 - **Players made ahead.** `srp_near_items` names first weapons too (slot 7); the attachments
   window's list is told as `srp_near_modules(weapon id, module id, slot, ...)` (each module the
   window's double click would put in a slot, `UpgradeWindow.nearSlot`), read into the change
-  patch 48 queues for that click: the module's id, the dict id its record on the weapon holds (a
-  scope's variant for that weapon, found in the items dictionary as patch 48's record_dict finds
-  it: category +228h, name +4h, `srp_scope_fit`), the slot. While the game makes no player (and,
+  patch 48 queues for that click: the module's id, the dict id its record on the weapon holds (the
+  module item's own, a scope's too), the slot. While the game makes no player (and,
   in the window, after a frame that made none: patch 45 draws the window's weapon at the bench
   only then), the frame asks for the player of the kit shown with the nearest weapon, or the
   window's kit with the nearest module put on (weapon_kit's `Logical`, as patch 48's apply) or an

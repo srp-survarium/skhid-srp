@@ -259,7 +259,10 @@ def under_runner():
     pid = os.getppid()
     for _ in range(8):
         try:
-            if b'skhid-heavy/run' in Path(f'/proc/{pid}/cmdline').read_bytes():
+            # The runner is a Bash script. A shell command mentioning it
+            # elsewhere can launch several captures that each need a slot.
+            argv = Path(f'/proc/{pid}/cmdline').read_bytes().split(b'\0', 2)
+            if os.fsencode(RUNNER) in argv[:2]:
                 return True
             pid = int(Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[1])
         except (OSError, ValueError, IndexError):

@@ -19,3 +19,9 @@ handler = "on_frame_index"
 [[hook]]
 site = "postprocess.history_source"
 handler = "on_history_source"
+
+# accumulate_motion_vectors' start: the frame whose object motion the stage
+# draws, so the resolve reads the vectors exactly when they were drawn
+[[hook]]
+site = "motion_vectors.accumulate"
+handler = "on_object_motion"
