@@ -29,6 +29,9 @@ def main():
     for language in languages:
         strings = read_translations(CATALOG / f'{language}.tsv')
         data[language] = {ui: expand_keys(strings[key], strings) for ui, key in flash_rows(strings)}
+        # Room vote cards resolve the configuration's ui.map_name directly.
+        data[language].update((key, value) for key, value in strings.items()
+                              if key.startswith(('st_level_', 'st_cs_', 'st_soc_', 'st_cop_')) and key.endswith('_name'))
         stock[language] = {ui: expand_keys(strings[key], strings) for ui, key in STOCK_KEYS.items()}
     out.mkdir(parents=True, exist_ok=True)
     (out / 'HarnessText.as').write_text(
