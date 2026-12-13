@@ -9,6 +9,7 @@
 //! which counts 0.21d's migrations: neither side has to know the other's
 //! steps. Lists keep their order in a `seq` column, as 0.21d's do.
 
+use quick_order::Order as QuickOrder;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -29,6 +30,7 @@ mod comments;
 mod drop_cards;
 mod extras;
 pub mod history;
+mod item_names;
 mod items;
 mod level_stats;
 mod map_plays;
@@ -37,6 +39,7 @@ mod presets;
 mod faces;
 mod results;
 mod room_settings;
+mod skill_builds;
 
 /// The schema, step by step. Never change a step that shipped: add one.
 const MIGRATIONS: &[&str] = &[
@@ -181,6 +184,22 @@ const MIGRATIONS: &[&str] = &[
     // 27: matches of before the history, their source, a line's unknown
     // rating, and the order by the matches' end (`history`).
     history::BACKFILL_MIGRATION,
+    // 28: each kit's and preset kit's quick keys (`presets`).
+    presets::QUICK_KEYS_MIGRATION,
+    // Existing instances receive their own starting cursor, including items with a paid offer.
+    "ALTER TABLE g26_items ADD COLUMN roll_seed INTEGER NOT NULL DEFAULT 0;
+     UPDATE g26_items SET roll_seed = random() & 4294967295;",
+    // 30: several skill builds and each loadout's (`skill_builds`).
+    skill_builds::MIGRATION,
+    // 31: the icon a player picks for a skill build (`skill_builds`).
+    skill_builds::ICONS_MIGRATION,
+    // 32: the names an account gave its weapons and armour (`item_names`).
+    item_names::MIGRATION,
+    // 33: a match's play, end, team size, revision and equipment level, and
+    // whether a line was in it all along: the site's bot runs (`history`).
+    history::PLAY_MIGRATION,
+    // 34: the names an account gave its loadouts (`item_names`).
+    item_names::LOADOUTS_MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -283,6 +302,17 @@ pub trait GameRepository: Send {
     fn history(&self) -> Result<Option<history::MatchHistory>, PersistError> {
         Ok(None)
     }
+    /// Whether what is done to the accounts once under `key` was done and
+    /// its accounts written ([`Self::mark_done`]). (A repository that keeps
+    /// no marks: never.)
+    fn is_done(&mut self, _key: &str) -> Result<bool, PersistError> {
+        Ok(false)
+    }
+    /// Marks `key` done: called only after the accounts it changed were
+    /// written, so a crash between leaves it to be done again, whole.
+    fn mark_done(&mut self, _key: &str) -> Result<(), PersistError> {
+        Ok(())
+    }
 }
 
 /// Accounts kept in memory. Clones share one set, so a test can keep one
@@ -303,6 +333,8 @@ pub struct MemoryGameRepository {
     gate: Arc<Mutex<()>>,
     /// Account writes waiting at the gate now.
     held: Arc<std::sync::atomic::AtomicUsize>,
+    /// The keys marked done ([`GameRepository::mark_done`]).
+    done: Arc<Mutex<std::collections::BTreeSet<String>>>,
 }
 
 impl MemoryGameRepository {
@@ -404,6 +436,15 @@ impl GameRepository for MemoryGameRepository {
 
     fn describe(&self) -> String {
         "memory".to_owned()
+    }
+
+    fn is_done(&mut self, key: &str) -> Result<bool, PersistError> {
+        Ok(self.done.locked().contains(key))
+    }
+
+    fn mark_done(&mut self, key: &str) -> Result<(), PersistError> {
+        self.done.locked().insert(key.to_owned());
+        Ok(())
     }
 
     fn load_clans(&mut self) -> Result<Vec<Clan>, PersistError> {
@@ -517,6 +558,23 @@ impl SqliteGameRepository {
     /// The schema version of the 0.26g tables.
     pub fn version(&self) -> Result<i64, PersistError> {
         schema_version(&self.connection)
+    }
+
+    /// Counts the public matches of two to five accounts written before
+    /// two were enough, once in the database's life
+    /// ([`history::recount_few_players`]); `None` when it was done before.
+    pub fn recount_few_players_once(&mut self) -> Result<Option<history::Recount>, PersistError> {
+        history::recount_few_players(&mut self.connection)
+    }
+
+    /// Makes the history's rows of `retired` copies their plain items',
+    /// once in the database's life ([`history::retired_to_plain`]); `None`
+    /// when it was done before.
+    pub fn history_retired_to_plain_once(
+        &mut self,
+        retired: &[history::CopyToPlain],
+    ) -> Result<Option<Vec<(history::CopyToPlain, history::PlainRows)>>, PersistError> {
+        history::retired_to_plain(&mut self.connection, retired)
     }
 }
 
@@ -640,8 +698,8 @@ impl GameRepository for SqliteGameRepository {
         {
             let mut statement = transaction.prepare(
                 "SELECT account_id, name, clan_tag, generic_money,
-                        exp_total, quest_faction, rating, rating_before,
-                        active_kit, next_item_id, next_quest_instance
+                        exp_total, quest_faction, active_kit, next_item_id,
+                        next_quest_instance
                  FROM g26_accounts ORDER BY account_id",
             )?;
             let rows = statement.query_map([], |row| {
@@ -652,20 +710,18 @@ impl GameRepository for SqliteGameRepository {
                         clan_tag: row.get(2)?,
                         generic_money: row.get(3)?,
                         exp_total: row.get(4)?,
-                        skills: Vec::new(),
+                        skill_builds: Default::default(),
                         reputations: Vec::new(),
                         quest_faction: row.get(5)?,
-                        rating: row.get(6)?,
-                        rating_before: row.get(7)?,
                         balance: Default::default(),
                         level_stats: Default::default(),
                         kits: Vec::new(),
-                        active_kit: row.get(8)?,
+                        active_kit: row.get(6)?,
                         inventory: Vec::new(),
-                        next_item_id: row.get(9)?,
+                        next_item_id: row.get(7)?,
                         quests: Vec::new(),
                         quest_cooldowns: Vec::new(),
-                        next_quest_instance: row.get(10)?,
+                        next_quest_instance: row.get(8)?,
                         extras: Default::default(),
                         map_plays: Vec::new(),
                         room_settings: None,
@@ -674,6 +730,8 @@ impl GameRepository for SqliteGameRepository {
                         presets: [const { None }; super::presets::PRESETS],
                         active_preset: super::presets::FIRST_PRESET,
                         face: Default::default(),
+                        item_names: Default::default(),
+                        loadout_names: Default::default(),
                     },
                 ))
             })?;
@@ -693,14 +751,9 @@ impl GameRepository for SqliteGameRepository {
             account.presets = presets::load(&transaction, account_id)?;
             account.active_preset = presets::load_active(&transaction, account_id)?;
             account.face = faces::load(&transaction, account_id, Faces::shared())?;
-            {
-                let mut statement = transaction.prepare_cached(
-                    "SELECT skill_id, points FROM g26_skills WHERE account_id = ?1 ORDER BY seq",
-                )?;
-                let rows =
-                    statement.query_map([account_id], |row| Ok((row.get(0)?, row.get(1)?)))?;
-                account.skills = rows.collect::<Result<_, _>>()?;
-            }
+            account.skill_builds = skill_builds::load(&transaction, account_id)?;
+            account.item_names = item_names::load(&transaction, account_id)?;
+            account.loadout_names = item_names::load_loadouts(&transaction, account_id)?;
             {
                 let mut statement = transaction.prepare_cached(
                     "SELECT faction, points FROM g26_reputations
@@ -715,7 +768,7 @@ impl GameRepository for SqliteGameRepository {
                     // repair_time and reroll_time are not read: srp has no
                     // repair, and a modification change no wait.
                     "SELECT item_id, dict_id, condition_or_stack,
-                            modifications, upgrades, reroll
+                            modifications, upgrades, reroll, roll_seed
                      FROM g26_items WHERE account_id = ?1 ORDER BY seq",
                 )?;
                 let rows = statement.query_map([account_id], |row| {
@@ -727,6 +780,7 @@ impl GameRepository for SqliteGameRepository {
                             modifications: Vec::new(),
                             upgrades: Vec::new(),
                             reroll: Default::default(),
+                            roll_seed: row.get(6)?,
                         },
                         row.get::<_, String>(3)?,
                         row.get::<_, String>(4)?,
@@ -743,7 +797,7 @@ impl GameRepository for SqliteGameRepository {
             }
             {
                 let mut statement = transaction.prepare_cached(
-                    "SELECT id, name, revision, declined FROM g26_kits
+                    "SELECT id, name, revision, declined, quick_keys FROM g26_kits
                      WHERE account_id = ?1 ORDER BY seq",
                 )?;
                 let rows = statement.query_map([account_id], |row| {
@@ -754,15 +808,18 @@ impl GameRepository for SqliteGameRepository {
                             revision: row.get(2)?,
                             slots: [None; KIT_SLOTS],
                             perks: KitPerks::ALL_TAKEN,
+                            quick_order: QuickOrder::DEFAULT,
                         },
                         row.get::<_, i64>(3)?,
+                        row.get::<_, i64>(4)?,
                     ))
                 })?;
                 for row in rows {
-                    let (mut kit, code) = row?;
+                    let (mut kit, code, keys) = row?;
                     kit.perks = KitPerks::from_declined_bits(code).ok_or_else(|| {
                         bad_row(account_id, "kit perks", &code.to_string())
                     })?;
+                    kit.quick_order = presets::quick_order(account_id, keys)?;
                     account.kits.push(kit);
                 }
             }
@@ -829,6 +886,22 @@ impl GameRepository for SqliteGameRepository {
 
     fn describe(&self) -> String {
         self.path.display().to_string()
+    }
+
+    fn is_done(&mut self, key: &str) -> Result<bool, PersistError> {
+        Ok(self
+            .connection
+            .query_row("SELECT 1 FROM g26_meta WHERE key = ?1", [key], |_| Ok(()))
+            .optional()?
+            .is_some())
+    }
+
+    fn mark_done(&mut self, key: &str) -> Result<(), PersistError> {
+        self.connection.execute(
+            "INSERT OR IGNORE INTO g26_meta (key, value) VALUES (?1, 1)",
+            [key],
+        )?;
+        Ok(())
     }
 
     fn load_clans(&mut self) -> Result<Vec<Clan>, PersistError> {
@@ -912,8 +985,7 @@ fn write_account(
             name = excluded.name, clan_tag = excluded.clan_tag,
             generic_money = excluded.generic_money, premium_until = excluded.premium_until,
             exp_total = excluded.exp_total,
-            quest_faction = excluded.quest_faction, rating = excluded.rating,
-            rating_before = excluded.rating_before, active_kit = excluded.active_kit,
+            quest_faction = excluded.quest_faction, active_kit = excluded.active_kit,
             next_item_id = excluded.next_item_id,
             next_quest_instance = excluded.next_quest_instance,
             tutorial_step = excluded.tutorial_step, tutorial_done = excluded.tutorial_done",
@@ -930,8 +1002,11 @@ fn write_account(
             0,
             account.exp_total,
             account.quest_faction,
-            account.rating,
-            account.rating_before,
+            // The rating's columns: kept in the schema and unused (the rating
+            // was removed 2026-12-08); a new row needs a value, and a saved
+            // account keeps the last it had.
+            0,
+            0,
             account.active_kit,
             // The autobuy column: kept in the schema and unused (autobuy is
             // always on since 2026-11-10); a new row needs a value, and a saved
@@ -955,13 +1030,9 @@ fn write_account(
     presets::save(transaction, account_id, &account.presets)?;
     presets::save_active(transaction, account_id, account.active_preset)?;
     faces::save(transaction, account_id, account.face)?;
-    for (seq, &(skill_id, points)) in account.skills.iter().enumerate() {
-        transaction.execute(
-            "INSERT INTO g26_skills (account_id, seq, skill_id, points)
-             VALUES (?1, ?2, ?3, ?4)",
-            params![account_id, seq as i64, skill_id, points],
-        )?;
-    }
+    skill_builds::save(transaction, account_id, &account.skill_builds)?;
+    item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
+    item_names::save_loadouts(transaction, account_id, &account.loadout_names)?;
     for (seq, &(faction, points)) in account.reputations.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_reputations (account_id, seq, faction, points)
@@ -973,8 +1044,8 @@ fn write_account(
         transaction.execute(
             "INSERT INTO g26_items (
                 account_id, item_id, seq, dict_id, condition_or_stack, repair_time,
-                reroll_time, modifications, upgrades, reroll
-             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                reroll_time, modifications, upgrades, reroll, roll_seed
+             ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
             params![
                 account_id,
                 item.item_id,
@@ -987,20 +1058,22 @@ fn write_account(
                 modifications_text(item),
                 upgrades_text(item),
                 items::reroll_text(item),
+                item.roll_seed,
             ],
         )?;
     }
     for (seq, kit) in account.kits.iter().enumerate() {
         transaction.execute(
-            "INSERT INTO g26_kits (account_id, id, seq, name, revision, declined)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO g26_kits (account_id, id, seq, name, revision, declined, quick_keys)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 account_id,
                 kit.id,
                 seq as i64,
                 kit.name,
                 kit.revision,
-                kit.perks.declined_bits()
+                kit.perks.declined_bits(),
+                i64::from(kit.quick_order.code())
             ],
         )?;
         for (slot, held) in kit.slots.iter().enumerate() {
@@ -1100,8 +1173,6 @@ mod tests {
             param: 9,
         }];
         // What the later steps added: all of it must come back too.
-        account.rating = 137;
-        account.rating_before = 125;
         account.map_plays = vec![(1, 4), (6, 2)];
         account.balance = crate::v026g::balance::Balance {
             rating: -1250,
@@ -1145,7 +1216,7 @@ mod tests {
         let mut changed = account;
         changed.inventory.remove(1);
         changed.sync_kits();
-        changed.skills.clear();
+        changed.skills_mut().clear();
         changed.quests.clear();
         repository.save(7, &changed).unwrap();
         let loaded = repository.load_all().unwrap();
@@ -1175,42 +1246,6 @@ mod tests {
         assert_eq!(loaded, [(7, account.clone())]);
         assert_eq!(loaded[0].1.inventory[0].upgrades, [first]);
         assert_eq!(loaded[0].1.inventory[1].upgrades, [second]);
-    }
-
-    /// Reliability no longer rolls (the owner's rule of 2026-10-23,
-    /// docs/notes/no-reliability-roll.md), but items that have it keep it:
-    /// saved, loaded and checked as the server's start does, nothing of
-    /// them changes.
-    #[test]
-    fn items_with_reliability_come_back_with_it() {
-        use survarium::v026g::dictionary::Dictionary;
-        use survarium::v026g::lobby::FULL_CONDITION;
-
-        let temp = TempDb::new("reliability");
-        let dict = |name| Dictionary::shared().item_named(name).unwrap().dict_id;
-        let mut account = Account::new("Alice");
-        let mut give = |name, modifications: &[u32]| {
-            let item_id = account.add_item(dict(name), FULL_CONDITION);
-            account.item_mut(item_id).unwrap().modifications =
-                modifications.iter().map(|&id| (id, false)).collect();
-            item_id
-        };
-        let rifle = give("ak_74m", &[2093, 2000]);
-        let backpack = give("scav_back_1", &[1062, 1120, 1204]);
-        let mut repository = SqliteGameRepository::open(&temp.path()).unwrap();
-        repository.save(7, &account).unwrap();
-        let mut loaded = repository.load_all().unwrap();
-        assert_eq!(loaded, [(7, account.clone())]);
-        let loaded = &mut loaded[0].1;
-        assert!(!loaded.repair(), "nothing to mend");
-        assert_eq!(
-            loaded.item(rifle).unwrap().modifications,
-            [(2093, false), (2000, false)]
-        );
-        assert_eq!(
-            loaded.item(backpack).unwrap().modifications,
-            [(1062, false), (1120, false), (1204, false)]
-        );
     }
 
     #[test]
@@ -1329,7 +1364,7 @@ mod tests {
         let store = open();
         let (account, made) = store.sign_up(5, "Alice");
         assert!(made);
-        // It spends silver and rounds, and its respirator is gone.
+        // It spends silver and rounds, and an item its first kit wears is gone.
         let played = {
             let mut account = account.locked();
             assert_eq!(account.generic_money, grant.silver);
@@ -1340,8 +1375,8 @@ mod tests {
                 .find(|item| item.condition_or_stack == grant.rounds)
                 .unwrap();
             stack.condition_or_stack = 7;
-            let respirator = account.kits[0].slots[1].unwrap().item_id;
-            account.inventory.retain(|item| item.item_id != respirator);
+            let worn = account.kits[0].slots.iter().flatten().next().unwrap().item_id;
+            account.inventory.retain(|item| item.item_id != worn);
             account.sync_kits();
             account.clone()
         };

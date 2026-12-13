@@ -154,7 +154,10 @@ impl Step {
     }
 
     /// The event at `player_sound.step_guard`; None for a rustle, another
-    /// object's event or feet not read (the game's own rule decides those).
+    /// object's event or feet not read (the game's own rule decides those),
+    /// and for a foot's event in a state with no foot material: on_foot_step
+    /// ends that one with nothing played (footsteps::on_foot_material), so it
+    /// is no step and must not count as its foot's last.
     pub fn at_guard(ctx: &Context<'_>) -> Option<Step> {
         use raw::site::player_sound_step_guard as site;
         // SAFETY: the context is this site's: the sound effect (ECX of the
@@ -167,6 +170,10 @@ impl Step {
             let foot = Foot::parse(read(event.domain()))?;
             let player = effect.player()?;
             if read(event.object()) != player.address() || read(effect.feet()) == 0 {
+                return None;
+            }
+            let state = effect.logic().and_then(|logic| logic.state());
+            if state.is_some_and(|state| !Movement::parse(read(state.movement())).has_foot_material()) {
                 return None;
             }
             let time = read(event.time());
@@ -232,6 +239,148 @@ impl EventLine {
                 movement: effect.logic().and_then(|logic| logic.state()).map(|state| Movement::parse(read(state.movement()))),
                 effect: effect.address(),
             })
+        }
+    }
+}
+
+const MOVEMENT_CHANNELS: [&[u8]; 2] = [b"srp_movement_audio\0", b"srp_body_contacts\0"];
+
+/// The same owner and animated object as the native player_sound_events subscription.
+pub struct MovementSubscription<'t> {
+    _thread: &'t super::Thread,
+    item: raw::StepItem,
+    player: raw::Player,
+}
+
+impl<'t> MovementSubscription<'t> {
+    pub fn listening(ctx: &'t Context<'_>) -> Option<Self> {
+        use raw::site::movement_audio_listen as site;
+        // SAFETY: EDI owns the active effect and EBP is its player through this call.
+        unsafe { Some(Self { item: site::item(ctx)?, player: site::player(ctx)?, _thread: ctx.thread() }) }
+    }
+
+    pub fn removing(ctx: &'t Context<'_>) -> Option<Self> {
+        // SAFETY: deactivate reads this same item's player immediately after the site.
+        let item = unsafe { raw::site::movement_audio_remove::item(ctx)? };
+        Some(Self { item, player: unsafe { item.player()? }, _thread: ctx.thread() })
+    }
+
+    pub fn listen(&self, callback: super::hook::CallbackEntry<super::OrigPlayerSoundEvent>) {
+        let mut functor = raw::EventFunctorStorage::zeroed();
+        let mut resource = raw::EventResourceStorage::zeroed();
+        // SAFETY: the tagged member functor is copied during subscribe, as at
+        // 0x295658. The receiver lives inside the subscribing item. Its
+        // deactivate removes the subscription before the item can be freed.
+        unsafe {
+            let made = functor.handle();
+            *made.manager() = raw::image::EVENT_MEMBER_FUNCTOR | 1;
+            *made.buffer().function() = callback.entry() as usize as u32;
+            *made.buffer().adjust() = 0;
+            *made.buffer().object() = self.item.equipment().address();
+            for channel in MOVEMENT_CHANNELS {
+                raw::engine_subscribe_event_channel(Some(self.player.event_channels()), channel.as_ptr(),
+                    Some(made), self.item.address() as usize as *const _, resource.handle().resource(),
+                    self.player.address());
+            }
+        }
+    }
+
+    pub fn remove(&self) {
+        // SAFETY: same channel and item key passed to subscribe, as on native deactivate.
+        unsafe {
+            for channel in MOVEMENT_CHANNELS {
+                raw::engine_unsubscribe_event_channel(channel.as_ptr(), Some(self.player.event_channels()),
+                    self.item.address() as usize as *const _);
+            }
+        }
+    }
+}
+
+/// A contact of the movement channels. The native rifle and pistol sets both
+/// select the AK left-strafe clip.
+pub enum MovementCue {
+    LeftStrafe,
+    Audio(Foot),
+    Body(Foot),
+}
+
+/// # Safety
+/// The state belongs to the player being animated through this callback.
+unsafe fn rifle_contacts(state: raw::PlayerLogicState) -> bool {
+    // SAFETY: 0x336901..0x336912 follows this selector and clip set. Its six
+    // managed handles live with the set; a registered name lives with its
+    // handle. The first is the forward sprint for this weapon family.
+    let path = unsafe {
+        state.animation_selector().and_then(|s| s.clips()).and_then(|clips| clips.sprint_forward())
+            .and_then(|clip| clip.name_entry()).and_then(|entry| super::ui::c_string(entry.name(), 160))
+    };
+    path.is_some_and(|p| {
+        let path = p.to_bytes();
+        path.strip_suffix(b".b-spline").unwrap_or(path).ends_with(b"/ak/player/stand/3rd_view/sprint/sprint")
+    })
+}
+
+/// The held item receiving the movement audio channels for its player.
+pub struct MovementEffect<'t> {
+    effect: Option<raw::PlayerEquipmentSoundEffect>,
+    thread: &'t super::Thread,
+}
+
+impl<'t> MovementEffect<'t> {
+    /// # Safety
+    /// The generated member entry is called with the live receiver bound by listen.
+    pub(in crate::vostok) unsafe fn from_raw(thread: &'t super::Thread, effect: Option<raw::PlayerEquipmentSoundEffect>) -> Self {
+        Self { effect, thread }
+    }
+
+    pub fn pulse(&self, event: &super::reload::AnimationEvent<'_>) -> Option<MovementPulse<'_>> {
+        let effect = self.effect?;
+        let params = event.parameters()?;
+        // SAFETY: both objects live through this synchronous callback. The native
+        // sound handler uses this player identity test.
+        unsafe {
+            let player = effect.player()?;
+            if read(params.object()) != player.address() {
+                return None;
+            }
+            let state = effect.logic()?.state()?;
+            let cue = match (read(state.movement()), read(params.domain())) {
+                (1..=4, 5) => MovementCue::Audio(Foot::Left),
+                (1..=4, 6) => MovementCue::Audio(Foot::Right),
+                (1..=4, 7) => MovementCue::Body(Foot::Left),
+                (1..=4, 8) => MovementCue::Body(Foot::Right),
+                // Unknown sets retain the original 0.26 frame (14).
+                (2, 3) if rifle_contacts(state) => MovementCue::LeftStrafe,
+                (2, 4) if !rifle_contacts(state) => MovementCue::LeftStrafe,
+                _ => return None,
+            };
+            Some(MovementPulse { body: StepSource(player.address()), time: SimTime(read(params.time())),
+                cue, thread: self.thread, effect })
+        }
+    }
+
+}
+
+pub struct MovementPulse<'t> {
+    /// The player whose body animates (the native event's object).
+    body: StepSource,
+    pub time: SimTime,
+    pub cue: MovementCue,
+    pub thread: &'t super::Thread,
+    effect: raw::PlayerEquipmentSoundEffect,
+}
+
+impl MovementPulse<'_> {
+    pub fn contact(&self, foot: Foot) {
+        let mut params = raw::AnimationCallbackParamsStorage::zeroed();
+        // SAFETY: the native handler only reads these three fields. Give it
+        // private parameters so other subscribers always see the original pulse.
+        unsafe {
+            let p = params.handle();
+            *p.object() = self.body.0;
+            *p.time() = self.time.0;
+            *p.domain() = foot.index() as u8;
+            raw::engine_player_sound_event(Some(self.effect), Some(p));
         }
     }
 }

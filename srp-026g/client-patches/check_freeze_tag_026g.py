@@ -263,11 +263,78 @@ class Run(ffa.Run):
                 if movie == hide.HUD_MOVIE and name.startswith("root.freeze_tag_")]
 
 
+def thaw_after_rollback(r):
+    # The same frozen pose, first kept since the hit, then restored from a
+    # later snapshot. Native deserialize_state rebases every active time.
+    tree = CAMERA_STACK + 0x30000
+    nodes = [tree + 0x100, tree + 0x200]
+    states = [tree + 0x300, tree + 0x400]
+    def thaw(anchor):
+        r.start()
+        r.lethal(0)
+        r.tick(50)
+        r.word(ffa.player(0) + 0xE850, tree)
+        r.word(tree + 4, nodes[0])
+        r.word(tree + 0x2C, anchor)
+        for i, (node, state) in enumerate(zip(nodes, states)):
+            r.word(node + 0x34, nodes[1] if i == 0 else 0)
+            r.word(node + 0x24, state)
+            # One active event channel per node, holding its start time.
+            r.word(state + 0x80, anchor - 30 - i)
+            r.word(state + 0x84, 1)
+        for time in range(100, 4050, 50):
+            r.tick(time)
+        assert r.thaws[-1][1] == 4000
+        clocks = [r.read(tree + 0x2C)] + [r.read(state + 0x80) for state in states]
+        r.word(ffa.player(0) + 0xE850, 0)
+        return clocks
+
+    kept, restored = thaw(50), thaw(3950)
+    assert kept == restored == [4000, 3970, 3969], (kept, restored)
+    print("ok a frozen animation and its active event times resume identically after rollback")
+
+
+def thaw_falls(r):
+    # Nobody thawing (here a wall between them): the progress falls at the rate it rose, in the
+    # world's state, and the frozen player's bar shows it; back beside him it rises from there.
+    progress = lambda: struct.unpack_from("<H", r.state(), RECORDS + 1)[0]
+    r.start()
+    r.lethal(0)
+    for time in range(50, 1050, 50):
+        r.tick(time)
+    assert progress() == 1000
+    r.blocked = True
+    for time in range(1050, 1550, 50):
+        r.tick(time)
+    assert r.state()[RECORDS] == 3 and progress() == 500
+    assert r.freeze_hud(0, 1500)[1] == ("root.freeze_tag_update", (1, 500, 0, 0, 4000, 118500, 0))
+    # The rescuer out of reach sees no bar.
+    assert r.freeze_hud(1, 1500)[1] == ("root.freeze_tag_update", (0, 0, 0, 0, 4000, 0, 0))
+    saved = r.serialize()
+    r.blocked = False
+    for time in range(1550, 2050, 50):
+        r.tick(time)
+    assert progress() == 1000
+    # A rollback to the fall goes on from the same value.
+    assert r.deserialize(saved) == len(saved)
+    r.lethal(0)
+    r.tick(1550)
+    assert progress() == 550
+    r.blocked = True
+    for time in range(1600, 2800, 50):
+        r.tick(time)
+    assert r.state()[RECORDS:RECORDS + 3] == b"\x03\x00\x00" and not r.thaws
+    r.blocked = False
+    print("ok thaw progress falls at its rise's rate with nobody thawing, to 0, and rises again from there")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     patched, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
                             open(base.late_join_bin(), "rb").read())
     r = Run(bytes(patched))
+    thaw_after_rollback(r)
+    thaw_falls(r)
     r.start(PLAIN)
     plain = r.serialize()
     r.lethal(0)
@@ -312,11 +379,11 @@ def main():
     r.lethal(0)  # The enclosing native world's player load restores this.
     r.blocked = True
     r.tick(4000)
-    assert r.state()[RECORDS:RECORDS + 3] == b"\x03\x00\x00"
+    assert r.state()[RECORDS:RECORDS + 3] == b"\x03" + struct.pack("<H", 3900)
     r.blocked = False
     r.tick(4050)
-    assert struct.unpack_from("<H", r.state(), RECORDS + 1)[0] == 50
-    print("ok rollback restores thaw progress and a wall interrupts it")
+    assert struct.unpack_from("<H", r.state(), RECORDS + 1)[0] == 3950
+    print("ok rollback restores thaw progress and a wall lets it fall")
 
     # A round ends as Artifact Hunt's (artefact_hunt_rule::Restart): 3 s, the 1 s fade, the 5 s
     # countdown.
@@ -603,7 +670,14 @@ def main():
             assert r.stopped == ffa.RETURN
             ys.append(struct.unpack("<f", r.emu.mem_read(recoil + 0x10, 4))[0])
         return ys
+    # This historical comparison is for the stock spring. Revision 80
+    # replaced its entry with the Rust recoil rule; its own check covers it.
+    spring = 0x331A50
+    patched_entry = bytes(r.emu.mem_read(spring, 8))
+    offset = base.file_offset(spring)
+    r.emu.mem_write(spring, original[offset:offset + 8])
     stepped, kept = kick_after(147000 - 52250), kick_after(50)
+    r.emu.mem_write(spring, patched_entry)
     assert all(y == -1.0 for y in stepped[:20]), stepped[:20]
     assert all(abs(y) < 0.03 for y in kept) and abs(kept[5]) < 0.01, kept
     print("ok the game's recoil spring: one step of the freeze pins the kick at -1 (1 s and more), a kept clock "

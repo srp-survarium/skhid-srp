@@ -17,16 +17,19 @@ use std::time::{Duration, Instant};
 use session::matchmaking_policy::Closed;
 use session::v026g::match_kind::MatchKind;
 use session::v026g::replays::ReplayId;
+use survarium::v026g::arms_race;
 use survarium::v026g::keeper;
 use survarium::v026g::twist::{Armed, Played};
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::maps::{self, GameMode};
+use survarium::v026g::catch_battery::HeldMs;
+use survarium::v026g::loadouts::BotPocketKit;
+use survarium::v026g::maps::{self, GameMode, Sides};
 use survarium::v026g::match_msgs::MAX_PLAYERS;
 use survarium::v026g::match_msgs::players::Supplies;
 use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Standing, WeaponCounts};
 use survarium::v026g::match_msgs::static_info::score_weights as static_info_weights;
 use survarium::v026g::match_msgs::static_info::{
-    MatchOptions, MatchProfile, SCORE_EVENTS, StaticInfo, StaticInfoError,
+    MatchOptions, MatchProfile, Privacy, SCORE_EVENTS, Start, StaticInfo, StaticInfoError,
 };
 
 /// Set in every [`static_id`], clear in every match id.
@@ -47,6 +50,14 @@ const STATIC_ID_BIT: u32 = 0x8000_0000;
 /// again (seen live that day).
 pub fn static_id(match_id: u32) -> u32 {
     match_id | STATIC_ID_BIT
+}
+
+/// What a match of `kind` tells its games of its room (the static info's
+/// private room entry, `collision-view.md`): a room's with a PIN, with bots
+/// or without, is private; any other match is not. Its first players and
+/// every late joiner are told the same.
+pub fn privacy(kind: MatchKind) -> Privacy {
+    if kind.pin_room() { Privacy::PrivateRoom } else { Privacy::Public }
 }
 
 /// One player of a match to be made. The roster place is the player's
@@ -97,9 +108,8 @@ pub struct MatchSetup {
     /// bots): its teams are fixed and it takes no late joiner (the lobby's
     /// rule), it ends when its only player stops uploading worlds it is
     /// asked for (`Timing::pvb_stall`), and its result says so
-    /// ([`MatchResult::vs_bots`]: the rewards pay less). A room's with a
-    /// PIN: its result says so ([`MatchResult::private`]: the rewards pay
-    /// nothing). Anti-AFK removes nobody from either.
+    /// ([`MatchResult::kind`]: the rewards pay less). A room's with a
+    /// PIN: its result says so (the rewards pay nothing). Anti-AFK removes nobody from either.
     pub kind: MatchKind,
     /// A room's match: the room's own minimum of players to start (2 for
     /// 1 v 1, 4, 6; 1 for a private room, which its owner starts with whoever
@@ -135,7 +145,8 @@ pub enum CreateError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can play; with the server's bots in
-    /// the match, not one they play (modes 2 to 4).
+    /// the match, not one of the 16 supported Player vs Bots maps in
+    /// batteries or Team Deathmatch (`session::v026g::pvb::MAPS`).
     Map(maps::MapId),
     /// Two places have the same session.
     DuplicateSession(u32),
@@ -144,6 +155,8 @@ pub enum CreateError {
     /// The clients could not hold these options (too long a name, an item
     /// their dictionary lacks, ...).
     StaticInfo(StaticInfoError),
+    /// An Arms Race map, and the game data has no ladder to draw (srp refuses such data at start).
+    NoLadder,
 }
 
 impl std::fmt::Display for CreateError {
@@ -151,6 +164,7 @@ impl std::fmt::Display for CreateError {
         match self {
             Self::Roster(players) => write!(f, "a roster of {players}"),
             Self::Map(id) => write!(f, "map id {id} cannot be played"),
+            Self::NoLadder => f.write_str("no Arms Race ladder or kit in the game data"),
             Self::DuplicateSession(session) => {
                 write!(f, "session {session:#x} has two places")
             }
@@ -217,7 +231,46 @@ pub(crate) struct Formed {
     /// Keeper of the Artifacts' kind, drawn once when the match is made and written into every
     /// kit of every profile, a late joiner's too (`survarium::v026g::keeper`).
     pub keeper: keeper::Kind,
+    /// Arms Race's ladder and kit (`arms-race.md`), drawn once when the match is made: the ladder
+    /// written into the options (entry 11), the kit and the ladder into every profile, a late
+    /// joiner's too. Some exactly on a map of mode 20 ([`race_of`]).
+    pub race: Option<arms_race::Race>,
 }
+
+impl Formed {
+    /// When its play begins: decided by the places it was made with, whoever joined later.
+    pub fn start(&self) -> Start {
+        Start::of_roster(self.initial_players)
+    }
+}
+
+/// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
+/// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
+/// [`pool_race_tier`]); none on any other map. `None` as an error: the game data has no race (srp refused such data at start).
+fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<Option<arms_race::Race>, CreateError> {
+    if played.mode() != GameMode::ArmsRace {
+        return Ok(None);
+    }
+    let mut state = u64::from(seed) | 1;
+    let mut below = |n: usize| {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        ((state >> 33) as usize) % n.max(1)
+    };
+    let tier = played.race_tier().unwrap_or(pool_tier);
+    arms_race::Race::draw(tier, &mut below).map(Some).ok_or(CreateError::NoLadder)
+}
+
+/// The tier a pool's mode-20 match draws (only a local test's `SRP_MATCH_MODES=20` plays one; a
+/// room's card carries its own tier): `SRP_ARMS_RACE_TIER`, read once at srp's start, 15 or unset
+/// the full tier, 10 the level-10 tier; anything else starts nothing.
+pub fn pool_race_tier(value: Option<&str>) -> Result<arms_race::Tier, String> {
+    match value.map(str::trim) {
+        None | Some("" | "15") => Ok(arms_race::Tier::Full),
+        Some("10") => Ok(arms_race::Tier::Ten),
+        Some(other) => Err(format!("SRP_ARMS_RACE_TIER={other}: 10 or 15")),
+    }
+}
+
 
 /// How far a match is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -306,6 +359,24 @@ struct Inner {
     /// 0xD8): what the voice relay checks a talker's datagrams against
     /// (`super::voice`).
     connections: HashMap<(u32, u8), Connection>,
+    /// By match: the place held for its player who timed out, a match
+    /// against bots that goes on for it to come back
+    /// (`game/rejoin_window.rs`).
+    rejoin_holds: HashMap<u32, RejoinHold>,
+    /// By match: the accounts the admin takes out of it, until its game
+    /// does ([`MatchRegistry::take_removals`]).
+    removals: HashMap<u32, Vec<u32>>,
+}
+
+/// The place of a match against bots held for its last player, who timed
+/// out (`Timing::pvb_rejoin`, `SRP_PVB_REJOIN_S`): the match goes on until
+/// `until` for its game to come back to it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RejoinHold {
+    pub place: u8,
+    /// When the server saw it time out.
+    pub since: Instant,
+    pub until: Instant,
 }
 
 /// Whose radio a seat talks and listens on: two seats of a match hear each
@@ -324,10 +395,9 @@ impl RadioChannel {
     /// The radio of a place of `team` in a match of `mode`: the one place
     /// the relay's radio routing is decided.
     pub fn of(mode: GameMode, team: u8) -> RadioChannel {
-        if mode == GameMode::FreeForAll {
-            RadioChannel::Match
-        } else {
-            RadioChannel::Team(team)
+        match mode.sides() {
+            Sides::Own => RadioChannel::Match,
+            Sides::Teams => RadioChannel::Team(team),
         }
     }
 }
@@ -415,6 +485,10 @@ pub struct MatchRegistry {
     host: String,
     port: u16,
     inner: Mutex<Inner>,
+    /// The pockets the server's own bots' kits are made with (`kit` of the bots' tuning: the store and the smoke).
+    bot_pockets: BotPocketKit,
+    /// The tier a pool's mode-20 match draws ([`pool_race_tier`]).
+    pool_race_tier: arms_race::Tier,
 }
 
 impl MatchRegistry {
@@ -427,7 +501,33 @@ impl MatchRegistry {
                 last_id: random() | 1,
                 ..Inner::default()
             }),
+            bot_pockets: BotPocketKit::default(),
+            pool_race_tier: arms_race::Tier::Full,
         }
+    }
+
+    /// The tier a pool's mode-20 match draws ([`pool_race_tier`]; the full tier unless set).
+    pub fn with_pool_race_tier(mut self, tier: arms_race::Tier) -> Self {
+        self.pool_race_tier = tier;
+        self
+    }
+
+    /// TEST ONLY: the match ids follow from `last_id` instead of a [`random`] one, so a test whose bots' draws are seeded by
+    /// the match id plays the same each run.
+    #[cfg(test)]
+    pub(crate) fn with_last_id(self, last_id: u32) -> Self {
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.last_id = last_id;
+        }
+        self
+    }
+
+    /// The pockets of the server's own bots: the lobby builds their profiles with the default
+    /// ([`BotPocketKit::default`]) and a match made here has them built again with these. The bots' tuning is not the
+    /// lobby's, so the match server is where `kit` (`pocket_store`, `smoke`) is applied.
+    pub fn with_bot_pockets(mut self, pockets: BotPocketKit) -> Self {
+        self.bot_pockets = pockets;
+        self
     }
 
     /// The registry of the configured match server (`SRP_PUBLIC_HOST`,
@@ -474,7 +574,7 @@ impl MatchRegistry {
 
     pub(crate) fn create_with_dialect(
         &self,
-        setup: MatchSetup,
+        mut setup: MatchSetup,
         now: Instant,
         growing_roster: bool,
     ) -> Result<MatchTicket, CreateError> {
@@ -483,13 +583,21 @@ impl MatchRegistry {
         }
         let played = setup.played;
         let map = played.map();
-        // The server's bots play modes 2 to 4 (`bots`): none in Research or
-        // Artifact Hunt.
-        let unplayed = matches!(map.mode.rules(), maps::RuleMode::Research | maps::RuleMode::ArtefactHunt);
-        if unplayed && setup.players.iter().any(|player| player.driven) {
+        // The server's bots play only on the 16 offered Player vs Bots maps (`session::v026g::pvb::MAPS`:
+        // the eight day levels in batteries and Team Deathmatch, verified by `ModeRules::for_match`): none in
+        // other modes (timed batteries, Research, Free for All, Freeze Tag, Artifact Hunt, Blackout) and
+        // none on other maps or weathers (evening, rain, London, 0.21, STALKER).
+        if setup.players.iter().any(|player| player.driven)
+            && (!session::v026g::pvb::MAPS.contains(&map.id)
+                || crate::v026g::bots::objective::ModeRules::for_match(map).is_err())
+        {
             return Err(CreateError::Map(map.id));
         }
-        let mut setup = setup;
+        if self.bot_pockets != BotPocketKit::default() {
+            for player in setup.players.iter_mut().filter(|player| player.driven) {
+                survarium::v026g::loadouts::with_bot_pockets(&mut player.profile, self.bot_pockets);
+            }
+        }
         for (place, player) in setup.players.iter_mut().enumerate() {
             own_side(map, place, &mut player.profile);
         }
@@ -527,7 +635,7 @@ impl MatchRegistry {
         let score_weights = setup
             .score_weights
             .unwrap_or_else(|| static_info_weights(map.mode.rules()));
-        let places = setup
+        let places: Vec<Place> = setup
             .players
             .iter()
             .map(|player| Place {
@@ -546,6 +654,8 @@ impl MatchRegistry {
             .map(|player| (!player.driven).then_some(player.session_id))
             .collect();
         let keeper = keeper::draw(random());
+        let race = race_of(played, random(), self.pool_race_tier)?;
+        let ladder = race.map(|race| *race.ladder());
         let options = MatchOptions {
             players: setup
                 .players
@@ -553,6 +663,9 @@ impl MatchRegistry {
                 .map(|player| {
                     let mut profile = player.profile;
                     played.arm(&mut profile);
+                    if let Some(race) = &race {
+                        arms_race::arm(&mut profile, race);
+                    }
                     keeper::give(&mut profile, keeper);
                     profile
                 })
@@ -561,6 +674,9 @@ impl MatchRegistry {
             match_id: static_id(match_id),
             match_level: setup.match_level,
             score_weights,
+            privacy: privacy(setup.kind),
+            ladder,
+            start: Start::of_roster(places.len()),
         };
         let info =
             StaticInfo::new(&options, Dictionary::shared()).map_err(CreateError::StaticInfo)?;
@@ -594,6 +710,7 @@ impl MatchRegistry {
                 kind: setup.kind,
                 room_minimum: setup.room_minimum,
                 keeper,
+                race,
             }),
         );
         let count = |which: fn(&Place) -> bool| {
@@ -713,6 +830,9 @@ impl MatchRegistry {
         next.profiles.extend(players.iter().map(|player| {
             let mut profile = player.profile.clone();
             next.played.arm(&mut profile);
+            if let Some(race) = &next.race {
+                arms_race::arm(&mut profile, race);
+            }
             gift(&mut profile, next.keeper);
             profile
         }));
@@ -723,6 +843,9 @@ impl MatchRegistry {
                 match_id: static_id(match_id),
                 match_level: next.match_level,
                 score_weights: next.score_weights,
+                privacy: privacy(next.kind),
+                ladder: next.race.map(|race| *race.ladder()),
+                start: next.start(),
             },
             Dictionary::shared(),
         )
@@ -904,6 +1027,53 @@ impl MatchRegistry {
             admitting.admission = Err(Closed::Ending);
         }
         inner.seats.retain(|_, seat| seat.match_id != match_id);
+        inner.removals.remove(&match_id);
+    }
+
+    /// The admin takes the account out of the match it has a seat in: its
+    /// game is removed at the match's next poll and its place given up, as
+    /// when it leaves. The match, or `None` if the account has no seat.
+    pub fn remove_player(&self, account_id: u32) -> Option<u32> {
+        let mut inner = self.inner();
+        let state = &*inner;
+        let match_id = state
+            .seats
+            .values()
+            .find(|seat| {
+                state
+                    .matches
+                    .get(&seat.match_id)
+                    .and_then(|formed| formed.places.get(usize::from(seat.place)))
+                    .is_some_and(|place| place.account_id == account_id && !place.bot)
+            })?
+            .match_id;
+        inner.removals.entry(match_id).or_default().push(account_id);
+        Some(match_id)
+    }
+
+    /// The accounts the admin took out of the match since the last call.
+    pub(crate) fn take_removals(&self, match_id: u32) -> Vec<u32> {
+        self.inner().removals.remove(&match_id).unwrap_or_default()
+    }
+
+    /// The match holds a place for its player who timed out (`Some`), or
+    /// no longer does (`None`: it came back, or the hold ran out).
+    pub(crate) fn set_rejoin_hold(&self, match_id: u32, hold: Option<RejoinHold>) {
+        let mut inner = self.inner();
+        match hold {
+            Some(hold) if inner.matches.contains_key(&match_id) => {
+                inner.rejoin_holds.insert(match_id, hold);
+            }
+            _ => {
+                inner.rejoin_holds.remove(&match_id);
+            }
+        }
+    }
+
+    /// The place the match holds for its player who timed out, while it
+    /// does ([`RejoinHold`]).
+    pub fn rejoin_hold(&self, match_id: u32) -> Option<RejoinHold> {
+        self.inner().rejoin_holds.get(&match_id).copied()
     }
 
     /// Whether the match is made and not over.
@@ -1001,6 +1171,8 @@ impl MatchRegistry {
         inner.live.remove(&match_id);
         inner.seats.retain(|_, seat| seat.match_id != match_id);
         inner.connections.retain(|(id, _), _| *id != match_id);
+        inner.rejoin_holds.remove(&match_id);
+        inner.removals.remove(&match_id);
         inner.matches.remove(&match_id)
     }
 }
@@ -1045,11 +1217,11 @@ pub enum MatchEnd {
     NotMade,
 }
 
-/// A free-for-all's place plays on a side of its own and in no squad
-/// (`maps::free_for_all_team`); in any other mode the lobby's team and squad
-/// stand.
+/// A place of a mode of each for himself (a free-for-all, Catch the Battery) plays on a side of
+/// its own and in no squad (`maps::free_for_all_team`); in any other mode the lobby's team and
+/// squad stand.
 fn own_side(map: &maps::MapMode, place: usize, profile: &mut MatchProfile) {
-    if map.mode == GameMode::FreeForAll {
+    if map.mode.sides() == Sides::Own {
         profile.team = maps::free_for_all_team(place);
         profile.squad = 0;
     }
@@ -1084,7 +1256,7 @@ pub struct PlayerResult {
     /// trusted snapshot had statistics.
     pub statistics: Option<PlayerStatistics>,
     /// Payment-only counters after anti-farming limits. `None` pays the
-    /// ordinary statistics; scores, quests and rating never use this copy.
+    /// ordinary statistics; scores and quests never use this copy.
     pub pay_statistics: Option<PlayerStatistics>,
     /// The scoreboard's score from those counters and the match's weights;
     /// the client rounds each event as it happens, so its own last digit
@@ -1112,6 +1284,12 @@ pub struct PlayerResult {
     /// a dict id, rising, `dict_id` 0 no weapon known. Empty: no snapshot
     /// was trusted, or its games count none.
     pub weapons: Vec<WeaponCounts>,
+    /// Catch the Battery: its held time in the last trusted snapshot whose rule read
+    /// (`catch_battery::read_back`). `None`: another mode, or no such snapshot.
+    pub held: Option<HeldMs>,
+    /// Arms Race: how far it climbed in the last trusted snapshot whose rule read
+    /// (`arms_race::read_back`). `None`: another mode, or no such snapshot.
+    pub climb: Option<survarium::v026g::arms_race::Climb>,
 }
 
 /// How a match ended, for the results screen and the rewards. Every match
@@ -1156,10 +1334,8 @@ pub struct MatchResult {
     pub trusted_by: u8,
     /// By roster place.
     pub players: Vec<PlayerResult>,
-    /// [`MatchKind::vs_bots`] of [`MatchSetup::kind`].
-    pub vs_bots: bool,
-    /// [`MatchKind::private`] of [`MatchSetup::kind`].
-    pub private: bool,
+    /// [`MatchSetup::kind`].
+    pub kind: MatchKind,
 }
 
 /// Where finished matches go: the lobby's results and rewards code.
@@ -1186,6 +1362,8 @@ pub struct IdleRemoved {
     pub account_id: u32,
     /// Its character's name, as the match shows it.
     pub name: String,
+    /// Whether the match was against the server's bots (solo PvB or a private room with bots).
+    pub vs_bots: bool,
 }
 
 impl ResultsSink for std::sync::mpsc::Sender<MatchResult> {
@@ -1204,6 +1382,7 @@ impl<F: FnMut(MatchResult) + Send> ResultsSink for F {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use session::v026g::match_kind::{BotsFrom, Entry};
 
     /// The draws of matches made one after another, from the registry's own random numbers:
     /// each kind near its share (Onyx 4 %: now and then, not every match).
@@ -1219,6 +1398,18 @@ mod tests {
             // The largest standard deviation over 20 000 matches (Larkspur, Spring) is 0.35 points.
             let near = (percent - f64::from(share)).abs() < 2.0;
             assert!(near, "{name}: {percent} %");
+        }
+    }
+
+    #[test]
+    fn a_pin_rooms_match_with_bots_or_without_is_private_to_its_games() {
+        for (kind, privacy) in [
+            (MatchKind::Normal, Privacy::Public),
+            (MatchKind::WithBots(BotsFrom::Play), Privacy::Public),
+            (MatchKind::PrivateRoom, Privacy::PrivateRoom),
+            (MatchKind::WithBots(BotsFrom::Room(Entry::Pin)), Privacy::PrivateRoom),
+        ] {
+            assert_eq!(super::privacy(kind), privacy, "{kind:?}");
         }
     }
 }

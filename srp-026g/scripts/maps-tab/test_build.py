@@ -9,9 +9,20 @@ import unittest
 from pathlib import Path
 
 import build
+from game_maps import minimap_classes
 
 KEEPER = Path(__file__).resolve().parents[1] / "content-edit" / "artefact-keeper-1.json"
 KEYS = {54: "lifebone", 74: "spring", 76: "onyx"}
+
+
+class MinimapClasses(unittest.TestCase):
+    def test_bitmap_instances_and_lazy_classes_give_the_same_maps(self):
+        old = '''private var school:BitmapData = new School();
+                 _levels:Object = {"school":this.school,"school_rain":this.school,"fort":new Fort()};'''
+        current = '''MAP_CLASSES:Object = {"school":School,"school_rain":School,"fort":Fort};'''
+        expected = {"school": "School", "school_rain": "School", "fort": "Fort"}
+        for source in (old, current):
+            self.assertEqual(minimap_classes(source), expected)
 
 
 def keeper_anomaly():

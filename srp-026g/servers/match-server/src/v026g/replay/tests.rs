@@ -98,6 +98,9 @@ fn write_recording(path: &Path, secrets: &[&str]) -> String {
         match_id: MATCH | 0x8000_0000,
         match_level: 1,
         score_weights: [0.0; SCORE_EVENTS],
+        privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
+        ladder: None,
+        start: survarium::v026g::match_msgs::static_info::Start::Countdown,
     };
     let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
     let note =

@@ -27,6 +27,8 @@ ARCHIVES = (
 FIRST_ID = 2814
 # Dropped by the owner on 2026-11-26; their ids stay unused.
 RETIRED = {'Desert Wave Fan'}
+# Made by classics_art.py since 2026-12-10, under the same item: Ash Rain (2850), now Ivan's Strichtarn.
+MOVED = {'Ash Rain'}
 # Archive, motif, display family, visible design, art-directed alternate name, ink ramp.
 FAMILIES = [
     (2,'Seigaiha','Wave Fan','Overlapping fans of concentric arcs','Porcelain Tide','203549 346976 7ca59e e2d6b5'),
@@ -144,11 +146,11 @@ def main():
         return (slug,name,family,description,f'https://snowycocoon.itch.io/camouflage-texture-pack-{pack}',
                 f'SnowyCocoon · Free Pack {pack} · CC0',palette_text)
     specs=list(select())
-    jobs=[(FIRST_ID+i,spec) for i,spec in enumerate(specs) if spec[5] not in RETIRED]
+    jobs=[(FIRST_ID+i,spec) for i,spec in enumerate(specs) if spec[5] not in RETIRED | MOVED]
     with ThreadPoolExecutor(max_workers=4) as pool:
         rows=list(pool.map(lambda job:(job[0],*convert(job[1])),jobs))
     rows.extend(expanded(args.out,args.free_packs,FAMILIES,member,FIRST_ID+len(specs)))
-    assert len(rows)==len({r[1] for r in rows})==208
+    assert len(rows)==len({r[1] for r in rows})==207
     with (args.out/'catalog.tsv').open('w',encoding='utf8',newline='') as stream:
         writer=csv.writer(stream,delimiter='\t',lineterminator='\n')
         writer.writerow(('id','slug','name','family','description','source_url','source_label','palette'))

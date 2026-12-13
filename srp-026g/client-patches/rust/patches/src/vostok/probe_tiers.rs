@@ -264,6 +264,44 @@ pub fn technique_at(ctx: &Context<'_>) -> (LoopProbe, u32) {
     (probe, ctx.reg(Reg::Edx))
 }
 
+/// A probe's radii as the render probe holds them: what set_properties made of
+/// the properties' radius and radius less the side width, each plus the
+/// constructor's tie-breaker (a hash of the probe's address, 0 to 0.1).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ProbeRadii {
+    /// +320h: the radius plus the tie.
+    pub radius: f32,
+    /// +324h: the radius less the side width, plus the tie.
+    pub inner: f32,
+    /// +380h: the tie.
+    pub tie: f32,
+}
+
+/// The radii of the probe `env_probes.technique` is at.
+pub fn radii_at_technique(ctx: &Context<'_>) -> ProbeRadii {
+    let frame = frame(ctx, LoopSite::Technique);
+    // SAFETY: [esp+10h] the probe the loop draws, in the frame's sorted list
+    // (alive for the frame); three f32 fields of it.
+    unsafe {
+        let probe = frame.probe().expect("the probe drawn");
+        ProbeRadii { radius: probe.radius().read_volatile(), inner: probe.inner_radius().read_volatile(), tie: probe.tie_breaker().read_volatile() }
+    }
+}
+
+/// At `env_probes.technique`: the values the pass sends as light_range and
+/// inner_radius. The loop computed its own at its head ([esp+58h], [esp+5Ch])
+/// and sets the constants from them after the pass's apply, so these reach
+/// the pass's program; the next probe's head computes its own again.
+pub fn send_light_range_and_inner_radius(ctx: &Context<'_>, light_range: f32, inner_radius: f32) {
+    let frame = frame(ctx, LoopSite::Technique);
+    // SAFETY: the loop's own two locals, read only by the constant sets of
+    // this probe's passes (0x181482..0x18151C).
+    unsafe {
+        frame.light_range().write_volatile(light_range);
+        frame.inner_radius().write_volatile(inner_radius);
+    }
+}
+
 /// Sets the technique `env_probes.technique` writes (ECX).
 pub fn set_technique(ctx: &mut Context<'_>, technique: u32) {
     ctx.set_reg(Reg::Ecx, technique);
@@ -282,6 +320,28 @@ pub fn last_at_done(ctx: &Context<'_>) -> bool {
         let place = frame.position().expect("the loop's place");
         let end = frame.end().expect("the list's end");
         place.at(1) == end
+    }
+}
+
+/// Where `env_probes.done` is: the probe's number in the sorted list, and the
+/// radius of the probe after it (None: it is the list's last).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct DoneAt {
+    pub index: u32,
+    pub next_radius: Option<f32>,
+}
+
+pub fn done_at(ctx: &Context<'_>) -> DoneAt {
+    let frame = frame(ctx, LoopSite::Done);
+    // SAFETY: the loop's locals: its number, its place and the list's end; a
+    // place before the end holds a probe of the sorted list (alive for the
+    // frame).
+    unsafe {
+        let place = frame.position().expect("the loop's place");
+        let end = frame.end().expect("the list's end");
+        let next = place.at(1);
+        let next_radius = (next != end).then(|| next.probe().expect("a probe in the sorted list").radius().read_volatile());
+        DoneAt { index: frame.probe_index().read_volatile(), next_radius }
     }
 }
 

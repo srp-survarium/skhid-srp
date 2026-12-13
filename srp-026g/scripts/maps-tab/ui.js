@@ -46,13 +46,15 @@
   };
   fromHash();
   const map = () => MAPS.maps.find(m => m.key === state.map);
+  // Each map once (its place, MAPS.groups), its versions a choice inside it.
+  const places = MAPS.groups.flatMap(g => g.places);
+  const placeOf = key => places.find(p => p.maps.includes(key));
   // Two maps in (nearly) one frame: a port and its original.
   const sameFrame = (a, b) => a.box.every((v, i) => Math.abs(v - b.box[i]) < 2);
   const mode = () => map().modes.find(m => m.key === state.mode) || map().modes[0];
 
   document.title = T("Survarium maps");
   $("title").textContent = T("Maps");
-  $("stamp").textContent = Tf("Skhid revision {revision}", { revision: MAPS.revision });
 
   // A chip group: one pressed.
   function chips(host, items, current, pick) {
@@ -61,6 +63,33 @@
       b.addEventListener("click", () => pick(value));
       return b;
     }));
+  }
+  // The maps by group: each one its picture and name (its first version: 0.26g's), and its
+  // versions where it has more than one.
+  function drawPicker() {
+    const current = placeOf(state.map);
+    const pick = key => { state.map = key; go(); };
+    // The button that had the focus keeps it, drawn anew.
+    const focused = $("maps").contains(document.activeElement) ? document.activeElement.dataset.key : null;
+    $("maps").replaceChildren(...MAPS.groups.map(g => el("div", { class: "group", role: "group", "aria-label": g.name },
+      el("span", { class: "lbl", text: g.name }),
+      el("div", { class: "places" }, ...g.places.map(p => {
+        const first = MAPS.maps.find(m => m.key === p.maps[0]);
+        const shown = p === current ? map() : first;
+        const button = el("button", { type: "button", class: "pick", title: N(p.name), "data-key": "place:" + p.key },
+          el("img", { src: shown.picture, alt: "", width: 48, height: 27 }), el("span", { text: N(p.name) }));
+        button.addEventListener("click", () => pick(p.maps[0]));
+        const item = el("div", { class: "place", "aria-current": String(p === current) }, button);
+        if (p.maps.length > 1)
+          item.append(el("span", { class: "vers" }, ...p.maps.map(key => {
+            const m = MAPS.maps.find(o => o.key === key);
+            const b = el("button", { type: "button", class: "ver", "aria-pressed": String(key === state.map), "aria-label": N(m.name), "data-key": key, text: m.version });
+            b.addEventListener("click", () => pick(key));
+            return b;
+          })));
+        return item;
+      })))));
+    if (focused) [...$("maps").querySelectorAll("button")].find(b => b.dataset.key === focused)?.focus();
   }
   const modeName = (m, all) => {
     const same = all.filter(o => N(o.name) === N(m.name));
@@ -193,7 +222,7 @@
   function drawControls() {
     const m = map();
     if (!m.modes.some(o => o.key === state.mode)) state.mode = m.modes[0].key;
-    chips($("maps"), MAPS.maps.map(o => [o.key, N(o.name)]), state.map, k => { state.map = k; go(); });
+    drawPicker();
     chips($("modes"), m.modes.map(o => [o.key, modeName(o, m.modes)]), state.mode, k => { state.mode = k; go(); });
     chips($("views"), [["minimap", T("Minimap")], ["render", T("From above")]], state.view,
       v => { state.view = v; store.set("view", v); go(); });

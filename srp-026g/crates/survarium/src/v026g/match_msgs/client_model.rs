@@ -630,6 +630,9 @@ mod tests {
             match_id: 7,
             match_level: 0,
             score_weights: SCORE_WEIGHTS,
+            privacy: static_info::Privacy::Public,
+            ladder: None,
+            start: static_info::Start::Countdown,
         };
         StaticInfo::new(&options, dictionary()).unwrap()
     }

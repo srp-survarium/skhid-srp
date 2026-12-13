@@ -16,7 +16,8 @@ Each gun's aim_offset becomes it, so that with nothing fitted, and with only a m
 grip, the eye is 0.69d0's; a fitted optic's modification sets aim_offset to 0 as before
 (scope-fits/modules_edit.py), its eye the table's. Left as they are: the guns with an optic of their
 own (addons/rifle_scope_dict_id), whose aim_offset is that optic's eye relief and whose iron sights
-are never seen.
+are never seen. The table's records of the weapons' own camouflages (keyed by the camouflage) have
+their rows too; no config is theirs.
 """
 import json
 import re
@@ -42,6 +43,15 @@ def guns():
     """{config's game path: its gun's dict id}, as weapon-modules-1.json names them."""
     lists = json.loads((EDITS / 'weapon-modules-1.json').read_text())['add_value']
     return {path: edit['value'] for edit in lists if edit['key'] == 'srp_gun' for path in edit['files']}
+
+
+def paints():
+    """The dict ids of the weapons' own camouflages that make an item: the table's records keyed by them
+    (../weapon-own-camo/make_pack.py), which no config names."""
+    def ids(name):
+        lines = (HERE.parent / 'weapon-own-camo' / name).read_text(encoding='utf-8').splitlines()
+        return {int(line.split('\t')[0]) for line in lines if line[:1].isdigit()}
+    return ids('camouflages.tsv') - ids('held.tsv')
 
 
 def make(live):
@@ -81,8 +91,8 @@ def check():
                 for path, value in taken if path in named and value != want[named[path]]]
     if sorted(files) != sorted(named) or len(edits['set']) + len(edits['add_value']) != len(taken):
         problems.append(f'{OUT.name} is not one edit or one left-out row for each of the {len(named)} guns')
-    if set(want) != set(named.values()):
-        problems.append('iron_sights.tsv is not of the guns weapon-modules-1.json names')
+    if set(want) != set(named.values()) | paints():
+        problems.append('iron_sights.tsv is not of the guns weapon-modules-1.json names and the own camouflages')
     if problems:
         sys.exit('\n'.join(problems + ['(python3 -I iron_sights.py <the players files>)']))
     print(f'{OUT.name}: the {len(taken)} guns without an optic of their own at iron_sights.tsv, {len(left)} left out')

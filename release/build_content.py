@@ -27,6 +27,9 @@ The manifest's rows, in this order of kinds (each kind's rows in their order):
          srp-026g/scripts/content-edit/<file>.json applied by content_edit.py to the files as the
          rows above (and the edits before it) leave them; or, with a base row's name, a record;
          (a <table>.tsv too: content_edit.py STATS)
+  drop   <path> | <folder>/      -             a path (or every path under a folder) that should no
+         longer be live: what the rows above make there is neither compared nor packed, and the
+         next base (release/build-base) leaves it out of players' resources.db
 Every Flash tree of srp-026g/flash needs a movie row and every edit list of content-edit a row.
 
 Writes into --work: world/ (every file a movie, pack or edit made, at its path, for build-content's
@@ -35,10 +38,13 @@ them players do not have so: what the next patch carries; absent when there is n
 files.tsv (`<status> <path> <why> <live in>`, a line a file; with --delta-over also delta.tsv,
 `<path> <why>` of each file in patch/), digests.tsv (`<sha256> <path>` of each file in patch/) and
 game-data-id (srp-game-data as the cache knows it).
+A `leave-out <rule>` row of --list (lib.sh players_list, from the base's record) is a drop of the
+base players have: they lack those paths, so a file made there is new to them.
 Prints each file and why, and the
 checks; exits 1 on any problem (nothing in patch/ then). A live file of no base row that no row
 makes is a problem, unless an earlier version of a pack row added it (<packs>/<id>-<n>, n below
-the row's version, adds the path with the live bytes): printed as left from it, not packed.
+the row's version). The live bytes must match the added file or a later pack row's verified
+replacement of it. The file is printed as left from those packs.
 """
 import argparse
 import ast
@@ -48,6 +54,7 @@ import fnmatch
 import functools
 import hashlib
 import json
+import multiprocessing
 import os
 from pathlib import Path
 import re
@@ -56,10 +63,38 @@ import subprocess
 import sys
 import time
 
-KINDS = ('base', 'movie', 'pack', 'edit')
+KINDS = ('base', 'movie', 'pack', 'edit', 'drop')
 PATCH = re.compile(r'^resources\.db\.patch_([1-9][0-9]{0,2})$')
 SHA = re.compile(r'^[0-9a-f]{64}$')
 LOBBY = 'lobby_menu'
+
+# Numbers that exist and may turn between int and float, each with the proof that its reader takes
+# either: {(game path, own path): reason}. The movement speeds (#2861, everyone +6 %): the loader
+# 0x2F0B00 reads each state of default, desired and minimal as a float when its type is 2 and
+# through cvtsi2ss otherwise (0x2F0B5C..0x2F0B6C, the same for the raw walk and sprint at 0x2F0C2E).
+# The regeneration delays (regeneration-1.json, 8 s -> 5.5 s): create_body_part 0x320400 reads each
+# pool's regeneration_timeout the same way (0x320452..0x32045E), and body_part::body_part 0x329E00
+# keeps floor(seconds x 1000) ms (0x329F34..0x329F66): 5.5 is 5500 ms.
+# The stock medicine durations are whole seconds. check_medicine_healing_026g.py
+# exercises the native constructor (0x33CAC0) and its ticks with a 2.5 s course.
+MEDIKIT_DURATION = {('gameplay/items/medicines/medkit.options', '/data/activity_time_sec'):
+                    'the medkit constructor accepts integer and float seconds and stores 2.5 as 2500 ms'}
+TYPE_CHANGES = {
+    **MEDIKIT_DURATION,
+    **{('gameplay/players/default.player', f'/player/movement_speed/{table}/{state}'):
+       'the movement speed loader 0x2F0B00 reads a float or an int (cvtsi2ss) alike'
+       for table in ('default', 'desired', 'minimal')
+       for state in ('walk_fwd', 'walk_side', 'walk_back', 'walk_aim_fwd', 'walk_aim_side', 'walk_aim_back',
+                     'crouch_fwd', 'crouch_side', 'crouch_back', 'crouch_aim_fwd', 'crouch_aim_side',
+                     'crouch_aim_back', 'sprint_fwd')},
+    **{('gameplay/hit_params/human_hit_params.options', f'/hit_params[:{part}]/regeneration_timeout'):
+       'create_body_part 0x320400 reads a float or an int (cvtsi2ss) alike, kept as whole ms'
+       for part in ('body', 'head', 'left_hand', 'right_hand', 'left_leg', 'right_leg', 'pain')},
+    **{('gameplay/hit_params/human_hit_params.options', f'/hit_params[:{part}]/hit_types/{kind}/bdb_coeff/pain'):
+       "head-pain-1's 1.5: the boxes' coefficients are read as a float or an int alike (the hips' and feet's "
+       "0.9 / 0.8 are floats where the other boxes hold a whole 1; srp's damage.rs as_f32)"
+       for part in ('brain', 'face') for kind in ('slash', 'shock', 'fire', 'explosive', 'ranged', 'blunt')},
+}
 
 # The value-type check's allowlist (content_type_check.py): a NEW key whose
 # type is not one 0.26g uses at that structural path, with the reason it is
@@ -71,6 +106,7 @@ LOBBY = 'lobby_menu'
 # Mode 8: Rudnya's and Chemical Plant's (v021d_level_04) Free for All projects are the Team
 # Deathmatch ones copied as they are (ffa-rudnya-v021-1.json, ffa-chemical-plant-v021-1.json).
 TYPE_ALLOWLIST = {
+    **MEDIKIT_DURATION,  # medicines@2 adds the config to builds starting from stock
     **{(f'projects/v021d_level_01/day_{mode}/client_project',
         '/client_objects[environment]/properties/sky_clouds_color_multiplier'):
        "0.21d's 1.28 in its day environment (a 0.21d key 0.26g does not read; its environment loader "
@@ -157,6 +193,16 @@ TYPE_ALLOWLIST = {
        "Same authored Rudnya day swamp sensor's 0.02; damage_zone_core::hit_objects 0x319AF0 "
        "reads float +1C4h beside max_hit +1C0h (mapdata f32_or), retained in both original weathers"
        for weather in ('rain', 'evening') for mode in (2, 4, 8, 'ah')},
+    # The M4A1's hip-fire spread 0.75 (#3434, weapon-stats.tsv hip_spread): the only config that adds
+    # the key, a fraction where 0.26g's configs have whole numbers.
+    ('gameplay/items/weapons/wpn_m4a1.options', '/dispersion/from_the_hip_multiplier'):
+        'weapon_dispersion_parameters::load 0x330FD0 takes a float (type 2) as it is and an int '
+        'through cvtsi2ss; absent, the 1.0 at 0xA70884',
+    # The SOCOM 16's hip-fire spread 4 (#3517, weapon-stats.tsv hip_spread): the table writes the
+    # new key as a float, where 0.26g's configs with the key have an int.
+    ('gameplay/items/weapons/wpn_socom16.options', '/dispersion/from_the_hip_multiplier'):
+        'weapon_dispersion_parameters::load 0x330FD0 takes a float (type 2) as it is and an int '
+        'through cvtsi2ss; absent, the 1.0 at 0xA70884',
 }
 
 SIMULATION_CHANGES = 'srp-026g/crates/session/src/v026g/simulation_changes.tsv'
@@ -209,15 +255,49 @@ def files_digest(files):
     return sha256(json.dumps([(f.name, sha256(f.read_bytes()) if f.is_file() else None) for f in files]).encode())
 
 
+GAME_DATA_CRATES = ('resources-db', 'binary-config-parser')    # srp-game-data (resources-db's bin) and what it reads with
+
+
 def game_data_id(binary, source):
     """srp-game-data as the cache knows it: with `source` (the srp-026g it was built from), its
     sources: each checkout's build differs by the paths in it, the same sources read the same;
-    else the program's bytes."""
+    else the program's bytes. Of Cargo.lock, the entries of the crates its two crates reach (a
+    dependency added elsewhere in the workspace, as at release 82, leaves every comparison with
+    players' files of earlier builds valid: 443 s)."""
     if not source:
         return files_digest([binary])
-    crates = [source / 'crates' / c for c in ('resources-db', 'binary-config-parser')]
-    return sha256(json.dumps([files_digest([source / f for f in ('Cargo.toml', 'Cargo.lock', 'flake.nix', 'flake.lock')])]
+    crates = [source / 'crates' / c for c in GAME_DATA_CRATES]
+    return sha256(json.dumps([files_digest([source / f for f in ('Cargo.toml', 'flake.nix', 'flake.lock')]),
+                              lock_entries(source / 'Cargo.lock', GAME_DATA_CRATES)]
                              + [tree_digest(c / 'src') + files_digest([c / 'Cargo.toml']) for c in crates]).encode())
+
+
+def lock_entries(lock, roots):
+    """The [[package]] entries of Cargo.lock that the named packages reach through their
+    dependencies (themselves too), sorted: what a build of them takes from it."""
+    import tomllib
+    packages = tomllib.loads(lock.read_text())['package']
+    by_name = {}
+    for package in packages:
+        by_name.setdefault(package['name'], []).append(package)
+
+    def resolve(spec):
+        # `name`, `name version` or `name version (source)`: the version names one of several.
+        name, _, rest = spec.partition(' ')
+        version = rest.split(' ')[0]
+        return [p for p in by_name.get(name, []) if not version or p['version'] == version]
+    if not all(name in by_name for name in roots):
+        return files_digest([lock])         # not in the lock as named: the whole file
+    reached, todo = {}, [p for name in roots for p in by_name[name]]
+    while todo:
+        package = todo.pop()
+        key = (package['name'], package['version'], package.get('source', ''))
+        if key in reached:
+            continue
+        reached[key] = package
+        for spec in package.get('dependencies', []):
+            todo += resolve(spec)
+    return [reached[key] for key in sorted(reached)]
 
 
 SOURCE = Path(__file__).read_text(encoding='utf-8')    # as loaded: an edit during a build is not this code
@@ -344,11 +424,41 @@ def run(command, what):
     return result.stdout
 
 
+class LeaveOut:
+    """Paths no longer live (`drop` rows, a base's `leave-out` rows): a path, or a folder with its
+    `/` (every path under it), as client/updater/logic/src/compact.rs LeaveOut takes them."""
+
+    def __init__(self, rules):
+        self.rules = list(rules)
+        self.folders = {rule[:-1] for rule in self.rules if rule.endswith('/')}
+        self.paths = {rule for rule in self.rules if not rule.endswith('/')}
+
+    def covers(self, path):
+        parts = path.split('/')
+        return path in self.paths or any('/'.join(parts[:n]) in self.folders for n in range(1, len(parts) + 1))
+
+
+def rule_problem(rule):
+    """Why `rule` is not a drop rule compact.rs takes, or None."""
+    path = rule[:-1] if rule.endswith('/') else rule
+    if not path or len(rule.encode()) > 249 or any(p in ('', '.', '..') for p in path.split('/')) \
+            or any(ord(c) < 32 or 0x7f <= ord(c) <= 0x9f or c == '\\' for c in rule):
+        return 'not a path or folder/ of the archive'
+    return None
+
+
+def read_leave_out(path):
+    """The `leave-out` rows of a players' list: the drops of the base players have."""
+    return LeaveOut(line.split('\t', 1)[1] for line in Path(path).read_text().splitlines()
+                    if line.startswith('leave-out\t'))
+
+
 def read_list(path):
-    """The offered-patch list: [(name, sha256)] in its order (release/lib.sh checked it)."""
+    """The offered-patch list: [(name, sha256)] in its order (release/lib.sh checked it); a
+    players' list's `leave-out` rows are read_leave_out's."""
     rows = []
     for line in Path(path).read_text().splitlines():
-        if line and not line.startswith('#'):
+        if line and not line.startswith('#') and not line.startswith('leave-out\t'):
             name, sha = line.split('\t')[:2]
             rows.append((name, sha))
     return rows
@@ -383,6 +493,8 @@ def read_manifest(path, offered, tree):
             raise Problem(f'{at}: movie {name}: the source is `-` (the tree)')
         elif kind == 'edit' and not (source == '-' or PATCH.match(source)):
             raise Problem(f'{at}: edit {name}: the source is `-` (applied) or the base row that holds it')
+        elif kind == 'drop' and (source != '-' or rule_problem(name)):
+            raise Problem(f'{at}: drop {name}: a path or folder/ of the archive, the source `-`')
         elif kind == 'pack' and not (SHA.match(source) or PATCH.match(source)):
             raise Problem(f'{at}: pack {name}: the source is the sha256 of its pack.json (composed) or the '
                           'base row that holds it')
@@ -494,12 +606,57 @@ class World:
             self.held[path] = data
         self.why.setdefault(path, []).append(reason)
 
+    def remove(self, path):
+        del self.digests[path]
+        self.held.pop(path, None)
+        self.why.pop(path, None)
+
     def sha256(self, path):
         return self.digests[path]
 
     def data(self, path):
         held = self.held.get(path)
         return held if held is not None else self.cache.blob(self.digests[path])
+
+    def write(self, path, target):
+        """Puts the file at `target` (a new path) for srp-game-data to read: a file the cache holds is
+        linked to its blob (130,000 of them read and written again took 4 min at release 82), not
+        checked against its sha256 here: a blob changed since makes the comparison that reads it
+        say the file differs, and the build stops."""
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if path not in self.held and self.cache.root:
+            try:
+                os.link(self.cache.blob_path(self.digests[path]), target)
+                return
+            except OSError:
+                pass
+        target.write_bytes(self.data(path))
+
+
+def donor_trees(tree, movie_dir):
+    """{movie tree: its original's sha256} of the trees whose originals the movie's glyphs.tsv takes
+    fonts' glyphs from (flash_tree.py donors)."""
+    said = run([sys.executable, tree / 'tools' / 'actionscript' / 'flash_tree.py', 'donors', movie_dir],
+               f'the donors of movie {movie_dir.name}')
+    return dict(line.split() for line in said.splitlines() if line.strip())
+
+
+def donor_originals(movie_dir, donors, archive_of, game, folder):
+    """`--originals <folder>` with each of `donors` (donor_trees()) original written into `folder` as
+    <sha256>.swf; nothing without donors."""
+    if not donors:
+        return []
+    for name, digest in donors.items():
+        spec = json.loads((movie_dir.parent / name / 'movie.json').read_text())   # a tree beside it
+        if spec['archive'] not in archive_of:
+            raise Problem(f'movie {movie_dir.name}: glyphs.tsv takes glyphs from {name}, whose original is in '
+                          f'{spec["archive"]}, neither the stock resources.db nor a base row')
+        data = game.get([archive_of[spec['archive']]], [spec['movie']])[spec['movie']]
+        if sha256(data) != digest:
+            raise Problem(f'movie {movie_dir.name}: {spec["movie"]} of {spec["archive"]} is not the original of {name}')
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / f'{digest}.swf').write_bytes(data)
+    return ['--originals', folder]
 
 
 class Drawn:
@@ -509,13 +666,14 @@ class Drawn:
     the composed movie after them (flash_tree.py code): the movie the tree builds, with what the packs
     drew. Each cached by what it reads."""
 
-    def __init__(self, tree, programs, stand_in, work, game, cache, world):
+    def __init__(self, tree, programs, stand_in, work, game, cache, world, archive_of):
         self.tree, self.programs, self.stand_in = tree, programs, stand_in
         self.work, self.game, self.cache, self.world = work, game, cache, world
-        self.movies, self.made = {}, {}             # path: (name, movie dir, its original's archive, sha256)
+        self.archive_of = archive_of
+        self.movies, self.made = {}, {}             # path: (name, movie dir, its original's archive, sha256, donors)
 
-    def add(self, path, name, movie_dir, archive, archive_sha):
-        self.movies[path] = (name, movie_dir, archive, archive_sha)
+    def add(self, path, name, movie_dir, archive, archive_sha, donors):
+        self.movies[path] = (name, movie_dir, archive, archive_sha, donors)
 
     def program(self, *args):
         if self.stand_in:
@@ -526,11 +684,12 @@ class Drawn:
         """(sha256, bytes or None when in the cache) of the movie at `path` without its code."""
         if path in self.made:
             return self.made[path]
-        name, movie_dir, archive, archive_sha = self.movies[path]
+        name, movie_dir, archive, archive_sha, donors = self.movies[path]
         # Everything of the tree but its code (src/, tables/ and movie.json's data tables).
         drawing = sha256(json.dumps([(e.name, tree_digest(e) if e.is_dir() else sha256(e.read_bytes()))
                                      for e in sorted(movie_dir.iterdir()) if e.name not in ('src', 'tables')]).encode())
-        key = Cache.key('movie graphics', name, archive_sha, drawing, self.programs, self.stand_in, sys.version)
+        key = Cache.key('movie graphics', name, archive_sha, drawing, sorted(donors.values()), self.programs,
+                        self.stand_in, sys.version)
         made = self.cache.get(key)
         if made:
             self.made[path] = (made[0][path], None)
@@ -539,7 +698,8 @@ class Drawn:
         folder.mkdir(parents=True)
         (folder / 'original.swf').write_bytes(self.game.get([archive], [path])[path])
         out = folder / 'graphics.swf'
-        run(self.program('graphics', movie_dir, folder / 'original.swf', out), f'the graphics of movie {name}')
+        originals = donor_originals(movie_dir, donors, self.archive_of, self.game, folder / 'originals')
+        run(self.program(*originals, 'graphics', movie_dir, folder / 'original.swf', out), f'the graphics of movie {name}')
         data = out.read_bytes()
         shutil.rmtree(folder)
         self.cache.put(key, {path: data}, '')
@@ -570,6 +730,14 @@ class Drawn:
         return data, sha256(data)
 
 
+def made_digest(tree, movie_dir):
+    """The sha256 of the tables a tree's movie.json `made` makes of the repository's files
+    (flash_tree.made_tables: their scripts run, seconds), which its build compiles in."""
+    sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
+    import flash_tree
+    return sha256(json.dumps(flash_tree.made_tables(movie_dir), sort_keys=True).encode())
+
+
 def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache):
     """Every movie row's movie, built from its tree, in `world`; returns their Drawn."""
     stand_in = os.environ.get('SKHID_TEST_BUILD_MOVIE')
@@ -578,7 +746,8 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
                             + [tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py']
                             + [Path(p) for p in (stand_in, tools) if p])
     drawn = Drawn(tree, files_digest(sorted((tree / 'tools' / 'actionscript').glob('*.py'))
-                                     + [Path(p) for p in (stand_in,) if p]), stand_in, work, game, cache, world)
+                                     + [Path(p) for p in (stand_in,) if p]), stand_in, work, game, cache, world,
+                  archive_of)
     for kind, name, _, _, at in rows:
         if kind != 'movie':
             continue
@@ -588,11 +757,14 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
         if archive not in archive_of:
             raise Problem(f'{at}: movie {name}: its original is in {archive} (movie.json), which is neither the '
                           'stock resources.db nor a base row')
-        drawn.add(spec['movie'], name, movie_dir, archive_of[archive], sha_of[archive])
+        # The trees whose originals glyphs.tsv takes fonts' glyphs from (their sha256s key the movie).
+        donors = {} if stand_in else donor_trees(tree, movie_dir)
+        drawn.add(spec['movie'], name, movie_dir, archive_of[archive], sha_of[archive], donors)
         # The repository's tables movie.json's `data` makes classes of (flash_tree.data_sources).
         sources = files_digest(sorted(tree / path for path in spec.get('data', {}).values()))
-        key = Cache.key('movie', name, sha_of[archive], tree_digest(movie_dir), sources, programs, stand_in,
-                        sys.version)
+        made_tables = None if stand_in else made_digest(tree, movie_dir)
+        key = Cache.key('movie', name, sha_of[archive], tree_digest(movie_dir), sources, made_tables,
+                        sorted(donors.values()), programs, stand_in, sys.version)
         made = cache.get(key)
         if made:
             digest = made[0][spec['movie']]
@@ -607,13 +779,14 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
         folder.mkdir(parents=True)
         (folder / 'original.swf').write_bytes(original)
         out = folder / 'built.swf'
+        originals = donor_originals(movie_dir, donors, archive_of, game, folder / 'originals')
         if stand_in:
             command = [stand_in, name, movie_dir, folder / 'original.swf', out]
         elif name == LOBBY:
             command = [sys.executable, '-I', tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py',
-                       folder / 'original.swf', out, '--tools', tools]
+                       folder / 'original.swf', out, '--tools', tools, *originals]
         else:
-            command = [sys.executable, tree / 'tools' / 'actionscript' / 'flash_tree.py', '--tools', tools,
+            command = [sys.executable, tree / 'tools' / 'actionscript' / 'flash_tree.py', '--tools', tools, *originals,
                        'build', movie_dir, folder / 'original.swf', out]
         with timed(f'movie {name}'):
             said = run(command, f'the build of movie {name}')
@@ -624,6 +797,72 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
         world.put(spec['movie'], data, f'movie {name} (srp-026g/flash/{name})')
         print(f'  movie {name}: {spec["movie"]}, {len(data)} bytes, sha256 {sha256(data)[:16]}…')
     return drawn
+
+
+def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache, derive_bin):
+    """A movie whose movie.json derives tables from the game data (`derived`: the lobby's, what each
+    item can roll and the weapons' second sights) built again with them, made by srp-lobby-tables of
+    the base with every gameplay/, localization/ and game_materials/ file built over it (the packs, the edit lists), and
+    the names of the projects it makes: what players' game will read. Its code then goes into
+    the movie as it is in `world` (with what the packs drew: flash_tree.py recoded). So whatever the
+    manifest makes is what the movie shows, and nothing of it is kept by hand. Cached by the movie,
+    its tree, the tables' bytes and the programs."""
+    stand_in = os.environ.get('SKHID_TEST_BUILD_MOVIE')
+    programs = files_digest(sorted((tree / 'tools' / 'actionscript').glob('*.py'))
+                            + [tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py']
+                            + [Path(p) for p in (tools,) if p])
+    for kind, name, _, _, at in rows:
+        movie_dir = tree / 'srp-026g' / 'flash' / name
+        if kind != 'movie' or not json.loads((movie_dir / 'movie.json').read_text()).get('derived'):
+            continue
+        if stand_in:
+            print(f'  movie {name}: its derived tables not made (SKHID_TEST_BUILD_MOVIE)')
+            continue
+        if not derive_bin:
+            raise Problem(f'{at}: movie {name} derives tables from the game data: --derive-bin must name '
+                          'srp-lobby-tables')
+        sys.path.insert(0, str(tree / 'tools' / 'actionscript'))
+        import flash_tree
+        spec = flash_tree.load(movie_dir)
+        over, out = work / 'derived' / name / 'files', work / 'derived' / name / 'tables'
+        over.mkdir(parents=True)
+        for path in (p for p in world if p.startswith(('gameplay/', 'localization/', 'game_materials/'))):
+            (over / path).parent.mkdir(parents=True, exist_ok=True)
+            (over / path).write_bytes(world.data(path))
+        # the projects it makes, by name only (empty): the maps the rooms show are those the game has
+        for path in (p for p in world if p.startswith('projects/') and p.endswith('/client_project')):
+            (over / path).parent.mkdir(parents=True, exist_ok=True)
+            (over / path).write_bytes(b'')
+        patches = [arg for archive in base[1:] for arg in ('--patch', archive)]
+        run([derive_bin, '--db', base[0], *patches, '--dir', over, '--out', out],
+            f'the derived tables of movie {name} (srp-lobby-tables)')
+        shutil.rmtree(over)
+        tables = files_digest(sorted(out.iterdir()))
+        current = world.sha256(spec['movie'])
+        key = Cache.key('movie with its derived tables', name, current, tree_digest(movie_dir), tables, programs,
+                        sys.version)
+        made = cache.get(key)
+        reason = f'movie {name}: its tables of the game data (srp-lobby-tables)'
+        if made:
+            world.put_cached(spec['movie'], made[0][spec['movie']], reason)
+            print(f'  movie {name}: with its derived tables, as an earlier build of the same made it (the cache)')
+            continue
+        folder = work / 'derived' / name
+        (folder / 'original.swf').write_bytes(game.get([archive_of[spec['archive']]], [spec['movie']])[spec['movie']])
+        originals = donor_originals(movie_dir, donor_trees(tree, movie_dir), archive_of, game, folder / 'originals')
+        if name == LOBBY:
+            command = [sys.executable, '-I', tree / 'srp-026g' / 'client-patches' / 'build_lobby_026g.py',
+                       folder / 'original.swf', folder / 'built.swf', '--tools', tools, *originals, '--derived', out]
+        else:
+            command = [sys.executable, tree / 'tools' / 'actionscript' / 'flash_tree.py', '--tools', tools,
+                       *originals, 'build', movie_dir, folder / 'original.swf', folder / 'built.swf', '--derived', out]
+        with timed(f'movie {name} with its derived tables'):
+            run(command, f'the build of movie {name} with its derived tables')
+        data = flash_tree.recoded(world.data(spec['movie']), (folder / 'built.swf').read_bytes())
+        cache.put(key, {spec['movie']: data}, '')
+        world.put(spec['movie'], data, reason)
+        print(f'  movie {name}: with its derived tables ({", ".join(p.name for p in sorted(out.iterdir()))}), '
+              f'{len(data)} bytes, sha256 {sha256(data)[:16]}…')
 
 
 def movies_packs_edit(specs, movies):
@@ -933,21 +1172,43 @@ class Composer:
         return {path: (data, digests[path]) for path, data in files.items()}
 
 
+def earlier_pack_source(groups, live):
+    """Follow add_file and hash-guarded replace_file operations across successive pack rows.
+    Versions of one row are alternatives. Only an earlier row can supply a replacement's input."""
+    sources = {}
+    for versions in groups:
+        outputs = {}
+        for version, file, base in versions:
+            if base is not None and base not in sources:
+                continue
+            if not os.path.isfile(file):
+                continue
+            data = Path(file).read_bytes()
+            origin = version if base is None else f'{sources[base]} + {version}'
+            if data == live:
+                return origin
+            outputs.setdefault(sha256(data), origin)
+        sources.update(outputs)
+    return None
+
+
 def left_by_earlier_packs(rows, packs_dir, paths, base_files, live, game, cache, live_id):
     """{path: '<id>@<n>'} of the live files `paths` (no base row's, made by no row) that an earlier
     version of a composed pack left: its folder <packs>/<id>-<n>, n below the row's version, adds the
-    path (add_file, not over a base file) and its files/<path> is the live file byte for byte, so it is
-    what that version shipped. Nothing refers to it: a pack's new version puts what it changes at new
+    path outside the base. Its file, or the output of subsequent hash-guarded replacements of
+    it by earlier versions of later pack rows, must match the live file byte for byte. Nothing refers to it: a pack's new version puts what it changes at new
     paths (a patch only adds files), so it stays as it is, not packed. Cached by players' archives
     (`live_id`) and each such path's files of the earlier versions (by size and time)."""
     paths = [p for p in paths if p not in base_files]
     if not paths or not packs_dir:
         return {}
-    added = {}                                    # path: [('<id>@<n>', its file)], highest n first
+    missing = set(paths)
+    history = {}                                  # path: versions grouped by pack row, highest n first
     for kind, name, source, _, at in rows:
         ident, _, version = name.partition('@')
         if kind != 'pack' or not SHA.match(source) or not version.isdigit():
             continue
+        row_files = {}
         numbers = (f.name[len(ident) + 1:] for f in Path(packs_dir).glob(f'{ident}-*'))
         for n in sorted((int(n) for n in numbers if n.isdigit() and int(n) < int(version)), reverse=True):
             manifest = Path(packs_dir) / f'{ident}-{n}' / 'pack.json'
@@ -958,9 +1219,19 @@ def left_by_earlier_packs(rows, packs_dir, paths, base_files, live, game, cache,
                 raise Problem(f'{at}: pack {name}: {manifest} says {spec.get("id")}@{spec.get("version")}')
             files = f'{manifest.parent}/files/'
             for op in spec.get('operations', []):
+                path = op.get('path')
+                if path not in missing:
+                    continue
                 if op.get('op') == 'add_file':
-                    added.setdefault(op['path'], []).append((f'{ident}@{n}', files + op['path']))
-    wanted = [p for p in paths if p in added]
+                    base = None
+                elif op.get('op') == 'replace_file' and op.get('base_sha256'):
+                    base = op['base_sha256']
+                else:
+                    continue
+                row_files.setdefault(path, []).append((f'{ident}@{n}', files + path, base))
+        for path, versions in row_files.items():
+            history.setdefault(path, []).append(versions)
+    wanted = [p for p in paths if p in history]
 
     def stat(file):
         try:
@@ -969,18 +1240,18 @@ def left_by_earlier_packs(rows, packs_dir, paths, base_files, live, game, cache,
             return None
         return info.st_size, info.st_mtime_ns
 
-    key = Cache.key('left by earlier packs', code_digest(left_by_earlier_packs), live_id,
-                    [(p, [(version, file, stat(file)) for version, file in added[p]]) for p in wanted])
+    key = Cache.key('left by earlier packs', code_digest(left_by_earlier_packs, earlier_pack_source), live_id,
+                    [(p, [[(v, f, base, stat(f)) for v, f, base in group] for group in history[p]])
+                     for p in wanted])
     known = cache.get(key)
     if known:
         return known[1]
     got = game.get(live, wanted)
     left = {}
     for path in wanted:
-        for version, file in added[path]:
-            if os.path.isfile(file) and Path(file).read_bytes() == got[path]:
-                left[path] = version
-                break
+        source = earlier_pack_source(history[path], got[path])
+        if source is not None:
+            left[path] = source
     cache.put(key, {}, left)
     return left
 
@@ -992,23 +1263,47 @@ def matching(known, pattern):
     return fnmatch.filter(known[bisect.bisect_left(known, head):bisect.bisect_left(known, head + '\U0010ffff')], pattern)
 
 
+def text_number_configs(known):
+    """What a localization list only reads: the gameplay configs, whose numbers fill the texts' numbers
+    of the game data (localization_026g.VALUE) of the keys they name."""
+    return [p for p in known if p.startswith('gameplay/') and p.endswith('.options')]
+
+
+def table_paths(name, known):
+    """The game paths a table (<name>.tsv) reads: its configs, and what its own edits (the weapon
+    card's properties) write and read."""
+    category = own_content_edit().stats_category(name)
+    return sorted(set(own_content_edit().stats_paths(category, known)) |
+                  set(edit_paths(category.get('edits', {}), known)))
+
+
 def edit_paths(edits, known):
-    """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match."""
+    """The game paths an edit list reads: its `file`s, its `files` lists and what its `files` globs match
+    (a rotate_clip's `files` are globs also as a list, each clip with its `.bones_names`)."""
     known = sorted(known)
     paths = set()
     if 'localization' in edits:
         # The catalog compiler reads every existing dictionary, the UI mapping,
-        # and support files copied into newly registered language directories.
+        # and support files copied into newly registered language directories; and the configs of
+        # the texts' numbers.
         paths.update(p for p in known if p.startswith('localization/'))
+        paths.update(text_number_configs(known))
     if 'promote_rolled_defaults' in edits:
         # Computed from the data (content_edit.py promoted_defaults): the modifications, the item
         # dictionary and every equipment config; an item of the categories elsewhere stops the edit.
         paths.update({'gameplay/items/modifications/modifications.options', 'gameplay/db_static_dictionaries'})
         paths.update(p for p in known if p.startswith('gameplay/items/armour/'))
-    for entries in edits.values():
+    for kind, entries in edits.items():
         if not isinstance(entries, list):
             continue
         for entry in entries:
+            if kind == 'rotate_clip':
+                # Its `files` is one glob or a list of them; each clip is read with its bone names.
+                globs = [entry['files']] if isinstance(entry['files'], str) else entry['files']
+                clips = [p for g in globs for p in matching(known, g) if p.endswith('.b-spline')]
+                paths.update(clips)
+                paths.update(p.removesuffix('.b-spline') + '.bones_names' for p in clips)
+                continue
             if 'file' in entry:
                 paths.add(entry['file'])
             if isinstance(entry.get('files'), list):      # add_value: the game paths themselves
@@ -1046,7 +1341,7 @@ def apply_edits(rows, tree, base, work, world, cache):
         count = len(world)
         edits = {} if name.endswith('.tsv') else json.loads((edits_dir(tree) / name).read_text(encoding='utf-8'))
         if name.endswith('.tsv'):
-            paths = own_content_edit().stats_paths(own_content_edit().stats_category(name), known)
+            paths = table_paths(name, known)
         else:
             paths = edit_paths(edits, known)
         movies = [p for p in paths if p.startswith('flash_movies/')]
@@ -1111,11 +1406,15 @@ def compact_configs(world, cache):
         'config_compact', str(Path(__file__).resolve().parent / 'config_compact.py'))
     cc = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cc)
-    missing = [p for p in COMPACTED if p not in world]
+    # release/test.sh's stand-in tree makes none of the real list's files: it names its own
+    # (SKHID_TEST_COMPACTED, space-separated; empty, none), as SKHID_TEST_BUILD_MOVIE stands in for a movie's build
+    compacted = (tuple(os.environ['SKHID_TEST_COMPACTED'].split()) if 'SKHID_TEST_COMPACTED' in os.environ
+                 else COMPACTED)
+    missing = [p for p in compacted if p not in world]
     if missing:
         raise Problem(f'COMPACTED names {len(missing)} file(s) no edit list makes: ' + ', '.join(missing))
     before = after = 0
-    for path in COMPACTED:
+    for path in compacted:
         digest = world.sha256(path)
         key = Cache.key('compacted', files_digest([Path(spec.origin)]), code_digest(compact_configs), digest)
         made = cache.get(key)
@@ -1135,7 +1434,33 @@ def compact_configs(world, cache):
         old, new = (int(n) for n in said.replace(' bytes', '').split(' -> '))
         before, after = before + old, after + new
         print(f'  compacted {path}: {said}')
-    print(f'compacted: {len(COMPACTED)} config(s), {before} -> {after} bytes, the same trees')
+    print(f'compacted: {len(compacted)} config(s), {before} -> {after} bytes, the same trees')
+
+
+TYPE_WORKERS = min(8, os.cpu_count() or 1)   # processes for the made files' value types (211 s in one at 83)
+TYPE_JOB = {}            # type_check's inputs, which its forked workers inherit (none is sent to them)
+
+
+def type_entry(path):
+    """One made file's value-type problems (type_check's, in a worker): its own parse (a config
+    path's), its previous version's (the base's bytes; none for a file no base archive has), its
+    value types against them."""
+    job = TYPE_JOB
+    ctc, walk, previous = job['ctc'], job['walk'], job['previous']
+    config = path.endswith(ctc.CONFIG_SUFFIXES)
+    data = job['world'].data(path)
+    return {'made': refused_config(ctc, walk, path, data, 'made') if config else None,
+            'previous': refused_config(ctc, walk, path, previous[path], 'previous')
+            if config and path in previous else None,
+            'types': ctc.violations(walk, previous.get(path), data, path, job['corp'], TYPE_ALLOWLIST,
+                                    job['keys'].get(path, {}), TYPE_CHANGES)}
+
+
+def refused_config(ctc, walk, path, data, label):
+    try:
+        ctc.parse(walk, data)
+    except ctc.NotAConfig as why:
+        return f'{path} ({label}): a config the reader refuses ({why})'
 
 
 def type_check(rows, tree, base, world, cache, whole):
@@ -1148,7 +1473,7 @@ def type_check(rows, tree, base, world, cache, whole):
     (the corpus, its configs' problems) is cached by the bytes of the base's
     configs, each made file's problems by its path, its bytes, its previous
     version's bytes, its list keys and the corpus; `whole` (--full) checks
-    every made file again."""
+    every made file again. The made files are checked TYPE_WORKERS at once."""
     import importlib.util
     spec = importlib.util.spec_from_file_location(
         'content_type_check', str(Path(__file__).resolve().parent / 'content_type_check.py'))
@@ -1159,18 +1484,13 @@ def type_check(rows, tree, base, world, cache, whole):
     own = Path(__file__).resolve().parent.parent / 'srp-026g' / 'scripts' / 'content-edit'
     walk = ctc.load_walk(str(own))
     sources = [files_digest([Path(spec.origin), own / 'content_edit.py']),
-               code_digest(type_check, sorted(TYPE_ALLOWLIST.items())), sys.version]
+               code_digest(type_check, type_entry, refused_config, sorted(TYPE_ALLOWLIST.items()),
+                           sorted(TYPE_CHANGES.items())), sys.version]
     try:
         keys = ctc.list_keys(json.loads((edits_dir(tree) / name).read_text(encoding='utf-8'))
                              for kind, name, *_ in rows if kind == 'edit' and name.endswith('.json'))
     except ValueError as why:
         raise Problem(f'the edit lists: {why}') from None
-
-    def refused(path, data, label):
-        try:
-            ctc.parse(walk, data)
-        except ctc.NotAConfig as why:
-            return f'{path} ({label}): a config the reader refuses ({why})'
 
     # The corpus of the types 0.26g already uses at each key name: every base
     # config file (the stock db and the base patches), so a new key's type is
@@ -1185,7 +1505,8 @@ def type_check(rows, tree, base, world, cache, whole):
     else:
         corpus.update(base.game.get(base.archives, [p for p in corpus_paths if p not in corpus]))
         corp = ctc.corpus_with(walk, corpus)
-        base_problems = [p for p in (refused(path, corpus[path], 'base') for path in corpus_paths) if p]
+        base_problems = [p for p in (refused_config(ctc, walk, path, corpus[path], 'base') for path in corpus_paths)
+                         if p]
         cache.put(base_key, {}, {'corpus': {path: sorted(types) for path, types in corp.items()},
                                  'problems': base_problems})
     del corpus
@@ -1201,14 +1522,13 @@ def type_check(rows, tree, base, world, cache, whole):
     todo = [p for p in sorted(world) if key_of[p] not in earlier]
     previous = base.game.get(base.archives, [p for p in todo if p in base.of])
     found = {}
-    for path in todo:
-        config = path.endswith(ctc.CONFIG_SUFFIXES)
-        data = world.data(path)
-        found[key_of[path]] = {
-            'made': refused(path, data, 'made') if config else None,
-            'previous': refused(path, previous[path], 'previous') if config and path in previous else None,
-            'types': ctc.violations(walk, previous.get(path), data, path, corp, TYPE_ALLOWLIST,
-                                    keys.get(path, {}))}
+    if todo:
+        TYPE_JOB.update(ctc=ctc, walk=walk, world=world, previous=previous, corp=corp, keys=keys)
+        try:
+            with multiprocessing.get_context('fork').Pool(TYPE_WORKERS) as pool:
+                found = dict(zip((key_of[p] for p in todo), pool.map(type_entry, todo, chunksize=64)))
+        finally:
+            TYPE_JOB.clear()
     if found:
         cache.put(files_key, {}, stored | found)     # another tree's files kept for its next build
     each = [found.get(key_of[p]) or earlier[key_of[p]] for p in sorted(world)]
@@ -1292,8 +1612,10 @@ def stats_checks(rows, base, players, world, tree, compared, cache):
             if category.get('cards'):
                 found['problems'] += [problem for p in paths for problem in part(
                     Cache.key('cards', p, digest_of[p]),
-                    lambda: [f'{p}: card line {prop_id} says {text!r}, its config {want!r}'
-                             for prop_id, text, want in ce.card_differences(configs[p], category['cards'])])]
+                    lambda: [f'{p}: card line {prop_id} ' + ('missing' if text is None else f'says {text!r}')
+                             + (', its config has no such key' if want is None else f', its config {want!r}')
+                             for prop_id, text, want in ce.card_differences(configs[p], category['cards'],
+                                                                            category.get('card_order'))])]
             if fresh:
                 cache.put(parts_key, {}, stored | fresh)
             # A config players lack (a new key/value table's) has no values: each of its match values moved.
@@ -1377,6 +1699,71 @@ def keeper_check(rows, base, world):
                   'srp-026g/scripts/artefact-keeper/make_edit.py)')
         raise Problem(f'{len(missing)} map project(s) without the Keeper pool: no patch made')
     print(f'keeper: every one of {len(projects)} map project(s) has its pool')
+
+
+# What fill_items_dictionary_impl (0x286410) reads of every dictionary item whose config has ui_desc,
+# at the client's start (the lobby movie's items): each by binary_config_value::operator[]
+# (0xF6B10), which finds a key by its CRC and compares the name it lands on without checking that
+# it landed inside the table. A key the table lacks reads past it: an access violation at 0xF6BC2
+# in every client, fitted or not (a muzzle device item without props_list, 2026-11-21).
+CARD_KEYS = ('ui_desc/text_descriptions/name', 'ui_desc/text_descriptions/description', 'ui_desc/icon',
+             'ui_desc/props_list')
+
+
+def item_card_problems(path, buf):
+    """The CARD_KEYS a dictionary item's config with a ui_desc lacks."""
+    ce = own_content_edit()
+
+    def has(key):
+        try:
+            ce.find(buf, key)
+        except KeyError:
+            return False
+        return True
+
+    if not has('ui_desc'):
+        return []
+    return [f'{path}: has ui_desc and no {key}' for key in CARD_KEYS if not has(key)]
+
+
+def item_card_check(base, world, cache):
+    """Every config the items dictionary names, as players will have it, has each of CARD_KEYS when
+    it has ui_desc (item_card_problems). A config's problems are cached by its path and bytes and
+    the check's source."""
+    ce = own_content_edit()
+    if ce.DICTIONARY not in world and ce.DICTIONARY not in base.of:
+        return  # the release scripts' small fixtures have no dictionary
+    dictionary = bytearray(world.data(ce.DICTIONARY) if ce.DICTIONARY in world
+                           else base.game.get(base.archives, [ce.DICTIONARY])[ce.DICTIONARY])
+    try:
+        entries = ce.children(dictionary, ce.find(dictionary, 'items_dict'))
+    except KeyError:
+        return  # nor always items
+    configs = sorted({ce.value_of(dictionary, ce.find(dictionary, f'items_dict[{i}]/cfg_name'))
+                      for i, _ in enumerate(entries)})
+    missing = [f'{p}: named by the items dictionary and in no file' for p in configs
+               if p not in world and p not in base.of]
+    configs = [p for p in configs if p in world or p in base.of]
+    key = Cache.key('the card keys of items', code_digest(item_card_problems),
+                    files_digest([Path(ce.__file__)]), sys.version)
+    earlier = (cache.get(key) or ({}, {}))[1]
+    digests, files = base.digests([p for p in configs if p not in world])
+    key_of = {p: f'{world.sha256(p) if p in world else digests[p]} {p}' for p in configs}
+    todo = [p for p in configs if key_of[p] not in earlier]
+    files.update(base.game.get(base.archives, [p for p in todo if p not in world and p not in files]))
+    files.update({p: world.data(p) for p in todo if p in world})
+    found = {key_of[p]: item_card_problems(p, bytearray(files[p])) for p in todo}
+    each = {key_of[p]: found.get(key_of[p], earlier.get(key_of[p])) for p in configs}
+    if found:
+        cache.put(key, {}, each)
+    problems = missing + [problem for p in configs for problem in each[key_of[p]]]
+    if problems:
+        print()
+        for problem in problems:
+            print(f'CARD: {problem}')
+        raise Problem(f'{len(problems)} item config(s) without what every client reads of an item at its '
+                      'start (an access violation in every client): no patch made')
+    print(f'item cards: of {len(configs)} item config(s), each with a ui_desc has {", ".join(CARD_KEYS)}')
 
 
 def walker_twin_problems(path, buf):
@@ -1659,64 +2046,6 @@ def memory_check(base, world, cache):
           f'{len(over)} known ({", ".join(over) if len(over) < 6 else f"{over[0]}, ..."})')
 
 
-def pierce_check(rows, tree, base, world, cache):
-    """Every pierce line (an add_entry with `pierce_line`, content_edit.pierce_lines) is what the final
-    files make: a row after the list's that retunes a weapon's or a round's piercing, a material's
-    armour or what fires what, or adds a gun or a round, leaves a line stale or missing (and a
-    weapon the list's _inputs does not declare, a line computed without it), and is a Problem. Its
-    findings are cached by the lines and the bytes of every file it reads."""
-    ce = own_content_edit()
-    lines = [(name, entry) for kind, name, source, _, _ in rows
-             if kind == 'edit' and source == '-' and name.endswith('.json')
-             for entry in json.loads((edits_dir(tree) / name).read_text(encoding='utf-8')).get('add_entry', [])
-             if 'pierce_line' in entry]
-    if not lines:
-        print('pierce lines: none listed')
-        return
-    known = set(base.of) | set(world)
-    # Every item config the dictionary can pair, read once.
-    needed = sorted(p for p in known if p.startswith('gameplay/items/') and p.endswith('.options'))
-    needed += [ce.GAME_MATERIALS, ce.DICTIONARY]
-    digests, _ = base.digests([p for p in needed if p not in world], keep=False)
-    modules = sorted(p for p in Path(ce.__file__).parent.glob('*.py') if not p.name.startswith('test_'))
-    key = Cache.key('pierce lines', code_digest(pierce_check), files_digest(modules), sys.version, lines,
-                    [(p, world.sha256(p) if p in world else digests[p]) for p in needed])
-    found = cache.get(key)
-    if found:
-        problems, checked = found[1]
-        report_pierce(problems, checked)
-        return
-    files = base.game.get(base.archives, [p for p in needed if p not in world])
-    files.update({p: world.data(p) for p in needed if p in world})
-    files = {p: bytearray(b) for p, b in files.items()}
-    problems, checked = [], 0
-    for name, entry in lines:
-        try:
-            want = ce.pierce_lines(files.__getitem__, set(files), entry['pierce_line'])
-        except ValueError as why:
-            raise Problem(f'{name}: {why}') from None
-        prop_id = entry['values']['prop_id']
-        paths = set(fnmatch.filter(files, entry['files']))
-        problems += [f'{path}: a pierce line, but not one of {entry["files"]} ({name})'
-                     for path in sorted(set(want) - paths)]
-        for path in sorted(paths):
-            have = ce.prop_text(files[path], prop_id)
-            if have != want.get(path):
-                problems.append(f'{path}: line {prop_id} says {have!r}, its data makes {want.get(path)!r} '
-                                f'({name}: a row after it changes what it is computed from)')
-        checked += len(want)
-    cache.put(key, {}, [problems, checked])
-    report_pierce(problems, checked)
-
-
-def report_pierce(problems, checked):
-    if problems:
-        for problem in problems:
-            print(f'PIERCE: {problem}')
-        raise Problem(f'{len(problems)} pierce line(s) the final data does not make: no patch made')
-    print(f'pierce lines: each of {checked} round(s) what its final data makes')
-
-
 def clothing_check(base, world):
     """Reject low boot shafts selecting the variants for medium/tall boots.
     Measure the stock classes, then check the final composed meshes/configs,
@@ -1809,6 +2138,7 @@ def main():
     for option in ('stock', 'patches', 'list', 'bin', 'tree', 'manifest', 'work'):
         parser.add_argument('--' + option, required=True, type=Path)
     parser.add_argument('--tools', type=Path)
+    parser.add_argument('--derive-bin', type=Path)
     parser.add_argument('--vostok-port', type=Path)
     parser.add_argument('--packs', type=Path)
     parser.add_argument('--stock-sha256', required=True)
@@ -1822,8 +2152,10 @@ def main():
     game = Game(args.bin, work)
     cache = Cache(args.cache)
     offered = read_list(args.list)
+    gone = read_leave_out(args.list)
     try:
         rows = read_manifest(args.manifest, offered, args.tree)
+        drops = LeaveOut(name for kind, name, *_ in rows if kind == 'drop')
         base_rows = [name for kind, name, _, _, _ in rows if kind == 'base']
         base_names = ['resources.db'] + sorted(base_rows, key=lambda n: int(PATCH.match(n).group(1)))
         archive_of = {'resources.db': args.stock} | {n: args.patches / n for n in base_rows}
@@ -1858,6 +2190,10 @@ def main():
                 apply_edits(rows, args.tree, base_layers, work, world, cache)
             with timed('the compacted configs'):
                 compact_configs(world, cache)
+            print('the movies\' tables of the game data:')
+            with timed('the derived tables'):
+                derive_movies(rows, args.tree, base, archive_of, game, args.tools, work, world, cache,
+                              args.derive_bin)
 
             # The value types every changed file keeps (content_type_check.py):
             # a key that exists in the base/live version keeps its type, a new key
@@ -1866,8 +2202,6 @@ def main():
                 type_check(rows, args.tree, base_layers, world, cache, whole=not args.quick)
             with timed('the lamps'):
                 lamp_check(world, cache)
-            with timed('the pierce lines'):
-                pierce_check(rows, args.tree, base_layers, world, cache)
             with timed('the Keeper pool'):
                 keeper_check(rows, base_layers, world)
             with timed('the grass'):
@@ -1878,42 +2212,58 @@ def main():
                 walker_check(base_layers, world, cache)
             with timed('the project names'):
                 project_name_check(base_layers, world, cache)
+            with timed('the item cards'):
+                item_card_check(base_layers, world, cache)
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
 
+            # What a drop row covers is no longer live: not written for the check with the patch, and
+            # after the stats checks (which read every config a table row names) neither listed nor
+            # packed (the next base leaves it out of players' files).
+            dropped = sorted(p for p in world if drops.covers(p))
+            gone_too = set(dropped)
             # What the sources make, against what players have (build-content compares world/ again,
             # with the patch, but not with --quick). A file's status is cached by its path and bytes,
             # for the same live files.
             with timed('the made files, written'):
                 for path in [] if args.quick else world:
-                    target = work / 'world' / path
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    target.write_bytes(world.data(path))
+                    if path not in gone_too:
+                        world.write(path, work / 'world' / path)
             with timed('the comparison with players\' files'):
                 compared_key = Cache.key('players\' files', live_id)
                 earlier = (cache.get(compared_key) or ({}, {}))[1]
                 key_of = {path: f'{world.sha256(path)} {path}' for path in world}
                 todo = work / 'to-compare'
                 for path in (p for p in world if key_of[p] not in earlier):
-                    (todo / path).parent.mkdir(parents=True, exist_ok=True)
-                    (todo / path).write_bytes(world.data(path))
+                    world.write(path, todo / path)
                 found = game.compare(live, todo) if todo.is_dir() else {}
                 if todo.is_dir():
                     shutil.rmtree(todo)
+                # A file found otherwise than players have it is read whole (its sha256 checked)
+                # before its status is kept: a linked blob changed since stops the build here.
+                for path, (status, _) in found.items():
+                    if status != 'same':
+                        world.data(path)
                 compared = {p: found[p] if p in found else tuple(earlier[key_of[p]]) for p in world}
                 if found:
                     cache.put(compared_key, {}, {key_of[p]: compared[p] for p in world})
+                # The base players have left these out: a file made there is new to them.
+                compared |= {p: ('new', None) for p in world if gone.covers(p)}
                 players = Layers(game, cache, reader, live,
                                  {'resources.db': args.stock_sha256} | dict(offered))
             with timed('the stats checks'):
                 stats_checks(rows, base_layers, players, world, args.tree, compared, cache)
             players.save()
+            for path in dropped:
+                world.remove(path)
+                del compared[path]
         finally:
             base_layers.save()
         problems = []
         with timed('the live files'):
             live_files = players.of
-            unmade = sorted(p for p, name in live_files.items() if name not in base_names and p not in world)
+            unmade = sorted(p for p, name in live_files.items() if name not in base_names and p not in world
+                            and not gone.covers(p) and not drops.covers(p))
             left = left_by_earlier_packs(rows, args.packs, unmade, base_layers.of, live, game, cache, live_id)
         for path in unmade:
             if path not in left:
@@ -1934,6 +2284,12 @@ def main():
             print(f'  {word:9} {path}: {why}; {where}')
             lines.append(f'{status}\t{path}\t{why}\t{name or "-"}\n')
         (work / 'files.tsv').write_text(''.join(lines))
+        if dropped:
+            print()
+            print(f'dropped ({len(dropped)}): made, but a drop row says they are no longer live; not compared, '
+                  'not packed')
+            for rule in drops.rules:
+                print(f'  drop      {rule}')
         if left:
             print()
             print(f'left from earlier versions of the packs ({len(left)}): live, no longer made, nothing refers '

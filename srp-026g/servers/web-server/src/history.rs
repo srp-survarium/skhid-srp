@@ -5,25 +5,26 @@
 //! history srp keeps ([`session::v026g::persist::history`]). A request is parsed once into an
 //! [`Endpoint`]; every answer is one indexed query of at most
 //! [`MatchHistory::MAX_ROWS`] rows (a clan card's members: up to
-//! `clans::MAX_MEMBERS`; `player/days`: up to `MAX_DAYS` days), but the Maps
+//! `clans::MAX_MEMBERS`; `player/days`: up to `MAX_DAYS` days; a player's matches by another
+//! number than their end: its lines sorted), but the Maps
 //! and Modes boards (`plays`): the period's matches added up by map and mode,
 //! kept by the history until a match is written ([`MatchHistory::plays`]).
 
 use serde_json::{Value, json};
 use std::time::Instant;
 
-use session::SessionStore;
+use session::{LockExt, SessionStore};
 use session::v026g::persist::history::{
-    ClanKey, ClanLine, Counters, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
-    MatchSummary, Named, Order, Outcome, PlayerLine, PlayerRanking, Presence, Totals, TotalsKey,
-    WeaponRanking, WeaponTotals, Winner,
+    Average, ClanKey, ClanLine, ClanRanking, Counters, Gear, ItemTotals, KitCounts, KitLine, MatchHistory, MatchInfo,
+    MatchRanking, MatchSummary, MatchesPage, Named, Order, Outcome, PlayerLine, PlayerRanking,
+    Presence, Totals, TotalsKey, WeaponRanking, WeaponTotals, Winner,
 };
 use session::v026g::replays::{Replays, Status};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::maps;
 
 use crate::icons::{self, IconSet};
-use crate::{ContentType, Game, Lang, Response, decode, launcher, modifiers, skills, wiki, words};
+use crate::{ContentType, Game, Lang, Response, decode, kits, launcher, modifiers, skills, wiki, words};
 
 /// Where the API is.
 pub(crate) const PREFIX: &str = "/api/history/";
@@ -33,6 +34,8 @@ pub(crate) const PREFIX: &str = "/api/history/";
 pub(crate) const REPLAY: &str = "/api/history/replay";
 /// The stats page.
 pub(crate) const PATH: &str = "/stats";
+/// The Speedruns page: the bot runs, a tab of its own beside the stats.
+pub(crate) const SPEEDRUNS_PATH: &str = "/speedruns";
 /// The page's policy: the wiki's (`damage::POLICY`), and its script may ask
 /// the site for the history's JSON.
 pub(crate) const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
@@ -40,6 +43,9 @@ pub(crate) const POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; 
 const SCRIPT: &[u8] = include_bytes!("../stats/history.js");
 const SCRIPT_PATH: &str = "/stats/history.js";
 const STYLE: &str = include_str!("../stats/style.css");
+/// The armour set's mark on the doll (the lobby's own, `KitSetBonus`): 0.69d0's helmet over its vest.
+const SET_MARK: &[u8] = include_bytes!("../../../flash/lobby_menu/bitmaps/SetBonusMark.png");
+pub(crate) const SET_MARK_PATH: &str = "/stats/set-bonus.png";
 
 /// The page's script's address with its version, so it can be kept for good.
 fn script_url() -> &'static str {
@@ -75,12 +81,10 @@ fn page_text(lang: Lang) -> Value {
         ("day", lang.t("Day")),
         // A sign, no word.
         ("rank", "#".to_owned()),
-        ("id", lang.t("ID")),
         ("formerNames", lang.t("Earlier names")),
         ("until", lang.t("until {}")),
         ("level", lang.t("Level")),
         ("experience", lang.t("Experience")),
-        ("rating", lang.t("Rating")),
         ("wins", lang.t("Wins")),
         ("losses", lang.t("Losses")),
         ("winRate", lang.t("Win rate")),
@@ -118,34 +122,38 @@ fn page_text(lang: Lang) -> Value {
         ("won", lang.t("won")),
         ("older", lang.t("Older matches")),
         ("morePlayers", lang.t("More players")),
+        ("moreMatches", lang.t("More matches")),
         ("hours", lang.t("Hours played")),
         ("replay", lang.t("Replay")),
         ("replayPreparing", lang.t("Preparing…")),
         ("replayFile", lang.t("Download")),
         ("today", lang.t("Daily leaders")),
         ("allTime", lang.t("All time")),
-        ("historySince", lang.t("History since {0}.")),
-        (
-            "historySinceRecorded",
-            lang.t("History since {0}, plus {1} earlier matches made again from their recordings, from {2} on; the matches of before {0} are not all there."),
-        ),
         ("shots", lang.t("Shots fired")),
         ("accuracy", lang.t("Accuracy")),
         ("weapons", lang.t("Weapons")),
         ("skills", lang.t("Skills")),
+        ("equipment", lang.t("Equipment")),
+        // The lobby's own word.
+        ("ammo", modifiers::text(lang, "st_filter_ammo")),
+        ("emptyKit", lang.t("Nothing in this kit.")),
         ("weapon", lang.t("Weapon")),
         ("armour", lang.t("Armour")),
         ("kit", lang.t("Kit")),
+        ("setBonusTotal", lang.t("Set bonus (total)")),
+        ("setMark", SET_MARK_PATH.into()),
         ("favourites", lang.t("Favourite equipment")),
         ("accuracyNote", lang.t("1000+ shots")),
         ("averageNote", lang.t("5+ matches")),
         ("headshotRate", lang.t("HS %")),
         ("avgDistance", lang.t("Avg distance")),
         ("wallKills", lang.t("Through walls")),
+        ("wallKillRate", lang.t("Walls %")),
         ("ricochetKills", lang.t("Ricochets")),
         ("noWeapons", lang.t("No weapons counted yet.")),
         ("noMatches", lang.t("No public matches yet.")),
         ("noPlayer", lang.t("No player with public matches named “{}”.")),
+        ("noPlayerId", lang.t("No player with the id {} has public matches.")),
         ("noClan", lang.t("No clan tagged [{}].")),
         ("noMatch", lang.t("No public match {}.")),
         ("noHistory", lang.t("This server keeps no match history.")),
@@ -184,7 +192,11 @@ fn page_text(lang: Lang) -> Value {
 }
 
 pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
-    (path == SCRIPT_PATH).then_some(("text/javascript; charset=utf-8", SCRIPT))
+    match path {
+        SCRIPT_PATH => Some(("text/javascript; charset=utf-8", SCRIPT)),
+        SET_MARK_PATH => Some(("image/png", SET_MARK)),
+        _ => None,
+    }
 }
 
 /// The page's frame under `header`, in the wiki's look. Its script fills it,
@@ -203,24 +215,79 @@ pub(crate) fn page(lang: Lang, header: &str, query: &str) -> Response {
     } else {
         String::new()
     };
-    let body = format!(
+    let body = frame(lang, PATH, &stats, None, &page_text(lang), &trees);
+    wiki::framed(lang, &stats, &lang.t("Skhid"), header, &body)
+}
+
+/// A page's body in the stats' look, the stats' script filling it: the way
+/// back to `home` (shown on a page under it), `title`, the
+/// script's `view` (`None`: the stats), its words, and `more`.
+fn frame(
+    lang: Lang,
+    home: &str,
+    title: &str,
+    view: Option<&str>,
+    text: &Value,
+    more: &str,
+) -> String {
+    format!(
         "<style>{STYLE}</style>\
-         <p class=breadcrumb><a href=\"{PATH}?lang={code}\">{stats}</a><span id=stats-crumb></span></p>\
-         <div class=wiki-heading><div><p class=eyebrow id=stats-eyebrow>{eyebrow}</p>\
-         <h1 id=stats-title>{stats}</h1></div></div>\
-         <div id=stats data-locale={locale}><noscript><p class=wiki-intro>{noscript}</p></noscript></div>\
-         <script type=application/json id=stats-text>{text}</script>{trees}\
+         <p class=breadcrumb><a href=\"{home}?lang={code}\">{title}</a><span id=stats-crumb></span></p>\
+         <div class=wiki-heading><div><h1 id=stats-title>{title}</h1></div></div>\
+         <div id=stats data-locale={locale}{view}><noscript><p class=wiki-intro>{noscript}</p></noscript></div>\
+         <script type=application/json id=stats-text>{text}</script>{more}\
          <script src=\"{}\"></script>",
         script_url(),
         // The words' language, for the numbers and dates beside them.
-        locale = if words::has(lang) { lang.code() } else { "en" },
+        locale = match lang {
+            _ if !words::has(lang) => "en",
+            // Its words are Latin; `sr` alone is Cyrillic.
+            Lang::Sr => "sr-Latn",
+            _ => lang.code(),
+        },
+        view = view.map_or_else(String::new, |view| format!(" data-view={view}")),
         // Data, not markup: no `<` of a text ends the element.
-        text = page_text(lang).to_string().replace('<', "\\u003c"),
+        text = text.to_string().replace('<', "\\u003c"),
         code = lang.code(),
-        eyebrow = lang.t("Public matches"),
         noscript = lang.t("The stats need JavaScript."),
+    )
+}
+
+/// The Speedruns page ([`SPEEDRUNS_PATH`], a tab of its own): the bot runs
+/// ([`runs`]), drawn by the stats' script with the stats' words and its own.
+pub(crate) fn speedruns_page(lang: Lang, header: &str) -> Response {
+    let title = lang.t("Speedruns · Bot matches");
+    let mut text = page_text(lang);
+    if let Value::Object(text) = &mut text {
+        let words = [
+            ("speedruns", title.clone()),
+            ("solo", lang.t("Solo")),
+            ("fastest", lang.t("Fastest win")),
+            ("mostKills", lang.t("Most kills")),
+            ("time", lang.t("Time")),
+            ("side", lang.tc("team", "Side")),
+            ("teamSize", lang.t("Team size")),
+            ("party", lang.t("Party")),
+            ("revision", lang.t("Revision")),
+            ("allRevisions", lang.t("All revisions")),
+            ("allSizes", lang.t("All sizes")),
+            ("equipment", lang.t("Equipment level")),
+            ("date", lang.t("Date")),
+            ("noRuns", lang.t("No runs yet.")),
+            ("held", lang.t("held {}")),
+            ("newRecord", lang.tc("record", "new")),
+        ];
+        text.extend(words.map(|(name, word)| (name.to_owned(), Value::String(word))));
+    }
+    let body = frame(
+        lang,
+        SPEEDRUNS_PATH,
+        &title,
+        Some("speedruns"),
+        &text,
+        "",
     );
-    wiki::framed(lang, &stats, &lang.t("Skhid"), header, &body)
+    wiki::framed(lang, &title, &lang.t("Skhid"), header, &body)
 }
 
 /// A page's length when the request names none.
@@ -301,7 +368,7 @@ enum Endpoint {
     Player(PlayerKey),
     PlayerMatches {
         account_id: u32,
-        page: Page,
+        page: MatchesPage,
     },
     PlayerDays {
         account_id: u32,
@@ -311,6 +378,9 @@ enum Endpoint {
         account_id: u32,
         limit: usize,
     },
+    /// The kits as the game's "Information about the player" window shows
+    /// them ([`crate::kits`]).
+    PlayerKits(u32),
     PlayerWeapons {
         account_id: u32,
         by: WeaponRanking,
@@ -335,7 +405,7 @@ enum Endpoint {
     },
     AllTime,
     Clans {
-        by: TotalsKey,
+        by: ClanRanking,
         order: Order,
         limit: usize,
     },
@@ -345,6 +415,8 @@ enum Endpoint {
     /// The Modes board: by mode, with each mode's trend, and the most
     /// played map + mode pairs.
     Modes(plays::Span),
+    /// The Speedruns page: every bot map's fastest wins and most kills.
+    BotRuns(runs::Filter),
 }
 
 /// Why a request is not answered.
@@ -441,6 +513,16 @@ impl Query {
         }
     }
 
+    /// `after`: how many of the list come before the page, 0 (the default) to
+    /// [`MatchHistory::MAX_AFTER`].
+    fn after(&self) -> Result<usize, Refusal> {
+        match self.number::<usize>("after")? {
+            None => Ok(0),
+            Some(after) if after <= MatchHistory::MAX_AFTER => Ok(after),
+            Some(_) => Err(Refusal::BadRequest),
+        }
+    }
+
     /// The Maps and Modes boards' `period`: `day`, `week`, `month` or
     /// `all` (the default).
     fn span(&self) -> Result<plays::Span, Refusal> {
@@ -473,7 +555,7 @@ fn totals_key_name(key: TotalsKey) -> &'static str {
 }
 
 /// What a player's weapons sort by, as `by` names it.
-const WEAPON_RANKINGS: [(&str, WeaponRanking); 9] = [
+const WEAPON_RANKINGS: [(&str, WeaponRanking); 10] = [
     ("kills", WeaponRanking::Kills),
     ("kd", WeaponRanking::Kd),
     ("kills_per_minute", WeaponRanking::KillsPerMinute),
@@ -481,8 +563,36 @@ const WEAPON_RANKINGS: [(&str, WeaponRanking); 9] = [
     ("accuracy", WeaponRanking::Accuracy),
     ("kill_distance", WeaponRanking::KillDistance),
     ("wall_kills", WeaponRanking::WallKills),
+    ("wall_kill_rate", WeaponRanking::WallKillRate),
     ("ricochet_kills", WeaponRanking::RicochetKills),
     ("held", WeaponRanking::Held),
+];
+
+/// What the clans' list sorts by, as `by` names it; the first when it names none.
+const CLAN_RANKINGS: [(&str, ClanRanking); 9] = [
+    ("matches", ClanRanking::Totals(TotalsKey::Matches)),
+    ("level", ClanRanking::Level),
+    ("members", ClanRanking::Members),
+    ("wins", ClanRanking::Totals(TotalsKey::Wins)),
+    ("win_rate", ClanRanking::Average(Average::WinRate)),
+    ("kills", ClanRanking::Totals(TotalsKey::Kills)),
+    ("kd", ClanRanking::Average(Average::Kd)),
+    ("score_avg", ClanRanking::Average(Average::ScoreAvg)),
+    ("headshot_rate", ClanRanking::Average(Average::HeadshotRate)),
+];
+
+/// What a player's matches sort by, as `by` names it.
+const MATCH_RANKINGS: [(&str, MatchRanking); 10] = [
+    ("ended", MatchRanking::Ended),
+    ("level", MatchRanking::Level),
+    ("place", MatchRanking::Place),
+    ("score", MatchRanking::Score),
+    ("kills", MatchRanking::Kills),
+    ("deaths", MatchRanking::Deaths),
+    ("kd", MatchRanking::Kd),
+    ("accuracy", MatchRanking::Accuracy),
+    ("assists", MatchRanking::Assists),
+    ("headshot_rate", MatchRanking::HeadshotRate),
 ];
 
 /// Which end of a list comes first, as `order` names it.
@@ -495,13 +605,13 @@ fn order_name(order: Order) -> &'static str {
 
 fn ranking_name(by: PlayerRanking) -> &'static str {
     match by {
-        PlayerRanking::Rating => "rating",
         PlayerRanking::Totals(key) => totals_key_name(key),
         PlayerRanking::Accuracy => "accuracy",
         PlayerRanking::ScoreAvg => "score_avg",
         PlayerRanking::WinRate => "win_rate",
         PlayerRanking::Kd => "kd",
         PlayerRanking::HeadshotRate => "headshot_rate",
+        PlayerRanking::WallKillRate => "wall_kill_rate",
     }
 }
 
@@ -520,7 +630,21 @@ impl Endpoint {
             },
             "player/matches" => Self::PlayerMatches {
                 account_id: query.required("id")?,
-                page: query.page()?,
+                page: MatchesPage {
+                    by: match query.text("by") {
+                        None => MatchRanking::Ended,
+                        Some(text) => {
+                            MATCH_RANKINGS
+                                .iter()
+                                .find(|(name, _)| *name == text)
+                                .ok_or(Refusal::BadRequest)?
+                                .1
+                        }
+                    },
+                    order: query.order()?,
+                    after: query.after()?,
+                    limit: query.limit(PAGE)?,
+                },
             },
             "player/days" => Self::PlayerDays {
                 account_id: query.required("id")?,
@@ -534,6 +658,7 @@ impl Endpoint {
                 account_id: query.required("id")?,
                 limit: query.limit(FAVOURITES)?,
             },
+            "player/kits" => Self::PlayerKits(query.required("id")?),
             "player/weapons" => Self::PlayerWeapons {
                 account_id: query.required("id")?,
                 by: match query.text("by") {
@@ -557,22 +682,19 @@ impl Endpoint {
             "replay" => Self::Replay(query.required("id")?),
             "top" => Self::Top {
                 by: match query.text("by") {
-                    None | Some("rating") => PlayerRanking::Rating,
+                    None => PlayerRanking::Totals(TotalsKey::Matches),
                     Some("accuracy") => PlayerRanking::Accuracy,
                     Some("score_avg") => PlayerRanking::ScoreAvg,
                     Some("win_rate") => PlayerRanking::WinRate,
                     Some("kd") => PlayerRanking::Kd,
                     Some("headshot_rate") => PlayerRanking::HeadshotRate,
+                    Some("wall_kill_rate") => PlayerRanking::WallKillRate,
                     Some(text) => {
                         PlayerRanking::Totals(totals_key(text).ok_or(Refusal::BadRequest)?)
                     }
                 },
                 order: query.order()?,
-                after: match query.number::<usize>("after")? {
-                    None => 0,
-                    Some(after) if after <= MatchHistory::MAX_AFTER => after,
-                    Some(_) => return Err(Refusal::BadRequest),
-                },
+                after: query.after()?,
                 limit: query.limit(MatchHistory::MAX_ROWS)?,
             },
             "best" => Self::Best(match query.text("period") {
@@ -586,8 +708,14 @@ impl Endpoint {
             "totals" => Self::AllTime,
             "clans" => Self::Clans {
                 by: match query.text("by") {
-                    None => TotalsKey::Matches,
-                    Some(text) => totals_key(text).ok_or(Refusal::BadRequest)?,
+                    None => CLAN_RANKINGS[0].1,
+                    Some(text) => {
+                        CLAN_RANKINGS
+                            .iter()
+                            .find(|(name, _)| *name == text)
+                            .ok_or(Refusal::BadRequest)?
+                            .1
+                    }
                 },
                 order: query.order()?,
                 limit: query.limit(MatchHistory::MAX_ROWS)?,
@@ -601,6 +729,11 @@ impl Endpoint {
             },
             "maps" => Self::Maps(query.span()?),
             "modes" => Self::Modes(query.span()?),
+            "bot-runs" => Self::BotRuns(runs::Filter {
+                runners: runs::Runners::parse(query.text("runners")).ok_or(Refusal::BadRequest)?,
+                revision: query.number("revision")?,
+                team_size: query.number("team_size")?,
+            }),
             _ => return Err(Refusal::NotFound),
         })
     }
@@ -618,12 +751,17 @@ pub(crate) fn response(
     let answer = Endpoint::parse(path, query).and_then(|endpoint| {
         let history = game.accounts.history().ok_or(Refusal::NoHistory)?;
         let banned = |account_id: u32| store.account_ban(account_id).is_some();
+        let kits_of = |account_id: u32| {
+            let account = game.accounts.get(account_id)?;
+            Some(kits::kits(&account.locked(), lang))
+        };
         let rooms = game.pools.room_order();
         answer(
             &endpoint,
             history,
             game.replays.as_deref(),
             &banned,
+            &kits_of,
             rooms,
             lang,
             now,
@@ -639,11 +777,14 @@ pub(crate) fn response(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn answer(
     endpoint: &Endpoint,
     history: &MatchHistory,
     replays: Option<&Replays>,
     banned: &dyn Fn(u32) -> bool,
+    // A player's kits now ([`crate::kits`]); `None` for no such account.
+    kits_now: &dyn Fn(u32) -> Option<Value>,
     // The rooms' create window's maps in its order: the Maps board's.
     rooms: &[maps::MapId],
     lang: Lang,
@@ -666,14 +807,15 @@ fn answer(
                 "names": names,
                 "level": card.level,
                 "experience": card.experience,
-                "rating": card.rating,
                 "skills": card.skills,
                 "totals": totals(&card.totals),
             })
         }
         Endpoint::PlayerMatches { account_id, page } => {
-            let rows = history.player_matches(*account_id, page.before, page.limit)?;
-            let next = next(page, rows.iter().map(|played| played.summary.id));
+            let rows = history.player_matches(*account_id, *page)?;
+            // The `after` of the page after a full one.
+            let next = Some(page.after + rows.len())
+                .filter(|after| rows.len() == page.limit && *after <= MatchHistory::MAX_AFTER);
             let matches: Vec<Value> = rows
                 .iter()
                 .map(|played| {
@@ -683,13 +825,27 @@ fn answer(
                     value
                 })
                 .collect();
-            json!({ "matches": matches, "next": next })
+            let by = MATCH_RANKINGS
+                .iter()
+                .find(|(_, ranking)| *ranking == page.by)
+                .map(|(name, _)| *name);
+            json!({
+                "by": by,
+                "order": order_name(page.order),
+                "matches": matches,
+                "next": next,
+            })
         }
         Endpoint::PlayerEquipment { account_id, limit } => {
-            let favourites = history.favourites(*account_id, *limit)?;
+            // An item the game data no longer has (a retired copy, still in older matches'
+            // kits) has no name to show: left out, the next one in its place.
+            let favourites = history.favourites(*account_id, MatchHistory::MAX_ROWS)?;
+            let dictionary = Dictionary::shared();
             let list = |items: &[ItemTotals]| -> Vec<Value> {
                 items
                     .iter()
+                    .filter(|item| dictionary.item(item.dict_id).is_some())
+                    .take(*limit)
                     .map(|item| {
                         let mut value = item_ref(item.dict_id, lang);
                         extend(&mut value, json!({ "matches": item.matches }));
@@ -701,6 +857,12 @@ fn answer(
                 "weapons": list(&favourites.weapons),
                 "armour": list(&favourites.armour),
             })
+        }
+        // Of a player the site shows (one with a public match), as the
+        // game shows anyone's.
+        Endpoint::PlayerKits(account_id) => {
+            history.player(*account_id)?.ok_or(Refusal::NotFound)?;
+            kits_now(*account_id).ok_or(Refusal::NotFound)?
         }
         Endpoint::PlayerWeapons {
             account_id,
@@ -796,7 +958,7 @@ fn answer(
                     json!({
                         "player": named(&top.player),
                         "level": top.level,
-                        "rating": top.rating,
+                        "wall_kill_rate": top.wall_kill_rate,
                         "totals": totals(&top.totals),
                     })
                 })
@@ -862,13 +1024,6 @@ fn answer(
                 "hits": counters.hits,
                 "accuracy": accuracy(counters.shots, counters.hits),
                 "played_s": all.totals.played_ms / 1000,
-                // When the history began, and the matches of before it made
-                // again from their recordings (`srp-history-backfill`).
-                "since": all.live_since,
-                "recorded": (all.recorded > 0).then(|| json!({
-                    "matches": all.recorded,
-                    "since": all.recorded_since,
-                })),
             })
         }
         Endpoint::Clans { by, order, limit } => {
@@ -877,7 +1032,11 @@ fn answer(
                 .iter()
                 .map(clan_line)
                 .collect();
-            json!({ "by": totals_key_name(*by), "order": order_name(*order), "clans": clans })
+            let by = CLAN_RANKINGS
+                .iter()
+                .find(|(_, ranking)| ranking == by)
+                .map(|(name, _)| *name);
+            json!({ "by": by, "order": order_name(*order), "clans": clans })
         }
         Endpoint::Clan(name) => {
             let key = match name {
@@ -893,7 +1052,6 @@ fn answer(
                         "player": named(&member.player),
                         "commander": member.commander,
                         "level": member.level,
-                        "rating": member.rating,
                         "totals": totals(&member.totals),
                     })
                 })
@@ -925,6 +1083,12 @@ fn answer(
             now,
             lang,
             &plays::Atlas::shared(),
+        ),
+        Endpoint::BotRuns(filter) => runs::answer(
+            &history.bot_runs()?,
+            filter,
+            &|account_id| !banned(account_id),
+            lang,
         ),
     })
 }
@@ -1114,7 +1278,7 @@ fn winner(winner: Winner) -> Value {
         Winner::SecondTeam => json!(1),
         Winner::Draw => json!("draw"),
         // No winning team: its lines' outcomes say who won.
-        Winner::MostKills => json!("free_for_all"),
+        Winner::Solo => json!("free_for_all"),
         Winner::Unknown => Value::Null,
     }
 }
@@ -1167,7 +1331,6 @@ fn line_fields(line: &PlayerLine) -> Value {
             Outcome::Neither => "neither",
         },
         "left": line.presence == Presence::Left,
-        "rating": line.rating,
         "score": line.score,
         "kills": line.kills,
         "deaths": line.deaths,
@@ -1191,6 +1354,7 @@ fn clan_line(clan: &ClanLine) -> Value {
 }
 
 mod plays;
+mod runs;
 
 #[cfg(test)]
 pub(crate) mod tests;

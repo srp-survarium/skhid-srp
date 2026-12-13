@@ -171,8 +171,10 @@ package
             var held:Array = [];
             for(var size:int = 0; size <= POCKET_SIZE; size++)
             {
-               held.push(PlayerInfo.pocketUnits(description.category,share(description),size));
+               PlayerInfo.pocketSize = size;
+               held.push(PlayerInfo.pocketUnits(description.category,share(description)));
             }
+            PlayerInfo.pocketSize = POCKET_SIZE;
             trace("BUY30 pockets of 0.." + POCKET_SIZE + ", " + description.name + ": " + held);
             if(held.join(",") != row[1])
             {

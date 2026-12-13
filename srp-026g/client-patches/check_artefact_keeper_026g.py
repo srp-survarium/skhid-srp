@@ -38,7 +38,7 @@ match.
 import struct
 import sys
 
-from unicorn import UC_HOOK_CODE
+from unicorn import UC_HOOK_CODE, UC_HOOK_MEM_READ
 from unicorn.x86_const import UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_EIP, UC_X86_REG_MXCSR
 
 import patch_026g as base
@@ -642,7 +642,34 @@ def restored(data):
     print("Keeper: the world has an artefact in a kit whose object lost it: the load puts it back: PASS")
 
 
+def registry_walk(data):
+    g = Worlds(data)
+    for kit in range(3):
+        g.kit(0, 0, kit)
+    # Isolate the final hook. No current-kit deserializer reads the vectors first.
+    place_reads, id_reads = [], []
+    def watch(out, begin, size):
+        g.emu.hook_add(UC_HOOK_MEM_READ, lambda emu, access, addr, n, value, user: out.append((addr, n)),
+                       begin=begin, end=begin + size - 1)
+    watch(place_reads, g.places, 20 * 0x30)
+    watch(id_reads, g.storage, 0x200)
+    for holes in (0, 3):
+        g.word(g.world + 0x18944, g.storage + 4 * holes)
+        g.emu.mem_write(g.world + 0x18FE0, b'\x01')
+        g.load(({}, {}, 0))
+        assert not place_reads and not g.mends()
+        assert g.read(g.world + 0x18FE0) & 0xFF == 0
+    g.word(g.world + 0x18944, g.storage)
+    first, second = pools(g)
+    id_reads.clear()
+    g.load(({}, {}, 0))
+    assert place_reads and not g.mends()
+    assert id_reads == [(g.storage + 4 * n, 4) for n in range(len(first) + len(second))], id_reads
+    print("Keeper: empty and all-null registries skip the roster, a populated one read once across three kits: PASS")
+
+
 def loads(data):
+    registry_walk(data)
     start(data)
     other_kit(data)
     departed(data)

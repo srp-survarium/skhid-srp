@@ -732,8 +732,9 @@ mod platform {
         }
     }
     /// How the slot is heard from now on (`voice_abi::Hear`): its 10 m
-    /// voice's gain in each ear, how muffled it is, and whether its radio
-    /// is heard. A slot past the 20 changes nothing.
+    /// voice's gain in each ear, how muffled it is, and which of its radio
+    /// calls are heard (`voice_abi::OnRadio`). A slot past the 20 changes
+    /// nothing.
     #[unsafe(no_mangle)]
     pub extern "C" fn sv_hear(slot: i32, left: f32, right: f32, muffle: f32, radio: i32) {
         if let Ok(slot) = usize::try_from(slot) {
@@ -964,6 +965,9 @@ mod tests {
         assert_eq!(state.update(0, Some(Channel::Near), true), TalkAction::Start(Channel::Near));
         assert_eq!(state.update(1, RADIO, true), TalkAction::Stop);
         assert_eq!(state.update(2, RADIO, true), START);
+        assert_eq!(state.update(3, Some(Channel::All), true), TalkAction::Stop);
+        assert_eq!(state.update(4, Some(Channel::All), true), TalkAction::Start(Channel::All));
+        assert_eq!(state.update(5, None, true), TalkAction::Stop);
     }
     #[test]
     fn talk_limit_survives_millisecond_wrap() {

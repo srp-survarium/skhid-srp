@@ -402,7 +402,7 @@ mod tests {
         assert!(!create.contains("RoomsWire.SETTINGS"));
         let on_create = function(create, "private function onCreate(");
         assert!(
-            on_create.contains("RoomsWire.sendCreate(RoomsWire.createText(typedPin, _bots, picked));"),
+            on_create.contains("RoomsWire.sendCreate(RoomsWire.createText(typedPin, _bots, _botSize, picked));"),
             "{on_create}"
         );
     }

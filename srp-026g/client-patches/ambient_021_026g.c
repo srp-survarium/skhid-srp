@@ -21,25 +21,12 @@ static const char *after_prefix(const char *name, const char *prefix)
 
 static enum ambient_model model_for_game(const void *game)
 {
+    /* Every project of a ported 0.21 map, v021d_level_<n>/<weather>_<mode>:
+     * a mode's project is a copy of the map's, with 0.21d's own lights. A
+     * list of modes here left the ones added later (Artifact Hunt, Free for
+     * All in rain and evening) on the native rule, their fill lights added. */
     const char *name = pointer(game, 0x55e0);
-    if (!name) return NATIVE_AMBIENT;
-    const char prefix[] = "v021d_level_0";
-    for (unsigned i = 0; i < sizeof(prefix) - 1; i++)
-        if (name[i] != prefix[i]) return NATIVE_AMBIENT;
-    name += sizeof(prefix) - 1;
-    const char level = *name++;
-    if (level < '1' || level > '6') return NATIVE_AMBIENT;
-    const char *mode = after_prefix(name, "/day_");
-    if (mode) {
-        if ((*mode != '2' && *mode != '4' && *mode != '8') || mode[1])
-            return NATIVE_AMBIENT;
-    } else {
-        mode = after_prefix(name, "/rain_");
-        if (!mode) mode = after_prefix(name, "/evening_");
-        if (!mode || (*mode != '2' && *mode != '4') || mode[1])
-            return NATIVE_AMBIENT;
-    }
-    return ORIGINAL_021_AMBIENT;
+    return name && after_prefix(name, "v021d_level_") ? ORIGINAL_021_AMBIENT : NATIVE_AMBIENT;
 }
 
 static enum ambient_model model_for(const void *object)

@@ -12,8 +12,7 @@ own game data (`servers/web-server/src/modifiers.rs`), with the tables and the
 roll rule the lobby gives modifications by (`Modification::rolls`). Each kind
 lists its strengths, commonest first, and the item groups that roll it (or, for
 the kinds that never roll, the items that come with it); a group only some of
-whose items take it lists those items. Reliability is left out: items wear
-nothing.
+whose items take it lists those items.
 
 The artefacts page (`/wiki/artefacts`) has no build step either: the web server
 makes it from the server's game data (`servers/web-server/src/artefacts.rs`,
@@ -37,6 +36,10 @@ item of `items_dict` category 25 or 26 with how a player gets it as srp gives it
 lobby is sent, the drop tables, the number decals' grant), grouped by that, and what takes it
 (`camo_available`, `decal_available`, `modifications::cosmetic_slots`). The icons are the cells of the
 lobby's camouflage and decal atlases each config names (`ui_desc.icon`), cut by `build_icons.py`.
+A weapon's own camouflage (one `items_compatibility` pairs with a weapon) is a block of its own, each
+the weapon drawn in that paint (`paints/<item>.webp`): `render_paints.py` draws them from the
+paints' bodies as `../weapon-icons` draws a lobby icon, and `build_icons.py` keeps them as they
+are. A paint that ships (`../weapon-own-camo`, held.tsv) needs its picture: run it again then.
 
 The weapons section is a searchable weapon catalogue with class filters,
 sorting and expandable weapon stats. Both pages are one copy for every language
@@ -111,11 +114,17 @@ A side's **custom gun** (the panel under its setup) is its weapon with any of
 those values the visitor's own: the recoil numbers by the config's keys, and
 each motion's peak, which scales the weapon's own curve or, where it has none,
 a standard one (to its peak in the pass's first fifth, back by its end). The
-same weapon in both slots compares it with its custom gun.
+same weapon in both slots compares it with its custom gun. Each field's name (with its unit) opens a
+card, as a setup row's does: what the player sees change and which way is more, and where the value
+enters the rule its formula (MathML, named by the fields' own labels, set smaller to fit the card); the
+top kick's numbers and the climb limit show their degrees of view (60 / 63.735 a number). Fields of a
+kind start a row of their own (a min and its max one cell); a row's columns are as wide as its longest
+name, which never breaks its line.
 
-`recoil.js` models the native shot, ramp and recovery operations at 50 ms ticks,
-matching the research reference in `match-server/.../bots/recoil.rs`. Weapon
-parameters all come from the dataset. The fixed animation normalization factors
+`recoil.js` models the recoil as exe patch 274 runs it (the `recoil` crate,
+`docs/notes/recoil.md`) at 50 ms ticks: every kick whole, the recovery after the
+trigger is let go, and a weapon's own values where its config has them (a custom
+gun has a field for each). Weapon parameters all come from the dataset. The fixed animation normalization factors
 63.735 / 21.48 come from the executable. Random samples use a repeatable xorshift
 seed, not the native generator. This is a recoil model, not a bullet-impact
 prediction: no mouse compensation or confirmed horizontal screen projection. Next shot, reset and timeline

@@ -1318,10 +1318,13 @@ pub fn skhid_files(torrent: &Torrent) -> Vec<usize> {
             let file = &torrent.files[index];
             let in_game = file.path.strip_prefix("game/");
             let patch = in_game.and_then(updater_logic::patches::file_number).is_some();
+            // The db is the original's or a base (`crate::base`), never a
+            // Skhid file, whatever its size.
             let original = in_game.is_some_and(|name| {
-                updater_logic::game::FILES
-                    .iter()
-                    .any(|(path, pin)| *path == name && pin.size == file.size)
+                name == "resources.db"
+                    || updater_logic::game::FILES
+                        .iter()
+                        .any(|(path, pin)| *path == name && pin.size == file.size)
             });
             !patch && !original
         })

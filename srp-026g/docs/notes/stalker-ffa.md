@@ -438,6 +438,11 @@ ports, `v010b_` projects, are Free for All's or this list's).
   `loading_screen_id` 33, as Team Deathmatch's config always had.
 - Not done: bots' map data (none of the STALKER maps has it), the site's Maps tab entry for the two
   ids (the release's `build-site`).
+- **Held out (the owner, 2026-11-29).** The team respawns put enemies behind a player and two
+  players on one point; the fix (PR #2891, board ticket T208) is on hold. `training-camp-teams-hold-1.json`
+  takes 212 and 450 out of the dictionary, as `stalker-tdm-hold-1` does for the other STALKER maps:
+  their configs and the team project `day_tdm` stay, Free for All's 44 is untouched. To offer them
+  again: delete that list and its row of `release/content.tsv`.
 
 ## Millisecond protection
 

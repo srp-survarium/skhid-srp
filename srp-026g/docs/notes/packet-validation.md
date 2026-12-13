@@ -329,6 +329,51 @@ single-byte mutations of those worlds 28,959 are refused, against 18,726
 without the objects and kits: most bytes of a state are free values
 (positions, times, health) that no layout bounds.
 
+## What a world's fields say of one another (from 2026-11-29)
+
+A game writes a world from one set of live objects, so its fields agree with
+one another, and the game's code after a load relies on that. The check holds
+a world to those relations where the match's kits are known (the server; the
+game's own check has no kits and is as it was, so the drift gate compares the
+same two verdicts as before). Each relation was counted over the whole corpus
+on 2026-11-29 (132 recordings, 27,034 worlds, 269,438 player states) and holds
+in every one; `world/player_tail.rs`, `world/inventory.rs`, `world/objects.rs`
+and `world::relations` have each one's reader in the exe.
+
+- **The registry of active objects** (`[core+18B4Ch]`, `weapon_pickup.md`): a
+  place's guns from six times the place (its usable kits in order, each kit's
+  weapon slots in order), the map's batteries from 120, patch 85's three ids
+  a place from 195. `m_current_active_object` and `m_target_active_object`
+  name the state's own: a gun of the kit it uses, the battery it carries (the
+  target also the picked gun waiting for its switch, or a battery it takes),
+  or none. A living player with a gun has both; a carrier holds its battery.
+- **The gun in the hands is the one saved with its hands' part**, and no
+  other: `weapon_core::deserialize` reads that part only when its own object
+  has a user (0x2E35B1), and a gun has one exactly while it is its player's
+  current active object. The item walk takes the shape from the state's own
+  `m_current_active_object`, so the bytes are read as the game reads them.
+- **`m_carried_item` is one of the map's batteries**, the one the gather rule
+  has carried, in one state; **`m_active_slot` is a weapon slot with a gun**;
+  **every item's owner is the state's own player and kit.**
+- **The held object's selector is dead exactly when the player is**; a weapon
+  state that waits for an animation names the handle it plays (0, 2, 4, 6; a
+  fire state 8, a second barrel 9).
+- **No player effect and no hit effect** in a state (both counts are 0 in
+  every state recorded).
+- **A usable object's users** (a trap's, a resupply zone's, an artefact
+  container's, a battery container's, a lying battery's) are each a place
+  named once. The place may have no state or no usable data: a player who
+  left mid-use, or was put in another kit, stays named until the object's
+  own tick lets him go.
+- **An artefact has an owner exactly while taken, active or disabled.**
+
+The scripted games' states (`scripted.rs`, `players::untouched_items`) are
+written so: the kit's first gun in the hands, idle.
+
+Evidence: `tools/check world-check` passes every world of the corpus with the
+relations (27,034 passed, none refused); the relations' own tests are in
+`world/player_tail.rs` and `world/objects.rs`.
+
 ## Native deserialization bounds
 
 Patch 115 ports the FSM, anomaly and artefact guards to generated lohooks, typed
@@ -344,7 +389,12 @@ checks 0x310465 and 0x33A73F, the serialize 0x33A51B, can-throw 0x2E40BF,
 attach_grenade 0x33A7F5; the server refuses a throw or a selected grenade
 slot of no grenade set of the kit), and an animation to wait for
 by the state's own handles (its class's register_animations: 4, 5, 9 or 10;
-the callbacks 0x30DB7D, 0x310692, 0x310CF0). It is independent of runtime message
+the callbacks 0x30DB7D, 0x310692, 0x310CF0), and a weapon's current and next
+ammo ids by its own ammo slots' count (+5B0h, at the load 0x2E3513 and 0x2E35ED;
+a picked gun's list is the picking game's, which the stream does not say, so the
+world check bounds those ids by eight), a weapon's magazine by its capacity
+(+5E4h, at the store 0x2E34F5) and its fire-queue type by its fire queues' count
+(+5E7h, at 0x2E3504). It is independent of runtime message
 and semantic-world enforcement. The checked stock instructions confirm the FSM's
 ESI/EDI and two stack inputs; the re-kit records that stronger ABI evidence.
 

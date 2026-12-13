@@ -9,7 +9,7 @@
 
 use std::fmt::Write;
 
-use srp_validate::world::{Artefact as Kind, ArtefactWear};
+use srp_validate::world::{Artefact as Kind, ArtefactWear, WearRate};
 use survarium::v026g::armour::BodyPart;
 use survarium::v026g::artefacts::{
     self, Affine, ArtefactConfig, Effects, Modifier, Pool, Reduction,
@@ -42,7 +42,7 @@ const SKILLS: [u16; 8] = [501, 512, 513, 521, 522, 534, 541, 542];
 /// An artefact's name in `lang`: its pickup hint's first sentence without the language's word
 /// for an artefact ("Onyx artifact.", "Артефакт Оникс."); a language without the text has the
 /// English one. The dictionary's name if neither says it.
-fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
+pub(crate) fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
     let said = |lang: Lang| {
         let hint = localization::text(modifiers::language(lang), &artefact.pickup_hint)?;
         let first = hint.trim().split('.').next()?.trim();
@@ -71,6 +71,9 @@ fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
 
 /// The activations the power tables go to: 0 to 10 (10.7 % left after the tenth).
 const ACTIVATIONS: u16 = 10;
+
+/// The Artifact-master's name key (`artefact_booster`, item 344): its holder's copies keep 90 %.
+const ARTEFACT_MASTER: &str = "st_artefact_booster_name";
 
 /// What a kind's effect lines are for.
 #[derive(Clone, Copy, PartialEq)]
@@ -361,7 +364,7 @@ fn list(lines: &[Line]) -> String {
 }
 
 /// A file of the skills page with its version, as its own pages name it.
-fn skill_icon(id: u16) -> Option<String> {
+pub(crate) fn skill_icon(id: u16) -> Option<String> {
     crate::versioned(&format!("/skills/icons/{id}.webp"))
 }
 
@@ -409,30 +412,40 @@ fn skill_name(lang: Lang, id: u16) -> Option<String> {
         .map(|skill| modifiers::text(lang, &skill.name))
 }
 
-/// A copy's power after `uses` successful activations: what its passive gives now and its next
-/// activation fires with (the game's own rule).
-fn power(uses: u16) -> f32 {
-    ArtefactWear::new(uses).power()
+/// A copy's power after `uses` successful activations at `rate`: what its passive gives now and
+/// its next activation fires with (the game's own rule).
+fn power_at(uses: u16, rate: WearRate) -> f32 {
+    ArtefactWear::new(uses).power(rate)
 }
 
-/// The power section: the rule in words, the power after each activation, and each kind's
-/// numbers by activation, each kind's table folded.
+/// The same at the standard rate, the kinds' tables'.
+fn power(uses: u16) -> f32 {
+    power_at(uses, WearRate::Standard)
+}
+
+/// The power section: the rule in words, the power after each activation (without and with the
+/// Artifact-master), and each kind's numbers by activation, each kind's table folded.
 fn wear_section(lang: Lang) -> String {
+    let percent = |uses, rate| View::Wear(1.0).number(power_at(uses, rate) * 100.0);
     let steps: String = (0..=ACTIVATIONS)
         .map(|uses| {
             format!(
-                "<li><small>{uses}</small><b>{}%</b></li>",
-                View::Wear(1.0).number(power(uses) * 100.0)
+                "<li><small>{uses}</small><b>{}%</b><b>{}%</b></li>",
+                percent(uses, WearRate::Standard),
+                percent(uses, WearRate::Master),
             )
         })
         .collect();
+    let booster = modifiers::text(lang, ARTEFACT_MASTER);
     let steps = format!(
-        "<ol class=wear-steps><li class=wear-steps-head><small>{}</small><b>{}</b></li>{steps}</ol>",
+        "<ol class=wear-steps><li class=wear-steps-head><small>{}</small><b>{}</b><b>{}</b></li>{steps}</ol>",
         escape(&lang.t("Activations")),
         escape(&lang.tc("artefact", "Power")),
+        escape(&booster),
     );
-    let text = lang.t(
-        "Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%… It never runs out, and the power stays with that copy until you get a new one.",
+    let text = lang.tf(
+        "Each activation leaves an artefact 80% of its power: 100 → 80 → 64 → 51%…, and 90% while its holder has the {booster} in a pocket: 100 → 90 → 81 → 73%… It never runs out, and its activations stay with that copy until you get a new one.",
+        &[("booster", &booster)],
     );
 
     // Each kind's table, closed until its name opens it, as the stats' Maps board opens a map's
@@ -466,9 +479,7 @@ fn wear_section(lang: Lang) -> String {
             }
             body.push_str("</tr>");
         }
-        let mut notes = vec![lang.t(
-            "Each row: after that many activations, the passive now and the next activation's. Only the copies a press fires wear.",
-        )];
+        let mut notes = vec![lang.t("Only the copies a press fires wear.")];
         let limit = lang.t("Regeneration limit");
         if carried.iter().any(|(label, _)| label.starts_with(&limit)) {
             notes.push(
@@ -543,15 +554,15 @@ pub(crate) fn body(lang: Lang) -> String {
         let _ = write!(
             rows,
             "<tr id=\"{}\"><th>{picture}<span>{}</span></th><td>{}</td><td>{}</td>\
-             <td class=num>{} {seconds}</td><td class=num>{} {seconds}</td>\
-             <td class=num>{} {kg}</td><td class=artefact-skill>{skill}</td></tr>",
+             <td class=num>{}</td><td class=num>{}</td>\
+             <td class=num>{}</td><td class=artefact-skill>{skill}</td></tr>",
             anchor(artefact.kind),
             escape(&name(lang, artefact)),
             list(&carried),
             list(&fired),
-            number(artefact.active_s),
-            number(artefact.cooldown_s),
-            number(artefact.weight),
+            escape(&modifiers::with_unit(&number(artefact.active_s), &seconds)),
+            escape(&modifiers::with_unit(&number(artefact.cooldown_s), &seconds)),
+            escape(&modifiers::with_unit(&number(artefact.weight), &kg)),
         );
     }
     let table = format!(
@@ -713,6 +724,10 @@ mod tests {
         for step in ["100%", "80%", "64%", "51.2%", "41%", "32.8%", "10.7%"] {
             assert!(page.contains(&format!("<b>{step}</b>")), "{step}");
         }
+        // With the Artifact-master: 90 % each.
+        assert!(page.contains("<li><small>3</small><b>51.2%</b><b>72.9%</b></li>"));
+        assert!(page.contains("<li><small>10</small><b>10.7%</b><b>34.9%</b></li>"));
+        assert!(page.contains("<b>Artifact-master</b></li>"));
         // One column a line: every row has the fresh copy's lines, in its order.
         for artefact in artefacts::all() {
             let labels = |uses| {

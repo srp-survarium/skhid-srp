@@ -38,7 +38,7 @@
 //! account like a ban); each one is an audit row.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use session::v026g::account::Account;
@@ -56,7 +56,7 @@ use super::{
 };
 
 /// The audit rows shown with an account.
-const HISTORY: usize = 8;
+pub(crate) const HISTORY: usize = 8;
 /// How long a preview's confirm is good for.
 const PLAN_LIFE: Duration = Duration::from_secs(10 * 60);
 /// The most previews waiting for their confirm; past it the oldest goes.
@@ -211,51 +211,15 @@ pub(crate) fn log_write(peer: &str, what: &str, written: &ResetWrite) {
     match written {
         ResetWrite::Written => {}
         ResetWrite::Pending => {
-            log::warn!("Admin from {peer}: {what}: the database was busy; the saver writes it")
+            log::warn!(target: "admin","Admin {peer}: {what}: the database was busy; the saver writes it")
         }
-        ResetWrite::Failed(error) => log::error!(
-            "Admin from {peer}: {what}: made in memory but not written: {error}; the saver retries"
+        ResetWrite::Failed(error) => log::error!(target: "admin",
+            "Admin {peer}: {what}: made in memory but not written: {error}; the saver retries"
         ),
     }
 }
 
 impl Web {
-    /// The account the admin means: `#<id>`, a user name, or the character
-    /// name of one account only. Digits without `#` are a name, never an
-    /// id: a name that is not found, names several accounts, or is of an
-    /// account that has not signed in to 0.26g says so.
-    fn moderated(
-        &self,
-        game: &Game,
-        lang: Lang,
-        text: &str,
-    ) -> Result<(u32, Arc<Mutex<Account>>), String> {
-        let text = text.trim();
-        let no_such = || {
-            lang.t("No 0.26g account has that id.")
-        };
-        if let Some(id) = text.strip_prefix('#') {
-            let id = id.trim().parse::<u32>().map_err(|_| no_such())?;
-            return game
-                .accounts
-                .get(id)
-                .map(|account| (id, account))
-                .ok_or_else(no_such);
-        }
-        if self.store.find_account(text).is_none()
-            && game
-                .accounts
-                .ranking()
-                .iter()
-                .filter(|row| row.1.eq_ignore_ascii_case(text))
-                .count()
-                > 1
-        {
-            return Err(lang.t("More than one account has that character name: type its user name or #id."));
-        }
-        self.find_026g(game, lang, text)
-    }
-
     /// The account's card. Locks the store's account, then the game's,
     /// one at a time: call it with neither locked.
     fn card(&self, game: &Game, account_id: u32) -> Card {
@@ -295,8 +259,8 @@ impl Web {
         if view.user.is_empty() {
             return (String::new(), view);
         }
-        let (account_id, account) = match self.moderated(game, lang, &view.user) {
-            Ok(found) => found,
+        let (account_id, account) = match self.find_026g(game, lang, &view.user) {
+            Ok((named, account)) => (named.id, account),
             Err(message) => return (message, view),
         };
         let Some(silver) = delta(&view.silver) else {
@@ -330,8 +294,8 @@ impl Web {
         let message = if applied {
             let reason = reason.as_deref().unwrap_or_default();
             let action = change.action(unix_now(), peer, &card.name, reason);
-            log::info!(
-                "Admin from {peer}: money of {} ({:?}, account {account_id:#x}): {}; before {}, \
+            log::info!(target: "admin",
+                "Admin {peer}: money of {} ({:?}, account {account_id:#x}): {}; before {}, \
                  after {}; reason {reason:?}",
                 card.name,
                 card.login,
@@ -390,8 +354,8 @@ impl Web {
             let message = lang.t("Type the account: its user name, its character name, or #id.");
             return (message, view);
         }
-        let (account_id, account) = match self.moderated(game, lang, &view.user) {
-            Ok(found) => found,
+        let (account_id, account) = match self.find_026g(game, lang, &view.user) {
+            Ok((named, account)) => (named.id, account),
             Err(message) => return (message, view),
         };
         let bad_item = |text: &str| {
@@ -465,8 +429,8 @@ impl Web {
                         &card.name,
                         reason,
                     );
-                    log::info!(
-                        "Admin from {peer}: items of {} ({:?}, account {account_id:#x}) taken: \
+                    log::info!(target: "admin",
+                        "Admin {peer}: items of {} ({:?}, account {account_id:#x}) taken: \
                          {}; before {}; after {}; reason {reason:?}",
                         card.name,
                         card.login,
@@ -528,14 +492,18 @@ impl Web {
     pub(crate) fn admin_chat_mute(&self, request: &Request, peer: &str) -> String {
         let lang = request.lang;
         let game = &self.game;
-        let user = request.field("mute_user");
+        // A row's Unmute button of the list (`unmute_id`), or the fields.
+        let (user, unmute) = match request.field("unmute_id") {
+            "" => (request.field("mute_user"), request.field("unmute") == "1"),
+            id => (id, true),
+        };
         // The token alone (the page's first press): nothing asked yet.
         if user.trim().is_empty() {
             return String::new();
         }
         let now = unix_now();
         let ask = match mute_ask(
-            request.field("unmute") == "1",
+            unmute,
             request.field("mute_hours"),
             request.field("mute_reason"),
             now,
@@ -546,16 +514,17 @@ impl Web {
                 return lang.t("A reason is required: the player is told it.");
             }
         };
-        let (account_id, account) = match self.find_026g(game, lang, user) {
+        let (named, account) = match self.find_026g(game, lang, user) {
             Ok(found) => found,
             Err(message) => return message,
         };
+        let account_id = named.id;
         let name = account.locked().name.clone();
         drop(account);
         let before = self.store.chat_ban(account_id);
         let (message, after, reason) = match ask {
             MuteAsk::Mute(ban) => {
-                let message = lang.tf("{name}'s chat muted {0}.", &[("name", &name), ("0", &ban_end(lang, &ban))]);
+                let message = lang.tf("{name}'s chat muted {0}.", &[("name", &named), ("0", &ban_end(lang, &ban))]);
                 let after = Some(ban.clone());
                 let reason = ban.reason.clone();
                 self.store.mute_chat(account_id, ban);
@@ -563,9 +532,9 @@ impl Web {
             }
             MuteAsk::Unmute => {
                 if !self.store.unmute_chat(account_id) {
-                    return lang.tf("{name}'s chat was not muted.", &[("name", &name)]);
+                    return lang.tf("{name}'s chat was not muted.", &[("name", &named)]);
                 }
-                let message = lang.tf("{name}'s chat unmuted.", &[("name", &name)]);
+                let message = lang.tf("{name}'s chat unmuted.", &[("name", &named)]);
                 (message, None, String::new())
             }
         };
@@ -587,8 +556,8 @@ impl Web {
             before: state(&before),
             after: state(&after),
         };
-        log::warn!(
-            "Admin from {peer}: {} of {name} ({account_id:#x}): {} -> {}; reason {:?}",
+        log::warn!(target: "admin",
+            "Admin {peer}: {} of {name} ({account_id:#x}): {} -> {}; reason {:?}",
             action.change,
             action.before,
             action.after,
@@ -628,24 +597,27 @@ fn mute_ask(unmute: bool, hours: &str, reason: &str, now: u64) -> Result<MuteAsk
     }
     let until = ban_until(hours, now).map_err(|BadHours| MuteRefused::Hours)?;
     let reason = moderation::clean_reason(reason).ok_or(MuteRefused::NoReason)?;
-    Ok(MuteAsk::Mute(Ban { until, reason }))
+    Ok(MuteAsk::Mute(Ban { until, reason, told: None }))
 }
 
 /// The Mute tab's panel.
-pub(crate) fn mute_panel(lang: Lang) -> String {
+pub(crate) fn mute_panel(lang: Lang, view: &AdminView) -> String {
     format!(
         "<div class=\"panel p-mute\">\
          <label for=mu>{}</label><input id=mu name=mute_user maxlength=99>\
          <label for=mh>{}</label><input id=mh name=mute_hours inputmode=numeric placeholder=24>\
          <label for=mr>{}</label><input id=mr name=mute_reason maxlength=100>\
          <small>{}</small><br>\
-         <button>{}</button> <button name=unmute value=1 class=quiet>{}</button></div>",
-        lang.t("Account: user name or character name"),
+         <button>{}</button> <button name=unmute value=1 class=quiet>{}</button>\
+         <h2>{}</h2>{}</div>",
+        crate::ACCOUNT_FIELD,
         lang.t("Hours (empty: for good)"),
         lang.t("Reason (the player is told it)"),
         lang.t("Nobody gets its chat lines, on any channel; it gets \"muted for &lt;reason&gt;\" (or \"muted until &lt;time&gt; UTC: &lt;reason&gt;\") back instead. Unmute needs the account only."),
         lang.t("Mute"),
         lang.t("Unmute"),
+        lang.t("Chat mutes"),
+        view.mutes,
     )
 }
 
@@ -762,7 +734,7 @@ fn history_table(lang: Lang, history: &Result<Vec<AdminAction>, String>) -> Stri
                 .iter()
                 .map(|row| {
                     format!(
-                        "<tr><td>{} {}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                        "<tr><td class=nowrap>{} {}</td><td class=nowrap>{}</td><td class=text>{}</td><td class=text>{}</td></tr>",
                         date_utc(row.at),
                         clock_utc(row.at),
                         escape(&row.kind),
@@ -787,7 +759,7 @@ fn history_table(lang: Lang, history: &Result<Vec<AdminAction>, String>) -> Stri
 pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
     let money = &view.money;
     let shown = match &money.shown {
-        Some(shown) if !view.token.is_empty() => {
+        Some(shown) if view.signed() => {
             let change = &shown.change;
             let line = |before: u32, after: u32, made: i64, asked: i64| {
                 let mut text = format!(
@@ -842,7 +814,7 @@ pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
          <label for=s>{}</label><input id=s name=silver placeholder=-100000 value=\"{}\">\
          <label for=mr>{}</label><input id=mr name=money_reason maxlength=200 value=\"{}\">\
          <small>{}</small><br><button>{}</button>{shown}</div>",
-        lang.t("Account: user name, character name or #id"),
+        crate::ACCOUNT_FIELD,
         escape(&money.user),
         lang.t("Silver, + or -"),
         escape(&money.silver),
@@ -857,7 +829,7 @@ pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
 pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
     let items = &view.items;
     let body = match &items.card {
-        Some(card) if !view.token.is_empty() => {
+        Some(card) if view.signed() => {
             let plan = match &items.plan {
                 Some((plan, token)) => {
                     let lines: String = plan
@@ -988,7 +960,7 @@ pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
          <label for=iu2>{}</label><input id=iu2 name=items_user maxlength=99 value=\"{}\">\
          <label for=ir>{}</label><input id=ir name=items_reason maxlength=200 value=\"{}\">\
          <small>{}</small><br><button>{}</button>{body}</div>",
-        lang.t("Account: user name, character name or #id"),
+        crate::ACCOUNT_FIELD,
         escape(&items.user),
         lang.t("Reason (required; only admins see it)"),
         escape(&items.reason),
@@ -1008,6 +980,7 @@ mod tests {
             Ok(MuteAsk::Mute(Ban {
                 until,
                 reason: reason.to_owned(),
+                told: None,
             }))
         };
         assert_eq!(mute_ask(false, "", " spam ", now), mute(None, "spam"));

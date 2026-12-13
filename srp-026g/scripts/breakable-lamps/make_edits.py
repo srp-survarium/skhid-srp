@@ -11,6 +11,7 @@ import importlib.util
 import itertools
 import json
 import math
+import struct
 from pathlib import Path
 
 EDIT = Path(__file__).resolve().parents[1] / 'content-edit/content_edit.py'
@@ -24,7 +25,8 @@ spec.loader.exec_module(probe_light)
 # The prefixes a fixture model has: stock, and the ports' own copies of the models (a port imports a
 # model under its namespace where its materials or settings differ from players'; the London ports'
 # lamps are such copies, the same meshes, and the 0.69d ports' (v069d_<map>/)).
-PORT_PREFIXES = ('', 'ported/v011e/', 'ported/v021d/', 'ported/v032a/', 'ported/v044a/', 'v069d_rudnya/', 'v069d_vostok/')
+PORT_PREFIXES = ('', 'ported/v011e/', 'ported/v021d/', 'ported/v032a/', 'ported/v044a/', 'v069d_rudnya/', 'v069d_vostok/',
+                 'v069d_cologne/')
 # The London ports' fixtures, beside the stock ones the older ports never had.
 LONDON_PREFIXES = ('ported/v032a/', 'ported/v044a/')
 BASE_REPLACEMENTS = {
@@ -88,6 +90,10 @@ SHARDS = 8
 # (MAX_BINDINGS: each visual, loose piece, light, ambient light, particle and
 # probe of every row).
 MAX_PIECES = 384
+# A lamp probe's stand-in: its name's suffix, and how much higher than the probe it stands (m),
+# so that the client tells the two apart by place; its box moves as much.
+STAND_IN = '_lamp_off'
+STAND_IN_RISE = 0.01
 MAX_BINDINGS = 1024
 BOTTLE_SHARDS = {prefix + 'props/kitchen/bottle_vodka':
                  [prefix + f'props/kitchen/srp_bottle_vodka_shard{k}' for k in range(SHARDS)]
@@ -137,6 +143,9 @@ JAR_SHARDS = {jar: _jars.shard_names(k) for k, jar in enumerate(_jars.jar_names(
 # the bays a building's glass has (Vector's 23), and more
 PANES = {_windows.pane_name(k): _windows.broken_name(k) for k in range(64)}
 BELLS = ('props/electric/bell_school', 'ported/v021d/props/electric/bell_school')
+# A bell's collision object: a port that merged the bell's visual into a cluster keeps it at the bell
+# (School (v0.69): three of its four; scripts/school-bells/make_edits.py bells_of).
+BELL_SOLIDS = tuple(f'resources/models/{name}.model/collision' for name in BELLS)
 # Fluorescent glass: a model's tubes are its glass, not its housing or frame.
 # The local height of the tubes' axis in the models that hold them (the
 # triangles make_pack.py drops: lamp_midle_0N y -0.099..-0.055, lamp_big_01
@@ -322,9 +331,9 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
             near = nearest(light['position'], FLAME_REACH, lanterns)
             if near is not None:
                 flames[near].append(light)
-    # The room probes a lamp's light is baked into, and what each keeps
-    # once the lamp is broken (probe_light.py); a weather's split falls back
-    # on its level's day.
+    # The room probes a lamp's light is baked into, and the lamp-free room
+    # whose cubemap is drawn in each's place once the lamp is broken
+    # (probe_light.py); a weather's split falls back on its level's day.
     days = {} if days is None else days
     level, weather = Path(path).parts[-3], Path(path).parts[-2].rsplit('_', 1)[0]
     probes, lamp_light = probe_light.lamp_probes(
@@ -405,6 +414,26 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
                           {'visual_name': replacement, 'lib_name': replacement}}
         assert c.add_entry(result, edit['list'], match, match, edit['values']) is not None
         additions.append(edit)
+    # Each lamp probe's stand-in: a copy of it STAND_IN_RISE higher (the client binds a probe by its
+    # place), drawing the lamp-free room's cubemap (`texture` and the project's own `textures` key). A
+    # box's sides go out by its side width along its floor's axes: it is whole up to the probe's own
+    # sides, where its falloff and the next room's left the level's outdoor probe showing between them,
+    # which the lit lamp drowned (London (v0.32)'s white band between gerkin(4) and gerkin(2)).
+    stand_ins = {}
+    for own in probes.values():
+        for probe, other in own:
+            position = [probe['position'][0], f32(probe['position'][1] + STAND_IN_RISE), probe['position'][2]]
+            values = {'name': probe['name'] + STAND_IN, 'full_name': probe['full_name'] + STAND_IN,
+                      'position': position, 'texture': other['texture']}
+            if probe.get('geometry') == 1:
+                width, (x, y, z) = probe['probe_side_width'], probe['scale']
+                values['scale'] = [f32(x + width), y, f32(z + width)]
+            values |= {f'textures/{key}': other['texture'] for key in probe.get('textures', {})}
+            match = {'full_name': probe['full_name']}
+            edit = {'files': path, 'list': 'client_objects', 'after': match, 'like': match, 'values': values}
+            assert c.add_entry(result, edit['list'], match, match, values) is not None
+            additions.append(edit)
+            stand_ins[probe['full_name']] = (position, values['full_name'])
     final_visuals = tree(result)['render_visuals']
 
     def index(v):
@@ -445,13 +474,22 @@ def author(path, data, bounds, break_material, effect_material, cubemap=None, da
                     for j, o in enumerate(objects)}
         if probes.get(i):
             rows[f'lamp{i:03d}']['probes'] = {
-                f'probe{j}': dict(zip(('x', 'y', 'z'), probe['position']), name=probe['full_name'], keeps=keeps)
-                for j, (probe, keeps) in enumerate(probes[i])}
+                f'probe{j}': dict(zip(('x', 'y', 'z'), probe['position']), name=probe['full_name'])
+                for j, (probe, _) in enumerate(probes[i])}
+            rows[f'lamp{i:03d}']['stand_ins'] = {
+                f'probe{j}': dict(zip(('x', 'y', 'z'), stand_ins[probe['full_name']][0]),
+                                  name=stand_ins[probe['full_name']][1])
+                for j, (probe, _) in enumerate(probes[i])}
     value = {'version': 3, 'break_material': break_material, 'effect_material': effect_material, 'lamps': rows}
     if carried is not None and close(carried, value):
         return [], [], None
     return placements, additions, {'files': [path], 'table': '', 'key': 'srp_lamps', 'value': value,
                                    'replaces': carried is not None}
+
+
+def f32(x):
+    """A number as the project's 32-bit float holds it."""
+    return struct.unpack('<f', struct.pack('<f', x))[0]
 
 
 def model_name(v):
@@ -485,9 +523,9 @@ def check_built(path, data):
     bindings = 0
     for name, row in root['srp_lamps']['lamps'].items():
         bindings += sum(len(row.get(t, {})) for t in ('visuals', 'loose', 'lights', 'ambient_lights', 'particles',
-                                                       'probes'))
+                                                       'probes', 'stand_ins'))
         if row.get('reaction', 'break') == 'ring':
-            problems += ring_problems(path, name, row, visuals)
+            problems += ring_problems(path, name, row, visuals, root.get('collision_objects', []))
             continue
 
         def visual(key, table='visuals'):
@@ -539,7 +577,8 @@ def check_built(path, data):
                 problems.append(f'{path}: {name}: its glass line leaves its bounds')
         for table, kind, what in (('lights', 'light', 'lights'), ('ambient_lights', 'ambient_light', 'ambient lights'),
                                   ('particles', 'particle', 'particles'),
-                                  ('probes', 'environment_probe', 'environment probes')):
+                                  ('probes', 'environment_probe', 'environment probes'),
+                                  ('stand_ins', 'environment_probe', 'environment probes')):
             for key, light in row.get(table, {}).items():
                 found = sum(p == [light['x'], light['y'], light['z']] for p in placed[kind])
                 if found != 1:
@@ -579,10 +618,11 @@ def pane_frame_ok(piece):
         and abs(out[1]) < 1e-6
 
 
-def ring_problems(path, name, row, visuals):
+def ring_problems(path, name, row, visuals, solids=()):
     """A bell's row: no visual, no piece, no light of its own; its interval
-    the client's (over 0, to 600 s); a bell of the map inside its bounds;
-    its glass line (where the ring plays) inside them too."""
+    the client's (over 0, to 600 s); a bell of the map inside its bounds (its
+    render visual, or its collision object where a port merged the visual into
+    a cluster); its glass line (where the ring plays) inside them too."""
     problems = []
     inside = lambda p: all(row['min_' + a] - 1e-3 <= c <= row['max_' + a] + 1e-3 for a, c in zip('xyz', p))
     every = row.get('ring_every')
@@ -590,7 +630,8 @@ def ring_problems(path, name, row, visuals):
         problems.append(f'{path}: {name}: ring_every {every!r}')
     if any(row.get(t) for t in ('visuals', 'loose', 'lights', 'ambient_lights', 'particles', 'probes')):
         problems.append(f'{path}: {name}: a bell binds nothing')
-    if not any(model_name(v) in BELLS and inside(v['position']) for v in visuals):
+    if not any(model_name(v) in BELLS and inside(v['position']) for v in visuals) \
+            and not any(o.get('lib_name') in BELL_SOLIDS and inside(o['position']) for o in solids):
         problems.append(f'{path}: {name}: no bell of the map in its bounds')
     for end in ('from', 'to'):
         if not inside([row[f'glass_{end}_{a}'] for a in 'xyz']):
@@ -630,7 +671,7 @@ def main():
         raise FileNotFoundError(f"{probe['full_name']}: no {probe['texture']}_diffuse.dds in --stock or --projects")
     edits = {'_about': 'Breakable lamps: one bullet breaks the fixture, removes its linked lights and cones '
              "(a lit alarm lamp's red ambient glow and a kerosene lamp's flame too; the room probe a tube lamp lights "
-             'keeps only its share without the lamp, probe_light.py), '
+             'gives way to its stand-in, a copy drawing the lamp-free room beside it, probe_light.py), '
              'and displays the broken model. Source authored by scripts/breakable-lamps/make_edits.py '
              'from manifest-base projects and Research. Explicit indices refer to the final render_visuals '
              'after these additions. Bulb bounds use stock geometry and placed rotation/scale. '

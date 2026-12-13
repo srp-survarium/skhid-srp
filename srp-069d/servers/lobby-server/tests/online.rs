@@ -46,6 +46,11 @@ struct Fake {
     rejoined: Mutex<Vec<(u32, i64)>>,
     allow_rejoin: Mutex<bool>,
     declined: Mutex<Vec<(u32, i64)>>,
+    /// the relay's own state, ahead of the events the lobby takes: accounts whose dropped slot is back in the match (the
+    /// rejoin completed), and the match ended or closing there. As the relay (relay.rs allow_rejoin / leave_dropped):
+    /// neither a rejoin nor a leave of the dropped slot then
+    relay_rejoined: Mutex<Vec<i64>>,
+    relay_over: Mutex<bool>,
     /// rejoin: every allow_rejoin call: (account, the login session handed over)
     rejoin_sessions: Mutex<Vec<(i64, Option<u32>)>>,
     /// serve every row of the data (a world host listing all projects; default: only the variation-0 rows)
@@ -119,11 +124,14 @@ impl OnlineMatches for Fake {
 
     fn allow_rejoin(&self, _: u32, account: i64, session: Option<u32>) -> bool {
         self.rejoin_sessions.lock().unwrap().push((account, session));
-        *self.allow_rejoin.lock().unwrap()
+        *self.allow_rejoin.lock().unwrap() && !*self.relay_over.lock().unwrap() && !self.relay_rejoined.lock().unwrap().contains(&account)
     }
 
     fn leave_dropped(&self, match_id: u32, account: i64) -> bool {
         self.declined.lock().unwrap().push((match_id, account));
+        if *self.relay_over.lock().unwrap() || self.relay_rejoined.lock().unwrap().contains(&account) {
+            return false;
+        }
         // the match server's answer: the slot leaves (a drop, not the menu)
         self.left.lock().unwrap().push(Left { match_id, account, by_menu: false });
         true
@@ -1374,6 +1382,171 @@ fn the_end_screens_85_00_waits_until_the_match_server_let_go() {
     }
 }
 
+/// The login pushes' `85` of a player: (`85 00` count, the `85 02` messages).
+fn login_85(m: &[S2c]) -> (usize, Vec<S2c>) {
+    let idle = m.iter().filter(|x| matches!(x, S2c::QueueState(q) if q.state == 0)).count();
+    let busy = m.iter().filter(|x| matches!(x, S2c::Raw { id: 0x85, payload } if payload.first() == Some(&2))).cloned().collect();
+    (idle, busy)
+}
+
+/// A lobby reconnect (same session) while the match connection still runs the match: the login pushes carry `85 02` with
+/// the seat's own 82 values instead of `85 00` (state 0 would unload the client's match world, 0x2001756D1..0x200175712),
+/// no `82` (the seat is not dropped), and the `85 00` reaches the new connection when the player is released: by a leave,
+/// or by the match end.
+#[test]
+fn a_lobby_reconnect_during_a_running_match_gets_85_02_and_its_85_00_at_the_release() {
+    game_data::require_tables!();
+    let (map, mode, weather, n) = smallest_row();
+    for by_leave in [false, true] {
+        let mut w = setup(n, Some((map, mode, weather)));
+        queue_all(&mut w);
+        let first = connect_msg(&w.clients[0].take()).expect("the start's 82");
+        for c in w.clients.iter_mut() {
+            c.take();
+        }
+        let a0 = w.clients[0].account;
+        let mut r = w.e.reconnect(&w.clients[0]);
+        let pushes = w.e.sign_in(&mut r);
+        assert!(pushes.iter().any(|m| m.id() == 0x80), "signed in");
+        let (idle, busy) = login_85(&pushes);
+        assert_eq!(idle, 0, "no 85 00 while the match runs");
+        assert_eq!(busy, vec![match_state(first.order_id, MATCH_ID, first.side)], "85 02 with the seat's own values");
+        assert!(connect_msg(&w.e.handshake(&mut r)).is_none(), "the seat is not dropped: no 82");
+        assert_eq!(w.e.server.registry.online.match_of(a0), Some(MATCH_ID), "still in the match");
+        assert_eq!(w.e.server.registry.status(a0), 1, "presence stays in a match");
+        if by_leave {
+            w.fake.left.lock().unwrap().push(Left { match_id: MATCH_ID, account: a0, by_menu: true });
+        } else {
+            let seats = w.fake.created.lock().unwrap()[0].3.clone();
+            let players = seats.iter().map(|s| EndedPlayer { account: s.0, team: s.1, entered: true, left_by_menu: false }).collect();
+            w.fake.ended.lock().unwrap().push(Ended { match_id: MATCH_ID, duration: Duration::from_secs(600), players, stats: None, winner: Some(0) });
+        }
+        w.e.pump(&mut [&mut r]);
+        let (idle, _) = login_85(&r.take());
+        assert_eq!(idle, 1, "85 00 to the new connection at the release (leave {by_leave})");
+        assert_eq!(w.e.server.registry.online.match_of(a0), None);
+        assert_eq!(w.e.server.registry.status(a0), 0, "back in the lobby");
+        // released: a later sign-in is a normal one again
+        let mut r2 = w.e.reconnect(&r);
+        let (idle, busy) = login_85(&w.e.sign_in(&mut r2));
+        assert_eq!((idle, busy.len()), (1, 0), "a free account signs in with 85 00");
+    }
+}
+
+/// PvP end screen: an account whose `85 00` is held (the match server still runs its clients) signs in again (lobby
+/// reconnect): `85 02` with the seat's values, and the held `85 00` reaches the new connection once the match server let
+/// go of the match. A player of another match who is not held signs in with `85 00` (control).
+#[test]
+fn a_lobby_reconnect_on_the_held_end_screen_gets_85_02_and_the_85_00_once_the_match_server_let_go() {
+    game_data::require_tables!();
+    let (map, mode, weather, n) = smallest_row();
+    let mut w = setup(n, Some((map, mode, weather)));
+    queue_all(&mut w);
+    let first = connect_msg(&w.clients[0].take()).expect("the start's 82");
+    for c in w.clients.iter_mut() {
+        c.take();
+    }
+    *w.fake.holds.lock().unwrap() = true;
+    *w.fake.open.lock().unwrap() = true;
+    let seats = w.fake.created.lock().unwrap()[0].3.clone();
+    let players = seats.iter().map(|s| EndedPlayer { account: s.0, team: s.1, entered: true, left_by_menu: false }).collect();
+    w.fake.ended.lock().unwrap().push(Ended { match_id: MATCH_ID, duration: Duration::from_secs(600), players, stats: None, winner: Some(0) });
+    pump(&mut w);
+    let a0 = w.clients[0].account;
+    assert_eq!(w.e.server.registry.online.match_of(a0), None, "the result cleared the membership");
+    let mut r = w.e.reconnect(&w.clients[0]);
+    let (idle, busy) = login_85(&w.e.sign_in(&mut r));
+    assert_eq!(idle, 0, "no 85 00 while the end screen is held");
+    assert_eq!(busy, vec![match_state(first.order_id, MATCH_ID, first.side)]);
+    w.e.pump(&mut [&mut r]);
+    assert_eq!(login_85(&r.take()).0, 0, "still held");
+    *w.fake.open.lock().unwrap() = false;
+    w.e.pump(&mut [&mut r]);
+    assert_eq!(login_85(&r.take()).0, 1, "85 00 to the new connection once the match server let go");
+    let mut r2 = w.e.reconnect(&r);
+    let (idle, busy) = login_85(&w.e.sign_in(&mut r2));
+    assert_eq!((idle, busy.len()), (1, 0), "released: a normal sign-in again");
+}
+
+/// A squad mate's look, changed outside a request: a squad of two plays an online match together. At the start, the commander's premium profile
+/// that ended falls back to profile 1 (`ensure_playable`); at the end, his last premium ammo box is used up. Both change
+/// his look; his mate is in the same match, so the AE is held back while the match runs and reaches him with or after
+/// his `85 00`, carrying the commander's final version.
+#[test]
+fn a_look_change_at_the_online_start_and_end_reaches_the_squad_mate_after_the_match() {
+    game_data::require_tables!();
+    let gd = game_data::testing::tables();
+    let (map, mode, weather, n) = smallest_row();
+    assert!(n >= 4);
+    let mut w = setup(n, Some((map, mode, weather)));
+    let (a0, a1) = (w.clients[0].account, w.clients[1].account);
+    // client 0 invites client 1 (squad of two, client 0 commands)
+    {
+        let World { e, clients, .. } = &mut w;
+        clients[0].send(Request::People { id: public_id(a1), kind: 2, text: String::new() });
+        pump_all(e, clients);
+        clients[1].send(Request::People { id: public_id(a0), kind: 3, text: String::new() });
+        pump_all(e, clients);
+        clients[0].send(Request::Squad(protocol::c2s::Squad49::Accepted { player: public_id(a1) }));
+        pump_all(e, clients);
+    }
+    assert_eq!(w.e.server.registry.squads.squad_of(a0).map(|s| s.members.len()), Some(2));
+    // client 0: a premium ammo box worn in profile 1, then a premium-only profile 2 made current with no premium left
+    let ammo_box = w.e.store.update_profile(a0, |p| {
+        let uid = p.add_item(1281, 1);
+        p.slots.insert(11, uid);
+        p.slot_rounds.insert(11, 1);
+        p.switch_profile(1);
+        Ok::<_, ()>(uid)
+    }).unwrap();
+    let v_start = {
+        let p = w.e.store.load_profile(a0).unwrap();
+        lobby_server::build::wire_version(&gd, &p, "player0")
+    };
+    for c in w.clients.iter_mut() {
+        c.take();
+    }
+    // the member is ready, the commander queues the squad, the others queue alone
+    let order: Vec<(usize, u32)> = [1, 0].into_iter().chain(2..n).map(|i| (i, 0x380)).collect();
+    queue_masks(&mut w, &order);
+    let created = w.fake.created.lock().unwrap().clone();
+    assert_eq!(created.len(), 1, "one match");
+    assert_eq!(w.e.store.load_profile(a0).unwrap().equip.current, 0, "the start fell back to profile 1");
+    let m1 = w.clients[1].take();
+    assert!(connect_msg(&m1).is_some());
+    let at82 = m1.iter().position(|x| x.id() == 0x82).unwrap();
+    assert!(!m1[at82..].iter().any(|x| matches!(x, S2c::Squad(_))), "no look AE to a mate in the match: {m1:?}");
+    assert!(w.e.server.registry.squads.look_pending(a1));
+    // the end: client 0 used his box (the last one: stack and slot gone)
+    let seats = created[0].3.clone();
+    let team_of = |a: i64| seats.iter().find(|s| s.0 == a).unwrap().1;
+    let players = w.clients.iter().map(|c| EndedPlayer { account: c.account, team: team_of(c.account), entered: true, left_by_menu: false }).collect();
+    let stats: Vec<lobby_server::EndedStat> = w
+        .clients
+        .iter()
+        .map(|c| {
+            let used = (c.account == a0).then(|| lobby_server::charge::MatchUse { profiles: 1, weapons: vec![1201], stacks: vec![lobby_server::charge::StackUse { uid: ammo_box, dict: 1281, used: 1 }] });
+            lobby_server::EndedStat { account: c.account, kills: 1, deaths: 1, score: 10, used, ..Default::default() }
+        })
+        .collect();
+    w.fake.ended.lock().unwrap().push(Ended { match_id: MATCH_ID, duration: Duration::from_secs(600), players, stats: Some((stats, [5, 2])), winner: Some(team_of(a0)) });
+    pump(&mut w);
+    assert!(w.e.store.load_profile(a0).unwrap().item(ammo_box).is_none(), "the box is used up");
+    let v_end = {
+        let p = w.e.store.load_profile(a0).unwrap();
+        lobby_server::build::wire_version(&gd, &p, "player0")
+    };
+    assert_ne!(v_end, v_start);
+    let m1 = w.clients[1].take();
+    let idle = m1.iter().position(|x| matches!(x, S2c::QueueState(q) if q.state == 0)).expect("85 00 at the end");
+    let last_ae = m1.iter().rposition(|x| matches!(x, S2c::Squad(_))).expect("the look AE after the match");
+    assert!(idle < last_ae, "the AE after the 85 00");
+    let S2c::Squad(s) = &m1[last_ae] else { unreachable!() };
+    let rec = s.squad.as_ref().unwrap().members.iter().find(|m| m.account_id == public_id(a0)).unwrap();
+    assert_eq!(rec.profile_version, v_end, "the commander's final version");
+    assert!(!w.e.server.registry.squads.look_pending(a1));
+}
+
 /// World host protocol 3: the world's own data (event row, best streak, badges, inactive flag) drives the achievements and
 /// the badge awards, and the `97` shows the receiver's badges and the medal holders; an inactive player gets no reward
 /// and no drops, the screen says why (`83 45 0A` flag 1 before the `97`, `has_inactive_fine`).
@@ -2066,7 +2239,8 @@ fn a_custom_room_starts_with_its_bots_and_leaves_the_reserve_out() {
     let gd = game_data::testing::tables();
     let row = gd.matches.modes().iter().find(|r| (r.map, r.mode, r.variation) == (room.map.into(), room.mode.into(), room.weather.into())).unwrap().clone();
     let cap = ((if row.max_players > 0 { row.max_players } else { row.min_players }) / 2).clamp(1, 9) as u8;
-    let bots = cap.min(lobby_server::online::BOT_TEAM_MAX as u8);
+    let size = if row.max_players > 0 { row.max_players } else { row.min_players };
+    let bots = cap.min(lobby_server::online::bot_team_cap(LobbyConfig::default().bots_per_team, size).0 as u8);
     assert_eq!((room.max_ai, room.max_players), (bots, cap), "bots offered up to the team limit");
     // the host ticks "bots ignore players" (62 1E, the same row): stored and shown, and it goes with the bots at the Start
     send(&mut w, 0, Custom62::Parameters { map: room.map, weather: room.weather, mode: room.mode, region: 0, voice: 0, ai_ignore: 1 });
@@ -2149,7 +2323,7 @@ fn tdm_row() -> (u32, u32, u32, usize) {
     let gd = game_data::testing::tables();
     let r = gd.matches.modes().iter().filter(|r| r.project.ends_with("_tdm") && r.min_players >= 12).min_by_key(|r| (r.map, r.variation)).expect("a tdm row of 12 or more").clone();
     let size = if r.max_players > 0 { r.max_players } else { r.min_players };
-    (r.map, r.mode, r.variation, (size as usize / 2).min(lobby_server::online::BOT_TEAM_MAX))
+    (r.map, r.mode, r.variation, lobby_server::online::bot_team_cap(LobbyConfig::default().bots_per_team, size).0)
 }
 
 /// The humans' average equipped match-making level as the lobby computes it (online.rs `bot_level`), from the store.
@@ -2629,12 +2803,121 @@ fn a_dropped_player_signing_in_again_gets_his_82_after_his_first_request() {
         let pushes = w.e.sign_in(&mut c);
         assert!(pushes.iter().any(|m| m.id() == 0x80), "{label}: signed in, not refused");
         assert!(connect_msg(&pushes).is_none(), "{label}: no 82 with the loading messages");
+        let (idle, busy) = login_85(&pushes);
+        assert_eq!((idle, busy), (0, vec![match_state(first.order_id, MATCH_ID, first.side)]), "{label}: 85 02 while the seat is kept");
         let got = w.e.handshake(&mut c);
         assert_eq!(connect_msg(&got), Some(first.clone()), "{label}: the seat's 82 after the first request");
         let again = w.e.handshake(&mut c);
         assert!(connect_msg(&again).is_none(), "{label}: once per sign-in");
         assert_eq!(w.e.server.registry.online.match_of(a0), Some(MATCH_ID));
     }
+}
+
+/// A restarted game (fresh sign-in, new session) whose seat is kept but cannot come back after all (the match server no
+/// longer keeps the slot): the login pushes carried `85 02`, so the first request gives the slot up at the match server
+/// and releases the player at once (`85 00`, out of the match): he never waits in the in-match state for a seat that is
+/// gone.
+#[test]
+fn a_fresh_sign_in_whose_seat_cannot_come_back_is_released() {
+    game_data::require_tables!();
+    let (map, mode, weather, n) = smallest_row();
+    let mut w = setup(n, Some((map, mode, weather)));
+    queue_all(&mut w);
+    for c in w.clients.iter_mut() {
+        c.take();
+    }
+    let a0 = w.clients[0].account;
+    *w.fake.allow_rejoin.lock().unwrap() = true;
+    w.fake.dropped.lock().unwrap().push(Left { match_id: MATCH_ID, account: a0, by_menu: false });
+    pump(&mut w);
+    // the slot is gone at the match server by the time the game is back
+    *w.fake.allow_rejoin.lock().unwrap() = false;
+    let mut c = w.e.client_of("player0");
+    let (idle, busy) = login_85(&w.e.sign_in(&mut c));
+    assert_eq!((idle, busy.len()), (0, 1), "still in the match at the sign-in: 85 02");
+    let got = w.e.handshake(&mut c);
+    assert!(connect_msg(&got).is_none(), "no 82: the seat cannot come back");
+    assert_eq!(login_85(&got).0, 1, "85 00 at once");
+    assert_eq!(w.e.server.registry.online.match_of(a0), None, "out of the match");
+    assert_eq!(*w.fake.declined.lock().unwrap(), vec![(MATCH_ID, a0)], "the slot is given up at the match server");
+    assert_eq!(w.e.server.registry.status(a0), 0, "presence back in the lobby");
+}
+
+/// A fresh sign-in whose rejoin is refused because the match server no longer holds a dropped slot, one tick before the
+/// lobby takes the event that says why: no `85 00` at the sign-in. When the rejoin had completed (the `rejoined` event),
+/// the player stays in the match; when the match had ended, the end gives him his results screen and then `85 00`.
+#[test]
+fn a_sign_in_in_the_tick_before_a_rejoin_or_an_end_is_taken_is_not_released() {
+    game_data::require_tables!();
+    let (map, mode, weather, n) = smallest_row();
+    for case in ["rejoined", "ended"] {
+        let mut w = setup(n, Some((map, mode, weather)));
+        queue_all(&mut w);
+        for c in w.clients.iter_mut() {
+            c.take();
+        }
+        let a0 = w.clients[0].account;
+        *w.fake.allow_rejoin.lock().unwrap() = true;
+        w.fake.dropped.lock().unwrap().push(Left { match_id: MATCH_ID, account: a0, by_menu: false });
+        pump(&mut w);
+        // the match server: the slot is back in the match (or the match ended), the lobby has not taken that event yet
+        if case == "rejoined" {
+            w.fake.relay_rejoined.lock().unwrap().push(a0);
+        } else {
+            *w.fake.relay_over.lock().unwrap() = true;
+        }
+        let mut c = w.e.client_of("player0");
+        let (idle, busy) = login_85(&w.e.sign_in(&mut c));
+        assert_eq!((idle, busy.len()), (0, 1), "{case}: 85 02 at the sign-in");
+        let got = w.e.handshake(&mut c);
+        assert!(connect_msg(&got).is_none(), "{case}: no 82");
+        assert_eq!(login_85(&got).0, 0, "{case}: no 85 00 at the first request");
+        assert_eq!(*w.fake.declined.lock().unwrap(), vec![(MATCH_ID, a0)], "{case}: the match server was asked");
+        assert_eq!(w.e.server.registry.online.match_of(a0), Some(MATCH_ID), "{case}: still in the match");
+        if case == "rejoined" {
+            w.fake.rejoined.lock().unwrap().push((MATCH_ID, a0));
+            w.e.pump(&mut [&mut c]);
+            let m = c.take();
+            assert_eq!(login_85(&m).0, 0, "rejoined: no 85 00: {m:?}");
+            assert_eq!(w.e.server.registry.online.match_of(a0), Some(MATCH_ID), "rejoined: in the match");
+        } else {
+            let seats = w.fake.created.lock().unwrap()[0].3.clone();
+            let players = seats.iter().map(|s| EndedPlayer { account: s.0, team: s.1, entered: true, left_by_menu: false }).collect();
+            w.fake.ended.lock().unwrap().push(Ended { match_id: MATCH_ID, duration: Duration::from_secs(600), players, stats: None, winner: Some(0) });
+            w.e.pump(&mut [&mut c]);
+            let m = c.take();
+            let r = m.iter().position(|x| x.id() == 0x97).expect("ended: the results screen");
+            let idle = m.iter().position(|x| matches!(x, S2c::QueueState(q) if q.state == 0)).expect("ended: 85 00");
+            assert!(r < idle, "ended: the results before the 85 00");
+            assert_eq!(w.e.server.registry.online.match_of(a0), None, "ended: out of the match");
+        }
+    }
+}
+
+/// A restarted game that signs in before the match server noticed the drop: `85 02` at the sign-in, no `82` yet (the seat
+/// is not marked dropped); the drop then offers the rejoin with the NEW login session (the match server checks C9
+/// against it) and the `82` reaches the new connection.
+#[test]
+fn a_sign_in_before_the_drop_gets_the_82_with_the_new_session_at_the_drop() {
+    game_data::require_tables!();
+    let (map, mode, weather, n) = smallest_row();
+    let mut w = setup(n, Some((map, mode, weather)));
+    queue_all(&mut w);
+    let first = connect_msg(&w.clients[0].take()).expect("the start's 82");
+    for c in w.clients.iter_mut() {
+        c.take();
+    }
+    let a0 = w.clients[0].account;
+    let mut c = w.e.client_of("player0");
+    let (idle, busy) = login_85(&w.e.sign_in(&mut c));
+    assert_eq!((idle, busy), (0, vec![match_state(first.order_id, MATCH_ID, first.side)]));
+    assert!(connect_msg(&w.e.handshake(&mut c)).is_none(), "the seat is not dropped yet: no 82");
+    *w.fake.allow_rejoin.lock().unwrap() = true;
+    w.fake.dropped.lock().unwrap().push(Left { match_id: MATCH_ID, account: a0, by_menu: false });
+    w.e.pump(&mut [&mut c]);
+    assert_eq!(connect_msg(&c.take()), Some(first), "the seat's 82 to the new connection");
+    assert_eq!(w.fake.rejoin_sessions.lock().unwrap().last(), Some(&(a0, Some(c.session))), "the new session to the match server");
+    assert_eq!(w.e.server.registry.online.match_of(a0), Some(MATCH_ID));
 }
 
 /// Arms Race (gun race, mode 3; docs/notes/gun-race.md): all versus all. The match is created with every seat on its

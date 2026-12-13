@@ -1,0 +1,406 @@
+{
+ "_about": "Armour cards by zone (the owner, 2026-12-10: \"I didn't know some sets protect arms not like body\", \"we should have game display all of that too\"): card properties 194-201, like 6 (bullet armour x100, higher is better), one a zone of the body as the character's hit_targets place the hit boxes: chest & neck (front), back, arms (the forearm boxes: upper arm and forearm), hands (the arm boxes), legs (the hip boxes: thigh and shin), feet, head (brain), face. A piece whose zones' bullet armour differs shows a line a zone it covers in place of its armour line 6: the seven vests below (front, back and forearms differ); every other piece keeps the one line. armor.tsv's card (content_edit.py armour_card) writes the zones' numbers and refuses a card whose lines its zones do not match, so a retune that makes a piece's zones differ (or agree) needs its lines here. The lobby adds the armour roll (prop 6) to each zone and the back-armour roll (186) to the back (ItemCompare.MODIFIED_BY), and compares a one-line piece with a zoned one zone by zone. Before armor.tsv, which fills the numbers.",
+ "set_entry": [
+  {
+   "file": "gameplay/items/armour/torso/blackmarket_torso_1.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  },
+  {
+   "file": "gameplay/items/armour/torso/renesanse_torso_1.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  },
+  {
+   "file": "gameplay/items/armour/torso/renesanse_torso_3.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  },
+  {
+   "file": "gameplay/items/armour/torso/renesanse_torso_3_premium.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  },
+  {
+   "file": "gameplay/items/armour/torso/scavenger_torso_4.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  },
+  {
+   "file": "gameplay/items/armour/torso/scavenger_torso_4_premium.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  },
+  {
+   "file": "gameplay/items/armour/torso/stk2_loner_026_torso.options",
+   "list": "ui_desc/props_list",
+   "where": {
+    "prop_id": 6
+   },
+   "from": {
+    "prop_id": 6
+   },
+   "to": {
+    "prop_id": 194
+   }
+  }
+ ],
+ "add_entry": [
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 6
+   },
+   "like": {
+    "prop_id": 6
+   },
+   "values": {
+    "prop_id": 194,
+    "prop_name": "st_srp_armor_zone_chest"
+   }
+  },
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 6
+   },
+   "values": {
+    "prop_id": 195,
+    "prop_name": "st_srp_armor_zone_back"
+   }
+  },
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 6
+   },
+   "values": {
+    "prop_id": 196,
+    "prop_name": "st_srp_armor_zone_arms"
+   }
+  },
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 196
+   },
+   "like": {
+    "prop_id": 6
+   },
+   "values": {
+    "prop_id": 197,
+    "prop_name": "st_srp_armor_zone_hands"
+   }
+  },
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 197
+   },
+   "like": {
+    "prop_id": 6
+   },
+   "values": {
+    "prop_id": 198,
+    "prop_name": "st_srp_armor_zone_legs"
+   }
+  },
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 198
+   },
+   "like": {
+    "prop_id": 6
+   },
+   "values": {
+    "prop_id": 199,
+    "prop_name": "st_srp_armor_zone_feet"
+   }
+  },
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 199
+   },
+   "like": {
+    "prop_id": 6
+   },
+   "values": {
+    "prop_id": 200,
+    "prop_name": "st_srp_armor_zone_head"
+   }
+  },
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 200
+   },
+   "like": {
+    "prop_id": 6
+   },
+   "values": {
+    "prop_id": 201,
+    "prop_name": "st_srp_armor_zone_face"
+   }
+  },
+  {
+   "files": "gameplay/items/armour/torso/blackmarket_torso_1.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/blackmarket_torso_1.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/renesanse_torso_1.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/renesanse_torso_1.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/renesanse_torso_3.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/renesanse_torso_3.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/renesanse_torso_3_premium.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/renesanse_torso_3_premium.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/scavenger_torso_4.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/scavenger_torso_4.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/scavenger_torso_4_premium.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/scavenger_torso_4_premium.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/stk2_loner_026_torso.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 194
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 195
+   },
+   "expected_files": 1
+  },
+  {
+   "files": "gameplay/items/armour/torso/stk2_loner_026_torso.options",
+   "list": "ui_desc/props_list",
+   "after": {
+    "prop_id": 195
+   },
+   "like": {
+    "prop_id": 194
+   },
+   "values": {
+    "prop_id": 196
+   },
+   "expected_files": 1
+  }
+ ]
+}

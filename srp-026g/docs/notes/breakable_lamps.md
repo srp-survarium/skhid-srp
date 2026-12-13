@@ -328,7 +328,7 @@ glass's collision stays (leftover glass). Vector has 180 rows a project.
 ## Bells
 
 School's wall bells (`props/electric/bell_school`, four a project, School's
-21 and v0.21's 10) ring when shot (the owner, 2026-11-27: "should be
+21, v0.21's 10 and v0.69's 5) ring when shot (the owner, 2026-11-27: "should be
 directional and just once or every n seconds"). `school-bells-1.json`
 (`scripts/school-bells/make_edits.py`) adds rows `bell<k>` of `"reaction":
 "ring"` and `"ring_every": 4`: the bell's bounds (2 cm larger) and its middle
@@ -341,8 +341,19 @@ resimulated after a rollback). The frame (`game_world.after_move`, on the
 game's thread, outside the registry's lock) plays each due bell's ring at its
 middle, a point sound of the world's scene (`GameWorld::play_sound_at`, as
 the corpse shot's): heard from where the bell is, by everyone near (each
-client its own bullets' and blasts', as it draws them). The bells have no
-collision: the ray reaches their bounds on its way to the wall.
+client its own bullets' and blasts', as it draws them). School's and v0.21's
+bells have no collision: the ray reaches their bounds on its way to the wall.
+
+School (v0.69)'s bells are 0.69d's: the same four places, the same stock model
+with its collision (`metall_thin`, cgroup 8, cmask 16; 0.69d has no sound,
+script or object of its own at a bell: a shot plays the metal's hit, as in
+0.26g), so the ray stops on the bell, inside its bounds. Its converter merged
+three of the four render visuals into clusters of models alike
+(`v069d_school/srp_cluster/...`) and kept every collision object, so
+`make_edits.py` takes a bell from its collision object where no render visual
+of it stands within 5 cm. Until it did, the port's projects had no ring rows
+at all: the list was made before the port and named School's and v0.21's
+projects alone, so a shot bell played only the metal's hit.
 
 The ring is one of ten takes, each the collection
 `sounds/collections/props/school_bell_srp/ring_<k>` (`RING_TAKES`, asked at
@@ -380,26 +391,36 @@ light object's) and the room's light without lamps (the mean colour of the
 project's probes that hold no lamp's light). A diffuse probe whose volume
 holds the light of one lamp alone, and whose light is at least 40 % that
 lamp's (`LAMP_SHARE`), is that lamp's: its row lists it in a `probes` table
-(exact position, name, `keeps`: the share of its light not the lamp's, at
-least 0.15, `KEEPS_FLOOR`). The two colours must differ by 8 degrees
-(`SPLIT_ANGLE`): a warm bulb or a kerosene flame (no light object) is the
-daylight's colour and splits nothing. London (v0.42)'s day projects bind 5
-probes (`gerkin(4)` keeps 0.43, `gerkin(5)`, `hall(2)`, `hall_2_floor(3)`,
-`(11)`), London (v0.32)'s day, rain and evening 5 to 7.
+(exact position, name) and its stand-in in a `stand_ins` table (below). The
+two colours must differ by 8 degrees (`SPLIT_ANGLE`): a warm bulb or a
+kerosene flame (no light object) is the daylight's colour and splits
+nothing. London (v0.42)'s projects bind 5 probes in every weather
+(`gerkin(4)`, `gerkin(5)`, `hall(2)`, `hall_2_floor(3)`, `(11)`), London
+(v0.32)'s day 5, rain and evening 7.
 
 London (v0.42)'s rain light is as blue as the tubes: no split. The lamp and
 the probes (their names, places and boxes) are the same in every weather
 (checked on both Londons), so where a weather's own split cannot be made the
 day's lamp light in the probe of that name and place is taken out of the
 weather's, where some of every channel is left: London (v0.42)'s rain binds 5
-probes so. What is left need not have the room's colour: the rain is as blue
-as the lamp (which is why its own split cannot be made), and the neighbours'
-floor below keeps the room from going darker than the rooms beside it. (Until
-the owner's 2026-11-22-07-52-13.png the rest had to be within `SPLIT_ANGLE`
-of the room's colour, which left out `hall(2)`, the stone building's opened
-first-floor room, 14 degrees off: it keeps 0.41 now.) Its evening bake
-carries no lamp (taking the day's lamp out leaves negative light) and its
-own split binds nothing.
+probes so. (Until the owner's 2026-11-22-07-52-13.png the rest had to be
+within `SPLIT_ANGLE` of the room's colour, which left out `hall(2)`, the
+stone building's opened first-floor room, 14 degrees off.)
+
+A weather's bake is graded as a whole, its lamps' light too. London (v0.42)'s
+evening bake has the tubes in it as much as the day's: `gerkin(4)`'s cubemap
+shows the lit tube and the corridor walls it lights in all three weathers,
+and the probe is 1.9 times its lamp-free neighbours' light in the evening
+(2.25 by day; `gerkin(1)` and `(2)` beside it). But the evening draws that light as warm as its sunset, so
+its own split found 7 to 30 % of lamp and bound nothing (taking the day's
+lamp out leaves negative light: the evening bake is darker as a whole). The
+owner's 2026-12-07-09-49-39.png (evening_3, at 4.9, 14.1, 0.3, the tower
+corridor's tube broken): the tube's point light went out, `gerkin(4)` kept
+all its baked tube light on the walls. Where a weather's own split finds
+less of the lamp than the day's split did in the probe of that name and
+place, the day's share stands (#3389): London (v0.42)'s evening binds the
+day's 5 probes and two evening fills inside them (`ambient_light(283)` in
+`gerkin(5)`, `ambient_light(196)` in `hall_2_floor(3)`).
 
 That room stays brighter than the rain outside with its lamp lit or broken:
 both Londons' rain light it with `ambient_light(14)`, a fill of radius 9 and
@@ -421,39 +442,57 @@ fill outside any lamp's probe (the other pool there, `ambient_light(124)`, in
 with no lamp alike. The rule binds 4 probes on Vostok (v0.11) too, whose list
 (`breakable-lamps-1.json`) is not regenerated yet.
 
-A broken lamp's probe stays drawn, with its `diffuse_multiplier` and
-`specular_multiplier` (+3F0h, +3F4h, read by `insert`) times `keeps`: the
-registry takes it out and puts it back with the other multipliers
-(`drive_probe`), and gives it back its own when the lamp is whole again or
-the project goes. One multiplier dims the probe's light, not its colour: the
-lamp's tint stays in what is left. A probe in the boxes of two lamps (a
-room's or a building's) is left as it is.
+A broken lamp's probe gives way to its stand-in. The registry binds both as
+it binds a lamp's lights: the room's probe is in the renderer while the
+lamp is whole, the stand-in while it is broken (`stand_ins`, shown when
+broken), each with its own fields. The stand-in is an environment probe the
+list adds to the project (`add_entry` after the room's probe): a copy of it
+1 cm higher (`STAND_IN_RISE`: the client binds a probe by its place), named
+`<name>_lamp_off`, drawing the cubemap (`texture` and the project's own
+`textures` key) of the probe beside it that holds no lamp's light
+(`stand_in`): one that overlaps it without holding all of it, at most twice
+its radius, whose centre is within its height (its storey: `gerkin(39)`, a
+floor below, overlaps `gerkin(4)` most), the one covering most of it of
+those no brighter than it (breaking a lamp never lights a room), else the
+darkest. A box stand-in's sides are its side width (`probe_side_width`)
+farther out along its floor's axes than the probe's, so it is whole up to
+the probe's own sides. Between two room boxes' falloffs the level's outdoor
+probe showed through (0.26g draws the probes largest first, each over the
+rest by its smoothstep alpha): London (v0.32) day_4's white band on the
+corner and the floor between `gerkin(4)` and `gerkin(2)`, where the building
+probe `gerkin_cylinder` is only 0.56 (its 15 m side width) and `global all
+level` 0.12 to 0.20 of the light. The lit lamp drowns it; once the lamp is
+out it was the brightest thing in view (73 against 53 beside it; the
+stand-in grown, 53 against 52). The intact look is the donor's (0.32a4 at
+the owner's pose, lamp lit: alike). A probe in the boxes of two lamps (a
+room's or a building's), or with no lamp-free probe beside it, is left as
+it is.
 
-A dimmed probe is never darker than what is drawn beside it, where its room
-goes on into the next (`neighbour_light`): the probes that overlap it
-without holding all of it (not one under it, a building's), at most twice
-its radius, laid over one another as the renderer does (largest first, each
-by its smoothstep alpha), just outside its box at its middle height. Its
-`keeps` is at least their light over its own. The split alone took London
-(v0.32) evening's corridor probe `gerkin(4)` to 0.26 of 0.33 (0.085) between
-`gerkin(1)`, `(2)`, `(3)` and `gerkin_hall_centre` at 0.11 to 0.13: its box
-showed as a dark rectangle, and the corridor beyond it as a lit patch (the
-owner's 2026-11-22-07-16-06.png). It keeps 0.38 now, their 0.12. A probe the
-lamp-free rooms beside are as bright as (London (v0.42)'s
-`hall_2_floor(3)`, darker than them with its lamp on) keeps all of it.
+Until 2026-12-07 a broken lamp's probe stayed drawn with its multipliers
+times `keeps`, its lamp-free share, no darker than the probes beside it,
+and its radius 0.1 less so that it was drawn over its equals (#2400, #2412;
+the owner, 2026-11-22: keep the donor's tint while the lamp is lit, dim it
+when it breaks). One multiplier dims a probe's light, not its picture: the
+tube's lavender stayed on the walls, and its reflection still showed the
+walls the tube lit (London (v0.32) day_4, the tower corridor at -0.2, 14.1,
+-2.1 with its tube broken, the owner's 2026-12-07-11-11-21.png: "0.32 still
+has the white band and purple walls", "it is not fixed"). The stand-in has
+the light and the picture of a room no lamp lights. London (v0.32)'s
+`gerkin(4)` draws `gerkin(1)`'s (0.37 of its light, by day), the other
+rooms 0.21 to 0.85 of theirs; London (v0.42) day's `hall_2_floor(3)`
+`hall_2_floor(2)`'s (1.17: every probe beside it is brighter, and the
+split's 0.69 of lamp there is the colour fit's; the room's light barely
+changes).
 
-The renderer draws the visible probes largest sort key first. A render
-probe's key is its radius plus a number in [0, 0.1) its constructor makes from
-its heap address (+380h, 0x1C2F30..0x1C2FA6, added by `set_properties`
-0x1C370F), so probes of one radius come in an order of the run. A neighbour of the dimmed probe's radius that overlaps it
-(London (v0.32)'s `bkg_building_all_floor_low_32(7)` over the top half metre
-of `hall_2_floor(4)`'s room, 0.124 against the dimmed 0.049: the owner's
-bright strip under the ceiling, 2026-11-22-06-31-49.png) shows through where
-it happens to be drawn later. While dimmed, the probe's radius (+3ECh) is
-0.1 less (`DRAWN_OVER`): its key is below every key of its radius, whatever
-the numbers, so it is drawn over its equals. (#2400's 1 mm did that in about
-half the runs.) A box probe's volume and falloff are its transform and side
-width, not its radius; London binds box probes only.
+The stand-in has the room's probe's radius, so the renderer orders it among
+the probes of that radius as it orders the room's probe (a render probe's
+key is its radius plus a number in [0, 0.1) its constructor makes from its
+heap address, +380h, 0x1C2F30..0x1C2FA6, added by `set_properties`
+0x1C370F): a neighbour of that radius that overlaps it may be drawn after it
+in a run, as it may after the lit probe. #2412's bright strip (London
+(v0.32)'s `bkg_building_all_floor_low_32(7)`, 0.124, over the dimmed
+`hall_2_floor(4)`, 0.049) was a lamp probe dimmed below its neighbours; its
+stand-in, `hall_1_floor(18)`, is 0.128.
 
 ## Rust implementation and ownership
 
@@ -707,14 +746,19 @@ The native snapshot envelope, hashing and server forwarding already preserve
 the bullet blob. This keeps lamp state through rollback, late joins, resyncs
 and replay snapshots without a new server packet or server-side map table.
 The reader's `{begin, cursor, byte_count}` is bounded before reading the suffix;
-wrong magic/count or truncated data is rejected before changing any lamp.
+a world's history that is not this map's (none, another fixture count, wrong
+magic or truncated) changes no lamp: the load goes on with the lamps as they
+were and a line in `srp_patches.log`, and this game's next world, which differs
+from the others' by them, is resynced. The world check (the server's and patch
+87's) takes any history of 1 to 256 fixtures, or none: it does not have the map's
+lamps, so the bound is the game's own load.
 Invalid project metadata is rejected before any native vtable changes.
 Metadata naming objects the map does not have (a visual index past the
 map's visuals or of another kind, a light or ambient light position none or
 two of the map have, one object bound twice) leaves that project without lamps, with the
 game's own vtables, and logs the reason to `srp_patches.log`: every client
 loads the same content, so all agree. Malformed metadata still aborts.
-History errors are reported after releasing the registry lock.
+A history that is not this map's is logged after releasing the registry lock.
 
 `simulation_changes.tsv` has a `next` row: older recordings must be refused by
 the release that ships this. Release revision and minimum-client gating remain

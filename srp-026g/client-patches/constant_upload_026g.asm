@@ -23,7 +23,8 @@
 ;   shadow, then the upload's state (a dword: 0 never uploaded, 1 uploaded)
 ;   and 12 bytes, then a copy of the shadow as last uploaded.
 ; - constant_upload_update (0x3DDFD0, update's start): with m_changed set it
-;   compares the shadow with that copy (and copies it): when the buffer was
+;   compares the shadow with that copy, updating it from the first differing
+;   chunk (or byte in the tail) onwards. When the buffer was
 ;   uploaded before and no byte differs, the GPU's buffer already holds these
 ;   bytes, so it only clears m_changed, as the upload does; else the
 ;   original's Map, copy and Unmap. Nothing else writes these GPU buffers
@@ -50,9 +51,6 @@ constant_upload_set_memory:
     mov ebp, [esp + 8]
     push edi
     push ebx
-    sub esp, 32
-    movdqu [esp], xmm0
-    movdqu [esp + 16], xmm1
     mov edi, eax                ; the source
     mov eax, [ebp + CB_SIZE]
     sub eax, esi
@@ -64,55 +62,73 @@ constant_upload_set_memory:
     add eax, esi                ; the first byte written
     lea ebx, [eax + ecx]        ; the end
     xor dl, dl                  ; no byte has differed
-.compare:                       ; 16 at a time until one differs
-    mov ecx, ebx
-    sub ecx, eax
+.check_scalar:                  ; (the AVX2 variant comes here under 16 bytes)
+    cmp ecx, 4
+    jne .check_size
+    mov dl, [edi]               ; a differing first byte starts the native forward copy
+    xor dl, [eax]
+    jnz .store
+    mov ecx, [edi]              ; an equal scalar needs no copy or XMM saves
+    cmp ecx, [eax]
+    je .finished_scalar
+    jmp .scalar
+.check_size:
     cmp ecx, 16
-    jb .tail
+    jb .scalar
+    sub esp, 32
+    movdqu [esp], xmm0
+    movdqu [esp + 16], xmm1
+    sub ebx, 16                 ; last full chunk's starting address
+.compare:
     movdqu xmm0, [edi]
     movdqu xmm1, [eax]
     pcmpeqb xmm1, xmm0
     pmovmskb ecx, xmm1
     xor ecx, 0FFFFh
     jnz .differs
-    movdqu [eax], xmm0
     add eax, 16
     add edi, 16
-    jmp .compare
+    cmp eax, ebx
+    jbe .compare
+    jmp .end_chunks
 .differs:                       ; the first that differs, as the original's DL
     bsf ecx, ecx
     mov dl, [eax + ecx]
     xor dl, [edi + ecx]
-.copy:                          ; the rest, 16 at a time
-    mov ecx, ebx
-    sub ecx, eax
-    cmp ecx, 16
-    jb .tail
+    jmp .store_chunk            ; XMM0 still holds the differing chunk
+.copy:
     movdqu xmm0, [edi]
+.store_chunk:
     movdqu [eax], xmm0
     add eax, 16
     add edi, 16
-    jmp .copy
-.tail:                          ; under 16 left: the original's loop
     cmp eax, ebx
-    je .done
+    jbe .copy
+.end_chunks:
+    add ebx, 16
+    movdqu xmm0, [esp]
+    movdqu xmm1, [esp + 16]
+    add esp, 32
+.scalar:                        ; finish in byte order (under 16 left)
+    cmp eax, ebx
+    je .finished_scalar
 .byte:
     test dl, dl
     jnz .store
     mov dl, [edi]
     xor dl, [eax]
+    jz .next_byte
 .store:
     mov cl, [edi]
     mov [eax], cl
+.next_byte:
     inc eax
     inc edi
     cmp eax, ebx
     jne .byte
-.done:
+.finished_scalar:
+    mov eax, ebx
     mov ecx, eax
-    movdqu xmm0, [esp]
-    movdqu xmm1, [esp + 16]
-    add esp, 32
     pop ebx
     pop edi
     mov byte [ebp + CB_CHANGED], 1
@@ -147,49 +163,194 @@ constant_upload_update:
     push edi
     push ebx
     mov eax, [esi + CB_DATA]
-    mov ebx, [esi + CB_SIZE]
-    lea edi, [eax + ebx]        ; the upload's state
-    add ebx, eax                ; the shadow's end
-    xor edx, edx
+    mov ecx, [esi + CB_SIZE]
+    lea edi, [eax + ecx]        ; state and last-uploaded copy follow the shadow
     cmp dword [edi], UPLOADED
-    setne dl                    ; never uploaded: upload
-    mov dword [edi], UPLOADED
-    add edi, TRAILER            ; the copy
-.chunk:                         ; compare and copy, 16 at a time
-    mov ecx, ebx
-    sub ecx, eax
-    cmp ecx, 16
-    jb .tail
+    jne .first
+    add edi, TRAILER
+    mov ebx, ecx
+    shr ebx, 4
+    jz .tail
+.scan:
     movdqu xmm0, [eax]
     movdqu xmm1, [edi]
     pcmpeqb xmm1, xmm0
-    pmovmskb ecx, xmm1
-    movdqu [edi], xmm0
-    cmp ecx, 0FFFFh
-    setne cl
-    or dl, cl
+    pmovmskb edx, xmm1
+    cmp edx, 0FFFFh
+    jne .different
     add eax, 16
     add edi, 16
-    jmp .chunk
+    dec ebx
+    jnz .scan
 .tail:
-    cmp eax, ebx
-    je .compared
-    mov cl, [eax]
-    cmp cl, [edi]
-    setne ch
-    mov [edi], cl
-    or dl, ch
+    and ecx, 15
+    jz .same
+.check_byte:
+    mov dl, [eax]
+    cmp dl, [edi]
+    jne .copy
     inc eax
     inc edi
-    jmp .tail
-.compared:
+    dec ecx
+    jnz .check_byte
+.same:
     pop ebx
     pop edi
-    test dl, dl
-    jnz .upload
-    mov byte [esi + CB_CHANGED], 0  ; the GPU's buffer holds these bytes
+    mov byte [esi + CB_CHANGED], 0
+    ret
+.first:
+    mov dword [edi], UPLOADED
+    add edi, TRAILER
+    jmp .copy
+.different:
+    and ecx, 15
+    shl ebx, 4
+    add ecx, ebx                ; includes the chunk that differed
+.copy:
+    push esi
+    mov esi, eax
+    rep movsb
+    pop esi
+    pop ebx
+    pop edi
+    jmp .upload
 .clean:
     ret
 .upload:
     sub esp, 14h
     jmp UPDATE_UPLOAD
+
+; ---- AVX2 variants (vostok::cpu, patch 293: the sites jump here when the
+; processor has AVX2 and the OS saves the YMM registers) ----
+; The same compares and copies 32 bytes a step, then one 16-byte step, then
+; the baselines' own byte tails: the same bytes written, the same registers
+; left (DL, EDX's upper bytes, EAX, ECX), VZEROUPPER before the game's code.
+
+global constant_upload_set_memory_avx2
+constant_upload_set_memory_avx2:
+    push ebp
+    mov ebp, [esp + 8]
+    push edi
+    push ebx
+    mov edi, eax                ; the source
+    mov eax, [ebp + CB_SIZE]
+    sub eax, esi
+    cmp ecx, eax
+    jbe .counted
+    mov ecx, eax
+.counted:
+    mov eax, [ebp + CB_DATA]
+    add eax, esi                ; the first byte written
+    lea ebx, [eax + ecx]        ; the end
+    xor dl, dl
+    cmp ecx, 16                 ; a scalar of 4 and anything under 16: the baseline's way
+    jb constant_upload_set_memory.check_scalar
+    sub esp, 32
+    movdqu [esp], xmm0
+    movdqu [esp + 16], xmm1
+.compare32:
+    lea ecx, [eax + 32]
+    cmp ecx, ebx
+    ja .compare16
+    vmovdqu ymm0, [edi]
+    vpcmpeqb ymm1, ymm0, [eax]
+    vpmovmskb ecx, ymm1
+    not ecx
+    test ecx, ecx
+    jnz .differs
+    add eax, 32
+    add edi, 32
+    jmp .compare32
+.compare16:
+    lea ecx, [eax + 16]
+    cmp ecx, ebx
+    ja .end_chunks
+    vmovdqu xmm0, [edi]
+    vpcmpeqb xmm1, xmm0, [eax]
+    vpmovmskb ecx, xmm1
+    xor ecx, 0FFFFh
+    jnz .differs
+    add eax, 16
+    add edi, 16
+    jmp .end_chunks
+.differs:                       ; the first that differs, as the original's DL
+    bsf ecx, ecx
+    mov dl, [eax + ecx]
+    xor dl, [edi + ecx]
+.copy32:
+    lea ecx, [eax + 32]
+    cmp ecx, ebx
+    ja .copy16
+    vmovdqu ymm0, [edi]
+    vmovdqu [eax], ymm0
+    add eax, 32
+    add edi, 32
+    jmp .copy32
+.copy16:
+    lea ecx, [eax + 16]
+    cmp ecx, ebx
+    ja .end_chunks
+    vmovdqu xmm0, [edi]
+    vmovdqu [eax], xmm0
+    add eax, 16
+    add edi, 16
+.end_chunks:
+    vzeroupper
+    movdqu xmm0, [esp]
+    movdqu xmm1, [esp + 16]
+    add esp, 32
+    jmp constant_upload_set_memory.scalar
+
+global constant_upload_update_avx2
+constant_upload_update_avx2:
+    cmp byte [esi + CB_CHANGED], 0
+    je constant_upload_update.clean
+    push edi
+    push ebx
+    mov eax, [esi + CB_DATA]
+    mov ecx, [esi + CB_SIZE]
+    lea edi, [eax + ecx]
+    cmp dword [edi], UPLOADED
+    jne constant_upload_update.first
+    add edi, TRAILER
+    mov ebx, ecx
+    shr ebx, 4                  ; the chunks left
+    cmp ebx, 2
+    jb .scan16
+.scan32:
+    vmovdqu ymm0, [eax]
+    vpcmpeqb ymm0, ymm0, [edi]
+    vpmovmskb edx, ymm0
+    cmp edx, -1
+    jne .different32
+    add eax, 32
+    add edi, 32
+    sub ebx, 2
+    cmp ebx, 2
+    jae .scan32
+    vzeroupper
+    movzx edx, dx               ; as the baseline's last equal chunk left it
+.scan16:
+    test ebx, ebx
+    jz constant_upload_update.tail
+    vmovdqu xmm0, [eax]         ; the one chunk left (VEX.128: the upper halves zeroed)
+    vpcmpeqb xmm0, xmm0, [edi]
+    vpmovmskb edx, xmm0
+    cmp edx, 0FFFFh
+    jne constant_upload_update.different
+    add eax, 16
+    add edi, 16
+    dec ebx
+    jmp constant_upload_update.tail
+.different32:
+    vzeroupper
+    cmp dx, -1
+    jne .first_differs
+    shr edx, 16                 ; the second chunk differs: the baseline's mask of it
+    add eax, 16
+    add edi, 16
+    dec ebx
+    jmp constant_upload_update.different
+.first_differs:
+    movzx edx, dx
+    jmp constant_upload_update.different

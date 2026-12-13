@@ -1,7 +1,7 @@
 # Patch 142: a free-for-all, each player his own side (docs/notes/ffa.md). The
 # sites are sites_026g.tsv's; the logic is free_for_all.rs. The options reads,
-# player_icons.update_start, game_world_ui.welcome and hud.initialize_match are
-# other patches' sites too (65, 86, 83 and 88; 65 and 83; 88; 113): their
+# player_icons.update_start and hud.initialize_match are
+# other patches' sites too (65, 86, 83 and 88; 65 and 83; 113): their
 # chains run this patch's hooks last.
 name = "free_for_all"
 patch = 142
@@ -56,12 +56,6 @@ order = 3
 [[hook]]
 site = "hud.initialize_match"
 handler = "on_initialize_match"
-order = 1
-
-# the welcome message
-[[hook]]
-site = "game_world_ui.welcome"
-handler = "on_welcome"
 order = 1
 
 # Optional per-point duration, with millisecond precision.

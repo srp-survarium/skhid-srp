@@ -1,0 +1,15 @@
+# Patch 257: a replay's controls advanced only while they are shown (README,
+# "A replay's hidden controls"). The sites are sites_026g.tsv's; the logic is
+# replay_controls.rs.
+name = "replay_controls"
+patch = 257
+
+# update_ui's 25 Hz tick at the replay movie's advance
+[[hook]]
+site = "update_ui.replay_advance"
+handler = "on_replay_advance"
+
+# update_ui between its ticks
+[[hook]]
+site = "update_ui.between_ticks"
+handler = "on_between_ticks"

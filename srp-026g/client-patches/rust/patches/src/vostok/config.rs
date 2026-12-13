@@ -1,5 +1,5 @@
-//! Read-only binary configuration views. Discriminants are decoded once;
-//! patch code receives typed values, never a record or an address.
+//! Typed views of the game's binary configs. The item cook can select shot
+//! sounds in its exclusive copy before handing out a read-only config.
 use core::{ffi::CStr, marker::PhantomData, num::NonZeroU16};
 use crate::raw;
 use super::Thread;
@@ -66,6 +66,14 @@ impl<'t> ConfigValue<'t> {
     pub fn integer(self) -> Result<u32, ConfigError> {
         match self { Self::Integer(n) => Ok(n), _ => Err(ConfigError::WrongType) }
     }
+    /// A flag as the game's own readers take one (a test of the value's
+    /// data against 0): a boolean, or an integer that is not 0.
+    pub fn flag(self) -> Result<bool, ConfigError> {
+        match self {
+            Self::Boolean(flag) => Ok(flag), Self::Integer(n) => Ok(n != 0),
+            _ => Err(ConfigError::WrongType),
+        }
+    }
     pub fn number(self) -> Result<f32, ConfigError> {
         match self {
             Self::Integer(n) => Ok((n as i32) as f32), Self::Number(n) => Ok(n),
@@ -119,12 +127,77 @@ impl<'t> ConfigEntries<'t> {
         match &self.0 { Entries::Empty => 0, Entries::Populated { count, .. } => usize::from(count.get()) }
     }
     pub fn is_empty(&self) -> bool { matches!(self.0, Entries::Empty) }
+    fn node_at(&self, index: usize) -> Option<raw::EngineCfg> {
+        let Entries::Populated { first, count, .. } = &self.0 else { return None };
+        (index < usize::from(count.get())).then(|| {
+            // SAFETY: the index is inside the relocated records owned by this config.
+            unsafe { first.at(index) }
+        })
+    }
+
     pub fn iter(&self) -> impl Iterator<Item = Result<ConfigValue<'t>, ConfigError>> + '_ {
         (0..self.len()).map(|i| {
-            let Entries::Populated { first, .. } = &self.0 else { unreachable!() };
-            // SAFETY: i is inside the parsed child count; the config owns
-            // the relocated contiguous records and outlives the iterator.
-            unsafe { ConfigValue::read(first.at(i)) }
+            let child = self.node_at(i).ok_or(ConfigError::Missing)?;
+            // SAFETY: the entry belongs to this config and lives for its lifetime.
+            unsafe { ConfigValue::read(child) }
         })
+    }
+}
+
+/// A checked replacement for one string in an unpublished config. The text is
+/// already owned by that same config, so both views can keep using it after publication.
+struct ShotText<'a> {
+    destination: raw::EngineCfg,
+    sound: &'a CStr,
+    bytes: u16,
+}
+
+impl<'a> ShotText<'a> {
+    fn view(sounds: &ConfigTable<'a>, alternative: &ConfigTable<'a>, view: &CStr) -> Option<Self> {
+        let ConfigValue::Array(events) = sounds.required(view).ok()? else { return None };
+        let ConfigValue::Array(first) = events.iter().next()?.ok()? else { return None };
+        // A composite shot event is [257, resource name]. Later events can be reloads.
+        if first.iter().next()?.ok()?.integer().ok()? != 257 { return None; }
+        let destination = first.node_at(1)?;
+        // SAFETY: node_at returned an in-bounds record in the same live config.
+        unsafe { ConfigValue::read(destination) }.ok()?.text().ok()?;
+        let sound = alternative.required(view).ok()?.text().ok()?;
+        let bytes = u16::try_from(sound.to_bytes_with_nul().len()).ok()?;
+        Some(Self { destination, sound, bytes })
+    }
+
+    /// The caller has exclusive access to the config that owns both records.
+    unsafe fn apply(self) {
+        // SAFETY: the checked destination is a text node; the terminated string is
+        // inside this same config and stays alive as long as the destination.
+        unsafe { self.destination.set_text(self.sound.as_ptr().cast_mut().cast()) };
+        // SAFETY: this text node's length includes the terminating zero.
+        unsafe { self.destination.count().write(self.bytes) };
+    }
+}
+
+fn muzzle_shots(root: ConfigTable<'_>) -> Option<[ShotText<'_>; 2]> {
+    let data = root.required(c"data").ok()?.table().ok()?;
+    let alternative = data.get(c"srp_muzzle_shot").ok()??.table().ok()?;
+    let muzzle = data.get(c"srp_muzzle").ok()??.integer().ok()?;
+    NonZeroU16::new(u16::try_from(muzzle).ok()?)?;
+    let states = root.required(c"states").ok()?.table().ok()?;
+    let fire = states.required(c"fire").ok()?.table().ok()?;
+    let sounds = fire.required(c"sounds").ok()?.table().ok()?;
+    Some([ShotText::view(&sounds, &alternative, c"first_view")?,
+          ShotText::view(&sounds, &alternative, c"third_view")?])
+}
+
+/// # Safety
+/// The item cook exclusively owns this relocated, unpublished config. Change
+/// both views together, and only on a weapon that defines a factory muzzle.
+pub(super) unsafe fn apply_muzzle_shot(node: raw::EngineCfg) {
+    // SAFETY: the caller holds the complete, relocated allocation.
+    let Ok(ConfigValue::Table(root)) = (unsafe { ConfigValue::read(node) }) else { return };
+    if let Some(shots) = muzzle_shots(root) {
+        for shot in shots {
+            // SAFETY: validation is complete; each destination is in this private copy.
+            unsafe { shot.apply() };
+        }
     }
 }

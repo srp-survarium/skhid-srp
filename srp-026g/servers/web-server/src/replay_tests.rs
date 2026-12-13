@@ -36,6 +36,9 @@ impl MatchCounter for Quiet {
     fn live_matches(&self) -> Vec<LiveMatch> {
         Vec::new()
     }
+    fn remove_player(&self, _account_id: u32) -> Option<u32> {
+        None
+    }
 }
 
 /// A replay folder with the replay of `MATCH` and private files around it.
@@ -98,6 +101,7 @@ fn web(replays: Option<Arc<Replays>>) -> Web {
         admin_ips: vec![Net::parse("127.0.0.1").unwrap()],
         trust_proxy: false,
         token_failures: Mutex::new((0, None)),
+        admin: crate::admin_auth::Gate::default(),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
@@ -120,6 +124,7 @@ pub(crate) fn quiet_game() -> Game {
         downloads: Arc::new(crate::Downloads::new(Vec::new(), None, None)),
         min_patch_revision: 0,
         replays: None,
+        bots: None,
         results: Arc::new(session::v026g::rewards::Results::new()),
         pools: crate::Pools::every_playable(),
     }
@@ -375,6 +380,8 @@ fn failed_lookups_of_an_address_are_answered_429_for_a_minute() {
         lang: Lang::En,
         forwarded: String::new(),
         range: String::new(),
+        cookie: String::new(),
+        encoding: crate::encoding::Encoding::Identity,
         client: Some("203.0.113.9".parse().unwrap()),
         form: Vec::new(),
     };
@@ -534,6 +541,7 @@ fn no_other_route_reaches_a_private_file() {
         format!("/resources/{blob}"),
         "/api/stats".to_owned(),
         "/patches".to_owned(),
+        "/patch-sizes".to_owned(),
         "/api/client-files".to_owned(),
         "/launcher".to_owned(),
         "/launcher/places/en".to_owned(),

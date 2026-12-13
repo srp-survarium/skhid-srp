@@ -193,6 +193,12 @@ impl Relays {
         }
     }
 
+    /// Whether a socket's source address is a relay's: its client is told
+    /// by the header [`Self::accept`] reads.
+    pub fn is_relay(&self, address: SocketAddr) -> bool {
+        self.source(address).is_some()
+    }
+
     /// Consume exactly one TCP PROXY header from a trusted tunnel peer.
     pub fn accept(&self, stream: &mut TcpStream) -> io::Result<Peer> {
         let address = stream.peer_addr()?;
@@ -299,6 +305,17 @@ impl<'a> Datagrams<'a> {
         }
         output[..payload.len()].copy_from_slice(payload);
         Ok((payload.len(), peer))
+    }
+
+    /// Switches the underlying UDP socket between blocking (with read timeout)
+    /// and non-blocking mode for batched datagram drains.
+    pub fn set_nonblocking(&self, nonblocking: bool) -> io::Result<()> {
+        self.socket.set_nonblocking(nonblocking)
+    }
+
+    /// Updates the read timeout of the underlying UDP socket.
+    pub fn set_read_timeout(&self, timeout: Option<std::time::Duration>) -> io::Result<()> {
+        self.socket.set_read_timeout(timeout)
     }
 
     /// `bytes` to `peer`, by the route it came by.

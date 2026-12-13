@@ -94,7 +94,7 @@ pub fn register(ctx: &Context<'_>) {
     // and pool count, set by its load.
     let (start, hidden, count) = unsafe {
         let start = world.artefacts_begin().zip(world.artefacts_end()).and_then(|(b, e)| e.index_from(b));
-        (start, read(anomaly.containers_begin()) == read(anomaly.containers_end()), read(anomaly.pool_count()))
+        (start, anomaly.containers_begin() == anomaly.containers_end(), read(anomaly.pool_count()))
     };
     let Some(start) = start else { return };
     POOL.update(ctx.thread(), |pool| {
@@ -201,13 +201,23 @@ pub fn reconcile(ctx: &Context<'_>, mut mended: impl FnMut(Mended)) {
     let thread = ctx.thread();
     // The registered artefacts by address, for the slots' items (no item is read as an artefact
     // before it is found here).
+    // Take one snapshot of the registered items. The world owns them for this
+    // load. KitSlots changes slot pointers and references only, so neither the
+    // assigned inventories nor their slot numbers change while we mend them.
+    let mut assigned = super::collection::BoundedVec::<_, 255>::new();
     let mut known = [(0u32, 0u8); 255];
     let mut count = 0;
     for (id, item) in registered(world) {
-        if let Some(entry) = known.get_mut(count) {
-            *entry = (item.address(), id.get());
-            count += 1;
+        known[count] = (item.address(), id.get());
+        count += 1;
+        // SAFETY: this live registered artefact's inventory_item fields.
+        let (owner, index) = unsafe { (item.item().inventory(), read(item.item().inventory_slot())) };
+        if let (Some(owner), Ok(slot)) = (owner, u8::try_from(index)) && slot < SLOTS {
+            assigned.push((owner, slot, id, item)).expect("registered is bounded by the 255 artefact ids");
         }
+    }
+    if count == 0 {
+        return;
     }
     let known = &mut known[..count];
     known.sort_unstable();
@@ -240,11 +250,9 @@ pub fn reconcile(ctx: &Context<'_>, mut mended: impl FnMut(Mended)) {
                     mended(at(slot, id, Mend::Emptied));
                 }
             }
-            for (id, item) in registered(world) {
-                // SAFETY: as above.
-                let (owner, index) = unsafe { (item.item().inventory(), read(item.item().inventory_slot())) };
-                let Ok(slot) = u8::try_from(index) else { continue };
-                if owner == Some(slots.inventory()) && slot < SLOTS && slots.item(slot).is_none() {
+            // Restore in the original registration order, including ties on a slot.
+            for &(owner, slot, id, item) in assigned.iter() {
+                if owner == slots.inventory() && slots.item(slot).is_none() {
                     slots.fill(slot, item);
                     mended(at(slot, id.get(), Mend::Restored));
                 }

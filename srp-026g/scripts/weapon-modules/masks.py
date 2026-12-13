@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The camouflage masks into a weapon-modules bundle (make_pack.sh, step 3).
 
-usage: python3 -I masks.py <masks folder> <bundle>
+usage: python3 -I masks.py <masks folder> <bundle> [<source pack for existing gloss and Fresnel maps>]
 
 <masks folder>  weapon_camo.py's out folder: textures/<texture>_aoac.dds and .options
 <bundle>        port-modules' bundle: each mask is copied into its overlay and listed in its
@@ -15,9 +15,29 @@ import sys
 from pathlib import Path
 
 
+def keep_maps(bundle, manifest, source_pack):
+    """A geometry rebuild can inherit existing gloss and Fresnel maps from its source pack."""
+    if json.loads((source_pack / 'pack.json').read_text())['id'] != 'weapon-modules':
+        raise ValueError(f'{source_pack}: expected a weapon-modules pack')
+    for entry in manifest['files']:
+        path = entry['path']
+        if not path.endswith(('_fmap.dds', '_smap.dds')):
+            continue
+        source = source_pack / 'files' / path
+        if source.is_file():
+            data = source.read_bytes()
+            digest = hashlib.sha256(data).hexdigest()
+            if entry['sha256'] != digest:
+                (bundle / 'overlay' / path).write_bytes(data)
+                entry.update(sha256=digest, size=len(data), source=f'{source_pack.name}/{path}')
+                print(f'Kept {path} from {source_pack.name}')
+
+
 def main():
     masks, bundle = Path(sys.argv[1]), Path(sys.argv[2])
     manifest = json.loads((bundle / 'port-manifest.json').read_text())
+    if len(sys.argv) > 3:
+        keep_maps(bundle, manifest, Path(sys.argv[3]))
     listed = {f['path'] for f in manifest['files']}
     added = 0
     for src in sorted(p for p in masks.rglob('*') if p.is_file()):

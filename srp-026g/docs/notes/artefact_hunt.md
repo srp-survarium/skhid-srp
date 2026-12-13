@@ -135,7 +135,7 @@ Each one a decision; the owner's are marked, the rest are the port's and open to
   level's Artifact Hunt fits would get none (there is none). Concrete stands under the boxes are
   parked for later (the owner, 2026-11-23: "with slabs we will work later"; the research is in PR
   #2377's history). Pack `artefact-hunt-maps` (the configs) and `artefact-hunt-maps-1.json`
-  (projects, maps_dict 327-350), both made by `scripts/mode-maps/make.py` (each map's id kept in
+  (projects, maps_dict 327-353), both made by `scripts/mode-maps/make.py` (each map's id kept in
   its `ids.tsv`: a new map's is the next free one). London plays 0.32a4's projects
   (`london-v032-1`): maps 324-326 keep their ids and play configs of level 09's points on copies of
   v0.32's Team Deathmatch projects (`artefact_hunt/v032a_level_09_<weather>_ah`); artefact-hunt-1's
@@ -152,6 +152,9 @@ Each one a decision; the owner's are marked, the rest are the port's and open to
   | 14 | Rudnya v0.69 | day | 434 | 335 | level 01's |
   | 25 | School v0.21 | 3 | 435-437 | 336-338 | level 02's |
   | 26 | Tarakanovsky Fort v0.21 | 3 | 438-440 | 339-341 | level 05's |
+  | 27 | School v0.69 | day | 451 | 351 | level 02's |
+  | 28 | Vostok Radar Station v0.69 | day | 452 | 352 | level 03's |
+  | 30 | Cologne v0.69 | day | 453 | 353 | level 08's |
   | 29 | Rudnya v0.21 | 3 | 441-443 | 342-344 | level 01's |
   | 31 | Chemical Plant v0.21 | 3 | 444-446 | 345-347 | level 04's |
   | 32 | London v0.42 | 3 | 447-449 | 348-350 | level 09's |
@@ -429,7 +432,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   play, the camera is theirs, and a client that builds an input anyway would move.
 - **The patch drops every input in the simulation** while `Rule::frozen()` (`Round::Countdown`).
   PROVEN, `base_player::apply_new_input` 0x2D86E0 (each player's node, at his input's time): an
-  input the same as the stored one (+330h the mask, +32Ch the rotation's two halves) or of a dead
+  input with the stored mask (+330h) and no turn (both its halves 0.0) or of a dead
   player leaves at once (0x2D86F5, 0x2D8741 to the common epilogue 0x2D8A06) and nothing of the
   player changes; so an input not applied is the native "nothing new". The site is patch 78's
   `carry.input` (0x2D86E0, the entry, before its early returns), whose handler already asks this
@@ -772,9 +775,10 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
     0x25F335..0x25F387) and stop by `remove_particle_system` 0x229D0 (0x25ECC6). `game_world.
     deactivate` (order 3) takes all of it out of the scene.
   - The glow: drawn by each game for itself, never in the simulation (second test, below): the
-    config's `item.carrier_particle` (on the carrier's body, +40Ch, for the others) and
-    `item.carrier_particle_fp` (at his camera, +44Ch, in his own game), both or neither, asked in the
-    assets' query and moved each frame (`update_particle_system_instance` 0x22B30).
+    config's `item.carrier_particle` (for the others) and `item.carrier_particle_fp` (in his own
+    game), both or neither, asked in the assets' query, played on the carrier's body and moved each
+    frame (`update_particle_system_instance` 0x22B30); the body as below ("After the live report
+    (2026-12-07)").
   - The announcer (above): the line for the viewer's team (own or enemy), none without a team or
     for a removal; a running line freed first.
   - The mark: `player_icons.carrier_mark` at 0x1F2D8B (the record's `cmp [edx+178h],0`, 7 bytes):
@@ -799,6 +803,23 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
   (the place dword the game's, the events pointer's upper bytes; it fails with the old handler:
   the carrier kept, then a delivery at his base); the rule's test
   `a_carrier_who_leaves_and_comes_back_comes_back_without_it`.
+- **After the live report (2026-12-07, revision 88):** the owner: "in Artifact Hunt mode the effect
+  of carrying an artefact is on the ground, but should be on the character's body". The cause, as
+  Freeze Tag's first frozen glow (freeze-tag.md, "The frozen glow"): every emitter of
+  `fx/artifacts/human_wood_shine` is body-shaped (an animated domain: `up` on the spine and upper
+  legs, `up_light` on the whole body, `flow` on the front of the chest; pack artefact-hunt@5), and
+  such an emitter takes its points from the bones of the skeleton the play is given. Patch 171
+  played it with two empty attachments (`Bones::NONE`) at the body's matrix (+40Ch, whose
+  translation is his feet, +43Ch), so every emitter started at his feet, and the first-person twin
+  at the camera's matrix (+44Ch) the same way. The stock presenter plays a particle effect on a
+  player at +40Ch with his hit model (+498h) and model (+F290h) as `play_particle_system`'s
+  (0x22660) last two arguments (`particle_game_effect_presenter::play_effect` 0x2AC290:
+  0x2AC291..0x2AC2FB), for the third-person and the first-person presenters alike (artefacts.md:
+  the first-person presenter plays a glow's `_fp` twin on the carrier's own body model). Now both
+  are played so: at his transform with his hit model and model, so the glow follows his bones
+  (moving, crouching), and played again when the place's player object changes (`CarrierId`).
+  Death and leaving drop the artefact, so the glow ends there as before. `check_artefact_hunt_026g.py`
+  case 15 checks the play's two attachments (the spawner's idle and spawn particles: none).
 - **Otherwise than above:**
   - the rule object's layout: tdm's slot 12 (0x267820, it writes +118h) is kept, so the blackboard is
     at +118h, the tick delegate at +120h, the core at +138h, the game at +13Ch (0x140 bytes);
@@ -1015,8 +1036,8 @@ re-simulation undoes: Research has the same exposure.
   destroyed", and the end's won, lost or draw. A round's restart has no message (0.46c2's none: the
   hud's "Round restarts in" is its only word). 0.46c2's third argument (its enemy flag, LIKELY a
   colour) has no place in 0.26g's call; the hud movie has no `show_game_message`.
-- **The welcome:** a handler in the chain `game_world_ui.welcome` 0x23B36A (orders 0 and 1 taken),
-  `st_start_match_welcome_message_13`, 6000 ms, as Free for All's.
+- **The welcome:** the one start line of srp's modes at `game_world_ui.welcome` 0x23B36A
+  (`mode_welcome.rs`, `Welcome::ArtefactHunt`): `st_start_match_welcome_message_13`, 6000 ms, as Free for All's.
 - **The announcer.** 0.26g has none (no `sound_notifications`, no `vo/` string in the exe) and no
   voice language, only the text's. The seven lines are sound collections (class 258, 0.26g's
   `sound_collection_cook`, its class 102h at 0x5F4A3) asked once with `vostok::resources::

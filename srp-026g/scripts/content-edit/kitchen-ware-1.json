@@ -10835,35 +10835,35 @@
         "lights": {},
         "loose": {
           "shard0": {
-            "index": 796,
+            "index": 824,
             "kind": "shard"
           },
           "shard1": {
-            "index": 797,
+            "index": 825,
             "kind": "shard"
           },
           "shard2": {
-            "index": 798,
+            "index": 826,
             "kind": "shard"
           },
           "shard3": {
-            "index": 799,
+            "index": 827,
             "kind": "shard"
           },
           "shard4": {
-            "index": 800,
+            "index": 828,
             "kind": "shard"
           },
           "shard5": {
-            "index": 801,
+            "index": 829,
             "kind": "shard"
           },
           "shard6": {
-            "index": 802,
+            "index": 830,
             "kind": "shard"
           },
           "shard7": {
-            "index": 803,
+            "index": 831,
             "kind": "shard"
           }
         },
@@ -10875,7 +10875,7 @@
         "min_z": -43.628514710535576,
         "visuals": {
           "intact0": {
-            "index": 410,
+            "index": 454,
             "state": 0
           }
         }
@@ -10896,6 +10896,481 @@
         "glass_to_x": 23.96528086273069,
         "glass_to_y": 22.830293840879772,
         "glass_to_z": -51.83382304397244,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.083,
+            "index": 823,
+            "kind": "ware",
+            "radius": 0.116
+          }
+        },
+        "max_x": 24.12813384333568,
+        "max_y": 23.037832143093482,
+        "max_z": -51.66908007918983,
+        "min_x": 23.80252548261059,
+        "min_y": 22.622203872392213,
+        "min_z": -51.998705941239294,
+        "visuals": {
+          "intact0": {
+            "index": 453,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_2/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -7.612242907767144,
+        "glass_from_y": 22.451805053303453,
+        "glass_from_z": -78.86281389399464,
+        "glass_to_x": -7.612242907767144,
+        "glass_to_y": 22.451805053303453,
+        "glass_to_z": -78.86281389399464,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.083,
+            "index": 832,
+            "kind": "ware",
+            "radius": 0.116
+          }
+        },
+        "max_x": -7.453395460973761,
+        "max_y": 22.650460435118514,
+        "max_z": -78.705233112365,
+        "min_x": -7.771195006638293,
+        "min_y": 22.252596819647504,
+        "min_z": -79.02052446551096,
+        "visuals": {
+          "intact0": {
+            "index": 456,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_3/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ceramic0",
+      "value": {
+        "break_material": 29,
+        "effect_material": 7,
+        "glass_from_x": 31.32797753407663,
+        "glass_from_y": 21.92927179364622,
+        "glass_from_z": -43.41183317840823,
+        "glass_to_x": 31.32797753407663,
+        "glass_to_y": 21.92927179364622,
+        "glass_to_z": -43.41183317840823,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "shard0": {
+            "index": 830,
+            "kind": "shard"
+          },
+          "shard1": {
+            "index": 831,
+            "kind": "shard"
+          },
+          "shard2": {
+            "index": 832,
+            "kind": "shard"
+          },
+          "shard3": {
+            "index": 833,
+            "kind": "shard"
+          },
+          "shard4": {
+            "index": 834,
+            "kind": "shard"
+          },
+          "shard5": {
+            "index": 835,
+            "kind": "shard"
+          },
+          "shard6": {
+            "index": 836,
+            "kind": "shard"
+          },
+          "shard7": {
+            "index": 837,
+            "kind": "shard"
+          }
+        },
+        "max_x": 31.457095405122462,
+        "max_y": 22.086693261376386,
+        "max_z": -43.19515164628088,
+        "min_x": 31.198859663030795,
+        "min_y": 21.771850325916052,
+        "min_z": -43.628514710535576,
+        "visuals": {
+          "intact0": {
+            "index": 454,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_3/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": 23.96528086273069,
+        "glass_from_y": 22.830293840879772,
+        "glass_from_z": -51.83382304397244,
+        "glass_to_x": 23.96528086273069,
+        "glass_to_y": 22.830293840879772,
+        "glass_to_z": -51.83382304397244,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.083,
+            "index": 829,
+            "kind": "ware",
+            "radius": 0.116
+          }
+        },
+        "max_x": 24.12813384333568,
+        "max_y": 23.037832143093482,
+        "max_z": -51.66908007918983,
+        "min_x": 23.80252548261059,
+        "min_y": 22.622203872392213,
+        "min_z": -51.998705941239294,
+        "visuals": {
+          "intact0": {
+            "index": 453,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_3/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -7.612242907767144,
+        "glass_from_y": 22.451805053303453,
+        "glass_from_z": -78.86281389399464,
+        "glass_to_x": -7.612242907767144,
+        "glass_to_y": 22.451805053303453,
+        "glass_to_z": -78.86281389399464,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.083,
+            "index": 838,
+            "kind": "ware",
+            "radius": 0.116
+          }
+        },
+        "max_x": -7.453395460973761,
+        "max_y": 22.650460435118514,
+        "max_z": -78.705233112365,
+        "min_x": -7.771195006638293,
+        "min_y": 22.252596819647504,
+        "min_z": -79.02052446551096,
+        "visuals": {
+          "intact0": {
+            "index": 456,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_4/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ceramic0",
+      "value": {
+        "break_material": 29,
+        "effect_material": 7,
+        "glass_from_x": 31.32797753407663,
+        "glass_from_y": 21.92927179364622,
+        "glass_from_z": -43.41183317840823,
+        "glass_to_x": 31.32797753407663,
+        "glass_to_y": 21.92927179364622,
+        "glass_to_z": -43.41183317840823,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "shard0": {
+            "index": 731,
+            "kind": "shard"
+          },
+          "shard1": {
+            "index": 732,
+            "kind": "shard"
+          },
+          "shard2": {
+            "index": 733,
+            "kind": "shard"
+          },
+          "shard3": {
+            "index": 734,
+            "kind": "shard"
+          },
+          "shard4": {
+            "index": 735,
+            "kind": "shard"
+          },
+          "shard5": {
+            "index": 736,
+            "kind": "shard"
+          },
+          "shard6": {
+            "index": 737,
+            "kind": "shard"
+          },
+          "shard7": {
+            "index": 738,
+            "kind": "shard"
+          }
+        },
+        "max_x": 31.457095405122462,
+        "max_y": 22.086693261376386,
+        "max_z": -43.19515164628088,
+        "min_x": 31.198859663030795,
+        "min_y": 21.771850325916052,
+        "min_z": -43.628514710535576,
+        "visuals": {
+          "intact0": {
+            "index": 454,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_4/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": 23.96528086273069,
+        "glass_from_y": 22.830293840879772,
+        "glass_from_z": -51.83382304397244,
+        "glass_to_x": 23.96528086273069,
+        "glass_to_y": 22.830293840879772,
+        "glass_to_z": -51.83382304397244,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.083,
+            "index": 730,
+            "kind": "ware",
+            "radius": 0.116
+          }
+        },
+        "max_x": 24.12813384333568,
+        "max_y": 23.037832143093482,
+        "max_z": -51.66908007918983,
+        "min_x": 23.80252548261059,
+        "min_y": 22.622203872392213,
+        "min_z": -51.998705941239294,
+        "visuals": {
+          "intact0": {
+            "index": 453,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_4/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -7.612242907767144,
+        "glass_from_y": 22.451805053303453,
+        "glass_from_z": -78.86281389399464,
+        "glass_to_x": -7.612242907767144,
+        "glass_to_y": 22.451805053303453,
+        "glass_to_z": -78.86281389399464,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.083,
+            "index": 739,
+            "kind": "ware",
+            "radius": 0.116
+          }
+        },
+        "max_x": -7.453395460973761,
+        "max_y": 22.650460435118514,
+        "max_z": -78.705233112365,
+        "min_x": -7.771195006638293,
+        "min_y": 22.252596819647504,
+        "min_z": -79.02052446551096,
+        "visuals": {
+          "intact0": {
+            "index": 456,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ceramic0",
+      "value": {
+        "break_material": 29,
+        "effect_material": 7,
+        "glass_from_x": 31.32797753407663,
+        "glass_from_y": 21.92927179364622,
+        "glass_from_z": -43.41183317840823,
+        "glass_to_x": 31.32797753407663,
+        "glass_to_y": 21.92927179364622,
+        "glass_to_z": -43.41183317840823,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "shard0": {
+            "index": 787,
+            "kind": "shard"
+          },
+          "shard1": {
+            "index": 788,
+            "kind": "shard"
+          },
+          "shard2": {
+            "index": 789,
+            "kind": "shard"
+          },
+          "shard3": {
+            "index": 790,
+            "kind": "shard"
+          },
+          "shard4": {
+            "index": 791,
+            "kind": "shard"
+          },
+          "shard5": {
+            "index": 792,
+            "kind": "shard"
+          },
+          "shard6": {
+            "index": 793,
+            "kind": "shard"
+          },
+          "shard7": {
+            "index": 794,
+            "kind": "shard"
+          }
+        },
+        "max_x": 31.457095405122462,
+        "max_y": 22.086693261376386,
+        "max_z": -43.19515164628088,
+        "min_x": 31.198859663030795,
+        "min_y": 21.771850325916052,
+        "min_z": -43.628514710535576,
+        "visuals": {
+          "intact0": {
+            "index": 454,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware0",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": 23.96528086273069,
+        "glass_from_y": 22.830293840879772,
+        "glass_from_z": -51.83382304397244,
+        "glass_to_x": 23.96528086273069,
+        "glass_to_y": 22.830293840879772,
+        "glass_to_z": -51.83382304397244,
+        "leftover": "glass",
+        "lights": {},
+        "loose": {
+          "piece0": {
+            "axis": "y",
+            "half": 0.083,
+            "index": 786,
+            "kind": "ware",
+            "radius": 0.116
+          }
+        },
+        "max_x": 24.12813384333568,
+        "max_y": 23.037832143093482,
+        "max_z": -51.66908007918983,
+        "min_x": 23.80252548261059,
+        "min_y": 22.622203872392213,
+        "min_z": -51.998705941239294,
+        "visuals": {
+          "intact0": {
+            "index": 453,
+            "state": 0
+          }
+        }
+      }
+    },
+    {
+      "files": [
+        "projects/v069d_level_01/day_5/client_project"
+      ],
+      "table": "srp_lamps/lamps",
+      "key": "ware1",
+      "value": {
+        "break_material": 17,
+        "effect_material": 7,
+        "glass_from_x": -7.612242907767144,
+        "glass_from_y": 22.451805053303453,
+        "glass_from_z": -78.86281389399464,
+        "glass_to_x": -7.612242907767144,
+        "glass_to_y": 22.451805053303453,
+        "glass_to_z": -78.86281389399464,
         "leftover": "glass",
         "lights": {},
         "loose": {
@@ -10907,46 +11382,6 @@
             "radius": 0.116
           }
         },
-        "max_x": 24.12813384333568,
-        "max_y": 23.037832143093482,
-        "max_z": -51.66908007918983,
-        "min_x": 23.80252548261059,
-        "min_y": 22.622203872392213,
-        "min_z": -51.998705941239294,
-        "visuals": {
-          "intact0": {
-            "index": 409,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_2/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ware1",
-      "value": {
-        "break_material": 17,
-        "effect_material": 7,
-        "glass_from_x": -7.612242907767144,
-        "glass_from_y": 22.451805053303453,
-        "glass_from_z": -78.86281389399464,
-        "glass_to_x": -7.612242907767144,
-        "glass_to_y": 22.451805053303453,
-        "glass_to_z": -78.86281389399464,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "piece0": {
-            "axis": "y",
-            "half": 0.083,
-            "index": 804,
-            "kind": "ware",
-            "radius": 0.116
-          }
-        },
         "max_x": -7.453395460973761,
         "max_y": 22.650460435118514,
         "max_z": -78.705233112365,
@@ -10955,442 +11390,7 @@
         "min_z": -79.02052446551096,
         "visuals": {
           "intact0": {
-            "index": 412,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_3/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ceramic0",
-      "value": {
-        "break_material": 29,
-        "effect_material": 7,
-        "glass_from_x": 31.32797753407663,
-        "glass_from_y": 21.92927179364622,
-        "glass_from_z": -43.41183317840823,
-        "glass_to_x": 31.32797753407663,
-        "glass_to_y": 21.92927179364622,
-        "glass_to_z": -43.41183317840823,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "shard0": {
-            "index": 802,
-            "kind": "shard"
-          },
-          "shard1": {
-            "index": 803,
-            "kind": "shard"
-          },
-          "shard2": {
-            "index": 804,
-            "kind": "shard"
-          },
-          "shard3": {
-            "index": 805,
-            "kind": "shard"
-          },
-          "shard4": {
-            "index": 806,
-            "kind": "shard"
-          },
-          "shard5": {
-            "index": 807,
-            "kind": "shard"
-          },
-          "shard6": {
-            "index": 808,
-            "kind": "shard"
-          },
-          "shard7": {
-            "index": 809,
-            "kind": "shard"
-          }
-        },
-        "max_x": 31.457095405122462,
-        "max_y": 22.086693261376386,
-        "max_z": -43.19515164628088,
-        "min_x": 31.198859663030795,
-        "min_y": 21.771850325916052,
-        "min_z": -43.628514710535576,
-        "visuals": {
-          "intact0": {
-            "index": 410,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_3/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ware0",
-      "value": {
-        "break_material": 17,
-        "effect_material": 7,
-        "glass_from_x": 23.96528086273069,
-        "glass_from_y": 22.830293840879772,
-        "glass_from_z": -51.83382304397244,
-        "glass_to_x": 23.96528086273069,
-        "glass_to_y": 22.830293840879772,
-        "glass_to_z": -51.83382304397244,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "piece0": {
-            "axis": "y",
-            "half": 0.083,
-            "index": 801,
-            "kind": "ware",
-            "radius": 0.116
-          }
-        },
-        "max_x": 24.12813384333568,
-        "max_y": 23.037832143093482,
-        "max_z": -51.66908007918983,
-        "min_x": 23.80252548261059,
-        "min_y": 22.622203872392213,
-        "min_z": -51.998705941239294,
-        "visuals": {
-          "intact0": {
-            "index": 409,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_3/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ware1",
-      "value": {
-        "break_material": 17,
-        "effect_material": 7,
-        "glass_from_x": -7.612242907767144,
-        "glass_from_y": 22.451805053303453,
-        "glass_from_z": -78.86281389399464,
-        "glass_to_x": -7.612242907767144,
-        "glass_to_y": 22.451805053303453,
-        "glass_to_z": -78.86281389399464,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "piece0": {
-            "axis": "y",
-            "half": 0.083,
-            "index": 810,
-            "kind": "ware",
-            "radius": 0.116
-          }
-        },
-        "max_x": -7.453395460973761,
-        "max_y": 22.650460435118514,
-        "max_z": -78.705233112365,
-        "min_x": -7.771195006638293,
-        "min_y": 22.252596819647504,
-        "min_z": -79.02052446551096,
-        "visuals": {
-          "intact0": {
-            "index": 412,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_4/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ceramic0",
-      "value": {
-        "break_material": 29,
-        "effect_material": 7,
-        "glass_from_x": 31.32797753407663,
-        "glass_from_y": 21.92927179364622,
-        "glass_from_z": -43.41183317840823,
-        "glass_to_x": 31.32797753407663,
-        "glass_to_y": 21.92927179364622,
-        "glass_to_z": -43.41183317840823,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "shard0": {
-            "index": 703,
-            "kind": "shard"
-          },
-          "shard1": {
-            "index": 704,
-            "kind": "shard"
-          },
-          "shard2": {
-            "index": 705,
-            "kind": "shard"
-          },
-          "shard3": {
-            "index": 706,
-            "kind": "shard"
-          },
-          "shard4": {
-            "index": 707,
-            "kind": "shard"
-          },
-          "shard5": {
-            "index": 708,
-            "kind": "shard"
-          },
-          "shard6": {
-            "index": 709,
-            "kind": "shard"
-          },
-          "shard7": {
-            "index": 710,
-            "kind": "shard"
-          }
-        },
-        "max_x": 31.457095405122462,
-        "max_y": 22.086693261376386,
-        "max_z": -43.19515164628088,
-        "min_x": 31.198859663030795,
-        "min_y": 21.771850325916052,
-        "min_z": -43.628514710535576,
-        "visuals": {
-          "intact0": {
-            "index": 410,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_4/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ware0",
-      "value": {
-        "break_material": 17,
-        "effect_material": 7,
-        "glass_from_x": 23.96528086273069,
-        "glass_from_y": 22.830293840879772,
-        "glass_from_z": -51.83382304397244,
-        "glass_to_x": 23.96528086273069,
-        "glass_to_y": 22.830293840879772,
-        "glass_to_z": -51.83382304397244,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "piece0": {
-            "axis": "y",
-            "half": 0.083,
-            "index": 702,
-            "kind": "ware",
-            "radius": 0.116
-          }
-        },
-        "max_x": 24.12813384333568,
-        "max_y": 23.037832143093482,
-        "max_z": -51.66908007918983,
-        "min_x": 23.80252548261059,
-        "min_y": 22.622203872392213,
-        "min_z": -51.998705941239294,
-        "visuals": {
-          "intact0": {
-            "index": 409,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_4/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ware1",
-      "value": {
-        "break_material": 17,
-        "effect_material": 7,
-        "glass_from_x": -7.612242907767144,
-        "glass_from_y": 22.451805053303453,
-        "glass_from_z": -78.86281389399464,
-        "glass_to_x": -7.612242907767144,
-        "glass_to_y": 22.451805053303453,
-        "glass_to_z": -78.86281389399464,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "piece0": {
-            "axis": "y",
-            "half": 0.083,
-            "index": 711,
-            "kind": "ware",
-            "radius": 0.116
-          }
-        },
-        "max_x": -7.453395460973761,
-        "max_y": 22.650460435118514,
-        "max_z": -78.705233112365,
-        "min_x": -7.771195006638293,
-        "min_y": 22.252596819647504,
-        "min_z": -79.02052446551096,
-        "visuals": {
-          "intact0": {
-            "index": 412,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_5/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ceramic0",
-      "value": {
-        "break_material": 29,
-        "effect_material": 7,
-        "glass_from_x": 31.32797753407663,
-        "glass_from_y": 21.92927179364622,
-        "glass_from_z": -43.41183317840823,
-        "glass_to_x": 31.32797753407663,
-        "glass_to_y": 21.92927179364622,
-        "glass_to_z": -43.41183317840823,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "shard0": {
-            "index": 759,
-            "kind": "shard"
-          },
-          "shard1": {
-            "index": 760,
-            "kind": "shard"
-          },
-          "shard2": {
-            "index": 761,
-            "kind": "shard"
-          },
-          "shard3": {
-            "index": 762,
-            "kind": "shard"
-          },
-          "shard4": {
-            "index": 763,
-            "kind": "shard"
-          },
-          "shard5": {
-            "index": 764,
-            "kind": "shard"
-          },
-          "shard6": {
-            "index": 765,
-            "kind": "shard"
-          },
-          "shard7": {
-            "index": 766,
-            "kind": "shard"
-          }
-        },
-        "max_x": 31.457095405122462,
-        "max_y": 22.086693261376386,
-        "max_z": -43.19515164628088,
-        "min_x": 31.198859663030795,
-        "min_y": 21.771850325916052,
-        "min_z": -43.628514710535576,
-        "visuals": {
-          "intact0": {
-            "index": 410,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_5/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ware0",
-      "value": {
-        "break_material": 17,
-        "effect_material": 7,
-        "glass_from_x": 23.96528086273069,
-        "glass_from_y": 22.830293840879772,
-        "glass_from_z": -51.83382304397244,
-        "glass_to_x": 23.96528086273069,
-        "glass_to_y": 22.830293840879772,
-        "glass_to_z": -51.83382304397244,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "piece0": {
-            "axis": "y",
-            "half": 0.083,
-            "index": 758,
-            "kind": "ware",
-            "radius": 0.116
-          }
-        },
-        "max_x": 24.12813384333568,
-        "max_y": 23.037832143093482,
-        "max_z": -51.66908007918983,
-        "min_x": 23.80252548261059,
-        "min_y": 22.622203872392213,
-        "min_z": -51.998705941239294,
-        "visuals": {
-          "intact0": {
-            "index": 409,
-            "state": 0
-          }
-        }
-      }
-    },
-    {
-      "files": [
-        "projects/v069d_level_01/day_5/client_project"
-      ],
-      "table": "srp_lamps/lamps",
-      "key": "ware1",
-      "value": {
-        "break_material": 17,
-        "effect_material": 7,
-        "glass_from_x": -7.612242907767144,
-        "glass_from_y": 22.451805053303453,
-        "glass_from_z": -78.86281389399464,
-        "glass_to_x": -7.612242907767144,
-        "glass_to_y": 22.451805053303453,
-        "glass_to_z": -78.86281389399464,
-        "leftover": "glass",
-        "lights": {},
-        "loose": {
-          "piece0": {
-            "axis": "y",
-            "half": 0.083,
-            "index": 767,
-            "kind": "ware",
-            "radius": 0.116
-          }
-        },
-        "max_x": -7.453395460973761,
-        "max_y": 22.650460435118514,
-        "max_z": -78.705233112365,
-        "min_x": -7.771195006638293,
-        "min_y": 22.252596819647504,
-        "min_z": -79.02052446551096,
-        "visuals": {
-          "intact0": {
-            "index": 412,
+            "index": 456,
             "state": 0
           }
         }
@@ -11415,35 +11415,35 @@
         "lights": {},
         "loose": {
           "shard0": {
-            "index": 701,
+            "index": 729,
             "kind": "shard"
           },
           "shard1": {
-            "index": 702,
+            "index": 730,
             "kind": "shard"
           },
           "shard2": {
-            "index": 703,
+            "index": 731,
             "kind": "shard"
           },
           "shard3": {
-            "index": 704,
+            "index": 732,
             "kind": "shard"
           },
           "shard4": {
-            "index": 705,
+            "index": 733,
             "kind": "shard"
           },
           "shard5": {
-            "index": 706,
+            "index": 734,
             "kind": "shard"
           },
           "shard6": {
-            "index": 707,
+            "index": 735,
             "kind": "shard"
           },
           "shard7": {
-            "index": 708,
+            "index": 736,
             "kind": "shard"
           }
         },
@@ -11455,7 +11455,7 @@
         "min_z": -43.628514710535576,
         "visuals": {
           "intact0": {
-            "index": 410,
+            "index": 454,
             "state": 0
           }
         }
@@ -11482,7 +11482,7 @@
           "piece0": {
             "axis": "y",
             "half": 0.083,
-            "index": 700,
+            "index": 728,
             "kind": "ware",
             "radius": 0.116
           }
@@ -11495,7 +11495,7 @@
         "min_z": -51.998705941239294,
         "visuals": {
           "intact0": {
-            "index": 409,
+            "index": 453,
             "state": 0
           }
         }
@@ -11522,7 +11522,7 @@
           "piece0": {
             "axis": "y",
             "half": 0.083,
-            "index": 709,
+            "index": 737,
             "kind": "ware",
             "radius": 0.116
           }
@@ -11535,7 +11535,7 @@
         "min_z": -79.02052446551096,
         "visuals": {
           "intact0": {
-            "index": 412,
+            "index": 456,
             "state": 0
           }
         }
@@ -11560,35 +11560,35 @@
         "lights": {},
         "loose": {
           "shard0": {
-            "index": 705,
+            "index": 733,
             "kind": "shard"
           },
           "shard1": {
-            "index": 706,
+            "index": 734,
             "kind": "shard"
           },
           "shard2": {
-            "index": 707,
+            "index": 735,
             "kind": "shard"
           },
           "shard3": {
-            "index": 708,
+            "index": 736,
             "kind": "shard"
           },
           "shard4": {
-            "index": 709,
+            "index": 737,
             "kind": "shard"
           },
           "shard5": {
-            "index": 710,
+            "index": 738,
             "kind": "shard"
           },
           "shard6": {
-            "index": 711,
+            "index": 739,
             "kind": "shard"
           },
           "shard7": {
-            "index": 712,
+            "index": 740,
             "kind": "shard"
           }
         },
@@ -11600,7 +11600,7 @@
         "min_z": -43.628514710535576,
         "visuals": {
           "intact0": {
-            "index": 410,
+            "index": 454,
             "state": 0
           }
         }
@@ -11627,7 +11627,7 @@
           "piece0": {
             "axis": "y",
             "half": 0.083,
-            "index": 704,
+            "index": 732,
             "kind": "ware",
             "radius": 0.116
           }
@@ -11640,7 +11640,7 @@
         "min_z": -51.998705941239294,
         "visuals": {
           "intact0": {
-            "index": 409,
+            "index": 453,
             "state": 0
           }
         }
@@ -11667,7 +11667,7 @@
           "piece0": {
             "axis": "y",
             "half": 0.083,
-            "index": 713,
+            "index": 741,
             "kind": "ware",
             "radius": 0.116
           }
@@ -11680,7 +11680,7 @@
         "min_z": -79.02052446551096,
         "visuals": {
           "intact0": {
-            "index": 412,
+            "index": 456,
             "state": 0
           }
         }

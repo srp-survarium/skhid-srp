@@ -8,6 +8,15 @@ use crate::vostok::{
     technical::{self, KitParameter},
 };
 
+/// A full removal can rewind a predicted spawn into another kit.
+pub fn on_kit_remove(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    use crate::vostok::pickup::{self, Site};
+    if pickup::removing(ctx) && let Some(player) = pickup::player(ctx, Site::Remove) {
+        technical::stop_kit_tank(&player);
+    }
+    Flow::Continue
+}
+
 /// Tank Pocket (413) or Tank Depth (414) at the lobby's kit parameter: a kit with an oxygen tank
 /// among its worn items gets a pocket or +1 pocket size. Every kit pocket count of the game is the
 /// lobby's (the match takes the kit's pockets as the lobby filled them).
@@ -91,6 +100,10 @@ pub fn on_tank_save(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 pub fn on_tank_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     technical::tank_load(ctx);
+    Flow::Continue
+}
+pub fn on_tank_unmade(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    technical::tank_unmade(ctx);
     Flow::Continue
 }
 

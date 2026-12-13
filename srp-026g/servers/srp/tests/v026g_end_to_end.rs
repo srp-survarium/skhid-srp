@@ -1484,20 +1484,17 @@ fn one_player_and_the_test_bot_play_a_match_to_the_results() {
     assert!(report.players[usize::from(places[0])].reward.won);
     // The bot's account is settled as any account (it stayed to the end
     // and lost), without statistics of its own breaking anything; it gets
-    // no daily bonus, nobody's rating moved, and it is not in the ranking.
+    // no daily bonus, and it is not on the Players page.
     let bot_report = &report.players[usize::from(places[1])];
     assert!(!bot_report.reward.won && !bot_report.reward.daily_bonus);
     assert!(held(&stack, "bot-1").2 > before.1.2, "the bot's experience");
-    for player in &report.players {
-        assert_eq!(player.reward.rating_after, player.reward.rating_before);
-    }
     {
         let account = stack.accounts.get(bot_id).unwrap();
         assert_eq!(account.lock().unwrap().extras.bonus, Default::default());
     }
-    let ranking = stack.accounts.ranking();
+    let ranking = stack.accounts.ranking(0);
     assert_eq!(ranking.len(), 1);
-    assert_eq!(ranking[0].1, "E2eSolo");
+    assert_eq!(ranking[0].name, "E2eSolo");
     solo.assert_clean();
 
     // The bot took every step, in order, and with `once` it stops after
@@ -1606,7 +1603,7 @@ fn without_the_setting_the_bot_is_a_player_as_any_other() {
     // and its place in the match is a witness's.
     assert!(stack.accounts.bot_names().is_empty());
     assert!(!stack.accounts.is_bot(bot_id));
-    assert_eq!(stack.accounts.ranking().len(), 2);
+    assert_eq!(stack.accounts.ranked(), 2);
 
     // So the rule for two players holds: a world needs two of them, the
     // bot says nothing, and what the one player claims alone is not
@@ -1783,21 +1780,23 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
         reserved_rows(games[0], PVB_STATUS_START).is_some()
     });
     let rows = reserved_rows(&solo, PVB_STATUS_START).unwrap();
-    // The starter kits' highest level (`tutorial`; 7, the first's AK-74N):
-    // every level plays (15, the default).
+    // The starter kits' highest level (`tutorial`): every level plays (15,
+    // the default).
     let gear = {
         let account = stack.accounts.get(account_id(&stack, "E2ePvb")).unwrap();
         let account = account.locked();
         let level = |kit| session::v026g::matchmaking::kit_level(&account, kit);
         account.kits.iter().map(level).max().unwrap()
     };
-    assert_eq!(gear, 7);
-    assert_eq!(rows[0].0, format!("B1;0;{gear};15;6.8.10;8;61;0;5"));
-    // The header, the owner's 16 maps (`pvb::MAPS`) and the free-for-all of
-    // each of their 8 levels by day.
-    assert_eq!(rows.len(), 1 + 16 + 8);
+    assert_eq!(rows[0].0, format!("B1;0;{gear};15;6.8;8;61;0;5"));
+    // The header and the 16 offered maps (`pvb::MAPS`); no free-for-all: the server's bots play none
+    // (`pvb::bots_play`, the match server's `bots::objective::Mode::of_rules`).
+    assert_eq!(rows.len(), 1 + 16);
     assert!(rows.iter().any(|row| row.0 == "117;1;4;5"), "{rows:?}");
-    assert_eq!(rows.iter().filter(|row| row.0.ends_with(";8;5")).count(), 8, "{rows:?}");
+    assert!(
+        rows[1..].iter().all(|row| row.0.split(';').nth(2) != Some("8")),
+        "{rows:?}"
+    );
 
     let start = pvb_choice_start(6, MAP).expect("a bot map");
     solo.ask(request::ranking(start, 1));
@@ -1874,7 +1873,6 @@ fn a_player_against_the_servers_bots_plays_a_match_to_the_results() {
     let player = &report.players[0];
     assert!(player.reward.won && !player.reward.daily_bonus);
     assert_eq!(player.reward.quest_money, 0);
-    assert_eq!(player.reward.rating_after, player.reward.rating_before);
     let paid = held(&stack, "E2ePvb");
     assert!(paid.0 > before.0 && paid.2 > before.2);
     assert_eq!(told(&solo), paid);

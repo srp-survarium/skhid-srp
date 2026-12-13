@@ -23,32 +23,24 @@ package survarium.controls
       }
 
       // The ring on `dot` (on) or none; one at most.
-      public static function mark(dot:DisplayObjectContainer, on:Boolean) : void
+      public static function update(dot:DisplayObjectContainer, ring:CarryRing, on:Boolean) : CarryRing
       {
-         var ring:CarryRing = null;
-         for(var i:int = 0; i < dot.numChildren; i++)
+         if(ring != null && ring.parent == dot)
          {
-            if(dot.getChildAt(i) is CarryRing)
+            if(on)
             {
-               ring = CarryRing(dot.getChildAt(i));
+               return ring;
             }
+            dot.removeChild(ring);
          }
          if(!on)
          {
-            if(ring)
-            {
-               dot.removeChild(ring);
-            }
-            return;
-         }
-         if(ring)
-         {
-            return;
+            return null;
          }
          // what the dot draws, without its name (MinimapObjectPlayer.showName)
          var drawn:Rectangle = new Rectangle();
          var child:DisplayObject;
-         for(i = 0; i < dot.numChildren; i++)
+         for(var i:int = 0; i < dot.numChildren; i++)
          {
             child = dot.getChildAt(i);
             if(!(child is TextField) && child.visible)
@@ -60,18 +52,7 @@ package survarium.controls
          ring.x = drawn.width > 0 ? drawn.x + drawn.width / 2 : 0;
          ring.y = drawn.height > 0 ? drawn.y + drawn.height / 2 : 0;
          dot.addChild(ring);
-      }
-
-      public static function marked(dot:DisplayObjectContainer) : Boolean
-      {
-         for(var i:int = 0; i < dot.numChildren; i++)
-         {
-            if(dot.getChildAt(i) is CarryRing)
-            {
-               return true;
-            }
-         }
-         return false;
+         return ring;
       }
    }
 }

@@ -1,0 +1,23 @@
+# Patch 281: one kill feed line a death (docs/notes/kill-feed-icons.md, "One
+# line a death"). The sites are sites_026g.tsv's; the logic is
+# kill_feed_once.rs and vostok/world_event.rs.
+name = "kill_feed_once"
+patch = 281
+
+# generate_killed_event filling its event: the victim's life written with it
+# (after battery_hit's icon, which reads only the bullet)
+[[hook]]
+site = "kill_feed.weapon_icon"
+handler = "on_kill_event"
+order = 1
+
+# on_player_killed's start: a death the feed shows already adds no line
+[[hook]]
+site = "kill_feed.line"
+handler = "on_line"
+
+# initialize_match's start, once a match: nothing shown yet
+[[hook]]
+site = "hud.initialize_match"
+handler = "on_initialize_match"
+order = 8

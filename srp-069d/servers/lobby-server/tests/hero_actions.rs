@@ -436,6 +436,9 @@ fn dict_736_account(e: &mut Env, gold: u32) -> Client {
         .update_profile(c.account, |p| {
             p.fac_points.clear();
             p.gold = gold;
+            // room for every pocket of the tests (the starter torso alone opens one pocket of two cells): crafted 173 / 174
+            // grades on it, 6 pockets and 10 cells in all (pocket capacity, equip.rs)
+            p.mods.insert(accounts::UID_BASE + 2, vec![(173, 5), (174, 8)]);
             Ok::<_, ()>(())
         })
         .unwrap();
@@ -589,6 +592,11 @@ fn locked_pocket_items_take_owned_units_only_and_open_ones_are_bought() {
     let p = e.store.load_profile(c.account).unwrap();
     assert_eq!((p.slots.get(&15), p.slot_rounds.get(&15), p.item(snow).unwrap().count), (Some(&snow), Some(&2), 2));
     assert_eq!(p.silver, silver);
+    // the two Snowballs fill the grenade group (2 cells, pocket capacity): out again before the MON-50 (a grenade too)
+    c.send(pocket_entry(snow, 1884, 15, 100, 0));
+    e.pump(&mut [&mut c]);
+    c.take();
+    assert!(!e.store.load_profile(c.account).unwrap().slots.contains_key(&15));
     // 6. opened with gold (46 09, 200 gold): the popup buy goes in at the silver price
     c.send(Request::Shop(Q46::BuySpecific { dict: 736 }));
     e.pump(&mut [&mut c]);

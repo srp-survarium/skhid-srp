@@ -1,6 +1,5 @@
 package survarium.controls
 {
-   import flash.display.DisplayObjectContainer;
    import flash.display.Shape;
    import flash.filters.GlowFilter;
    import survarium.modes.RevealedPlaces;
@@ -21,43 +20,6 @@ package survarium.controls
          graphics.drawCircle(0,0,RADIUS);
          graphics.endFill();
          filters = [new GlowFilter(0,0.8,4,4,2)];
-      }
-
-      // The mark on `dot` (on) or none; one at most, under its name.
-      public static function mark(dot:DisplayObjectContainer, on:Boolean) : void
-      {
-         var mark:RevealedMark = null;
-         for(var i:int = 0; i < dot.numChildren; i++)
-         {
-            if(dot.getChildAt(i) is RevealedMark)
-            {
-               mark = RevealedMark(dot.getChildAt(i));
-            }
-         }
-         if(!on)
-         {
-            if(mark)
-            {
-               dot.removeChild(mark);
-            }
-            return;
-         }
-         if(!mark)
-         {
-            dot.addChildAt(new RevealedMark(),0);
-         }
-      }
-
-      public static function marked(dot:DisplayObjectContainer) : Boolean
-      {
-         for(var i:int = 0; i < dot.numChildren; i++)
-         {
-            if(dot.getChildAt(i) is RevealedMark)
-            {
-               return true;
-            }
-         }
-         return false;
       }
    }
 }

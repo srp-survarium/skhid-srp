@@ -6,6 +6,7 @@ package
    public class HarnessExternal
    {
       public static var calls:Array = [];
+      public static var lastArguments:Object = {};
 
       public function HarnessExternal()
       {
@@ -20,6 +21,7 @@ package
       public static function call(functionName:String, ... args) : *
       {
          calls.push(functionName);
+         lastArguments[functionName] = args;
          return null;
       }
 

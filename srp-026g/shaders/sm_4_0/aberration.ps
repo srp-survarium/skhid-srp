@@ -1,0 +1,161 @@
+// The last post-process pass (renderer-026g.md 10.1; effect_aberration_and_sharpen<a,b,c>,
+// stage_postprocess::execute 0x1B33D4..0x1B34E1): the frame's chromatic aberration (ABERRATION),
+// its sharpen against the downsampled frame (SHARPEN) and its film grain (GRAIN), as 0.26g's
+// aberration.ps draws them (its blobs' code, `fxc /dumpbin`), and, in the permutations with the
+// aberration, the overdose's look (exe patch 94, medicines.md "The overdose's look") while
+// aberration_parameters.w carries it: 0 in 0.26g, which leaves the pass as it was.
+//
+// Build: fxc /Zpr /O3 /T ps_4_0 /E main /D ABERRATION=<0|1> /D SHARPEN=<0|1> /D GRAIN=<0|1>
+// (overdose_pack.py: the permutation _____<ABERRATION><SHARPEN>___..._<GRAIN>___...).
+
+// The overdose's strength, to tune by eye: 1 as made, 0 none of it, 2 twice as much of every part.
+static const float OVERDOSE_STRENGTH = 1.0;
+// Its overexposure (the lights blown out, pulsing with each heartbeat) apart: 1 as made.
+static const float OVERDOSE_GLARE = 1.0;
+
+#ifndef ABERRATION
+#define ABERRATION 0
+#endif
+#ifndef SHARPEN
+#define SHARPEN 0
+#endif
+#ifndef GRAIN
+#define GRAIN 0
+#endif
+
+// $Globals (b0)
+float4 aberration_parameters;   // x red's amount, y blue's, z the sharpen's, w the overdose's
+float4 image_grain_parameters;  // xy the noise's offset, z its amount
+
+cbuffer static_globals : register(b1)
+{
+    row_major float4x4 m_P;
+    row_major float4x4 m_VP;
+    row_major float3x4 m_V;
+    row_major float3x4 m_V2W;
+    float4 screen_res;              // xy the size, zw its inverse
+    float4 atmosphere_parameters0;
+    float4 atmosphere_parameters1;
+    float4 atmosphere_parameters2;
+    float4 atmosphere_parameters3;
+    float4 near_far_invn_invf;
+    float3 eye_position;
+    float3 eye_direction;
+    float3 to_sun_direction;
+    float3 to_sun_direction_view_space;
+    float3 sun_color;
+    float cascaded_shadow_map_pixel_size;
+    float scene_time;
+};
+
+#if GRAIN
+SamplerState s_nofilter;
+#endif
+#if SHARPEN
+SamplerState s_linear;
+#endif
+SamplerState s_material1;
+Texture2D t_frame_color;
+#if SHARPEN
+Texture2D t_frame_color_downsampled;
+#endif
+#if GRAIN
+Texture2D t_grain_noise;
+#endif
+
+struct Input
+{
+    float4 position : SV_POSITION;
+    float2 uv : TEXCOORD0;
+};
+
+float3 frame(float2 uv)
+{
+    return t_frame_color.SampleLevel(s_material1, uv, 0).rgb;
+}
+
+#if ABERRATION
+// The frame, its colours squared (the pass's own light: sharpen's), blurred over `radius`: the
+// middle, four taps at half of it, four on the diagonals at all of it.
+float3 light9(float2 uv, float2 radius)
+{
+    float3 sum = 0.0;
+    [unroll] for (int i = 0; i < 9; i++)
+    {
+        float2 at = i == 0 ? 0.0 : (i < 5 ? 0.5 * float2((i == 1) - (i == 2), (i == 3) - (i == 4))
+                                          : 0.7071 * float2(i < 7 ? 1.0 : -1.0, (i & 1) ? 1.0 : -1.0));
+        float3 c = frame(uv + at * radius);
+        sum += c * c;
+    }
+    return sum / 9.0;
+}
+
+// The overdose over `colour` at `uv`, `carried` the exe's 1 + the overlap's thousandths of its
+// full (5 s) + the heartbeat's pulse (0 to 1, its fraction).
+float3 overdose(float3 colour, float2 uv, float carried)
+{
+    float level = floor(carried - 1.0) * 0.001;
+    float pulse = frac(carried);
+    float k = OVERDOSE_STRENGTH;
+    float aspect = screen_res.y * screen_res.z;   // height / width
+    // a sway with the beat
+    float2 sway = k * pulse * 0.004 * float2(sin(uv.y * 9.0 + level * 20.0), cos(uv.x * 7.0 + level * 17.0));
+    float2 at = uv + sway;
+    // the view blurred and doubled: a second copy offset, drifting round as the overlap goes on
+    float spread = k * (0.002 + 0.009 * level);
+    float3 light = lerp(colour * colour, light9(at, float2(spread * aspect, spread)), saturate(1.5 * k * level));
+    float turn = 0.8 + 4.0 * level;
+    float2 apart = k * (0.006 + 0.03 * level) * (1.0 + 0.3 * pulse) * float2(cos(turn) * aspect, 0.6 * sin(turn));
+    float3 ghost = light9(at + apart, 1.5 * float2(spread * aspect, spread));
+    light = lerp(light, ghost, 0.45 * saturate(k * (0.3 + 0.7 * level)));
+    // overexposure: everything brighter with each beat, the bright parts spilling round them
+    float reach = 0.02 + 0.03 * level;
+    float3 spill = 0.0;
+    [unroll] for (int i = 0; i < 8; i++)
+    {
+        float a = 0.785398 * i + 0.3;
+        float3 s = frame(at + reach * float2(cos(a) * aspect, sin(a)));
+        spill += max(s * s - 0.35, 0.0);
+    }
+    float glare = k * OVERDOSE_GLARE;
+    light = light * (1.0 + glare * (0.4 + 0.6 * level) * (0.5 + pulse))
+          + spill * (0.125 * glare * (1.5 + 2.5 * level) * (0.6 + 0.4 * pulse));
+    float3 result = sqrt(saturate(light));
+    // the colours: more saturated and a sick warm tint, both with the beat
+    float grey = dot(result, float3(0.299, 0.587, 0.114));
+    result = lerp(grey.xxx, result, 1.0 + 0.7 * k * (0.4 + 0.6 * pulse) * (0.3 + 0.7 * level));
+    result *= lerp(1.0.xxx, float3(1.12, 1.06, 0.72), saturate(k * (0.25 + 0.35 * pulse) * (0.4 + 0.6 * level)));
+    return saturate(result);
+}
+#endif
+
+float4 main(Input input) : SV_TARGET
+{
+    float2 uv = input.uv;
+#if ABERRATION
+    float2 centred = uv - 0.5;
+    float3 colour;
+    colour.r = frame(centred * (1.0 + aberration_parameters.x * screen_res.z) + 0.5).r;
+    colour.g = frame(uv).g;
+    colour.b = frame(centred * (1.0 - aberration_parameters.y * screen_res.w) + 0.5).b;
+#else
+    float3 colour = frame(uv);
+#endif
+#if SHARPEN
+    float3 soft = t_frame_color_downsampled.SampleLevel(s_linear, uv, 0).rgb;
+    soft *= soft;
+    colour = sqrt(aberration_parameters.z * (colour * colour - soft) + soft);
+#endif
+#if ABERRATION
+    [branch] if (aberration_parameters.w > 0.5)
+    {
+        colour = overdose(colour, uv, aberration_parameters.w);
+    }
+#endif
+#if GRAIN
+    float2 tile = (image_grain_parameters.xy * 2.0 + uv - 1.0) * screen_res.xy * 0.015625;
+    float3 noise = t_grain_noise.SampleLevel(s_nofilter, tile, 0).rgb;
+    colour = saturate(noise * (pow(colour, 0.6) * image_grain_parameters.z) + colour);
+#endif
+    return float4(colour, 0.0);
+}

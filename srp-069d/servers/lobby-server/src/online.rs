@@ -93,8 +93,51 @@ pub struct BotFill {
     pub ignore_players: bool,
 }
 
-/// At most this many players per team in a bot-filled match (CHOICE); bots fill each team up to it.
-pub const BOT_TEAM_MAX: usize = 6;
+/// Hard cap of AI players per team (CHOICE): the most the `bots_per_team` setting allows. The exe holds 20 player
+/// records and 20 AI controllers per match (PROVEN), so 8 + 8 fit.
+pub const BOT_TEAM_MAX: usize = 8;
+
+/// Patrol graphs per team of every level project the PvP AI plays (`server_objects.patrol_graphs` by `team_id`: 8 per
+/// team in each project of the bot-playable rows, 9 in one; PROVEN data, and the world host logs [8, 8]). A PvP bot
+/// claims a FREE graph of its own team at its start and at each respawn and frees it at death; with none free the
+/// pick reads an uninitialised index (PROVEN path), so a team never gets more bots than this. The lobby has no
+/// per-project count: this minimum stands for every bot-playable row, and the world host refuses a match whose team
+/// has more bots than graphs.
+pub const PATROL_GRAPHS_PER_TEAM: usize = 8;
+
+/// What set the AI players per team of a bot-filled match ([`bot_team_cap`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BotCapBy {
+    /// the operator's `bots_per_team` ([`crate::LobbyConfig::bots_per_team`])
+    Setting,
+    /// half the row's match size ([`match_size`])
+    MatchSize,
+    /// [`PATROL_GRAPHS_PER_TEAM`]
+    Graphs,
+    /// [`BOT_TEAM_MAX`]
+    HardCap,
+}
+
+impl BotCapBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            BotCapBy::Setting => "setting",
+            BotCapBy::MatchSize => "match size",
+            BotCapBy::Graphs => "patrol graphs",
+            BotCapBy::HardCap => "hard cap",
+        }
+    }
+}
+
+/// Players (humans and AI) per team of a bot-filled match of `size` players: the smallest of the `setting`,
+/// [`BOT_TEAM_MAX`], half the match size and [`PATROL_GRAPHS_PER_TEAM`], at least 1, with the limit that set it (the
+/// first of those on a tie).
+pub fn bot_team_cap(setting: usize, size: u32) -> (usize, BotCapBy) {
+    let half = (size as usize / 2).max(1);
+    let limits = [(setting, BotCapBy::Setting), (half, BotCapBy::MatchSize), (PATROL_GRAPHS_PER_TEAM, BotCapBy::Graphs), (BOT_TEAM_MAX, BotCapBy::HardCap)];
+    let (cap, by) = limits.into_iter().min_by_key(|(n, _)| *n).unwrap_or((1, BotCapBy::Setting));
+    (cap.max(1), by)
+}
 
 /// Modes the exe's AI cannot play: Search and Destroy. A PvP bot claims a team patrol graph of the level project
 /// (`server_objects`, loader 0x2003E3430); the S&D projects carry none (world host on level_02_day_sad_v3,
@@ -302,6 +345,12 @@ pub trait OnlineMatches: Send + Sync {
     fn leave_dropped(&self, _match_id: u32, _account: AccountId) -> bool {
         false
     }
+    /// The world host's room for new matches as the hook last read it, its own starts since counted in
+    /// ([`crate::host_room`]); the queues start only matches that fit it. None = no world host or no status (the link is
+    /// down): the queues choose as without one. Never blocks. Default: None.
+    fn host_room(&self) -> Option<crate::host_room::HostRoom> {
+        None
+    }
 }
 
 /// A player who left a running online match.
@@ -414,6 +463,9 @@ struct SeatState {
     squad: Option<u32>,
     /// the seat's `82` (rejoin: sent again to bring a dropped player back)
     connect: ConnectToMatch,
+    /// the login session the match server got with the seat (C9 is checked against it); a rejoin after a new sign-in
+    /// hands the new one over
+    session: Option<u32>,
     /// achievements 415-417: the most random modifiers on one item per options profile of the loadout the match was
     /// started with ([`crate::achievements::start_mods`])
     start_mods: Vec<u32>,
@@ -548,14 +600,27 @@ pub struct OnlineBook {
     of: BTreeMap<AccountId, u32>,
     /// A bot-filled start failed; the next try waits until then (the tick would retry it every pass)
     bot_retry: Option<Instant>,
+    /// A PvP queue group the world host's room held: tried again from the tick ([`crate::host_room::Held`])
+    pvp_held: crate::host_room::Held,
     /// PvP matches whose result went out: the match server closes them after their result at that time
     /// ([`PVP_END_AFTER_RESULT`])
     close_after: Vec<(u32, Instant)>,
-    /// PvP end screen: players whose `85 00` waits until the match server let go of the match (match id, account, cap)
-    release_after: Vec<(u32, AccountId, Instant)>,
+    /// PvP end screen: players whose `85 00` waits until the match server let go of the match
+    release_after: Vec<Release>,
     /// per player: the match id and the world data (its bots) of his last bot-filled PvP result, for the result
     /// window's `38 00` on a bot row (details.rs)
     result_bots: BTreeMap<AccountId, (u32, crate::match_data::SharedWorld)>,
+}
+
+/// PvP end screen: a player whose `85 00` waits until the match server let go of the match, at most until `cap`.
+#[derive(Debug, Clone)]
+struct Release {
+    match_id: u32,
+    account: AccountId,
+    cap: Instant,
+    /// the seat's `82` values: the login pushes' `85 02` meanwhile ([`login_queue_state`])
+    order: u32,
+    side: u8,
 }
 
 impl OnlineBook {
@@ -684,24 +749,43 @@ fn row_of(cx: &Ctx, p: &crate::queue::Pick) -> Option<game_data::ModeRow> {
     cx.lobby.data.matches.modes().iter().find(|r| crate::queue::Pick::of(r) == *p).cloned()
 }
 
+/// Why a queue group did not become a match.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum NoMatch {
+    /// nobody can play together yet: keep searching
+    Wait,
+    /// a group could play, but the world host has no room for any of its rows now ([`crate::host_room`]): it stays
+    /// queued and is tried again shortly; `key` = the group's shared mask, `kind` and `room` for the log line
+    Held { key: u32, kind: crate::host_room::HoldKind, room: crate::host_room::HostRoom },
+    /// no way to start (no hook, no served row)
+    Off,
+}
+
+/// The served rows with their level projects ([`crate::host_room::scope`]).
+fn with_projects(cx: &Ctx, rows: &[crate::queue::Pick]) -> Vec<(crate::queue::Pick, String)> {
+    rows.iter().filter_map(|p| row_of(cx, p).map(|r| (*p, r.project))).collect()
+}
+
 /// The queue's group and data row: with `online_queue` (a test-only override) every match is that one row
 /// and any group of the queue; otherwise a group whose tickets share a playable mode
 /// ([`crate::queue::PvpQueue::group_for_kinds`]; `unrated_only` for a bot fill) and the queue's pick among the rows the
-/// match server serves ([`crate::queue::PvpQueue::pick`]: mode, map, then the variation and weather drawn).
-/// Err(true) = nobody can play yet (keep searching), Err(false) = no way to start.
-fn queue_group(cx: &Ctx, needed: u32, unrated_only: bool, now_unix: i64) -> Result<QueueMatch, bool> {
-    let hook = cx.lobby.online.as_ref().ok_or(false)?;
+/// match server serves and the world host has room for ([`crate::host_room::scope`], [`crate::queue::PvpQueue::pick_in`]:
+/// mode, map, then the variation and weather).
+fn queue_group(cx: &Ctx, needed: u32, unrated_only: bool, now_unix: i64) -> Result<QueueMatch, NoMatch> {
+    let hook = cx.lobby.online.as_ref().ok_or(NoMatch::Off)?;
     let q = &cx.registry.queue;
     if let Some((map, mode, weather)) = cx.lobby.cfg.online_queue {
         if !hook.available(map, mode) {
-            return Err(false);
+            return Err(NoMatch::Off);
         }
-        let row = cx.lobby.data.matches.resolve_map(map, mode, weather).cloned().ok_or(false)?;
+        let row = cx.lobby.data.matches.resolve_map(map, mode, weather).cloned().ok_or(NoMatch::Off)?;
         if unrated_only && !bots_play(mode) {
-            return Err(true);
+            return Err(NoMatch::Wait);
         }
         let g = if unrated_only { q.group_for_unrated(needed, |_| true).map(|g| g.0) } else { Some(q.group(needed)) };
-        return g.filter(|g| !g.is_empty()).map(|group| QueueMatch { group, row, pinned: Some(weather) }).ok_or(true);
+        let only = vec![crate::queue::Pick::of(&row)];
+        let scope = crate::host_room::Scope::Rotation { served: only.clone(), rows: only, avoid: vec![] };
+        return g.filter(|g| !g.is_empty()).map(|group| QueueMatch { group, row, pinned: Some(weather), scope }).ok_or(NoMatch::Wait);
     }
     let mut rows = playable_rows(cx);
     if unrated_only {
@@ -709,14 +793,61 @@ fn queue_group(cx: &Ctx, needed: u32, unrated_only: bool, now_unix: i64) -> Resu
         rows.retain(|r| bots_play(r.mode));
     }
     if rows.is_empty() {
-        return Err(unrated_only);
+        return Err(if unrated_only { NoMatch::Wait } else { NoMatch::Off });
     }
-    let playable = |m: u32, rated: bool| q.choose(m, rated, &rows, now_unix).is_some();
-    let (g, mask) = if unrated_only { q.group_for_unrated(needed, |m| playable(m, false)) } else { q.group_for_kinds(needed, playable) }.ok_or(true)?;
+    // the world host's room: the rotation when a map can load, else the loaded maps with room, else hold
+    let room = hook.host_room();
+    let scope = crate::host_room::scope(&with_projects(cx, &rows), room.as_ref());
+    let (g, mask) = match q.group_in(needed, unrated_only, &rows, &scope, now_unix) {
+        crate::queue::Forms::Group(g, mask) => (g, mask),
+        crate::queue::Forms::Wait => return Err(NoMatch::Wait),
+        // a scope that left rows out has a status
+        crate::queue::Forms::Held(key) => match room {
+            Some(room) => return Err(NoMatch::Held { key, kind: crate::host_room::HoldKind::of(&room), room }),
+            None => return Err(NoMatch::Wait),
+        },
+    };
     let rated = g.first().is_some_and(|t| t.rated);
-    let p = cx.lobby.roll(|d| q.pick_random(mask, rated, &rows, now_unix, |n| d.below(n.max(1)))).ok_or(true)?;
-    let row = row_of(cx, &p).ok_or(false)?;
-    Ok(QueueMatch { group: g, row, pinned: None })
+    let p = cx.lobby.roll(|d| q.pick_in(mask, rated, &scope, now_unix, |n| d.below(n.max(1)))).ok_or(NoMatch::Wait)?;
+    let row = row_of(cx, &p).ok_or(NoMatch::Off)?;
+    if let (crate::host_room::Scope::Loaded { open, avoid, .. }, Some(room)) = (&scope, room.as_ref()) {
+        log_narrowed(cx, room, open, avoid, &row, mask, rated);
+    }
+    Ok(QueueMatch { group: g, row, pinned: None, scope })
+}
+
+/// The log line of a queue match narrowed to the loaded maps: the candidates of its mode with their last starts, the
+/// map the world host drains, the avoided rows (idle maps, the drained one) and why this one was picked.
+fn log_narrowed(cx: &Ctx, room: &crate::host_room::HostRoom, open: &[crate::queue::Pick], avoid: &[crate::queue::Pick], row: &game_data::ModeRow, mask: u32, rated: bool) {
+    let q = &cx.registry.queue;
+    let of_mode: Vec<String> = open
+        .iter()
+        .filter(|p| p.mode == row.mode)
+        .map(|p| {
+            let (map, own) = q.last_start(p);
+            let name = row_of(cx, p).map_or_else(|| format!("{p:?}"), |r| r.project);
+            let when = |s: u64| if s == 0 { "never".to_string() } else { format!("#{s}") };
+            format!("{name} (map last started {}, this variant {})", when(map), when(own))
+        })
+        .collect();
+    let modes: std::collections::BTreeSet<u32> = open.iter().map(|p| p.mode).collect();
+    let drained = crate::host_room::drain_map(&room.status).map_or(String::new(), |d| format!("; the world host drains {} (loaded {} s): no new match while another fits", d.project, d.loaded_secs));
+    let avoided = if avoid.contains(&crate::queue::Pick::of(row)) {
+        format!("; {} is avoided (idle, or drained) and taken: no other loaded map fits the group", row.project)
+    } else if avoid.is_empty() {
+        String::new()
+    } else {
+        format!("; {} avoided row(s): idle maps and the drained one, taken only when nothing else fits", avoid.len())
+    };
+    log::info!(
+        "queue: no new map can load: narrowed to the {} loaded row(s) with room (modes {modes:?}; {}){drained}{avoided}; group mask {mask:#x} rated {rated}: mode {} (its last queue match the oldest of the group's modes{}), candidates {}: picked {} (the map started the longest ago, then the variant started the longest ago)",
+        open.len(),
+        room.describe(),
+        row.mode,
+        if rated { ", ranked: the slot's mode" } else { "" },
+        of_mode.join(", "),
+        row.project
+    );
 }
 
 /// A queue group and the data row of its match.
@@ -725,6 +856,8 @@ struct QueueMatch {
     row: game_data::ModeRow,
     /// the test override's third value: the match is created as before the pick existed (`create(map, mode, value)`)
     pinned: Option<u32>,
+    /// the rows the world host had room for (the ranked fall-through draws from them too)
+    scope: crate::host_room::Scope,
 }
 
 impl QueueMatch {
@@ -747,8 +880,13 @@ pub fn queue_start(cx: &mut Ctx, now_unix: i64) -> QueueStart {
         Ok(x) => x,
         // fewer than `online_min_players` share a playable mode so far: they keep searching (the fallback would refuse
         // them at the smallest row minimum, which can be below the operator's group size)
-        Err(true) => return QueueStart::Wait,
-        Err(false) => return QueueStart::Fallback,
+        Err(NoMatch::Wait) => return QueueStart::Wait,
+        // the world host has no room for this group now: it keeps searching and is tried again (tick)
+        Err(NoMatch::Held { key, kind, room }) => {
+            cx.registry.online.pvp_held.hold(cx.now, "queue", key, kind, &room);
+            return QueueStart::Wait;
+        }
+        Err(NoMatch::Off) => return QueueStart::Fallback,
     };
     let rated = qm.group[0].rated;
     let split = |row: &game_data::ModeRow| {
@@ -759,7 +897,7 @@ pub fn queue_start(cx: &mut Ctx, now_unix: i64) -> QueueStart {
         Some(x) => x,
         // ranked: the slot's mode cannot form this match (e.g. Search and Destroy's 5 + 5 seats under the operator's
         // group size): the next rotation mode that can (queue::ranked_order, CHOICE)
-        None if rated && qm.pinned.is_none() => match ranked_fall_through(cx, qm.row.mode, now_unix, &split) {
+        None if rated && qm.pinned.is_none() => match ranked_fall_through(cx, &qm.scope, qm.row.mode, now_unix, &split) {
             Some((row, x)) => {
                 log::info!("queue: ranked slot mode {} cannot form this match ({} tickets): falls through to mode {} ({})", qm.row.mode, qm.group.len(), row.mode, row.project);
                 qm.row = row;
@@ -779,6 +917,7 @@ pub fn queue_start(cx: &mut Ctx, now_unix: i64) -> QueueStart {
             let taken: Vec<Ticket> = group.into_iter().filter(|t| used.contains(&t.order)).collect();
             cx.registry.queue.record_start(&taken, now_unix);
             cx.registry.queue.note_pick(crate::queue::Pick::of(&row));
+            cx.registry.online.pvp_held.started();
             log::info!("online match {id:#x} started from the queue ({} tickets): {} (map {map} mode {mode} weather {weather})", taken.len(), row.project);
             QueueStart::Started
         }
@@ -793,16 +932,16 @@ pub fn queue_start(cx: &mut Ctx, now_unix: i64) -> QueueStart {
 type Split = ([Vec<AccountId>; 2], Vec<u32>);
 
 /// The ranked fall-through of [`queue_start`] (CHOICE, [`crate::queue::ranked_order`]): the modes after `failed` in the
-/// slot's order, each with its ranked rows the match server serves; the first whose drawn row `split`s the group into
-/// two teams. None = no ranked mode can form this match yet (the group keeps searching).
-fn ranked_fall_through(cx: &Ctx, failed: u32, now_unix: i64, split: &dyn Fn(&game_data::ModeRow) -> Option<Split>) -> Option<(game_data::ModeRow, Split)> {
-    let rows = playable_rows(cx);
+/// slot's order, each with its ranked rows the match server serves and the world host has room for (`scope`, the
+/// group's); the first whose drawn row `split`s the group into two teams. None = no ranked mode can form this match yet
+/// (the group keeps searching).
+fn ranked_fall_through(cx: &Ctx, scope: &crate::host_room::Scope, failed: u32, now_unix: i64, split: &dyn Fn(&game_data::ModeRow) -> Option<Split>) -> Option<(game_data::ModeRow, Split)> {
     let q = &cx.registry.queue;
     let order = crate::queue::ranked_order(now_unix);
     let after = order.iter().position(|m| *m == failed).map_or(0, |i| i + 1);
     for &m in &order[after..] {
-        let of_mode: Vec<crate::queue::Pick> = rows.iter().filter(|r| r.mode == m).copied().collect();
-        let Some(p) = cx.lobby.roll(|d| q.pick_random(0, true, &of_mode, now_unix, |n| d.below(n.max(1)))) else { continue };
+        let of_mode = scope.of_mode(m);
+        let Some(p) = cx.lobby.roll(|d| q.pick_in(0, true, &of_mode, now_unix, |n| d.below(n.max(1)))) else { continue };
         let Some(row) = row_of(cx, &p) else { continue };
         if let Some(x) = split(&row) {
             return Some((row, x));
@@ -866,7 +1005,7 @@ pub fn bot_level(cx: &Ctx, humans: &[AccountId]) -> u32 {
 
 /// A queue search that waited [`crate::LobbyConfig::online_bot_wait`] without a full group starts a match with the
 /// humans that share a playable mode with it (at least one; no minimum of [`queue_start`]) and AI players up to
-/// [`BOT_TEAM_MAX`] per team, on any mode the humans ticked. Only unrated searches: ranked stays humans-only
+/// [`bot_team_cap`] per team, on any mode the humans ticked. Only unrated searches: ranked stays humans-only
 /// (CHOICE). Only when the hook can drive bots. Called from [`tick`].
 pub fn queue_bot_fill(cx: &mut Ctx, now_unix: i64) {
     let Some(wait) = cx.lobby.cfg.online_bot_wait else { return };
@@ -882,31 +1021,41 @@ pub fn queue_bot_fill(cx: &mut Ctx, now_unix: i64) {
     if !cx.registry.queue.oldest_since(false).is_some_and(|s| now_unix - s >= wait.as_secs() as i64) {
         return;
     }
-    let Ok(qm) = queue_group(cx, 1, true, now_unix) else { return };
+    let qm = match queue_group(cx, 1, true, now_unix) {
+        Ok(qm) => qm,
+        // the world host has no room for it now: logged once per reason, tried again on a later tick
+        Err(NoMatch::Held { key, kind, room }) => {
+            cx.registry.online.pvp_held.hold(cx.now, "queue with AI players", key, kind, &room);
+            return;
+        }
+        Err(_) => return,
+    };
     let (third, row_arg) = qm.target();
     let (row, group) = (qm.row.clone(), qm.group.clone());
     if group.is_empty() || group.iter().any(|t| t.rated) || !due(&group) {
         return;
     }
     let (map, mode) = (row.map, row.mode);
-    let cap = (match_size(&row) as usize / 2).clamp(1, BOT_TEAM_MAX);
+    let (cap, by) = bot_team_cap(cx.lobby.cfg.bots_per_team, match_size(&row));
     let Some((teams, used, need)) = bot_fill_plan(&group, cap) else { return };
     let humans: Vec<AccountId> = teams.iter().flatten().copied().collect();
     let level = bot_level(cx, &humans);
     let kind = MatchKind::Random;
     log::info!(
-        "queue: {} human(s) waited {} s or more: a match on {} (map {map} mode {mode}) with {} + {} AI players at level {level}",
+        "queue: {} human(s) waited {} s or more: a match on {} (map {map} mode {mode}) with {} + {} AI players at level {level}, {cap} per team (by {})",
         humans.len(),
         wait.as_secs(),
         row.project,
         need[0],
-        need[1]
+        need[1],
+        by.as_str()
     );
     match start_with(cx, map, mode, third, kind, teams, Some(BotFill { need, level, ignore_players: false }), row_arg) {
         Ok(id) => {
             let taken: Vec<Ticket> = group.into_iter().filter(|t| used.contains(&t.order)).collect();
             cx.registry.queue.record_start(&taken, now_unix);
             cx.registry.queue.note_pick(crate::queue::Pick::of(&row));
+            cx.registry.online.pvp_held.started();
             cx.registry.online.bot_retry = None;
             log::info!("online match {id:#x} started from the queue with AI players ({} tickets)", taken.len());
         }
@@ -931,9 +1080,25 @@ fn start_with(cx: &mut Ctx, map: u32, mode: u32, weather: u32, kind: MatchKind, 
     }
     // a premium profile that ended is not used for the loadout (profiles.rs); each player's booster cost row is his
     // booster level ([`booster_level`]: the client's own rule)
+    let mut switched = vec![];
     for &a in teams.iter().flatten() {
-        crate::profiles::ensure_playable(&cx.lobby.store, a);
+        let look = crate::squads::look_before(cx, a);
+        if crate::profiles::ensure_playable(&cx.lobby.store, a) {
+            switched.push((a, look));
+        }
     }
+    let r = start_seated(cx, &*hook, map, mode, weather, kind, teams, bots, row);
+    // the fallback changed the look: the squad mates' AE (after the seats went in-match: a mate in this match gets it
+    // when he is back in the lobby, squads::look_changed)
+    for (a, look) in switched {
+        crate::squads::look_changed(cx, a, look, "premium profile fallback at an online start");
+    }
+    r
+}
+
+/// [`start_with`] after the profile check: the seats, the match server's create, the `82`s.
+#[allow(clippy::too_many_arguments)]
+fn start_seated(cx: &mut Ctx, hook: &dyn OnlineMatches, map: u32, mode: u32, weather: u32, kind: MatchKind, teams: [Vec<AccountId>; 2], bots: Option<BotFill>, row: Option<&game_data::ModeRow>) -> Result<u32, String> {
     let mut seats = vec![];
     for (team, accounts) in teams.iter().enumerate() {
         for &a in accounts {
@@ -1013,7 +1178,7 @@ fn start_with(cx: &mut Ctx, map: u32, mode: u32, weather: u32, kind: MatchKind, 
         let (in_squad, in_clan_squad) = squad_flags(&cx.lobby.store, &cx.registry.squads, s.account);
         let squad = cx.registry.squads.squad_of(s.account).filter(|q| q.members.len() > 1).map(|q| q.id);
         let start_mods = crate::achievements::start_mods(&s.profile, crate::premium::unix_now());
-        states.push(SeatState { account: s.account, team: s.team, in_squad, in_clan_squad, hero: s.hero, squad, connect, start_mods });
+        states.push(SeatState { account: s.account, team: s.team, in_squad, in_clan_squad, hero: s.hero, squad, connect, session: s.session, start_mods });
     }
     cx.registry.online.matches.insert(
         t.match_id,
@@ -1148,6 +1313,15 @@ pub fn tick(cx: &mut Ctx) {
         let r = queue_start(cx, now);
         log::debug!("queue: ranked mode slot {} (mode {}): {r:?}", now.div_euclid(crate::queue::RANKED_SLOT_SECS), crate::queue::ranked_mode(now));
     }
+    // a group the world host's room held: tried again (a map may have freed or become loadable; nobody joins to trigger
+    // the queue then); a new hold sets the next try
+    if cx.registry.online.pvp_held.due(cx.now) && !cx.registry.queue.is_empty() {
+        let r = queue_start(cx, now);
+        log::debug!("queue: held group tried again: {r:?}");
+    }
+    if cx.registry.pve.held.due(cx.now) && !cx.registry.pve.is_empty() {
+        crate::pve::start_full(cx);
+    }
     // the world host's outcomes first: a PvE result made from them carries the world's counters
     for o in hook.take_outcomes() {
         on_host_outcome(cx, o);
@@ -1161,7 +1335,10 @@ pub fn tick(cx: &mut Ctx) {
     // connection times out (close_current_match(0) -> 0x2001783C0, shown only while the 85 state is not 0). His seat's
     // `82` goes out again: the 82 handler closes a match still loaded and connects (0x20018E276..0x20018E30B).
     for l in hook.take_dropped() {
-        if !offer_rejoin(cx, &*hook, l.match_id, l.account, None, "dropped (silence or disconnect)") {
+        // a player who signed in again before the match server noticed the drop (a restarted game: new login session)
+        // gets the rejoin with his new session, else the match server would refuse his C9
+        let session = new_session(cx, l.match_id, l.account);
+        if !offer_rejoin(cx, &*hook, l.match_id, l.account, session, "dropped (silence or disconnect)") {
             // no rejoin after all (the match is ending, the slot is gone): free him as a leaver
             release_left(cx, &l);
         }
@@ -1186,14 +1363,15 @@ pub fn tick(cx: &mut Ctx) {
     // PvP end screen: the 85 00 once the match server let go of the clients (their closing DFs went out and the
     // connections drained), or at the cap
     let pending = std::mem::take(&mut cx.registry.online.release_after);
-    for (id, a, cap) in pending {
+    for r in pending {
+        let (id, a) = (r.match_id, r.account);
         let gone = !hook.has_match(id);
-        if gone || now0 >= cap {
+        if gone || now0 >= r.cap {
             log::info!("online match {id:#x}: account {a} released after the end screen ({})", if gone { "the match server let go of the match" } else { "cap" });
             push(cx, a, S2c::QueueState(QueueState { state: 0 }));
             social::announce(cx, a, social::ST_LOBBY);
         } else {
-            cx.registry.online.release_after.push((id, a, cap));
+            cx.registry.online.release_after.push(r);
         }
     }
     for (id, _) in due {
@@ -1503,7 +1681,8 @@ fn finish(cx: &mut Ctx, id: u32) {
             // a player still in the match world (not dropped) gets his 85 00 only after the match server let go of it
             if hold && !dropped {
                 log::info!("online match {id:#x}: account {} keeps its 85 00 until the match server closed the end screen", s.account);
-                cx.registry.online.release_after.push((id, s.account, cx.now + PVP_RELEASE_CAP));
+                let (order, side) = (s.connect.order_id, s.connect.side);
+                cx.registry.online.release_after.push(Release { match_id: id, account: s.account, cap: cx.now + PVP_RELEASE_CAP, order, side });
                 continue;
             }
             push(cx, s.account, S2c::QueueState(QueueState { state: 0 }));
@@ -1570,14 +1749,83 @@ fn offer_rejoin(cx: &mut Ctx, hook: &dyn OnlineMatches, id: u32, account: Accoun
 
 /// Rejoin after a new sign-in (the game was closed or crashed): an account whose seat is kept gets its `82` once the
 /// client sends its first request after the loading messages (the lobby screen is up then).
+///
+/// The login pushes gave such an account `85 02` (its client shows the in-match lobby state, [`login_queue_state`]). When
+/// the seat cannot come back after all (the match server no longer keeps the slot), the slot is given up at the match
+/// server and the player is released at once (`85 00`, presence lobby), so he never waits in that state for a seat that
+/// is gone. Only when the match server confirms that the slot left: a refused rejoin can also mean that the rejoin
+/// completed, or that the match ended or is closing there, one tick before the lobby took that event. The relay then
+/// refuses the leave too (`leave_dropped`: no dropped slot, or not running any more; a dropped slot stays dropped to the
+/// end), and the event decides (`take_rejoined` keeps him in, [`finish`] gives him the results and `85 00`). A match
+/// that already ended releases him at its end ([`finish`], within the report grace). A seat not marked
+/// dropped yet (the sign-in came before the match server noticed the silence) gets its `82` from the drop event, with
+/// the new session ([`new_session`]).
 pub fn offer_rejoin_after_login(cx: &mut Ctx, account: AccountId) {
     let Some(id) = cx.registry.online.of.get(&account).copied() else { return };
-    if !cx.registry.online.matches.get(&id).is_some_and(|m| m.dropped.contains(&account)) {
+    let Some(m) = cx.registry.online.matches.get(&id) else { return };
+    if !m.dropped.contains(&account) {
         return;
     }
+    let ended = m.ended.is_some();
     let Some(hook) = cx.lobby.online.clone() else { return };
     let session = cx.registry.session_of(account);
-    offer_rejoin(cx, &*hook, id, account, session, "signed in again");
+    if offer_rejoin(cx, &*hook, id, account, session, "signed in again") || ended {
+        return;
+    }
+    // released only when the match server really took the slot out: a refused rejoin can also mean the slot is no longer
+    // dropped (the rejoin completed one tick before the lobby takes the rejoined event) or the match ended or is closing
+    // there (the relay keeps a dropped slot dropped to the end and refuses the leave); an 85 00 then would unload the
+    // match he is back in, or come before his results screen
+    if hook.leave_dropped(id, account) {
+        log::info!("online match {id:#x}: account {account} signed in again but the seat cannot come back: the slot left, released (85 00)");
+        release_left(cx, &Left { match_id: id, account, by_menu: false });
+    } else {
+        log::info!("online match {id:#x}: account {account} signed in again, the seat cannot come back and the match server holds no dropped slot: left to its next event (rejoined / left / ended)");
+    }
+}
+
+/// The account's login session when it differs from the one its seat was started with (a new sign-in), else None.
+fn new_session(cx: &Ctx, id: u32, account: AccountId) -> Option<u32> {
+    let seat = cx.registry.online.matches.get(&id)?.seats.iter().find(|s| s.account == account)?.session;
+    cx.registry.session_of(account).filter(|s| Some(*s) != seat)
+}
+
+/// The `85` of the login pushes (login.rs). A sign-in is also the client's own lobby reconnect (`2E` with its session),
+/// which can come while its match connection still runs the match (the lobby link alone dropped or was replaced). State 0
+/// unloads a loaded match world and returns to the lobby (85 handler 0x2001756D1..0x200175712: its gates `[menu+0x265]`,
+/// `[game+0xF4680]` and the local-match type `vt[0x118]` were all 0 in a running online match, r355), so an account still
+/// in an online match (a seat kept for a rejoin too) or whose end-screen `85 00` is held ([`Release`]) gets `85 02`
+/// instead: state 2 only clears `[menu+0xEBBD4]` and redraws the play buttons (0x2001756C8). It carries the seat's `82`
+/// values (order id, match id, side), the ones the client's own 82 handler stored (0x20018E16B, 0x20018DF3F..0x20018DF59),
+/// so the client's match state stays as it was (the none values -1 / -1 / 3 would set the match id to -1, which the lobby
+/// request senders read as "no match", 0x20018729B / 0x200187EA3 / 0x200187FF6). The `85 00` comes later from the release
+/// that frees the account ([`release_left`], the end-screen release in [`tick`], [`finish`]), pushed to the live peer.
+/// Every other sign-in gets `85 00` as before.
+pub fn login_queue_state(cx: &Ctx, account: AccountId) -> S2c {
+    login_queue_state_of(&cx.registry.online, account)
+}
+
+/// The account is still in an online match or its end-screen `85 00` is held: its client may have the match world
+/// loaded (the login pushes send `85 02`, [`login_queue_state`]; its presence stays "in a match").
+pub fn holds_client(book: &OnlineBook, account: AccountId) -> bool {
+    book.of.contains_key(&account) || book.release_after.iter().any(|r| r.account == account)
+}
+
+fn login_queue_state_of(book: &OnlineBook, account: AccountId) -> S2c {
+    let seat_of = |id: &u32| book.matches.get(id).and_then(|m| m.seats.iter().find(|s| s.account == account)).map(|s| (s.connect.order_id, s.connect.side));
+    let (id, seat, why) = match book.of.get(&account) {
+        Some(id) => (*id, seat_of(id), "in a running online match"),
+        None => match book.release_after.iter().find(|r| r.account == account) {
+            Some(r) => (r.match_id, Some((r.order, r.side)), "its end-screen 85 00 is held"),
+            None => return S2c::QueueState(QueueState { state: 0 }),
+        },
+    };
+    let msg = match seat {
+        Some((order, side)) => protocol::s2c::match_state(order, id, side),
+        None => protocol::s2c::local_match_state(),
+    };
+    log::info!("online match {id:#x}: account {account} signed in {why}: login 85 02 {seat:?} instead of 85 00 (its 85 00 comes with the release)");
+    msg
 }
 
 /// `31` from a player whose seat is kept for a rejoin: he declines it; the slot leaves for good (its leave then releases
@@ -1589,7 +1837,7 @@ pub fn decline_rejoin(cx: &mut Ctx, account: AccountId) -> bool {
     }
     let Some(hook) = cx.lobby.online.clone() else { return false };
     let ok = hook.leave_dropped(id, account);
-    log::info!("online match {id:#x}: account {account} declines the rejoin (31): {}", if ok { "the slot leaves" } else { "unknown at the match server" });
+    log::info!("online match {id:#x}: account {account} declines the rejoin (31): {}", if ok { "the slot leaves" } else { "no dropped slot to take out at the match server (unknown, back in, or the match ended or is closing)" });
     ok
 }
 
@@ -1846,6 +2094,7 @@ fn take_boxes(cx: &mut Ctx, match_id: u32, account: AccountId, boxes: &[(u32, u1
     if boxes.is_empty() {
         return;
     }
+    let look = crate::squads::look_before(cx, account);
     let gd = &cx.lobby.data;
     let name = cx.lobby.store.account(account).ok().flatten().map(|a| a.name).unwrap_or_default();
     let done = crate::dispatch::update_account(cx, account, |p| {
@@ -1875,6 +2124,8 @@ fn take_boxes(cx: &mut Ctx, match_id: u32, account: AccountId, boxes: &[(u32, u1
     if let Some(a) = acct {
         push(cx, account, S2c::Account(a));
     }
+    // the box (its count, or the emptied slot) is part of the worn look: the squad mates' AE
+    crate::squads::look_changed(cx, account, look, "premium ammo box used in a match");
 }
 
 /// Take the after-match charge from the silver (never below 0; a shortfall is logged) and push `8B`.
@@ -2208,5 +2459,49 @@ mod tests {
         // a ticket that fits in neither team is left out
         let (teams, used) = balance(&[t(1, &[1, 2, 3]), t(2, &[4, 5, 6])], 2);
         assert!(teams[0].is_empty() && teams[1].is_empty() && used.is_empty());
+    }
+
+    #[test]
+    fn the_bot_team_cap_is_the_smallest_limit() {
+        // the default setting on the usual rows: 12 players -> 6, 14 -> 6 by the setting, 20 (no size stated) -> 6
+        assert_eq!(bot_team_cap(6, 12), (6, BotCapBy::Setting), "a tie names the setting");
+        assert_eq!(bot_team_cap(6, 14), (6, BotCapBy::Setting));
+        assert_eq!(bot_team_cap(6, 20), (6, BotCapBy::Setting));
+        // 8: the match size bounds the 12- and 14-player rows; 16 and 20 get 8 (the setting, equal to the graphs)
+        assert_eq!(bot_team_cap(8, 12), (6, BotCapBy::MatchSize));
+        assert_eq!(bot_team_cap(8, 14), (7, BotCapBy::MatchSize));
+        assert_eq!(bot_team_cap(8, 16), (8, BotCapBy::Setting));
+        assert_eq!(bot_team_cap(8, 20), (8, BotCapBy::Setting));
+        // over the hard cap (srp refuses such a setting): the patrol graphs come first, then the hard cap
+        assert_eq!(bot_team_cap(12, 20), (8, BotCapBy::Graphs));
+        // a smaller setting, a tiny match, a nonsense 0: always at least one per team
+        assert_eq!(bot_team_cap(3, 20), (3, BotCapBy::Setting));
+        assert_eq!(bot_team_cap(8, 2), (1, BotCapBy::MatchSize));
+        assert_eq!(bot_team_cap(8, 0), (1, BotCapBy::MatchSize));
+        assert_eq!(bot_team_cap(0, 20), (1, BotCapBy::Setting));
+        for s in 1..=BOT_TEAM_MAX {
+            for size in 0..=24 {
+                let (cap, _) = bot_team_cap(s, size);
+                assert!((1..=s).contains(&cap) && cap <= PATROL_GRAPHS_PER_TEAM && cap <= (size as usize / 2).max(1));
+            }
+        }
+    }
+
+    #[test]
+    fn a_bot_fill_of_8_fills_both_teams_to_8() {
+        // one human: alone on team 0, 7 + 8 AI players
+        let (teams, used, need) = bot_fill_plan(&[t(1, &[1])], 8).unwrap();
+        assert_eq!((teams[0].len() + teams[1].len(), used, need), (1, vec![1], [7, 8]));
+        // a squad of 3 and two singles: 5 humans split 3 / 2 (or 2 / 3), every team 8 in all
+        let (teams, used, need) = bot_fill_plan(&[t(1, &[1, 2, 3]), t(2, &[4]), t(3, &[5])], 8).unwrap();
+        assert_eq!(used.len(), 3);
+        assert_eq!([teams[0].len() + need[0], teams[1].len() + need[1]], [8, 8]);
+        assert!(need.iter().all(|n| *n <= PATROL_GRAPHS_PER_TEAM));
+        // 16 humans: no AI player
+        let full: Vec<Ticket> = (1..=16).map(|i| t(i, &[i64::from(i)])).collect();
+        let (teams, _, need) = bot_fill_plan(&full, 8).unwrap();
+        assert_eq!((teams[0].len(), teams[1].len(), need), (8, 8, [0, 0]));
+        // nobody fits (a squad larger than the team): no plan
+        assert!(bot_fill_plan(&[t(1, &[1, 2, 3])], 2).is_none());
     }
 }

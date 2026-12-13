@@ -20,6 +20,7 @@ use alloc::format;
 use alloc::string::String;
 
 use updater_logic::replay::{self, Problem, Request};
+use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 
 use crate::http::{self, HttpError};
@@ -186,8 +187,10 @@ fn fetch(server: &Url, request: &Request, folder: &str, target: &str) -> Result<
     }
     let part = format!("{folder}\\{}", request.part_name());
     let mut last = Problem::Network(server.host.clone());
+    // From the site, by this run's route, decided now.
+    let site = crate::route::decide("replay");
     for attempt in 1..=TRIES {
-        let result = download(server, request, &part);
+        let result = download(&site, server, request, &part);
         match result {
             Ok(()) => {}
             Err(problem) => {
@@ -225,10 +228,11 @@ fn fetch(server: &Url, request: &Request, folder: &str, target: &str) -> Result<
     Err(last)
 }
 
-fn download(server: &Url, request: &Request, part: &str) -> Result<(), Problem> {
+fn download(site: &SiteRoute, server: &Url, request: &Request, part: &str) -> Result<(), Problem> {
     let file = win::DownloadFile::create(part).map_err(|code| Problem::Disk(win::error_text(code)))?;
     let mut written_error = None;
     let result = http::get_stream(
+        site,
         server,
         &request.route(),
         request.size,

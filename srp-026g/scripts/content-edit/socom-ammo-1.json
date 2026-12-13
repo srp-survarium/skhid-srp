@@ -1,0 +1,61 @@
+{
+  "_about": "The SOCOM 16 fires only its own M59 in packs of 20 (the owner, 2026-12-10), as the SCAR-H its own AP (scar-ammo-1). New ammo 2267 copies shared M59 52: its ballistics, faction and icon; ammo.tsv sets its rounds and weight, items.tsv its price (20 a round, as M59), shop.tsv its seller (Scavengers, as M59). The SOCOM's pairing with 52 (compatibility_85) is removed; the Remington 700 and TOZ-122 keep M59. An account's M59 stays. New accounts get 1000 rounds of 2267 as of every ammo (new-account.tsv); the release that ships it gives every older account 1000 once and moves the M59 slots of SOCOM kits (no other M59 gun) onto 2267, by a one-off script on srp.db.",
+  "copy": [
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_7.62x51_ap.options",
+      "from": "gameplay/items/weapons/ammo/ammo_7.62x51_ap.options",
+      "to": "gameplay/items/weapons/ammo/ammo_7.62x51_socom16.options"
+    }
+  ],
+  "replace_string": [
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_7.62x51_socom16.options",
+      "from": "st_ammo_762x51_M59_name",
+      "to": "st_srp_ammo_socom16_name"
+    },
+    {
+      "files": "gameplay/items/weapons/ammo/ammo_7.62x51_socom16.options",
+      "from": "st_ammo_762x51_M59_description",
+      "to": "st_srp_ammo_socom16_desc"
+    }
+  ],
+  "add_entry": [
+    {
+      "files": "gameplay/db_static_dictionaries",
+      "list": "items_dict",
+      "after": {
+        "dict_id": 2266
+      },
+      "like": {
+        "dict_id": 52
+      },
+      "values": {
+        "dict_id": 2267,
+        "name": "ammo_7.62x51_socom16",
+        "cfg_name": "gameplay/items/weapons/ammo/ammo_7.62x51_socom16.options",
+        "base_cost": 200
+      }
+    }
+  ],
+  "remove_key": [
+    {
+      "files": "gameplay/db_static_dictionaries",
+      "keys": [
+        "items_compatibility/compatibility_85"
+      ]
+    }
+  ],
+  "add_value": [
+    {
+      "files": [
+        "gameplay/db_static_dictionaries"
+      ],
+      "table": "items_compatibility",
+      "key": "compatibility_366_2267",
+      "value": {
+        "first_item": 366,
+        "second_item": 2267
+      }
+    }
+  ]
+}

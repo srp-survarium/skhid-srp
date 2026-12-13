@@ -19,9 +19,19 @@
 //! A first-person surface's previous transform is now its world and view
 //! matrices of this frame: its motion is 0 with the object flag, the gun's.
 //! World surfaces keep theirs.
+//!
+//! The flag has to reach every pixel of the first person (the owner,
+//! 2026-11-29: "on some maps motion blur still distorts weapon scopes"). The
+//! pass tests the frame's depth (less-or-equal, no write), and in a strafe
+//! whole triangles of an aimed optic's housing came out behind their own
+//! depth of the frame: unflagged, so the blur moved them with the camera at
+//! 10 cm from the eye and put the wall beside the scope in their place, in
+//! jagged patches. Nothing of the world is ever in front of the first
+//! person, and all of it writes the same vector, so its pass now draws at
+//! the front of the depth range: every surface whole.
 #![forbid(unsafe_code)]
 
-use crate::vostok::motion_vectors::{Matrix, MotionDraw};
+use crate::vostok::motion_vectors::{self, Matrix, MotionDraw};
 use crate::vostok::occlusion::Drawn;
 use crate::vostok::{Context, Flow, NoExit};
 
@@ -48,6 +58,13 @@ pub fn on_previous(ctx: &mut Context<'_>) -> Flow<NoExit> {
     {
         draw.set_previous(held);
     }
+    Flow::Continue
+}
+
+/// `motion_vectors.first_person`: the pass writes every first-person
+/// surface whole.
+pub fn on_first_person(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    motion_vectors::draw_first_person_whole(ctx);
     Flow::Continue
 }
 

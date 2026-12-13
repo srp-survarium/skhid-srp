@@ -323,9 +323,19 @@ pub const JOINT_TABLE: [(Part, Part, Bone, JointKind); JOINTS] = [
 
 /// Whether two parts share a joint (they do not collide with each other).
 pub fn adjacent(a: Part, b: Part) -> bool {
-    JOINT_TABLE
-        .iter()
-        .any(|&(p, c, _, _)| (p == a && c == b) || (p == b && c == a))
+    const NEIGHBOURS: [u16; PARTS] = {
+        assert!(PARTS <= u16::BITS as usize);
+        let mut rows = [0; PARTS];
+        let mut joint = 0;
+        while joint < JOINTS {
+            let (parent, child, _, _) = JOINT_TABLE[joint];
+            rows[parent.index()] |= 1 << child.index();
+            rows[child.index()] |= 1 << parent.index();
+            joint += 1;
+        }
+        rows
+    };
+    NEIGHBOURS[a.index()] & (1 << b.index()) != 0
 }
 
 #[cfg(test)]

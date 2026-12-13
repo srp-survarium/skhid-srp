@@ -183,7 +183,8 @@ pub struct Profile {
     pub name: String,
     /// Slot number (0..22) -> (item index, count).
     pub slots: BTreeMap<u8, (u16, u16)>,
-    /// Modifier id (0..137) -> value; bit i of the 18-byte mask. Empty for the lobby.
+    /// Modifier id (0..137) -> value; bit i of the 18-byte mask, one f32 per set bit in id order (the reader adds each to
+    /// the profile block, 0x2001259E0..0x200125A32). The lobby's 87 carries the learned skills' sums here.
     pub mods: BTreeMap<u16, f32>,
     /// str32: AI sound scheme in matches, empty in the lobby.
     pub voice: String,

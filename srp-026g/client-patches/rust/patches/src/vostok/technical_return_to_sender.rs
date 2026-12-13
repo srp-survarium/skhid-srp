@@ -179,7 +179,7 @@ pub fn offer(viewer: &Player<'_>) -> Option<(f32, Target)> {
 }
 
 /// A grenade's name key (its stack's config ui_desc/text_descriptions/name), copied.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct NameKey([u8; Self::BYTES]);
 
 impl NameKey {

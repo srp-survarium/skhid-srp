@@ -39,8 +39,11 @@ use std::sync::OnceLock;
 use binary_config_parser::tree::ConfigValue;
 use resources_db::checked::{CHECKED, Checked};
 use resources_db::Archive;
+use resources_db::overlay::Overlay;
 pub use resources_db::server::Provenance;
-use resources_db::server::{GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS};
+use resources_db::server::{
+    CLIP_LENGTHS, ClipLengths, GAMEPLAY, LOCALIZATIONS, PROJECT_MARKER, PROJECTS,
+};
 
 /// The server's game data (`srp-game-data build`).
 pub const GAME_DATA_ENV: &str = "SRP_GAME_DATA";
@@ -87,6 +90,11 @@ pub struct GameData {
     /// each its `client_project` cut to its `server_objects` and the client
     /// objects a world saves ([`resources_db::server::objects_of`]).
     projects: BTreeMap<String, Vec<u8>>,
+    /// The length of every animation clip, if the data was made with them
+    /// (`srp-game-data build` since the reload shares were read from the
+    /// clips); older data has none, and what needs a length goes by its
+    /// constant.
+    clip_lengths: Option<ClipLengths>,
     /// The files a match asks the players' games to hash
     /// ([`resources_db::checked`]); none in data made before it had them.
     checked: Checked,
@@ -123,6 +131,13 @@ impl GameData {
         for (project, path) in project_paths {
             projects.insert(project, read(archive, &path)?);
         }
+        let clip_lengths = if archive.files_under("").any(|(path, _)| path == CLIP_LENGTHS) {
+            let text = String::from_utf8(read(archive, CLIP_LENGTHS)?)
+                .map_err(|_| error(format!("{CLIP_LENGTHS}: not UTF-8 text")))?;
+            Some(ClipLengths::parse(&text).map_err(|cause| error(cause.to_string()))?)
+        } else {
+            None
+        };
         let checked = match archive.read(CHECKED).map_err(|cause| error(cause.to_string()))? {
             Some(text) => Checked::parse(&String::from_utf8_lossy(&text))
                 .map_err(|cause| error(cause.to_string()))?,
@@ -133,6 +148,7 @@ impl GameData {
             provenance: data.provenance,
             files,
             projects,
+            clip_lengths,
             checked,
         })
     }
@@ -147,6 +163,8 @@ impl GameData {
             Self::from_archive(&mut archive, TEST_ORIGIN.into()).expect("the test archive reads");
         with_srp_tables(&mut data.files);
         with_pocket_units(&mut data.files);
+        with_removed_kinds(&mut data.files);
+        with_pay_rolls(&mut data.files);
         with_blackout_maps(&mut data.files);
         with_free_for_all_maps(&mut data.files, &mut data.projects);
         with_twists_only_map(&mut data.files);
@@ -172,6 +190,11 @@ impl GameData {
     /// The bytes of the file at `path`, if the archive has it.
     pub fn file(&self, path: &str) -> Option<&[u8]> {
         self.files.get(path).map(Vec::as_slice)
+    }
+
+    /// The length of every animation clip, if the data has them.
+    pub fn clip_lengths(&self) -> Option<&ClipLengths> {
+        self.clip_lengths.as_ref()
     }
 
     /// Whether the archive has the project `project` (a game mode's
@@ -203,6 +226,7 @@ impl GameData {
             provenance: self.provenance.clone(),
             files: self.files.clone(),
             projects: self.projects.clone(),
+            clip_lengths: self.clip_lengths.clone(),
             checked: self.checked.clone(),
         };
         for (path, bytes) in files {
@@ -217,6 +241,13 @@ impl GameData {
         data
     }
 
+    /// This data with the clip lengths `clips` (a test's).
+    #[cfg(any(test, feature = "fixtures"))]
+    pub fn with_clip_lengths(mut self, clips: ClipLengths) -> Self {
+        self.clip_lengths = Some(clips);
+        self
+    }
+
     /// How many files there are: of `gameplay/`, and the localizations.
     pub fn len(&self) -> usize {
         self.files.len()
@@ -224,6 +255,13 @@ impl GameData {
 
     pub fn is_empty(&self) -> bool {
         self.files.is_empty()
+    }
+
+    /// The revision of the base it was made of (`resources.db.base_<n>`,
+    /// `release/build-base`): the patches it names go over that base.
+    /// `None`: made of the game's own `resources.db`.
+    pub fn base_revision(&self) -> Option<u32> {
+        resources_db::server::base_revision(&self.provenance.db.name)
     }
 
     /// What it was made of, in one line for the log: `resources.db` and
@@ -259,6 +297,37 @@ const SRP_TABLES: &[(&str, &str)] = &[
         include_str!("../../../../scripts/content-edit/new-account.tsv"),
     ),
 ];
+
+/// The test data's armour sets ([`super::armour_sets::PATH`]): the Zubr UM-4 with a bonus the
+/// stock data has (weight limit 1124, movement speed 1113), the Keeper's and the OZK-18KB's with
+/// their back pieces (the "Wanderer" container, the "UKV-1" cylinder), named by their vests' texts,
+/// the OZK-18KB with a pocket depth of one unit (1170) as the Heavy armour's.
+/// Not the repository's `sets.tsv`: its exoskeletons, ported pieces and srp's modifications are of
+/// later patches, and a retune of it is no change of what the tests hold.
+pub const TEST_SETS: &str = "key\tvalue\n\
+    zubr_um4/name\tst_ren_torso_6_name\n\
+    zubr_um4/pieces[0]\tren_helmet_6\n\
+    zubr_um4/pieces[1]\tren_torso_6\n\
+    zubr_um4/pieces[2]\tren_legs_6\n\
+    zubr_um4/pieces[3]\tren_gloves_6\n\
+    zubr_um4/pieces[4]\tren_boots_6\n\
+    zubr_um4/bonus[0]\t1124\n\
+    zubr_um4/bonus[1]\t1113\n\
+    keeper/name\tst_edge_torso_5_name\n\
+    keeper/pieces[0]\tedge_helmet_5\n\
+    keeper/pieces[1]\tedge_torso_5\n\
+    keeper/pieces[2]\tedge_back_5\n\
+    keeper/pieces[3]\tedge_legs_5\n\
+    keeper/pieces[4]\tedge_gloves_5\n\
+    keeper/pieces[5]\tedge_boots_5\n\
+    ozk_18kb/name\tst_ren_torso_5_name\n\
+    ozk_18kb/pieces[0]\tren_helmet_5\n\
+    ozk_18kb/pieces[1]\tren_torso_5\n\
+    ozk_18kb/pieces[2]\tren_back_5\n\
+    ozk_18kb/pieces[3]\tren_legs_5\n\
+    ozk_18kb/pieces[4]\tren_gloves_5\n\
+    ozk_18kb/pieces[5]\tren_boots_5\n\
+    ozk_18kb/bonus[0]\t1170\n";
 
 /// The dictionary's entries as `scripts/content-edit/items.tsv` writes them
 /// into the content patch: their price and srp's keys, `srp_like` and
@@ -705,6 +774,163 @@ fn with_faces(files: &mut BTreeMap<String, Vec<u8>>) {
     files.insert(path.to_owned(), config.to_bytes().expect("a config"));
 }
 
+/// The pay bonuses' kinds (types 35 to 40: silver, experience, and
+/// reputation with each of the four factions; 1230 to 1280), which roll as
+/// the content patch makes them (`docs/notes/built-in-bonuses.md`): their
+/// rows' drop weights of `modifications.tsv` ([`MODIFICATIONS_TABLE`]), and
+/// those characters of the masks of `weapon-stats.tsv` ([`WEAPONS_TABLE`])
+/// and `armor.tsv` ([`ARMOUR_TABLE`]).
+const PAY_KINDS: std::ops::RangeInclusive<usize> = 35..=40;
+
+const MODIFICATIONS_TABLE: &str = include_str!("../../../../scripts/content-edit/modifications.tsv");
+const WEAPONS_TABLE: &str = include_str!("../../../../scripts/content-edit/weapon-stats.tsv");
+const ARMOUR_TABLE: &str = include_str!("../../../../scripts/content-edit/armor.tsv");
+
+/// A table's rows (no comment lines) as cells, and the column `name`'s index.
+fn table_rows<'a>(table: &'a str, name: &str) -> (usize, Vec<Vec<&'a str>>) {
+    let mut lines = table.lines().filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
+    let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
+    let column = head.iter().position(|c| *c == name).unwrap_or_else(|| panic!("{name}"));
+    (column, lines.map(|line| line.split('\t').collect()).collect())
+}
+
+/// `files` with the pay bonuses' kinds ([`PAY_KINDS`]) rolling as live.
+fn with_pay_rolls(files: &mut BTreeMap<String, Vec<u8>>) {
+    let (weight, rows) = table_rows(MODIFICATIONS_TABLE, "drop_weight");
+    let weights: BTreeMap<i32, f32> = rows
+        .iter()
+        .map(|cells| (cells[0].parse().expect("an id"), cells[weight].parse().unwrap_or(0.0)))
+        .collect();
+    let path = super::modifications::MODIFICATIONS_PATH;
+    let mut config = ConfigValue::parse(&files[path]).expect("the modifications parse");
+    let ConfigValue::Named(sections) = &mut config else {
+        panic!("{path} is a named table")
+    };
+    let Some((_, ConfigValue::Indexed(rows))) =
+        sections.iter_mut().find(|(name, _)| name == "modifications")
+    else {
+        panic!("{path} has modifications")
+    };
+    for row in rows {
+        let ConfigValue::Named(entries) = row else { panic!("a row") };
+        let kind = entries
+            .iter()
+            .find_map(|(name, value)| (name == "type_mask").then(|| value.as_str()?.find('1')).flatten());
+        if !kind.is_some_and(|kind| PAY_KINDS.contains(&kind)) {
+            continue;
+        }
+        let id = entries.iter().find_map(|(name, value)| (name == "id").then(|| value.as_i32()).flatten());
+        let weight = weights[&id.expect("an id")];
+        for (name, value) in entries.iter_mut() {
+            if name == "drop_weight" {
+                *value = ConfigValue::Float(weight);
+            }
+        }
+    }
+    files.insert(path.to_owned(), config.to_bytes().expect("a config"));
+
+    for (table, folder) in [(WEAPONS_TABLE, "weapons"), (ARMOUR_TABLE, "armour")] {
+        let (column, rows) = table_rows(table, "mods");
+        for cells in rows {
+            let path = format!("gameplay/items/{folder}/{}.options", cells[0]);
+            // A piece of a pack: not in the test data.
+            let Some(bytes) = files.get(&path) else {
+                continue;
+            };
+            let mut config = ConfigValue::parse(bytes).expect("an item's config");
+            let ConfigValue::Named(sections) = &mut config else {
+                panic!("{path} is a named table")
+            };
+            let Some((_, ConfigValue::Named(parameters))) =
+                sections.iter_mut().find(|(name, _)| name == "parameters")
+            else {
+                panic!("{path} has parameters")
+            };
+            let Some((_, ConfigValue::String(mask))) = parameters
+                .iter_mut()
+                .find(|(name, _)| name == "available_modifications_mask")
+            else {
+                continue;
+            };
+            let mut bytes = mask.clone().into_bytes();
+            let wanted = cells[column].as_bytes();
+            for kind in PAY_KINDS {
+                let at = kind - 1;
+                let character = wanted.get(at).copied().unwrap_or(b'0');
+                if at >= bytes.len() {
+                    bytes.resize(at + 1, b'0');
+                }
+                bytes[at] = character;
+            }
+            *mask = String::from_utf8(bytes).expect("a mask");
+            files.insert(path, config.to_bytes().expect("a config"));
+        }
+    }
+}
+
+/// `files` without the kinds the live data no longer has
+/// ([`super::retired_rolls::REMOVED_KINDS`]), as the content patch makes
+/// them (`no-reliability-1.json`, the masks of `armor.tsv` and
+/// `weapon-stats.tsv`): no row of `modifications.options` of such a kind,
+/// and no item config's `available_modifications_mask` takes one (its
+/// character `kind - 1` is 0).
+fn with_removed_kinds(files: &mut BTreeMap<String, Vec<u8>>) {
+    use super::retired_rolls::REMOVED_KINDS;
+    let path = super::modifications::MODIFICATIONS_PATH;
+    let mut config = ConfigValue::parse(&files[path]).expect("the modifications parse");
+    let ConfigValue::Named(sections) = &mut config else {
+        panic!("{path} is a named table")
+    };
+    let Some((_, ConfigValue::Indexed(rows))) =
+        sections.iter_mut().find(|(name, _)| name == "modifications")
+    else {
+        panic!("{path} has modifications")
+    };
+    rows.retain(|row| {
+        let id = row.get("id").and_then(ConfigValue::as_i32).expect("an id");
+        !REMOVED_KINDS
+            .iter()
+            .any(|(_, ids)| u32::try_from(id).is_ok_and(|id| ids.contains(&id)))
+    });
+    files.insert(path.to_owned(), config.to_bytes().expect("a config"));
+
+    let items: Vec<String> = files
+        .keys()
+        .filter(|path| path.starts_with("gameplay/items/") && path.ends_with(".options"))
+        .cloned()
+        .collect();
+    for path in items {
+        let Ok(mut config) = ConfigValue::parse(&files[&path]) else {
+            continue;
+        };
+        let ConfigValue::Named(sections) = &mut config else {
+            continue;
+        };
+        let Some((_, ConfigValue::Named(parameters))) =
+            sections.iter_mut().find(|(name, _)| name == "parameters")
+        else {
+            continue;
+        };
+        let Some((_, ConfigValue::String(mask))) = parameters
+            .iter_mut()
+            .find(|(name, _)| name == "available_modifications_mask")
+        else {
+            continue;
+        };
+        let mut bytes = mask.clone().into_bytes();
+        for &(kind, _) in REMOVED_KINDS {
+            if let Some(character) = bytes.get_mut(usize::from(kind) - 1) {
+                *character = b'0';
+            }
+        }
+        let cleared = String::from_utf8(bytes).expect("a mask");
+        if cleared != *mask {
+            *mask = cleared;
+            files.insert(path, config.to_bytes().expect("a config"));
+        }
+    }
+}
+
 /// How many faces [`with_faces`] gives the test data.
 pub const TEST_FACES: usize = 3;
 
@@ -746,19 +972,21 @@ fn with_pocket_units(files: &mut BTreeMap<String, Vec<u8>>) {
     }
 }
 
-/// `files` with srp's own configs ([`SRP_TABLES`], [`SHOP_TABLE`]) and the
+/// `files` with srp's own configs ([`SRP_TABLES`], [`SHOP_TABLE`], [`TEST_SETS`]) and the
 /// dictionary's entries as [`ITEMS_TABLE`] has them, for the items the
 /// dictionary has.
 fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     for (path, table) in SRP_TABLES {
         files.insert((*path).to_owned(), key_value_config(table));
     }
+    files.insert(super::armour_sets::PATH.to_owned(), key_value_config(TEST_SETS));
     let mut lines = ITEMS_TABLE
         .lines()
         .filter(|line| !line.trim().is_empty() && !line.starts_with('#'));
     let head: Vec<&str> = lines.next().expect("a header").split('\t').collect();
     let column = |name| head.iter().position(|c| *c == name).expect(name);
-    let (cost, like, start) = (column("base_cost"), column("like"), column("start"));
+    let (cost, like, start, retired) =
+        (column("base_cost"), column("like"), column("start"), column("retired"));
     let rows: BTreeMap<i32, Vec<&str>> = lines
         .map(|line| {
             let cells: Vec<&str> = line.split('\t').collect();
@@ -775,15 +1003,12 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
     else {
         panic!("the dictionary has items_dict")
     };
-    let mut names = Vec::new();
+    let names: Vec<String> = entries
+        .iter()
+        .filter_map(|entry| entry.get("name").and_then(ConfigValue::as_str).map(str::to_owned))
+        .collect();
     for entry in entries {
         let id = entry.get("dict_id").and_then(ConfigValue::as_i32);
-        names.extend(
-            entry
-                .get("name")
-                .and_then(ConfigValue::as_str)
-                .map(str::to_owned),
-        );
         let (Some(row), ConfigValue::Named(keys)) = (id.and_then(|id| rows.get(&id)), entry) else {
             continue;
         };
@@ -797,6 +1022,15 @@ fn with_srp_tables(files: &mut BTreeMap<String, Vec<u8>>) {
             let ids = row[start].split(' ').map(|id| id.parse().expect("an id"));
             let ids = ids.map(ConfigValue::Integer).collect();
             keys.push(("srp_start".into(), ConfigValue::Indexed(ids)));
+        }
+        // `true`, or the copy's look: a camouflage the test data may lack
+        // (a pack's), then retired as `true`.
+        match row[retired] {
+            "" => {}
+            look if names.iter().any(|name| name == look) => {
+                keys.push(("srp_retired".into(), ConfigValue::String(look.into())));
+            }
+            _ => keys.push(("srp_retired".into(), ConfigValue::Boolean(true))),
         }
     }
     files.insert(path.to_owned(), dictionary.to_bytes().expect("a config"));
@@ -947,11 +1181,13 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     super::tables::check(data)?;
     super::new_account::check_data(data)?;
     super::golden::check(data)?;
+    super::retired_rolls::check(data)?;
     super::keeper::check(data)?;
     super::racket::check(data)?;
     super::cowboy::check(data)?;
     super::roulette::check(data)?;
     super::pistols::check(data)?;
+    super::arms_race::check(data)?;
     log::info!(
         "game data: {} ({} gameplay and text files, {} projects; made of {}; {} patch(es) offered at \
          /patches)",
@@ -967,8 +1203,136 @@ fn init_with(data: GameData) -> Result<&'static GameData, GameDataError> {
     Ok(data)
 }
 
+/// What a table is derived from: the game's files by path. The server's
+/// game data ([`GameData`]), or the files of a build before any is made
+/// ([`LaidFiles`]).
+pub trait GameFiles {
+    fn file(&self, path: &str) -> Option<&[u8]>;
+    /// Whether the players' game has the project (`level_01/day_2`).
+    fn has_project(&self, project: &str) -> bool;
+}
+
+impl GameFiles for GameData {
+    fn file(&self, path: &str) -> Option<&[u8]> {
+        GameData::file(self, path)
+    }
+
+    fn has_project(&self, project: &str) -> bool {
+        GameData::has_project(self, project)
+    }
+}
+
+/// The `gameplay/` files, the localizations and the walls' materials as the players' game sees them
+/// through archives laid over one another (`resources.db`, then its patches in
+/// ascending n), and last the files of a folder (`<folder>/gameplay/...`,
+/// `<folder>/localization/...`, `<folder>/game_materials/...`: what a content build makes before it packs them), and
+/// the names of the projects (`<folder>/projects/<project>/client_project`, empty there: the build's own). What the
+/// lobby's tables are derived from when the lobby is built ([`super::modifications::lobby_rolls`]); no
+/// server data, so no provenance.
+pub struct LaidFiles {
+    files: BTreeMap<String, Vec<u8>>,
+    projects: std::collections::BTreeSet<String>,
+}
+
+impl LaidFiles {
+    /// `archives` the game mounts, in order, then `folder`'s files.
+    pub fn read(archives: &[PathBuf], folder: Option<&Path>) -> Result<Self, GameDataError> {
+        let mut opened = Vec::new();
+        let mut names = Vec::new();
+        for path in archives {
+            let file = std::fs::File::open(path)
+                .map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+            opened.push(
+                Archive::new(file).map_err(|cause| error(format!("{}: {cause}", path.display())))?,
+            );
+            names.push(path.display().to_string());
+        }
+        let mut overlay =
+            Overlay::new(opened, &names).map_err(|cause| error(cause.to_string()))?;
+        let paths: Vec<String> = overlay
+            .files_under(GAMEPLAY)
+            .map(|(path, _, _)| path.to_owned())
+            .collect();
+        let mut files = BTreeMap::new();
+        for path in paths {
+            let bytes = overlay
+                .read(&path)
+                .map_err(|cause| error(format!("{path}: {cause}")))?
+                .ok_or_else(|| error(format!("{path}: not read")))?;
+            files.insert(path, bytes);
+        }
+        // the shown names (an armour set's name is a text: `super::armour_sets`) and the walls'
+        // materials (`super::damage::lobby_pierce`)
+        for path in LOCALIZATIONS.into_iter().chain([super::damage::GAME_MATERIALS]) {
+            if let Some(bytes) = overlay
+                .read(path)
+                .map_err(|cause| error(format!("{path}: {cause}")))?
+            {
+                files.insert(path.to_owned(), bytes);
+            }
+        }
+        if let Some(folder) = folder {
+            add_folder(&mut files, folder, &folder.join(GAMEPLAY.trim_end_matches('/')))?;
+            add_folder(&mut files, folder, &folder.join("localization"))?;
+            add_folder(&mut files, folder, &folder.join("game_materials"))?;
+            add_folder(&mut files, folder, &folder.join(PROJECTS.trim_end_matches('/')))?;
+        }
+        let project_of = |path: &str| path.strip_prefix(PROJECTS)?.strip_suffix(PROJECT_MARKER).map(str::to_owned);
+        let mut projects: std::collections::BTreeSet<String> =
+            overlay.files_under(PROJECTS).filter_map(|(path, _, _)| project_of(path)).collect();
+        let built: Vec<String> = files.keys().filter(|path| path.starts_with(PROJECTS)).cloned().collect();
+        for path in built {
+            files.remove(&path);
+            projects.extend(project_of(&path));
+        }
+        Ok(Self { files, projects })
+    }
+}
+
+/// Every file under `at` into `files`, by its path from `root`.
+fn add_folder(
+    files: &mut BTreeMap<String, Vec<u8>>,
+    root: &Path,
+    at: &Path,
+) -> Result<(), GameDataError> {
+    let Ok(entries) = std::fs::read_dir(at) else {
+        return Ok(());
+    };
+    for entry in entries {
+        let path = entry
+            .map_err(|cause| error(format!("{}: {cause}", at.display())))?
+            .path();
+        if path.is_dir() {
+            add_folder(files, root, &path)?;
+        } else {
+            let bytes = std::fs::read(&path)
+                .map_err(|cause| error(format!("{}: {cause}", path.display())))?;
+            let name = path
+                .strip_prefix(root)
+                .ok()
+                .and_then(Path::to_str)
+                .ok_or_else(|| error(format!("{}: not a path of the archive", path.display())))?;
+            files.insert(name.replace('\\', "/"), bytes);
+        }
+    }
+    Ok(())
+}
+
+impl GameFiles for LaidFiles {
+    fn file(&self, path: &str) -> Option<&[u8]> {
+        self.files.get(path).map(Vec::as_slice)
+    }
+
+    fn has_project(&self, project: &str) -> bool {
+        self.projects.contains(project)
+    }
+}
+
 /// A config of the game's files, parsed.
-pub fn config(data: &GameData, path: &str) -> Result<Option<ConfigValue>, GameDataError> {
+pub fn config<F: GameFiles + ?Sized>(
+    data: &F,
+    path: &str,
+) -> Result<Option<ConfigValue>, GameDataError> {
     data.file(path)
         .map(|bytes| {
             ConfigValue::parse(bytes).map_err(|cause| error(format!("{path}: {}", cause.0)))

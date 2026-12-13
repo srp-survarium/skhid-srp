@@ -24,9 +24,8 @@
 //! to it, and last the whole grid is searched.
 
 use std::cell::RefCell;
-use std::collections::BinaryHeap;
 
-use crate::grid::{Entry, LinkKind, NodeId, Search, SlicedSearch, WalkGrid};
+use crate::grid::{Entry, LinkKind, NodeId, Open, Search, SlicedSearch, WalkGrid};
 use crate::math::Vec3;
 
 /// A block's side, in cells (8 m at 0.25 m cells).
@@ -128,21 +127,16 @@ impl Regions {
             let ra = of[a as usize];
             for (b, kind) in grid.links(a) {
                 let rb = of[b as usize];
-                if ra != rb {
+                if ra != rb && grid.plans(a, b) {
                     pairs.push((ra, rb, kind as u8));
                 }
             }
         }
         pairs.sort_unstable();
         pairs.dedup_by(|later, first| later.0 == first.0 && later.1 == first.1);
-        let penalty = |kind: u8| {
-            match kind {
-                0 => LinkKind::Walk,
-                1 => LinkKind::Drop,
-                _ => LinkKind::Jump,
-            }
-            .penalty()
-        };
+        // The kind's penalty only: a lower bound of any link's cost over
+        // its length (an off-mesh link's gap cost is on top).
+        let penalty = |kind: u8| LinkKind::from_u8(kind).map_or(0.0, LinkKind::penalty);
         let mut out_start = Vec::with_capacity(regions + 1);
         let mut out = Vec::with_capacity(pairs.len());
         let mut k = 0;
@@ -374,7 +368,7 @@ struct Marks {
     cost: Vec<f32>,
     parent: Vec<u32>,
     search: u32,
-    open: BinaryHeap<Entry>,
+    open: Open,
 }
 
 impl Marks {
@@ -414,7 +408,7 @@ pub(crate) fn marks_bytes() -> usize {
             m.mark.capacity() * 4
                 + m.cost.capacity() * 4
                 + m.parent.capacity() * 4
-                + m.open.capacity() * std::mem::size_of::<Entry>()
+                + m.open.capacity() * std::mem::size_of::<u64>()
         })
         .unwrap_or(0)
 }
@@ -454,7 +448,7 @@ impl Regions {
             Ok(mut search) => {
                 let mut iters = usize::MAX;
                 search
-                    .step(self, grid, &allowed, &region_ok, &mut iters)
+                    .step(self, grid, &allowed, &region_ok, |_| 1.0, &mut iters)
                     .expect("an unbounded step ends the search")
             }
             Err(done) => done,
@@ -473,6 +467,24 @@ impl Regions {
         allowed: impl Fn(NodeId) -> bool,
         region_ok: impl Fn(u32) -> bool,
         budget: usize,
+    ) -> Result<RouteSearch, (Search, Stage)> {
+        self.start_route_search_reaching(grid, from, to, allowed, region_ok, budget, crate::grid::Reach::FULL)
+    }
+
+    /// [`Self::start_route_search`] for a body that may take less than the grid's own ([`crate::grid::Reach`],
+    /// [`WalkGrid::start_search_reaching`]). The regions'
+    /// own search knows no heights: a corridor that needs a higher jump
+    /// finds no way, and the search goes on widening to the whole grid.
+    #[allow(clippy::too_many_arguments)]
+    pub fn start_route_search_reaching(
+        &self,
+        grid: &WalkGrid,
+        from: NodeId,
+        to: NodeId,
+        allowed: impl Fn(NodeId) -> bool,
+        region_ok: impl Fn(u32) -> bool,
+        budget: usize,
+        reach: crate::grid::Reach,
     ) -> Result<RouteSearch, (Search, Stage)> {
         let n = grid.len();
         if from as usize >= n || to as usize >= n || !grid.may_reach(from, to) {
@@ -502,9 +514,45 @@ impl Regions {
             inside: vec![0; self.len().div_ceil(64)],
             search: None,
             expanded: 0,
+            reach,
         };
         search.widen(self, grid, CORRIDOR_RINGS, &region_ok)?;
         Ok(search)
+    }
+}
+
+/// [held fail-fast] Walk links shut to a search in one direction (from a floor to a floor): a body held at a face its walk link
+/// crosses (the match server's held watch). The search keeps off each `a -> b` step, and the way back `b -> a` stays open. Only
+/// the runtime searches take them ([`SlicedSearch::step_hot`], [`RouteSearch::step_hot`]): the grid's own builder never reads them,
+/// so no built grid depends on them. Its names are its own (`mapdata-srchash` resolves calls by name).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ShutWalks {
+    /// The steps shut, sorted, each once.
+    pairs: Vec<(NodeId, NodeId)>,
+}
+
+impl ShutWalks {
+    /// The steps `pairs` shut (in any order, repeats kept once).
+    pub fn shut_walks_of(mut pairs: Vec<(NodeId, NodeId)>) -> Self {
+        pairs.sort_unstable();
+        pairs.dedup();
+        Self { pairs }
+    }
+
+    /// Whether the step from `a` to `b` is shut.
+    #[inline]
+    pub fn shut_walk_is(&self, a: NodeId, b: NodeId) -> bool {
+        self.pairs.binary_search(&(a, b)).is_ok()
+    }
+
+    /// Whether no step is shut.
+    pub fn shut_walks_none(&self) -> bool {
+        self.pairs.is_empty()
+    }
+
+    /// The steps shut, sorted.
+    pub fn shut_walk_pairs(&self) -> &[(NodeId, NodeId)] {
+        &self.pairs
     }
 }
 
@@ -524,19 +572,24 @@ pub struct RouteSearch {
     search: Option<SlicedSearch>,
     /// Floors expanded by the stages done.
     expanded: usize,
+    /// What the body takes of the links.
+    reach: crate::grid::Reach,
 }
 
 impl RouteSearch {
     /// Goes on for at most `iters` floors expanded (taken off it): the
     /// answer and the stage that gave it once the search ends, `None`
     /// while it goes on. `allowed` and `region_ok` must be the ones it was
-    /// started with.
+    /// started with, and `weight` too: each stage's floors are searched
+    /// with it ([`SlicedSearch::step`]; the regions' corridor is the coarse
+    /// pass, the floors' search inside it the fine one, as HPA*'s).
     pub fn step(
         &mut self,
         regions: &Regions,
         grid: &WalkGrid,
         allowed: impl Fn(NodeId) -> bool,
         region_ok: impl Fn(u32) -> bool,
+        weight: impl Fn(NodeId) -> f32,
         iters: &mut usize,
     ) -> Option<(Search, Stage)> {
         loop {
@@ -544,7 +597,7 @@ impl RouteSearch {
                 return Some((Search::NoWay, self.stage));
             };
             let found = if self.stage == Stage::Whole {
-                search.step(grid, &allowed, iters)?
+                search.step(grid, &allowed, &weight, iters)?
             } else {
                 let inside = &self.inside;
                 search.step(
@@ -553,6 +606,7 @@ impl RouteSearch {
                         let r = regions.of(v) as usize;
                         inside[r / 64] & (1 << (r % 64)) != 0 && allowed(v)
                     },
+                    &weight,
                     iters,
                 )?
             };
@@ -568,7 +622,7 @@ impl RouteSearch {
             } else {
                 self.stage = Stage::Whole;
                 self.search = None;
-                grid.start_search(self.from, self.to, self.budget)
+                grid.start_search_reaching(self.from, self.to, self.budget, self.reach)
                     .map(|search| self.search = Some(search))
                     .map_err(|done| (done, Stage::Whole))
             };
@@ -629,16 +683,134 @@ impl RouteSearch {
         }
         self.search = None;
         let search = grid
-            .start_search(self.from, self.to, usize::MAX)
+            .start_search_reaching(self.from, self.to, usize::MAX, self.reach)
             .map_err(|done| (done, self.stage))?;
         self.search = Some(search);
         Ok(())
     }
 }
 
+impl RouteSearch {
+    /// [CPU hot paths] [`Self::step`] by `hot`'s lookups and the open list `queue` ([`SlicedSearch::step_hot`]): the same
+    /// stages, floors, order and answer. `hot` must be `grid`'s ([`crate::grid::HotIndex::hot_fits`]), and `queue` this
+    /// search's for its life. copy-of: `RouteSearch::step` (the copy guard: match-server `hot_paths.rs`), but for `shut`
+    /// ([`ShutWalks`]) and `bias` ([`crate::grid::LinkBias`]): with both `None`, identical step for step.
+    #[allow(clippy::too_many_arguments)]
+    pub fn step_hot(
+        &mut self,
+        regions: &Regions,
+        grid: &WalkGrid,
+        hot: &crate::grid::HotIndex,
+        queue: &mut crate::grid::HotOpen,
+        allowed: impl Fn(NodeId) -> bool,
+        region_ok: impl Fn(u32) -> bool,
+        weight: impl Fn(NodeId) -> f32,
+        shut: Option<&ShutWalks>,
+        bias: Option<&crate::grid::LinkBias<'_>>,
+        iters: &mut usize,
+    ) -> Option<(Search, Stage)> {
+        loop {
+            let Some(search) = self.search.as_mut() else {
+                return Some((Search::NoWay, self.stage));
+            };
+            let found = if self.stage == Stage::Whole {
+                search.step_hot(grid, hot, queue, &allowed, &weight, shut, bias, iters)?
+            } else {
+                let inside = &self.inside;
+                search.step_hot(
+                    grid,
+                    hot,
+                    queue,
+                    |v| {
+                        let r = regions.of(v) as usize;
+                        inside[r / 64] & (1 << (r % 64)) != 0 && allowed(v)
+                    },
+                    &weight,
+                    shut,
+                    bias,
+                    iters,
+                )?
+            };
+            self.expanded += search.expanded();
+            if self.stage == Stage::Whole || matches!(found, Search::Found(_)) {
+                self.search = None;
+                return Some((found, self.stage));
+            }
+            // Not in this corridor: wider, then the whole grid.
+            let next = if self.stage == Stage::Corridor {
+                self.stage = Stage::Widened;
+                self.widen(regions, grid, WIDE_RINGS, &region_ok)
+            } else {
+                self.stage = Stage::Whole;
+                self.search = None;
+                grid.start_search_reaching(self.from, self.to, self.budget, self.reach)
+                    .map(|search| self.search = Some(search))
+                    .map_err(|done| (done, Stage::Whole))
+            };
+            if let Err(done) = next {
+                return Some(done);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The regions' search keeps a body to its jump reach too: a 1.0 m ledge
+    /// is no way for a body that jumps 0.998 m at most, the walker finds
+    /// it, and a ramp round is the reaching body's way in every stage.
+    #[test]
+    fn a_route_search_keeps_to_a_bodys_jump_reach() {
+        use crate::grid::STANDING_JUMP_M;
+        let reaching = |rise: f32, ramp: Option<f32>| {
+            let grid = crate::grid::tests::ledge_yard(rise, ramp);
+            let regions = Regions::build(&grid, None);
+            let from = grid.locate(Vec3::new(9.0, 0.0, 1.0), 0.3).unwrap();
+            let to = grid.locate(Vec3::new(11.5, rise, 1.0), 0.3).unwrap();
+            let mut search = regions
+                .start_route_search_reaching(&grid, from, to, |_| true, |_| true, usize::MAX, crate::grid::Reach::no_sprint(Some(STANDING_JUMP_M)))
+                .unwrap();
+            let mut iters = usize::MAX;
+            let (found, _) = search.step(&regions, &grid, |_| true, |_| true, |_| 1.0, &mut iters).unwrap();
+            let walker = regions.route_search(&grid, from, to, |_| true, |_| true, usize::MAX).0;
+            (matches!(walker, Search::Found(_)), matches!(found, Search::Found(_)))
+        };
+        assert_eq!(reaching(1.0, None), (true, false));
+        assert_eq!(reaching(0.9, None), (true, true));
+        assert_eq!(reaching(1.0, Some(7.0)), (true, true));
+    }
+
+    /// [held fail-fast] The hot route search with no walk step shut is the plain one, floor for floor; with the steps out of the
+    /// way's floors shut one way, it goes round them, and the way back over the same floors stays open.
+    #[test]
+    fn shut_walk_steps_are_kept_off_one_way() {
+        let grid = crate::grid::tests::two_rooms();
+        let regions = Regions::build(&grid, None);
+        let hot = crate::grid::HotIndex::for_grid(&grid);
+        let (a, b) = (grid.locate(Vec3::new(3.0, 0.0, 6.0), 1.0).unwrap(), grid.locate(Vec3::new(25.0, 0.0, 6.0), 1.0).unwrap());
+        let run = |from: NodeId, to: NodeId, shut: Option<&ShutWalks>| {
+            let mut search = regions.start_route_search(&grid, from, to, |_| true, |_| true, usize::MAX).unwrap();
+            let mut queue = crate::grid::HotOpen::hot_open_empty();
+            let mut iters = usize::MAX;
+            search.step_hot(&regions, &grid, &hot, &mut queue, |_| true, |_| true, |_| 1.0, shut, None, &mut iters).unwrap().0
+        };
+        let Search::Found(plain) = regions.route_search(&grid, a, b, |_| true, |_| true, usize::MAX).0 else {
+            panic!("a way between the rooms");
+        };
+        assert_eq!(run(a, b, None), Search::Found(plain.clone()), "none shut: the plain search's way");
+        assert_eq!(run(a, b, Some(&ShutWalks::default())), Search::Found(plain.clone()), "an empty set: the same");
+        // Every step of the way shut forward: another way, or none, and never one of those steps.
+        let steps: Vec<(NodeId, NodeId)> = plain.nodes.windows(2).map(|w| (w[0], w[1])).collect();
+        let shut = ShutWalks::shut_walks_of(steps.clone());
+        assert!(!shut.shut_walks_none() && shut.shut_walk_is(steps[0].0, steps[0].1) && !shut.shut_walk_is(steps[0].1, steps[0].0));
+        if let Search::Found(round) = run(a, b, Some(&shut)) {
+            assert!(round.nodes.windows(2).all(|w| !shut.shut_walk_is(w[0], w[1])), "a shut step taken");
+        }
+        // The way back is open: its steps are the shut ones reversed.
+        assert!(matches!(run(b, a, Some(&shut)), Search::Found(_)), "the way back over the same floors");
+    }
 
     /// A goal no let-through floor links into has no way, answered before
     /// any search, and the answer is the whole grid's.
@@ -729,7 +901,7 @@ mod tests {
             let mut slices = 0;
             let found = loop {
                 let mut iters = 7;
-                if let Some(found) = sliced.step(&regions, &grid, allowed, |_| true, &mut iters) {
+                if let Some(found) = sliced.step(&regions, &grid, allowed, |_| true, |_| 1.0, &mut iters) {
                     break found;
                 }
                 slices += 1;

@@ -1,0 +1,7 @@
+# Patch 386. First-person reticles, renderer-026g.md 9.2.
+name = "scope_reticle"
+patch = 386
+
+[[hook]]
+site = "forward.reticle"
+handler = "on_surface"

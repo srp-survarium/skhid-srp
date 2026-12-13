@@ -25,12 +25,14 @@
 
 pub mod client_model;
 pub mod clock;
+pub mod grenades;
 pub mod late_join;
 pub mod motion;
 pub mod players;
 pub mod rules;
 pub mod snapshot;
 pub mod static_info;
+pub mod traps;
 pub mod upload;
 
 use client_model::COMPRESSED_SNAPSHOT_BUFFER;
@@ -257,9 +259,9 @@ impl PlayerInput {
     /// the rotations of two inputs it merges into one node, as halves
     /// (0x2C5B60 → 0x2C6640 → 0xF67B0), and a half ends at 65 504.
     pub fn rotation_is_sane(&self) -> bool {
-        self.rotation
-            .chunks_exact(2)
-            .all(|half| u16::from_le_bytes([half[0], half[1]]) & HALF_EXPONENT < HALF_EXPONENT_1024)
+        self.rotation.as_chunks::<2>().0.iter().all(|&half| {
+            u16::from_le_bytes(half) & HALF_EXPONENT < HALF_EXPONENT_1024
+        })
     }
 }
 
@@ -509,6 +511,37 @@ impl ServerMessage {
             body: body.to_vec(),
             packed: true,
         }
+    }
+
+    /// A resync's 0xE8 payload whose world carries its replay
+    /// (`srp_validate::carried`, client patch 278): the state is the
+    /// world's time and body, then the tail of `replay`'s messages, always
+    /// packed (the client's unpack buffer is the one bound of it). `None`
+    /// when the state is over [`COMPRESSED_SNAPSHOT_BUFFER`] or a message
+    /// is none a replay is made of: such a replay goes as messages.
+    pub fn carrying_snapshot_payload(
+        generation: u8,
+        time: u32,
+        body: &[u8],
+        replay: &[ServerMessage],
+    ) -> Option<Vec<u8>> {
+        use srp_validate::carried;
+        let count = u16::try_from(replay.len()).ok()?;
+        let mut state = time.to_le_bytes().to_vec();
+        state.extend_from_slice(body);
+        state.extend(carried::MAGIC);
+        state.extend(count.to_le_bytes());
+        for message in replay {
+            let kind = carried::Kind::of(message.id())?;
+            state.push(kind.id());
+            state.extend(message.payload());
+        }
+        if state.len() > COMPRESSED_SNAPSHOT_BUFFER {
+            return None;
+        }
+        let mut out = vec![generation, 1];
+        out.extend(lzma2::packed(&state));
+        Some(out)
     }
 
     pub fn id(&self) -> u8 {

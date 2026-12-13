@@ -363,6 +363,19 @@ impl<S: Sink> Stream<'_, S> {
         }
     }
 
+    /// Whole bytes, the stream at a byte's start.
+    fn bytes(&mut self, mut bytes: &[u8]) {
+        while !bytes.is_empty() {
+            let take = bytes.len().min(CHUNK - self.filled);
+            self.chunk[8 + self.filled..8 + self.filled + take].copy_from_slice(&bytes[..take]);
+            self.filled += take;
+            bytes = &bytes[take..];
+            if self.filled == CHUNK {
+                self.flush();
+            }
+        }
+    }
+
     /// The bits not yet a byte, as one (the rest of it zeros).
     fn align(&mut self) {
         if self.count > 0 {
@@ -388,8 +401,9 @@ impl<S: Sink> Stream<'_, S> {
     }
 }
 
-/// Writes `source` as a PNG to `sink`.
-pub fn write(source: &impl Source, work: &mut Work, sink: &mut impl Sink) -> Result<(), Refusal> {
+/// The file's signature and IHDR (the size, 8 bits a sample, colour type 2
+/// (RGB), deflate, the standard filters, no interlace): the picture's height.
+fn begin(source: &impl Source, sink: &mut impl Sink) -> Result<u32, Refusal> {
     let (width, height) = (source.width(), source.height());
     if width == 0 || height == 0 {
         return Err(Refusal::Empty);
@@ -397,16 +411,68 @@ pub fn write(source: &impl Source, work: &mut Work, sink: &mut impl Sink) -> Res
     if width > MAX_WIDTH {
         return Err(Refusal::TooWide);
     }
-    let Work { row, chunk: room } = work;
-
     sink.write(&SIGNATURE);
-    // IHDR: the size, 8 bits a sample, colour type 2 (RGB), deflate, the
-    // standard filters, no interlace
     let mut header = [0u8; 8 + 13 + 4];
     header[8..12].copy_from_slice(&width.to_be_bytes());
     header[12..16].copy_from_slice(&height.to_be_bytes());
     header[16..21].copy_from_slice(&[8, 2, 0, 0, 0]);
     sink.write(chunk(&mut header, b"IHDR", 13));
+    Ok(height)
+}
+
+/// Writes `source` as a PNG to `sink` with nothing compressed: each row
+/// unfiltered, in a stored deflate block of its own. The same pixels as
+/// [`write`]'s in about twice the bytes, in a fraction of its time (the
+/// capture's pictures, compressed afterwards outside the game).
+pub fn write_stored(source: &impl Source, work: &mut Work, sink: &mut impl Sink) -> Result<(), Refusal> {
+    let height = begin(source, sink)?;
+    let Work { row, chunk: room } = work;
+    let mut stream = Stream { sink, chunk: room, filled: 0, bits: 0, count: 0 };
+    stream.bits(0x78, 8);
+    stream.bits(0x01, 8);
+    let mut adler = Adler { low: 1, high: 0 };
+    for y in 0..height {
+        let row = plain(source, y, row);
+        adler.update(row);
+        // a block's three header bits (BFINAL on the last, BTYPE 00) and the
+        // rest of their byte, its length and the length's complement
+        let length = row.len() as u16;
+        stream.byte(u8::from(y + 1 == height));
+        stream.bytes(&length.to_le_bytes());
+        stream.bytes(&(!length).to_le_bytes());
+        stream.bytes(row);
+    }
+    stream.bytes(&adler.value().to_be_bytes());
+    stream.flush();
+    let mut end = [0u8; 12];
+    stream.sink.write(chunk(&mut end, b"IEND", 0));
+    Ok(())
+}
+
+/// Row `y` with filter type 0 (none): its byte, then each pixel's red, green
+/// and blue.
+fn plain<'a>(source: &impl Source, y: u32, out: &'a mut [u8; ROW]) -> &'a [u8] {
+    let width = (source.width().min(MAX_WIDTH)) as usize;
+    let places = match source.order() {
+        Order::Rgb => [0, 1, 2],
+        Order::Bgr => [2, 1, 0],
+    };
+    let (kind, pixels) = out.split_at_mut(1);
+    kind[0] = 0;
+    let mut row = source.row(y).as_chunks::<4>().0.iter();
+    for slot in pixels.as_chunks_mut::<3>().0.iter_mut().take(width) {
+        let pixel = row.next();
+        for (channel, &place) in places.iter().enumerate() {
+            slot[channel] = pixel.map_or(0, |p| p[place]);
+        }
+    }
+    &out[..1 + 3 * width]
+}
+
+/// Writes `source` as a PNG to `sink`.
+pub fn write(source: &impl Source, work: &mut Work, sink: &mut impl Sink) -> Result<(), Refusal> {
+    let height = begin(source, sink)?;
+    let Work { row, chunk: room } = work;
 
     // the code, from every SAMPLEth row (and every symbol counted once, so
     // each has a code)
@@ -687,6 +753,38 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_stored_picture_is_the_same_pixels_uncompressed() {
+        for (width, height, order) in [(320, 200, Order::Rgb), (257, 33, Order::Bgr), (1, 1, Order::Rgb), (3, 700, Order::Bgr)] {
+            let image = image(width, height, order);
+            let mut file = Vec::new();
+            write_stored(&image, &mut Box::new(Work::new()), &mut file).unwrap();
+            let parts = chunks(&file);
+            assert_eq!(parts[0].1, chunks(&encode(&image))[0].1, "the same IHDR");
+            let zlib: Vec<u8> = parts[1..parts.len() - 1].iter().flat_map(|(_, data)| data.clone()).collect();
+            assert!(parts[1..parts.len() - 1].iter().all(|(kind, data)| kind == b"IDAT" && data.len() <= CHUNK));
+            assert_eq!((u32::from(zlib[0]) << 8 | u32::from(zlib[1])) % 31, 0, "zlib's header check");
+            // stored blocks: a row each, the last one final, then the Adler-32
+            let stride = 1 + 3 * width as usize;
+            let (mut at, mut rows) = (2, Vec::new());
+            for y in 0..height as usize {
+                assert_eq!(zlib[at], u8::from(y + 1 == height as usize), "BFINAL on the last, BTYPE 00");
+                let length = u16::from_le_bytes([zlib[at + 1], zlib[at + 2]]);
+                assert_eq!(!length, u16::from_le_bytes([zlib[at + 3], zlib[at + 4]]));
+                assert_eq!(usize::from(length), stride);
+                rows.extend_from_slice(&zlib[at + 5..at + 5 + stride]);
+                at += 5 + stride;
+            }
+            let mut adler = Adler { low: 1, high: 0 };
+            adler.update(&rows);
+            assert_eq!(&zlib[at..], &adler.value().to_be_bytes());
+            let pixels: Vec<u8> = rows.chunks(stride).flat_map(|row| {
+                assert_eq!(row[0], 0, "filter none");
+                row[1..].to_vec()
+            }).collect();
+            assert!(pixels == rgb(&image) && pixels == decode(&encode(&image)).2, "{width} x {height}: the pixels differ");
+        }
+    }
     #[test]
     fn a_large_picture_takes_several_chunks_and_is_smaller_than_raw() {
         let image = image(640, 400, Order::Rgb);

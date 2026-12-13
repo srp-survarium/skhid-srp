@@ -69,9 +69,6 @@ package survarium.controls
          var field:TextField = new TextField();
          field.embedFonts = this.textField.embedFonts;
          field.antiAliasType = this.textField.antiAliasType;
-         field.gridFitType = this.textField.gridFitType;
-         field.sharpness = this.textField.sharpness;
-         field.thickness = this.textField.thickness;
          field.filters = this.textField.filters;
          field.defaultTextFormat = this.textField.defaultTextFormat;
          field.selectable = false;

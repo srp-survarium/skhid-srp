@@ -17,10 +17,16 @@
 #   and note inside it, Apply, Cancel, Esc, the checkbox greying the angles; its preview (the slider moved picks
 #   its view, the tabs, the held and world scales, the distance's crossfade, every dictionary's tab names
 #   fitting); screenshots settings-weapon-view.png and settings-weapon-view-2x.png (the movie scaled 2, the red dot);
+# - SettingsHarness.as also: "Start oxygen tank on respawn" (exe patch 252, docs/notes/tank-autostart.md): the
+#   left column's last row under Language's note row, from the exe's answer, every dictionary's label inside
+#   the column above the window's bottom, a toggle pending until Apply, Cancel;
+# - SettingsHarness.as also: the Graphics tab's "Performance readout" (exe patch 285, docs/notes/perf-readout.md):
+#   a quality row's step under the right column's last row, from the exe's answer, every dictionary's label inside
+#   the column above the window's bottom, a toggle pending until Apply, Cancel;
 # - HudHarness.as: the crosshair's hit marker: all, a kill's mark only, none (a kill through a wall,
 #   exe patch 167, as a kill's mark only); the Tab list off as today,
 #   on names only, each team by clan tag then name (clanless next, bots last; case-insensitive);
-#   the Tab map's names with Alt, and "Names on map" reversing Alt.
+#   the Tab map's names with Alt, and "Names on map" reversing Alt; "Names on minimap" the corner minimap's, Alt not changing them.
 # - SettingsHarness.as also: the controls tab's "Lock vertical sensitivity" and its slider (exe
 #   patch 112, docs/notes/mouse-pitch.md): locked it follows the main slider x 0.5625, unlocked it is its own;
 #   both sliders at their borders (0.01, 10), Apply and the exe's answers there.
@@ -29,12 +35,15 @@
 # settings-vulkan.png (its options' panel open), settings-hint.png (an option's hint),
 # settings-renderer-open.png (the Renderer list open); the Graphics shots draw checkbox labels centred on their
 # box, as Scaleform does (Ruffle draws them at their field's top),
-# settings-controls-off.png, settings-controls-on.png, kill-marker.png (Kill marker only, a kill), list-scores.png, list-names.png. Exits 0 when both say
+# settings-controls-off.png, settings-controls-on.png, kill-marker.png (Kill marker only, a kill), list-scores.png, list-names.png,
+# perf-readout.png (the performance readout, English and Russian). Exits 0 when both say
 # pass. No game, no server.
 set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 menu=$(readlink -f "$1")
-hud=$(readlink -f "$2")
+# With --display-hints only the Graphics hover tips run (every hinted row, every language), on the rebuilt menu alone;
+# a screenshot of one (display-hint.png) into the work dir.
+if [[ $2 != --display-hints ]]; then hud=$(readlink -f "$2"); fi
 . "$here/../ruffle_harness.sh"
 harness_work "${3:-}"
 
@@ -56,16 +65,43 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_hit_markers_hidden', 'st_srp_weapon_view_heading', 'st_srp_weapon_fov_option',
         'st_srp_weapon_fov_aimed_option', 'st_srp_weapon_fov_scope_option', 'st_srp_weapon_fov_world_option',
         'st_srp_sight_distance_option', 'st_srp_sight_distance_note', 'st_srp_unit_cm', 'st_srp_weapon_view_iron',
-        'st_srp_weapon_view_red_dot', 'st_srp_weapon_view_scope', 'st_srp_weapon_view_hip')
-print(json.dumps([[read_translations(CATALOG / f'{name}.tsv')[k] for k in keys] for name, *_ in LANGUAGES],
+        'st_srp_weapon_view_red_dot', 'st_srp_weapon_view_scope', 'st_srp_weapon_view_hip',
+        'st_srp_tank_autostart_option', 'st_srp_minimap_names_option', 'st_srp_key_bindings', 'st_srp_keys_movement',
+        'st_srp_keys_combat', 'st_srp_keys_items', 'st_srp_keys_talk', 'st_srp_keys_interface',
+        'st_srp_borderless_hint', 'st_srp_vsync_hint', 'st_srp_borderless_option', 'st_srp_perf_readout_option',
+        'st_srp_hud_perf_frame', 'st_srp_hud_perf_cpu', 'st_srp_hud_perf_gpu', 'st_srp_hud_perf_memory',
+        'st_srp_hud_perf_limit_cap', 'st_srp_hud_perf_limit_memory', 'st_srp_hud_perf_limit_gpu',
+        'st_srp_hud_perf_limit_gpu_vsync', 'st_srp_hud_perf_limit_game', 'st_srp_hud_perf_limit_render',
+        'st_srp_hud_perf_limit_none', 'st_srp_hud_perf_limit_vsync', 'st_srp_hud_perf_limit_outside',
+        'st_srp_hud_perf_ms', 'st_srp_hud_perf_worst',
+        # the Graphics rows' hints, in patch 83's TEXTS order (SettingsHarness.GRAPHICS_HINT on)
+        'st_srp_resolution_hint', 'st_srp_fullscreen_hint', 'st_srp_antialiasing_hint', 'st_srp_graphics_preset_hint',
+        'st_srp_shadow_quality_hint',
+        'st_srp_lighting_quality_hint', 'st_srp_shading_quality_hint',
+        'st_srp_post_process_quality_hint', 'st_srp_ao_quality_hint', 'st_srp_particles_quality_hint',
+        'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint',
+        'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
+        'st_srp_perf_readout_hint')
+catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
+print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))
 PY
 )
 
-for harness in SettingsHarness HudHarness; do
-    harness_compile "$here/$harness.as" 1280,720
-done
+harness_compile "$here/SettingsHarness.as" 1280,720
 cp "$menu" "$work/main_menu.swf"
+if [[ $2 == --display-hints ]]; then
+    harness_display 1280x720 ffmpeg-full
+    harness_run SettingsHarness.log -p high --no-gui --width 1280 --height 720 "-Ptexts=$texts" -PdisplayHints=1 SettingsHarness.swf
+    wait_for SettingsHarness.log 'DISPLAY HINTS SHOT' \
+        && ffmpeg -loglevel error -y -f x11grab -draw_mouse 0 -video_size 1280x720 -i "$display" -frames:v 1 "$work/display-hint.png" || true
+    wait_for SettingsHarness.log 'DISPLAY HINTS \(pass\|fail\)' || true
+    harness_stop
+    harness_report 'DISPLAY HINTS .*' SettingsHarness.log
+    grep -q 'DISPLAY HINTS pass' "$work/SettingsHarness.log"
+    exit
+fi
+harness_compile "$here/HudHarness.as" 1280,720
 cp "$hud" "$work/hud.swf"
 harness_display 1280x720 ffmpeg-full
 
@@ -92,6 +128,7 @@ run HudHarness
 wait_for HudHarness.log 'HUD SHOT kill' && shot kill-marker.png
 wait_for HudHarness.log 'HUD SHOT scores' && shot list-scores.png
 wait_for HudHarness.log 'HUD SHOT names' && shot list-names.png
+wait_for HudHarness.log 'HUD SHOT perf' && shot perf-readout.png
 harness_stop
 
 harness_report 'SETTINGS .*\|HUD .*' SettingsHarness.log HudHarness.log

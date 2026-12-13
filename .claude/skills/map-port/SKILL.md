@@ -12,6 +12,29 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
 - `srp-026g/docs/notes/rudnya-069d.md`: the map's ids, modes, names and what was checked;
 - `srp-026g/docs/notes/modes_maps.md`: the maps table.
 
+## One branch for maps and lighting
+
+Build the 0.69d map packs (rudnya-069d, vostok-069d, school-069d,
+cologne-069d and water-069d) and three-maps-021-lighting from the
+resource-porter default branch, `v0.10b`.
+
+- Merge fixes into `v0.10b` first. Rebuild every affected pack from that branch
+  so all maps share the same conversion rules.
+- Build the 0.69d maps in `release/content.tsv` order (Rudnya, Vostok, School, Cologne), each with
+  the packs built before it as `--shared-pack <pack folder>` (resource-porter #126): a texture an
+  earlier pack ships with the same bytes and options is drawn from it, not copied, and the
+  bundle's `shared-packs.json` lists the packs it then `requires` (put them in pack.json's
+  `requires`; from-bundle does not) and records as `shares <id>@<v> <earlier id>@<v>` rows of
+  `release/pack-sources.tsv`. A rebuild of an earlier map means rebuilding the later ones against
+  it: the `pack-sources` check fails while a later pack's row names an earlier version than the
+  one listed.
+- Before a pack ships, rebuild it from the tip of `v0.10b` and compare it with the listed version.
+  Trace each differing file to the commit that changed the rule.
+- A new or bumped pack row records the commit it was built from in `release/pack-sources.tsv`
+  (`built <id>@<v> <full sha>`) in the same skhid PR; the `pack-sources` check
+  (`tools/check pack-sources`) fails unless that commit is on the pipeline's branch. Versions
+  listed before 2026-11-29 are `pending` there.
+
 ## The pipeline
 
 1. **The manifest** (resource-porter `ports/<donor>-<map>-to-026g.json`): `map` (ids,
@@ -21,7 +44,7 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
    `lod1_shares_lod0`, `namespace`. No `lod_distances`, `terrain_simplify` or
    `decimate_terrain` for a 0.69d map (see the pitfalls).
 2. **The build** (donor volumes as a `.split` list, the stock db, published patches that
-   templates come from; checked by sha256):
+   templates come from; checked by sha256; for a 0.69d map, from a `v0.10b` checkout):
    ```sh
    vostok-port build-survarium-069d-map --manifest ports/survarium-069d-rudnya-to-026g.json \
      --donor-db donor-069d.split --target-db <stock 0.26g resources.db> \
@@ -51,8 +74,10 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
 6. **Ids** (check stock, every published patch, every pack and parked branches):
    - `maps_dict` id (204; the server reads maps from the game data, not from code);
    - level, `match_making_params.map_id` (14): names, room tiles and play counts key on it;
-   - loading-screen id (30), `st_level_<n>_name`, `st_srp_map_*`, the lobby tile and
-     loading picture (`flash/lobby_menu`), the minimap;
+   - loading-screen id (30) and `st_level_<n>_name` in its configs (`ui`): the lobby names and
+     draws the map by them (its table `Maps`, made of the game data at the build), nothing in
+     code; a new loading picture is a bitmap of `flash/lobby_menu` and its row in
+     `tables/survarium/rooms/LoadingPictures.tsv`; the minimap;
    - clashes: `feat/stalker-maps` claims levels 14-19 and loading ids 30-35 too; the second
      to land renumbers. Duga's local package used 205.
 7. **Modes** are map ids of their own (216 Protective device, 217 with charging stations,
@@ -110,7 +135,7 @@ resource-porter `ports/survarium-069d-rudnya-to-026g.json`. The longer notes:
     pack (`three-maps-021-lighting`, its `exposure_profiles` row with the numbers the
     build's "tone:" note prints; the scene's `mie_fog_base_height` is the marker) and the
     scene's own colour grading texture. A new 0.69d map needs its row in that pack's
-    manifest and a new version of that pack in the same skhid PR;
+    manifest (on `v0.10b`) and a new version of that pack in the same skhid PR;
   - materials: gloss by the two builds' GGX alpha, Fresnel 0.04, a metalness map as the
     surface's own diffuse and Fresnel maps made texel by texel (never the metalness map as
     0.26g's Fresnel map: a dark pipe mirrored the sky); a constant metalness above 0.1 with no

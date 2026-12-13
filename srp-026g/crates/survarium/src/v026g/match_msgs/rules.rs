@@ -8,6 +8,7 @@
 //! unless a comment says otherwise.
 
 use super::super::maps::{MapMode, RuleMode};
+use super::static_info::Start;
 
 /// `timelimit_rule_core`'s states (+0x148).
 pub mod state {
@@ -31,7 +32,8 @@ pub struct TimelimitParams {
     pub match_ms: u32,
     /// `wait_time` × 60 000 (minutes): 300 000.
     pub wait_ms: u32,
-    /// `countdown_time` × 1000: 20 000.
+    /// `countdown_time` × 1000: 20 000; 0 in a match that plays at once
+    /// ([`Start::AtOnce`], exe patch 310).
     pub countdown_ms: u32,
     /// `wait_player_percent`: 0.8.
     pub fraction: f32,
@@ -40,12 +42,16 @@ pub struct TimelimitParams {
 }
 
 impl TimelimitParams {
-    /// The times of a map's mode config, for a roster of `roster` places.
-    pub fn of(map: &MapMode, roster: u8) -> Self {
+    /// The times of a map's mode config, for a roster of `roster` places
+    /// in a match that starts as `start` says.
+    pub fn of(map: &MapMode, roster: u8, start: Start) -> Self {
         Self {
             match_ms: map.match_time.saturating_mul(1_000),
             wait_ms: map.wait_time.saturating_mul(60_000),
-            countdown_ms: map.countdown_time.saturating_mul(1_000),
+            countdown_ms: match start {
+                Start::Countdown => map.countdown_time.saturating_mul(1_000),
+                Start::AtOnce => 0,
+            },
             fraction: map.wait_player_percent,
             roster,
         }
@@ -320,7 +326,7 @@ mod tests {
 
     fn params(roster: u8) -> TimelimitParams {
         // Map 61: level_01 day, mode 2.
-        TimelimitParams::of(maps::map_mode(maps::MapId::new(61)).unwrap(), roster)
+        TimelimitParams::of(maps::map_mode(maps::MapId::new(61)).unwrap(), roster, Start::Countdown)
     }
 
     #[test]

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # usage: release/dropbox-upload [--dry-run] <file>...
+#        release/dropbox-upload [--dry-run] --delete <name>...
 #        release/dropbox-upload --login
 #
 # Puts each file on the owner's Dropbox, at $SKHID_DROPBOX_DIR/<name>
@@ -18,8 +19,11 @@
 #      which answers with the file at once. The www.dropbox.com form of the
 #      same link redirects to an address that ends in `#`, which the updater
 #      refuses;
-#   4. GET of that address as the updater fetches it must answer 200 with
-#      the file's size and sha256 (a whole download).
+#   4. Dropbox's own content_hash of the file there (files/get_metadata: the
+#      sha256 of the sha256s of its 4 MiB blocks) must be the one of the
+#      local file: nothing is downloaded back (the owner, 2026-12-13: "what
+#      is the point of downloading back"). The address's form is checked;
+#      the updater checks every file it fetches by its sha256 anyway.
 # Nothing is asked: nothing here is offered to a player until its address is
 # in a list. --dry-run says what would be uploaded.
 #
@@ -30,6 +34,9 @@
 # (https://www.dropbox.com/developers/apps): scoped access, its permissions
 # files.content.write, files.content.read, sharing.write, sharing.read.
 #
+#   --delete  deletes each named file of $SKHID_DROPBOX_DIR (a retired patch:
+#             release/retire-patches), its links with it; one not there is
+#             said and passed over.
 #   --login   makes the refresh token, once: says the page to open, reads the
 #             code it shows, and writes SKHID_DROPBOX_REFRESH_TOKEN into
 #             release.env (the app's key and secret must be there). Nothing
@@ -40,12 +47,13 @@
 . "$(dirname "$0")/lib.sh"
 
 PART=$((128 * 1024 * 1024))
-login=0 files=()
+login=0 delete=0 files=()
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --dry-run) DRY_RUN=1; shift ;;
     --login) login=1; shift ;;
+    --delete) delete=1; shift ;;
     -*) die "unknown option $1 (--help)" ;;
     *) files+=("$1"); shift ;;
     esac
@@ -87,7 +95,7 @@ fi
 folder=${SKHID_DROPBOX_DIR:-/patches}
 [[ $folder =~ ^(/[A-Za-z0-9._-]+)+$ ]] || die "SKHID_DROPBOX_DIR ($folder) must be /<folder> of plain characters"
 for file in "${files[@]}"; do
-    [[ -f $file ]] || die "$file: no such file"
+    ((delete)) || [[ -f $file ]] || die "$file: no such file"
     [[ ${file##*/} =~ ^[A-Za-z0-9._-]+$ ]] || die "${file##*/}: a name of letters, digits, . _ - only"
 done
 
@@ -113,6 +121,12 @@ content() {
     status=$(curl -sS -o "$work/answer.json" -w '%{http_code}' "https://content.dropboxapi.com/2/$1" \
         -H @"$work/auth" -H 'Content-Type: application/octet-stream' -H "Dropbox-API-Arg: $2" --data-binary @- || true)
     [[ $status == 200 ]] || die "Dropbox: $1 answered $status ($(why))"
+}
+
+# Dropbox's content_hash of a local file: the sha256 of the concatenated sha256s of its 4 MiB blocks.
+content_hash() {
+    perl -MDigest::SHA=sha256 -e 'open(my $f, "<", $ARGV[0]) or die "$ARGV[0]: $!\n"; binmode $f; my $all = "";
+        while (read($f, my $block, 4 << 20)) { $all .= sha256($block) } print unpack("H*", sha256($all)), "\n"' "$1"
 }
 
 why() { jq -r '.error_summary // "no reason"' "$work/answer.json" 2>/dev/null || head -c 200 "$work/answer.json"; }
@@ -153,6 +167,25 @@ address() {
     printf 'https://dl.dropboxusercontent.com/scl/fi/%s/%s?rlkey=%s&dl=1\n' "${BASH_REMATCH[1]}" "$name" "${BASH_REMATCH[4]}"
 }
 
+if ((delete)); then
+    for file in "${files[@]}"; do
+        path=$folder/${file##*/}
+        if ((DRY_RUN)); then
+            say "[dry run] delete $path"
+            continue
+        fi
+        status=$(api files/delete_v2 "$(jq -cn --arg p "$path" '{path:$p}')")
+        if [[ $status == 200 ]]; then
+            say "$path: deleted"
+        elif [[ $status == 409 && $(why) == path_lookup/not_found* ]]; then
+            say "$path: not there"
+        else
+            die "Dropbox: $path cannot be deleted ($status: $(why))"
+        fi
+    done
+    exit 0
+fi
+
 for file in "${files[@]}"; do
     name=${file##*/} path=$folder/${file##*/}
     size=$(size_of "$file")
@@ -174,11 +207,15 @@ for file in "${files[@]}"; do
     fi
     url=$(address "$path" "$name")
     is_patch_url "$url" || die "$url is not an address the players' updater takes"
+    status=$(api files/get_metadata "$(jq -cn --arg p "$path" '{path:$p}')")
+    [[ $status == 200 ]] || die "Dropbox: $path cannot be looked at after the upload ($status: $(why))"
+    theirs=$(jq -r '.content_hash // empty' "$work/answer.json")
+    ours=$(content_hash "$file")
+    [[ $(jq -r '.size' "$work/answer.json") == "$size" && $theirs == "$ours" ]] ||
+        die "$path on Dropbox is not $file: content_hash $theirs, not $ours (or another size)"
     sha=$(sha256_of "$file")
-    got=$({ curl -sS "${CURL_AS_UPDATER[@]}" --connect-timeout 30 --speed-limit 10240 --speed-time 120 \
-        -w '%{stderr}%{http_code} %{size_download}\n' "$url" 2>"$work/get" || true; } | sha256sum | cut -d' ' -f1)
-    [[ $(tail -n 1 "$work/get") == "200 $size" && $got == "$sha" ]] ||
-        die "GET $url gave $(tail -n 1 "$work/get") (status, bytes) with sha256 $got, not 200 $size with $sha"
-    say "$name: $url gives it (200, sha256 $sha)" >&2
+    # Its bytes are Dropbox's own: build-server-db asks the address for its first bytes only.
+    remember_url "$sha" "$size" "$url"
+    say "$name: on Dropbox with the file's content_hash $ours; $url" >&2
     printf '%s\t%s\n' "$name" "$url"
 done

@@ -11,7 +11,9 @@ GetDeviceState and Acquire answer each poll's codes in turn. The engine's
 functor's 0x11140 and 0x12640) is stubbed, each leaving a failed HRESULT's
 look in EAX. kernel32's CreateFileA, WriteFile and CloseHandle (the patches'
 log) record the lines; GetModuleHandleA and GetProcAddress give user32's
-GetForegroundWindow, a stub answering the window in front.
+GetForegroundWindow, a stub answering the window in front, and none of raw
+input's functions: patch 271 (raw_mouse) says so at the first poll and leaves
+the mouse DirectInput's, which is what runs here.
 
 In every poll both exes make the same device and engine calls in the same
 order, leave the same mouse state (+4..+24h) and its lock free, return
@@ -189,6 +191,10 @@ def line(text):
     return f"srp: mouse: {text}\r\n"
 
 
+# patch 271's line at the first poll of a user32 without raw input
+NO_RAW_INPUT = "srp: raw_mouse: user32 lacks a function of raw input: the mouse is DirectInput's\r\n"
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -196,10 +202,15 @@ def main():
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     old, new = Run(original), Run(bytes(built))
+    first = [NO_RAW_INPUT]
 
     def poll(what, want, *args, **kwargs):
         o_calls, o_mouse, o_lines = old.poll(*args, **kwargs)
         n_calls, n_mouse, n_lines = new.poll(*args, **kwargs)
+        if first:
+            assert n_lines[:1] == first, n_lines
+            n_lines = n_lines[1:]
+            first.clear()
         assert (n_calls, n_mouse) == (o_calls, o_mouse), (what, o_calls, n_calls)
         assert o_lines == [], (what, o_lines)
         assert n_lines == [line(w) for w in want], (what, n_lines)

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1300" height="360" viewBox="0 0 1300 360">
+<defs>
+ <linearGradient id="moon" x1="0" x2=".6" y2="1">
+  <stop stop-color="#b38b51"/><stop offset=".25" stop-color="#ffebae"/><stop offset=".54" stop-color="#debc78"/><stop offset="1" stop-color="#93603c"/>
+ </linearGradient>
+ <linearGradient id="ink" x1=".2" y1="0" x2=".5" y2="1">
+  <stop stop-color="#10121f"/><stop offset=".46" stop-color="#182636"/><stop offset=".75" stop-color="#233945"/><stop offset="1" stop-color="#172233"/>
+ </linearGradient>
+ <linearGradient id="river" x1="0" y1="0" x2="1" y2=".1">
+  <stop stop-color="#3b6467"/><stop offset=".18" stop-color="#51838a"/><stop offset=".3" stop-color="#27465c"/>
+  <stop offset=".44" stop-color="#416370"/><stop offset=".63" stop-color="#548084"/><stop offset=".86" stop-color="#324855"/><stop offset="1" stop-color="#947c57"/>
+ </linearGradient>
+ <linearGradient id="gold">
+  <stop stop-color="#ac7941"/><stop offset=".12" stop-color="#f8dca0"/><stop offset=".27" stop-color="#b48854"/>
+  <stop offset=".4" stop-color="#efcd87"/><stop offset=".64" stop-color="#d8b073"/><stop offset="1" stop-color="#b88d55"/>
+ </linearGradient>
+</defs>
+<g stroke-linecap="round" stroke-linejoin="round">
+<!-- The outside of the moon and the first bend are one curve. -->
+<path fill="#142339" d="M75 143Q172 108 262 127L222 178 126 237 82 256Z" opacity=".29"/>
+<circle cx="158" cy="181" r="51" fill="#192638" fill-opacity=".72" stroke="#996f45" stroke-width="1"/>
+<path d="M176 139A46 46 0 1 0 183 219C126 228 115 147 176 139Z" fill="url(#moon)"/>
+<path d="M178 137A48 48 0 0 0 116 205M102 201A60 60 0 0 1 126 131M133 132L146 129" fill="none" stroke="#dfbd79" stroke-width="1.25"/>
+<path d="M110 152Q91 180 109 211M83 253Q128 244 156 206M92 235L114 218" fill="none" stroke="#ad8053" stroke-width=".95"/>
+<g fill="#e2c18a">
+ <path d="M151 147l1.5 4.7 4 1.2-4 1.3-1.5 5.1-1.4-5.1-4-1.3 4-1.2Z"/>
+ <circle cx="166" cy="145" r="1.2"/><circle cx="138" cy="164" r="1.1"/>
+</g>
+<!-- Long vanes open into the same sweep that carries the boat. -->
+<path fill="#172637" d="M80 262 Q155 211 228 166 Q282 134 326 130 C415 91 453 88 521 104 Q556 111 596 101 C700 64 737 119 807 97 C893 70 926 71 997 80 Q1141 97 1258 73 Q1157 100 1027 95 Q893 84 836 110 Q782 131 701 113 C648 103 622 128 565 129 C491 125 469 101 393 130 C335 157 303 145 241 190 Q148 244 80 262Z" opacity=".81"/>
+<path fill="url(#river)" d="M73 253 Q141 231 181 204 C213 184 238 162 277 151 C319 133 343 130 377 119 C422 103 450 100 492 106 C531 111 541 118 574 113 C613 106 648 91 698 96 C749 101 774 111 821 100 C865 89 889 79 946 81 C1011 83 1053 92 1110 89 Q1188 86 1247 77 C1170 95 1087 99 1000 90 Q894 79 818 109 C775 119 742 109 696 106 C646 101 624 120 577 124 C536 130 503 111 469 113 C427 112 398 120 369 132 C333 147 306 145 274 165 C225 194 171 240 73 253Z"/>
+<path fill="none" stroke="url(#gold)" stroke-width="1.7" d="M77 252Q141 231 181 204 C213 184 238 162 277 151 C319 133 343 130 377 119 C422 103 450 100 492 106 C531 111 541 118 574 113 C613 106 648 91 698 96 C749 101 774 111 821 100 C865 89 889 79 946 81 C1011 83 1053 92 1110 89 Q1188 86 1247 77"/>
+<g fill="none" stroke="#96b6ad" stroke-width="1.15">
+ <path d="M108 246Q170 229 204 199M188 216Q229 178 261 166M275 158Q285 152 305 148 M313 141Q330 137 344 134 M372 125Q413 109 429 110 M436 108Q458 105 482 108 M550 118Q580 121 615 106 M639 104 Q679 96 712 103 M729 105Q762 114 793 108 M823 104 Q893 82 930 85 M995 86Q1041 94 1093 92"/>
+ <path stroke="#b28857" d="M215 205Q258 174 288 163M334 145L364 136 M407 100Q446 93 474 99 M531 125Q570 136 615 117 M740 116Q791 126 843 103 M878 84 Q924 70 1003 82 M1110 97Q1165 96 1212 87"/>
+</g>
+<!-- Raven in profile. The lifted bill is cut from the same dark as the mantle. -->
+<path fill="url(#ink)" stroke="#d7b87b" stroke-width="1.55" d="M81 244
+ Q123 219 141 193 L118 206 Q137 194 153 176 L140 181 Q148 171 168 160
+ Q180 155 186 143 Q194 130 207 129 Q217 127 224 132 L247 126
+ Q262 123 268 131 Q257 130 248 136 L229 145 Q222 150 224 157
+ L220 155 L220 165 L216 163 L213 172 L209 168 Q199 187 179 198 L185 186
+ Q160 211 136 221 L146 210 Q119 232 81 244Z"/>
+<path fill="#3c545d" d="M226 133 Q251 125 259 129 L247 130 226 140Z M202 133 Q192 137 186 150 L163 163 Q174 160 185 157 L176 164 203 151 Q214 147 219 143 Q206 149 198 144 L188 151Z"/>
+<path d="M226 143Q248 131 261 130 M199 135Q211 131 222 136 L229 135 M212 147L220 144 M216 150L213 158" fill="none" stroke="#ccaa6b" stroke-width="1.25"/>
+<path fill="#ead799" d="M203 139Q209 134 218 138Q211 146 203 139Z"/>
+<circle cx="211" cy="139.2" r="2" fill="#101825"/><circle cx="212" cy="138.4" r=".7" fill="#f3f6d3"/>
+<path fill="#40626a" d="M106 234Q154 199 182 171Q170 191 152 203L157 197Z
+ M126 206Q161 181 181 166L150 181L166 171Z M144 214Q175 191 193 167 Q179 191 167 196Z
+ M173 199Q198 169 197 160L205 153 Q203 174 173 199Z M191 158L208 148L196 162L197 156Z"/>
+<g fill="none" stroke="#8eb2a9" stroke-width="1.2">
+ <path d="M108 232Q155 204 172 183 M144 198Q165 184 184 163 M147 183Q169 169 177 167 M168 164Q185 158 196 150 M162 204Q189 181 192 167 M180 194Q202 172 204 158 M197 179Q205 170 209 154"/>
+ <path stroke="#d1ac6d" d="M96 241Q130 225 147 209 M151 212L169 198 M201 173L210 162 M183 158L191 154"/>
+</g>
+<!-- A slack thread from the lifted bill joins the bright bank. -->
+<path fill="none" stroke="#dcc28a" stroke-width="1.05" d="M265 130Q253 140 248 158Q272 147 298 143 M248 158Q279 141 315 134"/>
+<path fill="#edd39c" d="M259 136q-2 7 0 7t0-7Z"/>
+<!-- The wake divides at the pole. -->
+<path fill="#121c28" stroke="#d8b674" stroke-width="1.45" d="M476 102Q504 110 537 104 Q528 115 515 115 L495 112Q486 110 476 102Z"/>
+<path stroke="#c1a978" stroke-width="1.6" d="M505 116L521 90"/>
+<path stroke="#799e9f" stroke-width="1.2" fill="none" d="M488 114L504 117M516 118Q551 119 571 116M526 121L546 122"/>
+<g fill="#58757a">
+ <path d="M591 105Q642 79 694 91 Q655 89 640 97 L659 92 Q623 98 591 105Z"/>
+ <path d="M676 112Q706 108 746 122L723 118L729 122Q705 113 676 112Z M732 94Q775 106 807 95Q789 105 753 100L762 99Z"/>
+ <path d="M854 100Q898 87 932 91Q886 92 865 104L871 99Z M981 78Q1050 85 1095 84L1062 87Z"/>
+</g>
+<g fill="none" stroke="#b6935a" stroke-width="1.05">
+ <path d="M610 98Q628 89 654 89M709 114Q750 127 781 122 M752 96Q785 103 818 91 M843 109Q875 94 909 94 M1147 90Q1205 87 1236 78"/>
+</g>
+</g></svg>

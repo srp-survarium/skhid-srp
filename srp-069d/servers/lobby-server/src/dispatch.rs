@@ -67,10 +67,36 @@ pub fn handle(cx: &mut Ctx, peer: &mut Peer, mid: u8, payload: &[u8]) {
         login::sign_in(cx, peer, payload);
         return;
     }
-    if peer.account.is_none() {
+    let Some(me) = peer.account else {
         log::debug!("{}: request {mid:#04x} before sign-in ignored", peer.addr);
         return;
+    };
+    // a request that changed the player's look sends the squad mates the new profile version (squads::look_changed);
+    // measured on the look itself, so a handler that pushes no 87 (the 48 05 nickname / face change) is covered too
+    let look = if LOOK_REQUESTS.contains(&mid) { crate::squads::look_before(cx, me) } else { None };
+    handle_signed(cx, peer, mid, payload);
+    // requests that can change the armour or a profile's pockets: pockets over the capacity are lowered
+    // (equip::clamp_after; `45 00` and the skill reset clamp in their own handlers)
+    if matches!(mid, 0x45 | 0x46 | 0x48 | 0x4A | 0x58 | 0x60) {
+        crate::equip::clamp_after(cx, peer, &format!("request {mid:#04x} {:02x}", payload.first().copied().unwrap_or(0)));
     }
+    if look.is_some() {
+        let why = format!("request {mid:#04x} {:02x}", payload.first().copied().unwrap_or(0));
+        crate::squads::look_changed(cx, me, look, &why);
+    }
+}
+
+/// The requests that can change what a squad mate sees of the player (the worn items and their records, the current
+/// profile, name, face): `45` items (equip, skins, decals, upgrades, re-rolls, merges, item use), `46` shop (a sale or a
+/// chest opened from a worn stack), `47` skills (a reset lowers pockets), `48` profiles and the nickname / face, `4A 00`
+/// the first faction choice (it swaps the kit's faction armour, progress::first_faction_choice), `58` presets, `5B 01`
+/// local Play (a premium profile that ended falls back, play::local_profile_check), `60` workshop modules. Every other
+/// request (chat, friends, pings, queue, squad, PvE window, ...) cannot, so no look key is taken around it; the online
+/// start's profile fallback, the match-end ammo boxes and the sign-in check call the look hooks themselves.
+const LOOK_REQUESTS: [u8; 8] = [0x45, 0x46, 0x47, 0x48, 0x4A, 0x58, 0x5B, 0x60];
+
+/// [`handle`] for a signed-in peer.
+fn handle_signed(cx: &mut Ctx, peer: &mut Peer, mid: u8, payload: &[u8]) {
     if std::mem::take(&mut peer.rejoin_check) {
         if let Some(a) = peer.account {
             crate::online::offer_rejoin_after_login(cx, a);
@@ -93,7 +119,11 @@ pub fn handle(cx: &mut Ctx, peer: &mut Peer, mid: u8, payload: &[u8]) {
             log::debug!("{}: request {mid:#04x} {} not decoded: {e}", peer.addr, hex(payload));
             // squad actions (49 xx) are answered with the current (empty) squad whatever their layout
             if mid == 0x49 {
-                peer.push(&S2c::Squad(SquadUpdate { squad: None }));
+                let msg = S2c::Squad(SquadUpdate { squad: None });
+                if let Some(a) = peer.account {
+                    crate::squads::note_ae(&mut cx.registry.squads, a, &msg);
+                }
+                peer.push(&msg);
             }
             return;
         }

@@ -70,6 +70,8 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
     talking list take every player (in Blackout the list still only on Tab). Since 2026-11-16
     there are two keys (voice-chat.md, "Two keys"): the radio's reaches every player of a
     free-for-all at any distance (`registry::RadioChannel::Match`), the nearby voice's those near (12 m since 2026-11-16).
+    Since 2026-12-07 a third, "Talk to all" (voice-chat.md, "A key to all"), does here what the
+    radio's does: the whole match at any distance.
   - **No team chat** (the owner, 2026-11-12: "i'd rather it didn't have team chat"); the chat
     goes by these sides, never by the seating:
     - The HUD offers no team tab ("The player's screens", below).
@@ -96,11 +98,9 @@ kills wins, no elimination phases (not 0.31's "The Last Stand"). His rules of th
   - The results screen and the Tab list rank by kills, then score, then fewer deaths, then place.
   - The score itself is the game's, as in every mode: 10 a kill, 5 an assist. Team Deathmatch's
     three times a kill is mode 4's alone.
-- **Pay:** as TDM: the score's pay and win bonus. Each finished FFA winner
-  earns the normal Elo victory gain against the other participants' average
-  rating (+2 with equal ratings). Tied leaders each earn a win; everyone else
-  gets zero rating change, including leavers. No team-balance rating change.
-  Solo, untrusted, private and bot matches retain their no-rating rules.
+- **Pay:** as TDM: the score's pay and win bonus. Tied leaders each earn a win.
+  No team-balance rating change. (Its Elo gain for the winners went with the
+  rating, 2026-12-08.)
 - **Players:** as many as a match of two teams of the same room: its members who can play (an open
   room's 8 a side, 16; a private room's 10 a side, 20), late joiners while a side has room
   (`play::late_rule`), and never more than a match's 20 places (`match_msgs::MAX_PLAYERS`, the
@@ -592,6 +592,9 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
 | v044a_level_09 London (v0.42) | day, rain, evening | the owner's 20 picks (ffa-london-v042-1) |
 | v021d_level_01 Rudnya (v0.21) | day, rain, evening | the owner's 40 picks (ffa-rudnya-v021-1) |
 | v021d_level_04 Chemical Plant (v0.21) | day, rain, evening | the owner's 41 picks (ffa-chemical-plant-v021-1) |
+| v069d_level_02 School (v0.69) | day | the owner's 49 native School picks (v069d-school-cologne-modes-1) |
+| v069d_level_08 Cologne (v0.69) | day | native Cologne's 46 (v069d-school-cologne-modes-1) |
+| v069d_level_03 Vostok Radar Station (v0.69) | day | 73 of native Vostok's 75 (v069d-school-cologne-modes-1) |
 
 - `maps_dict` ids 46-60 and 154-163 retain their meanings; the five ports use
   164, 165, 167, 168 and 169 in table order. IDs 166/175 already belong to ports.
@@ -617,6 +620,33 @@ team-2 points: a mode-8 config without them stops the server (`maps::MapMode::fr
   - Chemical Plant: each on its ground (28 lowered 9 cm), body clear, 2 m from harmful zones; 19 hold
     the spawn rule, 2, 12 and 38 have no cover, 19 stand in the perimeter band, all kept; the nearest
     two 3.7 m apart.
+- School (v0.69) and Cologne (v0.69) (2026-11-29, `v069d-school-cologne-modes-1`, `make_v069_modes.py`,
+  with their Blackout), as London (v0.42) and by Rudnya (v0.69)'s rule (the owner, 2026-11-27: "can
+  rudnya 69 use the same ffa spots as 26?"; each port is in its native map's world frame): maps_dict
+  548 (School) and 550 (Cologne), the next past Cologne (v0.69)'s 543-546 with the two Blackouts 547
+  and 549, in no dictionary, list, branch or open PR; their own projects `v069d_level_0{2,8}/day_8`,
+  copies of the Team Deathmatch projects without their two base crates (Cologne's
+  `logic/resupply/ammo_decal`, on team 0's crate but outside its folder, goes with it), the configs
+  as London (v0.42)'s; the native map's Free for All spawns as team-2 points after the teams' (0.69d's
+  own: School 377, Cologne 133 with ids 2-134), `picks --add --shift 1.5` on the Team Deathmatch
+  project (`school-v069-ffa-picks.tsv`, `cologne-v069-ffa-picks.tsv`):
+  - School: the owner's 49 picks of native School (`school-2026-11-14.tsv`, its `--harmful-ok` as
+    native School's); all 49 kept on school-069d@13, 12 nudged onto the port's floor, 17 0.25 m off his
+    place, 48 holding the spawn rule. (On school-069d@9, 3, 7, 28 and 29, in the building at x -5 to
+    -13, z 78-82, had no floor the port's walk grid reached; on @13 they have.)
+  - Cologne: native Cologne has no picks of the owner's; its live Free for All points (level_08/day_8's
+    46 team-2 points as every row leaves them, `make_v069_modes.py --native-points`) all kept, 4
+    nudged, all 46 holding the spawn rule.
+  - The team points stay: the free-for-all's choice is of the team-2 group alone (patch 142, the first
+    128).
+- Vostok Radar Station (v0.69) (2026-11-29, the owner's yes the same day) by the same list and rule:
+  maps_dict 552 (Free for All, `v069d_level_03/day_8`) with its Blackout 551; native Vostok's live
+  Free for All points (level_03/day_8's 75 team-2 points: the owner's Vostok picks and its roof
+  spawns), `picks --add` with no `--shift` (the owner: a point with no floor is dropped, not moved;
+  `vostok-v069-ffa-picks.tsv`): 73 kept, 11 nudged onto the port's floor, 56 holding the spawn rule.
+  Dropped: 37 at (-18.46, 23.46, -16.83) (the ground 0.58 m below it on the port) and 75 at
+  (21.94, 5.64, 28.66) (4.41 m below: the checkpoint's roof slab, to which `ffa-vostok-roofs-1`
+  gives native Vostok a walker collision, has none on the port: no list adds one there).
 
 London also has six additional central spawns requested on 2026-11-12, recorded
 in `scripts/ffa-mode/london-center.tsv`. The `central` authoring binary checks
@@ -682,6 +712,9 @@ and spatial review; they still need multiplayer playtesting for balance.
 
 - **Rooms:** a mode of the pool, as Research is: in every room's default pool, a mode tick of the
   create window.
+  - **The "FFA-only" room** (the owner, 2026-12-01): the lobby's own open room, always there,
+    max level 15, whose pool is the free-for-all maps alone; entered by Join, never by Play
+    (`rooms.md`, "The lobby's own room").
   - **A mode of the general pool, on one card at the most** (the owner, 2026-11-22: "all columns
     should draw from a general pool", "there can only be one ffa (or none)", "first choose ffa,
     then its version"): every vote, public or private, draws each card's mode alike among the
@@ -743,11 +776,21 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   hold one).
 - **Where:** in the server's rooms (Play's, the open ones) alone, each free-for-all card of a
   vote (any card; all three in a pool of free-for-alls alone) draws its twist after its map,
-  by its share (`twist::SHARES`, `twist::draw`, armed for the room):
-  - plain Free for all 25 % (the owner, 2026-11-27, of Pistols: "take 5% from roulette and 5% from
-    FFA normal"; 30 from 2026-11-22, 50 and 40 before Roulette), **Racket** 30 %;
-  - **Roulette** 25 % (`ffa-roulette.md`; 30 from 2026-11-22): a level band the room allows and one
-    hand of three kits of it, every player's;
+  by its share (`twist::SHARES`, `twist::draw`, armed for the room). Since 2026-12-02 (the owner,
+  of Catch the Battery: "it should be ffa: catch the battery", "it has more or less the same %
+  other common ffa modes have"; the numbers mine) plain 20, Racket 20, Roulette 20, Catch the
+  Battery 20, Pistols 10, the Saloons 5 and 5; since Arms Race (`arms-race.md`, 2026-12-03, the owner's
+  numbers) plain 15, Racket 15, Roulette 15, Catch the Battery 20, Arms Race 20, Pistols 5 ("we can
+  make pistols 5%"), the Saloons 5 and 5:
+  - plain Free for all 20 % (25 from 2026-11-27, the owner, of Pistols: "take 5% from roulette and
+    5% from FFA normal"; 30 from 2026-11-22, 50 and 40 before Roulette), **Racket** 20 % (30
+    before 2026-12-02);
+  - **Roulette** 20 % (`ffa-roulette.md`; 25 from 2026-11-27, 30 from 2026-11-22): a level band
+    the room allows and one hand of three kits of it, every player's;
+  - **Catch the Battery** 20 % since 2026-12-02 (`catch-the-battery.md`), "FFA: Catch the Battery":
+    no twist of the kits but its own mode, map and rules: the card plays the Catch the Battery map
+    of its level and weather (mode 19, `twist::Played::catch_the_battery`), found in the game data;
+    a Free for All map without one never draws it;
   - **Pistols** 10 % since 2026-11-27 (`ffa-pistols.md`; the owner: "it should be 10% of FFA
     cards"): a band of 0-5 or 6-10 (an 11-15 room plays one of them), two kits of it, a pistol each, every player's, the third
     kit not loaded;
@@ -765,6 +808,12 @@ rules, spawns, pay and results, every kit's guns changed by the server.
     based on this"): "FFA: Saloon (Winchester)" and "FFA: Saloon" (the Colt alone).
 
   Won, the card's match plays its twist.
+- **No two free-for-all cards of a vote play the same** (the owner, 2026-12-01: "same "twist" should
+  never repeat, every single FFA should be different"; `twist::deal`, `rooms.md`, "A free-for-all
+  card's twist"): the plain mode, each twist and Catch the Battery once a vote (`twist::Version`),
+  Saloon of either variation one, Roulette of any band one. The lobby's own room ("FFA-only")
+  has every version once instead, the two Saloons each, in the wiki's order (the owner, 2026-12-08;
+  `twist::deal_each`, `rooms.md`, "The lobby's own room").
 - **Military Warehouses: a twist only** (the owner, 2026-11-22: "military warehouses should not be
   playable on general ffa, only ffa: racket and other variants"). A property of the map's data, not
   of the code: srp's key `mode.srp_twists_only = true` in its Free for All config
@@ -772,13 +821,15 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   which the server reads as `maps::MapMode::twists_only` (refused on a config of another mode); the
   game does not read it. Another map takes it by the same key.
   - A card draws its map first, as any (`rooms.md`, "Each card is drawn from pools"), then its
-    twist: on such a map the plain share is taken out and the twists keep theirs, so Racket 40 %,
-    Roulette 33.3 %, Pistols 13.3 % (their band one the room allows), each Saloon 6.7 %
-    (`twist::draw`; Racket 42.9 %, Roulette 42.9 %, each Saloon 7.1 % before Pistols; Racket 80 %
-    and each Saloon 10 % before Roulette). My pick of the two orders: the map comes as often as any
-    free-for-all map, always twisted; drawing the twist first would have left it out of half the
-    free-for-all cards (the plain ones), and every other map's twist shares stay as they are. Of
-    all free-for-all cards, plain falls from 25 % to about 24.2 % (one map in 33).
+    twist: on such a map the plain share is taken out and the others keep theirs, Catch the
+    Battery's too (my pick: "other variants"; it has its own map of Military Warehouses), so
+    Racket, Roulette and Catch the Battery 25 % each, Pistols 12.5 % (their band one the room
+    allows), each Saloon 6.25 % (`twist::draw`; Racket 40 %, Roulette 33.3 %, Pistols 13.3 %, each
+    Saloon 6.7 % before Catch the Battery; Racket 42.9 %, Roulette 42.9 %, each Saloon 7.1 % before
+    Pistols; Racket 80 % and each Saloon 10 % before Roulette). My pick of the two orders: the map
+    comes as often as any free-for-all map, always twisted; drawing the twist first would have left
+    it out of half the free-for-all cards (the plain ones), and every other map's twist shares stay
+    as they are. Of all free-for-all cards, plain falls from 20 % to about 19.4 % (one map in 33).
   - A private room's free-for-all is plain (below), and it holds such a map as any other and plays
     it plain (the owner, 2026-11-27: "this is because we removed FFA from them, which is fine for
     pub lobbies, not for private ones"; from 2026-11-22 to then the create window did not list it
@@ -787,8 +838,9 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   name: `mode.srp_twists_only = "racket"` in its Free for All config (`ffa/v010b_soc_ug_station_day_8.options`,
   maps_dict 31; `content-edit/ffa-station-racket-1.json`). The server reads the key as
   `twist::OpenPlay` (`maps::MapMode::open_play`): absent or `false` `Any` (plain or any twist, by the
-  shares), `true` `Twisted` (any twist: Military Warehouses), a name `Only` that twist (`"racket"`,
-  `"saloon"`; not `"roulette"` nor `"pistols"`, which a room that allows no band could not deal).
+  shares), `true` `Twisted` (any twist or Catch the Battery: Military Warehouses), a name `Only`
+  that twist (`"racket"`, `"saloon"`; not `"roulette"` nor `"pistols"`, which a room that allows no
+  band could not deal; no name for Catch the Battery).
   - An open room's card on it is always FFA: Racket (its gun the room's, `racket::Gun::of_room`): the
     draw keeps Racket's share alone. A private room plays it plain, as every free-for-all there.
   - The vote shows it as any card: the pool the movie is sent lists every entry (#2756), and its
@@ -798,7 +850,9 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   present in private room creations"): a private room's free-for-all card is always plain Free for
   all (`rooms::Rooms::deal` by the room's door), and the create window has no twist tick: the pool
   offered (`room_pool`) has each free-for-all map once, mode 8. A create window saved with the
-  twist ticks loads as before: modes no longer offered are left out (`room_settings`).
+  twist ticks loads as before: modes no longer offered are left out (`room_settings`). Catch the
+  Battery too: its maps are in the pool the movie is sent only as entries a card shows (`offered`
+  0), in no create window.
 - **Names** (the owner, 2026-11-14: "they shoud be FFA: Saloon — and FFA: Racket"): "FFA: " and one
   word, in every language (the owner's: Racket, Движ; mine for the others):
   `st_srp_mode_racket` FFA: Racket, Движ, Двіж (uk, be), Raban, Radau, Rambajz, Galama, Zsivaj,
@@ -812,8 +866,11 @@ rules, spawns, pay and results, every kit's guns changed by the server.
   `st_srp_mode_roulette_low`, `_mid`, `_high` FFA: Roulette, the band not shown (Рулетка in ru, uk,
   be; `ffa-roulette.md` has every language). `st_srp_mode_pistols` FFA: Pistols, the game's own word
   of the shop's pistols filter (`st_filter_pistol`) in each language (`ffa-pistols.md`).
+  `st_srp_mode_catch_the_battery` FFA: Catch the Battery (`catch-the-battery.md`, "Names", every
+  language), its loading screen's `st_mode_19_name` the same, its config's own.
   The lobby's mode numbers 9 Racket, 10 Saloon (the Colt alone), 11 Saloon (Winchester), 14,
-  15, 16 Roulette by its band and 18 Pistols (17 is the unmerged Instagib branch's)
+  15, 16 Roulette by its band, 18 Pistols (17 is the unmerged Instagib branch's) and 19 Catch the
+  Battery (its own maps' mode)
   (`Armed::lobby_number`: the twist as it arms; 7 is Scarcity's; the two Saloons' tags one
   colour): a card's tag and colour, the room's banner of its match (`lobby.md`, rooms' `C` and `L`
   rows), the log's "mode". The game's own screens (loading, results, the HUD) say Free for all:
@@ -1182,7 +1239,7 @@ now follows the same plain-name, left-first, kill-sorted behavior. Its Ruffle
 regressions cover 1/3/4/10/11/20 players, ties, unordered incoming rows, updates
 across columns, selection, offline state and unchanged TDM layout.
 
-The owner selected winner-only rating gains with no losses. FFA's previous
+The rating (and with it this rule) was removed on 2026-12-08. The owner selected winner-only rating gains with no losses. FFA's previous
 team-only rating gate returned zero for everyone. A finished winner now gets
 the normal Elo win calculation using their own rating against the average
 of the other participants who actually entered. Other players get zero.

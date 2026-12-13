@@ -169,6 +169,7 @@ class World:
         self.call(FROM_VOSTOK, {UC_X86_REG_ECX: obj + 0x10, UC_X86_REG_EDX: MATRIX})
         self.u32(obj + 0xC8, proxy)
         self.u32(obj + 0xCC, shape)
+        self.u32(obj + 0xD4, shape)
         self.u32(proxy, obj)
         self.emu.mem_write(proxy + 4, struct.pack("<HH", group, mask))
         # btSphereShape(radius) as Bullet 2.78 lays it out (rayTestSingle's
@@ -297,6 +298,70 @@ def both(original, built, build, origin, direction, length, flight, step_from=G 
 # the ray: from 10 m in front, along -z through x = -0.2, 1.2 m up; 35 m in a step (700 m/s)
 ORIGIN, DIRECTION, LENGTH = (-0.2, 1.2, 10.0), (0.0, 0.0, -1.0), 35.0
 WHOLE = (0.0, 0.05, 0.05)                        # fired at the step's start
+
+
+def check_roster(data):
+    """The places which own the bodies can change between any two bullet jobs."""
+    w = World(data)
+    shooter = w.player(5, (0.0, 0.0, 30.0), own=True)
+    # The two moving targets are missed by the stock ray and both hit at the same
+    # fraction by the subtick correction. Allocate the higher place first.
+    body = lambda place: w.player(place, (0.25, 1.2, 0.0), moved=(0.25, 0.0, 0.0))
+    higher, lower = body(19), body(3)
+    original_place = PLACES + 3 * 0x30
+    mask = w.u32(CORE + 0x18FD8)
+
+    def expect(winner, note):
+        shot = w.shoot(ORIGIN, DIRECTION, LENGTH, WHOLE, shooter["player"])
+        check(hit(shot)["object"] == winner and shot["same"], note)
+
+    expect(lower["game"], "equal fractions: lower place wins even when allocated second")
+    w.u32(CORE + 0x18FD8, mask & ~(1 << 3))
+    expect(higher["game"], "a departed place keeps its player but stops participating")
+    w.u32(CORE + 0x1845C, PLACES + 19 * 0x30)
+    expect(0, "the active bit past the vector end is ignored")
+    w.u32(CORE + 0x1845C, PLACES + 20 * 0x30)
+    w.u32(CORE + 0x18FD8, mask)
+    w.emu.mem_write(original_place + 0xC, bytes([2]))
+    expect(higher["game"], "an active place with no player in its current kit is skipped")
+    replacement = body(3)
+    w.u32(original_place + 8, replacement["player"])
+    w.u32(original_place, lower["player"])
+    expect(replacement["game"], "a replacement kit owns the new body on the next ray")
+
+    # Relocate the place vector, as for a restored world. A stale view would still
+    # select replacement from the old vector, or whichever kit it last looked up.
+    restored = PLACES + 0x2000
+    w.emu.mem_write(restored, bytes(w.emu.mem_read(PLACES, 20 * 0x30)))
+    w.emu.mem_write(restored + 3 * 0x30 + 0xC, bytes([0]))
+    w.u32(CORE + 0x18458, restored)
+    w.u32(CORE + 0x1845C, restored + 20 * 0x30)
+    expect(lower["game"], "a restored place vector and kit take effect on the next ray")
+
+
+def check_step_start(data):
+    """observer_turn's step start (`freeze.player_tick`, base_player::tick 0x2DAA60) before a whole
+    step: the native pose cache (+344h) is reset to the player's time - 1 so the step's bullets pose
+    him at the step's end, and nobody is posed there (recompute_damage_collision_bones 0x2DA5B0
+    must not run). A step that does not end on the grid leaves the cache alone."""
+    w = World(data)
+    target = w.player(0, (0.0, 0.0, 0.0), radius=0.1)
+    player = target["player"]
+    w.emu.mem_write(player + 0x33F, bytes([1]))
+    w.u32(player + 0x128, HEAP + 0x92000)
+    w.u32(player + 0x408, HEAP + 0x93000)
+    w.emu.mem_write(0x2DA5B0, bytes.fromhex("0f0b"))           # ud2: posing would stop the run
+    esp = STACK - 0x2000
+    for end, expected in ((G, G - 50 - 1), (G + 17, 0x5A5A5A5A)):
+        w.u32(player + 0x324, end - 50 if end == G else G)
+        w.u32(player + 0x344, 0x5A5A5A5A)
+        w.u32(esp + 4, end)
+        w.emu.reg_write(UC_X86_REG_ECX, player)
+        w.emu.reg_write(UC_X86_REG_ESP, esp)
+        w.emu.emu_start(0x2DAA60, 0x2DAA65, count=200000)
+        assert w.emu.reg_read(UC_X86_REG_EIP) == 0x2DAA65
+        check(w.u32(player + 0x344) == expected,
+              f"step to {end}: pose cache {w.u32(player + 0x344):#x}, expected {expected:#x}, nobody posed")
 
 
 def main():
@@ -464,6 +529,8 @@ def main():
           f"a diagonal move (x and z): put back on both, at {[round(v, 4) for v in at]}: hit at "
           f"{[round(v, 4) for v in hit(new)['point']]}")
 
+    check_step_start(built)
+    check_roster(built)
     if FAILED:
         sys.exit(f"{len(FAILED)} failed")
     print("all checks passed")

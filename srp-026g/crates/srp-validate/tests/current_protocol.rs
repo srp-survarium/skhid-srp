@@ -44,6 +44,9 @@ fn options(blackout: bool) -> info::MatchOptions {
         match_id: 0x1234_5678,
         match_level: 3,
         score_weights: info::SCORE_WEIGHTS,
+        privacy: info::Privacy::Public,
+        ladder: None,
+        start: info::Start::Countdown,
     }
 }
 
@@ -244,6 +247,21 @@ fn the_notices_entry_is_a_notice_a_place_of_a_notice_mode() {
     let bad = [&plain[..], b"SRPX", entry].concat();
     assert!(messages::options(&bad, &data).is_err());
     assert!(info::parse_options(&bad, data.0).is_err());
+    // After Catch the Artifact's entry (tag 10, own sides; the test data has
+    // no map of it: a free-for-all's options with its entry), not after a
+    // free-for-all's.
+    let free_for_all = maps::playable()
+        .find(|map| map.mode == maps::GameMode::FreeForAll)
+        .and_then(|map| maps::MatchMap::of(map.id))
+        .expect("a free-for-all map");
+    let solo = info::options_bytes(&options_on(free_for_all), data.0).unwrap();
+    let kills = b"\x03\x02\x1e\x00";
+    assert!(solo.ends_with(kills));
+    let before = &solo[..solo.len() - kills.len()];
+    let catch = [before, b"\x0a\x01\x01\x07\x01\x01"].concat();
+    assert_eq!(messages::options(&catch, &data), Ok(1));
+    let bad = [before, kills, b"\x07\x01\x01"].concat();
+    assert!(messages::options(&bad, &data).is_err());
 }
 
 #[test]
@@ -361,5 +379,32 @@ fn a_map_id_over_a_byte_is_its_low_byte_and_srps_entry() {
         (44, b"SRPX"),
     ] {
         assert!(messages::options(&wide(byte, block), &data).is_err(), "{byte} {block:?}");
+    }
+}
+
+/// A private room's match (tag 8, patch 156: the collision view): the server's
+/// options pass the games' check alone, after Blackout's entry and its
+/// notices, and after a free-for-all's; twice or of another value: refused,
+/// by the check and by the server's reader alike.
+#[test]
+fn a_private_rooms_entry_passes_in_every_mode() {
+    let data = Data(Dictionary::shared());
+    let free_for_all = maps::playable()
+        .find(|map| map.mode == maps::GameMode::FreeForAll)
+        .and_then(|map| maps::MatchMap::of(map.id))
+        .expect("a free-for-all map");
+    for public in [options(false), options(true), options_on(free_for_all)] {
+        let private = info::MatchOptions { privacy: info::Privacy::PrivateRoom, ..public.clone() };
+        let bytes = info::options_bytes(&private, data.0).unwrap();
+        assert!(bytes.ends_with(b"\x08\x01\x01"));
+        assert_eq!(messages::options(&bytes, &data), Ok(1));
+        assert_eq!(info::parse_options(&bytes, data.0).unwrap(), private);
+        let native = info::options_bytes(&public, data.0).unwrap();
+        assert_eq!(messages::options(&native, &data), Ok(1), "without: as before");
+        for bad in [&b"\x08\x01\x00"[..], b"\x08\x01\x01\x08\x01\x01", b"\x08\x02\x01\x01"] {
+            let bad = [&bytes[..bytes.len() - 3], bad].concat();
+            assert!(messages::options(&bad, &data).is_err(), "{bad:?}");
+            assert!(info::parse_options(&bad, data.0).is_err(), "{bad:?}");
+        }
     }
 }

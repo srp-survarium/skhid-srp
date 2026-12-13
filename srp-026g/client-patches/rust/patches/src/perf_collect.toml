@@ -1,0 +1,79 @@
+# Patch 286: the launcher's "Measure performance" (perf_collect.rs, hit_registration.rs;
+# docs/notes/perf-readout.md, "Collected"). Each hook returns at once while
+# srp_perf_collect (patch 83's setting, the launcher's line) is off and no
+# match is recorded.
+name = "perf_collect"
+patch = 286
+uses = ["hud_options", "perf_readout"]
+
+# a match's options read, after the other patches' (orders -1 to 9): a match recorded
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 10
+
+# a replay's options read, after the other patches': a replay recorded
+[[hook]]
+site = "replay.options_read"
+handler = "on_replay_options"
+order = 10
+
+# a world loaded, after the other patches' (orders 1 to 11): the join's tail starts
+[[hook]]
+site = "world_load.loaded"
+handler = "on_loaded"
+order = 12
+
+# every match frame, after patch 285's (order 9): the seconds it measured written down
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_update_icons"
+order = 10
+
+# every frame, after the other patches' (orders 1 to 12): a minute's summaries told
+[[hook]]
+site = "game.tick"
+handler = "on_frame"
+order = 13
+
+# the match closing, its link still there, after the other reports (orders 1 to 7): the summaries told
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 8
+
+# the match's end (on_finish_match: a replay's end too), after the other patches' (orders 2 and 4):
+# a recording no close ended logged
+[[hook]]
+site = "game_world.finish"
+handler = "on_finish"
+order = 10
+
+# the match's scene left: a recording no close ended (a replay's) logged
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 10
+
+# hit registration: a bullet emitted
+[[hook]]
+site = "bullet.emitted"
+handler = "on_emitted"
+
+# a bullet's hit into its shooter's collector, after patch 167's (order 0)
+[[hook]]
+site = "damage_collector.hit"
+handler = "on_hit"
+order = 1
+
+# a hit event the hud's walker handed: counted once sealed
+[[hook]]
+site = "hud.world_event_hit"
+handler = "on_world_hit"
+
+# game_world::tick after its move, after the other patches' (orders 0 to 10): the player and the
+# sealed time, before the frame's walker
+[[hook]]
+site = "game_world.after_move"
+handler = "on_after_move"
+order = 11

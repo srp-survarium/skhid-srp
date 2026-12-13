@@ -1,0 +1,10 @@
+# Patch 223: the god rays are worked out once a frame (renderer-026g.md 8): the
+# geometry's atmosphere stage applies the sky stage's rays again instead of
+# drawing the same mask and rays a second time. The site is sites_026g.tsv's;
+# the logic is god_rays_once.rs.
+name = "god_rays_once"
+patch = 223
+
+[[hook]]
+site = "atmosphere.god_rays_mask"
+handler = "on_mask"
