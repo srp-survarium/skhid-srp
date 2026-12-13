@@ -376,6 +376,10 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float nearest = centreWeight;
     float fresh = here.unsure;
     bool nearUntracked = untracked_mesh(object);
+    // Sobel gradient and second depth difference over the same nine taps.
+    // A slope alone should not turn texture detail into an outline.
+    float2 gradient = 0;
+    float bend = 0;
     bool depthEdge = false, outline = false, thin = false;
     [unroll] for (int pair = 0; pair < 8; pair += 2)
     {
@@ -393,6 +397,8 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         float2 d0 = NEIGHBOURS[pair] - jitter, d1 = NEIGHBOURS[pair + 1] - jitter;
         float w0 = exp(-RECONSTRUCT * dot(d0, d0)), w1 = exp(-RECONSTRUCT * dot(d1, d1));
         current += c0 * w0 + c1 * w1;
+        bend = max(bend, abs(sides.x + sides.y - 2 * depth));
+        gradient += (pair < 4 ? 2 : 1) * NEIGHBOURS[pair + 1] * luma(c1 - c0);
         tent += (pair < 4 ? 2 : 1) * (c0 + c1);
         weights += w0 + w1;
         nearest = max(nearest, max(w0, w1));
@@ -412,6 +418,23 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     high = min(high, mean + SPREAD * deviation);
 
     float speed = length((previousUV - uv) * size);
+    // A coherent step contributes up to four times its contrast to the
+    // gradient. Ignore alternating detail and one-pixel ridges. Two parts of
+    // the same mesh can be closer than DEPTH_STEP (a strap against a jacket).
+    // Only use the smaller depth cue for reconstruction, never for visibility.
+    float major = max(abs(gradient.x), abs(gradient.y));
+    float geometry = outline || depthEdge ? 1 : smoothstep(0.001, 0.004, bend / max(abs(depth), 0.125));
+    float coherence = saturate(major / max(high.x - low.x, 0.15) - 2);
+    float contour = (marked || outline) && !thin ? geometry * (1 - fresh) * coherence : 0;
+    // At a contour, bring this sample back to the pixel centre with positive
+    // weights. Give all jitter phases equal weight and skip local sharpening
+    // there: both used to amplify the jump when coverage switched sides.
+    [branch] if (contour > 0)
+    {
+        float3 aligned = t_current_frame_color.SampleLevel(s_linear, clamp(uv + jitter * texel, loUV, hiUV), 0).rgb;
+        current = lerp(current, aligned, contour);
+        nearest = lerp(nearest, MEAN_NEAREST, contour);
+    }
     bool still = speed < STILL_PIXELS && fresh < 0.5;
     bool stillWorld = still && !marked && !outline;
     bool wire = stillWorld && thin;
@@ -532,7 +555,11 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     if (nearUntracked)
         share = max(share, camera);
     share = saturate(max(max(share, animated), fresh));
-    float sharpen = (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
+    // Only at a coverage or depth boundary does supported_history drop taps
+    // from the other surface. Follow the moving edge with the aligned sample.
+    if (outline || depthEdge)
+        share = max(share, moving * contour);
+    float sharpen = (1 - contour) * (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
     current = clamp(current + sharpen * (current - tent), aroundLow, aroundHigh);
     return float4(lerp(previous, current, share), alpha);
 }

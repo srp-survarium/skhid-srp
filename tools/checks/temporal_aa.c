@@ -2,6 +2,7 @@
  * back as history, just like the game's CopyResource before post-processing. */
 #define COBJMACROS
 #include <d3d11.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -45,6 +46,68 @@ static ID3D11PixelShader *packaged_shader(const char *path) {
     if (header >= n) exit(1);
     OK(ID3D11Device_CreatePixelShader(device, code + header, n - header, NULL, &ps));
     return ps;
+}
+
+/* A diagonal across three backgrounds, with patch 347's jitter in screen
+ * coordinates. The two lower bands are parts of the same marked mesh. */
+static double boundary(double y) {
+    return 20 + 0.223 * y;
+}
+
+static void diagonal(int phase, float depth[][W], Pixel color[][W], float motion[][W][4]) {
+    static const double dx[] = {0, -.25, .25, -.375, .125, -.125, .375, -.4375};
+    static const double dy[] = {3, -3, 7, 1, -5, 5, -1, -7}; /* eighteenths */
+    for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        int front = x + .5 - dx[phase] < boundary(y + .5 - dy[phase] / 18);
+        BYTE c = front ? 154 : 46;
+        color[y][x] = (Pixel){c, c, c, 255};
+        depth[y][x] = front ? 2 : y < 18 ? 5 : y < 36 ? 2.4f : 2.01f;
+        motion[y][x][2] = front || y >= 18;
+    }
+}
+
+/* The four-display-pixel waves in red and green should survive a half-pixel
+ * pan. Blue alternates at the source Nyquist frequency and should fade when
+ * downsampling. Compare RMS over all eight phases, away from clamped borders. */
+static void check_detail(ID3D11Resource *src, ID3D11Resource *out, ID3D11Resource *read,
+                         int width, int height, int percent) {
+    double horizontal = 0, vertical = 0, alias = 0;
+    int count = 0;
+    Pixel color[H][W];
+    for (int t = 0; t < 8; ++t) {
+        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+            double u = (x + .5) * width / W - t * .5;
+            double v = (y + .5) * height / H - t * .5;
+            color[y][x] = (Pixel){128 + lround(48 * cos(1.570796327 * u)),
+                                  128 + lround(48 * cos(1.570796327 * v)),
+                                  (x & 1) ? 96 : 160, 24};
+        }
+        ID3D11DeviceContext_UpdateSubresource(ctx, src, 0, NULL, color, sizeof(color[0]), 0);
+        ID3D11DeviceContext_Draw(ctx, 3, 0);
+        ID3D11DeviceContext_CopyResource(ctx, read, out);
+        D3D11_MAPPED_SUBRESOURCE mapped;
+        OK(ID3D11DeviceContext_Map(ctx, read, 0, D3D11_MAP_READ, 0, &mapped));
+        for (int y = 3; y < height - 3; ++y) {
+            Pixel *row = (Pixel *)((BYTE *)mapped.pData + y * mapped.RowPitch);
+            for (int x = 3; x < width - 3; ++x) {
+                Pixel p = row[x];
+                if (p.a != 255 || (percent == 100 && memcmp(&p, &color[y][x], 3))) {
+                    fprintf(stderr, "present %d%% changed alpha or native colour at %d,%d\n", percent, x, y);
+                    exit(1);
+                }
+                horizontal += (p.r - 128) * (p.r - 128);
+                vertical += (p.g - 128) * (p.g - 128);
+                alias += (p.b - 128) * (p.b - 128);
+                ++count;
+            }
+        }
+        ID3D11DeviceContext_Unmap(ctx, read, 0);
+    }
+    double h = sqrt(2 * horizontal / count) / 48, v = sqrt(2 * vertical / count) / 48;
+    double residual = sqrt(alias / count) / 32;
+    printf("D3D11 detail %d%%: horizontal %.3f, vertical %.3f, alternating %.3f\n", percent, h, v, residual);
+    if (h < .925 || h > 1.04 || v < .925 || v > 1.04 ||
+        (percent == 125 && residual > .39) || (percent == 150 && residual > .30)) exit(1);
 }
 
 int main(void) {
@@ -102,15 +165,21 @@ int main(void) {
      * pixel wire hit by only three of the eight jitter places. */
     int last = 8, low = 255, high = 0;
     int wire_low = 255, wire_high = 0;
-    for (int t = 0; t < 45; ++t) {
-        globals.frame = t % 8;
+    /* Precede the strip test with two warm-up cycles and three measured
+     * cycles on the stationary diagonal. Reset history between scenes. */
+    int previous[H] = {0}, peak = 0, samples = 0;
+    double error = 0;
+    for (int t = -40; t < 45; ++t) {
+        int phase = (t + 40) % 8;
+        globals.frame = phase;
         int x0 = 8 + 4 * (t < 16 || t >= 32 ? 0 : t < 24 ? t - 15 : 31 - t);
-        if (t == 0 || t == 39 || t == 42 || t == 44) globals.frame |= RESET;
+        if (t == -40 || t == 0 || t == 39 || t == 42 || t == 44) globals.frame |= RESET;
         if (t >= 42) globals.frame |= CAMERA_ONLY;
         globals.view[11] = t == 43 ? 2 : 0;
         float depth[H][W], motion[H][W][4] = {0};
         Pixel color[H][W];
-        for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
+        if (t < 0) diagonal(phase, depth, color, motion);
+        else for (int y = 0; y < H; ++y) for (int x = 0; x < W; ++x) {
             int wire = x == 58 && t < 32 && (t % 8 == 0 || t % 8 == 4 || t % 8 == 5);
             int object = abs(x - x0) <= (y >= 24 && y < 32) || (x >= 48 + (t & 1) && x < 53) || wire;
             if (t >= 39) object = x >= 32 + (t == 40 || t == 43);
@@ -140,13 +209,27 @@ int main(void) {
         ID3D11DeviceContext_UpdateSubresource(ctx, (ID3D11Resource *)cb[0], 0, NULL, &globals, 0, 0);
         ID3D11DeviceContext_UpdateSubresource(ctx, src[0], 0, NULL, depth, sizeof(depth[0]), 0);
         ID3D11DeviceContext_UpdateSubresource(ctx, src[1], 0, NULL, color, sizeof(color[0]), 0);
-        if (!t) ID3D11DeviceContext_CopyResource(ctx, src[2], src[1]);
+        if (t == -40 || !t) ID3D11DeviceContext_CopyResource(ctx, src[2], src[1]);
         ID3D11DeviceContext_UpdateSubresource(ctx, src[3], 0, NULL, motion, sizeof(motion[0]), 0);
         ID3D11DeviceContext_Draw(ctx, 3, 0);
         ID3D11DeviceContext_CopyResource(ctx, src[2], out);
         ID3D11DeviceContext_CopyResource(ctx, read, out);
         D3D11_MAPPED_SUBRESOURCE mapped;
         OK(ID3D11DeviceContext_Map(ctx, read, 0, D3D11_MAP_READ, 0, &mapped));
+        if (t < 0) for (int y = 2; y < H - 2; ++y) {
+            if (abs(y - 18) < 2 || abs(y - 36) < 2) continue;
+            Pixel *row = (Pixel *)((BYTE *)mapped.pData + y * mapped.RowPitch);
+            double edge = boundary(y + .5);
+            int x = (int)edge;
+            if (t >= -24) {
+                int jump = abs(row[x].r - previous[y]);
+                if (jump > peak) peak = jump;
+                /* Fraction covered along the pixel's horizontal centre line. */
+                error += fabs(row[x].r - (46 + 108 * (edge - x)));
+                ++samples;
+            }
+            previous[y] = row[x].r;
+        }
         if (t >= 16 && t < 32) for (int y = 4; y < H; y += 8) {
             Pixel *row = (Pixel *)((BYTE *)mapped.pData + y * mapped.RowPitch);
             if (abs(row[last].r - 64) > 1 || row[x0].r < 140) {
@@ -180,11 +263,13 @@ int main(void) {
         ID3D11DeviceContext_Unmap(ctx, read, 0);
         last = x0;
     }
+    printf("D3D11 diagonal: peak jump %d, mean coverage error %.2f\n", peak, error / samples);
+    if (peak > 7 || error / samples > 7.5) return 1;
     /* Pass the last resolve, whose alpha is 24/255, through the actual
      * presentation shader at native, 125% and 150% scene resolution. */
     ID3D11DeviceContext_PSSetShader(ctx, packaged_shader("present.blob"), NULL, 0);
-    ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &views[2]);
     for (int quarters = 4; quarters <= 6; ++quarters) {
+        ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &views[2]);
         int width = W * 4 / quarters, height = H * 4 / quarters;
         viewport.Width = width;
         viewport.Height = height;
@@ -205,6 +290,8 @@ int main(void) {
             }
         }
         ID3D11DeviceContext_Unmap(ctx, read, 0);
+        ID3D11DeviceContext_PSSetShaderResources(ctx, 0, 1, &views[1]);
+        check_detail(src[1], out, read, width, height, quarters * 25);
     }
     printf("D3D11: both directions clear, edge %d..%d, wire %d..%d, camera, reset and present OK\n",
            low, high, wire_low, wire_high);
