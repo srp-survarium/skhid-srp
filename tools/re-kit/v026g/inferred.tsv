@@ -884,7 +884,6 @@ va	status	ref_021d	name
 0x00153b50	inferred-medium	0x000f5a6d	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf1<void,vostok::render::moved_object_predicate_helper,vostok::collision::object const &>,boost::_bi::list2<boost::_bi::value<vostok::render::moved_object_predicate_helper *>,boost::arg<1> > > >::manager
 0x00153ea0	inferred-medium	0x00130690	vostok::render::remove_texture_predicate::operator()
 0x00155f60	inferred-medium	0x001319cf	vostok::buffer_vector<vostok::render::streamable_texture_info>::push_back
-0x00156120	inferred-medium	0x00131adf	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back
 0x00156220	inferred-medium	0x00131b50	vostok::buffer_vector<void const *>::push_back
 0x00156370	inferred-medium	0x00131c1f	vostok::memory::new_array_helper<vostok::render::texture_query_struct>::call<vostok::memory::doug_lea_allocator>
 0x00156f40	inferred-medium	0x00132378	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::node>::allocate

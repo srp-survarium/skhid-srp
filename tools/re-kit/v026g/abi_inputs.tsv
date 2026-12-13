@@ -1345,12 +1345,12 @@ va	name	location	role	basis
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	EAX	memory	observed
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	entry ESP+4	pointer it clears	observed
 0x00153de0	vostok::render::scene::update_streaming_texture_parameters	ECX	scene receiver	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+4	scene receiver	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+8	matrix pointer	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+12	by-value eye float3 start; occupies stack+12,+16,+20	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+24	integer input A	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+28	integer input B	inferred
-0x00154a00	vostok::render::scene::process_ready_streaming_textures	stack+4	scene receiver	inferred
+0x00154020	vostok::render::scene::process_streaming	stack+4	scene (EDI at 0x154033)	observed
+0x00154020	vostok::render::scene::process_streaming	stack+8	matrix pointer passed through to the worker at 0x154974	observed
+0x00154020	vostok::render::scene::process_streaming	stack+12	by-value eye XYZ, passed to the next worker at 0x15497C (measured in captures)	observed
+0x00154020	vostok::render::scene::process_streaming	stack+24	window width (0x13D444 to worker+BC)	observed
+0x00154020	vostok::render::scene::process_streaming	stack+28	window height (0x13D443 to worker+C0)	observed
+0x00154a00	vostok::render::scene::process_ready_streaming_textures	stack+4	scene (EBP at 0x154A05)	observed
 0x00154c30	vostok::render::scene::on_textures_loaded	ECX	scene receiver	inferred
 0x00154c30	vostok::render::scene::on_textures_loaded	stack+4	query result reference	inferred
 0x00154c30	vostok::render::scene::on_textures_loaded	stack+8	owned texture handle	inferred
@@ -8333,3 +8333,14 @@ va	name	location	role	basis
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	0x39979C..0x399830	ESI: source interval with its two resource_ptrs. Calls the id resolver at 0x3997B0, retains the first clip directly and writes the id into the new interval's +8	observed
 0x002e25c0	survarium::weapon_core::on_sprint_animation_ended	0x2E25ED	EAX points to both retained sprint resources on the stack. The first is compared with the event clip in EDI after releasing both temporaries.	observed
 0x001c89c0	vostok::render::potential_request::cancel_request	EAX	request (mov eax,esi at 0x1543B7). Restores wanted mips and dimensions to resident, clears +44h and +61h	observed
+0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	entry ESP+4	ready vector at scene+210170h	observed
+0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	EDI	source ready entry (0x154DE8)	observed
+0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	entry ESP+4	worker request vector at scene+98054Ch	observed
+0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	entry ESP+8	pointer to first iterator	observed
+0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	entry ESP+0Ch	pointer to past-last iterator	observed
+0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	ECX	first potential_request	observed
+0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	entry ESP+4	past-last potential_request	observed
+0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	entry ESP+8	empty predicate, passed on to 0x157140	observed
+0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	ECX	first potential_request	observed
+0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	ESI	past-last potential_request	observed
+0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	entry ESP+4	unused predicate	observed

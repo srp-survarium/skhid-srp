@@ -2837,3 +2837,10 @@ survarium::image	animations_registry	0x2247D00	obj<survarium::animations_registr
 vostok::animation::animation_interval	clip_id	0x8	u16	match id (0x3958D9), FFFFh on a direct-only interval such as the lobby idle
 vostok::animation::clip_resolver	manager	0x0	u32	empty when zero, otherwise a tagged boost function table (0x3B1985, 0x395D82)
 vostok::animation::clip_resolver	size	0x20	size	mt_draw holds this boost function between EBP-68h and EBP-48h
+vostok::render::process_streaming_frame	eye_x	0x10	f32	eye passed at 0x15497C
+vostok::render::process_streaming_frame	eye_y	0x14	f32	the by-value eye passed to the next worker (0x15497C)
+vostok::render::process_streaming_frame	eye_z	0x18	f32	eye passed at 0x15497C
+vostok::render::request_list	accepted	0x0	ptr<vostok::render::potential_request>	requests, after cancelling those without a slot (0x154405)
+vostok::render::request_list	accepted_end	0x4	ptr<vostok::render::potential_request>	the vector's end (0x15448A)
+vostok::render::potential_request	size	0x64	size	plain record copied by the worker, stepped by process_streaming at 0x1543C4
+vostok::render::potential_request	format	0x18	u32	pool format from streamable texture +12Ch (0x153E3C, 0x1C23CD)

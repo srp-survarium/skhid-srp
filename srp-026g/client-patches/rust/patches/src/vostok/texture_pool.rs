@@ -452,3 +452,86 @@ unsafe fn node_of(node: Option<raw::TexturePoolNode>, pool: PoolRef, depth: u32)
         node_of(node.left(), pool, depth + 1).or_else(|| node_of(node.right(), pool, depth + 1))
     }
 }
+
+/// Identity only. No scene pointer survives a call to the renderer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct SceneKey(u32);
+
+/// The render thread has joined the worker and assigned slots. Only plain
+/// requests are in this vector. The reference-counted load records are built
+/// later, in this order, at 0x1544B0.
+pub struct Dispatch<'a> {
+    list: raw::RequestList,
+    site: &'a Context<'a>,
+}
+
+impl<'a> Dispatch<'a> {
+    pub fn at_site(ctx: &'a Context<'a>) -> Option<(Self, SceneKey, [f32; 3])> {
+        use raw::site::streaming_dispatch as site;
+        // SAFETY: ESI is the scene's request vector and EBP the live process_streaming frame.
+        // Its by-value eye goes to the next worker, even with no requests.
+        unsafe {
+            let frame = site::frame(ctx)?;
+            let list = site::list(ctx)?;
+            let eye = [read(frame.eye_x()), read(frame.eye_y()), read(frame.eye_z())];
+            Some((Self { list, site: ctx }, SceneKey(list.address()), eye))
+        }
+    }
+
+    pub fn requests(&mut self) -> Option<Requests<'_>> {
+        // SAFETY: the live vector is stable until this render thread resumes.
+        unsafe {
+            let first = self.list.accepted()?;
+            let count = self.list.accepted_end()?.index_from(first)?;
+            if count != raw::site::streaming_dispatch::count(self.site) as usize {
+                return None;
+            }
+            Some(Requests { first, count, _batch: self })
+        }
+    }
+}
+
+pub struct Requests<'a> {
+    first: raw::PotentialRequest,
+    count: usize,
+    _batch: &'a Dispatch<'a>,
+}
+
+impl Requests<'_> {
+    pub fn indices(&self) -> core::ops::Range<usize> {
+        0..self.count
+    }
+
+    pub fn get(&self, index: usize) -> Want {
+        assert!(index < self.count);
+        // SAFETY: the index is in the accepted prefix of the live vector.
+        unsafe {
+            let r = self.first.at(index);
+            Want {
+                texture: read(r.texture()),
+                resident: Level {
+                    width: read(r.resident_width()), height: read(r.resident_height()), mips: read(r.resident_mips()),
+                },
+                wanted: Level {
+                    width: read(r.wanted_width()), height: read(r.wanted_height()), mips: read(r.wanted_mips()),
+                },
+                array_size: read(r.array_size()),
+                format: read(r.format()),
+            }
+        }
+    }
+
+    pub fn exchange(&mut self, earlier: usize, later: usize) {
+        assert!(earlier < later && later < self.count);
+        // SAFETY: two distinct complete records in the joined worker's vector.
+        // The engine copies 25 dwords at 0x156352. No entry owns a pointer
+        // into itself or a slot. The engine reads the texture index from +0.
+        unsafe {
+            core::ptr::swap_nonoverlapping(
+                self.first.at(earlier).address() as *mut u8,
+                self.first.at(later).address() as *mut u8,
+                raw::PotentialRequest::SIZE,
+            );
+        }
+    }
+}
