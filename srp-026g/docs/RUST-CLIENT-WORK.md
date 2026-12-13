@@ -6,7 +6,8 @@ Statuses distinguish implementation, host/native testing, real play and release.
 ## 2026-12-13 — Standing BOT room
 
 Implemented on `feat/standing-bot-room` from `5b5f56b4eb` and integrated
-with #3830 at `3aae261381`. The two standing rooms have distinct identities. BOT uses ready PvB maps and tops each side
+with #3830 at `3aae261381` and #3831 at `00a465e5f2`. The two standing rooms
+have distinct identities. BOT uses ready PvB maps and tops each side
 up to five at launch. After six solo arrivals a 5 v 5 reaches 8 v 8. Four
 more can replace bots before the 20-place roster is spent. A pair can stay
 together at 8 v 7. The server reserves indices for bots separately from
@@ -20,16 +21,18 @@ for the eighth card that started on its chosen map. All 44 session room
 tests passed. The ballot draws up to eight distinct maps from bot-ready
 lobby entries. Ruffle displayed eight cards for one human and nine bots.
 
-Match-server tests for
-`late_join`, `driven` and the registry passed 85 with one ignored, including
+Match-server tests for `late_join`, `driven` and the registry passed 85 with
+one ignored, including
 delayed bot map loading, a failed join and catch-up on Batteries and Team
 Deathmatch. Session tests passed for bot indices, growth and squads. Ruffle
 showed 9, 9 and 5 bots with 1, 7 and 11 humans respectively, and switched
 from Join to Queue at the roster limit.
 
-Library Clippy passed for the four affected crates. Broader checks failed
-on the existing simulation change list (line 77 after `next`), game data,
-map names and tiles, and test lints outside the changes. The full match
+The replay list fix in #3831 resolved the four lobby failures. The full
+`tools/check cargo:lobby-server` passed (key `42b3243c658f`, 336 library
+tests and one other test passed, three ignored). Library Clippy passed
+for the four affected crates. Broader checks reported game data, map name
+and tile failures and test lints outside the changes. The full match
 suite was stopped during unrelated bot movement tests after the focused
 server tests passed.
 
