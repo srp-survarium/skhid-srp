@@ -81,8 +81,10 @@ composition_output main( float4 hpos : SV_POSITION, float2 tc : TEXCOORD0 )
 	float	f			= dot( encoded, encoded );
 	float3	normal		= float3( encoded*sqrt( abs( 1.f - f*0.25f ) ), -(1.f - f*0.5f) );
 	normal				= clamp( normalize( normal ), -1.f, 1.f );
-	// resolve_lighting.ps raises the diffuse texel to 2.2 before lighting.
-	float3	albedo		= pow( abs( t_diffuse.SampleLevel( s_accumulator, tc, 0 ).xyz ), 2.2f );
+	// The input is still 0.26g's G-buffer. Invert its sRGB curve before
+	// applying the alpha lighting equations. 0.11e wrote pow(linear, 1/2.2).
+	float3	encoded_albedo = t_diffuse.SampleLevel( s_accumulator, tc, 0 ).xyz;
+	float3	albedo		= pow( (abs( encoded_albedo ) + 0.055f)/1.055f, 2.4f );
 	float4	parameters	= t_parameters.SampleLevel( s_accumulator, tc, 0 );
 
 	float3	sun_diffuse		= 0.f;

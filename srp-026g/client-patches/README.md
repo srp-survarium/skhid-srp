@@ -7092,7 +7092,7 @@ The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered a
 Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@10`), each drawn so,
 compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the
 sky, skylight and post (`../docs/notes/client_patch.md` section 3.143). The project's profile also selects
-the third deferred composition technique (`v011e-radar-composition@3`). It combines the sun and the
+the third deferred composition technique (`v011e-radar-composition@4`). It decodes the native 0.26g albedo and combines the sun and the
 other light buffers in 0.11e's square-root space. Thin surfaces use the original transmission
 term with the environment's sun colour and intensity. The native and London techniques keep their indices.
 
