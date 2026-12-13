@@ -368,6 +368,9 @@ def own_camouflage(exe, bake_name, layer_name, kind):
     0x12E12B, 0x12E158 and 0x12E25A: where it stopped and the machine there."""
     run = Run(exe)
     emu = run.emu
+    # The character path takes the own-layer cache lock. The mapped PE
+    # has no Windows loader to resolve GetCurrentThreadId.
+    run.word(0x870118, run.alloc(bytes.fromhex("b801000000c3")))
     for at in (BAKE_OWN, BAKE_NAMED, BAKE_NO_LAYER):
         emu.hook_add(UC_HOOK_CODE, lambda e, a, s, u: e.emu_stop(), begin=at, end=at)
     parameters = run.alloc(b"\0" * BAKE_PARAMETERS_SIZE)
