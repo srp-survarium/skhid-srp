@@ -2,8 +2,9 @@
 //! `/api/history/modes`): the counted public matches of a period, as
 //! [`MatchHistory::plays`] adds them up, by map and mode. A map is its
 //! level, as the rooms' create window lists maps: every ported version its
-//! own map, its weathers told apart under it; a map the game data no longer
-//! has on neither ([`Atlas::on_maps`]).
+//! own map, its weathers told apart under it. The boards show what the
+//! server offers: a mode it offers no map of is on neither
+//! ([`Atlas::of_modes`]), nor is a map it does not offer ([`Atlas::on_maps`]).
 
 use std::collections::BTreeMap;
 
@@ -162,16 +163,30 @@ impl<'a> Atlas<'a> {
             .map(|index| &self.all[index])
     }
 
-    /// The matches the boards by map count, each with its map: those on a
-    /// map the game data has. A map it no longer has was taken out of the
-    /// game (Training Camp's Team Deathmatch 212 and Freeze Tag 450,
-    /// `training-camp-teams-hold-1`, revision 76): no board by map names or
-    /// counts it (the owner, 2026-12-05: "i'd rather it didn't display them
-    /// at all").
+    /// Whether the server offers a map of `mode` ([`MapMode::is_playable`];
+    /// a twist's are its mode's): a mode srp no longer knows has none.
+    fn offers(&self, mode: KeptMode) -> bool {
+        matches!(mode, KeptMode::Known(lobby)
+            if self.all.iter().any(|map| map.is_playable() && map.mode == lobby.mode()))
+    }
+
+    /// The matches the boards count: those of a mode the server offers a map
+    /// of, on whatever map (a match on a map since retired was still one of
+    /// its mode).
+    fn of_modes<'p>(&self, played: &'p [Played]) -> impl Iterator<Item = &'p Played> {
+        played.iter().filter(|played| self.offers(played.mode))
+    }
+
+    /// Of those, the matches the boards by map count, each with its map:
+    /// those on a map the server offers. One taken out of the game data
+    /// (Training Camp's Team Deathmatch 212 and Freeze Tag 450, revision 76)
+    /// or retired (its config kept, its project gone: the 0.69 maps, revision
+    /// 96) is named and counted by no board by map (the owner, 2026-12-05:
+    /// "i'd rather it didn't display them at all"; 2026-12-13, of the retired
+    /// ones: "sure").
     fn on_maps<'p>(&self, played: &'p [Played]) -> Vec<(&'a MapMode, &'p Played)> {
-        played
-            .iter()
-            .filter_map(|played| Some((self.map(played.map_id)?, played)))
+        self.of_modes(played)
+            .filter_map(|played| Some((self.map(played.map_id).filter(|map| map.is_playable())?, played)))
             .collect()
     }
 }
@@ -436,7 +451,7 @@ fn in_mode_order(tallies: &BTreeMap<u8, (KeptMode, Tally)>) -> Vec<(KeptMode, Ta
 /// 1 vs team 2"). Under it, for more, each mode played on it in the create
 /// window's order ([`MODE_ORDER`]; every free-for-all one, its versions
 /// under it in [`in_version_order`]), with its own, and under that each
-/// weather of it (each its map id). Only maps the game data has
+/// weather of it (each its map id). Only maps the server offers
 /// ([`Atlas::on_maps`]); `matches` is the matches of the maps listed.
 pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: &[MapId]) -> Value {
     let order = Order { atlas, rooms };
@@ -526,11 +541,12 @@ pub(super) fn maps(plays: &Plays, span: Span, lang: Lang, atlas: &Atlas, rooms: 
 /// mode, its versions under it (`versions`, each with its own, in
 /// [`in_version_order`]); then the
 /// [`PAIRS`] most played map + mode pairs (every ported version its own map,
-/// its weathers one; the free-for-alls one), of the maps the game data has
-/// ([`Atlas::on_maps`]). A mode's matches, share and trend are all of its
-/// matches, those on a map since taken out too (the trend is kept by mode
-/// alone, and a match there was still one of the mode); a pair's share is of
-/// all the matches too.
+/// its weathers one; the free-for-alls one), of the maps the server offers
+/// ([`Atlas::on_maps`]). Only the modes it offers a map of
+/// ([`Atlas::of_modes`]): `matches` is the matches of the modes listed, and
+/// the shares are of them. A mode's matches, share and trend are all of its
+/// matches, those on a map since retired too (the trend is kept by mode
+/// alone, and a match there was still one of the mode).
 pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atlas) -> Value {
     let order = Order { atlas, rooms: &[] };
     let window = span.window(now);
@@ -541,7 +557,7 @@ pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atl
     let mut versions: BTreeMap<u8, (KeptMode, Tally)> = BTreeMap::new();
     let mut pairs: BTreeMap<(Spot, u8), Tally> = BTreeMap::new();
     let mut all = Tally::default();
-    for played in &plays.played {
+    for played in atlas.of_modes(&plays.played) {
         let counted = counted_as(played.mode);
         kept.insert(counted.number(), counted);
         modes.entry(counted.number()).or_default().add(played);
@@ -559,7 +575,7 @@ pub(super) fn modes(plays: &Plays, span: Span, now: u64, lang: Lang, atlas: &Atl
     }
     let mut trend: BTreeMap<u8, Vec<u64>> = BTreeMap::new();
     let mut version_trend: BTreeMap<u8, Vec<u64>> = BTreeMap::new();
-    for step in &plays.steps {
+    for step in plays.steps.iter().filter(|step| atlas.offers(step.mode)) {
         if step.step < count {
             let at = step.step as usize;
             trend.entry(counted_as(step.mode).number()).or_insert_with(|| vec![0; count as usize])[at] += step.matches;
@@ -780,39 +796,40 @@ mod tests {
         assert_eq!(list[0]["modes"][0]["versions"][0]["mode"], "FFA: Racket");
     }
 
-    /// Maps the window does not list come after it, by build and level; a
-    /// mode srp no longer knows by its number.
+    /// Maps the window does not list come after it, by build and level.
     #[test]
     fn maps_off_the_window_come_after_it() {
         let (first, _, other) = two_weathers(GameMode::TeamDeathmatch);
         let tdm = LobbyMode::Plain(GameMode::TeamDeathmatch);
         let plays = Plays {
-            played: vec![
-                played(first, tdm, Winner::FirstTeam, 1),
-                Played { mode: KeptMode::Unknown(200), ..played(other, tdm, Winner::FirstTeam, 1) },
-            ],
+            played: vec![played(first, tdm, Winner::FirstTeam, 1), played(other, tdm, Winner::FirstTeam, 1)],
             steps: Vec::new(),
         };
         let atlas = Atlas::shared();
         let answer = maps(&plays, Span::Week, Lang::En, &atlas, &[other]);
         let list = answer["maps"].as_array().unwrap();
         assert_eq!(list[0]["map"], json!(launcher::map_name(Lang::En, atlas.map(other).unwrap())), "the window's first");
-        assert_eq!(list[0]["modes"][0]["mode"], "Mode 200");
-        assert!(list[0]["modes"][0]["mode_url"].is_null());
         assert_eq!(list[1]["map"], json!(launcher::map_name(Lang::En, atlas.map(first).unwrap())));
     }
 
-    /// A map taken out of the game data is on no board by map: Training
-    /// Camp's Team Deathmatch (212) and Freeze Tag (450), played until
-    /// revision 76 took them out, make no row of the Maps board and no pair
-    /// of the Modes board (the owner, 2026-12-05: "i'd rather it didn't
-    /// display them at all"); the Maps board's total is of its rows, while
-    /// each mode's matches on the Modes board are still all of its matches.
+    /// The boards show what the server offers (the owner, 2026-12-05: "i'd
+    /// rather it didn't display them at all"). A map it does not offer makes
+    /// no row of the Maps board and no pair of the Modes board: one taken out
+    /// of the game data (Training Camp's Team Deathmatch 212 and Freeze Tag
+    /// 450, until revision 76) and a retired one, its config kept and its
+    /// project gone (Cologne at night, 107). A mode's matches on the Modes
+    /// board are still all of its matches. A mode it offers no map of (Freeze
+    /// Tag in the test data, one srp no longer knows) has no row on either
+    /// board, and its matches are in no total, share or trend.
     #[test]
-    fn a_map_taken_out_of_the_game_data_is_on_no_board_by_map() {
+    fn the_boards_show_what_the_server_offers() {
         let atlas = Atlas::shared();
         let (tdm_gone, freeze_gone) = (MapId::new(212), MapId::new(450));
         assert!(atlas.map(tdm_gone).is_none() && atlas.map(freeze_gone).is_none(), "out of the game data");
+        let retired = atlas.map(MapId::new(107)).unwrap();
+        assert!(!retired.is_playable(), "its config without its project");
+        let of_retired = LobbyMode::Plain(retired.mode);
+        assert!(maps::playable_in(retired.mode).next().is_some() && maps::playable_in(GameMode::FreezeTag).next().is_none());
         let tdm = LobbyMode::Plain(GameMode::TeamDeathmatch);
         let freeze = LobbyMode::Plain(GameMode::FreezeTag);
         let (first, _, _) = two_weathers(GameMode::TeamDeathmatch);
@@ -820,22 +837,48 @@ mod tests {
             played: vec![
                 played(tdm_gone, tdm, Winner::FirstTeam, 5),
                 played(freeze_gone, freeze, Winner::SecondTeam, 4),
+                played(retired.id, of_retired, Winner::FirstTeam, 2),
                 played(first, tdm, Winner::FirstTeam, 1),
+                Played { mode: KeptMode::Unknown(200), ..played(first, tdm, Winner::FirstTeam, 3) },
             ],
-            steps: Vec::new(),
+            steps: vec![
+                ModeStep { mode: KeptMode::Known(tdm), step: 0, matches: 6 },
+                ModeStep { mode: KeptMode::Known(freeze), step: 0, matches: 4 },
+                ModeStep { mode: KeptMode::Unknown(200), step: 0, matches: 3 },
+            ],
         };
         let board = maps(&plays, Span::All, Lang::En, &atlas, &[]);
         let list = board["maps"].as_array().unwrap();
         assert_eq!(list.len(), 1, "{board}");
         assert_eq!(list[0]["map"], json!(launcher::map_name(Lang::En, atlas.map(first).unwrap())));
+        assert_eq!(list[0]["modes"].as_array().unwrap().len(), 1, "{board}");
         assert_eq!(board["matches"], 1, "the matches of the maps listed");
         let board = modes(&plays, Span::All, NOW, Lang::En, &atlas);
         let pairs = board["pairs"].as_array().unwrap();
         assert_eq!(pairs.len(), 1, "{board}");
         assert_eq!(pairs[0]["matches"], 1);
-        let of = |name: &str| board["modes"].as_array().unwrap().iter().find(|mode| mode["mode"] == name).unwrap()["matches"].clone();
-        assert_eq!((of("Team Deathmatch"), of("Freeze Tag")), (json!(6), json!(4)), "a mode's every match");
-        assert_eq!(board["matches"], 10);
+        let rows: Vec<(String, u64, f64, u64)> = board["modes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|mode| {
+                (
+                    mode["mode"].as_str().unwrap().to_owned(),
+                    mode["matches"].as_u64().unwrap(),
+                    mode["share"].as_f64().unwrap(),
+                    mode["trend"].as_array().unwrap().iter().map(|step| step.as_u64().unwrap()).sum(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (launcher::lobby_mode_name(Lang::En, of_retired), 2, 0.25, 0),
+                ("Team Deathmatch".to_owned(), 6, 0.75, 6),
+            ],
+            "a mode's every match, of the modes offered"
+        );
+        assert_eq!(board["matches"], 8, "the matches of the modes listed");
     }
 
     /// Each mode's matches and share of them all, the most played first,
