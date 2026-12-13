@@ -143,15 +143,16 @@ pub trait Handle<'t>: Sized {
     unsafe fn from_raw(thread: &'t Thread, raw: Option<Self::Raw>) -> Option<Self>;
 }
 
-/// State of a same-thread hook group. Its inactive handlers would only
-/// replay the original instructions. An ungated site starts the group.
-pub(crate) trait GateState: Copy + Eq {
+/// Inactive handlers only replay the original instructions. An ungated
+/// site starts the group. Equality to INACTIVE must identify every idle
+/// state, including the initial one.
+pub(crate) trait GateState: Copy + PartialEq {
     const INACTIVE: Self;
 }
 
-/// One owner for the state and the byte inspected by the generated NASM.
-/// The byte must come first. The x86 entry only reads it, on the same thread
-/// as the transitions, and takes the ordinary lock when entering Rust.
+/// The x86 entry tests the first byte with a naturally atomic load. A zero
+/// can skip the handler. A one is only a hint to enter Rust and check the
+/// current state under the lock, since another thread may have finished it.
 #[repr(C)]
 pub(crate) struct Gated<T> {
     active: AtomicBool,
@@ -168,11 +169,19 @@ impl<T: GateState> Gated<T> {
     }
 
     pub(crate) fn transition<R>(&self, thread: &Thread, step: impl FnOnce(T) -> (T, R)) -> R {
-        self.state.with(thread, |state| {
+        self.update(thread, |state| {
             let (next, action) = step(*state);
             *state = next;
-            self.active.store(next != T::INACTIVE, Ordering::Release);
             action
+        })
+    }
+
+    /// Edit a table in place and publish its new activity before unlocking.
+    pub(crate) fn update<R>(&self, thread: &Thread, edit: impl FnOnce(&mut T) -> R) -> R {
+        self.state.with(thread, |state| {
+            let result = edit(state);
+            self.active.store(*state != T::INACTIVE, Ordering::Release);
+            result
         })
     }
 }

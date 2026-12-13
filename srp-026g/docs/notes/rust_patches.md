@@ -170,14 +170,23 @@ arguments and cleans up as the function did; it adds no `fxsave`.
 **`entry`**: the way from our own NASM into Rust (patch 48's preview apply calls patch 68's). Its generated entry saves the machine and aligns the stack as a lohook's does, so the Context's site ESP is the caller's (the return address, then the arguments), and returns with `ret`; the caller pops its arguments. Never a hand-written `#[no_mangle]` export called from NASM: rustc's i686 code keeps 16-byte locals with movaps and assumes 16 at every call, and the game's stack (our NASM's too) is aligned to 4 only, a #GP on a real CPU that Unicorn does not raise (#893's review). `check_hooks_026g.py` runs the entry from each of the four skews.
 
 **Gated** (`gate = "Draw"` on a lohook of its own site). Use this only
-when every handler in a group runs on the same thread and returns Continue
-without side effects while inactive. The patch's `Draw` type implements
+when every gated handler returns Continue without side effects while
+inactive. The patch's `Draw` type implements
 `vostok::GateState`. The generator makes one `<patch>_gate_Draw` for all
 sites with this gate. Its first byte says whether the state is active.
-`transition` updates both under one lock. No other code sets the byte.
+`transition` and in-place table edits both publish through `update`
+under one lock. No other code sets the byte.
 The entry saves flags, tests the byte and restores flags on both paths.
 When inactive it replays the displaced instructions without a register or
 FPU save. A site with a gate cannot also have an `only` filter or a chain.
+
+For a group shared by threads the x86 byte load can observe the last
+published inactive state while another thread starts work. The next tick
+must be sufficient. An active check always takes the ordinary lock in Rust
+before using the current state. Patch 180 uses this for Dense Smoke. Play
+adds a hold, expiry and destruction remove it, and the final removal closes
+the gate. The particle tick and destructor write the pause byte under the
+same lock so a late tick cannot undo the reset.
 
 Patch 203 starts a tier at the ungated probe head. Only tiered probes need
 the technique and loop-end handlers. The final pass changes the state back

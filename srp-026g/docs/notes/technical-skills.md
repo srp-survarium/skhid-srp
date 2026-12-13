@@ -479,10 +479,10 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
     it) and 16 bytes (`smoke.save_state` 0x303DF8, `save_cloud` 0x303E40, `load_cloud` 0x30406C);
     srp-validate's `GrenadeCore::cloud()` parses it. Every kit's grenade objects are always in the
     objects section, so a kit switch at a respawn cannot drop a cloud.
-  - At each player's tick (`battery.carrier_tick`, order 6) a living enemy whose eyes (feet + 1.6 m)
+  - At each player's tick (`battery.carrier_tick`, order 6) a living player whose eyes (feet + 1.6 m)
     are within 8 m horizontally and -1.3..+5 m vertically of the centre takes `base_player::hit`
     0x2D9AE0: the face, kind 4, piercing 0, rate x the tick's ms inside [1.9 s, 26 s + Dense
-    Smoke's extra], the thrower's place as attacker (the kill credits it) and the stack as source.
+    Smoke's extra], the thrower's place for credit, no initiator and no source item.
   - Rates 0.05/0.06/0.07 a second (the owner, 2026-11-21: "+5/+6/+7"; 0.05/0.08/0.11 before; the stock gas zones do 0.07-0.25 on the face). The
     oxygen tank protects by the stock rule (LIKELY: its threshold blocks hits this small; the
     Unicorn check stubs base_player::hit).
@@ -503,7 +503,9 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   binds paused = false). Patch 180 pauses the played instance itself: its pause byte +302h, at the
   instance tick's pause test (`smoke.particle_tick`, 0x35DAF5, the particle world's thread), from
   2 s after the play for rank x 2.9 s; at most 32 clouds held at once. The toxic window grows by
-  the same time.
+  the same time. With no active hold the generated tick entry goes straight to the original
+  pause test. The particle thread and the destructor synchronize the pause byte under the hold
+  table lock.
 - Who: everyone whose eyes are in a cloud, the thrower and its team too (the owner, 2026-11-22:
   "everyone"). The hit is a gas zone's: no initiator and no source item (an item without an
   initiator ends the game: hit_impl reads the initiator's vtable once a hit with an item was
@@ -514,8 +516,7 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   round (the owner, 2026-11-22: "smokes should be reset in those"). The particles (grey, green) play
   out their life as the stock smoke does.
 - Limits: a late joiner never sees an existing cloud (stock) but still takes its damage; a grenade
-  thrown back with Return to Sender stays its original owner's cloud; Scavenger refunds a smoke on
-  a toxic kill (the stack is the kill's source). The bots' smoke model (pr/1426, unmerged) would
+  thrown back with Return to Sender stays its original owner's cloud. The bots' smoke model (pr/1426, unmerged) would
   take its timeline from `technical_skills::smoke` plus the thrower's extra time.
 
 ## The tank's own modifiers (2026-12-10)

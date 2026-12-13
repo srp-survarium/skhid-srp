@@ -29,7 +29,7 @@ use technical_skills::{Clock, Skills};
 use super::carry_runtime::{read_bytes, write_bytes};
 use super::context::{Context, Reg};
 use super::hook::Thread;
-use super::sync::Lock;
+use super::technical_smoke_gate_Holds as HOLDS;
 use super::world::{floats, read, write_floats};
 use crate::raw;
 
@@ -496,7 +496,7 @@ impl Phase {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 struct Hold {
     instance: u32,
     phase: Phase,
@@ -507,12 +507,11 @@ const HOLD_ROOM: usize = 32;
 /// The holds, by instance: the game's thread starts one at the play and ends one at its grenade's
 /// destructor, the particle world's thread steps it. An entry names an instance its grenade keeps
 /// alive (the destructor ends it first), so the pointer it holds is never stale.
-static HOLDS: Lock<[Option<Hold>; HOLD_ROOM]> = Lock::new([None; HOLD_ROOM]);
-/// How many holds there are: the particle tick's test before the lock.
-static HELD: AtomicU32 = AtomicU32::new(0);
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Holds([Option<Hold>; HOLD_ROOM]);
 
-fn held(holds: &[Option<Hold>; HOLD_ROOM]) -> u32 {
-    holds.iter().flatten().count() as u32
+impl super::GateState for Holds {
+    const INACTIVE: Self = Self([None; HOLD_ROOM]);
 }
 
 /// Starts `instance`'s hold for a thrower with `skills`. A replay of an instance restarts its
@@ -520,7 +519,7 @@ fn held(holds: &[Option<Hold>; HOLD_ROOM]) -> u32 {
 /// cloud is not held (32 held clouds at once).
 fn hold(thread: &Thread, instance: raw::ParticleSystemInstance, skills: Skills) {
     let address = instance.address();
-    HOLDS.with(thread, |holds| {
+    HOLDS.update(thread, |Holds(holds)| {
         let slot = holds.iter().position(|h| h.is_some_and(|h| h.instance == address));
         let phase = Phase::start(skills);
         match (slot, phase) {
@@ -533,7 +532,6 @@ fn hold(thread: &Thread, instance: raw::ParticleSystemInstance, skills: Skills) 
             }
             (None, None) => {}
         }
-        HELD.store(held(holds), Ordering::Release);
     });
 }
 
@@ -543,18 +541,14 @@ fn hold(thread: &Thread, instance: raw::ParticleSystemInstance, skills: Skills) 
 /// `instance` is alive.
 unsafe fn release_hold(thread: &Thread, instance: raw::ParticleSystemInstance) {
     let address = instance.address();
-    let found = HOLDS.with(thread, |holds| {
-        let found = holds.iter().position(|h| h.is_some_and(|h| h.instance == address));
-        if let Some(at) = found {
+    HOLDS.update(thread, |Holds(holds)| {
+        if let Some(at) = holds.iter().position(|h| h.is_some_and(|h| h.instance == address)) {
             holds[at] = None;
+            // SAFETY: the destructor still owns the live instance. The lock
+            // orders this reset after any tick that found the old hold.
+            unsafe { AtomicU8::from_ptr(instance.paused()).store(0, Ordering::Release) };
         }
-        HELD.store(held(holds), Ordering::Release);
-        found.is_some()
     });
-    if found {
-        // SAFETY: the caller's live instance; the byte is read by the particle world's thread.
-        unsafe { AtomicU8::from_ptr(instance.paused()).store(0, Ordering::Release) };
-    }
 }
 
 /// The particle world's tick of one instance at its pause test (`smoke.particle_tick`, XMM0 the
@@ -562,25 +556,19 @@ unsafe fn release_hold(thread: &Thread, instance: raw::ParticleSystemInstance) {
 /// extra time, then resumed and let go. The pause is the instance's own (+302h), which the game
 /// never sets: the tick returns at once, and the still puffs stay as they are.
 pub fn particle_tick(ctx: &Context<'_>) {
-    if HELD.load(Ordering::Acquire) == 0 {
-        return;
-    }
     let dt = ctx.xmm_f32(0);
     // SAFETY: the tick's live instance (EDI), on the particle world's thread.
     let Some(instance) = (unsafe { raw::site::smoke_particle_tick::instance(ctx) }) else { return };
     let address = instance.address();
-    let paused = HOLDS.with(ctx.thread(), |holds| {
-        let at = holds.iter().position(|h| h.is_some_and(|h| h.instance == address))?;
-        let hold = holds[at]?;
+    HOLDS.update(ctx.thread(), |Holds(holds)| {
+        let Some(slot) = holds.iter_mut().find(|h| h.is_some_and(|h| h.instance == address)) else { return };
+        let Some(hold) = *slot else { return };
         let (next, paused) = hold.phase.step(dt);
-        holds[at] = next.map(|phase| Hold { phase, ..hold });
-        HELD.store(held(holds), Ordering::Release);
-        Some(paused)
-    });
-    if let Some(paused) = paused {
-        // SAFETY: the tick's own instance; the pause test replayed after the hook reads it.
+        *slot = next.map(|phase| Hold { phase, ..hold });
+        // SAFETY: the tick owns this live instance. Finish the write while
+        // the lock still excludes the destructor's reset.
         unsafe { AtomicU8::from_ptr(instance.paused()).store(u8::from(paused), Ordering::Release) };
-    }
+    });
 }
 
 #[cfg(test)]
