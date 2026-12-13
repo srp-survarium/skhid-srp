@@ -3601,3 +3601,7 @@ va	name	source	ret_cleanup	result
 0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	manual	8	EAX: the output resource_ptr, retained from the bound resolver
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	manual	16	EAX: the output tree handle after retaining the constructed tree at 0x39A242
 0x001c89c0	vostok::render::potential_request::cancel_request	manual	0	void
+0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	manual	4	none, copies the entry to the end at 0x15618A and advances by 124h
+0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	manual	12	none, moves each tail entry by 19h dwords and shortens the vector (0x156315)
+0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	manual	0	EAX holds the new end after copying each changed request in order, 19h dwords at 0x156352
+0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	manual	0	EAX holds the first request with equal mip counts (+4 and +8), or the end

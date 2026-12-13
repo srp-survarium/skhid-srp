@@ -11,7 +11,8 @@
 //! 30 of 2048x2048 BC3, which a map such as Cologne fills with its own, 10 of 512x256 BC1, which
 //! the players' boots, helmets and torsos fill. A request now makes its slot as a load with no
 //! slot left does (texture_pool::take), and asks again at the next batch when it took a smaller
-//! one. A texture that wants fewer mips goes on as stock.
+//! one. Slot assignment for reductions stays the same. After a camera cut,
+//! a large upgrade can trade dispatch order with an earlier reduction (see `on_dispatch`).
 //!
 //! With `SKHID_TEXTURE_STREAMING_LOG=on` (read once) each such request is logged, once a texture
 //! while what it wants and gets stays the same: the texture, the sizes, its pool's slots and
@@ -20,7 +21,7 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::log::{Piece, Piece::*, parts};
-use crate::vostok::texture_pool::{Batch, Level, NoSlot, Pool, PoolRef, Want};
+use crate::vostok::texture_pool::{Batch, Dispatch, Level, NoSlot, Pool, PoolRef, Requests, SceneKey, Want};
 use core::sync::atomic::{AtomicU8, AtomicU64, Ordering};
 
 use crate::vostok::{Context, Flow, GameCell, Lock, NoExit, TexturePoolOnNoSlotExit, Thread};
@@ -297,6 +298,95 @@ fn log_on(thread: &Thread) -> bool {
     switch == Switch::On
 }
 
+/// A dispatch consumes the previous worker's answer and launches the next
+/// worker for the current eye. Only that next answer belongs to the cut.
+#[derive(Clone, Copy)]
+enum View {
+    Steady([f32; 3]),
+    Cut([f32; 3]),
+}
+
+impl View {
+    fn advance(last: Option<Self>, eye: [f32; 3]) -> (Self, bool) {
+        // Use the sun shadow cut distance (2 m), measured here between
+        // launches. A busy streamer can go several frames between them.
+        const CUT_METRES: f32 = 2.0;
+        let Some(view) = last else { return (Self::Steady(eye), false) };
+        let (Self::Steady(old) | Self::Cut(old)) = view;
+        let [x, y, z] = [eye[0] - old[0], eye[1] - old[1], eye[2] - old[2]];
+        let squared = x * x + y * y + z * z;
+        if !squared.is_finite() {
+            (Self::Steady(eye), false)
+        } else if squared > CUT_METRES * CUT_METRES {
+            (Self::Cut(eye), false)
+        } else {
+            (Self::Steady(eye), matches!(view, Self::Cut(_)))
+        }
+    }
+}
+
+static VIEW: Lock<Option<(SceneKey, View)>> = Lock::new(None);
+
+pub(crate) fn clear_view(thread: &Thread) {
+    VIEW.with(thread, |v| *v = None);
+}
+
+pub fn on_dispatch(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let Some((mut batch, scene, eye)) = Dispatch::at_site(ctx).filter(|_| lobby_mode() == Lobby::Off) else {
+        clear_view(ctx.thread());
+        return Flow::Continue;
+    };
+    let returning = VIEW.with(ctx.thread(), |last| {
+        let old = last.filter(|(key, _)| *key == scene).map(|(_, view)| view);
+        let (now, returning) = View::advance(old, eye);
+        *last = Some((scene, now));
+        returning
+    });
+    if returning && let Some(mut requests) = batch.requests() {
+        expedite(&mut requests);
+    }
+    Flow::Continue
+}
+
+/// Patch 327 already asks one mip ahead. For a larger jump, exchange
+/// submission order with an earlier reduction whose destination uses at
+/// least as many bytes. No other upgrade moves back. Both cursors only
+/// advance, so even a full vector takes at most two passes.
+fn expedite(requests: &mut Requests<'_>) {
+    // process_ready_streaming_textures normally handles up to four per
+    // frame (0x154A9B). Leave a single group alone and move at most one group.
+    const PER_FRAME: usize = 4;
+    let indices = requests.indices();
+    if indices.len() <= PER_FRAME {
+        return;
+    }
+    let mut next = 0;
+    let mut moved = 0;
+    for later in indices.skip(1) {
+        let up = requests.get(later);
+        if up.array_size != 1 || up.wanted.mips.saturating_sub(up.resident.mips) < 2 {
+            continue;
+        }
+        let Some(bytes) = slot_bytes(up.wanted, up.format) else { continue };
+        while next < later {
+            let earlier = next;
+            next += 1;
+            let down = requests.get(earlier);
+            if down.array_size == 1
+                && down.wanted.mips < down.resident.mips
+                && slot_bytes(down.wanted, down.format).is_some_and(|cost| cost >= bytes)
+            {
+                requests.exchange(earlier, later);
+                moved += 1;
+                if moved == PER_FRAME {
+                    return;
+                }
+                break;
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -326,5 +416,29 @@ mod tests {
         assert_eq!(smaller_levels(level(1024, 1024, 9), level(2048, 2048, 10)).count(), 0);
         assert_eq!(smaller_levels(level(2048, 2048, 10), level(1024, 1024, 9)).count(), 0);
         assert_eq!(smaller_levels(level(512, 512, 8), level(512, 512, 8)).count(), 0);
+    }
+
+    #[test]
+    fn only_a_settled_cut_advances_upgrades() {
+        let mut last = None;
+        let mut dispatch = |eye| {
+            let (now, returning) = View::advance(last, eye);
+            last = Some(now);
+            returning
+        };
+        for x in 0..100 {
+            assert!(!dispatch([x as f32, 0.0, 0.0]));
+        }
+        assert!(!dispatch([99.0, 2.0, 0.0]));
+        assert!(!dispatch([99.0, 2.0, 12.0]));
+        assert!(!dispatch([99.0, 8.0, 12.0]));
+        assert!(dispatch([99.0, 8.0, 12.1]));
+        assert!(!dispatch([99.0, 8.0, 12.1]));
+        for invalid in [f32::NAN, f32::INFINITY, f32::MAX] {
+            assert!(!dispatch([0.0; 3]));
+            assert!(!dispatch([invalid; 3]));
+            assert!(!dispatch([0.0; 3]));
+            assert!(!dispatch([0.0; 3]));
+        }
     }
 }
