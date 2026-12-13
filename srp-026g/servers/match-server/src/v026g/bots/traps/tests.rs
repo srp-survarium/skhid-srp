@@ -1850,3 +1850,24 @@ fn step_out_from_near_clear_edge_never_ends_within_motor_arrive_m() {
         narrow_out.map(|r| (r.end(), r.end().distance_xz(narrow_feet))),
     );
 }
+
+/// [own way out] A placer at the dead end of a corridor 1.5 m wide: a trap 1.3 m on toward the way out shuts it in (every floor
+/// past the trap lies nearer it than the feet); in the same corridor with its far end open behind the placer, or in an open room,
+/// it walks away from the trap. Every way out farther from the trap than `hard_m` and its promise's margin counts.
+#[test]
+fn a_trap_between_its_placer_and_the_only_way_out_shuts_it_in() {
+    use crate::v026g::bots::body::tests::floor;
+    let hard_m = OWN_TRAP_CLEAR_M;
+    let corridor = WalkGrid::build(&floor(0.0, 0.0, 12.0, 1.5, 0.0), [-1.0, -1.0, 13.0, 2.5], 0.25, mapdata::Body::default());
+    let feet = Vec3::new(0.6, 0.0, 0.75);
+    assert!(shuts_placer_in(&corridor, feet, Vec3::new(1.9, 0.0, 0.75), hard_m), "the dead end");
+    // Behind it the corridor goes on: it walks away from the trap.
+    let feet = Vec3::new(6.0, 0.0, 0.75);
+    assert!(!shuts_placer_in(&corridor, feet, Vec3::new(7.3, 0.0, 0.75), hard_m), "a corridor open both ways");
+    // An open room: round the trap, or away from it.
+    let room = WalkGrid::build(&floor(0.0, 0.0, 10.0, 10.0, 0.0), [-1.0, -1.0, 11.0, 11.0], 0.25, mapdata::Body::default());
+    let feet = Vec3::new(0.6, 0.0, 5.0);
+    assert!(!shuts_placer_in(&room, feet, Vec3::new(1.9, 0.0, 5.0), hard_m), "a room");
+    // Feet on no floor: not judged.
+    assert!(!shuts_placer_in(&corridor, Vec3::new(5.0, 0.0, 8.0), Vec3::new(6.0, 0.0, 8.0), hard_m));
+}

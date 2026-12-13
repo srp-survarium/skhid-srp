@@ -1966,6 +1966,42 @@ pub fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
     })
 }
 
+/// [own way out] Whether a trap at `spot` would shut its placer in where it stands at the press (`feet`): from its floor, a walk
+/// that only goes farther from the trap (the floors the placer's own searches may take by its fresh trap: past [`FIELD_M`] and
+/// farther from it than the feet by 0.1 m, `keep_off_open`; the nearer ones `fresh_shut`) comes to no floor out of the team's
+/// shut disc (`hard_m`, the floors at about the trap's height, `TrapField::round_within`) and its promise's margin
+/// ([`PROMISE_MARGIN_M`]). Timed level_07 s12: a placer 1.14 m from its trap, in a pocket whose one way out passed 0.86 m from it
+/// (inside even the fallback's [`FALLBACK_REACH_M`]), stood 154 s, every search "no way over the allowed floors". A player does
+/// not put a trap between himself and the only way out of where he stands. Feet on no floor: not refused.
+fn shuts_placer_in(grid: &WalkGrid, feet: Vec3, spot: Vec3, hard_m: f32) -> bool {
+    let Some(start) = grid.locate(feet, 1.0) else {
+        return false;
+    };
+    let mine = feet.distance_xz(spot);
+    let clear = hard_m + PROMISE_MARGIN_M;
+    let open = |p: Vec3| {
+        let d = p.distance_xz(spot);
+        (p.y - spot.y).abs() >= 1.0 || d > hard_m || (d >= FIELD_M && d > mine + 0.1)
+    };
+    let mut seen = std::collections::HashSet::from([start]);
+    let mut queue = std::collections::VecDeque::from([start]);
+    while let Some(node) = queue.pop_front() {
+        for (next, _) in grid.links(node) {
+            if !seen.insert(next) {
+                continue;
+            }
+            let at = grid.position(next);
+            if at.distance_xz(spot) > clear {
+                return false;
+            }
+            if open(at) {
+                queue.push_back(next);
+            }
+        }
+    }
+    true
+}
+
 /// [carrier ways] The ways home of [`carrier_ways_of`] for a [`Search`], made at the first candidate that reaches their check (a
 /// think whose candidates all fail the rules before it reads none), once.
 pub struct CarrierWays<'a> {
@@ -2142,6 +2178,11 @@ pub fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len(
                     defeated::count(defeated::R_BODY);
                 }
             }
+            continue;
+        }
+        // [own way out] Not where its placer would be shut in by it.
+        if shuts_placer_in(s.grid, s.feet, spot, t.keep_off.hard_m) {
+            refuse(Candidate::ShutsIn);
             continue;
         }
         // The mates are the ones who walk onto a killed holder's spot next: a wider guard there.
@@ -5134,10 +5175,12 @@ pub mod tally {
         Objective,
         /// [carrier ways] On a way home the team's carriers keep ([`super::on_carrier_way`]).
         CarrierWay,
+        /// [own way out] Its placer would be shut in by it ([`super::shuts_placer_in`]).
+        ShutsIn,
     }
 
     impl Candidate {
-        pub const ALL: [Self; 11] = [
+        pub const ALL: [Self; 12] = [
             Self::Floor,
             Self::NoLook,
             Self::Spawn,
@@ -5149,6 +5192,7 @@ pub mod tally {
             Self::LowScore,
             Self::Objective,
             Self::CarrierWay,
+            Self::ShutsIn,
         ];
 
         pub const fn index(self) -> usize {
@@ -5164,6 +5208,7 @@ pub mod tally {
                 Self::LowScore => 8,
                 Self::Objective => 9,
                 Self::CarrierWay => 10,
+                Self::ShutsIn => 11,
             }
         }
 
@@ -5180,6 +5225,7 @@ pub mod tally {
                 Self::LowScore => "score too low",
                 Self::Objective => "container or spawner",
                 Self::CarrierWay => "a carrier's way home",
+                Self::ShutsIn => "shuts its placer in",
             }
         }
     }
