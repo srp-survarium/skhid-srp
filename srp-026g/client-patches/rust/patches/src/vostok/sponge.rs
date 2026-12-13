@@ -1240,7 +1240,8 @@ impl Sponge<'_> {
         unsafe { raw::engine_artefact_deserialize(Some(self.artefact()), Some(reader), a, b) };
         let was = self.state();
         let base = self.game_state() as u8;
-        // Every world a game loads passed the match server's upload check, which parses each
+        // Every world a game loads is the server's own (untouched_objects) or passed its upload
+        // check, which parses each
         // Sponge's record and cloud transform (world_validation.rs, objects); the game's own
         // check (patch 87) does not read objects.
         let (saved, used) = record::parse(base, unread(reader)).expect("a checked world has the sponge's record");
