@@ -14,6 +14,9 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- First-person reticles use the late foreground draw alone. The [work log](RUST-CLIENT-WORK.md)
+  records the native check and its limits. This is a rendering change only.
+
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the
   December 4 live match are in the [work log](RUST-CLIENT-WORK.md).

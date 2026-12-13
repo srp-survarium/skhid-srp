@@ -146,6 +146,25 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
     Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
 }
 
+/// The material name only in the two early first-person calls. The late
+/// foreground pass uses the same stage and selector, with a different
+/// caller. World calls can visit the foreground branch too.
+pub fn early_foreground_material<'a>(ctx: &'a Context<'_>) -> Option<&'a [u8]> {
+    // SAFETY: render_forward_models keeps its entry frame in EBP
+    // (0x1AB340). The return address is immediately above the saved EBP.
+    let caller = unsafe { raw::site::forward_reticle::frame(ctx)?.return_address().read() };
+    if !matches!(caller, raw::image::FORWARD_SKY_FOREGROUND_RETURN | raw::image::FORWARD_OPAQUE_FOREGROUND_RETURN) {
+        return None;
+    }
+    // SAFETY: EBX is the frame's current surface (0x1AB410). Its render
+    // surface and material are held for this draw on the render thread.
+    let material = unsafe { raw::site::forward_reticle::surface(ctx)?.surface()?.material()? };
+    // SAFETY: the name is the instance's own 260-byte inline buffer
+    // (0x16AFC1..0x16AFE5), populated before publication at 0x13643E.
+    // Read only through its first zero while the hook borrows the frame.
+    unsafe { super::ui::c_string(material.material_name(), 260) }.map(core::ffi::CStr::to_bytes)
+}
+
 /// Which of the renderer's two forward stages runs (stage_forward +94h),
 /// with what decides whether its copy of generic0 into generic1 is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
