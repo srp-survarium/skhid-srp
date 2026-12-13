@@ -13,8 +13,9 @@
 //! Steps: a spot 6-20 m from the station with a sight line to it (higher
 //! ground preferred), there before the battery is due, crouched and
 //! looking at the station until its message comes. Then a waiter at its
-//! spot looks whether the battery came to its station; if it did, it
-//! covers the take from its spot as a mate would (facing the way an
+//! spot looks whether the battery came to its station (one on its way
+//! goes on to its spot and looks there); if it did, it covers
+//! the take from its spot as a mate would (facing the way an
 //! enemy comes, not the battery) until a mate carries it out of the
 //! station's reach, `cover_s` passes, a fight comes to it or the taker
 //! falls; else the commander picks again (the new battery makes
@@ -42,6 +43,9 @@ pub const NUMBERS: &[(&str, f32)] = &[
     ("look_s", 2.0),
     // A battery come to its station: it covers the take from its spot at most this long, seconds.
     ("cover_s", 10.0),
+    // On its way when the battery came, it covers the take from this near its station, m (farther, the take is over before
+    // it gets there).
+    ("cover_from_m", 40.0),
 ];
 
 pub fn tuning() -> PlayTuning {
@@ -81,13 +85,8 @@ fn late(cx: &Ctx, due: f32, give: f32) -> bool {
     due < -(give + cx.num(PlayKind::Station, "after_s"))
 }
 
-/// Whether the team knows a battery lying within the spots' reach of `station` (`spot_max_m`): one the bot on its way to
-/// look would see there.
-fn seen_by(cx: &Ctx, station: Vec3) -> bool {
-    lying_by(cx, station).is_some()
-}
-
-/// A battery the team knows lying within the spots' reach of `station` (`spot_max_m`).
+/// A battery the team knows lying within the spots' reach of `station` (`spot_max_m`): one the bot on its way to look would
+/// see there.
 fn lying_by(cx: &Ctx, station: Vec3) -> Option<usize> {
     let reach = cx.num(PlayKind::Station, "spot_max_m");
     (0..cx.view.batteries.len()).find(|&battery| cx.battery_lying(battery).is_some_and(|at| at.distance_xz(station) <= reach))
@@ -229,12 +228,17 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
     }
     let (spot, mark) = match *state {
         State::Looking { spot } => {
+            // The battery it goes to look for is known by its station (a mate saw it, or it does): it covers the take from
+            // its spot, or, too far to, is done.
+            if let Some(battery) = lying_by(cx, station) {
+                if cx.me.feet.distance_xz(station) > cx.num(PlayKind::Station, "cover_from_m") {
+                    return Step::Done("the battery came and is seen");
+                }
+                *state = State::Covering { spot, battery, since: cx.now, take: Take::Lying };
+                return cover(spot, station, cx);
+            }
             if cx.me.feet.distance_xz(spot) < 1.5 {
                 return Step::Done("looked after the battery came");
-            }
-            // The battery it goes to look for is known (a mate saw it, or a spot): nothing to look for.
-            if seen_by(cx, station) {
-                return Step::Done("the battery came and is seen");
             }
             return Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0));
         }
@@ -308,9 +312,14 @@ fn glance(state: &mut State, station: Vec3, spot: Vec3, since: u32, cx: &Ctx) ->
     Step::Continue(Intent::stay().crouched().looking(Look::At(station)))
 }
 
-/// Covering the take: at its spot as it waited (crouched), facing the way an enemy comes ([`watch_point`]).
+/// Covering the take: at its spot as it waited (crouched), or on its way there, facing the way an enemy comes
+/// ([`watch_point`]).
 fn cover(spot: Vec3, station: Vec3, cx: &Ctx) -> Step {
-    Step::Continue(Intent::stay().crouched().looking(Look::At(watch_point(cx, station, spot))))
+    let watch = Look::At(watch_point(cx, station, spot));
+    if cx.me.feet.distance_xz(spot) >= 1.5 {
+        return Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0).looking(watch));
+    }
+    Step::Continue(Intent::stay().crouched().looking(watch))
 }
 
 #[cfg(test)]
@@ -426,13 +435,19 @@ mod tests {
         assert_eq!(state, State::Looking { spot });
         s.bot(0, 0, spot);
         assert_eq!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done("looked after the battery came"));
-        // On its way to look, a mate sees the battery by the station: nothing to look for, done at once.
+        // On its way to look, a mate sees the battery by the station: it goes on to its spot covering the take, facing
+        // away from the battery; from farther than `cover_from_m`, done at once.
         let mut s = fresh();
         let mut looking = State::Looking { spot };
         came(&mut s);
         let lying = Vec3::new(41.0, 0.0, 36.0);
         s.view.batteries = vec![crate::v026g::bots::view::BatteryState::Free(lying)];
         s.team.set_battery(0, Some(crate::v026g::bots::know::KnownBattery { at: lying, time: s.view.clock, hud: false }));
+        let covers = step(&mut looking, target, &s.cx(0), &mut rng);
+        assert!(matches!(covers, Step::Continue(Intent { go: Go::To { .. }, look: Look::At(at), .. }) if at.distance_xz(lying) > 5.0), "{covers:?}");
+        assert!(matches!(looking, State::Covering { battery: 0, take: Take::Lying, .. }), "{looking:?}");
+        let mut looking = State::Looking { spot };
+        s.bot(0, 0, Vec3::new(75.0, 0.0, 70.0));
         assert_eq!(step(&mut looking, target, &s.cx(0), &mut rng), Step::Done("the battery came and is seen"));
         // Waiting at its spot: it looks whether the battery came to its station; none seen there within `look_s`, done.
         let mut s = fresh();
