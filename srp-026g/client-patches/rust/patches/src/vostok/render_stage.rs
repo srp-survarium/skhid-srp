@@ -954,7 +954,8 @@ pub fn set_bake_coordinates(ctx: &Context<'_>) {
     // ones it just used for t_base, t_normal, t_fresnel and t_roughness; the
     // value is the 16 bytes a host's binding reads.
     unsafe {
-        let (Some(surface), Some(backend)) = (site::surface(ctx), site::backend(ctx)) else { return };
+        let surface = site::surface(ctx).expect("render_models' surface");
+        let backend = site::backend(ctx).expect("render_models' backend");
         let mut channels: [f32; 4] =
             core::array::from_fn(|i| if surface.textures().at(i).texture().is_some() { 1.0 } else { 0.0 });
         // A baked channel always takes precedence over the pose sheet.
