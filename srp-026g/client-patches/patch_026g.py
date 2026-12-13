@@ -2334,6 +2334,10 @@ FOV_PATCHES = (FOV_MINIMUM,)
 # projection) they leave the original's. Each site held the constant's
 # address: its base relocation is disabled (FOV_LOD_RELOCS). Rendering
 # only: nothing a match computes reads either value.
+# calculate_screen_factor has just spilled the larger extent and 1.0f.
+# The two CRT pow paths agree with reloading that float (performance-026g.md).
+# Keep the original argument slots and caller cleanup, then scale ST0 as usual.
+SCREEN_EXTENT = (0x1590AA, bytes.fromhex("e80119eeff"), bytes.fromhex("d904249090"))
 FOV_LOD_HOOKS = (
     (0x16F2A4, bytes.fromhex("f30f5905447a9200"), 1760, 0xE8),  # select_lod's `mulss xmm0,[0x927A44]` (0.5)
     (0x1590AF, bytes.fromhex("d80dd010a700"), 1792, 0xE8),      # the screen factor's `fmul dword [0xA710D0]` (100)
@@ -3126,6 +3130,7 @@ INSTALLS = {
     0x2D1055: (CALLEE, "a first world's kit choices: first_load_kit", None, None),
     0x242900: (ENTRY, "the camera's projection: fov_projection", None, None),
     0x16F2A4: (INLINE, "select_lod's x0.5: fov_lod_scale", None, None),
+    0x1590AA: (INLINE, "screen factor: reload the extent instead of pow(extent, 1)", None, None),
     0x1590AF: (INLINE, "the screen factor's x100: fov_screen_scale", None, None),
     0x23537A: (ABI, "the scoreboard's row: tab_row", 0,
                "the site's `push eax / push ebx / push eax / call edx` is SetElement(data, place, row), thiscall, "
@@ -3375,12 +3380,23 @@ INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local
 # Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
 INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
                      None, None)
+# Patch 358 (the Rust patch config_key_crc's code hooks, config_key_crc_026g.asm)
+INSTALLS[0xF6B2B] = (JUMP, "binary_config_value::operator[]: the key's CRC seed 0xFFFFFFFF in EBX, then the "
+                           "table's initializer at 0xF6B51", None, None)
+INSTALLS[0xF6C20] = (JUMP, "binary_config_value::value_exists: the key's CRC seed 0xFFFFFFFF in EBX, then the "
+                           "table's initializer at 0xF6C3D", None, None)
 # Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
 INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
                             "SSE lanes, then the tick at 0x3606C5", None, None)
+# Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
+INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
+                    None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)
+# Patch 356 (the Rust patch static_mesh_uv's code hook, static_mesh_uv_026g.asm)
+INSTALLS[0x16EC08] = (JUMP, "static_render_surface::load's XYZ/UV records: static_mesh_uv, two vertices at a time, "
+                            "then the streaming factor at 0x16EC5F with the buffer in EAX", None, None)
 # Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
 INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
                              "any other format the original's", None, None)
@@ -3445,6 +3461,19 @@ DETAIL_PATCHES = (
 for _va, _old, _symbol, _opcode in DETAIL_HOOKS:
     INSTALLS[_va] = (JUMP, "distance detail: " + _symbol + "; native stack and ownership retained", None, None)
 
+# Patch 381, decode codebooks: _make_words' only caller (0x681FE) reverses each returned
+# word again. Store its final left-aligned representation at the first visit.
+# The complete-tree checks and their free-on-error still precede 0x67DB6.
+VORBIS_WORD_HOOKS = (
+    (0x67D18, bytes.fromhex("893b83c3048bd6"), "vorbis_store_decode_word", 0xE9),
+)
+INSTALLS[0x67D18] = (JUMP, "_make_words: store the decoder's left-aligned code and resume the marker update",
+                     None, None)
+VORBIS_WORD_EDITS = (
+    (0x67DB6, bytes.fromhex("33d2"), bytes.fromhex("eb46")),        # return the completed array
+    (0x68241, bytes.fromhex("8b45f88b08"), bytes.fromhex("8b4df8eb0a")),  # keep filling codep, skip reversal
+)
+
 # Texture filtering, 16x or 8x (patch 348, README "Texture filtering: 16x or 8x"; anisotropy_026g.asm;
 # docs/notes/graphics-options.md). register_samplers (0x157730) made s_anisotropic, the world's sampler,
 # with MaxAnisotropy 8 as a constant (0x1577BA); r_max_anisotropic (options+CCh, 0..16, the stock default
@@ -3460,6 +3489,13 @@ for _va, _old, _symbol, _opcode in DETAIL_HOOKS:
 # is under a hook site.
 ANISOTROPY_LIST = ((0x26289F, bytes.fromhex("6a05"), bytes.fromhex("6a02")),
                    (0x2628A1, bytes.fromhex("68f442a700"), bytes.fromhex("680043a700")))
+# Patch 357, the streaming factor's ratio by selection, not a full sort (README "The streaming factor's
+# ratio found without sorting them all"; streaming_factor_rank_026g.asm and .c).
+STREAMING_FACTOR_RANK_HOOKS = (
+    (0x1C85AD, bytes.fromhex("8bc633ff83f801"), "streaming_factor_rank", 0xE9),
+)
+INSTALLS[0x1C85AD] = (JUMP, "calculate_streaming_texture_factor: select the ascending triangle ratio at floor(3*n/4)", None, None)
+
 ANISOTROPY_HOOKS = (
     (0x1577BA, bytes.fromhex("c744243008000000"), "anisotropy_sampler", 0xE9),
     (0x261130, bytes.fromhex("8b410885c0740e8b40408a108ac288511e88411dc3" "c6411e008a511e88511dc3"),
@@ -3731,6 +3767,8 @@ ARENA = (
     ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
     ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
     ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
+    ArenaBlock("streaming_factor_rank.code", "code", 0x10, ("streaming_factor_rank_026g.asm", "streaming_factor_rank_026g.c")),  # patch 357
+    ArenaBlock("vorbis_words.code", "code", 0x10, ("vorbis_words_026g.asm",)),
     ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 348
     ArenaBlock("thread_stacks.code", "code", 0x10, ("thread_stacks_026g.asm",)), # patch 128, #3617
 )
@@ -4569,6 +4607,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 or FOV_LOD_STATE_OFFSET + FOV_LOD_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the FOV LOD scale does not fit after the scoreboard's state")
         k_address = struct.pack("<I", late_join_state_va(late_join) + FOV_LOD_STATE_OFFSET)
+        patch(data, *SCREEN_EXTENT)
         for va, expected, offset, opcode in FOV_LOD_HOOKS:
             stub = late_join[offset:offset + 32]
             if stub[:len(expected)] != expected or stub.count(k_address) != 2:
@@ -4949,7 +4988,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + STARTUP_CLOCK_HOOKS + OVERLAP_PAIRS_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
-                        + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + rust_hooks(original):
+                        + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + STREAMING_FACTOR_RANK_HOOKS + VORBIS_WORD_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
                     # Both compound walks' final heap frees displace inc [gNumAlignedFree].
                     # Its four-byte operand is now a jump displacement / padding.
@@ -4988,6 +5027,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *PROFILE_DYNAMIC_LOOKUP)
                 if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in (PROFILE_DYNAMIC_LOOKUP,)]):
                     sys.exit("a base relocation under the profile's dictionary lookup")
+                for change in VORBIS_WORD_EDITS:
+                    patch(data, *change)
                 for change in GRAPHICS_CHOICE_COUNTS + SHADING_SHADOW_CULL + ANISOTROPY_LIST:
                     patch(data, *change)
                 for change in GRAPHICS_DATA:

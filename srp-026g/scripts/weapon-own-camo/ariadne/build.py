@@ -19,6 +19,9 @@ sys.path.insert(0, str(SCRIPTS / "wiki"))
 import render_paints as art
 from render_paints import make_pack as camo
 
+sys.path.insert(0, str(HERE.parent))
+import painted  # noqa: E402
+
 MODEL = "models/weapons/remodel_069/ash_12/"
 MATERIAL = "weapons/assault/ash_12/"
 TABLE = "gameplay/weapon_modules.srpm"
@@ -228,13 +231,8 @@ def icons_and_items(args, work, mods, out, model):
             raise ValueError(f"Unrelated paint changed: {f}")
 
 
-def build(args, work):
-    mods, uv, out = [
-        args.packs / name for name in ("weapon-modules-33", "weapon-decal-uv-17", "weapon-own-camo-13")
-    ]
-    for target in (mods, uv, out, mods.with_suffix(".modules-069d.json")):
-        if target.exists():
-            raise FileExistsError(target)
+def bake(args, work):
+    """work/textures/ash_12{,_nmap,_smap,_fmap}.dds: the paint's maps (bake.py)."""
     base = work / "base"
     src = args.packs / "weapon-modules-32/files"
     for folder in (MODEL, "textures/" + MATERIAL, "material_instances/" + MATERIAL):
@@ -243,6 +241,16 @@ def build(args, work):
     subprocess.run(
         [sys.executable, HERE / "bake.py"], env=dict(os.environ, ARIADNE_WORK=str(work)), check=True
     )
+
+
+def build(args, work):
+    mods, uv, out = [
+        args.packs / name for name in ("weapon-modules-33", "weapon-decal-uv-17", "weapon-own-camo-13")
+    ]
+    for target in (mods, uv, out, mods.with_suffix(".modules-069d.json")):
+        if target.exists():
+            raise FileExistsError(target)
+    bake(args, work)
     model = versioned(args.packs, mods, uv, work)
     icons_and_items(args, work, mods, out, model)
     for pack in (mods, uv, out):
@@ -254,5 +262,13 @@ if __name__ == "__main__":
     parser.add_argument("--packs", required=True, type=Path)
     parser.add_argument("--stock", required=True, type=Path)
     parser.add_argument("--game-data", default="srp-game-data")
+    painted.options(parser)
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory() as work:
-        build(parser.parse_args(), Path(work))
+        if args.retune:
+            bake(args, Path(work))
+            version, bundle = args.retune
+            maps = painted.Material("thread", Path(work) / "textures/ash_12", ("", "_nmap", "_smap", "_fmap"))
+            painted.retune(args.packs / f"weapon-modules-{version}/files", [(ROW, {MATERIAL + "ash_12": maps})], Path(bundle))
+        else:
+            build(args, Path(work))

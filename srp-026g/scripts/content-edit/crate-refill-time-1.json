@@ -1,5 +1,5 @@
 {
-  "_about": "The backpacks' ammo crate refill time (the owner, 2026-12-03: \"refill time in ammo crates\", deliberately weak; docs/notes/built-in-bonuses.md \"Rolled kinds of srp's\"), a rolled kind of the 18 backpacks that roll regeneration (armor.tsv's mods: the item mask's character type - 1; not the oxygen tanks, not the Duty exoskeleton's), five strengths at the stock kinds' drop weights: 1450-1454, -5/-10/-15/-20/-25 % on parameters/srp_crate_refill_time_modifier (srp's own modifier, exe patch 229: an ammo crate's resupply_time_in_ms times max(0, 1 + the kit's sum), at update_use 0x2F8147 after Dexterous Hands), type 54, card property 188. Icon: cell 30 of the lobby's modifiers atlas (flash/lobby_menu/cells.tsv). Each backpack's config gets the key at 0: the item cook skips a modifier whose key the config lacks. modifications.tsv holds their rows.",
+  "_about": "The backpacks' ammo crate refill time (the owner, 2026-12-03: \"refill time in ammo crates\", deliberately weak; docs/notes/built-in-bonuses.md \"Rolled kinds of srp's\"), a rolled kind of the 19 backpacks that roll regeneration (armor.tsv's mods: the item mask's character type - 1; not the oxygen tanks, not the Duty exoskeleton's), five strengths at the stock kinds' drop weights: 1450-1454, -5/-10/-15/-20/-25 % on parameters/srp_crate_refill_time_modifier (srp's own modifier, exe patch 229: an ammo crate's resupply_time_in_ms times max(0, 1 + the kit's sum), at update_use 0x2F8147 after Dexterous Hands), type 54, card property 188. Icon: cell 30 of the lobby's modifiers atlas (flash/lobby_menu/cells.tsv). Each backpack's config gets the key at 0: the item cook skips a modifier whose key the config lacks. modifications.tsv holds their rows.",
   "add_entry": [
     {"files": "gameplay/static_game_parameters.options", "list": "ui_properties", "after": {"prop_id": 186}, "like": {"prop_id": 179}, "values": {"prop_id": 188, "prop_name": "st_srp_crate_refill_time"}}
   ],
@@ -22,6 +22,7 @@
       "gameplay/items/armour/back/scavenger_back_1.options",
       "gameplay/items/armour/back/scavenger_back_7.options",
       "gameplay/items/armour/back/scavenger_back_8.options",
+      "gameplay/items/armour/back/srp_mountain_rucksack.options",
       "gameplay/items/armour/back/stk2_novice_026_back.options"
     ]}
   ],

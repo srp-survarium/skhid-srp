@@ -46,11 +46,11 @@ static const float MOVING_SHARPEN = 1.25;
 // A skinned or held mesh (the hands, the gun, a character) writes no motion: nothing
 // tells where it was a frame ago, and with a history that accumulates, what it was
 // stays for many frames where it is no longer (the hands drawn twice). On it and
-// within reach of it (RINGS: further than it moves in a frame) the
-// history is taken only while nothing can have moved it over these pixels: the camera
-// has not moved the world at an arm's length (HELD_DEPTH, metres), and the history is
-// among the colours around the pixel now. Otherwise the pixel is this frame's.
+// within reach of it (RINGS), reject history when the camera moves the world at
+// an arm's length (HELD_DEPTH, metres). The mesh can also move on its own with
+// a still camera. In that case take up to ANIMATED_CURRENT of the new pose.
 static const float HELD_DEPTH = 0.5;
+static const float ANIMATED_CURRENT = 0.8;
 static const int2 RINGS[16] = {
     int2(-6, 0), int2(6, 0), int2(0, -6), int2(0, 6), int2(-4, -4), int2(4, 4), int2(4, -4), int2(-4, 4),
     int2(-14, 0), int2(14, 0), int2(0, -14), int2(0, 14), int2(-10, -10), int2(10, 10), int2(10, -10), int2(-10, 10),
@@ -87,8 +87,8 @@ static const int2 NEIGHBOURS[8] = {
     int2(-1, -1), int2(1, 1), int2(1, -1), int2(-1, 1),
 };
 
-// A skinned or held mesh's mark in the motion target: flagged, no motion.
-bool motionless(float3 object)
+// A skinned or held mesh's mark in the motion target: flagged, no motion vector.
+bool untracked_mesh(float3 object)
 {
     return object.z > 0 && all(object.xy == 0);
 }
@@ -148,7 +148,7 @@ Past past(Ray ray, float depth, float3 object, float2 size)
     bool flagged = object.z > 0;
     p.known = flagged || p.worldKnown;
     p.uv = flagged ? ray.uv - object.xy : p.worldUV;
-    p.unsure = flagged && all(object.xy == 0) ? moved(p.worldUV, ray.uv, p.worldKnown, size) : 0;
+    p.unsure = untracked_mesh(object) ? moved(p.worldUV, ray.uv, p.worldKnown, size) : 0;
     return p;
 }
 
@@ -224,6 +224,26 @@ float3 history_at(float2 uv, float2 size, float2 texel)
     return max(sum / weight, 0);
 }
 
+// A still camera cannot tell us about a character's idle animation. Compare
+// the same 3x3 tent in both frames, aligned to the current samples. Each
+// bilinear read covers one quadrant. Shift all four by the inverse jitter.
+float animation_share(float2 uv, float2 texel, float2 jitter, float3 tent, float deviation, float3 centreChange)
+{
+    float3 oldTent = 0;
+    [unroll] for (int corner = 4; corner < 8; ++corner)
+    {
+        float2 offset = (0.5 * NEIGHBOURS[corner] - jitter) * texel;
+        oldTent += t_previous_frame_color.SampleLevel(s_linear, uv + offset, 0).rgb;
+    }
+
+    // Jitter can hit or miss a fine stitch. When the centre changes much
+    // more than its surroundings, require stronger evidence of motion.
+    float change = ycocg(tent - oldTent * 0.25).x;
+    float isolated = abs(ycocg(centreChange).x - change);
+    float tolerance = 2 * COLOUR_SLACK + max(0.25 * deviation, 0.55 * isolated);
+    return ANIMATED_CURRENT * saturate((abs(change) - tolerance) / (4 * COLOUR_SLACK + 0.25 * deviation));
+}
+
 int3 at_of(int2 pixel, int i, int2 last)
 {
     return int3(clamp(pixel + NEIGHBOURS[i], 0, last), 0);
@@ -284,14 +304,15 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float weights = centreWeight;
     float nearest = centreWeight;
     float fresh = here.unsure;
-    bool held = motionless(object);
+    bool onMesh = untracked_mesh(object);
+    bool nearMesh = onMesh;
     [unroll] for (int pair = 0; pair < 8; pair += 2)
     {
         int3 a0 = at_of(pixel, pair, last), a1 = at_of(pixel, pair + 1, last);
         float3 c0 = t_current_frame_color.Load(a0).rgb, c1 = t_current_frame_color.Load(a1).rgb;
         float2 sides = float2(t_position.Load(a0).x, t_position.Load(a1).x);
         float3 o0 = t_object_motion_vectors.Load(a0).xyz, o1 = t_object_motion_vectors.Load(a1).xyz;
-        held = held || motionless(o0) || motionless(o1);
+        nearMesh = nearMesh || untracked_mesh(o0) || untracked_mesh(o1);
         float2 steps = depth_steps(depth, sides);
         fresh = max(fresh, steps.x * apart_of(ray, here, depth, object, sides.x, o0, size));
         fresh = max(fresh, steps.y * apart_of(ray, here, depth, object, sides.y, o1, size));
@@ -310,18 +331,30 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         squares += y0 * y0 + y1 * y1;
     }
     current /= weights;
-    [branch] if (!held)
+    tent /= 16;
+    [branch] if (!nearMesh)
     {
         [unroll] for (int ring = 0; ring < 16; ++ring)
-            held = held || motionless(t_object_motion_vectors.Load(int3(clamp(pixel + RINGS[ring], 0, last), 0)).xyz);
+            nearMesh = nearMesh || untracked_mesh(t_object_motion_vectors.Load(int3(clamp(pixel + RINGS[ring], 0, last), 0)).xyz);
     }
     float3 mean = sum / 9;
     float3 deviation = sqrt(max(squares / 9 - mean * mean, 0));
     low = max(low, mean - SPREAD * deviation);
     high = min(high, mean + SPREAD * deviation);
 
+    // On the mesh previousUV is exactly this texel. Use the other four reads
+    // for the pose comparison. The surrounding rings only guard camera motion.
+    float3 history;
+    float animated = 0;
+    [branch] if (onMesh)
+    {
+        history = t_previous_frame_color.Load(int3(pixel, 0)).rgb;
+        animated = animation_share(uv, texel, jitter, tent, deviation.x, centre - history);
+    }
+    else
+        history = history_at(previousUV, size, texel);
+
     // The history, clipped towards the bound's centre along the line between them.
-    float3 history = history_at(previousUV, size, texel);
     float3 middle = 0.5 * (high + low);
     float3 offset = ycocg(history) - middle;
     float3 scale = abs(offset) / (0.5 * (high - low) + COLOUR_SLACK);
@@ -358,10 +391,10 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float camera = max(here.unsure, moved(arm.uv, uv, arm.known, size));
     float fits = max(reach(centre, history, aroundLow, aroundHigh), kept);
     share = max(share, max(1 - fits * fits, camera * saturate(most - 1) * (1 - kept)));
-    if (held)
-        share = max(share, camera);
+    if (nearMesh)
+        share = max(share, max(camera, animated));
     share = saturate(share);
     float sharpen = (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
-    current = clamp(current + sharpen * (current - tent / 16), aroundLow, aroundHigh);
+    current = clamp(current + sharpen * (current - tent), aroundLow, aroundHigh);
     return float4(lerp(previous, current, share), 0);
 }

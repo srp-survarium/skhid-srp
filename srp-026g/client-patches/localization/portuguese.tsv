@@ -961,6 +961,11 @@ st_camo_own_ravens_vssk_tide	VSSK "Primeira maré"
 st_camo_own_rem_700_premium	Remingtom 700 "Executor"
 st_camo_own_rem_700_summer17	Remington 700 "Fuligem"
 st_camo_own_rem_870_premium	Remington 870 "Urbano"
+st_camo_own_risingsun_bread	Saiga-12S "O último pãozinho"
+st_camo_own_risingsun_pop	FN P90 "Reinício suave"
+st_camo_own_risingsun_rush	Ash-12 "Só mais cinco minutos"
+st_camo_own_risingsun_save	KRISS Vector "Sala de salvamento"
+st_camo_own_risingsun_snip	FN SCAR-H "Corte aqui"
 st_camo_own_rpd_premium	RPD "Ogonyok"
 st_camo_own_saiga_12_premium	Saiga-12S
 st_camo_own_saiga_12_spring_league_2020	Saiga-12K "Lenda"
@@ -4493,6 +4498,8 @@ st_srp_mode_roulette_low	FFA: Roleta
 st_srp_mode_roulette_mid	FFA: Roleta
 st_srp_mode_team_deathmatch	Mata-Mata em Equipe
 st_srp_motion_blur_quality_hint	Desfoca a imagem enquanto você vira.\n+ O movimento parece mais suave com poucos FPS\n- Pior para enxergar ao virar; todo nível custa o mesmo\nPrecisa do pós-processamento acima do Mínimo.
+st_srp_mountain_rucksack_desc	Mochila de montanha de lona com dois bolsos laterais e fundo reforçado. Os anos de uso deixaram as alças lisas na altura dos ombros.
+st_srp_mountain_rucksack_name	Mochila da Bundeswehr, 35 L
 st_srp_mouse_lock_option	Travar sensibilidade vertical
 st_srp_mouse_vertical_option	Sensibilidade vertical
 st_srp_muzzle_slot	Disp. de boca

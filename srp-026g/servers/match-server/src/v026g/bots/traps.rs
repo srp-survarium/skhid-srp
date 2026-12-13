@@ -733,6 +733,9 @@ pub struct Search<'a> {
     pub containers: &'a [Vec3],
     /// Battery spawners on the map: no trap within [`SPAWNER_KEEP_OUT_M`] on the same floor.
     pub spawners: &'a [Vec3],
+    /// [carrier ways] The team's carriers' ways home kept for the map ([`carrier_ways_of`]): no trap within [`OWN_TRAP_CLEAR_M`]
+    /// of one on its floor ([`on_carrier_way`]).
+    pub carrier_ways: Option<&'a CarrierWays<'a>>,
     /// Whether a point is in a spawn area.
     pub in_spawn: &'a dyn Fn(Vec3) -> bool,
     /// [A145] The spots of killed holders this bot's route passes.
@@ -1956,6 +1959,73 @@ pub const SPAWNER_KEEP_OUT_M: f32 = 2.0;
 /// Vertical window for objective keep-out checks around containers and spawners, metres.
 const OBJECTIVE_FLOOR_M: f32 = 2.0;
 
+/// [carrier ways] Whether a trap at `spot` would lie on the carriers' way `way`: a leg of it on the spot's floor (an end within
+/// [`OTHER_FLOOR_M`] of its height) passes nearer than the own-trap clearance [`OWN_TRAP_CLEAR_M`], the clearance the carriers'
+/// own searches keep. Own traps catch mates (`Kill::Mate`), so a carrier's search refuses every way past one: on level_07 two
+/// carriers stood 30 s in a pit with their batteries, its one way out (the ledge) shut by the trap a mate had put down there
+/// on its camper job's point, refusing every route home till they died.
+pub fn on_carrier_way(way: &[Vec3], spot: Vec3) -> bool {
+    way.windows(2).any(|leg| {
+        (leg[0].y - spot.y).abs().min((leg[1].y - spot.y).abs()) < OTHER_FLOOR_M && off_route_m(leg, spot) < OWN_TRAP_CLEAR_M
+    })
+}
+
+/// [carrier ways] The ways home of [`carrier_ways_of`] for a [`Search`], made at the first candidate that reaches their check (a
+/// think whose candidates all fail the rules before it reads none), once.
+pub struct CarrierWays<'a> {
+    ways: std::cell::OnceCell<Vec<Arc<Vec<Vec3>>>>,
+    make: Option<&'a dyn Fn() -> Vec<Arc<Vec<Vec3>>>>,
+}
+
+impl<'a> CarrierWays<'a> {
+    /// The ways `make` gives, made when first asked.
+    pub fn later(make: &'a dyn Fn() -> Vec<Arc<Vec<Vec3>>>) -> Self {
+        Self { ways: std::cell::OnceCell::new(), make: Some(make) }
+    }
+
+    /// The ways `ways`, known already.
+    pub fn known(ways: Vec<Arc<Vec<Vec3>>>) -> Self {
+        Self { ways: std::cell::OnceCell::from(ways), make: None }
+    }
+
+    pub fn get(&self) -> &[Arc<Vec<Vec3>>] {
+        self.ways.get_or_init(|| self.make.map_or_else(Vec::new, |make| make()))
+    }
+}
+
+/// [carrier ways] The ways home of the team `team`'s carriers (map side `side`) that the map keeps (`Tactics::carrier_static_way`,
+/// read only: none is searched here): from the stand of every battery spawner `spawners` and of every battery lying now.
+pub(super) fn carrier_ways_of(
+    tactics: &super::tactics::Tactics,
+    view: &super::view::MatchView,
+    team: u8,
+    side: Option<i32>,
+    spawners: &[Vec3],
+) -> Vec<Arc<Vec<Vec3>>> {
+    let Some(home) = view.container_of(team).map(|c| c.at) else {
+        return Vec::new();
+    };
+    let lying = view.batteries.iter().filter_map(|b| match b {
+        super::view::BatteryState::Free(at) => Some(*at),
+        _ => None,
+    });
+    let mut ways: Vec<Arc<Vec<Vec3>>> = Vec::new();
+    for at in spawners.iter().copied().chain(lying) {
+        let Some(stand) = tactics.stand_to_take(at) else {
+            continue;
+        };
+        if !tactics.carrier_key(stand, home, side).is_some_and(|key| tactics.carrier_way_kept(key)) {
+            continue;
+        }
+        if let Some(Some(way)) = tactics.carrier_static_way(stand, home, side, false)
+            && !ways.iter().any(|w| Arc::ptr_eq(w, &way))
+        {
+            ways.push(way);
+        }
+    }
+    ways
+}
+
 /// The best spot of the eight round the bot, if one passes.
 pub fn choose(s: &Search) -> Option<Chosen> {
     choose_counted(s, &mut [0; tally::Candidate::ALL.len()])
@@ -2030,6 +2100,10 @@ pub fn choose_counted(s: &Search, refused: &mut [u32; tally::Candidate::ALL.len(
                 .any(|sp| (sp.y - spot.y).abs() < OBJECTIVE_FLOOR_M && sp.distance_xz(spot) < SPAWNER_KEEP_OUT_M)
         {
             refuse(Candidate::Objective);
+            continue;
+        }
+        if s.carrier_ways.is_some_and(|ways| ways.get().iter().any(|way| on_carrier_way(way, spot))) {
+            refuse(Candidate::CarrierWay);
             continue;
         }
         if s.own.iter().any(|own| own.distance_xz(spot) < t.near_own_m) {
@@ -2369,7 +2443,7 @@ const TIGHT_WALK_P50_M: f32 = 0.18;
 
 /// The slack of the clearance test, metres: a leg between two open floors of the walk grid (`mapdata::CELL` 0.25 m apart, a
 /// diagonal 0.354 m) passes at most 0.011 m nearer a disc of 1.47 m than its two ends.
-const CLEAR_SLACK_M: f32 = 0.05;
+pub(super) const CLEAR_SLACK_M: f32 = 0.05;
 
 /// A trap this far above or below a leg's ends is on another floor (the field's own rule for its shut floors).
 const OTHER_FLOOR_M: f32 = 1.0;
@@ -2430,8 +2504,7 @@ fn clearance_leaving(at: f32, reach: f32) -> f32 {
 /// [`INSIDE_FLOOR_M`]. A step (no goal) keeps the start's rule alone: it never steps in.
 pub fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Option<Vec3>, reach: f32) -> bool {
     discs.iter().all(|disc| {
-        let need = clearance_leaving(from.distance_xz(*disc), reach);
-        let need = goal.map_or(need, |g| need.min(clearance_for(g.distance_xz(*disc), reach)));
+        let need = clearance_need(*disc, Some(from), goal, reach);
         let near = |p: Vec3| (p.y - disc.y).abs() < OTHER_FLOOR_M;
         match points {
             [] => true,
@@ -2439,6 +2512,21 @@ pub fn route_keeps_clear(points: &[Vec3], discs: &[Vec3], from: Vec3, goal: Opti
             _ => points.windows(2).all(|leg| (!near(leg[0]) && !near(leg[1])) || off_route_m(leg, *disc) >= need),
         }
     })
+}
+
+/// [#2081] [shut links] The nearest a way walked from `from` to `goal` may pass `disc` ([`route_keeps_clear`]'s need): the start's
+/// rule ([`clearance_leaving`]; none, a start outside the disc) and the goal's ([`clearance_for`]; none, a step). The searches' trap
+/// links shut a link by the same need (`TrapLinks::for_ends`), so the search and the check agree on every link.
+pub(super) fn clearance_need(disc: Vec3, from: Option<Vec3>, goal: Option<Vec3>, reach: f32) -> f32 {
+    let need = from.map_or(reach - CLEAR_SLACK_M, |from| clearance_leaving(from.distance_xz(disc), reach));
+    goal.map_or(need, |g| need.min(clearance_for(g.distance_xz(disc), reach)))
+}
+
+/// [shut links] Whether the leg from `a` to `b` passes the disc at `disc` nearer than `need` with an end on its floor (within
+/// [`OTHER_FLOOR_M`] of its height): [`route_keeps_clear`]'s test of a leg whose ends are both `need` or more from the disc.
+pub fn leg_passes_disc(disc: Vec3, a: Vec3, b: Vec3, need: f32) -> bool {
+    let near = |p: Vec3| (p.y - disc.y).abs() < OTHER_FLOOR_M;
+    (near(a) || near(b)) && off_route_m(&[a, b], disc) < need
 }
 
 /// The polyline of `route` from its progress at `feet`, `ahead` metres of it (all of it with `f32::MAX`): the point there, the
@@ -2593,6 +2681,9 @@ pub(super) fn own_trap_route_checked(
     // and a search again gives the same way), and that keeps the guard's contact ([`FALLBACK_REACH_M`]), is taken at that
     // contact, as the fallback search's way is (marked as the fallback's when it is set, `Bot::set_route`). The bench's tdm-m7-s2 at d2993ba6d: 4 bots refused the one climb
     // out of a low spot (1.21 m from a team trap) 285 times; batt-m7-s2: a drop to a battery 1.34 m from one, 31 times.
+    // Since the searches keep off the off-mesh links the field's discs shut (`TrapField::links`), such a leg reaches here only as a
+    // walk or climb link, or as a link of a disc whose reach holds the route's start or goal (`TrapLinks::for_ends` leaves those
+    // open, the check's clearance being less there).
     let points = route_points(&route, feet, f32::MAX);
     let keeps_contact = route_keeps_clear(&points, field.discs(), feet, Some(route.end()), FALLBACK_REACH_M);
     if within.is_none()
@@ -3365,7 +3456,7 @@ pub(super) fn fallback_field(bot: &mut Bot, grid: &WalkGrid) -> Arc<TrapField> {
     {
         return narrow.clone();
     }
-    let narrow = Arc::new(TrapField::round_within(field.discs().to_vec(), grid, FALLBACK_REACH_M));
+    let narrow = Arc::new(TrapField::round_within(field.discs().to_vec(), grid, FALLBACK_REACH_M).shutting_links(grid));
     bot.features.traps.fallback_field = Some((field, narrow.clone()));
     narrow
 }
@@ -3441,7 +3532,9 @@ fn filter_of(bot: &Bot, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut
 }
 
 fn filter_state_of(state: &BotState, field: &Arc<TrapField>, landings: Vec<super::stuck::Shut>, start: Option<NodeId>) -> RouteFilter {
-    let filter = RouteFilter::shutting_landings(landings);
+    // [shut links] The off-mesh links the field's discs shut, apart from the walk steps a caller shuts (`shutting_walks`); a disc
+    // whose reach holds the body's floor keeps its links open (as one holding the goal's, `RouteFilter::with_trap_goal`).
+    let filter = RouteFilter::shutting_landings(landings).shutting_trap_links(field.links());
     let fresh = state.fresh_shut.clone();
     // [#2081] The noticed traps whose way over the guard held at rest (`React::block`).
     let blocked = state.react.blocked_field().clone();
@@ -3726,6 +3819,9 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         .iter()
         .map(|sp| sp.item)
         .collect();
+    let side = bot.side;
+    let make_ways = || carrier_ways_of(due.tactics, due.view, me.team, side, &spawners);
+    let carrier_ways = CarrierWays::later(&make_ways);
     // [A324] A sent bot's point is the one wished spot (the calm habit wishes none: a camper's place is the job's); [bot traps
     // T1] a passing bot's, the open points its walk passes.
     let job_spots: Vec<Vec3> = if job.is_some() { job.map(|(at, _)| at).into_iter().collect() } else { passing.clone() };
@@ -3748,6 +3844,7 @@ pub(super) fn think(bot: &mut Bot, due: &Due, state: &mut TeamState, notes: &mut
         own: &own,
         containers: &containers,
         spawners: &spawners,
+        carrier_ways: Some(&carrier_ways),
         in_spawn: &in_spawn,
         wish,
         homes: None,
@@ -4912,6 +5009,10 @@ pub struct BotState {
     /// at [`FALLBACK_REACH_M`] with the field it was built from.
     pub fallback: Option<FallbackRoute>,
     pub fallback_pending: Option<Vec3>,
+    /// [shut links] The goal whose search went on over several polls and ended with no way while trap links were shut to it
+    /// (`crossing::Found::trap_links_shut`): its next search goes to the narrow fallback at once (drive.rs), which a search in one
+    /// poll runs after the plain one finds none.
+    pub fallback_first: Option<Vec3>,
     pub fallback_field: Option<(Arc<TrapField>, Arc<TrapField>)>,
     /// [bot traps] When the route check last took a search's route at the guard's contact ([`own_trap_route_within`]): the route set
     /// next is marked as the fallback's (`Bot::set_route` takes it, set or not).
@@ -5035,10 +5136,12 @@ pub mod tally {
         LowScore,
         /// Too close to a base container or battery spawner.
         Objective,
+        /// [carrier ways] On a way home the team's carriers keep ([`super::on_carrier_way`]).
+        CarrierWay,
     }
 
     impl Candidate {
-        pub const ALL: [Self; 10] = [
+        pub const ALL: [Self; 11] = [
             Self::Floor,
             Self::NoLook,
             Self::Spawn,
@@ -5049,6 +5152,7 @@ pub mod tally {
             Self::NoLane,
             Self::LowScore,
             Self::Objective,
+            Self::CarrierWay,
         ];
 
         pub const fn index(self) -> usize {
@@ -5063,6 +5167,7 @@ pub mod tally {
                 Self::NoLane => 7,
                 Self::LowScore => 8,
                 Self::Objective => 9,
+                Self::CarrierWay => 10,
             }
         }
 
@@ -5078,6 +5183,7 @@ pub mod tally {
                 Self::NoLane => "no enemy lane",
                 Self::LowScore => "score too low",
                 Self::Objective => "container or spawner",
+                Self::CarrierWay => "a carrier's way home",
             }
         }
     }
