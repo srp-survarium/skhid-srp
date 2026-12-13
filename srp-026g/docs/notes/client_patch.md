@@ -6353,6 +6353,59 @@ the same part of the picture still went soft. The trial hook was removed.
   Leave lazy streaming off. These runs used the installed revision 96
   content in an empty replay. They do not measure pressure in a full match.
 
+#### Texture submission order after a camera cut (patch 182, 2026-12-13)
+
+The grille's two textures, `vehicle/truck/grid` and `grid_nmap`, go from 256 to
+64 pixels wide after the 6 m cut. On returning, they need two mips at once.
+The first trace on 5b5f56b4eb showed both requests at the very end of a
+74-request batch. All 74 were ready by frame 2 (cut frame 0). The game
+applied the grille pair on frame 20. The same trace with the new order put
+them eighth and ninth and the game applied them on frames 3 and 4.
+
+- **Where the delay comes from.** `scene::process_streaming` joins the worker,
+  removes completed transfers and services outstanding work first. While
+  transfers remain it calls `process_ready_streaming_textures` and returns
+  (0x1549DC). The normal path takes the front entry at 0x154AB9, checking
+  for four uploads or over 2 ms before taking another (0x154A9B–0x154AB3).
+  File completion order can differ from submission order.
+- **Which batch.** On an idle turn the render thread consumes the **previous**
+  worker's answers, then launches a worker for this eye at 0x154981. A move
+  of more than 2 m between launches marks that next answer, including when
+  the current list is empty. A second jump supersedes the first. A scene
+  change, clear, invalid displacement or lobby transition discards the old
+  observation. If streaming falls behind, two launches can be several frames
+  apart even during continuous movement.
+- **Which requests.** At `streaming.dispatch` (0x154423) slot selection and
+  cancellation are over. The game has removed unchanged requests by copying
+  each retained 100-byte record whole (0x156352). The load loop reads the
+  records in order at 0x1544B0, before any ready entries exist. With more
+  than four records, the hook trades up to four upgrades of at least two
+  mips with earlier reductions. Only single BC1/BC3 textures qualify. The
+  upgrade's destination mip chain must fit within the byte size of the
+  reduction's destination. Other upgrades retain their positions. The
+  accepted set, slot reservations and upload limits stay intact. A reduction
+  can happen later, so its larger texture can occupy its slot longer.
+- **Uninstrumented comparison.** On map 500, use the first seven poses of
+  `map-500-texture-return.json`. Set `settle_ms` to 10000 on `far12` and
+  `rest12`, 6000 on `far6` and `rest6`. Give each `back` pose zero settle
+  time and `"burst": {"frames": 15, "fps": 60}`. The two builds drew the same
+  camera and jitter for every frame. All eleven grille tiles were below 80%
+  of their own settled sharpness for all 15 frames on 5b5f56b4eb after both
+  cuts. The new build had two such frames after 12 m and four after 6 m.
+  Across the picture, no stable tile had three or more extra soft frames.
+  This comparison uses tiles with sharpness above 2, less than 5% variation
+  in sharpness and less than 3 luma levels of variation between both builds'
+  initial and rested frames. Compare both bursts to the median of those four
+  references, skipping frames for a tile where either run differs in mean
+  luma by at least 3. Image readback slows the game. The frame counts do
+  not establish latency in milliseconds at play speed.
+- **Limits.** The trace also caught an old batch finishing after the next
+  cut. The new order cannot cancel transfers or hide the first low mip.
+  The captures used revision 96 content and an empty replay under Wine.
+  `tools/check texture-streaming` covers the dispatch point in the built
+  executable, including repeated cuts, scene changes, clear and reuse,
+  empty lists and 2048 requests. A live match and Windows remain untested.
+
 ### 3.142 A sun cascade's cached casters found by a table, not a walk of the frame before's list (written 2026-12-10, README patch 326) — PROVEN in the code and under Unicorn; the same lists as the game's in headless replays (0 mismatches); not played
 
 - **The split** (PROVEN, instructions read; `renderer-026g.md` 4.5). With r_use_csm_scrolling on (0xA71ACF, 1 in the image) stage_shadow_direct::execute (0x172E30) splits each cascade's casters after they are culled (the loop 0x17321E..0x1732D9, on the render thread; prepare_visibile_objects runs there too, or on the task pool behind 0x1F1D9A9, off, joined at 0x1731EB before the loop: patch 319's join). For cascade i the loop empties A (+94h + 800Ch x i) and B (+200C4h), then walks C (+400F4h, this frame's casters, sorted by renderer::sort_models 0x13C160) in order: is_cached_caster (0x172BF0, a pure read of the surface's model and material) refuses a moving or skinned caster, which goes to B (push_back 0x176000); a cached one is searched in D (+60124h, C of the frame before: the copy at 0x173D9B..0x173DD8) by `stlp_std::find` (0x1762E0: EAX the first, ESI the end, [esp+4] the surface; a dword compare, 4x unrolled, returning the first match or the end); found with its byte +4 0 (the caster lay inside the cascade's frustum the frame before), it is left out (the scroll of the cache keeps it); else it goes to A, drawn into the map and copied into the cache. Each list is a fixed_vector<caster_model,4096> (begin, end, capacity end, 4096 x 8 bytes; constructor 0x176080). The report's "against the previous cascade's list" (player-scaling) is the same cascade's list of the frame before; `r_csm_cull_in_previous_cascade` (0xA71A36) is another rule, in prepare_visibile_objects (0x17531C).
