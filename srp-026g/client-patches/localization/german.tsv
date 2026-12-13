@@ -4622,6 +4622,7 @@ st_srp_rooms_code_label	Code
 st_srp_rooms_countdown	Start
 st_srp_rooms_create	Erstellen
 st_srp_rooms_enter_anyway	Trotzdem rein
+st_srp_rooms_enter_empty	In leeren Raum
 st_srp_rooms_exit	Abbrechen
 st_srp_rooms_experimental	exp.
 st_srp_rooms_in_match	Läuft
@@ -4657,6 +4658,7 @@ st_srp_rooms_none_quiet	Noch keine Räume.
 st_srp_rooms_nothing	Keine
 st_srp_rooms_offer_fits	Deine Ausrüstung %2$s liegt über der max. Stufe %1$s. %3$s: Stufe %4$s.
 st_srp_rooms_offer_higher	Max. Stufe des Raums %1$s, deine Ausrüstung %2$s. %3$s: Stufe %4$s.
+st_srp_rooms_offer_manual	Deine Ausrüstung hat Stufe %2$s. Du kannst sie in der Lobby für einen Raum bis Stufe %1$s wechseln.
 st_srp_rooms_offer_unfit	Dein Loadout ist nicht spielbar. %1$s: Stufe %2$s.
 st_srp_rooms_open	frei
 st_srp_rooms_open_slots	%1$s frei
@@ -4680,6 +4682,7 @@ st_srp_rooms_start_match	Starten
 st_srp_rooms_starts	Match beginnt in
 st_srp_rooms_state	Status
 st_srp_rooms_switch_enter	Wechseln, rein
+st_srp_rooms_switch_queue	Wechseln und warten
 st_srp_rooms_switch_to	Raum wechseln
 st_srp_rooms_switch_who	Raum von %1$s · %2$s Spieler
 st_srp_rooms_switch_why	Fairer: Ausrüstung der Gegner bis Stufe %1$s
@@ -4692,6 +4695,7 @@ st_srp_rooms_teams_owner	Verschiebe Spieler mit « und » zwischen den Teams.
 st_srp_rooms_unfit_gear	Deine Ausrüstung liegt über der max. Stufe: senke sie, sonst verlässt du beim Start den Raum.
 st_srp_rooms_unfit_kit	Deine Ausrüstung kann nicht spielen (keine Waffe oder zu wenig Munition): sonst verlässt du beim Start den Raum.
 st_srp_rooms_vote	Stimme für die nächste Karte
+st_srp_rooms_vote_bots	Wähle eine Karte mit Bots oder warte auf Gegner.
 st_srp_rooms_voting	Kartenwahl
 st_srp_rooms_waiting	Warten auf Spieler
 st_srp_rooms_waiting_owner	Warten, bis der Ersteller startet.

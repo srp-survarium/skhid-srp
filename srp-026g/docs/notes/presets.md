@@ -214,22 +214,21 @@ applies it, and adding equipment to it saves things". Code: `session::v026g::pre
     its first button is "Queue" (the queue with the kits as they are); "gear over the max" and
     "can't play" keep "Exit". "Switch and enter" chooses the loadout, then queues (a place kept
     if already queued there), or joins if a place has freed.
-  - **Play that would queue** (the owner's of 2026-10-30: "I want exactly the same
-    recommendation when I join a room with lower/higher gear"): no room of its bracket takes
-    it now and Play would wait in a queue. Play then offers what a Join of the other bracket's
-    room with a place would (the room Play would take with that gear), when the loadout offered
-    is of that bracket:
-    - gear 11-15, a level-10 room with a place, a saved loadout of level 10 or less: Join's
-      "gear over the max" offer;
-    - gear 10 or less, a level-15 room with a place, a saved loadout of level 11-15: Join's
-      "room allows more" offer.
-    - The same popup and text as that Join. Its first button is "Queue": Play as before, into
-      the queue. "Switch and enter" chooses the loadout; Play then takes that room by the new
-      gear.
-    - Nothing is offered when the Join would offer nothing, or only a loadout of the player's
-      own bracket (a gear-5 player whose best loadout is level 9, say). Then Play queues as
-      before: Play does not put a level-10 player into a level-15 room as it is. Nothing is
-      offered when Play makes its bracket's first room either.
+  - **PLAY and empty rooms.** PLAY considers all compatible public levels.
+    If the best available room is empty, the lobby checks the saved presets
+    against occupied rooms. A proposed switch can raise or lower the gear
+    level. The room must also accept the mate's current gear. The busiest
+    suitable alternative wins. Its human count appears in the popup.
+    If no saved preset works, the manual offer shows the gear limit and
+    provides a way back to the lobby to change equipment.
+    “Enter empty room” runs normal PLAY with unchanged equipment.
+    “Switch and enter” and “Switch and queue” name the offered room so the
+    server can recheck space there after selecting the preset. The server
+    sends `about` 2 for a join and 3 for a queue, followed by the human count.
+  - **PLAY and queues.** If the party cannot enter a compatible room, a
+    solo player may be offered a loadout that fits a room with space.
+    “Queue” keeps the current gear. “Switch and enter” chooses the loadout
+    and runs PLAY again.
   - The server decides the popup (the movie asks before joining); it shows over the Rooms window
     (Play opens it), the view under it inactive until a button. "Switch and enter" is one server
     action: choose, then the join; a choice refused joins nothing (code 14).

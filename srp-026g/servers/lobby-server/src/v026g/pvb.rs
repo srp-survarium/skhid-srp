@@ -460,7 +460,7 @@ impl Core<'_> {
     pub(super) fn pvb_running(&self) -> usize {
         self.matches
             .values()
-            .filter(|running| running.server_bots && self.host.is_open(running.ticket.match_id))
+            .filter(|running| !running.server_bots.is_empty() && self.host.is_open(running.ticket.match_id))
             .count()
     }
 

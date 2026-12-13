@@ -1193,6 +1193,9 @@ No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet e
 One hit reaches the cap: the roll does nothing for this gun	Jedno trafienie osiąga maksimum: modyfikacja nic tej broni nie daje
 Never at the cap at its rate of fire	Przy jej szybkostrzelności nigdy na maksimum
 Hits to the cap: {without}, with {roll}: {with}	Trafień do maksimum: {without}, z {roll}: {with}
+One hit reaches the cap	Jedno trafienie osiąga maksimum
+Hits to the cap: {n}	Trafień do maksimum: {n}
+The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Cel biegnie {run} do przodu, {strafe} w bok; pocisk co {gap} ({rpm})
 At {rpm}, hits within {window}: at most {n}	Przy {rpm} trafień w ciągu {window}: najwyżej {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Trafienie: obrażenia po pancerzu × udział części ciała idą do jej puli, a × jej udział bólu do bólu; środki przeciwbólowe zmniejszają udział bólu
 A hit: stamina −{base} × {k} = −{drain}	Trafienie: energia −{base} × {k} = −{drain}

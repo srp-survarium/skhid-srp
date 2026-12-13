@@ -1086,6 +1086,14 @@ impl MatchRegistry {
         self.inner().matches.len()
     }
 
+    pub(crate) fn held_places(&self, match_id: u32) -> u32 {
+        self.inner()
+            .seats
+            .values()
+            .filter(|seat| seat.match_id == match_id)
+            .fold(0, |mask, seat| mask | (1 << seat.place))
+    }
+
     pub(crate) fn formed(&self, match_id: u32) -> Option<std::sync::Arc<Formed>> {
         self.inner().matches.get(&match_id).cloned()
     }

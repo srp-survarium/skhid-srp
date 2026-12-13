@@ -616,6 +616,67 @@ fn two_presets(world: &mut World, index: usize, active: u8, saved: u8) {
     with_gear(world, index, active);
 }
 
+fn mixed_world() -> World {
+    let mut world = super::pvb_tests::world_with(5);
+    world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
+    world
+}
+
+#[test]
+fn play_offers_a_populated_lower_room_instead_of_an_empty_one() {
+    let mut world = mixed_world();
+    let low = open_room(&mut world, "Low", 5);
+    let pat = world.connect("Pat");
+    two_presets(&mut world, pat, 15, 5);
+    assert_eq!(
+        rows(&mut world, pat, ROOM_OFFER_BASE, 1),
+        [format!("S1;O;{low};2;2;5;15;5;2;1")]
+    );
+    assert_eq!(gear(&world, pat), 15);
+    rows(&mut world, pat, ROOM_PLAY, 1);
+    let high = world.core.rooms.level_room(15).unwrap().key;
+    assert_eq!(world.core.rooms.key_of(world.ids[pat].0), Some(high));
+    assert_eq!(gear(&world, pat), 15);
+    rows(&mut world, pat, ROOM_LEAVE, 1);
+    asked(&mut world, pat, ROOM_PRESET_BASE + 100_000 + low);
+    assert_eq!(gear(&world, pat), 5);
+    assert_eq!(world.core.rooms.key_of(world.ids[pat].0), Some(low));
+}
+
+#[test]
+fn no_saved_preset_still_explains_the_busy_rooms_gear_limit() {
+    let mut world = mixed_world();
+    let low = full_room(&mut world, "Low", 5);
+    let pat = world.connect("Pat");
+    with_gear(&mut world, pat, 15);
+    assert_eq!(
+        rows(&mut world, pat, ROOM_OFFER_BASE, 1),
+        [format!("S1;O;{low};4;0;0;15;5;3;16")]
+    );
+    rows(&mut world, pat, ROOM_PLAY, 1);
+    assert_eq!(gear(&world, pat), 15);
+    assert_eq!(world.core.rooms.of(world.ids[pat].0).unwrap().max_level(), 15);
+}
+
+#[test]
+fn full_alternate_room_offers_a_queue_in_both_directions() {
+    for (cap, active, saved, kind) in [(15, 5, 14, 1), (5, 15, 5, 2)] {
+        let mut world = mixed_world();
+        let full = full_room(&mut world, "Full", cap);
+        let pat = world.connect("Pat");
+        two_presets(&mut world, pat, active, saved);
+        assert_eq!(
+            rows(&mut world, pat, ROOM_OFFER_BASE, 1),
+            [format!("S1;O;{full};{kind};2;{saved};{active};{cap};3;16")]
+        );
+        assert_eq!(gear(&world, pat), active);
+        assert_eq!(world.core.rooms.queue_place(world.ids[pat].0), None);
+        asked(&mut world, pat, ROOM_PRESET_BASE + 100_000 + full);
+        assert_eq!(gear(&world, pat), saved);
+        assert_eq!(world.core.rooms.queue_place(world.ids[pat].0), Some((full, 1)));
+    }
+}
+
 /// The owner's of 2026-10-30: Play that would queue for a full level-15
 /// room offers, as a Join of it would, a level-10 room with a place and
 /// the saved loadout that fits it ("Queue" or "Switch and enter").

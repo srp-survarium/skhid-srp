@@ -4622,6 +4622,7 @@ st_srp_rooms_code_label	código
 st_srp_rooms_countdown	Início
 st_srp_rooms_create	Criar
 st_srp_rooms_enter_anyway	Entrar assim mesmo
+st_srp_rooms_enter_empty	Entrar na sala vazia
 st_srp_rooms_exit	Sair
 st_srp_rooms_experimental	exp.
 st_srp_rooms_in_match	Jogando
@@ -4657,6 +4658,7 @@ st_srp_rooms_none_quiet	Nenhuma sala ainda.
 st_srp_rooms_nothing	Nenhum
 st_srp_rooms_offer_fits	Seu equipamento %2$s está acima do nível máx. da sala, %1$s. %3$s: nível %4$s.
 st_srp_rooms_offer_higher	Nível máx. da sala %1$s, seu equipamento %2$s. %3$s: nível %4$s.
+st_srp_rooms_offer_manual	Seu equipamento é de nível %2$s. Você pode trocá-lo no lobby para jogar em uma sala até o nível %1$s.
 st_srp_rooms_offer_unfit	Seu kit não é jogável. %1$s: nível %2$s.
 st_srp_rooms_open	livre
 st_srp_rooms_open_slots	%1$s livres
@@ -4680,6 +4682,7 @@ st_srp_rooms_start_match	Iniciar
 st_srp_rooms_starts	A partida começa em
 st_srp_rooms_state	Estado
 st_srp_rooms_switch_enter	Trocar e entrar
+st_srp_rooms_switch_queue	Trocar e entrar na fila
 st_srp_rooms_switch_to	Trocar de sala
 st_srp_rooms_switch_who	Sala de %1$s · %2$s jogadores
 st_srp_rooms_switch_why	Partida mais justa: equipamento dos oponentes até o nível %1$s
@@ -4692,6 +4695,7 @@ st_srp_rooms_teams_owner	Mova jogadores entre as equipes com « e ».
 st_srp_rooms_unfit_gear	Seu equipamento está acima do nível máximo: reduza-o, ou você sairá da sala no início.
 st_srp_rooms_unfit_kit	Seu kit não é jogável (sem arma ou pouca munição): corrija-o, ou você sairá da sala no início.
 st_srp_rooms_vote	Vote no próximo mapa
+st_srp_rooms_vote_bots	Escolha um mapa com bots ou espere por adversários.
 st_srp_rooms_voting	Votação
 st_srp_rooms_waiting	Aguardando jogadores
 st_srp_rooms_waiting_owner	Aguardando o criador iniciar.
