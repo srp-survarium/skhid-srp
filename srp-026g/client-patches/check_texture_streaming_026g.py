@@ -520,6 +520,39 @@ def differences(before, after):
     return out
 
 
+def ordered_removals(original, patched):
+    # A surviving owner collides with a in the filter. A queued key repeats
+    # and the matches on one list appear in a different order than the queue.
+    def bucket(owner):
+        return ((owner * 0x9E3779B1) & 0xFFFFFFFF) >> 22
+
+    a, b = 16, 32
+    other = next(x for x in range(48, 1 << 20, 16) if bucket(x) == bucket(a))
+    for queue in ([], [a], [b, a, b], [a, b], [48, 64, 80], [a] * 40 + [b]):
+        memory = Memory(260)
+        # Include the high bit of a full batch, then a short final batch.
+        lists = [(other,) * 6] * 31 + [
+            (other, other, a, b, b, a), (b, a, b, a, b, a), (other,) * 6, (a,) * 6,
+        ]
+        at = scene(memory, textures=len(lists), records=0, special=0.0, share=0.0, each=6)
+        for t, owners in enumerate(lists):
+            for record, owner in zip(reversed(memory.records[6 * t:6 * t + 6]), owners, strict=True):
+                memory.word(memory.get(record) + 4, owner)
+                memory.word(record + 8, owner)
+        keys = memory.alloc(4 * max(1, len(queue)))
+        for n, owner in enumerate(queue):
+            memory.word(keys + 4 * n, owner)
+        memory.word(at + SCENE_REMOVALS, keys)
+        memory.word(at + SCENE_REMOVALS + 4, keys + len(queue) * 4)
+        states = []
+        for exe in (original, patched):
+            machine = Machine(exe, memory)
+            machine.call(REMOVE, 0, argument=at)
+            states.append(machine.memory())
+        assert states[0] == states[1], (queue, differences(states[0][0], states[1][0]))
+    print("Pending owners: empty, duplicates, collisions, retained prefix and adjacent frees in both orders: PASS")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -580,6 +613,8 @@ def main():
         assert states[0][0] != bytes(memory.data), "the original writes the records"
         assert states[1] == (bytes(memory.data), bytes(memory.edge)), (waiting, "the build writes nothing")
     print("update_streaming_data: 4 scenes with a texture in flight or loaded, the build writes nothing")
+
+    ordered_removals(original, patched)
 
     # The pending removals: every record of the owners to remove leaves every list, onto the pool;
     # then the update over what is left (the last four: enough records for the pool's walk).
