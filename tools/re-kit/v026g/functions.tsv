@@ -3066,3 +3066,8 @@ va	status	ref_021d	name
 0x008260f0	observed		_CIpow
 0x00828550	observed		_CIpow_sse2 [descriptive]
 0x00828569	observed		__libm_sse2_pow [descriptive]
+0x003453f0	observed		ogg_page_checksum_set
+0x003455c0	observed		ogg_sync_pageseek
+0x00065f40	observed		vostok::sound::ogg_utils::seek_callback
+0x00065fd0	observed		vostok::sound::ogg_utils::read_callback
+0x000660b0	observed		vostok::sound::ogg_utils::tell_callback

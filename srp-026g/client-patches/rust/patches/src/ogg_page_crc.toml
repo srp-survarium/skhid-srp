@@ -1,0 +1,8 @@
+name = "ogg_page_crc"
+patch = 383
+
+[[hook]]
+site = "ogg.page_checksum"
+source = "ogg_page_crc_026g.asm"
+symbol = "ogg_page_crc"
+limit = 8480

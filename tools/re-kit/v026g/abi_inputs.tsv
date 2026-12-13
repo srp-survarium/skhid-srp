@@ -7982,3 +7982,14 @@ va	name	location	role	basis
 0x00828550	_CIpow_sse2 [descriptive]	ST1	base	observed
 0x00828569	__libm_sse2_pow [descriptive]	entry ESP+4	base, double	observed
 0x00828569	__libm_sse2_pow [descriptive]	entry ESP+12	exponent, double	observed
+0x003453f0	ogg_page_checksum_set	EAX	ogg_page pointer, null allowed (0x345650 to 0x34565C)	observed
+0x003455c0	ogg_sync_pageseek	entry ESP+4	ogg_sync_state (0x3455C5)	observed
+0x003455c0	ogg_sync_pageseek	entry ESP+8	optional ogg_page output (0x34566A)	observed
+0x00065f40	vostok::sound::ogg_utils::seek_callback	entry ESP+4	sound source with offset at +4 (callback at 0x64D7F)	observed
+0x00065f40	vostok::sound::ogg_utils::seek_callback	entry ESP+8	64-bit offset, low dword used	observed
+0x00065f40	vostok::sound::ogg_utils::seek_callback	entry ESP+10h	origin 0, 1 or 2	observed
+0x00065fd0	vostok::sound::ogg_utils::read_callback	entry ESP+4	output buffer (0x66058)	observed
+0x00065fd0	vostok::sound::ogg_utils::read_callback	entry ESP+8	element size	observed
+0x00065fd0	vostok::sound::ogg_utils::read_callback	entry ESP+0Ch	maximum element count	observed
+0x00065fd0	vostok::sound::ogg_utils::read_callback	entry ESP+10h	sound source with offset at +4 (callback at 0x64D77)	observed
+0x000660b0	vostok::sound::ogg_utils::tell_callback	entry ESP+4	sound source with offset at +4 (callback at 0x64D99)	observed
