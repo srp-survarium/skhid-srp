@@ -169,7 +169,7 @@ the frame's draw, CPU    3.4 .. 4.8       3.0 .. 3.6   2.8 .. 3.4   3.3 .. 3.7  
 
 ## 4. The setting
 
-- "Picture-in-picture scopes" on the Graphics tab, one row under Distance detail (Settings.as:
+- "Picture-in-picture scopes" on the Graphics tab, one row below Reduce input lag (Settings.as:
   an `SrpCheckOption` on the video frame, Apply and Cancel as the other checkboxes of ours), the
   exe's `srp_pip_scopes on|off` in user.cfg (patch 83's console variable, `hud_options`), off by
   default, read each frame: off is today's behaviour exactly (no second view made or drawn, no hook

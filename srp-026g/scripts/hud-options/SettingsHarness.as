@@ -900,13 +900,13 @@ package
         }
 
         // The Graphics rows patch 83 gives a hint after the two checkboxes' (SrpVideoTab.HINTED, then the Renderer
-        // list and the Performance readout), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
+        // list, Performance readout and 3D render scale), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
-            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout"];
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale"];
         private static const GRAPHICS_HINT:int = 76;
         private static const PIP:String = "srp_pip_scopes";
-        private static const PIP_LABEL:int = 91;
+        private static const PIP_LABEL:int = 92;
 
         // "Reduce input lag" (exe patch 349, docs/notes/low-latency.md): its label's and hint's places in `texts`.
         private static const LOW_LATENCY:String = "srp_dxvk_low_latency";
@@ -959,7 +959,7 @@ package
                 require(settings.btn_accept.enabled, "PiP scopes toggle enables Apply");
                 click(settings.btn_cancel);
                 require(!pip.selected && !settings.btn_accept.enabled, "Cancel restores PiP scopes");
-                var column:Array = [c._distance_detail, perf, box, pip];
+                var column:Array = [c._distance_detail, c.getChildByName("_srp_render_scale"), perf, box, pip];
                 for (var i:int = 0; i < column.length; ++i)
                 {
                     var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
@@ -1039,6 +1039,14 @@ package
                 if (row == 2) require(box.enabled, box.name + " enabled with " + (language % 2 ? "Vulkan" : "DirectX 11"));
                 if (borderless) require(box.enabled == settings.settings_content._fullscreen.selected, "Fullscreen controls Borderless");
                 require(box.tipData && box.tipData.name == text, box.name + " has its translated text");
+                if (borderless)
+                {
+                    var limit:* = content.getChildByName("_srp_frame_limit");
+                    require(limit.tipData.name == t[30] && t[30].indexOf("\n+ ") > 0 && t[30].indexOf("\n- ") > 0,
+                        "frame rate limit explains benefit and cost");
+                }
+                require(text.indexOf("\n+ ") > 0 && text.indexOf("\n- ") > 0,
+                    box.name + " explains both the benefit and the cost");
                 box.validateNow();
                 box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
                 setTimeout(function():void {
@@ -1096,7 +1104,7 @@ package
             else root.srp_check_option(VULKAN[i], t[20 + i], saved, running);
         }
 
-        // The Graphics tab as the exe makes it: its 19 options (English labels, values as a game's), then
+        // The Graphics tab as the exe makes it: its 20 options (English labels, values as a game's), then
         // the Renderer list's answers (`saved`: "1" Vulkan) and the Vulkan options' (saved and running).
         private function graphicsTab(settings:*, saved:String, running:String = "0", options:Array = null,
             runningOptions:Array = null):void
@@ -1104,7 +1112,7 @@ package
             var root:* = loader.content;
             var labels:Array = ["Monitor", "Resolution", "Fullscreen", "Vertical sync", "Antialiasing", "Texture filtering",
                 "Gamma:", "Field of view", "Overall", "Textures", "Geometry", "Shadows", "Lighting", "Water", "Decorations",
-                "Post process", "Ambient occlusion", "Particles", "Motion blur"];
+                "Post process", "Ambient occlusion", "Particles", "Motion blur", "Distance detail"];
             var list:Array = [], values:Array = [];
             for (var i:int = 0; i < labels.length; ++i)
             {
@@ -1889,7 +1897,20 @@ package
             root.show_settings(true);
             if (loaderInfo.parameters.displayHints)
             {
+                // In the game the answer comes before SrpExe.call returns,
+                // even on the first visit, before the tab has finished binding.
+                var api:Object = domain.getDefinition("SrpExe");
+                var replies:int = 0;
+                var firstReply:Boolean = false;
+                api.standIn = function(name:String, value:String):void {
+                    if (name != "srp_hud_texts" || replies++ > 0) return;
+                    hudTexts(root);
+                    var detail:* = settings.settings_content.getChildByName("_distance_detail");
+                    firstReply = detail != null && detail.tipData != null;
+                };
                 checkLowLatency();
+                api.standIn = null;
+                require(firstReply, "Distance detail needs its hint on the first reply");
                 checkDisplayHint(0);
                 return;
             }

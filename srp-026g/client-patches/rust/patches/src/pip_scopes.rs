@@ -901,7 +901,7 @@ pub fn on_render_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
     } else {
         let camera = second_view::drawn_camera(ctx);
         DRAWN_CAMERA.with(thread, |kept| *kept = camera);
-        if LOG_ON.load(Ordering::Relaxed) && AIMED.with(thread, |aimed| aimed.is_some()) && DRAWS.fetch_add(1, Ordering::Relaxed) % 60 == 0 {
+        if LOG_ON.load(Ordering::Relaxed) && AIMED.with(thread, |aimed| aimed.is_some()) && DRAWS.fetch_add(1, Ordering::Relaxed).is_multiple_of(60) {
             let queued = QUEUED_PLACE.with(thread, |kept| *kept);
             if let (Some((view, _)), Some(queued)) = (camera, queued) {
                 let drawn = invert_affine(&view);
@@ -1279,7 +1279,7 @@ pub fn on_foreground(ctx: &mut Context<'_>) -> Flow<NoExit> {
                 frame
             });
             let disc = disc.map(|placed| Placed { pupil: pupil_shift(off_rest(thread, aimed, placed.eye)), ..placed });
-            if let Some(placed) = disc.filter(|_| frame % 30 == 0) {
+            if let Some(placed) = disc.filter(|_| frame.is_multiple_of(30)) {
                 Note::new("pip: the eye off the glass's axis (thousandths of its radius)").milli(placed.eye[0]).milli(placed.eye[1])
                     .text(", the exit pupil's shift").milli(placed.pupil[0]).milli(placed.pupil[1]).send();
             }
@@ -1526,37 +1526,6 @@ pub fn on_weapon_hidden(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_camera_and_its_view_undo_each_other() {
-        // turned 90 degrees about up, at (1, 2, 3)
-        let camera = [0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 1.0];
-        let view = invert_affine(&camera);
-        // the camera's place goes to the origin
-        let p = [1.0f32, 2.0, 3.0];
-        let x: [f32; 3] = core::array::from_fn(|c| p[0] * view[c] + p[1] * view[4 + c] + p[2] * view[8 + c] + view[12 + c]);
-        assert!(x.iter().all(|v| v.abs() < 1e-6), "{x:?}");
-    }
-
-    #[test]
-    fn the_narrowed_projection_is_square_and_unjittered() {
-        let mut p = [0.0f32; 16];
-        p[0] = 0.75;
-        p[5] = 1.0;
-        p[8] = 0.01;
-        p[10] = 1.0;
-        p[11] = 1.0;
-        p[14] = -0.1;
-        let n = narrowed(&p, 4.0);
-        assert_eq!((n[0], n[5], n[8], n[10], n[14]), (4.0, 4.0, 0.0, 1.0, -0.1));
-    }
-}
-
-
-
 /// The probe's lens: a flat disc at the frame's centre, the probe's size.
 fn probe_disc(aspect: f32, rim: [f32; 2]) -> Disc {
     // a glass 1 m ahead filling LENS_RADIUS half heights of a 90 degree view
@@ -1709,3 +1678,31 @@ fn find_glass(thread: &Thread, aimed: ModelId, idle: ModelId, world: &[f32; 16],
     })
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_camera_and_its_view_undo_each_other() {
+        // turned 90 degrees about up, at (1, 2, 3)
+        let camera = [0.0, 0.0, -1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0, 2.0, 3.0, 1.0];
+        let view = invert_affine(&camera);
+        // the camera's place goes to the origin
+        let p = [1.0f32, 2.0, 3.0];
+        let x: [f32; 3] = core::array::from_fn(|c| p[0] * view[c] + p[1] * view[4 + c] + p[2] * view[8 + c] + view[12 + c]);
+        assert!(x.iter().all(|v| v.abs() < 1e-6), "{x:?}");
+    }
+
+    #[test]
+    fn the_narrowed_projection_is_square_and_unjittered() {
+        let mut p = [0.0f32; 16];
+        p[0] = 0.75;
+        p[5] = 1.0;
+        p[8] = 0.01;
+        p[10] = 1.0;
+        p[11] = 1.0;
+        p[14] = -0.1;
+        let n = narrowed(&p, 4.0);
+        assert_eq!((n[0], n[5], n[8], n[10], n[14]), (4.0, 4.0, 0.0, 1.0, -0.1));
+    }
+}

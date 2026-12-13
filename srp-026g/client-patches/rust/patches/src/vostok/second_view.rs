@@ -605,7 +605,7 @@ impl Lens {
         let made = |got: u32, object: Option<raw::HwResource>| object.filter(|_| got & 1 << 31 == 0).map(Held);
         // SAFETY: the device's Create* with descs and code of ours, each
         // object into its own Option; then the device's reference let go.
-        let lens = unsafe {
+        unsafe {
             let (mut v, mut p, mut c, mut s) = (None, None, None, None);
             let gv = raw::engine_device_create_vertex_shader(device.cast(), vertex.as_ptr().cast(), vertex.len() as u32, null_mut(), &mut v);
             let gp = raw::engine_device_create_pixel_shader(device.cast(), pixel.as_ptr().cast(), pixel.len() as u32, null_mut(), &mut p);
@@ -639,8 +639,7 @@ impl Lens {
                 blend: made(gb, b)?,
                 depth: None,
             })
-        };
-        lens
+        }
     }
 
     /// At `render.flash_ui` (the frame's picture on its back buffer, before
@@ -651,13 +650,11 @@ impl Lens {
     /// drew, and whether against the frame's depth.
     pub fn draw(&mut self, ctx: &Context<'_>, second: &SecondView, disc: &Disc, depth: Option<&DepthTarget>) -> Option<Tested> {
         // SAFETY: as composite's.
-        let Some(frame_window) = (unsafe { raw::site::render_flash_ui::frame(ctx).and_then(|f| f.window()) }) else {
-            return None;
-        };
+        let frame_window = unsafe { raw::site::render_flash_ui::frame(ctx).and_then(|f| f.window()) }?;
         let (Some((_, to)), Some(context)) = (back_buffer(frame_window), immediate_context()) else { return None };
         // SAFETY: our window's present texture and its shader view, alive
         // with the window (kept for good).
-        let Some(picture) = (unsafe { second.window.present_texture().and_then(|t| t.view()) }) else { return None };
+        let picture = unsafe { second.window.present_texture().and_then(|t| t.view()) }?;
         let c = Some(context);
         let depth = depth.filter(|d| (d.width, d.height) == (to.width, to.height)).and_then(|d| self.depth_view(d));
         let mut disc = *disc;
@@ -1843,7 +1840,7 @@ pub fn outside_glass(model: ModelId) -> [Option<u32>; EXCEPT] {
     let (records, count) = records(model);
     let others = || records.iter().take(count).flatten().filter(|record| record.address() != glass.address());
     let larger = |record: &raw::RenderSurfaceInstance| sphere_radius(*record).is_some_and(|radius| radius.is_finite() && radius > lens);
-    if others().all(|record| larger(record)) {
+    if others().all(&larger) {
         return out;
     }
     for (slot, record) in out[1..].iter_mut().zip(others().filter(|record| larger(record))) {
@@ -1911,11 +1908,12 @@ pub fn find_matrix(ctx: &Context<'_>, m: &[f32; 16]) -> ([u32; 4], usize) {
         let base = view.address() as usize as *const f32;
         let words = raw::SceneView::SIZE / 4;
         for k in 0..words - 16 {
-            if (0..12).all(|i| (base.add(k + i).read() - m[i]).abs() < 1e-4) && m[..12].iter().any(|v| v.abs() > 1e-3) {
-                if count < found.len() {
-                    found[count] = (k * 4) as u32;
-                    count += 1;
-                }
+            if count < found.len()
+                && (0..12).all(|i| (base.add(k + i).read() - m[i]).abs() < 1e-4)
+                && m[..12].iter().any(|v| v.abs() > 1e-3)
+            {
+                found[count] = (k * 4) as u32;
+                count += 1;
             }
         }
     }

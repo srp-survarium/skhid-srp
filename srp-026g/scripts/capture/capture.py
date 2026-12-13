@@ -292,9 +292,12 @@ class Tools:
         self.map_sur = Path(os.environ['SRP_MAP_SUR']) if 'SRP_MAP_SUR' in os.environ else SRP / 'target/release/srp-map-sur'
         self.game_data = SRP / 'target/release/srp-game-data'
 
-    def build(self):
+    def build(self, need_data):
         bins = [] if 'SRP_MAP_SUR' in os.environ else ['-p', 'match-server', '--bin', 'srp-map-sur']
-        bins += ['-p', 'resources-db', '--bin', 'srp-game-data']
+        if need_data:
+            bins += ['-p', 'resources-db', '--bin', 'srp-game-data']
+        if not bins:
+            return
         if not self.map_sur.exists() or not self.game_data.exists():
             log(f'building srp-map-sur and srp-game-data in {SRP} (once a tree, minutes)')
         # Every run (nothing to do when current): a stale binary never writes the replay.
@@ -395,7 +398,7 @@ class Plan:
         # the script once now, so a bad pose stops the run here
         script_of(self.spec, a.out, self.size[0] / self.size[1], live_base=dict(self.live) if self.sessions else None)
         tools = Tools()
-        tools.build()
+        tools.build(need_data=a.game_data is None)
         self.game_data = game_data_of(a, tools)
         self.sur = replay(a, tools, self.game_data)
         content = [[str(c.resolve()), c.stat().st_size, c.stat().st_mtime_ns] for c in a.content]
@@ -595,6 +598,7 @@ def run_fresh(plan, runtime):
     lines = patches.read_text(errors='replace').splitlines() if patches else []
     finish(plan, lines, pictures, 'done' if code == 0 else f'game exit {code}',
            f'{game.work}, {patches or game.game_dir / "logs"}')
+    return lines
 
 
 # ---------------------------------------------------------------------------------------------
