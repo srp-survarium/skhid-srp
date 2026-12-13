@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Победа! Время вышло
 st_artefact_hunt_won_wiped	Победа! Команда противника выбыла
 st_artefact_hunt_you_picked	Вы подобрали артефакт
 st_artefact_no_free_slots	Нет свободных слотов, чтобы взять артефакт!
+st_artefact_rattle_description	Снижает громкость шагов на 50%. Заглушает шаги и выстрелы на 10 с.
+st_artefact_rattle_name	Погремушка
 st_artefact_search_failed	Артефакт не найден
 st_artefact_search_success	Вы достали артефакт!
+st_artefact_sponge_description	Поддерживает максимальный уровень токсинов. При ударе лопается и создаёт токсичное облако на 15 с.
+st_artefact_sponge_name	Мочалка
 st_artefact_take_teammate	Взять артефакт ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ash12_name	АШ-12
@@ -3462,8 +3466,8 @@ st_quick_use_action_6	Предмет 6
 st_rank_up_to_commander_message	Вы уверены, что хотите, чтобы игрок стал командиром клана вместо вас?
 st_ranking	Рейтинг
 st_ranking_diff	Разница
-st_rattle_activation_hint	Погремушка активирована! Ваши шаги абсолютно не слышны для противника!
-st_rattle_pickup_hint	Артефакт Погремушка. Уменьшает звуки шагов на 50%.
+st_rattle_activation_hint	Заглушает шаги и выстрелы на 10 с.
+st_rattle_pickup_hint	Снижает громкость шагов на 50%.
 st_rdgm_descr	Ручная дымовая граната. Ставит плотную завесу, скрывающую передвижение.
 st_rdgm_name	Дымовая граната РДГ-М
 st_reach_level	достиг <green>Уровня</green>
@@ -3874,6 +3878,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Спецпредложение
 st_speed_booster_description	Энергетический напиток с высоким содержанием кофеина и таурина. Стимулирует центральную нервную систему и придает заряд бодрости.
 st_speed_booster_name	Энергетик "Торнадо"
+st_sponge_activation_hint	При ударе лопается и создаёт токсичное облако на 15 с.
+st_sponge_pickup_hint	Поддерживает максимальный уровень токсинов.
 st_spot_action	Отметка противников
 st_spring_activation_hint	Пружина активирована! Вы быстрее двигаетесь, целитесь и восстанавливаете энергию. Пули меньше замедляют вас.
 st_spring_pickup_hint	Артефакт Пружина. Повышает скорость передвижения и прицеливания на {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

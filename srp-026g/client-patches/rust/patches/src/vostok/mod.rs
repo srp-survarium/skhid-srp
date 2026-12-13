@@ -135,6 +135,7 @@ pub mod shadow_casters;
 pub mod sun_shadow_mask;
 pub mod movement;
 pub mod srp_modifiers;
+pub mod sponge;
 pub mod ray_test;
 mod rt;
 pub mod sound;

@@ -1,0 +1,59 @@
+# Sponge
+
+The Keeper draw is the only source of Sponge (item 758, type 12). The map has
+20 copies in the hidden Keeper pool and no container that can spawn one.
+See [Keeper of the Artifacts](artefact-skills.md) for the shared draw, the
+once-per-place rule and late joins.
+
+## Contact and the cloud
+
+The passive keeps the carrier's toxin level full. The item key uses the
+existing throw animation. The pull selects the thrower. Holding the item has
+no time limit. If the animation is interrupted before launch, the item returns
+to its passive state. Removing it from the inventory during that animation
+lets it fall from the hand.
+
+Once airborne, the physics callback or a sweep across a living player other
+than the thrower marks a contact. The simulation resolves the first contact
+on that tick, even on the first tick of flight. Duplicate callbacks produce
+one burst. Without a contact the item stays in flight.
+
+The burst starts the 15-second cloud. The damage settings follow the retail
+Sponge implementation in #1280, including the game's fire damage type.
+The cloud and burst credit the thrower's place. A player who leaves the match
+gets no credit. The HUD uses combat log icon 17.
+
+## Implementation and worlds
+
+- The safe transition in `crates/sponge/src/machine.rs` owns the lifecycle.
+  The generated Rust hooks in `client-patches/rust/patches/src/sponge.toml`
+  and the wrappers in `vostok/sponge.rs` connect it to the game.
+- The item extends the 0x360-byte Rattle object. The cook allocates 0x6C8 bytes
+  and installs the Sponge vtables. Its state starts at +0x41C. The throw
+  guards check the item type before any access to a stock grenade vector.
+- The throw state retains its inventory slot through the burst until it
+  releases the item. World saves can therefore restore the reference.
+  An interrupted throw clears the selected slot. The passive and physics
+  callbacks follow the state on a rollback or late join.
+- `crates/sponge/src/record.rs` writes and parses the extra item fields.
+  The timestamp records only an active cloud's start. The armed state uses
+  the empty timestamp and preserves a pending contact across save and load.
+  State 6 uses the carry extension with no ground release. State 7 holds
+  the active cloud and its transform, or a spent item awaiting release.
+  The world validator also checks the actual item in a selected throw slot.
+- Keeper's two exclusive kinds never enter the map container states 1 and 2.
+
+## Content
+
+Run `scripts/sponge/make_pack.py` with the pinned donor assets and the
+stock sounds listed in `impact.py` to make sponge@6. A cached sponge@5
+can also be upgraded with `scripts/sponge/impact.py` and the same sounds.
+Only version 6 is in the manifest. It removes the old timing options and replaces the F1 composite with
+`artefacts/sponge_burst`. This mono effect mixes the filtered attack of
+`f1_base_01` with the gas anomaly recording and uses the anomaly's spatial
+settings. The body uses the default material to avoid a grenade bounce.
+The twelve client localization tables supply all player-facing text.
+
+Use `tools/check sponge` for the linked client with the pack and
+`tools/check artefact-keeper` for the gift. A local match with this build
+must also enter the world corpus before merge.

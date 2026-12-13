@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Sieg! Die Zeit ist um
 st_artefact_hunt_won_wiped	Sieg! Das gegnerische Team ist raus
 st_artefact_hunt_you_picked	Du hast das Artefakt aufgehoben
 st_artefact_no_free_slots	Es gibt kein Platz für Artefakten!
+st_artefact_rattle_description	Verringert die Lautstärke der Schritte um 50 %. Macht Schritte und Schüsse für 10 s lautlos.
+st_artefact_rattle_name	Klapper
 st_artefact_search_failed	Artefakt ist nicht gefunden
 st_artefact_search_success	Sie haben das Artefakt erreicht!
+st_artefact_sponge_description	Hält den Toxinspiegel beim Tragen auf dem Höchstwert. Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
+st_artefact_sponge_name	Schwamm
 st_artefact_take_teammate	Artefakt nehmen ({USE})
 st_ash12_description	Description is not ready!!!
 st_ash12_name	ASh-12
@@ -3462,8 +3466,8 @@ st_quick_use_action_6	Objekt 6
 st_rank_up_to_commander_message	Sind Sie sicher, dass dieser Spieler statt ihnen der Klan Kommandeur werden soll?
 st_ranking	Rating
 st_ranking_diff	Unterschied
-st_rattle_activation_hint	Der Klapper ist aktiviert! Ihre Schritte sind für den Gegner unhörbar!
-st_rattle_pickup_hint	Das Artefakt Klapper. Verringert die Laute der Schritte auf 50 %.
+st_rattle_activation_hint	Macht Schritte und Schüsse für 10 s lautlos.
+st_rattle_pickup_hint	Verringert die Lautstärke der Schritte um 50 %.
 st_rdgm_descr	Rauchhandgranate. Legt einen dichten Sichtschutz, der Bewegungen verbirgt.
 st_rdgm_name	Rauchgranate RDG-M
 st_reach_level	<green>Stufe </green> erreicht
@@ -3874,6 +3878,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Sonderangebot
 st_speed_booster_description	Energie Getränke mit höche Koffein -  und Taurinhaltiges Getränk.  Erfrischt!
 st_speed_booster_name	Tornado
+st_sponge_activation_hint	Platzt beim Aufprall und setzt für 15 s eine Giftwolke frei.
+st_sponge_pickup_hint	Hält den Toxinspiegel beim Tragen auf dem Höchstwert.
 st_spot_action	Feind markieren
 st_spring_activation_hint	Feder aktiviert! Bewegung, Zielen und Ausdauerregeneration sind schneller. Kugeltreffer bremsen dich weniger.
 st_spring_pickup_hint	Artefakt Feder. Erhöht die Geschwindigkeit der Fortbewegung und des Zielens um {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

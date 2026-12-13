@@ -1389,7 +1389,7 @@ mod tests {
     #[test]
     fn keeper_draws_of_successive_matches_land_near_their_shares() {
         const MATCHES: u32 = 20_000;
-        let mut seen = [0u32; 3];
+        let mut seen = [0u32; keeper::KINDS.len()];
         for _ in 0..MATCHES {
             seen[usize::from(keeper::draw(random()).draw() - 1)] += 1;
         }

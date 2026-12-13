@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Pobeda! Vreme je isteklo
 st_artefact_hunt_won_wiped	Pobeda! Protivnički tim je ispao
 st_artefact_hunt_you_picked	Podigao si artefakt
 st_artefact_no_free_slots	Nema slobodnog mesta za artefakt!
+st_artefact_rattle_description	Smanjuje jačinu zvuka koraka za 50%. Potpuno utišava korake i pucnje na 10 s.
+st_artefact_rattle_name	Zvečka
 st_artefact_search_failed	Artefakt nije pronađen
 st_artefact_search_success	Pronašli ste artefakt!
+st_artefact_sponge_description	Održava nivo toksina na maksimumu. Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_artefact_sponge_name	Sunđer
 st_artefact_take_teammate	Uzmi artefakt ({USE})
 st_ash12_description	Opis još nije dostupan.
 st_ash12_name	Ash-12
@@ -3462,8 +3466,8 @@ st_quick_use_action_6	Predmet 6
 st_rank_up_to_commander_message	Želite li zaista da ovaj igrač postane komandant klana umesto vas?
 st_ranking	Rang-lista
 st_ranking_diff	Razlika
-st_rattle_activation_hint	Zvečka je aktivirana! Neprijatelj ne može da čuje vaše korake.
-st_rattle_pickup_hint	Artefakt Zvečka. Utišava korake za 50%.
+st_rattle_activation_hint	Potpuno utišava korake i pucnje na 10 s.
+st_rattle_pickup_hint	Smanjuje jačinu zvuka koraka za 50%.
 st_rdgm_descr	Ručna dimna granata. Postavlja gustu zavesu koja skriva kretanje.
 st_rdgm_name	Dimna granata RDG-M
 st_reach_level	je dostigao <green>nivo</green>
@@ -3874,6 +3878,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Posebna ponuda
 st_speed_booster_description	Energetsko piće sa kofeinom i taurinom. Izbor nolajfera!
 st_speed_booster_name	Energetsko piće Tornado
+st_sponge_activation_hint	Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_sponge_pickup_hint	Održava nivo toksina na maksimumu.
 st_spot_action	Uočen neprijatelj
 st_spring_activation_hint	Opruga je aktivirana! Brže se krećeš, nišaniš i obnavljaš energiju. Meci te manje usporavaju.
 st_spring_pickup_hint	Artefakt Feder. Povećava brzinu kretanja i nišanjenja za {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

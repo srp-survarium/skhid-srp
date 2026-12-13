@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Zwycięstwo! Czas minął
 st_artefact_hunt_won_wiped	Zwycięstwo! Drużyna przeciwnika odpadła
 st_artefact_hunt_you_picked	Podniosłeś artefakt
 st_artefact_no_free_slots	Brak wolnego miejsca na zabranie artefaktu!
+st_artefact_rattle_description	Wycisza odgłosy kroków o 50%. Całkowicie wycisza kroki i strzały na 10 s.
+st_artefact_rattle_name	Grzechotka
 st_artefact_search_failed	Nie znaleziono artefaktu
 st_artefact_search_success	Znaleziono artefakt!
+st_artefact_sponge_description	Utrzymuje maksymalny poziom toksyn. Pęka przy uderzeniu i tworzy toksyczną chmurę na 15 s.
+st_artefact_sponge_name	Myjka
 st_artefact_take_teammate	Weź artefakt ({USE})
 st_ash12_description	OPIS NIE JEST GOTOWY!!!
 st_ash12_name	ASh-12
@@ -3462,8 +3466,8 @@ st_quick_use_action_6	Przedmiot 6
 st_rank_up_to_commander_message	Czy na pewno chcesz, aby wybrany gracz został dowódcą klanu zamiast ciebie?
 st_ranking	Ranking
 st_ranking_diff	Różnica
-st_rattle_activation_hint	Grzechotka aktywowana! Przeciwnik nie usłyszy twoich kroków!
-st_rattle_pickup_hint	Artefakt Grzechotka. Tłumi odgłos kroków o 50%.
+st_rattle_activation_hint	Całkowicie wycisza kroki i strzały na 10 s.
+st_rattle_pickup_hint	Wycisza odgłosy kroków o 50%.
 st_rdgm_descr	Ręczny granat dymny. Stawia gęstą zasłonę, która ukrywa ruch.
 st_rdgm_name	Granat dymny RDG-M
 st_reach_level	osiągnął <green>Poziom</green>
@@ -3874,6 +3878,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Oferta specjalna
 st_speed_booster_description	Napój energetyczny o dużej zawartości kofeiny i tauryny. Orzeźwia i stymuluje pracę ośrodkowego układu nerwowego.
 st_speed_booster_name	Napój energetyczny "Tornado"
+st_sponge_activation_hint	Pęka przy uderzeniu i tworzy toksyczną chmurę na 15 s.
+st_sponge_pickup_hint	Utrzymuje maksymalny poziom toksyn.
 st_spot_action	Zauważono przeciwnika
 st_spring_activation_hint	Sprężyna aktywowana! Szybciej się poruszasz, celujesz i odzyskujesz energię. Pociski słabiej cię spowalniają.
 st_spring_pickup_hint	Artefakt Sprężyna. Zwiększa szybkość poruszania się i celowania o {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

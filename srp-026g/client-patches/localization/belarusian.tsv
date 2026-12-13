@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Перамога! Час выйшаў
 st_artefact_hunt_won_wiped	Перамога! Каманда праціўніка выбыла
 st_artefact_hunt_you_picked	Вы падабралі артэфакт
 st_artefact_no_free_slots	Няма вольных слотаў, каб узяць артэфакт!
+st_artefact_rattle_description	Змяншае гучнасць крокаў на 50%. Заглушае крокі і стрэлы на 10 с.
+st_artefact_rattle_name	Бразготка
 st_artefact_search_failed	Артэфакт не знойдзены
 st_artefact_search_success	Вы дасталі артэфакт!
+st_artefact_sponge_description	Падтрымлівае максімальны ўзровень таксінаў. Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
+st_artefact_sponge_name	Губка
 st_artefact_take_teammate	Узяць артэфакт ({USE})
 st_ash12_description	Апісанне пакуль недаступнае.
 st_ash12_name	АШ-12
@@ -3462,8 +3466,8 @@ st_quick_use_action_6	Прадмет 6
 st_rank_up_to_commander_message	Вы ўпэўнены, што хочаце, каб гулец стаў камандзірам клана замест вас?
 st_ranking	Рэйтынг
 st_ranking_diff	Розніца
-st_rattle_activation_hint	Бразготка актывавана! Вашы крокі зусім не чутныя для праціўніка!
-st_rattle_pickup_hint	Артэфакт Бразготка. Памяншае гукі крокаў на 50%.
+st_rattle_activation_hint	Заглушае крокі і стрэлы на 10 с.
+st_rattle_pickup_hint	Змяншае гучнасць крокаў на 50%.
 st_rdgm_descr	Ручная дымавая граната. Ставіць шчыльную заслону, якая хавае перамяшчэнне.
 st_rdgm_name	Дымавая граната РДГ-М
 st_reach_level	дасягнуў <green>Узроўню</green>
@@ -3874,6 +3878,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Спецпрапанова
 st_speed_booster_description	Энергетычны напой з высокім утрыманнем кафеіну і таўрыну. Стымулюе цэнтральную нервовую сістэму і дае зарад бадзёрасці.
 st_speed_booster_name	Энергетык "Торнадо"
+st_sponge_activation_hint	Пры ўдары лопаецца і ўтварае таксічнае воблака на 15 с.
+st_sponge_pickup_hint	Падтрымлівае максімальны ўзровень таксінаў.
 st_spot_action	Пазначэнне праціўнікаў
 st_spring_activation_hint	Спружына актываваная! Вы хутчэй рухаецеся, цэліцеся і аднаўляеце энергію. Кулі менш запавольваюць вас.
 st_spring_pickup_hint	Артэфакт Спружына. Павышае хуткасць перамяшчэння і прыцэльвання на {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

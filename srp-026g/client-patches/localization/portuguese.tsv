@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Vitória! O tempo acabou
 st_artefact_hunt_won_wiped	Vitória! O time inimigo foi eliminado
 st_artefact_hunt_you_picked	Você pegou o artefato
 st_artefact_no_free_slots	Sem espaço para pegar o artefato!
+st_artefact_rattle_description	Reduz o som dos passos em 50%. Silencia os passos e os disparos por 10 s.
+st_artefact_rattle_name	Chocalho
 st_artefact_search_failed	Artefato não encontrado
 st_artefact_search_success	Você está com o artefato!
+st_artefact_sponge_description	Mantém o nível de toxinas no máximo. Estoura no impacto e libera uma nuvem tóxica por 15 s.
+st_artefact_sponge_name	Esponja
 st_artefact_take_teammate	Pegar artefato ({USE})
 st_ash12_description	Descrição ainda não disponível.
 st_ash12_name	Ash-12
@@ -3462,8 +3466,8 @@ st_quick_use_action_6	Item 6
 st_rank_up_to_commander_message	Tem certeza que quer que o jogador se torne o comandante do Clã em vez de você?
 st_ranking	Rank
 st_ranking_diff	Diferença
-st_rattle_activation_hint	Vácuo ativado! Seus passos não podem ser ouvidos por inimigos.
-st_rattle_pickup_hint	Artefato de Vácuo. Diminui o som dos passos em 50%.
+st_rattle_activation_hint	Silencia os passos e os disparos por 10 s.
+st_rattle_pickup_hint	Reduz o som dos passos em 50%.
 st_rdgm_descr	Granada de fumaça de mão. Cria uma cortina densa que esconde a movimentação.
 st_rdgm_name	Granada de fumaça RDG-M
 st_reach_level	alcançou o <green>Nível</green>
@@ -3874,6 +3878,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Oferta especial
 st_speed_booster_description	Bebida energética com cafeína e taurina. Revigora e estimula o sistema nervoso central.
 st_speed_booster_name	Energético Tornado
+st_sponge_activation_hint	Estoura no impacto e libera uma nuvem tóxica por 15 s.
+st_sponge_pickup_hint	Mantém o nível de toxinas no máximo.
 st_spot_action	Marcar inimigos
 st_spring_activation_hint	Mola ativada! Você se move, mira e recupera energia mais rápido. Os tiros reduzem menos sua velocidade.
 st_spring_pickup_hint	Artefato Fonte. Aumenta a velocidade de movimento e de mira em {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Pobjeda! Vrijeme je isteklo
 st_artefact_hunt_won_wiped	Pobjeda! Protivnički tim je ispao
 st_artefact_hunt_you_picked	Podigao si artefakt
 st_artefact_no_free_slots	Nema slobodnih mjesta za preuzimanje artefakta!
+st_artefact_rattle_description	Smanjuje glasnoću koraka za 50 %. Potpuno utišava korake i pucnjeve na 10 s.
+st_artefact_rattle_name	Zvečka
 st_artefact_search_failed	Artefakt nije pronađen
 st_artefact_search_success	Dobili ste artefakt! 
+st_artefact_sponge_description	Održava razinu toksina na maksimumu. Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_artefact_sponge_name	Spužva
 st_artefact_take_teammate	Uzmi artefakt ({USE})
 st_ash12_description	Opis još nije dostupan.
 st_ash12_name	Ash-12
@@ -3462,8 +3466,8 @@ st_quick_use_action_6	Predmet 6
 st_rank_up_to_commander_message	Jeste li sigurni da želite da ovaj igrač postane zapovjednik klana umjesto vas?
 st_ranking	Poredak
 st_ranking_diff	Razlika
-st_rattle_activation_hint	Čegrtaljka je aktivirana! Neprijatelj ne može čuti vaše korake.
-st_rattle_pickup_hint	Artefakt Čegrtaljka. Utišava korake za 50%.
+st_rattle_activation_hint	Potpuno utišava korake i pucnjeve na 10 s.
+st_rattle_pickup_hint	Smanjuje glasnoću koraka za 50 %.
 st_rdgm_descr	Ručna dimna granata. Stvara gustu zavjesu koja skriva kretanje.
 st_rdgm_name	Dimna granata RDG-M
 st_reach_level	dosegnuo je <green>razinu</green>
@@ -3874,6 +3878,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Posebna ponuda
 st_speed_booster_description	Energetsko piće s kofeinom i taurinom. Okrepljuje i stimulira središnji živčani sustav.
 st_speed_booster_name	Energetsko piće Tornado
+st_sponge_activation_hint	Puca pri udaru i stvara otrovni oblak koji traje 15 s.
+st_sponge_pickup_hint	Održava razinu toksina na maksimumu.
 st_spot_action	Neprijatelj je uočen
 st_spring_activation_hint	Opruga aktivirana! Brže se krećeš, ciljaš i obnavljaš energiju. Meci te manje usporavaju.
 st_spring_pickup_hint	Artefakt Opruga. Povećava brzinu kretanja i ciljanja za {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.

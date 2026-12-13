@@ -3644,6 +3644,13 @@ found by the game's lookup (0xEB7C0) and set and cleared by the game's execute (
 dropped exactly for 3 and 5 to 10 on, in a match, else given to add_message with the site's
 arguments, the stack and ebx, esi, edi, ebp as before. **Not run in a game.**
 
+### 59. Sponge and Rattle (unreleased)
+
+Keeper can grant [Sponge](../docs/notes/sponge.md) or
+[Rattle](../docs/notes/rattle.md). Both use the pool from patch 109.
+Sponge bursts on contact and releases a cloud. Rattle makes footsteps
+quieter and silences footsteps and shots while active.
+
 ### 62. One key hides the interface, in a match and in the lobby (the next release's revision)
 
 A player's ask through the owner (2026-10-23): a key that hides the whole interface, in the lobby

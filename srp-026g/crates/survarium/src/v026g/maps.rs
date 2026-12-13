@@ -920,6 +920,12 @@ pub fn world_objects(
                         "anomaly {name}: item {dict_id} is no artefact"
                     )));
                 };
+                if matches!(core, srp_validate::world::Artefact::Sponge | srp_validate::world::Artefact::Rattle)
+                    && (anomaly.get("full_name").and_then(ConfigValue::as_str) != Some("srp/artefact_keeper/pool")
+                        || anomaly.get("artefact_containers").is_some_and(|a| !a.children().is_empty()))
+                {
+                    return Err(ConfigError(format!("anomaly {name}: artefact {dict_id} is exclusive to Keeper")));
+                }
                 // Its uses, which bound an artefact's amount (`Uses`): the game
                 // reads `data.amount` as a 32-bit int (0x3130B9). An item without
                 // the key has no defined uses (the config's `operator[]` 0xF6B10
@@ -960,11 +966,15 @@ pub fn world_objects(
     if damage_zones == 0 && anomalies.is_empty() && of("resupply_zone").next().is_none() {
         return Ok(&NO_WORLD_OBJECTS);
     }
-    Ok(Box::leak(Box::new(Map {
+    let map = Map {
         damage_zones,
         resupply_zones: of("resupply_zone").count(),
         anomalies: Box::leak(anomalies.into_boxed_slice()),
-    })))
+    };
+    if map.artefacts() > 128 {
+        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of 128", map.artefacts())));
+    }
+    Ok(Box::leak(Box::new(map)))
 }
 
 /// A world's game objects when nothing in them was touched, as a game
@@ -988,8 +998,9 @@ pub fn untouched_objects(held: impl IntoIterator<Item = Held>, map: &Map) -> Vec
             for _ in 0..artefacts.containers {
                 bytes.extend([0, 0xFF, 0, 0, 0, 0]);
             }
-            for _ in artefacts.artefacts {
+            for item in artefacts.artefacts {
                 bytes.extend([0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+                bytes.extend(item.core.untouched_own());
             }
         }
     }

@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Перемога! Час вийшов
 st_artefact_hunt_won_wiped	Перемога! Команда супротивника вибула
 st_artefact_hunt_you_picked	Ви підібрали артефакт
 st_artefact_no_free_slots	Немає вільних слотів для артефакта!
+st_artefact_rattle_description	Зменшує гучність кроків на 50%. Заглушає кроки й постріли на 10 с.
+st_artefact_rattle_name	Брязкальце
 st_artefact_search_failed	Артефакт не знайдено
 st_artefact_search_success	Ви дістали артефакт!
+st_artefact_sponge_description	Підтримує рівень токсинів на максимумі. При ударі лопається й утворює токсичну хмару на 15 с.
+st_artefact_sponge_name	Губка
 st_artefact_take_teammate	Взяти артефакт ({USE})
 st_ash12_description	ОПИСАНИЕ НЕ ГОТОВО!!!
 st_ash12_name	АШ-12
@@ -3462,8 +3466,8 @@ st_quick_use_action_6	Предмет 6
 st_rank_up_to_commander_message	Ви впевнені, що хочете, щоб гравець став командиром клану замість вас?
 st_ranking	Рейтинг
 st_ranking_diff	Різниця
-st_rattle_activation_hint	Брязкальце активовано! Вороги не почують ваших кроків!
-st_rattle_pickup_hint	Артефакт Брязкальце. Стишує звуки кроків на 50%.
+st_rattle_activation_hint	Заглушає кроки й постріли на 10 с.
+st_rattle_pickup_hint	Зменшує гучність кроків на 50%.
 st_rdgm_descr	Ручна димова граната. Ставить щільну завісу, що приховує пересування.
 st_rdgm_name	Димова граната РДГ-М
 st_reach_level	досяг <green>Рівня</green>
@@ -3874,6 +3878,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Спеціальна пропозиція
 st_speed_booster_description	Енергетичний напій з високим вмістом кофеїну і таурину. Стимулює центральну нервову систему і надає заряд бадьорості.
 st_speed_booster_name	Енергетик "Торнадо"
+st_sponge_activation_hint	При ударі лопається й утворює токсичну хмару на 15 с.
+st_sponge_pickup_hint	Підтримує рівень токсинів на максимумі.
 st_spot_action	Позначення ворога
 st_spring_activation_hint	Пружину активовано! Ви швидше рухаєтесь, цілитесь і відновлюєте енергію. Кулі менше сповільнюють вас.
 st_spring_pickup_hint	Артефакт Пружина. Підвищує швидкість пересування і прицілювання на {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
