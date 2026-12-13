@@ -2,7 +2,7 @@
 """Also check patch 386: which forward calls select an aimed reticle (check_reticle).
 
 Run patch 213, the first person out of the hi-Z occlusion
-(rust/patches/src/first_person_occlusion.rs, vostok/occlusion.rs;
+(hiz_answers_026g.asm, also the two constant answers of patch 190,
 ../docs/notes/renderer-026g.md 5.7), in the default build beside the original exe.
 
     python check_first_person_occlusion_026g.py <original survarium.exe>
@@ -30,7 +30,7 @@ import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
+                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import patch_026g as base
 
@@ -193,6 +193,48 @@ def check_reticle(stock, build, case):
                  f"{before} -> {after}")
 
 
+def check_stores(run):
+    """Stop immediately after each hook. The old handlers changed AL only,
+    followed by the displaced store (and, for models, the index load)."""
+    emu = run.emu
+    checked = 0
+    for end in (SITE + 5, 0x1B81E9, 0x1B8049):
+        emu.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), begin=end, end=end)
+
+    def store(site, size, offset, answer, expected, flags):
+        nonlocal checked
+        regs = {reg: i * 0x11111111 for i, reg in enumerate(KEPT, 1)}
+        regs.update({UC_X86_REG_ESP: SP, UC_X86_REG_EAX: 0xCF005A00 | answer,
+                     UC_X86_REG_ECX: SURFACES, UC_X86_REG_EDX: 0x12345678,
+                     UC_X86_REG_EDI: COUNTER, UC_X86_REG_EFLAGS: flags})
+        for reg, value in regs.items():
+            emu.reg_write(reg, value)
+        emu.mem_write(SURFACES + offset, b"\x5a")
+        before = bytearray(emu.mem_read(SURFACES, 0x400))
+        before[offset] = expected
+        regs[UC_X86_REG_EAX] = run.read(COUNTER) if site == SITE else 0xCF005A00
+        emu.emu_start(site, site + size, count=64)
+        assert emu.reg_read(UC_X86_REG_EIP) == site + size, (hex(site), hex(emu.reg_read(UC_X86_REG_EIP)))
+        assert emu.mem_read(SURFACES, 0x400) == before, (hex(site), expected)
+        for reg, value in regs.items():
+            got = emu.reg_read(reg)
+            assert got == value, (hex(site), reg, hex(got), hex(value))
+        checked += 1
+
+    for flags in (0x202, 0xAD7):
+        for answer in (0, 1, 0xFF):
+            store(0x1B81E3, 6, 0x384, answer, 0, flags)
+            store(0x1B8043, 6, 0xA4, answer, 0, flags)
+            for foreground in (None, 0, 1, 0xFF):
+                run.word(SURFACES + 0x3C, 0 if foreground is None else MODELS)
+                if foreground is not None:
+                    emu.mem_write(MODELS + 0x114, bytes([foreground]))
+                for own in (0, 1, 0xFF):
+                    emu.mem_write(SURFACES + 0x63, bytes([own]))
+                    store(SITE, 5, 0x61, answer, int(bool(answer) and not (foreground or own)), flags)
+    print(f"patches 190 and 213: {checked} stores with registers and flags intact")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -220,6 +262,9 @@ def main():
          new_rest["indices"])
     case("a sphere a surface", new_rest["bounds pointer"] == 0x10 * len(CASES), new_rest["bounds pointer"])
     check_reticle(stock_run, build_run, case)
+    # A fresh mapping keeps the model loop's already translated continuation
+    # out of the three isolated store checks.
+    check_stores(Run(bytes(built)))
     if failed:
         raise SystemExit(f"patches 213 and 386: {failed} failed")
     print(f"patch 213: {len(CASES)} surfaces through get_results_and_prepare_bounds_models: the first-person ones "

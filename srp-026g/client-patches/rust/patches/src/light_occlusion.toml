@@ -1,17 +1,21 @@
 # Patch 190: the hi-Z occlusion never drops an environment probe or ambient
 # light, and drops a point or spot light only after four occluded answers in
-# a row (renderer-026g.md 5.7). The sites are sites_026g.tsv's; the logic is
-# light_occlusion.rs.
+# a row (renderer-026g.md 5.7). The sites are sites_026g.tsv's; only the point and spot
+# streaks need the Rust handler.
 name = "light_occlusion"
 patch = 190
 
 [[hook]]
 site = "hiz.probe_answer"
-handler = "on_probe_answer"
+source = "hiz_answers_026g.asm"
+symbol = "hiz_probe_answer"
+limit = 16
 
 [[hook]]
 site = "hiz.ambient_light_answer"
-handler = "on_ambient_light_answer"
+source = "hiz_answers_026g.asm"
+symbol = "hiz_ambient_light_answer"
+limit = 16
 
 [[hook]]
 site = "hiz.light_answer"

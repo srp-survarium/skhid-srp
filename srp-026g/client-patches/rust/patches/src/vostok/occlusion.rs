@@ -1,7 +1,6 @@
-//! The hi-Z occlusion's answers for the frame's lights and model surfaces,
-//! at the stores of stage_visibility::occlusion_culling (0x1B79A0;
-//! renderer-026g.md 5.7), for patches 190 (light_occlusion) and 213
-//! (first_person_occlusion).
+//! Point and spot light answers for patch 190 and the foreground test for
+//! motion vectors. The other hi-Z stores are in hiz_answers_026g.asm
+//! (stage_visibility::occlusion_culling, 0x1B79A0, renderer-026g.md 5.7).
 //!
 //! occlusion_culling runs in a frame whose query results came in
 //! (quary_and_get_results_if_ready 0x1D7E30). Each object in view reads its
@@ -102,29 +101,7 @@ impl Drawn {
     }
 }
 
-/// `hiz.model_answer`: a model surface's answer, about to be stored.
-pub struct ModelAnswer {
-    pub drawn: Drawn,
-    pub answer: Answer,
-}
-
-impl ModelAnswer {
-    pub fn at(ctx: &Context<'_>) -> Option<ModelAnswer> {
-        // SAFETY: the site's registers: a surface of the camera's list (ECX),
-        // alive for the pass, and its answer (AL); the surface's model is the
-        // instance render_forward_models reads the same byte of.
-        unsafe {
-            let surface = raw::site::hiz_model_answer::surface(ctx)?;
-            Some(ModelAnswer {
-                drawn: Drawn::of_surface(surface),
-                answer: Answer::of(raw::site::hiz_model_answer::answer(ctx)),
-            })
-        }
-    }
-}
-
-/// At `hiz.light_answer`, `hiz.ambient_light_answer`, `hiz.probe_answer` or
-/// `hiz.model_answer`: the answer the game stores.
+/// At `hiz.light_answer`, set the point or spot light's answer.
 pub fn store(ctx: &mut Context<'_>, answer: Answer) {
     ctx.set_reg8(Reg::Eax, answer.al());
 }
