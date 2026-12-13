@@ -3112,3 +3112,6 @@ va	status	ref_021d	name
 0x001562a0	reviewed		vostok::buffer_vector<vostok::render::potential_request>::erase
 0x00156320	reviewed		stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]
 0x00157140	reviewed		stlp_std::find_if<potential_request, unchanged_mips> [descriptive]
+0x001af500	verified	0x00125682	vostok::render::bloom_shader_constants::set
+0x001b10e0	verified	0x00126d22	vostok::render::stage_postprocess::fill_surface2
+0x0011b510	verified	0x000d7841	vostok::math::color_rgba

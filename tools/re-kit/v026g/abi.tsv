@@ -3611,3 +3611,6 @@ va	name	source	ret_cleanup	result
 0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	manual	12	none, moves each tail entry by 19h dwords and shortens the vector (0x156315)
 0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	manual	0	EAX holds the new end after copying each changed request in order, 19h dwords at 0x156352
 0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	manual	0	EAX holds the first request with equal mip counts (+4 and +8), or the end
+0x001af500	vostok::render::bloom_shader_constants::set	manual	4	Uploads bloom_parameters and bloom_parameters1 at 0x1af539 and 0x1af574
+0x001b10e0	vostok::render::stage_postprocess::fill_surface2	manual	4	Consumes one target reference and calls fill_surfaces at 0x1b1129
+0x0011b510	vostok::math::color_rgba	manual	0	EAX = packed RGBA8, red in AL. The caller pops the three stack floats at 0x17D860

@@ -205,3 +205,32 @@ handler = "on_motion_target"
 [[hook]]
 site = "postprocess.motion_done"
 handler = "on_motion_done"
+
+# 0.11e gathers highlights, adds five blurred levels, then applies the lens mask.
+[[hook]]
+site = "bloom.gather"
+handler = "on_bloom_gather"
+[[hook]]
+site = "bloom.gather_inputs"
+handler = "on_bloom_gather_inputs"
+[[hook]]
+site = "bloom.flare"
+handler = "on_bloom_flare"
+[[hook]]
+site = "bloom.flare_inputs"
+handler = "on_bloom_flare_inputs"
+[[hook]]
+site = "bloom.combine"
+handler = "on_bloom_combine"
+[[hook]]
+site = "bloom.compiled"
+handler = "on_bloom_compiled"
+[[hook]]
+site = "postprocess.bloom_gather"
+handler = "on_postprocess_bloom_gather"
+[[hook]]
+site = "postprocess.bloom_combine"
+handler = "on_postprocess_bloom_combine"
+[[hook]]
+site = "postprocess.flare_target"
+handler = "on_postprocess_flare_target"

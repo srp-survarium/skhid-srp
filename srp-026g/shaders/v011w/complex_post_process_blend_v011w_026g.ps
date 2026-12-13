@@ -10,6 +10,7 @@ Texture2D	t_frame_color;
 Texture3D	t_color_grading_lut;
 Texture2D	t_frame_luminance;
 Texture2D	t_light_scattering_result;
+Texture2D	t_bloom_combine;
 
 #if CONFIG_USE_BOKEH_DOF
 #include "gbuffer.h"
@@ -45,6 +46,9 @@ float4 main( v2p_post I ) : SV_TARGET
 	float2 uv				= I.tc;
 	float3 color			= frame_color(uv);
 	color					+= t_light_scattering_result.Sample(s_linear, uv).rgb;		// 0.26g's: linear
+
+	// The completed flare, after the five-level bloom and the lens mask.
+	color += t_bloom_combine.SampleLevel(s_linear, uv, 0).rgb;
 
 	// 0.11e's exposure
 	float average			= clamp(t_frame_luminance.Sample(s_accumulator, float2(0.5f, 0.5f)).r, 0.09f, 0.4f);

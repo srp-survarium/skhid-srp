@@ -8344,3 +8344,11 @@ va	name	location	role	basis
 0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	ECX	first potential_request	observed
 0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	ESI	past-last potential_request	observed
 0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	entry ESP+4	unused predicate	observed
+0x001af500	vostok::render::bloom_shader_constants::set	XMM0	bloom intensity	observed
+0x001af500	vostok::render::bloom_shader_constants::set	ESI	linear halo RGB	observed
+0x001af500	vostok::render::bloom_shader_constants::set	stack+4	two constant hosts at stage+318h	observed
+0x001b10e0	vostok::render::stage_postprocess::fill_surface2	stack+4	render target reference from renderer_context::get_rt	observed
+0x0011b510	vostok::math::color_rgba	stack+4	red float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	stack+8	green float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	stack+12	blue float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	XMM0	alpha float, multiplied by 255 then rounded	observed

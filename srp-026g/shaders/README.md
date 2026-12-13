@@ -79,7 +79,11 @@ light variants above are local builds.
 `v011w/composition_v011w.ps` adapts the 0.11e light resolve to the 0.26g G-buffer and shadow texture.
 `../scripts/v011-weather/make_composition_pack.py` emits this family at all stock composition keys.
 The shader mask and files ship together. The 0.26g adapters for composition, environment probes,
-motion blur and the three post variants use the target engine's bindings. The original source
+ambient occlusion, bloom, lens flares, motion blur and the three post variants use the target
+engine's bindings. `ssao_accumulation_low` and `ssao_accumulation_high` select 16 and 32 taps.
+The target gather keeps the eight highlights from the original's two-output draw. A separate
+sum shader replaces the five additive draws. The lens shader includes the local halo and
+six ghosts found in the 0.11e bytecode. The original source
 comparison below covers the donor programs. Use `../scripts/v011-weather/views.json` and `compare.py` to measure the adapted resolve.
 
 The 0.11 weathers' programs (`../docs/notes/v011-weather.md`). `v011w/` is vostok's 0.10b shader
@@ -90,7 +94,7 @@ desaturation after the tone curve, light scattering in the bloom's place, gradin
 vignette from quality 2, bokeh at quality 3 only) and a switch `TARGET_026G` for 0.26g's constant layout.
 
 ```
-v011w.sh check <0.11e resources.db>               # 38 donor shaders, including all 24 post permutations
+v011w.sh check <0.11e resources.db>               # 44 donor variants including 24 post blends and 4 SSAO qualities
 v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0.26g (pack v011e-radar-fog)
 ```
 

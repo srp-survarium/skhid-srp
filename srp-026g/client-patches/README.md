@@ -7106,7 +7106,7 @@ other light buffers in 0.11e's square-root space. The native and London techniqu
   5's place and, at its god rays' entry, 4: the constants 0.11e sets for it (to_sun_direction_parameter as
   the geometry pass's (0, 1, 0, 1), inscatter_parameters, s_eye_ray_corner), target 37h
   and fill_surfaces as stage_atmosphere::execute's own pass. Once a frame; the sky stage never.
-- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@14` gives its
+- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@16` gives its
   file 0.11e's program, compiled from source for 0.26g's layout (`../shaders/v011w.sh`,
   `scripts/v011-weather/make_fog_pack.py`).
   Nothing else draws technique 4: no other map changes. The lobby's scene, unmarked projects and every
@@ -7139,12 +7139,16 @@ other light buffers in 0.11e's square-root space. The native and London techniqu
   probe covers.
 - Sphere and box probes read the original cubes with the alpha diffuse gather and specular mip
   selection. The authored multipliers stay unchanged. Patch 203 shares the box compiler and draw loop.
+- Patch 240 selects 0.11e's 16- or 32-tap ambient occlusion for this scene. The probes and
+  skylight decode its visibility scale. Quality zero clears to the neutral value.
+- The filmic post gathers bright pixels from the full frame, sums five blurred levels,
+  and adds 0.11e's halo and masked lens ghosts before exposure.
 - Motion blur uses one full-resolution 0.11e velocity gather when enabled. The engine's
   motion scale, object mask, pause and off switches apply. See `../docs/notes/v011-weather.md`.
 
 **The patch** (the Rust patch `v011w_render`, `rust/patches/src/v011w_render.rs`, the stage's side in
 `vostok/render_stage.rs`, the twins' rounds in `vostok/effect_compile.rs`, shared with patch 130;
-56 lohooks): `atmosphere.geometry_fog` (technique 3 in 5's place), `atmosphere.geometry_fog_applied` (its
+65 lohooks): `atmosphere.geometry_fog` (technique 3 in 5's place), `atmosphere.geometry_fog_applied` (its
 constant, set once its program is bound), `atmosphere.god_rays` (the additive pass; after patch 130's),
 `scattering.compiled`, `scattering.tables_pass`, `scattering.sky_pass` (the twins), `atmosphere.tables_due`,
 `atmosphere.tables_apply`, `atmosphere.tables_constants`, `atmosphere.sky_apply` (the tables and the sky), `post_blend_00/10/11.compiled`
@@ -7155,6 +7159,8 @@ and `.pass` (the post's twins), `postprocess.blend_apply`, `postprocess.blend_co
 cones for a material with `srp_cone_v011w`: Vostok (v0.11)'s ported/v011w one; the live v0.11-skhid day's ported/v011e
   one has no key and keeps 0.26g's cones: forward_volume_cone_base_v011w_<vertex input 1-6>; after patch 130's grass),
 `probe_lighting_0001.begin_pass0/1` and `.compiled` (the sphere),
+`bloom.gather`, `.gather_inputs`, `.flare`, `.flare_inputs`, `.combine` and `.compiled`,
+`postprocess.bloom_gather`, `.bloom_combine` and `.flare_target`,
 `motion_blur.pass_0`, `.frame`, `.after_first` and `.compiled`, `postprocess.motion_input`,
 `.motion_apply`, `.motion_target` and `.motion_done`,
 `project.insert`, `project.removed`, `project.destroy` (the map).
@@ -8377,6 +8383,12 @@ WORLD_POSITION) and its program has no material mask, so blades occlude one anot
 contact program does the same (Cologne's shed grass, 14 % of its light). Rendering only: nothing a
 match computes. Checked with `check_ao_contact_026g.py` (Unicorn; `tools/check ao-contact`) and the
 captures. Not run in a game with a player.
+
+For patch 350 the same compiler appends the two 0.11e techniques after the contact pair.
+Only the scene of a marked Vostok project selects 4 or 5. The lobby, native levels and other
+ports retain their existing selection. The stage still skips accumulation at quality 0.
+At `ssao.clear_full` the neutral red for these scenes is 102/255, since the 0.11e programs
+decode visibility as 2.5 times the sample. See `../docs/notes/v011-weather.md`.
 
 The stage's first pass is drawn only for a frame that reads it (#3651). execute starts with
 decode_position.ps (the stage's +18h effect) into `$user$frame_position_downsampled` (render target 1,

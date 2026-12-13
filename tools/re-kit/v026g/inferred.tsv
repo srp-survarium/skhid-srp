@@ -757,7 +757,6 @@ va	status	ref_021d	name
 0x0011a250	inferred-medium		vostok::render::resource_pools::initialize
 0x0011a5c0	inferred-medium		vostok::render::resource_pools::allocate_texture_pool
 0x0011aae0	inferred-medium		vostok::render::resource_pools::allocate_rt_pool
-0x0011b510	inferred-medium	0x000d7841	vostok::math::color_rgba
 0x0011ce40	inferred-medium	0x000d8301	vostok::render::clip_2_screen
 0x0011f280	inferred-medium		vostok::render::gpu_dxt_compressor::block_mip_count
 0x0011f2f0	inferred-medium		vostok::render::gpu_dxt_compressor::data_size
@@ -952,8 +951,6 @@ va	status	ref_021d	name
 0x001af330	inferred-medium		survarium::weapon::add_modifiers
 0x001af3b0	inferred-medium	0x00125574	vostok::render::create_color_grading_base_lut
 0x001af450	inferred-medium	0x00125607	vostok::render::bloom_shader_constants::bloom_shader_constants
-0x001af500	inferred-medium	0x00125682	vostok::render::bloom_shader_constants::set
-0x001b10e0	inferred-medium	0x00126d22	vostok::render::stage_postprocess::fill_surface2
 0x001b3530	inferred-medium	0x00128f84	vostok::buffer_vector<vostok::intrusive_ptr<vostok::render::res_texture,vostok::render::resource_intrusive_base,vostok::threading::single_threading_policy> >::resize
 0x001b51d0	inferred-medium	0x0012a050	vostok::render::effect_complex_post_process_blend<0,0>::compile
 0x001b6780	inferred-medium	0x0012b023	vostok::render::aabb_to_occlusion_bound

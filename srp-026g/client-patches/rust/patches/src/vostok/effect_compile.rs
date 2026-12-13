@@ -93,6 +93,12 @@ impl<T: Copy + Eq + core::fmt::Debug> Rounds<T> {
 /// The compile sites whose EBX is the compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileSite {
+    BloomGather,
+    BloomGatherInputs,
+    BloomFlare,
+    BloomFlareInputs,
+    BloomCombine,
+    BloomCompiled,
     MotionEnd,
     MotionPass,
     MotionAfterFirst,
@@ -179,7 +185,7 @@ pub enum Composition {
 }
 
 fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
-    // SAFETY: the context is the site's own; EBX (ESI in the post blends'
+    // SAFETY: the context is the site's own; EBX (ESI in bloom and post blends'
     // compiles; at a cloud compile's ret its first argument, ESP+4) is the
     // compile's effect_compiler there (each compile loads it from its first argument,
     // 0x1CE10A, 0x1D3B9A), alive while its compile runs.
@@ -194,6 +200,12 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::ScatteringTablesPass => raw::site::scattering_tables_pass::compiler(ctx),
             CompileSite::ScatteringSkyPass => raw::site::scattering_sky_pass::compiler(ctx),
             CompileSite::MotionFrame => raw::site::motion_blur_frame::compiler(ctx),
+            CompileSite::BloomGather => raw::site::bloom_gather::compiler(ctx),
+            CompileSite::BloomGatherInputs => raw::site::bloom_gather_inputs::compiler(ctx),
+            CompileSite::BloomFlare => raw::site::bloom_flare::compiler(ctx),
+            CompileSite::BloomFlareInputs => raw::site::bloom_flare_inputs::compiler(ctx),
+            CompileSite::BloomCombine => raw::site::bloom_combine::compiler(ctx),
+            CompileSite::BloomCompiled => raw::site::bloom_compiled::compiler(ctx),
             CompileSite::MotionEnd => raw::site::motion_blur_compiled::compiler(ctx),
             CompileSite::MotionPass => raw::site::motion_blur_pass_0::compiler(ctx),
             CompileSite::MotionAfterFirst => raw::site::motion_blur_after_first::compiler(ctx),
@@ -324,6 +336,9 @@ pub fn enter_rain_technique(ctx: &mut Context<'_>) {
 /// while the pass's arguments are pushed, ESP the PS name's slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PassSite {
+    BloomGather,
+    BloomFlare,
+    BloomCombine,
     Motion,
     SphereFront,
     SphereBack,
@@ -357,6 +372,9 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::WetSurface => raw::site::wet_surface_begin_pass::frame(ctx),
             PassSite::ScatteringTables => raw::site::scattering_tables_pass::frame(ctx),
             PassSite::ScatteringSky => raw::site::scattering_sky_pass::frame(ctx),
+            PassSite::BloomGather => raw::site::bloom_gather::frame(ctx),
+            PassSite::BloomFlare => raw::site::bloom_flare::frame(ctx),
+            PassSite::BloomCombine => raw::site::bloom_combine::frame(ctx),
             PassSite::Motion => raw::site::motion_blur_pass_0::frame(ctx),
             PassSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::frame(ctx),
             PassSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::frame(ctx),
@@ -419,6 +437,27 @@ pub fn bind_composition_sun_shadow(ctx: &Context<'_>, composition: Composition, 
     // and keeps them by name.
     unsafe {
         raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), c"$user$sun_shadow_and_scattering".as_ptr().cast(), esi, u32::MAX, esi, 1.0, esi)
+    }
+}
+
+/// The original gather reads the full HDR frame and its luminance. The
+/// flare then reads the quarter-size scratch target after combining levels.
+pub fn bind_bloom_gather(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::BloomGatherInputs);
+    // SAFETY: the live gathering pass's compiler on its resource thread.
+    // These are the post blend's named textures at 0x1B527C and 0x1B538A.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$generic0".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+        raw::engine_set_texture(Some(compiler), c"t_frame_luminance".as_ptr().cast(), c"$user$frame_luminance".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
+    }
+}
+
+pub fn bind_bloom_flare(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::BloomFlareInputs);
+    // SAFETY: the flare pass is being built on this compiler. Target 2Eh
+    // lives in the context. The stage binds the other input, t_lensdirt.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_blurred_frame_bloom_only_color".as_ptr().cast(), c"$user$bloom_temp_4x".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0);
     }
 }
 

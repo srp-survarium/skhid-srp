@@ -61,7 +61,12 @@ float4 	main	( v2p_skylight I ) : SV_TARGET
 
 	color					+= saturate( dot( world_normal, -skylight_parameters6.xyz))*skylight_parameters7.xyz;
 
+#if TARGET_026G
+    // The full-resolution R8 sample is applied once after the probe loop.
+    float occlusion = 2.5f;
+#else
 	float	occlusion		= t_ssao_accumulator.Sample( s_linear, I.tc ).x*2.5;
+#endif
 
 	float3	eye_ray;
 	eye_ray.xy				= s_eye_ray_corner.xy*( 1 - I.tc*2 )/s_eye_ray_corner.z;

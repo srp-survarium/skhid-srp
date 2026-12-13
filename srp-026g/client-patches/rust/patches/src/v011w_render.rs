@@ -370,6 +370,7 @@ static TABLES: Lock<Tables> = Lock::new(Tables::Unmade);
 /// The effects this patch compiles twins for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Twins {
+    Bloom,
     Motion,
     Sphere,
     Scattering,
@@ -643,6 +644,72 @@ pub fn on_post_blend_10_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 pub fn on_post_blend_11_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     twin_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, Twins::PostBlend, POST_BOKEH_PS);
+    Flow::Continue
+}
+
+/// Repeat the three bloom techniques with the alpha pixel shaders. The
+/// compiler may be collecting names or building the effect on this thread.
+pub fn on_bloom_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomCompiledExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomCompiled);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Bloom)) {
+        End::Twins => Flow::Exit(vostok::V011WRenderOnBloomCompiledExit::Begin),
+        End::Return => Flow::Continue,
+    }
+}
+
+pub fn on_bloom_gather(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::BloomGather, PassSite::BloomGather, Twins::Bloom, c"gather_bloom_v011w");
+    Flow::Continue
+}
+
+pub fn on_bloom_flare(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::BloomFlare, PassSite::BloomFlare, Twins::Bloom, c"lens_flares_v011w");
+    Flow::Continue
+}
+
+pub fn on_bloom_combine(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::BloomCombine, PassSite::BloomCombine, Twins::Bloom, c"bloom_combine_v011w");
+    Flow::Continue
+}
+
+pub fn on_bloom_gather_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomGatherInputsExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomGatherInputs);
+    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::Bloom) {
+        effect_compile::bind_bloom_gather(ctx);
+        return Flow::Exit(vostok::V011WRenderOnBloomGatherInputsExit::Bound);
+    }
+    Flow::Continue
+}
+
+pub fn on_bloom_flare_inputs(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnBloomFlareInputsExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::BloomFlareInputs);
+    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::Bloom) {
+        effect_compile::bind_bloom_flare(ctx);
+        return Flow::Exit(vostok::V011WRenderOnBloomFlareInputsExit::Bound);
+    }
+    Flow::Continue
+}
+
+pub fn on_postprocess_bloom_gather(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomGatherExit> {
+    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::BloomGather) {
+        render_stage::gather_highlights(ctx);
+        return Flow::Exit(vostok::V011WRenderOnPostprocessBloomGatherExit::Blur);
+    }
+    Flow::Continue
+}
+
+pub fn on_postprocess_bloom_combine(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessBloomCombineExit> {
+    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::BloomCombine) {
+        render_stage::combine_highlights(ctx);
+        return Flow::Exit(vostok::V011WRenderOnPostprocessBloomCombineExit::Flare);
+    }
+    Flow::Continue
+}
+
+pub fn on_postprocess_flare_target(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostprocessFlareTargetExit> {
+    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::FlareTarget) {
+        return Flow::Exit(vostok::V011WRenderOnPostprocessFlareTargetExit::Combined);
+    }
     Flow::Continue
 }
 

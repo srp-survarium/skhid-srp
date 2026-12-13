@@ -87,6 +87,11 @@ pub enum StageSite {
     CloudsApply,
     /// `postprocess.copy_apply`.
     CopyApply,
+    SsaoTechnique,
+    SsaoClear,
+    BloomGather,
+    BloomCombine,
+    FlareTarget,
     MotionApply,
     MotionInput,
     MotionTarget,
@@ -102,7 +107,7 @@ pub enum StageSite {
 /// The renderer context of the stage at `site`.
 fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
     // SAFETY: the context is the site's own (the handler is that site's):
-    // ESI or EBP is the stage executing, on the render thread, alive for its
+    // ESI, EBP or (at ssao.clear_full) EDI is the stage executing, on the render thread, alive for its
     // execute; +4 its renderer context, the renderer's for its life.
     unsafe {
         match site {
@@ -124,6 +129,11 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::SkylightConstants => raw::site::ambient_skylight_constants::stage(ctx)?.context(),
             StageSite::TablesConstants => raw::site::atmosphere_tables_constants::stage(ctx)?.context(),
             StageSite::CloudsApply => raw::site::atmosphere_clouds_apply::stage(ctx)?.context(),
+            StageSite::SsaoTechnique => raw::site::ssao_technique::stage(ctx)?.context(),
+            StageSite::SsaoClear => raw::site::ssao_clear_full::stage(ctx)?.context(),
+            StageSite::BloomGather => raw::site::postprocess_bloom_gather::stage(ctx)?.context(),
+            StageSite::BloomCombine => raw::site::postprocess_bloom_combine::stage(ctx)?.context(),
+            StageSite::FlareTarget => raw::site::postprocess_flare_target::stage(ctx)?.context(),
             StageSite::MotionApply => raw::site::postprocess_motion_apply::stage(ctx)?.context(),
             StageSite::MotionInput => raw::site::postprocess_motion_input::stage(ctx)?.context(),
             StageSite::MotionTarget => raw::site::postprocess_motion_target::stage(ctx)?.context(),
@@ -410,6 +420,65 @@ pub fn set_filmic(ctx: &Context<'_>, packed_0: [f32; 4], packed_1: [f32; 4]) {
 /// six-face sky colour, wrap light, the sun's colour and AO; 0.26g's writes
 /// skylight_parameters0 flat).
 pub const SKYLIGHT_V011W: Technique = Technique::new(3);
+
+/// The three appended bloom techniques, in effect compiler order.
+const HIGHLIGHTS: Technique = Technique::new(3);
+const FLARE: Technique = Technique::new(4);
+const SUM_LEVELS: Technique = Technique::new(5);
+
+/// Consume the reference from get_rt in the same draw as 0x1B265C..0x1B2661.
+fn draw_post_target(context: raw::RendererContext, index: u32) {
+    let mut target = core::ptr::null_mut();
+    // SAFETY: both call sites run in execute on the render thread with the
+    // stage's live context and one of its quarter-size bloom targets.
+    unsafe {
+        raw::engine_render_target(Some(context), index, &mut target);
+        raw::engine_fill_post_target(target);
+    }
+}
+
+/// Gather directly from generic0. The converter stores 0.11e's bloom_scale
+/// as bloom_ratio. Its linear halo colour is the native gather's colour.
+pub fn gather_highlights(ctx: &mut Context<'_>) {
+    // SAFETY: EBP is the post stage and ESP its frame before the pushes
+    // at 0x1B2521. The copied environment and stage effects live for execute.
+    let context = unsafe {
+        let stage = raw::site::postprocess_bloom_gather::stage(ctx).expect("post stage");
+        let frame = raw::site::postprocess_bloom_gather::frame(ctx).expect("post frame");
+        let effect = stage.bloom_effect().expect("bloom effect");
+        let scale = [frame.bloom_ratio().read(), 1.0, 0.0, 0.0];
+        let color = [frame.bloom_red().read(), frame.bloom_green().read(), frame.bloom_blue().read(), 1.0];
+        effect.technique().write(HIGHLIGHTS.0);
+        raw::engine_apply_effect_pass(Some(effect));
+        let backend = backend();
+        raw::engine_set_ps_constant(stage.bloom_scale(), Some(backend), scale.as_ptr());
+        raw::engine_set_ps_constant(stage.bloom_color(), Some(backend), color.as_ptr());
+        stage.context().expect("post context")
+    };
+    draw_post_target(context, 0x28);
+    // BL selects the long blur chain at 0x1B283E. All three 0.11e
+    // projects use advanced bloom, independently of the lens mask.
+    ctx.set_reg(Reg::Ebx, 1);
+}
+
+/// After the 64x level, the 4x blur scratch is free. Put the sum there,
+/// then resume the native mask binding and lens constant upload.
+pub fn combine_highlights(ctx: &mut Context<'_>) {
+    // SAFETY: the same render thread and post frame after the 64x blur
+    // has returned. The stage owns the effect and context until the draw.
+    let (context, effect, mask) = unsafe {
+        let stage = raw::site::postprocess_bloom_combine::stage(ctx).expect("post stage");
+        let frame = raw::site::postprocess_bloom_combine::frame(ctx).expect("post frame");
+        let effect = stage.bloom_effect().expect("bloom effect");
+        effect.technique().write(SUM_LEVELS.0);
+        raw::engine_apply_effect_pass(Some(effect));
+        (stage.context().expect("post context"), effect, frame.has_lens_mask().read())
+    };
+    draw_post_target(context, 0x2e);
+    ctx.set_reg(Reg::Eax, effect.address());
+    ctx.set_reg(Reg::Ecx, FLARE.0);
+    ctx.set_reg(Reg::Ebx, u32::from(mask));
+}
 
 /// One full-resolution gather after the four stock techniques.
 pub const MOTION_V011W: Technique = Technique::new(4);

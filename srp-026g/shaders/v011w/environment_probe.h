@@ -114,7 +114,10 @@ light_accumulator main(float4 position_on_screen : SV_POSITION)
     float3 upper = decode_probe(t_probe_cubemap.SampleLevel(s_base, direction, floor(mip) + 1.f));
     float3 radiance = lerp(lower, upper, frac(mip));
     float visibility = reflection_visibility(position, direction, depth);
-    float ao = t_ssao_accumulator.SampleLevel(s_linear, tc, 0).x;
+    // Decode 0.11e visibility. The native apply pass multiplies diffuse
+    // by the filtered R8 sample after all probes. Specular is separate.
+    diffuse *= 2.5f;
+    float ao = saturate(t_ssao_accumulator.SampleLevel(s_linear, tc, 0).x * 2.5f);
     float3 specular = radiance * spec * (1.f - roughness * roughness * roughness)
                     * lerp(roughness, 1.f, visibility) * pow(ao, 5.f) * color_parameters.y;
 

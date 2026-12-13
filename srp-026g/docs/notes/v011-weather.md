@@ -52,12 +52,36 @@ already uses 250, so the three Research configs use 704–706.
   and still owns the probe masks and blending. Its `light_range` upload at 0x180EEF
   includes the 0.98 radius scale. A second scale turns the 300 m rain probe's
   294 m outer edge into 288.12 m, inside its roughly 290.3 m inner edge.
+  The original 300 m sphere also contributes specular light. The probe draw
+  on the 0.11e tower captures has c17.xy = (1.9, 1) in evening and (0.77, 1)
+  in rain. The converter zeroed the second component. Restore the authored
+  multiplier before the mode copies, at object 18 by day and 16 in evening and
+  rain. The later edits insert two objects before the sphere. Disabling this
+  sphere raised rainy hospital error from 11.43 to 43.47 in the flare trial.
+- The 0.11e ambient occlusion shader samples four expanding rings. Quality 1
+  uses the 16 diagonal taps, qualities 2 and 3 include the other 16 axial taps.
+  At each discontinuity the pass samples the opposite side to estimate the
+  missing depth. Keep the environment saturation and radius from the weather
+  pack (1.5 and 1.5 for day and rain, 1.3 and 1 for evening). These projects
+  no longer pass through the contact shader's saturation override.
+  The original stores visibility in units of 2.5. Probes use the saturated
+  fifth power for specular. For diffuse the probes and sky supply the scale,
+  then the native apply pass multiplies the filtered sample once. The disabled
+  clear is 102/255, giving visibility 1. The 0.26g filters and history still
+  operate on their own R8 targets.
 - The two cloud vertex shaders expect opposite sine and cosine order. Convert
   each project's rotation to `(90 - degrees) mod 360` before making the modes.
   Use the interpolated dome UV and undo the 0.26g vertex shader's 0.96 V scale.
   The 0.11e sky uses the sun direction. The separate geometry invocation of
   `stage_atmosphere::execute` keeps the initial zenith direction, confirmed by
   `fog-add-draw` constant c5 = (0, 1, 0, 1) in evening and rain.
+- The full-frame bloom gather selects eight highlights using the frame's
+  average, minimum and maximum luminance. It uses each weather's bloom scale
+  and linear colour. The port sums five levels (4× through 64×) in one draw,
+  then adds the original lens halo and six masked ghosts before exposure.
+  The separate local halo is present in the 0.11e program and missing in the
+  archived earlier source. The reused 0.26g chain blurs before each reduction.
+  The original built its reductions before blurring the individual levels.
 - The three post effects select plain, depth of field, and textured bokeh.
   Both bokeh variants share the original foreground rule and 12-pixel cap.
   After gamma and optional AA, the motion blur stage uses the high-quality
@@ -77,7 +101,9 @@ already uses 250, so the three Research configs use 704–706.
 
 `scripts/v011-weather/views.json` gives the same ten 1280×720 views for each weather.
 The reference client uses high motion blur. Set `r_motion_blur_quality` to 3
-on 0.26g too. The earlier capture recipe disabled it on the port alone.
+on 0.26g too. The alpha capture uses 32 AO taps. The repeatable comparison
+sets `r_ambient_occlusion_quality` to 2 for that path. Set it to 1 to reproduce
+the default-quality run. These are capture settings only.
 Use the saved native captures and their pose records. Run these commands from
 `srp-026g` with the local build in `BUILD`, its patch number in `REV`, the original
 captures in `REF` and a new folder in `OUT`.
@@ -96,35 +122,43 @@ hangar lamps and shadowed interiors before accepting a lighting change.
 
 ### Results on 2026-12-13
 
-The previous port and this build use the same materials, ten cameras per weather
-and anti-aliasing off. Both are measured against the original 0.11e client.
-The middle column records an intermediate run with the new lighting, clouds,
-fog and post processing but still with motion blur off on the port. The final
-run includes the full-resolution motion pass and matches the reference setting.
+The ten views per weather use identical camera records and anti-aliasing off.
+The previous build (`0d4f45c62a`) included the lighting, clouds, fog, filmic
+post and full-resolution motion pass. Its RGB MAE was 11.57, down from 16.45
+before that work. The next run added bloom and flares (10.96), then restored
+the global reflection multiplier (10.88). Small differences between runs
+include moving clouds and animation.
 
-| Weather | Previous RGB MAE | Before motion pass | Final RGB MAE | RGB RMSE previous → final | Original luma | Port luma previous → final |
+| Weather | Previous RGB MAE | Flares and reflections | With 0.11e AO, quality 1 | With 0.11e AO, quality 2 | RGB RMSE previous → quality 2 | Luma original / quality 2 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Day | 18.67 | 13.90 | 12.46 | 25.13 → 18.85 | 72.04 | 82.07 → 71.40 |
-| Evening | 19.46 | 18.30 | 15.07 | 25.32 → 20.58 | 79.33 | 67.37 → 70.10 |
-| Rain | 11.21 | 8.96 | 7.18 | 15.05 → 10.93 | 58.19 | 51.49 → 57.05 |
+| Day | 12.46 | 11.81 | 10.09 | 9.84 | 18.85 → 16.27 | 72.04 / 68.35 |
+| Evening | 15.07 | 13.91 | 10.48 | 10.26 | 20.58 → 15.90 | 79.33 / 74.08 |
+| Rain | 7.18 | 6.92 | 5.93 | 5.86 | 10.93 → 9.43 | 58.19 / 54.82 |
 
-Mean absolute RGB error across the 30 views went from 16.45 to 13.72 to 11.57.
-The final build improved 27 views. The exceptions were daytime
-`hospital_east_path` and evening `antenna_control_east` and `radar_yard_270`.
-Evening still looks darker, with the largest error at `hospital_east_path`
-(27.42). The distant forest, shadows and some materials still differ. The port
-retains 0.26g ambient occlusion and local light accumulation, uses less grain
-and lacks the original lens flares.
+Every view improved at both settings. At the same quality as the previous build
+(1), mean absolute RGB error is 8.84, down 23.6%. At quality 2 it is 8.65, down
+25.2%. Evening `radar_spawn05` went from 16.20 to 7.34. The largest remaining
+error is evening `hospital_east_path` (27.42 to 22.74). Shadow coverage,
+grass and the dark side of the wall still differ. The scenes average 3–5
+luma units darker. The port retains 0.26g's temporal AO filter, local light
+accumulation and shadow maps, and uses less grain.
 
-The source check reproduced all 38 original shader variants byte for byte.
-The adapted programs have different bindings. The Unicorn harness exercised
-effect compilation, caching, switching between Vostok, London and the lobby,
-and the single full-resolution blur pass. At the evening factory, three eight-frame
+The source check reproduced all 44 original shader variants byte for byte,
+including the four AO qualities. The 0.26g adapters have different bindings.
+The Unicorn harness exercised effect compilation, caching, switching between
+Vostok, London and the lobby, the full-resolution motion pass, the complete
+bloom path, both AO techniques and the neutral clear.
+
+Earlier motion tests used the same camera setup. At the evening factory, three eight-frame
 runs followed the same scripted path at a 60 Hz simulation step, with blur off,
 blur on, and blur with temporal AA. The recorded camera positions and directions
 matched for every frame. Only the temporal AA run had subpixel jitter.
-On the existing day map (208), RGB MAE against the previous port was 0.93
-at the tower and 0.52 at the hangar lamp.
+
+With the current executable and content, the AO-off run rendered the evening
+hospital path and east hangar. On the existing day map (208), RGB MAE against
+`0d4f45c62a` was 0.96 at the tower and 0.53 at the hangar lamp. Mean luma
+changed by less than 0.02 at each camera. The two control views had motion
+blur and anti-aliasing off in both builds.
 
 The capture writer now uses the match ladder for Arms Race. The client rendered
 evening Arms Race (702). This test builds and reads the replay options and

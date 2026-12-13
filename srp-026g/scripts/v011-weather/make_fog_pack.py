@@ -1,8 +1,10 @@
 """make_fog_pack.py STOCK_DB ORIGINAL_DB OUT: the pack v011e-radar-fog, 0.11e's atmosphere programs for exe patch
 v011w_render: its additive geometry fog in 0.26g's own additive fog program, and its scattering tables,
-sky, skylight, probes, clouds, post and motion blur as the twin families the patch compiles (make_mie_rayleigh_texture_v011w,
+sky, skylight, probes, SSAO, clouds, bloom, lens flares, post and motion blur as the twin families the patch compiles (make_mie_rayleigh_texture_v011w,
 atmosphere_v011w, skylight_v011w, atmosphere_clouds_alpha_blend_v011w, atmosphere_clouds_modulate_v011w,
-environment_probe_sphere_v011w, environment_probe_box_v011w, motion_blur_v011w and the plain, DOF and
+environment_probe_sphere_v011w, environment_probe_box_v011w, ssao_accumulation_low_v011w, ssao_accumulation_high_v011w,
+gather_bloom_v011w, bloom_combine_v011w, lens_flares_v011w,
+motion_blur_v011w and the plain, DOF and
 textured bokeh forms of complex_post_process_blend_v011w on 0.26g's inputs, under the plain key);
 its gamma copy (copy_image_v011w_026g, pow(x, 1/(2.2*gamma)) where 0.26g's copy is sRGB-like); and 0.11e's light cones: its forward_volume_cone_base for vertex inputs 1..6 (forward_volume_cone_base_v011w_<n>,
 which the patch gives a marked cone material's passes) and the falloff its cones read and 0.26g has none of,
@@ -49,6 +51,10 @@ def main():
         twins = (build('--twin', 'make_mie_rayleigh_texture', 'atmosphere', 'skylight') + build('--post-twin')
                  + build('--twin-of', 'atmosphere_clouds', 'atmosphere_clouds_alpha_blend', 'atmosphere_clouds_modulate')
                  + build('--twin-of', 'environment_probe_lighting', 'environment_probe_sphere', 'environment_probe_box')
+                 + build('--twin-of', 'ssao_hemisphere_stable_radius', 'ssao_accumulation_low', 'ssao_accumulation_high')
+                 + build('--twin-of', 'gather_bloom', 'gather_bloom')
+                 + build('--twin-of', 'bloom_combine', 'bloom_combine')
+                 + build('--twin-of', 'lens_flares', 'lens_flares')
                  + build('--twin-of', 'motion_blur', 'motion_blur')
                  + build('--cone') + build('--copy'))
         for name in [path, *twins]:
@@ -62,10 +68,10 @@ def main():
             (out / 'files' / name).write_bytes(data)
         twins += list(SPHERE_FALLOFF)
     pack = {
-        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '14', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '16', 'target_build': '0.26g',
         'description': "0.11e's atmosphere for exe patch v011w_render: its additive geometry fog in 0.26g's own "
                        "additive fog program (technique 4 of effect_atmospheric_scattering, which only the patch "
-                       "draws), its scattering tables, sky, skylight, probes, clouds, post and motion blur as the twin families the patch compiles, "
+                       "draws), its scattering tables, sky, skylight, probes, SSAO, clouds, bloom, lens flares, post and motion blur as the twin families the patch compiles, "
                        "and its light cones (their program for vertex inputs 1 to 6 and textures/fx/sphere_falloff)",
         'requires': [], 'base_db_sha256': STOCK_DB_SHA,
         'operations': [{'op': 'replace_file', 'path': path, 'base_sha256': STOCK_SHA}]

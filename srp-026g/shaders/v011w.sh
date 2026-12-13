@@ -44,10 +44,17 @@ case $mode in
 check)
   bad=0
   for program in atmosphere make_mie_rayleigh_texture atmospheric_scattering_on_geometry_mul atmospheric_scattering_on_geometry_add skylight \
-      atmosphere_clouds_alpha_blend atmosphere_clouds_modulate copy_image; do
+      atmosphere_clouds_alpha_blend atmosphere_clouds_modulate copy_image gather_bloom lens_flares; do
     compile $program "$tmp/out.dxbc"
     if cmp -s <(dxbc "$(shipped $program)") "$tmp/out.dxbc"; then echo "$program byte-identical"
     else echo "$program DIFF"; bad=$((bad + 1)); fi
+  done
+  "$dbgrab" "$db" get ssao_accumulation.ps/ "$tmp/ssao" > /dev/null
+  for quality in 0 1 2 3; do
+    set -- "$tmp/ssao"/*.ps___${quality}____*
+    compile ssao_accumulation "$tmp/out.dxbc" /D GLOBAL_POST_PROCESS_QUALITY=$quality
+    if cmp -s <(dxbc "$1") "$tmp/out.dxbc"; then echo "ssao_accumulation quality $quality byte-identical"
+    else echo "ssao_accumulation quality $quality DIFF"; bad=$((bad + 1)); fi
   done
   # complex_post_process_blend: every shipped permutation; 0.11e's key is 4 globals then 64 configuration
   # defines (fill_shader_configuration_macros 0x732E30): [1] the post quality, [22] bokeh dof, [23] bokeh
