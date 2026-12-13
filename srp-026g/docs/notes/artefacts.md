@@ -201,7 +201,8 @@ down) when you use artifact? Note that your vision should still be clear")
   each presenter built by its constructor, given to a player by `player::set_effect_presenter`,
   an activation sent by `game_effect_player` 0x2DE3A0 through the effect's own accept 0x2AE2E0.
 - The Sponge (PR #369) has `data/effect` `artefact_spring`: it gets Spring's twin once both are
-  merged. The Rattle (`effect_artefact_rattle`, `human_rattle`) needs its own composite.
+  merged. The Rattle's composite (`effect_artefact_rattle`, `human_rattle` and its twin) is the
+  rattle pack's since rattle@6, made by this pack's maker (`kind_glow`; rattle.md).
 - Later (the owner): the glow fades out at the active's end instead of stopping at once (board
   T82; a debug build of the stop path is on the branch `debug/artefact-glow-stop`).
 
