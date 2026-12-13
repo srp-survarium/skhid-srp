@@ -68,6 +68,7 @@ struct Catalog {
 }
 impl Catalog {
     fn open(kind: Kind, root: &Path) -> io::Result<Self> {
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)] { use std::os::unix::fs::DirBuilderExt; builder.mode(0o700); }
         match builder.create(root) { Ok(()) => {}, Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}, Err(e) => return Err(e) }
