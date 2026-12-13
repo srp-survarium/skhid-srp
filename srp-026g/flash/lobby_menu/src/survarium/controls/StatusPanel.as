@@ -172,7 +172,7 @@ package survarium.controls
       private var _offline:OfflineNotice;
 
       // The replay link's own place, the notices above it moving it down from there.
-      private var _videoHomeY:Number = NaN;
+      private var _videoHomeY:Number;
 
       // A clock in the unused gold-balance space, visible until the last ordered answer.
       private var _sync:ReasonsTip = new ReasonsTip();
@@ -208,6 +208,7 @@ package survarium.controls
          this.txGeneric = this.panel_player.btn_add_regular_money.content.txMoney;
          this.showBalanceWithoutBox();
          this.videoTutorial = this.left_corner.videoTutorial;
+         this._videoHomeY = this.videoTutorial.y;
          // No gold: its box in the top bar is hidden (the owner, 2026-11-08).
          this.btn_add_premium_money.visible = false;
          this._sync.x = this.btn_add_premium_money.x + 10;
@@ -294,22 +295,15 @@ package survarium.controls
             top += this._offline.plateHeight + NOTICES_GAP;
          }
          var video:DisplayObject = this.left_corner.videoTutorial;
-         if(isNaN(this._videoHomeY))
-         {
-            this._videoHomeY = video.y;
-         }
          video.y = this._videoHomeY + (top - NOTICES_TOP);
          this.labelInfo.y = video.visible ? top + 56 : top;
          this.labelInfoAdmin.y = this.labelInfo.visible ? this.labelInfo.y + 60 : this.labelInfo.y;
       }
 
-      // The game plays offline (exe patch 389, LobbyMenu.srp_offline): its notice from now on.
+      // The game plays offline (exe patch 389, LobbyMenu.srp_offline, told once): its notice from
+      // now on.
       public function showOffline() : void
       {
-         if(this._offline != null)
-         {
-            return;
-         }
          this._offline = new OfflineNotice();
          this._offline.addEventListener(Event.CHANGE,this.onOfflineTexts);
          addChild(this._offline);

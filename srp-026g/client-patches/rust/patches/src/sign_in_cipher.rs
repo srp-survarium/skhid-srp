@@ -10,30 +10,37 @@
 //! for a write, the opened record for a read. Only the login client's
 //! stream calls them, on the network's thread. The server's key is Skhid's,
 //! or the offline server's when the game was started with `-skhid_offline`
-//! (patch 389, [`crate::offline`]).
+//! (patch 389, [`crate::offline`], which hands it over once at the start:
+//! [`seal_to`]).
 //!
 //! Nothing a match computes.
 
 #![forbid(unsafe_code)]
 
-use sign_in_cipher::MAX_MESSAGE;
+use sign_in_cipher::{MAX_MESSAGE, SKHID, ServerPublicKey};
 use sign_in_cipher::game::{Answer, Call, Session};
 
-use crate::offline;
 use crate::vostok::openssl::{self, SslError, Stream};
 use crate::vostok::{
-    Context, Flow, Lock, NoExit, SignInCipherOnConnectExit, SignInCipherOnGetErrorExit, SignInCipherOnReadExit,
+    Context, Flow, Lock, NoExit, Thread, SignInCipherOnConnectExit, SignInCipherOnGetErrorExit, SignInCipherOnReadExit,
     SignInCipherOnWriteExit,
 };
 
-/// The sign-in under way, and what `SSL_get_error` is to say of the last
-/// call.
+/// The sign-in under way, what `SSL_get_error` is to say of the last call,
+/// and the server's key its cipher seals to.
 struct Kept {
     session: Session,
     last: SslError,
+    server: ServerPublicKey,
 }
 
-static KEPT: Lock<Kept> = Lock::new(Kept { session: Session::new(), last: SslError::None });
+static KEPT: Lock<Kept> = Lock::new(Kept { session: Session::new(), last: SslError::None, server: SKHID });
+
+/// The server's key, from the game's start on (patch 389's `configs.start`,
+/// before the login screen).
+pub fn seal_to(thread: &Thread, server: ServerPublicKey) {
+    KEPT.with(thread, |kept| kept.server = server);
+}
 
 pub fn on_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
     KEPT.with(ctx.thread(), |kept| kept.session.begin());
@@ -43,9 +50,8 @@ pub fn on_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// One call answered: the count when done, and the error kept for
 /// `SSL_get_error`.
 fn answer(ctx: &Context<'_>, call: Call<'_>, stream: &mut Stream<'_>) -> Option<usize> {
-    let server = offline::server(ctx.thread()).sign_in_key();
     let answer = KEPT.with(ctx.thread(), |kept| {
-        let answer = kept.session.call(call, server, stream);
+        let answer = kept.session.call(call, kept.server, stream);
         kept.last = match answer {
             Answer::Done(_) => SslError::None,
             Answer::WantRead => SslError::WantRead,

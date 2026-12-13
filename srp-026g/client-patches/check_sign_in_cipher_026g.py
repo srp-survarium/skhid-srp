@@ -30,9 +30,11 @@ site (0x380504):
    EBP kept), and the begin site goes on at 0x38050A with ECX and ESP as the
    replaced instructions leave them;
 5. offline mode (patch 389): a fresh game whose command line (the engine's
-   copy at 0xA7DDD0) has `-skhid_offline` seals its sign-in to the offline
-   server's key (sign_in_cipher::OFFLINE, its own put in its place here),
-   one with the key in a quoted value or with a value to Skhid's.
+   copy at 0xA7DDD0) has `-skhid_offline`, its start's hook run (patch 389's
+   at configs.start, which parses it and hands the sign-in its key), seals
+   its sign-in to the offline server's key (sign_in_cipher::OFFLINE, its own
+   put in its place here); one with the key in a quoted value or with a
+   value, or none, to Skhid's.
 """
 import hashlib
 import struct
@@ -271,8 +273,12 @@ def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
+    # patch 389's handler at the game's start (configs.start), called alone: the site's other hooks
+    # register console variables, which this check has no console for
+    configs_start = next(va for name, va, *_ in base.BUILT_ARENA[0].every if name == "hook_offline_on_configs_start")
     server = Server()
-    assert bytes(built).count(SKHID) == 1, "the exe holds the released game's public key once"
+    # The key's start (sign_in_cipher's) and the start's parse's answer (offline's), each replaced.
+    assert bytes(built).count(SKHID) == 2, "the exe holds the released game's public key twice"
     run = Run(bytes(built).replace(SKHID, server.public))
 
     first_hello = run.connect(server)
@@ -359,6 +365,7 @@ def main():
         assert game.read(COMMAND_LINE) == COMMAND_TEXT == game.read(COMMAND_LINE + 4), "empty in the image"
         game.emu.mem_write(COMMAND_TEXT, line + b"\0")
         game.word(COMMAND_LINE + 4, COMMAND_TEXT + len(line))
+        assert game.call(configs_start, BUFFER) == 0, "the start's hook goes on"
         game.connect(signs_in_to)
         assert game.write(password) == (len(password), ERROR_NONE)
         assert signs_in_to.open(bytes(game.to_server)) == password

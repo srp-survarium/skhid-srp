@@ -7,8 +7,9 @@
 //! movie, at the lobby camera's tick), which it shows in its top bar for as
 //! long as it lives. Without the key nothing changes.
 //!
-//! The command line is the engine's own copy, read once, at the first ask,
-//! into a [`Server`]. Its keys are parted as the engine parts them
+//! The command line is the engine's own copy, fixed before any hook, parsed
+//! once at the game's start (`configs.start`) into a [`Server`], which hands
+//! the sign-in its key there. Its keys are parted as the engine parts them
 //! (iterate_keys 0xDF020, `docs/notes/client_patch.md` 3.27): spaces and
 //! tabs between them, a key `-name` or `--name` up to a space, a tab or `=`,
 //! a value after `=` that runs to the next space or tab, or in quotes to the
@@ -20,11 +21,12 @@
 
 use sign_in_cipher::{OFFLINE, SKHID, ServerPublicKey};
 
+use crate::sign_in_cipher::seal_to;
 use crate::vostok::command_line;
 use crate::vostok::lobby_camera::LobbyCamera;
 use crate::vostok::lobby_menu::DrawnLobby;
 use crate::vostok::log::{self, Piece};
-use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
+use crate::vostok::{Context, Flow, Lock, NoExit};
 
 /// The command line's key of offline mode, without a value.
 const OFFLINE_KEY: &[u8] = b"skhid_offline";
@@ -115,37 +117,41 @@ fn keys(line: &[u8]) -> impl Iterator<Item = Key<'_>> {
     })
 }
 
-/// The command line's server, once it was read.
-static SERVER: Lock<Option<Server>> = Lock::new(None);
-
-/// The server this game signs in to: the command line's, read at the first
-/// ask (on whichever thread asks first; the engine wrote it before any hook).
-pub fn server(thread: &Thread) -> Server {
-    SERVER.with(thread, |server| {
-        *server.get_or_insert_with(|| {
-            let read = Server::of_command_line(command_line::read(thread).as_bytes());
-            if read == Server::Offline {
-                log::line(&[Piece::Text("offline mode (-skhid_offline): signs in to the offline server")]);
-            }
-            read
-        })
-    })
+/// What the lobby is told: nothing online; offline, the lobby movie told
+/// so, once (its id).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Lobby {
+    Online,
+    Offline { told: Option<usize> },
 }
 
-/// The lobby movie told it is offline (its id), so it is told once.
-static TOLD: Lock<Option<usize>> = Lock::new(None);
+/// Online until the game's start reads the command line (`configs.start`).
+static LOBBY: Lock<Lobby> = Lock::new(Lobby::Online);
+
+/// The game's start (game::on_configs_loaded, before the login screen): the
+/// command line read, the sign-in handed its server's key (patch 139), an
+/// offline game's lobby to be told.
+pub fn on_configs_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let thread = ctx.thread();
+    let server = Server::of_command_line(command_line::read(thread));
+    seal_to(thread, server.sign_in_key());
+    if server == Server::Offline {
+        log::line(&[Piece::Text("offline mode (-skhid_offline): signs in to the offline server")]);
+        LOBBY.with(thread, |lobby| *lobby = Lobby::Offline { told: None });
+    }
+    Flow::Continue
+}
 
 /// A frame of the lobby: an offline game's lobby movie told so, once a movie.
 pub fn on_lobby_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    if server(thread) != Server::Offline {
-        return Flow::Continue;
-    }
+    let Lobby::Offline { told } = LOBBY.with(thread, |lobby| *lobby) else { return Flow::Continue };
     let Some((camera, _)) = LobbyCamera::at(ctx) else { return Flow::Continue };
     let Some(lobby) = DrawnLobby::of(&camera) else { return Flow::Continue };
-    let movie = lobby.movie_id();
-    if movie.is_some() && TOLD.with(thread, |told| *told) != movie && lobby.tell_offline() {
-        TOLD.with(thread, |told| *told = movie);
+    let Some(movie) = lobby.movie_id() else { return Flow::Continue };
+    if told != Some(movie) {
+        lobby.tell_offline();
+        LOBBY.with(thread, |lobby| *lobby = Lobby::Offline { told: Some(movie) });
     }
     Flow::Continue
 }

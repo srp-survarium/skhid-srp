@@ -62,7 +62,8 @@ nothing, the server's hello being new each time.
   offline server's, `docs/notes/offline-mode.md`) when the game was started
   with `-skhid_offline` on its command line (patch 389,
   `client-patches/rust/patches/src/offline.rs`: the engine's own copy of the
-  command line, read at the first sign-in).
+  command line, parsed once at the game's start, `configs.start`, which hands
+  the key over: `seal_to`).
 
 ## One version
 

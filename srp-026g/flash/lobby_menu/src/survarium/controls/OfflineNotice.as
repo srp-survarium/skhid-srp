@@ -59,7 +59,7 @@ package survarium.controls
       private function texts(value:* = null, value2:* = null) : void
       {
          var title:TextField = this._plate.textFieldLabel;
-         var format:TextFormat = title.getTextFormat(0,Math.max(1,title.length));
+         var format:TextFormat = title.getTextFormat();
          format.color = RED;
          title.defaultTextFormat = format;
          title.text = LocalizationData.getName("st_srp_offline_badge");

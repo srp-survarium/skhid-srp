@@ -362,10 +362,12 @@ impl<'t> DrawnLobby<'t> {
     }
 
     /// Tells the lobby movie the game plays offline (`root.srp_offline`,
-    /// patch 389): whether it took it.
-    pub fn tell_offline(&self) -> bool {
+    /// patch 389).
+    pub fn tell_offline(&self) {
         // SAFETY: as shade.
-        unsafe { lobby_movie(self.menu) }.is_some_and(|movie| movie.invoke_uints(c"root.srp_offline", &[]))
+        if let Some(movie) = unsafe { lobby_movie(self.menu) } {
+            movie.invoke_uints(c"root.srp_offline", &[]);
+        }
     }
 }
 
