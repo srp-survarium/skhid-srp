@@ -532,14 +532,15 @@ impl RouteStart {
 /// feet and 2.5 m under them):
 /// - on no floor: from the floor it drops to ([`path::stranded_floor`]), its own place first;
 /// - over `here` by more than [`path::OFF_ROUTE_HEIGHT_M`] (a prop or a pipe): from `here`, its own place first;
-/// - under `here` by more than [`path::OFF_WALK_BELOW_M`] (in a hole the grid has no floor in, below the floor beside it):
-///   as on no floor, when there is a floor to drop to. A route from `here` has its first leg over the body by more than
-///   the motor keeps a body on a walked leg (`Route::progress`), so every route would end off at once. Level_07 day 3,
+/// - under `here` by more than `below_walk_m` (the motor's `Feel::off_walk_below_m`, default [`path::OFF_WALK_BELOW_M`]:
+///   in a hole the grid has no floor in, below the floor beside it): as on no floor, when there is a floor to drop to. A
+///   route from `here` has its first leg over the body by more than the motor keeps a body on a walked leg
+///   (`Route::progress` with the same `below_walk_m`), so every route would end off at once. Level_07 day 3,
 ///   (54.6, 24.1, -18.7): a body that fell back from a failed jump up stood 0.91 m under the floor 0.84 m across and
 ///   3.3 m over the floor of its own column; each route from the floor over it ended off at its first tick, a replan
 ///   every 0.45 s for 126 s;
 /// - else from `here`.
-fn route_start(grid: &mapdata::grid::WalkGrid, here: Option<NodeId>, feet: Vec3) -> RouteStart {
+fn route_start(grid: &mapdata::grid::WalkGrid, here: Option<NodeId>, feet: Vec3, below_walk_m: f32) -> RouteStart {
     let Some(here) = here else {
         return RouteStart::Stand(path::stranded_floor(grid, feet));
     };
@@ -547,7 +548,7 @@ fn route_start(grid: &mapdata::grid::WalkGrid, here: Option<NodeId>, feet: Vec3)
     if up > path::OFF_ROUTE_HEIGHT_M {
         return RouteStart::Stand(Some(here));
     }
-    if -up > path::OFF_WALK_BELOW_M
+    if -up > below_walk_m
         && let Some(below) = path::stranded_floor(grid, feet)
     {
         return RouteStart::Stand(Some(below));
@@ -2351,7 +2352,7 @@ fn drive_tick_inner(
             // Standing on no floor, over the nearest floor by more than `OFF_ROUTE_HEIGHT_M` (a prop or pipe 1.5-2.5 m
             // above the floor `locate` found), or under it by more than a walked leg allows ([`route_start`]): prepend
             // `me.feet` so the drop leg off the edge stays on the route.
-            let route_from = route_start(&tactics.world.grid, here, me.feet);
+            let route_from = route_start(&tactics.world.grid, here, me.feet, bot.motor.feel.off_walk_below_m);
             let needs_stand = route_from.stands();
             if let Some(crossing::Found { goal, route, crossed, was_unshut, trap_links_shut }) = found {
                 // [#2081] The way keeps the clearance from the team's own traps, or there is none; a fallback search's way is held
