@@ -1,20 +1,21 @@
 package survarium.item
 {
    import flash.display.MovieClip;
-   import flash.geom.ColorTransform;
+   import flash.display.DisplayObject;
+   import flash.display.Shape;
+   import flash.display.Sprite;
+   import flash.geom.Rectangle;
    import flash.text.TextField;
-   import survarium.Util;
    import survarium.constants.Colors;
    import survarium.controls.FixedText;
+   import survarium.controls.InventoryList;
    import survarium.controls.ItemRendererBase;
    import survarium.controls.LabelCost;
    import survarium.core.Icon;
    import survarium.data.ItemData;
    import survarium.upgrade.UpgradeWindow;
-   import survarium.constants.ItemCondition;
    import survarium.constants.ItemPlace;
    import survarium.constants.ItemRank;
-   import survarium.constants.MoneyType;
    import survarium.constants.RendererState;
    import survarium.constants.SuperCategory;
    
@@ -49,11 +50,103 @@ package survarium.item
       
       public var equippedBorder:MovieClip;
       
+      // A shop entry of an item the account owns (shop-owned-mark.md, the owner's of 2026-11-01): a
+      // green check mark on a dark square at the top-right corner, where an owned tile shows its
+      // equipped mark. The level (top-left) and the price (bottom) stay as they are.
+      protected var _ownedMark:Shape;
+
+      private static const OWNED_X:Number = 158;
+
+      private static const OWNED_Y:Number = 6;
+
+      private static const OWNED_SIZE:Number = 18;
+
+      // An owned weapon's or armour's rename icon (item-names.md): the profiles' own (BtnRenameProfile, its art
+      // and its look: half seen, whole while the tile is pointed at), at the name bar's right end.
+      // The tile takes the clicks itself (InventoryItem: its children get no mouse), by renameHit.
+      protected var _rename:Sprite;
+
+      // the name bar (textName's background, 176 x 23 at 1, 100): the icon's right end and middle
+      private static const RENAME_RIGHT:Number = 175;
+
+      private static const RENAME_MIDDLE:Number = 111.5;
+
+      private static const RENAME_HEIGHT:Number = 21;
+
       public function ItemRendererInv()
       {
          super();
       }
+
+      protected function updateOwnedMark(show:Boolean) : void
+      {
+         if(!show)
+         {
+            if(this._ownedMark)
+            {
+               this._ownedMark.visible = false;
+            }
+            return;
+         }
+         if(!this._ownedMark)
+         {
+            this._ownedMark = new Shape();
+            this._ownedMark.graphics.beginFill(0,0.6);
+            this._ownedMark.graphics.drawRect(0,0,OWNED_SIZE,OWNED_SIZE);
+            this._ownedMark.graphics.endFill();
+            this._ownedMark.graphics.lineStyle(2.5,Colors.GREEN);
+            this._ownedMark.graphics.moveTo(4,9.5);
+            this._ownedMark.graphics.lineTo(7.5,13);
+            this._ownedMark.graphics.lineTo(14,5);
+            this._ownedMark.x = OWNED_X;
+            this._ownedMark.y = OWNED_Y;
+            addChild(this._ownedMark);
+         }
+         this._ownedMark.visible = true;
+      }
       
+      protected function updateRename(show:Boolean) : void
+      {
+         if(this._rename == null)
+         {
+            if(!show)
+            {
+               return;
+            }
+            var button:DisplayObject = new BtnRenameProfile();
+            this._rename = new Sprite();
+            this._rename.addChild(button);
+            this._rename.mouseEnabled = false;
+            this._rename.mouseChildren = false;
+            var bounds:Rectangle = button.getBounds(this._rename);
+            // its own size, as the profiles show it; smaller only when it would not fit the bar
+            if(bounds.height > RENAME_HEIGHT)
+            {
+               button.scaleX = button.scaleY = RENAME_HEIGHT / bounds.height;
+               bounds = button.getBounds(this._rename);
+            }
+            button.x -= bounds.right;
+            button.y -= bounds.top + bounds.height / 2;
+            this._rename.x = RENAME_RIGHT;
+            this._rename.y = RENAME_MIDDLE;
+            this._rename.alpha = 0.5;
+            addChild(this._rename);
+         }
+         this._rename.visible = show;
+      }
+
+      // The rename icon (null before an owned weapon was drawn): the harness's.
+      public function get renameIcon() : Sprite
+      {
+         return this._rename;
+      }
+
+      // Whether a point of the stage is on the rename icon shown.
+      public function renameHit(stageX:Number, stageY:Number) : Boolean
+      {
+         return this._rename != null && this._rename.visible && this._rename.hitTestPoint(stageX,stageY,false);
+      }
+
       protected function updateScopeBadge(item:ItemData, show:Boolean) : void
       {
          var scope:Object = null;
@@ -114,14 +207,19 @@ package survarium.item
          {
             this._loadoutBadge.alpha = contentAlpha;
          }
+         if(this._ownedMark)
+         {
+            this._ownedMark.alpha = contentAlpha;
+         }
+         if(this._rename)
+         {
+            this._rename.alpha = itemState == RendererState.ACTIVE ? 1 : 0.5;
+         }
       }
       
       override protected function updateData() : void
       {
          var nameColor:uint = 0;
-         var condition:int = 0;
-         var trackColor:uint = 0;
-         var colorTransform:ColorTransform = null;
          var isShopRow:Boolean = false;
          var item:ItemData = _data as ItemData;
          super.updateData();
@@ -129,7 +227,7 @@ package survarium.item
          var isShopItem:Boolean = item.descriptor == ItemPlace.SHOP || item.descriptor == ItemPlace.BUNDLE;
          var isOwnedItem:Boolean = !isStack && !isShopItem;
          this.bundleBackground.visible = item.fromBundle;
-         this.textName.text = item.name;
+         this.textName.fittedText = item.name;
          if(Boolean(item.rank))
          {
             if(item.rank == ItemRank.ONE)
@@ -149,10 +247,11 @@ package survarium.item
          {
             nameColor = Colors.LIGHT_GRAY;
          }
-         // Skhid: a golden item's name is gold, whatever its rank (golden_weapons.md, premium_armour.md)
+         // Skhid: a premium copy's name is its own colour, whatever its rank; gold is three rolled
+         // bonuses (golden_weapons.md, premium_armour.md)
          if(ItemFactory.isGolden(item.dictId))
          {
-            nameColor = Colors.GOLD;
+            nameColor = Colors.PREMIUM;
          }
          this.textName.textField.textColor = nameColor;
          this.textLevel.text = item.itemLevel.toString();
@@ -177,22 +276,13 @@ package survarium.item
             }
             this.equippedSprite.visible = item.equipped;
             this.equippedBorder.visible = item.equipped;
-            this.brokenIcon.visible = item.broken;
-            if(this.brokenIcon.visible)
-            {
-               this.brokenIcon.x = this.equippedSprite.visible ? 145 : 160;
-            }
+            this.brokenIcon.visible = false;
             this.paintedIcon.visible = Boolean(item.upgrades) && item.upgrades.length > 0;
             this.updateScopeBadge(item,true);
             this.updateLoadoutBadge(item.itemId,true,this.textFieldCount,this.textFieldInfo);
-            this.damageIndicator.visible = isOwnedItem && item.value < ItemCondition.FULL;
-            this.damageIndicator.track.scaleX = _data.value / ItemCondition.FULL;
-            condition = _data.value / ItemCondition.FULL * 510;
-            trackColor = Util.getColor(Math.min(510 - condition,255),Math.min(condition,255),0);
-            colorTransform = new ColorTransform();
-            colorTransform.color = trackColor;
-            this.damageIndicator.track.transform.colorTransform = colorTransform;
-            this.damageIndicator.track.alpha = 0.4;
+            this.updateRename(ItemNames.renamable(item) && item.descriptor == ItemPlace.INVENTORY && item.itemId > 0);
+            // No damage bar or broken icon: items never wear (no repair, the owner 2026-11-08).
+            this.damageIndicator.visible = false;
          }
          else
          {
@@ -203,19 +293,21 @@ package survarium.item
             this.paintedIcon.visible = false;
             this.updateScopeBadge(item,false);
             this.updateLoadoutBadge(item.itemId,isStack && !isShopItem,this.textFieldCount,this.textFieldInfo);
+            this.updateRename(false);
             this.damageIndicator.visible = false;
          }
          if(isShopItem)
          {
             this.labelCost.visible = true;
-            this.labelCost.moneyType = item.isPremium ? MoneyType.PREMIUM : MoneyType.REGULAR;
-            this.labelCost.textField.textColor = item.isPremium ? Colors.GOLD : Colors.PRICE_REG;
+            this.labelCost.textField.textColor = Colors.PRICE_REG;
             this.labelCost.cost = item.cost;
          }
          else
          {
             this.labelCost.visible = false;
          }
+         // A bundle's id is not an item's: only the shop's items.
+         this.updateOwnedMark(item.descriptor == ItemPlace.SHOP && InventoryList.owned(item.dictId));
          if(isStack && !isShopItem)
          {
             this.textFieldCount.visible = true;

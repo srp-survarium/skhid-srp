@@ -5,8 +5,10 @@ use std::num::NonZeroU16;
 use super::super::*;
 use super::{assert_bytes, bytes, h};
 use crate::v026g::lobby::client_model::{Client, Decoded};
+use crate::v026g::modifications::RerollChoices;
 use crate::v026g::prices::PriceItem;
 use crate::v026g::skills::MODIFIERS;
+use crate::v026g::dictionary::MapId;
 
 /// The TT-33 (no stack) and its ammo (a stack): 0.26g dict ids 18 and 50.
 const PISTOL: u16 = 18;
@@ -125,7 +127,7 @@ fn the_x_byte_follows_the_id() {
     // Unique: `id, unique id, body`.
     assert_eq!(signed_in(0, false).wire(0x07), h("80 07 00 00"));
     // Ordered: `id, order id, body`.
-    assert_eq!(money(1, 2).wire(0x03), h("8B 03 01000000 02000000"));
+    assert_eq!(money(1).wire(0x03), h("8B 03 01000000 00000000"));
     // 0x9F is plain: no x byte.
     assert_eq!(
         online_stats(1, 2, 3).wire(0x55),
@@ -219,13 +221,12 @@ fn the_inventory_writes_gear_and_stacks_differently() {
 }
 
 /// The tail the client reads at 0x26EF40: three lists of `u32 silver,
-/// u16 dict id`.
+/// u16 dict id` (the third, repairs, always empty).
 #[test]
 fn the_inventory_ends_with_the_money_spent_after_a_match() {
     let spent = SpentMoney {
         autobuy_ammo: vec![(120, AMMO), (7, 51)],
-        autobuy_consumables: vec![],
-        repair: vec![(0x0102_0304, PISTOL)],
+        autobuy_consumables: vec![(0x0102_0304, PISTOL)],
     };
     let message = inventory_with_spent(&[ammo(2, 50)], &spent).unwrap();
     assert_bytes(
@@ -233,8 +234,8 @@ fn the_inventory_ends_with_the_money_spent_after_a_match() {
         "89 01000000
          02000000 3200 32000000 00 00
          02  78000000 3200  07000000 3300
-         00
-         01  04030201 1200",
+         01  04030201 1200
+         00",
     );
     let mut client = Client::signed_in();
     assert_eq!(
@@ -246,13 +247,12 @@ fn the_inventory_ends_with_the_money_spent_after_a_match() {
     );
 
     // One row more than a buffer of the client holds.
-    for (list, most) in [(0, 24), (1, 18), (2, 27)] {
+    for (list, most) in [(0, 24), (1, 18)] {
         let mut spent = SpentMoney::default();
         let rows = vec![(1, AMMO); most + 1];
         match list {
             0 => spent.autobuy_ammo = rows,
-            1 => spent.autobuy_consumables = rows,
-            _ => spent.repair = rows,
+            _ => spent.autobuy_consumables = rows,
         }
         assert!(matches!(
             inventory_with_spent(&[], &spent),
@@ -270,7 +270,6 @@ fn an_item_with_times_modifications_and_upgrades() {
         item_id: 0x0A0B0C0D,
         dict_id: PISTOL,
         condition_or_stack: 755_000,
-        repair_time: 60,
         reroll_time: 90,
         modifications: vec![
             Modification {
@@ -294,7 +293,7 @@ fn an_item_with_times_modifications_and_upgrades() {
         "89 01000000
          0D0C0B0A 1200
          38850B00                 condition 75.5 x 10000
-         3C000000                 repair time
+         00000000                 repair time: always 0 (no repair)
          5A000000                 reroll time
          02  B80B0000 01  D0070000 00
          01  11000000 22000000 0807060504030201 03
@@ -308,20 +307,21 @@ fn the_own_account() {
         body: body_with(vec![sample_kit()], vec![pistol(1), ammo(2, 50)]),
         revisions: vec![7],
         active_kit: 1,
-        autobuy: true,
-        auto_repair: false,
         level: 3,
         exp_total: 1000,
         exp_level_start: 500,
         exp_next_level: 1500,
+        face: crate::v026g::faces::Faces::of_count(5).unwrap().face(3).unwrap(),
+        faces: crate::v026g::faces::Faces::of_count(5).unwrap(),
     };
     let expected = format!(
         "87 {SAMPLE_BODY}
          07000000                    revision of kit 0
          01000000                    active kit id
-         01                          autobuy
+         01                          autobuy: always on
          03                          level
-         E8030000 F4010000 DC050000  experience: total, level start, next level"
+         E8030000 F4010000 DC050000  experience: total, level start, next level
+         03 05                       srp: the face, the faces' count"
     );
     assert_bytes(&own_account(&account).unwrap(), &expected);
 }
@@ -342,38 +342,39 @@ fn an_account_with_no_kit_modifiers_has_an_empty_mask() {
         },
         revisions: vec![1],
         active_kit: 5,
-        autobuy: false,
-        auto_repair: false,
         level: 0,
         exp_total: 0,
         exp_level_start: 0,
         exp_next_level: 100,
+        face: crate::v026g::faces::Face::DEFAULT,
+        faces: crate::v026g::faces::Faces::shared(),
     };
     assert_bytes(
         &own_account(&account).unwrap(),
         "87 01 'Bob' 'SRP' 03000000 01 00
          02 05000000 'Sniper' 00000000
          0000000000000000 0000000000000000
-         01000000 05000000 00 00 00000000 00000000 64000000",
+         01000000 05000000 01 00 00000000 00000000 64000000 00 03",
     );
 }
 
 #[test]
-fn a_squad_mates_account_ends_with_its_revision() {
+fn a_squad_mates_account_ends_with_its_revision_and_face() {
     let body = body_with(vec![sample_kit()], vec![pistol(1), ammo(2, 50)]);
-    let expected = format!("88 {SAMPLE_BODY} 09000000");
-    assert_bytes(&squad_member_account(&body, 9).unwrap(), &expected);
+    let expected = format!("88 {SAMPLE_BODY} 09000000 02");
+    let face = crate::v026g::faces::Faces::of_count(3).unwrap().face(2).unwrap();
+    assert_bytes(&squad_member_account(&body, 9, face).unwrap(), &expected);
 }
 
 #[test]
 fn the_account_bodys_limits() {
     let ok = body_with(vec![sample_kit()], vec![pistol(1), ammo(2, 50)]);
-    assert!(squad_member_account(&ok, 0).is_ok());
+    assert!(squad_member_account(&ok, 0, crate::v026g::faces::Face::DEFAULT).is_ok());
 
     // A 4th kit would overwrite the item table.
     let four = body_with((1..=4).map(Kit::empty).collect(), Vec::new());
     assert_eq!(
-        squad_member_account(&four, 0),
+        squad_member_account(&four, 0, crate::v026g::faces::Face::DEFAULT),
         Err(WireError::TooMany {
             what: "kits",
             count: 4,
@@ -382,10 +383,10 @@ fn the_account_bodys_limits() {
     );
     // 69 items fit, 70 do not.
     let full = body_with(Vec::new(), (1..=69).map(pistol).collect());
-    assert!(squad_member_account(&full, 0).is_ok());
+    assert!(squad_member_account(&full, 0, crate::v026g::faces::Face::DEFAULT).is_ok());
     let over = body_with(Vec::new(), (1..=70).map(pistol).collect());
     assert!(matches!(
-        squad_member_account(&over, 0),
+        squad_member_account(&over, 0, crate::v026g::faces::Face::DEFAULT),
         Err(WireError::TooMany { most: 69, .. })
     ));
     // A slot's index is into the item table.
@@ -396,13 +397,13 @@ fn the_account_bodys_limits() {
     });
     let stale = body_with(vec![kit], vec![pistol(1)]);
     assert_eq!(
-        squad_member_account(&stale, 0),
+        squad_member_account(&stale, 0, crate::v026g::faces::Face::DEFAULT),
         Err(WireError::BadItemIndex { index: 1, items: 1 })
     );
     // A dict id the client lacks.
     let unknown = body_with(Vec::new(), vec![ItemDescr::plain(1, 9999, 1)]);
     assert_eq!(
-        squad_member_account(&unknown, 0),
+        squad_member_account(&unknown, 0, crate::v026g::faces::Face::DEFAULT),
         Err(WireError::UnknownItem(9999))
     );
     assert_eq!(
@@ -447,12 +448,12 @@ fn the_account_bodys_limits() {
         body: ok,
         revisions: Vec::new(),
         active_kit: 1,
-        autobuy: false,
-        auto_repair: false,
         level: 1,
         exp_total: 0,
         exp_level_start: 0,
         exp_next_level: 1,
+        face: crate::v026g::faces::Face::DEFAULT,
+        faces: crate::v026g::faces::Faces::shared(),
     };
     assert!(own_account(&account).is_err());
 }
@@ -469,7 +470,7 @@ fn names_are_cut_to_the_clients_buffers() {
         kits: vec![kit],
         items: Vec::new(),
     };
-    let message = squad_member_account(&body, 0).unwrap();
+    let message = squad_member_account(&body, 0, crate::v026g::faces::Face::DEFAULT).unwrap();
     let bytes = message.body();
     assert_eq!(bytes[1], 63);
     // The clan abbreviation's buffer ends where the kit count is kept.
@@ -509,7 +510,7 @@ fn prices_are_packed_as_stored_lzma2() {
 
 #[test]
 fn money_skills_and_the_small_pushes() {
-    assert_bytes(&money(2000, 1000), "8B D0070000 E8030000");
+    assert_bytes(&money(2000), "8B D0070000 00000000");
     assert_bytes(
         &level_and_skills(3, 1000, 500, 1500, &[(101, 2), (209, 1)]).unwrap(),
         "8C 03 E8030000 F4010000 DC050000 02  6500 02  D100 01",
@@ -537,36 +538,39 @@ fn money_skills_and_the_small_pushes() {
     );
     assert_bytes(&reputations(&[], 0).unwrap(), "8E 00 00");
     assert_bytes(&base_info(42, "Alice"), "8F 2A000000 'Alice'");
-    assert_bytes(&player_elo(7, 1500, 1480), "90 07000000 DC05 C805");
-    // A row: name, place, rating, change (-10).
+    // The own row: place, games (42), weapon (155).
+    let ak = Some(FavouriteWeapon { weapon: 155, games: 42 });
+    assert_bytes(&player_row(7, ak), "90 07000000 2A00 9B00");
+    // None, and games past the most a rating would move the level by.
+    assert_bytes(&player_row(7, None), "90 07000000 0000 0000");
+    let many = Some(FavouriteWeapon { weapon: 155, games: 20_000 });
+    assert_bytes(&player_row(7, many), "90 07000000 1027 9B00");
+    // A row: name, place, games, games - weapon (-113).
     assert_bytes(
-        &elo_list(
+        &ranking_list(
             10,
             &[Ranked {
                 name: "Bob".into(),
-                rating: 1500,
-                rating_before: 1510,
+                favourite: ak,
             }],
         )
         .unwrap(),
-        "91 01 'Bob' 0B000000 DC05 F6FF",
+        "91 01 'Bob' 0B000000 2A00 8FFF",
     );
     // The flush: the ranking's top as a first page, then its first row
     // again up to 255 rows.
     let top = [
         Ranked {
             name: "Bob".into(),
-            rating: 102,
-            rating_before: 100,
+            favourite: Some(FavouriteWeapon { weapon: 100, games: 102 }),
         },
         Ranked {
             name: "Al".into(),
-            rating: 98,
-            rating_before: 100,
+            favourite: None,
         },
     ];
     let flush = ranking_flush(&top).unwrap().unwrap();
-    let mut expected = h("91 FF 'Bob' 01000000 6600 0200  'Al' 02000000 6200 FEFF");
+    let mut expected = h("91 FF 'Bob' 01000000 6600 0200  'Al' 02000000 0000 0000");
     for _ in 0..253 {
         expected.extend(h("'Bob' 01000000 6600 0200"));
     }
@@ -607,6 +611,117 @@ fn a_replay_poll_is_answered_with_one_row_at_the_replay_start() {
     assert_eq!(rows[0].0, longest);
 }
 
+/// The lobby actions' answer (`lobby-prediction.md`): one row at the mark's
+/// start (2 097 500 000 is 0x7D054F60), `K1;0` a reset, `K1;1` a mark done;
+/// the start is no other reserved request's.
+#[test]
+fn an_action_mark_is_answered_with_one_row_at_its_start() {
+    assert_bytes(
+        &action_answer(ActionAnswer::Done).unwrap(),
+        "91 01 'K1;1' 604F057D 0000 0000",
+    );
+    let mut client = Client::signed_in();
+    assert_eq!(
+        client.receive(&action_answer(ActionAnswer::Reset).unwrap()).unwrap(),
+        Decoded::EloList(vec![("K1;0".into(), ACTION_MARK_START, 0, 0)])
+    );
+    const { assert!(ACTION_MARK_START > RESERVED_START) };
+    const {
+        assert!(ACTION_MARK_START > super::super::faces::FACES_LAST);
+        assert!(REROLL_PREVIEW + 9 < super::super::presets::QUICK_KEYS_BASE);
+    };
+    assert!(LobbyPick::of_start(ACTION_MARK_START).is_none());
+    assert!(super::super::presets::preset_request(ACTION_MARK_START).is_none());
+    assert!(super::super::rooms::room_request(ACTION_MARK_START, 1).is_none());
+    assert!(!(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&ACTION_MARK_START));
+}
+
+/// Weapons' names (`item-names.md`): a header at its place, then a row a
+/// name whose place is the item's id, as the client reads them; a long list
+/// on pages; the places no other reserved request's.
+#[test]
+fn item_names_are_a_header_and_a_row_a_name() {
+    use super::super::item_names::*;
+    let mut client = Client::signed_in();
+    let pages = own_names(OwnNames::Answer, &[(5, "feather"), (9, "перо")]).unwrap();
+    assert_eq!(pages.len(), 1);
+    assert_eq!(
+        client.receive(&pages[0]).unwrap(),
+        Decoded::EloList(vec![
+            ("N1;1;0;1".into(), OWN_NAMES, 0, 0),
+            ("feather".into(), 5, 0, 0),
+            ("перо".into(), 9, 0, 0),
+        ])
+    );
+    let none = viewed_names(&[]).unwrap();
+    assert_eq!(
+        client.receive(&none[0]).unwrap(),
+        Decoded::EloList(vec![("N2;0;1".into(), VIEWED_NAMES, 0, 0)])
+    );
+    let long = "я".repeat(31);
+    let many: Vec<(u32, &str)> = (1..=300).map(|id| (id, long.as_str())).collect();
+    let pages = own_names(OwnNames::Reset, &many).unwrap();
+    assert_eq!(pages.len(), 2);
+    let Decoded::EloList(rows) = client.receive(&pages[1]).unwrap() else { panic!() };
+    assert_eq!(rows[0], ("N1;0;1;2".into(), OWN_NAMES, 0, 0));
+    assert_eq!(rows.len(), 1 + 300 - NAMES_A_PAGE);
+    assert_eq!(rows[1], (long.clone(), NAMES_A_PAGE as u32 + 1, 0, 0));
+    const {
+        assert!(OWN_NAMES > RESERVED_START);
+        assert!(VIEWED_NAMES < super::super::lobby_pick::LOBBY_PICK_BASE);
+        assert!(OWN_NAMES > super::super::presets::PRESETS_LAST);
+    };
+    // The loadouts' names: a header, then a row a loadout named, its place the loadout.
+    let loadouts = loadout_names(OwnNames::Answer, &[(2, "Snipers")]).unwrap();
+    assert_eq!(loadouts.len(), 1);
+    assert_eq!(
+        client.receive(&loadouts[0]).unwrap(),
+        Decoded::EloList(vec![("N3;1;0;1".into(), LOADOUT_NAMES, 0, 0), ("Snipers".into(), 2, 0, 0)])
+    );
+    assert!(super::super::presets::preset_request(OWN_NAMES).is_none());
+    assert!(super::super::presets::preset_request(LOADOUT_NAMES).is_none());
+    const { assert!(LOADOUT_NAMES < super::super::lobby_pick::LOBBY_PICK_BASE) };
+    assert!(super::super::rooms::room_request(VIEWED_NAMES, 1).is_none());
+}
+
+/// Another player's skills, before its `93`: the header `G1;<n>` at
+/// 2 097 600 000 (0x7D06D600), the ranks with points at the next places,
+/// every name within the 63 bytes; no request's start.
+#[test]
+fn a_players_skills_are_a_header_and_rows_of_ranks() {
+    assert_bytes(
+        &player_skills(&[(101, 5), (102, 0), (203, 1)]).unwrap(),
+        "91 02 'G1;2' 00D6067D 0000 0000 '101.5,203.1' 01D6067D 0000 0000",
+    );
+    let mut client = Client::signed_in();
+    assert_eq!(
+        client.receive(&player_skills(&[]).unwrap()).unwrap(),
+        Decoded::EloList(vec![("G1;0".into(), PLAYER_SKILLS_PLACE, 0, 0)])
+    );
+    let ranks: Vec<(u16, u8)> = (0..60).map(|i| (101 + i, 5)).collect();
+    let Decoded::EloList(rows) = client.receive(&player_skills(&ranks).unwrap()).unwrap() else {
+        panic!("not a ranking list");
+    };
+    assert_eq!(rows[0].0, "G1;60");
+    let mut back = Vec::new();
+    for (i, row) in rows.iter().enumerate() {
+        assert_eq!(row.1, PLAYER_SKILLS_PLACE + i as u32);
+        assert!(row.0.len() <= limits::NAME, "{}", row.0);
+    }
+    for entry in rows[1..].iter().flat_map(|row| row.0.split(',')) {
+        let (skill, points) = entry.split_once('.').unwrap();
+        back.push((skill.parse::<u16>().unwrap(), points.parse::<u8>().unwrap()));
+    }
+    assert_eq!(back, ranks);
+    const {
+        assert!(PLAYER_SKILLS_PLACE > REROLL_PREVIEW + 9);
+        assert!(PLAYER_SKILLS_PLACE + 255 < super::super::presets::QUICK_KEYS_BASE);
+    };
+    assert!(LobbyPick::of_start(PLAYER_SKILLS_PLACE).is_none());
+    assert!(super::super::presets::preset_request(PLAYER_SKILLS_PLACE).is_none());
+    assert!(super::super::rooms::room_request(PLAYER_SKILLS_PLACE, 1).is_none());
+}
+
 /// "Player vs Bots": the status (`B1` and a row a map, from 2 050 000 000)
 /// and a choice's answer (`B2`, at the start it was asked with), as the
 /// client reads them; every name within the 63 bytes, every start above
@@ -619,13 +734,14 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         assert!(RESERVED_START < PVB_STATUS_START);
         assert!(PVB_STATUS_START + PVB_MAP_ROWS as u32 + 1 < PVB_CHOOSE_BASE);
     }
-    assert_eq!(pvb_choice_start(8, 61), 2_051_008_061);
-    assert_eq!(pvb_choice(2_051_008_061), Some((8, 61)));
-    assert_eq!(pvb_choice(2_051_010_138), Some((10, 138)));
+    assert_eq!(pvb_choice_start(8, MapId::new(61)), Some(2_051_008_061));
+    assert_eq!(pvb_choice(2_051_008_061), Some((8, MapId::new(61))));
+    assert_eq!(pvb_choice(2_051_010_138), Some((10, MapId::new(138))));
     assert_eq!(pvb_choice(PVB_CHOOSE_BASE - 1), None);
     assert_eq!(pvb_choice(PVB_CHOOSE_LAST + 1), None);
     assert_eq!(pvb_choice(PVB_CHOOSE_BASE + 256_000), None);
-    assert_eq!(pvb_choice(PVB_CHOOSE_BASE + 1_256), None);
+    assert_eq!(pvb_choice(PVB_CHOOSE_BASE + 1_256), Some((1, MapId::new(256))));
+    assert_eq!(pvb_choice_start(8, MapId::new(1000)), None);
 
     let widest = PvbNumbers {
         gear: u8::MAX,
@@ -643,17 +759,17 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         },
         sizes: vec![6, 8, 10],
         default_size: 8,
-        default_map: 61,
+        default_map: MapId::new(61),
     };
     let maps = [
         PvbMap {
-            map_id: 61,
+            map_id: MapId::new(61),
             level: 1,
             mode: 2,
             free: 4,
         },
         PvbMap {
-            map_id: 138,
+            map_id: MapId::new(138),
             level: 8,
             mode: 4,
             free: 0,
@@ -686,14 +802,14 @@ fn player_vs_bots_rows_are_ranking_rows_at_their_starts() {
         numbers: widest,
         code: PvbCode::UnknownChoice,
         default_size: u8::MAX,
-        default_map: u8::MAX,
+        default_map: MapId::new(u16::MAX),
         ..status.clone()
     };
     let header = &read(&mut client, pvb_status(&wide, &[], 1).unwrap())[0].0;
     assert!(header.len() <= limits::NAME, "{header}");
 
     assert_eq!(
-        read(&mut client, pvb_choose_ok(8, 61).unwrap()),
+        read(&mut client, pvb_choose_ok(8, MapId::new(61)).unwrap()),
         vec![("B2;ok;8;61".into(), 2_051_008_061, 0, 0)]
     );
     assert_eq!(
@@ -753,10 +869,8 @@ fn quests_are_twenty_byte_records() {
 }
 
 #[test]
-fn services_list_only_the_premium_account() {
-    assert_bytes(&services(None), "94 00");
-    // `u8 type 0, u8, u32 hours, u32`.
-    assert_bytes(&services(Some(48)), "94 01  00 00 30000000 00000000");
+fn services_are_none() {
+    assert_bytes(&services(), "94 00");
 }
 
 #[test]
@@ -815,7 +929,6 @@ fn inventory_action_answers() {
         &permitted_upgrade_detached(9, 4),
         "83 46 02 09000000 04000000",
     );
-    assert_bytes(&permitted_item_used(9), "83 46 04 09000000");
     assert_bytes(
         &permitted_reroll_window(1, 2, 3, None),
         "83 46 06 01000000 02000000 03000000 00",
@@ -825,25 +938,20 @@ fn inventory_action_answers() {
         "83 46 06 01000000 02000000 03000000 01 04000000 05000000",
     );
     assert_bytes(
-        &permitted_reroll_result(1, [2, 3, 4], 5),
+        &permitted_reroll_result(1, RerollChoices::new(&[2, 3, 4]).unwrap(), 5),
         "83 46 07 01000000 02000000 03000000 04000000 05000000",
+    );
+    // Fewer than three: -1 in the places left, which the client skips.
+    assert_bytes(
+        &permitted_reroll_result(1, RerollChoices::new(&[2, 3]).unwrap(), 5),
+        "83 46 07 01000000 02000000 03000000 FFFFFFFF 05000000",
     );
     assert_bytes(
         &permitted_modifier_chosen(1, 2, 3, [4, 5, 6]),
         "83 46 08 01000000 02000000 03000000 04000000 05000000 06000000",
     );
-    // `u8 mode, u32 item`; the consumed item unless mode 0xFE; the
-    // modification unless mode 0.
-    assert_bytes(
-        &permitted_crafted(
-            1,
-            Crafted::Nothing {
-                consumed_item_id: 2,
-            },
-        )
-        .unwrap(),
-        "83 46 09 00 01000000 02000000",
-    );
+    // `u8 mode, u32 item`, then for mode 1 the consumed item and the
+    // modification added.
     assert_bytes(
         &permitted_crafted(
             1,
@@ -851,37 +959,13 @@ fn inventory_action_answers() {
                 consumed_item_id: 2,
                 modification: 3,
             },
-        )
-        .unwrap(),
+        ),
         "83 46 09 01 01000000 02000000 03000000",
-    );
-    assert_bytes(
-        &permitted_crafted(
-            1,
-            Crafted::Removed {
-                mode: 2,
-                consumed_item_id: 2,
-                modification: 3,
-            },
-        )
-        .unwrap(),
-        "83 46 09 02 01000000 02000000 03000000",
     );
     // Mode 0xFE: the item and nothing more.
     assert_bytes(
-        &permitted_crafted(1, Crafted::Failed).unwrap(),
+        &permitted_crafted(1, Crafted::Failed),
         "83 46 09 FE 01000000",
-    );
-    assert!(
-        permitted_crafted(
-            1,
-            Crafted::Removed {
-                mode: 0xFE,
-                consumed_item_id: 2,
-                modification: 3
-            }
-        )
-        .is_err()
     );
 }
 
@@ -915,37 +999,6 @@ fn shop_answers() {
     // No profile list after the amount any more.
     assert_bytes(&permitted_sold(2, 50), "83 47 01 02000000 32000000");
     assert_bytes(&permitted_offer_bought(), "83 47 02");
-    // `u32 item, u32 v`; only for v = 0 a kit id, and for a kit its count.
-    assert_bytes(
-        &permitted_repaired(1, Repaired::Timed { repair_time: 600 }).unwrap(),
-        "83 47 03 01000000 58020000",
-    );
-    assert_bytes(
-        &permitted_repaired(1, Repaired::AtOnce).unwrap(),
-        "83 47 03 01000000 00000000 00000000",
-    );
-    assert_bytes(
-        &permitted_repaired(
-            1,
-            Repaired::WithKit {
-                kit_item_id: 4,
-                used: 1,
-            },
-        )
-        .unwrap(),
-        "83 47 03 01000000 00000000 04000000 01",
-    );
-    assert!(permitted_repaired(1, Repaired::Timed { repair_time: 0 }).is_err());
-    assert!(
-        permitted_repaired(
-            1,
-            Repaired::WithKit {
-                kit_item_id: 0,
-                used: 1
-            }
-        )
-        .is_err()
-    );
     assert_bytes(&permitted_shop_event(4).unwrap(), "83 47 04");
     assert_bytes(&permitted_shop_event(5).unwrap(), "83 47 05");
     assert!(permitted_shop_event(0).is_err());
@@ -953,8 +1006,6 @@ fn shop_answers() {
 
 #[test]
 fn kit_and_account_answers() {
-    assert_bytes(&permitted_autobuy(true), "83 49 01 01");
-    assert_bytes(&permitted_autobuy(false), "83 49 01 00");
     assert_bytes(&permitted_active_kit(2), "83 49 02 02000000");
     // `string, bool ok`, and a reason only when refused.
     assert_bytes(
@@ -969,8 +1020,7 @@ fn kit_and_account_answers() {
         &permitted_nickname_check("A b", Some(NameRefusal::Pattern)),
         "83 49 03 'A b' 00 05",
     );
-    assert_bytes(&permitted_nickname_changed(0), "83 49 04 00000000");
-    assert_bytes(&permitted_nickname_changed(77), "83 49 04 4D000000");
+    assert_bytes(&permitted_nickname_changed(), "83 49 04 00000000");
 }
 
 #[test]
@@ -1030,10 +1080,18 @@ fn friend_lists() {
         "A3 07 0200  02000000 'Bob' 'SR' 01  03000000 'Eve' 00 02",
     );
     assert_bytes(&friend_list(&[]).unwrap(), "A3 07 0000");
-    // `08, u16 n`, n x {u32 id, name}.
+    // `08, u16 n`, n x {u32 id, name}; a `<muted>` player's id marked.
     assert_bytes(
-        &ignore_list(&[(9, "Troll".into())]).unwrap(),
+        &ignore_list(&[(9, "Troll".into(), ChatMuteMode::Hidden)]).unwrap(),
         "A3 08 0100 09000000 'Troll'",
+    );
+    assert_bytes(
+        &ignore_list(&[
+            (9, "Troll".into(), ChatMuteMode::Hidden),
+            (5, "Loud".into(), ChatMuteMode::Placeholder),
+        ])
+        .unwrap(),
+        "A3 08 0200 09000000 'Troll' 05000080 'Loud'",
     );
     // `09, u16 n`, n x {u32 id, u8 status}.
     assert_bytes(
@@ -1079,7 +1137,9 @@ fn important_messages() {
 #[test]
 fn squad_info_layout() {
     // No squad: only the id.
-    assert_bytes(&squad_info(0, &[], 0, false, 0).unwrap(), "A1 00000000");
+    let picks = SquadPicks { own: Some(LobbyPick::Hangar), commander: Some(LobbyPick::Bunker) };
+    // No squad: the id and srp's bytes, the own pick alone.
+    assert_bytes(&squad_info(0, &[], 0, false, 0, picks).unwrap(), "A1 00000000 04 00");
     let members = [
         SquadMember {
             account_id: 1,
@@ -1099,19 +1159,20 @@ fn squad_info_layout() {
         },
     ];
     assert_bytes(
-        &squad_info(0x55, &members, 0, true, 3).unwrap(),
+        &squad_info(0x55, &members, 0, true, 3, picks).unwrap(),
         "A1 55000000
          02                      members
          00                      commander index
          01000000 01000000 04000000 'Alice' 01 01
          02000000 02000080 09000000 'Bob' 01 00
          01                      i am the commander
-         03000000                revision",
+         03000000                revision
+         04 03                   srp's: the own pick, the commander's",
     );
     // Three slots; a commander among them.
     let four = vec![members[0].clone(); 4];
-    assert!(squad_info(1, &four, 0, false, 0).is_err());
-    assert!(squad_info(1, &members, 2, false, 0).is_err());
+    assert!(squad_info(1, &four, 0, false, 0, picks).is_err());
+    assert!(squad_info(1, &members, 2, false, 0, picks).is_err());
 }
 
 #[test]
@@ -1126,11 +1187,6 @@ fn the_other_small_pushes() {
     assert_eq!(long.body().len(), 1 + 2 + 245 * 2);
     assert_bytes(&admin_text("a", "bc"), "A5 'a' 'bc'");
     assert_bytes(&admin_text_clear(), "A6 00");
-    assert_bytes(
-        &premium_store(7200, [1, 2, 3, 4], 0.5),
-        "A8 201C0000 01000000 02000000 03000000 04000000 0000003F",
-    );
-    assert_bytes(&premium_discount(0.25), "A9 0000803E");
     assert_bytes(&signed_out(), "AA");
 }
 
@@ -1140,6 +1196,56 @@ fn rank() -> ClanRank {
         permissions: 0x1F,
         is_default: false,
     }
+}
+
+#[test]
+fn a_clan_member_name_is_clamped_to_its_32_byte_client_buffer() {
+    // `read_clan_info` (0x271FD0) reads each member name into a 32-byte record
+    // field (stride 0x22, name at +0..+0x20), so an account name of 32..=63 --
+    // which `NAME` (63) permits -- would overflow every OTHER member's client
+    // when they read the clan info. `CLAN_MEMBER_NAME` (31) is the boundary.
+    let member = |name: &str| ClanMember {
+        account_id: 1,
+        name: name.into(),
+        rank: 0,
+        level: 7,
+        online: true,
+    };
+    let info = |name: &str| {
+        clan_info(&ClanInfo::Registered {
+            clan_id: 5,
+            name: "Wolves".into(),
+            tag: "WLF".into(),
+            ranks: Vec::new(),
+            members: vec![member(name)],
+            unknown: 0,
+            flag: false,
+            level: 1,
+            progress: [0, 0, 0, 0],
+        })
+        .unwrap()
+    };
+    // A 40-char name is written as a u8 length 31 (0x1F) + 31 bytes, never 40.
+    let wire = bytes(&info(&"A".repeat(40)));
+    assert!(
+        wire.windows(32).any(|w| w[0] == 31 && w[1..].iter().all(|&b| b == b'A')),
+        "clan member name not clamped to 31: {wire:02X?}"
+    );
+    assert!(
+        !wire.windows(2).any(|w| w[0] == 40 && w[1] == b'A'),
+        "clan member name written at its full 40 bytes"
+    );
+    // A 31-char name is at the boundary and passes through whole; 32 is cut to
+    // 31, so the client (and `client_model`) read a 31-byte name either way.
+    assert!(bytes(&info(&"B".repeat(31))).windows(32).any(|w| w[0] == 31));
+    assert!(bytes(&info(&"C".repeat(32))).windows(32).any(|w| w[0] == 31));
+    // The client model reads the member name back under the same 31-byte bound.
+    let Ok(Decoded::ClanInfo(ClanInfo::Registered { members, .. })) =
+        Client::signed_in().receive(&info(&"D".repeat(40)))
+    else {
+        panic!("clan info did not read back as Registered");
+    };
+    assert_eq!(members[0].name.len(), 31);
 }
 
 #[test]
@@ -1388,8 +1494,6 @@ fn sample_full() -> FullResult {
         bonus_reputation: 0,
         bonus_experience: 25,
     };
-    full.elo_before = 1500;
-    full.elo_after = 1512;
     full.quest_money = 1000;
     full.quest_reputation = 100;
     full.faction = 1;
@@ -1413,7 +1517,7 @@ const SAMPLE_FULL: &str = "
     00000000 0000 0000 00 00 00
     00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00
     00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00  00000000 0000 0000 00 00 00
-    DC05 E805                               elo before, after
+    0000 0000                               the rating before, after: none
     E8030000 6400 01                        quest money, reputation, faction
     5802 0000 0000                          play seconds
     00                                      the unread list: none
@@ -1555,7 +1659,9 @@ fn a_kit_may_fill_every_slot_and_modifier() {
     }
     kit.modifiers = [1.0; MODIFIERS];
     let body = body_with(vec![kit], (1..=23).map(pistol).collect());
-    let bytes = squad_member_account(&body, 0).unwrap().into_body();
+    let bytes = squad_member_account(&body, 0, crate::v026g::faces::Face::DEFAULT)
+        .unwrap()
+        .into_body();
     let kit_at = 1 + 6 + 1 + 4 + 2;
     // state, id, name, the mask of 23 slots, 23 slots.
     assert_eq!(&bytes[kit_at + 6..kit_at + 10], h("FFFF7F00"));
@@ -1566,34 +1672,19 @@ fn a_kit_may_fill_every_slot_and_modifier() {
         h("0F00000000000000 FFFFFFFFFFFFFFFF")
     );
     let items_at = mask_at + 16 + 68 * 4;
-    assert_eq!(bytes.len(), items_at + 23 * 20 + 4);
+    // The revision, then the face.
+    assert_eq!(bytes.len(), items_at + 23 * 20 + 4 + 1);
 }
 
 // ---- the two boxes of the kit window, the premium shop's records, the
 // ---- offer after a match
 
 #[test]
-fn the_autobuy_and_auto_repair_boxes_are_one_number() {
-    use crate::v026g::lobby::client_model::Permitted;
-    // `83 49 01 <state>`: bit 0 autobuy, bit 1 auto-repair.
-    assert_bytes(&permitted_auto_state(false, false), "83 49 01 00");
-    assert_bytes(&permitted_auto_state(true, false), "83 49 01 01");
-    assert_bytes(&permitted_auto_state(false, true), "83 49 01 02");
-    assert_bytes(&permitted_auto_state(true, true), "83 49 01 03");
-    let mut client = Client::signed_in();
-    assert_eq!(
-        client.receive(&permitted_auto_state(true, true)).unwrap(),
-        Decoded::Permitted(Permitted::AutoRepair { autobuy: true })
-    );
-    assert_eq!(
-        client.receive(&permitted_auto_state(true, false)).unwrap(),
-        Decoded::Permitted(Permitted::Autobuy(true))
-    );
-    // The lobby ticks its boxes for 0..=3 only: `FF` would show both off.
-    assert!(client.receive_raw(0x83, &[0x49, 0x01, 0xFF]).is_err());
-
-    // The same number in the account (`87`), after the active kit's id.
-    let account = |autobuy, auto_repair| OwnAccount {
+fn the_account_says_autobuy_is_on() {
+    // The byte after the active kit's id in the account (`87`), which the
+    // client hands to `root.set_autobuy`: bit 0 autobuy, bit 1 auto-repair.
+    // Autobuy is always on and there is no repair: 1. No `83 49 01`.
+    let account = OwnAccount {
         body: AccountBody {
             team: 0,
             name: "A".into(),
@@ -1604,86 +1695,94 @@ fn the_autobuy_and_auto_repair_boxes_are_one_number() {
         },
         revisions: Vec::new(),
         active_kit: 1,
-        autobuy,
-        auto_repair,
         level: 0,
         exp_total: 0,
         exp_level_start: 0,
         exp_next_level: 500,
+        face: crate::v026g::faces::Face::DEFAULT,
+        faces: crate::v026g::faces::Faces::shared(),
     };
-    for (autobuy, auto_repair, state) in [
-        (false, false, 0),
-        (true, false, 1),
-        (false, true, 2),
-        (true, true, 3),
-    ] {
-        let message = own_account(&account(autobuy, auto_repair)).unwrap();
-        let body = message.body();
-        // team, name, tag, protection, no kits, no items, the active kit.
-        assert_eq!(body[..13], [0, 1, b'A', 0, 10, 0, 0, 0, 0, 0, 1, 0, 0]);
-        assert_eq!(body[13], 0);
-        assert_eq!(body[14], state);
-        let Decoded::Account(read) = Client::signed_in().receive(&message).unwrap() else {
-            panic!("not the account");
-        };
-        assert_eq!((read.autobuy, read.auto_repair), (autobuy, auto_repair));
-    }
+    let message = own_account(&account).unwrap();
+    let body = message.body();
+    // team, name, tag, protection, no kits, no items, the active kit.
+    assert_eq!(body[..13], [0, 1, b'A', 0, 10, 0, 0, 0, 0, 0, 1, 0, 0]);
+    assert_eq!(body[13..15], [0, 1]);
+    let mut client = Client::signed_in();
+    assert!(client.receive(&message).is_ok());
+    let mut off = body.to_vec();
+    off[14] = 0;
+    assert!(
+        Client::signed_in()
+            .receive(&ServerMessage::from_parts(ServerId::Account, off))
+            .is_err()
+    );
+    assert!(client.receive_raw(0x83, &[0x49, 0x01, 0x01]).is_err());
 }
 
 #[test]
 fn a_shop_record_is_laid_out_as_the_client_reads_it() {
-    use crate::v026g::shop_offers;
-    let records = shop_offers::records(&shop_offers::DEFAULT_PREMIUM_PRICES);
+    // A bundle as srp offered them until 2026-12-04 (the shop offers none
+    // now, `shop_offers`): the AK-74N's (9), kind 1, 1500 gold in silver
+    // (money type 0), two items: the rifle (dict 338, 1) and its ammo
+    // (dict 7, 2000), each an item of the inventory (0 at +0x20 of the
+    // item).
+    let item = |dict_id: u32, amount: u32| ShopRecordItem {
+        dict_id,
+        amount,
+        ..ShopRecordItem::default()
+    };
+    let records = vec![
+        ShopRecord {
+            id: 8,
+            ui_key: 8,
+            kind: 1,
+            value: 200_000,
+            items: vec![item(352, 1), item(354, 1), item(333, 1), item(7, 2_000)],
+            money_type: 0,
+        },
+        ShopRecord {
+            id: 9,
+            ui_key: 9,
+            kind: 1,
+            value: 150_000,
+            items: vec![item(338, 1), item(7, 2_000)],
+            money_type: 0,
+        },
+    ];
     let message = shop(&records).unwrap();
     let body = message.body();
     assert_eq!(message.id_byte(), 0x95);
-    assert_eq!(body[..4], 14_u32.to_le_bytes());
+    assert_eq!(body[..4], 2_u32.to_le_bytes());
     let unpacked = crate::v026g::lzma2::unstore(&body[8..]).unwrap();
-    assert_eq!(unpacked.len(), 14 * 0xD0);
+    assert_eq!(unpacked.len(), 2 * 0xD0);
     let u32_at = |record: usize, offset: usize| {
         let at = record * 0xD0 + offset;
         u32::from_le_bytes(unpacked[at..at + 4].try_into().unwrap())
     };
-    // The first record: a year of premium (bundle 6), 8000 gold, kind 0,
-    // no items.
     assert_eq!(
         [
-            u32_at(0, 0x00),
-            u32_at(0, 0x04),
-            u32_at(0, 0x0C),
-            u32_at(0, 0x10),
-            u32_at(0, 0x14),
-            u32_at(0, 0xCC)
+            u32_at(1, 0x00),
+            u32_at(1, 0x04),
+            u32_at(1, 0x0C),
+            u32_at(1, 0x10),
+            u32_at(1, 0x14),
+            u32_at(1, 0xCC)
         ],
-        [6, 6, 0, 8_000, 0, 1]
-    );
-    // The ninth: the AK-74N bundle (9), kind 1, 1500 gold, two items: the
-    // rifle (dict 338, 1) and its ammo (dict 7, 2000), each an item of the
-    // inventory (0 at +0x20 of the item).
-    assert_eq!(
-        [
-            u32_at(8, 0x00),
-            u32_at(8, 0x04),
-            u32_at(8, 0x0C),
-            u32_at(8, 0x10),
-            u32_at(8, 0x14),
-            u32_at(8, 0xCC)
-        ],
-        [9, 9, 1, 1_500, 2, 1]
+        [9, 9, 1, 150_000, 2, 0]
     );
     assert_eq!(
         [
-            u32_at(8, 0x18),
-            u32_at(8, 0x18 + 0x0C),
-            u32_at(8, 0x18 + 0x20)
+            u32_at(1, 0x18),
+            u32_at(1, 0x18 + 0x0C),
+            u32_at(1, 0x18 + 0x20)
         ],
         [338, 1, 0]
     );
     assert_eq!(
         [
-            u32_at(8, 0x3C),
-            u32_at(8, 0x3C + 0x0C),
-            u32_at(8, 0x3C + 0x20)
+            u32_at(1, 0x3C),
+            u32_at(1, 0x3C + 0x0C),
+            u32_at(1, 0x3C + 0x20)
         ],
         [7, 2_000, 0]
     );
@@ -1700,7 +1799,7 @@ fn a_shop_record_is_laid_out_as_the_client_reads_it() {
     no_bundle.ui_key = 99;
     let mut odd_kind = records[0].clone();
     odd_kind.kind = 2;
-    let mut unknown_item = records[8].clone();
+    let mut unknown_item = records[1].clone();
     unknown_item.items[0].dict_id = 9_999;
     for bad in [no_bundle, odd_kind, unknown_item] {
         let message = shop(&[bad]).unwrap();
@@ -1708,36 +1807,3 @@ fn a_shop_record_is_laid_out_as_the_client_reads_it() {
     }
 }
 
-#[test]
-fn the_premium_offers_of_a8_and_a9() {
-    // `A8`: the premium seconds, the money, experience and reputation
-    // premium would add, the seconds the offer stands, the discount.
-    let message = premium_post_reward(0, 150, 60, 45, 3_600, 0.25);
-    assert_bytes(
-        &message,
-        "A8 00000000 96000000 3C000000 2D000000 100E0000 0000803E",
-    );
-    assert_eq!(
-        Client::signed_in().receive(&message).unwrap(),
-        Decoded::PremiumStore {
-            seconds: 0,
-            values: [150, 60, 45, 3_600],
-            factor: 0.25
-        }
-    );
-    assert_bytes(&premium_discount(0.25), "A9 0000803E");
-    // The client prices an offer at `value * (1 - discount)` and divides
-    // by what is left for the old price: a whole discount is refused.
-    for bad in [1.0, 1.5, -0.1, f32::NAN] {
-        assert!(
-            Client::signed_in().receive(&premium_discount(bad)).is_err(),
-            "{bad}"
-        );
-        assert!(
-            Client::signed_in()
-                .receive(&premium_post_reward(0, 1, 1, 1, 60, bad))
-                .is_err(),
-            "{bad}"
-        );
-    }
-}

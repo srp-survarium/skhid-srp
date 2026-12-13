@@ -9,6 +9,7 @@ package survarium.player
    import scaleform.clik.events.IndexEvent;
    import survarium.Util;
    import survarium.constants.Events;
+   import survarium.data.Guesses;
    import survarium.data.LocalizationData;
    import survarium.constants.ProfileState;
    
@@ -24,6 +25,9 @@ package survarium.player
       protected var _profiles:Array = [];
       
       protected var _selectedProfile:uint = 0;
+
+      // The kits the tabs were drawn from.
+      private var _tabs:Array = null;
       
       public function ProfileSelector()
       {
@@ -73,30 +77,28 @@ package survarium.player
          while(i < this._profiles.length)
          {
             this._profiles[i].index = i;
-            profileName = "«" + this._profiles[i].name + "»";
-            if(this._profiles[i].state == ProfileState.PREMIUM_ONLY)
+            profileName = "«" + Util.escapeHtml(this._profiles[i].name) + "»";
+            this._profiles[i].levelLabel = this._profiles[i].state == ProfileState.INCOMPLETE ? "" : LocalizationData.getName("clan_players_level_label") + " " + int(this._profiles[i].level).toString();
+            this._profiles[i].label = profileName;
+            if(this._profiles[i].state == ProfileState.INCOMPLETE && this._profiles[i].hint_text)
             {
-               this._profiles[i].label = Util.styledChar(this._profiles[i].name,"highlight");
-               this._profiles[i].levelLabel = "";
-               this._profiles[i].tipText = LocalizationData.getName("premium_profile_hint");
+               this._profiles[i].tipText = this._profiles[i].hint_text;
             }
             else
             {
-               this._profiles[i].levelLabel = this._profiles[i].state == ProfileState.INCOMPLETE ? "" : LocalizationData.getName("clan_players_level_label") + " " + int(this._profiles[i].level).toString();
-               this._profiles[i].label = profileName;
-               if(this._profiles[i].state == ProfileState.INCOMPLETE && this._profiles[i].hint_text)
-               {
-                  this._profiles[i].tipText = this._profiles[i].hint_text;
-               }
-               else
-               {
-                  this._profiles[i].tipText = this._profiles[i].label + "\n" + Util.styledChar(LocalizationData.getName("player_equipment_level") + " " + int(this._profiles[i].level).toString(),"highlight");
-               }
+               this._profiles[i].tipText = this._profiles[i].label + "\n" + Util.styledChar(LocalizationData.getName("player_equipment_level") + " " + int(this._profiles[i].level).toString(),"highlight");
             }
             this._profiles[i].editable = this.local;
             trace("ProfileCreated",this._profiles[i].state);
             i++;
          }
+         // The account's kits come with every answer of the server's: the tabs are drawn again
+         // only when one's name, level or state differs.
+         if(this._tabs != null && Guesses.same(this._profiles,this._tabs) && Guesses.same(this._tabs,this._profiles))
+         {
+            return;
+         }
+         this._tabs = this._profiles;
          this.tabPage.removeEventListener(IndexEvent.INDEX_CHANGE,this.onProfileSelected);
          this.tabPage.dataProvider = new DataProvider(this._profiles);
          this.tabPage.validateNow();

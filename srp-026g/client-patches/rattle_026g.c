@@ -145,13 +145,13 @@ static u8 *holder(const struct rattle *r) {
 /* The holder's modifier `index` on b (0x2D5AE0, k 1), as Spring's active. */
 static float modified(const u8 *player, u32 index, float b) {
     const u8 *mods = AT(player, P_PROFILE, u8 *) + 0x704 * AT(player, P_KIT, u8) + 0xF4;
-    return engine_apply_modifier(mods, index, b, 1.0f);
+    return engine_apply_modifier((const struct player_params_modifiers_container *)mods, index, b, 1.0f);
 }
 
 static const char RT_FILE[] = ".\\artefact_rattle_core.cpp";
 static const char RT_SERIALIZE[] = "survarium::artefact_rattle_core::serialize";
 
-static void field_u32(u8 *writer, const u32 *value, u32 line, const char *name) {
+static void field_u32(struct buffer_writer *writer, const u32 *value, u32 line, const char *name) {
     engine_write_u32(value, writer, RT_FILE, line, RT_SERIALIZE, name);
 }
 
@@ -192,15 +192,15 @@ THISCALL void rt_ui_info(struct rattle *r, u8 *out) {
 }
 
 /* +68h serialize: artefact_base's, then the time left in state 4 (Spring's 0x3119A0). */
-THISCALL void rt_serialize(struct rattle *r, u8 *writer, void *dumper) {
-    engine_artefact_serialize(r, writer, dumper);
+THISCALL void rt_serialize(struct rattle *r, struct buffer_writer *writer, u32 dumper) {
+    engine_artefact_serialize((struct artefact *)r, writer, dumper);
     if (AT(r, A_STATE, u32) == ST_ACTIVE) field_u32(writer, &r->left_ms, 0x41, "m_time_left_to_deactivate");
 }
 
 /* +6Ch deserialize: its mirror (Spring's 0x3119E0); 0 out of state 4. */
-THISCALL void rt_deserialize(struct rattle *r, u8 *reader, void *a, void *b) {
-    engine_artefact_deserialize(r, reader, a, b);
-    r->left_ms = AT(r, A_STATE, u32) == ST_ACTIVE ? read32(reader) : 0;
+THISCALL void rt_deserialize(struct rattle *r, struct buffer_reader *reader, u32 a, u32 b) {
+    engine_artefact_deserialize((struct artefact *)r, reader, a, b);
+    r->left_ms = AT(r, A_STATE, u32) == ST_ACTIVE ? read32((u8 *)reader) : 0;
 }
 
 /* artefact<artefact_rattle_core>'s (0xA06124, its RTTI locator 0xA4C044

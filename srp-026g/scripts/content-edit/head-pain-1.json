@@ -1,0 +1,82 @@
+{
+  "_about": "Pain into the head x1.5 (the owner, 2026-12-09: \"pain into the head should be x1.5\"): the brain's and the face's hit boxes give the pain pool 1.5 times what they take (bdb_coeff/pain 1 -> 1.5, every hit type that routes pain there; the head pool's share stays 1). hit_by_type 0x329FF0 multiplies the hit's damage after armour by each pool's coefficient, so a head hit's pain is 1.5 x its head damage (docs/notes/damage_model.md). The game's 1 is an int: as_float writes 1.5 as a float, which body_part_parameters' loader reads as the hips' 0.9 (the same key holds an int on some boxes and a float on others); build_content.py TYPE_CHANGES.",
+  "set": [
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[4]/hit_types/slash/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[4]/hit_types/shock/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[4]/hit_types/fire/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[4]/hit_types/ranged/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[4]/hit_types/blunt/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[5]/hit_types/slash/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[5]/hit_types/shock/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[5]/hit_types/fire/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[5]/hit_types/explosive/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[5]/hit_types/ranged/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    },
+    {
+      "file": "gameplay/hit_params/human_hit_params.options",
+      "path": "hit_params[5]/hit_types/blunt/bdb_coeff/pain",
+      "from": 1,
+      "to": 1.5,
+      "as_float": true
+    }
+  ]
+}

@@ -95,10 +95,8 @@ pub struct FullResult {
     pub components: [ScoreComponent; 3],
     pub daily: BonusBlock,
     pub premium_items: BonusBlock,
-    /// Read and not shown.
-    pub premium: BonusBlock,
-    pub elo_before: u16,
-    pub elo_after: u16,
+    // The premium account's block, read and not shown, follows: always
+    // empty (there is no premium account, the owner's of 2026-11-09).
     pub quest_money: u32,
     pub quest_reputation: u16,
     /// The faction the reputation is with.
@@ -121,9 +119,6 @@ impl FullResult {
             components: Default::default(),
             daily: BonusBlock::default(),
             premium_items: BonusBlock::default(),
-            premium: BonusBlock::default(),
-            elo_before: 0,
-            elo_after: 0,
             quest_money: 0,
             quest_reputation: 0,
             faction: 0,
@@ -217,10 +212,13 @@ fn write_full(writer: &mut Writer, full: &FullResult) -> Result<(), WireError> {
     }
     write_bonus(writer, &full.daily);
     write_bonus(writer, &full.premium_items);
-    write_bonus(writer, &full.premium);
+    // The premium account's, empty.
+    write_bonus(writer, &BonusBlock::default());
+    // The rating before and after the match (`statistics_rating`): none
+    // since 2026-12-08, and the lobby movie shows neither.
     writer
-        .u16(full.elo_before)
-        .u16(full.elo_after)
+        .u16(0)
+        .u16(0)
         .u32(full.quest_money)
         .u16(full.quest_reputation)
         .u8(full.faction);

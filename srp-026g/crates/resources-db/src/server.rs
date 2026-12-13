@@ -8,8 +8,9 @@
 //! lowest first. It takes the files the server reads ([`is_read`]): every
 //! file under `gameplay/`, the game's texts in the languages of srp's web
 //! page ([`LOCALIZATIONS`]), and each project's `client_project` cut to its
-//! `server_objects` ([`server_objects_of`]): srp reads a map's respawn
-//! points and battery containers there, and the rest of a project, its
+//! `server_objects` and the objects a world saves ([`objects_of`]): srp
+//! reads a map's respawn points and battery containers there, and checks a
+//! world's game objects against the others; the rest of a project, its
 //! world (0.6 to 1.2 MB each, 60 MB for 0.26g's 73), is the client's. Each
 //! file is read from the archive whose file is seen, and checked against
 //! that archive's table: its size, and the table's CRC-32 of its bytes
@@ -20,7 +21,16 @@
 //! sha256 and the URLs the players download it from, in the order they try
 //! them: the patches server, and mirrors). The server tells the players'
 //! updater which patches to fetch from it ([`Provenance::offered`]): it can
-//! only offer the patches it runs on. The same inputs give the same bytes.
+//! only offer the patches it runs on. It may name the game's archive too
+//! ([`GameArchive`]): not made of, and not read, but pinned with the
+//! release, which the server offers at `GET /game`. The same inputs give the
+//! same bytes.
+//!
+//! [`CLIP_LENGTHS`] holds the length in frames of every animation clip the
+//! archives seen together have ([`ClipLengths`], [`crate::clips`]): the clips
+//! are the client's, but a few lengths say how long the game's actions last
+//! (a reload from empty against a reload with a round left), which the
+//! server cannot know without them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
@@ -29,29 +39,81 @@ use std::path::{Path, PathBuf};
 
 use sha2::{Digest, Sha256};
 
+use crate::checked::{CHECKED, Checked};
 use crate::overlay::Overlay;
 use crate::{Archive, Error, crc32};
 
 /// The files of `gameplay/` are read whole.
 pub const GAMEPLAY: &str = "gameplay/";
 /// A project is there when `projects/<project>/client_project` is; the
-/// data keeps its `server_objects` ([`server_objects_of`]).
+/// data keeps its `server_objects` and its world's objects ([`objects_of`]).
 pub const PROJECTS: &str = "projects/";
 pub const PROJECT_MARKER: &str = "/client_project";
 /// The table of a project the data keeps.
 pub const SERVER_OBJECTS: &str = "server_objects";
-/// The game's texts in the languages of srp's web page (its names of the
-/// maps and modes), read whole.
-pub const LOCALIZATIONS: [&str; 2] = [
+/// The list of a project's client objects, of which the data keeps those a
+/// world saves ([`WORLD_OBJECTS`]).
+pub const CLIENT_OBJECTS: &str = "client_objects";
+/// The `game_object_type`s of the client objects a world saves in its game
+/// objects (`simple_game_project::insert` 0x285750; effect zones save
+/// nothing): srp reads a world's game objects with them.
+pub const WORLD_OBJECTS: [&str; 3] = ["damage_zone", "resupply_zone", "generic_anomaly_core"];
+/// The other `game_object_type`s of the players' projects (stock 0.26g and
+/// every live patch, 116 projects, 2026-11-07): these save nothing in a
+/// world's game objects. Every upload of 118 live recordings of rev 50 (over
+/// 50,000 worlds of 40 maps, every type here but `lpv_occluder` and `track`
+/// on them) reads exactly with [`WORLD_OBJECTS`] alone; `track` is the lobby
+/// scene's camera, `lpv_occluder` lighting (LIKELY, by its name). A type of
+/// neither list stops the data ([`objects_of`]): whether the game saves it
+/// is not known, and if it does, srp would refuse every world of the map.
+pub const UNSAVED_OBJECTS: [&str; 17] = [
+    "ambient_light",
+    "artefact_container",
+    "collision_geometry",
+    "decal",
+    "effect_zone",
+    "environment",
+    "environment_probe",
+    "light",
+    "lpv_occluder",
+    "object_sound",
+    "particle",
+    "skeleton_visual",
+    "track",
+    "vegetation",
+    "victory_items_spawn_box",
+    "volume_fog",
+    "wire_set",
+];
+/// The game's texts in the languages of srp's web page, which are the
+/// game's own twelve (its names of the maps, modes and items), read whole;
+/// in the order of the game's language list (`localization_026g.py`
+/// `LANGUAGES`). Data made before a language was listed has no file of it:
+/// its texts are then the English ones.
+pub const LOCALIZATIONS: [&str; 12] = [
     "localization/english/localization",
     "localization/ukrainian/localization",
+    "localization/russian/localization",
+    "localization/german/localization",
+    "localization/polish/localization",
+    "localization/serbian/localization",
+    "localization/czech/localization",
+    "localization/hungarian/localization",
+    "localization/finnish/localization",
+    "localization/belarusian/localization",
+    "localization/croatian/localization",
+    "localization/portuguese/localization",
 ];
 /// What the data was made of ([`Provenance`]).
 pub const PROVENANCE: &str = "srp/provenance";
-/// The first line of [`PROVENANCE`]. Data 3 keeps each project's
-/// `server_objects` and the [`LOCALIZATIONS`]; data 2 had the projects
-/// empty, and is refused by name.
-pub const FORMAT: &str = "skhid server game data 3";
+/// The length of every animation clip ([`ClipLengths`]). A file added to
+/// data 3 (and kept in data 4): data made without it has no lengths.
+pub const CLIP_LENGTHS: &str = "srp/clip_lengths";
+/// The first line of [`PROVENANCE`]. Data 4 keeps each project's
+/// `server_objects` and its [`WORLD_OBJECTS`], and the [`LOCALIZATIONS`];
+/// data 3 had the server objects alone, data 2 the projects empty: both are
+/// refused by name.
+pub const FORMAT: &str = "skhid server game data 4";
 
 /// The game's archive, in its game folder.
 pub const RESOURCES_DB: &str = "resources.db";
@@ -69,20 +131,47 @@ pub fn is_read(path: &str) -> bool {
 
 /// The `client_project` `bytes`, a binary config, cut to its
 /// `server_objects` as they are (its respawn points, battery containers,
-/// spawners and stations): a config of that one table, or of none for a
-/// project without it (`lobby_scene/day`). A project that is not a config
-/// is refused: the game could not load it either.
-pub fn server_objects_of(bytes: &[u8]) -> Result<Vec<u8>, String> {
+/// spawners and stations) and its `client_objects` of the
+/// [`WORLD_OBJECTS`] types, each as it is, in their order: a config of those
+/// two tables, or of what the project has of them (`lobby_scene/day` has
+/// neither). A project that is not a config is refused: the game could not
+/// load it either.
+pub fn objects_of(bytes: &[u8]) -> Result<Vec<u8>, String> {
     use binary_config_parser::tree::ConfigValue;
     let project = ConfigValue::parse(bytes).map_err(|cause| cause.to_string())?;
     if !matches!(project, ConfigValue::Named(_)) {
         return Err("not a binary config of named values".into());
     }
+    let objects = project.get(CLIENT_OBJECTS).map(ConfigValue::children).unwrap_or_default();
+    for object in &objects {
+        match object.get("game_object_type").and_then(ConfigValue::as_str) {
+            Some(kind) if WORLD_OBJECTS.contains(&kind) || UNSAVED_OBJECTS.contains(&kind) => {}
+            kind => {
+                return Err(format!(
+                    "a client object of type {kind:?}, which srp does not know: whether a world \
+                     saves it in its game objects is not known (resources_db::server::\
+                     WORLD_OBJECTS, UNSAVED_OBJECTS)"
+                ));
+            }
+        }
+    }
+    let saved = |object: &&ConfigValue| {
+        object
+            .get("game_object_type")
+            .and_then(ConfigValue::as_str)
+            .is_some_and(|kind| WORLD_OBJECTS.contains(&kind))
+    };
     let kept = project
         .entries()
         .iter()
-        .filter(|(name, _)| name == SERVER_OBJECTS)
-        .cloned()
+        .filter_map(|(name, value)| match name.as_str() {
+            SERVER_OBJECTS => Some((name.clone(), value.clone())),
+            CLIENT_OBJECTS => Some((
+                name.clone(),
+                ConfigValue::Indexed(value.children().into_iter().filter(saved).cloned().collect()),
+            )),
+            _ => None,
+        })
         .collect();
     ConfigValue::Named(kept)
         .to_bytes()
@@ -98,6 +187,20 @@ fn content(what: impl Into<String>) -> Error {
 /// leading zero); `None` for any other name, which the game does not mount.
 pub fn patch_number(name: &str) -> Option<u32> {
     let digits = name.strip_prefix(PATCH_PREFIX)?;
+    let n: u32 = digits.parse().ok()?;
+    (n.to_string() == digits && (1..=LAST_PATCH).contains(&n)).then_some(n)
+}
+
+/// What a base's file is called before its revision: a base is one archive
+/// of what `resources.db` and the patches up to that revision showed
+/// (`release/build-base`), which players' games mount as their
+/// `resources.db`. Server data made of one names it by this name.
+pub const BASE_PREFIX: &str = "resources.db.base_";
+
+/// The revision of the base called `name` (`resources.db.base_<n>`, n as a
+/// patch's); `None` for any other name: the game's own `resources.db`.
+pub fn base_revision(name: &str) -> Option<u32> {
+    let digits = name.strip_prefix(BASE_PREFIX)?;
     let n: u32 = digits.parse().ok()?;
     (n.to_string() == digits && (1..=LAST_PATCH).contains(&n)).then_some(n)
 }
@@ -273,6 +376,66 @@ impl Input {
     }
 }
 
+/// The game's archive, from which the players' updater installs the
+/// original game (`client/updater/README.md`, "Mirrors"): its file name,
+/// size and sha256, pinned with the release (`release/game.tsv`), and the
+/// URLs it is downloaded from, in their order. The data is not made of it:
+/// it is named so that the server offers it (`GET /game`) as it offers the
+/// patches.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GameArchive {
+    pub input: Input,
+    /// 1 to [`MAX_URLS`], each one the updater takes ([`check_urls`]).
+    pub urls: Vec<String>,
+}
+
+impl GameArchive {
+    /// A row of the release's list as one argument: `<name> <sha256>
+    /// <size> <url> [<url>...]`, one space apart. The name is of letters,
+    /// digits, `.`, `_` and `-`, and not one the game mounts.
+    pub fn parse_row(row: &str) -> Result<Self, String> {
+        let words: Vec<&str> = row.split(' ').collect();
+        let [name, sha256, size, urls @ ..] = &words[..] else {
+            return Err(format!("{row:?} is not <name> <sha256> <size> <url>..."));
+        };
+        let urls: Vec<String> = urls.iter().map(|url| (*url).to_owned()).collect();
+        let archive = Self::of(name, size, sha256, urls)?;
+        Ok(archive)
+    }
+
+    fn of(name: &str, size: &str, sha256: &str, urls: Vec<String>) -> Result<Self, String> {
+        if name.is_empty()
+            || name == RESOURCES_DB
+            || name.starts_with(PATCH_PREFIX)
+            || !name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'_' | b'-'))
+        {
+            return Err(format!(
+                "{name:?}: the game's archive is named of letters, digits, . _ -, and not as an \
+                 archive the game mounts"
+            ));
+        }
+        let size = size_of(size)
+            .filter(|&size| size > 0)
+            .ok_or_else(|| format!("{name}: {size:?} is not a size"))?;
+        if !is_sha256(sha256) {
+            return Err(format!(
+                "{name}: {sha256:?} is not a sha256 (64 lowercase hex)"
+            ));
+        }
+        check_urls(&urls).map_err(|why| format!("{name}: {why}"))?;
+        Ok(Self {
+            input: Input {
+                name: name.to_owned(),
+                size,
+                sha256: sha256.to_owned(),
+            },
+            urls,
+        })
+    }
+}
+
 /// A patch the data was made of.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Patch {
@@ -292,25 +455,29 @@ impl Patch {
 }
 
 /// What server game data was made of: `resources.db`, and the patches over
-/// it in the game's order (ascending n).
+/// it in the game's order (ascending n); and the game's archive the release
+/// pins, when it names one.
 ///
-/// As text ([`PROVENANCE`]), the [`FORMAT`] line, a line for `resources.db`
-/// and a line for each patch, fields by one space, the patch's URLs last
-/// (a URL has no space):
+/// As text ([`PROVENANCE`]), the [`FORMAT`] line, a line for `resources.db`,
+/// one for the game's archive when there is one, and a line for each patch,
+/// fields by one space, the URLs last (a URL has no space):
 ///
 /// ```text
 /// skhid server game data 3
 /// db resources.db 6285533906 <sha256>
+/// game survarium-026g.7z 2906544103 <sha256> http://203.0.113.5/survarium-026g.7z https://mirror.example/g
 /// patch resources.db.patch_14 43691157 <sha256> http://203.0.113.5/resources.db.patch_14
 /// patch resources.db.patch_15 1048576 <sha256> http://203.0.113.5/resources.db.patch_15 https://mirror.example/p15
 /// ```
 ///
 /// A patch of one URL is written as before mirrors were (the data of a
 /// patch with one URL is the same bytes); an srp before them refuses a
-/// line of more (loudly: "a wrong line").
+/// line of more (loudly: "a wrong line"), as an srp before the game's line
+/// refuses that line.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Provenance {
     pub db: Input,
+    pub game: Option<GameArchive>,
     pub patches: Vec<Patch>,
 }
 
@@ -332,6 +499,16 @@ impl Provenance {
     pub fn text(&self) -> String {
         let db = &self.db;
         let mut text = format!("{FORMAT}\ndb {} {} {}\n", db.name, db.size, db.sha256);
+        if let Some(game) = &self.game {
+            let input = &game.input;
+            text.push_str(&format!(
+                "game {} {} {} {}\n",
+                input.name,
+                input.size,
+                input.sha256,
+                game.urls.join(" ")
+            ));
+        }
         for patch in &self.patches {
             let input = &patch.input;
             text.push_str(&format!(
@@ -349,8 +526,9 @@ impl Provenance {
         let mut lines = text.lines();
         if lines.next() != Some(FORMAT) {
             return Err(content(format!(
-                "{PROVENANCE} does not start {FORMAT:?}: data of another srp-game-data (data 2 kept \
-                 the projects empty: build it again with this srp's srp-game-data)"
+                "{PROVENANCE} does not start {FORMAT:?}: data of another srp-game-data (data 3 kept \
+                 no world objects, data 2 the projects empty: build it again with this srp's \
+                 srp-game-data)"
             )));
         }
         let wrong = |line: &str| content(format!("{PROVENANCE}: a wrong line: {line:?}"));
@@ -367,6 +545,22 @@ impl Provenance {
             _ => None,
         }
         .ok_or_else(|| wrong(line))?;
+        let mut lines = lines.peekable();
+        let game = match lines
+            .peek()
+            .copied()
+            .map(|line| line.split(' ').collect::<Vec<_>>())
+        {
+            Some(words) if words.first() == Some(&"game") => {
+                let line = lines.next().unwrap_or_default();
+                let [_, name, size, sha256, ref urls @ ..] = words[..] else {
+                    return Err(wrong(line));
+                };
+                let urls = urls.iter().map(|url| (*url).to_owned()).collect();
+                Some(GameArchive::of(name, size, sha256, urls).map_err(|_| wrong(line))?)
+            }
+            _ => None,
+        };
         let mut patches: Vec<Patch> = Vec::new();
         for line in lines {
             let patch = match line.split(' ').collect::<Vec<_>>()[..] {
@@ -387,7 +581,7 @@ impl Provenance {
             .ok_or_else(|| wrong(line))?;
             patches.push(patch);
         }
-        Ok(Self { db, patches })
+        Ok(Self { db, game, patches })
     }
 
     /// What the server offers the players' updater: each patch, in the
@@ -412,6 +606,82 @@ pub struct PatchFile {
     pub urls: Vec<String>,
 }
 
+/// The first line of [`CLIP_LENGTHS`].
+const CLIP_LENGTHS_HEADER: &str = "skhid clip lengths 1";
+/// A clip is a file of this extension in the archive; the configs name it
+/// without, under [`CLIP_ROOT`].
+const CLIP_EXTENSION: &str = ".b-spline";
+/// The configs name a clip by its path in the archive, under this.
+const CLIP_ROOT: &str = "resources/";
+
+/// The length in frames (30 a second) of the animation clips, by the name
+/// the game's configs give them (`resources/animations/.../reload`).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ClipLengths(BTreeMap<String, f32>);
+
+impl ClipLengths {
+    /// The name the configs give the clip in the archive file `path`, if it
+    /// is one.
+    pub fn name_of(path: &str) -> Option<String> {
+        let name = path.strip_suffix(CLIP_EXTENSION)?;
+        Some(format!("{CLIP_ROOT}{name}"))
+    }
+
+    pub fn insert(&mut self, name: String, frames: f32) {
+        self.0.insert(name, frames);
+    }
+
+    /// The length of the clip `name` in frames.
+    pub fn get(&self, name: &str) -> Option<f32> {
+        self.0.get(name).copied()
+    }
+
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// The file's text: the header, then a line `<name>TAB<frames>` per
+    /// clip, by name.
+    pub fn text(&self) -> String {
+        let mut text = format!("{CLIP_LENGTHS_HEADER}\n");
+        for (name, frames) in &self.0 {
+            text.push_str(&format!("{name}\t{frames}\n"));
+        }
+        text
+    }
+
+    /// The lengths [`text`](Self::text) wrote; anything else is refused.
+    pub fn parse(text: &str) -> Result<Self, Error> {
+        let mut lines = text.lines();
+        if lines.next() != Some(CLIP_LENGTHS_HEADER) {
+            return Err(content(format!(
+                "{CLIP_LENGTHS}: not a clip length list (it starts with `{CLIP_LENGTHS_HEADER}`)"
+            )));
+        }
+        let mut clips = Self::default();
+        for line in lines {
+            let (name, frames) = line.split_once('\t').ok_or_else(|| {
+                content(format!("{CLIP_LENGTHS}: `{line}` is not `name<TAB>frames`"))
+            })?;
+            let frames: f32 = frames
+                .parse()
+                .ok()
+                .filter(|frames: &f32| frames.is_finite() && *frames >= 0.0)
+                .ok_or_else(|| {
+                    content(format!("{CLIP_LENGTHS}: `{line}`: frames are not a length"))
+                })?;
+            if clips.0.insert(name.to_owned(), frames).is_some() {
+                return Err(content(format!("{CLIP_LENGTHS}: `{name}` is twice in it")));
+            }
+        }
+        Ok(clips)
+    }
+}
+
 /// What one archive gave the server's data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Given {
@@ -431,8 +701,15 @@ pub struct Built {
     pub gameplay: usize,
     /// The projects.
     pub projects: usize,
+    /// The clips [`CLIP_LENGTHS`] has a length of, and the ones that could
+    /// not be read (they have none).
+    pub clips: usize,
+    pub clips_unread: usize,
     /// What each archive gave: `resources.db`, then the patches in order.
     pub given: Vec<Given>,
+    /// The files a match asks the players' games to hash
+    /// ([`crate::checked`]), each once.
+    pub checked: usize,
 }
 
 /// `patches` in the game's order, by their n. A patch must be called as the
@@ -465,15 +742,25 @@ fn in_order(patches: &[PatchFile]) -> Result<Vec<(u32, &PatchFile)>, Error> {
     Ok(numbered)
 }
 
-/// What the data of `db` and `patches` says it was made of: the patches in
-/// the game's order. Each file is read through once, to hash it.
-pub fn provenance_of(db: &Path, patches: &[PatchFile]) -> Result<Provenance, Error> {
-    provenance_in_order(db, &in_order(patches)?)
+/// What the data of `db` and `patches` (and the game's archive `game`) says
+/// it was made of: the patches in the game's order. Each file is read
+/// through once, to hash it.
+pub fn provenance_of(
+    db: &Path,
+    patches: &[PatchFile],
+    game: Option<&GameArchive>,
+) -> Result<Provenance, Error> {
+    provenance_in_order(db, &in_order(patches)?, game)
 }
 
-fn provenance_in_order(db: &Path, patches: &[(u32, &PatchFile)]) -> Result<Provenance, Error> {
+fn provenance_in_order(
+    db: &Path,
+    patches: &[(u32, &PatchFile)],
+    game: Option<&GameArchive>,
+) -> Result<Provenance, Error> {
     Ok(Provenance {
         db: Input::of(db)?,
+        game: game.cloned(),
         patches: patches
             .iter()
             .map(|&(number, patch)| {
@@ -488,11 +775,12 @@ fn provenance_in_order(db: &Path, patches: &[(u32, &PatchFile)]) -> Result<Prove
 }
 
 /// The server's game data of `db` with `patches` over it in the game's
-/// order ([`provenance_of`]). Only the archives' tables and the server's
-/// files are read from them, and each file once more to hash it.
-pub fn build(db: &Path, patches: &[PatchFile]) -> Result<Built, Error> {
+/// order ([`provenance_of`]), naming the game's archive `game` when given.
+/// Only the archives' tables and the server's files are read from them, and
+/// each file once more to hash it.
+pub fn build(db: &Path, patches: &[PatchFile], game: Option<&GameArchive>) -> Result<Built, Error> {
     let patches = in_order(patches)?;
-    let provenance = provenance_in_order(db, &patches)?;
+    let provenance = provenance_in_order(db, &patches, game)?;
     let paths: Vec<&Path> = std::iter::once(db)
         .chain(patches.iter().map(|(_, patch)| patch.path.as_path()))
         .collect();
@@ -504,10 +792,12 @@ pub fn build(db: &Path, patches: &[PatchFile]) -> Result<Built, Error> {
     let mut opened = Vec::new();
     let mut given = Vec::new();
     let mut seen = BTreeSet::new();
-    for path in paths {
+    let mut tables = BTreeMap::new();
+    for (path, name) in paths.into_iter().zip(&names) {
         let at = |cause: &dyn std::fmt::Display| content(format!("{}: {cause}", path.display()));
         let file = File::open(path).map_err(|cause| at(&cause))?;
-        let archive = Archive::new(file).map_err(|cause| at(&cause))?;
+        let (archive, table) = Archive::with_table(file).map_err(|cause| at(&cause))?;
+        tables.insert(format!("@table/{name}"), crate::checked::Sum::of(&table).map_err(|cause| at(&cause))?);
         let mut files = 0;
         let mut replaced = 0;
         for (file, _) in archive.files_under("").filter(|(file, _)| is_read(file)) {
@@ -539,7 +829,7 @@ pub fn build(db: &Path, patches: &[PatchFile]) -> Result<Built, Error> {
             )));
         }
         let kept = if path.starts_with(PROJECTS) {
-            server_objects_of(&bytes)
+            objects_of(&bytes)
                 .map_err(|why| content(format!("{}: {path}: {why}", names[index])))?
         } else {
             bytes
@@ -557,14 +847,58 @@ pub fn build(db: &Path, patches: &[PatchFile]) -> Result<Built, Error> {
     if gameplay == 0 {
         return Err(content(format!("{} has no {GAMEPLAY}", names.join(" + "))));
     }
+    let (lengths, clips_unread) = clip_lengths(&mut overlay, &names)?;
+    let clips = lengths.len();
+    files.insert(CLIP_LENGTHS.to_owned(), lengths.text().into_bytes());
+    let mut checked = Checked::of(&mut overlay)?;
+    checked.always.extend(tables.keys().cloned());
+    checked.files.extend(tables);
+    files.insert(CHECKED.to_owned(), checked.text().into_bytes());
     files.insert(PROVENANCE.to_owned(), provenance.text().into_bytes());
     Ok(Built {
         bytes: crate::write::write(&files)?,
         provenance,
         gameplay,
         projects,
+        clips,
+        clips_unread,
         given,
+        checked: checked.files.len(),
     })
+}
+
+/// The length of every clip the archives seen together have, and how many
+/// could not be read (a clip of a shape this reader does not know has no
+/// length, and the server goes on without it).
+fn clip_lengths<R: Read + Seek>(
+    overlay: &mut Overlay<R>,
+    names: &[String],
+) -> Result<(ClipLengths, usize), Error> {
+    let clips: Vec<(String, String, usize, crate::Entry)> = overlay
+        .files_under("")
+        .filter_map(|(path, index, entry)| {
+            Some((path.to_owned(), ClipLengths::name_of(path)?, index, *entry))
+        })
+        .collect();
+    let mut lengths = ClipLengths::default();
+    let mut unread = 0;
+    for (path, name, index, entry) in clips {
+        let bytes = overlay
+            .read(&path)
+            .map_err(|cause| content(format!("{}: {cause}", names[index])))?
+            .expect("a listed file");
+        if bytes.len() != entry.size as usize || crc32(&bytes) != entry.hash {
+            return Err(content(format!(
+                "{}: {path}: its bytes are not those its table says (size {}, CRC-32 {:08x})",
+                names[index], entry.size, entry.hash
+            )));
+        }
+        match crate::clips::length_in_frames(&bytes) {
+            Ok(frames) => lengths.insert(name, frames),
+            Err(_) => unread += 1,
+        }
+    }
+    Ok((lengths, unread))
 }
 
 /// What [`read`] found in server game data.

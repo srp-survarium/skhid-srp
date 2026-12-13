@@ -1,252 +1,44 @@
-//! What the premium shop (lobby 0x95, `lobby.md` §2.18) offers: premium
-//! account time and the bundles of `shop_bundles_dict`.
+//! What the premium shop (lobby 0x95, `lobby.md` §2.18) offers: nothing.
+//! There is no premium account (the owner, 2026-11-09: what it paid, every
+//! account is paid, `docs/notes/premium.md`), so the dictionary's seven
+//! premium-time bundles (ids 1..=7) were offered by no record, and since
+//! 2026-12-04 neither are its seven item bundles (ids 8..=14; the owner:
+//! "we need to also get rid of sellable bundles"). The lobby is sent the
+//! shop with no record, and a `47 02` is refused.
 //!
-//! What is the game's own:
-//! - **The fourteen offers** are the dictionary's bundles: a 0x95 record
-//!   names one by its id (the client looks its name, description and icon
-//!   up in `shop_bundles_dict` by the record's u32 at +0x04; 0x2CAC10,
-//!   PROVEN), so nothing else can be offered there.
-//! - **How long each premium offer lasts**: its description in the
-//!   localization (`st_premium_3_day_descr` "(72 hours)", `..._week_descr`
-//!   "(7 days)", `..._month_descr` "(30 days)", "(90 days)", "(180 days)",
-//!   "(365 days)", `st_premium_day_descr` "(24 hours)"). PROVEN.
-//! - **What each bundle holds**: its description (`st_ak74n_bundle_descr`:
-//!   "Improved AK-74N, 2000 rounds of 5.45x39 7N6M ammo", and so on).
-//!   PROVEN for the names and counts; that an "improved" weapon is the
-//!   dictionary's `*_premium` copy and the starter bundles' jacket and
-//!   pants the `*_4_premium` ones is LIKELY (they are the only copies with
-//!   fixed modifications, and nothing else gives them out).
-//!
-//! No price is in the client. What the sources of the time give
-//! (`docs/notes/progression_sources.md` §6):
-//! - **a bundle's price** ([`Bundle::gold`]): the wiki's `Bundles` page of
-//!   2015-01-22 (revision 7866, written for 0.26h): AK-74N 1,500, Bandit
-//!   2,000, Survivor 2,000, Lancaster 300, Vityaz 700, SR-3M Vikhr 5,000,
-//!   VSS Vintorez 5,000 gold. PROVEN (wiki of the time). The premium
-//!   copies' own `base_cost` (1,200, 500, 2,500 ...) is not the bundle's
-//!   price; the lobby still uses it for selling such an item back.
-//! - **90 days of premium: 2,500 gold**. LIKELY: the official news of the
-//!   "winter weekend" sale of January 2015 says three months at 40 % off
-//!   save $10, so $25, and 1,000 gold was $10.
-//!
-//! The owner's choice: the other six premium times of
-//! [`DEFAULT_PREMIUM_PRICES`] (no price of the time was found).
-//! The operator may replace the list (`SRP_PREMIUM_PRICES`, read by
-//! `session::v026g::premium`).
-//!
-//! An offer's id (what `47 02` names) is its bundle id.
+//! What the bundles held is in the shop on its own (the owner, 2026-12-04:
+//! "if something is not sellable, we should sell it for the normal silver
+//! price from that bundle"; `docs/notes/premium.md`, "The bundles").
 //!
 //! # Premium items one by one
 //!
-//! A 0x95 record can only be premium time or a bundle, so the other
-//! premium items (the vouchers, the premium camouflages and decals, the
-//! AK-74N) go where the client has a place for them: the price list
-//! (0x8A), which the shop's window fills its list from whatever the
-//! category (`GangShop.setupShopItems`; it has icons for vouchers, decals
-//! and camouflages), and whose buy dialog pays gold for an item the
-//! dictionary calls premium (`MessageAsk`: `_money_type = isPremium`).
-//! PROVEN for the window. [choice] srp lists every premium item with a
-//! price that no bundle holds, at its `base_cost` in gold, under seller 0
-//! (sold to everyone): [`premium_price_list`]. The items of a bundle are
-//! sold by their bundle. The items of [`prices::NOT_SOLD`] (the Russian and
-//! Belarusian flags and coats of arms, the flag of the USSR and the red
-//! star; the owner's choice of 2026-10-18)
-//! are sold neither way.
+//! A 0x95 record can only be premium time or a bundle, so the premium
+//! items (the premium camouflages and decals, the AK-74N, the golden
+//! weapons and premium armour still in the game) go where the client has a
+//! place for them: the price list (0x8A), which the shop's window fills its
+//! list from whatever the category (`GangShop.setupShopItems`; it has icons
+//! for vouchers, decals and camouflages); the stock buy dialog paid gold for
+//! an item the dictionary calls premium (`MessageAsk`: `_money_type =
+//! isPremium`), srp's lobby movie pays silver for every item. PROVEN for
+//! the window. [choice] srp lists every premium item with a price at its
+//! `base_cost` (silver, `items.tsv`), under seller 0 (sold to everyone):
+//! [`premium_price_list`]. The items no shop sells ([`prices::is_not_sold`]:
+//! the Russian and Belarusian flags and coats of arms, the flag of the USSR
+//! and the red star, the owner's choice of 2026-10-18; the copies no longer
+//! in the game) are not listed.
 
 use super::dictionary::Dictionary;
-use super::lobby::{ShopRecord, ShopRecordItem};
 use super::prices::{self, PriceItem};
 
-/// `money_type` / `currency_type` of a record: gold (the lobby's
-/// `isPremium`; 0 is silver).
-pub const GOLD: u32 = 1;
-/// A record's kind (+0x0C): premium time for the `set_premium_store` list.
-pub const KIND_PREMIUM: u32 = 0;
-/// A record's kind: a bundle for the shop's list (`setup_bundle_data`).
-pub const KIND_BUNDLE: u32 = 1;
-/// An item of a record (+0x20) that is an item of the inventory: the only
-/// ones the client lists as a bundle's contents (0x228A00).
-pub const ITEM_OF_INVENTORY: u32 = 0;
-
-/// A premium offer: `(bundle id, days)`, longest first. The lobby turns the
-/// list round for its window (`LobbyMenu.set_premium_store`:
-/// `value.reverse()`), so the window shows the shortest first.
-pub const PREMIUM_OFFERS: [(u8, u32); 7] =
-    [(6, 365), (5, 180), (4, 90), (3, 30), (2, 7), (1, 3), (7, 1)];
-
-/// What the premium offers cost in gold unless the operator says
-/// otherwise, in the order of [`PREMIUM_OFFERS`]. The 90 days are 2,500
-/// (LIKELY: $25 in the official sale news of January 2015; see the module).
-/// The rest is the owner's choice (2026-10-12), set around the 90 days so
-/// that a longer time is cheaper a day: a day 100, 3 days 200, a week 400,
-/// a month 1,000, 180 days 4,500, a year 8,000.
-pub const DEFAULT_PREMIUM_PRICES: [u32; 7] = [8_000, 4_500, 2_500, 1_000, 400, 200, 100];
-
-/// A bundle: its id, its price and what it holds, `(item name, units)`; 1
-/// unit of an item that is no stack.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Bundle {
-    pub bundle_id: u8,
-    /// Its price in gold: the wiki's `Bundles` page of 2015-01-22 (revision
-    /// 7866, 0.26h). PROVEN (wiki of the time).
-    pub gold: u32,
-    pub items: &'static [(&'static str, u32)],
-}
-
-/// The seven bundles of items (ids 8..=14), by id.
-pub const BUNDLES: [Bundle; 7] = [
-    // "Bandit" bundle: jacket, pants, an enhanced Uzi, 2000 rounds.
-    Bundle {
-        bundle_id: 8,
-        gold: 2_000,
-        items: &[
-            ("bm_torso_4_premium", 1),
-            ("bm_legs_4_premium", 1),
-            ("uzi_premium", 1),
-            ("ammo_9x19p_para", 2000),
-        ],
-    },
-    Bundle {
-        bundle_id: 9,
-        gold: 1_500,
-        items: &[("ak_74n_premium", 1), ("ammo_5.45x39_7n6m", 2000)],
-    },
-    // "1000 12x70 rounds, buckshot".
-    Bundle {
-        bundle_id: 10,
-        gold: 300,
-        items: &[("izh_27_lancaster_premium", 1), ("ammo_12mm_buck", 1000)],
-    },
-    Bundle {
-        bundle_id: 11,
-        gold: 5_000,
-        items: &[("sr3m_premium", 1), ("ammo_sp6", 2000)],
-    },
-    Bundle {
-        bundle_id: 12,
-        gold: 700,
-        items: &[("vityaz_premium", 1), ("ammo_9x19p_para", 2000)],
-    },
-    Bundle {
-        bundle_id: 13,
-        gold: 5_000,
-        items: &[("vss_premium", 1), ("ammo_sp5", 1000)],
-    },
-    // "Survivor" bundle: jacket, pants, an improved Kiparis, 1000 rounds
-    // of 9x18 PM.
-    Bundle {
-        bundle_id: 14,
-        gold: 2_000,
-        items: &[
-            ("scav_torso_4_premium", 1),
-            ("scav_legs_4_premium", 1),
-            ("kiparis_premium", 1),
-            ("ammo_9x18_makarov", 1000),
-        ],
-    },
-];
-
-impl Bundle {
-    /// The bundle's items by dict id: `(dict id, units, is a stack)`.
-    pub fn contents(&self, dictionary: &Dictionary) -> Vec<(u16, u32, bool)> {
-        self.items
-            .iter()
-            .filter_map(|&(name, units)| {
-                let item = dictionary.item_named(name)?;
-                Some((item.dict_id, units, item.is_stack))
-            })
-            .collect()
-    }
-
-    /// What it costs in gold ([`Bundle::gold`]).
-    pub fn price(&self, _dictionary: &Dictionary) -> u32 {
-        self.gold
-    }
-}
-
-/// What an offer id names.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Offer {
-    /// Premium time; `index` is its place in [`PREMIUM_OFFERS`].
-    Premium {
-        index: usize,
-        days: u32,
-    },
-    Bundle(&'static Bundle),
-}
-
-/// The offer `47 02` names, if there is one.
-pub fn offer(offer_id: u32) -> Option<Offer> {
-    if let Some(index) = PREMIUM_OFFERS
-        .iter()
-        .position(|&(id, _)| u32::from(id) == offer_id)
-    {
-        return Some(Offer::Premium {
-            index,
-            days: PREMIUM_OFFERS[index].1,
-        });
-    }
-    BUNDLES
-        .iter()
-        .find(|bundle| u32::from(bundle.bundle_id) == offer_id)
-        .map(Offer::Bundle)
-}
-
-/// The records of 0x95: the premium offers at `premium_prices` (gold, in
-/// the order of [`PREMIUM_OFFERS`]), then the bundles.
-pub fn records(premium_prices: &[u32; 7]) -> Vec<ShopRecord> {
-    let dictionary = Dictionary::shared();
-    let premium = PREMIUM_OFFERS
-        .iter()
-        .zip(premium_prices)
-        .map(|(&(bundle_id, _), &price)| ShopRecord {
-            id: bundle_id.into(),
-            ui_key: bundle_id.into(),
-            kind: KIND_PREMIUM,
-            value: price,
-            // No item is counted for a discount label: srp sells at one
-            // price (the label is computed from items of kind 1 at +0x1C,
-            // 0x228280).
-            items: Vec::new(),
-            money_type: GOLD,
-        });
-    let bundles = BUNDLES.iter().map(|bundle| ShopRecord {
-        id: bundle.bundle_id.into(),
-        ui_key: bundle.bundle_id.into(),
-        kind: KIND_BUNDLE,
-        value: bundle.price(dictionary),
-        items: bundle
-            .contents(dictionary)
-            .into_iter()
-            .map(|(dict_id, units, _)| ShopRecordItem {
-                dict_id: dict_id.into(),
-                amount: units,
-                kind: ITEM_OF_INVENTORY,
-                ..ShopRecordItem::default()
-            })
-            .collect(),
-        money_type: GOLD,
-    });
-    premium.chain(bundles).collect()
-}
-
-/// The premium items the shop sells one by one, by `dict_id`: the cost is
-/// gold.
+/// The premium items sold one by one, by `dict_id`.
 pub fn premium_price_list() -> &'static [PriceItem] {
     static SHARED: std::sync::OnceLock<Vec<PriceItem>> = std::sync::OnceLock::new();
     SHARED.get_or_init(|| {
-        let dictionary = Dictionary::shared();
-        let bundled: Vec<u16> = BUNDLES
-            .iter()
-            .flat_map(|bundle| bundle.contents(dictionary))
-            .map(|(dict_id, _, _)| dict_id)
-            .collect();
-        dictionary
+        Dictionary::shared()
             .items
             .iter()
             .filter(|item| item.is_premium && item.base_cost > 0)
             .filter(|item| !prices::is_not_sold(item))
-            .filter(|item| !bundled.contains(&item.dict_id))
             .map(|item| PriceItem {
                 cost: item.base_cost,
                 dict_id: item.dict_id,
@@ -257,7 +49,7 @@ pub fn premium_price_list() -> &'static [PriceItem] {
     })
 }
 
-/// The gold price of a premium item sold one by one.
+/// The price of a premium item sold one by one.
 pub fn premium_price(dict_id: u16) -> Option<&'static PriceItem> {
     let list = premium_price_list();
     list.binary_search_by_key(&dict_id, |price| price.dict_id)
@@ -266,8 +58,8 @@ pub fn premium_price(dict_id: u16) -> Option<&'static PriceItem> {
 }
 
 /// The whole price list the lobby is sent (0x8A): the shop's
-/// ([`prices::price_list`], silver; an item two factions sell has two
-/// records) and the premium items (gold), by `dict_id` and seller.
+/// ([`prices::price_list`]; an item two factions sell has two records) and
+/// the premium items, all in silver, by `dict_id` and seller.
 pub fn price_list() -> &'static [PriceItem] {
     static SHARED: std::sync::OnceLock<Vec<PriceItem>> = std::sync::OnceLock::new();
     SHARED.get_or_init(|| {
@@ -285,235 +77,91 @@ pub fn price_list() -> &'static [PriceItem] {
 mod tests {
     use super::*;
 
-    #[test]
-    fn premium_items_are_sold_for_their_gold_price() {
-        let dictionary = Dictionary::shared();
-        let id = |name: &str| dictionary.item_named(name).unwrap().dict_id;
-        // The vouchers.
-        let cost = |name: &str| premium_price(id(name)).map(|price| price.cost);
-        assert_eq!(cost("repair_voucher"), Some(50));
-        assert_eq!(cost("rename_account_voucher"), Some(250));
-        assert_eq!(cost("drop_card"), Some(100));
-        assert_eq!(cost("premium_voucher_1d"), Some(50));
-        assert_eq!(cost("ak_74n"), Some(1500));
-        // A bundle's items are the bundle's to sell; the shop's own items
-        // and money are not premium.
-        assert_eq!(cost("ak_74n_premium"), None);
-        assert_eq!(cost("scav_torso_4_premium"), None);
-        assert_eq!(cost("ammo_5.45x39_7n6m"), None);
-        assert_eq!(cost("premium_money"), None);
-        let list = premium_price_list();
-        assert!(list.iter().all(|price| {
-            let item = dictionary.item(price.dict_id).unwrap();
-            item.is_premium && price.cost == item.base_cost && price.faction_id == 0
-        }));
-        // Cosmetics are most of them.
-        let cosmetics = list
-            .iter()
-            .filter(|price| matches!(dictionary.item(price.dict_id).unwrap().category, 25 | 26))
-            .count();
-        assert!(cosmetics > 50, "{cosmetics}");
-        // The whole list has each item once for each of its sellers, in
-        // order.
-        let whole = price_list();
-        assert_eq!(whole.len(), prices::price_list().len() + list.len());
-        assert!(whole.windows(2).all(|pair| {
-            (pair[0].dict_id, pair[0].faction_id) < (pair[1].dict_id, pair[1].faction_id)
-        }));
+    fn dict(name: &str) -> u16 {
+        Dictionary::shared().item_named(name).unwrap().dict_id
     }
 
-    /// `prices::NOT_SOLD` (2026-10-18): the gold list is every premium item
-    /// with a price that no bundle holds but those six, and neither list
-    /// the lobby is sent has them.
+    /// The decals no shop sells (2026-10-18, `prices::is_not_sold`), the
+    /// three vouchers removed (2026-11-08) and the copies retired
+    /// (2026-12-04): the premium list is every other premium item with a
+    /// price, and neither list the lobby is sent has them.
     #[test]
-    fn the_gold_list_leaves_out_what_is_not_sold() {
+    fn the_premium_list_leaves_out_what_is_not_sold() {
         let dictionary = Dictionary::shared();
-        let excluded: Vec<u16> = prices::NOT_SOLD
+        let excluded: Vec<u16> = dictionary
+            .items
             .iter()
-            .map(|&(name, _)| dictionary.item_named(name).unwrap().dict_id)
+            .filter(|item| item.is_premium && prices::is_not_sold(item))
+            .map(|item| item.dict_id)
             .collect();
-        assert_eq!(excluded.len(), 6);
+        let retired = dictionary.items.iter().filter(|item| item.retired_for.is_some()).count();
+        // Those of `items.tsv` the test data has: the eleven of 2026-12-04 but the MP7A1
+        // "Legend" (a Skhid item) and, of the fifteen of 2026-12-06, the SR-3M's copy.
+        assert_eq!(retired, 11);
+        assert_eq!(excluded.len(), 9 + retired);
         for &dict_id in &excluded {
             assert_eq!(premium_price(dict_id), None);
             assert!(price_list().iter().all(|price| price.dict_id != dict_id));
         }
-        let bundled: Vec<u16> = BUNDLES
-            .iter()
-            .flat_map(|bundle| bundle.contents(dictionary))
-            .map(|(dict_id, _, _)| dict_id)
-            .collect();
-        let gold: Vec<u16> = dictionary
+        let kept: Vec<u16> = dictionary
             .items
             .iter()
             .filter(|item| item.is_premium && item.base_cost > 0)
             .map(|item| item.dict_id)
-            .filter(|dict_id| !bundled.contains(dict_id))
-            .collect();
-        let listed: Vec<u16> = premium_price_list().iter().map(|p| p.dict_id).collect();
-        assert_eq!(listed.len(), gold.len() - excluded.len());
-        let kept: Vec<u16> = gold
-            .into_iter()
             .filter(|dict_id| !excluded.contains(dict_id))
             .collect();
+        let listed: Vec<u16> = premium_price_list().iter().map(|p| p.dict_id).collect();
         assert_eq!(listed, kept);
-        // The other 77 premium flags and coats of arms stay at 300 gold.
+        // The other 77 premium flags and coats of arms stay at their 300
+        // gold, in silver.
         let decals = premium_price_list()
             .iter()
             .filter(|price| dictionary.item(price.dict_id).unwrap().category == 26)
-            .inspect(|price| assert_eq!(price.cost, 300))
+            .inspect(|price| assert_eq!(price.cost, 30_000))
             .count();
         assert_eq!(decals, 83 - 6);
     }
 
+    /// What the bundles held is sold on its own (2026-12-04), the copies
+    /// retired since as their plain items (the SR-3M, 2026-12-06).
     #[test]
-    fn every_offer_is_a_bundle_of_the_dictionary() {
-        let dictionary = Dictionary::shared();
-        let mut ids: Vec<u8> = PREMIUM_OFFERS
-            .iter()
-            .map(|&(id, _)| id)
-            .chain(BUNDLES.iter().map(|bundle| bundle.bundle_id))
-            .collect();
-        ids.sort_unstable();
-        let known: Vec<u8> = dictionary.bundles.iter().map(|bundle| bundle.id).collect();
-        assert_eq!(ids, known);
-        // The premium offers are the `premium_*` configs, the durations
-        // their names'.
-        let cfg = |id: u8| {
-            let bundle = dictionary.bundles.iter().find(|b| b.id == id).unwrap();
-            bundle
-                .cfg
-                .trim_start_matches("gameplay/bundles/")
-                .trim_end_matches("_bundle.options")
-                .to_owned()
-        };
-        let named: Vec<(String, u32)> = PREMIUM_OFFERS
-            .iter()
-            .map(|&(id, days)| (cfg(id), days))
-            .collect();
-        let expected = [
-            ("premium_1_year", 365),
-            ("premium_6_month", 180),
-            ("premium_3_month", 90),
-            ("premium_1_month", 30),
-            ("premium_1_week", 7),
-            ("premium_3_day", 3),
-            ("premium_1_day", 1),
-        ];
-        for (index, (name, days)) in expected.into_iter().enumerate() {
-            assert_eq!(named[index], (name.to_owned(), days));
+    fn what_the_bundles_held_is_sold_on_its_own() {
+        let sold = |name: &str| price_list().iter().any(|price| price.dict_id == dict(name));
+        for name in [
+            "bm_torso_4",
+            "bm_legs_4",
+            "uzi",
+            "ak_74n",
+            "izh_27_lancaster",
+            "sr3m",
+            "vityaz",
+            "vss",
+            "scav_torso_4",
+            "scav_legs_4",
+            "kiparis",
+            "ammo_9x19p_para",
+            "ammo_5.45x39_7n6m",
+            "ammo_12mm_buck",
+            "ammo_sp6",
+            "ammo_sp5",
+            "ammo_9x18_makarov",
+        ] {
+            assert!(sold(name), "{name}");
         }
-        assert_eq!(cfg(9), "ak74n");
-        assert_eq!(cfg(14), "scavenger_starter");
-    }
-
-    #[test]
-    fn bundles_hold_items_of_the_dictionary() {
-        let dictionary = Dictionary::shared();
-        for bundle in &BUNDLES {
-            let contents = bundle.contents(dictionary);
-            // Every name is an item.
-            assert_eq!(contents.len(), bundle.items.len(), "{bundle:?}");
-            // Gear once, ammo by the round.
-            for &(dict_id, units, is_stack) in &contents {
-                assert_eq!(units == 1, !is_stack, "dict {dict_id}");
-            }
-            // Its ammo is its weapon's.
-            let weapon = contents.iter().find(|&&(dict_id, _, _)| {
-                matches!(dictionary.item(dict_id).unwrap().category, 8 | 13..=17)
-            });
-            let ammo = contents.iter().find(|&&(_, _, is_stack)| is_stack);
-            let (weapon, ammo) = (weapon.unwrap().0, ammo.unwrap().0);
-            assert!(dictionary.compatible(weapon, ammo), "{bundle:?}");
-            assert!(bundle.price(dictionary) > 0);
+        for name in [
+            "bm_torso_4_premium",
+            "bm_legs_4_premium",
+            "uzi_premium",
+            "ak_74n_premium",
+            "izh_27_lancaster_premium",
+            "vityaz_premium",
+            "vss_premium",
+            "scav_torso_4_premium",
+            "scav_legs_4_premium",
+            "kiparis_premium",
+            "sr3m_premium",
+        ] {
+            assert!(!sold(name), "{name}");
         }
-        let price = |id: u8| {
-            BUNDLES
-                .iter()
-                .find(|bundle| bundle.bundle_id == id)
-                .unwrap()
-                .price(dictionary)
-        };
-        // The wiki's seven prices of January 2015, by the bundles' configs.
-        let cfg = |id: u8| {
-            let bundle = dictionary.bundles.iter().find(|b| b.id == id).unwrap();
-            bundle
-                .cfg
-                .trim_start_matches("gameplay/bundles/")
-                .trim_end_matches("_bundle.options")
-                .to_owned()
-        };
-        let mut priced: Vec<(String, u32)> = BUNDLES
-            .iter()
-            .map(|bundle| (cfg(bundle.bundle_id), price(bundle.bundle_id)))
-            .collect();
-        priced.sort();
-        let expected = [
-            ("ak74n", 1_500),
-            ("blackmarket_starter", 2_000),
-            ("izh27", 300),
-            ("scavenger_starter", 2_000),
-            ("sr3m", 5_000),
-            ("vityaz", 700),
-            ("vss", 5_000),
-        ];
-        assert_eq!(priced.len(), expected.len());
-        for ((name, gold), (expected_name, expected_gold)) in priced.iter().zip(expected) {
-            assert_eq!((name.as_str(), *gold), (expected_name, expected_gold));
-        }
-    }
-
-    #[test]
-    fn an_offer_is_found_by_its_bundle_id() {
-        assert_eq!(offer(7), Some(Offer::Premium { index: 6, days: 1 }));
-        assert_eq!(
-            offer(6),
-            Some(Offer::Premium {
-                index: 0,
-                days: 365
-            })
-        );
-        assert!(matches!(offer(9), Some(Offer::Bundle(bundle)) if bundle.bundle_id == 9));
-        assert_eq!(offer(0), None);
-        assert_eq!(offer(15), None);
-    }
-
-    #[test]
-    fn the_records_are_the_premium_times_then_the_bundles() {
-        let records = records(&DEFAULT_PREMIUM_PRICES);
-        assert_eq!(records.len(), 14);
-        assert!(records[..7].iter().all(|r| r.kind == KIND_PREMIUM));
-        assert!(records[7..].iter().all(|r| r.kind == KIND_BUNDLE));
-        assert!(records.iter().all(|r| r.money_type == GOLD));
-        assert!(records.iter().all(|r| r.id == r.ui_key));
-        // A day, the last of the list (the window's first).
-        assert_eq!((records[6].id, records[6].value), (7, 100));
-        // 90 days: 2,500 gold, the one price with a source.
-        assert_eq!((records[2].id, records[2].value), (4, 2_500));
-        assert_eq!(PREMIUM_OFFERS[2], (4, 90));
-        // The owner's prices for the other times; a longer time costs
-        // more in all and less a day.
-        assert_eq!(
-            DEFAULT_PREMIUM_PRICES,
-            [8_000, 4_500, 2_500, 1_000, 400, 200, 100]
-        );
-        for pair in PREMIUM_OFFERS
-            .windows(2)
-            .zip(DEFAULT_PREMIUM_PRICES.windows(2))
-        {
-            let ((longer, shorter), prices) = ((pair.0[0].1, pair.0[1].1), pair.1);
-            assert!(longer > shorter && prices[0] > prices[1]);
-            assert!(prices[0] * shorter < prices[1] * longer);
-        }
-        assert!(records[6].items.is_empty());
-        // The AK-74N bundle: the rifle and 2000 rounds.
-        let ak = records.iter().find(|r| r.id == 9).unwrap();
-        assert_eq!(ak.value, 1_500);
-        assert_eq!(
-            ak.items
-                .iter()
-                .map(|item| (item.dict_id, item.amount, item.kind))
-                .collect::<Vec<_>>(),
-            [(338, 1, 0), (7, 2000, 0)]
-        );
     }
 }

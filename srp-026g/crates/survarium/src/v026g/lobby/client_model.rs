@@ -19,7 +19,7 @@
 //! - a non-zero search step in 0x85, LZMA2 payloads of the exact size.
 //!
 //! It keeps what the client keeps where a later message depends on it: the
-//! inventory (changed by 0x89, purchases, sales, uses, repairs and drops),
+//! inventory (changed by 0x89, purchases, sales, uses and drops),
 //! the friend count (0xA3 09) and the important messages waiting for an
 //! answer.
 
@@ -27,13 +27,14 @@ use std::fmt;
 use std::num::NonZeroU16;
 
 use super::super::dictionary::Dictionary;
+use super::super::faces::{Face, Faces};
 use super::super::lzma2;
-use super::super::modifications::Modifications;
+use super::super::modifications::{Modifications, RerollChoices};
 use super::super::prices::PriceItem;
 use super::super::skills::MODIFIERS;
 use super::push::{
     AccountBody, Bought, ClientState, Crafted, FULL_CONDITION, ItemDescr, Kit, KitSlot,
-    Modification, NameRefusal, OwnAccount, QuestRecord, Repaired, ServicePrices, ShopRecord,
+    Modification, NO_CHOICE, NameRefusal, OwnAccount, QuestRecord, ServicePrices, ShopRecord,
     ShopRecordItem, SpentMoney, Upgrade,
 };
 use super::requests::id as client_id;
@@ -128,7 +129,7 @@ pub enum Permitted {
     },
     RerollResult {
         item_id: u32,
-        choices: [u32; 3],
+        choices: RerollChoices,
         reroll_time: u32,
     },
     ModifierChosen {
@@ -147,16 +148,6 @@ pub enum Permitted {
         amount: u32,
     },
     OfferBought,
-    Repaired {
-        item_id: u32,
-        repaired: Repaired,
-    },
-    /// `83 49 01` with auto-repair off: the autobuy box.
-    Autobuy(bool),
-    /// `83 49 01` with auto-repair on.
-    AutoRepair {
-        autobuy: bool,
-    },
     ActiveKit(u32),
     NicknameCheck {
         nickname: String,
@@ -228,6 +219,7 @@ pub enum Decoded {
     SquadMemberAccount {
         body: AccountBody,
         revision: u32,
+        face: Face,
     },
     Inventory {
         items: Vec<ItemDescr>,
@@ -256,21 +248,24 @@ pub enum Decoded {
         ranked_players: u32,
         nickname: String,
     },
+    /// The own row of the Players page: the games with its favourite weapon
+    /// and the weapon (`push::player_row`), where the stock had a rating and
+    /// the rating before.
     PlayerElo {
         place: u32,
-        rating: u16,
-        rating_before: u16,
+        games: u16,
+        weapon: u16,
     },
-    /// `(name, place, rating, change)`.
+    /// `(name, place, games, games - weapon)` (`push::ranking_list`).
     EloList(Vec<(String, u32, u16, i16)>),
     Quests(Vec<QuestRecord>),
     PlayerDetails {
         discarded: FullResult,
         player: AccountBody,
     },
-    Services {
-        premium_hours: Option<u32>,
-    },
+    /// `94`: the account's services; srp sends none (there is no premium
+    /// account).
+    Services,
     Shop(Vec<ShopRecord>),
     UnlockedFactions(u8),
     MatchStats {
@@ -316,6 +311,9 @@ pub enum Decoded {
         commander_index: u8,
         i_am_commander: bool,
         revision: u32,
+        /// srp's last two bytes: the receiver's lobby pick and its
+        /// commander's (0 none).
+        picks: [u8; 2],
     },
     ChatText {
         sender_type: u8,
@@ -345,12 +343,6 @@ pub enum Decoded {
     },
     AdminText(String, String),
     AdminTextClear,
-    PremiumStore {
-        seconds: u32,
-        values: [u32; 4],
-        factor: f32,
-    },
-    PremiumDiscount(f32),
     SignedOut,
 }
 
@@ -373,15 +365,6 @@ impl<'a> Reader<'a> {
     }
     fn bool(&mut self) -> Result<bool, ModelError> {
         Ok(self.u8()? != 0)
-    }
-    /// The autobuy and auto-repair boxes: the lobby ticks them for 0..=3
-    /// only (`LobbyMenu.set_autobuy` compares the number with 1, 2 and 3),
-    /// so any other value would show both off.
-    fn auto_state(&mut self) -> Result<u8, ModelError> {
-        match self.u8()? {
-            state @ 0..=3 => Ok(state),
-            _ => Err(self.bad("an autobuy state past 3")),
-        }
     }
     fn u16(&mut self) -> Result<u16, ModelError> {
         let bytes = self.take(2)?;
@@ -445,6 +428,24 @@ impl<'a> Reader<'a> {
     }
     fn bad(&self, what: &'static str) -> ModelError {
         ModelError::Bad(self.id, what)
+    }
+    /// srp's face byte (`face-choice.md`): a face the data lists.
+    fn face(&mut self) -> Result<Face, ModelError> {
+        let index = self.u8()?;
+        Faces::shared()
+            .face(u32::from(index))
+            .ok_or_else(|| self.bad("a face the game data does not list"))
+    }
+
+    /// srp's count of the faces after the face: the game data's.
+    fn faces(&mut self) -> Result<Faces, ModelError> {
+        let count = self.u8()?;
+        let faces = Faces::shared();
+        if count == faces.count() {
+            Ok(faces)
+        } else {
+            Err(self.bad("a count of faces that is not the game data's"))
+        }
     }
 }
 
@@ -709,7 +710,6 @@ impl Client {
                     .iter_mut()
                     .find(|item| item.item_id == *item_id);
                 let consumed = match (*crafted, item) {
-                    (Crafted::Nothing { consumed_item_id }, _) => consumed_item_id,
                     (
                         Crafted::Added {
                             consumed_item_id,
@@ -725,20 +725,6 @@ impl Client {
                         }
                         consumed_item_id
                     }
-                    (
-                        Crafted::Removed {
-                            consumed_item_id,
-                            modification,
-                            ..
-                        },
-                        item,
-                    ) => {
-                        if let Some(item) = item {
-                            item.modifications
-                                .retain(|held| held.id != modification || held.state);
-                        }
-                        consumed_item_id
-                    }
                     (Crafted::Failed, _) => 0,
                 };
                 self.inventory.retain(|item| item.item_id != consumed);
@@ -747,23 +733,6 @@ impl Client {
                 if *ticket_item_id != 0 =>
             {
                 self.take_from(*ticket_item_id, |_| Some(1));
-            }
-            Decoded::Permitted(Permitted::Repaired { item_id, repaired }) => {
-                if let Some(item) = self
-                    .inventory
-                    .iter_mut()
-                    .find(|item| item.item_id == *item_id)
-                {
-                    item.condition_or_stack = FULL_CONDITION;
-                    item.repair_time = match repaired {
-                        Repaired::Timed { repair_time } => *repair_time,
-                        _ => 0,
-                    };
-                }
-                if let Repaired::WithKit { kit_item_id, used } = repaired {
-                    let used = u32::from(*used);
-                    self.take_from(*kit_item_id, |_| Some(used));
-                }
             }
             Decoded::Drop {
                 item,
@@ -860,10 +829,11 @@ impl Client {
         lobby_form: bool,
     ) -> Result<ItemDescr, ModelError> {
         let condition_or_stack = r.u32()?;
-        let (mut repair_time, mut reroll_time) = (0, 0);
+        let mut reroll_time = 0;
         if !is_stack {
             if lobby_form {
-                repair_time = r.u32()?;
+                // repair_time: srp has no repair, and writes 0.
+                r.u32()?;
             }
             reroll_time = r.u32()?;
         }
@@ -895,7 +865,6 @@ impl Client {
             item_id,
             dict_id,
             condition_or_stack,
-            repair_time,
             reroll_time,
             modifications,
             upgrades,
@@ -1061,13 +1030,21 @@ impl Client {
                     }
                     7 => {
                         let item_id = r.u32()?;
-                        let choices = [r.u32()?, r.u32()?, r.u32()?];
-                        // Each is looked up as a modification (0x29F717).
-                        for choice in choices {
-                            if !Modifications::shared().is_known(choice, false) {
-                                return Err(ModelError::UnknownModification(choice));
-                            }
+                        // Three places; one of -1 is skipped (0x29F6A9), each
+                        // other looked up as a modification (0x29F717).
+                        let places = [r.u32()?, r.u32()?, r.u32()?];
+                        let offered: Vec<u32> =
+                            places.into_iter().filter(|&id| id != NO_CHOICE).collect();
+                        if let Some(&unknown) = offered
+                            .iter()
+                            .find(|&&id| !Modifications::shared().is_known(id, false))
+                        {
+                            return Err(ModelError::UnknownModification(unknown));
                         }
+                        let choices = RerollChoices::new(&offered).ok_or(ModelError::Bad(
+                            ServerId::Permitted,
+                            "a reroll offers none, or one twice",
+                        ))?;
                         Permitted::RerollResult {
                             item_id,
                             choices,
@@ -1096,36 +1073,34 @@ impl Client {
                         if self.find(item_id).is_none() {
                             return Err(ModelError::NotInInventory(item_id));
                         }
-                        // Mode 0xFE ends here (0x275A31).
-                        let consumed_item_id = if mode != 0xFE { r.u32()? } else { 0 };
-                        let modification = if !matches!(mode, 0 | 0xFE) {
-                            r.u32()?
-                        } else {
-                            0
-                        };
-                        // The window shows the consumed item's dictionary
-                        // entry as the crafted one's, and the modification
-                        // from its table.
-                        if mode != 0xFE && self.find(consumed_item_id).is_none() {
-                            return Err(ModelError::NotInInventory(consumed_item_id));
-                        }
-                        if !matches!(mode, 0 | 0xFE)
-                            && !Modifications::shared().is_known(modification, false)
-                        {
-                            return Err(ModelError::UnknownModification(modification));
-                        }
                         let crafted = match mode {
-                            0 => Crafted::Nothing { consumed_item_id },
-                            1 => Crafted::Added {
-                                consumed_item_id,
-                                modification,
-                            },
+                            // Mode 0xFE ends here (0x275A31).
                             0xFE => Crafted::Failed,
-                            mode => Crafted::Removed {
-                                mode,
-                                consumed_item_id,
-                                modification,
-                            },
+                            1 => {
+                                let consumed_item_id = r.u32()?;
+                                let modification = r.u32()?;
+                                // The window shows the consumed item's
+                                // dictionary entry as the crafted one's, and
+                                // the modification from its table.
+                                if self.find(consumed_item_id).is_none() {
+                                    return Err(ModelError::NotInInventory(consumed_item_id));
+                                }
+                                if !Modifications::shared().is_known(modification, false) {
+                                    return Err(ModelError::UnknownModification(modification));
+                                }
+                                Crafted::Added {
+                                    consumed_item_id,
+                                    modification,
+                                }
+                            }
+                            // The game's "nothing happened" (0) and "one
+                            // fewer" (others): an upgrade always adds one.
+                            _ => {
+                                return Err(ModelError::Bad(
+                                    ServerId::Permitted,
+                                    "a craft result but added or refused",
+                                ));
+                            }
                         };
                         Permitted::Crafted { item_id, crafted }
                     }
@@ -1164,30 +1139,6 @@ impl Client {
                         Permitted::Sold { item_id, amount }
                     }
                     2 => Permitted::OfferBought,
-                    3 => {
-                        let item_id = r.u32()?;
-                        // Nothing more is read for an item it lacks.
-                        if self.find(item_id).is_none() {
-                            return Err(ModelError::NotInInventory(item_id));
-                        }
-                        let repair_time = r.u32()?;
-                        let repaired = if repair_time != 0 {
-                            Repaired::Timed { repair_time }
-                        } else {
-                            let kit_item_id = r.u32()?;
-                            if kit_item_id == 0 {
-                                Repaired::AtOnce
-                            } else if self.find(kit_item_id).is_some() {
-                                Repaired::WithKit {
-                                    kit_item_id,
-                                    used: r.u8()?,
-                                }
-                            } else {
-                                return Err(ModelError::NotInInventory(kit_item_id));
-                            }
-                        };
-                        Permitted::Repaired { item_id, repaired }
-                    }
                     event => Permitted::NoEffect {
                         op,
                         event: Some(event),
@@ -1197,12 +1148,6 @@ impl Client {
             client_id::PROFILE => {
                 let event = r.u8()?;
                 match event {
-                    0x01 => match r.auto_state()? {
-                        state if state & 2 == 0 => Permitted::Autobuy(state & 1 != 0),
-                        state => Permitted::AutoRepair {
-                            autobuy: state & 1 != 0,
-                        },
-                    },
                     0x02 => Permitted::ActiveKit(r.u32()?),
                     0x03 => {
                         let (nickname, refusal) = self.read_name_check(r, 6)?;
@@ -1348,9 +1293,12 @@ impl Client {
         }
         let daily = self.read_bonus(r)?;
         let premium_items = self.read_bonus(r)?;
-        let premium = self.read_bonus(r)?;
-        let elo_before = r.u16()?;
-        let elo_after = r.u16()?;
+        // The premium account's block, which the client reads and does not
+        // show.
+        self.read_bonus(r)?;
+        // The rating before and after (srp sends 0: it keeps none).
+        r.u16()?;
+        r.u16()?;
         let quest_money = r.u32()?;
         let quest_reputation = r.u16()?;
         let faction = r.u8()?;
@@ -1367,9 +1315,6 @@ impl Client {
             components,
             daily,
             premium_items,
-            premium,
-            elo_before,
-            elo_after,
             quest_money,
             quest_reputation,
             faction,
@@ -1401,7 +1346,7 @@ impl Client {
             .map(|_| {
                 Ok(ClanMember {
                     account_id: r.u32()?,
-                    name: r.str("member name", limits::NAME)?,
+                    name: r.str("member name", limits::CLAN_MEMBER_NAME)?,
                     rank: r.u8()?,
                     level: r.u8()?,
                     online: r.u8()? == 1,
@@ -1454,7 +1399,7 @@ impl Client {
                         .map(|_| {
                             Ok(ClanApplicant {
                                 account_id: r.u32()?,
-                                name: r.str("member name", limits::NAME)?,
+                                name: r.str("member name", limits::CLAN_MEMBER_NAME)?,
                                 rank: r.u8()?,
                                 status: r.u8()?,
                             })
@@ -1495,7 +1440,7 @@ impl Client {
                     .map(|_| {
                         Ok(ClanTeamMember {
                             account_id: r.u32()?,
-                            name: r.str("member name", limits::NAME)?,
+                            name: r.str("member name", limits::CLAN_MEMBER_NAME)?,
                             role: r.u8()?,
                             ready: r.bool()?,
                         })
@@ -1599,17 +1544,21 @@ impl Client {
                     revisions.push(r.u32()?);
                 }
                 let active_kit = r.u32()?;
-                let auto_state = r.auto_state()?;
+                // The kit window's boxes (`root.set_autobuy`): autobuy always
+                // on, no repair.
+                if r.u8()? != super::push::AUTOBUY_ON {
+                    return Err(r.bad("the autobuy byte is not 1: autobuy is always on"));
+                }
                 let account = OwnAccount {
                     body,
                     revisions,
                     active_kit,
-                    autobuy: auto_state & 1 != 0,
-                    auto_repair: auto_state & 2 != 0,
                     level: r.u8()?,
                     exp_total: r.u32()?,
                     exp_level_start: r.u32()?,
                     exp_next_level: r.u32()?,
+                    face: r.face()?,
+                    faces: r.faces()?,
                 };
                 // 0x270320: every item is copied from the inventory by id;
                 // a miss is a NULL source.
@@ -1632,6 +1581,7 @@ impl Client {
             ServerId::SquadMemberAccount => Decoded::SquadMemberAccount {
                 body: self.read_account_body(r)?,
                 revision: r.u32()?,
+                face: r.face()?,
             },
             ServerId::Inventory => {
                 let count = r.u32()? as usize;
@@ -1647,11 +1597,13 @@ impl Client {
                 // 0x26EF40: three lists of {u32, u16}, each into a stack
                 // buffer; a count past the buffer is a fatal assert.
                 let mut spent = SpentMoney::default();
+                // The repair list: srp writes it empty (it has no repair).
+                let mut repair = Vec::new();
                 let limits = spent.lists().map(|(_, _, most)| most);
                 for (list, most) in [
                     &mut spent.autobuy_ammo,
                     &mut spent.autobuy_consumables,
-                    &mut spent.repair,
+                    &mut repair,
                 ]
                 .into_iter()
                 .zip(limits)
@@ -1743,8 +1695,8 @@ impl Client {
             },
             ServerId::PlayerElo => Decoded::PlayerElo {
                 place: r.u32()?,
-                rating: r.u16()?,
-                rating_before: r.u16()?,
+                games: r.u16()?,
+                weapon: r.u16()?,
             },
             ServerId::EloList => {
                 let count = r.u8()?;
@@ -1783,18 +1735,14 @@ impl Client {
                 player: self.read_account_body(r)?,
             },
             ServerId::Services => {
-                let count = r.u8()?;
-                let mut premium_hours = None;
-                for _ in 0..count {
-                    let kind = r.u8()?;
+                // `u8 count`, then each `u8 type, u8, u32, u32`.
+                for _ in 0..r.u8()? {
                     r.u8()?;
-                    let a = r.u32()?;
+                    r.u8()?;
                     r.u32()?;
-                    if kind == 0 {
-                        premium_hours = Some(a);
-                    }
+                    r.u32()?;
                 }
-                Decoded::Services { premium_hours }
+                Decoded::Services
             }
             ServerId::Shop => {
                 let count = r.u32()? as usize;
@@ -1951,6 +1899,7 @@ impl Client {
                         commander_index: 0,
                         i_am_commander: false,
                         revision: 0,
+                        picks: [r.u8()?, r.u8()?],
                     });
                 }
                 let count = usize::from(r.u8()?);
@@ -1976,6 +1925,7 @@ impl Client {
                     commander_index,
                     i_am_commander: r.bool()?,
                     revision: r.u32()?,
+                    picks: [r.u8()?, r.u8()?],
                 }
             }
             ServerId::ChatText => {
@@ -2080,29 +2030,10 @@ impl Client {
                 r.u8()?;
                 Decoded::AdminTextClear
             }
-            ServerId::PremiumStore => {
-                let seconds = r.u32()?;
-                let values = [r.u32()?, r.u32()?, r.u32()?, r.u32()?];
-                let factor = r.f32()?;
-                // 0x28A547: every premium offer is priced
-                // `value * (1 - factor)`.
-                if !(0.0..1.0).contains(&factor) {
-                    return Err(r.bad("a premium offer whose discount is no share under 1"));
-                }
-                Decoded::PremiumStore {
-                    seconds,
-                    values,
-                    factor,
-                }
-            }
-            ServerId::PremiumDiscount => {
-                let discount = r.f32()?;
-                // `LobbyMenu.show_premium_discount` divides by
-                // `1 - discount` for the old price.
-                if !(0.0..1.0).contains(&discount) {
-                    return Err(r.bad("a premium discount that is no share under 1"));
-                }
-                Decoded::PremiumDiscount(discount)
+            // There is no premium account: a premium offer is no message
+            // of srp's.
+            ServerId::PremiumStore | ServerId::PremiumDiscount => {
+                return Err(r.bad("a premium offer, which srp never sends"));
             }
             ServerId::SignedOut => Decoded::SignedOut,
         })

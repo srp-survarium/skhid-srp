@@ -89,6 +89,25 @@ package replay_player_fla
       
       public var inDrag:Boolean;
       
+      // The seek keys' steps, in the seek bar's unit (ms): an arrow, A or D
+      // a few seconds, the comma and the full stop one tick of the game.
+      public static const SEEK_KEY_MS:int = 5000;
+      
+      public static const SEEK_TICK_MS:int = 50;
+      
+      // The free view flies with A and D, so there they do not seek.
+      public var freeView:Boolean;
+      
+      // The player followed from the list: every place they had and the view
+      // asked for (null: none was clicked, or the free view's button was).
+      public var followed:Object;
+      
+      // The places in the match, as the game last told (srp_places).
+      public var placesIn:Array = [];
+      
+      // Indices that can win the reverse scan of the original list, in time order.
+      private var markerStarts:Vector.<int> = new Vector.<int>();
+
       public function MainTimeline()
       {
          super();
@@ -112,6 +131,8 @@ package replay_player_fla
       public function onFreeViewClicked(e:Event) : void
       {
          this.playersBar.selectedIndex = -1;
+         freeView = true;
+         followed = null;
          ExternalInterface.call("select_free_view");
       }
       
@@ -127,8 +148,18 @@ package replay_player_fla
          var buttonRenderer:Button = e.target.parent is Button ? e.target.parent as Button : e.target as Button;
          if(buttonRenderer)
          {
+            freeView = false;
             trace("PlayerView",buttonRenderer.data.name,innerButton ? (e.target.name == "btnFirstView" ? 0 : 1) : 0);
-            ExternalInterface.call("select_player",uint(buttonRenderer.data.id),uint(innerButton ? (e.target.name == "btnFirstView" ? 0 : 1) : 0));
+            // Every place the player had: the game follows the one that is in
+            // the match now and does nothing for the others.
+            followed = {
+               "ids":buttonRenderer.data.ids,
+               "view":innerButton ? (e.target.name == "btnFirstView" ? 0 : 1) : 0
+            };
+            for each(var place:uint in followed.ids)
+            {
+               ExternalInterface.call("select_player",place,followed.view);
+            }
          }
          if(innerButton)
          {
@@ -191,6 +222,83 @@ package replay_player_fla
          this.slider.value += e.target == this.btn_previous_frame ? -1 : 1;
       }
       
+      // The keys of a replay, as a video player's (the owner, 2026-11-10). The
+      // movie gets no key from the game: exe patch 140 names each one here as
+      // it goes down. Left and right (and A and D while a player is followed:
+      // the free view flies with them) 5 s back and on, the comma and the
+      // full stop one tick, through the seek bar as the frame buttons go; the
+      // space bar plays and pauses as the play button does.
+      public function srp_key(name:String) : void
+      {
+         var step:int = 0;
+         switch(name)
+         {
+            case "followed":
+               freeView = false;
+               return;
+            case "free_view":
+               freeView = true;
+               return;
+            case "another":
+               // The game's next or previous player (F6, F5): the row
+               // clicked is not the one watched any more, and the list
+               // cannot tell which is.
+               followed = null;
+               return;
+            case "pause":
+               this.btn_play.selected = !this.btn_play.selected;
+               this.onPlayClicked(null);
+               return;
+            case "back":
+               step = -SEEK_KEY_MS;
+               break;
+            case "forward":
+               step = SEEK_KEY_MS;
+               break;
+            case "strafe_back":
+               step = this.freeView ? 0 : -SEEK_KEY_MS;
+               break;
+            case "strafe_forward":
+               step = this.freeView ? 0 : SEEK_KEY_MS;
+               break;
+            case "tick_back":
+               step = -SEEK_TICK_MS;
+               break;
+            case "tick_forward":
+               step = SEEK_TICK_MS;
+               break;
+         }
+         var to:Number = Math.max(this.slider.minimum,Math.min(this.slider.maximum,this.slider.position + step));
+         if(step != 0 && to != this.slider.position)
+         {
+            this.slider.value = to;
+         }
+      }
+      
+      // The places in the match, a Boolean a place, from exe patch 140 when
+      // they change (an entry, a leave, a seek). The game follows a place only
+      // from select_player, and only one in the match at that moment, so the
+      // followed player's place that comes in (the same one again, or their
+      // next) is asked for again (the owner, 2026-11-11: "if the person
+      // leaves, their replay just stops even if they enter again"). Not in
+      // the free view, which the viewer chose.
+      public function srp_places(... places) : void
+      {
+         var before:Array = this.placesIn;
+         this.placesIn = places;
+         if(!this.followed || this.freeView)
+         {
+            return;
+         }
+         for each(var place:uint in this.followed.ids)
+         {
+            if(places[place] && !before[place])
+            {
+               ExternalInterface.call("select_player",place,this.followed.view);
+            }
+         }
+      }
+      
       public function onMoveClicked(e:Event) : void
       {
          this.slider.value = e.target == this.btn_start ? this.slider.minimum : this.slider.maximum;
@@ -212,7 +320,7 @@ package replay_player_fla
          this.slider.snapInterval = 1;
          if(value.match_time != undefined)
          {
-            this.slider.maximum = value.match_time;
+            this.set_match_time(value.match_time);
          }
          this.setPosition(0);
          this.stepper.stepSize = 0.1;
@@ -246,37 +354,36 @@ package replay_player_fla
       
       public function setPosition(value:int) : void
       {
-         this.slider.removeEventListener(SliderEvent.VALUE_CHANGE,this.onSliderUpdate);
-         this.slider.value = value;
-         this.slider.addEventListener(SliderEvent.VALUE_CHANGE,this.onSliderUpdate);
+         this.slider.setPlaybackValue(value);
          this.selectActiveLabel();
          this.checkFrameButtons();
       }
-      
-      public function selectActiveLabel() : void
+
+      public function selectActiveLabel(refresh:Boolean = false) : void
       {
-         if(this.labelsBar.dataProvider == null)
-         {
-            return;
-         }
          var labels:DataProvider = this.labelsBar.dataProvider as DataProvider;
-         var l:int = labels.length - 1;
-         for(var i:int = l; i >= 0; i--)
+         var position:Number = this.slider.position;
+         var low:int = 0;
+         var high:int = this.markerStarts.length;
+         while(low < high)
          {
-            if(this.slider.position >= labels[i].time)
+            var middle:int = (low + high) >>> 1;
+            if(labels[this.markerStarts[middle]].time <= position)
             {
-               if(this.labelsBar.selectedIndex != i)
-               {
-                  this.labelsBar.removeEventListener(IndexEvent.INDEX_CHANGE,this.updateActiveLabel);
-                  this.setActiveLabel(i);
-                  this.labelsBar.addEventListener(IndexEvent.INDEX_CHANGE,this.updateActiveLabel);
-               }
-               return;
+               low = middle + 1;
+            }
+            else
+            {
+               high = middle;
             }
          }
-         this.setActiveLabel(-1);
+         var selected:int = low == 0 ? -1 : this.markerStarts[low - 1];
+         if(refresh || this.labelsBar.selectedIndex != selected)
+         {
+            this.setActiveLabel(selected);
+         }
       }
-      
+
       public function updateActiveLabel(e:Event) : void
       {
          var activeLabel:uint = (this.labelsBar.selectedIndex);
@@ -287,16 +394,29 @@ package replay_player_fla
       
       public function checkFrameButtons() : void
       {
-         this.btn_start.enabled = this.btn_previous_frame.enabled = this.slider.position != 0;
-         this.btn_end.enabled = this.btn_next_frame.enabled = this.slider.position != this.slider.maximum;
+         var position:Number = this.slider.position;
+         this.setButtonEnabled(this.btn_start,position != 0);
+         this.setButtonEnabled(this.btn_previous_frame,position != 0);
+         this.setButtonEnabled(this.btn_end,position != this.slider.maximum);
+         this.setButtonEnabled(this.btn_next_frame,position != this.slider.maximum);
       }
-      
+
+      // Button.enabled restarts its up or disabled state even on an equal write.
+      private function setButtonEnabled(button:Button, value:Boolean) : void
+      {
+         if(button.enabled != value)
+         {
+            button.enabled = value;
+         }
+      }
+
       public function checkLabelButtons() : void
       {
-         this.btn_previous_label.enabled = this.labelsBar.dataProvider != null && this.labelsBar.selectedIndex != -1 && this.labelsBar.selectedIndex != 0 && this.labelsBar.dataProvider.length != 0;
-         this.btn_next_label.enabled = this.labelsBar.dataProvider != null && this.labelsBar.dataProvider.length - 1 != this.labelsBar.selectedIndex;
+         var count:int = this.labelsBar.dataProvider == null ? 0 : this.labelsBar.dataProvider.length;
+         this.setButtonEnabled(this.btn_previous_label,count > 0 && this.labelsBar.selectedIndex > 0);
+         this.setButtonEnabled(this.btn_next_label,count > 0 && this.labelsBar.selectedIndex != count - 1);
       }
-      
+
       public function setActiveLabel(value:int) : void
       {
          this.labelsBar.removeEventListener(IndexEvent.INDEX_CHANGE,this.updateActiveLabel);
@@ -343,6 +463,7 @@ package replay_player_fla
       public function set_match_time(value:uint) : void
       {
          this.slider.maximum = value;
+         this.slider.invalidateData();
       }
       
       public function set_play_state(value:Boolean) : void
@@ -362,7 +483,6 @@ package replay_player_fla
       
       public function set_position(value:uint) : void
       {
-         trace("setPos::",this.inDrag);
          if(this.inDrag)
          {
             return;
@@ -382,11 +502,25 @@ package replay_player_fla
       public function set_markers_list(value:Array) : void
       {
          var labels:Array = value;
+         this.markerStarts.length = 0;
+         var earliest:Number = Number.POSITIVE_INFINITY;
+         // A later row at the same or an earlier time always wins. Keep the
+         // original row indices for the buttons, even for an unsorted list.
+         for(var i:int = labels.length - 1; i >= 0; i--)
+         {
+            var time:Number = Number(labels[i].time);
+            if(time < earliest)
+            {
+               this.markerStarts.push(i);
+               earliest = time;
+            }
+         }
+         this.markerStarts.reverse();
          this.labelsBar.height = 25 * labels.length + 2;
          this.labelsBar.dataProvider = new DataProvider(labels);
          this.labelsBar.visible = labels.length > 0;
          this.layout.reflow();
-         this.selectActiveLabel();
+         this.selectActiveLabel(true);
       }
       
       public function set_players_list(value:Array) : void
@@ -397,7 +531,23 @@ package replay_player_fla
             this.freeViewButton.label = "no_players_list";
             return;
          }
-         var players:Array = value;
+         // The game gives a row for every roster place, and a player who left
+         // and came back has a place for each time (the owner, 2026-11-10:
+         // "why player list duplicated many players", "only one of those two is
+         // clickable"): one row a player of a team, with all its places.
+         var players:Array = [];
+         var rows:Object = {};
+         for each(var player:Object in value)
+         {
+            var key:String = player.team + "/" + player.name;
+            if(rows[key] == undefined)
+            {
+               rows[key] = player;
+               player.ids = [];
+               players.push(player);
+            }
+            rows[key].ids.push(uint(player.id));
+         }
          players.sortOn("team");
          this.playersBar.height = 25 * players.length + 2;
          this.playersBar.dataProvider = new DataProvider(players);
@@ -599,6 +749,7 @@ package replay_player_fla
          this.slider.addEventListener(SliderEvent.VALUE_CHANGE,this.onSliderUpdate);
          this.labelsBar.visible = false;
          this.labelsBar.addEventListener(IndexEvent.INDEX_CHANGE,this.updateActiveLabel);
+         this.checkLabelButtons();
          temp_data = {
             "min_replay_speed":0.20111111,
             "max_replay_speed":1.999995,

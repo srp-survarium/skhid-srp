@@ -12,11 +12,88 @@ DRY_RUN=${DRY_RUN:-0}
 # The two files of a release in <target dir>/download.
 ZIP_NAME=Survarium-0.26g-srp-files.zip
 DATA_NAME=server-game-data.db
+# Where a checkout keeps its item tables (srp-item-tables).
+# shellcheck disable=SC2034 # used by the scripts that source this
+ITEM_TABLES_DIR=srp-026g/docs/data
+# The file in the folder of a quick build (build-content --slow: build_content.py --quick), which
+# release.sh refuses a patch beside.
+# shellcheck disable=SC2034 # used by the scripts that source this
+QUICK_MARK=QUICK-BUILD
 # The stock 0.26g resources.db (build 2777).
 # shellcheck disable=SC2034 # used by the scripts that source this
 STOCK_DB_SHA256=c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c
 # The players' exe in the ZIP.
 ZIP_EXE=game/binaries/x86/survarium_skhid.exe
+# The release's Ed25519 key, which signs every revision's torrent
+# (release/make-signing-key, srp-026g/docs/notes/torrent-downloads.md): its
+# file beside release.env (private/release/, mode 600, never committed, never
+# printed), its public key committed as SIGNING_PUB (64 hex digits), which the
+# updater is built with. The test environment has its own pair
+# (torrent-signing-test.pem, release/signing-test.pub; make-signing-key
+# --test): its updater is built with that public key (SKHID_TEST_PUBLIC_KEY),
+# so a test torrent is never trusted by a player's updater.
+# signing_pub [live|test]: the committed public key's path in a checkout.
+signing_pub() {
+    case ${1:-live} in
+    live) printf '%s\n' release/signing.pub ;;
+    test) printf '%s\n' release/signing-test.pub ;;
+    *) die "signing_pub: $1" ;;
+    esac
+}
+# shellcheck disable=SC2034 # used by the scripts that source this
+SIGNING_PUB=release/signing.pub
+# signing_key [live|test]: the private key's file.
+signing_key() {
+    load_env
+    case ${1:-live} in
+    live) printf '%s\n' "$(dirname "$RELEASE_ENV")/torrent-signing.pem" ;;
+    test) printf '%s\n' "$(dirname "$RELEASE_ENV")/torrent-signing-test.pem" ;;
+    *) die "signing_key: $1" ;;
+    esac
+}
+# public_hex <openssl> <private key file>: its public key, 64 hex digits
+# (the DER of an Ed25519 public key ends with its 32 bytes, RFC 8410).
+public_hex() {
+    "$1" pkey -in "$2" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'
+}
+# The bootstrap (srp-026g/docs/notes/torrent-downloads.md, "Bootstrap"): the
+# list of its three files in the form of the offered-patch list (their URLs in
+# the order the script tries them after the peers), its torrent and the
+# script made of them, all three committed (release/build-bootstrap; more
+# URLs: release/add-mirror <name> <url>).
+BOOTSTRAP_LIST=release/bootstrap.tsv
+BOOTSTRAP_TORRENT=release/bootstrap.torrent
+BOOTSTRAP_SCRIPT=srp-026g/servers/web-server/bootstrap/Skhid-get.bat
+# shellcheck disable=SC2034 # used by the scripts that source this
+BOOTSTRAP_FILES=(game/binaries/x86/7zr.exe game/binaries/x86/skhid_torrent.dll game/binaries/x86/updater_skhid.exe)
+# The script again from the torrent and the list (and with <path> <source>
+# pairs, the torrent again from those files first).
+render_bootstrap() {
+    local files=()
+    while (($#)); do files+=(--file "$1" "$2"); shift 2; done
+    mkdir -p "$ROOT/${BOOTSTRAP_SCRIPT%/*}"
+    python -I "$ROOT/release/build_torrent.py" bootstrap --torrent "$ROOT/$BOOTSTRAP_TORRENT" "${files[@]}" \
+        --list "$ROOT/$BOOTSTRAP_LIST" --body "$ROOT/release/bootstrap.ps1" --out "$ROOT/$BOOTSTRAP_SCRIPT"
+}
+# The openssl program: this system's, or nixpkgs'.
+openssl_program() {
+    if command -v openssl; then return 0; fi
+    printf '%s/bin/openssl\n' "$(nix_build nixpkgs#openssl.bin openssl)"
+}
+# <installable> <name>: its store path, built with an out-link in the scripts'
+# cache, so that the garbage collector keeps it.
+nix_build() {
+    local link=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/gc-roots/$2
+    mkdir -p "${link%/*}"
+    nix build --out-link "$link" --print-out-paths "$1" | head -n 1
+}
+# The original game's archive (build 2777): its row of release/game.tsv
+# (GAME_ROW), offered at /game; client/updater/logic/src/game.rs pins it.
+GAME_NAME=survarium-026g.7z
+# More URLs of the offered files, in srp's data volume: `<file> <url>` a
+# line, offered after the release's (release/add-mirror).
+# shellcheck disable=SC2034 # used by the scripts that source this
+MIRRORS_FILE=mirrors.tsv
 # The image the compose file runs srp26 from.
 IMAGE=srp-026g:latest
 # From this revision on the exe expects the menus of resources.db.patch_12: a
@@ -68,12 +145,24 @@ load_env() {
     done
 }
 
+# load_env when there is a release.env, else nothing (for the tools that
+# may run without one: release/bot-data).
+load_env_if_any() {
+    local env=${SKHID_RELEASE_ENV:-} common
+    if [[ -z $env ]]; then
+        common=$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 0
+        env=$(dirname "$common")/private/release/release.env
+    fi
+    [[ -f $env ]] || return 0
+    load_env
+}
+
 # A word quoted for a remote shell.
 q() { printf '%q' "$1"; }
 
 sha256_of() { sha256sum <"$1" | cut -d' ' -f1; }
 
-size_of() { stat -c %s "$1"; }
+size_of() { stat -L -c %s "$1"; }
 
 # `resources.db.patch_<n>`, n from 1 to 255 as the game writes it (no
 # leading zero): the number, or nothing.
@@ -90,6 +179,23 @@ is_revision() { [[ $1 =~ ^[1-9][0-9]{0,2}$ ]] && (($1 <= 255)); }
 http_get() {
     curl -sS --max-time "${HTTP_TIMEOUT:-600}" -o "$2" -w '%{http_code}' "$1" || true
 }
+
+# Whether a new patch also goes to Dropbox (release/dropbox-upload), by
+# release.env (load_env first): `on` with the account there (or an access
+# token given), `off` with SKHID_DROPBOX=off, said on purpose. Neither: it
+# was forgotten, nothing is printed, and upload-patch and release.sh stop
+# with DROPBOX_FORGOTTEN: a patch without its Dropbox address leaves the
+# players whose providers cut the patches server without the content.
+dropbox_setting() {
+    if [[ ${SKHID_DROPBOX:-} == off ]]; then
+        echo off
+    elif [[ -n ${SKHID_DROPBOX_TOKEN:-} ]] ||
+        [[ -n ${SKHID_DROPBOX_APP_KEY:-} && -n ${SKHID_DROPBOX_APP_SECRET:-} && -n ${SKHID_DROPBOX_REFRESH_TOKEN:-} ]]; then
+        echo on
+    fi
+}
+# shellcheck disable=SC2034 # used by the scripts that source this
+DROPBOX_FORGOTTEN="no Dropbox account in release.env: a new patch must go to Dropbox too. Set SKHID_DROPBOX_APP_KEY and SKHID_DROPBOX_APP_SECRET there and run release/dropbox-upload --login (once); or say SKHID_DROPBOX=off there to release without, on purpose"
 
 # The most URLs a patch may have (the players' updater takes up to 8).
 MAX_PATCH_URLS=8
@@ -116,27 +222,38 @@ CURL_AS_UPDATER=(-L --max-redirs 5 --proto "=http,https" --proto-redir "=http,ht
 # patch is not downloaded again at every release.
 URL_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patch-urls.checked
 
-# check_patch_url <url> <sha256> <size> <scratch folder> [full]: whether
-# <url> gives the players that patch, as their updater fetches it. Its
-# first check is a whole download: 200, not a web page (Content-Type
-# text/html: Google Drive's virus-scan page, a sign-in page), the size and
+# check_patch_url <url> <sha256> <size> <scratch folder> [full | quick]:
+# whether <url> gives the players that file (a patch, or the game's archive
+# when <sha256> is GAME_ROW's), as their updater fetches it. Its first
+# check is a whole download: 200, not a web page (Content-Type text/html:
+# Google Drive's virus-scan or quota page, a sign-in page), the size and
 # the sha256; then the line in URL_CACHE. A URL in the cache for that
 # sha256 is asked for its first 13 bytes only: 200 or 206, not a web page,
 # the whole file's size the row's when the answer says it (a 206's
 # Content-Range, a 200's Content-Length: a file replaced since by one of
-# another size), the game archive's `little-endian`. A file replaced by
-# one of the same size and header is seen only by a whole download: the
-# players' updater checks the sha256 all the same and moves on to the next
-# URL. `full`: the whole download all the
-# same (add-mirror). False, with URL_PROBLEM saying why, otherwise; CHECKED
-# says how it was checked (`downloaded`, `as checked before`).
+# another size), the start of a patch (`little-endian`) or of a 7z archive.
+# A file replaced by one of the same size and header is seen only by a
+# whole download: the players' updater checks the sha256 all the same and
+# moves on to the next URL. `full`: the whole download all the same
+# (add-mirror); `quick`: its first bytes alone, cached or not (the game's
+# 2.9 GB at every release's preflight: release/add-mirror downloads it
+# whole once). False, with URL_PROBLEM saying why, otherwise; CHECKED says
+# how it was checked (`downloaded`, `as checked before`, `by its first
+# bytes`).
 URL_PROBLEM='' CHECKED=''
+# The start of a patch and of a 7z archive, as od -tx1 writes it; URL_START:
+# another (a program's, MZ: the bootstrap's files).
+PATCH_START=6c6974746c652d656e6469616e SEVENZIP_START=377abcaf271c URL_START=''
+# shellcheck disable=SC2034 # used by the scripts that source this
+PROGRAM_START=4d5a
 # shellcheck disable=SC2034 # CHECKED: the callers read it
 check_patch_url() {
-    local url=$1 sha=$2 size=$3 dir=$4 full=${5:-} out head status type total got
-    out=$dir/url-check.$$ head=$dir/url-check.$$.head
+    local url=$1 sha=$2 size=$3 dir=$4 full=${5:-} out head status type total got start=${URL_START:-$PATCH_START}
+    # (several at once: release.sh's preflight)
+    out=$dir/url-check.$BASHPID head=$dir/url-check.$BASHPID.head
     URL_PROBLEM='' CHECKED=''
-    if [[ -z $full ]] && grep -qxF -- "$sha $size $url" "$URL_CACHE" 2>/dev/null; then
+    if [[ -n $GAME_ROW && $sha == "$(cut -d' ' -f2 <<<"$GAME_ROW")" ]]; then start=$SEVENZIP_START; fi
+    if [[ $full == quick ]] || { [[ -z $full ]] && grep -qxF -- "$sha $size $url" "$URL_CACHE" 2>/dev/null; }; then
         { curl -sS "${CURL_AS_UPDATER[@]}" --max-time 60 -r 0-12 -D "$head" "$url" 2>/dev/null || true; } |
             head -c 13 >"$out"
         # The last answer's (a redirect's head comes first, with its own).
@@ -151,39 +268,54 @@ check_patch_url() {
                 tolower($1) == "content-range:" { n = split($0, part, "/"); r = part[n] }
                 tolower($1) == "content-length:" { l = $2 }
                 END { print (status == 206 ? r : l) }' || true)
-        got=$(cat "$out")
+        got=$(od -An -v -tx1 <"$out" | tr -d ' \n')
         rm -f "$out" "$head"
+        local before=' (it gave the file before)'
+        if [[ $full == quick ]]; then before=''; fi
         if [[ $status != 200 && $status != 206 ]]; then
-            URL_PROBLEM="$url answers ${status:-nothing} now (it gave the file before)"
+            URL_PROBLEM="$url answers ${status:-nothing} now$before"
         elif [[ $type == text/html* ]]; then
-            URL_PROBLEM="$url answers with a web page now (it gave the file before)"
+            URL_PROBLEM="$url answers with a web page now$before"
         elif [[ $total =~ ^[0-9]+$ && $total != "$size" ]]; then
-            URL_PROBLEM="$url says the file is $total bytes now, not $size (it gave the file before)"
-        elif [[ $got != little-endian ]]; then
-            URL_PROBLEM="$url does not start as a patch now (it gave the file before)"
+            URL_PROBLEM="$url says the file is $total bytes now, not $size$before"
+        elif [[ $got != "$start"* ]]; then
+            URL_PROBLEM="$url does not start as the file now$before"
         else
             CHECKED='as checked before: its first bytes now'
+            if [[ $full == quick ]]; then CHECKED='by its first bytes (status, type, size, start)'; fi
             return 0
         fi
         return 1
     fi
-    got=$(curl -sS "${CURL_AS_UPDATER[@]}" --max-time "${HTTP_TIMEOUT:-600}" -o "$out" -w '%{http_code} %{content_type}' "$url" 2>/dev/null || true)
-    status=${got%% *} type=${got#* }
+    # Streamed into its sha256, nothing kept (2.9 GB for the game's
+    # archive); no limit on the whole, one on a stall (under 10 KB/s for 2
+    # minutes). curl says the status, the type and the size on stderr, last.
+    local got_sha
+    got_sha=$({ curl -sS "${CURL_AS_UPDATER[@]}" --connect-timeout 30 --speed-limit 10240 --speed-time 120 \
+        -w '%{stderr}\n%{http_code} %{size_download} %{content_type}\n' "$url" 2>"$out" || true; } | sha256sum | cut -d' ' -f1)
+    got=$(tail -n 1 "$out")
+    rm -f "$out"
+    status=${got%% *} got=${got#* }
+    total=${got%% *} type=${got#* }
     type=${type,,}
     if [[ $status != 200 ]]; then
         URL_PROBLEM="$url answers ${status:-nothing}, not 200"
     elif [[ $type == text/html* ]]; then
         URL_PROBLEM="$url answers with a web page ($type), not the file (Google Drive: use https://drive.usercontent.google.com/download?id=<id>&export=download&confirm=t)"
-    elif [[ $(size_of "$out") != "$size" ]]; then
-        URL_PROBLEM="$url gave $(size_of "$out") bytes, not $size"
-    elif [[ $(sha256_of "$out") != "$sha" ]]; then
-        URL_PROBLEM="$url gave sha256 $(sha256_of "$out"), not $sha"
+    elif [[ $total != "$size" ]]; then
+        URL_PROBLEM="$url gave $total bytes, not $size"
+    elif [[ $got_sha != "$sha" ]]; then
+        URL_PROBLEM="$url gave sha256 $got_sha, not $sha"
     fi
-    rm -f "$out"
     [[ -z $URL_PROBLEM ]] || return 1
     CHECKED='downloaded whole'
-    if ! grep -qxF -- "$sha $size $url" "$URL_CACHE" 2>/dev/null; then
-        { mkdir -p "${URL_CACHE%/*}" && printf '%s %s %s\n' "$sha" "$size" "$url" >>"$URL_CACHE"; } 2>/dev/null || true
+    remember_url "$sha" "$size" "$url"
+}
+# <sha256> <size> <url>: the URL gave that file whole (200, its size and
+# sha256), written into URL_CACHE: later checks ask it for its first bytes.
+remember_url() {
+    if ! grep -qxF -- "$1 $2 $3" "$URL_CACHE" 2>/dev/null; then
+        { mkdir -p "${URL_CACHE%/*}" && printf '%s %s %s\n' "$1" "$2" "$3" >>"$URL_CACHE"; } 2>/dev/null || true
     fi
 }
 
@@ -201,6 +333,36 @@ game_data_bin() {
     printf '%s\n' "$ROOT/srp-026g/target/release/srp-game-data"
 }
 
+# Our skhid-compact, the players' updater's own compaction built for this
+# PC (client/updater/logic/src/bin/skhid-compact.rs): $SKHID_COMPACT_BIN,
+# else built from this checkout (at nice 10).
+compact_bin() {
+    if [[ -n ${SKHID_COMPACT_BIN:-} ]]; then
+        printf '%s\n' "$SKHID_COMPACT_BIN"
+        return
+    fi
+    say "building skhid-compact (client/updater/logic, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd client/updater/logic && cargo build --quiet --locked --release --bin skhid-compact') >&2 ||
+        die "skhid-compact did not build"
+    printf '%s\n' "$ROOT/client/updater/target/release/skhid-compact"
+}
+
+# Our srp-lobby-tables (the lobby's tables of the game data, made of the files a content build
+# makes: what each item can roll, the weapons' second sights; movie.json derived):
+# $SRP_LOBBY_TABLES_BIN, else built from this checkout (at nice 10).
+lobby_tables_bin() {
+    if [[ -n ${SRP_LOBBY_TABLES_BIN:-} ]]; then
+        printf '%s\n' "$SRP_LOBBY_TABLES_BIN"
+        return
+    fi
+    say "building srp-lobby-tables (srp-026g, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd srp-026g && cargo build --quiet --release -p survarium --bin srp-lobby-tables') >&2 ||
+        die "srp-lobby-tables did not build"
+    printf '%s\n' "$ROOT/srp-026g/target/release/srp-lobby-tables"
+}
+
 # Our srp-check-game-data (what srp checks of its game data at start):
 # $SRP_CHECK_GAME_DATA_BIN, else built from this checkout (at nice 10).
 check_data_bin() {
@@ -213,6 +375,193 @@ check_data_bin() {
         'cd srp-026g && cargo build --quiet --release -p survarium --bin srp-check-game-data') >&2 ||
         die "srp-check-game-data did not build"
     printf '%s\n' "$ROOT/srp-026g/target/release/srp-check-game-data"
+}
+
+# Our srp-item-tables (the per-release item tables of a server game data
+# file, srp-026g/docs/data/: equipment.tsv, weapons.tsv):
+# $SRP_ITEM_TABLES_BIN, else built from this checkout (at nice 10).
+item_tables_bin() {
+    if [[ -n ${SRP_ITEM_TABLES_BIN:-} ]]; then
+        printf '%s\n' "$SRP_ITEM_TABLES_BIN"
+        return
+    fi
+    say "building srp-item-tables (srp-026g, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd srp-026g && cargo build --quiet --release -p web-server --bin srp-item-tables') >&2 ||
+        die "srp-item-tables did not build"
+    printf '%s\n' "$ROOT/srp-026g/target/release/srp-item-tables"
+}
+
+# The world check (srp-world-check, the match server's own check of an
+# upload, run on recorded worlds): $SRP_WORLD_CHECK_BIN, else built here.
+world_check_bin() {
+    if [[ -n ${SRP_WORLD_CHECK_BIN:-} ]]; then
+        printf '%s\n' "$SRP_WORLD_CHECK_BIN"
+        return
+    fi
+    say "building srp-world-check (srp-026g, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd srp-026g && cargo build --quiet --release -p match-server --bin srp-world-check') >&2 ||
+        die "srp-world-check did not build"
+    printf '%s\n' "$ROOT/srp-026g/target/release/srp-world-check"
+}
+
+# srp-build-maps built from this checkout ($SRP_BUILD_MAPS_BIN names one built
+# already), as release/build-bot-maps builds it: prints its path.
+build_maps_bin() {
+    if [[ -n ${SRP_BUILD_MAPS_BIN:-} ]]; then
+        printf '%s\n' "$SRP_BUILD_MAPS_BIN"
+        return
+    fi
+    say "building srp-build-maps (srp-026g, nix develop) ..." >&2
+    (cd "$ROOT" && nice -n 10 nix develop ./srp-026g -c bash -c \
+        'cd srp-026g && cargo build --quiet --release -p match-server --bin srp-build-maps') >&2 ||
+        die "srp-build-maps did not build"
+    printf '%s\n' "$ROOT/srp-026g/target/release/srp-build-maps"
+}
+
+# The built files (mapdata/built/<name>) the server reads each offered map
+# of the bots' data list from (its mapdata/<level>_<weather>.mapdata rows),
+# by the keys this checkout's srp-build-maps computes (--files: nothing is
+# built; no key reads the server data, which SRP_GAME_DATA=<data> gives for
+# the fastest bot's band check alone: fastest_band_warning), checked against
+# the list: one line a file the list lacks; fails when there is one. Its log
+# (stderr: the game data, the band check, the walk cap) goes to <log>, stdout
+# is the names alone.
+# <bin> <mapdata folder> <server data> <log>.
+bot_maps_built_check() {
+    local bin=$1 maps=$2 data=$3 log=$4 path project rest names name i listed bad=0
+    local projects=()
+    [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
+    for path in "${BD_PATH[@]}"; do
+        [[ $path =~ ^mapdata/(level_[0-9a-z]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
+        projects+=("${BASH_REMATCH[1]}/${BASH_REMATCH[2]}")
+    done
+    ((${#projects[@]})) || return 0
+    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${projects[@]}" 2>"$log") || {
+        say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
+        return 1
+    }
+    while IFS=$'\t' read -r project rest; do
+        for name in $rest; do
+            listed=0
+            for i in "${!BD_PATH[@]}"; do
+                if [[ ${BD_PATH[i]} == "mapdata/built/$name" ]]; then listed=1; break; fi
+            done
+            if ((!listed)); then
+                say "$project: mapdata/built/$name is not in the list (its key is this checkout's grid, sight or tactics rules and the map file)"
+                bad=1
+            fi
+        done
+    done <<<"$names"
+    return "$bad"
+}
+
+# The server data's fastest bot against the grids' fixed level, from the log
+# of srp-build-maps --files (bot_maps_built_check, pvb_volume_check): a
+# WARNING line when it is outside the band (bots/tuning/grid.rs
+# FASTEST_LEVEL_BAND). No key moves with it: the built files stay right; the
+# grids' fastest-kit flight no longer stands for the fastest bot's speed, and
+# a new GRID_FASTEST_LEVEL is a full rebuild. <log>.
+fastest_band_warning() {
+    local line
+    line=$(grep -m1 -o 'WARNING: fastest bot movement level.*OUTSIDE the band[^;]*' "$1" 2>/dev/null) || return 0
+    say "WARNING  the server data's ${line#WARNING: }"
+}
+
+# [--no-bot-data] The offered maps (the bots' data list's .mapdata rows) whose
+# built files the target's volume (RUN_VOLUME_DIR, inspect_target) lacks by
+# the keys this checkout's srp-build-maps computes with the server data the
+# release ships: the maps Player vs Bots is off on after the swap, as the
+# server builds nothing at load (SRP_BOT_MAPS_BUILD_AT_LOAD unset: a map
+# without its files is not offered). The keys need each map's .mapdata as the
+# volume has it: <maps>/<name>.mapdata (the bots' data folder's) is compared
+# with the volume's by sha256 first; a map whose copy is not there or differs
+# could not be checked and counts as off. One line a map off (or not
+# checked); fails when there is one. <bin> <maps folder> <server data> <log>.
+pvb_volume_check() {
+    local bin=$1 maps=$2 data=$3 log=$4 path project rest name names there file sha i
+    local projects=() files=() bad=0 readable=() missing=()
+    [[ -f $data ]] || { say "the server data $data: no such file"; return 1; }
+    for path in "${BD_PATH[@]}"; do
+        [[ $path =~ ^mapdata/(level_[0-9a-z]+)_([a-z]+_[0-9]+)\.mapdata$ ]] || continue
+        projects+=("${BASH_REMATCH[1]}/${BASH_REMATCH[2]}") files+=("$path")
+    done
+    ((${#projects[@]})) || { say "no offered map in release/bot-data.tsv"; return 1; }
+    # shellcheck disable=SC2016 # the host's shell expands it
+    there=$(on_target "cd $(q "$RUN_VOLUME_DIR") || exit 3; for p in $(printf '%q ' "${files[@]}"); do if test -f \"\$p\"; then echo \"sha \$p \$(nice -n 19 sha256sum < \"\$p\" | cut -d' ' -f1)\"; fi; done; ls -1 mapdata/built 2>/dev/null | sed 's/^/built /'" 2>/dev/null) || {
+        say "the $TARGET volume ($RUN_VOLUME_DIR) could not be read"
+        return 1
+    }
+    for i in "${!files[@]}"; do
+        file=$maps/${files[i]#mapdata/}
+        sha=$(grep -m1 -- "^sha ${files[i]} " <<<"$there" || true)
+        sha=${sha##* }
+        if [[ -z $sha ]]; then
+            say "${projects[i]}: OFF after the swap: the volume has no ${files[i]} (or it could not be read)"
+            bad=1
+        elif [[ ! -f $file || $(sha256_of "$file") != "$sha" ]]; then
+            say "${projects[i]}: NOT CHECKED, count it OFF: $file is not the volume's ${files[i]} (its keys need the map file the server reads)"
+            bad=1
+        else
+            readable+=("${projects[i]}")
+        fi
+    done
+    ((${#readable[@]})) || return 1
+    names=$(SRP_GAME_DATA=$data "$bin" --files "$maps" "${readable[@]}" 2>"$log") || {
+        say "srp-build-maps --files failed: $(tail -n 2 "$log" | tr '\n' ' ')"
+        return 1
+    }
+    while IFS=$'\t' read -r project rest; do
+        missing=()
+        for name in $rest; do
+            grep -qxF -- "built $name" <<<"$there" || missing+=("mapdata/built/$name")
+        done
+        if ((${#missing[@]})); then
+            say "$project: OFF after the swap: the volume lacks ${missing[*]} (this release's keys: its grid, sight and tactics rules and the map file)"
+            bad=1
+        fi
+    done <<<"$names"
+    return "$bad"
+}
+
+# The server's image (srp-026g/Dockerfile) built here from <src>, main's
+# srp-026g source, into <out>: a zstd docker-archive tagged $IMAGE, which
+# the host's `docker load` takes, so the live host (one core, the running
+# matches) compiles nothing. Rootless podman and skopeo from nixpkgs, at
+# nice 10; their settings (Docker Hub for the Dockerfile's short names, any
+# image accepted, as Docker does) in a folder of their own beside <out>,
+# none of this machine's. The Dockerfile's cache mounts (cargo's registry
+# and target) are kept in ~/.cache/skhid-release/podman/buildah-cache-<uid>
+# (podman puts them under $TMPDIR, else /var/tmp, where systemd-tmpfiles
+# deletes every file unread for 30 days: on 2026-12-03 a crate's module
+# that no build had needed was gone, and cargo, which trusts an unpacked
+# crate, stopped on it); a cache still in /var/tmp is moved there once.
+# $SKHID_BUILD_IMAGE_BIN: run as <it> <src> <out> instead.
+build_image() {
+    local src=$1 out=$2 conf status=0 keep old
+    if [[ -n ${SKHID_BUILD_IMAGE_BIN:-} ]]; then
+        "$SKHID_BUILD_IMAGE_BIN" "$src" "$out"
+        return
+    fi
+    keep=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/podman
+    old=/var/tmp/buildah-cache-$(id -u)
+    mkdir -p "$keep"
+    if [[ ! -e $keep/${old##*/} && -d $old ]]; then mv "$old" "$keep/" || true; fi
+    conf=$(mktemp -d "${out%/*}/image.XXXXXX")
+    printf '{"default":[{"type":"insecureAcceptAnything"}]}\n' >"$conf/policy.json"
+    printf 'unqualified-search-registries = ["docker.io"]\n' >"$conf/registries.conf"
+    # shellcheck disable=SC2016
+    nice -n 10 nix shell nixpkgs#podman nixpkgs#skopeo nixpkgs#zstd -c bash -euo pipefail -c '
+        conf=$1 src=$2 out=$3 image=$4 keep=$5 name=localhost/srp-026g-release:${conf##*.}
+        export CONTAINERS_REGISTRIES_CONF=$conf/registries.conf
+        TMPDIR=$keep podman build --signature-policy "$conf/policy.json" -t "$name" "$src"
+        skopeo --policy "$conf/policy.json" copy -q "containers-storage:$name" "docker-archive:$conf/image.tar:$image"
+        podman rmi "$name" >/dev/null
+        zstd -T0 -q -f "$conf/image.tar" -o "$out"
+    ' _ "$conf" "$src" "$out" "$IMAGE" "$keep" || status=$?
+    rm -rf "$conf"
+    return "$status"
 }
 
 # The building steps (build-patch, build-server-db, build-zip) run at nice
@@ -231,12 +580,40 @@ python() {
 # Runs a script of the checkout <src>'s srp-026g/client-patches
 # (make_client_026g.py, patch_026g.py, ...) with the arguments after <src>,
 # in that checkout's dev shell: its python3, and the gcc, GNU ld and NASM
-# 2.16 the exe's arena is linked with (link_026g.py; the bytes must be
-# arena_026g.lock.json's). Nothing of this machine's PATH is needed but nix.
+# 2.16 the exe's arena is linked with (link_026g.py). Nothing of this
+# machine's PATH is needed but nix.
+# A release builds the arena's Rust from source (SRP_ARENA_CACHE=off): what
+# local builds keep of it (link_026g.py's cache) is not what players get.
 client_patches_python() {
     local src=$1
     shift
-    (cd "$src/srp-026g/client-patches" && nix develop "$src/srp-026g" -c python3 "$@")
+    (cd "$src/srp-026g/client-patches" && SRP_ARENA_CACHE=off nix develop "$src/srp-026g" -c python3 "$@")
+}
+
+# The exe patches' self-test (srp-026g/client-patches/selftest_026g.py) of
+# the checkout <src> on the original exe <exe>, its output into <log> (-:
+# this output, as release.sh's background part has it), its
+# builds into <scratch>: its Linux part (imagehlp's checksum and the
+# certificate's read, test_windows, are Windows' own), in that checkout's
+# dev shell with nixpkgs' Python unicorn, at nice 10: nothing of this
+# machine's PATH is needed but nix. Fails when a check fails. For
+# release/test.sh: $SKHID_SELFTEST_BIN <src> <exe> instead.
+run_selftest() {
+    local src=$1 exe=$2 log=$3 scratch=$4
+    if [[ $log != - ]]; then
+        run_selftest "$src" "$exe" - "$scratch" >"$log" 2>&1
+        return
+    fi
+    if [[ -n ${SKHID_SELFTEST_BIN:-} ]]; then
+        "$SKHID_SELFTEST_BIN" "$src" "$exe" 2>&1
+        return
+    fi
+    # shellcheck disable=SC2016 # the dev shell's bash expands them
+    (cd "$src/srp-026g/client-patches" && SRP_026G_SCRATCH=$scratch nice -n 10 nix develop "$src/srp-026g" -c bash -c '
+        py=$(python3 -c "import sys; print(f\"python{sys.version_info.major}.{sys.version_info.minor}\")")
+        unicorn=$(nix build --no-link --print-out-paths --inputs-from "$1" nixpkgs#python3Packages.unicorn | head -n 1)
+        PYTHONPATH=$unicorn/lib/$py/site-packages exec python3 -u -c \
+            "import selftest_026g as st; st.test_windows = lambda *a, **k: None; st.main()" "$2"' - "$src/srp-026g" "$exe") 2>&1
 }
 
 # `<sha256> <name>` of every file entry of a ZIP, in name order. (Python's
@@ -276,6 +653,33 @@ exe_revision() {
 # The revision of the exe in a ZIP (<scratch> holds it), or `unknown`.
 zip_revision() {
     if zip_extract "$1" "$ZIP_EXE" "$2"; then exe_revision "$2"; else printf 'unknown\n'; fi
+}
+
+# The SHA-256 of an exe's arena: the bytes of its `.srpx` (the arena's code),
+# the int3 to the page its `.srpxd` begins on and that section's bytes (the
+# arena's data and state; patch_026g.py's add_arena), what link_026g.py and
+# the self-test print of the arena they link. An exe whose arena has no data
+# has no `.srpxd`. Fails when the exe has no `.srpx`.
+exe_arena_sha256() {
+    python -I -c '
+import hashlib, struct, sys
+data = open(sys.argv[1], "rb").read()
+pe = struct.unpack_from("<I", data, 0x3C)[0]
+count, optional = struct.unpack_from("<H", data, pe + 6)[0], struct.unpack_from("<H", data, pe + 20)[0]
+found = {}
+for at in range(pe + 24 + optional, pe + 24 + optional + 40 * count, 40):
+    name, size, rva, _, raw = struct.unpack_from("<8sIIII", data, at)
+    found[name.rstrip(b"\0")] = (rva, data[raw:raw + size])
+if b".srpx" not in found:
+    sys.exit(f"{sys.argv[1]}: no .srpx")
+rva, arena = found[b".srpx"]
+if b".srpxd" in found:
+    data_rva, body = found[b".srpxd"]
+    if data_rva < rva + len(arena):
+        sys.exit(f"{sys.argv[1]}: .srpxd is not after .srpx")
+    arena += b"\xCC" * (data_rva - rva - len(arena)) + body
+print(hashlib.sha256(arena).hexdigest())
+' "$1"
 }
 
 # The patches a players' survarium_skhid.exe requires at its start (patch 49,
@@ -371,13 +775,16 @@ ask_yes() {
 #         $SKHID_TEST_PATCHES_URL, all three set and none of it the
 #         production folder or URL; the list release/patches-test.tsv
 #         ($SKHID_TEST_PATCH_LIST names another).
-PATCHES_SSH='' PATCHES_DIR='' PATCHES_URL='' PATCH_LIST='' PATCHES_LABEL=''
+PATCHES_SSH='' PATCHES_DIR='' PATCHES_URL='' PATCH_LIST='' PATCHES_LABEL='' GAME_LIST='' BASE_LIST=''
 use_patches() {
+    # The game's archive, the same for both ($SKHID_GAME_LIST names another).
+    GAME_LIST=${SKHID_GAME_LIST:-$ROOT/release/game.tsv}
     case $1 in
     live)
         load_env SKHID_PATCHES_SSH SKHID_PATCHES_DIR SKHID_PATCHES_URL
         PATCHES_SSH=$SKHID_PATCHES_SSH PATCHES_DIR=${SKHID_PATCHES_DIR%/} PATCHES_URL=${SKHID_PATCHES_URL%/}
         PATCH_LIST=${SKHID_PATCH_LIST:-$ROOT/release/patches.tsv}
+        BASE_LIST=${SKHID_BASE_LIST:-$ROOT/release/base.tsv}
         PATCHES_LABEL="the patches server ($PATCHES_SSH)"
         ;;
     test)
@@ -390,6 +797,7 @@ use_patches() {
             die "SKHID_TEST_PATCHES_DIR is the production patches folder: the test environment's patches go to a folder and URL of their own"
         fi
         PATCH_LIST=${SKHID_TEST_PATCH_LIST:-$ROOT/release/patches-test.tsv}
+        BASE_LIST=${SKHID_TEST_BASE_LIST:-$ROOT/release/base-test.tsv}
         PATCHES_LABEL="the TEST patches server ($PATCHES_SSH, $PATCHES_DIR)"
         ;;
     *) die "use_patches: $1" ;;
@@ -404,76 +812,288 @@ on_patches() { ssh "$PATCHES_SSH" "$1" <"${2:-/dev/null}"; }
 # The offered-patch list (use_patches first), a committed file: one patch a
 # line, `<name> <sha256> <size> <urls>` with tabs between, in revision order;
 # `#` starts a comment. <urls> is the patch's URLs, one space apart, in the
-# order the players' updater tries them: the patches server's first, then
-# mirrors (release/add-mirror), 1 to 8, none twice. The server data is built
-# of exactly these and /patches offers exactly these; a file on the patches
-# server that is not in it is offered to no one. Checks every row; sets LIST
-# (the rows, spaces between) and LIST_TOP (the highest revision in it, 0 for
-# none).
-LIST='' LIST_TOP=0
+# order the players' updater tries them (Google Drive's, Dropbox's, the
+# patches server's, archive.org's: the owner's rule; the patches server's
+# among them, always), 1 to 8, none twice. The server data is built of exactly these
+# and /patches offers exactly these; a file on the patches server that is
+# not in it is offered to no one. And release/game.tsv ($GAME_LIST), the
+# row of the game's archive in the same form ($GAME_NAME, any host first):
+# offered at /game, built into the updater and Skhid-without-updater.bat; a
+# list without a row (or no such file) names none. Checks every row; sets
+# LIST (the patches' rows, spaces between), LIST_TOP (the highest revision
+# in it, 0 for none) and GAME_ROW (the game's row so, or nothing).
+LIST='' LIST_TOP=0 GAME_ROW=''
 read_patch_list() {
-    local line name sha size url extra n=0 number rows=() urls=() seen u
+    local line name sha size url extra n=0 number rows=() list
     [[ -f $PATCH_LIST ]] || die "$PATCH_LIST: no such file (the offered-patch list)"
-    LIST_TOP=0
+    LIST_TOP=0 GAME_ROW=''
+    for list in "$PATCH_LIST" "$GAME_LIST"; do
+        [[ -f $list ]] || continue
+        n=0
+        while IFS= read -r line || [[ -n $line ]]; do
+            n=$((n + 1))
+            line=${line%$'\r'}
+            [[ -n $line && $line != '#'* ]] || continue
+            IFS=$'\t' read -r name sha size url extra <<<"$line"
+            [[ -n $url && -z $extra ]] || die "$list:$n: not <name> <sha256> <size> <urls> with tabs between"
+            if [[ $list == "$GAME_LIST" ]]; then
+                [[ $name == "$GAME_NAME" && -z $GAME_ROW ]] || die "$list:$n: one row, of $GAME_NAME"
+            else
+                number=$(patch_number "$name") || die "$list:$n: $name is not resources.db.patch_<n>"
+                ((number > LIST_TOP)) || die "$list:$n: $name is not above the row before it (revision order, each patch once)"
+            fi
+            check_row "$list:$n" "$sha" "$size" "$url"
+            if [[ $list == "$GAME_LIST" ]]; then
+                GAME_ROW="$name $sha $size $url"
+            else
+                [[ " $url " == *" $PATCHES_URL/$name "* ]] || die "$list:$n: no URL is $PATCHES_URL/$name (the list of another patches server?)"
+                LIST_TOP=$number
+                rows+=("$name $sha $size $url")
+            fi
+        done <"$list"
+    done
+    LIST=''
+    if ((${#rows[@]})); then LIST=$(printf '%s\n' "${rows[@]}"); fi
+    read_base_list
+    if [[ -n $BASE_ROW && -n $LIST ]]; then
+        read -r name _ <<<"$LIST"
+        (($(patch_number "$name") > BASE_REV)) ||
+            die "$PATCH_LIST: $name is not above the base of $BASE_LIST (revision $BASE_REV): the patches offered go over the base"
+    fi
+}
+
+# The base (use_patches first; read_patch_list reads it): one archive that
+# players' games mount as their resources.db, in the place of the game's
+# own db and every patch up to a revision (release/build-base makes it of
+# them, the players' updater too: client/updater/README.md, "The base").
+# $BASE_LIST (release/base.tsv; the test environment's: base-test.tsv) is
+# its record, a committed file; no such file: no base, the game's own
+# resources.db. Tabs between, `#` starts a comment:
+#   resources.db.base_<n>  <sha256>  <size>  <urls>   the base: it holds the
+#       patches up to revision n; its URLs as a patch's (the patches
+#       server's among them)
+#   resources.db           <sha256>  <size>           the db it is made of
+#       (the game's own: players have it, it has no URL)
+#   resources.db.patch_<m> <sha256>  <size>  <urls>   and each patch over
+#       it, in revision order, m up to n: the rows release/patches.tsv had;
+#       `-` for <urls>: a retired patch, no longer offered (a folder that
+#       lacks it downloads the base whole: client/updater/README.md)
+#   leave-out              <rule>                     last, what the base
+#       leaves out of them although they have it (content.tsv's drop rows
+#       when it was made: a path, or a folder with its `/`), a row each
+# The patches of release/patches.tsv go over the base: every one above n.
+# Sets BASE_ROW (the base's row, spaces between; nothing: no base),
+# BASE_REV (n), BASE_DB (`resources.db <sha256> <size>`), BASE_FROM (the
+# patches' rows, as LIST; a retired one without URLs) and BASE_LEAVE (the
+# leave-out rules, a line each).
+BASE_ROW='' BASE_REV=0 BASE_DB='' BASE_FROM='' BASE_LEAVE=''
+read_base_list() {
+    local line name sha size url extra n=0 number top=0 rows=() leave=()
+    BASE_ROW='' BASE_REV=0 BASE_DB='' BASE_FROM='' BASE_LEAVE=''
+    [[ -f $BASE_LIST ]] || return 0
     while IFS= read -r line || [[ -n $line ]]; do
         n=$((n + 1))
         line=${line%$'\r'}
         [[ -n $line && $line != '#'* ]] || continue
         IFS=$'\t' read -r name sha size url extra <<<"$line"
-        [[ -n $url && -z $extra ]] || die "$PATCH_LIST:$n: not <name> <sha256> <size> <urls> with tabs between"
-        number=$(patch_number "$name") || die "$PATCH_LIST:$n: $name is not resources.db.patch_<n>"
-        ((number > LIST_TOP)) || die "$PATCH_LIST:$n: $name is not above the row before it (revision order, each patch once)"
-        [[ $sha =~ ^[0-9a-f]{64}$ ]] || die "$PATCH_LIST:$n: $sha is not a sha256"
-        [[ $size =~ ^[1-9][0-9]*$ ]] || die "$PATCH_LIST:$n: $size is not a size in bytes"
-        [[ $url != *'  '* && $url != ' '* && $url != *' ' ]] || die "$PATCH_LIST:$n: the URLs are one space apart"
-        read -r -a urls <<<"$url"
-        ((${#urls[@]} <= MAX_PATCH_URLS)) || die "$PATCH_LIST:$n: ${#urls[@]} URLs; the players' updater takes at most $MAX_PATCH_URLS"
-        [[ ${urls[0]} == "$PATCHES_URL/$name" ]] || die "$PATCH_LIST:$n: ${urls[0]} is not $PATCHES_URL/$name (the list of another patches server?)"
-        seen=' '
-        for u in "${urls[@]}"; do
-            is_patch_url "$u" || die "$PATCH_LIST:$n: $u is not a URL the players' updater takes"
-            [[ $seen != *" $u "* ]] || die "$PATCH_LIST:$n: $u is there twice"
-            seen+="$u "
-        done
-        LIST_TOP=$number
-        rows+=("$name $sha $size $url")
-    done <"$PATCH_LIST"
-    LIST=''
-    if ((${#rows[@]})); then LIST=$(printf '%s\n' "${rows[@]}"); fi
+        if [[ $name == leave-out ]]; then
+            [[ -n $BASE_DB && ${#rows[@]} -gt 0 && -n $sha && -z $size ]] ||
+                die "$BASE_LIST:$n: a leave-out row is \`leave-out <rule>\`, after the patches' rows"
+            leave+=("$sha")
+            continue
+        fi
+        ((${#leave[@]} == 0)) || die "$BASE_LIST:$n: the leave-out rows come last"
+        if [[ -n $BASE_DB && $url == - && -z $extra ]]; then
+            number=$(patch_number "$name") || die "$BASE_LIST:$n: $name is not resources.db.patch_<n>"
+            [[ $sha =~ ^[0-9a-f]{64}$ && $size =~ ^[1-9][0-9]*$ ]] || die "$BASE_LIST:$n: not <name> <sha256> <size> -"
+            ((number > top && number <= BASE_REV)) ||
+                die "$BASE_LIST:$n: $name is not above the row before it, or is above the base's revision $BASE_REV"
+            top=$number
+            rows+=("$name $sha $size")
+            continue
+        fi
+        if [[ -n $BASE_ROW && -z $BASE_DB ]]; then
+            [[ $name == resources.db && $sha =~ ^[0-9a-f]{64}$ && $size =~ ^[1-9][0-9]*$ && -z $url ]] ||
+                die "$BASE_LIST:$n: the second row is the db the base is made of: resources.db <sha256> <size>"
+            BASE_DB="$name $sha $size"
+            continue
+        fi
+        [[ -n $url && -z $extra ]] || die "$BASE_LIST:$n: not <name> <sha256> <size> <urls> with tabs between"
+        check_row "$BASE_LIST:$n" "$sha" "$size" "$url"
+        [[ " $url " == *" $PATCHES_URL/$name "* ]] || die "$BASE_LIST:$n: no URL is $PATCHES_URL/$name (the list of another patches server?)"
+        if [[ -z $BASE_ROW ]]; then
+            number=${name#resources.db.base_}
+            if [[ $number == "$name" ]] || ! is_revision "$number"; then
+                die "$BASE_LIST:$n: the first row is the base: resources.db.base_<n>, n the last revision it holds"
+            fi
+            BASE_REV=$number BASE_ROW="$name $sha $size $url"
+        else
+            number=$(patch_number "$name") || die "$BASE_LIST:$n: $name is not resources.db.patch_<n>"
+            ((number > top && number <= BASE_REV)) ||
+                die "$BASE_LIST:$n: $name is not above the row before it, or is above the base's revision $BASE_REV"
+            top=$number
+            rows+=("$name $sha $size $url")
+        fi
+    done <"$BASE_LIST"
+    [[ -n $BASE_ROW ]] || die "$BASE_LIST: no row (no base: no such file)"
+    if [[ -z $BASE_DB ]] || ((${#rows[@]} == 0)); then
+        die "$BASE_LIST: a base names the db and the patches it is made of"
+    fi
+    BASE_FROM=$(printf '%s\n' "${rows[@]}")
+    if ((${#leave[@]})); then BASE_LEAVE=$(printf '%s\n' "${leave[@]}"); fi
+}
+
+# What the players' game mounts as its resources.db, on this PC: the base
+# in the patch cache (cache_base first), or without one the stock db
+# ($SKHID_STOCK_DB). The server's game data and the release's torrent are
+# made of it.
+players_db() {
+    if [[ -n $BASE_ROW ]]; then printf '%s\n' "$PATCH_CACHE/${BASE_ROW%% *}"; else printf '%s\n' "$SKHID_STOCK_DB"; fi
+}
+
+# Every patch players have, whatever holds it: the base's (BASE_FROM) and
+# the offered ones (LIST), as LIST. Laid over the stock db they show what
+# the base with the offered patches shows (release/build-base checked the
+# base against them file by file), so what reads players' files by patch
+# (release/build-content, release/build-site) reads these.
+all_patches() { printf '%s' "$BASE_FROM${BASE_FROM:+${LIST:+$'\n'}}$LIST"; }
+
+# players_list <file>: all_patches written as a list's file (tabs between),
+# for what reads a list (build_content.py, the site's builds); prints the
+# file to read: $PATCH_LIST itself without a base.
+players_list() {
+    if [[ -z $BASE_ROW ]]; then
+        printf '%s\n' "$PATCH_LIST"
+        return
+    fi
+    {
+        printf '%s\n' "$(all_patches)" | sed 's/ /\t/;s/ /\t/;s/ /\t/'
+        if [[ -n $BASE_LEAVE ]]; then sed 's/^/leave-out\t/' <<<"$BASE_LEAVE"; fi
+    } >"$1"
+    printf '%s\n' "$1"
+}
+
+# updater_skhid.base, the file of the players' ZIP that names the base and
+# what it is made of (client/updater/logic/src/base.rs has the form):
+# nothing without a base.
+base_file_text() {
+    [[ -n $BASE_ROW ]] || return 0
+    local size
+    read -r _ _ size <<<"$BASE_DB"
+    printf 'skhid-base 2\nrevision %s\nfrom %s\n' "$BASE_REV" "$size"
+    jq -cn --arg row "$BASE_ROW" '$row | split(" ") | {sha256: .[1], size: (.[2] | tonumber), urls: .[3:]}'
+    patches_json "$(LIST=$BASE_FROM offered_of_list "")"
+    sizes_json "$BASE_FROM"
+    if [[ -n $BASE_LEAVE ]]; then sed 's/^/leave-out /' <<<"$BASE_LEAVE"; fi
+}
+
+# /patch-sizes of rows (as LIST's), as JSON: each patch's sha256 and size.
+sizes_json() {
+    jq -cnS --arg list "$1" '$list | split("\n") | map(select(length > 0) | split(" ")
+        | {key: (.[0] | ltrimstr("resources.db.")), value: {sha256: .[1], size: (.[2] | tonumber)}}) | from_entries'
+}
+
+# A row's sha256, size and URLs (one space apart, 1 to 8, each one the
+# updater takes, none twice); dies saying <where> otherwise.
+check_row() {
+    local where=$1 sha=$2 size=$3 url=$4 urls=() seen=' ' u
+    [[ $sha =~ ^[0-9a-f]{64}$ ]] || die "$where: $sha is not a sha256"
+    [[ $size =~ ^[1-9][0-9]*$ ]] || die "$where: $size is not a size in bytes"
+    [[ $url != *'  '* && $url != ' '* && $url != *' ' ]] || die "$where: the URLs are one space apart"
+    read -r -a urls <<<"$url"
+    ((${#urls[@]} <= MAX_PATCH_URLS)) || die "$where: ${#urls[@]} URLs; the players' updater takes at most $MAX_PATCH_URLS"
+    for u in "${urls[@]}"; do
+        is_patch_url "$u" || die "$where: $u is not a URL the players' updater takes"
+        [[ $seen != *" $u "* ]] || die "$where: $u is there twice"
+        seen+="$u "
+    done
+}
+
+# The /patches (of LIST) and /game (of GAME_ROW; nothing without one) the
+# release's srp offers before any mirror, as JSON: what release/build-zip
+# builds into the updater (SKHID_BUILTIN_PATCHES, SKHID_BUILTIN_GAME).
+list_patches_json() { patches_json "$(offered_of_list "")"; }
+list_game_json() {
+    [[ -n $GAME_ROW ]] || return 0
+    jq -cn --arg row "$GAME_ROW" '$row | split(" ") | {sha256: .[1], size: (.[2] | tonumber), urls: .[3:]}'
 }
 
 # Every patch of LIST (read_patch_list first) in ~/.cache/skhid-release/patches/
-# ($XDG_CACHE_HOME), each checked by its size and sha256 there, else
-# downloaded there from its row's first URL (200, the row's size and
-# sha256). Sets PATCH_CACHE to that folder.
-PATCH_CACHE=''
-cache_patches() {
-    local name sha size urls file url status
-    PATCH_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patches
+# ($XDG_CACHE_HOME), each checked by its size and sha256 there (cached_sha256), else
+# downloaded there from the patches server (200, the row's size and
+# sha256), never from a mirror's quota. Sets PATCH_CACHE to that folder.
+PATCH_CACHE=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patches
+cache_patches() { cache_rows "$LIST" "$PATCH_LIST"; }
+# The base in the cache so (players_db names it); nothing without one.
+cache_base() { cache_rows "$BASE_ROW" "$BASE_LIST"; }
+# The patches the base is made of (all_patches: with cache_patches, every
+# patch players have); nothing without one.
+cache_base_patches() { cache_rows "$BASE_FROM" "$BASE_LIST"; }
+# cache_rows <rows> <their list's file>: each file of the rows (as LIST's).
+cache_rows() {
+    local name sha size urls file url status part list=$2
     mkdir -p "$PATCH_CACHE"
     while read -r name sha size urls; do
         [[ -n $name ]] || continue
         file=$PATCH_CACHE/$name
-        if [[ -f $file && $(size_of "$file") == "$size" && $(sha256_of "$file") == "$sha" ]]; then
+        if [[ -f $file && $(size_of "$file") == "$size" && $(cached_sha256 "$file") == "$sha" ]]; then
             say "$name: in the cache"
             continue
         fi
-        url=${urls%% *}
+        url=$PATCHES_URL/$name
+        # A part of its own: build-server-db and build-torrent run at once
+        # (release.sh).
+        part=$file.part.$BASHPID
         say "$name: downloading $url ($size bytes)"
-        status=$(http_get "$url" "$file.part")
-        [[ $status == 200 ]] || die "GET $url answered $status, not 200 (in $PATCH_LIST)"
-        [[ $(size_of "$file.part") == "$size" && $(sha256_of "$file.part") == "$sha" ]] ||
-            die "GET $url did not give the $size bytes of sha256 $sha that $PATCH_LIST names"
-        mv "$file.part" "$file"
-    done <<<"$LIST"
+        status=$(http_get "$url" "$part")
+        [[ $status == 200 ]] || { rm -f "$part"; die "GET $url answered $status, not 200 (in $list)"; }
+        [[ $(size_of "$part") == "$size" && $(sha256_of "$part") == "$sha" ]] ||
+            { rm -f "$part"; die "GET $url did not give the $size bytes of sha256 $sha that $list names"; }
+        mv "$part" "$file"
+    done <<<"$1"
 }
 
-# The sha256 of the stock db $1, hashed once and then cached by its size,
-# time and path (~/.cache/skhid-release/stock-db.sha256).
-stock_sha256() {
+# check_file_urls <name> <sha256> <size> <urls> <scratch> <how> [<needed URL>]:
+# every URL of a file's row, as check_patch_url checks it (<how>: '' or
+# quick). One that fails is a WARNING line: the players' updater moves on
+# to the next. False, with URL_PROBLEM saying why, when <needed URL> fails
+# (a patch's on the patches server: the release builds the server data from
+# it) or no URL gives the file. URLS_GOOD: how many gave it.
+# URLS_CHECKED_LOG: a file each URL that gave it is added to, as
+# `<sha256> <size> <url>` (release.sh's preflight); URLS_CHECKED_BEFORE: such
+# a file of this run, whose URLs are not asked again (build-server-db
+# --urls-checked: release.sh's step 2, minutes after its preflight).
+URLS_GOOD=0 URLS_CHECKED_LOG='' URLS_CHECKED_BEFORE=''
+check_file_urls() {
+    local name=$1 sha=$2 size=$3 urls=$4 dir=$5 how=$6 needed=${7:-} url last=''
+    local -a each
+    read -r -a each <<<"$urls"
+    URLS_GOOD=0
+    for url in "${each[@]}"; do
+        if [[ -n $URLS_CHECKED_BEFORE ]] && grep -qxF -- "$sha $size $url" "$URLS_CHECKED_BEFORE" 2>/dev/null; then
+            URLS_GOOD=$((URLS_GOOD + 1))
+            say "  ok       $name at $url: checked by this release's preflight"
+        elif check_patch_url "$url" "$sha" "$size" "$dir" "$how"; then
+            URLS_GOOD=$((URLS_GOOD + 1))
+            say "  ok       $name at $url: $CHECKED"
+            if [[ -n $URLS_CHECKED_LOG ]]; then printf '%s %s %s\n' "$sha" "$size" "$url" >>"$URLS_CHECKED_LOG"; fi
+        elif [[ $url == "$needed" ]]; then
+            return 1
+        else
+            say "  WARNING  $name: $URL_PROBLEM (players move on to its next URL; put it right, or take it out of the row)"
+            last=$URL_PROBLEM
+        fi
+    done
+    ((URLS_GOOD)) || { URL_PROBLEM="none of its URLs gives it (the last: $last)"; return 1; }
+}
+
+# The sha256 of a big file $1 (the stock db, a patch of the cache), hashed once
+# and then cached by its size, time (to the nanosecond), inode and path
+# (~/.cache/skhid-release/file-sha256s): a write to it is hashed anew.
+cached_sha256() {
     local cache key stock
-    cache=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/stock-db.sha256
-    key="$(stat -c '%s %Y' "$1") $(readlink -f "$1")"
+    cache=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/file-sha256s
+    key="$(stat -L -c '%s %.9Y %i' "$1") $(readlink -f "$1")"
     stock=$(grep -F -- "$key " "$cache" 2>/dev/null | tail -n 1 || true)
     stock=${stock##* }
     if [[ -z $stock ]]; then
@@ -504,7 +1124,7 @@ offered_of_list() {
 # one order (sorted), so the two compare equal whatever order each is in.
 built_from() { grep -v '^#' "$1" | tr '\t' ' ' | grep . | LC_ALL=C sort -V || true; }
 site_wants() {
-    { cut -d' ' -f1,2 <<<"$LIST"; if [[ -n ${1:-} ]]; then printf '%s %s\n' "${1##*/}" "$(sha256_of "$1")"; fi; } |
+    { cut -d' ' -f1,2 <<<"$(all_patches)"; if [[ -n ${1:-} ]]; then printf '%s %s\n' "${1##*/}" "$(sha256_of "$1")"; fi; } |
         grep . | LC_ALL=C sort -V || true
 }
 
@@ -542,7 +1162,6 @@ target_command() {
 # One command on the target; its stdin is $2 (an upload) or nothing.
 # shellcheck disable=SC2029
 on_target() { ssh "${TARGET_VIA:-$TARGET_SSH}" "$(target_command "$1")" <"${2:-/dev/null}"; }
-on_live() { on_target "$@"; }
 
 # A write: printed only with DRY_RUN=1; else asked for, then run; a no
 # stops the script. <where> is `live` (the target) or `patches`; [file] is
@@ -614,9 +1233,12 @@ lock_drop() {
 # Checks a release's two files here, before anything goes anywhere: the
 # ZIP's exe says patch revision <n>, the server data reads (srp-game-data
 # info), offers no patch above <n>, and offers patch_12 (the menus) from
-# revision 12 on. Sets ZIP_SHA ZIP_SIZE DATA_SHA, OFFERED (`patch_<n>
-# <sha256> <urls>` lines) and EXPECTED (/patches as JSON). <scratch> is a
-# folder for the exe.
+# revision 12 on. Sets ZIP_SHA ZIP_SIZE DATA_SHA, EXE_SHA (the sha256 of
+# the ZIP's game exe, the file its players run), OFFERED (`patch_<n>
+# <sha256> <urls>` lines), OFFERED_GAME (the game's archive the data names,
+# as GAME_ROW is, or nothing), EXPECTED (/patches as JSON) and
+# EXPECTED_GAME (/game as JSON, or nothing). <scratch> is a folder for the
+# exe.
 check_release_files() {
     local zip=$1 data=$2 revision=$3 scratch=$4 got bin info key
     got=$(zip_revision "$zip" "$scratch/exe")
@@ -624,16 +1246,37 @@ check_release_files() {
     bin=$(game_data_bin)
     info=$("$bin" info "$data") || die "$data: srp-game-data info refused it"
     OFFERED=$(offered_in "$info")
+    OFFERED_GAME=$(offered_game_in "$info")
     while read -r key _; do
         [[ -n $key ]] || continue
         ((${key#patch_} <= revision)) || die "$data offers $key, above revision $revision"
     done <<<"$OFFERED"
-    if ((revision >= MENUS_PATCH)) && ! grep -q "^patch_$MENUS_PATCH " <<<"$OFFERED"; then
+    # The base: the db the data was made of (`resources.db.base_<n> ...`,
+    # the first archive srp-game-data info names), and the one the ZIP's
+    # updater makes resources.db (updater_skhid.base): the same, or none in
+    # either. A ZIP for another db than its server's is refused here.
+    local data_base zip_base=''
+    data_base=$(sed -n 's/^  resources\.db\.base_\([0-9]*\) [0-9]* bytes sha256 \([0-9a-f]*\).*/\1 \2/p' <<<"$info" | head -n 1)
+    if zip_extract "$zip" game/binaries/x86/updater_skhid.base "$scratch/base" 2>/dev/null; then
+        zip_base="$(sed -n 's/^revision //p' "$scratch/base") $(sed -n '4p' "$scratch/base" | jq -r '.sha256')"
+    fi
+    [[ $zip_base == "$data_base" ]] ||
+        die "$zip names the base ${zip_base:-(none)}, $data is made of ${data_base:-the stock db}: a ZIP is built for its server data's db (release/base.tsv)"
+    if ((revision >= MENUS_PATCH && ${data_base%% *} + 0 < MENUS_PATCH)) && ! grep -q "^patch_$MENUS_PATCH " <<<"$OFFERED"; then
         die "$data does not offer patch_$MENUS_PATCH (the menus): a game of revision $revision would show the stock menus"
     fi
     # shellcheck disable=SC2034 # the callers use them
     ZIP_SHA=$(sha256_of "$zip") ZIP_SIZE=$(size_of "$zip") DATA_SHA=$(sha256_of "$data")
+    EXE_SHA=$(sha256_of "$scratch/exe")
     EXPECTED=$(patches_json "$OFFERED")
+    EXPECTED_GAME=''
+    if [[ -n $OFFERED_GAME ]]; then EXPECTED_GAME=$(GAME_ROW=$OFFERED_GAME list_game_json | jq -cS .); fi
+}
+
+# The game's archive `srp-game-data info` says data names, as GAME_ROW is
+# (`<name> <sha256> <size> <urls>`), or nothing.
+offered_game_in() {
+    sed -n 's/^  game \([^ ]*\) \([0-9]*\) bytes sha256 \([0-9a-f]*\) urls \(.*\)$/\1 \3 \2 \4/p' <<<"$1"
 }
 
 # The patches `srp-game-data info` (or build, or check) says data offers:
@@ -646,7 +1289,7 @@ offered_in() {
 # `patch_<n> <sha256> <urls>` lines, as srp writes it.
 patches_json() {
     jq -cnS --arg list "$1" '$list | split("\n") | map(select(length > 0) | split(" ")
-        | {key: .[0], value: {sha256: .[1], urls: .[2:]}}) | from_entries'
+        | {key: .[0], value: {sha256: .[1], urls: (.[2:] | map(select(length > 0)))}}) | from_entries'
 }
 
 # What /patches will offer, one line each (or `nothing ({})`).
@@ -662,7 +1305,7 @@ say_offered() {
 served_patches() {
     local file status
     file=$(mktemp)
-    status=$(HTTP_TIMEOUT=20 http_get "$TARGET_SITE/patches" "$file")
+    status=$(HTTP_TIMEOUT=20 http_get "$TARGET_SITE/patches${BASE_ROW:+?base=$BASE_REV}" "$file")
     if [[ $status == 200 ]]; then jq -cS . "$file" 2>/dev/null || true; fi
     rm -f "$file"
 }
@@ -684,10 +1327,13 @@ served_patches() {
 #                    srp made at its start (srp-db.name names it)
 #   image.old image.new  the image ID that ran before the swap, and after
 #   min.old          SRP_MIN_PATCH_REVISION before (`none`: no line)
+#   released-exe.old the SRP_RELEASED_EXE_SHA256 line of .env before (empty:
+#                    no line)
 #   changed.txt      the server source files that changed, the ZIP's changed
 #                    entries (release.sh)
-#   src.tar src/ old-src.tgz  with server code: main's source (src/, where
-#                    the image is built), the tree's files before
+#   src.tar image.tar.zst old-src.tgz  with server code: main's source and
+#                    its image (built here, loaded on the host, then
+#                    removed), the tree's files before
 #   rollback.sh rollback.env  release/host-rollback.sh and what it puts back
 REL='' REL_DIR='' BEFORE_TAG='' STAGED=0
 release_folder() { # <revision> <stamp> [label]
@@ -710,18 +1356,29 @@ stage_upload() {
     if ((!DRY_RUN)); then
         there=$(on_target "sha256sum < $REL_DIR/$name.part")
         [[ ${there%% *} == "$sha" ]] || die "$REL/$name.part has sha256 ${there%% *} on the host, not $sha"
-        say "$REL/$name: sha256 $sha, as here"
     else
         say "[dry run] then: sha256sum < $REL_DIR/$name.part must be $sha"
     fi
     write_on live "cd $REL_DIR && chmod 644 $name.part && mv $name.part $name && sha256sum $name >> new.sha"
+    ((DRY_RUN)) || say "$REL/$name: sha256 $sha, as here"
+}
+
+# Uploads <file> into the release folder as it is (the server's source and
+# image: the swap reads them there), its sha256 checked there.
+stage_file() {
+    local file=$1 there
+    write_on live "cat > $REL_DIR/${file##*/}" "$file"
+    ((!DRY_RUN)) || return 0
+    there=$(on_target "sha256sum < $REL_DIR/${file##*/}")
+    [[ ${there%% *} == "$(sha256_of "$file")" ]] || die "$REL/${file##*/} has sha256 ${there%% *} on the host, not the one here"
+    say "$REL/${file##*/}: sha256 ${there%% *}, as here"
 }
 
 # A stop before the swap: the staged files go (the folder stays, with its
 # log), state stopped.
 stage_abandon() {
     ((STAGED)) || return 0
-    if on_target "cd $REL_DIR && rm -rf $ZIP_NAME $DATA_NAME ./*.part src src.tar && echo stopped > state && rm -f ../download/.$ZIP_NAME.new ../download/.$DATA_NAME.new"; then
+    if on_target "cd $REL_DIR && rm -rf $ZIP_NAME $DATA_NAME ./*.part src src.tar image.tar.zst bot-data bot-data.list bot-data.sh && echo stopped > state && rm -f ../download/.$ZIP_NAME.new ../download/.$DATA_NAME.new"; then
         say "staged files: removed ($TARGET_DIR/$REL stays, state stopped)"
     else
         say "staged files: NOT removed: $TARGET_DIR/$REL"
@@ -775,8 +1432,7 @@ inspect_target() {
 # the recreate takes its value from the target's .env, where it may have sat
 # unused. env_settings_set <compose file text> prints the names of those the
 # compose file passes and the .env sets (never a value).
-NEW_SETTINGS=(SRP_ITEM_WEAR SRP_DROP_CONDITION SRP_DROP_DEFECT SRP_DROP_PLAYTIME_BONUS SRP_DAILY_BONUS
-    SRP_DAILY_BONUS_RESET_HOUR SRP_MATCH_SEARCH_STEP_SECONDS SRP_LOBBY_MATCH_LINK_TIMEOUT_SECONDS
+NEW_SETTINGS=(SRP_DAILY_BONUS SRP_DAILY_BONUS_RESET_HOUR SRP_LOBBY_MATCH_LINK_TIMEOUT_SECONDS
     SRP_LOBBY_SESSION_GRACE_SECONDS)
 env_settings_set() {
     local name passed=()
@@ -785,19 +1441,6 @@ env_settings_set() {
     done
     ((${#passed[@]})) || return 0
     on_target "cd $D && { grep -oE '^($(IFS='|' && printf '%s' "${passed[*]}"))=' .env || true; } | tr -d = | LC_ALL=C sort -u | tr '\n' ' '" | sed 's/ $//'
-}
-
-# The original menus' blobs that download/resources/ on the target must keep:
-# the updater's one-time restore to the stock resources.db (from the region
-# releases before #105) fetches them from /resources/<sha256>. Prints the
-# missing ones, `<name> <sha256 prefix>` a line.
-ORIGINAL_BLOBS=(main_menu:0ff118a8 lobby_menu:ab6f22d8 login_menu:805ea5f8)
-missing_original_blobs() {
-    local there blob
-    there=$(on_target "cd $D && ls download/resources 2>/dev/null; true")
-    for blob in "${ORIGINAL_BLOBS[@]}"; do
-        grep -q "^${blob#*:}[0-9a-f]*$" <<<"$there" || say "${blob%%:*} ${blob#*:}…"
-    done
 }
 
 # The value of SRP_MIN_PATCH_REVISION in the target's .env, `none` when the
@@ -809,10 +1452,10 @@ current_min_revision() {
     if [[ -z $lines ]]; then say none; else say "${lines#*=}"; fi
 }
 
-# The command that sets SRP_MIN_PATCH_REVISION=<n> in .env: that line only
-# (added on a line of its own when missing); prints the line.
-min_revision_command() {
-    printf '%s' "cd $D && if grep -q '^SRP_MIN_PATCH_REVISION=' .env; then sed -i 's/^SRP_MIN_PATCH_REVISION=.*/SRP_MIN_PATCH_REVISION=$1/' .env; else { test -z \"\$(tail -c 1 .env)\" || echo; echo SRP_MIN_PATCH_REVISION=$1; } >> .env; fi && grep -E '^SRP_MIN_PATCH_REVISION=' .env"
+# The command that sets <NAME>=<value> in .env: that line only (added on a
+# line of its own when missing); prints the line.
+setting_command() {
+    printf '%s' "cd $D && if grep -q '^$1=' .env; then sed -i 's/^$1=.*/$1=$2/' .env; else { test -z \"\$(tail -c 1 .env)\" || echo; echo $1=$2; } >> .env; fi && grep -E '^$1=' .env"
 }
 
 # The restart: srp26 made anew on what is in place now (--force-recreate:
@@ -836,7 +1479,8 @@ restart_command() {
 #   swap_prepare <revision>  srp26 stopped; srp.db, the old files, the image
 #                            ID, the setting kept in the folder; the image
 #                            tagged; the rollback written
-#   swap_server <revision>   the server data, the ZIP and the setting (and
+#   swap_server <revision>   the server data, the ZIP and the settings
+#                            (the revision; the ZIP's exe, EXE_SHA) (and
 #                            source) in place while srp26 is stopped, srp26
 #                            made anew on them, checked: running, its game
 #                            data line, /patches, /api/client-files
@@ -852,14 +1496,136 @@ restart_command() {
 # rollback runs), finished.
 SWAP_STATE='' SWAP_SRC=0 SWAP_SRC_INPUTS='' SWAP_BEFORE_STOP=''
 OLD_MIN=none HAVE_ZIP=0 HAVE_DATA=0 OLD_PATCHES=''
+# Until check_release_files reads a ZIP (release.sh's dry run builds none).
+EXE_SHA='<the sha256 of the game exe in the ZIP>'
 RUN_CONTAINER='' RUN_IMAGE='' RUN_VOLUME='' RUN_VOLUME_DIR='' LATEST_IMAGE=''
 
+# The bots' data files (the switch ledger's F2, F3 and F7): private files the
+# bots read from the data volume's folder (mapdata/<project>.mapdata, the
+# routes humans took as mapdata/bot-routes.json, later the foliage), which the
+# owner copied by hand, so what live had was nobody's record (on 2026-10-26
+# live had no routes table at all, and every bench had one). The committed list
+# release/bot-data.tsv names each file by its path under the volume, its
+# sha256 and size (what was benched), and, when it is another file in the
+# owner's folder, its name there; `release/bot-data` keeps it. The release
+# takes the files from $SKHID_BOT_DATA (a folder laid out as the volume, kept
+# out of git), checks each against the list (a missing or different file
+# stops the release), compares them with the volume's, stages the ones that
+# differ in the release folder, and puts them in place at the swap, with
+# srp26 stopped, keeping the old ones in the folder for the rollback.
+# `#` starts a comment; one file a line, tabs between:
+#   <path under the volume>  <sha256>  <size>  [<name in $SKHID_BOT_DATA>]
+# Sets BD_PATH BD_SHA BD_SIZE BD_SOURCE (arrays, one entry a file).
+BOT_DATA_LIST=$ROOT/release/bot-data.tsv   # $SKHID_BOT_DATA_LIST (release.env) names another
+BD_PATH=() BD_SHA=() BD_SIZE=() BD_SOURCE=()
+# The files to put in the volume (indexes of BD_*): those it lacks or has
+# otherwise. BOT_DATA is 1 when there are any (the rollback undoes them).
+BD_TODO=() BOT_DATA=0
+bot_data_name_ok() { [[ $1 =~ ^[A-Za-z0-9][A-Za-z0-9._-]*(/[A-Za-z0-9][A-Za-z0-9._-]*)*$ ]]; }
+read_bot_data_list() {
+    local line path sha size source extra n=0 i
+    BOT_DATA_LIST=${SKHID_BOT_DATA_LIST:-$BOT_DATA_LIST}
+    [[ -f $BOT_DATA_LIST ]] || die "$BOT_DATA_LIST: no such file (the bots' data list)"
+    BD_PATH=() BD_SHA=() BD_SIZE=() BD_SOURCE=()
+    while IFS= read -r line || [[ -n $line ]]; do
+        n=$((n + 1))
+        line=${line%$'\r'}
+        [[ -n $line && $line != '#'* ]] || continue
+        IFS=$'\t' read -r path sha size source extra <<<"$line"
+        [[ -z $extra ]] || die "$BOT_DATA_LIST:$n: more than four columns"
+        bot_data_name_ok "$path" || die "$BOT_DATA_LIST:$n: $path is not a path under the volume (letters, digits, . _ -, and / between)"
+        [[ $sha =~ ^[0-9a-f]{64}$ ]] || die "$BOT_DATA_LIST:$n: $path: the sha256 is 64 lower-case hex digits"
+        [[ $size =~ ^[0-9]+$ ]] || die "$BOT_DATA_LIST:$n: $path: the size is a whole number of bytes"
+        source=${source:-$path}
+        bot_data_name_ok "$source" || die "$BOT_DATA_LIST:$n: $source is not a name in the owner's folder"
+        for i in "${!BD_PATH[@]}"; do
+            [[ ${BD_PATH[i]} != "$path" ]] || die "$BOT_DATA_LIST:$n: $path is listed twice"
+        done
+        BD_PATH+=("$path") BD_SHA+=("$sha") BD_SIZE+=("$size") BD_SOURCE+=("$source")
+    done <"$BOT_DATA_LIST"
+}
+
+# Every file of the list in <folder> (by its name there), its size and
+# sha256 as listed. Prints one line a problem; fails when there is one.
+bot_data_check_folder() {
+    local dir=$1 i f bad=0 size sha
+    for i in "${!BD_PATH[@]}"; do
+        f=$dir/${BD_SOURCE[i]}
+        if [[ ! -f $f ]]; then
+            say "${BD_SOURCE[i]}: not in $dir"
+            bad=1
+            continue
+        fi
+        size=$(size_of "$f")
+        if [[ $size != "${BD_SIZE[i]}" ]]; then
+            say "${BD_SOURCE[i]}: $size bytes, the list says ${BD_SIZE[i]}"
+            bad=1
+        elif sha=$(sha256_of "$f") && [[ $sha != "${BD_SHA[i]}" ]]; then
+            say "${BD_SOURCE[i]}: sha256 ${sha:0:12}…, the list says ${BD_SHA[i]:0:12}…"
+            bad=1
+        fi
+    done
+    return "$bad"
+}
+
+# The volume's own files against the list (a read: the target's volume
+# folder, RUN_VOLUME_DIR, set by inspect_target): fills BD_TODO and
+# BD_REPORT, one line a file to put in the volume (`missing` or `differs`).
+# A file that cannot be read counts as one to put.
+BD_REPORT=() BD_SAME=0
+bot_data_volume_state() {
+    local out i path there
+    BD_TODO=() BD_REPORT=() BD_SAME=0
+    # shellcheck disable=SC2016 # the host's shell expands it
+    out=$(on_target "cd $(q "$RUN_VOLUME_DIR") && for p in $(printf '%q ' "${BD_PATH[@]}"); do if test -f \"\$p\"; then echo \"\$p \$(nice -n 19 sha256sum < \"\$p\" | cut -d' ' -f1)\"; else echo \"\$p missing\"; fi; done" 2>/dev/null) || out=''
+    for i in "${!BD_PATH[@]}"; do
+        path=${BD_PATH[i]}
+        there=$(grep -m1 -- "^$path " <<<"$out" || true)
+        there=${there#"$path "}
+        if [[ $there == "${BD_SHA[i]}" ]]; then
+            BD_SAME=$((BD_SAME + 1))
+        else
+            BD_TODO+=("$i")
+            case $there in
+            missing) BD_REPORT+=("$path: not in the volume") ;;
+            '') BD_REPORT+=("$path: could not be read in the volume") ;;
+            *) BD_REPORT+=("$path: in the volume sha256 ${there:0:12}…, the list says ${BD_SHA[i]:0:12}…") ;;
+            esac
+        fi
+    done
+    BOT_DATA=$((${#BD_TODO[@]} > 0))
+}
+
+# The files to put, staged in the release folder as bot-data/<path> (sha256
+# checked there) with bot-data.list (their paths) and the script that puts
+# them in place (host-bot-data.sh, as bot-data.sh): as stage_upload does for
+# the ZIP. <folder> is $SKHID_BOT_DATA.
+stage_bot_data() {
+    local dir=$1 i path sha file list there
+    ((${#BD_TODO[@]})) || return 0
+    list=$(mktemp)
+    for i in "${BD_TODO[@]}"; do
+        path=${BD_PATH[i]} sha=${BD_SHA[i]} file=$dir/${BD_SOURCE[i]}
+        printf '%s\n' "$path" >>"$list"
+        write_on live "mkdir -p $REL_DIR/bot-data/$(q "$(dirname "$path")") && cat > $REL_DIR/bot-data/$(q "$path").part" "$file"
+        if ((!DRY_RUN)); then
+            there=$(on_target "sha256sum < $REL_DIR/bot-data/$(q "$path").part")
+            [[ ${there%% *} == "$sha" ]] || die "$REL/bot-data/$path.part has sha256 ${there%% *} on the host, not $sha"
+        fi
+        write_on live "cd $REL_DIR/bot-data && chmod 644 $(q "$path").part && mv $(q "$path").part $(q "$path") && echo '$sha  bot-data/$path' >> $REL_DIR/new.sha"
+    done
+    write_on live "cat > $REL_DIR/bot-data.list" "$list"
+    rm -f "$list"
+    write_on live "cat > $REL_DIR/bot-data.sh" "$(dirname "${BASH_SOURCE[0]}")/host-bot-data.sh"
+    ((DRY_RUN)) || say "$REL/bot-data: ${#BD_TODO[@]} file(s), sha256 as listed"
+}
+
 # The command that keeps the old files in the folder: their sha256sum,
-# hard links (same file system as download/), the image ID, the setting (and
+# hard links (same file system as download/), the image ID, the settings (and
 # the source the release replaces).
 archive_command() {
     local c
-    c="cd $D && echo $(q "$RUN_IMAGE") > $REL/image.old && echo $OLD_MIN > $REL/min.old && : > $REL/old.sha"
+    c="cd $D && echo $(q "$RUN_IMAGE") > $REL/image.old && echo $OLD_MIN > $REL/min.old && { grep '^SRP_RELEASED_EXE_SHA256=' .env > $REL/released-exe.old || true; } && : > $REL/old.sha"
     ((HAVE_ZIP)) && c+=" && sha256sum download/$ZIP_NAME >> $REL/old.sha && ln download/$ZIP_NAME $REL/old-$ZIP_NAME"
     ((HAVE_DATA)) && c+=" && sha256sum download/$DATA_NAME >> $REL/old.sha && ln download/$DATA_NAME $REL/old-$DATA_NAME"
     if ((SWAP_SRC)); then
@@ -872,7 +1638,8 @@ archive_command() {
 rollback_env() {
     printf '%s=%q\n' TARGET_DIR "$TARGET_DIR" COMPOSE "$TARGET_COMPOSE" IMAGE "$IMAGE" \
         OLD_IMAGE "$RUN_IMAGE" VOLUME_DIR "$RUN_VOLUME_DIR" BACKUP_BEFORE "$BACKUP_BEFORE" OLD_MIN "$OLD_MIN" NEW_MIN "$1" \
-        HAVE_ZIP "$HAVE_ZIP" HAVE_DATA "$HAVE_DATA" SRC "$SWAP_SRC" ZIP_NAME "$ZIP_NAME" DATA_NAME "$DATA_NAME"
+        NEW_EXE_SHA "$EXE_SHA" \
+        HAVE_ZIP "$HAVE_ZIP" HAVE_DATA "$HAVE_DATA" SRC "$SWAP_SRC" BOT_DATA "$BOT_DATA" ZIP_NAME "$ZIP_NAME" DATA_NAME "$DATA_NAME"
 }
 
 # The command that puts <name> of the folder into download/: a hard link
@@ -986,7 +1753,8 @@ show_srp_log() {
 
 # After a restart: the container up, its log's game data line of the new
 # server data, $TARGET_SITE/patches exactly EXPECTED (retried while srp
-# starts). Prints what failed and returns 1.
+# starts); and what its log says of the release's exe (EXE_SHA). Prints what
+# failed and returns 1.
 check_server() {
     local state line count patches='' status=000 _
     state=$(wait_container)
@@ -995,15 +1763,20 @@ check_server() {
         return 1
     fi
     say "srp26: ${state#ok }"
-    line=$(on_target "cd $D && $TARGET_COMPOSE logs --no-log-prefix --tail=500 srp26 2>&1 | grep 'game data:' | tail -n 1" || true)
+    # The whole log of the container just made: a first start can log hundreds of
+    # lines after the game data line (rev54: the silver pay-back, a line an account).
+    line=$(on_target "cd $D && $TARGET_COMPOSE logs --no-log-prefix srp26 2>&1 | grep 'game data:' | tail -n 1" || true)
     count=$(grep -c . <<<"$OFFERED" || true)
     if [[ $line != *"; $count patch(es) offered at /patches"* ]]; then
         say "srp26's log has no game data line of the new server data ($count patch(es)): ${line:-none}"
         return 1
     fi
     say "log: $line"
+    # Over a base srp lists the patches at /patches?base=<its revision> alone
+    # (none there when the base is the release's own: {}).
+    local asked=$TARGET_SITE/patches${BASE_ROW:+?base=$BASE_REV}
     for _ in $(seq "${CHECK_TRIES:-30}"); do
-        status=$(HTTP_TIMEOUT=20 http_get "$TARGET_SITE/patches" "$SWAP_WORK/patches")
+        status=$(HTTP_TIMEOUT=20 http_get "$asked" "$SWAP_WORK/patches")
         if [[ $status == 200 ]]; then
             patches=$(jq -cS . "$SWAP_WORK/patches" 2>/dev/null || true)
             [[ -n $patches ]] && break
@@ -1011,14 +1784,36 @@ check_server() {
         sleep 2
     done
     if [[ -z $patches ]]; then
-        say "GET $TARGET_SITE/patches gave no list (status $status)"
+        say "GET $asked gave no list (status $status)"
         return 1
     fi
-    if [[ $patches != "$EXPECTED" ]]; then
-        say "/patches is $patches, not $EXPECTED"
+    if ! served_as "$patches" "$EXPECTED"; then
+        say "/patches is $patches, not $EXPECTED (and mirrors after each file's URLs)"
         return 1
     fi
     say "/patches: $patches, as the server data says"
+    # Said only: an srp from before the setting says nothing of it.
+    line=$(on_target "cd $D && $TARGET_COMPOSE logs --no-log-prefix srp26 2>&1 | grep -F \"Executables: the release's own is sha256 $EXE_SHA\" | tail -n 1" || true)
+    say "log: ${line:-nothing of SRP_RELEASED_EXE_SHA256=$EXE_SHA (an srp from before it: the first games of this exe are asked for their file)}"
+    if [[ -n ${EXPECTED_GAME:-} ]]; then
+        status=$(HTTP_TIMEOUT=20 http_get "$TARGET_SITE/game" "$SWAP_WORK/game")
+        patches=$(jq -cS . "$SWAP_WORK/game" 2>/dev/null || true)
+        if [[ $status != 200 ]] || ! served_as "{\"game\": $patches}" "{\"game\": $EXPECTED_GAME}"; then
+            say "GET $TARGET_SITE/game: status $status, $patches, not $EXPECTED_GAME (and mirrors after its URLs)"
+            return 1
+        fi
+        say "/game: $patches, as the server data says"
+    fi
+}
+
+# Whether <served> (JSON of files, /patches as srp writes it) is <expected>
+# with any mirrors of mirrors.tsv among each file's URLs: the same files,
+# each with the same members, every expected URL there in its order.
+served_as() {
+    jq -en --argjson got "$1" --argjson want "$2" '($got | keys) == ($want | keys) and
+        all($want | to_entries[]; .key as $k | .value as $w | $got[$k] as $g |
+            ($g | del(.urls)) == ($w | del(.urls)) and
+            [$g.urls[] | select(. as $u | $w.urls | index($u))] == $w.urls)' >/dev/null 2>&1
 }
 
 # <revision>: /api/client-files names the new ZIP (sha256, size) and, when
@@ -1050,16 +1845,28 @@ check_client_files() {
 # rollback (swap_failed), which puts the old ZIP back too.
 swap_server() {
     ((DRY_RUN)) || SWAP_STATE=moved
+    if ((${#BD_TODO[@]})); then
+        write_on live "sh $REL_DIR/bot-data.sh $REL_DIR $(q "$RUN_VOLUME_DIR")"
+        SWAP_DONE+=("bot data: ${#BD_TODO[@]} file(s) in the volume's folder (the old ones in $TARGET_DIR/$REL/old-bot-data)")
+    fi
     write_on live "$(put_command "$DATA_NAME")"
     SWAP_DONE+=("in place: download/$DATA_NAME")
     write_on live "$(put_command "$ZIP_NAME")"
     SWAP_DONE+=("in place: download/$ZIP_NAME")
-    write_on live "$(min_revision_command "$1")"
+    write_on live "$(setting_command SRP_MIN_PATCH_REVISION "$1")"
     SWAP_DONE+=("SRP_MIN_PATCH_REVISION=$1 in .env (was $OLD_MIN)")
+    # The exe this release ships: the match server reads it at its start and
+    # asks no game that reports it for its file (docs/notes/module-report.md).
+    write_on live "$(setting_command SRP_RELEASED_EXE_SHA256 "$EXE_SHA")"
+    SWAP_DONE+=("SRP_RELEASED_EXE_SHA256=$EXE_SHA in .env (the line before: $REL/released-exe.old)")
     if ((SWAP_SRC)); then
         write_on live "cd $D && tar -xf $REL/src.tar && rm -rf $REL/src"
         SWAP_DONE+=("main's source unpacked into $TARGET_DIR")
     fi
+    # From the restart on, srp may hand out the ZIP and its signed torrent, if
+    # only for a moment: this revision's number never names other files
+    # again, rolled back or not (release.sh's preflight reads this).
+    ((DRY_RUN)) || on_target "touch $REL_DIR/served" || die "$REL_DIR/served (the mark that this revision may go out) could not be written"
     write_on live "$(restart_command)"
     SWAP_DONE+=("srp26 made anew")
     write_on live "cd $D && id=\$($TARGET_COMPOSE ps -aq srp26 | head -n 1) && docker inspect -f '{{.Image}}' \"\$id\" > $REL/image.new"

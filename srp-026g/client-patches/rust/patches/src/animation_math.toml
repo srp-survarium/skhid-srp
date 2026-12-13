@@ -1,0 +1,33 @@
+# Patch 136: the animation's math without the x87's slow transcendental
+# instructions and without a division per knot, each giving what the game's
+# own code gives (animation_math.rs, animation_math_026g.asm). Only the
+# decisions: the sites and the handlers.
+name = "animation_math"
+patch = 136
+
+# quaternion::quaternion(axis, angle) 0x74290 and get_axis_and_angle 0x74300
+# (a weighted rotation of mix_rotations)
+[[hook]]
+site = "quaternion.axis_sin"
+handler = "on_axis_sin"
+
+[[hook]]
+site = "quaternion.axis_cos"
+handler = "on_axis_cos"
+
+[[hook]]
+site = "quaternion.angle_atan2"
+handler = "on_angle_atan2"
+
+# time_channel::domain 0x3B3340, whole
+[[hook]]
+site = "animation.domain"
+source = "animation_math_026g.asm"
+symbol = "animation_math_domain"
+limit = 256
+
+[[hook]]
+site = "animation.evaluate_channel"
+source = "animation_math_026g.asm"
+symbol = "animation_math_evaluate_channel"
+limit = 96

@@ -1,0 +1,26 @@
+name = "file_check"
+patch = 218
+uses = ["packet_recovery"]
+
+# after patch 125's reports (orders 5 and 6): the connection's first world is in, its offer
+[[hook]]
+site = "world_load.loaded"
+handler = "on_loaded"
+order = 8
+
+# every frame of a match: the offer, and the answer once the run's thread has it
+[[hook]]
+site = "game.tick"
+handler = "on_frame"
+order = 9
+
+# close_current_match's entry: nothing of the match kept
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 7
+
+# the run's own thread: each file looked up and hashed, off the game's frames
+[[windows_callback]]
+handler = "worker"
+signature = "ThreadProc"

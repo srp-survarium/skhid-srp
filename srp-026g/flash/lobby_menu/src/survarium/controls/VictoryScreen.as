@@ -6,6 +6,7 @@ package survarium.controls
    import flash.events.Event;
    import flash.events.MouseEvent;
    import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import scaleform.clik.controls.Button;
    import scaleform.clik.controls.ToolTip;
@@ -20,6 +21,7 @@ package survarium.controls
    import survarium.constants.Events;
    import survarium.constants.GameMode;
    import survarium.core.Icon;
+   import survarium.data.Guesses;
    import survarium.data.ItemData;
    import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
@@ -27,7 +29,6 @@ package survarium.controls
    import survarium.constants.CommentKind;
    import survarium.constants.Compliment;
    import survarium.constants.MatchResult;
-   import survarium.constants.PremiumState;
    import survarium.constants.VoucherType;
    
    public class VictoryScreen extends MovieClip
@@ -40,7 +41,8 @@ package survarium.controls
       
       private static const SCORE_ICON_REPUTATION_BASE:int = 5;
       
-      private static const SCORE_ICON_RATING:int = 10;
+      // The top score's y: the rating's, which no longer shows (updateScores).
+      private var _scoresTop:Number = NaN;
       
       // The best players' title icons' frames (set_title_value): titles 0..3 of the results (docs/notes/results.md).
       private static const TITLE_ICON_BEST_PLAYER:int = 1;
@@ -50,11 +52,6 @@ package survarium.controls
       private static const TITLE_ICON_SUPPORT:int = 3;
       
       private static const TITLE_ICON_EXPLORER:int = 4;
-      
-      // A premium account's share of the match rewards, and the bonus shown for it.
-      private static const PREMIUM_MULTIPLIER:Number = 1.5;
-      
-      private static const PREMIUM_BONUS_PERCENT:int = 50;
       
       public var team1_ponts:MovieClip;
       
@@ -82,6 +79,8 @@ package survarium.controls
       
       public var btnSave:Button;
       
+      // The stock timeline's premium pieces (the "Activate premium" button, its advert and time left):
+      // srp has no premium (the owner, 2026-11-09), so the constructor takes them off the screen.
       public var premium_button:Button;
       
       public var buyTreasureMaps:Button;
@@ -124,8 +123,6 @@ package survarium.controls
       
       public var searchIcon:MovieClip;
       
-      protected var _premiumOptions:Array = [];
-      
       protected var tm:int;
       
       protected var str:String = "";
@@ -142,15 +139,22 @@ package survarium.controls
       
       protected var _victory:Boolean = false;
       
-      protected var _cache:Boolean = false;
-      
       // The matches whose drop card is used or refused this session (by
       // match id): their slot stays grey, here and on a screen reopened.
       // The server takes one card a player a match (`drop_cards.md`).
       protected static var _cardsDone:Object = {};
-      
-      // The match a card is asked for, till its answer (0: none).
-      protected var _cardAsked:uint = 0;
+
+      // A card on its way, or null: {match, step}, step CARD_BUYING (one
+      // bought to be used on that match once it comes), CARD_HELD (its use
+      // waits for the buy that shows the card to name it: the lobby holds it,
+      // LocalPlayerProfile.itemCallTold) or CARD_ASKED (used, till its answer).
+      protected var _cardPending:Object = null;
+
+      protected static const CARD_BUYING:String = "buying";
+
+      protected static const CARD_ASKED:String = "asked";
+
+      protected static const CARD_HELD:String = "held";
       
       protected var _lastName:String = "";
       
@@ -198,13 +202,9 @@ package survarium.controls
       
       protected var _autobuy_money_consulables:int = 0;
       
-      protected var _autorepair_money:int = 0;
-      
       protected var _autobuy_money_ammo_arr:Array = [];
       
       protected var _autobuy_money_consulables_arr:Array = [];
-      
-      protected var _autorepair_money_arr:Array = [];
       
       public var treasureItem:MovieClip;
       
@@ -232,7 +232,7 @@ package survarium.controls
          LocalizationData.addCallback(this.onLocal,"item_drop_chance_label");
          this.btn_close.addEventListener(ButtonEvent.CLICK,this.closeWindow);
          this.players_list.autoSizeLists = true;
-         this.premium_button.addEventListener(ButtonEvent.CLICK,this.showPremiumMessage);
+         this.removePremium();
          this.treasureCount.mouseEnabled = false;
          this.searchIcon.addEventListener(MouseEvent.CLICK,this.onTreasureMapClick);
          this.buyTreasureMaps.addEventListener(ButtonEvent.CLICK,this.gotoTreasureStore);
@@ -275,10 +275,9 @@ package survarium.controls
          this.totalScore.section_2.scoreQuests.label.text = LocalizationData.getName("statistics_score_quests");
          this.totalScore.section_2.scoreEquipment.label.text = LocalizationData.getName("statistics_equipment_bonus");
          this.totalScore.section_2.scoreDaily.label.text = LocalizationData.getName("statistics_daily_bonus");
-         this.totalScore.section_2.scorePremium.label.text = LocalizationData.getName("statistics_score_premium");
          this.totalScore.section_3.scoreWasted.label.text = LocalizationData.getName("wasted");
          this.totalScore.section_3.scoreTotal.label.text = LocalizationData.getName("total");
-         this.totalScore.section_3.wastedRepair.label.text = LocalizationData.getName("autorepair_money");
+         this.hideRepairRow();
          this.totalScore.section_3.wastedAmmo.label.text = LocalizationData.getName("autobuy_money_ammo");
          this.totalScore.section_3.wastedItems.label.text = LocalizationData.getName("autobuy_money_consulabels");
          this.totalScore.columns.textFieldMoney.text = LocalizationData.getName("money");
@@ -479,18 +478,99 @@ package survarium.controls
          dispatchEvent(new Event("try_buy_maps",true));
       }
       
+      // A click on the card slot: a card used on this screen's match, or with
+      // none left one bought (LobbyMenu.onBuyMapToUse), used once it comes.
       private function onTreasureMapClick(e:Event) : void
       {
-         trace("onTreasureMapClick::",this._match_id,this.treasureItem.mouseEnabled);
-         if(this.searchIcon.visible == false || _cardsDone[this._match_id])
+         trace("onTreasureMapClick::",this._match_id,this.cardOpen());
+         if(!this.cardOpen())
          {
             return;
          }
+         if(PlayerInfo.getVoucherCount(VoucherType.DROP_CARD) > 0)
+         {
+            this.useCard();
+         }
+         else
+         {
+            dispatchEvent(new Event("try_buy_map_to_use",true));
+         }
+      }
+
+      // The card on its way, or null (scripts/drop-card-slot reads it).
+      public function get cardPending() : Object
+      {
+         return this._cardPending;
+      }
+
+      // Whether this screen's match can take a card now: none used or
+      // refused for it, none on its way, no item in the slot.
+      protected function cardOpen() : Boolean
+      {
+         return this._match_id != 0 && this._cardPending == null && !_cardsDone[this._match_id] && this.treasureItem.itemSlot.data == null;
+      }
+
+      protected function useCard() : void
+      {
          var itemVoucherId:int = (PlayerInfo.getVoucherId(VoucherType.DROP_CARD));
          this.progressIndicator.gotoAndPlay(1);
          this.searchIcon.visible = false;
-         _cardAsked = this._match_id;
-         ExternalInterface.call("use_drop_card",this._match_id,itemVoucherId);
+         var pending:Object = {
+            match:this._match_id,
+            step:CARD_HELD
+         };
+         _cardPending = pending;
+         LocalPlayerProfile.itemCallTold(function(step:int):void
+         {
+            cardTold(pending,step);
+         },"use_drop_card",this._match_id,itemVoucherId);
+      }
+
+      // What became of the use of `pending` (itemCallTold): sent (now, or at
+      // its buy's answer), or never: its buy made no card (refused) or a
+      // reconnect dropped it. Then the card was not used: the slot opens again.
+      private function cardTold(pending:Object, step:int) : void
+      {
+         if(this._cardPending !== pending)
+         {
+            return;
+         }
+         if(step == Guesses.ASK)
+         {
+            pending.step = CARD_ASKED;
+            return;
+         }
+         _cardPending = null;
+         if(pending.match == this._match_id)
+         {
+            this.openCard();
+         }
+      }
+
+      // The buy dialog's yes for a card bought from the slot: it is used as
+      // soon as it comes (updateVoucherCount).
+      public function cardBought(value:Object = null) : void
+      {
+         if(!this.cardOpen())
+         {
+            return;
+         }
+         _cardPending = {
+            match:this._match_id,
+            step:CARD_BUYING
+         };
+         this.progressIndicator.gotoAndPlay(1);
+         this.searchIcon.visible = false;
+      }
+
+      // The slot open for a card: lit, its search icon shown.
+      protected function openCard() : void
+      {
+         this.treasureItem.alpha = 1;
+         this.treasureItem.mouseEnabled = true;
+         this.treasureItem.mouseChildren = true;
+         this.searchIcon.visible = true;
+         this.progressIndicator.gotoAndStop(1);
       }
       
       // The card slot greyed: no card for this screen's match.
@@ -515,13 +595,25 @@ package survarium.controls
       }
       
       // The lobby's refusal of the card asked (`84 46`,
-      // st_cannot_use_drop_card), which the exe shows as a message box.
+      // st_cannot_use_drop_card), which the exe shows as a message box; one
+      // while a card is bought is the buy's: the slot opens again. One while
+      // the use is held is the buy's too, and the use's fate follows at the
+      // buy's answer (cardTold).
       protected function cardRefused() : void
       {
-         if(this._cardAsked != 0)
+         var pending:Object = this._cardPending;
+         if(pending == null || pending.step == CARD_HELD)
          {
-            this.noCard(this._cardAsked);
-            _cardAsked = 0;
+            return;
+         }
+         _cardPending = null;
+         if(pending.step == CARD_ASKED)
+         {
+            this.noCard(pending.match);
+         }
+         else if(pending.match == this._match_id)
+         {
+            this.openCard();
          }
       }
       
@@ -612,11 +704,6 @@ package survarium.controls
          this.handleItem(renderer,value);
       }
       
-      public function setPremiumStore(value:Array) : void
-      {
-         _premiumOptions = value;
-      }
-      
       public function closeWindow(event:Event = null) : void
       {
          trace("closeVS");
@@ -637,7 +724,6 @@ package survarium.controls
          this.progressIndicator.gotoAndStop(1);
          _data = null;
          _autobuy_money_ammo = 0;
-         _autorepair_money = 0;
          bonusMatchId = 0;
          _rewardsMultiplied = false;
       }
@@ -652,7 +738,8 @@ package survarium.controls
          return this._data.playersCache[this._lastName];
       }
       
-      public function setPlayerData(value:Object) : void
+      // skills: the ranks srp sent with this answer (PlayerSkills), kept with the row's kits.
+      public function setPlayerData(value:Object, skills:Array = null) : void
       {
          var playerInfo:Object;
          if(value)
@@ -670,6 +757,7 @@ package survarium.controls
             playerInfo = {};
             playerInfo.nickname = this._lastName;
             playerInfo.profiles = value;
+            playerInfo.skills = skills;
             this._data.playersCache[this._lastName] = playerInfo;
             trace("setPlayerData::",value.name,value.id,this._lastName,value.level,value.weapon1_data,value.weapon2_data);
             this.showTop();
@@ -692,7 +780,6 @@ package survarium.controls
          this.dropChanceLabel.visible = false;
          this.dropChanceValueLabel.visible = false;
          this.percentSprite.visible = false;
-         this.premium_button.visible = false;
          this.btnShare.label = "";
          this.btnShare.enabled = false;
          this.btnSave.label = "";
@@ -722,10 +809,8 @@ package survarium.controls
          this.buyTreasureMaps.visible = false;
          this.treasureTextfield.text = LocalizationData.getName("treasure_map_advert");
          this.dropChanceValueLabel.text = "0";
-         this.totalScore.section_3.wastedRepair.tooltipRendererName = "SrvProfileTipRendererStyled";
          this.totalScore.section_3.wastedAmmo.tooltipRendererName = "SrvProfileTipRendererStyled";
          this.totalScore.section_3.wastedItems.tooltipRendererName = "SrvProfileTipRendererStyled";
-         this.totalScore.section_3.wastedRepair.mouseChildren = false;
          this.totalScore.section_3.wastedAmmo.mouseChildren = false;
          this.totalScore.section_3.wastedItems.mouseChildren = false;
       }
@@ -748,24 +833,12 @@ package survarium.controls
          {
             mapsCount = PlayerInfo.getVoucherCount(VoucherType.DROP_CARD);
             this.treasureCount.text = "x" + mapsCount.toString();
-            if(!this._cache && !_cardsDone[this._match_id] && (!this._data || this._data && this._data.allow_drop_card != false))
+            var pending:Object = this._cardPending;
+            if(pending != null && pending.step == CARD_BUYING && pending.match == this._match_id && mapsCount > 0)
             {
-               this.treasureItem.mouseEnabled = mapsCount > 0;
-               this.treasureItem.mouseChildren = this.treasureItem.mouseEnabled;
-               this.searchIcon.visible = this.treasureItem.mouseEnabled;
+               _cardPending = null;
+               this.useCard();
             }
-         }
-      }
-      
-      private function showPremiumMessage(e:ButtonEvent) : void
-      {
-         if(parent)
-         {
-            this.showTop();
-            parent["statusPanel"].showPremium({
-               matchId:this._match_id,
-               victory:true
-            });
          }
       }
       
@@ -776,7 +849,8 @@ package survarium.controls
          return string;
       }
       
-      public function updatePremiumState() : void
+      // The scores of the match: the top right corner's and the totals.
+      public function updateScores() : void
       {
          if(!this._data)
          {
@@ -786,13 +860,7 @@ package survarium.controls
          {
             this._data.statistics_reputation = {};
          }
-         var isPremium:Boolean = PlayerInfo.premiumState != PremiumState.NONE;
-         var premiumMultilplier:Number = !isPremium ? 0 : PREMIUM_MULTIPLIER;
          var reputation:Object;
-         trace("updatePremiumState",this._data.statistics_reputation,this._data.statistics_reputation_faction);
-         this.premium_button.label = LocalizationData.getName("activate_premium").toUpperCase();
-         this.premium_button.visible = !isPremium;
-         this.totalScore.section_2.scorePremium.alpha = isPremium ? 1 : 0.5;
          if(this._data.statistics_reputation is Array)
          {
             reputation = this._data.statistics_reputation[0];
@@ -803,13 +871,21 @@ package survarium.controls
          }
          var hintStr:String = "";
          var i:uint = 0;
-         var statistics_reputation:int = int(reputation.match_rep) + int(reputation.quest_rep) + int(reputation.loyalty_bonus_rep) + int(reputation.premium_bonus_rep) + int(reputation.premium_items_rep);
+         // No rating (the owner, 2026-12-08): the top score, the rating's, is hidden and the others go up a
+         // place, the experience at the top (the scores' step is 30, as below).
+         if(isNaN(this._scoresTop))
+         {
+            this._scoresTop = this.score_container.score_4.y;
+         }
+         this.score_container.score_4.visible = false;
+         this.score_container.score_0.y = this._scoresTop;
+         this.score_container.score_1.y = this._scoresTop + 30;
+         var statistics_reputation:int = int(reputation.match_rep) + int(reputation.quest_rep) + int(reputation.loyalty_bonus_rep) + int(reputation.premium_items_rep);
          var target:MovieClip = i == 0 ? this.score_container.score_1 : this.score_container.score_2;
-         this.set_score_value(target,statistics_reputation,statistics_reputation * premiumMultilplier,reputation.faction_id + SCORE_ICON_REPUTATION_BASE);
+         this.set_score_value(target,statistics_reputation,reputation.faction_id + SCORE_ICON_REPUTATION_BASE);
          hintStr = "";
          hintStr = this.addToHint(hintStr,reputation.match_rep,"rep_reward_match");
          hintStr = this.addToHint(hintStr,reputation.quest_rep,"rep_reward_quest");
-         hintStr = this.addToHint(hintStr,reputation.premium_bonus_rep,"rep_reward_premium");
          hintStr = this.addToHint(hintStr,reputation.premium_items_rep,"statistics_equipment_bonus",true);
          if(statistics_reputation)
          {
@@ -823,37 +899,24 @@ package survarium.controls
             this.score_container.score_2.visible = false;
             this.score_container.score_3.y = this.score_container.score_0.y + 30;
          }
-         var statistics_rating_delta:int = this._data.statistics_rating.elo_after - this._data.statistics_rating.elo_before;
-         hintStr = "";
-         hintStr = this.addToHint(hintStr,this._data.statistics_rating.elo_before,"elo_before",false);
-         hintStr = this.addToHint(hintStr,this._data.statistics_rating.elo_after,"elo_after",false);
-         hintStr = this.addToHint(hintStr,statistics_rating_delta,"statistics_rating_delta",false);
-         this.score_container.score_4.hintArea.data = {name:hintStr};
-         var statistics_rating:int = (this._data.statistics_rating.elo_after);
-         this._data.rating = statistics_rating;
-         this.set_score_value(this.score_container.score_4,statistics_rating,statistics_rating + statistics_rating_delta,SCORE_ICON_RATING);
          hintStr = "";
          hintStr = this.addToHint(hintStr,this._data.statistics_exp.match_exp,"exp_reward_match");
-         hintStr = this.addToHint(hintStr,this._data.statistics_exp.premium_bonus_exp,"exp_reward_premium");
          hintStr = this.addToHint(hintStr,this._data.statistics_exp.premium_items_exp,"statistics_equipment_bonus",true);
          this.score_container.score_0.hintArea.data = {name:hintStr};
          this.updateMoney();
-         this.premium_button.enabled = true;
          var totalrep:int = this.updateTotalScore(reputation,"rep");
          this.totalScore.section_3.scoreTotal.rep.text = totalrep.toString();
          var totalexp:int = this.updateTotalScore(this._data.statistics_exp,"exp");
          this.totalScore.section_3.scoreTotal.exp.text = totalexp.toString();
          reputation.statistics_reputation = totalrep;
-         this.set_score_value(target,totalrep,totalrep * premiumMultilplier,reputation.faction_id + SCORE_ICON_REPUTATION_BASE);
-         this.set_score_value(this.score_container.score_0,totalexp,totalexp * premiumMultilplier,SCORE_ICON_EXPERIENCE);
+         this.set_score_value(target,totalrep,reputation.faction_id + SCORE_ICON_REPUTATION_BASE);
+         this.set_score_value(this.score_container.score_0,totalexp,SCORE_ICON_EXPERIENCE);
          this._data.exp = totalexp;
-         this.totalScore.section_2.scorePremium.value.text = premiumMultilplier ? "+" + String((premiumMultilplier - 1) * 100) + "%" : "";
          this.updateScroreLayout();
       }
       
       private function updateMoney() : void
       {
-         var premiumMultilplier:Number = PlayerInfo.premiumState != PremiumState.NONE ? 0 : PREMIUM_MULTIPLIER;
          var hintStr:String = "";
          trace("updateMoney",this._data);
          if(!this._data)
@@ -867,20 +930,15 @@ package survarium.controls
          trace("updateMoney",this._data,this._data ? this._data.statistics_money : "no_data");
          hintStr = this.addToHint(hintStr,this._data.statistics_money.match_money,"money_reward_match",false);
          hintStr = this.addToHint(hintStr,this._data.statistics_money.quest_money,"money_reward_quest",false);
-         hintStr = this.addToHint(hintStr,this._data.statistics_money.premium_bonus_money,"money_reward_premium",false);
          hintStr = this.addToHint(hintStr,this._data.statistics_money.premium_items_money,"statistics_equipment_bonus",false);
          hintStr = this.addToHint(hintStr,this._autobuy_money_ammo,"autobuy_money_ammo",false);
          hintStr = this.addToHint(hintStr,this._autobuy_money_consulables,"autobuy_money_consulabels",false);
-         hintStr = this.addToHint(hintStr,this._autorepair_money,"autorepair_money",false);
-         var statistics_money:int = int(this._data.statistics_money.match_money) + int(this._data.statistics_money.quest_money) + int(this._data.statistics_money.premium_bonus_exp) + int(this._data.statistics_money.premium_bonus_money) + int(this._data.statistics_money.premium_items_money) + int(this._autorepair_money) + int(this._autobuy_money_consulables) + int(this._autobuy_money_ammo);
-         trace("VS:updateMoney",statistics_money,this._data.statistics_money.autobuy_money,this._data.statistics_money.autorepair_money,this._autobuy_money_ammo);
-         var wasted:int = this._autorepair_money + this._autobuy_money_ammo + this._autobuy_money_consulables;
+         var wasted:int = this._autobuy_money_ammo + this._autobuy_money_consulables;
          var totalmoney:int = this.updateTotalScore(this._data.statistics_money,"money");
          this.totalScore.section_3.scoreTotal.money.text = (totalmoney + wasted).toString();
          this._data.money = totalmoney + wasted;
-         this.set_score_value(this.score_container.score_3,totalmoney + wasted,(totalmoney + wasted) * premiumMultilplier,SCORE_ICON_MONEY);
+         this.set_score_value(this.score_container.score_3,totalmoney + wasted,SCORE_ICON_MONEY);
          this.totalScore.section_3.scoreWasted.money.text = wasted.toString();
-         this.totalScore.section_3.wastedRepair.value.text = this._autorepair_money;
          this.totalScore.section_3.wastedAmmo.value.text = this._autobuy_money_ammo;
          this.totalScore.section_3.wastedItems.value.text = this._autobuy_money_consulables;
          this.updateScroreLayout();
@@ -976,18 +1034,16 @@ package survarium.controls
          }
       }
       
+      // The bonus rows (quests, the items', the day's when it paid), then the sums right under the last
+      // one shown, as far below it as the stock premium row had them.
       private function updateScroreLayout() : void
       {
-         var renderer:MovieClip;
-         this.totalScore.section_2.y = this._visibleComponents * 19 + 66;
-         renderer = this.totalScore.section_2.scoreDaily;
-         renderer.visible = int(renderer["money_value"]) + int(renderer["exp_value"]) + int(renderer["rep_value"]) > 0;
-         renderer = this.totalScore.section_2.scorePremium;
-         renderer.y = this.totalScore.section_2.scoreDaily.visible ? 100 : 79;
-         var premiumPos:int = this.totalScore.section_2.y + this.totalScore.section_2.scorePremium.y;
-         var premiumOffset:int = this.premium_button.visible ? 30 : 0;
-         this.premium_button.y = this.totalScore.y + premiumPos + premiumOffset;
-         this.totalScore.section_3.y = premiumPos + (this.premium_button.visible ? 35 : 0) + 30;
+         var bonuses:MovieClip = this.totalScore.section_2;
+         bonuses.y = this._visibleComponents * 19 + 66;
+         var daily:MovieClip = bonuses.scoreDaily;
+         daily.visible = int(daily["money_value"]) + int(daily["exp_value"]) + int(daily["rep_value"]) > 0;
+         var last:MovieClip = daily.visible ? daily : bonuses.scoreEquipment;
+         this.totalScore.section_3.y = bonuses.y + last.y + 30;
       }
       
       protected function updateTotalScore(data:Object, key:String) : int
@@ -1046,24 +1102,14 @@ package survarium.controls
             this.totalScore.section_2.scoreDaily[key].text = "";
          }
          this.totalScore.section_2.scoreDaily[key + "_value"] = value;
-         var isPremium:Boolean = PlayerInfo.premiumState != 0;
-         value = getValue("premium");
-         if(isPremium)
-         {
-            totalValue += value;
-         }
-         this.totalScore.section_2.scorePremium[key].text = value.toString();
          this.updateLocalScore("premium_items",this.totalScore.section_2.scoreEquipment,"premium_items_bonus");
          this.updateLocalScore("daily",this.totalScore.section_2.scoreDaily,"daily_bonus");
-         var bonus:Array = [PREMIUM_BONUS_PERCENT,PREMIUM_BONUS_PERCENT,PREMIUM_BONUS_PERCENT];
-         bonus.length = this._profilesNames ? this._profilesNames.length : 1;
-         this.updateLocalScore("premium",this.totalScore.section_2.scorePremium,null,bonus);
          return totalValue;
       }
       
-      private function updateLocalScore(dataName:String, rendrer:MovieClip, bonus:String = null, values:Array = null) : void
+      private function updateLocalScore(dataName:String, rendrer:MovieClip, bonus:String = null) : void
       {
-         trace("updateLocalScore",dataName,rendrer,bonus,values,rendrer.hintArea);
+         trace("updateLocalScore",dataName,rendrer,bonus,rendrer.hintArea);
          var columns:Array = [];
          columns.push({
             label:LocalizationData.getName("profile"),
@@ -1075,7 +1121,7 @@ package survarium.controls
          });
          columns.push({
             label:rendrer.label.text,
-            values:(values ? values : null)
+            values:null
          });
          columns.push({
             label:LocalizationData.getName("money"),
@@ -1097,12 +1143,63 @@ package survarium.controls
             rendrer.hintArea.tooltipRendererName = "SrvColumnsTip";
             rendrer.hintArea.tipData = {
                columnsData:columns,
-               showValues:values != null
+               showValues:false
             };
          }
       }
       
-      public function setSpendMoneyDetailed(autobuy_ammo:Array, autobuy_consulables:Array, repair:Array) : void
+      // No premium (the owner, 2026-11-09: "no premium state anywhere should exist"; what it paid is in
+      // the rows): the stock "Activate premium" button, its advert and time left, and the premium row of
+      // the bonuses leave the screen; updateScroreLayout puts the sums where that row was.
+      private function removePremium() : void
+      {
+         var pieces:Array = [this.premium_button,this.premiumAd,this.txPremiumLeft,this.totalScore.section_2.scorePremium];
+         for each(var piece:DisplayObject in pieces)
+         {
+            if(piece != null && piece.parent != null)
+            {
+               piece.parent.removeChild(piece);
+            }
+         }
+      }
+      
+      // No "Repair cost" row (srp has no repair, the owner 2026-11-08): the stock row of the money spent
+      // is hidden, and the rows under it in its section move up by its height.
+      private function hideRepairRow() : void
+      {
+         var section:MovieClip = this.totalScore.section_3;
+         var row:DisplayObject = section.wastedRepair;
+         if(!row.visible)
+         {
+            return;
+         }
+         row.visible = false;
+         var step:Number = Number.MAX_VALUE;
+         var i:int;
+         var other:DisplayObject;
+         for(i = 0; i < section.numChildren; i++)
+         {
+            other = section.getChildAt(i);
+            if(other != row && other.y > row.y)
+            {
+               step = Math.min(step,other.y - row.y);
+            }
+         }
+         if(step == Number.MAX_VALUE)
+         {
+            return;
+         }
+         for(i = 0; i < section.numChildren; i++)
+         {
+            other = section.getChildAt(i);
+            if(other != row && other.y > row.y)
+            {
+               other.y -= step;
+            }
+         }
+      }
+      
+      public function setSpendMoneyDetailed(autobuy_ammo:Array, autobuy_consulables:Array) : void
       {
          if(!autobuy_ammo)
          {
@@ -1112,13 +1209,8 @@ package survarium.controls
          {
             autobuy_consulables = [];
          }
-         if(!repair)
-         {
-            repair = [];
-         }
          _autobuy_money_ammo_arr = autobuy_ammo;
          _autobuy_money_consulables_arr = autobuy_consulables;
-         _autorepair_money_arr = repair;
          this.calculateSpendMoney();
       }
       
@@ -1144,34 +1236,30 @@ package survarium.controls
          _itemdescriptor = ItemDescriptor.getItemDescriptor("InventoryItems");
          _autobuy_money_ammo = fillWastedData(this._autobuy_money_ammo_arr,this.totalScore.section_3.wastedAmmo);
          _autobuy_money_consulables = fillWastedData(this._autobuy_money_consulables_arr,this.totalScore.section_3.wastedItems);
-         _autorepair_money = fillWastedData(this._autorepair_money_arr,this.totalScore.section_3.wastedRepair);
-         trace("calculateSpendMoney",this._autobuy_money_ammo,this._autobuy_money_consulables,this._autorepair_money);
+
          if(this._data && this._data.statistics_money)
          {
             this._data.statistics_money.autobuy_money_ammo_arr = this._autobuy_money_ammo_arr;
             this._data.statistics_money.autobuy_money_consulables_arr = this._autobuy_money_consulables_arr;
-            this._data.statistics_money.autorepair_money_arr = this._autorepair_money_arr;
             this._data.statistics_money.autobuy_money_ammo = this._autobuy_money_ammo;
             this._data.statistics_money.autobuy_money_consulables = this._autobuy_money_consulables;
-            this._data.statistics_money.autorepair_money = this._autorepair_money;
          }
          this.updateMoney();
       }
       
-      public function setSpendMoney(autobuy:int, repair:int) : void
+      public function setSpendMoney(autobuy:int) : void
       {
          _autobuy_money_ammo = autobuy;
-         _autorepair_money = repair;
          if(this._data && this._data.statistics_money)
          {
             this._data.statistics_money.autobuy_money_ammo = autobuy;
             this._data.statistics_money.autobuy_money_consulables = autobuy;
-            this._data.statistics_money.autorepair_money = repair;
             this.updateMoney();
          }
       }
       
-      private function set_score_value(clip:MovieClip, value:int, value_prem:int, icon:int, isPrimary:Boolean = false) : void
+      // A score of the top right corner.
+      private function set_score_value(clip:MovieClip, value:int, icon:int, isPrimary:Boolean = false) : void
       {
          var rateStr:String;
          clip.icon.gotoAndStop(icon);
@@ -1184,10 +1272,6 @@ package survarium.controls
          {
             clip.textField.text = value.toString();
          }
-         if(icon == SCORE_ICON_RATING && value_prem - value && value_prem)
-         {
-            clip.textField.text += " (" + (value_prem - value > 0 ? "+" : "") + String(value_prem - value) + ")";
-         }
       }
       
       public function getData() : Object
@@ -1195,7 +1279,7 @@ package survarium.controls
          return this._data;
       }
       
-      public function setData(value:Object, cache:Boolean = false) : void
+      public function setData(value:Object) : void
       {
          function set_title_value(clip:MovieClip, icon:int, name:String, value:String, value2:String = null):void
          {
@@ -1226,30 +1310,25 @@ package survarium.controls
          {
             value.statistics_money.autobuy_money_consulables = this._autobuy_money_consulables;
          }
-         if(this._autorepair_money != 0)
-         {
-            value.statistics_money.autorepair_money = this._autorepair_money;
-         }
          this.totalScore.visible = true;
          this.buyTreasureMaps.visible = true;
-         this.searchIcon.visible = this.treasureItem.mouseEnabled;
-         _cache = cache;
-         if(this._cache || value.allow_drop_card == false)
-         {
-            this.treasureItem.alpha = 0.5;
-            this.treasureItem.mouseEnabled = false;
-            this.treasureItem.mouseChildren = false;
-         }
-         else
-         {
-            this.treasureItem.alpha = 1;
-         }
          this.treasureItem.visible = true;
          this.droppedItem.visible = true;
          this.treasureTextfield.visible = true;
          this.buyTreasureMaps.visible = true;
-         this.txAlly.visible = true;
-         this.txEnemy.visible = true;
+         // A free for all: one ranking over both columns (PlayerList.ranked), no team's name or score.
+         // Catch the Battery too, ranked by the held time, which its rows carry as their score
+         // (PlayerList.held; the owner, 2026-12-02: "no need for normal score, all sorting and all
+         // is done like this").
+         // Arms Race too, ranked by the kills that count for the ladder, which its rows carry as their
+         // score (the owner, 2026-12-03: "enough to just show number of kills").
+         var held:Boolean = value.game_mode == GameMode.CATCH_THE_BATTERY;
+         var ladder:Boolean = value.game_mode == GameMode.ARMS_RACE;
+         var ranked:Boolean = value.game_mode == GameMode.FREE_FOR_ALL || held || ladder;
+         this.players_list.held = held;
+         this.players_list.ladder = ladder;
+         this.txAlly.visible = !ranked;
+         this.txEnemy.visible = !ranked;
          this.iconsTeam1.visible = true;
          this.iconsTeam2.visible = true;
          this.treasureCount.visible = true;
@@ -1260,13 +1339,35 @@ package survarium.controls
             trace("setDataVS::failed");
             return;
          }
-         trace("setDataVS",this.treasureItem.alpha,value.allow_drop_card);
+         trace("setDataVS",value.match_id,value.treasureItem);
          _data = value;
          _victory = value.match_result > MatchResult.DEFEAT_MAX;
          _match_id = value.match_id;
-         if(_cardsDone[this._match_id])
+         // A card bought for another screen's match is not used on this one.
+         if(this._cardPending != null && this._cardPending.step == CARD_BUYING && this._cardPending.match != this._match_id)
          {
-            this.greyCard();
+            _cardPending = null;
+         }
+         // The slot (drop_cards.md): the item a card gave this match (its
+         // report keeps it, LobbyMenu.fill_victory_screen_drop_item), else
+         // grey once a card was used or refused for it, else open to a card,
+         // whatever the screen (a new one or a report reopened) and whatever
+         // the match dropped; the server says whether the match takes one.
+         if(value.treasureItem != null)
+         {
+            this.showDropItem(value.treasureItem);
+         }
+         else
+         {
+            this.treasureItem.itemSlot.data = null;
+            if(_cardsDone[this._match_id])
+            {
+               this.greyCard();
+            }
+            else if(this._cardPending == null || this._cardPending.match != this._match_id)
+            {
+               this.openCard();
+            }
          }
          _rewardsMultiplied = value.is_bonus_match;
          this.players_list.set_local_name(PlayerInfo.nickname);
@@ -1279,7 +1380,7 @@ package survarium.controls
          this.dropChanceValueLabel.visible = true;
          this.percentSprite.visible = true;
          this.updateScoreComponents(this._data.score_components);
-         this.updatePremiumState();
+         this.updateScores();
          trace("best_players_container",this.best_players_container);
          var posX:uint = 0;
          var step:uint = 255;
@@ -1336,7 +1437,7 @@ package survarium.controls
          this.best_players_container.visible = true;
          trace("victoryPlate");
          this.victoryPlate.visible = true;
-         var showScore:Boolean = value.show_score == true || value.show_score == undefined;
+         var showScore:Boolean = !ranked && (value.show_score == true || value.show_score == undefined);
          value.result = value.team1_score + ":" + value.team2_score;
          if(showScore)
          {
@@ -1361,6 +1462,7 @@ package survarium.controls
             this.victoryPlate.team2LastPlayers.value = value.team_2_players_count;
          }
          this.animateLayout();
+         this.players_list.ranked = ranked;
          if(value.players)
          {
             this.players_list.addPlayersList(value.players);
@@ -1382,12 +1484,19 @@ package survarium.controls
       public function setDropItem(value:ItemData) : void
       {
          // The card's item: its match takes no other card.
-         var matchId:uint = this._cardAsked != 0 ? this._cardAsked : this._match_id;
+         var pending:Object = this._cardPending;
+         var matchId:uint = pending != null && pending.step == CARD_ASKED ? uint(pending.match) : this._match_id;
          if(matchId != 0)
          {
             _cardsDone[matchId] = true;
          }
-         _cardAsked = 0;
+         _cardPending = null;
+         this.showDropItem(value);
+      }
+
+      // The slot showing a card's item.
+      protected function showDropItem(value:ItemData) : void
+      {
          this.treasureItem.alpha = 1;
          this.treasureItem.itemSlot.data = value;
          this.treasureItem.mouseEnabled = true;

@@ -14,6 +14,10 @@ SRP_PUBLIC_HOST=203.0.113.9
 SRP26_LOGIN_PORT=2234
 SRP26_LOBBY_PORT=2235
 SRP26_MATCH_PORT=2236
+# Voice chat: always the match port + 1 (the games send there; srp binds it,
+# and release.sh's preflight stops on another value). Open it (UDP) in the
+# host's firewall too.
+SRP26_VOICE_PORT=2237
 # The web page, on 127.0.0.1 of the host (the 0.21d page has 8088).
 SRP26_WEB_PORT=8098
 
@@ -56,11 +60,9 @@ SRP_WEB_TRUST_PROXY=off
 # SRP_DOWNLOAD_SHA256=
 
 # "Watch replay" (docs/notes/replay_watch.md): on with the compose
-# default, a folder of the data volume with the game's
-# gameplay/game_modes/*.options files, every patch's included (game data:
-# copy them there by hand, never into a repository); `off` switches it off.
-# The replays go to SRP_REPLAY_DIR (compose default /srv/srp/data/replays).
-# SRP_GAME_MODES_DIR=/srv/srp/data/game_modes
+# default; the replays go to SRP_REPLAY_DIR (compose default
+# /srv/srp/data/replays), `off` switches it off.
+# SRP_REPLAY_DIR=/srv/srp/data/replays
 # A larger recording is not converted (the conversion's memory grows with
 # it; 24 MB fits the 512 MB container).
 # SRP_REPLAY_MAX_RECORDING_MB=24
@@ -68,6 +70,12 @@ SRP_WEB_TRUST_PROXY=off
 # together: the oldest are deleted (made again when asked for). Apart from
 # SRP_RECORD_MAX_MB.
 # SRP_REPLAY_MAX_MB=1000
+
+# The desync captures (both sides' worlds where the games split, with their
+# first differing field; docs/notes/desync_capture.md) in
+# /srv/srp/data/snapshots/captures over this many MB together: the oldest
+# are deleted.
+# SRP_CAPTURE_MAX_MB=200
 
 # Resources. Beside another server on a small host, check `free -m` first.
 SRP26_CPUS=1
@@ -84,15 +92,13 @@ RUST_LOG=info
 # Optional game settings (srp's defaults when left out; see SRP-026G.md):
 # SRP_REGISTRATION=closed
 # SRP_MATCH_MODES=2,3,4
-# What a player counts for when the sides of a match are made, in gear
-# levels: by being there (with an odd count the side with a player more has
-# this much more, so the stronger players are the side of fewer), for a
-# level of its account, and for a point of its balance rating; and the
-# matches after which that rating counts for half. The defaults:
-# SRP_BALANCE_PLAYER=12
-# SRP_BALANCE_PLAYER_LEVEL=1.5
-# SRP_BALANCE_RATING=4
-# SRP_BALANCE_TRUST_MATCHES=5
+# What a player counts for by being there when the sides of a match are
+# made, in K/Ds, beside its K/D at the match's equipment level
+# (docs/notes/kd-balance.md): with an odd count the side with a player more
+# has this much more, so the stronger players are the side of fewer. The
+# default (SRP_BALANCE_PLAYER, _PLAYER_LEVEL, _RATING and _TRUST_MATCHES,
+# in gear levels, are no longer read; unset them):
+# SRP_BALANCE_PLAYER_KD=1
 # The fewest players a match must have had in it, for half of it or more,
 # to move the balance rating: 4 leaves out one against one and two against
 # one. 1: every match moves it.
@@ -106,9 +112,6 @@ RUST_LOG=info
 # count for, in players:
 # SRP_BALANCE_BATTERY_LEAD=0.55
 # SRP_BALANCE_TICKET_LEAD=0.2
-# No squads: an invite is refused, and its sender is told in a message box.
-# SRP_SQUADS=off
-# SRP_SQUADS_OFF_TEXT=Squads are switched off on this server.
 # A game older than this patch revision (what the exe says at its sign-in)
 # is refused at its sign-in with the game's own "outdated version", and its
 # sessions from before a restart in the lobby. Left out (or 0): every game
@@ -134,20 +137,6 @@ RUST_LOG=info
 # The percent of the original's reputation a match and its quests pay (the
 # owner's choice: 120).
 # SRP_REPUTATION_RATE=120
-# Whether a match wears the weapons and armour played with (the game's own
-# rule; a worn item may then get a defect). Off by the owner's choice: an
-# item stays as it is. The first start with it off makes every worn item of
-# every account whole, once.
-# SRP_ITEM_WEAR=off
-# A weapon or armour found after a match arrives at this percent of its
-# condition, and with one defect (off: without).
-# SRP_DROP_CONDITION=40
-# SRP_DROP_DEFECT=on
-# Whether the first four games of an hour of play raise the chance of
-# finding something (the game's data has the numbers, not how they were
-# used). Off by the owner's choice: every match has the table's 40 %, plus
-# the batteries' and premium's parts.
-# SRP_DROP_PLAYTIME_BONUS=off
 # The daily bonus (double experience and reputation for a day's first three
 # victories, a reward for seven such days). off: none of it. A bonus day
 # starts at this hour of UTC (0 to 23).
@@ -158,38 +147,74 @@ RUST_LOG=info
 # SRP_CLAN_MAX_MEMBERS=30
 
 # "Player vs Bots": one player against the server's own bots, chosen in
-# the changed lobby movie (servers/lobby-server/src/v026g/pvb.rs). On with
-# the compose default; `off` switches it off. The highest equipment level
-# let in, the most such matches at once (the server keeps a bots' map in
-# memory for each, 35-150 MB: with 5, give SRP26_MEMORY about 750 MB
-# more), the share of silver and experience they pay, and the seconds
-# after which a match whose player uploads no world it is asked for is
-# over.
-# SRP_PVB=on
-# SRP_PVB_MAX_GEAR=5
-# SRP_PVB_MAX_MATCHES=5
-# SRP_PVB_PAY=0.5
+# the changed lobby movie (servers/lobby-server/src/v026g/pvb.rs). On by
+# default (in the code and the compose file); `off` switches it off.
+# SRP_PVB_MAX_MATCHES defaults to 1 in docker-compose.yml (matching the
+# default 512m SRP26_MEMORY limit); raising it (e.g. to 5) requires raising
+# SRP26_MEMORY (e.g. 1536m+) because each concurrent map holds ~180-250 MB
+# in RAM. SRP_PVB_PAY is the share of silver and experience
+# they give (only a match played to its own end pays at all; its drop comes
+# every time, but not for a score of 0), and
+# SRP_PVB_STALL_S is the seconds after which a match whose player uploads no
+# world it is asked for is over. The highest equipment level let in and the
+# team sizes are game data (`pvb/max_gear`, `pvb/sizes` of rooms.tsv).
+# SRP_PVB=off  (on when unset)
+# SRP_PVB_MAX_MATCHES=1
+# SRP_PVB_PAY=0.35
 # SRP_PVB_STALL_S=60
+# The item levels a match against bots drops (and a drop card used on its
+# results gives), level:weight, whatever the match's level; unset is this:
+# SRP_PVB_DROP_LEVELS=12:40,13:40,14:20
+# The kit the rusher bots of the tiers 9-10 and 13-15 wear
+# (docs/notes/pvb-tiers.md, 3.1): the owner's 9-10=alt,13-15=smg when unset
+# (alt: ump45, kriss_vector; smg: the tier's SMG, sr2m, fn_p90), control (the
+# old kit: the SPAS-12 with buckshot), slug or helmet (the SPAS-12 with the
+# SMG kit's helmet). One word for both tiers or 9-10=alt,13-15=smg. Read at
+# start.
+# SRP_PVB_RUSHER_KIT=9-10=alt,13-15=smg
+# Whether every bot wears the respirator the top players of its tier wear
+# (docs/notes/pvb-tiers.md): top when unset (ren_mask_3 at 9-10, edge_resp_3
+# at 13-15; the lowest tier has none), or off. Read at start.
+# SRP_PVB_MASKS=top
+
+# The owner's choices for the server's own bots (2026-10-26), all ON when
+# unset, so a missing variable is no regression; 0, off or false switches
+# one off. SRP_BOT_KIT: bandages, traps and their placing, frags, a fourth
+# pocket and skill 109's ammo bag. SRP_BOT_UPGRADES: the upgrades on the
+# armour. Read once at start.
+# SRP_BOT_KIT=1
+# SRP_BOT_UPGRADES=1
+
+# The bots' decision traces, one JSON file a match with the server's bots
+# (off unless set), and the most MB they keep together, the oldest first.
+# SRP_BOT_TRACE_DIR=/srv/srp/data/bot-traces
+# SRP_BOT_TRACE_MAX_MB=2000
 
 # Rooms, the players' "servers": made, listed and joined in the changed
 # lobby movie, a match after match in each, its map voted on
 # (servers/lobby-server/src/v026g/rooms.rs, docs/notes/lobby.md 2.16.3).
-# Every PvP match is a room's, and Play puts a player into one. The most
-# rooms at once, and the playable maps_dict ids a creator may add besides
-# SRP_MATCH_MAPS.
-# SRP_ROOMS_MAX=50
+# Every PvP match is a room's, and Play puts a player into one. The
+# playable maps_dict ids a creator may add besides SRP_MATCH_MAPS (the rooms'
+# numbers: gameplay/srp/rooms.options, scripts/content-edit/rooms.tsv).
 # SRP_ROOMS_EXTRA_MAPS=
 # The bots' maps (docs/notes/player_bots_mapdata.md section 6): the
 # <project>.mapdata files, copied by hand into the data volume (game data:
 # never into a repository). Compose default /srv/srp/data/mapdata; `off`:
-# no maps. The server writes what it builds of them to <dir>/built (or
-# SRP_MAPDATA_BUILT; `off`: built at each load), keeps SRP_MAPDATA_KEEP
+# no maps. The server reads their pre-built grids from <dir>/built (or
+# SRP_MAPDATA_BUILT; `off`: none) and builds nothing at load unless
+# SRP_BOT_MAPS_BUILD_AT_LOAD=on (local servers only), keeps SRP_MAPDATA_KEEP
 # built maps no match holds, and has at most SRP_MAPDATA_AT_ONCE in
 # memory (with Player vs Bots on, at least SRP_PVB_MAX_MATCHES).
 # SRP_MAPDATA_DIR=/srv/srp/data/mapdata
 # SRP_MAPDATA_BUILT=/srv/srp/data/mapdata/built
 # SRP_MAPDATA_KEEP=1
 # SRP_MAPDATA_AT_ONCE=1
+# Optional bot data files inside SRP_MAPDATA_DIR (unset reads the default file
+# name in SRP_MAPDATA_DIR when present; a path overrides it; empty or `off`
+# disables it):
+# SRP_BOT_ROUTES=/srv/srp/data/mapdata/bot-routes.json
+# SRP_BOT_FOLIAGE=/srv/srp/data/mapdata/bot-foliage.json
+# SRP_BOT_GRASS=/srv/srp/data/mapdata/bot-grass.json
 
 # Players who must accept before a clan is registered. The code's default is
 # 1; the game's own text (`st_clan_creation_info_description`) says "you need

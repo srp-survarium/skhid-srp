@@ -44,6 +44,7 @@ srp-game-data pack --dir <folder> --out resources.db.patch_<n>
 srp-game-data files --db resources.db [--patch resources.db.patch_<n>]...
 srp-game-data get --db resources.db [--patch ...]... --out <folder> [--paths <file>] [<path>...]
 srp-game-data compare --db resources.db [--patch ...]... --dir <folder>
+srp-game-data same --db resources.db [--patch ...]... --as <archive>
 ```
 
 - `--dir` takes what the game mounts from that folder, by the exe's own rule:
@@ -115,6 +116,17 @@ srp-game-data compare --db resources.db [--patch ...]... --dir <folder>
   content patch with them: the base files its edit lists start from, the
   movies' originals, and what players have.
 
+- `same` says whether one archive is what the game sees of the archives
+  given: every path with the same bytes, no other path, the same empty
+  folders, the table's size and checksum of each file, and no byte after
+  the table that is no file's (exit status 1, with the first 40 differences,
+  if not). It is the check of a base (`release/build-base`): that archive is
+  written by the players' updater's code (`client/updater/logic/src/compact.rs`),
+  which shares none of this crate's, so the reader here is an independent
+  one. Server data made of a base names it (`db resources.db.base_<n> ...`,
+  `server::base_revision`), and srp then gives its patch list only to who
+  names that base (`web-server/src/patches.rs`).
+
 For example, on the release machine:
 
 ```
@@ -139,13 +151,15 @@ srp reads, of the archive the players mount:
   `localization/english/localization` and `localization/ukrainian/localization`
   (`server::LOCALIZATIONS`): the names of the maps and modes it shows;
 - each project's `projects/<project>/client_project`, cut to its
-  `server_objects` (`server::server_objects_of`): a binary config of that one
-  table as the project has it (its respawn points, battery containers,
-  spawners and stations), or of none for a project without it
-  (`lobby_scene/day`). srp counts a map's respawn points and reads its battery
-  containers' teams there; the rest of a project, its world, is the client's
-  (0.26g's 73 projects are 60 MB, their server objects about 3 MB). A project that
-  is not a binary config stops the build;
+  `server_objects` and the `client_objects` a world saves (`server::objects_of`:
+  its damage zones, resupply zones and anomalies, `server::WORLD_OBJECTS`): a
+  binary config of those two tables as the project has them (its respawn
+  points, battery containers, spawners and stations), or of what it has of
+  them (`lobby_scene/day` has neither). srp counts a map's respawn points and
+  reads its battery containers' teams there, and reads a world's game objects
+  with the client objects; the rest of a project, its world, is the client's
+  (0.26g's 73 projects are 60 MB). A project that is not a binary config stops
+  the build;
 - and the data adds `srp/provenance`.
 
 ## Provenance
@@ -153,7 +167,7 @@ srp reads, of the archive the players mount:
 `srp/provenance` in the output, text, fields by one space:
 
 ```
-skhid server game data 3
+skhid server game data 4
 db resources.db 6285533906 c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c
 patch resources.db.patch_14 43691157 7535d0d0…d4c6c3 http://203.0.113.5/patches/resources.db.patch_14
 patch resources.db.patch_15 46429158 191b24fb…b993ea0 http://203.0.113.5/patches/resources.db.patch_15

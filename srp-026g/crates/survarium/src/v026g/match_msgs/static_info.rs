@@ -6,13 +6,24 @@
 //!
 //! ```text
 //! 20 × player_profile     always 20; the places past N are empty
-//! u8  map_id              a maps_dict id: the map, the mode and its timings
+//! u8  map_id              a maps_dict id (its low byte when over a byte)
 //! u8  N                   the roster size
 //! u32 match id            the match's seed; not the lobby's match id
 //! u16 match level         logged only
 //! 28 × f32                score weights
 //! 20 × u8                 squad ids
 //! ```
+//!
+//! The client reads the fields above and nothing after them; srp's block
+//! after them ("SRPX", then tagged entries) is read by exe patches only:
+//! tag 2 is the Blackout flag (patch 65, `docs/notes/blackout.md`; its
+//! reader is at the two calls of `match_options::deserialize`, 0x27B928 and
+//! 0x1F096C), tag 3 a free-for-all's kill target, tag 4 a map id over a
+//! byte (patch 154), tag 5 the players' faces (`face-choice.md`), tag 6
+//! Freeze Tag (patch 160), tag 7 each place's mode notice (patch 214,
+//! `mode_introductions.md`), tag 8 a private room's match (patch 156,
+//! the collision view: `collision-view.md`), tag 12 a match that plays from
+//! its first entry (patch 310, [`Start`]); tag 1 is kept for team damage (#370).
 //!
 //! The client checks nothing of this: a string, a kit or an item too many
 //! writes over its memory, an item the dictionary lacks crashes it later.
@@ -23,12 +34,16 @@
 //! The profile body (team … items) is the lobby's account body too
 //! (`lobby.md` §2.5; the same client function 0x1F1070).
 
-use super::super::dictionary::{Dictionary, PROFILE_SLOTS};
-use super::super::loadouts::Loadout;
+use super::super::dictionary::{Dictionary, MapId, PROFILE_SLOTS};
+use super::super::faces::{Face, Faces};
+use super::super::loadouts::{self, Loadout, POCKET_SLOTS};
 use super::super::skills::{MODIFIERS, write_modifier_block};
+use super::super::item_params::{self, ItemClass};
 use super::super::{lzma2, maps};
+use srp_validate::world::{AMMO_SLOTS, Ammo, Body, Gun, Held, Item, Measure, WEAPON_SLOTS};
 use super::snapshot::event;
 use super::{MAX_PLAYERS, ServerMessage};
+use quick_order::{Index, Order};
 
 /// A profile holds 3 kits.
 pub const MAX_KITS: usize = 3;
@@ -53,6 +68,7 @@ pub const MAX_MESSAGE: usize = 255 * 483;
 /// The new-player protection value that protects nothing: the damage
 /// factor is `max(0, 1 − 0.1 × value)`.
 pub const NO_PROTECTION: u32 = 10;
+
 /// A kit the player may use in the match: the client loads a player
 /// resource only for these.
 pub const KIT_USABLE: u8 = 0;
@@ -89,14 +105,24 @@ pub const FULL_CONDITION: u32 = 1_000_000;
 ///
 /// The match pays by the score of the events that are no kill and no help
 /// (`session::v026g::pay`), with these same weights.
+///
+/// An anomaly's artefact scores [`ARTEFACT_SCORE`] taken into an empty
+/// artefact slot and [`ARTEFACT_SCORE_SLOTS_FULL`] with every slot full
+/// (the owner, 2026-10-29; `docs/notes/artefact-score.md`): the game counts
+/// event 5 for each, exe patch 80 counts event 16 too for the first.
+///
+/// A battery (the owner, 2026-11-01; `docs/notes/battery_credit.md`): found
+/// 5, put in 5, a delivery's share 5 (event 6, in hundredths), and 2 a 10 m
+/// it was brought nearer its container in its life (exe patch 92: event 6,
+/// paid at the delivery).
 pub const SCORE_WEIGHTS: [f32; SCORE_EVENTS] = [
     10.0, // kill (sourced)
     5.0,  // assist (sourced)
     0.0,  // death
     0.0,  // suicide
     0.0,  // team kill
-    2.0,  // artefact
-    10.0, // bring victory item (x0.01 by the client)
+    ARTEFACT_SCORE_SLOTS_FULL, // artefact (every one an anomaly gives)
+    5.0,  // bring victory item (x0.01 by the client): a delivery's share 5; patch 92: 2 a 10 m of progress, paid at the delivery
     2.5,  // teammate cure
     2.5,  // teammate rescue
     2.5,  // revenge
@@ -106,10 +132,10 @@ pub const SCORE_WEIGHTS: [f32; SCORE_EVENTS] = [
     2.5,  // melee kill
     2.5,  // silent kill
     2.5,  // headshot kill
-    0.0,  // winning team victory item bonus
+    ARTEFACT_SCORE - ARTEFACT_SCORE_SLOTS_FULL, // an artefact into an empty slot (patch 80)
     35.0, // steal victory item (x0.01) (sourced)
     10.0, // recover victory item (x0.01)
-    2.5,  // victory item found
+    5.0,  // victory item found (the owner, 2026-11-01)
     5.0,  // put victory item in container
     2.5,  // entrap enemy
     0.0,  // bullet fired
@@ -119,6 +145,14 @@ pub const SCORE_WEIGHTS: [f32; SCORE_EVENTS] = [
     0.0,  // stolen battery brought home
     0.0,  // a new player's match
 ];
+
+/// An anomaly's artefact taken into an empty artefact slot: event 5 and
+/// event 16 together (the owner, 2026-10-29).
+pub const ARTEFACT_SCORE: f32 = 15.0;
+/// An anomaly's artefact taken with every artefact slot full (it takes the
+/// first slot's place): event 5 alone. Less, so that a player hands one to
+/// a teammate first (the owner, 2026-10-29).
+pub const ARTEFACT_SCORE_SLOTS_FULL: f32 = 5.0;
 
 /// What Research (mode 5) weighs otherwise: its rule counts a unit's
 /// capture in event 6 and a neutralisation in event 18 (hundredths, a
@@ -132,21 +166,65 @@ pub const RESEARCH_WEIGHTS: [(usize, f32); 3] = [
     (event::KILL_INVADER, 10.0),
 ];
 
+/// What Artifact Hunt (mode 13) weighs otherwise: its rule counts the
+/// deliverer's `put_victory_artefact_in_container` in event 20 (by ones) and
+/// each carrier's `bring_victory_artefact`, his share of the way, in event 6
+/// (hundredths of the delivery's whole); the weights are 0.46c2's
+/// (`artefact_hunt.md`, "Rules": score 10 and 50). A delivery scores its
+/// team 60.
+pub const ARTEFACT_HUNT_WEIGHTS: [(usize, f32); 2] = [
+    (event::PUT_VICTORY_ITEM_IN_CONTAINER, 10.0),
+    (event::BRING_VICTORY_ITEM, 50.0),
+];
+
+/// What Catch the Battery (mode 19) weighs otherwise (`catch-the-battery.md`, "Score"): its rule
+/// counts event 20 (by ones) each time a place's held time crosses a mark of 10 s
+/// (`catch_battery_rule::MARK_MS`), [`CATCH_BATTERY_MARK`] each, 60 for a whole win's 12; and the
+/// game's carrier kill (event 10, counted when a battery's carrier is killed) weighs nothing: a
+/// kill of the carrier is a kill, Free for all's 10.
+pub const CATCH_BATTERY_WEIGHTS: [(usize, f32); 2] = [
+    (event::PUT_VICTORY_ITEM_IN_CONTAINER, CATCH_BATTERY_MARK),
+    (event::CARRIER_KILL, 0.0),
+];
+
+/// What a mark of 10 s held (event 20) scores in Catch the Battery.
+pub const CATCH_BATTERY_MARK: f32 = 5.0;
+
+/// What Freeze Tag (mode 12) weighs otherwise: a thaw (event 14, counted
+/// for each fighting teammate within reach of the body thawed) scores as a
+/// kill (the owner, 2026-11-21: "kill rn is fine").
+pub const FREEZE_TAG_WEIGHTS: [(usize, f32); 1] = [(event::THAW, SCORE_WEIGHTS[event::KILL])];
+
+/// A kill in Team Deathmatch scores this many times its weight: there a
+/// kill is the only way to earn (the owner, 2026-11-04).
+pub const TDM_KILL_FACTOR: f32 = 3.0;
+
 /// The weights of a match of `game_mode`: `weights`, with Research's own
-/// in mode 5. The other modes play with `weights` as they are.
-pub fn weights_of(game_mode: u8, weights: [f32; SCORE_EVENTS]) -> [f32; SCORE_EVENTS] {
+/// in mode 5, Freeze Tag's in mode 12, Artifact Hunt's in mode 13, Catch the Battery's in mode 19
+/// and a Team Deathmatch kill
+/// [`TDM_KILL_FACTOR`] times its weight in mode 4. The other modes play
+/// with `weights` as they are.
+pub fn weights_of(game_mode: maps::RuleMode, weights: [f32; SCORE_EVENTS]) -> [f32; SCORE_EVENTS] {
     let mut weights = weights;
-    if game_mode == maps::mode::RESEARCH {
-        for (event, weight) in RESEARCH_WEIGHTS {
-            weights[event] = weight;
-        }
+    let own: &[(usize, f32)] = match game_mode {
+        maps::RuleMode::Research => &RESEARCH_WEIGHTS,
+        maps::RuleMode::ArtefactHunt => &ARTEFACT_HUNT_WEIGHTS,
+        maps::RuleMode::FreezeTag => &FREEZE_TAG_WEIGHTS,
+        maps::RuleMode::CatchTheBattery => &CATCH_BATTERY_WEIGHTS,
+        _ => &[],
+    };
+    for &(event, weight) in own {
+        weights[event] = weight;
+    }
+    if game_mode == maps::RuleMode::TeamDeathmatch {
+        weights[event::KILL] *= TDM_KILL_FACTOR;
     }
     weights
 }
 
 /// srp's weights for a match of `game_mode` ([`SCORE_WEIGHTS`],
 /// [`weights_of`]).
-pub fn score_weights(game_mode: u8) -> [f32; SCORE_EVENTS] {
+pub fn score_weights(game_mode: maps::RuleMode) -> [f32; SCORE_EVENTS] {
     weights_of(game_mode, SCORE_WEIGHTS)
 }
 
@@ -188,14 +266,95 @@ pub struct MatchKit {
     /// Empty: the client shows its own default name.
     pub name: String,
     /// By slot: `(index into the profile's items, count)`. A count of 0
-    /// is skipped by the client.
+    /// is skipped by the client. Its pockets are packed ([`MatchKit::new`]).
     pub slots: [Option<(u16, u16)>; PROFILE_SLOTS],
     /// The 68 modifiers the kit's skills give
     /// (`skills::SkillsTree::modifiers`); zeros are not written.
     pub modifiers: [f32; MODIFIERS],
+    /// Which quick place each quick key uses, its pockets the match's (packed): srp's block entry
+    /// [`SRPX_QUICK_KEYS`], by which exe patch 256 maps the player's own keys and hud
+    /// (`quick-slots.md`); not a part of the kit on the wire.
+    pub quick_order: Order,
 }
 
 impl MatchKit {
+    /// A kit of `slots` as the match can hold it: its pockets
+    /// ([`POCKET_SLOTS`]) packed, the held ones moved to the first pockets
+    /// in their order, so that no empty pocket comes before a held one.
+    ///
+    /// The game puts a kit's artefact slots at its first empty quick slot
+    /// (`inventory::setup_from_profile` 0x2FD1C3..0x2FD2A5: the first of
+    /// 13..18 with no object, then `artefact_slots` of them), over any
+    /// pocket after it. A player state saves those slots' ids from whatever
+    /// object they hold (0x2FE460: an item's byte +27Eh) and then the items;
+    /// reading it puts the artefact of each id, or none, into those slots
+    /// (0x2FE624..0x2FE6C6) before the items are read, so the pocket's item
+    /// is not read and every field after it is read out of place. A world
+    /// with such a player, or the game's own history of one (a rollback),
+    /// ends the game. PROVEN: match 0x55809714 (2026-11-07), place 8's kit
+    /// 2 with pocket 13 empty and a smoke grenade in 14
+    /// (`docs/notes/static_info.md`, "A kit's pockets must be packed").
+    pub fn new(
+        state: u8,
+        id: u32,
+        name: String,
+        slots: [Option<(u16, u16)>; PROFILE_SLOTS],
+        modifiers: [f32; MODIFIERS],
+    ) -> Self {
+        Self::ordered(state, id, name, slots, modifiers, Order::DEFAULT)
+    }
+
+    /// [`MatchKit::new`] with the kit's quick keys, `order` naming the kit's own pockets: a pocket
+    /// that holds an item is named by the match's pocket it is packed to, an empty one by none.
+    pub fn ordered(
+        state: u8,
+        id: u32,
+        name: String,
+        mut slots: [Option<(u16, u16)>; PROFILE_SLOTS],
+        modifiers: [f32; MODIFIERS],
+        order: Order,
+    ) -> Self {
+        let held_pockets: Vec<u8> = (0..POCKET_SLOTS.len() as u8)
+            .filter(|&at| slots.get(usize::from(POCKET_SLOTS[usize::from(at)])).is_some_and(Option::is_some))
+            .collect();
+        let quick_order = order.pockets_moved(|pocket| {
+            let rank = held_pockets.iter().position(|&at| at == pocket.get())?;
+            Index::parse(rank as u8)
+        });
+        let mut held = POCKET_SLOTS
+            .map(|pocket| slots.get_mut(usize::from(pocket)).and_then(Option::take))
+            .into_iter()
+            .flatten();
+        for pocket in POCKET_SLOTS {
+            if let Some(slot) = slots.get_mut(usize::from(pocket)) {
+                *slot = held.next();
+            }
+        }
+        Self {
+            state,
+            id,
+            name,
+            slots,
+            modifiers,
+            quick_order,
+        }
+    }
+
+    /// The first empty pocket a held one comes after: a kit no match can
+    /// hold ([`MatchKit::new`]).
+    fn pocket_gap(&self) -> Option<u8> {
+        let held = |pocket: u8| {
+            self.slots
+                .get(usize::from(pocket))
+                .is_some_and(Option::is_some)
+        };
+        let empty = POCKET_SLOTS.into_iter().find(|&pocket| !held(pocket))?;
+        POCKET_SLOTS
+            .into_iter()
+            .any(|pocket| pocket > empty && held(pocket))
+            .then_some(empty)
+    }
+
     /// A usable kit with nothing in it.
     pub fn empty(id: u32, name: &str) -> Self {
         Self {
@@ -204,6 +363,7 @@ impl MatchKit {
             name: name.to_owned(),
             slots: [None; PROFILE_SLOTS],
             modifiers: [0.0; MODIFIERS],
+            quick_order: Order::DEFAULT,
         }
     }
 }
@@ -224,9 +384,52 @@ pub struct MatchProfile {
     /// The squad table's byte for this place, not a part of the profile
     /// on the wire: players with the same non-zero id are a squad.
     pub squad: u8,
+    /// The face it is drawn with (`face-choice.md`): srp's block's faces
+    /// entry ([`SRPX_FACES`]), not a part of the profile on the wire.
+    pub face: Face,
+    /// Whether the place's own hud shows its match's mode notice
+    /// (`mode_introductions.md`): srp's block's notices entry
+    /// ([`SRPX_NOTICES`]), written in a mode that has a notice
+    /// ([`maps::GameMode::notice`]) and only there; not a part of the
+    /// profile on the wire.
+    pub notice: Notice,
+}
+
+/// A place's mode notice ([`MatchProfile::notice`]): the lobby's word, by
+/// the account's matches of the mode before (its first three show it).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Notice {
+    /// Not shown: the account has had its three, or the match is no
+    /// account's (a server's bot, a recording converted).
+    #[default]
+    Skipped,
+    Shown,
+}
+
+impl Notice {
+    /// Its byte in the notices entry.
+    const fn byte(self) -> u8 {
+        match self {
+            Self::Skipped => 0,
+            Self::Shown => 1,
+        }
+    }
+
+    fn of_byte(byte: u8) -> Option<Self> {
+        match byte {
+            0 => Some(Self::Skipped),
+            1 => Some(Self::Shown),
+            _ => None,
+        }
+    }
 }
 
 impl MatchProfile {
+    /// Its kits' quick keys, a kit it lacks the default ([`SRPX_QUICK_KEYS`]).
+    pub fn quick_keys(&self) -> [Order; MAX_KITS] {
+        core::array::from_fn(|at| self.kits.get(at).map_or(Order::DEFAULT, |kit| kit.quick_order))
+    }
+
     /// A player with one usable kit holding `loadout`, each item whole and
     /// with no modifications; the items' ids count up from
     /// `first_instance_id`.
@@ -251,7 +454,11 @@ impl MatchProfile {
     /// A player with a usable kit for each of `loadouts` (ids 1 on, at
     /// most [`MAX_KITS`]), each with items of its own (no item is in two
     /// kits, so each kit's ammo is its own), whole and with no
-    /// modifications; the items' ids count up from `first_instance_id`.
+    /// modifications; the items' ids count up from `first_instance_id`. A
+    /// stack's item holds its `stored` units (`amount_in_storage`: the
+    /// client refills the slot from it at each spawn, 0x2FCB70), at least
+    /// the slot's. Every kit carries the skills' `modifiers` and, a kit that wears a whole armour
+    /// set, the set's bonus ([`loadouts::kit_block`]).
     pub fn from_loadouts(
         name: &str,
         team: u8,
@@ -263,10 +470,9 @@ impl MatchProfile {
         let mut items = Vec::new();
         let mut kits = Vec::new();
         for (index, loadout) in loadouts.iter().take(MAX_KITS).enumerate() {
-            let mut kit = MatchKit::empty(index as u32 + 1, "");
-            kit.modifiers = modifiers;
+            let mut slots = [None; PROFILE_SLOTS];
             for item in &loadout.items {
-                let Some(slot) = kit.slots.get_mut(usize::from(item.slot)) else {
+                let Some(slot) = slots.get_mut(usize::from(item.slot)) else {
                     continue;
                 };
                 let is_stack = dictionary.is_stack(item.dict_id);
@@ -275,11 +481,22 @@ impl MatchProfile {
                 items.push(MatchItem {
                     instance_id: first_instance_id.wrapping_add(items.len() as u32),
                     dict_id: item.dict_id,
-                    condition_or_stack: if is_stack { item.count } else { FULL_CONDITION },
+                    condition_or_stack: if is_stack {
+                        item.stored.max(item.count)
+                    } else {
+                        FULL_CONDITION
+                    },
+                    modifications: item.mods.iter().map(|&id| (id, false)).collect(),
                     ..MatchItem::default()
                 });
             }
-            kits.push(kit);
+            kits.push(MatchKit::new(
+                KIT_USABLE,
+                index as u32 + 1,
+                String::new(),
+                slots,
+                loadouts::kit_block(&modifiers, loadout.items.iter().map(|item| item.dict_id)),
+            ));
         }
         Self {
             team,
@@ -289,7 +506,175 @@ impl MatchProfile {
             kits,
             items,
             squad: 0,
+            face: Face::DEFAULT,
+            notice: Notice::Skipped,
         }
+    }
+
+    /// Without the items no kit holds, the kits' indices following. An index past the table
+    /// stays past it.
+    pub fn drop_unheld(&mut self) {
+        let held: Vec<bool> = (0..self.items.len())
+            .map(|index| {
+                self
+                    .kits
+                    .iter()
+                    .flat_map(|kit| kit.slots.iter().flatten())
+                    .any(|&(at, _)| usize::from(at) == index)
+            })
+            .collect();
+        // An item's new index: the held ones before it.
+        let moved: Vec<u16> = held
+            .iter()
+            .scan(0u16, |next, &held| {
+                let index = *next;
+                *next += u16::from(held);
+                Some(index)
+            })
+            .collect();
+        let mut keep = held.iter();
+        self
+            .items
+            .retain(|_| keep.next().copied().unwrap_or(false));
+        for kit in &mut self.kits {
+            for (index, _) in kit.slots.iter_mut().flatten() {
+                if let Some(&to) = moved.get(usize::from(*index)) {
+                    *index = to;
+                }
+            }
+        }
+    }
+
+    /// The place's grenades and traps in a world's game objects, in the
+    /// order the game binds them (`srp_validate::world::objects`): its
+    /// usable kits in order (each has a player object, 0x321820), each
+    /// kit's slots in order (0x2FC7D0), one object for each of the slot's
+    /// count of a grenade set or a trap set (0x309EC0, 0x3067A0). An item
+    /// the data does not have is no grenade and no trap.
+    pub fn held(&self) -> impl Iterator<Item = Held> + '_ {
+        self.kits
+            .iter()
+            .take(MAX_KITS)
+            .filter(|kit| kit.state == KIT_USABLE)
+            .flat_map(|kit| kit.slots.iter().flatten())
+            .flat_map(|&(index, count)| {
+                let class = self
+                    .items
+                    .get(usize::from(index))
+                    .and_then(|item| item_params::item_params(item.dict_id))
+                    .map(|params| params.class);
+                // Every class named: one a new data type adds is placed here
+                // or there by whoever adds it, never left out by a default.
+                let held = match class {
+                    Some(ItemClass::GrenadeSet) => Some(Held::Grenade),
+                    Some(ItemClass::TrapSet) => Some(Held::Trap),
+                    None
+                    | Some(
+                        ItemClass::Untyped
+                        | ItemClass::Medkit { .. }
+                        | ItemClass::OxygenTank
+                        | ItemClass::Artefact(_)
+                        | ItemClass::Armor
+                        | ItemClass::Scope
+                        | ItemClass::Ammunition
+                        | ItemClass::Booster,
+                    ) => None,
+                };
+                held.into_iter()
+                    .flat_map(move |held| std::iter::repeat_n(held, usize::from(count)))
+            })
+    }
+}
+
+impl MatchProfile {
+    /// Kit `kit`'s inventory as the game makes its objects
+    /// (`inventory_cook::on_subresources_loaded` 0x2C75B0), in slot order,
+    /// as a player's state saves them (`srp_validate::world::Inventory`): a
+    /// weapon slot's gun, an ammo slot's stack of a count over 0, any other
+    /// slot's item by its class. A kit with no player object has none. An
+    /// item the game makes no object of in its slot (an artefact, a scope,
+    /// an item of no class out of a weapon slot) is an error: what the game
+    /// would read there is not known.
+    pub fn inventory(
+        &self,
+        kit: usize,
+        dictionary: &Dictionary,
+    ) -> Result<Vec<Item<'static>>, String> {
+        let Some(kit) = self.kits.get(kit).filter(|kit| kit.state == KIT_USABLE) else {
+            return Ok(Vec::new());
+        };
+        let entry = |index: u16| self.items.get(usize::from(index)).filter(|item| item.dict_id != 0);
+        let mut objects = Vec::new();
+        for (slot, held) in kit.slots.iter().enumerate() {
+            let Some((index, count)) = *held else {
+                continue;
+            };
+            let Some(item) = entry(index) else {
+                continue;
+            };
+            let slot = slot as u8;
+            let params = item_params::item_params(item.dict_id);
+            let body = if WEAPON_SLOTS.contains(&slot) {
+                let Some(gun) = params.and_then(|params| params.gun) else {
+                    return Err(format!("the gun {} of slot {slot} has no states", item.dict_id));
+                };
+                // Its ammo list: the kit's ammo slots, in their order, that
+                // hold a stack the gun takes (0x2C7739..0x2C792C), at most 8.
+                let ammo = AMMO_SLOTS
+                    .iter()
+                    .filter_map(|&ammo| kit.slots.get(usize::from(ammo)).copied().flatten())
+                    .filter(|&(index, count)| {
+                        count > 0
+                            && entry(index).is_some_and(|ammo| dictionary.compatible(item.dict_id, ammo.dict_id))
+                    })
+                    .count()
+                    .min(8) as u8;
+                Body::Weapon(Gun {
+                    states: gun.states,
+                    chamber: gun.chamber,
+                    ammo: Ammo::Kit(ammo),
+                })
+            } else if AMMO_SLOTS.contains(&slot) {
+                if count == 0 {
+                    continue;
+                }
+                // A grenade set there is one all the same (a throw may name it).
+                match params.map(|params| params.class) {
+                    Some(ItemClass::GrenadeSet) => Body::GrenadeSet,
+                    _ => Body::None,
+                }
+            } else {
+                match params.map(|params| params.class) {
+                    Some(ItemClass::Medkit { influences }) => Body::Medkit { influences },
+                    Some(ItemClass::OxygenTank) => Body::OxygenTank,
+                    Some(ItemClass::GrenadeSet) => Body::GrenadeSet,
+                    Some(
+                        ItemClass::Armor
+                        | ItemClass::Booster
+                        | ItemClass::TrapSet
+                        | ItemClass::Ammunition,
+                    ) => Body::None,
+                    // Every class named (as in `held`): no default.
+                    other @ (None
+                    | Some(ItemClass::Untyped | ItemClass::Artefact(_) | ItemClass::Scope)) => {
+                        return Err(format!(
+                            "item {} of slot {slot} is {other:?}: no object of a kit",
+                            item.dict_id
+                        ));
+                    }
+                }
+            };
+            objects.push(Item {
+                slot,
+                measure: if dictionary.is_stack(item.dict_id) {
+                    Measure::Amount
+                } else {
+                    Measure::Condition
+                },
+                body,
+            });
+        }
+        Ok(objects)
     }
 }
 
@@ -299,15 +684,110 @@ pub struct MatchOptions {
     /// The roster, by place: N is its length. The wire's other places are
     /// written empty.
     pub players: Vec<MatchProfile>,
-    /// A playable `maps_dict` id ([`maps`]).
-    pub map_id: u8,
+    /// The map, and with it the mode: a Blackout map's options carry srp's
+    /// Blackout entry (tag 2; exe patch 65, `docs/notes/blackout.md`: no
+    /// interface for anyone, the players' markers on Tab).
+    pub map: maps::MatchMap,
     /// What the client logs as `Match id`: the seed of the match's
     /// anomalies, victory items and player objects. It must not be the id
     /// the lobby's `82` gives (`lobby::client_rules::connects_to_match`).
     pub match_id: u32,
     pub match_level: u16,
     pub score_weights: [f32; SCORE_EVENTS],
+    /// Whose room the match is: a room's with a PIN carries srp's private
+    /// room entry (tag 8; exe patch 156: the collision view).
+    pub privacy: Privacy,
+    /// An Arms Race match's ladder (`arms-race.md`): Some exactly on a map of
+    /// [`maps::GameMode::ArmsRace`], whose options carry it as srp's entry [`SRPX_ARMS_RACE`]; the
+    /// match server draws it at the match's creation ([`super::super::arms_race::draw`]).
+    pub ladder: Option<super::super::arms_race::Ladder>,
+    /// When its play begins: a match made for one place carries srp's entry
+    /// [`SRPX_START_AT_ONCE`] (exe patch 310).
+    pub start: Start,
 }
+
+/// When a match's play begins, as its games are told: decided once, when the
+/// match is made, and the same in every static info of it (a late joiner's
+/// too, and a replay's), whatever its roster has grown to.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Start {
+    /// After the mode's countdown (`countdown_time`, 20 s), which gives the
+    /// others the time to load in. No entry.
+    #[default]
+    Countdown,
+    /// With the first entry: a match made for one place has nobody to wait
+    /// for (the owner, 2026-12-06: "awaiting match in 1vs0 should not happen
+    /// at all"). The entry [`SRPX_START_AT_ONCE`]: the games' time rule and
+    /// the server's copy count down 0 s ([`super::rules::TimelimitParams::of`]).
+    AtOnce,
+}
+
+impl Start {
+    /// Of a match made with `places` roster places: at once for one place,
+    /// the only one whose player waits for nobody.
+    pub fn of_roster(places: usize) -> Self {
+        if places == 1 { Self::AtOnce } else { Self::Countdown }
+    }
+}
+
+/// Whose room a match is, as its games are told (`collision-view.md`).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Privacy {
+    /// Any other: an open room's (Play's), a clan match, Player vs Bots, a
+    /// recording converted. No entry.
+    #[default]
+    Public,
+    /// A room's with a PIN, with bots or without (`rooms.md`): the entry
+    /// [`SRPX_PRIVATE_ROOM`].
+    PrivateRoom,
+}
+
+/// srp's block after the options: its magic, then tagged entries
+/// `{u8 tag, u8 len, len bytes}`.
+pub const SRPX_MAGIC: &[u8; 4] = b"SRPX";
+/// The entry of a Blackout map's options ([`maps::GameMode::Blackout`]): one byte, 1.
+pub const SRPX_BLACKOUT: u8 = 2;
+/// The entry of a free-for-all's options ([`maps::GameMode::FreeForAll`]):
+/// the kills that win (`kills_to_win`), a u16, never 0. The client's
+/// free-for-all patch shows it on the hud.
+pub const SRPX_FREE_FOR_ALL: u8 = 3;
+/// The entry of a map id over a byte ([`MapId::over_a_byte`]): the whole
+/// id, a u16; the options' `map_id` is its low byte. Exe patch 154 makes the
+/// client load the whole id.
+pub const SRPX_MAP_ID: u8 = 4;
+/// The faces entry (exe patch `faces`, `face-choice.md`): one byte a place,
+/// each place's face: the roster's in the options, the one place's after a
+/// late joiner's profile (`late_join::Prepare`). Sent only when a face is
+/// not 0: no entry is every face 0.
+pub const SRPX_FACES: u8 = 5;
+/// The entry of a Freeze Tag map's options ([`maps::GameMode::FreezeTag`]): one
+/// byte, 1 (exe patch 160, `freeze-tag.md`).
+pub const SRPX_FREEZE_TAG: u8 = 6;
+/// The notices entry (exe patch 214, `mode_introductions.md`): one byte a
+/// place, 1 when the place's own hud shows the mode's notice, else 0. Sent
+/// in every match of a mode that has a notice ([`maps::GameMode::notice`]),
+/// in no other: a game that finds none (an older server) shows it.
+pub const SRPX_NOTICES: u8 = 7;
+/// The entry of a private room's match ([`Privacy::PrivateRoom`]), its one
+/// byte 1: exe patch 156 draws the collision view only in such a match or
+/// in a replay; none: any other match, or an older server's.
+pub const SRPX_PRIVATE_ROOM: u8 = 8;
+/// The quick keys entry (exe patch 256, `quick-slots.md`): [`QUICK_KEYS_PLACE`] bytes a place,
+/// each of its three kits' [`Order`] ([`Order::nibbles`], a kit it lacks the default), the pockets
+/// the match's. Sent only when an order is not the default; none: every kit the game's own order.
+pub const SRPX_QUICK_KEYS: u8 = 9;
+/// The entry of a Catch the Battery map's options ([`maps::GameMode::CatchTheBattery`]): one byte
+/// of 1, which puts the free-for-all exe patch in its state of own sides without a kill target (its
+/// spawns, spawn history and voice for all; `catch-the-battery.md`, "Free for all's part").
+pub const SRPX_CATCH_BATTERY: u8 = 10;
+/// The entry of an Arms Race map's options ([`maps::GameMode::ArmsRace`]): its ladder,
+/// `{11, 91, arms_race_rule::Ladder::bytes}` (exe patch 279 and srp-validate read it).
+pub const SRPX_ARMS_RACE: u8 = super::super::arms_race::Ladder::TAG;
+/// The entry of a match that plays from its first entry ([`Start::AtOnce`]), its one byte 1: exe
+/// patch 310 builds the time rule with a countdown of 0 s; none: the mode's countdown.
+pub const SRPX_START_AT_ONCE: u8 = 12;
+/// A place's bytes of [`SRPX_QUICK_KEYS`]: three a kit.
+pub const QUICK_KEYS_PLACE: usize = 3 * MAX_KITS;
 
 /// Why options cannot go to a client, or why bytes are no options.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -315,8 +795,9 @@ pub enum StaticInfoError {
     /// No players, or more than 20.
     Roster(usize),
     /// Not a map and mode the client can load.
-    Map(u8),
-    /// A player's team is not 0 or 1.
+    Map(MapId),
+    /// A player's team is not its mode's: not 0 or 1, or in a free-for-all
+    /// not the place's own side.
     Team { player: usize, team: u8 },
     /// A player's name, clan tag or kit name is too long for its buffer.
     Text {
@@ -337,6 +818,9 @@ pub enum StaticInfoError {
         slot: usize,
         index: u16,
     },
+    /// Writing: a kit's pocket `slot` is empty and a later one is held,
+    /// which the game's artefact slots would take ([`MatchKit::new`]).
+    PocketGap { player: usize, kit: usize, slot: u8 },
     /// An item the client's dictionary lacks.
     DictId { player: usize, dict_id: u16 },
     /// More than 8 modifications or 3 upgrades on an item.
@@ -350,6 +834,8 @@ pub enum StaticInfoError {
     Truncated,
     /// Reading: bytes are left over.
     Trailing(usize),
+    /// Reading: srp's block after the options is not one the patches read.
+    SrpBlock,
     /// Reading: the stream is not stored LZMA2 chunks.
     Lzma2,
     /// Reading: the local index is not below N.
@@ -373,6 +859,10 @@ impl std::fmt::Display for StaticInfoError {
                 slot,
                 index,
             } => write!(f, "player {player}: slot {slot} names item {index}"),
+            Self::PocketGap { player, kit, slot } => write!(
+                f,
+                "player {player}: kit {kit}'s pocket {slot} is empty before a held one"
+            ),
             Self::DictId { player, dict_id } => {
                 write!(f, "player {player}: no dictionary item {dict_id}")
             }
@@ -386,6 +876,7 @@ impl std::fmt::Display for StaticInfoError {
             Self::TooLarge(len) => write!(f, "{len} bytes of options"),
             Self::Truncated => write!(f, "the options end early"),
             Self::Trailing(len) => write!(f, "{len} bytes after the options"),
+            Self::SrpBlock => write!(f, "srp's block after the options is not one the patches read"),
             Self::Lzma2 => write!(f, "not a stored LZMA2 stream"),
             Self::LocalIndex { index, roster } => {
                 write!(f, "local index {index} in a roster of {roster}")
@@ -421,12 +912,6 @@ fn check_profile(
     profile: &MatchProfile,
     dictionary: &Dictionary,
 ) -> Result<(), StaticInfoError> {
-    if profile.team > 1 {
-        return Err(StaticInfoError::Team {
-            player,
-            team: profile.team,
-        });
-    }
     check_text(player, &profile.name, MAX_NAME)?;
     check_text(player, &profile.clan_tag, MAX_CLAN)?;
     if profile.kits.len() > MAX_KITS {
@@ -510,6 +995,26 @@ fn write_item(item: &MatchItem, dictionary: &Dictionary, out: &mut Vec<u8>) {
     }
 }
 
+/// What a match is sent must also have its kits' pockets packed: a kit
+/// built as a literal is refused here, not played. Profiles read back
+/// (recordings) are not held to it.
+pub(crate) fn check_sent(
+    player: usize,
+    profile: &MatchProfile,
+    dictionary: &Dictionary,
+) -> Result<(), StaticInfoError> {
+    check_profile(player, profile, dictionary)?;
+    match profile
+        .kits
+        .iter()
+        .enumerate()
+        .find_map(|(kit, held)| Some((kit, held.pocket_gap()?)))
+    {
+        Some((kit, slot)) => Err(StaticInfoError::PocketGap { player, kit, slot }),
+        None => Ok(()),
+    }
+}
+
 fn write_profile(profile: &MatchProfile, dictionary: &Dictionary, out: &mut Vec<u8>) {
     out.push(profile.team);
     write_str(&profile.name, out);
@@ -539,30 +1044,46 @@ fn write_profile(profile: &MatchProfile, dictionary: &Dictionary, out: &mut Vec<
     }
 }
 
-/// A single validated native profile body, without its squad byte.
-/// Used by the experimental growing-roster protocol as well as static info.
+/// A late joiner's profile (the growing-roster protocol, `late_join`): the
+/// native body, without its squad byte, then srp's block with the faces
+/// entry of its one place when its face is not 0 ([`write_srp_block`], as
+/// after the options).
 pub(super) fn profile_bytes(
     player: usize,
     profile: &MatchProfile,
     dictionary: &Dictionary,
 ) -> Result<Vec<u8>, StaticInfoError> {
-    check_profile(player, profile, dictionary)?;
+    check_sent(player, profile, dictionary)?;
     let mut bytes = Vec::new();
     write_profile(profile, dictionary, &mut bytes);
+    write_srp_block(None, SrpBlock::Plain, &[profile.face], None, None, Privacy::Public, Start::Countdown, &mut bytes);
     Ok(bytes)
 }
 
+/// [`profile_bytes`]' reader: a block with another entry than the faces
+/// one (a notices or private room entry too) is refused.
 pub(super) fn parse_profile(
     bytes: &[u8],
     player: usize,
     dictionary: &Dictionary,
 ) -> Result<MatchProfile, StaticInfoError> {
     let mut reader = Reader { bytes };
-    let profile = read_profile(&mut reader, player, dictionary)?;
-    if !reader.bytes.is_empty() {
-        return Err(StaticInfoError::Trailing(reader.bytes.len()));
+    let mut profile = read_profile(&mut reader, player, dictionary)?;
+    let SrpEntries { wide, mode, faces, notices, quick_keys, privacy, start } = read_srp_block(&mut reader, 1)?;
+    if wide.is_some()
+        || mode != SrpBlock::Plain
+        || notices.is_some()
+        || quick_keys.is_some()
+        || privacy != Privacy::Public
+        || start != Start::Countdown
+    {
+        return Err(StaticInfoError::SrpBlock);
+    }
+    if let Some([face]) = faces.as_deref() {
+        profile.face = *face;
     }
     check_profile(player, &profile, dictionary)?;
+    check_team(player, profile.team, None)?;
     Ok(profile)
 }
 
@@ -576,18 +1097,17 @@ pub fn options_bytes(
     if roster == 0 || roster > MAX_PLAYERS {
         return Err(StaticInfoError::Roster(roster));
     }
-    if !maps::map_mode(options.map_id).is_some_and(|map| map.is_playable()) {
-        return Err(StaticInfoError::Map(options.map_id));
-    }
     let mut out = Vec::new();
     for (player, profile) in options.players.iter().enumerate() {
-        check_profile(player, profile, dictionary)?;
+        check_sent(player, profile, dictionary)?;
+        check_team(player, profile.team, Some(options.map.mode()))?;
         write_profile(profile, dictionary, &mut out);
     }
     for _ in roster..MAX_PLAYERS {
         out.extend(EMPTY_PROFILE);
     }
-    out.push(options.map_id);
+    let map_id = options.map.map().id;
+    out.push(map_id.low_byte());
     out.push(roster as u8);
     out.extend(options.match_id.to_le_bytes());
     out.extend(options.match_level.to_le_bytes());
@@ -599,6 +1119,15 @@ pub fn options_bytes(
         *squad = profile.squad;
     }
     out.extend(squads);
+    let faces: Vec<Face> = options.players.iter().map(|profile| profile.face).collect();
+    let notices: Option<Vec<Notice>> = options
+        .map
+        .mode()
+        .notice()
+        .map(|_| options.players.iter().map(|profile| profile.notice).collect());
+    let quick_keys: Vec<[Order; MAX_KITS]> = options.players.iter().map(MatchProfile::quick_keys).collect();
+    let block = SrpBlock::of(options.map, options.ladder).ok_or(StaticInfoError::SrpBlock)?;
+    write_srp_block(Some(map_id), block, &faces, notices.as_deref(), Some(&quick_keys), options.privacy, options.start, &mut out);
     if out.len() > OPTIONS_BUFFER {
         return Err(StaticInfoError::TooLarge(out.len()));
     }
@@ -804,6 +1333,8 @@ fn read_profile(
         kits,
         items,
         squad: 0,
+        face: Face::DEFAULT,
+        notice: Notice::Skipped,
     })
 }
 
@@ -822,7 +1353,7 @@ pub fn parse_options(
     let mut players = (0..MAX_PLAYERS)
         .map(|player| read_profile(&mut reader, player, dictionary))
         .collect::<Result<Vec<_>, _>>()?;
-    let map_id = reader.u8()?;
+    let map_byte = reader.u8()?;
     let roster = usize::from(reader.u8()?);
     let match_id = reader.u32()?;
     let match_level = reader.u16()?;
@@ -831,27 +1362,287 @@ pub fn parse_options(
         *weight = reader.f32()?;
     }
     let squads = reader.take(MAX_PLAYERS)?;
+    let SrpEntries { wide, mode: block, faces, notices, quick_keys, privacy, start } = read_srp_block(&mut reader, roster)?;
+    let ladder = match block {
+        SrpBlock::ArmsRace(ladder) => Some(ladder),
+        _ => None,
+    };
     if !reader.bytes.is_empty() {
         return Err(StaticInfoError::Trailing(reader.bytes.len()));
     }
     if roster == 0 || roster > MAX_PLAYERS {
         return Err(StaticInfoError::Roster(roster));
     }
-    if !maps::map_mode(map_id).is_some_and(|map| map.is_playable()) {
-        return Err(StaticInfoError::Map(map_id));
+    // A whole id the byte is not the low byte of: no map the client loads.
+    let map_id = match wide {
+        Some(id) if id.low_byte() != map_byte => return Err(StaticInfoError::SrpBlock),
+        Some(id) => id,
+        None => MapId::from(map_byte),
+    };
+    // A block that is not the map's mode's (the Blackout entry on a map of
+    // another mode, none on a Blackout map, another kill target than a
+    // free-for-all's): no map and mode the client plays.
+    let map = maps::MatchMap::of(map_id)
+        .filter(|&map| SrpBlock::of(map, ladder) == Some(block))
+        .ok_or(StaticInfoError::Map(map_id))?;
+    // The notices: in every match of a mode with a notice, in no other.
+    if notices.is_some() != map.mode().notice().is_some() {
+        return Err(StaticInfoError::SrpBlock);
     }
     players.truncate(roster);
     for (player, (profile, &squad)) in players.iter_mut().zip(squads).enumerate() {
         profile.squad = squad;
+        if let Some(faces) = &faces {
+            profile.face = faces[player];
+        }
+        if let Some(notices) = &notices {
+            profile.notice = notices[player];
+        }
+        if let Some(quick_keys) = &quick_keys {
+            // A kit the profile does not have keeps no order: none but the default.
+            for (at, &order) in quick_keys[player].iter().enumerate() {
+                match profile.kits.get_mut(at) {
+                    Some(kit) => kit.quick_order = order,
+                    None if order != Order::DEFAULT => return Err(StaticInfoError::SrpBlock),
+                    None => {}
+                }
+            }
+        }
         check_profile(player, profile, dictionary)?;
+        check_team(player, profile.team, Some(map.mode()))?;
     }
     Ok(MatchOptions {
         players,
-        map_id,
+        map,
         match_id,
         match_level,
         score_weights,
+        privacy,
+        ladder,
+        start,
     })
+}
+
+/// What srp's block after the options says.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct SrpEntries {
+    /// The whole map id, when it is over a byte.
+    wide: Option<MapId>,
+    /// The mode's entry.
+    mode: SrpBlock,
+    /// Each place's face, when the entry is there; none: every face 0.
+    faces: Option<Vec<Face>>,
+    /// Each place's mode notice, when the entry is there ([`SRPX_NOTICES`]).
+    notices: Option<Vec<Notice>>,
+    /// Each place's kits' quick keys, when the entry is there ([`SRPX_QUICK_KEYS`]).
+    quick_keys: Option<Vec<[Order; MAX_KITS]>>,
+    /// A private room's match when the entry is there ([`SRPX_PRIVATE_ROOM`]).
+    privacy: Privacy,
+    /// At once when the entry is there ([`SRPX_START_AT_ONCE`]).
+    start: Start,
+}
+
+/// srp's block after the options or a late joiner's profile, if any: as
+/// patches 65, 142, 154, 214 and the faces patch read it, but strict (an
+/// unknown tag, a tag twice or a short entry is refused, so a test sees it;
+/// so is a faces or notices entry of another length than the `roster` (1
+/// for a late joiner), a faces entry of none but face 0, a notice byte
+/// other than 0 or 1). A face this data does not list is face 0
+/// ([`Faces::recorded`]): a recording may be older or newer than the data it
+/// is read with.
+fn read_srp_block(reader: &mut Reader, roster: usize) -> Result<SrpEntries, StaticInfoError> {
+    if reader.bytes.is_empty() {
+        return Ok(SrpEntries { wide: None, mode: SrpBlock::Plain, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown });
+    }
+    if reader.take(4).map_err(|_| StaticInfoError::SrpBlock)? != SRPX_MAGIC {
+        return Err(StaticInfoError::SrpBlock);
+    }
+    let (mut wide, mut block, mut faces, mut notices, mut privacy) = (None, None, None, None, None);
+    let (mut quick_keys, mut start) = (None, None);
+    while !reader.bytes.is_empty() {
+        let tag = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
+        let len = reader.u8().map_err(|_| StaticInfoError::SrpBlock)?;
+        let entry = reader
+            .take(usize::from(len))
+            .map_err(|_| StaticInfoError::SrpBlock)?;
+        let fresh = match (tag, entry) {
+            (SRPX_MAP_ID, &[low, high]) => {
+                let id = MapId::new(u16::from_le_bytes([low, high]));
+                id.over_a_byte() && wide.replace(id).is_none()
+            }
+            (SRPX_BLACKOUT, [1]) => block.replace(SrpBlock::Blackout).is_none(),
+            (SRPX_FREEZE_TAG, [1]) => block.replace(SrpBlock::FreezeTag).is_none(),
+            (SRPX_CATCH_BATTERY, [1]) => block.replace(SrpBlock::CatchTheBattery).is_none(),
+            (SRPX_ARMS_RACE, entry) => super::super::arms_race::Ladder::parse(entry)
+                .is_ok_and(|ladder| block.replace(SrpBlock::ArmsRace(ladder)).is_none()),
+            (SRPX_FREE_FOR_ALL, &[low, high]) if (low, high) != (0, 0) => block
+                .replace(SrpBlock::FreeForAll {
+                    kills_to_win: u16::from_le_bytes([low, high]),
+                })
+                .is_none(),
+            (SRPX_FACES, entry) if entry.len() == roster && entry.iter().any(|&index| index != 0) => {
+                let listed = Faces::shared();
+                let read: Vec<Face> = entry.iter().map(|&index| listed.recorded(index)).collect();
+                faces.replace(read).is_none()
+            }
+            (SRPX_NOTICES, entry) if entry.len() == roster => {
+                let read: Option<Vec<Notice>> = entry.iter().map(|&byte| Notice::of_byte(byte)).collect();
+                read.is_some_and(|read| notices.replace(read).is_none())
+            }
+            (SRPX_PRIVATE_ROOM, [1]) => privacy.replace(Privacy::PrivateRoom).is_none(),
+            (SRPX_START_AT_ONCE, [1]) => start.replace(Start::AtOnce).is_none(),
+            (SRPX_QUICK_KEYS, entry) if entry.len() == roster * QUICK_KEYS_PLACE => {
+                let read: Option<Vec<[Order; MAX_KITS]>> = entry
+                    .chunks_exact(QUICK_KEYS_PLACE)
+                    .map(|place| {
+                        let mut kits = [Order::DEFAULT; MAX_KITS];
+                        for (kit, bytes) in kits.iter_mut().zip(place.chunks_exact(3)) {
+                            *kit = Order::of_nibbles([bytes[0], bytes[1], bytes[2]])?;
+                        }
+                        Some(kits)
+                    })
+                    .collect();
+                // Sent only when an order is not the default.
+                read.filter(|read| read.iter().flatten().any(|&order| order != Order::DEFAULT))
+                    .is_some_and(|read| quick_keys.replace(read).is_none())
+            }
+            _ => false,
+        };
+        if !fresh {
+            return Err(StaticInfoError::SrpBlock);
+        }
+    }
+    // A block of no entries: never sent.
+    if (wide, block, privacy, start) == (None, None, None, None) && faces.is_none() && notices.is_none() && quick_keys.is_none() {
+        return Err(StaticInfoError::SrpBlock);
+    }
+    let (privacy, start) = (privacy.unwrap_or(Privacy::Public), start.unwrap_or(Start::Countdown));
+    Ok(SrpEntries { wide, mode: block.unwrap_or(SrpBlock::Plain), faces, notices, quick_keys, privacy, start })
+}
+
+/// srp's block after the options, or after a late joiner's profile (no
+/// map, no mode, the faces of its one place, no notices): the whole map id
+/// when it is over a byte, then the mode's entry, then the places' `faces`
+/// when one is not 0, then the places' `notices` when the mode has a notice
+/// (every place's, 0 or 1), then a private room's entry, then the entry of a
+/// match that plays at once; nothing when it has none of them.
+#[allow(clippy::too_many_arguments)]
+fn write_srp_block(
+    map_id: Option<MapId>,
+    block: SrpBlock,
+    faces: &[Face],
+    notices: Option<&[Notice]>,
+    quick_keys: Option<&[[Order; MAX_KITS]]>,
+    privacy: Privacy,
+    start: Start,
+    out: &mut Vec<u8>,
+) {
+    let mut entries = Vec::new();
+    if let Some(map_id) = map_id.filter(|id| id.over_a_byte()) {
+        entries.extend([SRPX_MAP_ID, 2]);
+        entries.extend(map_id.get().to_le_bytes());
+    }
+    match block {
+        SrpBlock::Plain => {}
+        SrpBlock::Blackout => entries.extend([SRPX_BLACKOUT, 1, 1]),
+        SrpBlock::FreezeTag => entries.extend([SRPX_FREEZE_TAG, 1, 1]),
+        SrpBlock::CatchTheBattery => entries.extend([SRPX_CATCH_BATTERY, 1, 1]),
+        SrpBlock::ArmsRace(ladder) => {
+            entries.extend([SRPX_ARMS_RACE, super::super::arms_race::Ladder::LEN as u8]);
+            entries.extend(ladder.bytes());
+        }
+        SrpBlock::FreeForAll { kills_to_win } => {
+            entries.extend([SRPX_FREE_FOR_ALL, 2]);
+            entries.extend(kills_to_win.to_le_bytes());
+        }
+    }
+    if faces.iter().any(|&face| face != Face::DEFAULT) {
+        entries.extend([SRPX_FACES, faces.len() as u8]);
+        entries.extend(faces.iter().map(|face| face.index()));
+    }
+    if let Some(notices) = notices {
+        entries.extend([SRPX_NOTICES, notices.len() as u8]);
+        entries.extend(notices.iter().map(|notice| notice.byte()));
+    }
+    if let Some(quick_keys) = quick_keys.filter(|keys| keys.iter().flatten().any(|&order| order != Order::DEFAULT)) {
+        entries.extend([SRPX_QUICK_KEYS, (quick_keys.len() * QUICK_KEYS_PLACE) as u8]);
+        entries.extend(quick_keys.iter().flatten().flat_map(Order::nibbles));
+    }
+    match privacy {
+        Privacy::Public => {}
+        Privacy::PrivateRoom => entries.extend([SRPX_PRIVATE_ROOM, 1, 1]),
+    }
+    match start {
+        Start::Countdown => {}
+        Start::AtOnce => entries.extend([SRPX_START_AT_ONCE, 1, 1]),
+    }
+    if !entries.is_empty() {
+        out.extend(SRPX_MAGIC);
+        out.extend(entries);
+    }
+}
+
+/// What srp's block after the options says of the match: nothing, or the
+/// entry of the map's mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SrpBlock {
+    /// No block.
+    Plain,
+    /// [`SRPX_FREEZE_TAG`].
+    FreezeTag,
+    /// [`SRPX_BLACKOUT`].
+    Blackout,
+    /// [`SRPX_FREE_FOR_ALL`].
+    FreeForAll { kills_to_win: u16 },
+    /// [`SRPX_CATCH_BATTERY`].
+    CatchTheBattery,
+    /// [`SRPX_ARMS_RACE`] with the ladder.
+    ArmsRace(super::super::arms_race::Ladder),
+}
+
+impl SrpBlock {
+    /// The block of a match on `map` with `ladder`; none when the ladder is not the map's (one
+    /// exactly on an Arms Race map).
+    fn of(map: maps::MatchMap, ladder: Option<super::super::arms_race::Ladder>) -> Option<Self> {
+        if ladder.is_some() != (map.mode() == maps::GameMode::ArmsRace) {
+            return None;
+        }
+        Some(match map.mode() {
+            maps::GameMode::Blackout => Self::Blackout,
+            maps::GameMode::FreezeTag => Self::FreezeTag,
+            maps::GameMode::FreeForAll => Self::FreeForAll {
+                kills_to_win: u16::try_from(map.map().kills_to_win).unwrap_or(u16::MAX),
+            },
+            maps::GameMode::CatchTheBattery => Self::CatchTheBattery,
+            maps::GameMode::ArmsRace => Self::ArmsRace(ladder?),
+            maps::GameMode::Batteries
+            | maps::GameMode::TimedBatteries
+            | maps::GameMode::TeamDeathmatch
+            | maps::GameMode::Research
+            | maps::GameMode::ArtefactHunt => Self::Plain,
+        })
+    }
+}
+
+/// A place's team as its match's mode has it: one of the two teams, or in a
+/// mode of each for himself ([`maps::Sides::Own`]) the place's own side
+/// ([`maps::free_for_all_team`]). With no mode known (a profile read alone), either.
+fn check_team(
+    player: usize,
+    team: u8,
+    mode: Option<maps::GameMode>,
+) -> Result<(), StaticInfoError> {
+    let own = team == maps::free_for_all_team(player);
+    let fits = match mode.map(maps::GameMode::sides) {
+        Some(maps::Sides::Own) => own,
+        Some(maps::Sides::Teams) => team <= 1,
+        None => team <= 1 || own,
+    };
+    if fits {
+        Ok(())
+    } else {
+        Err(StaticInfoError::Team { player, team })
+    }
 }
 
 /// Reads a 0xE4 payload as the client at its local index would: the
@@ -875,6 +1666,7 @@ mod tests {
     use super::super::super::loadouts;
     use super::super::super::skills::modifier_index;
     use super::*;
+    use srp_validate::world::Chamber;
 
     fn dictionary() -> &'static Dictionary {
         Dictionary::shared()
@@ -907,6 +1699,8 @@ mod tests {
                 ..MatchItem::default()
             }],
             squad: 0,
+            face: Face::DEFAULT,
+            notice: Notice::Skipped,
         }
     }
 
@@ -928,11 +1722,237 @@ mod tests {
     fn options(players: Vec<MatchProfile>) -> MatchOptions {
         MatchOptions {
             players,
-            map_id: 61,
+            map: maps::MatchMap::of(crate::v026g::maps::MapId::new(61)).unwrap(),
             match_id: 0x1234_5678,
             match_level: 3,
             score_weights: SCORE_WEIGHTS,
+            privacy: Privacy::Public,
+            ladder: None,
+            start: Start::Countdown,
         }
+    }
+
+    /// A private room's match (tag 8, exe patch 156: the collision view): its entry last,
+    /// alone in a plain mode or after the others; read back. Twice, of another
+    /// value or length, or in a late joiner's profile: refused.
+    #[test]
+    fn a_private_rooms_options_end_with_its_entry_and_read_back() {
+        let plain = options(vec![alice()]);
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        let private = MatchOptions { privacy: Privacy::PrivateRoom, ..plain.clone() };
+        let bytes = options_bytes(&private, dictionary()).unwrap();
+        assert_eq!(bytes[without.len()..], b"SRPX\x08\x01\x01"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(private.clone()));
+        assert_eq!(parse_options(&without, dictionary()), Ok(plain.clone()), "no entry: public");
+        let blackout = MatchOptions { map: blackout_map(), ..private };
+        let bytes = options_bytes(&blackout, dictionary()).unwrap();
+        assert!(bytes.ends_with(b"SRPX\x02\x01\x01\x07\x01\x00\x08\x01\x01"), "after the mode's and the notices");
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(blackout));
+        for bad in [&b"SRPX\x08\x01\x00"[..], b"SRPX\x08\x01\x02", b"SRPX\x08\x02\x01\x01", b"SRPX\x08\x01\x01\x08\x01\x01", b"SRPX\x08\x01"] {
+            assert_eq!(parse_options(&[&without[..], bad].concat(), dictionary()), Err(StaticInfoError::SrpBlock), "{bad:?}");
+        }
+        let mut profile = Vec::new();
+        write_profile(&alice(), dictionary(), &mut profile);
+        profile.extend(b"SRPX\x08\x01\x01");
+        assert_eq!(parse_profile(&profile, 1, dictionary()), Err(StaticInfoError::SrpBlock));
+    }
+
+    /// A Blackout map of the test data.
+    fn blackout_map() -> maps::MatchMap {
+        maps::playable()
+            .find(|map| map.mode == maps::GameMode::Blackout)
+            .and_then(|map| maps::MatchMap::of(map.id))
+            .expect("a Blackout map")
+    }
+
+    #[test]
+    fn freeze_tag_options_have_a_versioned_mode_entry() {
+        let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
+        let mut block = Vec::new();
+        write_srp_block(None, SrpBlock::FreezeTag, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
+        assert_eq!(block, b"SRPX\x06\x01\x01");
+        assert_eq!(read(&block), Ok(SrpEntries { wide: None, mode: SrpBlock::FreezeTag, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown }));
+        for bytes in [b"SRPX\x06\x01\x00".as_slice(), b"SRPX\x06\x01", b"SRPX\x06\x02\x01\x01", b"SRPX\x06\x01\x01\x02\x01\x01"] {
+            assert_eq!(read(bytes), Err(StaticInfoError::SrpBlock), "{bytes:?}");
+        }
+    }
+
+    #[test]
+    fn a_blackout_maps_options_end_with_its_entry_and_read_back() {
+        let plain = options(vec![alice()]);
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        let with = MatchOptions {
+            map: blackout_map(),
+            ..plain
+        };
+        let bytes = options_bytes(&with, dictionary()).unwrap();
+        // Its entry, then the notices (alice's not shown).
+        assert_eq!(bytes.len(), without.len() + 10);
+        assert_eq!(bytes[without.len()..], b"SRPX\x02\x01\x01\x07\x01\x00"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(with.clone()));
+        // The entry on another mode's map, or a Blackout map without it:
+        // no map and mode the client plays.
+        let entry_on_plain = [&without[..], b"SRPX\x02\x01\x01"].concat();
+        assert_eq!(
+            parse_options(&entry_on_plain, dictionary()),
+            Err(StaticInfoError::Map(MapId::new(61)))
+        );
+        assert_eq!(
+            parse_options(&bytes[..without.len()], dictionary()),
+            Err(StaticInfoError::Map(with.map.map().id))
+        );
+        // Another value or length, an unknown tag, another magic: refused.
+        for bad in [
+            &b"SRPX\x02\x01\x00"[..],
+            &b"SRPX\x02\x02\x01\x01"[..],
+            &b"SRPX\x09\x00"[..],
+            &b"SRPY\x02\x01\x01"[..],
+        ] {
+            assert_eq!(
+                parse_options(&[&without[..], bad].concat(), dictionary()),
+                Err(StaticInfoError::SrpBlock)
+            );
+        }
+    }
+
+    /// Each place's mode notice (tag 7, exe patch 214): in every match of a
+    /// mode with a notice, a byte a place; in no other, whatever the
+    /// profiles say. A late joiner's profile never has the entry.
+    #[test]
+    fn a_notice_modes_options_carry_each_places_notice_and_read_back() {
+        let bob = MatchProfile {
+            name: "Bob".into(),
+            notice: Notice::Shown,
+            ..alice()
+        };
+        let plain = options(vec![alice(), bob.clone()]);
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        assert!(!without.windows(4).any(|window| window == SRPX_MAGIC), "no notices in a plain mode");
+        let blackout = MatchOptions {
+            map: blackout_map(),
+            ..plain.clone()
+        };
+        let bytes = options_bytes(&blackout, dictionary()).unwrap();
+        assert_eq!(bytes[without.len()..], b"SRPX\x02\x01\x01\x07\x02\x00\x01"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(blackout.clone()));
+        if let Some(freeze) = maps::playable()
+            .find(|map| map.mode == maps::GameMode::FreezeTag)
+            .and_then(|map| maps::MatchMap::of(map.id))
+        {
+            let freeze = MatchOptions { map: freeze, ..plain.clone() };
+            let bytes = options_bytes(&freeze, dictionary()).unwrap();
+            assert!(bytes.ends_with(b"\x06\x01\x01\x07\x02\x00\x01"), "{:?}", &bytes[without.len()..]);
+            assert_eq!(parse_options(&bytes, dictionary()), Ok(freeze));
+        }
+        // On a mode without a notice, missing on Blackout, another length
+        // than the roster's, a byte other than 0 and 1, twice: refused.
+        let blackout_plain = &bytes[..bytes.len() - 5];
+        for bad in [
+            [&without[..], b"SRPX\x07\x02\x00\x01"].concat(),
+            blackout_plain.to_vec(),
+            [blackout_plain, b"\x07\x01\x01"].concat(),
+            [blackout_plain, b"\x07\x02\x00\x02"].concat(),
+            [blackout_plain, b"\x07\x02\x00\x01\x07\x02\x00\x01"].concat(),
+        ] {
+            assert!(parse_options(&bad, dictionary()).is_err(), "{:?}", &bad[without.len()..]);
+        }
+        let mut profile = Vec::new();
+        write_profile(&bob, dictionary(), &mut profile);
+        let with_notice = [&profile[..], b"SRPX\x07\x01\x01"].concat();
+        assert_eq!(parse_profile(&with_notice, 1, dictionary()), Err(StaticInfoError::SrpBlock));
+        let joined = parse_profile(&profile_bytes(1, &bob, dictionary()).unwrap(), 1, dictionary()).unwrap();
+        assert_eq!(joined.notice, Notice::Skipped, "not sent with a late joiner's profile");
+    }
+
+    #[test]
+    fn faces_other_than_0_end_the_options_with_their_entry_and_read_back() {
+        let bob = MatchProfile {
+            name: "Bob".into(),
+            ..alice()
+        };
+        let plain = options(vec![alice(), bob]);
+        let without = options_bytes(&plain, dictionary()).unwrap();
+        // Every face 0: no entry, the bytes as before faces.
+        assert!(!without.windows(4).any(|window| window == SRPX_MAGIC));
+        let mut with = plain.clone();
+        with.players[1].face = Faces::shared().face(2).unwrap();
+        let bytes = options_bytes(&with, dictionary()).unwrap();
+        assert_eq!(bytes[without.len()..], b"SRPX\x05\x02\x00\x02"[..]);
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(with.clone()));
+        // With Blackout's entry: both, Blackout's first.
+        let with_blackout = MatchOptions {
+            map: blackout_map(),
+            ..with
+        };
+        let bytes = options_bytes(&with_blackout, dictionary()).unwrap();
+        assert_eq!(
+            bytes[without.len()..],
+            b"SRPX\x02\x01\x01\x05\x02\x00\x02\x07\x02\x00\x00"[..]
+        );
+        assert_eq!(parse_options(&bytes, dictionary()), Ok(with_blackout));
+        // A face the data does not list (the test data has three; a
+        // recording of a longer list): face 0.
+        let unlisted = [&without[..], b"SRPX\x05\x02\x01\x03"].concat();
+        let read = parse_options(&unlisted, dictionary()).unwrap();
+        assert_eq!(read.players[0].face, Faces::shared().face(1).unwrap());
+        assert_eq!(read.players[1].face, Face::DEFAULT);
+        // A block with no entry, another length than the roster's, twice,
+        // none but face 0: refused.
+        for bad in [
+            &b"SRPX"[..],
+            &b"SRPX\x05\x01\x02"[..],
+            &b"SRPX\x05\x03\x00\x02\x01"[..],
+            &b"SRPX\x05\x02\x00\x01\x05\x02\x00\x01"[..],
+            &b"SRPX\x05\x02\x00\x00"[..],
+        ] {
+            assert_eq!(
+                parse_options(&[&without[..], bad].concat(), dictionary()),
+                Err(StaticInfoError::SrpBlock),
+                "{bad:?}"
+            );
+        }
+    }
+
+    /// A map id over a byte: its low byte in the options, the whole id in
+    /// srp's block (tag 4, exe patch 154), before the mode's entry; an id
+    /// of a byte has none.
+    #[test]
+    fn a_map_id_over_a_byte_goes_whole_in_srps_block() {
+        let wide = MapId::new(300);
+        let read = |bytes: &[u8]| read_srp_block(&mut Reader { bytes }, 1);
+        let mut block = Vec::new();
+        write_srp_block(Some(wide), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
+        assert_eq!(block, b"SRPX\x04\x02\x2c\x01");
+        let entries = |mode| Ok(SrpEntries { wide: Some(wide), mode, faces: None, notices: None, quick_keys: None, privacy: Privacy::Public, start: Start::Countdown });
+        assert_eq!(read(&block), entries(SrpBlock::Plain));
+        let mut block = Vec::new();
+        write_srp_block(Some(wide), SrpBlock::FreeForAll { kills_to_win: 30 }, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
+        assert_eq!(block, b"SRPX\x04\x02\x2c\x01\x03\x02\x1e\x00");
+        assert_eq!(read(&block), entries(SrpBlock::FreeForAll { kills_to_win: 30 }));
+        let mut block = Vec::new();
+        write_srp_block(Some(MapId::new(255)), SrpBlock::Plain, &[], None, None, Privacy::Public, Start::Countdown, &mut block);
+        assert!(block.is_empty());
+        // The entry of an id of a byte, twice, short, or a block of none:
+        // refused.
+        for bad in [
+            &b"SRPX\x04\x02\xff\x00"[..],
+            b"SRPX\x04\x02\x2c\x01\x04\x02\x2c\x01",
+            b"SRPX\x04\x01\x2c",
+            b"SRPX",
+        ] {
+            assert_eq!(read(bad), Err(StaticInfoError::SrpBlock), "{bad:?}");
+        }
+        // The client loads the whole id: a map the test data lacks is no
+        // map, named whole; a byte that is not its low byte is no block.
+        let plain = options_bytes(&options(vec![alice()]), dictionary()).unwrap();
+        // The map's byte: the first of the 140 after the profiles.
+        let at = plain.len() - 140;
+        let mut bytes = plain.clone();
+        bytes[at] = wide.low_byte();
+        bytes.extend(b"SRPX\x04\x02\x2c\x01");
+        assert_eq!(parse_options(&bytes, dictionary()), Err(StaticInfoError::Map(wide)));
+        let bytes = [&plain[..], b"SRPX\x04\x02\x2c\x01"].concat();
+        assert_eq!(parse_options(&bytes, dictionary()), Err(StaticInfoError::SrpBlock));
     }
 
     /// The options' end for map 61 and N players: 140 bytes.
@@ -975,53 +1995,6 @@ mod tests {
             bytes.len(),
             alice_bytes().len() + bob_bytes.len() + 162 + 140
         );
-    }
-
-    #[test]
-    fn the_sourced_weights_are_a_kill_an_assist_and_a_stolen_battery() {
-        assert_eq!(SCORE_WEIGHTS[0], 10.0);
-        assert_eq!(SCORE_WEIGHTS[1], 5.0);
-        assert_eq!(SCORE_WEIGHTS[17], 35.0);
-        // The events the client adds at the end, and the new ones, score
-        // nothing.
-        for event in [2, 3, 4, 11, 12, 16, 22, 23, 24, 25, 26, 27] {
-            assert_eq!(SCORE_WEIGHTS[event], 0.0, "{event}");
-        }
-        // On the wire: little-endian f32, 28 of them before the squads.
-        let bytes = options_bytes(&options(vec![alice()]), dictionary()).unwrap();
-        let weights = &bytes[bytes.len() - 20 - 28 * 4..bytes.len() - 20];
-        assert_eq!(
-            weights[..8],
-            [0x00, 0x00, 0x20, 0x41, 0x00, 0x00, 0xA0, 0x40]
-        );
-        assert_eq!(weights[17 * 4..18 * 4], [0x00, 0x00, 0x0C, 0x42]);
-    }
-
-    #[test]
-    fn research_weighs_its_captures_and_kill_invader() {
-        use super::super::super::maps::mode;
-        let research = score_weights(mode::RESEARCH);
-        assert_eq!(
-            (research[6], research[18], research[10]),
-            (30.0, 30.0, 10.0)
-        );
-        // The rest as every mode's.
-        for event in (0..SCORE_EVENTS).filter(|event| ![6, 10, 18].contains(event)) {
-            assert_eq!(research[event], SCORE_WEIGHTS[event], "{event}");
-        }
-        // Modes 2 to 4 are unchanged.
-        for game_mode in [
-            mode::BATTERIES,
-            mode::TIMED_BATTERIES,
-            mode::TEAM_DEATHMATCH,
-        ] {
-            assert_eq!(score_weights(game_mode), SCORE_WEIGHTS);
-        }
-        // Over weights of another's (a test's, a tool's): the three only.
-        let mut zero = weights_of(mode::RESEARCH, [0.0; SCORE_EVENTS]);
-        assert_eq!(zero.iter().filter(|weight| **weight != 0.0).count(), 3);
-        zero[10] = 0.0;
-        assert_eq!(weights_of(mode::BATTERIES, zero), zero);
     }
 
     #[test]
@@ -1205,9 +2178,10 @@ mod tests {
         use StaticInfoError as E;
         assert_eq!(refused(&|o| o.players.clear()), E::Roster(0));
         assert_eq!(refused(&|o| o.players = vec![alice(); 21]), E::Roster(21));
-        // 107 is level_08 at night, which has no project; 0 is no map.
-        assert_eq!(refused(&|o| o.map_id = 107), E::Map(107));
-        assert_eq!(refused(&|o| o.map_id = 0), E::Map(0));
+        // 107 is level_08 at night, which has no project; 0 is no map: no
+        // options can name them.
+        assert_eq!(maps::MatchMap::of(crate::v026g::maps::MapId::new(107)), None);
+        assert_eq!(maps::MatchMap::of(crate::v026g::maps::MapId::new(0)), None);
         assert_eq!(
             refused(&|o| o.players[0].team = 2),
             E::Team { player: 0, team: 2 }
@@ -1316,6 +2290,16 @@ mod tests {
                 dict_id: pistol()
             }
         );
+        // A kit built as a literal with pocket 13 empty and 14 held: the
+        // game's artefact slots would take 14 (match 0x55809714).
+        assert_eq!(
+            refused(&|o| o.players[0].kits[0].slots[14] = Some((0, 1))),
+            E::PocketGap {
+                player: 0,
+                kit: 0,
+                slot: 13
+            }
+        );
         // The limits themselves are fine.
         let mut most = options(vec![alice(); 20]);
         most.players[0].name = "n".repeat(63);
@@ -1338,7 +2322,7 @@ mod tests {
         long.push(0);
         assert_eq!(
             parse_options(&long, dictionary()),
-            Err(StaticInfoError::Trailing(1))
+            Err(StaticInfoError::SrpBlock)
         );
         // Four kits announced: the fourth would overwrite the item table.
         let mut bytes = good.clone();
@@ -1398,5 +2382,145 @@ mod tests {
         let info = StaticInfo::new(&options(vec![player; 20]), dictionary()).unwrap();
         assert!(info.options().len() < OPTIONS_BUFFER);
         assert!(info.payload(19).unwrap().len() < MAX_MESSAGE);
+    }
+
+    #[test]
+    fn a_kit_goes_to_the_match_with_its_pockets_packed_in_their_order() {
+        // Match 0x55809714's kit: pocket 13 empty, a smoke grenade in 14;
+        // here also a medkit in 16 and a gun and its ammo.
+        let mut slots = [None; PROFILE_SLOTS];
+        slots[7] = Some((0, 1));
+        slots[8] = Some((1, 100));
+        slots[14] = Some((2, 1));
+        slots[16] = Some((3, 2));
+        let kit = MatchKit::new(KIT_USABLE, 3, String::new(), slots, [0.0; MODIFIERS]);
+        let mut packed = [None; PROFILE_SLOTS];
+        packed[7] = Some((0, 1));
+        packed[8] = Some((1, 100));
+        packed[13] = Some((2, 1));
+        packed[14] = Some((3, 2));
+        assert_eq!(kit.slots, packed);
+        assert_eq!(kit.pocket_gap(), None);
+        // A packed kit, every pocket held or none, stays as it is.
+        let mut full = [None; PROFILE_SLOTS];
+        for (index, pocket) in POCKET_SLOTS.into_iter().enumerate() {
+            full[usize::from(pocket)] = Some((index as u16, 1));
+        }
+        for slots in [packed, full, [None; PROFILE_SLOTS]] {
+            let kit = MatchKit::new(KIT_USABLE, 1, String::new(), slots, [0.0; MODIFIERS]);
+            assert_eq!(kit.slots, slots);
+        }
+        // The literal is what the writer refuses.
+        let literal = MatchKit {
+            slots,
+            ..MatchKit::empty(3, "")
+        };
+        assert_eq!(literal.pocket_gap(), Some(13));
+    }
+
+    #[test]
+    fn a_places_held_objects_are_its_usable_kits_grenades_and_traps_in_slot_order() {
+        let dictionary = dictionary();
+        let id = |name: &str| dictionary.item_named(name).expect(name).dict_id;
+        let item = |dict_id, count| MatchItem {
+            dict_id,
+            condition_or_stack: count,
+            ..MatchItem::default()
+        };
+        let mut kits = vec![
+            MatchKit::empty(1, ""),
+            MatchKit::empty(2, ""),
+            MatchKit::empty(3, ""),
+        ];
+        // Kit 0: a trap in pocket 14, two grenades in pocket 13, a pistol;
+        // kit 1 is locked; kit 2: one grenade.
+        kits[0].slots[7] = Some((0, 1));
+        kits[0].slots[13] = Some((1, 2));
+        kits[0].slots[14] = Some((2, 1));
+        kits[1].state = 2;
+        kits[1].slots[13] = Some((1, 2));
+        kits[2].slots[15] = Some((1, 1));
+        let profile = MatchProfile {
+            team: 0,
+            name: "held".into(),
+            clan_tag: String::new(),
+            protection: NO_PROTECTION,
+            kits,
+            items: vec![item(id("tt_33"), FULL_CONDITION), item(id("rgd-5"), 3), item(id("base_trap"), 1)],
+            squad: 0,
+            face: Face::DEFAULT,
+            notice: Notice::Skipped,
+        };
+        let held: Vec<Held> = profile.held().collect();
+        assert_eq!(held, [Held::Grenade, Held::Grenade, Held::Trap, Held::Grenade]);
+    }
+
+    #[test]
+    fn a_kits_inventory_is_its_objects_in_slot_order() {
+        let dictionary = dictionary();
+        let id = |name: &str| dictionary.item_named(name).expect(name).dict_id;
+        let item = |dict_id, count| MatchItem {
+            dict_id,
+            condition_or_stack: count,
+            ..MatchItem::default()
+        };
+        let mut kit = MatchKit::empty(1, "");
+        // An AK with two stacks it takes and one it does not, an empty
+        // ammo slot, a medkit, a grenade, a helmet.
+        kit.slots[7] = Some((0, 1));
+        kit.slots[8] = Some((1, 60));
+        kit.slots[9] = Some((2, 0));
+        kit.slots[11] = Some((3, 30));
+        kit.slots[12] = Some((4, 30));
+        kit.slots[13] = Some((5, 2));
+        kit.slots[14] = Some((6, 1));
+        kit.slots[0] = Some((7, 1));
+        let ak = id("ak_74m");
+        let rounds = dictionary
+            .items
+            .iter()
+            .find(|item| item.name.starts_with("ammo_") && dictionary.compatible(ak, item.dict_id))
+            .expect("ammunition the AK takes")
+            .dict_id;
+        let other = dictionary
+            .items
+            .iter()
+            .find(|item| item.name.starts_with("ammo_") && !dictionary.compatible(ak, item.dict_id))
+            .expect("ammunition the AK does not take")
+            .dict_id;
+        let profile = MatchProfile {
+            team: 0,
+            name: "kit".into(),
+            clan_tag: String::new(),
+            protection: NO_PROTECTION,
+            kits: vec![kit],
+            items: vec![
+                item(ak, FULL_CONDITION),
+                item(rounds, 60),
+                item(rounds, 0),
+                item(rounds, 30),
+                item(other, 30),
+                item(id("medkit"), 2),
+                item(id("rgd-5"), 1),
+                item(id("bm_helmet_1"), FULL_CONDITION),
+            ],
+            squad: 0,
+            face: Face::DEFAULT,
+            notice: Notice::Skipped,
+        };
+        let items = profile.inventory(0, dictionary).unwrap();
+        let slots: Vec<u8> = items.iter().map(|item| item.slot).collect();
+        assert_eq!(slots, [0, 7, 8, 11, 12, 13, 14]);
+        let Body::Weapon(gun) = items[1].body else {
+            panic!("{:?}", items[1]);
+        };
+        assert_eq!(gun.ammo, Ammo::Kit(2));
+        let chamber = usize::from(gun.chamber == Chamber::Saved);
+        assert_eq!(gun.states.len(), 7 + chamber);
+        assert!(matches!(items[5].body, Body::Medkit { influences: 7 }));
+        let measures: Vec<Measure> = items[..3].iter().map(|item| item.measure).collect();
+        assert_eq!(measures, [Measure::Condition, Measure::Condition, Measure::Amount]);
+        // No kit 1: nothing.
+        assert_eq!(profile.inventory(1, dictionary).unwrap(), []);
     }
 }

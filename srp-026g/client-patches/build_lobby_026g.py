@@ -4,17 +4,17 @@
 
 The lobby movie is one file (`flash_movies/lobby_menu.swf`), and a resources.db
 patch carrying it replaces the players' movie whole. It is built from source
-only: srp-026g/flash/lobby_menu/src is the movie's complete ActionScript, and
-every lobby change is an edit of it (docs/notes/lobby-source.md). The whole
+only: srp-026g/flash/lobby_menu/src is the movie's complete ActionScript, with
+the classes the build makes of its tables/ (the shop filters), and every lobby
+change is an edit of them (docs/notes/lobby-source.md). The whole
 tree is compiled in one Flex run, and the code goes into revision 24's movie in
 place of its code (tools/actionscript/flash_tree.py build): the graphics,
 fonts and symbol bindings are revision 24's. About 5 seconds.
 
 The input is `flash_movies/lobby_menu.swf` of `resources.db.patch_24` (revision
 24, BASE_SHA256). The output is the movie for the next resources.db.patch_<n>
-(`srp-game-data pack`). The build says whether the movie is RESULT_SHA256, the
-one last checked in the game (the build is deterministic: the same tree and
-tools give the same bytes). Requires a JDK and Apache Flex 4.16.1, named in a
+(`srp-game-data pack`). The build is deterministic: the same tree and tools give
+the same bytes. Requires a JDK and Apache Flex 4.16.1, named in a
 tools.json (tools/actionscript/README.md).
 """
 import argparse
@@ -37,25 +37,17 @@ OLDER = {
     "12f0ee1dae4301d18405e956678ad1c9aa2c975ce2639c408722f5708548856b": "revision 23's (resources.db.patch_23)",
     "ab6f22d80d32fa4928403d19e3e054bd5316b2370e2550cefec0c9d22b959850": "the retail",
 }
-# The movie last checked in the game: the build says whether it made this one
-# (a note, not a gate). Set it when the owner has checked a new one, with a
-# line on what it holds. RESULT (2026-10-21): the tree of 6064476c (the lobby's
-# features in the game's classes, the rooms in survarium/rooms, the craft and
-# upgrade windows' own right-click menus, Buy asking the shop, Sell on all but
-# the last of a kind), one Flex run. The owner checked c3898574…, built from
-# this tree before the build compiled every tree from one place: the same
-# code laid out by compc in another order ("good, it works").
-RESULT_SHA256 = "8b099212b42baffd663e00d5f7a6447f2edf664999c11d7e01bf4c94c656791e"
 
 
-def build(movie, tools, report=print):
-    """The lobby movie from source (bytes)."""
+def build(movie, tools, report=print, originals=None, derived=None):
+    """The lobby movie from source (bytes); `derived` the folder of the tables made of the game data it
+    ships with (flash_tree.derived_tables: what each item can roll, the second sights; srp-lobby-tables)."""
     digest = hashlib.sha256(movie.read_bytes()).hexdigest()
     if digest in OLDER:
         raise ValueError(f"This is {OLDER[digest]} lobby movie; give revision 24's (resources.db.patch_24)")
     if digest != BASE_SHA256:
         raise ValueError(f"Not revision 24's lobby movie (sha256 {digest}): the source tree's graphics are that movie's")
-    return flash_tree.build(TREE, movie, tools, report)
+    return flash_tree.build(TREE, movie, tools, report, originals, derived)
 
 
 def main():
@@ -64,22 +56,25 @@ def main():
     parser.add_argument("output", type=Path, help="the new lobby_menu.swf, a new file")
     parser.add_argument("--tools", type=Path, default=REPO / "private" / "actionscript" / "tools.json",
                         help="JSON naming java and flex (4.16.1); default %(default)s")
+    parser.add_argument("--originals", type=Path, default=None,
+                        help="where the originals glyphs.tsv takes fonts' glyphs from are (flash_tree.py --originals)")
+    parser.add_argument("--derived", type=Path, default=None,
+                        help="the tables made of the game data the movie ships with (srp-lobby-tables --out); "
+                             "empty without")
     args = parser.parse_args()
     if args.output.exists() or args.output.is_symlink():
         parser.error("Output already exists; choose a new path")
     if not args.tools.is_file():
         parser.error(f"No tools file {args.tools} (tools/actionscript/README.md)")
     try:
-        movie = build(args.source.resolve(), args.tools.resolve())
+        movie = build(args.source.resolve(), args.tools.resolve(), originals=args.originals, derived=args.derived)
     except (ValueError, OSError, subprocess.SubprocessError) as error:
         sys.exit(str(error))
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("xb") as output:
         output.write(movie)
     sha = hashlib.sha256(movie).hexdigest()
-    checked = ("RESULT_SHA256, the movie last checked in the game" if sha == RESULT_SHA256 else
-               "a new movie, not RESULT_SHA256: check it in the game, then set RESULT_SHA256 to it")
-    print(f"Created {args.output}: the lobby movie from source ({len(movie)} bytes, sha256 {sha}): {checked}")
+    print(f"Created {args.output}: the lobby movie from source ({len(movie)} bytes, sha256 {sha})")
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ package survarium.chat
    import flash.events.KeyboardEvent;
    import flash.external.ExternalInterface;
    import flash.text.StyleSheet;
+   import flash.utils.Dictionary;
    import scaleform.clik.controls.TextInput;
    import scaleform.clik.core.UIComponent;
    import scaleform.clik.layout.LayoutData;
@@ -179,7 +180,12 @@ package survarium.chat
       {
          var _finalText:String;
          trace("chat_got_message::",value.type,value.text);
-         var _date:Date = new Date();
+         var _date:Date = this.saidAt(value);
+         if(_date == null)
+         {
+            trace("chat_got_message:: a kept line without its age");
+            return;
+         }
          value.time = "" + Util.getZeroString(_date.getHours()) + ":" + Util.getZeroString(_date.getMinutes()) + ":" + Util.getZeroString(_date.getSeconds()) + " ";
          _finalText = this.get_styled_text(value);
          var slected:int = (this._data.tabs[this._activeMode][this._activeTab != -1 ? this._activeTab : 0].id);
@@ -233,6 +239,50 @@ package survarium.chat
             k++;
          }
          this.findAppropriateTab(value,_finalText);
+      }
+      
+      // When `value` was said, by this clock. The game gives a line's channel, sender and text, and a
+      // line is shown with the time it comes; so a line the lobby kept and gives later (the general
+      // channel's last lines at sign-in, a room's when its tab comes up) comes on its channel's kept
+      // twin with its age before its text, "<seconds> <text>" (social.md 9.6): `value` becomes its
+      // channel's line, said that long ago. Any other line was said now. Null: a kept line without
+      // its age, no line.
+      protected function saidAt(value:Object) : Date
+      {
+         var now:Date = new Date();
+         var channel:int;
+         switch(int(value.type))
+         {
+            case ChatChannel.GENERAL_KEPT:
+               channel = ChatChannel.GENERAL;
+               break;
+            case ChatChannel.ROOM_KEPT:
+               channel = ChatChannel.ROOM;
+               break;
+            default:
+               return now;
+         }
+         var text:String = String(value.text);
+         var end:int = text.indexOf(" ");
+         if(end < 1 || end > 9)
+         {
+            return null;
+         }
+         var age:Number = 0;
+         var i:int = 0;
+         while(i < end)
+         {
+            var digit:int = text.charCodeAt(i) - 48;
+            if(digit < 0 || digit > 9)
+            {
+               return null;
+            }
+            age = age * 10 + digit;
+            i++;
+         }
+         value.type = channel;
+         value.text = text.substr(end + 1);
+         return new Date(now.getTime() - age * 1000);
       }
       
       public function clearChannel(value:uint) : void
@@ -439,9 +489,52 @@ package survarium.chat
          return false;
       }
       
-      protected function linked(value:String, subName:String) : String
+      // The senders the chat's name links stand for: a link carries a number, never the
+      // name, so a name's characters cannot leave the attribute or come back changed.
+      // The game's escape and encodeURIComponent do not round-trip every name (escape
+      // keeps 16 bits of a character, 0x571700; encodeURIComponent writes U+0080..U+00FF as
+      // one %XX, 0x571996, the others as their UTF-8 bytes, 0x571934, which no decoding,
+      // 0x571A10, gives both back). The LINKED_NAMES senders who spoke last, each its number
+      // while kept (a tab keeps 180 lines); a link to one let go reads as no name, never
+      // another one.
+      private static const LINKED_NAMES:int = 2048;
+      private var _linkIds:Dictionary = new Dictionary();
+      private var _linkNames:Dictionary = new Dictionary();
+      // The kept numbers, the one whose sender spoke longest ago first.
+      private var _linkOrder:Array = [];
+      private var _nextLinkId:int = 0;
+
+      // A sender's name as the link "<name>: " ("event:<subName>:<its number>"), which
+      // LobbyChat.clickLinkHandler reads back with linkedName.
+      protected function linked(name:String, subName:String) : String
       {
-         return "<a href=\'event:" + subName + ":" + value + "\'>" + value + "</a>";
+         // Keyed "@<name>": a name such as "constructor" never finds what every object has.
+         var id:* = this._linkIds["@" + name];
+         if(id === undefined)
+         {
+            id = this._nextLinkId++;
+            this._linkIds["@" + name] = id;
+            this._linkNames[id] = name;
+            if(this._linkOrder.length >= LINKED_NAMES)
+            {
+               var gone:int = this._linkOrder.shift();
+               delete this._linkIds["@" + this._linkNames[gone]];
+               delete this._linkNames[gone];
+            }
+         }
+         else
+         {
+            this._linkOrder.splice(this._linkOrder.indexOf(id),1);
+         }
+         this._linkOrder.push(id);
+         return "<a href=\'event:" + subName + ":" + id + "\'>" + Util.escapeHtml(name) + ": </a>";
+      }
+
+      // The name a link's number stands for, null for one the chat has let go.
+      protected function linkedName(id:String) : String
+      {
+         var name:* = /^[0-9]+$/.test(id) ? this._linkNames[int(id)] : undefined;
+         return name === undefined ? null : String(name);
       }
       
       protected function clearTabs() : void
@@ -463,8 +556,7 @@ package survarium.chat
       
       protected function styledChar(value:String, style:String) : String
       {
-         value = value.split("<").join("&lt;");
-         return "<" + style + ">" + value + "</" + style + ">";
+         return "<" + style + ">" + Util.escapeHtml(value) + "</" + style + ">";
       }
       
       protected function styled(value:String, style:String) : String

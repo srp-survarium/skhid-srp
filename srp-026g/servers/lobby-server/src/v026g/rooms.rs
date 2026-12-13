@@ -7,7 +7,7 @@
 //! srp's changed lobby movie asks with the ranking page's request at the
 //! rooms' reserved starts, as "Player vs Bots" does: the
 //! list of the rooms, the asker's own room, the maps a pool may hold, and
-//! the actions (create, join, leave, vote, kick). Every action is answered
+//! the actions (create, join, leave, vote, kick, start). Every action is answered
 //! with the asker's room as it is after it ([`lobby::rooms::room_state`]).
 //!
 //! What the lobby does for a room:
@@ -19,31 +19,51 @@
 //!   seated in a match of teams that are not fixed
 //!   (`Matchmaking::seat_sides_in_pool`), on the map the vote chose and
 //!   with none of the server's bots; then "match found" and `82`
-//!   as for any Play. Its rewards are any match's.
+//!   as for any Play. Its rewards are any match's. A private room (a PIN)
+//!   counts nothing down: its owner's Start makes the match at once with
+//!   whoever is in, 1 v 0 too (`room_start_pressed`; the owner's of
+//!   2026-10-26).
 //! - **Late.** A member in the lobby while the room's match is played sees
-//!   the room first and goes into it `LATE_JOIN_WAIT` later (or at once on
+//!   the room first and goes into it `RoomRules::late_join_wait` later (or at once on
 //!   its ask) if the match admits players (from its countdown until
 //!   `LOAD_MARGIN` is left), on the side with fewer players in it; of two
 //!   alike in that, the side it played on in that match before, then the
-//!   one that counts for less (`matchmaking_policy::place_joiner`);
+//!   one that counts for less (`matchmaking_policy::place_joiner`); in an
+//!   open room a joiner with a strong player to the side with fewer strong
+//!   players, never more than two players ahead, waiting while that side
+//!   is full (`place_open_joiner`, `place_open_joiner_beside`);
 //!   otherwise it waits for the next match. While it waits it is told why it
 //!   cannot go in now (`late_hold`: a joiner on its way, a game loading,
 //!   the last 30 s, the end, full, a maintenance; the owner's of 2026-10-20).
+//!   A member whose place in the match is kept (its game started anew, or
+//!   back from it) goes back to it the same way, as Play does, whatever
+//!   the match takes now (the owner's of 2026-11-01).
 //! - **After.** The match over, its players are in the lobby again and in
-//!   the room, whose next vote and wait begin; except those that came by
-//!   Play and played it: they leave the room, as by Leave, after their
-//!   results (the owner's of 2026-10-20: their next Play may put them into
-//!   a room of their level). Who chose the room (a join, a create, its
-//!   queue, a switch) stays.
-//! - **Play.** Play with nothing else chosen puts the player into an open
-//!   room (the one nearest its level, however far, then the fullest), or makes
-//!   one for it (8 v 8, any max level, 30 s, the whole pool), and answers
-//!   with the lobby state: the movie shows the room. It is a member by Play
-//!   (`Rooms::came_by_play`) until it chooses the room (a join).
+//!   the room, whose next vote and wait begin: every member alike, however
+//!   it came in (Play or a join; the owner's of 2026-10-31).
+//! - **Play.** Public rooms start empty and grow with demand: the first
+//!   Play creates an 8 v 8 room in its equipment bracket (up to 10 or 15).
+//!   Full rooms queue newcomers; three ready waiters in the same bracket
+//!   (Play's or a public room's Queue alike) open another room.
+//!   Only private rooms may be created by a client.
+//! - **Its own room.** One open room is the lobby's ([`STANDING_NAME`],
+//!   `room_stand`; the owner's of 2026-12-01): there from the start with
+//!   nobody in it, max level the highest, its pool the match pool's Free
+//!   for All maps alone. Play never fills it and its queue opens no other
+//!   room (`Room::is_public`): Join and its Queue alone.
+//! - **Squads** (two at most; the owner's of 2026-10-31,
+//!   `docs/notes/squads.md`): Play, Join and a queue take the mate along
+//!   when it is free in the lobby ([`Core::room_mate`]), into the same room
+//!   or queue, or neither moves; Play of one whose mate is in a room goes
+//!   into that room (its queue if full). A queue lets a pair in at two
+//!   places. The sides keep a squad together; late, the second goes on its
+//!   mate's side. The room's lists mark each pair (`Member::squad`).
 //! - **Remembered.** A room made by hand (a create, not Play) is its maker's
-//!   next create window, kept with the account (`room_remember`; not the
-//!   PIN; the owner's of 2026-10-20); the window asks for it fitted to the
-//!   pool and the maker's equipment now (`room_settings::form`).
+//!   next create window, kept with the account (`room_remember`; its PIN
+//!   too, pretyped; the owner's of 2026-10-20, 2026-11-19); the movie asks
+//!   for it fitted to the pool and the maker's equipment now
+//!   (`room_settings::form`) once, as its lobby comes up, so the window
+//!   opens filled (the owner's of 2026-10-25).
 //! - A member whose game is gone (crashed, killed, its link silent) keeps
 //!   its place while its session is kept: the link's 30 s and the session's
 //!   60 s, about 90 s in all (the owner's of 2026-10-18); then it leaves the
@@ -64,55 +84,132 @@
 //!
 //! | variable | default | meaning |
 //! |---|---|---|
-//! | `SRP_ROOMS_MAX` | 50 | the most rooms at once, 1 to 1000 |
-//! | `SRP_ROOMS_EXTRA_MAPS` | (none) | playable `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps |
+//! | `SRP_ROOMS_EXTRA_MAPS` | (none) | `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps (one the game data cannot play is left out, with a warning) |
 
-use std::collections::HashSet;
-use std::time::{Duration, Instant};
+use std::collections::{HashMap, HashSet};
+use udp_transport::relay::Peer;
+use std::time::Instant;
 
 use session::matchmaking_policy::{self as policy, Closed, Worth};
 use session::v026g::presets::{self, Offer};
 use session::v026g::room_settings::{self, RoomSettings};
-use session::v026g::rooms::{self as model, Due, Refused, Spec, Stage};
+use session::v026g::rooms::{
+    self as model, Door, Due, Host, QueueChoice, Refused, Spec, Stage, Waiting,
+};
 use session::v026g::{matchmaking, quests, rules};
-use session::{LockExt, QueuePool};
+use session::{LockExt, QueuePool, Strength};
 use survarium::v026g::lobby::presets::PresetDone;
 use survarium::v026g::lobby::rooms::{
-    self as wire, Card, Fit, FriendRoom, JoinHold, ListMember, Member, OfferKind, PoolEntry,
-    RoomCode, RoomPhase, RoomRequest, RoomRow, RoomSpec, RoomSwitch, RoomView,
+    self as wire, Card, Fit, FriendRoom, JoinHold, ListMember, Member, OfferKind, OfferRoom,
+    Players, PoolEntry, RoomCode, RoomOffer, RoomPhase, RoomRequest, RoomRow, RoomSpec,
+    RoomSwitch, RoomView,
 };
 use survarium::v026g::lobby::{self, ClientState};
+use survarium::v026g::twist::{self, Played};
 use survarium::v026g::maps;
+use survarium::v026g::match_msgs::static_info::MatchProfile;
 
 use super::MAINTENANCE_WINDOW;
 use super::core::{Core, Who};
 use super::play::{MatchPlayer, Running, match_profile};
 
-/// `SRP_ROOMS_MAX` when unset.
-pub const DEFAULT_MAX_ROOMS: usize = 50;
-/// What a room Play makes is made with (any max level, the whole pool):
-/// 8 a side, the owner's word of 2026-10-18 ("8vs8 not 10vs10").
-const QUICK_SIZE: u8 = 8;
-const QUICK_WAIT: u8 = 30;
-/// How long a member who comes while its room's match is played sees the
-/// room before it is put into the match, unless it asks first (the owner's
-/// of 2026-10-19).
-pub const LATE_JOIN_WAIT: Duration = Duration::from_secs(15);
+/// The name of the lobby's own room in the list, where a player's has its
+/// maker's (the owner's of 2026-12-01: "it should be named FFA-only").
+const STANDING_NAME: &str = "FFA-only";
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum PublicBracket {
+    UpTo10,
+    UpTo15,
+}
+
+impl PublicBracket {
+    fn of(gear: u8) -> Self {
+        if gear <= 10 {
+            Self::UpTo10
+        } else {
+            Self::UpTo15
+        }
+    }
+
+    fn max_level(self) -> u8 {
+        match self {
+            Self::UpTo10 => 10,
+            Self::UpTo15 => 15,
+        }
+    }
+
+    fn other(self) -> Self {
+        match self {
+            Self::UpTo10 => Self::UpTo15,
+            Self::UpTo15 => Self::UpTo10,
+        }
+    }
+
+    fn contains(self, room: &model::Room) -> bool {
+        room.is_public() && room.max_level() == self.max_level()
+    }
+}
+
+/// A room's place in the list, the groups in this order (the owner's of
+/// 2026-12-06: "First lvl15 rooms, then lvl10 rooms, then FFA only, then
+/// BOT rooms, then PIN rooms"; of 2026-12-07: "BOT * PIN or just BOT
+/// (properly sorted BOT comes first) so others could join in when there is
+/// free space"); within a group, by key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum ListGroup {
+    UpTo15,
+    UpTo10,
+    /// An open room whose every map is a free-for-all (the lobby's own).
+    FreeForAll,
+    /// Another open room: another max level, or any.
+    OtherOpen,
+    /// A room with bots anyone may join ("BOT").
+    WithBots,
+    /// A room with bots and a PIN ("BOT · PIN").
+    WithBotsPin,
+    Pin,
+}
+
+impl ListGroup {
+    fn of(room: &model::Room) -> Self {
+        let free_for_all = |id| {
+            maps::map_mode(id).is_some_and(|map| map.mode == maps::GameMode::FreeForAll)
+        };
+        match room.spec.door {
+            Door::Private {
+                players: Players::WithBots,
+                pin: None,
+            } => Self::WithBots,
+            Door::Private {
+                players: Players::WithBots,
+                pin: Some(_),
+            } => Self::WithBotsPin,
+            Door::Private {
+                players: Players::Humans,
+                ..
+            } => Self::Pin,
+            Door::Open { .. } if room.pool.iter().copied().all(free_for_all) => Self::FreeForAll,
+            Door::Open { .. } if PublicBracket::UpTo15.contains(room) => Self::UpTo15,
+            Door::Open { .. } if PublicBracket::UpTo10.contains(room) => Self::UpTo10,
+            Door::Open { .. } => Self::OtherOpen,
+        }
+    }
+}
 /// The rooms' settings in the lobby.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Config {
-    /// `SRP_ROOMS_MAX` (default 50).
+    /// The most rooms at once (`RoomRules::rooms_most`).
     pub max_rooms: usize,
     /// `SRP_ROOMS_EXTRA_MAPS`: playable ids a pool may hold besides the
     /// match pool.
-    pub extra_maps: Vec<u8>,
+    pub extra_maps: Vec<maps::MapId>,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
-            max_rooms: DEFAULT_MAX_ROOMS,
+            max_rooms: wire::rules().rooms_most,
             extra_maps: Vec::new(),
         }
     }
@@ -122,19 +219,11 @@ impl Config {
     /// The environment's.
     pub fn from_env() -> Self {
         let var = |name: &str| std::env::var(name).ok();
-        let max_rooms = match var("SRP_ROOMS_MAX") {
-            Some(value) => parse_max(&value).unwrap_or_else(|| {
-                log::error!(
-                    "SRP_ROOMS_MAX is `{value}`; it must be 1 to 1000. Using {DEFAULT_MAX_ROOMS}"
-                );
-                DEFAULT_MAX_ROOMS
-            }),
-            None => DEFAULT_MAX_ROOMS,
-        };
+        let max_rooms = wire::rules().rooms_most;
         let extra_maps = match var("SRP_ROOMS_EXTRA_MAPS") {
             Some(value) => parse_extra(&value).unwrap_or_else(|| {
                 log::error!(
-                    "SRP_ROOMS_EXTRA_MAPS is `{value}`; it must list playable maps_dict ids. Using \
+                    "SRP_ROOMS_EXTRA_MAPS is `{value}`; it must list maps_dict ids. Using \
                      none"
                 );
                 Vec::new()
@@ -143,7 +232,7 @@ impl Config {
         };
         log::info!(
             "Rooms: {max_rooms} at most, {} experimental maps",
-            extra_maps.len()
+            extra_maps.len(),
         );
         Self {
             max_rooms,
@@ -152,28 +241,36 @@ impl Config {
     }
 }
 
-/// `SRP_ROOMS_MAX`: 1 to 1000.
-fn parse_max(value: &str) -> Option<usize> {
-    value
-        .trim()
-        .parse()
-        .ok()
-        .filter(|most| (1..=1000).contains(most))
-}
-
-/// `SRP_ROOMS_EXTRA_MAPS`: playable ids, comma-separated; empty is none.
-fn parse_extra(value: &str) -> Option<Vec<u8>> {
-    value
+/// `SRP_ROOMS_EXTRA_MAPS`: ids, comma-separated; empty is none. An id the game data cannot play
+/// (a retired map, whose files the base leaves out, or no map) is left out with a warning, as
+/// `SRP_MATCH_MAPS` leaves it out; a word that is no id refuses the whole value.
+fn parse_extra(value: &str) -> Option<Vec<maps::MapId>> {
+    let ids: Vec<maps::MapId> = value
         .split(',')
         .map(str::trim)
         .filter(|id| !id.is_empty())
-        .map(|id| {
-            let id: u8 = id.parse().ok()?;
-            maps::map_mode(id)
-                .filter(|map| map.is_playable())
-                .map(|_| id)
-        })
-        .collect()
+        .map(|id| id.parse().ok())
+        .collect::<Option<_>>()?;
+    Some(
+        ids.into_iter()
+            .filter(|&id| {
+                let playable = maps::map_mode(id).is_some_and(|map| map.is_playable());
+                if !playable {
+                    log::warn!("SRP_ROOMS_EXTRA_MAPS: map {id} cannot be played with this game data: left out");
+                }
+                playable
+            })
+            .collect(),
+    )
+}
+
+/// Where a new room's PIN and pool come from.
+enum Made {
+    /// Given before its create: the PIN and bits requests of the lobby movies before the create
+    /// in one request (kept for one release), none for Play's (the default pool).
+    Before { kind: wire::RoomKind },
+    /// In the create itself ([`wire::RoomCreate`]).
+    InRequest { door: Door, pool: Vec<maps::MapId> },
 }
 
 /// The wire's code for a refusal of the model's.
@@ -189,15 +286,84 @@ fn code_of(refused: Refused) -> RoomCode {
     }
 }
 
-/// A free member of a room, ready for its match.
+/// A room's match being made (`play::launch`).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(super) struct RoomLaunch {
+    /// What its vote chose.
+    pub played: Played,
+    /// The room's minimum of players (`MatchSetup::room_minimum`).
+    pub minimum: u8,
+    pub kind: RoomKind,
+}
+
+/// What a room's match is, for its bots and its pay.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum RoomKind {
+    /// Paid as any match.
+    Open,
+    /// A PIN: it pays nothing (`MatchKind::PrivateRoom`).
+    Private,
+    /// A room made with bots, with a PIN or without (`entry`): the server's
+    /// bots each team takes (`Room::bots_for`); paid as against bots
+    /// (`MatchKind::WithBots`, the owner's of 2026-11-05: "this should still
+    /// give bot rewards").
+    WithBots { bots: [usize; 2], entry: wire::Entry },
+}
+
+/// A free member of a room, ready for its match, and the gear level it
+/// would bring (`matchmaking::gear_level`): a match's equipment level is
+/// the highest of its players' (`docs/notes/kd-balance.md`).
 struct Ready {
     player: session::Player,
-    strength: i32,
+    gear: u8,
+}
+
+/// The room list's entries in the create window's order ([`maps::in_room_order`]: by their
+/// maps' builds, each map where its first entry came, its weathers in the list's order; the
+/// site's stats list maps in it too). Stable.
+pub(super) fn by_build(entries: Vec<(maps::Build, PoolEntry)>) -> Vec<PoolEntry> {
+    maps::in_room_order(entries, |&(build, entry)| (build, entry.level, entry.weather))
+        .into_iter()
+        .map(|(_, entry)| entry)
+        .collect()
+}
+
+/// The maps only an open room's card shows, which no create window lists (`offered` 0 in the
+/// pool sent, [`wire::room_pool`]): the Catch the Battery and Arms Race maps of each free-for-all of
+/// `entries` that has them, which its card may draw as it draws a twist (`twist::Played::catch_the_battery`;
+/// the owner, 2026-12-02: "it should be ffa: catch the battery"), and `entries` do not hold. The
+/// movie names and draws every card, room and match by the pool it is sent.
+fn shown_entries(entries: &[PoolEntry]) -> Vec<PoolEntry> {
+    let mut shown: Vec<PoolEntry> = Vec::new();
+    let versions = entries.iter().filter_map(|entry| maps::MatchMap::of(entry.map_id)).flat_map(|map| {
+        [twist::catch_the_battery_map(map), twist::arms_race_map(map)].into_iter().flatten()
+    });
+    for version in versions.collect::<Vec<_>>() {
+        let map = version.map();
+        if entries.iter().chain(&shown).any(|each| each.map_id == map.id) {
+            continue;
+        }
+        shown.push(PoolEntry {
+            map_id: map.id,
+            level: map.level,
+            weather: map.weather,
+            mode: map.mode.lobby_number(),
+            extra: false,
+            bots: false,
+        });
+    }
+    shown
 }
 
 impl Core<'_> {
-    /// The maps a pool may hold, in the order their bits name them: the
-    /// match pool, then the experimental maps.
+    /// The maps a pool may hold, in the order their bits name them and the
+    /// create window lists them: the match pool (Blackout's maps too, mode
+    /// 6), then the experimental maps, the STALKER maps of both after every
+    /// other (the owner's of 2026-11-15: "also when creating private rooms,
+    /// stalker maps should be at the bottom of the list"), each part in its
+    /// order. A map's weathers come day, evening, rain whatever their ids
+    /// (the owner's of 2026-11-18: "it should be day, evening, rain like in
+    /// others"; the 0.21 School's rain is id 1, its day 174).
     pub(super) fn room_entries(&self) -> Vec<PoolEntry> {
         let pool = &self.settings.maps;
         let extra = self
@@ -206,26 +372,152 @@ impl Core<'_> {
             .extra_maps
             .iter()
             .filter(|id| !pool.contains(id));
-        pool.iter()
+        let bot_maps = self.settings.pvb.bot_maps_ready();
+        let entries: Vec<(maps::Build, PoolEntry)> = pool
+            .iter()
             .map(|id| (*id, false))
             .chain(extra.map(|id| (*id, true)))
             .filter_map(|(id, extra)| {
                 let map = maps::map_mode(id)?;
-                Some(PoolEntry {
+                let entry = PoolEntry {
                     map_id: id,
                     level: map.level,
                     weather: map.weather,
-                    mode: map.mode,
+                    mode: map.mode.lobby_number(),
                     extra,
-                })
+                    bots: bot_maps.contains(&id),
+                };
+                Some((map.build, entry))
             })
+            .collect();
+        by_build(entries)
+            .into_iter()
             // A create names its entries by bit: no more than the bits.
             .take(wire::POOL_BITS)
             .collect()
     }
 
+    /// The mate a squad's action takes along (the owner's of 2026-10-31:
+    /// only its commander acts for the squad: Play, Join, Queue, Switch),
+    /// with its equipment level: the commander's mate while it is free in
+    /// the lobby as [`Self::room_fit_of`] says (in a room too, while it plays
+    /// no match), its game told its room, its kit able to play, and waiting
+    /// in no queue but its commander's. `None` for anyone but a commander.
+    /// The one rule of who comes along: Play, Join, Queue, the queue's turn,
+    /// the scale-out and the late join all ask it.
+    pub(super) fn room_mate(&self, account_id: u32) -> Option<(u32, u8)> {
+        let squad = self.store.squads().of(account_id)?;
+        if squad.commander() != account_id {
+            return None;
+        }
+        let mate = squad.mate_of(account_id)?;
+        if self.room_unseen.contains_key(&mate)
+            || self.room_fit_of(mate).is_err()
+            || self
+                .rooms
+                .waiting_of(mate)
+                .is_some_and(|waiting| waiting.lead() != account_id)
+        {
+            return None;
+        }
+        let account = self.accounts.get(mate)?;
+        let account = account.locked();
+        let unix = quests::now();
+        rules::kits_can_play(&account, unix)
+            .then(|| (mate, matchmaking::gear_level(&account, unix)))
+    }
+
+    /// A squad just made (`2A 02`) by a commander that is in a room: its new
+    /// mate, while free ([`Self::room_mate`]), comes in beside it, as into a
+    /// room the commander makes, and into the room's match by the late join
+    /// when one is played. Nothing else would take it there: the soldier
+    /// joins no room on its own, and the commander, in its room already,
+    /// presses no Play or Join.
+    pub(super) fn room_squad_made(&mut self, who: &Who) {
+        let Some(key) = self.rooms.key_of(who.account_id) else {
+            return;
+        };
+        let Some(mate) = self.room_mate(who.account_id) else {
+            return;
+        };
+        match self.rooms.bring_mate(who.account_id, mate, key) {
+            Ok(()) => log::info!("{}: its new squad mate comes into its room {key}", who.name),
+            Err(refused) => log::info!(
+                "{}: its new squad mate stays out of room {key} ({refused:?})",
+                who.name
+            ),
+        }
+    }
+
+    /// A squad member that is not its commander: it goes into no room on
+    /// its own (no Play, Join, Queue, room made or switch; code 17), only
+    /// with its commander's (the owner's of 2026-10-31). Leaving its room,
+    /// its queue or the squad stays its own.
+    pub(super) fn squad_soldier(&self, account_id: u32) -> bool {
+        self.store
+            .squads()
+            .of(account_id)
+            .is_some_and(|squad| squad.commander() != account_id)
+    }
+
+    /// The commander of a soldier that waits in `room` to go into its match:
+    /// the soldier goes in with it, by the commander's turn
+    /// (`late_placement`), never alone.
+    fn waiting_commander(&self, account_id: u32, room: &model::Room) -> Option<u32> {
+        let commander = self.store.squads().of(account_id)?.commander();
+        (commander != account_id
+            && room.members.contains(&commander)
+            && !room.in_match.contains(&commander)
+            && self.room_ready(commander).is_some())
+        .then_some(commander)
+    }
+
+    /// The mate a commander's Play takes ([`Self::room_mate`]), and the
+    /// equipment level Play picks a room by: the higher of the two, so the
+    /// room's max level lets both in.
+    fn play_party(&self, account_id: u32, gear: u8) -> (Option<(u32, u8)>, u8) {
+        let mate = self.room_mate(account_id);
+        let party_gear = mate.map_or(gear, |(_, mate_gear)| gear.max(mate_gear));
+        (mate, party_gear)
+    }
+
+    /// The squad info's "ready" for a member (`social.md` §2.2, the game's
+    /// Play gating): the commander always (its Play is the squad's: the
+    /// game greys a soldier's Play while its commander is ready); a
+    /// soldier while its commander's actions take it ([`Self::room_mate`]).
+    pub(super) fn squad_ready(&self, account_id: u32) -> bool {
+        let Some(squad) = self.store.squads().of(account_id) else {
+            return false;
+        };
+        let commander = squad.commander();
+        commander == account_id
+            || self
+                .room_mate(commander)
+                .is_some_and(|(mate, _)| mate == account_id)
+    }
+
+    /// The commander and its mate (`room_mate`: the one a Join with places
+    /// would take, from another room too) wait in room `key`'s queue as one
+    /// entry, its place. The place, or why not.
+    fn room_enqueue_party(
+        &mut self,
+        who: &Who,
+        gear: u8,
+        mate: Option<(u32, u8)>,
+        key: u32,
+        choice: QueueChoice,
+        now: Instant,
+    ) -> Result<usize, Refused> {
+        self.rooms
+            .enqueue_party(who.account_id, gear, mate, key, now, choice)
+    }
+
     /// Whether `who` may make or join a room now.
+    /// A squad's soldier may not: its commander acts for it.
     fn room_fit(&self, who: &Who) -> Result<(), RoomCode> {
+        if self.squad_soldier(who.account_id) {
+            return Err(RoomCode::SquadLeader);
+        }
         self.room_fit_of(who.account_id)
     }
 
@@ -307,14 +599,20 @@ impl Core<'_> {
                 self.send_made(who.addr, list);
             }
             RoomRequest::State => self.send_room_state(who, RoomCode::None, now),
+            // Every entry a private room may hold (a map played with a twist
+            // only is a private room's plain free-for-all: the owner,
+            // 2026-11-27, "which is fine for pub lobbies, not for private
+            // ones"), then the maps only an open room's card shows: the Catch
+            // the Battery maps its free-for-all cards may draw.
             RoomRequest::Pool { page } => {
                 let entries = self.room_entries();
-                self.send_made(who.addr, wire::room_pool(&entries, page));
+                let shown = shown_entries(&entries);
+                self.send_made(who.addr, wire::room_pool(&entries, &shown, page));
             }
             // The movie put up its "Room Chat" tab: the room's last lines,
             // and its new ones from now on (`room_chat`).
             RoomRequest::Chat => {
-                self.room_chat_listen(who);
+                self.room_chat_listen(who, now);
                 self.send_room_state(who, RoomCode::None, now);
             }
             // The create window's start: the asker's last room made by hand,
@@ -342,6 +640,32 @@ impl Core<'_> {
                 self.send_made(who.addr, wire::pin_answer());
             }
             RoomRequest::Play => self.room_play_pressed(who, now),
+            RoomRequest::Start => {
+                self.room_start_pressed(who, now);
+                self.send_room_state(who, RoomCode::None, now);
+            }
+            RoomRequest::Move { place, check } => {
+                // A move made from an older list does nothing, as a kick's.
+                let fresh = self
+                    .rooms
+                    .of(who.account_id)
+                    .is_some_and(|room| room.serial % wire::KICK_CHECKS == check);
+                let moved = if fresh {
+                    self.rooms.move_member(who.account_id, usize::from(place))
+                } else {
+                    Err(model::MoveRefused::NoMember)
+                };
+                match moved {
+                    Ok(side) => log::info!(
+                        "{}: moved the member at place {place} of its room to team {side}",
+                        who.name
+                    ),
+                    Err(refused) => {
+                        log::info!("{}: move in a room: refused ({refused:?})", who.name)
+                    }
+                }
+                self.send_room_state(who, RoomCode::None, now);
+            }
             RoomRequest::Leave => {
                 if let Some(key) = self.rooms.leave(who.account_id) {
                     log::info!("{}: left room {key}", who.name);
@@ -376,40 +700,7 @@ impl Core<'_> {
             RoomRequest::Join { key } => self.room_join(who, key, now),
             RoomRequest::Offer { key } => self.room_offer(who, key),
             RoomRequest::PresetJoin { preset, key } => self.room_preset_join(who, preset, key, now),
-            // A full room's queue (the owner's of 2026-10-17): from the lobby
-            // only, one at a time; a room with a place is joined at once.
-            RoomRequest::Queue { key } => {
-                let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
-                let full = self.rooms.get(key).is_some_and(model::Room::is_full);
-                let code = match self.room_enter_fit(who) {
-                    Err(code) => code,
-                    Ok(()) if !full => match self.rooms.join(who.account_id, gear, key, now) {
-                        Ok(()) => {
-                            log::info!("{}: joined room {key} (a place was free)", who.name);
-                            RoomCode::None
-                        }
-                        Err(refused) => code_of(refused),
-                    },
-                    Ok(()) => {
-                        let before = self.rooms.queue_place(who.account_id);
-                        match self.rooms.enqueue(who.account_id, gear, key, now) {
-                            Ok(place) => {
-                                // Queue stays lit while queued: a press again
-                                // is logged only when the place moved.
-                                if before != Some((key, place)) {
-                                    log::info!(
-                                        "{}: waits in room {key}'s queue, place {place}",
-                                        who.name
-                                    );
-                                }
-                                RoomCode::None
-                            }
-                            Err(refused) => code_of(refused),
-                        }
-                    }
-                };
-                self.send_room_state(who, code, now);
-            }
+            RoomRequest::Queue { key } => self.room_queue(who, key, now),
             RoomRequest::JoinMatch => {
                 // The member does not wait: into its room's match now.
                 self.room_join_at.insert(who.account_id, now);
@@ -422,25 +713,82 @@ impl Core<'_> {
                 let members = self.room_members(who, key);
                 self.send_made(who.addr, wire::room_members(key, &members));
             }
+            // A commander takes its pair's place out whole; its mate leaves
+            // it alone (`Rooms::dequeue`).
             RoomRequest::Unqueue => {
                 if let Some(key) = self.rooms.dequeue(who.account_id) {
                     log::info!("{}: left room {key}'s queue", who.name);
                 }
                 self.send_room_state(who, RoomCode::None, now);
             }
-            RoomRequest::Create(spec) => {
-                let code = match self.room_fit(who) {
+            RoomRequest::Create { spec, entry } => {
+                // Players make only private rooms; one with bots has its own request.
+                let private = match entry {
+                    wire::Entry::Pin => Ok(()),
+                    wire::Entry::Open => Err(RoomCode::PublicCreate),
+                };
+                let kind = wire::RoomKind {
+                    entry,
+                    players: Players::Humans,
+                };
+                let code = match self.room_fit(who).and(private) {
                     Err(code) => code,
-                    Ok(()) => match self.room_create(who, spec, now) {
-                        Ok(key) => {
-                            self.room_remember(who, key);
-                            RoomCode::None
+                    Ok(()) => {
+                        match self.room_create(who, spec, Made::Before { kind }, now) {
+                            Ok(key) => {
+                                self.room_remember(who, key, spec);
+                                RoomCode::None
+                            }
+                            Err(refused) => code_of(refused),
                         }
-                        Err(refused) => code_of(refused),
-                    },
+                    }
                 };
                 if code != RoomCode::None {
                     log::info!("{}: create a room: refused ({code:?})", who.name);
+                }
+                self.send_room_state(who, code, now);
+            }
+            // A private room with bots (the owner's of 2026-11-05), from a movie
+            // of before the size chosen: Play vs Bots' first size. None while the
+            // server's bots play no map. Its settings are not kept: its pool is
+            // the bots' maps only.
+            RoomRequest::CreateWithBots => {
+                let default = wire::rules().default;
+                let spec = RoomSpec {
+                    size: self.settings.pvb.default_size(),
+                    max_level: 0,
+                    wait: default.wait,
+                    min_side: default.min_side,
+                };
+                let cooldown = self.pvb_cooldown_remaining(who.account_id, now);
+                let code = match self
+                    .room_fit(who)
+                    .and(if self.settings.pvb.bot_maps_ready().is_empty() || cooldown.is_some() {
+                        Err(RoomCode::Bad)
+                    } else {
+                        Ok(())
+                    }) {
+                    Err(code) => code,
+                    Ok(()) => self
+                        .room_create(
+                            who,
+                            spec,
+                            Made::Before {
+                                kind: wire::RoomKind {
+                                    entry: wire::Entry::Pin,
+                                    players: Players::WithBots,
+                                },
+                            },
+                            now,
+                        )
+                        .err()
+                        .map_or(RoomCode::None, code_of),
+                };
+                if code != RoomCode::None {
+                    log::info!("{}: create a room with bots: refused ({code:?})", who.name);
+                }
+                if let Some(remaining) = cooldown {
+                    self.pvb_send_cooldown_notice(who.addr, remaining);
                 }
                 self.send_room_state(who, code, now);
             }
@@ -452,36 +800,99 @@ impl Core<'_> {
     fn room_play_pressed(&mut self, who: &Who, now: Instant) {
         // A place in a match (closed early, or signed in again): back to it,
         // as the game's own Play does (`play`).
-        let player = session::Player {
-            session_id: who.session_id,
-            account_id: who.account_id,
-            profile_id: who.account.locked().active_kit,
-        };
-        if self.store.matchmaking().back_to_seat(player) {
+        if self.back_to_seat(who.addr, now) {
             log::info!("{} pressed Play: back to its seat", who.name);
-            if let Some(state) = self.player_mut(who.addr) {
-                state.queued_since = Some(now);
-            }
-            self.queue_status(who.addr, now);
         } else {
             self.room_quick(who, now);
         }
         self.send_room_state(who, RoomCode::None, now);
     }
 
-    /// Join the room with that key; the state answers it.
-    fn room_join(&mut self, who: &Who, key: u32, now: Instant) {
+    /// The owner's Start in its private room (the owner's of 2026-10-26):
+    /// its match now, on the vote's winner, with whoever can play
+    /// (`room_start`; one is enough). Anyone else's, an open room's, or one
+    /// while its match is played does nothing; nor while a maintenance is
+    /// near (`room_start`).
+    fn room_start_pressed(&mut self, who: &Who, now: Instant) {
+        let rng = &mut self.rng;
+        match self.rooms.start(who.account_id, &mut |bound| {
+            rng.below(bound as u32) as usize
+        }) {
+            Ok(Due::Start { key, played }) => {
+                log::info!("{}: started its room {key}'s match", who.name);
+                self.room_start(key, played, now);
+            }
+            Err(refused) => log::info!("{}: Start in a room: refused ({refused:?})", who.name),
+        }
+    }
+
+    /// A full room's queue (the owner's of 2026-10-17): from the lobby
+    /// only, one at a time; a room with a place is joined at once
+    /// ([`Self::room_join`]). A squad mate free in the lobby waits with it
+    /// (`room_mate`). The state answers it.
+    fn room_queue(&mut self, who: &Who, key: u32, now: Instant) {
+        let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
+        let mate = self.room_mate(who.account_id);
+        let free = self.rooms.get(key).is_some_and(|room| {
+            let comes = mate.is_some_and(|(mate, _)| !room.members.contains(&mate));
+            let beside = self
+                .store
+                .squads()
+                .mate_of(who.account_id)
+                .filter(|mate| room.members.contains(mate));
+            room.has_places(1 + usize::from(comes), beside)
+        });
+        if free && self.room_enter_fit(who).is_ok() {
+            // Places for all: a join (`room_join` answers it).
+            self.room_join(who, key, now);
+            return;
+        }
         let code = match self.room_enter_fit(who) {
             Err(code) => code,
-            Ok(()) => match self.rooms.join(
-                who.account_id,
-                matchmaking::gear_level(&who.account.locked(), quests::now()),
-                key,
-                now,
-            ) {
+            Ok(()) => {
+                let before = self.rooms.queue_place(who.account_id);
+                match self.room_enqueue_party(who, gear, mate, key, QueueChoice::Chosen, now) {
+                    Ok(place) => {
+                        // Queue stays lit while queued: a press again
+                        // is logged only when the place moved.
+                        if before != Some((key, place)) {
+                            log::info!("{}: waits in room {key}'s queue, place {place}", who.name);
+                        }
+                        RoomCode::None
+                    }
+                    Err(refused) => code_of(refused),
+                }
+            }
+        };
+        self.send_room_state(who, code, now);
+    }
+
+    /// Join the room with that key, a commander's mate along (`room_mate`);
+    /// one in no room that finds no place (the room full, its match with
+    /// none left, or a squad's two not on one side) waits in its queue, its
+    /// mate with it. The state answers it.
+    fn room_join(&mut self, who: &Who, key: u32, now: Instant) {
+        let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
+        let mate = self.room_mate(who.account_id);
+        let code = match self.room_enter_fit(who) {
+            Err(code) => code,
+            Ok(()) => match self.rooms.join_with(who.account_id, gear, mate, key, now) {
                 Ok(()) => {
                     log::info!("{}: joined room {key}", who.name);
                     RoomCode::None
+                }
+                Err(Refused::Full) if self.rooms.key_of(who.account_id).is_none() => {
+                    match self.room_enqueue_party(who, gear, mate, key, QueueChoice::Chosen, now) {
+                        Ok(place) => {
+                            log::info!(
+                                "{}: room {key} has no place for it: it waits in its queue, \
+                                 place {place}",
+                                who.name
+                            );
+                            RoomCode::None
+                        }
+                        Err(refused) => code_of(refused),
+                    }
                 }
                 Err(refused) => code_of(refused),
             },
@@ -490,15 +901,18 @@ impl Core<'_> {
             log::info!("{}: join room {key}: refused ({code:?})", who.name);
         }
         // Into the room first: its match, if one is played, after
-        // `LATE_JOIN_WAIT` or on the member's ask (the tick).
+        // `RoomRules::late_join_wait` or on the member's ask (the tick).
         self.send_room_state(who, code, now);
     }
 
     /// Whether joining the room with `key` (0: the room Play would take
     /// now) offers one of the asker's kit presets (`presets.md`): the one
     /// with the highest gear level the room's max level allows. Nothing for
-    /// a room of any max level, for no room, or while the asker may join
-    /// none (the join then says why).
+    /// a room of any max level or a private one (unless the kits cannot
+    /// play: `presets::offer`), for no room, or while the asker may join
+    /// none (the join then says why). Play that would queue is offered,
+    /// instead, the Join offer of a room of the other bracket with a place
+    /// ([`Self::room_instead_of_queue`], the owner's of 2026-10-30).
     fn room_offer(&mut self, who: &Who, key: u32) {
         let unix = quests::now();
         let (gear, levels, kits_play, active) = {
@@ -510,18 +924,39 @@ impl Core<'_> {
                 account.active_preset,
             )
         };
-        let target = match key {
+        // Play picks a room for the squad's gear and places (`play_party`).
+        let (mate, party_gear) = self.play_party(who.account_id, gear);
+        let places = 1 + usize::from(mate.is_some());
+        let (target, about) = match key {
             0 if self.rooms.of(who.account_id).is_none() => {
-                self.room_for_play(who.account_id, gear)
+                match self.room_for_play(who.account_id, party_gear, places) {
+                    Some(key) => (Some(key), OfferRoom::Entered),
+                    // A pair's queue offers no room of the other bracket:
+                    // a preset changes the asker's gear, not its mate's.
+                    None if mate.is_some() => (None, OfferRoom::Entered),
+                    None => match self.room_instead_of_queue(
+                        who.account_id,
+                        gear,
+                        &levels,
+                        kits_play,
+                        active,
+                    ) {
+                        Some(key) => (Some(key), OfferRoom::InsteadOfQueue),
+                        None => (None, OfferRoom::Entered),
+                    },
+                }
             }
-            0 => None,
-            key => Some(key),
+            0 => (None, OfferRoom::Entered),
+            key => (Some(key), OfferRoom::Entered),
         };
         let room = match self.room_fit(who) {
             Ok(()) => target.and_then(|key| self.rooms.get(key)),
             Err(_) => None,
         };
-        let max_level = room.map_or(0, |room| room.spec.max_level);
+        // A join refused at the door (the join then says why) is about no
+        // room Play goes to instead.
+        let about = room.map_or(OfferRoom::Entered, |_| about);
+        let max_level = room.map_or(0, model::Room::max_level);
         let offered = match room {
             Some(_) => presets::offer(gear, max_level, &levels, kits_play, active),
             None => Offer::None,
@@ -534,102 +969,291 @@ impl Core<'_> {
         };
         if kind != OfferKind::None {
             log::info!(
-                "{}: room {} (max level {max_level}) offers preset {preset} (level {level}; gear {gear})",
+                "{}: room {} (max level {max_level}) offers preset {preset} (level {level}; gear {gear}){}",
                 who.name,
-                target.unwrap_or(0)
+                target.unwrap_or(0),
+                match about {
+                    OfferRoom::Entered => "",
+                    OfferRoom::InsteadOfQueue => ", instead of Play's queue",
+                }
             );
         }
         let answer = wire::room_offer(
             key,
-            target.unwrap_or(0),
-            kind,
-            preset,
-            level,
-            gear,
-            max_level,
+            &RoomOffer {
+                key: target.unwrap_or(0),
+                kind,
+                preset,
+                level,
+                gear,
+                max_level,
+                about,
+            },
         );
         self.send_made(who.addr, answer);
     }
 
     /// "Switch and enter": preset `preset` the active one (its kits put on),
-    /// then the join of the room with `key` (0: Play). A preset that could
-    /// not be chosen joins nothing (code 14).
+    /// then the room with `key` as its Queue takes it (a join with places,
+    /// else its queue: a Join's or a full room's Queue's offer), or Play
+    /// (`key` 0). A preset that could not be chosen joins nothing (code 14).
     fn room_preset_join(&mut self, who: &Who, preset: u8, key: u32, now: Instant) {
+        // A soldier's join is its commander's: its loadout stays.
+        if self.squad_soldier(who.account_id) {
+            self.send_room_state(who, RoomCode::SquadLeader, now);
+            return;
+        }
         match self.preset_choose(who, preset) {
             Ok(_) => {
                 self.send_presets(who, PresetDone::Chosen, preset);
                 if key == 0 {
                     self.room_play_pressed(who, now);
                 } else {
-                    self.room_join(who, key, now);
+                    self.room_queue(who, key, now);
                 }
             }
             Err(_) => self.send_room_state(who, RoomCode::PresetRefused, now),
         }
     }
 
-    fn room_create(&mut self, who: &Who, spec: RoomSpec, now: Instant) -> Result<u32, Refused> {
-        let entries: Vec<u8> = self
-            .room_entries()
-            .iter()
-            .map(|entry| entry.map_id)
-            .collect();
-        let default = self.settings.maps.clone();
-        // A room with a PIN asks for the one its maker gave just before.
-        let pin = match spec.pin {
-            false => None,
-            true => Some(
-                self.rooms
-                    .take_pin(who.account_id, now)
-                    .ok_or(Refused::Bad)?,
-            ),
-        };
-        let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
-        let rng = &mut self.rng;
-        let key = self.rooms.create(
-            who.account_id,
-            gear,
-            Spec {
-                size: spec.size,
-                max_level: spec.max_level,
-                wait: spec.wait,
-                pin,
-                min_players: 2 * spec.min_side,
+    /// The create in one request (`wire::RoomCreate`, the movie's since 2026-11-20): a private
+    /// room, its PIN and pool in it. Its settings are kept as the rules' defaults, as for the
+    /// chain's create (the window has no size, level or wait of a private room). Answered with
+    /// the state.
+    pub(super) fn room_create_text(
+        &mut self,
+        who: &Who,
+        create: Result<wire::RoomCreate, wire::BadCreate>,
+        now: Instant,
+    ) {
+        self.room_shown(who.account_id);
+        let code = match create {
+            Err(wire::BadCreate) => RoomCode::Bad,
+            Ok(create) => match self.room_fit(who) {
+                Err(code) => code,
+                Ok(()) => {
+                    let default = wire::rules().default;
+                    // A room with bots its maker's size (the room refuses one
+                    // Play vs Bots does not offer); without, a private room's,
+                    // and a PIN (a room of players open to anyone is Play's).
+                    let (players, size) = match create.kind {
+                        wire::PrivateKind::Players if create.pin.is_none() => {
+                            self.send_room_state(who, RoomCode::PublicCreate, now);
+                            log::info!(
+                                "{}: create a room in one request: refused (players alone, no PIN)",
+                                who.name
+                            );
+                            return;
+                        }
+                        wire::PrivateKind::Players => (Players::Humans, default.size),
+                        wire::PrivateKind::WithBots { size } => {
+                            if !self.settings.pvb.sizes().contains(&size) {
+                                log::info!(
+                                    "{}: create a room with bots in one request: refused (size {size} not offered; allowed {:?})",
+                                    who.name,
+                                    self.settings.pvb.sizes()
+                                );
+                                self.send_room_state(who, RoomCode::Bad, now);
+                                return;
+                            }
+                            if let Some(remaining) = self.pvb_cooldown_remaining(who.account_id, now) {
+                                self.pvb_send_cooldown_notice(who.addr, remaining);
+                                log::info!(
+                                    "{}: create a room with bots in one request: refused (PvB AFK cooldown {} s left)",
+                                    who.name,
+                                    remaining.as_secs()
+                                );
+                                self.send_room_state(who, RoomCode::Bad, now);
+                                return;
+                            }
+                            (Players::WithBots, size)
+                        }
+                    };
+                    let door = Door::Private {
+                        pin: create.pin,
+                        players,
+                    };
+                    let spec = RoomSpec {
+                        size,
+                        max_level: default.max_level,
+                        wait: default.wait,
+                        min_side: default.min_side,
+                    };
+                    let entries: Vec<maps::MapId> = self
+                        .room_entries()
+                        .iter()
+                        .map(|entry| entry.map_id)
+                        .collect();
+                    let made = Made::InRequest {
+                        door,
+                        pool: create.pool.of(&entries),
+                    };
+                    match self.room_create(who, spec, made, now) {
+                        // A room with bots keeps nothing: its pool is the bots' maps only.
+                        Ok(key) if players == Players::Humans => {
+                            self.room_remember(who, key, spec);
+                            RoomCode::None
+                        }
+                        Ok(_) => RoomCode::None,
+                        Err(refused) => code_of(refused),
+                    }
+                }
             },
-            &entries,
-            &default,
-            self.settings.rooms.max_rooms,
-            now,
-            &mut |bound| rng.below(bound as u32) as usize,
-        )?;
-        let pool = self.rooms.get(key).map_or(0, |room| room.pool.len());
-        log::info!(
-            "{}: made room {key}: {} v {}, from {} v {}, max level {}, wait {} s, {}PIN, {pool} maps",
-            who.name,
-            spec.size,
-            spec.size,
-            spec.min_side,
-            spec.min_side,
-            spec.max_level,
-            spec.wait,
-            if spec.pin { "" } else { "no " }
-        );
+        };
+        if code != RoomCode::None {
+            log::info!(
+                "{}: create a room in one request: refused ({code:?})",
+                who.name
+            );
+        }
+        self.send_room_state(who, code, now);
+    }
+
+    /// A room made by hand or by Play.
+    fn room_create(
+        &mut self,
+        who: &Who,
+        spec: RoomSpec,
+        made: Made,
+        now: Instant,
+    ) -> Result<u32, Refused> {
+        let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
+        let key = match made {
+            Made::Before { kind } => {
+                // A draft names the create window's entries.
+                let entries: Vec<maps::MapId> = self
+                    .room_entries()
+                    .iter()
+                    .map(|entry| entry.map_id)
+                    .collect();
+                // The whole pool but the experimental maps: the match pool,
+                // Blackout's maps with it (the owner's of 2026-10-25: Blackout
+                // is part of the standard pool).
+                let default: Vec<maps::MapId> = self
+                    .room_entries()
+                    .iter()
+                    .filter(|entry| !entry.extra)
+                    .map(|entry| entry.map_id)
+                    .collect();
+                // A room with a PIN asks for the one its maker gave just before; it
+                // has no max level (the owner's of 2026-10-26), the window's is
+                // only kept for the next open room (`room_remember`).
+                let mut taken_pin =
+                    || self.rooms.take_pin(who.account_id, now).ok_or(Refused::Bad);
+                let door = match kind {
+                    wire::RoomKind::OPEN => Door::Open {
+                        max_level: spec.max_level,
+                    },
+                    wire::RoomKind { entry, players } => Door::Private {
+                        pin: match entry {
+                            wire::Entry::Open => None,
+                            wire::Entry::Pin => Some(taken_pin()?),
+                        },
+                        players,
+                    },
+                };
+                let rng = &mut self.rng;
+                self.rooms.create(
+                    who.account_id,
+                    gear,
+                    Spec {
+                        size: spec.size,
+                        wait: spec.wait,
+                        door,
+                        min_players: 2 * spec.min_side,
+                    },
+                    &entries,
+                    &default,
+                    &self.settings.pvb.bot_maps_ready(),
+                    self.settings.rooms.max_rooms,
+                    now,
+                    &mut |bound| rng.below(bound as u32) as usize,
+                )?
+            }
+            Made::InRequest { door, pool } => {
+                let rng = &mut self.rng;
+                self.rooms.create_with_pool(
+                    who.account_id,
+                    gear,
+                    Spec {
+                        size: spec.size,
+                        wait: spec.wait,
+                        door,
+                        min_players: 2 * spec.min_side,
+                    },
+                    pool,
+                    &self.settings.pvb.bot_maps_ready(),
+                    self.settings.rooms.max_rooms,
+                    &mut |bound| rng.below(bound as u32) as usize,
+                )?
+            }
+        };
+        let (pool, size, door) = match self.rooms.get(key) {
+            Some(room) => (room.pool.len(), room.spec.size, room.spec.door),
+            None => return Ok(key),
+        };
+        let private = match door {
+            Door::Open { .. } => None,
+            Door::Private { pin, players } => Some(format!(
+                "{}{}",
+                pin.map_or("no PIN", |_| "PIN"),
+                match players {
+                    Players::Humans => "",
+                    Players::WithBots => ", with bots",
+                }
+            )),
+        };
+        match private {
+            Some(private) => log::info!(
+                "{}: made room {key}: private ({private}), {} v {}, started by its owner, any \
+                 equipment, {pool} maps",
+                who.name,
+                size,
+                size,
+            ),
+            None => log::info!(
+                "{}: made room {key}: {} v {}, from {} v {}, max level {}, wait {} s, no PIN, \
+                 {pool} maps",
+                who.name,
+                spec.size,
+                spec.size,
+                spec.min_side,
+                spec.min_side,
+                spec.max_level,
+                spec.wait
+            ),
+        }
+        // A commander's mate comes in with it (`room_mate`), no PIN typed:
+        // a room made by hand, by Play or by the scale-out alike (the
+        // owner's of 2026-10-31).
+        if let Some(mate) = self.room_mate(who.account_id)
+            && let Err(refused) = self.rooms.bring_mate(who.account_id, mate, key)
+        {
+            log::info!(
+                "{}: its squad mate stays out of room {key} ({refused:?})",
+                who.name
+            );
+        }
         Ok(key)
     }
 
     /// A room made by hand: its settings are its maker's create window's
     /// start from now on, kept with the account (the owner's of
-    /// 2026-10-20). Not its PIN. A room Play makes keeps nothing.
-    fn room_remember(&self, who: &Who, key: u32) {
+    /// 2026-10-20), its PIN too (2026-11-19: pretyped). A room Play makes
+    /// keeps nothing. The settings as the window sent them (`spec`): a
+    /// private room's size and players to start are not its own (it has
+    /// none), but the window's, kept for its next open room.
+    fn room_remember(&self, who: &Who, key: u32, spec: RoomSpec) {
         let Some(room) = self.rooms.get(key) else {
             return;
         };
-        let spec = room.spec;
+        let pin = room.spec.door.pin();
         let settings = RoomSettings::of_room(
             spec.size,
-            spec.min_players / 2,
+            spec.min_side,
             spec.max_level,
             spec.wait,
+            pin,
             &room.pool,
             &self.room_entries(),
         );
@@ -649,69 +1273,279 @@ impl Core<'_> {
         self.send(who.addr, lobby::client_state(&ClientState::Lobby, None));
     }
 
-    /// Play's room: the asker's own if it is in one; else an open room
-    /// (`room_for_play`), or a new one made for it. What went wrong is
-    /// kept for its next state.
+    /// Play stays in its equipment bracket. With no room it creates the
+    /// first one; full rooms queue new players until six are ready together.
+    /// A squad goes together: into the mate's room when it is in one (its
+    /// queue when that is full), else the mate free in the lobby comes along
+    /// (`play_party`): a room with places for both, by the higher gear of
+    /// the two, or the queue together, or a new room.
     fn room_quick(&mut self, who: &Who, now: Instant) {
-        // Play is another choice than waiting: out of any queue.
-        self.rooms.dequeue(who.account_id);
-        if self.rooms.of(who.account_id).is_none() {
-            match self.room_enter_fit(who) {
-                Err(code) => {
-                    log::info!("{}: Play into a room: refused ({code:?})", who.name);
-                    self.room_codes.insert(who.account_id, code);
+        if self.rooms.of(who.account_id).is_some() {
+            return;
+        }
+        if let Err(code) = self.room_enter_fit(who) {
+            self.room_codes.insert(who.account_id, code);
+            return;
+        }
+        let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
+        if self.room_quick_to_mate(who, gear, now) {
+            self.room_codes.remove(&who.account_id);
+            return;
+        }
+        let (mate, party_gear) = self.play_party(who.account_id, gear);
+        let places = 1 + usize::from(mate.is_some());
+        let result = if let Some(key) = self.room_for_play(who.account_id, party_gear, places) {
+            self.rooms.join_with(who.account_id, gear, mate, key, now)
+        } else if let Some(key) = self.play_queue(who.account_id, party_gear) {
+            self.room_enqueue_party(who, gear, mate, key, QueueChoice::Play, now)
+                .map(|_| ())
+        } else {
+            // Its mate comes in with it (`room_create`).
+            self.room_create_public(who, PublicBracket::of(party_gear), now)
+                .map(|_| ())
+        };
+        match result {
+            Ok(()) => {
+                self.room_codes.remove(&who.account_id);
+            }
+            Err(refused) => {
+                self.room_codes.insert(who.account_id, code_of(refused));
+            }
+        }
+    }
+
+    /// Play of one whose squad mate is in a room: into that room beside it,
+    /// or its queue when the room is full. False when that room does not
+    /// take it (its PIN, its max level, turned out of it): Play goes on as
+    /// for anyone.
+    fn room_quick_to_mate(&mut self, who: &Who, gear: u8, now: Instant) -> bool {
+        let Some(mate) = self.store.squads().mate_of(who.account_id) else {
+            return false;
+        };
+        let Some(key) = self.rooms.key_of(mate) else {
+            return false;
+        };
+        match self
+            .rooms
+            .join_with(who.account_id, gear, Some((mate, gear)), key, now)
+        {
+            Ok(()) => {
+                log::info!("{}: Play: into its squad mate's room {key}", who.name);
+                true
+            }
+            Err(Refused::Full) => match self.rooms.enqueue(who.account_id, gear, key, now) {
+                Ok(place) => {
+                    log::info!(
+                        "{}: Play: its squad mate's room {key} is full; waits in its queue, \
+                         place {place}",
+                        who.name
+                    );
+                    true
                 }
-                Ok(()) => {
-                    let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
-                    match self.room_for_play(who.account_id, gear) {
-                        Some(key) if self.rooms.join(who.account_id, gear, key, now).is_ok() => {
-                            self.rooms.came_by_play(who.account_id);
-                            log::info!("{} pressed Play: into room {key}", who.name);
+                Err(_) => false,
+            },
+            Err(_) => false,
+        }
+    }
+
+    /// The queue Play puts the account in when no room of its bracket takes
+    /// it now: the one it waits in, if of its bracket, else a shortest.
+    /// None: Play makes the bracket's first room.
+    fn play_queue(&self, account_id: u32, gear: u8) -> Option<u32> {
+        self.rooms
+            .queue_place(account_id)
+            .map(|(key, _)| key)
+            .filter(|key| {
+                self.rooms
+                    .get(*key)
+                    .is_some_and(|room| PublicBracket::of(gear).contains(room))
+            })
+            .or_else(|| self.room_queue_for_play(gear))
+    }
+
+    /// For Play that would queue (no room of its bracket takes it now; the
+    /// owner's of 2026-10-30, "exactly the same recommendation when I join a
+    /// room with lower/higher gear"): the room of the other bracket with a
+    /// place whose Join would offer a preset (`presets::offer`, Higher or
+    /// Fits) of that bracket, so that "Switch and enter" (the preset chosen,
+    /// then Play by the new gear) goes there; the room Play would take with
+    /// that gear. None when Play makes a room, or when Join would offer
+    /// nothing (a gear-10 player with no higher preset still queues: Play
+    /// keeps to its bracket).
+    fn room_instead_of_queue(
+        &self,
+        account_id: u32,
+        gear: u8,
+        levels: &[Option<u8>; presets::PRESETS],
+        kits_play: bool,
+        active: u8,
+    ) -> Option<u32> {
+        self.play_queue(account_id, gear)?;
+        let other = PublicBracket::of(gear).other();
+        let level = match presets::offer(gear, other.max_level(), levels, kits_play, active) {
+            Offer::Higher { level, .. } | Offer::Fits { level, .. } => level,
+            Offer::None | Offer::Unfit { .. } => return None,
+        };
+        if PublicBracket::of(level) != other {
+            return None;
+        }
+        self.room_in_bracket(account_id, level, other, 1)
+    }
+
+    /// Queue in the same bracket. Counts for expansion are across all
+    /// these queues, not per room.
+    fn room_queue_for_play(&self, gear: u8) -> Option<u32> {
+        self.rooms
+            .all()
+            .filter(|room| PublicBracket::of(gear).contains(room))
+            .min_by_key(|room| (self.rooms.queue_len(room.key), room.key))
+            .map(|room| room.key)
+    }
+
+    fn room_create_public(
+        &mut self,
+        who: &Who,
+        bracket: PublicBracket,
+        now: Instant,
+    ) -> Result<u32, Refused> {
+        // A previous visit to the private-room form must not change Play's
+        // map pool or remembered settings.
+        self.rooms.forget_draft(who.account_id);
+        let key = self.room_create(
+            who,
+            RoomSpec {
+                size: wire::rules().default.size,
+                max_level: bracket.max_level(),
+                wait: wire::rules().default.wait,
+                min_side: wire::rules().default.min_side,
+            },
+            Made::Before {
+                kind: wire::RoomKind::OPEN,
+            },
+            now,
+        )?;
+        Ok(key)
+    }
+
+    /// Only connected, ready waiters count toward demand: Play's and a
+    /// public room's Queue alike. A changed loadout of Play's is routed again
+    /// before counting.
+    fn room_scale_queues(&mut self, now: Instant) {
+        if self.maintenance_is_near() {
+            return;
+        }
+        for (waiting, key) in self.rooms.play_queue() {
+            let account_id = waiting.lead();
+            let Some(who) = self.who_is(account_id) else {
+                continue;
+            };
+            if self.room_unseen.contains_key(&account_id) || self.room_enter_fit(&who).is_err() {
+                continue;
+            }
+            let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
+            let (mate, gear) = self.play_party(account_id, gear);
+            let same_bracket = self
+                .rooms
+                .get(key)
+                .is_some_and(|room| PublicBracket::of(gear).contains(room));
+            let places = 1 + usize::from(mate.is_some());
+            if !same_bracket || self.room_for_play(account_id, gear, places).is_some() {
+                self.room_quick(&who, now);
+            }
+        }
+        // Routing changed equipment can put players into another room's
+        // queue. Fill its free places before counting remaining demand.
+        self.room_admit_queues(now);
+        for bracket in [PublicBracket::UpTo10, PublicBracket::UpTo15] {
+            loop {
+                // Each entry's lead (one alone, or a commander with the mate
+                // its Play takes, `play_party`), by the pair's gear.
+                let waiting: Vec<_> = self
+                    .rooms
+                    .public_queue()
+                    .into_iter()
+                    .filter_map(|(waiting, _)| {
+                        let account_id = waiting.lead();
+                        let who = self.who_is(account_id)?;
+                        if self.room_unseen.contains_key(&account_id)
+                            || self.room_enter_fit(&who).is_err()
+                        {
+                            return None;
                         }
-                        _ => {
-                            self.rooms.forget_draft(who.account_id);
-                            let spec = RoomSpec {
-                                size: QUICK_SIZE,
-                                max_level: 0,
-                                wait: QUICK_WAIT,
-                                pin: false,
-                                min_side: 1,
-                            };
-                            match self.room_create(who, spec, now) {
-                                Ok(key) => {
-                                    // It pressed Play, not made a room: a
-                                    // member by Play, its maker or not.
-                                    self.rooms.came_by_play(who.account_id);
-                                    log::info!(
-                                        "{} pressed Play: no open room, made room {key}",
-                                        who.name
-                                    );
-                                }
-                                Err(refused) => {
-                                    log::info!("{} pressed Play: no room ({refused:?})", who.name);
-                                    self.room_codes.insert(who.account_id, code_of(refused));
-                                }
-                            }
-                        }
-                    }
+                        let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
+                        let (mate, party_gear) = self.play_party(account_id, gear);
+                        (PublicBracket::of(party_gear) == bracket).then_some((who, gear, mate))
+                    })
+                    .collect();
+                let players: usize = waiting
+                    .iter()
+                    .map(|(_, _, mate)| 1 + usize::from(mate.is_some()))
+                    .sum();
+                if players < wire::rules().scale_players {
+                    break;
                 }
+                let Ok(key) = self.room_create_public(&waiting[0].0, bracket, now) else {
+                    // Capacity or map configuration failure: keep everyone
+                    // queued, including the player who would make the room.
+                    break;
+                };
+                // In the queue's order, a pair together or neither (one place
+                // left for it: both stay queued); its maker's mate came with
+                // it (`room_create`).
+                for (who, gear, mate) in waiting.iter().skip(1) {
+                    let _ = self.rooms.join_with(who.account_id, *gear, *mate, key, now);
+                }
+                log::info!(
+                    "Room {key}: opened for queued players, max level {}",
+                    bracket.max_level()
+                );
             }
         }
     }
 
     /// A member of a room as the asker is told it.
-    fn room_member(&self, who: &Who, room: &model::Room, account_id: u32, unix: u64) -> Member {
+    /// Each squad of `room` whose two members are both in it, numbered 1,
+    /// 2, ... in the list's order: its mark (`Member::squad`).
+    fn room_squad_marks(&self, room: &model::Room) -> HashMap<u32, u8> {
+        let squads = self.store.squads();
+        let mut marks = HashMap::new();
+        let mut next = 0_u8;
+        for &member in &room.members {
+            if marks.contains_key(&member) {
+                continue;
+            }
+            if let Some(mate) = squads
+                .mate_of(member)
+                .filter(|mate| room.members.contains(mate))
+            {
+                next = next.saturating_add(1).min(wire::SQUAD_MARKS);
+                marks.insert(member, next);
+                marks.insert(mate, next);
+            }
+        }
+        marks
+    }
+
+    fn room_member(
+        &self,
+        who: &Who,
+        room: &model::Room,
+        account_id: u32,
+        marks: &HashMap<u32, u8>,
+        unix: u64,
+    ) -> Member {
         let gear = self.accounts.get(account_id).map_or(0, |account| {
             matchmaking::gear_level(&account.locked(), unix)
         });
         Member {
             gear,
-            owner: account_id == room.owner,
+            owner: room.owner() == Some(account_id),
             me: account_id == who.account_id,
             in_match: room.in_match.contains(&account_id),
             fit: self.member_fit(account_id),
             away: !self.by_account.contains_key(&account_id)
                 || self.room_unseen.contains_key(&account_id),
+            squad: marks.get(&account_id).copied(),
             name: self.name_of(account_id).unwrap_or_default(),
         }
     }
@@ -755,38 +1589,21 @@ impl Core<'_> {
     }
 
     /// Who is in the room of that key, for anyone looking at the list (the
-    /// owner's of 2026-10-20), each with its side while it plays the room's
-    /// match: the team of its latest place in the match's roster. Nobody: the
-    /// room is gone.
+    /// owner's of 2026-10-20), never by side: in every mode and state the
+    /// room's players as at its vote, those in its match marked (the owner's
+    /// of 2026-11-13: "always like at voting", "just what players are in the
+    /// game"). Nobody: the room is gone.
     fn room_members(&self, who: &Who, key: u32) -> Vec<ListMember> {
         let Some(room) = self.rooms.get(key) else {
             return Vec::new();
         };
-        let formed = match room.stage {
-            Stage::InMatch { match_id, .. } => self.store.matchmaking().formed_match(match_id),
-            _ => None,
-        };
         let unix = quests::now();
+        let marks = self.room_squad_marks(room);
         room.members
             .iter()
-            .map(|&account_id| {
-                let member = self.room_member(who, room, account_id, unix);
-                let side = formed
-                    .as_ref()
-                    .filter(|_| member.in_match)
-                    .and_then(|formed| {
-                        formed
-                            .seats
-                            .iter()
-                            .rev()
-                            .find(|seat| seat.player.account_id == account_id)
-                    })
-                    .map(|seat| seat.team);
-                ListMember {
-                    member,
-                    side,
-                    account_id,
-                }
+            .map(|&account_id| ListMember {
+                member: self.room_member(who, room, account_id, &marks, unix),
+                account_id,
             })
             .collect()
     }
@@ -797,10 +1614,11 @@ impl Core<'_> {
         let tally = room.tally();
         let mine = room.votes.get(&who.account_id).copied();
         let unix = quests::now();
+        let marks = self.room_squad_marks(room);
         let members = room
             .members
             .iter()
-            .map(|&account_id| self.room_member(who, room, account_id, unix))
+            .map(|&account_id| self.room_member(who, room, account_id, &marks, unix))
             .collect();
         let (phase, secs) = phase_of(room, now);
         let (join_in, join_hold) = match self.room_join_in(who, room, now) {
@@ -810,27 +1628,27 @@ impl Core<'_> {
         Some(RoomView {
             key: room.key,
             level: self.room_level(room),
-            max_level: room.spec.max_level,
+            max_level: room.max_level(),
             size: room.spec.size,
             wait: room.spec.wait,
             phase,
             secs,
-            owner: room.owner == who.account_id,
+            owner: room.owner() == Some(who.account_id),
             pool: room.pool.len() as u16,
             serial: room.serial,
-            pin: room.spec.pin.is_some(),
+            kind: room.spec.door.kind(),
             cards: room
                 .cards
                 .iter()
                 .enumerate()
-                .map(|(index, &map_id)| Card {
-                    map_id,
+                .map(|(index, &played)| Card {
+                    shown: played.into(),
                     votes: tally[index],
                     mine: mine == Some(index as u8),
                 })
                 .collect(),
             members,
-            last_map: room.last_map,
+            last: room.last.map(Into::into),
             min_players: room.needs() as u8,
             // The vote is open until the match starts: no map is fixed
             // before (the cards show the votes).
@@ -838,6 +1656,13 @@ impl Core<'_> {
             switch: self.room_switch(who, room),
             join_in,
             join_hold,
+            // A private room's teams as its owner arranged them.
+            teams: (!room.is_open()).then(|| {
+                room.members
+                    .iter()
+                    .map(|member| room.sides.get(member).copied().unwrap_or(0))
+                    .collect()
+            }),
         })
     }
 
@@ -848,6 +1673,7 @@ impl Core<'_> {
     /// `Err(None)`: it takes nobody, and nobody says why.
     fn late_hold(
         &self,
+        match_id: u32,
         running: &Running,
         size: usize,
         now: Instant,
@@ -858,11 +1684,12 @@ impl Core<'_> {
         // The side a joiner would go to is full (the room's size), or the
         // match has no place left: the side does not depend on who comes.
         let live = self.host.live(running.ticket.match_id, now);
-        let (sides, rule) = self.late_rule(running, live.as_ref(), size);
-        let anyone = Worth {
-            players: 1,
-            strength: 0,
-        };
+        let (sides, rule) = self.late_rule(match_id, running, live.as_ref(), size);
+        if rule.room == 0 {
+            return Err(Some(JoinHold::PlayerLimit));
+        }
+        // Anyone not strong: a strong one's side is `room_join_in`'s.
+        let anyone = Worth::of([Strength::ZERO]);
         if policy::place_joiner(sides, anyone, None, &rule).is_none() {
             return Err(Some(JoinHold::Full));
         }
@@ -878,6 +1705,7 @@ impl Core<'_> {
                 Closed::LastSeconds => JoinHold::LastSeconds,
                 Closed::Ending => JoinHold::Ending,
                 Closed::Full => JoinHold::Full,
+                Closed::NoWorld => JoinHold::NoWorld,
             }))
     }
 
@@ -896,31 +1724,58 @@ impl Core<'_> {
         let Stage::InMatch { match_id, .. } = room.stage else {
             return Ok(None);
         };
-        if room.in_match.contains(&who.account_id) || self.member_fit(who.account_id) != Fit::Yes {
-            return Ok(None);
-        }
         let Some(running) = self.matches.get(&match_id) else {
             return Ok(None);
         };
-        match self.late_hold(running, usize::from(room.spec.size), now) {
+        let left = || {
+            let at = self
+                .room_join_at
+                .get(&who.account_id)
+                .copied()
+                .unwrap_or(now + wire::rules().late_join_wait);
+            at.saturating_duration_since(now).as_millis().div_ceil(1000) as u32
+        };
+        // Its place in the match is kept (its game started anew, or came
+        // back from it): free in the lobby, it goes back to it as Play
+        // takes it, whatever the match takes now (`room_late_join`).
+        if room.in_match.contains(&who.account_id) {
+            return Ok(self.room_free(who.account_id).map(|_| left()));
+        }
+        if self.member_fit(who.account_id) != Fit::Yes {
+            return Ok(None);
+        }
+        // A room with bots plays its size from its start (the owner's of
+        // 2026-11-05): its newcomers take bots' places in the next match.
+        if room.with_bots() {
+            return Err(JoinHold::Full);
+        }
+        match self.late_hold(match_id, running, usize::from(room.spec.size), now) {
             Ok(()) => {}
             Err(Some(hold)) => return Err(hold),
             Err(None) => return Ok(None),
         }
-        let at = self
-            .room_join_at
-            .get(&who.account_id)
-            .copied()
-            .unwrap_or(now + LATE_JOIN_WAIT);
-        let left = at.saturating_duration_since(now);
-        Ok(Some(left.as_millis().div_ceil(1000) as u32))
+        // A squad's side has no place for it (beside its mate, or two
+        // together), or a strong player's (the side with fewer strong
+        // players): it waits, told the match is full. A soldier whose
+        // commander waits is told what the pair is: its commander's check.
+        let whose = self
+            .waiting_commander(who.account_id, room)
+            .unwrap_or(who.account_id);
+        if let Some(ready) = self.room_ready(whose) {
+            let late = self.late_placement(whose, room, match_id, running, &ready, now);
+            if late.placement.is_none() {
+                return Err(JoinHold::Full);
+            }
+        }
+        Ok(Some(left()))
     }
 
     /// A room the member may switch to with one click (the owner's of
-    /// 2026-10-19): open (no PIN, a place free, it was not turned out of
-    /// it), its max level set, lower than its room's (none set counts as
-    /// the highest) and not under its equipment; the lowest of them, then
-    /// the fullest, then the oldest. None while it plays a match.
+    /// 2026-10-19) out of an open room: open (no PIN, a place free, it was
+    /// not turned out of it), its max level set, lower than its room's
+    /// (none set counts as the highest) and not under its equipment; the
+    /// lowest of them, then the fullest, then the oldest. None while it
+    /// plays a match, and none out of a private room (no max level).
     fn room_switch(&self, who: &Who, room: &model::Room) -> Option<RoomSwitch> {
         // Only what a Join would take (no maintenance near, no clan team, a
         // kit that can play).
@@ -932,30 +1787,29 @@ impl Core<'_> {
         if playing {
             return None;
         }
-        let cap = match room.spec.max_level {
-            0 => u8::MAX,
-            max => max,
-        };
+        if !PublicBracket::UpTo15.contains(room) {
+            return None;
+        }
         let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
+        // Places for the squad mate a Join takes along.
+        let places = 1 + usize::from(self.room_mate(who.account_id).is_some());
         let best = self
             .rooms
-            .open_rooms(who.account_id, gear)
-            .filter(|other| {
-                other.key != room.key && other.spec.max_level != 0 && other.spec.max_level < cap
-            })
+            .open_rooms(who.account_id, gear, places)
+            .filter(|other| PublicBracket::UpTo10.contains(other))
             .min_by_key(|other| {
                 (
-                    other.spec.max_level,
+                    other.max_level(),
                     std::cmp::Reverse(other.members.len()),
                     other.key,
                 )
             })?;
         Some(RoomSwitch {
             key: best.key,
-            max_level: best.spec.max_level,
+            max_level: best.max_level(),
             players: best.members.len() as u8,
             size: best.spec.size,
-            name: self.name_of(best.maker).unwrap_or_default(),
+            name: self.room_name(best),
         })
     }
 
@@ -991,7 +1845,7 @@ impl Core<'_> {
                     key: room.key,
                     players: room.members.len() as u8,
                     size: room.spec.size,
-                    pin: room.spec.pin.is_some(),
+                    pin: room.spec.door.pin().is_some(),
                 })
             })
             .take(wire::FRIEND_ROWS)
@@ -1004,29 +1858,31 @@ impl Core<'_> {
         count: u8,
         now: Instant,
     ) -> Result<lobby::ServerMessage, lobby::WireError> {
-        let rows: Vec<RoomRow> = self
-            .rooms
-            .all()
+        let mut rooms: Vec<&model::Room> = self.rooms.all().collect();
+        rooms.sort_by_key(|room| ListGroup::of(room));
+        let rows: Vec<RoomRow> = rooms
+            .into_iter()
             .map(|room| {
                 let (phase, secs) = phase_of(room, now);
                 // Before its match: the card that leads alone, or none (a
                 // tie or no votes is drawn at the start, so no map is shown
                 // that may not be played).
-                let map_id = match room.stage {
-                    Stage::InMatch { .. } => room.last_map,
-                    _ => room.leading().unwrap_or(0),
+                let shown = match room.stage {
+                    Stage::InMatch { .. } => room.last,
+                    _ => room.leading(),
                 };
+                let map_id = shown.map(|played| played.map().id);
                 RoomRow {
                     key: room.key,
                     level: self.room_level(room),
-                    max_level: room.spec.max_level,
+                    max_level: room.max_level(),
                     size: room.spec.size,
                     players: room.members.len() as u8,
                     phase,
                     secs,
                     map_id,
-                    pin: room.spec.pin.is_some(),
-                    name: self.name_of(room.maker).unwrap_or_default(),
+                    kind: room.spec.door.kind(),
+                    name: self.room_name(room),
                 }
             })
             .collect();
@@ -1034,19 +1890,84 @@ impl Core<'_> {
         wire::room_list(&rows, rows.len(), my_key, count)
     }
 
+    /// A room's name: its maker's, the lobby's own [`STANDING_NAME`].
+    fn room_name(&self, room: &model::Room) -> String {
+        match room.host {
+            Host::Player(maker) => self.name_of(maker).unwrap_or_default(),
+            Host::Lobby => STANDING_NAME.to_owned(),
+        }
+    }
+
+    /// The lobby's own room is there (the owner's of 2026-12-01: "one
+    /// always open room on lvl 15 which is just ffa everywhere", "join
+    /// only"): made with nobody in it at the first tick, and again after a
+    /// maintenance that did not come (it is disbanded with the others when
+    /// one is near). Open to the highest equipment level, as big and as
+    /// quick as a room Play makes, its pool the match pool's Free for All
+    /// maps: its vote every free-for-all version once, in the wiki's order
+    /// (`twist::deal_each`). None while the match pool has no such map.
+    fn room_stand(&mut self) {
+        if self.rooms.standing().is_some() || self.maintenance_is_near() {
+            return;
+        }
+        let free_for_all = maps::GameMode::FreeForAll.lobby_number();
+        let pool: Vec<maps::MapId> = self
+            .room_entries()
+            .iter()
+            .filter(|entry| !entry.extra && entry.mode == free_for_all)
+            .map(|entry| entry.map_id)
+            .collect();
+        let rules = wire::rules();
+        let spec = Spec {
+            size: rules.default.size,
+            wait: rules.default.wait,
+            door: Door::Open {
+                max_level: rules.level_most,
+            },
+            min_players: 2 * rules.default.min_side,
+        };
+        let maps = pool.len();
+        let rng = &mut self.rng;
+        if let Ok(key) = self
+            .rooms
+            .stand(spec, pool, &mut |bound| rng.below(bound as u32) as usize)
+        {
+            log::info!(
+                "Room {key}: the lobby's own, \"{STANDING_NAME}\": {} v {}, max level {}, wait {} s, \
+                 {maps} Free for All maps",
+                spec.size,
+                spec.size,
+                rules.level_most,
+                spec.wait
+            );
+        }
+    }
+
     /// A room's level: the level its match would have with its members now
     /// (`matchmaking::match_level` of their levels, as a match's is made).
     /// A room has no level of its own: it follows who is in it.
     /// The room Play puts the account into (until the end of the first
     /// match of it that it plays, unless it chooses the room): of the open
-    /// rooms that let it in, the one whose
-    /// level is nearest the player's, however far (the owner's of
-    /// 2026-10-18: too few players online to leave anyone out; only a room
-    /// made by hand has a max level); then the fullest, then the oldest.
-    fn room_for_play(&self, account_id: u32, gear: u8) -> Option<u32> {
+    /// rooms in its equipment bracket, the one whose level is nearest the
+    /// player's, then the fullest, then its key.
+    fn room_for_play(&self, account_id: u32, gear: u8, places: usize) -> Option<u32> {
+        self.room_in_bracket(account_id, gear, PublicBracket::of(gear), places)
+    }
+
+    /// The room Play would take for `gear` in `bracket`
+    /// ([`Self::room_for_play`]).
+    fn room_in_bracket(
+        &self,
+        account_id: u32,
+        gear: u8,
+        bracket: PublicBracket,
+        places: usize,
+    ) -> Option<u32> {
         let mine = i32::from(self.level_of(account_id, quests::now()).min);
         self.rooms
-            .open_rooms(account_id, gear)
+            .open_rooms(account_id, gear, places)
+            .filter(|room| bracket.contains(room))
+            .filter(|room| self.rooms.queue_len(room.key) == 0)
             .min_by_key(|room| {
                 (
                     (i32::from(self.room_level(room)) - mine).abs(),
@@ -1071,33 +1992,95 @@ impl Core<'_> {
     /// still may come: in the lobby (its game there, in no room, not in a
     /// match), its equipment within the max level. Straight into a match
     /// being played. One who may not is out of the queue.
-    fn room_admit_queues(&mut self) {
+    fn room_admit_queues(&mut self, now: Instant) {
         // Near a maintenance nobody may come: the queues wait, to be told
         // (code 9) when their rooms are disbanded.
         if self.maintenance_is_near() {
             return;
         }
         for key in self.rooms.with_queue_and_place() {
-            // One whose kit can not play now keeps its place, passed over
-            // (it may switch back while it waits); the next goes in.
-            let accounts = &self.accounts;
-            let unix = quests::now();
-            let can_play = |account_id: u32| {
-                accounts
-                    .get(account_id)
-                    .is_some_and(|account| rules::kits_can_play(&account.locked(), unix))
-            };
-            while let Some(account_id) = self.rooms.next_ready_in_queue(key, &can_play) {
-                let fits = self.room_fit_of(account_id).is_ok()
-                    && self.accounts.get(account_id).is_some_and(|account| {
-                        let gear = matchmaking::gear_level(&account.locked(), quests::now());
-                        self.rooms.get(key).is_some_and(|room| room.lets_in(gear))
+            while let Some(room) = self.rooms.get(key) {
+                // Who of each entry would go now, the one rule: its lead
+                // (one alone, or the commander) while it may (online, its
+                // game told, a kit that plays; else it keeps its place,
+                // passed over: it may switch back while it waits), with its
+                // mate while the commander's actions take it (`room_mate`)
+                // and the room lets it in; else the commander alone, its
+                // mate staying where it is (squads.md). Then whether it may
+                // come in (in the lobby, its max level, Play's bracket the
+                // pair's): one that may not leaves the queue.
+                let unix = quests::now();
+                let gear_of = |account_id: u32| {
+                    self.accounts.get(account_id).map_or(0, |account| {
+                        matchmaking::gear_level(&account.locked(), unix)
+                    })
+                };
+                let can_play = |account_id: u32| {
+                    self.by_account.contains_key(&account_id)
+                        && !self.room_unseen.contains_key(&account_id)
+                        && self
+                            .accounts
+                            .get(account_id)
+                            .is_some_and(|account| rules::kits_can_play(&account.locked(), unix))
+                };
+                let squads = self.store.squads();
+                let goes: HashMap<u32, (Waiting, Option<u32>)> = self
+                    .rooms
+                    .queue_of(key)
+                    .into_iter()
+                    .filter(|waiting| can_play(waiting.lead()))
+                    .map(|waiting| {
+                        let lead = waiting.lead();
+                        let going = match waiting {
+                            Waiting::Pair { mate, .. }
+                                if self.room_mate(lead).is_some_and(|(free, gear)| {
+                                    free == mate && room.lets_in(gear)
+                                }) =>
+                            {
+                                waiting
+                            }
+                            _ => Waiting::One(lead),
+                        };
+                        let beside = squads
+                            .mate_of(lead)
+                            .filter(|mate| room.members.contains(mate));
+                        (lead, (going, beside))
+                    })
+                    .collect();
+                let Some((going, choice)) = self
+                    .rooms
+                    .take_from_queue(key, &|waiting| goes.get(&waiting.lead()).copied())
+                else {
+                    break;
+                };
+                let accounts = going.accounts();
+                let lead = going.lead();
+                let party_gear = accounts
+                    .iter()
+                    .map(|&account| gear_of(account))
+                    .max()
+                    .unwrap_or(0);
+                let fits = self.room_fit_of(lead).is_ok()
+                    && self.rooms.get(key).is_some_and(|room| {
+                        room.lets_in(gear_of(lead))
+                            && (choice == QueueChoice::Chosen
+                                || PublicBracket::of(party_gear).contains(room))
                     });
-                if fits && self.rooms.admit(account_id, key) {
-                    log::info!("Account {account_id}: from room {key}'s queue into it");
+                let beside = goes.get(&lead).and_then(|(_, beside)| *beside);
+                if fits && self.rooms.admit_party(&accounts, key, beside) {
+                    for account_id in accounts {
+                        log::info!("Account {account_id}: from room {key}'s queue into it");
+                    }
                     continue;
                 }
-                log::info!("Account {account_id}: out of room {key}'s queue (may not come now)");
+                // Out of the queue; Play's lead goes where Play takes it
+                // (its mate along, `room_mate`).
+                if choice == QueueChoice::Play
+                    && let Some(who) = self.who_is(lead)
+                {
+                    self.room_quick(&who, now);
+                }
+                log::info!("Account {lead}: out of room {key}'s queue (may not come now)");
             }
         }
     }
@@ -1121,7 +2104,7 @@ impl Core<'_> {
 
     /// The account's game was told its room (a request answered with its
     /// state, or Play): the room plays with it again. One that comes while
-    /// its room's match is played sees the room first (`LATE_JOIN_WAIT`).
+    /// its room's match is played sees the room first (`RoomRules::late_join_wait`).
     fn room_shown(&mut self, account_id: u32) {
         if self.room_unseen.remove(&account_id).is_some() {
             self.room_join_at.remove(&account_id);
@@ -1167,7 +2150,7 @@ impl Core<'_> {
     /// the room, as by Leave: it may join again, and while the match is
     /// played it goes into it again as a new place (the owner's of
     /// 2026-10-19).
-    fn room_left_matches(&mut self) {
+    pub(super) fn room_left_matches(&mut self) {
         for (match_id, account_id) in self.store.matchmaking().take_left() {
             let left = self.rooms.of(account_id).is_some_and(|room| {
                 matches!(room.stage, Stage::InMatch { match_id: id, .. } if id == match_id)
@@ -1197,7 +2180,7 @@ impl Core<'_> {
                 continue;
             };
             self.rooms.join_failed(key, account_id);
-            // Its next turn: `LATE_JOIN_WAIT` from now.
+            // Its next turn: `RoomRules::late_join_wait` from now.
             self.room_join_at.remove(&account_id);
             log::info!(
                 "{}: did not get into match {match_id:#x}; it waits in room {key} again",
@@ -1206,27 +2189,14 @@ impl Core<'_> {
         }
     }
 
-    /// The room's match is over: its players are back in the room, but for
-    /// those that came by Play, who leave it (`Rooms::match_over`, the
-    /// owner's of 2026-10-20). They get their results all the same (sent
-    /// after this, `end_running`), then the lobby with no room: their next
-    /// Play puts them into the room nearest their level.
+    /// The room's match is over: its players are back in the room, every
+    /// member alike, however it came in (`Rooms::match_over`, the owner's of
+    /// 2026-10-31); their results are sent after this (`end_running`).
     pub(super) fn room_match_over(&mut self, match_id: u32) {
         self.room_launching.remove(&match_id);
-        if let Some((key, left)) = self.rooms.match_over(match_id) {
+        if let Some(key) = self.rooms.match_over(match_id) {
             log::info!("Room {key}: its match {match_id:#x} is over; back in the room");
-            for account_id in left {
-                // As by Leave: nothing to tell it but that it is in no room.
-                self.room_codes.remove(&account_id);
-                self.room_join_at.remove(&account_id);
-                log::info!(
-                    "{}: came by Play, played match {match_id:#x}: out of room {key}",
-                    self.name_of(account_id).unwrap_or_default()
-                );
-            }
-            if self.rooms.get(key).is_none() {
-                log::info!("Room {key}: nobody left in it after its match; gone");
-            } else if self.maintenance_is_near() {
+            if self.maintenance_is_near() {
                 // A maintenance is near: the match was played out, and the
                 // room ends with it.
                 self.room_disband(key);
@@ -1263,18 +2233,24 @@ impl Core<'_> {
         }
     }
 
-    /// The member as its room's match takes it: free in the lobby, its
-    /// active kit one Play would take, its game of the pool.
-    fn room_ready(&self, account_id: u32) -> Option<Ready> {
+    /// The member's link if it is free in the lobby: its game told its
+    /// room, in no match, not on its way to one.
+    fn room_free(&self, account_id: u32) -> Option<Peer> {
         // Its game started anew and does not know of the room yet.
         if self.room_unseen.contains_key(&account_id) {
             return None;
         }
         let addr = *self.by_account.get(&account_id)?;
         let player = self.player(addr)?;
-        if player.in_match.is_some() || player.connect.is_some() || player.queued_since.is_some() {
-            return None;
-        }
+        (player.in_match.is_none() && player.connect.is_none() && player.queued_since.is_none())
+            .then_some(addr)
+    }
+
+    /// The member as its room's match takes it as a new place: free in the
+    /// lobby, with no place kept in a match, its active kit one Play would
+    /// take, its game of the pool.
+    fn room_ready(&self, account_id: u32) -> Option<Ready> {
+        let player = self.player(self.room_free(account_id)?)?;
         if self
             .store
             .matchmaking()
@@ -1295,15 +2271,17 @@ impl Core<'_> {
         if self.member_fit(account_id) != Fit::Yes {
             return None;
         }
-        let kit_id = player.account.locked().active_kit;
-        let level = self.level_of(account_id, unix);
+        let (kit_id, gear) = {
+            let account = player.account.locked();
+            (account.active_kit, matchmaking::gear_level(&account, unix))
+        };
         Some(Ready {
             player: session::Player {
                 session_id,
                 account_id,
                 profile_id: kit_id,
             },
-            strength: self.strength_of(account_id, level),
+            gear,
         })
     }
 
@@ -1311,6 +2289,7 @@ impl Core<'_> {
     /// over start, and members free in the lobby while their room's match
     /// is played go into it.
     pub(super) fn room_tick(&mut self, now: Instant) {
+        self.room_stand();
         // What the site shows of the rooms.
         self.store.set_room_counts(session::RoomCounts {
             rooms: self.rooms.len(),
@@ -1320,10 +2299,25 @@ impl Core<'_> {
         self.room_left_matches();
         self.room_failed_joins();
         self.room_unseen_gone(now);
+        // A queued pair whose squad broke, or that another commands now,
+        // waits as two at its place, the commander first (nobody loses its
+        // place; each is its own from then on).
+        let squads = self.store.squads();
+        self.rooms.split_pairs(&|commander, mate| {
+            squads.of(commander).is_some_and(|squad| {
+                squad.commander() == commander && squad.mate_of(commander) == Some(mate)
+            })
+        });
+        // A squad's "ready" follows its members' rooms, queues and matches
+        // (`squad_ready`): the infos are compared and sent when they differ.
+        if !self.store.squads().is_empty() {
+            self.squads_dirty = true;
+        }
         if self.rooms.is_empty() {
             return;
         }
-        self.room_admit_queues();
+        self.room_admit_queues(now);
+        self.room_scale_queues(now);
         // A maintenance is near: no room plays another match. A room not
         // playing ends now; one playing plays its match out and ends with it
         // (`room_match_over`), the owner's of 2026-10-17.
@@ -1343,11 +2337,25 @@ impl Core<'_> {
         let counted: HashSet<u32> = if self.maintenance_is_near() {
             HashSet::new()
         } else {
+            let squads = self.store.squads();
             self.rooms
                 .all()
                 .filter(|room| !matches!(room.stage, Stage::InMatch { .. }))
-                .flat_map(|room| room.members.iter().copied())
-                .filter(|&member| self.room_ready(member).is_some())
+                .flat_map(|room| {
+                    let ready: Vec<u32> = room
+                        .members
+                        .iter()
+                        .copied()
+                        .filter(|&member| self.room_ready(member).is_some())
+                        .collect();
+                    // A squad alone is no match (the owner's of 2026-10-31:
+                    // a pair is never played against itself): its room
+                    // waits for a third.
+                    let pair_alone = room.is_open()
+                        && ready.len() == 2
+                        && squads.mate_of(ready[0]) == Some(ready[1]);
+                    if pair_alone { Vec::new() } else { ready }
+                })
                 .collect()
         };
         let rng = &mut self.rng;
@@ -1356,8 +2364,8 @@ impl Core<'_> {
             &mut |bound| rng.below(bound as u32) as usize,
             |member| counted.contains(&member),
         );
-        for Due::Start { key, map_id } in due {
-            self.room_start(key, map_id, now);
+        for Due::Start { key, played } in due {
+            self.room_start(key, played, now);
         }
         let waiting: Vec<u32> = self
             .rooms
@@ -1366,21 +2374,23 @@ impl Core<'_> {
             .flat_map(|room| {
                 room.members
                     .iter()
-                    .filter(|member| !room.in_match.contains(member))
+                    .filter(|&&member| {
+                        !room.in_match.contains(&member) || self.room_free(member).is_some()
+                    })
                     .copied()
                     .collect::<Vec<_>>()
             })
             .collect();
-        // Each goes into the match `LATE_JOIN_WAIT` after it came (or at
-        // once on its ask): the room shows first (the owner's of
-        // 2026-10-19).
+        // Each goes into the match `RoomRules::late_join_wait` after it came (or at
+        // once on its ask), back to its place if the match keeps one: the
+        // room shows first (the owner's of 2026-10-19).
         self.room_join_at
             .retain(|account_id, _| waiting.contains(account_id));
         for account_id in waiting {
             let at = *self
                 .room_join_at
                 .entry(account_id)
-                .or_insert(now + LATE_JOIN_WAIT);
+                .or_insert(now + wire::rules().late_join_wait);
             if at <= now {
                 self.room_late_join(account_id, now);
             }
@@ -1389,8 +2399,9 @@ impl Core<'_> {
 
     /// Whether the member can play its room's next match as it is now: its
     /// active kit as Play takes it (a weapon and its ammo), and its
-    /// equipment level within the room's max level (which holds for its
-    /// matches, not only its door: equipment changes in the room).
+    /// equipment level within an open room's max level (which holds for its
+    /// matches, not only its door: equipment changes in the room; a private
+    /// room has none).
     pub(super) fn member_fit(&self, account_id: u32) -> Fit {
         let Some(account) = self.accounts.get(account_id) else {
             return Fit::Kit;
@@ -1413,16 +2424,21 @@ impl Core<'_> {
         Fit::Yes
     }
 
-    /// Start the room's match on `map_id`.
-    fn room_start(&mut self, key: u32, map_id: u8, now: Instant) {
+    /// Start the room's match, to play `played`.
+    fn room_start(&mut self, key: u32, played: Played, now: Instant) {
         let Some(room) = self.rooms.get(key) else {
             return;
         };
         let size = usize::from(room.spec.size);
         let room_minimum = u8::try_from(room.needs()).unwrap_or(u8::MAX);
-        // A PIN is the room's for its whole life: its every match pays
-        // nothing (the owner's of 2026-10-20).
-        let private = room.spec.pin.is_some();
+        // A PIN is the room's for its whole life, and so are its bots.
+        let door = room.spec.door;
+        // A private room plays its owner's arrangement as it is (the
+        // owner's of 2026-10-26): no sides drawn.
+        let arranged = match door {
+            Door::Open { .. } => None,
+            Door::Private { .. } => Some(room.arranged()),
+        };
         let members = room.members.clone();
         let unfit: Vec<(u32, Fit)> = members
             .iter()
@@ -1434,13 +2450,82 @@ impl Core<'_> {
             self.rooms.not_started(key, now);
             return;
         }
+        // A room with bots plays only while the server's bots may play
+        // one more match (`pvb`: the mode on, under its most at once), and
+        // only on an offered PvB map whose bots' built files are still ready.
+        if door.players() == Players::WithBots {
+            if let Some((member_id, remaining)) = members
+                .iter()
+                .find_map(|&member| {
+                    self.pvb_cooldown_remaining(member, now)
+                        .map(|remaining| (member, remaining))
+                })
+            {
+                log::info!(
+                    "Room {key}: no match with bots now, account {member_id} is on PvB AFK cooldown ({} s left)",
+                    remaining.as_secs()
+                );
+                if let Some(&addr) = self.by_account.get(&member_id) {
+                    self.pvb_send_cooldown_notice(addr, remaining);
+                }
+                self.rooms.not_started(key, now);
+                return;
+            }
+            if !self.settings.pvb.enabled
+                || self.pvb_running() + self.pvb_held(0, now) >= self.settings.pvb.max_matches
+            {
+                log::info!("Room {key}: no match now, as many bot matches run as the server allows");
+                self.rooms.not_started(key, now);
+                return;
+            }
+            let map = played.map();
+            if !super::pvb::MAPS.contains(&map.id) || !super::pvb::bots_play(map.mode) {
+                log::error!(
+                    "Room {key}: refusing to start with bots on unsupported map {} ({}, {:?})",
+                    map.id,
+                    map.project,
+                    map.mode
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
+            if let Err(why) = self.settings.pvb.map_files.ready(map) {
+                log::error!(
+                    "Room {key}: no match with bots on map {} ({}): its bots' built files are not ready ({why})",
+                    map.id,
+                    map.project
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
+            if !self.settings.pvb.bot_maps_ready().contains(&map.id) {
+                log::error!(
+                    "Room {key}: refusing to start with bots on map {} ({}): not in bot_maps_ready",
+                    map.id,
+                    map.project
+                );
+                self.rooms.not_started(key, now);
+                return;
+            }
+        }
+        // A free-for-all (`docs/notes/ffa.md`) and every mode of each for himself (Catch the
+        // Battery) takes the room's members as a match of two teams does: no most players of its
+        // own (the room's size, 20 at the most). Each plays on his own, squads too: the two
+        // sides made below are only its seating (the match server gives each place a team of
+        // its own and no squad).
+        let free_for_all = played.mode().sides() == maps::Sides::Own;
         let ready: Vec<Ready> = members
             .iter()
             .filter_map(|&account_id| self.room_ready(account_id))
             .collect();
+        // The match's equipment level: the highest gear level of the
+        // players placed (the owner's of 2026-11-01); each counts for its
+        // K/D there.
+        let match_gear = ready.iter().map(|each| each.gear).max().unwrap_or(0);
+        let strength = |account_id: u32| self.strength_of(account_id, match_gear, false);
         // Squads of the room's members, each a party; any other member alone.
         let mut seen = HashSet::new();
-        let mut parties: Vec<(Vec<u32>, i64)> = Vec::new();
+        let mut parties: Vec<model::Party> = Vec::new();
         for each in &ready {
             if !seen.insert(each.player.account_id) {
                 continue;
@@ -1449,41 +2534,56 @@ impl Core<'_> {
                 .store
                 .squads()
                 .of(each.player.account_id)
-                .map(|squad| squad.members)
+                .map(|squad| squad.members())
                 .unwrap_or_default()
                 .into_iter()
                 .filter(|mate| {
-                    *mate != each.player.account_id
+                    !free_for_all
+                        && *mate != each.player.account_id
                         && ready.iter().any(|other| other.player.account_id == *mate)
                 })
                 .collect();
-            let mut party = vec![each.player.account_id];
-            let mut strength = i64::from(each.strength);
+            let mut party = vec![(each.player.account_id, strength(each.player.account_id))];
             for mate in mates {
-                if seen.insert(mate)
-                    && let Some(other) = ready.iter().find(|other| other.player.account_id == mate)
-                {
-                    party.push(mate);
-                    strength += i64::from(other.strength);
+                if seen.insert(mate) && ready.iter().any(|other| other.player.account_id == mate) {
+                    party.push((mate, strength(mate)));
                 }
             }
-            parties.push((party, strength));
+            parties.push(model::Party::new(party));
         }
-        let player_value = i64::from(self.settings.balance.player_value());
-        let sides = model::sides(&parties, size, player_value);
+        // A squad alone plays no match against itself (the owner's of
+        // 2026-10-31): the room waits for a third.
+        if arranged.is_none() && parties.len() == 1 && parties[0].is_squad() {
+            log::info!("Room {key}: no match yet: only a squad can play");
+            self.rooms.not_started(key, now);
+            return;
+        }
+        // The strengths are shaken a little by a seed of this start (the
+        // owner's "small noise"), so the same players do not always play
+        // together.
+        let seed = self.rng.below(u32::MAX);
+        let player_value = self.settings.balance.player_value();
+        let sides = match &arranged {
+            Some(arranged) => arranged.clone(),
+            None => model::sides(&parties, size, player_value, seed),
+        };
         let player_of = |account_id: &u32| {
             ready
                 .iter()
                 .find(|each| each.player.account_id == *account_id)
                 .map(|each| each.player)
         };
-        let teams: [Vec<session::Player>; 2] =
-            sides.map(|side| side.iter().filter_map(player_of).collect());
+        let teams: [Vec<session::Player>; 2] = sides
+            .each_ref()
+            .map(|side| side.iter().filter_map(player_of).collect());
         // Never fewer than the room's minimum: the match server would call
         // such a match off at once (`MatchSetup::room_minimum`), and the room
-        // make it again.
+        // make it again. A side empty only in a match of one's minimum (a
+        // private room's 1 v 0).
         let seated = teams.iter().map(Vec::len).sum::<usize>();
-        if teams.iter().any(Vec::is_empty) || seated < usize::from(room_minimum) {
+        if seated < usize::from(room_minimum)
+            || (room_minimum > 1 && teams.iter().any(Vec::is_empty))
+        {
             log::info!(
                 "Room {key}: no match yet: {} of {} members are free with a kit Play takes, \
                  {seated} seated, the room needs {room_minimum}",
@@ -1496,11 +2596,58 @@ impl Core<'_> {
         // Each squad of two or more is a squad in the match too.
         let mut squad_ids: std::collections::HashMap<u32, u8> = std::collections::HashMap::new();
         let mut next_squad = 0_u8;
-        for (party, _) in parties.iter().filter(|(party, _)| party.len() > 1) {
-            next_squad = next_squad.saturating_add(1);
-            for &member in party {
-                squad_ids.insert(member, next_squad);
+        for party in parties
+            .iter()
+            .filter(|party| party.is_squad())
+            .map(|party| party.members().collect::<Vec<u32>>())
+        {
+            // In a private room a squad may be on both teams: a squad in the
+            // match is its members on one team, two at least.
+            let groups: Vec<Vec<u32>> = match arranged {
+                Some(_) => sides
+                    .iter()
+                    .map(|side| {
+                        party
+                            .iter()
+                            .copied()
+                            .filter(|member| side.contains(member))
+                            .collect()
+                    })
+                    .collect(),
+                None => vec![party.to_vec()],
+            };
+            for group in groups.iter().filter(|group| group.len() > 1) {
+                next_squad = next_squad.saturating_add(1);
+                for &member in group {
+                    squad_ids.insert(member, next_squad);
+                }
             }
+        }
+        // One of a lobby squad whose mate is not in the match: a squad of
+        // its own, which its mate, coming in later, takes
+        // (`Matchmaking::append_players`). A free-for-all has no squads.
+        let in_match = |account_id: u32| {
+            teams
+                .iter()
+                .flatten()
+                .any(|player| player.account_id == account_id)
+        };
+        let squads = self.store.squads();
+        let alone: Vec<u32> = teams
+            .iter()
+            .flatten()
+            .map(|player| player.account_id)
+            .filter(|&account_id| {
+                !free_for_all
+                    && !squad_ids.contains_key(&account_id)
+                    && squads
+                        .mate_of(account_id)
+                        .is_some_and(|mate| !in_match(mate))
+            })
+            .collect();
+        for account_id in alone {
+            next_squad = next_squad.saturating_add(1);
+            squad_ids.insert(account_id, next_squad);
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
         let Some(match_id) = self.store.matchmaking().seat_sides_in_pool(
@@ -1513,8 +2660,33 @@ impl Core<'_> {
             self.rooms.not_started(key, now);
             return;
         };
-        self.room_launching
-            .insert(match_id, (map_id, room_minimum, private));
+        // A room with bots fills each team with them, its players in bots'
+        // places (the owner's of 2026-11-05).
+        let bots = self.rooms.get(key).map_or([0, 0], |room| {
+            room.bots_for([teams[0].len(), teams[1].len()])
+        });
+        let kind = match door.kind() {
+            wire::RoomKind {
+                players: Players::WithBots,
+                entry,
+            } => RoomKind::WithBots { bots, entry },
+            wire::RoomKind {
+                players: Players::Humans,
+                entry: wire::Entry::Pin,
+            } => RoomKind::Private,
+            wire::RoomKind {
+                players: Players::Humans,
+                entry: wire::Entry::Open,
+            } => RoomKind::Open,
+        };
+        self.room_launching.insert(
+            match_id,
+            RoomLaunch {
+                played,
+                minimum: room_minimum,
+                kind,
+            },
+        );
         // Made at the match server before anyone is told: if it fails, its
         // players are back in the lobby (`launch`) and the room waits again,
         // nobody left marked as searching.
@@ -1530,15 +2702,25 @@ impl Core<'_> {
             .map(|player| player.account_id)
             .collect();
         log::info!(
-            "Room {key}: match {match_id:#x} on map {map_id}, {} v {}",
+            "Room {key}: match {match_id:#x} on map {}{}, {} v {} with {} and {} of the \
+             server's bots",
+            played.map().id,
+            played.armed().map_or(String::new(), |twist| format!(" ({twist:?})")),
             teams[0].len(),
-            teams[1].len()
+            teams[1].len(),
+            bots[0],
+            bots[1]
         );
+        // `launch` made the match (it is in `matches` from here on).
+        self.rooms.started(key, match_id, played, &seated, now);
         for player in teams.iter().flatten() {
+            // The room's state first, its `L` row this match's mode: the movie's loading screen
+            // shows a free-for-all twist's own icon from its first frame (`LobbyGameLoad.twist`).
+            if let Some(who) = self.who_is(player.account_id) {
+                self.send_room_state(&who, RoomCode::None, now);
+            }
             self.room_send_to_match(*player, now);
         }
-        // `launch` made the match (it is in `matches` from here on).
-        self.rooms.started(key, match_id, map_id, &seated, now);
         // The match started without who could not play it: out of the room,
         // told why (they may come back with a kit that can).
         for (member, fit) in unfit {
@@ -1581,8 +2763,10 @@ impl Core<'_> {
         self.queue_status(addr, now);
     }
 
-    /// The member goes into its room's match being played, if it is free
-    /// and the match admits it now; otherwise it waits for the next one.
+    /// The member goes into its room's match being played, if it is free:
+    /// back to its place if the match keeps one (its game started anew, or
+    /// came back from it), as Play does (`back_to_seat`); else as a new
+    /// place if the match admits it now, or it waits for the next one.
     fn room_late_join(&mut self, account_id: u32, now: Instant) {
         let Some(room) = self.rooms.of(account_id) else {
             return;
@@ -1591,10 +2775,30 @@ impl Core<'_> {
             return;
         };
         let key = room.key;
-        let size = usize::from(room.spec.size);
-        let Some(running) = self.matches.get(&match_id) else {
+        let Some(ticket) = self
+            .matches
+            .get(&match_id)
+            .map(|running| running.ticket.match_id)
+        else {
             return;
         };
+        if room.in_match.contains(&account_id) {
+            if let Some(addr) = self.room_free(account_id)
+                && self.back_to_seat(addr, now)
+            {
+                self.room_join_at.remove(&account_id);
+                log::info!(
+                    "Room {key}: {} went back to its place in its match {ticket:#x}",
+                    self.name_of(account_id).unwrap_or_default()
+                );
+            }
+            return;
+        }
+        // A room with bots takes no late joiner: its teams are full (`room_join_in`).
+        if room.with_bots() {
+            return;
+        }
+        let running = &self.matches[&match_id];
         if !self.late_admission(running, now) || self.maintenance_is_near() {
             return;
         }
@@ -1604,71 +2808,198 @@ impl Core<'_> {
         let Some(ready) = self.room_ready(account_id) else {
             return;
         };
-        let ticket = running.ticket.match_id;
-        let live = self.host.live(ticket, now);
-        let (sides, rule) = self.late_rule(running, live.as_ref(), size);
-        let worth = Worth {
-            players: 1,
-            strength: i64::from(ready.strength),
-        };
-        // One who played this match before (left it, or its game was gone
-        // for good) goes back to its side when the sides have as many
-        // players: the side of its latest place in the roster, which keeps
-        // every place, given up or not.
-        let previous = self
-            .store
-            .matchmaking()
-            .formed_match(match_id)
-            .and_then(|formed| {
-                formed
-                    .seats
-                    .iter()
-                    .rev()
-                    .find(|seat| seat.player.account_id == account_id)
-                    .map(|seat| seat.team)
-            });
-        let Some(placement) = policy::place_joiner(sides, worth, previous, &rule) else {
+        // A soldier whose commander waits in the room to go in goes with
+        // it, by its commander's turn (`late_placement`).
+        if self.waiting_commander(account_id, room).is_some() {
+            return;
+        }
+        let Late {
+            placement,
+            lead,
+            party,
+        } = self.late_placement(account_id, room, match_id, running, &ready, now);
+        let Some(placement) = placement else {
             return;
         };
         let team = placement.assignments.first().map_or(0, |(_, team)| *team);
         let unix = quests::now();
-        let Some(profile) = self.accounts.get(account_id).map(|account| {
-            let mut account = account.locked();
-            account.settle_active_kit(unix);
-            MatchPlayer {
-                session_id: ready.player.session_id,
-                account_id,
-                profile: match_profile(&account, team, 0, unix),
-                bot: self.accounts.is_bot_name(&account.name),
-                driven: false,
-            }
-        }) else {
+        let mode = running.map.mode();
+        let profiles: Option<Vec<MatchPlayer>> = party
+            .iter()
+            .map(|each| {
+                let account = self.accounts.get(each.player.account_id)?;
+                let mut account = account.locked();
+                account.settle_active_kit(unix);
+                Some(MatchPlayer {
+                    session_id: each.player.session_id,
+                    account_id: each.player.account_id,
+                    // Its mode notice as at a match's start: a late joiner's
+                    // match counts too (`play::seated_late`).
+                    profile: MatchProfile {
+                        notice: account.mode_introductions.notice(mode),
+                        ..match_profile(&account, team, 0, unix)
+                    },
+                    bot: self.accounts.is_bot_name(&account.name),
+                    driven: false,
+                })
+            })
+            .collect();
+        let Some(profiles) = profiles else {
             return;
         };
+        // A squad goes in together: its places reserved at once, or none,
+        // each in the squad its seat has (`Matchmaking::append_players`):
+        // one alone in a lobby squad plays in its mate's, or one of its own.
+        let players: Vec<(session::Player, u8)> =
+            party.iter().map(|each| (each.player, team)).collect();
         let first = running.seats.len();
         let host = self.host;
-        let admitted =
-            self.store
-                .matchmaking()
-                .append_player(match_id, ready.player, team, |actual, _| {
-                    actual == first && host.join_running(ticket, vec![profile])
-                });
+        let admitted = self.store.matchmaking().append_players(
+            match_id,
+            &players,
+            self.store.squads().mate_of(account_id),
+            |actual, seats| {
+                let profiles = profiles
+                    .into_iter()
+                    .zip(seats)
+                    .map(|(mut each, seat)| {
+                        each.profile.squad = seat.squad;
+                        each
+                    })
+                    .collect();
+                actual == first && host.join_running(ticket, profiles)
+            },
+        );
         if !admitted {
             return;
         }
-        self.seated_late(
-            match_id,
-            &[(ready.player, team, ready.strength)],
-            &placement,
-            rule.lead,
-        );
-        self.rooms.seated_late(key, account_id);
-        log::info!(
-            "Room {key}: {} went into its match {ticket:#x} late, team {team}",
-            self.name_of(account_id).unwrap_or_default()
-        );
-        self.room_send_to_match(ready.player, now);
+        let joined: Vec<(session::Player, u8, Strength)> = party
+            .iter()
+            .map(|each| (each.player, team, each.strength))
+            .collect();
+        self.seated_late(match_id, &joined, &placement, lead);
+        for each in &party {
+            let account_id = each.player.account_id;
+            self.rooms.seated_late(key, account_id, team);
+            self.room_join_at.remove(&account_id);
+            log::info!(
+                "Room {key}: {} went into its match {ticket:#x} late, team {team}",
+                self.name_of(account_id).unwrap_or_default()
+            );
+            self.room_send_to_match(each.player, now);
+        }
     }
+
+    /// Where the room's match being played (`running`, `match_id`) would
+    /// take the member (`ready`) now (`room_late_join`): a private room's
+    /// member back on the team its owner put it on; a squad on one side
+    /// (the owner's of 2026-10-31): beside its mate in the match, or
+    /// nowhere (it waits for the next match); with its mate waiting to go
+    /// in too, both together on a side with places for both, or neither.
+    /// A side's places are its players in the match and those whose place
+    /// is kept (`late_rule`).
+    fn late_placement(
+        &self,
+        account_id: u32,
+        room: &model::Room,
+        match_id: u32,
+        running: &Running,
+        ready: &Ready,
+        now: Instant,
+    ) -> Late {
+        let live = self.host.live(running.ticket.match_id, now);
+        let (sides, rule) = self.late_rule(
+            match_id,
+            running,
+            live.as_ref(),
+            usize::from(room.spec.size),
+        );
+        let formed = self.store.matchmaking().formed_match(match_id);
+        let side_in_match = |account: u32| {
+            formed.as_ref().and_then(|formed| {
+                formed
+                    .seats
+                    .iter()
+                    .rev()
+                    .find(|seat| seat.player.account_id == account)
+                    .map(|seat| seat.team)
+            })
+        };
+        let mate_in_match = self
+            .store
+            .squads()
+            .mate_of(account_id)
+            .filter(|mate| room.in_match.contains(mate));
+        let mate_side = mate_in_match.and_then(side_in_match);
+        // A commander takes its mate waiting in the room with it
+        // (`room_mate`): both in on one side, or neither.
+        let waiting_mate = self
+            .room_mate(account_id)
+            .map(|(mate, _)| mate)
+            .filter(|mate| {
+                mate_side.is_none() && room.members.contains(mate) && !room.in_match.contains(mate)
+            })
+            .and_then(|mate| self.room_ready(mate));
+        let going: Vec<(session::Player, u8)> = std::iter::once((ready.player, ready.gear))
+            .chain(waiting_mate.map(|mate| (mate.player, mate.gear)))
+            .collect();
+        // Each counts for its K/D at the match's equipment level,
+        // which a joiner of higher gear raises (the owner's of 2026-11-01);
+        // a squad's members 1.3 times.
+        let squad = mate_side.is_some() || going.len() > 1;
+        let match_gear = going.iter().map(|(_, gear)| *gear).fold(
+            self.results
+                .match_gear(running.ticket.match_id)
+                .unwrap_or(0),
+            u8::max,
+        );
+        let party: Vec<Joiner> = going
+            .into_iter()
+            .map(|(player, _)| Joiner {
+                player,
+                strength: self.strength_of(player.account_id, match_gear, squad),
+            })
+            .collect();
+        let worth = Worth::of(party.iter().map(|each| each.strength));
+        // One who played this match before (left it, or its game was gone
+        // for good) goes back to its side when the sides have as many
+        // players: the side of its latest place in the roster, which keeps
+        // every place, given up or not.
+        let previous = side_in_match(account_id);
+        let placement = match (room.arranged_side(account_id), mate_side) {
+            (Some(side), _) => policy::place_joiner_on(sides, worth, side, &rule),
+            // The strong dealt evenly in an open room; a private room's owner
+            // arranges its sides.
+            (None, Some(side)) if room.is_open() => {
+                policy::place_open_joiner_beside(sides, worth, side, &rule)
+            }
+            (None, Some(side)) => policy::place_joiner_beside(sides, worth, side, &rule),
+            (None, None) if room.is_open() => {
+                policy::place_open_joiner(sides, worth, previous, &rule)
+            }
+            (None, None) => policy::place_joiner(sides, worth, previous, &rule),
+        };
+        Late {
+            placement,
+            lead: rule.lead,
+            party,
+        }
+    }
+}
+
+/// One who goes into a match being played, and what it counts for there.
+struct Joiner {
+    player: session::Player,
+    strength: Strength,
+}
+
+/// [`Core::late_placement`]'s answer.
+struct Late {
+    /// The side, or none now.
+    placement: Option<policy::LatePlacement>,
+    lead: [Strength; 2],
+    /// Who goes in: the member, and its squad mate waiting with it.
+    party: Vec<Joiner>,
 }
 
 /// The phase and its seconds: left of a countdown, played of a match.
@@ -1691,16 +3022,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn public_brackets_include_level_ten_in_the_lower_one() {
+        assert_eq!(PublicBracket::of(0), PublicBracket::UpTo10);
+        assert_eq!(PublicBracket::of(10), PublicBracket::UpTo10);
+        assert_eq!(PublicBracket::of(11), PublicBracket::UpTo15);
+        assert_eq!(PublicBracket::of(15), PublicBracket::UpTo15);
+    }
+
+    #[test]
     fn the_settings_read_as_documented() {
         let config = Config::default();
-        assert_eq!(config.max_rooms, 50);
-        assert_eq!(parse_max(" 7 "), Some(7));
-        assert_eq!(parse_max("0"), None);
-        assert_eq!(parse_max("1001"), None);
+        assert_eq!(config.max_rooms, wire::rules().rooms_most);
         assert_eq!(parse_extra(""), Some(vec![]));
-        assert_eq!(parse_extra("61, 117"), Some(vec![61, 117]));
-        // 107: level_08 night, which has no project.
-        assert_eq!(parse_extra("107"), None);
+        assert_eq!(parse_extra("61, 117"), Some(vec![maps::MapId::new(61), maps::MapId::new(117)]));
+        // 107: level_08 night, which has no project (as a retired map has none): left out alone.
+        assert_eq!(parse_extra("107"), Some(vec![]));
+        assert_eq!(parse_extra("61, 107, 117"), Some(vec![maps::MapId::new(61), maps::MapId::new(117)]));
         assert_eq!(parse_extra("x"), None);
     }
 }

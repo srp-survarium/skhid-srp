@@ -1,60 +1,20 @@
-# The Rattle (the owner, 2026-10-23)
+# Rattle
 
-A cut artefact brought back: it quiets its carrier's movement. 0.20e/0.20f had the item
-(`artefact_rattle.options`, item type 8) and its model (`item/artefacts/artefact_pogremushka`);
-the code (`artefact_rattle_core`, still in 0.26g's exe) was never written: every effect method
-is an empty stub (0.20e PDB) and no build reads the config's `steps_sound_volume` keys. So the
-numbers below are ours; 0.20e gives the model, the item's shape and the idea.
+Keeper is the only source of Rattle (item 759, type 8). Its 20 dormant
+copies share the hidden pool with the other four kinds. The server rejects
+Rattle in any map anomaly with a container.
 
-## The owner's rules
+Carrying Rattle halves footstep volume. Activating it silences footsteps
+and shots for ten seconds before duration modifiers. The cooldown is
+40 seconds. Its active glow is grey. The active state saves the remaining
+duration in milliseconds after the common artefact record.
 
-- Passive (from pickup to death, as every artefact): the carrier's steps and movement noise
-  at 50 % per Rattle, 0.20e's `passive/steps_sound_volume_3rd_person` (since 2026-10-25, @4;
-  70 % before). Copies multiply (patch 54: a stack adds up): one 50 %, two 25 %, three 12.5 %.
-- Active (its key, patch 54's one press fires every ready Rattle): for 10 s none of the carrier's
-  steps, movement noise and shots, 0.20e's `active/steps_sound_volume_3rd_person` 0 and silent
-  shots (the owner, 2026-10-25: an active Rattle dampens 100 %). Cooldown 40 s.
-- Quieted: footsteps (walk, run, sprint, crouch), the movement rustles, jump and landing.
-- Not quieted: reloads, weapon switches, equipment, hits.
-- On top of crouching: crouch (40 %) with one Rattle is 20 %.
-- The carrier hears his own steps, movement noise and shots by the same factors as the others
-  (the owner, 2026-10-24: "why not make it the same for you too? This gives a feedback for the
-  player"); 0.20e's own 65 % / 40 % are not used.
+The manifest uses rattle@4 from `scripts/rattle/make_pack.py`. The client
+localization tables provide its twelve translations. The linked client
+test is `tools/check rattle`. Keeper's registration and delivery test
+is `tools/check artefact-keeper`.
 
-## Shots (the owner, 2026-10-23: "shots are active ability")
-
-- Active only: for its 10 s the carrier's shots are silent (since 2026-10-25; until then 50 % per
-  Rattle fired, 50 -> 75 -> 87 -> 94 % quieter for one to four, which the owner heard as about
-  20 % in the game). 0.20e's Rattle had no shot factor at all.
-- The passive leaves shots as they are.
-- A shot is the carrier's weapon firing (the sound others hear); the bullets' flight and
-  impact sounds as before.
-
-## Ours (to confirm)
-
-- Others = every other player's game and the server's bots: a bot hears a carrier's movement
-  and shots within its hearing range x the same factors (movement and shots 0 while active).
-- Owned: in an inventory with its holder alive, as the Sponge.
-
-## Spawns
-
-- At the owner's spots only (2026-10-24), as the Sponge: 24 containers on the maps (edit list
-  `artefact-spots-1`, `scripts/sponge/spots.tsv`); a picked container spawns only the Rattle,
-  the anomaly's others its own kinds, an anomaly with no pick is 0.26g's (`sponge.md` "Spawns",
-  client_patch.md 3.52). No timed anomalies (main has none since #345).
-
-## Content (a pack, as sponge@2)
-
-- A new items_dict id (the next free after the Sponge's 758), data type 8 (0.26g's exe still
-  cooks `artefact<artefact_rattle_core>` for it), base_cost 0.
-- `gameplay/items/artefacts/artefact_rattle.options` from 0.20e's: weight 0.2, duration 10,
-  cooldown 40; the footstep keys dropped (unread) or replaced by the factors above.
-- The model: 0.20e's `artefact_pogremushka.model` (770 vertices; 0.26g already has its
-  materials `artefacts_02`, `artefacts_pogremushka` and texture `arttfacts02`). 0.20e exported
-  no collision files for it: to check how a dropped or spawned Rattle is picked up.
-- Texts in the six languages, one line each: 0.27d+'s pickup and activation hints exist in
-  English ("Rattle artifact. Hushes the sound of steps by 50%." becomes 30 %).
-- Icons: the lobby atlas cell and combat-log icon (to find, or draw as the Sponge's).
+## Implementation history
 
 ## How (verified in 0.26g, 2026-10-23; VAs of the original exe, image base 0x10000)
 
@@ -172,45 +132,6 @@ Patch number
 - Exe patch 59 with the Sponge (both artefacts ship together, `feat/sponge-rattle`): 56 is
   #318's, 57 the parked minimap work's, 58 #342's (on main), 60 #347's. The code is on the
   arena (`rattle.code`, `rattle.state`), not at a fixed `.srpx` offset.
-
-## Release
-
-- Changes what a match computes (a new artefact in the anomalies): the `next` row of
-  `crates/session/src/v026g/simulation_changes.tsv`; the exe requires the pack.
-- The site's /maps shows it at its spots, as the Sponge (scripts/maps-tab/build.py reads
-  `mode/artefact_spots`); its icon `artefact_rattle.webp` comes from the calculator's icon
-  export of cell [21,1].
-- The pack `rattle@4` is made by `scripts/rattle/make_pack.py` (its folder goes into
-  SKHID_PACKS_DIR as `rattle-4`). @1 had 0.20e's `data/spawn_sec` 0.5, a float where every
-  0.26g artefact has an int: release/build-content's value-type check refused it; @2 has
-  Spring's 1; @3 the grey glow (below); @4 0.20e's step factors and silent shots when active
-  (below, "The second test").
-
-## Built (2026-10-23)
-
-- Exe patch 59 (README section 59, client_patch.md section 3.54): `rattle_026g.asm`,
-  `rattle_026g.c` in the arena's blocks `rattle.code` and `rattle.state`; seven hooks and the
-  cook's size; the game called through the engine library. Pack `rattle@4`
-  (`scripts/rattle/make_pack.py`).
-- The config (`data`): `active/duration` 10, `cooldown_sec` 40, `spawn_sec` 1,
-  `passive/steps_sound_volume_3rd_person` 0.5, `active/steps_sound_volume_3rd_person` 0,
-  `active/shots_sound_volume_3rd_person` 0 (each Rattle's own: they multiply); 0.20e's
-  1st-person keys dropped (the carrier hears himself by the same factors).
-- How much quieter: each Rattle in its passive x 0.5 on the steps; each active one x 0 on the steps
-  and the shots. Two presses that overlap (a Rattle picked up while another is active)
-  count every Rattle active at the time of the sound.
-- What a gain does: the sound's voice volume and its HDR loudness for every listener, the
-  carrier in first person too (his hud proxies, since 2026-10-24); gain 0 makes no voice.
-- Ours, beyond 0.20e's file: `amount` -1 (0.20e's 1 would use the Rattle up at its first active's
-  end); spawn particle Lifebone's (0.20e's `fx/explosions/grenate` is not in 0.26g); the effect
-  0.20e's name `artefact_rattle`, ours in grey (the glow, below); the
-  model's LOD switching Spring's (0.20e's said default); `spawn_sec` Spring's 1 (0.20e's 0.5).
-- Texts: name and description new; the pickup hint 0.26g's 50 % (30 % in @2 and @3); the
-  activation hint names the shots.
-- Not built: the server's bots (they hear no Rattle: the server knows no inventory; an owner
-  decision).
-- Verified statically and in Unicorn only (`selftest_026g.py` check 59, `check_rattle_026g.py`);
-  not run in a game.
 
 ## The first test in the game (the owner, 2026-10-24): "it doesn't dampen shots nor movements"
 

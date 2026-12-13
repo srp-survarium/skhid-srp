@@ -12,9 +12,11 @@
 //! srp-game-data files <layers>
 //! srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
 //! srp-game-data compare <layers> --dir <folder>
+//! srp-game-data same <layers> [--leave-out <file>] --as <archive>
 //!
-//! <archives>: --dir <game folder> [--patch-url <base URL>]
+//! <archives>: --dir <game folder> [--patch-url <base URL>] [--game <row>]
 //!           | --db <resources.db> [--patch <file>[=<URL>[ <URL>]...]]... [--patch-url <base URL>]
+//!             [--game <row>]
 //! <layers>:   --db <resources.db> [--patch <resources.db.patch_<n>>]...
 //! ```
 //!
@@ -23,10 +25,15 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
+#[path = "srp-game-data/fresh.rs"]
+mod fresh;
+#[path = "srp-game-data/same.rs"]
+mod same;
+
 use resources_db::Archive;
 use resources_db::server::{
-    Data, LAST_PATCH, PATCH_PREFIX, PatchFile, Provenance, RESOURCES_DB, archives_in, build,
-    patch_number, read, url_in,
+    Data, GameArchive, LAST_PATCH, PATCH_PREFIX, PROJECTS, PatchFile, Provenance, RESOURCES_DB,
+    archives_in, build, is_read, objects_of, patch_number, read, url_in,
 };
 
 const USAGE: &str = "usage:
@@ -37,10 +44,13 @@ const USAGE: &str = "usage:
   srp-game-data files <layers>
   srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
   srp-game-data compare <layers> --dir <folder>
+  srp-game-data same <layers> [--leave-out <file>] --as <archive>
+  srp-game-data fresh <layers> --as <resources.db.patch_<n>>
 
 <archives> is one of
-  --dir <game folder> [--patch-url <base URL>]
+  --dir <game folder> [--patch-url <base URL>] [--game <row>]
   --db <resources.db> [--patch <file>[=<URL>[ <URL>]...]]... [--patch-url <base URL>]
+       [--game <row>]
 
 --dir takes what the game mounts from that folder: resources.db, then every
 resources.db.patch_<n> there, n from 1 to 255 (a missing n is skipped, other
@@ -57,6 +67,11 @@ backslashes; at most 1024 bytes), none twice: <file>=<URL>, or
 no space; the url column of release/patches.tsv is the same), or
 --patch-url <base URL>, which gives a patch without any the URL
 <base URL>/<its file name>.
+
+--game names the game's archive the release pins, which the server offers
+the players' updater at /game: <row> is one argument, its name, sha256,
+size and URLs (1 to 8, as a patch's) one space apart, as its row of
+release/game.tsv. The data is not made of it.
 
 build writes the server's game data; info reads it and says what it was made
 of; check builds it again of the archives given and says whether <file> is
@@ -75,23 +90,42 @@ path once, as an argument or a line of --paths) at their paths under --out,
 a new folder; a path no archive has is refused. compare reads every file
 under --dir (at its path there, as pack takes it) and says, one a line,
 `same <path> <archive>`, `differs <path> <archive>` or `new <path>`: the
-same bytes as the archives give there, other bytes, or a file they lack.
+same bytes as the archives give there, other bytes, or a file they lack; a
+`differs` or `new` line ends in ` server` when the server's game data would
+change with it (a file the server reads; of a project, its server cut).
+same says whether --as, one archive, is what the game sees of the layers:
+every path with the same bytes, no other path, the same empty folders, and
+no byte after its table that is no file's (exit status 1 if not): the check
+of a compacted resources.db (release/build-base). --leave-out names a file of
+paths (a folder: with its /) the archive leaves out, a line each. fresh says
+whether --as, a patch, carries only what the layers (players' files) lack:
+no file with the bytes they give at its path, no bytes stored twice (exit
+status 1 if not).
 
 build and pack never overwrite --out, nor get its folder.";
 
 /// The archives the options name: `resources.db`, its patches with their
-/// URLs; and `--out`.
-fn archives(options: &[String]) -> Result<(PathBuf, Vec<PatchFile>, Option<PathBuf>), String> {
+/// URLs; the game's archive; and `--out`.
+#[derive(Debug)]
+struct Archives {
+    db: PathBuf,
+    patches: Vec<PatchFile>,
+    game: Option<GameArchive>,
+    out: Option<PathBuf>,
+}
+
+fn archives(options: &[String]) -> Result<Archives, String> {
     let mut dir = None;
     let mut db = None;
     let mut base = None;
     let mut out = None;
+    let mut game = None;
     let mut patches: Vec<(PathBuf, Option<Vec<String>>)> = Vec::new();
     let mut rest = options.iter();
     while let Some(key) = rest.next() {
         if !matches!(
             key.as_str(),
-            "--dir" | "--db" | "--patch-url" | "--out" | "--patch"
+            "--dir" | "--db" | "--patch-url" | "--out" | "--patch" | "--game"
         ) {
             return Err(format!("unknown option {key}\n{USAGE}"));
         }
@@ -107,6 +141,7 @@ fn archives(options: &[String]) -> Result<(PathBuf, Vec<PatchFile>, Option<PathB
             "--db" => once(&mut db)?,
             "--patch-url" => once(&mut base)?,
             "--out" => once(&mut out)?,
+            "--game" => once(&mut game)?,
             // `<file>=<URL> <URL>...`: the URLs one space apart.
             "--patch" => patches.push(match value.split_once('=') {
                 Some((path, urls)) => (
@@ -146,7 +181,15 @@ fn archives(options: &[String]) -> Result<(PathBuf, Vec<PatchFile>, Option<PathB
             Ok(PatchFile { path, urls })
         })
         .collect::<Result<_, String>>()?;
-    Ok((db, patches, out.map(PathBuf::from)))
+    let game = game
+        .map(|row| GameArchive::parse_row(&row).map_err(|why| format!("--game: {why}")))
+        .transpose()?;
+    Ok(Archives {
+        db,
+        patches,
+        game,
+        out: out.map(PathBuf::from),
+    })
 }
 
 fn open(data: &Path) -> Result<Data, String> {
@@ -158,6 +201,16 @@ fn open(data: &Path) -> Result<Data, String> {
 fn print(provenance: &Provenance) {
     let db = &provenance.db;
     println!("  {} {} bytes sha256 {}", db.name, db.size, db.sha256);
+    if let Some(game) = &provenance.game {
+        let input = &game.input;
+        println!(
+            "  game {} {} bytes sha256 {} urls {}",
+            input.name,
+            input.size,
+            input.sha256,
+            game.urls.join(" ")
+        );
+    }
     for patch in &provenance.patches {
         let input = &patch.input;
         println!(
@@ -209,10 +262,15 @@ fn run(args: &[String]) -> Result<(), String> {
     let (command, options) = args.split_first().ok_or(USAGE)?;
     match command.as_str() {
         "build" => {
-            let (db, patches, out) = archives(options)?;
+            let Archives {
+                db,
+                patches,
+                game,
+                out,
+            } = archives(options)?;
             let out = out.ok_or_else(|| format!("build needs --out\n{USAGE}"))?;
             is_new(&out)?;
-            let built = build(&db, &patches).map_err(|e| e.to_string())?;
+            let built = build(&db, &patches, game.as_ref()).map_err(|e| e.to_string())?;
             let names = std::iter::once(&built.provenance.db)
                 .chain(built.provenance.patches.iter().map(|patch| &patch.input));
             for (input, given) in names.zip(&built.given) {
@@ -229,12 +287,15 @@ fn run(args: &[String]) -> Result<(), String> {
             })?;
             let made = resources_db::server::Input::of(&out).map_err(|e| e.to_string())?;
             println!(
-                "{}: {} bytes, sha256 {}, {} gameplay files, {} projects, made of:",
+                "{}: {} bytes, sha256 {}, {} gameplay files, {} projects, {} clip lengths ({} clips unread), {} checked files, made of:",
                 out.display(),
                 made.size,
                 made.sha256,
                 built.gameplay,
                 built.projects,
+                built.clips,
+                built.clips_unread,
+                built.checked,
             );
             print(&built.provenance);
             Ok(())
@@ -257,11 +318,11 @@ fn run(args: &[String]) -> Result<(), String> {
         "check" => {
             let (data, options) = options.split_first().ok_or(USAGE)?;
             let data = PathBuf::from(data);
-            let (db, patches, out) = archives(options)?;
-            if out.is_some() {
+            let archives = archives(options)?;
+            if archives.out.is_some() {
                 return Err(format!("check takes no --out\n{USAGE}"));
             }
-            check(&data, &db, &patches)
+            check(&data, &archives)
         }
         "pack" => pack(options),
         "files" => {
@@ -269,15 +330,21 @@ fn run(args: &[String]) -> Result<(), String> {
             if !rest.paths.is_empty() {
                 return Err(format!("files takes no paths\n{USAGE}"));
             }
+            use std::io::{BufWriter, Write};
+            let mut out = BufWriter::new(std::io::stdout().lock());
             for (path, index, entry) in overlay.files_under("") {
-                println!(
+                writeln!(
+                    out,
                     "{path}\t{}\t{:08x}\t{}",
                     entry.size, entry.hash, names[index]
-                );
+                )
+                .map_err(|e| e.to_string())?;
             }
-            Ok(())
+            out.flush().map_err(|e| e.to_string())
         }
         "get" => get(options),
+        "same" => same::same(options),
+        "fresh" => fresh::fresh(options),
         "compare" => {
             for line in compare(options)? {
                 println!("{line}");
@@ -428,8 +495,15 @@ fn compare(options: &[String]) -> Result<Vec<String>, String> {
     let files = resources_db::pack::files_of(Path::new(dir)).map_err(|e| e.to_string())?;
     let mut lines = Vec::new();
     for (path, bytes) in &files {
+        let server = |live: Option<&[u8]>| {
+            if server_sees(path, live, bytes) {
+                " server"
+            } else {
+                ""
+            }
+        };
         let Some((index, _)) = overlay.entry(path) else {
-            lines.push(format!("new {path}"));
+            lines.push(format!("new {path}{}", server(None)));
             continue;
         };
         let name = &names[index];
@@ -437,17 +511,37 @@ fn compare(options: &[String]) -> Result<Vec<String>, String> {
             .read(path)
             .map_err(|e| format!("{path}: {e}"))?
             .unwrap_or_default();
-        let word = if &live == bytes { "same" } else { "differs" };
-        lines.push(format!("{word} {path} {name}"));
+        if &live == bytes {
+            lines.push(format!("same {path} {name}"));
+        } else {
+            lines.push(format!("differs {path} {name}{}", server(Some(&live))));
+        }
     }
     Ok(lines)
 }
 
+/// Whether the server's game data changes with `new` at `path` over `live`: a
+/// file it reads, and of a project only its cut ([`objects_of`]; one that does
+/// not parse counts as changed: the server would refuse it).
+fn server_sees(path: &str, live: Option<&[u8]>, new: &[u8]) -> bool {
+    if !is_read(path) {
+        return false;
+    }
+    if !path.starts_with(PROJECTS) {
+        return true;
+    }
+    match (live.map(objects_of), objects_of(new)) {
+        (Some(Ok(was)), Ok(now)) => was != now,
+        _ => true,
+    }
+}
+
 /// `check <file> <archives>`: whether `data` is, byte for byte, what
 /// `build` makes of the archives now.
-fn check(data: &Path, db: &Path, patches: &[PatchFile]) -> Result<(), String> {
+fn check(data: &Path, archives: &Archives) -> Result<(), String> {
     let found = std::fs::read(data).map_err(|cause| format!("{}: {cause}", data.display()))?;
-    let built = build(db, patches).map_err(|e| e.to_string())?;
+    let built = build(&archives.db, &archives.patches, archives.game.as_ref())
+        .map_err(|e| e.to_string())?;
     if found == built.bytes {
         println!(
             "{}: the bytes these archives give, made of:",
@@ -475,6 +569,24 @@ fn check(data: &Path, db: &Path, patches: &[PatchFile]) -> Result<(), String> {
     }
 }
 
+/// Verify the temporary archive against the complete, checked in-memory image.
+fn check_written(path: &Path, expected: &[u8]) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Read};
+    let mut file = std::fs::File::open(path)?;
+    let mut buffer = vec![0; 64 * 1024];
+    for chunk in expected.chunks(buffer.len()) {
+        let read = &mut buffer[..chunk.len()];
+        file.read_exact(read)?;
+        if read != chunk {
+            return Err(Error::new(ErrorKind::InvalidData, "other archive bytes"));
+        }
+    }
+    if file.read(&mut buffer[..1])? != 0 {
+        return Err(Error::new(ErrorKind::InvalidData, "extra archive bytes"));
+    }
+    Ok(())
+}
+
 /// `pack --dir <folder> --out <file>`.
 fn pack(options: &[String]) -> Result<(), String> {
     let (dir, out) = match options {
@@ -496,18 +608,18 @@ fn pack(options: &[String]) -> Result<(), String> {
     for (path, content) in &files {
         println!("  {path} {} bytes", content.len());
     }
-    // Read back from the disk, as the game will.
+    let count = files.len();
+    drop(files);
+    // pack() parsed these bytes and compared every file to the input.
+    // Check the whole on-disk image against them, including table and padding.
     write_new(&out, &bytes, |written| {
-        let written =
-            std::fs::read(written).map_err(|cause| format!("{}: {cause}", written.display()))?;
-        resources_db::pack::check(&written, &files)
-            .map_err(|e| format!("{} read back: {e}", out.display()))
+        check_written(written, &bytes).map_err(|e| format!("{} read back: {e}", out.display()))
     })?;
     let made = resources_db::server::Input::of(&out).map_err(|e| e.to_string())?;
     println!(
         "{}: {} files, {} bytes, sha256 {}, read back: the same files",
         out.display(),
-        files.len(),
+        count,
         made.size,
         made.sha256
     );

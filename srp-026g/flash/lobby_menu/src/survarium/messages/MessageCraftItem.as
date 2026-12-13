@@ -3,7 +3,7 @@ package survarium.messages
    import flash.display.MovieClip;
    import flash.events.Event;
    import flash.events.MouseEvent;
-   import flash.external.ExternalInterface;
+   import survarium.player.LocalPlayerProfile;
    import flash.text.TextField;
    import flash.utils.getDefinitionByName;
    import scaleform.clik.events.ButtonEvent;
@@ -11,7 +11,6 @@ package survarium.messages
    import scaleform.clik.events.ListEvent;
    import scaleform.clik.interfaces.IListItemRenderer;
    import scaleform.gfx.TextFieldEx;
-   import survarium.Util;
    import survarium.buttons.CheckBoxValue;
    import survarium.buttons.ModificatorListRenderer;
    import survarium.constants.Colors;
@@ -19,26 +18,29 @@ package survarium.messages
    import survarium.controls.InventoryList;
    import survarium.controls.Message;
    import survarium.controls.PlayerInfo;
+   import survarium.controls.SilverPrice;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.item.ItemFactory;
+   import survarium.item.PossibleModifiers;
    import survarium.constants.CraftResult;
    import survarium.constants.ItemRank;
    import survarium.constants.MatchMakingState;
    import survarium.constants.MoneyType;
    
+   import survarium.data.IconContainer;
+   import survarium.item.ModificationRolls;
+   import survarium.item.RerollPreview;
    public class MessageCraftItem extends MessageAccept
    {
       
-      protected static var _craftChance:Array = [1,2,3,4,5,6,7,8,9,10,11,12];
-      
-      protected static var _pemiumCostArray:Array = [];
-      
-      protected static var _pemiumCost:uint;
       
       protected static var _regularCostArray:Array = [];
       
       protected static var _regularCost:uint;
+
+      // The price, in place of the silver checkbox (SilverPrice): made with the window's data.
+      private var _price:SilverPrice;
       
       public var background:MovieClip;
       
@@ -119,21 +121,12 @@ package survarium.messages
          this.dragItemSlot2.itemRenderer.showLoadouts = true;
       }
       
-      public static function setCraftChances(chances:Array) : void
-      {
-         _craftChance = chances;
-      }
-      
       public static function setCraftRegularCost(costs:Array) : void
       {
          trace("setCraftRegularCost",costs);
          _regularCostArray = costs;
       }
       
-      public static function setCraftPremiumCost(costs:Array) : void
-      {
-         _pemiumCostArray = costs;
-      }
       
       public function setMatchState(matchState:int) : void
       {
@@ -170,6 +163,10 @@ package survarium.messages
       
       override protected function cleanUp(event:Event = null) : void
       {
+         if(this._possible)
+         {
+            this._possible.dispose();
+         }
          super.cleanUp();
       }
       
@@ -179,13 +176,16 @@ package survarium.messages
          btnAccept.label = LocalizationData.getName("btn_item_craft");
          this.background.height = 415;
          this.rerollContainer.y += 1;
-         this.removeFailureRow();
+         this.removeChancePanel();
          this.updateLayout();
          tabEnabled = true;
          btnAccept.enabled = false;
          if(_data)
          {
             trace("in:data::",this.newModiferRenderer,this.labelNewModifier);
+            this._price = new SilverPrice(this.checkBoxRegularCost,this.background.x + this.background.width / 2);
+            this.background.height = this._price.windowHeight;
+            this.updateLayout();
             this.lockWindow(false);
             this.craftTimer.visible = false;
             this.newModiferRenderer.visible = false;
@@ -201,11 +201,11 @@ package survarium.messages
             }
             this.dragItemSlot1.dragEnabled = true;
             this.labelText.text = LocalizationData.getName("item_craft_label");
-            this.decriptionLabel.text = LocalizationData.getName("item_craft_description");
-            this.labelSuccessChance.text = LocalizationData.getName("item_craft_success_label");
-            this.labelFailChance.text = LocalizationData.getName("item_craft_fail_label");
-            this.labelRegularMoney.text = LocalizationData.getName("regular_money");
-            this.labelGoldMoney.text = LocalizationData.getName("premium_money");
+            // No gold column either (removeChancePanel hides the rest of the panel).
+            this.labelGoldMoney.visible = false;
+            this.successChanceGold.visible = false;
+            this.failChanceGold.visible = false;
+            this.checkBoxPremiumCost.visible = false;
             this.dragItemSlot1.selected = false;
             this.dragItemSlot2.selected = false;
             this.dragItemSlot3.selected = false;
@@ -221,37 +221,38 @@ package survarium.messages
             this.dragItemSlot1.addEventListener(MouseEvent.CLICK,this.onSlotClick);
             this.dragItemSlot2.addEventListener(MouseEvent.CLICK,this.onSlotClick);
             this.dragItemSlot1.dispatchEvent(new Event(Events.DROPED_IN));
+            if(!this._possible)
+            {
+               this._possible = new PossibleModifiers();
+            }
+            this.dragItemSlot1.addEventListener(MouseEvent.ROLL_OVER,this.onPossibleOver);
+            this.dragItemSlot3.addEventListener(MouseEvent.ROLL_OVER,this.onPossibleOver);
+            this.dragItemSlot1.addEventListener(MouseEvent.ROLL_OUT,this.onPossibleOut);
+            this.dragItemSlot3.addEventListener(MouseEvent.ROLL_OUT,this.onPossibleOut);
             this.dragItemSlot3.dragEnabled = false;
             this.dragItemSlot3.visible = false;
-            this.checkBoxPremiumCost.toggle = false;
-            this.checkBoxRegularCost.addEventListener(ButtonEvent.CLICK,this.unBtnClicked);
-            this.checkBoxPremiumCost.addEventListener(ButtonEvent.CLICK,this.unBtnClicked);
-            this.checkBoxRegularCost.selected = true;
-            this.checkBoxPremiumCost.selected = false;
-            this.checkBoxRegularCost.money_type = MoneyType.REGULAR;
-            this.checkBoxPremiumCost.money_type = MoneyType.PREMIUM;
-            this.checkBoxRegularCost.toggle = false;
-            this.checkBoxRegularCost.value = _regularCost;
-            this.checkBoxPremiumCost.value = _pemiumCost;
+            this._price.cost = _regularCost;
          }
          this.updateCraftChance();
          this.checkAcceptButton();
       }
       
-      // An upgrade never takes a modification away (the owner's rule of 2026-10-23, craft-menu.md):
-      // no failure ("-1 mod.") row, and the server sends its chances as 0. The chances' panel,
-      // the prices under it and the window close up by the row's height; the top stays.
-      private function removeFailureRow() : void
+      // An upgrade always succeeds (the owner, 2026-11-08: "make it 100% always", "remove the text
+      // completely", "it is just two weapons, silver and buttons"): before it, the window holds the two
+      // slots, the price and the buttons. The panel under the slots (its text, the chances and their
+      // column) is hidden, the price moves up to where the panel began and the window closes up by
+      // as much; the top stays. The result view (fillCraftedItem) shows the panel again.
+      private function removeChancePanel() : void
       {
-         var row:Number = this.labelFailChance.y - this.labelSuccessChance.y;
-         this.labelFailChance.visible = false;
-         this.failChanceRegular.visible = false;
-         this.failChanceGold.visible = false;
-         this.rerollContainer.background.height -= row;
-         this.checkBoxRegularCost.y -= row;
-         this.checkBoxPremiumCost.y -= row;
-         this.craftTimer.y -= row;
-         this.background.height -= row;
+         // The price's text GAP under the slots (SilverPrice puts its text where the checkbox's was).
+         var slotsBottom:Number = this.dragItemSlot1.y + this.dragItemSlot1.height;
+         var up:Number = this.checkBoxRegularCost.y + this.checkBoxRegularCost.textFieldValue.y - slotsBottom - SilverPrice.GAP;
+         this.rerollContainer.visible = false;
+         this.decriptionLabel.visible = false;
+         this.labelSuccessChance.visible = this.successChanceRegular.visible = false;
+         this.labelFailChance.visible = this.failChanceRegular.visible = false;
+         this.labelRegularMoney.visible = false;
+         this.checkBoxRegularCost.y -= up;
       }
       
       private function updateLayout() : void
@@ -268,17 +269,6 @@ package survarium.messages
          var droppedItem:ItemData;
          trace("onPaperDollSlot",event.target);
          trace("items",this.dragItemSlot1.data ? this.dragItemSlot1.data.itemId : null,this.dragItemSlot2.data ? this.dragItemSlot2.data.itemId : null);
-         if(!this.dragItemSlot3.visible)
-         {
-            if(this.dragItemSlot1.data && this.dragItemSlot2.data)
-            {
-               this.decriptionLabel.text = LocalizationData.getName("item_craft_description");
-            }
-            else
-            {
-               this.decriptionLabel.text = LocalizationData.getName(this.dragItemSlot1.data ? "item_craft_description_choose_donor" : "item_craft_description_choose_item");
-            }
-         }
          if(event.target.data)
          {
             droppedItem = event.target.data;
@@ -286,11 +276,6 @@ package survarium.messages
             if(droppedItem.equipped && this._matchState == MatchMakingState.SEARCHING)
             {
                Message.showMessage("ok",LocalizationData.getName("craft_message_equipped_item"));
-               event.target.data = null;
-            }
-            else if(droppedItem.broken)
-            {
-               Message.showMessage("ok",LocalizationData.getName("craft_message_broken_item"));
                event.target.data = null;
             }
             else if(droppedItem.rank >= ItemRank.MAX)
@@ -331,11 +316,6 @@ package survarium.messages
          var donorItem:ItemData = this.dragItemSlot2.data;
          var mainRank:uint;
          var donorRank:uint;
-         var successRegular:uint = 0;
-         var failRegular:uint = 0;
-         var successGold:uint = 0;
-         var failGold:uint = 0;
-         var chanceIndex:uint;
          var costLevel:uint;
          _craftAvailable = true;
          if(!mainItem || !donorItem)
@@ -353,36 +333,20 @@ package survarium.messages
                _craftAvailable = false;
                this.onWrongModifiers();
             }
-            else
-            {
-               chanceIndex = (mainRank - donorRank) * 4;
-               successRegular = _craftChance[chanceIndex];
-               failRegular = _craftChance[chanceIndex + 1];
-               successGold = _craftChance[chanceIndex + 2];
-               failGold = _craftChance[chanceIndex + 3];
-            }
          }
-         this.successChanceRegular.text = successRegular + "%";
-         this.failChanceRegular.text = failRegular + "%";
-         this.successChanceGold.text = successGold + "%";
-         this.failChanceGold.text = failGold + "%";
          if(mainItem || donorItem)
          {
             costLevel = mainItem ? mainItem.itemLevel : (donorItem ? donorItem.itemLevel : 0);
-            _pemiumCost = _pemiumCostArray[costLevel];
             _regularCost = _regularCostArray[costLevel];
          }
          else
          {
-            _pemiumCost = 0;
             _regularCost = 0;
          }
-         this.checkBoxRegularCost.value = _regularCost;
-         this.checkBoxRegularCost.invalidateState();
-         this.checkBoxRegularCost.validateNow();
-         this.checkBoxPremiumCost.value = _pemiumCost;
-         this.checkBoxPremiumCost.invalidateState();
-         this.checkBoxPremiumCost.validateNow();
+         if(this._price)
+         {
+            this._price.cost = _regularCost;
+         }
       }
       
       public function onDrag(event:DragEvent) : void
@@ -404,13 +368,6 @@ package survarium.messages
          }
       }
       
-      private function unBtnClicked(event:Event) : void
-      {
-         this.checkBoxRegularCost.selected = event.target == this.checkBoxRegularCost;
-         this.checkBoxPremiumCost.selected = event.target == this.checkBoxPremiumCost;
-         this.checkAcceptButton();
-      }
-      
       protected function checkAcceptButton(event:Event = null) : void
       {
          var canCraft:Boolean = true;
@@ -420,20 +377,11 @@ package survarium.messages
          {
             mainItem = this.dragItemSlot1.data;
             donorItem = this.dragItemSlot2.data;
-            trace("checkAcceptButton::",mainItem.broken,donorItem.broken);
-            if(mainItem.broken || donorItem.broken)
+            if(mainItem.rank == ItemRank.MAX || donorItem.rank == ItemRank.MAX)
             {
                canCraft = false;
             }
-            else if(mainItem.rank == ItemRank.MAX || donorItem.rank == ItemRank.MAX)
-            {
-               canCraft = false;
-            }
-            else if(mainItem.repairTime || donorItem.repairTime)
-            {
-               canCraft = false;
-            }
-            else if(PlayerInfo.genericMoney < _regularCost && this.checkBoxRegularCost.selected)
+            else if(PlayerInfo.genericMoney < _regularCost)
             {
                canCraft = false;
             }
@@ -441,60 +389,40 @@ package survarium.messages
          btnAccept.enabled = this._craftAvailable && canCraft;
       }
       
-      public function fillCraftData(craftData:Object) : void
+      // The result view. An upgrade always adds a modification (the owner, 2026-11-08: "item upgrade
+      // successfully after combining two items is unnecessary text", "since it is always succesful"): the
+      // upgraded item and its new modification, no result text and no panel for one; the modification's
+      // row moves up to where the panel began. A refused upgrade (CraftResult.FAILED) closes the window.
+      // Replies may arrive after Continue opened the next craft on this weapon.
+      public function acceptsResult(id:uint) : Boolean
       {
-         this.craftTimer.setTime(Util.getTimeStringMinutes(int(craftData.craft_time / 60)));
-         trace("fillCraftData::",craftData.regular_cost,craftData.premium_cost);
+         return parent && this.dragItemSlot1.data && (!id || id == this.dragItemSlot1.data.itemId) &&
+            (this.dragItemSlot3.visible || this.wheels.visible);
       }
-      
+
       public function fillCraftedItem(craftedItem:Object, result:int, newModifier:Object) : void
       {
-         trace("fillCraftedItem::",result);
+         var alreadyShown:Boolean = this.dragItemSlot3.visible;
          this.dragItemSlot3.data = craftedItem;
          this.dragItemSlot3.visible = true;
          this.dragItemSlot1.visible = this.dragItemSlot2.visible = false;
-         if(result == CraftResult.NOTHING)
-         {
-            this.labelNewModifier.text = "";
-         }
-         else
-         {
-            this.labelNewModifier.text = result == CraftResult.ADDED ? LocalizationData.getName("new_modifier") : LocalizationData.getName("lost_modifier");
-         }
-         this.labelNewModifier.textColor = result == CraftResult.ADDED ? Colors.SOFT_GRAY : Colors.RED;
+         this.labelNewModifier.text = LocalizationData.getName("new_modifier");
+         this.labelNewModifier.textColor = Colors.SOFT_GRAY;
          this.newModiferRenderer.data = newModifier;
          this.newModiferRenderer.visible = newModifier != null;
          this.labelNewModifier.visible = true;
-         this.labelSuccessChance.visible = false;
-         this.labelFailChance.visible = false;
-         this.labelRegularMoney.visible = false;
-         this.labelGoldMoney.visible = false;
-         this.successChanceRegular.visible = false;
-         this.failChanceRegular.visible = false;
-         this.failChanceGold.visible = false;
-         this.successChanceGold.visible = false;
-         this.checkBoxRegularCost.visible = false;
-         this.craftTimer.visible = false;
-         this.checkBoxPremiumCost.visible = false;
+         this._price.visible = false;
          btnCancel.visible = false;
          btnAccept.x = (width - btnAccept.width) / 2;
          btnAccept.label = LocalizationData.getName("btn_craft_accept");
-         if(result == CraftResult.NOTHING)
+         var up:Number = alreadyShown ? 341 - this.background.height : Math.max(0,Math.min(this.labelNewModifier.y,this.newModiferRenderer.y) - this.rerollContainer.y);
+         if(!alreadyShown)
          {
-            this.rerollContainer.background.height = 55;
-            this.labelNewModifier.visible = false;
-            this.background.height = 307;
-            this.decriptionLabel.text = LocalizationData.getName("craft_result_neutral_label");
-            this.updateLayout();
+            this.labelNewModifier.y -= up;
+            this.newModiferRenderer.y -= up;
          }
-         else
-         {
-            this.rerollContainer.background.height = 51;
-            this.decriptionLabel.text = result == CraftResult.ADDED ? LocalizationData.getName("craft_result_success_label") : LocalizationData.getName("craft_result_fail_label");
-            this.background.height = 341;
-            this.updateLayout();
-         }
-         this.decriptionLabel.textColor = result == CraftResult.ADDED ? Colors.GOLD : Colors.SOFT_GRAY;
+         this.background.height = 341 - up;
+         this.updateLayout();
          this.lockWindow(false);
          if(result == CraftResult.FAILED)
          {
@@ -507,22 +435,6 @@ package survarium.messages
          }
       }
 
-      protected function goToStore() : void
-      {
-         MessageMoneyExchange.buyGold();
-      }
-      
-      protected function onNoMoneyEnought() : void
-      {
-         var messageData:Object = {
-            text:LocalizationData.getName("cant_buy_premium_message"),
-            onYes:this.goToStore,
-            label_ok:LocalizationData.getName("btn_add_premium_message"),
-            label_cancel:LocalizationData.getName("cancel")
-         };
-         Message.showMessage("apply",messageData,true);
-      }
-      
       protected function dropItem() : void
       {
          this.dragItemSlot2.data = null;
@@ -568,7 +480,6 @@ package survarium.messages
       
       override protected function onMessageAccept(event:ButtonEvent = null) : void
       {
-         var moneyType:uint;
          if(!btnAccept.enabled)
          {
             return;
@@ -576,31 +487,32 @@ package survarium.messages
          trace("onMessageAccept",this.dragItemSlot1.data,this.dragItemSlot2.data);
          if(this.dragItemSlot1.data && this.dragItemSlot2.data && !this.dragItemSlot3.visible)
          {
-            moneyType = uint(this.checkBoxPremiumCost.selected ? MoneyType.PREMIUM : MoneyType.REGULAR);
-            if(moneyType == MoneyType.PREMIUM && _pemiumCost > PlayerInfo.premiumMoney)
+            var main:ItemData = this.dragItemSlot1.data as ItemData;
+            var offers:Array = RerollPreview.upgrade(main);
+            // the fourth argument tells the exe whether the result is shown at once (patch 294): if not,
+            // its answer (83 46 09) gives the movie the whole inventory, as the stock game does
+            LocalPlayerProfile.itemCall("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,uint(MoneyType.REGULAR),uint(offers ? 1 : 0));
+            if(offers)
             {
-               this.onNoMoneyEnought();
+               var result:ItemData = main.clone();
+               var mod:Object = offers[0];
+               var factory:ItemFactory = new ItemFactory();
+               factory.fillModifierDescription(mod);
+               result.modifiers = main.modifiers ? main.modifiers.concat([mod]) : [mod];
+               result.rank = main.rank + 1;
+               var display:Object = {icon:IconContainer.getInstance("modifiers").getIcon(mod.icon),label:mod.textValue};
+               ModificationRolls.withRange(display,mod);
+               RerollPreview.sent(main.itemId,_regularCost,this.dragItemSlot2.data.itemId,mod);
+               this.fillCraftedItem(result,1,display);
             }
             else
             {
-               ExternalInterface.call("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,moneyType);
-               trace("craft_item",this.dragItemSlot1.data.itemId,this.dragItemSlot2.data.itemId,moneyType);
                this.lockWindow(true);
             }
             return;
          }
       }
-      
-      private function testResult() : void
-      {
-         parent["fill_crafted_item"]({
-            dict_id:this.dragItemSlot1.data.dictId,
-            new_modifier:null,
-            rarity_level:1,
-            result:CraftResult.FAILED
-         });
-      }
-      
+
       // The result had one button, "Ready", which closed the window. It has
       // two: Exit (Cancel, which the lobby wires to close it, as Ready did)
       // and Continue (the Ready button: the window again, for the same item,
@@ -664,6 +576,30 @@ package survarium.messages
          upgraded.itemId = main.itemId;
          upgraded.upgrades = main.upgrades;
          return upgraded;
+      }
+
+      // What an upgrade can add (PossibleModifiers, docs/notes/possible-bonuses.md), right of the
+      // window while the item being upgraded is hovered, or the upgraded one, the new modification's
+      // kind selected.
+      private var _possible:PossibleModifiers;
+
+      private function onPossibleOver(e:MouseEvent) : void
+      {
+         var slot:MovieClip = e.currentTarget as MovieClip;
+         if(slot == null || slot.data == null)
+         {
+            this._possible.hide();
+            return;
+         }
+         var added:Object = slot == this.dragItemSlot3 && this.newModiferRenderer.visible ? this.newModiferRenderer.data : null;
+         this._possible.item = slot.data;
+         this._possible.select(added && added.props && added.props.length ? added.props[0].prop_id : undefined);
+         this._possible.show(this.background,slot.getBounds(this.background.parent).top);
+      }
+
+      private function onPossibleOut(e:MouseEvent) : void
+      {
+         this._possible.hide();
       }
 
       // The list leaves out the items in the slots, so it shows what is moved (still owned).

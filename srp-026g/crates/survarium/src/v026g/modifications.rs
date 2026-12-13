@@ -5,10 +5,12 @@
 //! The game's own files, embedded as they are in 0.26g's `resources.db`:
 //!
 //! - `gameplay/items/modifications/modifications.options`: 158
-//!   `modifications`, 20 `defects` and 3 `defect_slots`;
-//! - `gameplay/items/craft/craft.options`: prices by item level and the
-//!   chances by the difference in modifications;
-//! - `gameplay/items/reroll/reroll.options`: prices by item level;
+//!   `modifications`, 20 `defects` and 3 `defect_slots` (not read: no item
+//!   gets a defect, as nothing wears);
+//! - `gameplay/items/craft/craft.options`: prices by item level (its
+//!   chances are not read: an upgrade always succeeds);
+//! - `gameplay/items/reroll/reroll.options`: prices by item level (its
+//!   multiplier is not used: every change costs the same);
 //!
 //! and, from every item's config, what each item may carry ([`ItemMods`]:
 //! `available_modifications_mask`, `available_defects_mask`,
@@ -36,22 +38,38 @@
 //! that data:
 //!
 //! - A modification's `type_mask` has one character set: its **type**
-//!   (1..=40), five strengths of a type sharing it with `drop_weight`
-//!   10, 8, 6.4, 5.12, 4.096. An item may get the types its
+//!   (1..=40 in the stock data; 41 srp's Artifact-master cooldown, 45 to 50
+//!   srp's armour rolls, armour-bonuses-1.json, backpedal-speed-1.json,
+//!   blast-protection-1.json and quiet-steps-1.json), five
+//!   strengths of a type sharing it with `drop_weight` 10, 8, 6.4, 5.12,
+//!   4.096 in the stock data; three in srp's since 2026-12-04, its three
+//!   highest distinct values at 10, 8, 6.4 (three-grades-1.json,
+//!   [`super::retired_rolls::REMOVED`]). An item may get the types its
 //!   `available_modifications_mask` names; the item's mask is one character
 //!   shorter, its character `j` standing for type `j + 1` [PROVEN by the
 //!   data: only so do bolt-action rifles get "chamber a round" and automatic
 //!   ones the rate of fire, and the same shift makes the defects' masks
 //!   agree]. Types with a `drop_weight` of 0 (pockets, artefact slots, ammo
 //!   bags, the boosters' and premium items' bonuses) are only ever
-//!   `default_modifications`.
+//!   `default_modifications`; in srp's data one ammo bag (1050, type 17)
+//!   rolls on body armour, a single strength (the owner, 2026-12-06;
+//!   `docs/notes/built-in-bonuses.md`), and the premium items' pay bonuses
+//!   roll, a single strength each (types 35 to 40, the owner, 2026-12-07):
+//!   silver (1230) on guns, experience (1240) and reputation with the
+//!   piece's faction (1250..=1280) on body armour and trousers.
+//! - [srp] An item rolls no type it comes with built in, but a modification
+//!   whose row has `srp_stacks_with_built_in` (the one ammo bag, the owner,
+//!   2026-12-06: "ammo +1 should be rollable on items which have builtin
+//!   ammo"): a roll gives it beside the item's own of that type, and the two
+//!   add up as any two modifications of one key ([`Modifications::candidates`]).
 //! - An item holds one modification of a type at most [LIKELY: the types
 //!   are the lobby's rows], and three in all (the lobby's rank 3,
 //!   `st_craft_message_modifers_count`).
 //! - A roll picks among the modifications of the allowed types the item
 //!   does not hold, by `drop_weight` [LIKELY: the name, and 0.21d's drops
-//!   used the same key so], and [srp, the owner's rule of 2026-10-23]
-//!   never one that only changes wear (reliability: items wear nothing).
+//!   used the same key so]. Reliability (types 10 and 32, which changed only
+//!   wear) is gone from srp's data and from every item's mask (the owner,
+//!   2026-12-04; [`super::retired_rolls::REMOVED_KINDS`]).
 //! - `type_requirements_mask` equals `type_mask` in every row; it is not
 //!   used.
 //! - A defect needs its type in the item's `available_defects_mask` and,
@@ -60,23 +78,27 @@
 //!   three such defects take a pocket, an artefact slot or an ammo bag away
 //!   and name the ids of the modifications that give one].
 //! - `defect_slots`: three slots, `condition: [0.9, 0]`, `[0.5, 0]`,
-//!   `[0.1, 0]` and `probability: [0.1, 0.5]`, `[0.3, 0.7]`, `[0.5, 1]`.
-//!   Read as: slot `n` opens when the condition is under its first number,
-//!   and the chance of a defect in it goes from the first probability there
-//!   to the second at condition 0 [LIKELY]; when the roll is made is not in
-//!   the data [srp: once for each match that wore the item,
-//!   [`Modifications::roll_defect`]].
-//! - A modifier's `type` 1 adds its value and 2 multiplies by `1 + value`
-//!   [LIKELY: armour and slot counts are type 1 with absolute steps, damage,
-//!   weight and wear type 2 with small fractions].
+//!   `[0.1, 0]` and `probability: [0.1, 0.5]`, `[0.3, 0.7]`, `[0.5, 1]`
+//!   [LIKELY: slot `n` opens under its first condition]. srp rolls no
+//!   defect: items wear nothing and nothing repairs them (the owner,
+//!   2026-11-08). The defect rows are read for what the client knows of
+//!   them ([`Modifications::is_known`]).
+//! - A modifier's `type` 0 sets the key, 1 adds its value and 2 multiplies by
+//!   `max(0, 1 + sum)` of all the item's changes to that key, once
+//!   ([`apply`]; PROVEN, 0x357F10 / 0x357F80 / 0x358010: armour and slot
+//!   counts are type 1 with absolute steps, damage, weight and wear type 2
+//!   with small fractions).
 
 use binary_config_parser::tree::{ConfigError, ConfigValue};
 
 use super::dictionary::Dictionary;
 use super::drops::Rng;
-use super::game_data::{GameData, GameDataError};
+use super::game_data::{GameDataError, GameFiles};
 use super::item_params::item_params;
-use super::scopes::{SCOPE_SLOT, ScopeFits};
+use super::prices::GOLD_IN_SILVER;
+use super::scopes::SCOPE_SLOT;
+use super::weapon_kit::{GRIP_SLOT, MUZZLE_SLOT, SECOND_SIGHT_SLOT};
+use super::weapon_modules::{Kind, Modules};
 
 /// The paths of the three files in the archive.
 pub const MODIFICATIONS_PATH: &str = "gameplay/items/modifications/modifications.options";
@@ -88,18 +110,57 @@ pub const REROLL_PATH: &str = "gameplay/items/reroll/reroll.options";
 pub const MAX_RANK: usize = 3;
 /// The item levels the craft and reroll price tables have.
 pub const PRICE_LEVELS: usize = 16;
-/// The modifications a reroll offers (`83 46 07`).
+/// The modifications a reroll offers at most (`83 46 07`).
 pub const REROLL_CHOICES: usize = 3;
+
+/// What a reroll offers in place of a modification: one to
+/// [`REROLL_CHOICES`] modifications, none twice, in the order shown (a
+/// choice is its place, `46 08`). Fewer than three when the item's rules
+/// allow no more (an item that holds every type it rolls is offered the
+/// other grades of the replaced one's type alone).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct RerollChoices {
+    ids: [u32; REROLL_CHOICES],
+    len: usize,
+}
+
+impl RerollChoices {
+    /// `ids` as an offer: `None` for none, more than [`REROLL_CHOICES`] or
+    /// one twice.
+    pub fn new(ids: &[u32]) -> Option<Self> {
+        let distinct = ids.iter().enumerate().all(|(at, id)| !ids[..at].contains(id));
+        if ids.is_empty() || ids.len() > REROLL_CHOICES || !distinct {
+            return None;
+        }
+        let mut choices = Self {
+            ids: [0; REROLL_CHOICES],
+            len: ids.len(),
+        };
+        choices.ids[..ids.len()].copy_from_slice(ids);
+        Some(choices)
+    }
+
+    /// The offered ones, in their places.
+    pub fn ids(&self) -> &[u32] {
+        &self.ids[..self.len]
+    }
+
+    /// The one at place `place`.
+    pub fn get(&self, place: usize) -> Option<u32> {
+        self.ids().get(place).copied()
+    }
+}
+
 /// The upgrade slots of an item: decals in 0 and 1 (the lobby shows two
-/// for `decal_available`, 0x28779F; a weapon one, [`WEAPON_DECAL_SLOTS`]), the camouflage in 3
+/// for `decal_available`, 0x28779F; a weapon's, [`WEAPON_DECAL_SLOTS`]), the camouflage in 3
 /// (`DragRegion.as`: `relocate_upgrade_item(item, camo, 3)`).
 pub const DECAL_SLOTS: [u8; 2] = [0, 1];
-/// [srp] A weapon's one decal slot ([`WEAPON_DECAL_SLOTS`]): the client
-/// keeps at most three upgrade records an item (`limits::UPGRADES`, an
-/// inline array of the item record; past it a fatal assert), and a scoped
-/// weapon holds its scope (3) and camouflage (2) besides. The owner,
-/// 2026-10-21: one decal on weapons for now. Patch 47 bakes it.
-pub const WEAPON_DECAL_SLOTS: [u8; 1] = [0];
+/// [srp] A weapon's two decal slots, as armour's: a weapon holds up to six
+/// upgrades in logical slots (decals 0 and 1, camouflage 2, scope 3, muzzle
+/// 4, grip 5, [`super::weapon_kit`]), which go to the client packed into at
+/// most three records (the client keeps three an item, `limits::UPGRADES`;
+/// client patch 68 reads the kit). Patch 47 bakes both decals.
+pub const WEAPON_DECAL_SLOTS: [u8; 2] = [0, 1];
 pub const CAMO_SLOT: u8 = 3;
 /// [srp] The camouflage's slot on a weapon (one whose config has
 /// `camo_available`, `srp-026g/scripts/weapon-camo`): 2, since a weapon's 3
@@ -145,15 +206,46 @@ pub struct Modifier {
     /// Where in the item's config, e.g. `parameters/bullet_damage`.
     pub path: String,
     pub value: f32,
-    /// 1 adds, 2 multiplies by `1 + value` (LIKELY).
+    /// The client's `type` ([`apply`]): 0 sets, 1 adds, 2 multiplies by
+    /// `max(0, 1 + sum)`. PROVEN, 0x357F10 / 0x357F80 / 0x358010.
     pub kind: u8,
+}
+
+/// A modifier sets the config value to the last of its values.
+pub const MODIFIER_SET: u8 = 0;
+/// A modifier adds to the config value.
+pub const MODIFIER_ADD: u8 = 1;
+/// A modifier multiplies the config value by `1 + value`.
+pub const MODIFIER_MULTIPLY: u8 = 2;
+
+/// An item config value `base` after the changes `modifiers` make to its key,
+/// the way the client applies them (PROVEN, the per-key apply 0x3585D0..0x3586B0
+/// reads the `type` of the first node and sums over all nodes of the key):
+/// type 0 ([`MODIFIER_SET`], 0x357F10) gives the last value; type 1
+/// ([`MODIFIER_ADD`], `apply_add_modifiers` 0x357F80) `base + sum`; type 2
+/// ([`MODIFIER_MULTIPLY`], `apply_multiply_modifiers` 0x358010)
+/// `base * max(0, 1 + sum)`. So several changes to one key add their values
+/// first and take effect once, and nothing but the floor of 0 caps them. Types
+/// that are mixed on one key are not handled by the client: the first one's
+/// rule is the only one. No changes leave `base`.
+pub fn apply(base: f32, modifiers: &[&Modifier]) -> f32 {
+    let Some(first) = modifiers.first() else {
+        return base;
+    };
+    let sum: f32 = modifiers.iter().map(|modifier| modifier.value).sum();
+    match first.kind {
+        MODIFIER_SET => modifiers.last().map_or(base, |modifier| modifier.value),
+        MODIFIER_ADD => base + sum,
+        MODIFIER_MULTIPLY => base * (1.0 + sum).max(0.0),
+        _ => base,
+    }
 }
 
 /// A row of `modifications`.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Modification {
     pub id: u32,
-    /// The character of `type_mask` that is set, 1..=40.
+    /// The character of `type_mask` that is set, 1..=63.
     pub kind: u8,
     pub drop_weight: f32,
     /// The localization key of its name (`ui_desc.name`).
@@ -161,37 +253,31 @@ pub struct Modification {
     pub modifiers: Vec<Modifier>,
     /// `lobby_info`: what the lobby shows it changes, by its own names.
     pub lobby_info: Vec<(String, f32)>,
+    /// What the lobby prints for it.
+    pub shown: Shown,
+    /// [srp] `srp_stacks_with_built_in`: a roll gives it to an item that comes
+    /// with a modification of its type built in, beside that one (an ammo bag
+    /// on a vest with ammo bags of its own); any other modification is not
+    /// rolled onto such an item ([`Modifications::candidates`]).
+    pub stacks_with_built_in: bool,
 }
 
-/// The item parameters of its wear: what a "reliability" modification
-/// changes, and nothing else does.
-pub const WEAR_PARAMETERS: [&str; 3] = [
-    "parameters/degrade_per_match",
-    "parameters/degrade_per_use",
-    "parameters/degrade_per_death",
-];
+/// A modification's line in the lobby: `ui_desc.props_list`'s one row, a
+/// property of [`super::ui_properties`] and the value printed beside it,
+/// and its icon (`ui_desc.icon`, a cell of the lobby's `modifiers` atlas).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Shown {
+    pub property: u32,
+    pub value: f32,
+    pub icon: u32,
+}
 
 impl Modification {
-    /// It changes nothing but the item's wear ([`WEAR_PARAMETERS`]): the
-    /// "reliability" ones ("Надежность", the lobby's property 123,
-    /// `st_multiplicative_reliability_modifier`), 1200..=1204 on gear and
-    /// 2090..=2094 on weapons in the game's data.
-    pub fn only_changes_wear(&self) -> bool {
-        !self.modifiers.is_empty()
-            && self
-                .modifiers
-                .iter()
-                .all(|modifier| WEAR_PARAMETERS.contains(&modifier.path.as_str()))
-    }
-
-    /// A roll may give it: it has a drop weight, and it is not one that
-    /// only changes wear ([srp, the owner's rule of 2026-10-23]: items wear
-    /// nothing since #35, so a reliability modification would be a roll
-    /// wasted; `docs/notes/no-reliability-roll.md`). Every roll (a drop, an
+    /// A roll may give it: it has a drop weight. Every roll (a drop, an
     /// upgrade, a reroll's offer) picks from [`Modifications::candidates`],
     /// which asks this.
     pub fn rolls(&self) -> bool {
-        self.drop_weight > 0.0 && !self.only_changes_wear()
+        self.drop_weight > 0.0
     }
 }
 
@@ -203,143 +289,62 @@ pub struct Defect {
     pub kind: u8,
     pub drop_weight: f32,
     pub name: String,
-    /// Silver, gold and seconds to fix it.
-    pub fix_cost_general: u32,
-    pub fix_cost_gold: u32,
-    pub fix_time_general: u32,
     /// `required_modifications`: the item must hold a modification with an
     /// id in `low..=high`.
     pub required_modifications: Option<(u32, u32)>,
     pub modifiers: Vec<Modifier>,
 }
 
-/// A row of `defect_slots`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct DefectSlot {
-    /// `condition`: the slot is open under the first; the second is where
-    /// the chance is highest.
-    pub condition: (f32, f32),
-    /// `probability` at those two conditions.
-    pub probability: (f32, f32),
-}
-
-impl DefectSlot {
-    /// The chance of a defect in this slot at `condition` (0..=1): none
-    /// until the slot is open.
-    pub fn chance(&self, condition: f32) -> f32 {
-        let (open, worst) = self.condition;
-        if condition >= open || open <= worst {
-            return 0.0;
-        }
-        let along = ((open - condition) / (open - worst)).clamp(0.0, 1.0);
-        self.probability.0 + (self.probability.1 - self.probability.0) * along
-    }
-}
-
-/// `craft.options`.
+/// `craft.options`, in silver: gold is gone [the owner, 2026-11-08], and the
+/// one upgrade left is the game's gold one (`craft_price_premium` times
+/// [`GOLD_IN_SILVER`]; the silver table, `craft_price_general`, is not read).
+/// [the owner, 2026-11-08: "make it 100% always"] An upgrade always adds a
+/// modification, so the file's chances are not read either.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Craft {
-    /// Silver and gold by the item's level.
-    pub price_general: [u16; PRICE_LEVELS],
-    pub price_premium: [u16; PRICE_LEVELS],
-    /// By how many more modifications the item has than its donor (0, 1,
-    /// 2): `(success %, failure %)`; the rest is "nothing happened".
-    pub chances_general: [(f32, f32); 3],
-    pub chances_premium: [(f32, f32); 3],
-}
-
-/// What an upgrade ("craft") does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CraftOutcome {
-    /// One more modification.
-    Success,
-    /// Nothing but the donor and the price are lost.
-    Neutral,
-    /// One modification less, in the game's data; srp takes none away
-    /// (the owner's rule of 2026-10-23, `docs/notes/craft-menu.md`): the
-    /// session does what [`CraftOutcome::Neutral`] does.
-    Failure,
+    /// Silver by the item's level.
+    pub price: [u16; PRICE_LEVELS],
 }
 
 impl Craft {
-    /// The price for an item of `item_level`, in silver or in gold. A level
-    /// past the table costs the table's last.
-    pub fn price(&self, item_level: u8, gold: bool) -> u32 {
-        let table = if gold {
-            &self.price_premium
-        } else {
-            &self.price_general
-        };
-        u32::from(table[usize::from(item_level).min(PRICE_LEVELS - 1)])
-    }
-
-    /// `(success %, failure %)` for an item with `difference` more
-    /// modifications than its donor; `None` past the table (the lobby
-    /// refuses a donor with more than the item, and 3 is the most).
-    pub fn chances(&self, difference: usize, gold: bool) -> Option<(f32, f32)> {
-        let table = if gold {
-            &self.chances_premium
-        } else {
-            &self.chances_general
-        };
-        table.get(difference).copied()
-    }
-
-    /// The outcome for a point `at` of 0..100 (success first, then
-    /// failure, then nothing).
-    pub fn outcome_at(&self, difference: usize, gold: bool, at: f32) -> Option<CraftOutcome> {
-        let (success, failure) = self.chances(difference, gold)?;
-        Some(if at < success {
-            CraftOutcome::Success
-        } else if at < success + failure {
-            CraftOutcome::Failure
-        } else {
-            CraftOutcome::Neutral
-        })
+    /// The price for an item of `item_level`. A level past the table costs
+    /// the table's last.
+    pub fn price(&self, item_level: u8) -> u32 {
+        u32::from(self.price[usize::from(item_level).min(PRICE_LEVELS - 1)])
     }
 
     /// What 0x9B carries: the twelve chances as the lobby indexes them
     /// (`MessageCraftItem.updateCraftChance`: row = the difference in
     /// rank, then success and failure in silver, success and failure in
-    /// gold), and the two price tables.
+    /// gold), and the silver and gold price tables. The exe still reads
+    /// the chances (the lobby movie no longer shows them): 100 % success in
+    /// silver for every row, the rest 0; the gold prices are 0.
     pub fn tables(&self) -> ([f32; 12], [u16; PRICE_LEVELS], [u16; PRICE_LEVELS]) {
         let mut chances = [0.0; 12];
         for row in 0..3 {
-            chances[row * 4] = self.chances_general[row].0;
-            chances[row * 4 + 1] = self.chances_general[row].1;
-            chances[row * 4 + 2] = self.chances_premium[row].0;
-            chances[row * 4 + 3] = self.chances_premium[row].1;
+            chances[row * 4] = 100.0;
         }
-        (chances, self.price_general, self.price_premium)
+        (chances, self.price, [0; PRICE_LEVELS])
     }
 }
 
-/// `reroll.options`.
+/// `reroll.options`, in silver: `reroll_price_premium` times
+/// [`GOLD_IN_SILVER`] (gold is gone [the owner, 2026-11-08]; the silver
+/// table, `reroll_price_general`, is not read). Its
+/// `reroll_modificator_multiplicator` (1.1) is not read either: [srp, the
+/// owner's rule of 2026-10-25] every change costs the same
+/// (`docs/notes/flat-reroll.md`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Reroll {
-    pub price_general: [u16; PRICE_LEVELS],
-    pub price_premium: [u16; PRICE_LEVELS],
-    /// `reroll_modificator_multiplicator` (1.1).
-    pub multiplicator: f32,
+    pub price: [u16; PRICE_LEVELS],
 }
 
 impl Reroll {
-    /// The price of the next change of a modification on an item of
-    /// `item_level` that had `times` changes already. [GUESS: each change
-    /// makes the next cost `reroll_modificator_multiplicator` times more.
-    /// What the number did is not in the client; that the server names the
-    /// two prices for each item, and again after each change (`83 46 06`,
-    /// `83 46 08`), while the craft prices are one table for all, says the
-    /// price was the item's own.]
-    pub fn price(&self, item_level: u8, gold: bool, times: u32) -> u32 {
-        let table = if gold {
-            &self.price_premium
-        } else {
-            &self.price_general
-        };
-        let base = f64::from(table[usize::from(item_level).min(PRICE_LEVELS - 1)]);
-        let grown = base * f64::from(self.multiplicator).powi(times.min(200) as i32);
-        grown.round().min(f64::from(u32::MAX)) as u32
+    /// The price of a change of a modification on an item of `item_level`:
+    /// the table's, however many changes the item had (the owner's rule of
+    /// 2026-10-25).
+    pub fn price(&self, item_level: u8) -> u32 {
+        u32::from(self.price[usize::from(item_level).min(PRICE_LEVELS - 1)])
     }
 }
 
@@ -362,21 +367,36 @@ pub struct Modifications {
     pub modifications: Vec<Modification>,
     /// By `id`.
     pub defects: Vec<Defect>,
-    pub defect_slots: Vec<DefectSlot>,
     pub craft: Craft,
     pub reroll: Reroll,
+}
+
+/// What an item has room for, as masks of types: those its mask takes, those
+/// of its own modifications and those of the ones it comes with.
+#[derive(Clone, Copy)]
+struct Places {
+    takes: u64,
+    own: u64,
+    built_in: u64,
+}
+
+impl Places {
+    /// Whether `row` has a place: its type is one the item takes, none of the
+    /// item's own is of it (one of a type among them), and none it comes with
+    /// either, unless the row stacks with a built-in one
+    /// ([`Modification::stacks_with_built_in`]).
+    fn has(&self, row: &Modification) -> bool {
+        let kind = 1 << row.kind;
+        self.takes & kind != 0
+            && self.own & kind == 0
+            && (self.built_in & kind == 0 || row.stacks_with_built_in)
+    }
 }
 
 fn number(value: &ConfigValue) -> Result<u32, ConfigError> {
     value
         .as_i32()
         .and_then(|number| u32::try_from(number).ok())
-        .ok_or_else(|| ConfigError("a modifications number is not one".into()))
-}
-
-fn float(value: &ConfigValue) -> Result<f32, ConfigError> {
-    value
-        .as_f32()
         .ok_or_else(|| ConfigError("a modifications number is not one".into()))
 }
 
@@ -410,18 +430,55 @@ fn modifiers(row: &ConfigValue) -> Result<Vec<Modifier>, ConfigError> {
         .collect()
 }
 
+/// A row's `srp_stacks_with_built_in`: a boolean, `false` for a row without it
+/// (every row of the stock data).
+fn stacks_with_built_in(row: &ConfigValue) -> Result<bool, ConfigError> {
+    match row.get("srp_stacks_with_built_in") {
+        None => Ok(false),
+        Some(value) => value
+            .as_bool()
+            .ok_or_else(|| ConfigError("`srp_stacks_with_built_in` is not a boolean".into())),
+    }
+}
+
 fn name_of(row: &ConfigValue) -> Result<String, ConfigError> {
     Ok(row.req("ui_desc")?.str_at("name")?.to_owned())
 }
 
-fn prices(root: &ConfigValue, key: &str) -> Result<[u16; PRICE_LEVELS], ConfigError> {
+/// `ui_desc.props_list`: one row, its `prop_value` a number as text.
+fn shown_of(row: &ConfigValue) -> Result<Shown, ConfigError> {
+    let props = row.req("ui_desc")?.req("props_list")?.children();
+    let [prop] = props[..] else {
+        return Err(ConfigError(format!(
+            "`ui_desc.props_list` has {} rows, not one",
+            props.len()
+        )));
+    };
+    let value = prop.req("prop_value")?;
+    let value = value
+        .as_str()
+        .and_then(|text| text.trim().parse::<f32>().ok())
+        .or_else(|| value.as_f32())
+        .ok_or_else(|| ConfigError("`prop_value` is not a number".into()))?;
+    Ok(Shown {
+        property: number(prop.req("prop_id")?)?,
+        value,
+        icon: number(row.req("ui_desc")?.req("icon")?)?,
+    })
+}
+
+/// A table of gold prices, `key`, in silver ([`GOLD_IN_SILVER`] a gold): what
+/// the wire carries, a u16 each (0x9B), or an error.
+fn silver_prices(root: &ConfigValue, key: &str) -> Result<[u16; PRICE_LEVELS], ConfigError> {
     let list: Vec<u16> = root
         .req(key)?
         .children()
         .into_iter()
         .map(|price| {
-            number(price).and_then(|price| {
-                u16::try_from(price).map_err(|_| ConfigError(format!("`{key}` is over a u16")))
+            number(price).and_then(|gold: u32| {
+                gold.checked_mul(GOLD_IN_SILVER)
+                    .and_then(|silver| u16::try_from(silver).ok())
+                    .ok_or_else(|| ConfigError(format!("`{key}` in silver is over a u16")))
             })
         })
         .collect::<Result<_, _>>()?;
@@ -429,36 +486,44 @@ fn prices(root: &ConfigValue, key: &str) -> Result<[u16; PRICE_LEVELS], ConfigEr
         .map_err(|_| ConfigError(format!("`{key}` has not {PRICE_LEVELS} prices")))
 }
 
-fn chances(root: &ConfigValue, key: &str) -> Result<[(f32, f32); 3], ConfigError> {
-    let list: Vec<(f32, f32)> = root
-        .req(key)?
-        .children()
-        .into_iter()
-        .map(|row| match row.children()[..] {
-            [success, failure] => Ok((float(success)?, float(failure)?)),
-            _ => Err(ConfigError(format!("a row of `{key}` is not a pair"))),
-        })
-        .collect::<Result<_, _>>()?;
-    list.try_into()
-        .map_err(|_| ConfigError(format!("`{key}` has not 3 rows")))
-}
-
-fn pair(row: &ConfigValue, key: &str) -> Result<(f32, f32), ConfigError> {
-    match row.req(key)?.children()[..] {
-        [first, second] => Ok((float(first)?, float(second)?)),
-        _ => Err(ConfigError(format!("`{key}` is not a pair"))),
-    }
-}
-
-/// A fraction in `[0, 1)`.
-fn unit(rng: &mut Rng) -> f32 {
-    rng.below(1 << 24) as f32 / (1 << 24) as f32
-}
-
 /// A `drop_weight` as a whole weight for [`Rng::pick`] (4.096 is the
 /// finest).
 fn weight(drop_weight: f32) -> u32 {
     (drop_weight * 1000.0).round().max(0.0) as u32
+}
+
+/// Cursor owned by one gear instance, shared with the lobby movie. Wrapping arithmetic
+/// is identical to the movie's uint conversion (the product fits an exact Number).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ItemRoll(pub u32);
+
+impl ItemRoll {
+    pub fn next(self) -> Self {
+        Self(self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223))
+    }
+
+    fn draw(self, pool: &[&Modification], count: usize) -> Vec<u32> {
+        let mut state = Self(self.0 ^ 0xa511_e9b3);
+        let mut result = Vec::new();
+        let mut kinds = 0_u64;
+        for _ in 0..count {
+            let available = |row: &&Modification| !result.contains(&row.id);
+            let fresh = pool.iter().copied().filter(available).any(|r| kinds & (1 << r.kind) == 0);
+            let candidates = || pool.iter().copied().filter(available)
+                .filter(|r| !fresh || kinds & (1 << r.kind) == 0);
+            let total: u32 = candidates().map(|r| weight(r.drop_weight)).sum();
+            if total == 0 { break; }
+            state = state.next();
+            let mut draw = state.0 % total;
+            let Some(pick) = candidates().find(|r| {
+                let w = weight(r.drop_weight);
+                if draw < w { true } else { draw -= w; false }
+            }) else { break };
+            kinds |= 1 << pick.kind;
+            result.push(pick.id);
+        }
+        result
+    }
 }
 
 /// What `dict_id` may be modified with; `None` for an item that takes
@@ -482,8 +547,8 @@ pub fn all_item_mods() -> &'static [ItemMods] {
 
 /// A row for each item of `dictionary` whose config (in `data`) lets it
 /// take anything, by `dict_id`.
-pub fn derive_item_mods(
-    data: &GameData,
+pub fn derive_item_mods<F: GameFiles + ?Sized>(
+    data: &F,
     dictionary: &Dictionary,
 ) -> Result<Vec<ItemMods>, GameDataError> {
     let mut rows = Vec::new();
@@ -563,33 +628,49 @@ impl ItemMods {
 }
 
 /// The upgrade slots `upgrade_dict_id` may go into on `host_dict_id`, by
-/// the game data's scopes ([`upgrade_slots_in`]).
+/// the game data's modules table ([`upgrade_slots_with`]).
 pub fn upgrade_slots(host_dict_id: u16, upgrade_dict_id: u16) -> &'static [u8] {
-    upgrade_slots_in(ScopeFits::shared(), host_dict_id, upgrade_dict_id)
+    upgrade_slots_with(Modules::shared(), host_dict_id, upgrade_dict_id)
 }
 
 /// The upgrade slots `upgrade_dict_id` may go into on `host_dict_id`: a
-/// scope item that has a variant for the weapon (`scopes`) into
-/// [`SCOPE_SLOT`]; a camouflage (category 25, the kinds `*_camo`) into
-/// [`CAMO_SLOT`] of an item with `camo_available` ([`WEAPON_CAMO_SLOT`] of a
-/// weapon, [`camo_slot`]), a decal (category 26,
+/// scope, a muzzle device, a grip or a second sight the weapon takes by the
+/// modules table ([`Modules::kinds`]) into the kit's slot of each kind it is
+/// ([`super::weapon_modules::slot_of`]: [`SCOPE_SLOT`], [`MUZZLE_SLOT`],
+/// [`GRIP_SLOT`], [`SECOND_SIGHT_SLOT`]; an optic may be both a scope and a
+/// second sight); a camouflage (category 25, the kinds
+/// `*_camo`) into [`CAMO_SLOT`] of an item with `camo_available`
+/// ([`WEAPON_CAMO_SLOT`] of a weapon, [`camo_slot`]), a decal (category 26,
 /// `*_decl`) into the [`DECAL_SLOTS`] of one with `decal_available`. Empty:
-/// it does not go on. `items_compatibility` pairs no cosmetic with
-/// anything, so any camouflage goes on any such item [as far as the data
-/// says].
-pub fn upgrade_slots_in(
-    scopes: &ScopeFits,
+/// it does not go on. [srp] A camouflage `items_compatibility` pairs with
+/// weapons or armour pieces is theirs alone ([`OwnCamouflages`](super::dictionary::OwnCamouflages));
+/// any other goes on any such item.
+///
+/// An upgrade's record holds the upgrade item's own dict id, so these are
+/// also the slots a record of that dict id may be in.
+pub fn upgrade_slots_with(
+    modules: &Modules,
     host_dict_id: u16,
     upgrade_dict_id: u16,
 ) -> &'static [u8] {
-    if scopes.variant(host_dict_id, upgrade_dict_id).is_some() {
-        return &[SCOPE_SLOT];
+    match modules.kinds(host_dict_id, upgrade_dict_id)[..] {
+        [] => {}
+        [Kind::Scope] => return &[SCOPE_SLOT],
+        [Kind::Muzzle] => return &[MUZZLE_SLOT],
+        [Kind::Grip] => return &[GRIP_SLOT],
+        [Kind::SecondSight] => return &[SECOND_SIGHT_SLOT],
+        [Kind::Scope, Kind::SecondSight] => return &[SCOPE_SLOT, SECOND_SIGHT_SLOT],
+        // one module as a muzzle device and a scope: no table has one
+        _ => return &[],
     }
     let (Some(host), Some(upgrade)) = (item_mods(host_dict_id), item_params(upgrade_dict_id))
     else {
         return &[];
     };
     if upgrade.modification == 0 {
+        return &[];
+    }
+    if !Dictionary::shared().own_camouflages.goes_on(upgrade_dict_id, host_dict_id) {
         return &[];
     }
     let host_kind = item_params(host_dict_id).map_or("", |params| params.kind);
@@ -616,35 +697,6 @@ pub fn cosmetic_slots(host: &ItemMods, host_kind: &str, upgrade_kind: &str) -> &
         }
     } else {
         &[]
-    }
-}
-
-/// The dict id an upgrade record of `upgrade_dict_id` on `host_dict_id`
-/// holds: for a scope item, the variant made for that weapon (the client
-/// builds the weapon with the modification of the record's dict id,
-/// [`super::scopes`]); for any other upgrade, its own.
-pub fn record_dict_in(scopes: &ScopeFits, host_dict_id: u16, upgrade_dict_id: u16) -> u16 {
-    scopes
-        .variant(host_dict_id, upgrade_dict_id)
-        .unwrap_or(upgrade_dict_id)
-}
-
-/// The slots a record holding `record_dict_id` may be in on `host_dict_id`:
-/// a variant made for that weapon in [`SCOPE_SLOT`]; none for any other
-/// variant (placed for another weapon's mount and eye line) or a scope
-/// item's own id (records hold variants); a cosmetic's
-/// ([`upgrade_slots_in`]).
-pub fn record_slots_in(
-    scopes: &ScopeFits,
-    host_dict_id: u16,
-    record_dict_id: u16,
-) -> &'static [u8] {
-    if scopes.fits(host_dict_id, record_dict_id) {
-        &[SCOPE_SLOT]
-    } else if scopes.is_variant(record_dict_id) || scopes.is_scope(record_dict_id) {
-        &[]
-    } else {
-        upgrade_slots_in(scopes, host_dict_id, record_dict_id)
     }
 }
 
@@ -682,6 +734,8 @@ impl Modifications {
                         .iter()
                         .filter_map(|(name, value)| Some((name.clone(), value.as_f32()?)))
                         .collect(),
+                    shown: shown_of(row)?,
+                    stacks_with_built_in: stacks_with_built_in(row)?,
                 })
             })
             .collect::<Result<_, ConfigError>>()?;
@@ -703,26 +757,12 @@ impl Modifications {
                     kind: kind_of(row)?,
                     drop_weight: row.f32_at("drop_weight")?,
                     name: name_of(row)?,
-                    fix_cost_general: number(row.req("fix_cost_general")?)?,
-                    fix_cost_gold: number(row.req("fix_cost_gold")?)?,
-                    fix_time_general: number(row.req("fix_time_general")?)?,
                     required_modifications: required,
                     modifiers: modifiers(row)?,
                 })
             })
             .collect::<Result<_, ConfigError>>()?;
         defects.sort_by_key(|defect| defect.id);
-        let defect_slots = root
-            .req("defect_slots")?
-            .children()
-            .into_iter()
-            .map(|row| {
-                Ok(DefectSlot {
-                    condition: pair(row, "condition")?,
-                    probability: pair(row, "probability")?,
-                })
-            })
-            .collect::<Result<_, ConfigError>>()?;
 
         let craft = ConfigValue::parse(craft)?;
         let craft = craft.req("parameters")?;
@@ -731,17 +771,11 @@ impl Modifications {
         Ok(Self {
             modifications: list,
             defects,
-            defect_slots,
             craft: Craft {
-                price_general: prices(craft, "craft_price_general")?,
-                price_premium: prices(craft, "craft_price_premium")?,
-                chances_general: chances(craft, "craft_probabilities_general")?,
-                chances_premium: chances(craft, "craft_probabilities_premium")?,
+                price: silver_prices(craft, "craft_price_premium")?,
             },
             reroll: Reroll {
-                price_general: prices(reroll, "reroll_price_general")?,
-                price_premium: prices(reroll, "reroll_price_premium")?,
-                multiplicator: reroll.f32_at("reroll_modificator_multiplicator")?,
+                price: silver_prices(reroll, "reroll_price_premium")?,
             },
         })
     }
@@ -781,19 +815,18 @@ impl Modifications {
 
     /// Whether `modification` may be put on `dict_id` beside `held` (the
     /// item's own modifications; its defaults are counted too): its type
-    /// is one the item takes and holds none of.
+    /// is one the item takes and holds none of (`Places::has`).
     pub fn fits(&self, dict_id: u16, held: &[u32], modification: u32) -> bool {
         let (Some(item), Some(row)) = (item_mods(dict_id), self.modification(modification)) else {
             return false;
         };
         let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
-        let taken = self.kinds_of(held.iter().chain(defaults).copied());
-        item.modifications & (1 << row.kind) != 0 && taken & (1 << row.kind) == 0
+        self.places(item, held.iter().copied(), defaults).has(row)
     }
 
     /// The modifications a roll for `dict_id` picks among: of the types
     /// the item takes and holds none of (`held` and its defaults), with a
-    /// drop weight, and none that only changes wear ([`Modification::rolls`]).
+    /// drop weight ([`Modification::rolls`]).
     /// The one pool of every roll: [`Self::roll`] (drops, upgrades) and
     /// [`Self::reroll_choices`].
     pub fn candidates(&self, dict_id: u16, held: &[u32]) -> Vec<&Modification> {
@@ -801,15 +834,38 @@ impl Modifications {
             return Vec::new();
         };
         let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
-        let taken = self.kinds_of(held.iter().chain(defaults).copied());
+        self.rolling(item, held.iter().copied(), defaults).collect()
+    }
+
+    /// The places of `item`, which holds `held` of its own and comes with
+    /// `defaults`.
+    fn places(
+        &self,
+        item: &ItemMods,
+        held: impl IntoIterator<Item = u32>,
+        defaults: &[u32],
+    ) -> Places {
+        Places {
+            takes: item.modifications,
+            own: self.kinds_of(held),
+            built_in: self.kinds_of(defaults.iter().copied()),
+        }
+    }
+
+    /// The rule of [`Self::candidates`] for the item `item` that holds `held`
+    /// of its own and comes with `defaults`: the modifications that roll and
+    /// have a place on it ([`Places::has`]). Every roll's, and the lobby's
+    /// ([`lobby_rolls`]).
+    fn rolling<'a>(
+        &'a self,
+        item: &ItemMods,
+        held: impl IntoIterator<Item = u32>,
+        defaults: &[u32],
+    ) -> impl Iterator<Item = &'a Modification> + 'a {
+        let places = self.places(item, held, defaults);
         self.modifications
             .iter()
-            .filter(|row| {
-                row.rolls()
-                    && item.modifications & (1 << row.kind) != 0
-                    && taken & (1 << row.kind) == 0
-            })
-            .collect()
+            .filter(move |row| row.rolls() && places.has(row))
     }
 
     /// One more modification for `dict_id`, which holds `held`: by drop
@@ -826,6 +882,13 @@ impl Modifications {
         rng.pick(&weights).map(|index| candidates[index].id)
     }
 
+    /// One paid operation advances the gear cursor once, independently of the number of choices.
+    pub fn seeded_offers(&self, seed: ItemRoll, dict: u16, held: &[u32], replaced: Option<u32>) -> Option<RerollChoices> {
+        let others: Vec<_> = held.iter().copied().filter(|id| Some(*id) != replaced).collect();
+        let pool: Vec<_> = self.candidates(dict, &others).into_iter().filter(|r| Some(r.id) != replaced).collect();
+        RerollChoices::new(&seed.draw(&pool, if replaced.is_some() { REROLL_CHOICES } else { 1 }))
+    }
+
     /// The modifications of a new item of `rarity` (a drop's rarity is how
     /// many it has: the lobby's rank, `min(3, base + count)`): that many,
     /// each of another type; fewer when the item takes fewer.
@@ -840,34 +903,32 @@ impl Modifications {
         held
     }
 
-    /// The three modifications offered in place of `replaced` on an item
-    /// that holds `held` (`replaced` among them): of the types the item's
-    /// other modifications and its defaults leave free, the replaced one's
-    /// own type included but not `replaced` itself; three different types
-    /// while there are, then other strengths of the types offered (an item
-    /// that takes few types, as a backpack or a balaclava with one
-    /// modification, has only two types left). `None` when the item has not
-    /// three modifications to offer [srp: the lobby's window shows three]:
-    /// an item whose types besides reliability are all held has none for its
-    /// reliability (reliability never rolls, [`Modification::rolls`]). On
-    /// live data every item rolls three types or more (`third-mod-1.json`),
-    /// so a full item always has one.
+    /// The modifications offered in place of `replaced` on an item that
+    /// holds `held` (`replaced` among them): of the types the item's other
+    /// modifications and its defaults leave free, the replaced one's own
+    /// type included but not `replaced` itself; by drop weight, three
+    /// different types while there are, then other grades of the types
+    /// offered. Three when the item has them, else every one it has: an
+    /// item that holds all of the (three) types it rolls has only the other
+    /// grades of the replaced one's type, two with three grades a type (the
+    /// owner, 2026-12-04: an offer of fewer is allowed). `None` when there is
+    /// none.
     pub fn reroll_choices(
         &self,
         dict_id: u16,
         held: &[u32],
         replaced: u32,
         rng: &mut Rng,
-    ) -> Option<[u32; REROLL_CHOICES]> {
+    ) -> Option<RerollChoices> {
         let others: Vec<u32> = held.iter().copied().filter(|&id| id != replaced).collect();
         let mut pool: Vec<&Modification> = self
             .candidates(dict_id, &others)
             .into_iter()
             .filter(|row| row.id != replaced)
             .collect();
-        let mut choices = [0; REROLL_CHOICES];
+        let mut choices = Vec::with_capacity(REROLL_CHOICES);
         let mut offered: u64 = 0;
-        for choice in &mut choices {
+        while choices.len() < REROLL_CHOICES {
             let fresh: Vec<&Modification> = pool
                 .iter()
                 .copied()
@@ -875,107 +936,34 @@ impl Modifications {
                 .collect();
             let from = if fresh.is_empty() { &pool } else { &fresh };
             let weights: Vec<u32> = from.iter().map(|row| weight(row.drop_weight)).collect();
-            let picked = from[rng.pick(&weights)?];
-            *choice = picked.id;
+            let Some(at) = rng.pick(&weights) else { break };
+            let picked = from[at];
+            choices.push(picked.id);
             offered |= 1 << picked.kind;
             pool.retain(|row| row.id != picked.id);
         }
-        Some(choices)
+        RerollChoices::new(&choices)
     }
 
-    /// The defects `dict_id` may get beside those it has: of the types its
-    /// mask names, none of a type it has, and with the modification a
-    /// defect requires among `modifications` (the item's own; its defaults
-    /// are counted too).
-    pub fn defect_candidates(
-        &self,
-        dict_id: u16,
-        modifications: &[u32],
-        defects: &[u32],
-    ) -> Vec<&Defect> {
-        let Some(item) = item_mods(dict_id) else {
-            return Vec::new();
-        };
-        let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
-        let has = |low: u32, high: u32| {
-            modifications
-                .iter()
-                .chain(defaults)
-                .any(|id| (low..=high).contains(id))
-        };
-        let taken = defects
+    /// `base`, a number at `path` of an item's config (`parameters/reload_time`),
+    /// after the changes of the item's `modifications` (its `{id, state}`,
+    /// defects too) to that key ([`apply`]). The item's default modifications
+    /// are not counted: [`WeaponParams::with_mods`](super::weapons::WeaponParams::with_mods)
+    /// is the caller, and no weapon's defaults touch the keys it reads.
+    pub fn modified(&self, modifications: &[(u32, bool)], path: &str, base: f32) -> f32 {
+        let changes: Vec<&Modifier> = modifications
             .iter()
-            .filter_map(|&id| self.defect(id))
-            .fold(0_u32, |mask, defect| mask | 1 << defect.kind);
-        self.defects
-            .iter()
-            .filter(|row| {
-                row.drop_weight > 0.0
-                    && item.defects & (1 << row.kind) != 0
-                    && taken & (1 << row.kind) == 0
-                    && row
-                        .required_modifications
-                        .is_none_or(|(low, high)| has(low, high))
-            })
-            .collect()
-    }
-
-    /// The chance, of 1, that an item at `condition` (0..=1) with
-    /// `defects` defects gets one more: that of the first slot it has no
-    /// defect in; 0 with every slot taken.
-    pub fn defect_chance(&self, condition: f32, defects: usize) -> f32 {
-        self.defect_slots
-            .get(defects)
-            .map_or(0.0, |slot| slot.chance(condition))
-    }
-
-    /// The roll made for an item a match wore down to `condition` (0..=1):
-    /// a defect for its first free slot, by that slot's chance, among the
-    /// defects the item may get, by drop weight.
-    pub fn roll_defect(
-        &self,
-        dict_id: u16,
-        modifications: &[u32],
-        defects: &[u32],
-        condition: f32,
-        rng: &mut Rng,
-    ) -> Option<u32> {
-        let chance = self.defect_chance(condition, defects.len());
-        if chance <= 0.0 || unit(rng) >= chance {
-            return None;
-        }
-        let candidates = self.defect_candidates(dict_id, modifications, defects);
-        let weights: Vec<u32> = candidates
-            .iter()
-            .map(|row| weight(row.drop_weight))
-            .collect();
-        rng.pick(&weights).map(|index| candidates[index].id)
-    }
-
-    /// What the item's wear is multiplied by: the product of `1 + value`
-    /// of its modifications' and defects' changes to `parameter`
-    /// (`degrade_per_match`, `degrade_per_use`, `degrade_per_death`; only
-    /// the "reliability" modifications change them). `modifications` are
-    /// the item's `{id, state}`; its defaults are counted too.
-    pub fn wear_factor(&self, dict_id: u16, modifications: &[(u32, bool)], parameter: &str) -> f32 {
-        let defaults = item_params(dict_id).map_or(&[][..], |params| params.default_modifications);
-        let path = format!("parameters/{parameter}");
-        let own = modifications.iter().copied();
-        let all = own.chain(defaults.iter().map(|&id| (id, false)));
-        let mut factor = 1.0_f32;
-        for (id, state) in all {
-            let modifiers = if state {
-                self.defect(id).map(|row| &row.modifiers)
-            } else {
-                self.modification(id).map(|row| &row.modifiers)
-            };
-            for modifier in modifiers.into_iter().flatten() {
-                if modifier.path == path && modifier.kind == 2 {
-                    factor *= 1.0 + modifier.value;
+            .filter_map(|&(id, state)| {
+                if state {
+                    self.defect(id).map(|row| &row.modifiers)
+                } else {
+                    self.modification(id).map(|row| &row.modifiers)
                 }
-            }
-        }
-        factor.max(0.0)
+            })
+            .flatten()
+            .filter(|modifier| modifier.path == path)
+            .collect();
+        apply(base, &changes)
     }
 
     /// What the modifications of one item add to a match's pay: its own
@@ -1015,6 +1003,110 @@ impl Modifications {
         }
         bonuses
     }
+}
+
+/// The lobby's tables of what each item can roll
+/// (`docs/notes/possible-bonuses.md`), derived from `files` with the
+/// server's rule ([`Modifications::candidates`] of an item that holds
+/// nothing), as the lobby's build takes them (`flash/lobby_menu/movie.json`,
+/// `derived`), each `(file name, tab-separated text)`:
+///
+/// - `ItemRolls.tsv`: a row an item that rolls anything, its `dict_id` and
+///   its kinds (`type_mask`), in the kinds' order;
+/// - `RollKinds.tsv`: a row a kind of some item's mask with modifications of
+///   a drop weight (those a roll gives), the property its line shows, its icon
+///   (`ui_desc.icon`) and those modifications' values as the cards print
+///   them (`ui_desc.props_list`), the most common (the weakest) first. The
+///   lobby's possible bonuses read the kinds of `ItemRolls`; its gold for the
+///   best roll (`ModificationRolls.isBest`) and the reroll window's range read
+///   them all by property;
+/// - `RollRows.tsv`: a row a modification, rolled or not, in the table's
+///   order: what the lobby's reroll preview draws from, and where its gold
+///   reads the most a property that does not roll gets
+///   (`ModificationRolls.isMost`).
+///
+/// An item, a kind, a mask or a value the data changes is the lobby's at its
+/// next build: nothing of it is kept by hand.
+pub fn lobby_rolls<F: GameFiles + ?Sized>(
+    files: &F,
+) -> Result<[(&'static str, String); 3], GameDataError> {
+    let file = |path: &str| {
+        files
+            .file(path)
+            .ok_or_else(|| GameDataError(format!("no {path}")))
+    };
+    let parsed = |what: &str, cause: ConfigError| GameDataError(format!("{what}: {}", cause.0));
+    let dictionary = Dictionary::parse(file(super::dictionary::PATH)?)
+        .map_err(|cause| parsed(super::dictionary::PATH, cause))?;
+    let table = Modifications::parse(
+        file(MODIFICATIONS_PATH)?,
+        file(CRAFT_PATH)?,
+        file(REROLL_PATH)?,
+    )
+    .map_err(|cause| parsed(MODIFICATIONS_PATH, cause))?;
+    let params = super::item_params::derive(files, &dictionary)?;
+    let mut items = String::from("dict_id\tkinds\n");
+    let mut taken: u64 = 0;
+    for item in derive_item_mods(files, &dictionary)? {
+        taken |= item.modifications;
+        let defaults = params
+            .iter()
+            .find(|row| row.dict_id == item.dict_id)
+            .map_or(&[][..], |row| row.default_modifications);
+        let kinds = table
+            .rolling(&item, [], defaults)
+            .fold(0_u64, |kinds, row| kinds | 1 << row.kind);
+        if kinds == 0 {
+            continue;
+        }
+        let kinds: Vec<String> = (0..64)
+            .filter(|kind| kinds & 1 << kind != 0)
+            .map(|kind| kind.to_string())
+            .collect();
+        items.push_str(&format!("{}\t{}\n", item.dict_id, kinds.join(" ")));
+    }
+    let mut kinds = String::from("kind\tprop\ticon\tvalues\n");
+    for kind in (0..64_u8).filter(|kind| taken & 1 << kind != 0) {
+        let mut rows: Vec<&Modification> = table
+            .modifications
+            .iter()
+            .filter(|row| row.kind == kind && row.drop_weight > 0.0)
+            .collect();
+        if rows.is_empty() {
+            continue;
+        }
+        rows.sort_by(|a, b| b.drop_weight.total_cmp(&a.drop_weight).then(a.id.cmp(&b.id)));
+        // The lobby draws by kind (`ItemRolls`, `RerollPreview`): a kind an item comes with
+        // is all rolled beside the built-in one, or not at all.
+        if let Some(other) = rows
+            .iter()
+            .find(|row| row.stacks_with_built_in != rows[0].stacks_with_built_in)
+        {
+            return Err(GameDataError(format!(
+                "modifications {} and {} roll one kind ({kind}), one of them beside a built-in one",
+                rows[0].id, other.id
+            )));
+        }
+        let shown = rows[0].shown;
+        if let Some(other) = rows.iter().find(|row| row.shown.property != shown.property) {
+            return Err(GameDataError(format!(
+                "modifications {} and {} roll one kind ({kind}) but show the properties {} and {}",
+                rows[0].id, other.id, shown.property, other.shown.property
+            )));
+        }
+        let values: Vec<String> = rows.iter().map(|row| row.shown.value.to_string()).collect();
+        kinds.push_str(&format!(
+            "{kind}\t{}\t{}\t{}\n",
+            shown.property,
+            shown.icon,
+            values.join(" ")
+        ));
+    }
+    let mut draws = String::from("list\tid:int\tkind:int\tweight:int\ticon:int\tprop:int\tvalue:String\n");
+    for r in &table.modifications {
+        draws.push_str(&format!("rows\t{}\t{}\t{}\t{}\t{}\t{}\n", r.id, r.kind, weight(r.drop_weight), r.shown.icon, r.shown.property, r.shown.value));
+    }
+    Ok([("ItemRolls.tsv", items), ("RollKinds.tsv", kinds), ("RollRows.tsv", draws)])
 }
 
 #[cfg(test)]

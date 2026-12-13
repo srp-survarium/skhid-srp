@@ -1,0 +1,13 @@
+# Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight
+# into the TAA's input, and the copy of it there is left out
+# (renderer-026g.md 10.1). The sites are sites_026g.tsv's; the logic is
+# taa_input_direct.rs.
+name = "taa_input_direct"
+patch = 291
+
+[[hook]]
+site = "postprocess.rewrite_target"
+handler = "on_rewrite_target"
+[[hook]]
+site = "postprocess.taa_input_copy"
+handler = "on_taa_input_copy"

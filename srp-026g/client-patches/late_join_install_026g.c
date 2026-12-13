@@ -12,51 +12,16 @@ struct lj_bindings {
     void *slot_callback;
 };
 
-#define PTR(at) (*(lj_u8 **)(at))
-#define WORD(at) (*(lj_u32 *)(at))
-
-/* Finalize each kit in roster order; later kits append without renumbering. */
-void lj_native_animations(lj_u8 *table, void (*append)(void *, void *),
-                          int (*less)(void *, void *)) {
-    lj_u8 *vector = table + 0xe044, *head = table + 0xe034;
-    lj_u8 **begin = (lj_u8 **)PTR(vector);
-    lj_u32 first = (lj_u32)(PTR(vector + 4) - PTR(vector)) / 4;
-    for (lj_u8 *node = PTR(head + 4); node != head;) {
-        lj_u8 *entry = node - 12;
-        lj_u32 id = WORD(entry + 8);
-        if (id >= first || begin[id] != entry) append(vector, entry);
-        if (PTR(node + 8)) {
-            node = PTR(node + 8);
-            while (PTR(node + 4)) node = PTR(node + 4);
-        } else {
-            lj_u8 *parent = PTR(node);
-            while (node == PTR(parent + 8)) {
-                node = parent;
-                parent = PTR(parent);
-            }
-            if (PTR(node + 8) != parent) node = parent;
-        }
-    }
-    lj_u32 count = (lj_u32)(PTR(vector + 4) - PTR(vector)) / 4;
-    for (lj_u32 i = first + 1; i < count; ++i) {
-        lj_u8 *entry = begin[i];
-        lj_u32 j = i;
-        while (j > first && less(entry, begin[j - 1])) {
-            begin[j] = begin[j - 1];
-            --j;
-        }
-        begin[j] = entry;
-    }
-    for (lj_u32 i = first; i < count; ++i) WORD(begin[i] + 8) = i;
-    table[0x10050] = 1;
-}
+#define APPEND_ANIMATIONS void lj_native_animations
+#include "append_animations_026g.h"
 
 /* The slot just bound put `added` nodes at the front of the list the world
  * saves its game objects by (core+0x18914; bind_slot_reserved in the
  * assembly). The states the game keeps to roll back to (core+0x2FBC the
  * oldest, item+0xC0BAC the next) were saved without them: their game-objects
  * bytes (the buffer at item+0xBDF30: +4 the bytes, +8 the room, +12 the
- * size; made by 0x3246D0 with room for 0x2000 and nothing to grow by) get
+ * size; made by 0x3246D0 with room for 0x2000, given the multithreaded
+ * allocator since patch 98, so it may grow, which this shift does not) get
  * the new nodes' bytes in front, so a state loaded later reads in step.
  * Such a node is a grenade or a trap that nobody has touched, and each
  * saves itself as one zero byte (grenade_core::serialize 0x303DA0,

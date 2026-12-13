@@ -1,9 +1,10 @@
 //! The admin's account moderation on the 0.26g page
 //! (`docs/notes/account-moderation.md`). The owner, 2026-10-20: "we need the
-//! ability to take away items in the admin panel", and the silver (gold for
-//! one of them) that players farmed taken out again.
+//! ability to take away items in the admin panel", and the silver that
+//! players farmed taken out again (the one currency: gold is gone, the
+//! owner's of 2026-11-08).
 //!
-//! - The Money tab: an account's silver and/or gold changed by a signed
+//! - The Money tab: an account's silver changed by a signed
 //!   amount, never below 0; a take of more than it has takes what it has,
 //!   and the page says how much that was.
 //! - The Take items tab: the account's items listed (name, dictionary id,
@@ -30,25 +31,32 @@
 //! (`GameAccounts::write_admin`: that account only, the database refusing
 //! is an error on the page), and then the account's open game is sent its
 //! account again, as after a purchase. No other account is touched.
+//!
+//! The Mute tab (`docs/notes/admin-chat-mute.md`) is one step: an account's
+//! chat muted for some hours or for good, with a reason its player is told,
+//! or lifted. The mute is the store's (a `session::Ban`, kept with the
+//! account like a ban); each one is an audit row.
 
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use session::v026g::account::Account;
 use session::v026g::moderation::{
     self, AdminAction, MoneyChange, Pick, TakeRefused, Taking, plan_take, take, take_key,
 };
-use session::{LockExt, ResetWrite};
+use session::{Ban, LockExt, ResetWrite};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::modifications::Modifications;
 
-use super::password_reset::date_utc;
 use super::v026g::Game;
-use super::{AdminView, Lang, Request, Web, clock_utc, delta, escape, unix_now};
+use super::{
+    AdminView, BadHours, Lang, Request, Web, ban_end, ban_until, clock_utc, date_utc, delta,
+    escape, unix_now,
+};
 
 /// The audit rows shown with an account.
-const HISTORY: usize = 8;
+pub(crate) const HISTORY: usize = 8;
 /// How long a preview's confirm is good for.
 const PLAN_LIFE: Duration = Duration::from_secs(10 * 60);
 /// The most previews waiting for their confirm; past it the oldest goes.
@@ -119,7 +127,6 @@ struct Card {
 pub(crate) struct MoneyView {
     user: String,
     silver: String,
-    gold: String,
     reason: String,
     shown: Option<MoneyShown>,
 }
@@ -192,83 +199,27 @@ fn signed(value: i64) -> String {
 }
 
 /// What the page says of a write ([`ResetWrite`]), after `done`.
-fn written_note(lang: Lang, written: &ResetWrite) -> String {
+pub(crate) fn written_note(lang: Lang, written: &ResetWrite) -> String {
     match written {
         ResetWrite::Written => String::new(),
-        ResetWrite::Pending => lang.tr(
-            " The database was busy: srp's saver writes it within seconds (the history below \
-             is shown next time).",
-            " База була зайнята: srp запише це за кілька секунд (історію нижче буде показано \
-             наступного разу).",
-        ),
-        ResetWrite::Failed(error) => lang.tr(
-            &format!(
-                " Error: the change stands in memory only: the database refused it ({error}). \
-                 srp retries the write; check its log."
-            ),
-            &format!(
-                " Помилка: зміна лише в пам'яті: база її не прийняла ({error}). srp повторить \
-                 запис; перевірте його журнал."
-            ),
-        ),
+        ResetWrite::Pending => lang.t(" The database was busy: srp's saver writes it within seconds (the history below is shown next time)."),
+        ResetWrite::Failed(error) => lang.tf(" Error: the change stands in memory only: the database refused it ({error}). srp retries the write; check its log.", &[("error", &error)]),
     }
 }
 
-fn log_write(peer: &str, what: &str, written: &ResetWrite) {
+pub(crate) fn log_write(peer: &str, what: &str, written: &ResetWrite) {
     match written {
         ResetWrite::Written => {}
         ResetWrite::Pending => {
-            log::warn!("Admin from {peer}: {what}: the database was busy; the saver writes it")
+            log::warn!(target: "admin","Admin {peer}: {what}: the database was busy; the saver writes it")
         }
-        ResetWrite::Failed(error) => log::error!(
-            "Admin from {peer}: {what}: made in memory but not written: {error}; the saver retries"
+        ResetWrite::Failed(error) => log::error!(target: "admin",
+            "Admin {peer}: {what}: made in memory but not written: {error}; the saver retries"
         ),
     }
 }
 
 impl Web {
-    /// The account the admin means: `#<id>`, a user name, or the character
-    /// name of one account only. Digits without `#` are a name, never an
-    /// id: a name that is not found, names several accounts, or is of an
-    /// account that has not signed in to 0.26g says so.
-    fn moderated(
-        &self,
-        game: &Game,
-        lang: Lang,
-        text: &str,
-    ) -> Result<(u32, Arc<Mutex<Account>>), String> {
-        let text = text.trim();
-        let no_such = || {
-            lang.tr(
-                "No 0.26g account has that id.",
-                "Жоден акаунт 0.26g не має такого id.",
-            )
-        };
-        if let Some(id) = text.strip_prefix('#') {
-            let id = id.trim().parse::<u32>().map_err(|_| no_such())?;
-            return game
-                .accounts
-                .get(id)
-                .map(|account| (id, account))
-                .ok_or_else(no_such);
-        }
-        if self.store.find_account(text).is_none()
-            && game
-                .accounts
-                .ranking()
-                .iter()
-                .filter(|row| row.1.eq_ignore_ascii_case(text))
-                .count()
-                > 1
-        {
-            return Err(lang.tr(
-                "More than one account has that character name: type its user name or #id.",
-                "Це ім'я персонажа мають кілька акаунтів: введіть ім'я для входу або #id.",
-            ));
-        }
-        self.find_026g(game, lang, text)
-    }
-
     /// The account's card. Locks the store's account, then the game's,
     /// one at a time: call it with neither locked.
     fn card(&self, game: &Game, account_id: u32) -> Card {
@@ -300,27 +251,21 @@ impl Web {
         let mut view = MoneyView {
             user: request.field("user").to_owned(),
             silver: request.field("silver").to_owned(),
-            gold: request.field("gold").to_owned(),
             reason: request.field("money_reason").to_owned(),
             shown: None,
         };
-        let Some(game) = &self.game else {
-            return (String::new(), view);
-        };
+        let game = &self.game;
         // The token alone (the page's first press): nothing asked yet.
         if view.user.is_empty() {
             return (String::new(), view);
         }
-        let (account_id, account) = match self.moderated(game, lang, &view.user) {
-            Ok(found) => found,
+        let (account_id, account) = match self.find_026g(game, lang, &view.user) {
+            Ok((named, account)) => (named.id, account),
             Err(message) => return (message, view),
         };
-        let (Some(silver), Some(gold)) = (delta(&view.silver), delta(&view.gold)) else {
+        let Some(silver) = delta(&view.silver) else {
             return (
-                lang.tr(
-                    "Silver and gold are whole numbers, + or -, or empty.",
-                    "Срібло і золото — цілі числа, + або -, або порожньо.",
-                ),
+                lang.t("Silver is a whole number, + or -, or empty."),
                 view,
             );
         };
@@ -334,7 +279,7 @@ impl Web {
         };
         let (change, applied) = {
             let mut account = account.locked();
-            let change = MoneyChange::plan(account_id, &account, silver, gold);
+            let change = MoneyChange::plan(account_id, &account, silver);
             let apply = confirm
                 && reason.is_some()
                 && !change.is_nothing()
@@ -349,8 +294,8 @@ impl Web {
         let message = if applied {
             let reason = reason.as_deref().unwrap_or_default();
             let action = change.action(unix_now(), peer, &card.name, reason);
-            log::info!(
-                "Admin from {peer}: money of {} ({:?}, account {account_id:#x}): {}; before {}, \
+            log::info!(target: "admin",
+                "Admin {peer}: money of {} ({:?}, account {account_id:#x}): {}; before {}, \
                  after {}; reason {reason:?}",
                 card.name,
                 card.login,
@@ -365,64 +310,22 @@ impl Web {
             let note = written_note(lang, &done);
             written = Some(done);
             view.silver.clear();
-            view.gold.clear();
             view.reason.clear();
-            lang.tr(
-                &format!(
-                    "{}: silver {} → {} ({}), gold {} → {} ({}).",
-                    card.name,
-                    grouped(change.silver.0.into()),
-                    grouped(change.silver.1.into()),
-                    signed(change.silver_change()),
-                    grouped(change.gold.0.into()),
-                    grouped(change.gold.1.into()),
-                    signed(change.gold_change()),
-                ),
-                &format!(
-                    "{}: срібло {} → {} ({}), золото {} → {} ({}).",
-                    card.name,
-                    grouped(change.silver.0.into()),
-                    grouped(change.silver.1.into()),
-                    signed(change.silver_change()),
-                    grouped(change.gold.0.into()),
-                    grouped(change.gold.1.into()),
-                    signed(change.gold_change()),
-                ),
-            ) + &note
-        } else if silver == 0 && gold == 0 {
-            lang.tr(
-                "Type the silver and/or gold to add (+) or take (-). The balance is below.",
-                "Введіть срібло та/або золото, щоб додати (+) чи забрати (-). Баланс нижче.",
-            )
+            lang.tf("{0}: silver {1} → {2} ({3}).", &[("0", &card.name), ("1", &grouped(change.silver.0.into())), ("2", &grouped(change.silver.1.into())), ("3", &signed(change.silver_change()))]) + &note
+        } else if silver == 0 {
+            lang.t("Type the silver to add (+) or take (-). The balance is below.")
         } else if change.is_nothing() {
-            lang.tr(
-                "Nothing would change: the account has none of it left to take.",
-                "Нічого не зміниться: в акаунта цього вже немає.",
-            )
+            lang.t("Nothing would change: the account has none of it left to take.")
         } else if confirm && reason.is_none() {
-            lang.tr(
-                "A reason is required: nothing was changed.",
-                "Потрібна причина: нічого не змінено.",
-            )
+            lang.t("A reason is required: nothing was changed.")
         } else if confirm && issued.is_none() {
             used_or_old(lang)
         } else if confirm {
-            lang.tr(
-                "The account changed since the preview, or the fields did: nothing was changed. \
-                 Check the new preview below and apply again.",
-                "Акаунт або поля змінилися після перегляду: нічого не змінено. Перевірте новий \
-                 перегляд нижче і застосуйте знову.",
-            )
+            lang.t("The account changed since the preview, or the fields did: nothing was changed. Check the new preview below and apply again.")
         } else if reason.is_none() {
-            lang.tr(
-                "Check the change below; type a reason to apply it.",
-                "Перевірте зміну нижче; введіть причину, щоб застосувати її.",
-            )
+            lang.t("Check the change below; type a reason to apply it.")
         } else {
-            lang.tr(
-                "Check the change below, then press Apply. Nothing is changed until then.",
-                "Перевірте зміну нижче, потім натисніть «Застосувати». Доти нічого не змінено.",
-            )
+            lang.t("Check the change below, then press Apply. Nothing is changed until then.")
         };
         let plan = (!applied && !change.is_nothing() && reason.is_some())
             .then(|| self.plans.issue(change.key()))
@@ -446,31 +349,23 @@ impl Web {
             reason: request.field("items_reason").to_owned(),
             ..ItemsView::default()
         };
-        let Some(game) = &self.game else {
-            return (String::new(), view);
-        };
+        let game = &self.game;
         if view.user.is_empty() {
-            let message = lang.tr(
-                "Type the account: its user name, its character name, or #id.",
-                "Введіть акаунт: ім'я для входу, ім'я персонажа або #id.",
-            );
+            let message = lang.t("Type the account: its user name, its character name, or #id.");
             return (message, view);
         }
-        let (account_id, account) = match self.moderated(game, lang, &view.user) {
-            Ok(found) => found,
+        let (account_id, account) = match self.find_026g(game, lang, &view.user) {
+            Ok((named, account)) => (named.id, account),
             Err(message) => return (message, view),
         };
         let bad_item = |text: &str| {
-            lang.tr(
-                &format!("{text:?} is not an item id: nothing was changed."),
-                &format!("{text:?} — не id предмета: нічого не змінено."),
+            lang.tf(
+                "{text} is not an item id: nothing was changed.",
+                &[("text", &format!("{text:?}"))],
             )
         };
         let bad_units = || {
-            lang.tr(
-                "Units are a whole number above 0, or empty for all of it.",
-                "Одиниці — ціле число більше 0, або порожньо — усе.",
-            )
+            lang.t("Units are a whole number above 0, or empty for all of it.")
         };
         let mut picks = Vec::new();
         for text in request.fields("take") {
@@ -521,12 +416,7 @@ impl Web {
         view.card = Some(card.clone());
         let mut written = None;
         let message = match planned {
-            None => lang.tr(
-                "Tick the items to take (and the units of a stack, or all of it), type a \
-                 reason, then press Preview.",
-                "Позначте предмети (і кількість одиниць купи, або всю), введіть причину, потім \
-                 натисніть «Переглянути».",
-            ),
+            None => lang.t("Tick the items to take (and the units of a stack, or all of it), type a reason, then press Preview."),
             Some(Err(refused)) => refused_text(lang, refused),
             Some(Ok(plan)) => {
                 let message = if applied {
@@ -539,8 +429,8 @@ impl Web {
                         &card.name,
                         reason,
                     );
-                    log::info!(
-                        "Admin from {peer}: items of {} ({:?}, account {account_id:#x}) taken: \
+                    log::info!(target: "admin",
+                        "Admin {peer}: items of {} ({:?}, account {account_id:#x}) taken: \
                          {}; before {}; after {}; reason {reason:?}",
                         card.name,
                         card.login,
@@ -554,36 +444,17 @@ impl Web {
                     let note = written_note(lang, &done);
                     written = Some(done);
                     view.reason.clear();
-                    lang.tr(
-                        &format!("{}: {} item(s) taken.", card.name, plan.len()),
-                        &format!("{}: забрано предметів: {}.", card.name, plan.len()),
-                    ) + &note
+                    lang.tf("{0}: {1} item(s) taken.", &[("0", &card.name), ("1", &plan.len())]) + &note
                 } else if confirm && reason.is_none() {
-                    lang.tr(
-                        "A reason is required: nothing was changed.",
-                        "Потрібна причина: нічого не змінено.",
-                    )
+                    lang.t("A reason is required: nothing was changed.")
                 } else if confirm && issued.is_none() {
                     used_or_old(lang)
                 } else if confirm {
-                    lang.tr(
-                        "The items or the choice changed since the preview: nothing was \
-                         changed. Check the new preview below and apply again.",
-                        "Предмети або вибір змінилися після перегляду: нічого не змінено. \
-                         Перевірте новий перегляд нижче і застосуйте знову.",
-                    )
+                    lang.t("The items or the choice changed since the preview: nothing was changed. Check the new preview below and apply again.")
                 } else if reason.is_none() {
-                    lang.tr(
-                        "Check what would be taken below; type a reason to apply it.",
-                        "Перевірте нижче, що буде забрано; введіть причину, щоб застосувати.",
-                    )
+                    lang.t("Check what would be taken below; type a reason to apply it.")
                 } else {
-                    lang.tr(
-                        "Check what would be taken below, then press Apply. Nothing is changed \
-                         until then.",
-                        "Перевірте нижче, що буде забрано, потім натисніть «Застосувати». Доти \
-                         нічого не змінено.",
-                    )
+                    lang.t("Check what would be taken below, then press Apply. Nothing is changed until then.")
                 };
                 let token = (!applied && reason.is_some())
                     .then(|| self.plans.issue(take_key(account_id, &plan)))
@@ -613,46 +484,155 @@ impl Web {
         game.accounts
             .admin_actions(account_id, HISTORY, written.is_none())
     }
+
+    /// The Mute tab (`docs/notes/admin-chat-mute.md`): an account's chat
+    /// muted for some hours or for good, with a reason its player is told,
+    /// or the mute lifted. It holds from the account's next line; each one
+    /// is in the audit trail.
+    pub(crate) fn admin_chat_mute(&self, request: &Request, peer: &str) -> String {
+        let lang = request.lang;
+        let game = &self.game;
+        // A row's Unmute button of the list (`unmute_id`), or the fields.
+        let (user, unmute) = match request.field("unmute_id") {
+            "" => (request.field("mute_user"), request.field("unmute") == "1"),
+            id => (id, true),
+        };
+        // The token alone (the page's first press): nothing asked yet.
+        if user.trim().is_empty() {
+            return String::new();
+        }
+        let now = unix_now();
+        let ask = match mute_ask(
+            unmute,
+            request.field("mute_hours"),
+            request.field("mute_reason"),
+            now,
+        ) {
+            Ok(ask) => ask,
+            Err(MuteRefused::Hours) => return BadHours::text(lang),
+            Err(MuteRefused::NoReason) => {
+                return lang.t("A reason is required: the player is told it.");
+            }
+        };
+        let (named, account) = match self.find_026g(game, lang, user) {
+            Ok(found) => found,
+            Err(message) => return message,
+        };
+        let account_id = named.id;
+        let name = account.locked().name.clone();
+        drop(account);
+        let before = self.store.chat_ban(account_id);
+        let (message, after, reason) = match ask {
+            MuteAsk::Mute(ban) => {
+                let message = lang.tf("{name}'s chat muted {0}.", &[("name", &named), ("0", &ban_end(lang, &ban))]);
+                let after = Some(ban.clone());
+                let reason = ban.reason.clone();
+                self.store.mute_chat(account_id, ban);
+                (message, after, reason)
+            }
+            MuteAsk::Unmute => {
+                if !self.store.unmute_chat(account_id) {
+                    return lang.tf("{name}'s chat was not muted.", &[("name", &named)]);
+                }
+                let message = lang.tf("{name}'s chat unmuted.", &[("name", &named)]);
+                (message, None, String::new())
+            }
+        };
+        let state = |ban: &Option<Ban>| match ban {
+            None => "not muted".to_owned(),
+            Some(ban) => ban_end(Lang::En, ban),
+        };
+        let action = AdminAction {
+            at: now,
+            admin: peer.to_owned(),
+            account_id,
+            account: name.clone(),
+            kind: "chat_mute".to_owned(),
+            change: match &after {
+                Some(_) => "chat muted".to_owned(),
+                None => "chat unmuted".to_owned(),
+            },
+            reason,
+            before: state(&before),
+            after: state(&after),
+        };
+        log::warn!(target: "admin",
+            "Admin {peer}: {} of {name} ({account_id:#x}): {} -> {}; reason {:?}",
+            action.change,
+            action.before,
+            action.after,
+            action.reason
+        );
+        let done = game.accounts.write_admin(account_id, action);
+        log_write(
+            peer,
+            &format!("chat mute of account {account_id:#x}"),
+            &done,
+        );
+        message + &written_note(lang, &done)
+    }
+}
+
+/// What the Mute tab asks ([`mute_ask`]).
+#[derive(Debug, PartialEq, Eq)]
+enum MuteAsk {
+    Mute(Ban),
+    Unmute,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum MuteRefused {
+    /// Not hours a ban takes ([`ban_until`]).
+    Hours,
+    /// A mute needs a reason: its player is told it.
+    NoReason,
+}
+
+/// The Mute tab's fields as what they ask, at `now` (Unix seconds): the
+/// Unmute button, or a mute of `hours` ([`ban_until`]) for `reason`
+/// ([`moderation::clean_reason`]).
+fn mute_ask(unmute: bool, hours: &str, reason: &str, now: u64) -> Result<MuteAsk, MuteRefused> {
+    if unmute {
+        return Ok(MuteAsk::Unmute);
+    }
+    let until = ban_until(hours, now).map_err(|BadHours| MuteRefused::Hours)?;
+    let reason = moderation::clean_reason(reason).ok_or(MuteRefused::NoReason)?;
+    Ok(MuteAsk::Mute(Ban { until, reason, told: None }))
+}
+
+/// The Mute tab's panel.
+pub(crate) fn mute_panel(lang: Lang, view: &AdminView) -> String {
+    format!(
+        "<div class=\"panel p-mute\">\
+         <label for=mu>{}</label><input id=mu name=mute_user maxlength=99>\
+         <label for=mh>{}</label><input id=mh name=mute_hours inputmode=numeric placeholder=24>\
+         <label for=mr>{}</label><input id=mr name=mute_reason maxlength=100>\
+         <small>{}</small><br>\
+         <button>{}</button> <button name=unmute value=1 class=quiet>{}</button>\
+         <h2>{}</h2>{}</div>",
+        crate::ACCOUNT_FIELD,
+        lang.t("Hours (empty: for good)"),
+        lang.t("Reason (the player is told it)"),
+        lang.t("Nobody gets its chat lines, on any channel; it gets \"muted for &lt;reason&gt;\" (or \"muted until &lt;time&gt; UTC: &lt;reason&gt;\") back instead. Unmute needs the account only."),
+        lang.t("Mute"),
+        lang.t("Unmute"),
+        lang.t("Chat mutes"),
+        view.mutes,
+    )
 }
 
 /// A confirm whose token is not good (used already, or too old).
 fn used_or_old(lang: Lang) -> String {
-    lang.tr(
-        "This preview was used already or is older than 10 minutes: nothing was changed. \
-         Check the new preview below and apply again.",
-        "Цей перегляд уже використано або він старший за 10 хвилин: нічого не змінено. \
-         Перевірте новий перегляд нижче і застосуйте знову.",
-    )
+    lang.t("This preview was used already or is older than 10 minutes: nothing was changed. Check the new preview below and apply again.")
 }
 
 fn refused_text(lang: Lang, refused: TakeRefused) -> String {
     match refused {
-        TakeRefused::Nothing => lang.tr("No item was ticked.", "Жоден предмет не позначено."),
-        TakeRefused::TooMany => lang.tr(
-            &format!("At most {} items at once.", moderation::MAX_TAKEN_ITEMS),
-            &format!(
-                "Щонайбільше {} предметів за раз.",
-                moderation::MAX_TAKEN_ITEMS
-            ),
-        ),
-        TakeRefused::NoSuchItem(item_id) => lang.tr(
-            &format!(
-                "The account has no item {item_id} now (sold or taken meanwhile): nothing was \
-                 changed. Check the list again."
-            ),
-            &format!(
-                "В акаунта зараз немає предмета {item_id} (продано чи забрано): нічого не \
-                 змінено. Перевірте список знову."
-            ),
-        ),
-        TakeRefused::Twice(item_id) => lang.tr(
-            &format!("Item {item_id} is named twice."),
-            &format!("Предмет {item_id} вказано двічі."),
-        ),
-        TakeRefused::NoUnits(item_id) => lang.tr(
-            &format!("0 units of item {item_id}: leave it empty for all of it."),
-            &format!("0 одиниць предмета {item_id}: залиште порожнім, щоб забрати все."),
-        ),
+        TakeRefused::Nothing => lang.t("No item was ticked."),
+        TakeRefused::TooMany => lang.tf("At most {0} items at once.", &[("0", &moderation::MAX_TAKEN_ITEMS)]),
+        TakeRefused::NoSuchItem(item_id) => lang.tf("The account has no item {item_id} now (sold or taken meanwhile): nothing was changed. Check the list again.", &[("item_id", &item_id)]),
+        TakeRefused::Twice(item_id) => lang.tf("Item {item_id} is named twice.", &[("item_id", &item_id)]),
+        TakeRefused::NoUnits(item_id) => lang.tf("0 units of item {item_id}: leave it empty for all of it.", &[("item_id", &item_id)]),
     }
 }
 
@@ -717,56 +697,44 @@ fn rows_of(account: &Account, kept: impl Fn(u32) -> (bool, String)) -> Vec<Row> 
 
 fn card_table(lang: Lang, card: &Card) -> String {
     let online = if card.online {
-        lang.tr(
-            "yes: its game is sent the change at once",
-            "так: гра отримає зміну одразу",
-        )
+        lang.t("yes: its game is sent the change at once")
     } else {
-        lang.tr(
-            "no: it sees the change at its next sign-in",
-            "ні: побачить зміну при наступному вході",
-        )
+        lang.t("no: it sees the change at its next sign-in")
     };
     format!(
         "<tr><th>{}</th><td>{}</td></tr>\
          <tr><th>{}</th><td>{}</td></tr>\
          <tr><th>{}</th><td>{} ({:#x})</td></tr>\
          <tr><th>{}</th><td>{}</td></tr>",
-        lang.tr("User name", "Ім'я для входу"),
+        lang.tc("sign-in", "User name"),
         escape(&card.login),
-        lang.tr("Character", "Персонаж"),
+        lang.t("Character"),
         escape(&card.name),
-        lang.tr("Account id", "Id акаунта"),
+        lang.t("Account id"),
         card.id,
         card.id,
-        lang.tr("In the game now", "Зараз у грі"),
+        lang.t("In the game now"),
         escape(&online),
     )
 }
 
 fn history_table(lang: Lang, history: &Result<Vec<AdminAction>, String>) -> String {
-    let title = lang.tr(
-        "Earlier moderation of this account",
-        "Попередня модерація цього акаунта",
-    );
+    let title = lang.t("Earlier moderation of this account");
     match history {
         Err(error) => format!(
             "<p><small>{title}: {}</small></p>",
-            escape(&lang.tr(
-                &format!("not shown ({error})"),
-                &format!("не показано ({error})"),
-            ))
+            escape(&lang.tf("not shown ({error})", &[("error", &error)]))
         ),
         Ok(rows) if rows.is_empty() => format!(
             "<p><small>{title}: {}</small></p>",
-            lang.tr("none", "немає")
+            lang.t("none")
         ),
         Ok(rows) => {
             let lines: String = rows
                 .iter()
                 .map(|row| {
                     format!(
-                        "<tr><td>{} {}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
+                        "<tr><td class=nowrap>{} {}</td><td class=nowrap>{}</td><td class=text>{}</td><td class=text>{}</td></tr>",
                         date_utc(row.at),
                         clock_utc(row.at),
                         escape(&row.kind),
@@ -778,9 +746,9 @@ fn history_table(lang: Lang, history: &Result<Vec<AdminAction>, String>) -> Stri
             format!(
                 "<h3>{title}</h3><div class=scroll><table><tr><th>UTC</th><th>{}</th><th>{}</th>\
                  <th>{}</th></tr>{lines}</table></div>",
-                lang.tr("What", "Що"),
-                lang.tr("Change", "Зміна"),
-                lang.tr("Reason", "Причина"),
+                lang.t("What"),
+                lang.tc("what", "Change"),
+                lang.t("Reason"),
             )
         }
     }
@@ -791,7 +759,7 @@ fn history_table(lang: Lang, history: &Result<Vec<AdminAction>, String>) -> Stri
 pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
     let money = &view.money;
     let shown = match &money.shown {
-        Some(shown) if !view.token.is_empty() => {
+        Some(shown) if view.signed() => {
             let change = &shown.change;
             let line = |before: u32, after: u32, made: i64, asked: i64| {
                 let mut text = format!(
@@ -801,47 +769,34 @@ pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
                     signed(made)
                 );
                 if made != asked {
-                    text += &lang.tr(
-                        &format!("; {} asked, never below 0", signed(asked)),
-                        &format!("; просили {}, не нижче 0", signed(asked)),
-                    );
+                    text += &lang.tf("; {0} asked, never below 0", &[("0", &signed(asked))]);
                 }
                 text
             };
             let button = if shown.confirmable {
                 format!(
                     "<button name=confirm value=1>{}</button>",
-                    escape(&lang.tr(
-                        &format!("Apply to {}", shown.card.name),
-                        &format!("Застосувати до {}", shown.card.name),
-                    ))
+                    escape(&lang.tf("Apply to {0}", &[("0", &shown.card.name)]))
                 )
             } else {
                 String::new()
             };
             format!(
                 "<h3>{}</h3><table>{}\
-                 <tr><th>{}</th><td>{}</td></tr><tr><th>{}</th><td>{}</td></tr></table>\
+                 <tr><th>{}</th><td>{}</td></tr></table>\
                  {}{button}{}",
                 if shown.applied {
-                    lang.tr("Done", "Зроблено")
+                    lang.t("Done")
                 } else {
-                    lang.tr("Preview", "Перегляд")
+                    lang.t("Preview")
                 },
                 card_table(lang, &shown.card),
-                lang.tr("Silver", "Срібло"),
+                lang.t("Silver"),
                 escape(&line(
                     change.silver.0,
                     change.silver.1,
                     change.silver_change(),
-                    change.asked.0
-                )),
-                lang.tr("Gold", "Золото"),
-                escape(&line(
-                    change.gold.0,
-                    change.gold.1,
-                    change.gold_change(),
-                    change.asked.1
+                    change.asked
                 )),
                 shown
                     .plan
@@ -857,30 +812,16 @@ pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
         "<div class=\"panel p-money\">\
          <label for=u>{}</label><input id=u name=user maxlength=99 value=\"{}\">\
          <label for=s>{}</label><input id=s name=silver placeholder=-100000 value=\"{}\">\
-         <label for=g>{}</label><input id=g name=gold placeholder=+500 value=\"{}\">\
          <label for=mr>{}</label><input id=mr name=money_reason maxlength=200 value=\"{}\">\
          <small>{}</small><br><button>{}</button>{shown}</div>",
-        lang.tr(
-            "Account: user name, character name or #id",
-            "Акаунт: ім'я для входу, ім'я персонажа або #id"
-        ),
+        crate::ACCOUNT_FIELD,
         escape(&money.user),
-        lang.tr("Silver, + or -", "Срібло, + або -"),
+        lang.t("Silver, + or -"),
         escape(&money.silver),
-        lang.tr("Gold, + or -", "Золото, + або -"),
-        escape(&money.gold),
-        lang.tr(
-            "Reason (required; only admins see it)",
-            "Причина (обов'язково; бачать лише адміни)"
-        ),
+        lang.t("Reason (required; only admins see it)"),
         escape(&money.reason),
-        lang.tr(
-            "Preview shows the balance before and after; nothing changes until Apply. A \
-             balance never goes below 0. An open game shows the change at once.",
-            "Перегляд показує баланс до і після; нічого не змінюється до «Застосувати». \
-             Баланс не буває нижче 0. Відкрита гра одразу покаже зміну."
-        ),
-        lang.tr("Preview", "Переглянути"),
+        lang.t("Preview shows the balance before and after; nothing changes until Apply. A balance never goes below 0. An open game shows the change at once."),
+        lang.tc("button", "Preview"),
     )
 }
 
@@ -888,7 +829,7 @@ pub(crate) fn money_panel(lang: Lang, view: &AdminView) -> String {
 pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
     let items = &view.items;
     let body = match &items.card {
-        Some(card) if !view.token.is_empty() => {
+        Some(card) if view.signed() => {
             let plan = match &items.plan {
                 Some((plan, token)) => {
                     let lines: String = plan
@@ -906,32 +847,16 @@ pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
                                 })
                                 .unwrap_or_default();
                             let what = if !taking.is_stack {
-                                lang.tr("the item", "предмет")
+                                lang.t("the item")
                             } else if taking.whole() {
-                                lang.tr(
-                                    &format!("all {} units", grouped(taking.had.into())),
-                                    &format!("усі {} од.", grouped(taking.had.into())),
-                                )
+                                lang.tf("all {0} units", &[("0", &grouped(taking.had.into()))])
                             } else {
-                                lang.tr(
-                                    &format!(
-                                        "{} of {} units ({} left)",
-                                        grouped(taking.taken.into()),
-                                        grouped(taking.had.into()),
-                                        grouped((taking.had - taking.taken).into())
-                                    ),
-                                    &format!(
-                                        "{} з {} од. (залишиться {})",
-                                        grouped(taking.taken.into()),
-                                        grouped(taking.had.into()),
-                                        grouped((taking.had - taking.taken).into())
-                                    ),
-                                )
+                                lang.tf("{0} of {1} units ({2} left)", &[("0", &grouped(taking.taken.into())), ("1", &grouped(taking.had.into())), ("2", &grouped((taking.had - taking.taken).into()))])
                             };
                             let kits = if taking.worn_in.is_empty() || !taking.whole() {
                                 String::new()
                             } else {
-                                lang.tr("taken off its kits", "знято з комплектів")
+                                lang.t("taken off its kits")
                             };
                             format!(
                                 "<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td></tr>",
@@ -945,10 +870,7 @@ pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
                     let button = if items.confirmable {
                         format!(
                             "<button name=confirm value=1>{}</button>",
-                            escape(&lang.tr(
-                                &format!("Apply: take them from {}", card.name),
-                                &format!("Застосувати: забрати в {}", card.name),
-                            ))
+                            escape(&lang.tf("Apply: take them from {0}", &[("0", &card.name)]))
                         )
                     } else {
                         String::new()
@@ -961,14 +883,14 @@ pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
                         "<h3>{}</h3><div class=scroll><table><tr><th>{}</th><th>{}</th>\
                          <th>{}</th><th>{}</th></tr>{lines}</table></div>{token}{button}",
                         if items.applied {
-                            lang.tr("Taken", "Забрано")
+                            lang.t("Taken")
                         } else {
-                            lang.tr("Would be taken", "Буде забрано")
+                            lang.t("Would be taken")
                         },
-                        lang.tr("Item", "Предмет"),
-                        lang.tr("Item id", "Id предмета"),
-                        lang.tr("Taken", "Забрано"),
-                        lang.tr("Kits", "Комплекти"),
+                        lang.t("Item"),
+                        lang.t("Item id"),
+                        lang.t("Taken"),
+                        lang.t("Kits"),
                     )
                 }
                 None => String::new(),
@@ -982,20 +904,17 @@ pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
                             format!(
                                 "{} <input name=u{} value=\"{}\" inputmode=numeric placeholder={} \
                              class=units>",
-                                escape(&lang.tr(
-                                    &format!("{} units", grouped(row.amount.into())),
-                                    &format!("{} од.", grouped(row.amount.into())),
-                                )),
+                                escape(&lang.tf("{0} units", &[("0", &grouped(row.amount.into()))])),
                                 row.item_id,
                                 escape(&row.units),
-                                escape(&lang.tr("all", "усі")),
+                                escape(&lang.t("all")),
                             )
                         } else {
                             format!("{} %", row.amount)
                         };
                         let mut extras = row.modifications.clone();
                         extras.extend(row.upgrades.iter().map(|id| {
-                            lang.tr(&format!("cosmetic {id}"), &format!("косметика {id}"))
+                            lang.tf("cosmetic {id}", &[("id", &id)])
                         }));
                         format!(
                             "<tr><td><input type=checkbox name=take value={}{} aria-label=\"{}\">\
@@ -1022,21 +941,16 @@ pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
                  <h3>{}</h3><p><small>{}</small></p><div class=scroll><table class=items>\
                  <tr><th></th><th>{}</th><th>{}</th><th>{}</th><th>{}</th><th>{}</th>\
                  <th>{}</th></tr>{rows}</table></div>{history}",
-                lang.tr("Account", "Акаунт"),
+                lang.t("Account"),
                 card_table(lang, card),
-                lang.tr("Items", "Предмети"),
-                lang.tr(
-                    "Tick what to take. A stack takes the units typed, or all of it when \
-                     empty. Kit * is the one it plays.",
-                    "Позначте, що забрати. З купи береться введена кількість, або вся, якщо \
-                     порожньо. Комплект * — той, яким грає."
-                ),
-                lang.tr("Name", "Назва"),
-                lang.tr("Dict id", "Id словника"),
-                lang.tr("Item id", "Id предмета"),
-                lang.tr("Units / condition", "Одиниці / стан"),
-                lang.tr("Worn", "Вдягнено"),
-                lang.tr("Modifications", "Модифікації"),
+                lang.t("Items"),
+                lang.t("Tick what to take. A stack takes the units typed, or all of it when empty. Kit * is the one it plays."),
+                lang.t("Name"),
+                lang.t("Dict id"),
+                lang.t("Item id"),
+                lang.t("Units / condition"),
+                lang.t("Worn"),
+                lang.t("Modifications"),
             )
         }
         _ => String::new(),
@@ -1046,24 +960,42 @@ pub(crate) fn items_panel(lang: Lang, view: &AdminView) -> String {
          <label for=iu2>{}</label><input id=iu2 name=items_user maxlength=99 value=\"{}\">\
          <label for=ir>{}</label><input id=ir name=items_reason maxlength=200 value=\"{}\">\
          <small>{}</small><br><button>{}</button>{body}</div>",
-        lang.tr(
-            "Account: user name, character name or #id",
-            "Акаунт: ім'я для входу, ім'я персонажа або #id"
-        ),
+        crate::ACCOUNT_FIELD,
         escape(&items.user),
-        lang.tr(
-            "Reason (required; only admins see it)",
-            "Причина (обов'язково; бачать лише адміни)"
-        ),
+        lang.t("Reason (required; only admins see it)"),
         escape(&items.reason),
-        lang.tr(
-            "First the list, then a preview of what is taken; nothing changes until Apply. \
-             A worn item is taken off every kit, as when it is sold. An open game shows the \
-             change at once.",
-            "Спершу список, потім перегляд того, що буде забрано; нічого не змінюється до \
-             «Застосувати». Вдягнений предмет знімається з усіх комплектів, як при продажу. \
-             Відкрита гра одразу покаже зміну."
-        ),
-        lang.tr("List / preview", "Список / перегляд"),
+        lang.t("First the list, then a preview of what is taken; nothing changes until Apply. A worn item is taken off every kit, as when it is sold. An open game shows the change at once."),
+        lang.t("List / preview"),
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_mute_tabs_fields_parse_to_what_they_ask() {
+        let now = 1_000;
+        let mute = |until, reason: &str| {
+            Ok(MuteAsk::Mute(Ban {
+                until,
+                reason: reason.to_owned(),
+                told: None,
+            }))
+        };
+        assert_eq!(mute_ask(false, "", " spam ", now), mute(None, "spam"));
+        assert_eq!(
+            mute_ask(false, " 2 ", "spam", now),
+            mute(Some(now + 7200), "spam")
+        );
+        assert_eq!(
+            mute_ask(false, "soon", "spam", now),
+            Err(MuteRefused::Hours)
+        );
+        assert_eq!(mute_ask(false, "2", "  ", now), Err(MuteRefused::NoReason));
+        // Control characters go; the reason is one line.
+        assert_eq!(mute_ask(false, "", "a\nb", now), mute(None, "a b"));
+        // Unmute needs nothing else.
+        assert_eq!(mute_ask(true, "soon", "", now), Ok(MuteAsk::Unmute));
+    }
 }

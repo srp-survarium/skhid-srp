@@ -4,7 +4,8 @@ package survarium
    import flash.display.DisplayObject;
    import flash.display.Stage;
    import survarium.constants.CharCode;
-   
+   import survarium.data.LocalizationData;
+
    public class Util
    {
       
@@ -49,9 +50,56 @@ package survarium
          return color;
       }
       
+      // A fraction as a card's percentage, to two decimals: 0.018 -> 1.8 (0.018 * 100 alone is
+      // 1.7999999999999998).
+      public static function percent(fraction:Number) : Number
+      {
+         return Math.round(fraction * 10000) / 100;
+      }
+
+      // `n` at `digits` decimals as the cards and tooltips print it, the trailing zeros dropped
+      // ("8.2", "5", "-0.25") unless `zeros` ("8.0"), never "-0". Its digits are whole numbers'
+      // text: Scaleform's Number.toString prints a rounded fraction's binary tail (the speed
+      // tooltip's weight read "-8.1999999999999999%"), so no fraction goes through it.
+      public static function fixed(n:Number, digits:int, zeros:Boolean = false) : String
+      {
+         if(!isFinite(n)) return String(n);
+         var scale:Number = Math.pow(10,digits);
+         var units:Number = Math.round(Math.abs(n) * scale);
+         var fraction:String = (units % scale).toString();
+         while(fraction.length < digits) fraction = "0" + fraction;
+         if(!zeros) fraction = fraction.replace(/0+$/,"");
+         var text:String = Math.floor(units / scale).toString() + (fraction.length > 0 ? "." + fraction : "");
+         return (n < 0 && units != 0 ? "-" : "") + text;
+      }
+
+      // `value` signed, in `unit`'s text (a dictionary format, %1$s the number), at `digits`
+      // decimals: "-8.2%", "+5%", "+0.25s"; no sign when it rounds to 0. The game's embedded
+      // font has the ASCII minus, not U+2212.
+      public static function signed(value:Number, digits:int, unit:String) : String
+      {
+         var text:String = fixed(Math.abs(value),digits);
+         return (text == "0" ? "" : value < 0 ? "-" : "+") + LocalizationData.format(unit,text);
+      }
+
+      // A fraction as a signed percentage at one decimal: -0.082 -> "-8.2%", 0.05 -> "+5%".
+      public static function signedPercent(fraction:Number) : String
+      {
+         return signed(fraction * 100,1,"st_srp_unit_percent");
+      }
+
       public static function styledChar(value:String, style:String) : String
       {
          return "<" + style + ">" + value + "</" + style + ">";
+      }
+
+      // Text a player typed (a name, a clan tag, a kit's name, a chat line) as the text of HTML:
+      // shown as typed, none of it read as markup, in a tag's text or an attribute. The game's
+      // HTML parser decodes all five (its table at 0x8A8C00: gt; lt; amp; apos; quot;). The
+      // lobby chat's name link URL-encodes its href all the same (Chat.linked).
+      public static function escapeHtml(value:String) : String
+      {
+         return String(value).split("&").join("&amp;").split("<").join("&lt;").split(">").join("&gt;").split("\"").join("&quot;").split("'").join("&apos;");
       }
       
       public static function getIntString(value:int) : String
@@ -101,7 +149,7 @@ package survarium
             }
             else
             {
-               return String(int(number / 0.01) * 0.01);
+               return fixed(int(number / 0.01) / 100,2);
             }
          }
          else if(value < 1000000)

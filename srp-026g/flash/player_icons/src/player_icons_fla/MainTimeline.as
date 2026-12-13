@@ -25,7 +25,6 @@ package player_icons_fla
    import flash.utils.*;
    import flash.xml.*;
    import scaleform.gfx.Extensions;
-   import survarium.Util;
    import survarium.controls.HUDIconLayer;
    import survarium.controls.HUDMarker;
    
@@ -37,6 +36,15 @@ package player_icons_fla
       public var movingLeft:Boolean;
       
       public var lastPosY:Number;
+
+      // force_interface_hidden's state, for the layer frame 1 makes.
+      public var objectsForced:Boolean = false;
+
+      // srp_show_enemies' state, for the layer frame 1 makes.
+      public var enemiesShown:Boolean = false;
+
+      // srp_show_carriers' state, for the layer frame 1 makes.
+      public var carriersShown:Boolean = false;
       
       public function MainTimeline()
       {
@@ -44,6 +52,66 @@ package player_icons_fla
          addFrameScript(0,this.frame1);
       }
       
+      // The key that hides the interface (exe patch 62, F11; docs/notes/hide-ui-key.md): the markers
+      // and names over heads are this movie's root, hidden in one step with the hud; the movie runs on.
+      public function hide_interface(hidden:Boolean) : void
+      {
+         // forced (Blackout, force_interface_hidden) the key does nothing: the players' markers stay
+         if(this.objectsForced)
+         {
+            return;
+         }
+         visible = !hidden;
+      }
+
+      // The interface forced hidden for a match (exe patch 62's hide_ui_force, Blackout; docs/notes/blackout.md):
+      // the match's objects' markers (HUDIconLayer.FIRST_OBJECT on: the batteries and the like) hidden, the
+      // players' markers shown as in a plain match (the teammates'; an enemy's never, HUDIconLayer.canShow).
+      // Kept for frame 1's layer when told before it.
+      public function force_interface_hidden(forced:Boolean) : void
+      {
+         this.objectsForced = forced;
+         if(forced)
+         {
+            visible = true;
+         }
+         this.applyForced();
+      }
+
+      // The enemies' markers and names shown too: a replay (exe patch 135, told right after the game's
+      // set_enemy_icon_ids at each match's start, before any marker; docs/notes/replay-map.md). False a live
+      // match: an enemy's marker never shows. Kept for frame 1's layer when told before it.
+      public function srp_show_enemies(shown:Boolean) : void
+      {
+         this.enemiesShown = shown;
+         this.applyForced();
+      }
+
+      // Artifact Hunt (its exe patch, told with the enemy list at each match's start; false another
+      // mode; docs/notes/artefact_hunt.md "The carrier"): the carrier's mark (the game's,
+      // modifier_visible) the artefact's instead of the battery's box. An enemy carrier's marker never
+      // shows (the minimaps alone show him to the other team). Kept for frame 1's layer when told before it.
+      public function srp_show_carriers(shown:Boolean) : void
+      {
+         this.carriersShown = shown;
+         this.applyForced();
+      }
+
+      private function applyForced() : void
+      {
+         if(this.iconControl)
+         {
+            this.iconControl.enemiesShown = this.enemiesShown;
+            this.iconControl.objectsHidden = this.objectsForced;
+            this.iconControl.carriersShown = this.carriersShown;
+         }
+      }
+
+      public function freeze_tag_markers(mask:uint) : void
+      {
+         this.iconControl.freezeMarkers(mask);
+      }
+
       public function create_player_icon(id:uint, kind:uint = 0, baseScale:Number = 1) : void
       {
          this.iconControl.create_player_icon(id,kind,baseScale);
@@ -90,12 +158,16 @@ package player_icons_fla
          var icons:uint = value.length;
          for(var i:uint = 0; i < icons; i++)
          {
-            Util.logObject(value[i]);
             this.iconControl.set_player_icon_props(value[i]);
          }
          trace("propsSetted");
       }
       
+      public function research_markers(... values) : void
+      {
+         this.iconControl.research_markers(values);
+      }
+
       public function set_player_icon_pos(id:uint, posX:Number, posY:Number, scale:Number) : void
       {
          this.iconControl.set_player_icon_pos(id,posX,posY,scale);
@@ -174,6 +246,7 @@ package player_icons_fla
          this.iconControl.register_icon_renderer(0,PlayerNameRenderer);
          this.iconControl.register_icon_renderer(1,MarkerRenderer);
          HUDMarker.setLabelRendererClass(MarkerLabel);
+         this.applyForced();
          addChildAt(this.iconControl,0);
          movingLeft = false;
          lastPosY = 0;

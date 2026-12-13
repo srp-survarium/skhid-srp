@@ -1,6 +1,5 @@
 """Builds the srp copy of the 0.26g client (build 2777) from the original
-survarium.exe. The full patch includes the startup VRAM-check bypass used
-by the Linux launcher.
+survarium.exe. The full patch includes the startup VRAM-check bypass.
 
 USAGE (this script never touches the source exe):
 
@@ -30,6 +29,12 @@ USAGE (this script never touches the source exe):
         Only the bitmap at the end of the patches' mount and the PE
         checksum differ; each <n> is 1 to 255. Not with --no-late-join,
         --cave=hash-mismatch or --cert-only
+    python patch_026g.py <survarium.exe> <survarium_srp.exe> --ragdoll-trace
+        the default build with patch 76's diagnostics on: every living hit
+        and every death's ragdoll start as a line of srp_ragdoll.csv in the
+        user data folder. A local build for us (never a release's:
+        release/build-zip does not pass it); only the Rust crate's
+        SRP_DIAGNOSTICS and the PE checksum differ
     python patch_026g.py <survarium.exe> --check [--cave=...] [--cert-only]
         every check and patch in memory, nothing written
     python selftest_026g.py
@@ -82,27 +87,32 @@ USAGE (this script never touches the source exe):
         nasm -f bin -DCAVE=0xA425D40 -DSTATE=0xA428E20 -DLIMITS=0xA425A98 warmup_look_026g.asm -o warmup_look_026g.section.bin
         nasm -f bin -DCAVE=0xA425A98 warmup_limits_026g.asm -o warmup_limits_026g.section.bin
     (checked in; STATE is 0xE20 of the late join's state page, checked)
-    (checked in). The commit_suicide key comes from suicide_key_026g.asm:
-        nasm -f bin -DCAVE=0xA425980 suicide_key_026g.asm -o suicide_key_026g.section.bin
-    (checked in). A spot's hit on a battery's body comes from spot_026g.asm:
+    (checked in). The commit_suicide key is the Rust patch suicide_key, in
+    the arena's block patches.code (rust/patches, hooks_026g.py, link_026g.py;
+    docs/notes/rust_patches.md). A spot's hit on a battery's body comes from
+    spot_026g.asm:
         nasm -f bin -DCAVE=0xA4257C0 spot_026g.asm -o spot_026g.section.bin
     (checked in). The camera on the death screen comes from death_camera_026g.asm,
-    a section of its own, `.srpc`, on the page after the late join's state page:
+    the first page of the code section `.srpc`, on the page after the late
+    join's state page:
         nasm -f bin -DCAVE=0xA429000 -DSTATE=0xA428E60 -DLOOK=0xA425D40 -DLOOK_STATE=0xA428E20 -DDRAG_END=0xA425A98 death_camera_026g.asm -o death_camera_026g.section.bin
     (checked in; STATE is 0xE60 of the late join's state page, LOOK_STATE warmup_look's, checked).
-    A weapon's camouflage comes from weapon_camo_026g.asm, in a section of its
-    own, `.srpw`, on the page after `.srpc`, and what it paints (the camouflage,
-    the decals) and the decal editor on a weapon from weapon_decals_026g.asm, on
-    that section's second page:
-        nasm -f bin -DCAVE=0xA42A000 -DDECALS=0xA42B000 weapon_camo_026g.asm -o weapon_camo_026g.section.bin
-        nasm -f bin -DCAVE=0xA42B000 -DPREVIEW=0xA428E00 -DTABLE=0xA428F00 -DPRESS=0xA428FA0 weapon_decals_026g.asm -o weapon_decals_026g.section.bin
+    A weapon's camouflage comes from weapon_camo_026g.asm, in `.srpw`, the
+    three pages of `.srpc` after the death camera's (a section of its own
+    until the arena's data took its entry of the section table), and what it
+    paints (the camouflage, the decals) and the decal editor on a weapon from
+    weapon_decals_026g.asm, at 0x1200 of `.srpw` (after patch 45's code):
+        nasm -f bin -DCAVE=0xA42A000 -DDECALS=0xA42B200 weapon_camo_026g.asm -o weapon_camo_026g.section.bin
+        nasm -f bin -DCAVE=0xA42B200 -DPREVIEW=0xA428E00 -DTABLE=0xA428F00 -DPRESS=0xA428FC0 weapon_decals_026g.asm -o weapon_decals_026g.section.bin
     (checked in; PREVIEW and TABLE are patch 32's and patch 45's states, PRESS
-    its own, 0xFA0 of the late join's state page, checked).
-    The arena, `.srpx` (Research, the artefacts' code, the engine-function
-    library, the kit keys and the match chat option), is linked from its C and
-    NASM sources at every build
-    (link_026g.py: gcc -m32, GNU ld and NASM 2.16 are needed) and must be
-    arena_026g.lock.json's (`python link_026g.py --write` after a change).
+    its own, 0xFC0 of the late join's state page, checked).
+    The arena, `.srpx` (its code, read and execute) and `.srpxd` (its data
+    and state, read and write: no section is both), with Research, the
+    artefacts' code, the engine-function library, the kit keys and the match
+    chat option, the hide-the-interface key and the Rust patches, is linked
+    from its C, NASM and Rust sources at every build (link_026g.py: gcc -m32,
+    GNU ld and NASM 2.16 are needed), its generated sources written first
+    (generate_sources).
     The late-join code is late_join_026g.section.bin, checked in too; it is
     made by `late_join_026g.py --write-bin`, which needs nasm, a C compiler
     for x86 and GNU ld (--late-join-bin=<file> names another one).
@@ -139,6 +149,13 @@ Patches:
   tick, and the match server then cannot compare their worlds (match.md
   section 14). With 50 every client reports every tick. The key on the
   command line still overrides it;
+- a world up to 0xF000 bytes is hashed (patch 98, client_patch.md section
+  3.66): game_state_history_item::hash (0x325150) serializes it into a stack
+  buffer of 0x8000 bytes with no allocator (0x325176, 0x32519D), and a
+  10v10 match's world passed it; the 0xE8 handler's unpack buffer the same
+  (0x27C059, 0x27C07C); and, with the late join, the history item's
+  six world sections (inline 0x800 to 0x4000 bytes, the bullets' 0x2400) grow
+  on the heap (world_sections_026g.asm, the block world_sections.code);
 - the patch revision in the sign-in (sign_in_on_connected 0x3807D0). The
   first login message has a 12-byte version field: "0.26g0" and six zero
   bytes. `mov cl,[9DAE9Eh]` at 0x380862 (it reads the string's own zero,
@@ -188,6 +205,12 @@ Patches:
   (access violation at 0x77200B, a key pressed in the lobby, 2026-10-22).
   The 46 bytes at 0x771FED test the pointer as FocusManager.getFocus does
   and read null instead (STAGE_FOCUS);
+- a held weapon shown while its player aims (patch 91, every full build):
+  weapon::on_show (0x243DD0) took its aimed branch and never added the
+  weapon's body, which a red dot's release of the aim does not add back
+  (after a resync: only the sight and the hands drawn). `jz near` at
+  0x243E32 becomes `jmp`: the idle sight and the body always, the next
+  draw aims (WEAPON_SHOW);
 - the late join (patch revision 5; the default build only, not
   --cave=hash-mismatch): a player enters a match that is being played.
   The game keeps room for twenty players from the first connection (three
@@ -244,7 +267,7 @@ Patches:
   death that completed the rule left it set and the replay of that death
   was skipped: one dead player of the team that was out stayed in the alive
   mask, the server saw a player alive and the match ran to the time limit
-  (match.md section 28). The `jnz` at 0x3160F1 becomes six nops, as the
+  (match.md section 37). The `jnz` at 0x3160F1 becomes six nops, as the
   battery rule's does;
 - the resources.db file table's signature is not checked (patch revision
   12, client_patch.md section 0.1): verify_sign's call of verify_sign_impl
@@ -342,8 +365,42 @@ Patches:
   join, client_patch.md section 3.32): the input builder (0x241250) never
   asked for action 1Fh, so the action mask never had bit 24, which the match
   simulation still reads as a hit on one's own head (0x2D8BC1). Its last
-  action call (0x242196) calls suicide_key_026g.asm at 0x980 of `.srp`
-  first, which sets bit 24 on the key going down;
+  action call (0x242196) calls the Rust patch suicide_key (the block
+  patches.code) first, which sets bit 24 on the key going down;
+- a killed player falls as a ragdoll (patch 76, with the late join;
+  docs/notes/ragdoll.md): the Rust patch ragdoll (the blocks patches.code
+  and .data, over the solver crate srp-026g/crates/ragdoll), six lohooks
+  (ragdoll.toml, sites_026g.tsv): game_world::tick after the simulation's
+  move (0x1F7C3C) steps every place's corpse (alive, or dead with its
+  life's spawn time +328h as the death's key: a rollback that undoes the
+  death drops the ragdoll, the same death simulated again keeps it) and
+  the ragdolls (eleven capsules, XPBD, the level read by ray_test);
+  mt_draw's cull (0x24757C) draws a corpse of ours; mt_draw after the bones
+  (0x247716) captures the death clip and writes the ragdoll's bones over
+  its stack array; mt_draw's read of the held item (0x24754F) poses a
+  corpse holding nothing (a battery carrier's once the battery drops,
+  when mt_draw updates no bone) from its ragdoll through update_skeleton;
+  update_camera (0x1F3643) gives the local player's view its ragdoll's
+  eye; bullet::check_collision after its ray (0x32D627) tests the bullet's
+  segment against the ragdolls: the part hit is pushed (once a bullet a
+  victim: the bullet's shooter and id and the corpse's death, so neither
+  a re-simulated tick nor the bullet's next segment pushes again), a
+  settled body wakes, and the game's body-hit particle and sound play
+  there; a bullet in a living player's hit model is kept (once a bullet)
+  and its death starts with its push (the round's momentum: the ammo's
+  mass, at most 0.04 kg, times the bullet's speed; a battery drops no gun),
+  the body a powered ragdoll (muscles that weaken from the death, the
+  kit's weight from the inventory on its parts). Drawn only: nothing a
+  match computes, keeps or hashes changes, the bullet goes on as before;
+- Blackout, a battery match with no interface (patch 65, a prototype, with
+  the late join; docs/notes/blackout.md; client_patch.md section 3.58): the
+  Rust patch blackout (rust/patches/src/blackout.rs, blackout.toml), five
+  lohooks at sites of its own (sites_026g.tsv): srp's block's tag 2 read
+  after each match_options::deserialize (0x27B92D, 0x1F0971); each frame's
+  update_player_icons (0x23AA10) tells the hud and the player icons the
+  forced interface and Tab; on_keyboard_action after its Tab test (0x25CD2C)
+  lets a key go on while Tab is held; the input builder's end (0x2421B0)
+  takes the moves and acts out of the mask while Tab is held;
 - a spot has no cooldown, and a hit on a battery's body spots it (patch 38,
   with the late join, client_patch.md section 3.35, docs/notes/spotting.md):
   base_player::apply_new_input (0x2D86E0) set the spotter's
@@ -418,52 +475,277 @@ Patches:
   input (0x1F7883), so nothing a match computes changes;
 - the artefacts as the owner set them (patch 54, with the late join,
   client_patch.md section 3.51, docs/notes/artefacts.md; their numbers in
-  the configs, release/content.tsv artefacts-1.json). A Spring's loader
+  the configs, release/content.tsv artefacts.tsv). A Spring's loader
   (0x33ACF0) reads a fixed set of keys into its character modifier nodes,
   none of them the aim time; artefacts_026g.asm (the arena's block artefacts.code) makes its
   passive's unused max_carried_weight node aim_time with
   `passive/aim_time_mod` and adds two active nodes, aim_time with
   `active/aim_time_mod` at +3B8h and list 42 with
-  `active/stopping_power_mod` at +3C8h (a Spring is 3D8h bytes, 0x25E7A8,
+  `active/stopping_power_mod` at +3C8h (a Spring is 3F8h bytes with Spring II's two reload nodes, 0x25E7A8,
   0x2EEA74), linked and unlinked with the active's (0x311BC0, 0x311DA0);
   the player's stagger (0x2DBCD0, at 0x2DBD89) is times max(0, 1 + list
   42), so bullets do not slow an active Spring's holder. A
   Lifebone's active (0x312250) removed injuries only; after them it fills
-  the pain, body and head pools (0x3122AA, increase_health as a medkit). An artefact's
+  every body part's pool (pain, body, head, both hands and both legs; 0x3122AA,
+  increase_health as a medkit). An artefact's
   press (artefact_base::action 0x313300, at its entry) activates every
   ready artefact of the pressed one's class in the artefact slots, so one
   key fires all of a kind that are ready, even when the pressed one is not;
+  a press that fires one starts the cooldown of the kind's cooling ones again.
+  Onyx: n fired together are each active 1 s longer per other one (3 s + (n
+  - 1) s), and only the first active Onyx of the slots reduces a hit (its
+  hit callback 0x312BF0, at 0x312C03), so n active Onyx reduce it once; its
+  activation hint (0x25F9DD) shows once a press, for the active's time;
 - the keys 1, 2 and 3 pick kit 1, 2 and 3 while the kits are shown, and an
   option hides the other players' chat lines in a match (patch 58, with the
   late join; docs/notes/match-hud-options.md). match_keys_026g.asm (the
   arena's blocks match_keys.code and .state): the game world's
   on_keyboard_action (0x25CD00, at its kind's test 0x25CD41) invokes the hud
   movie's root.select_kit_key for a key 1 to 3 going down while the hud
-  shows the cursor, and goes on as before; the hud's constructor call (0x1F6845)
+  shows the cursor and has shown it for 300 ms (its handler's slot +14h,
+  0x9FC59C, after each poll, GetTickCount: a key pressed before then, or in
+  the frame the kits came, picks nothing), and goes on as before; the hud's constructor call (0x1F6845)
   registers a cc_bool named as the gameplay options' dead option 4
   (g_private_messages_in_game), which makes that option live and saved in
   user.cfg; add_message's call for a received line (0x26B916) drops a
-  player's line in a match while it is on (channels 3 and 5 to 9);
-- the Sponge and the Rattle (patch 59, with the late join; client_patch.md
-  sections 3.52 and 3.53, docs/notes/sponge.md and rattle.md; the arena's
-  blocks sponge.code, sponge.state, rattle.code and rattle.state). The
-  Sponge, artefact type 12, is 0.28d0's thrown toxic artefact written again
-  on 0.26g (the cook's switches, the throw state, the damage zone's hit).
-  The Rattle, artefact type 8, whose effect 0.20e left as stubs (vtable
-  0xA06124), gets a vtable of its own at the cook's constructor call
-  (0x25E72C; the object 378h, 0x25E7C9) with an active of its duration; the
-  point proxies of another player's steps, rustles and landing (0x65874, run
-  by on_player_sound_event 0x2A6470 and on_landing at 0x1F3BB6) and of his
-  fire states' sounds (0x297F79), and the hud proxies of one's own in first
-  person (0x65803, 0x297F5E), carry the quiet his Rattles give, and the
-  sound thread scales a propagator's amplitude (0x5CA37) and HDR loudness
-  (0x5C8BA) by it. Both spawn only at the owner's spots (each map's mode
-  configs' `mode/artefact_spots`): the anomaly cook's look-up of a core's
-  `artefacts` (0x2E9D53) adds a unit of the kind for each picked container,
-  the core's resolve_links (vtable slot 0xA16A10) keeps which containers
-  are picked, and spawn_artefact (0x31B800, the container chosen) takes a
-  picked container's kind there and the core's own kinds elsewhere, with
-  0.26g's draws;
+  player's line in a match while it is on (channels 3 and 5 to 10, 10 the room's last lines);
+- one key hides the whole interface and shows it again, in a match and in
+  the lobby (patch 62, with the late join; docs/notes/hide-ui-key.md): the
+  game's action toggle_replay_ui (19h), which only worked in a replay; F11
+  until patch 152, which names it hide_interface and gives it F9.
+  hide_ui_026g.asm (the arena's blocks hide_ui.code and .data): the game
+  world's on_keyboard_action case 19h (0x25CED1) without the replay's movie
+  asks the hud movie root.interface_hidden and gives it and the player icons'
+  movie root.hide_interface(not that), the kits before the start too (the
+  movies go on running: what happens while hidden plays out unseen; a death
+  keeps the state; initialize_match's root.reset (0x234AE8) shows both
+  again: a new match starts shown); lobby_menu::on_keyboard_action's binder call
+  (0x26CCD2) asks again for kind 1 when the key has no lobby action, and on
+  toggle_replay_ui invokes the lobby movie's root.toggle_interface and takes
+  the key (back at 0x26CCAE, al 1); while the movie says its interface is
+  hidden (root.interface_hidden) any other key goes straight to the movie
+  (back at 0x26CDD2), no window key or F6's Play acting;
+- voice chat in a match (patch 66, with the late join; docs/notes/voice-chat.md):
+  Rust patches::voice (the arena's shared patches blocks) with
+  skhid_voice.dll beside the exe: the sound tab's voice options, "Disable
+  voice chat" (the dead g_hide_spam) and the mutes registered before
+  user.cfg (configs.start); the DLL started at match_client::connect
+  (0x27A1B0) on the match port + 1 and stopped at on_finish_match (0x1F96F0)
+  and on_deactivate (0x1F9520); every frame (game_world.after_move) the
+  options, mutes, how each player is heard and the hud's list of who talks;
+  three push-to-talk keys from the game world's keys (tab_cursor.key): the
+  radio's (ptt, 47h, P: the team's, in a free-for-all everyone's), the
+  10 m voice's (ptt_nearby, O: the action table's entry 37h renamed, kind
+  8; everyone near hears it) and the radio to all's (ptt_all, I: a row of
+  the moved action table, 5Bh, kind 8; both teams hear it);
+  "Mute voice" in the Tab list's player menu (hud.callback, after patch
+  86's); the options' "Test microphone" (the DLL records 10 s and plays
+  them back, in a match or not): the Settings' srp_mic_test
+  (options.callback), its button told the test's state at a frame
+  (game.tick), the test stopped as the main menu closes
+  (options.deactivate); the options' Microphone list (srp_microphone,
+  options.callback: the DLL's capture devices, a pick used at once by
+  srp_microphone_use, Apply's in user.cfg);
+- the kill feed shows a kill through a wall, by a ricochet and by pain (patch 67,
+  with the late join; docs/notes/kill-feed-icons.md). kill_feed_026g.asm
+  (the arena's block kill_feed.code): generate_killed_event (0x2DA170, at
+  0x2DA3D1) writes after the event's cause icon a byte of flags, for a
+  bullet and someone else the killer (the cause icon not 3), 0.69d0's
+  penetration_icon and ricochet_icon rules: 4 when it ricocheted (its
+  reflections +88h not 0), else 1 when it went through something first
+  (its segments +84h not 0); and 2 when the victim's pain pool is empty
+  and its body and head pools are not. The hud's event handler (0x23B6F0)
+  passes the word, so on_player_killed's fifth argument carries them in
+  its second byte, and at 0x23814F the description gets penetration_icon,
+  ricochet_icon and pain_icon (0 or 1) for the hud movie's row. The
+  simulation's own state, read alike in every game; nothing a match
+  computes changes;
+- a fall's speed counts the time it fell (patch 72, with the late join;
+  docs/notes/fall_damage.md "Split ticks"): step_down's free fall
+  (0x7E6E6..0x7E75C, rewritten in place, FALL_GRAVITY) takes gravity x
+  min(player_step's dt, 0.05), not x 0.05 at every step, so a tick the
+  world steps in parts (each precise input) adds one tick of speed in all;
+  whole ticks bit for bit as before. A simulation change;
+- a part of a tick moves a body as a whole tick does (patch 166, with the
+  late join; docs/notes/fall_damage.md "A part of a tick moves a body at
+  rest"): bullet_character_controller::updateAction (0x7B730) ran
+  player_step for a step shorter than a tick only when the body had moved
+  in its step before, so a body at rest took no walk, strafe, jump or
+  crouch of its player in a tick the world steps in parts; STEP_PARTS
+  (0x7B76B, one branch) runs player_step for every step, and its own test
+  (can_skeep_player_step 0x7C7E0) leaves a body with nothing to do where it
+  is. A simulation change;
+- a part of a tick walks, and says a player's speed, as a whole tick does
+  (patch 168, the Rust patch tick_parts; docs/notes/fall_damage.md "A part
+  of a tick: its least walk and the speed read from it"): the least walk's
+  test asks a part what its tick would be asked at its pace (0x7C823), so no
+  part of a walking body is skipped, and only the step that ends a tick
+  writes m_linear_horizontal_speed (0x2D9541), which a jump reads as it
+  begins. A simulation change;
+- a bullet's armour penetration does not fall with distance (patch 173,
+  docs/notes/client_patch.md section 3.94): update_bullet_position's
+  falloff by speed (0x32EE90) no longer writes the bullet's piercing
+  (PIERCE_DISTANCE, 0x32F174); its damage falls as before. Walls and
+  ricochets lower it as before. A simulation change;
+- every wall costs a bullet something (patch 175, docs/notes/client_patch.md
+  section 3.96): try_pierce's k is 1 - q^3 (2 - q), q = A / P (PIERCE_WALLS, 0x32D99E),
+  not 1 - (1 - clamp((P - A) / A, 0, 1))^2, which was 1 from P = 2A on.
+  A = 0 still lets a bullet through whole, P <= A still stops it. A
+  simulation change;
+- a thrown grenade stays above the ground (patch 105, with the late join;
+  docs/notes/grenade_ccd.md): grenade_core::load's continuous collision
+  sweeps a sphere of 0.04 m (GRENADE_CCD, 0x303A13), not 0.01 m, inside the
+  grenade's 0.05 m capsule, so the capsule stops at the surface it hits
+  instead of 4 cm into it. A simulation change;
+- the mouse look's pitch is 16:9's at every window, and with "Lock vertical
+  sensitivity" unticked the vertical slider's at 1:1 (patch 112, the Rust
+  patch mouse_pitch; docs/notes/mouse-pitch.md): on_mouse_move's height over
+  width (0x2402E9) is 0.5625 while locked, and unlocked the factor that
+  makes a count's pitch radians the yaw's, up and down; the death camera's
+  (patch 46) too. The input carries the turn: nothing a match computes;
+- the hud's kits and cursor start over at each match, and the main menu
+  covers the hud's cursor (patch 113, the Rust patch hud_cursor; README "The
+  hud's kits and cursor"): initialize_match's start (0x234880) hides the
+  cursor and clears the kits' state the last match left, so the first
+  showing tells the movie the match's kit; while game_options is shown the
+  hud's cursor movie is off the screen (0x200F50, 0x23A992, 0x23A9B0, 0x201040);
+  the menu closing while its key settings await a key gives the key up first
+  (finish_binding 0x2015A0), so its own cursor movie is not taken off twice.
+  Nothing a match computes;
+- a banned account's sign-in shows srp's reason, when its ban ends and how
+  long it has left (patch 116, the Rust patch ban_time; README "A ban's
+  reason and end on the sign-in screen"): the sign-in answer (0x37FB66)
+  keeps what srp's login server sends after a ban's code
+  (crates/ban-reason), and set_status (0x21F217) writes the ban's text anew
+  from it. Nothing a match computes;
+- the sign-in's password goes through srp's own cipher where the game's
+  protocol had TLS (patch 139, the Rust patch sign_in_cipher;
+  docs/notes/sign-in-cipher.md): OpenSSL's SSL_connect (0x4D4C63), SSL_read
+  (0x4D4CA3), SSL_write (0x4D4D73) and SSL_get_error (0x4D6E33), which only
+  the login client's stream calls, are answered by crates/sign-in-cipher
+  over the SSL's BIOs, a sign-in's cipher beginning at the user name's
+  answer (0x380504). Nothing a match computes;
+- a character controller's step never leaves its position non-finite
+  (patch 118, the Rust patch controller_position; docs/notes/client_patch.md
+  section 3.71): at player_step's epilogue (0x7C7D7) a position (+0B0h) with
+  an infinity or a NaN goes back to m_last_pos (+50h), where the step began;
+  every other step bit for bit as before. A simulation change;
+- a game the match server kicks (0xFD) goes back to the lobby as one whose
+  link was lost does (patch 119, KICK_TO_LOBBY; docs/notes/client_patch.md
+  section 3.72): close_current_match's jump table (0x27A958) sends reason 4
+  to reason 1's lobby message and world end (0x27A930), not to the
+  function's return. Nothing a match computes;
+- a match its game never played closes too (patch 120, unplayed_match;
+  docs/notes/client_patch.md section 3.74): close_current_match's guard
+  (0x27A7A4) lets an open match through when its level is loaded, tells the
+  lobby 31 in the handshake, and while the level loads waits for
+  on_match_ready's end (0x27AEBF) to close it; on_project_loaded's abort
+  (0x1F8AF3) lets an open match's load go on. Nothing a match computes;
+- the game tells the match server what runs inside it besides
+  Windows' own (patch 125, module_report; README "The game tells what
+  is inside it", docs/notes/module-report.md): with a match connection's
+  first world and at its close, each module's file name, folder kind, link
+  time, image size and checksum (kernel32's Toolhelp walk), each executable
+  allocation that is no listed module (VirtualQuery), the DLLs loaded
+  since the process's start (a watch from the exe's TLS callback,
+  module_watch_026g.asm) and the other processes' always-on-top windows
+  over the game's, on patch 126's report channel (srp_validate::modules);
+  the server only logs them. Nothing a match computes;
+- a replay's keys (patch 140, replay_keys; docs/notes/replay-keys.md): a key
+  that goes down in a replay at on_keyboard_action's start (0x25CD00) is
+  told to the replay player movie at the frame's end (game_world::tick after
+  the move, 0x1F7C3C; root.srp_key), with the places in the match when they
+  changed (root.srp_places). Nothing a match computes;
+- a replay shows every enemy, spotted or not (patch 135, replay_map;
+  docs/notes/replay-map.md): at update_minimap_players' spotted test
+  (0x239505) a replay lists its dot (0x23951B); at render_name's (0x1F2B50)
+  its marker goes on (0x1F2B5D), its name red with Alt; before
+  initialize_match sends the icons movie its enemy list (0x235709) the movie
+  is told root.srp_show_enemies. A replay is the game's network client
+  being a replay_network_client (its vtable 0x9FF344), asked at each hook:
+  no state of the patch's, a live match never takes it. Nothing a match
+  computes;
+- the game tells the match server how much memory it has left (patch 126,
+  memory_report; docs/notes/memory-report.md, client_patch.md section
+  3.76): when a match connection's first world is in (world_load.loaded)
+  and when the match closes on it (close_current_match's entry), the free
+  address space and its largest region, the video budget, and each
+  registered arena's size, use and largest free block, read by its own
+  walk (no engine call), to srp_patches.log and in 0xE0 carriers
+  (srp_validate::report); the server only logs them. Nothing a match
+  computes;
+- a key per item type uses it (patch 149, item_hotkeys; docs/notes/item-hotkeys.md):
+  sixteen actions (use_onyx .. use_oxygen_tank: the artefacts, medicines,
+  grenades, the trap, the oxygen tank; use_next_artefact and use_next_medkit:
+  a group's first ready item), unbound, one row each in the options'
+  controls, ids 4Ah..59h; the game's action table moved into the
+  arena (item_hotkeys_026g.asm, ITEM_HOTKEYS_TABLE_REFS) with them appended,
+  and the key binder's bindings 60h instead of 48h (ITEM_HOTKEYS_BINDER); at
+  the input builder's end (0x2421B0) a key of them that is present sets the
+  quick-use bit of the first quick slot holding its item, as that slot's
+  key does, before patch 78's chord. Only the input a key makes;
+- the ported 0.21 maps render the 0.21 way (patch 130, the Rust patch
+  v021d_render; docs/notes/client_patch.md section 3.82): effect_wet_surface
+  and effect_rain compile 0.21 twins of their techniques after their own
+  (0x1CE5BE, 0x1D3E30: the wet pass with wet_surface_v021d.ps, the drops
+  with ported/v021d/engine/rain_drop); on the scene of a project whose
+  config says srp_renderer_v021d, stage_pre_rain's wet pass runs at any
+  shading quality (0x17CB1B) with technique 3 (0x17CB90), stage_rain's drops
+  with technique 2 (0x1ADFA4) and 0.21d's half-float
+  rain_drops_parameters1.zw (0x1ADF7D); compile_begin gives a grassmesh pass
+  of a material with srp_grass_v021d its 0.21 vertex shader family
+  (0x1CD1B6), the forward water of one with srp_water_v021d 0.21's wave
+  normals (0x1E603C). Nothing a match computes;
+- a material draws with the shaders, textures and constants its own config
+  names (patch 221, the Rust patch material_shaders; docs/notes/client_patch.md
+  section 3.116): compile_begin's begin_pass takes the family a material's
+  srp_pixel_shader gives for the pass's own (0x1CD1B6), its end sends the
+  material's srp_constants (0x1CD361), and the forward water binds the
+  material's srp_textures t_normal_map (0x1E603C). Nothing a match computes;
+- the ported Londons' deferred composition is 0.44a5's (patch 178, the
+  Rust patch composition_v044a; docs/notes/client_patch.md section 3.98):
+  the eight effect_composition compiles compile a twin of their technique
+  after their own (0x1A95C8 and the same offset in each: 0.44a5's
+  composition_v044a.ps, its sun shadow as t_sun_shadow); on the scene of a
+  project whose config has srp_composition_v044a, stage_composition's
+  execute applies the twin (0x1A85B4) and sets its four constants from that
+  table (0x1A85D6). Nothing a match computes;
+- every player drawn with srp's face of the account (patch 123, faces;
+  docs/notes/client_patch.md section 3.87): the faces srp gives, the
+  account's and its squad's by name (0x87's and 0x88's byte), a match's or
+  replay's by place (the options' entry 5) until its scene is left
+  (0x1F9520); profile_skin_visual_cook's
+  head (0x205662) made from body_parts.heads[face], its mask or helmet
+  variant by the kit's models, its hair, `f<face>_` in the skin's name;
+  a worn helmet's or mask's entry its config's data_head_<face> when it
+  has one (0x204B36). Nothing a match computes;
+- the baked camouflage and decal textures are kept from game to game, and
+  a texture asked for again while its bake or load is under way is made
+  once (patch 70, with the late join; docs/notes/baked-textures.md). The
+  Rust patch bake_cache (the arena's blocks patches.code, .data and
+  .state; eight lohooks): game::game deletes user_data/streamed_textures
+  only when its stamp file names another bake format or other game data
+  (a fingerprint of the patches' files a bake reads) (0x1E944E), and puts its
+  whole DDS files back into the baker's list (CRC 0, the first load's taken
+  at 0x131C90); game::exit's delete is gone (0x1EC832); translate_query's
+  look-up (0x12D4C5) lets a query whose path is under way wait, and the
+  texture made (0x12F194 a bake, 0x12DDB9 a load) is given to it; an owner
+  that ends otherwise has its waiting queries made again (finish_query,
+  0xF0D00); the folder holds 3 GiB, the list as many records as it needs, the oldest let
+  go first (remove_unwanted_files whole, 0x131F90); the CRC-32 step
+  (0x42050) goes 64 bytes a step (PCLMULQDQ) or eight bytes a step. Textures
+  only;
+- a weapon's upgrades in at most three upgrade records, the weapon kit
+  (patch 68, with the late join; docs/notes/weapon-kit.md): the Rust patch
+  weapon_kit over the crate srp-026g/crates/weapon-kit (weapon_kit.toml).
+  translate_query's call of 0x2F2060 (0x2F1771) goes to the code hook
+  weapon_kit_026g.asm, which makes it and takes room below the cook's frame;
+  at 0x2F1776 a weapon whose records hold a kit is cooked from the records
+  and one for each dict id the kit names, in that room; the lobby's upgrades
+  to Flash (0x2882E3) give a kit's object kit_own, kit_camo, kit_muzzle and
+  kit_grip; setup_inventory_data (0x2885CE) marks the items a kit names as
+  attached; patch 48's apply calls weapon_kit_preview_apply through its
+  dword +23h, which the build writes. Nothing a match computes changes;
 - the option B snapshot upload: two 5-byte jumps (0x27AEA1 in
   on_match_ready, 0x27A505 in the 0xF6 case of on_match_packet_received)
   into the upload code, and the upload code itself:
@@ -479,6 +761,9 @@ Patches:
     hook replaces); the rest of it becomes int3. No header changes;
 - base relocations that overlap rewritten bytes become no-op (type 0)
   entries, so a rebase could not corrupt the new code;
+- DllCharacteristics gets NX_COMPAT (0x0100, DEP opted in; full patch
+  only): without it Wine on macOS maps the process's memory executable and
+  Metal crawls on it (DXMT issue #161);
 - the PE checksum is recomputed (full patch only; --cert-only keeps the
   file byte-identical to the copy installed in step 0).
 The 0.21d mode 3 battery patch is NOT ported: 0.26g serializes the
@@ -488,12 +773,16 @@ Each site is checked against the original bytes first, so a different build
 or an already patched file is refused rather than patched twice.
 """
 
+import array
+import bisect
+import collections
 import hashlib
 import os
 import re
 import struct
 import sys
 
+import hooks_026g
 import link_026g as linker
 
 IMAGE_BASE = 0x10000
@@ -508,7 +797,7 @@ CERT = (0x12A10, bytes.fromhex("83ec2c"), bytes.fromhex("31c0c3"))
 MUTEX = (0x124F9, bytes.fromhex("7409"), bytes.fromhex("9090"))
 
 # Skip the fatal low-VRAM warning after cmp ebx,14000000h (320 MiB).
-# Same one-byte change as play_skhid.sh: file offset 0xF5811, 73 -> EB.
+# File offset 0xF5811, 73 -> EB.
 # The branch still targets 0x106422, which returns the detected size.
 MEMORY_CHECK = (0x106411, bytes.fromhex("730f"), bytes.fromhex("eb0f"))
 
@@ -528,6 +817,32 @@ HASH_INTERVAL_VA = 0x27CC4F
 HASH_INTERVAL = (HASH_INTERVAL_VA, bytes.fromhex("c744241864000000"), bytes.fromhex("c744241832000000"))
 HASH_INTERVAL_BYTE_VA = HASH_INTERVAL_VA + 4  # the one byte that differs
 HASH_INTERVAL_MS = 50                         # = one tick
+
+# game_state_history_item::hash (0x325150) serializes the world into a stack
+# buffer with no allocator: `mov eax,8000h` / call _alloca_probe_16 at
+# 0x325176, the mutable_buffer {0, esp, capacity, 0} with `mov [ebp-0Ch],
+# 8000h` at 0x32519D. A world past it asserts in mutable_buffer::reallocate
+# (0x7AB70, "mutable buffer overflow"): a 10v10 match's world reached 33.3 KB
+# (rev47's dump). Both 0xF000 (patch 98, client_patch.md section 3.66): what the
+# upload's u16 total holds, 128 chunks of 480 (under the packet pool's guard);
+# on_hash_mismatch takes 0x10000 bytes of the same thread's stack (0x325DE5).
+# Numbers, no relocation under them.
+WORLD_BUFFER_SIZE = 0xF000
+WORLD_BUFFER = (
+    (0x325176, bytes.fromhex("b800800000"), b"\xb8" + struct.pack("<I", WORLD_BUFFER_SIZE)),
+    (0x32519D, bytes.fromhex("c745f400800000"), bytes.fromhex("c745f4") + struct.pack("<I", WORLD_BUFFER_SIZE)),
+)
+# The 0xE8 handler (process_dynamic_match_info 0x27BFF0) unpacks a packed
+# world into a stack buffer of the same kind: `mov eax,8000h` / call
+# _alloca_probe_16 at 0x27C059, and `mov eax,8000h` at 0x27C07C, the
+# capacity it gives the codec's decompress ([ebp-0Ch]) and the
+# mutable_buffer ([ebp-1Ch]). Both 0xF000 too, so the server keeps every
+# world packed (COMPRESSED_SNAPSHOT_BUFFER): a raw world of 0x8000 bytes or
+# more is 66 to 123 parts, each holding a pool packet until it completes.
+WORLD_UNPACK = (
+    (0x27C059, bytes.fromhex("b800800000"), b"\xb8" + struct.pack("<I", WORLD_BUFFER_SIZE)),
+    (0x27C07C, bytes.fromhex("b800800000"), b"\xb8" + struct.pack("<I", WORLD_BUFFER_SIZE)),
+)
 
 # sign_in_on_connected 0x3807D0 builds the 12-byte version field of the first
 # login message on the stack at [esp+20h]: eight zero bytes, "0.26" at +0,
@@ -583,11 +898,11 @@ HASH_INTERVAL_MS = 50                         # = one tick
 # server reads never ended before the time limit. What a match computes
 # changes at the first death after a team is out: a game of 11 and an
 # older one part there, so a server asks for 11. With it, a field-of-view
-# setting (FOV_PATCHES and FOV_PROJECTION_HOOK below): the video options'
-# slider is bound to uro_fov, from 50 to 100, which the camera's angle
+# setting (FOV_PATCHES and FOV_PROJECTION_HOOK below): uro_fov, from 50 to
+# 100 (the Settings' Gameplay slider, patch 83), which the camera's angle
 # follows unaimed; through a scope the angle is the original's. A camera is
 # not in what a match computes. And a battery under the floor one stands
-# on can be picked up (PICKUP_* below): a use is in what a match computes,
+# on can be picked up (patch 23, now the Rust use_scan): a use is in what a match computes,
 # so this too parts a game of 11 from an older one.
 # Also in 11, for the replay viewer (docs/notes/replay_sur.md): a replay's
 # camera follows the player it is on into another kit (REPLAY_REATTACH
@@ -623,7 +938,7 @@ HASH_INTERVAL_MS = 50                         # = one tick
 # its "Release revision <n>" commit), never a feature change: a release
 # builds with --revision=<n>, the live exe's + 1, which changes the revision
 # byte alone, and records <n> here once it went out.
-REVISION = 31
+REVISION = 96
 # The first revision whose default build takes the lobby's replay link
 # (REPLAY_LINK): the server's replay rule asks for it
 # (session::v026g::replays::MIN_REVISION).
@@ -656,7 +971,7 @@ GATHER = (GATHER_EVENTS, GATHER_LOCK)
 # alive mask) -> the jnz becomes nops, as for the battery rule above. The
 # completion time is not serialized (the constructor's 0x31601D is the only
 # write of -1), so a rollback over the death that completed the rule keeps
-# it, and the replay of that death is skipped (match.md section 28).
+# it, and the replay of that death is skipped (match.md section 37).
 TDM_DEATHS = (0x3160F1, bytes.fromhex("0f85e6000000"), b"\x90" * 6)
 
 # camouflage_decal_texture_type_baker_cook::check_loaded_baked_texture
@@ -685,18 +1000,155 @@ AI_ARENA_VA = 0x1E8CCB
 AI_ARENA_SIZE = 0x400000
 AI_ARENA = (AI_ARENA_VA, bytes.fromhex("c744241800000400"), bytes.fromhex("c744241800004000"))
 
-# Match the shipped launcher's budgets when command-line keys are absent.
-# mt_allocator starts at 16 MiB, then adds 360 MiB on the default branch;
-# an explicit value instead takes the unchanged `shl esi,20` branch.
+# Patch 260: the "engine" arena is 512 KiB, not 64. engine_world's constructor
+# (0x13660) registers it right before "render": the allocator 0xA7B688, its
+# size `mov dword [esp+0D8h],10000h` at 0x13A58, its name 0x9DB588 "engine"
+# (0x13A71), register_allocator at 0x13A7C. vostok::resources::
+# query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive
+# mounted (0xE7F11..0xE7F18, kept for the run), so resources.db and 63
+# patches fill the 64 KiB and the next mount ends the game at its start (`not
+# enough memory for arena [engine]`, out_of_memory_with_crash; met 2026-11-29
+# on a local setup with 63 patch files, 64 344 bytes used). 512 KiB holds the
+# 255 patches patch 27 mounts at most (256 x 3E8h bytes with the allocator's
+# header, 250 KiB) twice over. A number, no relocation under it.
+ENGINE_ARENA_SIZE = 0x80000
+ENGINE_ARENA = (0x13A58, bytes.fromhex("c78424d800000000000100"),
+                bytes.fromhex("c78424d8000000") + struct.pack("<I", ENGINE_ARENA_SIZE))
+
+# Patch 161: the arena an upgraded item's config is rebuilt in.
+# configs::create_binary_config_buffer (0x358AA0; its one caller the item
+# config cook, 0x2F1E1B) builds the config's items, with the upgrades'
+# modifications applied, in a stack arena "create_binary_config_buffer:
+# items": `mov eax,4000h` / `call _alloca_probe` at 0x358AA8, then
+# base_allocator::initialize (0xE53B0) with `push 4000h` at 0x358ABC. The
+# allocator (vtable 0x9E7E54) is a bump of its pointer and nothing else
+# (0xEFC80: no bound, no header; its free 0x2DED60 returns), so past 16 KiB
+# the items run over the function's own frame (the 587-entry KS-23M with a
+# camouflage and decals, 2026-11-01). An item is 24 bytes, a table or list
+# 12 more (construct 0x3584E0: 0x35873B, 0x358772), and an added value (a
+# type 3 modification) one item more in its table (0x358713): each fitted
+# module adds one, and six guns' configs are within 5 entries of what 16 KiB
+# holds with a camouflage and decals. 64 KiB: the function takes 0x50000 of
+# stack after it anyway (0x358B1B, 0x358B25) and an engine thread's stack is
+# THREAD_STACK_MIB. Numbers, no relocation under them.
+ITEM_CONFIG_ARENA = 0x10000
+ITEM_CONFIG_ARENAS = (
+    (0x358AA8, bytes.fromhex("b800400000"), b"\xb8" + struct.pack("<I", ITEM_CONFIG_ARENA)),
+    (0x358ABC, bytes.fromhex("6800400000"), b"\x68" + struct.pack("<I", ITEM_CONFIG_ARENA)),
+)
+
+# The game world's sound scene (game_world::load 0x1F8CA0, its
+# sound_scene_creation_params on the stack: proxies [ebp-10h], propagators
+# [ebp-0Ch]) has 512 sound instances and 196 propagators (one a layer of a
+# playing composite: a shot is 2 to 13). A propagator lives the sound's
+# length plus its way to the listener; the ported guns' shot layers include
+# 9.2 to 9.9 s tails, so automatic fire takes all 196 in seconds, and every
+# new sound gets none (create_sound_propagator 0x5D2A0 returns 0, the sound
+# is never heard). 1024 of each: 0x400 x (90h + 50h) bytes from the
+# scene's unmanaged allocation, 224 KiB in all. Numbers, no relocation.
+# Patch 96 (docs/notes/sound_voices.md); it also hands voices on
+# (sound_voices.rs).
+SOUND_INSTANCES = 0x400
+SOUND_POOLS = (
+    (0x1F8DB6, bytes.fromhex("c745f000020000"), bytes.fromhex("c745f0") + struct.pack("<I", SOUND_INSTANCES)),
+    (0x1F8DBD, bytes.fromhex("c745f4c4000000"), bytes.fromhex("c745f4") + struct.pack("<I", SOUND_INSTANCES)),
+)
+
+# Patch 37: the resource arenas' floor when the command line has none.
 # minimum_resources_memory_size defaults to 336 MiB before the native u64
-# multiplication by MiB. Its explicit numeric path jumps over this immediate.
-# Both values are numbers, not addresses; neither has a base relocation.
+# multiplication by MiB; its explicit numeric path jumps over this
+# immediate. 768 MiB, what the launcher and the scripts pass. A number, no
+# base relocation. (Patch 37 also made the multithreaded arena's default 768
+# MiB, at 0xE100F; patch 129 below replaced that.)
 MEMORY_DEFAULT_MIB = 768
 MEMORY_DEFAULTS = (
-    (0xE100F, bytes.fromhex("81c600008016"),
-     b"\x81\xc6" + struct.pack("<I", (MEMORY_DEFAULT_MIB - 16) << 20)),
     (0xE9985, bytes.fromhex("b850010000"),
      b"\xb8" + struct.pack("<I", MEMORY_DEFAULT_MIB)),
+)
+
+# Patch 124: two fixed arenas' defaults, for a match load of many baked
+# camouflages and decals (rev54 test, 19 decorated bots: 0 of 4 loads got
+# through the stock sizes, 3 of 3 with these as options). The full arena
+# still ends the game in out_of_memory_with_crash.
+# - "resources helper allocator": memory::preinitialize (0xE0F20) stores the
+#   default in bytes, 8 MiB, as the output of
+#   command_line::key::is_set_as_number<u32> (0x141B0) for the key
+#   rh_allocator (0xA80380); a value given is MiB, `shl eax,14h`. 32 MiB.
+# - "render": engine_world's constructor (0x13660) has the default in MiB,
+#   224, in EDI before is_set_as_number<u32> for render_allocator
+#   (0xA7C088); a value given is raised to at least 224 (the cmp at
+#   0x13AA7, kept), then times 1 MiB. 320 MiB.
+# Numbers, no relocation under either. The engine takes the fixed arenas'
+# total out of the address space before it sizes the rest (the resource
+# arenas keep their 768 MiB floor, patch 37).
+ARENA_HELPER_MIB, ARENA_RENDER_MIB = 32, 320
+ARENA_DEFAULTS = (
+    (0xE1099, bytes.fromhex("c744241000008000"),
+     bytes.fromhex("c7442410") + struct.pack("<I", ARENA_HELPER_MIB << 20)),
+    (0x13A95, bytes.fromhex("bfe0000000"),
+     b"\xbf" + struct.pack("<I", ARENA_RENDER_MIB)),
+)
+
+# Patch 128: every engine thread's stack is 2 MiB, not 8. threading::spawn
+# (0xE3770) gives spawn_internal (0xE0930) one fixed size, `mov edx,800000h`
+# at 0xE37BA, for every thread it starts: splash, sound, network, logic,
+# hdd, dvd, res_man, res_cook, process termination (the editor's and the
+# test watcher's were not started in the game measured) and the task pool's
+# 2 x min(32, cores) "task #n" (thread_pool::initialize 0xFC350, its spawn
+# at 0xFC4F1). spawn_internal passes it to CreateThread with flags 0: on
+# Windows the size is committed, and as it is above the exe's 1 MiB reserve
+# it is the reserve too. Measured 2026-11-09 under Wine (19 bots, 777
+# bakes): the deepest of the 57 stacks touched 536 KiB, 51 of 56 stayed
+# under 64 KiB. The one frame above 2 MiB a players' game can reach is
+# network_client::draw_match_stats (0x27F780, 5.8 MiB, the logic thread),
+# drawn only with -net_stats on the command line, which nothing passes.
+# platform::allocate_arenas' stack term (0xE98C6) is patch 129's.
+# Since #3617 the size is a call (thread_stacks_026g.asm, thread_stack_size):
+# the task pool's threads, spawn called from 0xFC4F1, get TASK_STACK_MIB; the
+# named threads keep THREAD_STACK_MIB (the grass cook takes 16 bytes of stack
+# a grass instance on a resource thread: 1.9 MiB at 120,000). The budget's
+# term stays THREAD_STACK_MIB a thread, so the freed space stays free.
+THREAD_STACK_MIB = 2
+TASK_STACK_MIB = 1
+THREAD_STACK_HOOKS = (
+    (0xE37BA, bytes.fromhex("ba00008000"), "thread_stack_size", 0xE8),
+)
+
+# Patch 129: the global multithreaded arena (the allocator 0xA8001C,
+# "global multithreaded") is at least 1024 MiB, whatever the command line
+# says. memory::preinitialize (0xE0F20) presets the u32 that
+# is_set_as_number<u32> (0x141B0) writes the key mt_allocator (0xA80150,
+# "set maximum memory for global mt allocator, Mb") to, `mov dword
+# [esp+10h],1000000h` at 0xE0FFA; absent (or not a number) the code then
+# adds 360 MiB to that (376 MiB; patch 37 made it 768), given it is MiB,
+# `shl esi,14h`. The preset becomes MT_ARENA_MIB and the two branches
+# (0xE100B..0xE1019) one floor, `mov eax,400h` / `cmp esi,eax` / `cmovb
+# esi,eax` / `shl esi,14h`: no key gives 1024 MiB, a value under 1024 (the
+# -mt_allocator=768 of the launchers and scripts made before this patch)
+# 1024, a larger one itself. EAX is free there: 0xE6690, called next, loads its
+# own. The exe is the one owner of the number; no launch line names it.
+# The arena is full at 795-800 of 805 MB in 2 of 6 bake-stress loads (19
+# bots in live gear, 777 bakes, 2026-11-09).
+# The arena is one of allocate_arenas' "engine(fixed)" sum (0xE98A0), with
+# (threads x 2 + 8) x 8 MiB counted for the engine threads' stacks
+# (0xE98C2..0xE98CB, `mov ecx,800000h` at 0xE98C6), before it sizes the
+# resource arenas (their 768 MiB floor) and the video budget from the
+# address space left. The term becomes THREAD_STACK_MIB, the size patch 128
+# gives the stacks, so the budget counts the stacks there are:
+# "engine(fixed)" changes by 256 - 6 x (2 x threads + 8) MiB (+160 on 4
+# threads, -80 on 24). Limited by the address space, the budget moves by the
+# opposite and stays above 1 GiB; limited by RAM (0xE8DC0: physical - kernel
+# - fixed - 768 MiB), it drops by that on fewer than 18 threads, and the
+# start's RAM check moves up by as much (README patch 129). The render reads
+# the budget (device+1B0h) as thresholds (640 MiB, 1 GiB) for its automatic
+# sizes. Numbers, no relocation under any.
+MT_ARENA_MIB = 1024
+MT_ARENA = (
+    (0xE0FFA, bytes.fromhex("c744241000000001"),
+     bytes.fromhex("c7442410") + struct.pack("<I", MT_ARENA_MIB)),
+    (0xE100B, bytes.fromhex("84c0750881c600008016eb03c1e614"),
+     b"\xb8" + struct.pack("<I", MT_ARENA_MIB) + bytes.fromhex("3bf00f42f0c1e6149090")),
+    (0xE98C6, bytes.fromhex("b900008000"), b"\xb9" + struct.pack("<I", THREAD_STACK_MIB << 20)),
 )
 
 # replay_network_client's "is this place mine" (vtable 0x9FF344, slot +0x54
@@ -989,8 +1441,8 @@ WARMUP_KEYS_STATE_SIZE = 4
 # mode): update_camera (0x1F3480) gives the view's update (0x2422B0) the
 # eyes' transform (player+44Ch), which it copies (modes 0 and 4); the kits
 # and the cursor are shown, so the game world's handler takes every move and
-# the wheel. death_camera_026g.asm, in a section of its own (`.srpc`, code,
-# the page after the late join's state page, death_camera_va), has two
+# the wheel. death_camera_026g.asm, the first page of the code section `.srpc`
+# (the page after the late join's state page, death_camera_va), has two
 # entries: death_look (DEATH_LOOK_OFFSET), where WARMUP_LOOK_HOOK's jump goes
 # instead of warmup_look, which it goes on to for every move but a dead local
 # player's with the kits shown in the first person mode: a drag as patch 31's
@@ -1006,7 +1458,7 @@ WARMUP_KEYS_STATE_SIZE = 4
 # player sends no input (game_world::tick 0x1F7883).
 DEATH_CAMERA_NAME = b".srpc\0\0\0"
 DEATH_CAMERA_CHARACTERISTICS = 0x60000020     # code, execute, read (as .srp)
-DEATH_CAMERA_SIZE = 0x1000                     # .srpc's one page: `.srpw` follows it
+DEATH_CAMERA_SIZE = 0x1000                     # .srpc's first page: `.srpw`'s three follow it
 DEATH_LOOK_OFFSET, DEATH_VIEW_OFFSET = 0, 0x200   # the .asm's two entries
 DEATH_VIEW_HOOK = (0x1F364B, bytes.fromhex("e860ec0400"), DEATH_VIEW_OFFSET, 0xE8)   # update_camera: death_view
 DEATH_CAMERA_STATE_OFFSET = 0xE60             # after the FOV LOD scale's (FOV_LOD_STATE_OFFSET)
@@ -1018,6 +1470,17 @@ DEATH_CAMERA_EXITS = (WARMUP_LOOK_VA, WARMUP_LIMITS_VA + WARMUP_DRAG_END_OFFSET,
 DEATH_CAMERA_EXITS_EXPECTED = sorted([(0xE9, WARMUP_LOOK_VA), (0xE9, WARMUP_LOOK_VA),
                                       (0xE8, WARMUP_LIMITS_VA + WARMUP_DRAG_END_OFFSET),
                                       (0xE9, DEATH_UPDATE_VA), (0xE9, DEATH_THIRD_VA)])
+# The drag's pitch (patch 112): a dword of the code (zeros in the file) the
+# build writes with patch 112's entry mouse.death_pitch, which `.turn` calls:
+# EAX 0 with "Lock vertical sensitivity" ticked (the stock step, h / w 16:9's
+# 0.5625, 0xA2D79C), EAX 1 and XMM1 the vertical sensitivity unticked (its
+# radians a count the yaw's); without the arena the call is skipped, locked.
+DEATH_CAMERA_PITCH = 0x19C
+# death_look's way to the original while the main menu is shown: warmup_look's
+# .original, the original's first four instructions (WARMUP_LOOK_HOOK's ten
+# bytes' instructions) and the jump back past them.
+WARMUP_LOOK_ORIGINAL = 0x1C
+DEATH_PITCH_ENTRY = "mouse_pitch_on_death_pitch"   # the generated entry of mouse.death_pitch
 
 # The order of the archive reads (patch 33, README; client_patch.md section
 # 3.31). vostok::resources::hdd_manager_sorting_predicate::operator()
@@ -1063,7 +1526,8 @@ READ_ORDER_SHA256 = "3c49ddd03438f137bbf3ec844d41ed3c4247d6d815595f1d494a515e112
 #   ctor clears it at 0x1F1BFB, nothing else writes it): set, the player is
 #   drawn for the decal editor, its skeleton in the bind pose (mt_draw
 #   0x2474A0 at 0x2476F8: the T-pose) and its held item 10 m under it
-#   (0x24778F), with another transform (insert 0x1F30E2). The six bytes are
+#   (0x24778F), with another transform (render_model 0x1F3070, at
+#   0x1F30E2). The six bytes are
 #   a call of weapon_draw_026g.asm's player_mode (WEAPON_DRAW_OFFSET of
 #   `.srp`, in the first page after the forward effect's scrolling) and a
 #   nop: 0 while a weapon is shown (the state's mode), the window's mode
@@ -1098,15 +1562,42 @@ WEAPON_DRAW_HOOK = (0x284A33, bytes.fromhex("88819cf40000"), 0, 0xE8)   # the pl
 # 0x2D86E0 for every player's input): a hit on the player's own head bone
 # "brain" (vtable+20h = 0x2D9AE0 -> hit_impl 0x2D9B90), the attacker the
 # player; on_player_killed (0x2F4F38) counts a death and a suicide for it,
-# no kill. The builder's last call (spot, 0x242196, ebx = the handler) calls
-# suicide_key_026g.asm at SUICIDE_KEY_OFFSET of `.srp` (after the pickup
-# code, before the seek code): it asks 0x242460 for 1Fh, sets bit 24 when
-# the key went down (state 0, as spot does), and jumps to 0x242460 with the
-# original arguments and return address. No base relocation under the site.
-SUICIDE_KEY_OFFSET = 0x980
-SUICIDE_KEY_VA = SECTION_VA + SUICIDE_KEY_OFFSET
+# no kill. The builder's last call (spot, 0x242196, ebx = the handler) is a
+# Rust `call` hook, suicide_key::on_spot (the arena's block patches.code,
+# rust/patches, the framework's example patch, docs/notes/rust_patches.md):
+# before the spot query it asks action_present (0x242460) for 1Fh and sets
+# bit 24 when the key went down (state 0, as spot does), then does the spot
+# query the site wanted and returns its answer. No base relocation under the
+# site. (Until the Rust framework it was NASM at 0x980 of `.srp`; the port
+# before it, a Rust crate per patch with a tail jump.)
 ACTION_STATE_VA = 0x242460                    # player_input_handler: the state of a buffered action
-SUICIDE_KEY_HOOK = (0x242196, bytes.fromhex("e8c5020000"), 0, 0xE8)
+
+# The Rust exe patches (docs/notes/rust_patches.md): the module names, one
+# per TOML (for link_026g.py --sizes), and the hooks the patches declare in
+# it, applied like the other arena hooks (site VA, the bytes replaced, the
+# arena symbol of the generated entry, the opcode).
+RUST_PATCHES = tuple(toml["name"] for toml in hooks_026g.read_tomls())
+
+
+# Replay reader: both open outcomes reach the Rust result hook.
+REPLAY_OPEN_RESULT = (0x1F0254, b"\x75\x4D", b"\xEB\x4D")
+
+def rust_hooks(original):
+    """The Rust hooks' installs (site VA, the bytes replaced, the entry's
+    arena symbol, the opcode): a span hook's bytes read from `original`, the
+    exe being built from."""
+    read = hooks_026g.original_reader(original)
+    return tuple((va, old, symbol, opcode) for va, old, symbol, opcode, _owner in hooks_026g.installs(exe=read))
+
+
+def __getattr__(name):
+    """RUST_HOOKS, for the checks: rust_hooks() of the exe SRP_026G_EXE names."""
+    if name == "RUST_HOOKS":
+        path = os.environ.get("SRP_026G_EXE")
+        if not path:
+            raise AttributeError("RUST_HOOKS needs the original exe: SRP_026G_EXE")
+        return rust_hooks(open(path, "rb").read())
+    raise AttributeError(name)
 
 # The scoreboard (Tab) shows the places in the match and no place whose
 # player left (patch 39, README; client_patch.md section 3.36; the rules:
@@ -1183,6 +1674,27 @@ TAB_LIST_LOOP = (TAB_LIST_LOOP_VA,
 # The hud's lists and chat only.
 TAB_SELF = (0x1F9478, bytes.fromhex("85c0"), bytes.fromhex("eb0d"))
 
+# A held weapon shown while its player aims keeps its body (patch 91,
+# README; client_patch.md section 3.60; the rules: ../docs/notes/weapon-show.md).
+# weapon::on_show (0x243DD0) took the aimed branch when the weapon's "aim"
+# byte (+181Eh, the world's: weapon::deserialize 0x244A40 sets it from a
+# snapshot) was set and the weapon is the local player's in first person
+# (0x243940): it added the optic's aimed model, set +181Dh (the aimed model
+# is in the scene) and so skipped the body's add (0x243EFD), whatever the
+# optic's hide_weapon_on_aim (+11Ch). With an optic that shows the gun when
+# aimed (+11Ch 0) nothing added the body back: releasing the aim
+# (weapon::draw 0x244FAD -> remove_aimed_rifle_scope_from_scene 0x244C50)
+# restores the body only for +11Ch 1. A world load (a resync, a late join)
+# shows the weapon while +181Eh is set: only the sight and the hands were
+# drawn. `je 0x243EC7` at 0x243E32 becomes `jmp 0x243EC7` / nop: on_show
+# always adds the idle sight and the body, as 0.10b's on_show did, and the
+# next weapon::draw (0x244F80) aims through add_aimed_rifle_scope_to_scene
+# (0x244B60), which takes the body out for +11Ch 1 alone. Only the
+# scene's models and +181Dh change (+181Eh is never written); no base
+# relocation is under the six bytes and nothing aims inside them. Every
+# full build, as TAB_SELF. What is drawn only.
+WEAPON_SHOW = (0x243E32, bytes.fromhex("0f848f000000"), bytes.fromhex("e99000000090"))
+
 # The lobby's `stage.focus` reads null for a focused object whose
 # ActionScript object is gone (patch 52, README; client_patch.md section
 # 3.49). Scaleform's flash.display.Stage focus getter (0x771FA0, called by
@@ -1247,6 +1759,155 @@ SPOT_HOOK = (0x2D8A0F, bytes.fromhex("8b0e8b490c"), 0, 0xE9)
 SPOT_OWNER_VTABLE = 0xA13EEC                  # victory_item_core at +58h: its rigid body's owner
 SPOT_EXITS = (0x2D888F, 0x2D8A8F, 0x2D8A14)   # spotted; not spotted, the next hit; the original
 
+# Fall speed (patch 72, ../docs/notes/fall_damage.md "Split ticks"). The
+# world steps to each precise input (a change of the fire bit, 0xDD) inside
+# a tick (tick_events 0x2D21E0), and every step ticks the physics
+# (0x2D1D00 -> bullet_physics_world::tick 0x75550 -> updateActions 0x9B810,
+# dt = the step's ms / 1000). bullet_character_controller::updateAction
+# 0x7B730 runs player_step 0x7BDA0 for a step shorter than 0.05 s when the
+# body moved, as a falling one has; player_step moves it dt / 0.05 of a tick
+# (0x7C734), but step_down's free fall (0x7E6E6..0x7E75C) took a whole tick
+# of gravity, g x 0.05 (+2C708h x +2C704h, the constant): a tick cut in k
+# parts gave k ticks of speed, and the landing (0x2D8220) took that speed.
+# FALL_GRAVITY rewrites that free fall in place: g x min(dt, 0.05), dt read
+# from player_step's frame (step_down's ebp -> player_step's ebp, +8; step_down
+# has that one caller, 0x7C4F6, and both have `push ebp / mov ebp,esp`). A
+# whole tick's dt is 0.05 (the float updateAction compares with +2C704h) and
+# minss gives the constant back: unsplit ticks are bit-identical. The three
+# products by xmm3 between the two sites (0x7E6F6..0x7E720, which hold the
+# three relocated addresses of the up axis) are the original's; the first
+# site jumps to the dt load in the second and back. eax and ecx are free
+# there (written at 0x7E762 and 0x7E75C before any read). No base relocation
+# under either site; no branch lands inside them.
+FALL_GRAVITY = (
+    (0x7E6E6, bytes.fromhex("f30f108308c70200" "f30f109b04c70200"),
+     bytes.fromhex("8d8304c70200" "f30f104004" "eb59" "cccccc")),
+    (0x7E720, bytes.fromhex("f30f109b70c70200" "f30f5cd9" "f30f108b74c70200" "f30f5cca" "f30f118b74c70200"
+                            "f30f108b78c70200" "f30f5cc8" "f30f119b70c70200" "f30f118b78c70200"),
+     bytes.fromhex("f30f10586c" "f30f5cd9" "f30f104870" "f30f5cca" "f30f114870" "f30f104874" "f30f5cc8"
+                   "f30f11586c" "f30f114874" "eb10" "8b4d00" "f30f105908" "f30f5d18" "eb9c" "cccc")),
+)
+
+# A part of a tick moves a body at rest (patch 166, ../docs/notes/fall_damage.md
+# "A part of a tick moves a body at rest"). updateAction 0x7B730 calls
+# player_step 0x7BDA0 when the step's dt is the tick (+2C704h, 0x7B760:
+# `jnp 0x7B7A9`), and for any other dt only when the body's position (+0B0h)
+# is not m_last_pos (+50h, which player_step sets to the position at its
+# start, 0x7BE7C: the body moved in its step before); else it goes to
+# 0x7B7BA, which zeroes the movement asked for this step (+20h..+3Ch, the
+# desired walk and air control vectors) as after every step. So in a tick the
+# world steps in parts (each precise input, tick_events 0x2D21E0) a body at
+# rest was not stepped at all: its player's keys did nothing until a tick
+# that was whole. player_step itself moves a body by dt / 0.05 of the tick's
+# step (0x7C13B, 0x7C603, 0x7C734) and returns at once for one with nothing
+# to do (can_skeep_player_step 0x7C7E0 at 0x7C1AE: no walk vector, no
+# velocity, no slide, not jumping, no push). STEP_PARTS makes the branch a
+# `jmp`: every step runs player_step. The compare of the position against
+# m_last_pos (0x7B76D..0x7B7A7) is no longer reached. No base relocation
+# under the site; the branch's target is the original's.
+STEP_PARTS = (0x7B76B, bytes.fromhex("7b3c"), bytes.fromhex("eb3c"))
+
+# A bullet's armour penetration does not fall with distance (patch 173,
+# ../docs/notes/client_patch.md section 3.94). update_bullet_position 0x32EE90
+# ends every move with the falloff by speed: u = clamp((speed - +7Ch) /
+# (+78h - +7Ch), 0, 1), damage +70h = min(+70h, Dmin + (Dmax - Dmin) u)
+# (0x32F0E0) and piercing +74h likewise from weapon +520h x ammo +24h and
+# their minimum x weapon +534h x ammo +20h (0x32F174). The bullet's +74h is
+# written only there, by the constructor (0x32BB7B), a record's load
+# (0x32BCDE), try_pierce (0x32DAA1, a wall's or a body's k) and try_reflect
+# (0x32E3C6, a ricochet's minimum). PIERCE_DISTANCE makes the last store of
+# update_bullet_position a five-byte nop: damage falls as before, piercing
+# keeps what the muzzle, walls and ricochets left it. Nothing branches into
+# the site; no base relocation under it.
+PIERCE_DISTANCE = (0x32F174, bytes.fromhex("f30f114f74"), bytes.fromhex("0f1f440000"))
+
+# Every wall costs a bullet something (patch 175, ../docs/notes/client_patch.md
+# section 3.96). try_pierce 0x32D960 gives a wall's k = 1 - (1 - t)^2, t =
+# clamp((P - A) / A, 0, 1): 1 once P >= 2A, so with patch 173 a strong round
+# went through brick and concrete for nothing at any range. PIERCE_WALLS makes
+# it k = 1 - q^3 (2 - q), q = A / P, in place (0x32D99E..0x32D9CE; 1 - q^2 until
+# the owner, 2026-12-02, found walls too punishing: above the square, never above
+# the original): xmm0 is 1.0, xmm1 P,
+# xmm2 A, xmm3 0 and AH the flags of A against 0. A = 0 still jumps to the
+# store with k = 1 (also for P = 0, which would be 0 / 0); P <= A (q >= 1, P = 0's
+# q infinite too) gives k = 1 - q <= 0 and the bullet stops as before: the
+# formula would let q >= 2 through. Only the site's own branches land in it; no
+# base relocation under it; xmm1 and xmm2 are dead after it.
+PIERCE_WALLS = (0x32D99E,
+                bytes.fromhex("f6c4447b17f30f5ccaf30f5eca0f2fd972050f28cbeb080f2fc173030f28c8"
+                              "0f28d0f30f5cd10f28caf30f59caf30f5cc1"),
+                bytes.fromhex(("f6c4447b2c"             # test ah,44h / jnp 0x32D9CF (A = 0: k = 1)
+                               "f30f5ed1"               # divss xmm2,xmm1: q = A / P
+                               "0f2fd0"                 # comiss xmm2,xmm0
+                               "731d"                   # jae stop (q >= 1)
+                               "0f28c8"                 # movaps xmm1,xmm0
+                               "f30f5cca"               # subss xmm1,xmm2: 1 - q
+                               "f30f58c8")              # addss xmm1,xmm0: 2 - q
+                              + "f30f59ca" * 3          # mulss xmm1,xmm2, three times: q^3 (2 - q)
+                              + ("f30f5cc1"             # subss xmm0,xmm1: k = 1 - q^3 (2 - q)
+                                 "eb06"                 # jmp 0x32D9CF
+                                 "f30f5cc2"             # stop: subss xmm0,xmm2: k = 1 - q <= 0
+                                 "6690")))              # nop; 0x32D9CF: the store
+
+# A thrown grenade stays above the ground (patch 105, ../docs/notes/grenade_ccd.md).
+# grenade_core::load 0x303890 gives the grenade (RGD-5 and RDG-M) a capsule of
+# radius 0.05 m (0x3038DB) and continuous collision: motion threshold 0.03 m
+# (0x303A0B) and a swept sphere of 0.01 m (0x303A1C, the 0.01 of 0xA2D774).
+# vostok's integrateTransforms moves a body whose sweep hits to the sphere's
+# time of impact, so the capsule sat 4 cm into the level's collision there and
+# its contact often pushed it out the other side. GRENADE_CCD loads the 0.04
+# of 0xA2D7DC instead (.rdata, the same `movss xmm0,[abs]`): the sphere stays
+# inside the capsule with a centimetre to spare. Its base relocation (0x303A17)
+# stays. A simulation change.
+GRENADE_CCD = (0x303A13, bytes.fromhex("f30f100574d7a200"), bytes.fromhex("f30f1005dcd7a200"))
+
+# The menus' mouse buttons (patch 102, client_patch.md section 3.63). The
+# mouse gives a key 151h + its button (0..7, platform mouse 0x3B9981) to every
+# listener. The five that hand a button to their movie (0x2AF610, `ret 0Ch`):
+# swf_input_translator::process_mouse_btn 0x1FDD30, game_options 0x201754,
+# game_world 0x25D08C, lobby_menu 0x26D044 and login_menu 0x28DCDA, each map
+# 151h/152h/153h to the movie's 0/1/2 and leave any other key at 0: the side
+# buttons (mouse4..mouse8) were left clicks in the menus (0.60's "pressing
+# additional mouse buttons in the lobby counted as pressing LMB"). Each `jne`
+# past 153h now goes to the handler's own `mov al,1` after the movie's call:
+# the key is taken, the movie gets nothing. The callee pops its three
+# arguments, so the stack there is the jne's. No relocation, no branch into
+# the two bytes.
+MOUSE_BUTTONS = (
+    (0x1FDD41, bytes.fromhex("750e"), bytes.fromhex("7525")),   # -> 0x1FDD68 mov al,1 / ret 0Ch
+    (0x201769, bytes.fromhex("750e"), bytes.fromhex("751d")),   # -> 0x201788 pop edi / mov al,1
+    (0x25D0A1, bytes.fromhex("750e"), bytes.fromhex("7521")),   # -> 0x25D0C4 pop edi / pop esi / mov al,1
+    (0x26D059, bytes.fromhex("750e"), bytes.fromhex("7521")),   # -> 0x26D07C mov al,1 / pop esi
+    (0x28DCEE, bytes.fromhex("750e"), bytes.fromhex("7520")),   # -> 0x28DD10 mov al,1 / pop ecx
+)
+
+# A kicked game goes back to the lobby (patch 119, client_patch.md section
+# 3.72). The match server's 0xFD is instant_disconnect(4) (0x3FDF0A), whose
+# callback on_match_disconnected (0x21BE50) calls close_current_match(4)
+# (0x27A790, vtable 0x9FFB14 +58h). Past its guard (the time rule's state the
+# network client keeps, +1F1C60h, not 0) the jump table 0x27A958 had for 4 the
+# function's return (0x27A94C): the link was closed, the world never ended,
+# and the game stayed where it was. Reason 1 ("connection lost") goes to
+# 0x27A867: a log line naming the reason (1, 5, else
+# "disconnected_by_initiator"), then 0x27A930: `31 <order> FF` to the lobby
+# (discard_playing_order 0x2717E0) and the world ended (on_finish_match
+# 0x1F96F0: game_world::unload, game::switch_to_lobby). Entry 4 now names
+# 0x27A930: what reason 1 does, without a log line that would call a kick the
+# player's own leave. The stack and the registers there are the case's (the
+# log block is balanced; [esp+0Ch], its buffer's flag, is only read before
+# 0x27A930). An address: its relocation stays.
+KICK_TO_LOBBY = (0x27A968, struct.pack("<I", 0x27A94C), struct.pack("<I", 0x27A930))
+
+# The mouse look's pitch (patch 112, client_patch.md section 3.70,
+# ../docs/notes/mouse-pitch.md): the Rust patch mouse_pitch
+# (rust/patches/src/mouse_pitch.rs), a lohook at on_mouse_move's pitch step
+# (mouse.pitch_step, 0x2402E9): with "Lock vertical sensitivity" ticked (the
+# default) the stock step with h / w fixed at 16:9's 0.5625, bit for bit the
+# game at a 16:9 window; unticked, the factor making a count's pitch radians
+# the yaw's at the vertical sensitivity (1 looking up, 60/67.5 looking down,
+# pi/3 in the warmup's orbit); and an entry patch 46's drag calls through
+# its DEATH_CAMERA_PITCH dword.
+
 # "Watch replay" (patch revision 14, client_patch.md section 3.27). The
 # lobby movie's ExternalInterface call video_tutorial_link_clicked is the
 # delegate {lobby ui, 0x28CDA0} (registered at 0x283053; the name is entry
@@ -1272,6 +1933,19 @@ REPLAY_LINK_VA = SECTION_VA + REPLAY_LINK_OFFSET
 REPLAY_LINK_HANDLER = 0x28CDA0
 REPLAY_LINK_HOOK = (0x28CDB6, bytes.fromhex("6a016a006a00"), 0, 0xE9)
 REPLAY_LINK_BUFFER = 0x1E6144                 # in the lobby client
+
+# The Knowledge database callback (0x28CAB0) copies this fixed prefix to
+# its stack, appends ru/en and /Knowledgebase/List, then ShellExecuteA's it.
+# Keep the native browser call and stack cleanup, but skip both appends:
+# the wiki chooses its language from the browser and its own language switch.
+KNOWLEDGE_BASE_URL = b"https://026g.skhid.link/wiki"
+KNOWLEDGE_BASE_ORIGINAL = b"https://support.survarium.com/index.php?/\0"
+KNOWLEDGE_BASE = (
+    (0xA0A7A8, KNOWLEDGE_BASE_ORIGINAL,
+     (KNOWLEDGE_BASE_URL + b"\0").ljust(len(KNOWLEDGE_BASE_ORIGINAL), b"\0")),
+    (0x28CBA3, bytes.fromhex("e8d3a31900"), b"\x90" * 5),
+    (0x28CBB7, bytes.fromhex("e8bfa31900"), b"\x90" * 5),
+)
 
 # One upgrade on several items (patch 30, client_patch.md section 3.28):
 # shared_upgrades_026g.asm at SHARED_UPGRADES_OFFSET of `.srp`, after the
@@ -1605,13 +2279,14 @@ PREGAME_PROGRESS = (PREGAME_PROGRESS_VA, bytes.fromhex("e9f4000000"),
 # `st_fov_option` in all five languages, and names its console variable by
 # `mov eax,offset "fov"` (0x262930; "fov" at 0xA0659C, read nowhere else).
 # No console variable is called "fov", so the slider was never shown (the
-# menu has no instance of it either: fov_slider_026g.py adds one to
-# main_menu.swf). `uro_fov` (float at 0xA6FA28, 65.0, saved in user.cfg; the
+# menu has no instance of it either; main_menu's own Gameplay slider is
+# flash/main_menu/src/SrpFieldOfView.as). `uro_fov` (float at 0xA6FA28, 65.0, saved in user.cfg; the
 # console variable at 0xAA6510, its name "uro_fov" at 0xA281D0) is
-# registered with the range 0 to 100 and read by nothing. The option now
-# names it: the instruction's relocation (0x262931) stays active, an
-# address for an address.
-FOV_OPTION_NAME = (0x262930, bytes.fromhex("b89c65a000"), b"\xb8" + struct.pack("<I", 0xA281D0))
+# registered with the range 0 to 100 and read by nothing. Option 7 stays the
+# original's, dead: the Gameplay tab's slider (exe patch 83, `uro_fov` in
+# the Settings' call) sets uro_fov, its one owner in the menu (a video
+# option named it would write the value it read at the window's opening at
+# the video tab's every Apply: options_item_float::apply 0x2616E0).
 FOV_VALUE = 0xA6FA28
 # The camera's projection (FOV_PROJECTION_HOOK above; 0x242900, slot 0 of
 # the vtables of game_camera, lobby_camera, free_fly_camera, demo_camera and
@@ -1639,7 +2314,7 @@ FOV_MIN = 50.0
 FOV_MINIMUM = (0x85AE06, bytes.fromhex("0f57c0f30f11055465aa00"),
                bytes.fromhex("c7055465aa00") + struct.pack("<f", FOV_MIN) + b"\x90")
 FOV_MINIMUM_RELOC = 0x85AE0D
-FOV_PATCHES = (FOV_OPTION_NAME, FOV_MINIMUM)
+FOV_PATCHES = (FOV_MINIMUM,)
 # The high-FOV LOD compensation (patch 40; client_patch.md section 3.37,
 # ../docs/notes/fov_lod.md). The game measures a model by its size on the
 # screen, through the projection the camera gave: a static model's LOD
@@ -1659,6 +2334,10 @@ FOV_PATCHES = (FOV_OPTION_NAME, FOV_MINIMUM)
 # projection) they leave the original's. Each site held the constant's
 # address: its base relocation is disabled (FOV_LOD_RELOCS). Rendering
 # only: nothing a match computes reads either value.
+# calculate_screen_factor has just spilled the larger extent and 1.0f.
+# The two CRT pow paths agree with reloading that float (performance-026g.md).
+# Keep the original argument slots and caller cleanup, then scale ST0 as usual.
+SCREEN_EXTENT = (0x1590AA, bytes.fromhex("e80119eeff"), bytes.fromhex("d904249090"))
 FOV_LOD_HOOKS = (
     (0x16F2A4, bytes.fromhex("f30f5905447a9200"), 1760, 0xE8),  # select_lod's `mulss xmm0,[0x927A44]` (0.5)
     (0x1590AF, bytes.fromhex("d80dd010a700"), 1792, 0xE8),      # the screen factor's `fmul dword [0xA710D0]` (100)
@@ -1667,19 +2346,11 @@ FOV_LOD_RELOCS = [0x1590B1, 0x16F2A8]
 FOV_LOD_STATE_OFFSET = 0xE50                  # after the scoreboard's (TAB_LIST_STATE_OFFSET)
 FOV_LOD_STATE_SIZE = 4
 
-# A battery under the floor (patch 23, pickup_below_026g.asm at
-# PICKUP_VA): client_patch.md section 3.23.
-PICKUP_OFFSET = 0x800
-PICKUP_VA = SECTION_VA + PICKUP_OFFSET
-PICKUP_ACROSS = 1.0
-PICKUP_FRAME = (0x2D84C9, bytes.fromhex("83ec34"), bytes.fromhex("83ec3c"))
-PICKUP_HOOKS = (
-    (0x2D84E9, bytes.fromhex("d905d810a700"), 0, 0xE8),          # the ray's length: reach
-    (0x2D861C, bytes.fromhex("240a3c0a744b"), 32, 0xE9),         # a wall or a floor: solid
-    (0x2D85BE, bytes.fromhex("8b45088b168b5230"), 64, 0xE9),     # a usable object: candidate
-)
-# The one address in what is replaced: the distance's, in the reach hook.
-PICKUP_RELOC = 0x2D84EB
+# A battery under the floor (patch 23, client_patch.md section 3.23): the
+# Rust patch use_scan (rust/patches/src/use_scan.rs), which is the whole of
+# base_player::detect_usable_object (a lohook at its start, use.detect of
+# sites_026g.tsv, leaving by its `ret 8`). Until then pickup_below_026g.asm
+# at .srp+800h, three hooks inside the native scan; that room is free now.
 
 RUN_UNFOCUSED_VA = 0x1A0E1
 RUN_UNFOCUSED_BRANCH_VA = 0x1A0EE
@@ -1699,18 +2370,19 @@ def death_camera_va(late_join):
 
 
 # A weapon wears the camouflage its item holds (patch 44, client_patch.md
-# section 3.41): weapon_camo_026g.asm, in its own section `.srpw` on the page
-# after `.srpc` (the death camera's one page; weapon_camo_va). weapon_cook::
+# section 3.41): weapon_camo_026g.asm, in `.srpw`, the three pages after the
+# death camera's (weapon_camo_va): a section of its own until the arena's
+# data took its entry of the section table, now the rest of the code section
+# `.srpc` at the same addresses (build_image). weapon_cook::
 # on_weapon_subresources_ready's `lea eax,[esp+20h] / push eax` (0x24B0D2,
 # the model loaded, before it is given to the weapon at 0x243A30) calls
 # weapon_ready, which asks for the camouflage's bake of each of the model's
 # surfaces when the weapon's merged config has `data/camouflage`, and does
 # the two instructions. No base relocation is under the site.
-WEAPON_CAMO_NAME = b".srpw\0\0\0"
-WEAPON_CAMO_CHARACTERISTICS = 0x60000020      # code, execute, read (as .srp)
+WEAPON_CAMO_SIZE = 0x3000                      # `.srpw`'s three pages: the arena follows them (ARENA_VA)
 WEAPON_CAMO_HOOK = (0x24B0D2, bytes.fromhex("8d44242050"), 0, 0xE8)
 WEAPON_CAMO_ENTRY = bytes.fromhex("609c89e5") # pushad; pushfd; mov ebp,esp
-WEAPON_CAMO_NAME_FORMAT = b"srpw1_%s_%s_%d\0"
+WEAPON_CAMO_BAKE_NAME = "weapon_camo_on_bake_name"   # the generated entry of weapon_camo.bake_name: the last dword
 # Patch 32 grown (client_patch.md section 3.30): weapon_stash_026g.asm at
 # WEAPON_STASH_OFFSET of `.srpw`, after the camouflage's code. An upgrade
 # window's item the lobby character does not show is shown on it from a
@@ -1752,7 +2424,7 @@ WEAPON_PREVIEW_FIND_CALLS = (0x2B, 0xCC)       # weapon_preview_026g.section.bin
 # the game's functions' and finds its state with call/pop.
 WEAPON_TABLE_OFFSET = 0x6B0                    # round 5d: 0x800 until it outgrew the page (the stash ends at +6A5h)
 WEAPON_TABLE_STATE_OFFSET = 0xF00
-WEAPON_TABLE_STATE_SIZE = 0xA0
+WEAPON_TABLE_STATE_SIZE = 0xBC                 # 0xA0 until the lobby's spot (SPOT, VIEW, TURN, 2026-10-29)
 # The interface other patches read (weapon decals): while the state's TABLE
 # (+0) and READY (+28h) are 1, the transform the held weapon was last drawn
 # with at the bench, a float4x4 in rows (v * M, as the game's: row 3 the
@@ -1796,6 +2468,11 @@ UPGRADE_PREVIEW_STATE_OFFSET = 0xD60
 UPGRADE_PREVIEW_STATE_SIZE = 0xA0
 UPGRADE_PREVIEW_FIND = 0x0F
 UPGRADE_PREVIEW_ENTRIES = (0x0, 0x5, 0xA, 0xF, 0x14, 0x19, 0x1E)  # relocate, drop, account, find, again, made, early
+# a dword after the entries: patch 68's entry weapon_kit.preview_apply (the Rust
+# patch weapon_kit, a generated entry that aligns the stack), which the build writes once the arena
+# is linked (0 in the file and without an arena: patch 48's own apply)
+UPGRADE_PREVIEW_KIT_APPLY = 0x23
+WEAPON_KIT_PREVIEW_APPLY = "weapon_kit_on_preview_apply"   # the generated entry of weapon_kit.preview_apply
 UPGRADE_PREVIEW_HOOKS = (
     (0x29A9B2, bytes.fromhex("8b9620460000"), 0x0, 0xE8),          # relocate_upgrade_item: relocate
     (0x29AACF, bytes.fromhex("8b8e20460000"), 0x5, 0xE8),          # drop_upgrade_item: drop
@@ -1804,6 +2481,7 @@ UPGRADE_PREVIEW_HOOKS = (
     (0x284F7F, bytes.fromhex("80bbc9d2000000"), 0x19, 0xE8),       # on_player_ready: made
     (0x284B7C, bytes.fromhex("80bbc8d2000000"), 0x1E, 0xE8),       # setup_profile's early return: early
 )
+UPGRADE_PREVIEW_EXITS = (0x284CF8,)   # setup_profile's epilogue (upgrade_preview_026g.asm SETUP_DONE)
 WEAPON_TABLE_HOOKS = (
     (0x284020, bytes.fromhex("f30f1083c8000000"), 0x5, 0xE8),        # the camera's tick: tick
     (0x247576, bytes.fromhex("807dff007516"), 0xA, 0xE8),            # mt_draw's culled player: cull
@@ -1813,8 +2491,8 @@ WEAPON_TABLE_HOOKS = (
 )
 
 # Decals on a weapon (patch 47, README; client_patch.md section 3.44):
-# weapon_decals_026g.asm at WEAPON_DECALS_OFFSET of `.srpw`, the section's
-# second page; its state (WEAPON_DECALS_STATE_SIZE bytes: the left button's
+# weapon_decals_026g.asm at WEAPON_DECALS_OFFSET of `.srpw`, after patch
+# 45's code (the section's second page until patch 45 grew, 2026-10-29); its state (WEAPON_DECALS_STATE_SIZE bytes: the left button's
 # press) at WEAPON_DECALS_STATE_OFFSET of `.srpd`, after patch 45's, whose
 # published transform (WEAPON_TABLE_MATRIX_OFFSET) it reads, as patch 32's
 # mode and item. It begins with seven `jmp near`: lookup (+0) and fill (+5), which patch 44 calls
@@ -1831,10 +2509,18 @@ WEAPON_TABLE_HOOKS = (
 # - the character's mouse key handler, 0x265C20 (`push ebp / mov ebp,esp /
 #   and esp,-8`, the entry; in the input vtable 0xA09F6C): `jmp click` and a
 #   nop: the left button places the decal on a click, not after a drag.
+# Two of them hold for armour too (the owner's crash of 2026-11-26, a "change"
+# clicked before the server's answer): start goes on only when the host
+# holds the edited decal, and the preview's textures, `call 0x264F80` at
+# 0x264F4D in the host's config callback 0x264EA0: textures, only when the
+# merged config has the decal's entry (else the edit ends, the callback's
+# bake skipped: WEAPON_DECALS_AFTER_HOST_BAKE).
 # No base relocation is under a site and no branch aims inside one.
-WEAPON_DECALS_OFFSET = 0x1000
-WEAPON_DECALS_ENTRIES = (0x0, 0x5, 0xA, 0xF, 0x14, 0x19, 0x1E)  # lookup, fill, pick, decode, bake, start, click
-WEAPON_DECALS_STATE_OFFSET = 0xFA0
+WEAPON_DECALS_OFFSET = 0x1200                  # 0x1000 until patch 45 read the lobby's spot (2026-10-29)
+WEAPON_DECALS_ENTRIES = (0x0, 0x5, 0xA, 0xF, 0x14, 0x19, 0x1E, 0x23)  # lookup, fill, pick, decode, bake, start,
+#                                                                       click, textures
+WEAPON_DECALS_AFTER_HOST_BAKE = 0x264F68       # textures' way back when it ends the edit: 0x264EA0's epilogue
+WEAPON_DECALS_STATE_OFFSET = 0xFC0            # 0xFA0 until patch 45's state grew (2026-10-29)
 WEAPON_DECALS_STATE_SIZE = 12
 WEAPON_DECALS_HOOKS = (
     (0x265999, bytes.fromhex("e8c2efffff"), 0xA, 0xE8),         # the preview's pick
@@ -1842,13 +2528,14 @@ WEAPON_DECALS_HOOKS = (
     (0x2641A0, bytes.fromhex("558bec83e4f8"), 0x14, 0xE9),      # the editor's bake
     (0x263938, bytes.fromhex("e8b3130000"), 0x19, 0xE8),        # the start's query
     (0x265C20, bytes.fromhex("558bec83e4f8"), 0x1E, 0xE9),      # the mouse key handler
+    (0x264F4D, bytes.fromhex("e82e000000"), 0x23, 0xE8),        # the preview's textures
 )
 WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries patch 44 calls
 
 # The artefacts (patch 54, README; client_patch.md section 3.51; the rules:
 # ../docs/notes/artefacts.md): artefacts_026g.asm in the arena's block
 # artefacts.code (ARENA below). Its numbers are the artefacts'
-# configs' (release/content.tsv, artefacts-1.json). It begins with six
+# configs' (release/content.tsv, artefacts.tsv). It begins with ten
 # `jmp near`, one for each site, each a global symbol the hook jumps to:
 # - Spring's loader 0x33ACF0, `mov dword [esi+48h],13h` at 0x33AE13 (its
 #   active's third node): loader. The passive's second node (+350h,
@@ -1860,8 +2547,8 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 #   mov esi,eax / mov eax,[esi+250h]`, the entry): link the two too;
 # - their unlink, 0x311DA0 (`push ebx / mov ebx,[esp+8]`, the entry): unlink;
 # - Lifebone's enable_active after its remove_affects, `mov ecx,[edi+250h]`
-#   at 0x3122AA: the pain, body and head pools filled to their maximum
-#   (increase_health, as a medkit);
+#   at 0x3122AA: every body part's pool (pain, body, head, both hands, both
+#   legs) filled to its maximum (increase_health, as a medkit);
 # - artefact_base::action 0x313300 (`push esi / mov esi,ecx / cmp dword
 #   [esi+280h],3`, the entry): a key-down activates every ready artefact of
 #   the pressed one's class in the artefact slots, as action activates one,
@@ -1869,8 +2556,22 @@ WEAPON_CAMO_DECALS_CALLS = (0x0, 0x5)                           # the entries pa
 # - the player's stagger 0x2DBCD0, `movss xmm2,[esi+31Ch]` at 0x2DBD89 (the
 #   recent hits' stopping power summed): the sum times max(0, 1 + list 42),
 #   list 42 (artefact_synergy) being read by no code of 0.26g and set by no
-#   config, so an active Spring's -1 takes the slow away.
-# The two nodes are after a Spring's own fields: the two sizes of a Spring,
+#   config, so an active Spring's -1 takes the slow away;
+# - Onyx's hit callback 0x312BF0, `cmp dword [ecx+280h],3` at 0x312C03 (after
+#   its hit type test): an active Onyx that is not the first active one of
+#   the slots leaves the hit as it is (`ret 0Ch`), so n active Onyx reduce a
+#   hit once; the passive as before. With the action's entry: each Onyx
+#   fired with others adds 1 s to the active time (+F14h) of all of them;
+# - Onyx's client update 0x25F640, `mov ecx,[ebx-0C30h] / push 0BB8h` at
+#   0x25F9DD (its activation hint's set_parameterized_message): the time on
+#   screen is the active's time left (the hud writes it for the hint's %s),
+#   and only the first Onyx of the slots fired by the same press shows it;
+# - Spring's passive link 0x311AD0 (`push ebx / push esi / mov esi,eax /
+#   mov eax,[esi+250h]`, the entry) and unlink 0x311D10 (`push ebx / mov
+#   ebx,[esp+8]`): Spring II's passive reload node in and out (patch 109's
+#   entry artefact_skills_on_spring_reload gives both reload nodes their values
+#   at the link); the active's reload node goes with the active's.
+# The four nodes are after a Spring's own fields: the two sizes of a Spring,
 # artefact<artefact_spring_core> (0x3B8, 0x25E7A8) and the bare core (0x398,
 # 0x2EEA74), become ARTEFACTS_SPRING_SIZE. No base relocation is under a
 # site and no branch aims inside one; the code holds the absolute addresses
@@ -1882,9 +2583,16 @@ ARTEFACTS_HOOKS = (
     (0x3122AA, bytes.fromhex("8b8f50020000"), "artefacts_lifebone", 0xE9),        # Lifebone's enable_active
     (0x313300, bytes.fromhex("568bf183be8002000003"), "artefacts_fire", 0xE9),    # artefact_base::action: its entry
     (0x2DBD89, bytes.fromhex("f30f10961c030000"), "artefacts_stagger", 0xE9),     # the player's stagger: its sum
+    (0x312C03, bytes.fromhex("83b98002000003"), "artefacts_onyx", 0xE9),          # Onyx's hit callback: its state test
+    (0x25F9DD, bytes.fromhex("8b8bd0f3ffff68b80b0000"), "artefacts_popup", 0xE9), # Onyx's client update: its pop-up
+    (0x311AD0, bytes.fromhex("53568bf08b8650020000"), "artefacts_link_passive", 0xE9),   # Spring's passive link
+    (0x311D10, bytes.fromhex("538b5c2408"), "artefacts_unlink_passive", 0xE9),           # Spring's passive unlink
 )
-ARTEFACTS_BACKS = (0x33AE1A, 0x311BCA, 0x311DA5, 0x3122B0, 0x31330A, 0x2DBD91)  # where each goes on
-ARTEFACTS_SPRING_SIZE = 0x3D8                  # the active's two nodes at +3B8h and +3C8h
+ARTEFACTS_BACKS = (0x33AE1A, 0x311BCA, 0x311DA5, 0x3122B0, 0x31330A, 0x2DBD91, 0x312C0A,
+                   0x25F9E8, 0x311ADA, 0x311D15)  # where each goes on (the pop-up's skip: 0x25F9F8)
+ARTEFACTS_EXITS = (0x25F9F8,                    # the Onyx pop-up's skip past set_parameterized_message (POPUP_SKIP)
+                   0x3135BD)                    # an active's end from its cooldown on (COOLDOWN_START: recool)
+ARTEFACTS_SPRING_SIZE = 0x3F8                  # the active's two nodes at +3B8h and +3C8h, Spring II's at +3D8h, +3E8h
 ARTEFACTS_SIZES = (
     (0x25E7A8, bytes.fromhex("b8b8030000"), b"\xB8" + struct.pack("<I", ARTEFACTS_SPRING_SIZE)),
     (0x2EEA74, bytes.fromhex("b898030000"), b"\xB8" + struct.pack("<I", ARTEFACTS_SPRING_SIZE)),
@@ -1907,18 +2615,468 @@ ARTEFACTS_SIZES = (
 #   look their variables up;
 # - process_incoming_text_message's `call 0x208AD0` (add_message) at
 #   0x26B916: with the option on, in a match, a player's line on a channel
-#   the hud shows (3, 5..9) is dropped (`ret 14h`, add_message's).
+#   the hud shows (3, 5..10) is dropped (`ret 14h`, add_message's).
 # No base relocation is under a site and no branch aims inside one.
+# And a slot (MATCH_KEYS_POLL_SLOT): the game world's input handler's +14h
+# (its vtable 0x9FC588; `ret 4` at 0x75AF0 in the original), which the input
+# world's tick (0x3B7BD0) calls for every handler after it polled the devices
+# and before they hand out the keys: match_keys_poll sets the kits' screen's
+# state from the hud's cursor and GetTickCount (CLOSED; OPENING from the
+# first poll the kits are up at, with its time; OPEN from the first poll 1
+# s, KIT_KEYS_DELAY, after it), and a key picks a kit only in OPEN: a key
+# that went down in the frame the kits came, in play, is handed out in their
+# first tick and picks nothing, nor does one pressed in their first second
+# (the owner, 2026-10-25: "I press 3 mid-fight to heal with the medkit, I
+# die, and I swap to my 3rd kit"; then: ignore them for 300 ms; 1 s since 2026-11-18).
+# The Rattle, artefact type 8 (patch 59 with the Sponge, README; client_patch.md
+# section 3.53; docs/notes/rattle.md): rattle_026g.asm's nine entries and
+# stubs, then the C code of rattle_026g.c and its constant data, in the
+# arena's block rattle.code; the C code's state (rt_g: the steps' pending
+# quiet) in rattle.state, zeroed. 0.20e left artefact_rattle_core's effect
+# as stubs (0.26g's vtable 0xA06124 too): the Rattle gets a vtable of its own
+# with an active of a duration, and quiets the sounds its carrier makes, for
+# others and for himself alike. Nine hooks, `call` or `jmp` to an entry:
+# - the artefact cook's case for type 8, `call 0x25FA10` at 0x25E72C:
+#   Rattle's constructor, then the Rattle's vtable and its config's numbers;
+# - on_player_sound_event 0x2A6470 (its entry, `mov eax,ecx / mov
+#   edx,[eax+3Ch]`; the feet, a jump's included, and the rustles) and
+#   on_landing's step (`call 0x23FBE0` at 0x1F3BB6): run with the player's
+#   steps' quiet pending;
+# - 0x657C0's point proxy (`call 0x64F80` at 0x65874): marked with that
+#   quiet (u16 at proxy+3Ah);
+# - play_sound_callback's point proxy (`call 0x65670` at 0x297F79): a fire
+#   state's marked with its weapon user's shot quiet;
+# - calculate_hdr_audio_frame (sound thread), its stores of a propagator's
+#   amplitude (`movss [esi+4Ch],xmm0` at 0x5CA37) and HDR loudness (`movss
+#   [esi+40h],xmm0` at 0x5C8BA): x the proxy's gain, + 20 log10 of it;
+# - the hud proxies of the same two (`call 0x65100` at 0x65803 and
+#   0x297F5E: one's own steps and shots in first person): marked as the
+#   point proxies.
+# The object grows from Rattle's 360h to RATTLE_OBJECT_SIZE (the cook's size
+# 0x25E7C9). No base relocation is under a site and no branch aims inside one.
+RATTLE_HOOKS = (
+    (0x25E72C, bytes.fromhex("e8df120000"), "rattle_construct", 0xE8),       # the cook's case for type 8
+    (0x2A6470, bytes.fromhex("8bc18b503c"), "rattle_steps", 0xE9),           # on_player_sound_event's entry
+    (0x1F3BB6, bytes.fromhex("e825c00400"), "rattle_landing", 0xE8),         # on_landing's step
+    (0x065874, bytes.fromhex("e807f7ffff"), "rattle_point", 0xE8),           # 0x657C0's point proxy
+    (0x297F79, bytes.fromhex("e8f2d6dcff"), "rattle_shot", 0xE8),            # play_sound_callback's point proxy
+    (0x05CA37, bytes.fromhex("f30f11464c"), "rattle_amplitude", 0xE9),       # a propagator's amplitude
+    (0x05C8BA, bytes.fromhex("f30f114640"), "rattle_loudness", 0xE9),        # its HDR loudness
+    (0x065803, bytes.fromhex("e8f8f8ffff"), "rattle_hud", 0xE8),             # 0x657C0's hud proxy
+    (0x297F5E, bytes.fromhex("e89dd1dcff"), "rattle_shot_hud", 0xE8),        # play_sound_callback's hud proxy
+)
+RATTLE_OBJECT_SIZE = 0x378                                                    # struct rattle (rattle_026g.c)
+RATTLE_SIZES = ((0x25E7C9, bytes.fromhex("b860030000"), b"\xB8" + struct.pack("<I", RATTLE_OBJECT_SIZE)),)
+
 MATCH_KEYS_HOOKS = (
     (0x25CD41, bytes.fromhex("837d1001" "0f85c2010000"), "match_keys_keyboard", 0xE9),   # on_keyboard_action: the kind
     (0x1F6845, bytes.fromhex("e8c6cf0300"), "match_keys_hud", 0xE8),          # the hud's constructor call
     (0x26B916, bytes.fromhex("e8b5d1f9ff"), "match_keys_chat", 0xE8),         # a received line's add_message
 )
 MATCH_KEYS_BACKS = (0x25CD4B, 0x25CF0D)        # on_keyboard_action: a key down, any other
+MATCH_KEYS_POLL_SLOT = (0x9FC59C, struct.pack("<I", 0x75AF0), "match_keys_poll")   # the handler's slot +14h
+
+# The key that hides the interface (patch 62, README; client_patch.md section
+# 3.54; the rules: ../docs/notes/hide-ui-key.md): hide_ui_026g.asm in the
+# arena's blocks hide_ui.code and hide_ui.data (ARENA below), three entries:
+# - the game world's on_keyboard_action 0x25CD00, its case of action 19h
+#   (toggle_replay_ui, F11; the switch's table 0x25CF30 + 8 * 4), `mov
+#   esi,[esp+10h] / cmp dword [esi+18h],0 / jz 0x25CF0D` at 0x25CED1: with
+#   the replay's movie (the handler's +18h) it goes on at 0x25CEDB as before;
+#   without it the hud movie ([[hud+8]+108h]+4, the hud the handler's +4) is
+#   asked root.interface_hidden and it and the player icons' movie
+#   ([[hud+10h]+108h]+4) get root.hide_interface(not that), whatever the
+#   cursor; both ways the key is not taken (0x25CF0D). Not the game world's
+#   show_ui (0x1F95F0): the movies it hides stand still, and what came
+#   meanwhile played at once when shown (the owner's test of 64ce3ce7);
+# - lobby_menu::on_keyboard_action's `call 0x207D50` (get_binded_action,
+#   kind 2) at 0x26CCD2: a key with no lobby action is asked again for kind
+#   1; toggle_replay_ui invokes the lobby movie's root.toggle_interface and
+#   returns at 0x26CCAE (al 1: taken, the movie does not get the key); any
+#   other key, while the movie answers root.interface_hidden true, returns at
+#   0x26CDD2 (the key to the movie, which shows the interface; no window key,
+#   no F6 Play).
+# - initialize_match's `call 0x511600` (Invoke, root.reset) at 0x234AE8 (ecx
+#   the hud movie, ebp the hud): the reset, then the hud and the player icons'
+#   root.hide_interface(false): a new match starts shown (the movies are the
+#   last match's).
+# No base relocation is under a site and no branch aims inside one.
+HIDE_UI_HOOKS = (
+    (0x25CED1, bytes.fromhex("8b742410" "837e1800" "7432"), "hide_ui_match", 0xE9),   # on_keyboard_action: case 19h
+    (0x26CCD2, bytes.fromhex("e879b0f9ff"), "hide_ui_lobby", 0xE8),                 # the lobby's binder call
+    (0x234AE8, bytes.fromhex("e813cb2d00"), "hide_ui_reset", 0xE8),                 # a match's root.reset
+)
+# The options' controls (the same patch): the six functions of game_options
+# that read the table of 28h rows at 0xA9DB28 read `controls` (hide_ui.data:
+# the game's rows and CONTROLS_ADDED, in the order the options list them)
+# instead: (site, its bytes, where in
+# them the address is, the row's field it names) and (site, its bytes, where
+# the count 28h is).
+HIDE_UI_TABLE = 0xA9DB28
+HIDE_UI_ROWS = 0x28
+HIDE_UI_TABLE_REFS = (
+    (0x201150, bytes.fromhex("b828dba900"), 1, 0x0),           # the conflicts' loop: mov eax,table
+    (0x201248, bytes.fromhex("be2cdba900"), 1, 0x4),           # the conflict message: mov esi,table+4
+    (0x2013BF, bytes.fromhex("0528dba900"), 1, 0x0),           # a key set: add eax,table
+    (0x201A19, bytes.fromhex("be34dba900"), 1, 0xC),           # the movie's rows: mov esi,table+0Ch
+    (0x201D05, bytes.fromhex("c744240c28dba900"), 4, 0x0),     # the keys from the binder: mov [esp+0Ch],table
+    (0x201F2B, bytes.fromhex("be38dba900"), 1, 0x10),          # the apply: mov esi,table+10h
+)
+HIDE_UI_TABLE_COUNTS = (
+    (0x201159, bytes.fromhex("c744241828000000"), 4),
+    (0x20124D, bytes.fromhex("bb28000000"), 1),
+    (0x20140B, bytes.fromhex("80fb28"), 2),
+    (0x201A1E, bytes.fromhex("c744244428000000"), 4),
+    (0x201D0D, bytes.fromhex("c744241028000000"), 4),
+    (0x201F34, bytes.fromhex("c745f828000000"), 3),
+)
+
+
+def hide_ui_table_writes(linked):
+    """[(site, its bytes, the new bytes)] of the six functions' table and
+    counts, `controls` being the link's."""
+    table = linked.symbols["controls"]
+    out = [(va, old, old[:at] + struct.pack("<I", table + field) + old[at + 4:])
+           for va, old, at, field in HIDE_UI_TABLE_REFS]
+    out += [(va, old, old[:at] + bytes([HIDE_UI_ROWS + len(CONTROLS_ADDED)]) + old[at + 1:])
+            for va, old, at in HIDE_UI_TABLE_COUNTS]
+    return out
+
+
+# The rows `controls` adds to the game's 28h: (action, label key). Patch
+# 78's carry key (../docs/notes/held_artefact_transfer.md) is the game's own
+# action `artefact` (23h), which nothing in the game reads; its default H is in
+# its row of the moved action table (patch 149's `actions`, below), the game's
+# row having none. Patch 149's sixteen
+# (../docs/notes/item-hotkeys.md) are `actions`' (below).
+CONTROLS_ADDED = ((0x19, "st_hide_interface_action"), (0x23, "st_hold_artifact_action"),
+                  (0x37, "st_ptt_nearby_action"), (0x1A, "st_screenshot_action"),
+                  (0x1B, "st_screenshot_no_ui_action"),
+                  (0x4A, "st_use_onyx_action"),
+                  (0x4B, "st_use_spring_action"),
+                  (0x4C, "st_use_lifebone_action"),
+                  (0x4D, "st_use_bandages_action"),
+                  (0x4E, "st_use_medkit_action"),
+                  (0x4F, "st_use_military_medkit_action"),
+                  (0x50, "st_use_blackmarket_medkit_action"),
+                  (0x51, "st_use_science_medkit_action"),
+                  (0x52, "st_use_antitoxin_action"),
+                  (0x53, "st_use_painkiller_action"),
+                  (0x54, "st_use_rgd5_action"),
+                  (0x55, "st_use_rdgm_action"),
+                  (0x56, "st_use_trap_action"),
+                  (0x57, "st_use_oxygen_tank_action"),
+                  (0x58, "st_use_next_artefact_action"),
+                  (0x59, "st_use_next_medkit_action"),
+                  (0x5A, "st_srp_scope_next_action"),     # patch 206's second sight switch, default Y
+                  (0x5B, "st_ptt_all_action"))            # patch 66's push-to-talk of the radio to all, default I
+
+# A key per item type uses it (patch 149, README; client_patch.md section
+# 3.105; the rules: ../docs/notes/item-hotkeys.md). The game's action table (60
+# rows of 20 bytes at 0xA74AF0: name, id, kinds, toggle, default key's name)
+# ends where the key names' table begins (0xA74FA0), so its rows are moved:
+# `actions` (item_hotkeys_026g.asm, the arena's block item_hotkeys.data) is the
+# game's 60, sixteen more (ids 4Ah..59h, ITEM_HOTKEYS_BINDER below), patch 206's scope_next (5Ah,
+# default Y) and patch 66's ptt_all (5Bh, kind 8, default I). The four functions of the key binder that read the table by its
+# address read `actions`: (site, its bytes, where in them the address is, the
+# row's field it names); the binder's construction compares its pointer with
+# the table's end (ITEM_HOTKEYS_TABLE_END), the other three count its bytes,
+# 4B0h (ITEM_HOTKEYS_TABLE_COUNTS: site, bytes, where the count is). Every
+# other reader takes a row through a binding's description pointer. Patch 78's
+# default H for `artefact` (set_default_controls 0x2078A0 binds a row's +10h at
+# the binder's construction, before user.cfg) is in the moved row: the game's
+# row 0xA74D5C has none and is no longer read. Each address has its base
+# relocation, kept: the new one is the image's too (the arena); no relocation
+# is under a count.
+ITEM_HOTKEYS_TABLE = 0xA74AF0
+ITEM_HOTKEYS_GAME_ROWS = 60
+ITEM_HOTKEYS_ROWS = 78
+ITEM_HOTKEYS_TABLE_REFS = (
+    (0x20755B, bytes.fromhex("b8f04aa700"), 1, 0x0),           # the binder's construction: mov eax,table
+    (0x2078AB, bytes.fromhex("8b83004ba700"), 2, 0x10),        # set_default_controls: mov eax,[ebx+table+10h]
+    (0x2078B5, bytes.fromhex("8bbbf04aa700"), 2, 0x0),         # its name: mov edi,[ebx+table]
+    (0x2079E5, bytes.fromhex("3b90f44aa700"), 2, 0x4),         # id_to_action_name: cmp edx,[eax+table+4]
+    (0x207A52, bytes.fromhex("8b0485f04aa700"), 3, 0x0),       # its name: mov eax,[eax*4+table]
+    (0x207AE6, bytes.fromhex("8b86f04aa700"), 2, 0x0),         # action_name_to_ptr: mov eax,[esi+table]
+    (0x207B65, bytes.fromhex("8d0485f04aa700"), 3, 0x0),       # its row: lea eax,[eax*4+table]
+)
+ITEM_HOTKEYS_TABLE_END = (0x20756C, bytes.fromhex("3da04fa700"), 1)    # the construction: cmp eax,table end
+ITEM_HOTKEYS_TABLE_COUNTS = (
+    (0x2078F0, bytes.fromhex("81fbb0040000"), 2),              # set_default_controls: cmp ebx,4B0h
+    (0x2079F1, bytes.fromhex("3db0040000"), 1),                # id_to_action_name: cmp eax,4B0h
+    (0x207B01, bytes.fromhex("81feb0040000"), 2),              # action_name_to_ptr: cmp esi,4B0h
+)
+
+
+def item_hotkeys_table_writes(linked):
+    """[(site, its bytes, the new bytes)] of the four functions' table, end
+    and counts, `actions` being the link's."""
+    table, size = linked.symbols["actions"], 20 * ITEM_HOTKEYS_ROWS
+    put = lambda old, at, value: old[:at] + struct.pack("<I", value) + old[at + 4:]
+    out = [(va, old, put(old, at, table + field)) for va, old, at, field in ITEM_HOTKEYS_TABLE_REFS]
+    va, old, at = ITEM_HOTKEYS_TABLE_END
+    out.append((va, old, put(old, at, table + size)))
+    out += [(va, old, put(old, at, size)) for va, old, at in ITEM_HOTKEYS_TABLE_COUNTS]
+    return out
+
+
+# The key binder's bindings, more of them (the same patch). The binder (a heap
+# object of 364h bytes, game+5344h) is 48h bindings of 0Ch bytes indexed by
+# the action id ({description, key, second key}), then the game at +360h. Its
+# readers (every load of game+5344h, 16, and the bind commands' +64h): the
+# allocation (0x1EA265), the construction (0x207544 the memset, 0x20754D the
+# game's place), get_binded_action (0x207D87, its loop over the bindings),
+# bind_key (0x207E8E: its loop clearing the key from the others, 6 bindings a
+# pass), the bind command's save (0x207524), the key names' translation
+# (0x207937, the game at +360h); the options, the hud, the chat and the input
+# handlers index a binding by an action id (layout unchanged), unbind
+# (0x207FF0) too. The binder becomes ITEM_HOTKEYS_BINDINGS bindings (a multiple
+# of 6, under 80h: get_binded_action's count is a signed byte), the game after
+# them. 48h and 49h stay without an action: 48h is the options' "no key being
+# set" (game_options +3Ch), 49h get_binded_action's "none", and the binding an
+# unbind of an unknown name clears (0x20801D: in the game, past the binder's
+# 364h bytes). (site, its bytes, where in them the value is, its size, what it
+# is: "bytes" the bindings' size, "end" the game's place (the same), "object"
+# the allocation, "count" the bindings, "passes" bind_key's passes of 6.)
+ITEM_HOTKEYS_BINDINGS = 0x60
+ITEM_HOTKEYS_BINDER = (
+    (0x1EA265, bytes.fromhex("b864030000"), 1, 4, "object"),          # the game's init: mov eax,364h / call alloc
+    (0x207544, bytes.fromhex("6860030000"), 1, 4, "bytes"),            # the construction: push 360h (memset)
+    (0x20754D, bytes.fromhex("898660030000"), 2, 4, "end"),            # mov [esi+360h],eax (the game)
+    (0x207524, bytes.fromhex("81fa60030000"), 2, 4, "bytes"),          # the bind command's save: cmp edx,360h
+    (0x207937, bytes.fromhex("8b8860030000"), 2, 4, "end"),            # the key names: mov ecx,[eax+360h]
+    (0x207D87, bytes.fromhex("83fa48"), 2, 1, "count"),                # get_binded_action: cmp edx,48h
+    (0x207E8E, bytes.fromhex("c744240c0c000000"), 4, 4, "passes"),     # bind_key: mov dword [esp+0Ch],0Ch
+)
+
+
+def item_hotkeys_binder_writes():
+    """[(site, its bytes, the new bytes)] of the binder's readers."""
+    n = ITEM_HOTKEYS_BINDINGS
+    assert n % 6 == 0 and n < 0x80
+    values = {"object": 12 * n + 4, "bytes": 12 * n, "end": 12 * n, "count": n, "passes": n // 6}
+    return [(va, old, old[:at] + values[what].to_bytes(size, "little") + old[at + size:])
+            for va, old, at, size, what in ITEM_HOTKEYS_BINDER]
+
+
+# The screenshot keys (patch 152, README "Two keys save a screenshot"; the
+# rules: ../docs/notes/screenshots.md): the safe Rust module screenshot.rs
+# and its named sites in screenshot.toml. Its two keys are the action
+# table's entries of 1Ah and 1Bh, the game's `torch` and `night_vision`
+# (kinds 5, no default key; nothing in the game reads either: the game
+# world's switch is 11h..19h, the player's input table 0xA746E0 has neither),
+# named `screenshot` and `screenshot_no_ui` with the default keys F11 and
+# F12. F11 was patch 62's: its action, the entry of 19h, is named
+# `hide_interface` with the default key F9. The new name is what moves that
+# key for every player: a saved user.cfg's `bind toggle_replay_ui kF11` names
+# no action now, so bind_key (0x207DC0) binds nothing and the three defaults
+# stand; with the old name it would take F11 back from `screenshot` (a key
+# has one action of a kind). The three rows are in the moved action table
+# (patch 149's `actions`, item_hotkeys_026g.asm), their names hide_ui_026g.asm's.
+
+
+HIDE_UI_BACKS = (0x25CEDB, 0x25CF0D, 0x26CCAE, 0x26CDD2)
+# the replay's toggle, the key not taken; the lobby's key taken, and the key to the movie
+
+# Voice chat (patch 66, README; client_patch.md section 3.71; the rules:
+# ../docs/notes/voice-chat.md): the safe Rust module voice.rs and its named
+# sites in voice.toml, in the shared patches blocks (ARENA below), with
+# skhid_voice.dll beside the exe (srp-026g/client-voice). Two push-to-talk
+# keys (the owner, 2026-11-16: "two voice buttons one for 10m one for
+# radio"), and a third (2026-12-07: "let's add all radio voice button"):
+# ptt_all, a row of the moved action table (5Bh, kind 8, default I), the radio
+# to all, both teams. The radio's is the game's own ptt (47h, kind 8: only the chat
+# handler and this patch ask kind 8, default P). The 10 m voice's is the
+# action table's entry 0xA74E10, serialize_player_state (37h, kinds 5, kO; a
+# debug action whose console command does not exist), which becomes
+# ptt_nearby, kind 8, its default key O kept (in a match only that debug
+# action had it; the lobby's `options`, kind 2, has it too, as C is both
+# crouch_toggle's and the lobby's `character`'s). It has a Controls row
+# (CONTROLS_ADDED), beside the radio's push-to-talk. Its row is in the moved action table
+# (patch 149's `actions`, item_hotkeys_026g.asm). The game's row
+# {name, id, kinds, toggle, default key} of 37h, no longer read:
+VOICE_ACTION = 0xA74E10
+VOICE_ACTION_OLD = struct.pack("<5I", 0x9FDDF8, 0x37, 5, 0, 0x9FDDF4)
+
+
+# The kill feed's wall, ricochet and pain icons (patch 67, README; client_patch.md
+# section 3.55; the rules: ../docs/notes/kill-feed-icons.md):
+# kill_feed_026g.asm in the arena's block kill_feed.code (ARENA below), two
+# entries called in place of the site's instructions (INLINE), and one load
+# widened:
+# - generate_killed_event 0x2DA170, `mov [eax+4],bl / mov edx,[esi+120h]` at
+#   0x2DA3D1 (eax = the event's node, esi = the victim, ebp = the bullet or
+#   0): kill_feed_event writes the cause icon and the flags byte (+5), and
+#   edx as the site did;
+# - the hud's event handler 0x23B5F0, `movzx edx,byte [edi+4]` at 0x23B6F0
+#   (the fifth argument of on_player_killed): the word, the flags its second
+#   byte (KILL_FEED_ARGUMENT);
+# - on_player_killed 0x237C70, `mov edx,[esp+30h] / mov ecx,[esp+2Ch]` at
+#   0x23814F (after extra_icon): kill_feed_row sets penetration_icon,
+#   ricochet_icon and pain_icon and does the two moves.
+# No base relocation is under a site and no branch aims inside one.
+KILL_FEED_HOOKS = (
+    (0x2DA3D1, bytes.fromhex("885804" "8b9620010000"), "kill_feed_event", 0xE8),   # the event's cause icon
+    (0x23814F, bytes.fromhex("8b542430" "8b4c242c"), "kill_feed_row", 0xE8),       # before mastery_icon
+)
+KILL_FEED_ARGUMENT = (0x23B6F0, bytes.fromhex("0fb65704"), bytes.fromhex("0fb75704"))
+
+# The baked camouflage and decal textures kept, and baked or loaded once while
+# asked for again (patch 70, README; client_patch.md section 3.57; the rules:
+# ../docs/notes/baked-textures.md): the Rust patch bake_cache (its lohooks
+# rust/patches/src/bake_cache.toml, sites_026g.tsv bake.* and crc32.step:
+# game::game before its delete 0x1E944E, check_loaded's CRC compare
+# 0x131C90, translate_query before its look-up 0x12D4C5, the textures made
+# 0x12F194 and 0x12DDB9, finish_query 0xF0D00, remove_unwanted_files 0x131F90,
+# the CRC-32 step 0x42050), and
+# game::exit's delete (0x1EC832) nops (BAKE_CACHE_KEEP).
+BAKE_CACHE_KEEP = (0x1EC832, bytes.fromhex("e869c5ffff"), bytes.fromhex("0f1f440000"))   # game::exit's delete
+
+# The lobby's sharing (patch 150, README; client_patch.md "The game shares in
+# the lobby"): the game's own enable_torrent_seeding (0xA712B6, a cc_bool of
+# user.cfg, read by game::switch_to_lobby 0x1ED206, switch_to_login 0x1ED296
+# and its callback 0x1EE59B) is "Allow torrent": off until the player turns it
+# on (the launcher's box writes its line). Its initial value, the byte in
+# .data, 1 in the original, is 0: a user.cfg without the line leaves it off.
+# The Rust patch lobby_seeding (sites_026g.tsv seeding.*) names the pipe and
+# starts the updater. The sharing goes on in a match (the owner, 2026-11-18):
+# game::switch_to_game_world's jz over its "in a match" byte
+# (torrent_client+1Ch := 1, 0x1ED193) and its stop_seeding (0x1ED1A5), taken
+# only by a replay, is a jmp (MATCH_SEEDING_KEEP).
+LOBBY_SEEDING_DEFAULT = (0xA712B6, b"\x01", b"\x00")
+MATCH_SEEDING_KEEP = (0x1ED184, bytes.fromhex("7424"), bytes.fromhex("eb24"))
+
+# The grass sort's one order of distance (patch 146, README; client_patch.md
+# "The grass sort's distance"). grass_world::process_culling (0x160470) sorts
+# the visible patches (std::sort 0x1610B0) by patch+50h, then by the squared
+# distance of patch+4084h to the camera. The out-of-line comparator 0x1603B0
+# (median of three, and __linear_insert's test against the first element at
+# 0x161E66) summed its left side dz2 + dx2 + dy2; every inlined copy, and its
+# own right side, sum dz2 + dy2 + dx2. One ulp apart, the test said "not below
+# the first" while the unguarded walk (0x162060) found it below and read the
+# word before the array: a null patch, read of 0x50 at 0x162085 (rev58, a
+# match's first seconds). Swapping the two adds makes every copy one function
+# of the patch. No relocation is under the site; 0x1603B0 has no other caller.
+GRASS_SORT_ORDER = (0x160430, bytes.fromhex("f30f58f2" "f30f58f0"), bytes.fromhex("f30f58f0" "f30f58f2"))
+
+# The linear depth target in 32 bits (patch 343, README "The view depth in 32
+# bits"; renderer-026g.md 1.1). create_targets (0x162DA0) makes
+# $user$position (target 9), the view depth every stage after the G-buffer
+# rebuilds its points from, as R16_FLOAT: steps of 2 to 8 mm at 2 to 16 m.
+# The ambient occlusion (patch 240's contact program) takes its normal and its
+# angles from neighbouring texels of it, and on a wall seen at a slant those
+# steps became occlusion in bands along the lines of equal depth, which cross
+# the wall as the camera turns. new_rt's format for it (the push at 0x163561)
+# is R32_FLOAT (DXGI 41), and bytes_per_pixel's table (0x162910, the size the
+# context counts) gives 41 four bytes as it does every other 32-bit format
+# (its 5 jumped through the table's missing sixth entry: nothing made a
+# format-41 target before). No relocation is under either site.
+POSITION_PRECISION = (
+    (0x163561, bytes.fromhex("6a36"), bytes.fromhex("6a29")),
+    (0x162952 + 41, b"\x05", b"\x02"),
+)
+# Streamed textures one mip ahead (patch 327, README "Streamed textures one mip
+# ahead"; client_patch.md 3.141). The wanted mips of a streamed texture's
+# instance (0x1C8640, from update_wanted_mips 0x1C22CC) are
+# trunc(max(log2(s) - 1, 1) - quality offset), clamped to 5 and to the texture's
+# own mips, s the size in texels its bound sphere estimates on the screen. Walking
+# toward a surface, its next mip is asked for late and arrives frames later: in a
+# 2 m/s walk on map 500, 2 to 10 % of the picture was blurrier than with every mip
+# loaded, each part sharpening in one frame when its mip came. Without the
+# `subss xmm1,xmm2` (the - 1) each instance asks for the mip one size up, so it is
+# loaded before it is drawn; the two clamps stay. No relocation is under the site.
+# The function's other caller, stage_view_mode::execute (0x1BBA38), is an editor
+# view.
+STREAMING_MIP_AHEAD = (0x1C8942, bytes.fromhex("f30f5cca"), bytes.fromhex("90909090"))
+
+# No Scaleform AMP server (patch 376, README "No Scaleform AMP server"). GFx's
+# System::Init (0x5057F0) ends in a jump to AMP::Server::Init (0x542600), which
+# makes the profiler's server (its "AMP" heap, a 0x270-byte object, vtable
+# 0x8C05E0) and stores it in the singleton 0xAF3128. Nothing attaches to it, and
+# flash_renderer::present (0x2AF0F0) steps it every frame on the render thread
+# (AdvanceFrame 0x543A90: its lists of every movie rebuilt, a 12-byte handle
+# allocated per movie). The jump goes to AmpServer::GetInstance (0x50E9C0)
+# instead: with the singleton empty it makes the library's own null server (the
+# static 0xAF312C, vtable 0x8BDD30, every slot a stub popping what the server's
+# pops) and returns it from then on, made here before any other thread asks.
+# The static's exit handler (0x86EF50) would set its vtable to the abstract
+# base's (0x8BDC40, every slot _purecall) while the game closes; it returns at
+# once, so the null server stays whole to the end, as the server did (nothing
+# destroyed it). A relative jump and an opcode byte: no relocation under either.
+AMP_SERVER_NOT_MADE = (
+    (0x505802, bytes.fromhex("e9f9cd0300"), bytes.fromhex("e9b9910000")),
+    (0x86EF50, b"\xc7", b"\xc3"),
+)
+
+# A maps_dict id over a byte (patch 154, README "Map ids over a byte";
+# client_patch.md, the same). match_options::deserialize (0x1F0E70) stores the
+# map as one byte at +577B4h (0x1F0EAD), and these six read it as one:
+# initialize_match's game type 0x234CFD, query_players 0x27AFA7,
+# process_static_match_info's log 0x27BC26 and its level loading 0x27BE8B,
+# refresh_quest_ui_data 0x2A3603 and game_world_core's constructor 0x2D01F3
+# (each `movzx r32, byte [r+577B4h]`; nothing else names the field but the
+# store). Each reads the dword +577B8h instead (`mov r32, [r+577B8h]`, a nop
+# after it: the same modrm, the same length), the game's "match maker id",
+# logged only (0x27BB57) and written by nothing else, which map_id.rs fills at
+# the options' read with the whole id. No relocation is under the sites.
+MAP_ID_READERS = tuple(
+    (va, bytes.fromhex("0fb6") + bytes([modrm]) + bytes.fromhex("b4770500"),
+     bytes.fromhex("8b") + bytes([modrm]) + bytes.fromhex("b877050090"))
+    for va, modrm in ((0x234CFD, 0xB8), (0x27AFA7, 0xBE), (0x27BC26, 0x8E),
+                      (0x27BE8B, 0x96), (0x2A3603, 0xB8), (0x2D01F3, 0xB8)))
+
+# An empty shot is not logged (patch 148, README; docs/notes/fire-queue-assert.md).
+# weapon_core_fire_state_base::on_shot_event (0x30EBF0) fires nothing for a
+# "shoot" mark that comes with the queue (+13Ch) spent; it asserts
+# m_bullets_in_queue > 0 first (~25 ms of logging each). A semi-automatic fire
+# state refilled by a quick second press restarts its clip at each input change,
+# and the Colt Python's mark at frame 2 is then crossed again: 61 of them in
+# 2.4 s in match 0x30ffba2c. The assert's own skip (taken when its counter
+# 0xAE2DF4 runs out) jumps to the function's return 0x30ECB2: it is always
+# taken. The shot, its queue, the animation and the sounds are the original's.
+# No relocation is under the site.
+EMPTY_SHOT_QUIET = (0x30EC1F, bytes.fromhex("0f848d000000"), bytes.fromhex("90e98d000000"))
+
+# A world's load without the items dictionary (patch 372, README "A world's load without the items
+# dictionary"; client_patch.md 3.146). player_profile::deserialize_dynamic (0x2F7D40: every player of
+# every world load) looked each item of the profile up in the dictionary (item_by_id 0x1F0090, a binary
+# search over entries of 928 bytes) for its is_stack (+22Ah), and both arms of that test read the same
+# dword: the compare at 0x2F7D65 has no jump after it. The push, the dictionary's load, the call and the
+# compare are jumped over (item_by_id pops its own argument); the loop reads the same dwords into the
+# same items. For an id the dictionary lacks item_by_id returned null and that compare's read of 22Ah
+# stopped the game; serialize_dynamic's same lookup (0x2F7CE0, its compare a live one) still stops it at
+# the world's next save. The loop's one branch target is 0x2F7D57. No relocation is under the site.
+PROFILE_DYNAMIC_LOOKUP = (0x2F7D5B, bytes.fromhex("50" "8b442418" "e82b83efff" "80b82a02000000"),
+                          bytes.fromhex("eb0f") + b"\x90" * 15)
+
+# The Graphics rows' choices (patch 344, README "Graphics rows: Lighting and Shaders"; docs/notes/graphics-options.md).
+# Lighting offers Low, Medium, High: nothing tells r_lighting_quality 3 from 2 (its readers compare `>= 2`,
+# options::use_ssr 0x3CD460; render_cc_u32::fill_macro 0x3CD320 gives 1, 2 and 3 the one permutation 3).
+# Shaders (r_shading_quality) offers Low and High: its readers tell only 0 from the rest (the shader LOD at
+# 0x158D2C and 0x177417, the G-buffer culls 0x17757A and 0x177ADE, the pre-rain pass 0x17CB1B, the macro)
+# but for the sun-shadow caster cull, whose factor of the cascade's screen threshold was 0.85, 0.75 and 0.5
+# for 1, 2 and 3 (0x175224..0x175245): 1 and 2 jump to 3's 0.5 too (SHADING_SHADOW_CULL; the patch 19 hooks
+# around it, 0x175212 and 0x17528E, are untouched). The lists are built with fewer choices (the counts
+# pushed at 0x262A79 and 0x262AB7, options_tab 0x262300); the Shaders list's second label is "High" (its
+# table 0xA74354 is its own; the entry is an address in the image, as before, under its relocation).
+# The presets (0xA702B8, 28h a row, copied to 0x1F1B188 at 0x1FFA1A) give each row a choice it shows:
+# Lighting Ultra 3 -> 2; Shaders High 2 -> 1, Ultra 3 -> 1 (Minimum and Low 0, Medium 1, the default
+# row, stay). A user.cfg's old value stays the command's (the same picture: as above); the list shows it as
+# its last choice: options_item_int::initialize takes the command's value as the index no further than the
+# item's last (patch 348's option_initialize, ANISOTROPY_HOOKS). No relocation is under a code site.
+GRAPHICS_CHOICE_COUNTS = ((0x262A79, bytes.fromhex("6a04"), bytes.fromhex("6a03")),   # Lighting: 3 choices
+                          (0x262AB7, bytes.fromhex("6a04"), bytes.fromhex("6a02")))   # Shaders: 2 choices
+SHADING_SHADOW_CULL = ((0x175239, bytes.fromhex("741e"), bytes.fromhex("740a")),     # 1: je to 3's 0.5
+                       (0x17523E, bytes.fromhex("740f"), bytes.fromhex("7405")))     # 2: the same
+GRAPHICS_DATA = ((0xA74358, struct.pack("<I", 0xA06268), struct.pack("<I", 0xA06258)),  # Shaders' 2nd: st_options_high
+                 (0xA70364, struct.pack("<I", 3), struct.pack("<I", 2)),     # Ultra preset: Lighting High
+                 (0xA70340, struct.pack("<I", 2), struct.pack("<I", 1)),     # High preset: Shaders High
+                 (0xA70368, struct.pack("<I", 3), struct.pack("<I", 1)))     # Ultra preset: Shaders High
+
 
 
 def weapon_camo_va(late_join):
-    """Where `.srpw` is: the page after `.srpc`, which is one page."""
+    """Where `.srpw` is: the page after the death camera's, `.srpc`'s first."""
     return death_camera_va(late_join) + DEATH_CAMERA_SIZE
 
 
@@ -1951,6 +3109,65 @@ def weapon_camo_va(late_join):
 # {site VA: (kind, what, pops, why)}; pops and why for ABI only.
 SLOT, ENTRY, CALLEE, INLINE, ABI, JUMP = "slot", "entry", "callee", "inline", "abi", "jump"
 INSTALLS = {
+    # the Rattle, patch 59 (in `.srpx`)
+    0x25E72C: (CALLEE, "the artefact cook's construct, type 8's `call 0x25FA10` (Rattle's constructor, stdcall "
+                       "(memory, scene)): rattle_construct, the Rattle's vtable and numbers after it", None, None),
+    0x2A6470: (ENTRY, "player_equipment_sound_effect::on_player_sound_event (thiscall, the event; `ret 4`): "
+                      "rattle_steps, run with the player's steps' quiet pending", None, None),
+    0x1F3BB6: (CALLEE, "player::on_landing's step `call 0x23FBE0` (cl, edx, xmm0, four stack arguments; `ret "
+                       "10h`): rattle_landing, run with the steps' quiet pending", None, None),
+    0x065874: (CALLEE, "0x657C0's `call 0x64F80` (new_point_sound_instance_proxy, `ret 10h`): rattle_point, the "
+                       "new proxy marked with the pending quiet", None, None),
+    0x297F79: (CALLEE, "play_sound_callback's `call 0x65670` (emit_point_sound, `ret 8`): rattle_shot, a fire "
+                       "state's proxy marked with its user's shot quiet", None, None),
+    0x065803: (CALLEE, "0x657C0's `call 0x65100` (new_hud_sound_instance_proxy, eax the scene, `ret 10h`): "
+                       "rattle_hud, the new hud proxy marked with the pending quiet", None, None),
+    0x297F5E: (CALLEE, "play_sound_callback's `call 0x65100` (the user in first person, `ret 10h`): "
+                       "rattle_shot_hud, a fire state's hud proxy marked with its user's shot quiet", None, None),
+    0x05CA37: (JUMP, "calculate_hdr_audio_frame's `movss [esi+4Ch],xmm0` (a propagator's amplitude, sound "
+                     "thread): rattle_amplitude, x the proxy's gain", None, None),
+    0x05C8BA: (JUMP, "calculate_hdr_audio_frame's `movss [esi+40h],xmm0` (its HDR loudness): rattle_loudness, + "
+                     "20 log10(gain)", None, None),
+    0x23B207: (CALLEE, "update_ui's update_player_icons, then the units' markers: icons", None, None),
+    # the weapon kit, patch 68 (the Rust patch weapon_kit's one code hook)
+    0x2F1771: (JUMP, "item_config_cook::translate_query 0x2F1750, its `call 0x2F2060` (esi the query's holder, edi "
+                     "ebp+38h): weapon_kit_query_room, which calls it, takes the kit's room below the frame and "
+                     "goes on at 0x2F1776 (the lohook weapon_kit.query_records)", None, None),
+    # patch 96 (the Rust patch sound_voices' three code hooks, sound_voices_026g.asm)
+    0x5E5E7: (JUMP, "voice_factory::new_voice 0x5E5C0 before its walk: sound_voices_pick, one pass, 0x5E605 with "
+                    "the free voice or its own `ret 8` with 0", None, None),
+    0x631D9: (JUMP, "sound_voice's constructor 0x63140 after new_voice: sound_voices_picked stores the source "
+                    "voice (+14h), back at 0x631DF, or with 0 pops edi and goes to the epilogue 0x631EF", None, None),
+    0x59F8E: (JUMP, "create_sound_voice 0x59E70 after the constructor: sound_voices_built frees a voice with no "
+                    "source and returns 0 by 0x59F9A, else replays push edi / add esi,2B0h and goes on at 0x59F95",
+              None, None),
+    # patch 134 (the Rust patch constant_upload's four code hooks, constant_upload_026g.asm)
+    0x11B5A0: (ENTRY, "shader_constant_buffer::set_memory: constant_upload_set_memory, the whole function "
+                      "(ret 4)", None, None),
+    0x3DDFA1: (JUMP, "shader_constant_buffer's constructor before malloc_impl: constant_upload_alloc asks "
+                     "2 x size + 16, back at the call 0x3DDFA7", None, None),
+    0x3DDFAC: (JUMP, "the constructor before memset: constant_upload_zero zeros the whole block, back at "
+                     "0x3DDFB2", None, None),
+    0x3DDFD0: (ENTRY, "shader_constant_buffer::update: constant_upload_update, its `ret` when nothing is to "
+                      "upload, else the original's body at 0x3DDFDD", None, None),
+    # patch 237 (the Rust patch matrix_setup's two code hooks, matrix_setup_026g.asm)
+    0x58B70: (ENTRY, "transpose(float4x4 const&): matrix_setup_transpose, the whole function (ret)", None, None),
+    0x149D10: (ENTRY, "renderer_context::set_w: matrix_setup_set_w, the matrices, then the original's constant "
+                      "sets and epilogue at 0x149E08 (ret 4)", None, None),
+    # patch 254 (the Rust patch tank_place's code hook, tank_place_026g.asm)
+    0x2FE82E: (JUMP, "quick_slot_to_inventory_slot never counts the back slot: the worn oxygen tank has no quick key", None, None),
+    0x23B7B3: (JUMP, "update_local_player_state after its quick cells: tank_cell_pass draws the worn tank's hud cell 6 "
+                     "through the loop's body (0x23B7A0) or clears it, replays mov cl,[esi+2DEh], back at 0x23B7B9",
+               None, None),
+    0x23A200: (JUMP, "update_quick_slot's entry: tank_cell_slot sends cell 6 to its copy with its own cache, the "
+                     "others back at 0x23A206", None, None),
+    0x23B5CC: (JUMP, "clear_player after clearing cells 0..5: tank_cell_reset clears cell 6 and its cache, back at "
+                     "0x23B5D6", None, None),
+    0x234AB2: (JUMP, "initialize_match at the cells' caches' memset: tank_cell_match forgets cell 6's, back at "
+                     "0x234ABA", None, None),
+    # patch 256 (the Rust patch quick_keys's code hook, quick_keys_026g.asm)
+    0x23B79B: (JUMP, "update_local_player_state's test of the walk's end: quick_keys_walk_end goes on to the "
+                     "cell hook at 0x23B7A0, which decides the loop's end", None, None),
     # the snapshot upload (every full build) and the default server's stub
     0x27AEA1: (JUMP, "on_match_ready: the snapshot upload (the late join's ready_hook first)", None, None),
     0x27A505: (JUMP, "the 0xF6 case: the snapshot upload", None, None),
@@ -1977,10 +3194,7 @@ INSTALLS = {
                "the site's `push eax / push ebx / push eax / call edx` is SetElement(data, place, row), thiscall, "
                "`ret 0Ch`: no stack effect, as tab_row's PushBack (vtable+3Ch) or SetElement"),
     0x23B421: (INLINE, "the scoreboard's refresh: tab_shown", None, None),
-    # patch 23, 26, 25, 31, 34, 32, 46
-    0x2D84E9: (INLINE, "the use scan's ray length: reach", None, None),
-    0x2D861C: (JUMP, "the use scan's wall or floor: solid", None, None),
-    0x2D85BE: (JUMP, "the use scan's usable object: candidate", None, None),
+    # patch 26, 25, 31, 34, 32, 46 (patch 23 is the Rust use_scan, a lohook)
     0x1EE3A3: (JUMP, "the replay's seek: seek_clear", None, None),
     0x380889: (INLINE, "the version field's last writes: stale_dll", None, None),
     0x316820: (ENTRY, "the respawn rule's tick: kit_change", None, None),
@@ -1991,7 +3205,7 @@ INSTALLS = {
     0x24225E: (INLINE, "the warmup mode's pitch: warmup_limits", None, None),
     0x25CF60: (ENTRY, "the game world's on_mouse_key_action: warmup_keys", None, None),
     0x1F364B: (CALLEE, "update_camera's view update: death_view", None, None),
-    0x242196: (CALLEE, "the input builder's last action call: suicide_key", None, None),
+    0x242196: (CALLEE, "the input builder's last action call: suicide_key (Rust `call` hook)", None, None),
     0x265E73: (CALLEE, "start_item_upgrade's camera: the stash's start, then start_cam", None, None),
     0x265F44: (CALLEE, "exit_item_upgrade's camera: the stash's exit, then exit_cam", None, None),
     0x284B10: (ENTRY, "setup_profile: the stash's setup, then setup_hook", None, None),
@@ -2024,6 +3238,7 @@ INSTALLS = {
     0x2641A0: (ENTRY, "the decal editor's bake: bake", None, None),
     0x263938: (CALLEE, "the decal editor's start query: start", None, None),
     0x265C20: (ENTRY, "the lobby character's mouse keys: click", None, None),
+    0x264F4D: (CALLEE, "the decal editor's host config callback, its textures' query: textures", None, None),
     0x29A9B2: (INLINE, "relocate_upgrade_item: relocate", None, None),
     0x29AACF: (INLINE, "drop_upgrade_item: drop", None, None),
     0x270313: (CALLEE, "the 0x87 reader's last call: account", None, None),
@@ -2046,12 +3261,22 @@ INSTALLS = {
                       "then the function", None, None),
     0x311DA0: (ENTRY, "remove_active_modifiers, their unlink (stdcall, the Spring): unlink_active, then the "
                       "function", None, None),
+    0x311AD0: (ENTRY, "add_passive_modifiers, the link of Spring's passive nodes (eax = the Spring): "
+                      "link_passive (Spring II's reload node), then the function", None, None),
+    0x311D10: (ENTRY, "remove_passive_modifiers, their unlink (stdcall, the Spring): unlink_passive, then the "
+                      "function", None, None),
     0x3122AA: (JUMP, "Lifebone's enable_active after its remove_affects, `mov ecx,[edi+250h]`: "
                      "lifebone_active", None, None),
     0x313300: (ENTRY, "artefact_base::action (thiscall: pressed, time; inventory::action's vtable +2Ch call): "
                       "fire_kind, a key-up back in the function", None, None),
     0x2DBD89: (JUMP, "the player's stagger 0x2DBCD0, `movss xmm2,[esi+31Ch]` after the hits' sum: stagger",
                None, None),
+    0x25F9DD: (JUMP, "Onyx's client update 0x25F640 (ebx = the Onyx +F20h, esi the game), `mov ecx,[ebx-0C30h] / "
+                     "push 0BB8h` before set_parameterized_message: onyx_popup, back at 0x25F9E8 with the hint in "
+                     "ecx and the time pushed, or at 0x25F9F8 (not shown)", None, None),
+    0x312C03: (JUMP, "Onyx's hit callback 0x312BF0 (thiscall: the hit, &damage, &armour piercing; `ret 0Ch`), "
+                     "`cmp dword [ecx+280h],3` after its hit type test: onyx_hit, back at 0x312C0A with the "
+                     "flags of that test, or `ret 0Ch`", None, None),
     # the kit keys and the match chat option, patch 58 (in `.srpx`)
     0x25CD41: (JUMP, "the game world's on_keyboard_action 0x25CD00, `cmp dword [ebp+10h],1 / jnz near 0x25CF0D` "
                      "(edi = its input handler): keyboard", None, None),
@@ -2059,51 +3284,302 @@ INSTALLS = {
                        "which calls it and registers the chat option's variable", None, None),
     0x26B916: (CALLEE, "process_incoming_text_message's add_message (stdcall: the handler, the channel, the "
                        "body, the name, the tag): chat, which drops the line or jumps to it", None, None),
-    # the Sponge, patch 59 (in `.srpx`)
-    0x25E68A: (JUMP, "the artefact cook's construct 0x25E660 at its type switch (`cmp eax,5 / ja near`, eax = "
-                     "data/type - 3): sponge_construct, type 12 a sponge's (`ret 10h` as the function), else the "
-                     "switch", None, None),
-    0x25E79A: (JUMP, "its size 0x25E770 at its switch (`cmp eax,5 / ja short`): sponge_size, type 12 the sponge's "
-                     "(`ret 4` as the function), else the switch", None, None),
-    0x25E800: (ENTRY, "the artefact cook's query_for_derived_resources (thiscall: parent, the artefact, &config; "
-                      "`ret 0Ch`): sponge_query, a sponge's query, any other back in the function", None, None),
-    0x2E40C6: (JUMP, "can_start_throw_grenade 0x2E4090, the grenade slot's item's vt+64h and 0x30A090: "
-                     "sponge_predicate", None, None),
-    0x33A677: (JUMP, "the throw state's is_ready 0x33A650, its grenade's exploded flag: sponge_ready", None, None),
-    0x33A7BB: (JUMP, "the throw state's throw 0x33A770, `call 0x30A250` and its pushes: sponge_throw", None, None),
-    0x3103C9: (JUMP, "the pull substate's initialize 0x3103A0, `call 0x30A120` and its pushes: sponge_pull",
-               None, None),
-    0x319C8B: (JUMP, "the damage zone's hit loop 0x319AF0, the receiver's vt+20h call and its pushes: "
-                     "sponge_zone_hit", None, None),
-    0x2E9D53: (CALLEE, "generic_anomaly_core_cook::query_for_artefacts 0x2E9D40, the `artefacts` table's look-up "
-                       "(operator[] 0xF6B10, eax the core's config, edi the key): sponge_artefacts, the table with "
-                       "a unit of the Sponge or the Rattle for each of the core's spots", None, None),
-    0x31B800: (JUMP, "generic_anomaly_core::spawn_artefact 0x31B6C0, the container chosen, its free list and third "
-                     "draw: sponge_spawn, the artefact the container may take (back at 0x31B85F) or none "
-                     "(0x31B8C2)", None, None),
-    0xA16A10: (SLOT, "generic_anomaly_core's link resolver vtable 0xA16A10 (the core's +4) slot 0, "
-                     "resolve_links 0x33C440 (thiscall, the resolver and the config by value, `ret 1Ch`): sponge_links, the original "
-                     "and then the core's spots kept", None, None),
-    # the Rattle, patch 59 (in `.srpx`)
-    0x25E72C: (CALLEE, "the artefact cook's construct, type 8's `call 0x25FA10` (Rattle's constructor, stdcall "
-                       "(memory, scene)): rattle_construct, the Rattle's vtable and numbers after it", None, None),
-    0x2A6470: (ENTRY, "player_equipment_sound_effect::on_player_sound_event (thiscall, the event; `ret 4`): "
-                      "rattle_steps, run with the player's steps' quiet pending", None, None),
-    0x1F3BB6: (CALLEE, "player::on_landing's step `call 0x23FBE0` (cl, edx, xmm0, four stack arguments; `ret "
-                       "10h`): rattle_landing, run with the steps' quiet pending", None, None),
-    0x065874: (CALLEE, "0x657C0's `call 0x64F80` (new_point_sound_instance_proxy, `ret 10h`): rattle_point, the "
-                       "new proxy marked with the pending quiet", None, None),
-    0x297F79: (CALLEE, "play_sound_callback's `call 0x65670` (emit_point_sound, `ret 8`): rattle_shot, a fire "
-                       "state's proxy marked with its user's shot quiet", None, None),
-    0x065803: (CALLEE, "0x657C0's `call 0x65100` (new_hud_sound_instance_proxy, eax the scene, `ret 10h`): "
-                       "rattle_hud, the new hud proxy marked with the pending quiet", None, None),
-    0x297F5E: (CALLEE, "play_sound_callback's `call 0x65100` (the user in first person, `ret 10h`): "
-                       "rattle_shot_hud, a fire state's hud proxy marked with its user's shot quiet", None, None),
-    0x05CA37: (JUMP, "calculate_hdr_audio_frame's `movss [esi+4Ch],xmm0` (a propagator's amplitude, sound "
-                     "thread): rattle_amplitude, x the proxy's gain", None, None),
-    0x05C8BA: (JUMP, "calculate_hdr_audio_frame's `movss [esi+40h],xmm0` (its HDR loudness): rattle_loudness, + "
-                     "20 log10(gain)", None, None),
+    MATCH_KEYS_POLL_SLOT[0]: (SLOT, "the game world's input handler's slot +14h (vtable 0x9FC588; thiscall, the "
+                                    "input world; the input world's tick calls it after the poll): poll", None, None),
+    # the key that hides the interface, patch 62 (in `.srpx`)
+    0x25CED1: (JUMP, "the game world's on_keyboard_action 0x25CD00, its case of action 19h (toggle_replay_ui), "
+                     "`mov esi,[esp+10h] / cmp dword [esi+18h],0 / jz 0x25CF0D`: match, back at 0x25CEDB (the "
+                     "replay's controls, esi the handler) or 0x25CF0D", None, None),
+    0x234AE8: (CALLEE, "initialize_match's Invoke of root.reset (thiscall: the hud movie, the name, the result, "
+                       "the arguments, the count; `ret 10h`): reset, which invokes it and shows the hud and the "
+                       "icons", None, None),
+    0x26CCD2: (CALLEE, "lobby_menu::on_keyboard_action's get_binded_action (eax the binder, edi 2, esi the key, "
+                       "the toggle's place pushed; `ret 4`): lobby, which on toggle_replay_ui returns to 0x26CCAE "
+                       "instead", None, None),
+    # the kill feed's wall, ricochet and pain icons, patch 67 (in `.srpx`)
+    0x2DA3D1: (INLINE, "generate_killed_event's `mov [eax+4],bl / mov edx,[esi+120h]` (eax the event, esi the "
+                       "victim, ebp the bullet): event, which writes the cause icon, the flags and edx", None, None),
+    0x23814F: (INLINE, "on_player_killed's `mov edx,[esp+30h] / mov ecx,[esp+2Ch]` before mastery_icon: row, "
+                       "which sets penetration_icon, ricochet_icon and pain_icon and does the two moves", None, None),
 }
+# Original ambient/particle-light semantics for the five ported 0.21 day maps.
+AMBIENT_021_HOOKS = (
+    (0x290A3F, bytes.fromhex("8a836d010000"), "ambient_021_insert_hook", 0xE9),
+    (0x14F305, bytes.fromhex("f30f104564"), "particle_021_intensity_hook", 0xE9),
+)
+INSTALLS[0x290A3F] = (JUMP, "0.21 day-map ambient intensity uses original multiplicative semantics; preserve machine and replay mov al,[ebx+16Dh]", None, None)
+INSTALLS[0x14F305] = (JUMP, "load authored particle intensity; skip native x3 only in the actual render scene of a 0.21 day-map world", None, None)
+
+# Explain weight in the lobby; presentation only, no simulation changes.
+WEIGHT_UI_HOOKS = (
+    (0x22110F, bytes.fromhex("8b8608010000"), "weight_ui_config", 0xE9),
+    (0x2222EB, bytes.fromhex("e810f32e00"), "weight_ui_display", 0xE8),
+)
+INSTALLS[0x22110F] = (JUMP, "cache player stamina config for this lobby; preserve machine, replay mov eax,[esi+108h]", None, None)
+INSTALLS[0x2222EB] = (CALLEE, "weight GFx Invoke: same current/capacity plus weight penalties and sprint state; ret 16", None, None)
+
+# timing::initialize measures TSC MHz for its startup log against the performance counter.
+STARTUP_CLOCK_HOOKS = (
+    (0xE5828, bytes.fromhex("8b4808034c24188b400c1344241c"), "startup_clock_deadline", 0xE9),
+)
+INSTALLS[0xE5828] = (JUMP, "shorten the CPU MHz sampling interval; EAX:ECX is the QPC deadline, EDX:ESI the current TSC", None, None)
+
+# Patch 371: bullet_physics_world::tick's loop over every pair of controllers skips a pair of one
+# team, or over 2 m apart, before the original body builds its transforms (performance-026g.md).
+OVERLAP_PAIRS_HOOKS = (
+    (0x75744, bytes.fromhex("8b4df88b55cc"), "overlap_pairs_body", 0xE9),
+)
+INSTALLS[0x75744] = (JUMP, "the pair loop's body: a pair the original does nothing for goes to the loop's step "
+                           "0x75854; any other replays mov ecx,[ebp-8] / mov edx,[ebp-34h] and returns to 0x7574A",
+                     None, None)
+
+# Bullet lifetime is bounded by the level, never by past transient bodies.
+BULLET_BOUNDS_HOOKS = (
+    (0x758E1, bytes.fromhex("f6450c0a0f844c010000"), "bullet_bounds_static", 0xE9),
+)
+INSTALLS[0x758E1] = (JUMP, "static level bounds after body insertion; transient bodies skip bounds growth, all bodies still update their AABB", None, None)
+
+# The results screen of a game that has loaded no match: its NULL map name reads as "".
+MATCH_STAT_MAP_HOOKS = (
+    (0x29ABE1, bytes.fromhex("8b8e3c310000"), "match_stat_map", 0xE9),
+)
+INSTALLS[0x29ABE1] = (JUMP, "fill_match_statistic's map name (lobby_menu+313Ch, NULL until a match is loaded) as \"\"; "
+                            "replay mov ecx,[esi+313Ch]", None, None)
+# Patch 212 (README "Keys in texts"): expand_text (0x1FEF90) makes a text's
+# {USE} the key bound to Use and any other {NAME} nothing. Its jne at
+# 0x1FF037 (a name other than USE) becomes a jmp: every name goes to that
+# path, 0x1FF0AB, where the Rust lohook `text_translator.expand_name`
+# (key_prompts.rs) makes it the key bound to the action of that name, or
+# st_srp_key_unbound. The stock USE path (0x1FF039..0x1FF0A9) is no longer
+# run: its unbound {USE} translated NULL (0x1FF09D), which the build's
+# EXPAND_TEXT_UNBOUND (0x1FF073) sent to the empty path before.
+EXPAND_TEXT_NAMES = (0x1FF037, bytes.fromhex("7572"), bytes.fromhex("eb72"))   # jne 1FF0AB -> jmp 1FF0AB
+# The battery's cook asks for its clips in room for 64 requests (patch 143,
+# ../docs/notes/battery-hit.md "The cook's requests"). victory_item_core's
+# cook (0x2FA050) gathers its resource requests in a buffer_vector on its
+# stack with room for 20 (esp+8Ch..12Ch at 0x2FA05D, 0x2FA071; 8 bytes
+# each): the user animations and the skeleton, then per states[] entry its
+# 2 animations and 4 user animations. The stock config's three states fill
+# it exactly; a fourth asserts "buffer overflow" (push_back 0x5FCB0, the
+# break at 0x5FD0D) while the match loads. The frame grows by 200h and the
+# buffer moves into that new top of it (esp+250h..450h after the three
+# pushes): 64 requests, ten states. No instruction of the function reads
+# its stack at or above the old frame's top (its highest local is +248h,
+# its arguments go by ebp), and none of these holds an address.
+BATTERY_COOK_REQUESTS = (
+    (0x2FA056, bytes.fromhex("81ec44020000"), bytes.fromhex("81ec44040000")),      # sub esp,244h -> 444h
+    (0x2FA05D, bytes.fromhex("8d84248c000000"), bytes.fromhex("8d842448020000")),  # the buffer's start: esp+8Ch -> 248h
+    (0x2FA071, bytes.fromhex("8d942430010000"), bytes.fromhex("8d94244c040000")),  # its end of room: esp+130h -> 44Ch
+)
+# The game's sound follows the audio output device (patch 100, README;
+# ../docs/notes/audio_device.md): audio_device_026g.c and
+# audio_device_engine_026g.c in the arena's blocks audio_device.code and
+# .state (ARENA below):
+# - initialize_xaudio's two XAudio2Create calls (`call 0x5A640`, 0x59187 and
+#   the retry without the debug flag 0x591C8; cdecl, the engine pointer
+#   sound_world+0C0h and the flags): audio_device_create, which makes the
+#   engine with it and gives the game our proxy of it (CALLEE);
+# - sound_world::tick's process_orders (`push edi / call 0x59DD0`, 0x59AAC;
+#   stdcall, the world): audio_device_orders, the sound thread's step (a
+#   rebuild after a device event), then process_orders (CALLEE).
+AUDIO_DEVICE_HOOKS = (
+    (0x59187, bytes.fromhex("e8b4140000"), "audio_device_create", 0xE8),    # XAudio2Create
+    (0x591C8, bytes.fromhex("e873140000"), "audio_device_create", 0xE8),    # its retry, flags 0
+    (0x59AAC, bytes.fromhex("e81f030000"), "audio_device_orders", 0xE8),    # tick's process_orders
+)
+INSTALLS[0x59187] = (CALLEE, "initialize_xaudio's XAudio2Create 0x5A640 (cdecl: &sound_world+0C0h, the flags): "
+                             "audio_device_create, which calls it and gives the game our proxy", None, None)
+INSTALLS[0x591C8] = (CALLEE, "initialize_xaudio's XAudio2Create retry without the debug flag: audio_device_create",
+                     None, None)
+INSTALLS[0x59AAC] = (CALLEE, "sound_world::tick's process_orders 0x59DD0 (stdcall, the world; `ret 4`): "
+                             "audio_device_orders, the device step, then the function", None, None)
+# Patch 98 (client_patch.md section 3.66): game_state_history_item::construct
+# (0x324510) ends `mov [esi+0C0BC8h],ebx` / `mov eax,esi` / `pop ebx` /
+# `ret`; the hook takes the first (ESI the item, EBX 0) and gives the six
+# world sections' buffers the global multithreaded allocator and a heap block
+# of their inline capacity (world_sections_026g.asm), then goes on at 0x3246C6.
+WORLD_SECTIONS_HOOKS = (
+    (0x3246C0, bytes.fromhex("899ec80b0c00"), "world_sections_construct", 0xE9),
+)
+INSTALLS[0x3246C0] = (JUMP, "game_state_history_item::construct's last store: the six world sections' buffers "
+                            "get the multithreaded allocator and a block each; back at 0x3246C6", None, None)
+
+# Patch 136 (the Rust patch animation_math, client_patch.md section 3.80): the
+# animation's sines, cosines and atan2 (calls of vostok::math's x87 functions
+# whose results are stored as floats at once) and its knot search.
+# Patch 299 (quaternion_angles' code hook, quaternion_angles_026g.asm): quaternion(float3 angles)'s
+# six sines and cosines, patch 136's floats two angles at a time.
+INSTALLS[0xED2E0] = (ENTRY, "quaternion::quaternion(float3 angles): quaternion_half_angles, the game's halves, "
+                            "the six sines and cosines in one pass, the game's combination from 0xED364", None, None)
+INSTALLS[0x742A5] = (CALLEE, "quaternion::quaternion(axis, angle)'s sin: animation_math (Rust `call` hook)", None, None)
+INSTALLS[0x742B5] = (CALLEE, "quaternion::quaternion(axis, angle)'s cos: animation_math (Rust `call` hook)", None, None)
+INSTALLS[0x743B2] = (CALLEE, "get_axis_and_angle's atan2: animation_math (Rust `call` hook)", None, None)
+INSTALLS[0x298664] = (CALLEE, "correct_fingers' set_weapon_model 0x390620 (stdcall, the corrector, the instance, the "
+                              "view; `ret 0Ch`) at a change of view: attachments (Rust `call` hook), the function, "
+                              "then a grip's finger sets", None, None)
+INSTALLS[0x32CB10] = (ENTRY, "bullet::compute_parabolic_position: packed XYZ, ret 8, or its stock vertical branch",
+                      None, None)
+INSTALLS[0x32C950] = (ENTRY, "bullet::compute_parabolic_velocity: packed XYZ, ret 8, or its stock vertical branch",
+                      None, None)
+INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot channel, then its cubic at "
+                            "0x3B31BE, otherwise the domain search at 0x3B31A6", None, None)
+INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
+                             "per step", None, None)
+
+# Patch 360 (the Rust patch model_sort, README "renderer::sort_models in the same order"): the two calls of
+# renderer::sort_models (stdcall, the list, the stage, the LOD flag; `ret 0Ch`)
+INSTALLS[0x177B6F] = (CALLEE, "stage_gbuffer::execute's renderer::sort_models: model_sort (Rust `call` hook)", None, None)
+INSTALLS[0x175503] = (CALLEE, "prepare_visibile_objects' renderer::sort_models: model_sort (Rust `call` hook)", None, None)
+
+# Patch 296 (the Rust patch animation_layers' code hook, animation_layers_026g.asm)
+INSTALLS[0x3B23A0] = (ENTRY, "computed_local_bone_matrix: animation_layers_local_bone_matrix, each layer from the "
+                             "animations that reach the bone, found once; the game's join from 0x3B2400", None, None)
+
+# Patch 235 (the Rust patch box_transform's code hook, box_transform_026g.asm)
+INSTALLS[0xF1FD0] = (ENTRY, "aabb::modify: box_transform_modify, the same floats without a branch per term",
+                     None, None)
+# Patch 358 (the Rust patch config_key_crc's code hooks, config_key_crc_026g.asm)
+INSTALLS[0xF6B2B] = (JUMP, "binary_config_value::operator[]: the key's CRC seed 0xFFFFFFFF in EBX, then the "
+                           "table's initializer at 0xF6B51", None, None)
+INSTALLS[0xF6C20] = (JUMP, "binary_config_value::value_exists: the key's CRC seed 0xFFFFFFFF in EBX, then the "
+                           "table's initializer at 0xF6C3D", None, None)
+# Patch 298 (the Rust patch particle_bounds's code hook, particle_bounds_026g.asm)
+INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: particle_bounds, the same min and max in "
+                            "SSE lanes, then the tick at 0x3606C5", None, None)
+# Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
+INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
+                    None, None)
+# Patch 383 (ogg_page_crc's code hook, ogg_page_crc_026g.asm)
+INSTALLS[0x3453F0] = (ENTRY, "ogg_page_checksum_set: eight bytes at a time, same page checksum", None, None)
+# Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
+INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
+                     None, None)
+# Patch 356 (the Rust patch static_mesh_uv's code hook, static_mesh_uv_026g.asm)
+INSTALLS[0x16EC08] = (JUMP, "static_render_surface::load's XYZ/UV records: static_mesh_uv, two vertices at a time, "
+                            "then the streaming factor at 0x16EC5F with the buffer in EAX", None, None)
+# Patch 388, the shared Vorbis cursor before a sound buffer refill.
+INSTALLS[0x660D8] = (JUMP, "ogg_utils::decompress: continue from a matching initialized cursor", None, None)
+# Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
+INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
+                             "any other format the original's", None, None)
+# Patch 387, the signed output loop in ov_read_filter.
+INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)
+# Compound ray traversal (patch 264). The expanded frame is restored by the game's EBP epilogue.
+INSTALLS[0xA54A0] = (ENTRY, "btDbvt compound ray walk: reserve room for 128 pending node pointers", None, None)
+INSTALLS[0xA55EE] = (JUMP, "compound ray: initialize the local pointer array, then stock root push", None, None)
+INSTALLS[0xA5822] = (JUMP, "compound ray: release a replaced heap array after growth", None, None)
+INSTALLS[0xA58D0] = (JUMP, "compound ray: release a heap array before the original epilogue", None, None)
+INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes in the frame", None, None)
+INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
+INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
+INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
+
+# Stateless hi-Z stores in hiz_answers_026g.asm (patches 190 and 213).
+INSTALLS[0x1B7AB7] = (JUMP, "hi-Z: store the model answer, always visible in the foreground, then load the index", None, None)
+INSTALLS[0x1B8043] = (JUMP, "hi-Z: store the ambient light as visible", None, None)
+INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None, None)
+
+# Patch 262 expands the triangle mesh node's two quantized bounds.
+INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
+                            "then the stock slab test at 0xC3676", None, None)
+# Patch 225 (the Rust patch dbvt_ray, client_patch.md section 3.117): the broadphase's ray walk
+INSTALLS[0xB5CA0] = (ENTRY, "btDbvt::rayTestInternal: dbvt_ray_test_internal, the same walk with its stack on the "
+                            "stack", None, None)
+# Patch 326 (the Rust patch shadow_caster_find's code hook, shadow_caster_kept_026g.asm)
+INSTALLS[0x17556B] = (CALLEE, "prepare_visibile_objects' push_back of a caster into the cascade's list: "
+                              "shadow_caster_kept_push, the caster's kept byte, then push_back itself", None, None)
+
+# Distance detail: native bounded integer command owns Apply/Cancel/save.
+# Maximum also selects LOD0. Of textures it touches only the requests of records that are not
+# streamed (no mip cut for them); streaming itself stays on in the game (client_patch.md,
+# "Textures in Maximum").
+DETAIL_HOOKS = (
+    (0x3CF3D5, bytes.fromhex("b94b000000"), "detail_commit", 0xE9),
+    (0x3CE2BE, bytes.fromhex("6a018d8f5e020000"), "detail_register", 0xE9),
+    (0x16F2AC, bytes.fromhex("f30f104808"), "detail_model_screen", 0xE9),
+    (0x16F2EB, bytes.fromhex("f30f10442410"), "detail_model_distance", 0xE9),
+    (0x1CC80F, bytes.fromhex("f30f104b08"), "detail_grass_screen", 0xE9),
+    (0x1CC91C, bytes.fromhex("d9542410d903"), "detail_grass_metric", 0xE9),
+    (0x158D5E, bytes.fromhex("8b4424040f2f4058"), "detail_shader_threshold", 0xE9),
+    (0x1CC51B, bytes.fromhex("807f0100752c"), "detail_grass_model", 0xE9),
+    (0x1605CA, bytes.fromhex("0f877d000000"), "detail_grass_distance", 0xE9),
+    (0x261350, bytes.fromhex("0fb6c103c7"), "detail_preset_compare", 0xE9),
+    (0x2620DA, bytes.fromhex("8d04808d3c41"), "detail_preset_address", 0xE9),
+    (0x1FF5B6, bytes.fromhex("83c508836c241001"), "detail_default_next", 0xE9),
+    (0x262C08, bytes.fromhex("8bc35f5e5b"), "detail_options", 0xE9),
+    (0x262C17, bytes.fromhex("8bc35f5e5b"), "detail_options", 0xE9),
+    (0x2009B9, bytes.fromhex("8d8658050000"), "detail_label", 0xE9),
+    (0x16EEF7, bytes.fromhex("80790100750b"), "detail_model", 0xE9),
+    (0x158D26, bytes.fromhex("8b81e8000000"), "detail_shader", 0xE9),
+    (0x1605E0, bytes.fromhex("f30f105150"), "detail_grass", 0xE9),
+    (0x3D9C43, bytes.fromhex("8b9194810800"), "detail_texture", 0xE9),
+    # The sun's shadow cascades: per-cascade caster cull, grass shadow LOD and distance.
+    (0x175212, bytes.fromhex("0f84f6000000"), "detail_shadow_cull", 0xE9),
+    (0x17528E, bytes.fromhex("f30f11442410"), "detail_shadow_threshold", 0xE9),
+    (0x1CCB4C, bytes.fromhex("83fe1a750140"), "detail_grass_shadow_lod", 0xE9),
+    (0x175724, bytes.fromhex("8b5424586a01"), "detail_grass_shadow_distance", 0xE9),
+)
+DETAIL_PATCHES = (
+    (0x261373, bytes.fromhex("80f90a"), bytes.fromhex("80f90b")),
+    (0x2620CA, bytes.fromhex("c74424100a000000"), bytes.fromhex("c74424100b000000")),
+    (0x1FF46C, bytes.fromhex("c74424100a000000"), bytes.fromhex("c74424100b000000")),
+    (0x262753, bytes.fromhex("bf13000000c6430413"), bytes.fromhex("bf14000000c6430414")),
+    (0x2007B6, bytes.fromhex("6a13"), bytes.fromhex("6a14")),
+    (0x200B10, bytes.fromhex("b313"), bytes.fromhex("b314")),
+)
+for _va, _old, _symbol, _opcode in DETAIL_HOOKS:
+    INSTALLS[_va] = (JUMP, "distance detail: " + _symbol + "; native stack and ownership retained", None, None)
+
+# Patch 381, decode codebooks: _make_words' only caller (0x681FE) reverses each returned
+# word again. Store its final left-aligned representation at the first visit.
+# The complete-tree checks and their free-on-error still precede 0x67DB6.
+VORBIS_WORD_HOOKS = (
+    (0x67D18, bytes.fromhex("893b83c3048bd6"), "vorbis_store_decode_word", 0xE9),
+)
+INSTALLS[0x67D18] = (JUMP, "_make_words: store the decoder's left-aligned code and resume the marker update",
+                     None, None)
+VORBIS_WORD_EDITS = (
+    (0x67DB6, bytes.fromhex("33d2"), bytes.fromhex("eb46")),        # return the completed array
+    (0x68241, bytes.fromhex("8b45f88b08"), bytes.fromhex("8b4df8eb0a")),  # keep filling codep, skip reversal
+)
+
+# Texture filtering, 16x or 8x (patch 348, README "Texture filtering: 16x or 8x"; anisotropy_026g.asm;
+# docs/notes/graphics-options.md). register_samplers (0x157730) made s_anisotropic, the world's sampler,
+# with MaxAnisotropy 8 as a constant (0x1577BA); r_max_anisotropic (options+CCh, 0..16, the stock default
+# 4, "16x" of the stock list) was read nowhere. The sampler now takes 16 from a value of 4 and above, 8
+# below (anisotropy_sampler); register_samplers runs again at an options change whose reasons hold the
+# command's 20h ("recreate samplers"; engine_world::end_render_options_changing 0x118185..0x11818E), so
+# Apply takes it at once. The list (count pushed at 0x26289F, 5 -> 2) shows the stock table's last two
+# labels, 8x and 16x (its push of 0xA742F4 at 0x2628A1 names 0xA742F4 + 0Ch, under its relocation as
+# before); its index counts from 3: initialize gives 0..3 (Off, 2x, 4x, 8x: what every player drew,
+# 8x) index 0 and 4 and above index 1 (option_initialize, in place of the whole body; for every other
+# list the index as patch 344 had it, no further than its last choice), apply writes index + 3
+# (option_apply_value). The presets and Default settings never set the row (ids 9..19). No relocation
+# is under a hook site.
+ANISOTROPY_LIST = ((0x26289F, bytes.fromhex("6a05"), bytes.fromhex("6a02")),
+                   (0x2628A1, bytes.fromhex("68f442a700"), bytes.fromhex("680043a700")))
+# Patch 357, the streaming factor's ratio by selection, not a full sort (README "The streaming factor's
+# ratio found without sorting them all"; streaming_factor_rank_026g.asm and .c).
+STREAMING_FACTOR_RANK_HOOKS = (
+    (0x1C85AD, bytes.fromhex("8bc633ff83f801"), "streaming_factor_rank", 0xE9),
+)
+INSTALLS[0x1C85AD] = (JUMP, "calculate_streaming_texture_factor: select the ascending triangle ratio at floor(3*n/4)", None, None)
+
+ANISOTROPY_HOOKS = (
+    (0x1577BA, bytes.fromhex("c744243008000000"), "anisotropy_sampler", 0xE9),
+    (0x261130, bytes.fromhex("8b410885c0740e8b40408a108ac288511e88411dc3" "c6411e008a511e88511dc3"),
+     "option_initialize", 0xE9),
+    (0x2612AA, bytes.fromhex("8a461d88461e"), "option_apply_value", 0xE9),
+)
+INSTALLS[0xE37BA] = (INLINE, "threading::spawn's `mov edx,800000h`: thread_stack_size, EDX 1 MiB for the task pool's "
+                     "threads (spawn's return address 0xFC4F6), 2 MiB for the rest", None, None)
+INSTALLS[0x1577BA] = (JUMP, "register_samplers: s_anisotropic's MaxAnisotropy 16 from r_max_anisotropic 4 and above, "
+                      "8 below", None, None)
+INSTALLS[0x261130] = (JUMP, "options_item_int::initialize: the index no further than the list's last; Texture "
+                      "filtering's counted from 3", None, None)
+INSTALLS[0x2612AA] = (JUMP, "options_item_int::apply: the value written is Texture filtering's index + 3; "
+                      "the original's flags made again", None, None)
+
 # The bodies a patch replaces in place, at a function's entry: {VA: size}.
 BODIES = {READ_ORDER_VA: READ_ORDER_SIZE}
 # A vtable our code builds and installs at run time (a rule's, a cook's):
@@ -2129,9 +3605,24 @@ BODIES = {READ_ORDER_VA: READ_ORDER_SIZE}
 # review). The self-test fails a slot of ours with no such case, or a case
 # its script does not have (test_call_shapes).
 RESEARCH_CHECK = "check_research_026g.py"
-SPONGE_CHECK = "check_sponge_a_026g.py"
 RATTLE_CHECK = "check_rattle_026g.py"
 INSTALLED_VTABLES = (
+    # The Rattle (patch 59): Rattle's artefact vtable with the active's seven
+    # slots of ours, as Spring's has them.
+    ("the Rattle's artefact", "rattle.code", "rt_vtable", 0xA06124, 36, 7, {
+        18: (RATTLE_CHECK, "driven: slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
+        26: (RATTLE_CHECK, "driven: slot 26, serialize(writer, dumper), through generic_anomaly_core::serialize's "
+                           "loop 0x31B074"),
+        27: (RATTLE_CHECK, "driven: slot 27, deserialize(reader, a, b), through generic_anomaly_core::deserialize's "
+                           "loop 0x31B1A0"),
+        30: (RATTLE_CHECK, "driven: slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
+        32: (RATTLE_CHECK, "driven: slot 32, enable_active(time), through artefact_base::action 0x313300"),
+        34: (RATTLE_CHECK, "driven: slot 34, disable_active, through artefact_base::decrement_amount 0x313530"),
+        35: (RATTLE_CHECK, "driven: slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
+    }),
+    ("Distance detail's command", "detail.code", "detail_command_vtable", 0xA28658, 7, 1, {
+        1: ("check_detail_026g.py", "driven: command execute through native integer Apply at 0x2612ef"),
+    }),
     ("Research's rule", "research.code", "rn_rule_vtable", 0xA15DA4, 20, 9, {
         7: (RESEARCH_CHECK, "driven: slot 7, on_event(type, data, time), through the dispatcher 0x2D1EA0"),
         8: (RESEARCH_CHECK, "driven: slot 8, entered(place, time), through the world's loop 0x2D2010"),
@@ -2148,42 +3639,8 @@ INSTALLED_VTABLES = (
         10: (RESEARCH_CHECK, "driven: the cook's create and size through translate 0x2F4290's calls"),
     }),
     ("Research's rule's link resolver", "research.code", "rn_resolver_vtable", None, 1, 0, {}),
-    # The Sponge (patch 59): Rattle's artefact vtable with ten slots of ours,
-    # its drawable's draw, and its hit inflictor's (the game's three).
-    ("the Sponge's artefact", "sponge.code", "sp_vtable", 0xA06124, 36, 10, {
-        0: (SPONGE_CHECK, "driven: slot 0, the destructor (flags 0), through the resource system's delete 0xFBB4E"),
-        11: (SPONGE_CHECK, "driven: slot 11, action(pressed, time), through inventory::action 0x2FCB20"),
-        13: (SPONGE_CHECK, "driven: slot 13, removed_from_inventory, through inventory::remove_item 0x2FC680"),
-        14: (SPONGE_CHECK, "driven: slot 14, revived, through inventory::setup_from_profile's loop 0x2FD1A5"),
-        26: (SPONGE_CHECK, "driven: slot 26, serialize(writer, dumper), through generic_anomaly_core::serialize's "
-                           "loop 0x31B074"),
-        27: (SPONGE_CHECK, "driven: slot 27, deserialize(reader, a, b), through generic_anomaly_core::deserialize's "
-                           "loop 0x31B1A0"),
-        28: (SPONGE_CHECK, "driven: slot 28, set_game_world_core(world), through generic_anomaly_core::"
-                           "spawn_artefact 0x31B965"),
-        29: (SPONGE_CHECK, "driven: slot 29, tick(dt, time), through generic_anomaly_core::tick's loop 0x31B690"),
-        31: (SPONGE_CHECK, "driven: slot 31, enable_passive, through artefact_base::added_to_inventory 0x313470"),
-        33: (SPONGE_CHECK, "driven: slot 33, disable_passive, through artefact_base::tick 0x313200 (the holder "
-                           "dead)"),
-    }),
-    ("the Sponge's drawable", "sponge.code", "sp_drawable_vtable", 0xA061B8, 1, 1, {
-        0: (SPONGE_CHECK, "driven: the drawable's draw, through the scene's loop 0x23DD41"),
-    }),
-    ("the Sponge's hit inflictor", "sponge.code", "sp_inflictor_vtable", None, 3, 0, {}),
-    # The Rattle (patch 59): Rattle's artefact vtable with the active's seven
-    # slots of ours, as Spring's has them.
-    ("the Rattle's artefact", "rattle.code", "rt_vtable", 0xA06124, 36, 7, {
-        18: (RATTLE_CHECK, "driven: slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
-        26: (RATTLE_CHECK, "driven: slot 26, serialize(writer, dumper), through generic_anomaly_core::serialize's "
-                           "loop 0x31B074"),
-        27: (RATTLE_CHECK, "driven: slot 27, deserialize(reader, a, b), through generic_anomaly_core::deserialize's "
-                           "loop 0x31B1A0"),
-        30: (RATTLE_CHECK, "driven: slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
-        32: (RATTLE_CHECK, "driven: slot 32, enable_active(time), through artefact_base::action 0x313300"),
-        34: (RATTLE_CHECK, "driven: slot 34, disable_active, through artefact_base::decrement_amount 0x313530"),
-        35: (RATTLE_CHECK, "driven: slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
-    }),
-)
+
+) + hooks_026g.installed_vtables()
 # What our code hands the game at run time to call later (a callback, a
 # boost::function, a tick delegate): no write of build() shows them, so each
 # is declared with the instruction that hands it over and the game's own
@@ -2209,22 +3666,6 @@ CALLBACKS = (
      "(0x318050) puts its tick 0x317F10; the list's runner 0x2D1D20 calls it with ecx the object and "
      "(dt, time, step); the marker is `mov dword [ecx+114h], rn_tick` (the delegate's function)",
      (RESEARCH_CHECK, "driven: the tick's (dt, time) through the tick list's runner 0x2D1D20")),
-    ("the Sponge's resources loaded: sp_loaded", "sponge.code", bytes.fromhex("c74588"), 0x27AA20,
-     "sp_cook_query hands the resource query a boost::function of vtable 0xA09374|1, the game's own for a "
-     "member function bound to its object (as 0x27D280 binds network_client's 0x27AA20 for the late join): "
-     "the invoker 0x202300 calls [buffer] with ecx = the object and the queries_result pushed, so its model "
-     "is 0x27AA20 (thiscall, the queries_result; `ret 4`); the marker is the `mov dword [ebp-78h]` storing "
-     "the function in the buffer (sp_loaded's VA follows `C7 45 88`)",
-     (SPONGE_CHECK, "driven: sp_loaded(results) through the game's boost invoker 0x202300")),
-    ("the Sponge's contacts: sp_contact", "sponge.code", bytes.fromhex("c786a0060000"), 0x3041B0,
-     "launch subscribes the sponge's contact_fn (+698h) on its body with the physics world's vt+70h "
-     "(0x78310), a boost::function of vtable 0xA13FAC|1, grenade_core's own for its contacts (0x304220, "
-     "made in its throw_grenade 0x303C10): the invoker 0x202300 calls [buffer] with ecx = the sponge and "
-     "the contact point pushed, as grenade_core's thunk 0x2DD730 reaches its on_contact 0x3041B0 "
-     "(thiscall, the contact point; `ret 4`); the marker is sp_construct's `mov dword [esi+6A0h]` storing "
-     "the function in the buffer (sp_contact's VA follows `C7 86 A0 06 00 00`)",
-     (SPONGE_CHECK, "a contact reported through the game's invoker (0x202300: ecx the sponge, its argument "
-                    "popped by sp_contact)")),
 )
 
 
@@ -2234,9 +3675,9 @@ def is_cave(old):
 
 
 def our_ranges(data, writes):
-    """[(lo, hi)] of our code: the executable sections build() adds (`.srp`
-    and after; not `.srpd`, state), the caves it wrote into the padding and
-    the code over on_hash_mismatch."""
+    """[(lo, hi)] of our code: the executable sections build() adds (`.srp`,
+    `.srpc`, `.srpx`; not `.srpd` or `.srpxd`, data and state), the caves it
+    wrote into the padding and the code over on_hash_mismatch."""
     headers = Headers(data)
     ours = [(IMAGE_BASE + rva, IMAGE_BASE + rva + vsize) for name, rva, vsize, _, _, flags in headers.sections(data)
             if name.startswith(b".srp") and flags & 0x20000000]
@@ -2248,7 +3689,10 @@ def installs_of(data, writes):
     function build() made the game call, found at any offset of any write
     into the game's sections: a `call` (E8) or `jmp` (E9) rel32 to our code,
     any other 4 bytes that name our code ("pointer": a slot, a delegate, a
-    `push imm32`, a `mov imm32`), and a body replaced in place ("body")."""
+    `push imm32`, a `mov imm32`), and a body replaced in place ("body").
+    An address in the arena's data and state that the game is given (a table
+    it reads) is data, not an install: `.srpxd` is not executable, so not in
+    our_ranges."""
     ours = our_ranges(data, writes)
     inside = lambda target: any(lo <= target < hi for lo, hi in ours)
     out = {}
@@ -2293,74 +3737,174 @@ def audit_installs(data, writes, installs=None):
             sys.exit(f"{va:#x}: declared {ABI} without the bytes it pops and why")
 
 
-# `.srpx`, the arena of the later patches (client_patch.md section 0.3;
-# README "The arena"). The exe's section table has room for twelve entries
-# (it is at 210h and the headers end at 400h, where the first section's
-# bytes begin); the game's seven, `.srp`, `.srpd`, `.srpc` and `.srpw` take
-# eleven. The twelfth is `.srpx`, code, data and writable, on the page after
-# `.srpw` (whose three pages end at ARENA_VA). A patch that needs room
-# declares its blocks in ARENA, each with its C or NASM sources, and the
-# tooling links them (link_026g.py): every source an ELF32 object, all of
-# them linked by GNU ld at ARENA_VA, a block an output section, in ARENA's
+# Patch 125's watch (module_report, module_watch_026g.asm): the exe's TLS
+# directory (0xA365A8) names a callback list of our own. The original's
+# AddressOfCallBacks (+0Ch) is 0x884AA4, a list that is its terminator alone
+# (the exe has no TLS callback); ours is module_watch_callbacks (the block
+# module_watch.data): module_watch_tls, then 0. The loader calls it on the
+# main thread before the entry point and on every later thread (stdcall, 3
+# arguments: `ret 0Ch`), and it is where the patch starts and registers
+# ntdll's DLL notification (module_watch_dll, the same shape). The field
+# already has its base relocation (the exe is never rebased).
+MODULE_WATCH_TLS_SLOT = (0xA365B4, struct.pack("<I", 0x884AA4), "module_watch_callbacks")
+
+
+# The Rust lohooks (hooks_026g.py): each a jmp to its generated entry,
+# which goes on past the span or replays it.
+for _va, _owner, _what in hooks_026g.lohook_sites():
+    INSTALLS[_va] = (JUMP, f"{_what}: {_owner} (Rust lohook)", None, None)
+
+
+# `.srpx` and `.srpxd`, the arena of the later patches (client_patch.md
+# section 0.3; README "The arena"). The exe's section table has room for
+# twelve entries (it is at 210h and the headers end at 400h, where the first
+# section's bytes begin); the game's seven, `.srp`, `.srpd` and `.srpc` (the
+# death camera's page, then `.srpw`'s three) take ten. The arena takes the
+# last two, from the page after `.srpc` (ARENA_VA): `.srpx`, its code blocks,
+# read and execute, then from the next page `.srpxd`, its data and state
+# blocks, read and write. No section of the exe is both writable and
+# executable (refuse_writable_code; until 2026-12 the arena was one section,
+# `.srpx`, code, data and state together, writable and executable). A patch
+# that needs room declares its blocks in ARENA, each with its C or NASM
+# sources, and the tooling links them (link_026g.py): every source an ELF32
+# object, all of them linked by GNU ld at ARENA_VA, a block an output
+# section, the code blocks in ARENA's order and then the others in ARENA's
 # order, each at the next multiple of its alignment, its size what its
 # sources hold. A patch calls another's functions (the engine library's) by
 # their names, and a hook site takes its target from the link by symbol
 # (arena_target), so no block keeps a VA of its own: the exe is made whole
 # for every release and never rebased, and nothing outside it holds an
 # address of the arena. The file holds the whole arena (a state block as
-# zeros), only the section's sizes and SizeOfImage grow, and the linked bytes
-# must be arena_026g.lock.json's (arena()). With no block declared there
-# would be no `.srpx` at all.
+# zeros), and only the sections' sizes and SizeOfImage grow. With no block
+# declared there would be neither section; with no data or state block, no
+# `.srpxd`.
+# What a patch writes at run time, and what the game writes into an object a
+# patch hands it, is in a data or state block (a source's .data and .bss): a
+# write into a code block (its .text and .rodata: a C `const` or string, a
+# Rust `static` without interior mutability, a NASM label of `section .text`
+# or `.rodata`) is an access violation in the game, and so is running
+# anything in a data or state block (the exe is NX_COMPAT).
 #   ArenaBlock(name, kind, align, sources): name "<patch>.<what>", unique;
 #   kind "code" (the sources' .text and .rodata, int3 after them), "data"
 #   (their .data) or "state" (their .bss: zeros); align a power of two from
 #   16, 0x1000 for a page of its own; sources the .c and .asm files.
 # A new patch adds its blocks (anywhere: the order is only the layout's) and
-# its source files, then `python link_026g.py --write`.
+# its source files.
 ARENA_NAME = b".srpx\0\0\0"
-ARENA_CHARACTERISTICS = 0xE0000060              # code, initialized data, execute, read, write
-ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three pages
+ARENA_CHARACTERISTICS = 0x60000020              # code, execute, read (as .srp)
+ARENA_DATA_NAME = b".srpxd\0\0"
+ARENA_DATA_CHARACTERISTICS = 0xC0000040         # initialized data, read, write
+ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three pages (WEAPON_CAMO_SIZE)
 # The most the arena may take: a block of a runaway size (a state array, a
 # table) stops the link instead of growing the image. Raise it on purpose.
-ARENA_LIMIT = 0x100000
+# It is our own number, for the code and the data together (the data follows
+# the code, so either may take what is left): `.srpx` and `.srpxd` are the
+# image's last sections, nothing follows them in the file's layout, and only
+# their sizes and SizeOfImage grow with them.
+# What a larger arena costs is its own bytes of the game's address space, at
+# the image's end, where the engine's arenas and the video driver take theirs
+# from what is free (memory-report.md).
+ARENA_LIMIT = 0x390000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307, 0x340000 until patch 300's looks made ahead, 0x360000 until the lobby stack of revision 88 (99.7 % of it), 0x370000 until the merges of 2026-12-10 (99.9 % of it, 4,388 bytes left), 0x380000 until Sponge and Rattle
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
-    # Research, patch 53: the asm's three entries and stubs, then the C code
-    ArenaBlock("research.code", "code", 0x1000,
-               ("research_026g.asm", "research_rule_026g.c", "research_native_026g.c")),
-    # its rule's cook and the hud's cache (research_native_026g.c rn_state)
-    ArenaBlock("research.state", "state", 0x1000, ("research_rule_026g.c", "research_native_026g.c")),
-    ArenaBlock("artefacts.code", "code", 0x1000, ("artefacts_026g.asm",)),       # patch 54
-    ArenaBlock("engine.code", "code", 0x1000, ("engine_026g.asm",)),             # the engine-function library
-    ArenaBlock("match_keys.code", "code", 0x1000, ("match_keys_026g.asm",)),     # patch 58
-    ArenaBlock("match_keys.state", "state", 0x1000, ("match_keys_026g.asm",)),   # its option's variable
-    # the Sponge, patch 59: the asm's eight entries and stubs, then the C code
-    ArenaBlock("sponge.code", "code", 0x1000, ("sponge_a_026g.asm", "sponge_a_026g.c")),
-    ArenaBlock("sponge.state", "state", 0x10, ("sponge_a_026g.c",)),                # sp_g: the zone ticked now
     # the Rattle, patch 59: the asm's nine entries and stubs, then the C code
     ArenaBlock("rattle.code", "code", 0x1000, ("rattle_026g.asm", "rattle_026g.c")),
     ArenaBlock("rattle.state", "state", 0x10, ("rattle_026g.c",)),                  # rt_g: the steps' quiet
+    ArenaBlock("bullet_bounds.code", "code", 0x1000, ("bullet_bounds_026g.asm",)),
+    ArenaBlock("match_stat_map.code", "code", 0x10, ("match_stat_map_026g.asm",)),
+    ArenaBlock("startup_clock.code", "code", 0x10, ("startup_clock_026g.asm",)),
+    ArenaBlock("overlap_pairs.code", "code", 0x10, ("overlap_pairs_026g.asm",)),      # patch 371
+    ArenaBlock("weight_ui.code", "code", 0x1000, ("weight_ui_026g.asm", "weight_ui_026g.c")),
+    ArenaBlock("weight_ui.state", "state", 0x1000, ("weight_ui_026g.c",)),
+    # Research, patch 53: four aligned asm entries and stubs, then Rust
+    ArenaBlock("research.code", "code", 0x1000,
+               ("research_026g.asm", "research_arena/Cargo.toml")),
+    # the cook's RTTI type descriptor: the game's type_info::name writes its name cache
+    ArenaBlock("research.data", "data", 0x10, ("research_arena/Cargo.toml",)),
+    # its rule's cook and the hud's cache (research_arena's STATE)
+    ArenaBlock("research.state", "state", 0x1000, ("research_arena/Cargo.toml",)),
+    ArenaBlock("artefacts.code", "code", 0x1000, ("artefacts_026g.asm",)),       # patch 54
+    ArenaBlock("arms_race_animations.code", "code", 0x10, ("arms_race_animations_026g.c",)),
+    ArenaBlock("engine.code", "code", 0x1000, ("engine_026g.asm",)),             # the engine-function library
+    ArenaBlock("match_keys.code", "code", 0x1000, ("match_keys_026g.asm",)),     # patch 58
+    ArenaBlock("match_keys.state", "state", 0x1000, ("match_keys_026g.asm",)),   # its option's variable
+    ArenaBlock("hide_ui.code", "code", 0x1000, ("hide_ui_026g.asm",)),           # patch 62
+    ArenaBlock("hide_ui.data", "data", 0x1000, ("hide_ui_026g.asm",)),           # the options' 61 controls
+    ArenaBlock("item_hotkeys.data", "data", 0x10, ("item_hotkeys_026g.asm",)),   # patch 149: the action table
+    ArenaBlock("kill_feed.code", "code", 0x1000, ("kill_feed_026g.asm",)),       # patch 67
+    ArenaBlock("audio_device.code", "code", 0x1000, ("audio_device_026g.c", "audio_device_engine_026g.c")),  # patch 100
+    ArenaBlock("audio_device.state", "state", 0x10, ("audio_device_026g.c", "audio_device_engine_026g.c")),  # its engine
+    # The Rust exe patches (the framework's example is patch 34, the
+    # commit_suicide key): one crate, its generated hook entries, the arena's
+    # block patches.code (docs/notes/rust_patches.md, hooks_026g.py).
+    ArenaBlock("patches.code", "code", 0x1000, hooks_026g.arena_sources()),
+    # the crate's statics: patch 76's corpses and pool, shots and trace
+    # (rust/patches/src/ragdoll.rs; vostok's Lock and GameCell)
+    ArenaBlock("patches.data", "data", 0x1000, ("rust/patches/Cargo.toml",)),
+    ArenaBlock("patches.state", "state", 0x1000, ("rust/patches/Cargo.toml",)),
+    # patch 254: the tank's hud cell's cache (tank_place_026g.asm)
+    ArenaBlock("tank_place.state", "state", 0x10, ("tank_place_026g.asm",)),
+    # patch 98: the history item's six world sections on the heap
+    ArenaBlock("world_sections.code", "code", 0x1000, ("world_sections_026g.asm",)),
+    # patch 125: the TLS callback and the DLL notification Windows calls, and the TLS directory's callback list
+    ArenaBlock("module_watch.code", "code", 0x10, ("module_watch_026g.asm",)),
+    ArenaBlock("module_watch.data", "data", 0x10, ("module_watch_026g.asm",)),
+    ArenaBlock("detail.code", "code", 0x1000, ("detail_026g.asm", "detail_026g.c")),
+    ArenaBlock("detail.data", "data", 0x10, ("detail_026g.asm",)),
+    ArenaBlock("ambient_021.code", "code", 0x10, ("ambient_021_026g.asm", "ambient_021_026g.c")),
+    ArenaBlock("streaming_factor_rank.code", "code", 0x10, ("streaming_factor_rank_026g.asm", "streaming_factor_rank_026g.c")),  # patch 357
+    ArenaBlock("vorbis_words.code", "code", 0x10, ("vorbis_words_026g.asm",)),
+    ArenaBlock("anisotropy.code", "code", 0x10, ("anisotropy_026g.asm",)),       # patch 348
+    ArenaBlock("thread_stacks.code", "code", 0x10, ("thread_stacks_026g.asm",)), # patch 128, #3617
 )
+
+
+_GENERATED = []
+
+
+def generate_sources(original=None):
+    """Writes the arena's generated sources, never committed (srp-026g/.gitignore):
+    engine_026g.py's library and `raw` layer, hooks_026g.py's entries and shims
+    (a span hook's bytes from `original`, the exe built from, else the one
+    SRP_026G_EXE names) and patch 79's language table (localization_026g.py).
+    Once a process, before its first link; a file that already holds its bytes
+    is left alone (cargo and rust-analyzer see no change), another renamed
+    into place whole (tools/check runs builds of one tree at once)."""
+    if _GENERATED:
+        return
+    import engine_026g
+    import localization_026g
+    try:
+        files = {**engine_026g.outputs(),
+                 **hooks_026g.outputs(exe=hooks_026g.original_reader(original) if original else None),
+                 localization_026g.RUST_TABLE: localization_026g.rust_table().encode()}
+    except (engine_026g.Refused, hooks_026g.Bad, ValueError) as error:
+        sys.exit(f"the arena's generated sources: {error}")
+    for path, content in files.items():
+        if not path.is_file() or path.read_bytes() != content:
+            part = path.with_name(f".{path.name}.{os.getpid()}")
+            part.write_bytes(content)
+            os.replace(part, path)
+    _GENERATED.append(True)
 
 
 def arena(blocks=None, tools=None):
     """The linked arena (link_026g.Linked) of `blocks` (ARENA when None, or
-    the self-test's made-up arenas); the build stops when it cannot be
-    linked, or when ARENA's is not arena_026g.lock.json's."""
+    the self-test's made-up arenas), its generated sources written first; the
+    build stops when it cannot be linked."""
+    generate_sources()
     default = blocks is None
     blocks = ARENA if default else tuple(blocks)
+    if default:
+        try:
+            hooks_026g.check_layers()                 # raw/vostok/patches (rust_patches.md)
+        except hooks_026g.Bad as error:
+            sys.exit(f"the Rust patches: {error}")
     try:
-        linked = linker.link(blocks, ARENA_VA, ARENA_LIMIT, tools)
+        return linker.link(blocks, ARENA_VA, ARENA_LIMIT, tools)
     except linker.LinkError as error:
         sys.exit(f".srpx: {error}")
-    if default:
-        why = linker.lock_differs(linked, linker.read_lock())
-        if why is not None:
-            sys.exit(f".srpx: the arena linked from its sources is not {linker.LOCK.name}'s: {why}. After a "
-                     "change of an arena source: python link_026g.py --write (and commit the lock); with no "
-                     "change, the tools differ from the lock's")
-    return linked
 
 
 def arena_target(linked, symbol):
@@ -2375,23 +3919,50 @@ def arena_target(linked, symbol):
 
 
 def add_arena(data, linked):
-    """Appends `.srpx`, the linked arena's bytes at ARENA_VA, after the last
-    section; returns the new file. No arena (None): `data` as it is."""
+    """Appends the linked arena after the last section: `.srpx`, its code
+    blocks at ARENA_VA (read, execute), and `.srpxd`, its data and state
+    blocks from linked.data_va (read, write); a part with no block adds no
+    section. Returns the new file. No arena (None): `data` as it is."""
     if linked is None:
         return data
     headers = Headers(data)
     if IMAGE_BASE + struct.unpack_from("<I", data, headers.size_of_image_at)[0] != ARENA_VA or linked.va != ARENA_VA:
-        sys.exit(f".srpx: the image does not end at {ARENA_VA:#x}, where the arena begins (has `.srpw` grown "
-                 f"past its three pages?)")
-    return add_code_section(data, ARENA_NAME, ARENA_VA, linked.image, ARENA_CHARACTERISTICS)
+        sys.exit(f".srpx: the image does not end at {ARENA_VA:#x}, where the arena begins (has `.srpc` grown "
+                 f"past its four pages?)")
+    blocks = linked.blocks.values()
+    code_end = max((b.va + b.size for b in blocks if b.kind == "code"), default=ARENA_VA)
+    if code_end > linked.data_va or any(b.va < linked.data_va for b in blocks if b.kind != "code"):
+        sys.exit(f".srpx: a code block past {linked.data_va:#x}, where the arena's data begins, or a data or state "
+                 "block before it")
+    if code_end > ARENA_VA:
+        data = append_section(data, ARENA_NAME, ARENA_VA, linked.image[:code_end - ARENA_VA], ARENA_CHARACTERISTICS)
+    if linked.va + linked.size > linked.data_va:
+        data = append_section(data, ARENA_DATA_NAME, linked.data_va, linked.image[linked.data_va - ARENA_VA:],
+                              ARENA_DATA_CHARACTERISTICS)
+    return data
+
+
+IMAGE_SCN_CNT_CODE, IMAGE_SCN_CNT_INITIALIZED_DATA = 0x20, 0x40
+IMAGE_SCN_MEM_EXECUTE, IMAGE_SCN_MEM_WRITE = 0x20000000, 0x80000000
+
+
+def refuse_writable_code(data):
+    """Stops the build when a section of `data` is both writable and
+    executable: a section is code (read, execute) or data (read, write),
+    never both."""
+    both = [name.rstrip(b"\0").decode(errors="replace") for name, *_, flags in Headers(data).sections(data)
+            if flags & IMAGE_SCN_MEM_EXECUTE and flags & IMAGE_SCN_MEM_WRITE]
+    if both:
+        sys.exit(f"{', '.join(both)}: writable and executable; a section is code (read, execute) or data "
+                 "(read, write), never both")
 
 
 # Research, mode 5 (patch 53, README; client_patch.md section 3.50;
-# docs/notes/research_mode.md): research_026g.asm's three entries and stubs,
-# then the C code of research_rule_026g.c and research_native_026g.c and its
-# constant data, in the arena's block research.code; the C code's state (the
+# docs/notes/research_mode.md): research_026g.asm's four aligned entries and stubs,
+# then research_arena and research-rule's Rust code and constant data, in
+# the arena's block research.code; the Rust code's state (the
 # rule's cook, the hud's cache: rn_state) in research.state, zeroed.
-# Three hooks, `call` or `jmp` to an entry:
+# Four hooks, `call` or `jmp` to an entry:
 # - the game's constructor, `mov eax,ebx / call 0x1EC170` at 0x1E9B4C (after
 #   its own client rule cooks; ebx = the game): register, which registers the
 #   rule's cook (class RESEARCH_CLASS) and does the two instructions;
@@ -2400,104 +3971,18 @@ def add_arena(data, linked):
 #   the movie (root.research_update) and their messages, then the compare;
 # - update_ui, `cmp eax,4 / jne 0x23B36A` at 0x23B351 (the match's first
 #   message by mode): welcome, mode 5's st_start_match_welcome_message_5.
+# - update_ui's update_player_icons call at 0x23B207: world markers, before
+#   the HUD's 40 ms gate.
 # No base relocation is under a site and no branch aims inside one.
-RESEARCH_ASM_SIZE = 0x100                      # research_026g.asm, int3 to 0x100: the C code after it
-RESEARCH_CLASS = 0x1E0                         # research_native_026g.c RN_CLASS: the mode configs' rules[2]
+RESEARCH_ASM_SIZE = 0x100                      # research_026g.asm, int3 to 0x100: the Rust code after it
+RESEARCH_CLASS = 0x1E0                         # research_arena CLASS: the mode configs' rules[2]
 RESEARCH_HOOKS = (
+    (0x23B207, bytes.fromhex("e804f8ffff"), "research_icons", 0xE8),
     (0x1E9B4C, bytes.fromhex("8bc3e81d260000"), "research_register", 0xE8),  # the game's constructor
     (0x23B3DE, bytes.fromhex("837f20047518"), "research_hud", 0xE8),         # update_ui after the teams' points
     (0x23B351, bytes.fromhex("83f8047514"), "research_welcome", 0xE9),       # update_ui's first message
 )
-# The Sponge, artefact type 12 (patch 59, README; client_patch.md section
-# 3.52; docs/notes/sponge.md): sponge_a_026g.asm's eight entries and stubs,
-# then the C code of sponge_a_026g.c and its constant data, in the arena's
-# block sponge.code; the C code's state (the zone a sponge ticks, for the
-# zone's hit: sp_g) in sponge.state, zeroed. 0.28d0's artefact_sponge_core
-# written again on 0.26g's interfaces. Eight hooks, `jmp` each:
-# - the artefact cook's construct 0x25E660 at its type switch (`cmp eax,5 /
-#   ja near`, 0x25E68A) and its size 0x25E770 at its own (`cmp eax,5 / ja
-#   short`, 0x25E79A): type 12 (eax 9 there) is a sponge, else the switch;
-# - its query of the model and spawn effects 0x25E800 (the entry's `push ebp
-#   / mov ebp,esp / and esp,-8`): a sponge's asks for a damage zone too;
-# - the throw-grenade state, where it takes the item in the grenade slot for
-#   a grenade set: its way in 0x2E4090 at 0x2E40C6 (vtable +64h and
-#   0x30A090: a null dereference for any other item), its is_ready at
-#   0x33A677 (the grenade's exploded flag), its throw at 0x33A7BB (`call
-#   0x30A250`), the pull substate's pin at 0x3103C9 (`call 0x30A120`): a
-#   sponge's own, else the original;
-# - the damage zone's hit loop 0x319AF0 at 0x319C8B (the receiver's vt+20h
-#   with no instigator, inflictor or item): a zone a sponge ticks names its
-#   thrower (kill credit), its inflictor and it;
-# - the owner's spots, for the Sponge and the Rattle both (the content:
-#   each map's mode configs' `mode/artefact_spots`, edit list
-#   artefact-spots-1): generic_anomaly_core_cook::query_for_artefacts
-#   0x2E9D40 looks up the core's `artefacts` table at 0x2E9D53 (a `call` of
-#   operator[] 0xF6B10; the only reader of that key, it makes one artefact a
-#   unit): a core with spots gets a copy with a unit of the kind for each;
-#   spawn_artefact 0x31B6C0 at 0x31B800 (a `jmp`, through its third draw to
-#   0x31B85F), the container chosen: the artefact it may take, its spot's
-#   kind or the core's own kinds, with 0.26g's draws; and the core's
-#   resolve_links (SPONGE_SLOT, its vtable slot) keeps which containers are
-#   picked. The maps' projects stay as they are.
-# No base relocation is under a site and no branch aims inside one.
-SPONGE_HOOKS = (
-    (0x25E68A, bytes.fromhex("83f8050f87a4000000"), "sponge_construct", 0xE9),          # construct's type switch
-    (0x25E79A, bytes.fromhex("83f8057733"), "sponge_size", 0xE9),                       # size's type switch
-    (0x25E800, bytes.fromhex("558bec83e4f8"), "sponge_query", 0xE9),                    # the query's entry
-    (0x2E40C6, bytes.fromhex("8b018b5064ffd2e8be5f0200"), "sponge_predicate", 0xE9),    # the throw state's way in
-    (0x33A677, bytes.fromhex("8b8e7c0100008b9168020000"), "sponge_ready", 0xE9),        # is_ready's grenade
-    (0x33A7BB, bytes.fromhex("8b8e7c01000081c74c040000578d442414508a868001000051e877fafcff"), "sponge_throw",
-     0xE9),                                                                             # the throw
-    (0x3103C9, bytes.fromhex("8bb6380100008b8e7c0100005051e8449dffff"), "sponge_pull", 0xE9),  # the pin
-    (0x319C8B, bytes.fromhex("535383ec08d95c2404d9442420d91c24528d54243c528b9424b40000005352ffd0"),
-     "sponge_zone_hit", 0xE9),                                                          # the zone's hit
-    (0x2E9D53, bytes.fromhex("e8b8cde0ff"), "sponge_artefacts", 0xE8),                  # an anomaly's kinds
-    (0x31B800, bytes.fromhex(
-        "33db894de88945ec85f676308b97b00100008b049a83b88002000000750f8945f48d45f4508d75e8e8230a0000433b9fb401000072d68b45ec8b4de82bc1c1f8028bd085d2767b8b87b801000069c005840808408987b8010000f7e28b1491"), "sponge_spawn", 0xE9),                                                     # an anomaly's spawn
-)
-# generic_anomaly_core's link resolver's resolve_links 0x33C440 (the vtable
-# 0xA16A10 of the core's +4, its slot 0): sponge_links (patch_section_value;
-# the slot keeps its base relocation).
-SPONGE_SLOT = (0xA16A10, struct.pack("<I", 0x33C440), "sponge_links")
-# The Rattle, artefact type 8 (patch 59 with the Sponge, README; client_patch.md
-# section 3.53; docs/notes/rattle.md): rattle_026g.asm's nine entries and
-# stubs, then the C code of rattle_026g.c and its constant data, in the
-# arena's block rattle.code; the C code's state (rt_g: the steps' pending
-# quiet) in rattle.state, zeroed. 0.20e left artefact_rattle_core's effect
-# as stubs (0.26g's vtable 0xA06124 too): the Rattle gets a vtable of its own
-# with an active of a duration, and quiets the sounds its carrier makes, for
-# others and for himself alike. Nine hooks, `call` or `jmp` to an entry:
-# - the artefact cook's case for type 8, `call 0x25FA10` at 0x25E72C:
-#   Rattle's constructor, then the Rattle's vtable and its config's numbers;
-# - on_player_sound_event 0x2A6470 (its entry, `mov eax,ecx / mov
-#   edx,[eax+3Ch]`; the feet, a jump's included, and the rustles) and
-#   on_landing's step (`call 0x23FBE0` at 0x1F3BB6): run with the player's
-#   steps' quiet pending;
-# - 0x657C0's point proxy (`call 0x64F80` at 0x65874): marked with that
-#   quiet (u16 at proxy+3Ah);
-# - play_sound_callback's point proxy (`call 0x65670` at 0x297F79): a fire
-#   state's marked with its weapon user's shot quiet;
-# - calculate_hdr_audio_frame (sound thread), its stores of a propagator's
-#   amplitude (`movss [esi+4Ch],xmm0` at 0x5CA37) and HDR loudness (`movss
-#   [esi+40h],xmm0` at 0x5C8BA): x the proxy's gain, + 20 log10 of it;
-# - the hud proxies of the same two (`call 0x65100` at 0x65803 and
-#   0x297F5E: one's own steps and shots in first person): marked as the
-#   point proxies.
-# The object grows from Rattle's 360h to RATTLE_OBJECT_SIZE (the cook's size
-# 0x25E7C9). No base relocation is under a site and no branch aims inside one.
-RATTLE_HOOKS = (
-    (0x25E72C, bytes.fromhex("e8df120000"), "rattle_construct", 0xE8),       # the cook's case for type 8
-    (0x2A6470, bytes.fromhex("8bc18b503c"), "rattle_steps", 0xE9),           # on_player_sound_event's entry
-    (0x1F3BB6, bytes.fromhex("e825c00400"), "rattle_landing", 0xE8),         # on_landing's step
-    (0x065874, bytes.fromhex("e807f7ffff"), "rattle_point", 0xE8),           # 0x657C0's point proxy
-    (0x297F79, bytes.fromhex("e8f2d6dcff"), "rattle_shot", 0xE8),            # play_sound_callback's point proxy
-    (0x05CA37, bytes.fromhex("f30f11464c"), "rattle_amplitude", 0xE9),       # a propagator's amplitude
-    (0x05C8BA, bytes.fromhex("f30f114640"), "rattle_loudness", 0xE9),        # its HDR loudness
-    (0x065803, bytes.fromhex("e8f8f8ffff"), "rattle_hud", 0xE8),             # 0x657C0's hud proxy
-    (0x297F5E, bytes.fromhex("e89dd1dcff"), "rattle_shot_hud", 0xE8),        # play_sound_callback's hud proxy
-)
-RATTLE_OBJECT_SIZE = 0x378                                                    # struct rattle (rattle_026g.c)
-RATTLE_SIZES = ((0x25E7C9, bytes.fromhex("b860030000"), b"\xB8" + struct.pack("<I", RATTLE_OBJECT_SIZE)),)
+RESEARCH_EXITS = (0x23B35B,)          # update_ui's message (research_026g.asm WELCOME_SHOW)
 # The engine-function library (engine_026g.py, client_patch.md section 0.5):
 # a cdecl thunk per engine function our code calls, each the global symbol
 # `engine_...` in the arena's block engine.code. One copy for every patch, so
@@ -2540,6 +4025,7 @@ HOOKS = [
     # on_match_packet_received, case 0xF6: cmp byte [g_debug_hash_mismatches],0
     (0x27A505, bytes.fromhex("803d2cd3f10100")),
 ]
+HOOKS_EXITS = (0x27A5AB,)             # case 0xF6: skips the rest of the message (snapshot_upload REQUEST_DONE)
 
 
 def parse_server(text):
@@ -2563,16 +4049,110 @@ def data_file_offset(va):
 # Every write of build() into the original's sections: (VA, the original's
 # bytes, the new ones), in order. audit_installs reads it.
 WRITES = []
+# The arena build() linked (None: a build without one).
+BUILT_ARENA = [None]
+
+# The one place build() writes (docs/notes/rust_patches.md, "The build"):
+# every write into the original's bytes (an install, a data or constant
+# patch, an in-place rewrite, a cave, a base relocation turned off) and every
+# section it adds goes through apply() / record_section(), which records its
+# owner (the named instance: the install table that holds its VA, a Rust
+# patch, or a section) and its span (file offsets), and stops the build when
+# two writes cover the same bytes. The PE header's counters (the number of
+# sections, SizeOfImage, SizeOfCode, the certificate directory, the
+# checksum) are the file's bookkeeping, updated by the section adders, not a
+# patch's write. selftest_026g.py replays APPLIED onto the original and
+# checks the image is exactly what build() made.
+Applied = collections.namedtuple("Applied", "owner kind va at new")
+APPLIED = []
+# Install tables that hold other named tables' rows: a write in both is the
+# aggregate's (one patch's whole install set) - GATHER is the gather events
+# and the gather lock, the late join's hooks and patches its many parts.
+INSTANCE_AGGREGATES = ("GATHER", "LATE_JOIN_HOOKS", "LATE_JOIN_PATCHES", "FOV_PATCHES", "FORWARD_SCROLL_HOOKS")
+_INSTANCE_INDEX = {}
+_BUILDING = [False]                # inside build(): apply() records
+
+
+def _install_rows(value):
+    """The install rows a module value holds: (VA, original bytes, ...) or a
+    tuple or list of them."""
+    is_row = lambda v: isinstance(v, tuple) and len(v) >= 2 and isinstance(v[0], int) \
+        and isinstance(v[1], (bytes, bytearray))
+    if is_row(value):
+        return [value]
+    if isinstance(value, (tuple, list)) and value and all(is_row(v) for v in value):
+        return list(value)
+    return []
+
+
+def instance_of(va):
+    """The named instance a write at `va` belongs to: the Rust patch whose
+    hook it is, else the one install table of this module that holds the VA
+    (an aggregate over its parts); the build stops on none or two."""
+    if not _INSTANCE_INDEX:
+        for name, value in globals().items():
+            if name.isupper() and name not in ("WRITES", "APPLIED"):
+                for row in _install_rows(value):
+                    _INSTANCE_INDEX.setdefault(row[0], set()).add(name)
+        for site, owner in hooks_026g.install_sites():
+            _INSTANCE_INDEX[site] = {f"rust:{owner}"}
+    names = _INSTANCE_INDEX.get(va, set())
+    names = (names & set(INSTANCE_AGGREGATES)) or names
+    if len(names) != 1:
+        sys.exit(f"{va:#x}: a write {'in no named instance' if not names else 'of ' + ', '.join(sorted(names))}: "
+                 "every write is one install table's (or a Rust patch's)")
+    return next(iter(names))
+
+
+def _claim(owner, kind, va, at, new):
+    """Records a write's span; stops on an overlap with any earlier one. A
+    write outside build() (a check patching its own copy) is not recorded."""
+    if not _BUILDING[0]:
+        return
+    hi = at + len(new)
+    for other in APPLIED:
+        if other.at < hi and at < other.at + len(other.new):
+            sys.exit(f"{kind} of {owner} at file {at:#x} ({va:#x}) overlaps {other.kind} of {other.owner} at file "
+                     f"{other.at:#x} ({other.va:#x}): two writes over the same bytes")
+    APPLIED.append(Applied(owner, kind, va, at, bytes(new)))
+
+
+def apply(data, at, va, expected, new, owner=None):
+    """Writes `new` over `expected` at file offset `at` (VA `va`): the build's
+    one writer of the original's bytes."""
+    found = bytes(data[at:at + len(expected)])
+    if found != expected or len(new) != len(expected):
+        sys.exit(f"{va:#x}: expected {expected.hex()}, found {found.hex()}")
+    if _BUILDING[0]:
+        _claim(owner or instance_of(va), "write", va, at, new)
+    data[at:at + len(new)] = new
+    WRITES.append((va, bytes(expected), bytes(new)))
+
+
+def instances_text(applied=None):
+    """Every named instance and what it wrote (`patch_026g.py <exe> --check
+    --installs`): its installs (VA, bytes), relocations turned off and
+    sections."""
+    applied = APPLIED if applied is None else applied
+    lines = []
+    for owner in sorted({a.owner for a in applied}):
+        mine = [a for a in applied if a.owner == owner]
+        lines.append(f"{owner}: {len(mine)}")
+        for a in mine:
+            where = f"{a.va:#x}" if a.va is not None else "-"
+            lines.append(f"    {a.kind:<15} {where:>10}  file {a.at:#x}  {len(a.new)} bytes")
+    return "\n".join(lines)
+
+
+def record_section(owner, at, size, slot):
+    """A section build() adds: its header slot and its file bytes, owned."""
+    _claim(owner, "section header", None, slot, bytes(40))
+    _claim(owner, "section", None, at, bytes(size))
 
 
 def patch_value(data, va, expected, new):
     """As `patch`, for a value in .data."""
-    at = data_file_offset(va)
-    found = bytes(data[at:at + len(expected)])
-    if found != expected or len(new) != len(expected):
-        sys.exit(f"{va:#x}: expected {expected.hex()}, found {found.hex()}")
-    data[at:at + len(new)] = new
-    WRITES.append((va, bytes(expected), bytes(new)))
+    apply(data, data_file_offset(va), va, expected, new)
 
 
 def patch_section_value(data, va, expected, new):
@@ -2585,20 +4165,11 @@ def patch_section_value(data, va, expected, new):
             break
     else:
         sys.exit(f"{va:#x}: in no section")
-    found = bytes(data[at:at + len(expected)])
-    if found != expected or len(new) != len(expected):
-        sys.exit(f"{va:#x}: expected {expected.hex()}, found {found.hex()}")
-    data[at:at + len(new)] = new
-    WRITES.append((va, bytes(expected), bytes(new)))
+    apply(data, at, va, expected, new)
 
 
-def patch(data, va, expected, new):
-    at = file_offset(va)
-    found = bytes(data[at:at + len(expected)])
-    if found != expected:
-        sys.exit(f"{va:#x}: expected {expected.hex()}, found {found.hex()}")
-    data[at:at + len(new)] = new
-    WRITES.append((va, bytes(expected), bytes(new)))
+def patch(data, va, expected, new, owner=None):
+    apply(data, file_offset(va), va, expected, new, owner)
 
 
 class Headers:
@@ -2613,8 +4184,10 @@ class Headers:
         if struct.unpack_from("<H", data, self.optional)[0] != 0x10B:
             sys.exit("not a PE32 image")
         self.size_of_code_at = self.optional + 4
+        self.size_of_initialized_data_at = self.optional + 8
         self.size_of_image_at = self.optional + 56
         self.checksum_at = self.optional + 64
+        self.dll_characteristics_at = self.optional + 70
         self.security_at = self.optional + 96 + 8 * 4
         self.reloc_at = self.optional + 96 + 8 * 5
         self.debug_at = self.optional + 96 + 8 * 6
@@ -2632,6 +4205,9 @@ class Headers:
         return out
 
 
+IMAGE_DLLCHARACTERISTICS_NX_COMPAT = 0x0100
+
+
 def pe_checksum(data, checksum_at):
     """The checksum of IMAGEHLP CheckSumMappedFile: a 16-bit one's-complement
     sum of the file with the checksum field as zero, plus the file size."""
@@ -2644,9 +4220,59 @@ def pe_checksum(data, checksum_at):
     return total + len(data)
 
 
+# The relocation table is read once, not once a call (hundreds a build): the
+# HIGHLOW entries of the last tables read, by VA, and the table the last
+# call left (the one read, with the entries this function turned to type 0).
+_RELOC_READ = {}                # {table bytes: (array of VAs, array of offsets in the table)}, the last few
+_RELOC_NOW = [None, None]       # [the table as the last call left it, its entry in _RELOC_READ]
+
+
+def _reloc_entries(table):
+    """(VAs, offsets in the table) of a base relocation table's HIGHLOW
+    entries, sorted by VA; None for a table whose blocks do not end at its
+    end (read entry by entry then)."""
+    entries, o = [], 0
+    while o < len(table):
+        if o + 8 > len(table):
+            return None
+        page, block = struct.unpack_from("<II", table, o)
+        if block < 8:
+            break
+        if o + block > len(table):
+            return None
+        for at in range(o + 8, o + block - 1, 2):
+            e = struct.unpack_from("<H", table, at)[0]
+            if e >> 12 == 3:
+                entries.append((IMAGE_BASE + page + (e & 0xFFF), at))
+        o += block
+    entries.sort()
+    return array.array("I", (va for va, _ in entries)), array.array("I", (at for _, at in entries))
+
+
+def _reloc_candidates(data, start, end, ranges):
+    """[(file offset, VA)] in the table's order of the entries that were
+    HIGHLOW when the table was read and overlap a range; None when the table
+    cannot be indexed."""
+    table = data[start:end]
+    if _RELOC_NOW[0] != table:
+        key = bytes(table)
+        if key not in _RELOC_READ:
+            while len(_RELOC_READ) >= 4:
+                del _RELOC_READ[next(iter(_RELOC_READ))]
+            _RELOC_READ[key] = _reloc_entries(key)
+        _RELOC_NOW[:] = bytearray(key), _RELOC_READ[key]
+    if _RELOC_NOW[1] is None:
+        return None
+    vas, ats = _RELOC_NOW[1]
+    # an entry's dword [va, va + 4) overlaps [lo, hi): lo - 4 < va < hi
+    return sorted({(start + ats[i], vas[i]) for lo, hi in ranges
+                   for i in range(bisect.bisect_right(vas, lo - 4), bisect.bisect_left(vas, hi))})
+
+
 def neutralize_relocs(data, ranges):
     """Turn HIGHLOW base relocations that overlap a [lo, hi) VA range into
-    type 0 (skip). Returns the VAs of the changed entries."""
+    type 0 (skip). Returns the VAs of the changed entries, in the table's
+    order."""
     headers = Headers(data)
     rva, size = struct.unpack_from("<II", data, headers.reloc_at)
     base_off = None
@@ -2655,7 +4281,31 @@ def neutralize_relocs(data, ranges):
             base_off = rva - srva + raw
     if base_off is None:
         sys.exit("no .reloc section")
-    o, end, changed = base_off, base_off + size, []
+    ranges = list(ranges)
+    candidates = _reloc_candidates(data, base_off, base_off + size, ranges)
+    if candidates is None:
+        candidates = _reloc_walk(data, base_off, base_off + size, ranges)
+    changed = []
+    for at, va in candidates:
+        e = struct.unpack_from("<H", data, at)[0]
+        if e >> 12 != 3:                                  # turned to type 0 by an earlier call
+            continue
+        # owned by the write the relocated dword is under
+        if _BUILDING[0]:
+            owner = next((w.owner for w in APPLIED if w.kind == "write" and w.va is not None
+                          and w.va <= va < w.va + len(w.new)), None) or instance_of(va)
+            _claim(owner, "relocation", va, at, struct.pack("<H", e & 0xFFF))
+        struct.pack_into("<H", data, at, e & 0xFFF)
+        if _RELOC_NOW[1] is not None:
+            struct.pack_into("<H", _RELOC_NOW[0], at - base_off, e & 0xFFF)
+        changed.append(va)
+    return changed
+
+
+def _reloc_walk(data, o, end, ranges):
+    """[(file offset, VA)] of the HIGHLOW entries that overlap a range, the
+    table read entry by entry (a table _reloc_entries does not take)."""
+    found = []
     while o < end:
         page, block = struct.unpack_from("<II", data, o)
         if block < 8:
@@ -2665,10 +4315,9 @@ def neutralize_relocs(data, ranges):
             e = struct.unpack_from("<H", data, at)[0]
             va = IMAGE_BASE + page + (e & 0xFFF)
             if e >> 12 == 3 and any(va + 4 > lo and va < hi for lo, hi in ranges):
-                struct.pack_into("<H", data, at, e & 0xFFF)
-                changed.append(va)
+                found.append((at, va))
         o += block
-    return changed
+    return found
 
 
 def split_code(code):
@@ -2689,6 +4338,7 @@ def add_state_section(data, state_va):
     state_rva = state_va - IMAGE_BASE
     if name != SECTION_NAME or state_rva != align(rva + vsize, headers.section_alignment):
         sys.exit("the late join's state does not follow the code")
+    _claim(LATE_JOIN_STATE_NAME.rstrip(b"\0").decode(), "section header", None, slot, bytes(40))
     data[slot:slot + 40] = LATE_JOIN_STATE_NAME + struct.pack(
         "<IIIIIIHHI", LATE_JOIN_STATE_SIZE, state_rva, 0, 0, 0, 0, 0, 0, LATE_JOIN_STATE_CHARACTERISTICS)
     struct.pack_into("<H", data, headers.count_at, len(sections) + 1)
@@ -2733,6 +4383,7 @@ def add_section(data, cave):
     if (raw + raw_size) % 8:
         sys.exit("the certificate table would lose its 8-byte alignment")
 
+    record_section(SECTION_NAME.rstrip(b"\0").decode(), raw, raw_size, slot)
     out = bytearray(data[:raw]) + cave + b"\xCC" * (raw_size - len(cave)) + data[raw:]
     out[slot:slot + 40] = SECTION_NAME + struct.pack(
         "<IIIIIIHHI", len(cave), SECTION_RVA, raw_size, raw, 0, 0, 0, 0, SECTION_CHARACTERISTICS)
@@ -2745,11 +4396,13 @@ def add_section(data, cave):
     return out
 
 
-def add_code_section(data, name, va, code, characteristics):
-    """Appends a code section at `va` (the next aligned RVA after the last
-    section, the late join's state page) whose file bytes follow the last
-    file bytes (.srp's), and moves the Authenticode blob behind them, as
-    add_section does. Returns the new file contents."""
+def append_section(data, name, va, body, characteristics):
+    """Appends a section of `body` at `va` (the next aligned RVA after the
+    last section) whose file bytes follow the last file bytes, and moves the
+    Authenticode blob behind them, as add_section does: a code section
+    (IMAGE_SCN_CNT_CODE) padded with int3 and counted in SizeOfCode, a section
+    of initialized data padded with zeros and counted in
+    SizeOfInitializedData. Returns the new file contents."""
     headers = Headers(data)
     sections = headers.sections(data)
     _, last_rva, last_vsize, _, _, _ = sections[-1]
@@ -2765,21 +4418,39 @@ def add_code_section(data, name, va, code, characteristics):
     security_offset, security_size = struct.unpack_from("<II", data, headers.security_at)
     if security_offset != raw or security_offset + security_size != len(data) or raw % headers.file_alignment:
         sys.exit("unexpected layout after the last section's bytes")
-    raw_size = align(len(code), headers.file_alignment)
+    raw_size = align(len(body), headers.file_alignment)
     if (raw + raw_size) % 8:
         sys.exit("the certificate table would lose its 8-byte alignment")
-    out = bytearray(data[:raw]) + code + b"\xCC" * (raw_size - len(code)) + data[raw:]
-    out[slot:slot + 40] = name + struct.pack("<IIIIIIHHI", len(code), rva, raw_size, raw, 0, 0, 0, 0, characteristics)
+    is_code = bool(characteristics & IMAGE_SCN_CNT_CODE)
+    if is_code == bool(characteristics & IMAGE_SCN_CNT_INITIALIZED_DATA):
+        sys.exit(f"{name.rstrip(bytes(1)).decode()}: a section is code or initialized data, one of the two")
+    record_section(name.rstrip(b"\0").decode(), raw, raw_size, slot)
+    out = bytearray(data[:raw]) + body + (b"\xCC" if is_code else b"\0") * (raw_size - len(body)) + data[raw:]
+    out[slot:slot + 40] = name + struct.pack("<IIIIIIHHI", len(body), rva, raw_size, raw, 0, 0, 0, 0, characteristics)
     struct.pack_into("<H", out, headers.count_at, len(sections) + 1)
-    struct.pack_into("<I", out, headers.size_of_image_at, align(rva + len(code), headers.section_alignment))
-    struct.pack_into("<I", out, headers.size_of_code_at,
-                     struct.unpack_from("<I", data, headers.size_of_code_at)[0] + raw_size)
+    struct.pack_into("<I", out, headers.size_of_image_at, align(rva + len(body), headers.section_alignment))
+    counted_at = headers.size_of_code_at if is_code else headers.size_of_initialized_data_at
+    struct.pack_into("<I", out, counted_at, struct.unpack_from("<I", data, counted_at)[0] + raw_size)
     struct.pack_into("<I", out, headers.security_at, security_offset + raw_size)
     return out
 
 
-def build(original, mode, code=None, server=None, late_join=None, revision=None, required_patches=None,
-          arena_blocks=None):
+def build(*args, **kwargs):
+    """build_image() with every write recorded by apply() (APPLIED, its
+    owners and spans, overlaps refused); APPLIED, WRITES and BUILT_ARENA stay
+    this build's after it returns."""
+    WRITES.clear()
+    APPLIED.clear()
+    BUILT_ARENA[0] = None
+    _BUILDING[0] = True
+    try:
+        return build_image(*args, **kwargs)
+    finally:
+        _BUILDING[0] = False
+
+
+def build_image(original, mode, code=None, server=None, late_join=None, revision=None, required_patches=None,
+                arena_blocks=None):
     """Returns (patched file, description). mode: "cert-only", "section" or
     "hash-mismatch"; code = the assembled .bin for that cave. An optional
     server embeds a default host:port in full builds only. late_join = the
@@ -2802,9 +4473,8 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
     offered patches); none when not given. It is the mount's bitmap and
     nothing else.
     arena_blocks: the blocks of `.srpx` instead of ARENA (the self-test's made-up
-    arenas: ARENA's own reordered, or more blocks after them; no lock is
-    compared, ARENA's own hooks are made); () for none; the build with the
-    late join only."""
+    arenas: ARENA's own reordered, or more blocks after them; ARENA's own hooks
+    are made); () for none; the build with the late join only."""
     if hashlib.sha256(original).hexdigest() != EXE_SHA256:
         sys.exit("the source is not the original 0.26g survarium.exe (sha256 mismatch)")
     if server is not None:
@@ -2871,6 +4541,9 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
     patch(data, *HASH_INTERVAL)
     rewritten = [(HASH_INTERVAL_BYTE_VA, HASH_INTERVAL_BYTE_VA + 1),
                  (MEMORY_CHECK[0], MEMORY_CHECK[0] + 1)]
+    for site in WORLD_BUFFER + WORLD_UNPACK:
+        patch(data, *site)
+        rewritten.append((site[0], site[0] + len(site[1])))
     patch(data, *revision_site(revision))
     rewritten.append((REVISION_VA, REVISION_VA + len(REVISION_ORIGINAL)))
     upload_size = len(cave)
@@ -2900,9 +4573,15 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
     # had withheld (patch 43; no relocation under the two bytes).
     patch(data, *TAB_SELF)
     rewritten.append((TAB_SELF[0], TAB_SELF[0] + len(TAB_SELF[1])))
+    # Every build: a weapon shown while aimed adds its body (patch 91).
+    patch(data, *WEAPON_SHOW)
+    rewritten.append((WEAPON_SHOW[0], WEAPON_SHOW[0] + len(WEAPON_SHOW[1])))
     # Every build: `stage.focus` reads null for a focused object without its
     # ActionScript object (patch 52; no relocation under the 46 bytes).
     patch(data, *STAGE_FOCUS)
+    for va, expected, new in KNOWLEDGE_BASE:
+        patch_section_value(data, va, expected, new)
+    rewritten.extend((va, va + len(expected)) for va, expected, _ in KNOWLEDGE_BASE[1:])
     rewritten.append((STAGE_FOCUS[0], STAGE_FOCUS[0] + len(STAGE_FOCUS[1])))
     if mode == "hash-mismatch":
         if len(cave) > HASH_MISMATCH_SIZE:
@@ -2910,9 +4589,8 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
         at = file_offset(HASH_MISMATCH_VA)
         if hashlib.sha256(data[at:at + HASH_MISMATCH_REGION]).hexdigest() != HASH_MISMATCH_SHA256:
             sys.exit(f"{HASH_MISMATCH_VA:#x}: on_hash_mismatch is not the original")
-        WRITES.append((HASH_MISMATCH_VA, bytes(data[at:at + HASH_MISMATCH_REGION]),
-                       cave + b"\xCC" * (HASH_MISMATCH_REGION - len(cave))))
-        data[at:at + HASH_MISMATCH_REGION] = cave + b"\xCC" * (HASH_MISMATCH_REGION - len(cave))
+        apply(data, at, HASH_MISMATCH_VA, bytes(data[at:at + HASH_MISMATCH_REGION]),
+              cave + b"\xCC" * (HASH_MISMATCH_REGION - len(cave)), owner="HASH_MISMATCH")
         rewritten.append((HASH_MISMATCH_VA, HASH_MISMATCH_VA + HASH_MISMATCH_REGION))
         where = "over on_hash_mismatch"
     else:
@@ -2957,11 +4635,32 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
         sites.append((BAKED_TEXTURE_MISSING[0], BAKED_TEXTURE_MISSING[0] + len(BAKED_TEXTURE_MISSING[1])))
         patch(data, *AI_ARENA)
         sites.append((AI_ARENA_VA, AI_ARENA_VA + len(AI_ARENA[1])))
-        for site in MEMORY_DEFAULTS:
+        patch(data, *ENGINE_ARENA)
+        sites.append((ENGINE_ARENA[0], ENGINE_ARENA[0] + len(ENGINE_ARENA[1])))
+        for site in MEMORY_DEFAULTS + ARENA_DEFAULTS + MT_ARENA:
+            patch(data, *site)
+            sites.append((site[0], site[0] + len(site[1])))
+        for site in SOUND_POOLS + ITEM_CONFIG_ARENAS:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
         patch(data, *SPOT_COOLDOWN)
         sites.append((SPOT_COOLDOWN[0], SPOT_COOLDOWN[0] + len(SPOT_COOLDOWN[1])))
+        for site in FALL_GRAVITY:
+            patch(data, *site)
+            sites.append((site[0], site[0] + len(site[1])))
+        patch(data, *STEP_PARTS)
+        sites.append((STEP_PARTS[0], STEP_PARTS[0] + len(STEP_PARTS[1])))
+        patch(data, *PIERCE_DISTANCE)
+        sites.append((PIERCE_DISTANCE[0], PIERCE_DISTANCE[0] + len(PIERCE_DISTANCE[1])))
+        patch(data, *PIERCE_WALLS)
+        sites.append((PIERCE_WALLS[0], PIERCE_WALLS[0] + len(PIERCE_WALLS[1])))
+        # An address of .rdata for another: its relocation stays.
+        patch(data, *GRENADE_CCD)
+        for site in MOUSE_BUTTONS:
+            patch(data, *site)
+            sites.append((site[0], site[0] + len(site[1])))
+        # A jump table's address for another: its relocation stays.
+        patch(data, *KICK_TO_LOBBY)
         for site in ARTEFACTS_SIZES + RATTLE_SIZES:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
@@ -2986,8 +4685,7 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
             sys.exit("a base relocation under time_floating_factor's value")
         for va, expected, new in FOV_PATCHES:
             patch(data, va, expected, new)
-        # The option's name stays an address the loader adds to; the least's
-        # one replaced address must not be added to.
+        # The least's one replaced address must not be added to.
         va, expected, _ = FOV_MINIMUM
         if neutralize_relocs(data, [(va, va + len(expected))]) != [FOV_MINIMUM_RELOC]:
             sys.exit(f"{va:#x}: the base relocation under uro_fov's least is not where it was read")
@@ -2995,6 +4693,7 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
                 or FOV_LOD_STATE_OFFSET + FOV_LOD_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the FOV LOD scale does not fit after the scoreboard's state")
         k_address = struct.pack("<I", late_join_state_va(late_join) + FOV_LOD_STATE_OFFSET)
+        patch(data, *SCREEN_EXTENT)
         for va, expected, offset, opcode in FOV_LOD_HOOKS:
             stub = late_join[offset:offset + 32]
             if stub[:len(expected)] != expected or stub.count(k_address) != 2:
@@ -3004,19 +4703,9 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
         if sorted(neutralize_relocs(data, [(va, va + len(expected)) for va, expected, _, _ in FOV_LOD_HOOKS])) \
                 != FOV_LOD_RELOCS:
             sys.exit("the base relocations under the FOV LOD sites are not where they were read")
-        pickup = open(pickup_bin(), "rb").read()
-        if len(cave) > PICKUP_OFFSET or PICKUP_OFFSET + len(pickup) > LATE_JOIN_OFFSET:
-            sys.exit("the upload code and the pickup code do not fit before the late join")
-        patch(data, *PICKUP_FRAME)
-        sites = [(PICKUP_FRAME[0], PICKUP_FRAME[0] + len(PICKUP_FRAME[1]))]
-        for va, expected, offset, opcode in PICKUP_HOOKS:
-            patch(data, va, expected, hook_bytes(PICKUP_VA, va, expected, offset, opcode))
-            sites.append((va, va + len(expected)))
-        if neutralize_relocs(data, sites) != [PICKUP_RELOC]:
-            sys.exit("the base relocations under the pickup sites are not where they were read")
         seek_clear = open(seek_clear_bin(), "rb").read()
-        if PICKUP_OFFSET + len(pickup) > SEEK_CLEAR_OFFSET or SEEK_CLEAR_OFFSET + len(seek_clear) > LATE_JOIN_OFFSET:
-            sys.exit("the pickup code and the seek code do not fit before the late join")
+        if SEEK_CLEAR_OFFSET + len(seek_clear) > LATE_JOIN_OFFSET:
+            sys.exit("the seek code does not fit before the late join")
         va, expected, offset, opcode = SEEK_CLEAR_HOOK
         patch(data, va, expected, hook_bytes(SEEK_CLEAR_VA, va, expected, offset, opcode))
         if neutralize_relocs(data, [(va, va + len(expected))]):
@@ -3096,6 +4785,15 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
                      f"patch_026g.py puts them (assembled with -DCAVE={death_va:#x} -DSTATE={death_state:#x} "
                      f"-DLOOK={WARMUP_LOOK_VA:#x} -DLOOK_STATE={look_state:#x} "
                      f"-DDRAG_END={WARMUP_LIMITS_VA + WARMUP_DRAG_END_OFFSET:#x}?)")
+        look_original = warmup_look[WARMUP_LOOK_ORIGINAL:WARMUP_LOOK_ORIGINAL + 15]
+        back = WARMUP_LOOK_HOOK[0] + len(WARMUP_LOOK_HOOK[1])
+        # push ebx / push esi / mov esi,ecx (NASM's 89 CE for the hook's 8B F1) / mov ecx,[esi+4B70h]
+        if look_original[:10] != bytes.fromhex("535689ce8b8e704b0000") or look_original[10] != 0xE9 \
+                or (WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL + 15 + struct.unpack_from("<i", look_original, 11)[0]) & 0xFFFFFFFF != back \
+                or death_camera.count(b"\x0f\x85" + struct.pack(
+                    "<i", WARMUP_LOOK_VA + WARMUP_LOOK_ORIGINAL - (death_va + death_camera.index(b"\x0f\x85") + 6))) != 1:
+            sys.exit("death_camera_026g.section.bin: its way to the original while the main menu is shown is not "
+                     f"warmup_look's .original (+{WARMUP_LOOK_ORIGINAL:#x}: the original's start, then {back:#x})")
         if FOV_LOD_STATE_OFFSET + FOV_LOD_STATE_SIZE > DEATH_CAMERA_STATE_OFFSET \
                 or DEATH_CAMERA_STATE_OFFSET + DEATH_CAMERA_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the death camera's state is not between the FOV LOD scale's and the page's end")
@@ -3112,8 +4810,7 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
             sys.exit(f"read_order_026g.bin is {len(read_order)} bytes, not {READ_ORDER_SIZE:#x}")
         if hashlib.sha256(data[at:at + READ_ORDER_SIZE]).hexdigest() != READ_ORDER_SHA256:
             sys.exit(f"{READ_ORDER_VA:#x}: hdd_manager_sorting_predicate is not the original")
-        WRITES.append((READ_ORDER_VA, bytes(data[at:at + READ_ORDER_SIZE]), read_order))
-        data[at:at + READ_ORDER_SIZE] = read_order
+        apply(data, at, READ_ORDER_VA, bytes(data[at:at + READ_ORDER_SIZE]), read_order, owner="READ_ORDER")
         if neutralize_relocs(data, [(READ_ORDER_VA, READ_ORDER_VA + READ_ORDER_SIZE)]):
             sys.exit("a base relocation under hdd_manager_sorting_predicate")
         weapon_preview = open(weapon_preview_bin(), "rb").read()
@@ -3159,19 +4856,8 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
         patch(data, va, expected, hook_bytes(WEAPON_DRAW_VA, va, expected, offset, opcode))
         if neutralize_relocs(data, [(va, va + len(expected))]):
             sys.exit("a base relocation under the weapon preview's draw site")
-        suicide_key = open(suicide_key_bin(), "rb").read()
-        if PICKUP_OFFSET + len(pickup) > SUICIDE_KEY_OFFSET \
-                or SUICIDE_KEY_OFFSET + len(suicide_key) > WARMUP_KEYS_OFFSET \
-                or WARMUP_KEYS_OFFSET + len(warmup_keys) > SEEK_CLEAR_OFFSET:
-            sys.exit("the pickup code, the suicide key, the warmup keys and the seek code do not fit")
-        # It begins `push dword [esp+0Ch]` and ends `jmp 0x242460`.
-        if suicide_key[:4] != bytes.fromhex("ff74240c") or suicide_key[-5:] != \
-                b"\xE9" + struct.pack("<i", ACTION_STATE_VA - (SUICIDE_KEY_VA + len(suicide_key))):
-            sys.exit(f"suicide_key_026g.section.bin was assembled for another address: -DCAVE={SUICIDE_KEY_VA:#x}")
-        va, expected, offset, opcode = SUICIDE_KEY_HOOK
-        patch(data, va, expected, hook_bytes(SUICIDE_KEY_VA, va, expected, offset, opcode))
-        if neutralize_relocs(data, [(va, va + len(expected))]):
-            sys.exit("a base relocation under the suicide key's hook")
+        if WARMUP_KEYS_OFFSET + len(warmup_keys) > SEEK_CLEAR_OFFSET:
+            sys.exit("the warmup keys and the seek code do not fit")
         if late_join[TAB_ROW_OFFSET:TAB_ROW_OFFSET + len(TAB_ROW_START)] != TAB_ROW_START \
                 or late_join[TAB_SHOWN_OFFSET:TAB_SHOWN_OFFSET + len(TAB_SHOWN_START)] != TAB_SHOWN_START:
             sys.exit("late_join_026g.section.bin: the scoreboard's entries (tab_row, tab_shown) or its state are "
@@ -3201,22 +4887,23 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
                 or STALE_DLL_OFFSET + len(stale_dll) > LATE_JOIN_OFFSET:
             sys.exit("the seek code, the warmup camera's limits, the forward effect's scrolling and the "
                      "shell_32.dll check do not fit before the late join")
-        if len(cave) > MOUNT_PATCHES_OFFSET or MOUNT_PATCHES_OFFSET + len(mount_patches) > PICKUP_OFFSET:
-            sys.exit("the upload code (and the default server) and the patches' mount do not fit before the pickup code")
+        if len(cave) > MOUNT_PATCHES_OFFSET or MOUNT_PATCHES_OFFSET + len(mount_patches) > SHARED_UPGRADES_OFFSET:
+            sys.exit("the upload code (and the default server) and the patches' mount do not fit before the "
+                     "shared upgrades' code")
         if MOUNT_STATE_OFFSET + MOUNT_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the patches' mount keeps more state than the late join's page has")
         replay_link = open(replay_link_bin(), "rb").read()
         if len(cave) > REPLAY_LINK_OFFSET or REPLAY_LINK_OFFSET + len(replay_link) > MOUNT_PATCHES_OFFSET:
             sys.exit("the upload code (and the default server), the replay link code and the patches' mount "
-                     "do not fit before the pickup code")
+                     "do not fit before the shared upgrades' code")
         va, expected, offset, opcode = REPLAY_LINK_HOOK
         patch(data, va, expected, hook_bytes(REPLAY_LINK_VA, va, expected, offset, opcode))
         if neutralize_relocs(data, [(va, va + len(expected))]):
             sys.exit("a base relocation under the replay link's hook")
         shared_upgrades = open(shared_upgrades_bin(), "rb").read()
         if MOUNT_PATCHES_OFFSET + len(mount_patches) > SHARED_UPGRADES_OFFSET \
-                or SHARED_UPGRADES_OFFSET + len(shared_upgrades) > PICKUP_OFFSET:
-            sys.exit("the patches' mount, the shared upgrades' code and the pickup code do not fit")
+                or SHARED_UPGRADES_OFFSET + len(shared_upgrades) > SPOT_OFFSET:
+            sys.exit("the patches' mount, the shared upgrades' code and the spot code do not fit")
         if any(shared_upgrades[at:at + len(first)] != first for at, first in SHARED_UPGRADES_ENTRIES.items()):
             sys.exit("shared_upgrades_026g.section.bin: its entries are not where patch_026g.py calls them")
         for va, expected, offset, opcode in SHARED_UPGRADES_HOOKS:
@@ -3225,11 +4912,12 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
                 sys.exit(f"{va:#x}: a base relocation under a hook of the shared upgrades")
         weapon_camo = open(weapon_camo_bin(), "rb").read()
         camo_va = weapon_camo_va(late_join)
-        name_at = weapon_camo.find(WEAPON_CAMO_NAME_FORMAT)
-        if not weapon_camo.startswith(WEAPON_CAMO_ENTRY) or name_at < 0 \
-                or struct.pack("<I", camo_va + name_at) not in weapon_camo[:name_at]:
-            sys.exit(f"weapon_camo_026g.section.bin: its entry is not where patch_026g.py calls it, or it was "
-                     f"assembled for another address (-DCAVE={camo_va:#x})")
+        bake_name_at = len(weapon_camo) - 4
+        if not weapon_camo.startswith(WEAPON_CAMO_ENTRY) or weapon_camo[bake_name_at:] != bytes(4) \
+                or b"\xFF\x15" + struct.pack("<I", camo_va + bake_name_at) not in weapon_camo:
+            sys.exit(f"weapon_camo_026g.section.bin: its entry is not where patch_026g.py calls it, its last dword "
+                     f"is not the bake_name its code calls through, or it was assembled for another address "
+                     f"(-DCAVE={camo_va:#x})")
         weapon_stash = open(weapon_stash_bin(), "rb").read()
         if len(weapon_camo) > WEAPON_STASH_OFFSET or WEAPON_STASH_OFFSET + len(weapon_stash) > 0x1000:
             sys.exit("the weapon camouflage's code and the weapon stash's do not fit in .srpw's page")
@@ -3252,8 +4940,8 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
         table_state = late_join_state_va(late_join) + WEAPON_TABLE_STATE_OFFSET
         preview_state = late_join_state_va(late_join) + WEAPON_PREVIEW_STATE_OFFSET
         if WEAPON_STASH_OFFSET + len(weapon_stash) > WEAPON_TABLE_OFFSET \
-                or WEAPON_TABLE_OFFSET + len(weapon_table) > 0x1000:
-            sys.exit("the weapon stash's code and the weapon table's do not fit in .srpw's page")
+                or WEAPON_TABLE_OFFSET + len(weapon_table) > WEAPON_DECALS_OFFSET:
+            sys.exit("the weapon stash's code and the weapon table's do not fit before the weapon decals'")
         if DEATH_CAMERA_STATE_OFFSET + DEATH_CAMERA_STATE_SIZE > WEAPON_TABLE_STATE_OFFSET \
                 or WEAPON_TABLE_STATE_OFFSET + WEAPON_TABLE_STATE_SIZE > LATE_JOIN_STATE_SIZE:
             sys.exit("the weapon table's state is not between the others' and the page's end")
@@ -3278,7 +4966,7 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
                 decals_calls[target] += 1
         if WEAPON_TABLE_OFFSET + len(weapon_table) > WEAPON_DECALS_OFFSET \
                 or WEAPON_DECALS_OFFSET + len(weapon_decals) > 0x2000:
-            sys.exit("the weapon table's code and the weapon decals' do not fit in .srpw's two pages")
+            sys.exit("the weapon table's code and the weapon decals' do not fit before the upgrade preview's page")
         press_state = late_join_state_va(late_join) + WEAPON_DECALS_STATE_OFFSET
         if WEAPON_TABLE_STATE_OFFSET + WEAPON_TABLE_STATE_SIZE > WEAPON_DECALS_STATE_OFFSET \
                 or WEAPON_DECALS_STATE_OFFSET + WEAPON_DECALS_STATE_SIZE > LATE_JOIN_STATE_SIZE:
@@ -3302,6 +4990,13 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
             if neutralize_relocs(data, [(va, va + len(expected))]):
                 sys.exit(f"{va:#x}: a base relocation under a hook of the weapon decals")
         upgrade_preview = open(upgrade_preview_bin(), "rb").read()
+        # `.srpx`, the arena, linked here: patch 48's kit_apply takes patch
+        # 68's weapon_kit_preview_apply (UPGRADE_PREVIEW_KIT_APPLY; 0 without it).
+        generate_sources(original)
+        linked = arena(arena_blocks) if arena_blocks != () else None
+        BUILT_ARENA[0] = linked
+        upgrade_preview = with_kit_apply(upgrade_preview, linked)
+        weapon_camo = with_bake_name(weapon_camo, bake_name_at, linked)
         upgrade_preview_state = late_join_state_va(late_join) + UPGRADE_PREVIEW_STATE_OFFSET
         if WEAPON_DECALS_OFFSET + len(weapon_decals) > UPGRADE_PREVIEW_OFFSET \
                 or len(upgrade_preview) > 0x1000:
@@ -3329,8 +5024,8 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
         if neutralize_relocs(data, [(va, va + len(expected))]):
             sys.exit("a base relocation under the weapon camouflage's hook")
         spot = open(spot_bin(), "rb").read()
-        if SHARED_UPGRADES_OFFSET + len(shared_upgrades) > SPOT_OFFSET or SPOT_OFFSET + len(spot) > PICKUP_OFFSET:
-            sys.exit("the shared upgrades' code, the spot code and the pickup code do not fit")
+        if SHARED_UPGRADES_OFFSET + len(shared_upgrades) > SPOT_OFFSET or SPOT_OFFSET + len(spot) > WARMUP_KEYS_OFFSET:
+            sys.exit("the shared upgrades' code, the spot code and the warmup keys do not fit")
         # It begins `mov ecx,[esi]; mov ecx,[ecx+0Ch]` (the five bytes it
         # replaces) and leaves by its three jumps.
         exits = [SPOT_VA + at + 5 + struct.unpack_from("<i", spot, at + 1)[0]
@@ -3348,8 +5043,6 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
             cave = cave + b"\xCC" * (MOUNT_PATCHES_OFFSET - len(cave)) + mount_patches
             cave = cave + b"\xCC" * (SHARED_UPGRADES_OFFSET - len(cave)) + shared_upgrades
             cave = cave + b"\xCC" * (SPOT_OFFSET - len(cave)) + spot
-            cave = cave + b"\xCC" * (PICKUP_OFFSET - len(cave)) + pickup
-            cave = cave + b"\xCC" * (SUICIDE_KEY_OFFSET - len(cave)) + suicide_key
             cave = cave + b"\xCC" * (WARMUP_KEYS_OFFSET - len(cave)) + warmup_keys
             cave = cave + b"\xCC" * (SEEK_CLEAR_OFFSET - len(cave)) + seek_clear
             cave = cave + b"\xCC" * (WARMUP_LIMITS_OFFSET - len(cave)) + warmup_limits
@@ -3363,26 +5056,79 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
         data = add_section(data, cave)
         if late_join is not None:
             add_state_section(data, late_join_state_va(late_join))
-            data = add_code_section(data, DEATH_CAMERA_NAME, death_camera_va(late_join), death_camera,
-                                    DEATH_CAMERA_CHARACTERISTICS)
-            data = add_code_section(data, WEAPON_CAMO_NAME, weapon_camo_va(late_join), weapon_camo,
-                                    WEAPON_CAMO_CHARACTERISTICS)
-            # `.srpx`, the arena: its blocks linked from their sources
-            # (link_026g.py), each hook's target taken from the link by
-            # its symbol.
-            linked = arena(arena_blocks) if arena_blocks != () else None
+            # `.srpc`: the death camera's page, then the weapon camouflage's
+            # three (`.srpw`, a section of its own until the arena's data
+            # took its entry of the section table), one code section, every
+            # byte where it was.
+            death_camera = with_death_pitch(death_camera, linked)
+            if len(death_camera) > DEATH_CAMERA_SIZE or len(weapon_camo) > WEAPON_CAMO_SIZE:
+                sys.exit(f"the death camera's code ({len(death_camera):#x} bytes) is past its page, or the weapon "
+                         f"camouflage's ({len(weapon_camo):#x}) past its three")
+            data = append_section(data, DEATH_CAMERA_NAME, death_camera_va(late_join),
+                                  death_camera + b"\xCC" * (DEATH_CAMERA_SIZE - len(death_camera)) + weapon_camo,
+                                  DEATH_CAMERA_CHARACTERISTICS)
+            # `.srpx`, the arena (linked above, with patch 48's code): each
+            # hook's target taken from the link by its symbol.
             if linked is not None:
-                for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + MATCH_KEYS_HOOKS \
-                        + SPONGE_HOOKS + RATTLE_HOOKS:
+                patch(data, *REPLAY_OPEN_RESULT)
+                for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + RATTLE_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
+                        + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
+                        + STARTUP_CLOCK_HOOKS + OVERLAP_PAIRS_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
+                        + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + STREAMING_FACTOR_RANK_HOOKS + VORBIS_WORD_HOOKS + rust_hooks(original):
                     patch(data, va, expected, hook_bytes(arena_target(linked, symbol), va, expected, 0, opcode))
-                    if neutralize_relocs(data, [(va, va + len(expected))]):
-                        sys.exit(f"{va:#x}: a base relocation under the hook to {symbol}")
-                va, expected, symbol = SPONGE_SLOT
-                patch_section_value(data, va, expected, struct.pack("<I", arena_target(linked, symbol)))
+                    # Both compound walks' final heap frees displace inc [gNumAlignedFree].
+                    # Its four-byte operand is now a jump displacement / padding.
+                    expected_relocations = [va + 2] if va in (0xA58D0, 0xA5AEA) else []
+                    if neutralize_relocs(data, [(va, va + len(expected))]) != expected_relocations:
+                        sys.exit(f"{va:#x}: unexpected base relocations under the hook to {symbol}")
+                slot, old, symbol = MATCH_KEYS_POLL_SLOT
+                patch_section_value(data, slot, old, struct.pack("<I", arena_target(linked, symbol)))
+                slot, old, symbol = MODULE_WATCH_TLS_SLOT
+                callbacks = linked.symbols.get(symbol)
+                if callbacks is None or not any(b.kind == "data" and b.va <= callbacks < b.va + b.size
+                                                for b in linked.blocks.values()):
+                    sys.exit(f".srpx: {symbol!r} is no symbol of a data block of the arena")
+                patch_section_value(data, slot, old, struct.pack("<I", callbacks))
+                for va, old, new in hide_ui_table_writes(linked):
+                    patch(data, va, old, new)
+                for va, old, new in item_hotkeys_table_writes(linked) + item_hotkeys_binder_writes():
+                    patch(data, va, old, new)
+                for change in DETAIL_PATCHES:
+                    patch(data, *change)
+                patch(data, *KILL_FEED_ARGUMENT)
+                patch(data, *BAKE_CACHE_KEEP)
+                patch_section_value(data, *LOBBY_SEEDING_DEFAULT)
+                patch(data, *MATCH_SEEDING_KEEP)
+                patch(data, *GRASS_SORT_ORDER)
+                for change in POSITION_PRECISION:
+                    patch(data, *change)
+                patch(data, *STREAMING_MIP_AHEAD)
+                for change in AMP_SERVER_NOT_MADE:
+                    patch(data, *change)
+                for change in MAP_ID_READERS:
+                    patch(data, *change)
+                if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in MAP_ID_READERS]):
+                    sys.exit("a base relocation under a reader of the options' map")
+                patch(data, *EMPTY_SHOT_QUIET)
+                patch(data, *PROFILE_DYNAMIC_LOOKUP)
+                if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in (PROFILE_DYNAMIC_LOOKUP,)]):
+                    sys.exit("a base relocation under the profile's dictionary lookup")
+                for change in VORBIS_WORD_EDITS:
+                    patch(data, *change)
+                for change in GRAPHICS_CHOICE_COUNTS + SHADING_SHADOW_CULL + ANISOTROPY_LIST:
+                    patch(data, *change)
+                for change in GRAPHICS_DATA:
+                    patch_section_value(data, *change)
+                patch(data, *EXPAND_TEXT_NAMES)
+                for change in BATTERY_COOK_REQUESTS:
+                    patch(data, *change)
+                if neutralize_relocs(data, [(va, va + len(old)) for va, old, _ in BATTERY_COOK_REQUESTS]):
+                    sys.exit("a base relocation under the battery cook's request buffer")
                 if artefacts_backs(linked) != list(ARTEFACTS_BACKS):
                     sys.exit("artefacts_026g.asm: its entries do not go on where patch_026g.py's ARTEFACTS_BACKS "
                              "says")
             data = add_arena(data, linked)
+    refuse_writable_code(data)
     if arena_blocks is not None and late_join is None:
         sys.exit("the arena (`.srpx`) is of the build with the late join")
     if mode != "cert-only":
@@ -3390,8 +5136,15 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
     if late_join is not None and linked is not None:
         audit_vtables(symbols=arena_symbols(linked))
     headers = Headers(data)
+    # NX_COMPAT: the game opts in to DEP. Without it Wine maps a 32-bit
+    # process's memory executable, and Metal on macOS 26+ crawls on such
+    # buffers: DXMT and DXVK sit minutes before the first frame (DXMT #161).
+    if mode != "cert-only":
+        dll = struct.unpack_from("<H", data, headers.dll_characteristics_at)[0]
+        struct.pack_into("<H", data, headers.dll_characteristics_at, dll | IMAGE_DLLCHARACTERISTICS_NX_COMPAT)
     struct.pack_into("<I", data, headers.checksum_at, pe_checksum(data, headers.checksum_at))
     return data, (f"certificate check, mutex, minimum VRAM check, hash interval {HASH_INTERVAL_MS} ms, "
+                  f"a world of {WORLD_BUFFER_SIZE:#x} bytes hashed and unpacked, "
                   f"patch revision {revision}, battery rule, mount without a root, no journal by default, "
                   "stage.focus null for a focused object without its ActionScript object, "
                   f"{upload_size} bytes of upload code {where} "
@@ -3406,7 +5159,7 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
                      "a first world's kit choices are the world's and in time order, "
                      "a Team Deathmatch rule counts a death after its own end, "
                      f"a field-of-view setting (uro_fov, {FOV_MIN:g} to 100) the camera follows, a scope's view the original's, "
-                     f"a battery under the floor one stands on taken (within {PICKUP_ACROSS:g} m across), "
+                     "a battery under the floor one stands on taken (within 1 m across), "
                      "a replay's camera follows its player into another kit, "
                      "a weapon with a full sound queue drops the new sound, "
                      "a replay's seek empties the weapons' sound queues, "
@@ -3420,10 +5173,19 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
                      "a drag turns the warmup camera and the wheel moves it while the kits are shown, "
                      "the archive reads' order is a strict weak ordering, "
                      f"the ai arena is {AI_ARENA_SIZE >> 20} MiB, "
+                     f"the engine arena {ENGINE_ARENA_SIZE >> 10} KiB, "
+                     f"the resources helper and render arenas {ARENA_HELPER_MIB} and {ARENA_RENDER_MIB} MiB by default, "
+                     f"an engine thread's stack is {THREAD_STACK_MIB} MiB, a task thread's {TASK_STACK_MIB} MiB, "
+                     f"the multithreaded arena at least {MT_ARENA_MIB} MiB, "
+                     f"the game world's sound scene has {SOUND_INSTANCES} sound instances and propagators, "
+                     f"an upgraded item's config is rebuilt in {ITEM_CONFIG_ARENA >> 10} KiB, "
+                     "a history item's six world sections grow on the heap, "
                      "a weapon's upgrade window shows the weapon, "
                      "the commit_suicide key (K) kills one's own player, "
+                     "a killed player falls as a ragdoll (drawn only) that bullets push and bloody, the death screen's camera on its head, "
                      "the scoreboard shows the places in the match and none whose player left, "
                      "a spot has no cooldown and a battery's body spots it, "
+                     "a fall gains speed for the time it fell, not for the steps of a split tick, "
                      "a model's LOD and screen factor at a wider field of view are the original's, "
                      "a drag turns the camera on the death screen and the wheel does nothing there, "
                      "a weapon wears the camouflage its item holds, "
@@ -3432,9 +5194,19 @@ def build(original, mode, code=None, server=None, late_join=None, revision=None,
                      "an upgrade dropped on a weapon in its window is shown at once, "
                      f"Research (mode 5: rule class {RESEARCH_CLASS:#x}, its hud and messages), "
                      "a Spring's passive and active take aim time from its config and its active takes the bullets' slow away, a Lifebone's active fills "
-                     "pain, body and head, and one press fires every artefact of its kind, "
-                     "the keys 1, 2 and 3 pick a kit while the kits are shown, "
+                     "every body part's pool, and one press fires every artefact of its kind and starts its cooling ones' cooldown again, "
+                     "Onyx fired together each 1 s longer per other one and reducing a hit once, "
+                     "their activation hint shown once a press for their active time, "
+                     "the keys 1, 2 and 3 pick a kit while the kits are shown (none for a key pressed before "
+                     "they came or in their first 300 ms), "
                      "an option hides the other players' chat lines in a match, "
+                     "F9 (hide_interface) hides the interface in a match and in the lobby, "
+                     "F11 and F12 save a screenshot, with the interface and without it, "
+                     "a map id over a byte loaded whole (srp's block's tag 4), "
+                     "the kill feed tells a kill through a wall, by a ricochet and by pain, "
+                     "baked camouflage textures kept from game to game and made once while asked for again, "
+                     "a Blackout match has no interface but its Tab view and the players' markers on Tab, "
+                     "a weapon's upgrades (two decals, camouflage, scope) in at most three records (the weapon kit), "
                      + (f"it stops at its start without resources.db.patch_{', _'.join(map(str, required_patches))}"
                         if required_patches else "it requires no resources.db patch")
                      if late_join is not None else "")
@@ -3463,7 +5235,10 @@ def required_patches_of(exe):
 def parse_required_patches(text):
     """--required-patches=<n>,<n>,...: the numbers, each a whole number
     without a sign or a leading zero, increasing (a list in revision order,
-    as release/patches.tsv); build() checks their range."""
+    as release/patches.tsv); build() checks their range. Empty: none (a base
+    of the release's own revision, with no patch over it)."""
+    if text == "":
+        return []
     numbers = text.split(",")
     if not all(re.fullmatch(r"[1-9][0-9]{0,2}", n) for n in numbers) \
             or [int(n) for n in numbers] != sorted(set(int(n) for n in numbers)):
@@ -3511,10 +5286,6 @@ def spot_bin():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "spot_026g.section.bin")
 
 
-def pickup_bin():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "pickup_below_026g.section.bin")
-
-
 def forward_scroll_bin():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "forward_scroll_026g.section.bin")
 
@@ -3525,8 +5296,6 @@ def seek_clear_bin():
 
 def read_order_bin():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "read_order_026g.bin")
-def suicide_key_bin():
-    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "suicide_key_026g.section.bin")
 
 
 def kit_change_bin():
@@ -3609,8 +5378,42 @@ def upgrade_preview_bin():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "upgrade_preview_026g.section.bin")
 
 
+def with_death_pitch(code, linked):
+    """death_camera_026g.section.bin (`code`) with its pitch_entry dword
+    (DEATH_CAMERA_PITCH, zeros in the file) holding patch 112's entry of the
+    arena `linked`; as it is without one."""
+    if code[DEATH_CAMERA_PITCH:DEATH_CAMERA_PITCH + 4] != bytes(4):
+        sys.exit("death_camera_026g.section.bin: its pitch_entry dword is not the zeros the build fills")
+    if linked is None or DEATH_PITCH_ENTRY not in linked.symbols:
+        return code
+    target = struct.pack("<I", arena_target(linked, DEATH_PITCH_ENTRY))
+    return code[:DEATH_CAMERA_PITCH] + target + code[DEATH_CAMERA_PITCH + 4:]
+
+
+def with_bake_name(code, at, linked):
+    """`.srpw`'s code (`code`, patch 44's first; `.srpc`'s last three pages)
+    with patch 44's bake_name dword (`at`, zeros in the file) holding the Rust
+    patch weapon_camo's entry of the arena `linked`; as it is without one (no
+    weapon is baked)."""
+    if linked is None or WEAPON_CAMO_BAKE_NAME not in linked.symbols:
+        return code
+    return code[:at] + struct.pack("<I", arena_target(linked, WEAPON_CAMO_BAKE_NAME)) + code[at + 4:]
+
+
+def with_kit_apply(code, linked):
+    """upgrade_preview_026g.section.bin (`code`) with its kit_apply dword
+    (UPGRADE_PREVIEW_KIT_APPLY, zeros in the file) holding patch 68's
+    weapon_kit_preview_apply of the arena `linked`; as it is without one."""
+    if code[UPGRADE_PREVIEW_KIT_APPLY:UPGRADE_PREVIEW_KIT_APPLY + 4] != bytes(4):
+        sys.exit("upgrade_preview_026g.section.bin: its kit_apply dword (+23h) is not the zeros the build fills")
+    if linked is None or WEAPON_KIT_PREVIEW_APPLY not in linked.symbols:
+        return code
+    target = struct.pack("<I", arena_target(linked, WEAPON_KIT_PREVIEW_APPLY))
+    return code[:UPGRADE_PREVIEW_KIT_APPLY] + target + code[UPGRADE_PREVIEW_KIT_APPLY + 4:]
+
+
 def artefacts_backs(linked):
-    """Where each of the artefacts' six entries (ARTEFACTS_HOOKS' symbols)
+    """Where each of the artefacts' ten entries (ARTEFACTS_HOOKS' symbols)
     goes on: the target of the first `jmp near` back into .text after the
     entry's own code, when the entry is a `jmp near`; else None."""
     block = linked.blocks["artefacts.code"]
@@ -3621,8 +5424,11 @@ def artefacts_backs(linked):
     backs = []
     for at in entries:
         start = at + 5 + struct.unpack_from("<i", code, at + 1)[0]
+        # In the game's image: an E9h among another instruction's bytes (a
+        # call's displacement into another block) is no jump back.
         target = next((va + i + 5 + struct.unpack_from("<i", code, i + 1)[0] for i in range(start, len(code) - 4)
-                       if code[i] == 0xE9 and va + i + 5 + struct.unpack_from("<i", code, i + 1)[0] < SECTION_VA),
+                       if code[i] == 0xE9
+                       and IMAGE_BASE <= va + i + 5 + struct.unpack_from("<i", code, i + 1)[0] < SECTION_VA),
                       None)
         backs.append(target)
     return backs
@@ -3686,13 +5492,40 @@ def late_join_bin():
     return os.path.join(os.path.dirname(os.path.abspath(__file__)), "late_join_026g.section.bin")
 
 
+# vostok::trace's switch (rust/patches/src/vostok/trace.rs): "OFF\0" in
+# every build, 1 in a diagnostics build.
+DIAGNOSTICS_OFF = struct.pack("<I", int.from_bytes(b"OFF\0", "big"))
+
+
+def with_diagnostics(data):
+    """The build with the Rust patches' opt-in diagnostics on (patch 76's
+    srp_ragdoll.csv): the crate's SRP_DIAGNOSTICS, DIAGNOSTICS_OFF in every
+    build, made 1. A local build only: release/build-zip never passes
+    --ragdoll-trace."""
+    va = arena().symbols["SRP_DIAGNOSTICS"]
+    data = bytearray(data)
+    at = next((raw + va - IMAGE_BASE - rva for _, rva, vsize, raw, rsize, _ in Headers(data).sections(data)
+               if IMAGE_BASE + rva <= va < IMAGE_BASE + rva + min(vsize, rsize)), None)
+    if at is None:
+        raise SystemExit(f"SRP_DIAGNOSTICS at {va:#x} is in no section of the build")
+    if bytes(data[at:at + 4]) != DIAGNOSTICS_OFF:
+        raise SystemExit(f"SRP_DIAGNOSTICS at {va:#x} is not the build's off value")
+    data[at:at + 4] = struct.pack("<I", 1)
+    headers = Headers(data)
+    struct.pack_into("<I", data, headers.checksum_at, pe_checksum(data, headers.checksum_at))
+    return bytes(data)
+
+
 def main():
     args = [a for a in sys.argv[1:] if not a.startswith("--") or a == "--check"]
     options = [a for a in sys.argv[1:] if a.startswith("--") and a != "--check"]
-    mode, bin_path, server = "section", None, None
+    mode, bin_path, server, list_installs = "section", None, None, False
     late_join, late_join_path, revision, required = True, None, None, None
+    diagnostics = False
     for option in options:
-        if option == "--cert-only":
+        if option == "--installs":
+            list_installs = True
+        elif option == "--cert-only":
             mode = "cert-only"
         elif option == "--no-late-join":
             late_join = False
@@ -3708,6 +5541,8 @@ def main():
             revision = parse_revision(option[11:])
         elif option.startswith("--required-patches="):
             required = parse_required_patches(option[len("--required-patches="):])
+        elif option == "--ragdoll-trace":
+            diagnostics = True
         else:
             sys.exit(f"unknown option {option}\n\n{__doc__}")
     if len(args) == 3:                                    # the draft's form: <exe> <out> <bin>
@@ -3730,10 +5565,17 @@ def main():
                  "(not --no-late-join, --cave=hash-mismatch or --cert-only)")
     data, description = build(open(source, "rb").read(), mode, code, server, late_join_code, revision=revision,
                               required_patches=required)
+    if diagnostics:
+        if late_join_code is None:
+            sys.exit("--ragdoll-trace goes with the default build only (patch 76 is in the late join's arena)")
+        data = with_diagnostics(data)
+        description += ", the ragdoll's diagnostics on (srp_ragdoll.csv; a local build, never a release)"
     if target != "--check":
         with open(target, "wb") as out:
             out.write(data)
     print(f"{target}: {description}")
+    if list_installs:
+        print(instances_text())
 
 
 if __name__ == "__main__":

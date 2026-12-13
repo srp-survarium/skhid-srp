@@ -1,7 +1,7 @@
 @echo off
 rem Run from an x86 VS developer command prompt. Rust DLL must be built first.
 setlocal
-set OUT=%~dp0..\target\i686-win7-windows-msvc\release
+set OUT=%~dp0..\target\i686-pc-windows-msvc\release
 pushd "%OUT%"
 cl /nologo /MT /D_WIN32_WINNT=0x0600 /Fecrash_probe.exe "%~dp0crash_probe.cpp" /link BugTrap.dll.lib user32.lib
 if errorlevel 1 exit /b 1
@@ -15,5 +15,7 @@ lld-link /dll /machine:x86 /nodefaultlib /entry:DllMain@12 /out:d3d11.dll /def:"
 cl /nologo /MT /D_WIN32_WINNT=0x0600 /Feui_probe.exe "%~dp0ui_probe.cpp" /link user32.lib gdi32.lib
 if errorlevel 1 exit /b 1
 cl /nologo /MT /D_WIN32_WINNT=0x0600 /Felogs_probe.exe "%~dp0logs_probe.cpp" /link advapi32.lib
+if errorlevel 1 exit /b 1
+cl /nologo /MT /O2 /D_WIN32_WINNT=0x0600 /Fereport_probe.exe "%~dp0report_probe.cpp" /link advapi32.lib
 if errorlevel 1 exit /b 1
 popd

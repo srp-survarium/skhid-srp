@@ -1,6 +1,6 @@
 //! Match recordings (`SRP_RECORD_DIR`): every datagram of a match, in and
 //! out, in one file per match, kept when enough players played in it
-//! (`SRP_RECORD_MIN_PLAYERS`, late joiners counted), for learning from
+//! (`SRP_RECORD_MIN_PLAYERS`, late joiners counted; one human for PvE), for learning from
 //! later (player bots). Off unless the folder is set.
 //!
 //! A file holds what the server and the clients said to each other, so
@@ -10,7 +10,8 @@
 //! decoded here; the datagrams are the transport's own (`udp-transport`),
 //! as `SRP_PACKET_LOG` has them, with no address.
 //!
-//! The file, `rec026g_<UTC start>_<match id>.srprec`:
+//! The file, `<replay id>.srprec` (`session::v026g::replays::ReplayId`:
+//! `rec026g_<UTC time the match was made>_<match id>`):
 //!
 //! ```text
 //! "SRPREC01"                         8 bytes, once
@@ -23,12 +24,16 @@
 //! 0x8000}])`). Unpacked, a block is records:
 //!
 //! ```text
-//! u8 kind (1 datagram in, 2 datagram out, 3 note), u8 place (0xFF: none),
+//! u8 kind (1 in, 2 out, 3 note, 4 accepted input, 5 accepted kit,
+//!         6 accepted world),
+//! u8 place (0xFF: none),
 //! u32 LE ms since the recording began, u32 LE length, the bytes
 //! ```
 //!
 //! A note is one JSON object: the first is the header (the match, the map,
-//! the places with their accounts), then `places` when late joiners get
+//! the places with their accounts; `accepted_worlds` in a file that has a
+//! record of each world the server took, [`AcceptedWorld`]), then `places`
+//! when late joiners get
 //! places, `entered` / `left` for roster changes, `clock` when the match
 //! clock starts, `result` at the end, and `closed`. A block is written at
 //! least every [`BLOCK_EVERY`], so a server that stops loses that much at
@@ -50,8 +55,9 @@ use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, SyncSender, TrySendError};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use session::v026g::replays::Replays;
+use session::v026g::replays::{ReplayId, Replays};
 use survarium::v026g::lzma2;
+use survarium::v026g::match_msgs::PlayerInput;
 
 /// The file's first bytes.
 pub const MAGIC: &[u8; 8] = b"SRPREC01";
@@ -59,6 +65,13 @@ pub const MAGIC: &[u8; 8] = b"SRPREC01";
 pub const IN: u8 = 1;
 pub const OUT: u8 = 2;
 pub const NOTE: u8 = 3;
+/// Accepted human action in PvE: full match time (u32 LE), rotation (4
+/// bytes), actions (u32 LE). Recorded after validation and late placement.
+pub const ACCEPTED_INPUT: u8 = 4;
+/// Accepted human kit choice in PvE: full match time (u32 LE), kit (u8).
+pub const ACCEPTED_PROFILE: u8 = 5;
+/// A world the server took as the match's ([`AcceptedWorld`]).
+pub const ACCEPTED_WORLD: u8 = 6;
 /// The place of a record that is no player's.
 pub const NO_PLACE: u8 = 0xFF;
 /// A block is packed and written once it holds this much ...
@@ -69,13 +82,18 @@ const BLOCK_EVERY: Duration = Duration::from_secs(20);
 const QUEUE: usize = 200_000;
 const PART: &str = "part";
 const EXTENSION: &str = "srprec";
+/// The players a PvP recording is kept for unless `SRP_RECORD_MIN_PLAYERS`
+/// says otherwise: those a public match counts in the stats with, so each
+/// counted match has its replay.
+pub const MIN_PLAYERS: usize = session::v026g::persist::history::Eligibility::MIN_HUMANS;
 
 /// `SRP_RECORD_*`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct RecordSettings {
     pub dir: PathBuf,
     /// A match is kept once this many players (test bots not counted) have
-    /// entered it, at its start or later.
+    /// entered it, at its start or later ([`MIN_PLAYERS`] unless set). PvE
+    /// needs only one human.
     pub min_players: usize,
     /// Kept files over this many bytes together: the oldest go.
     pub max_bytes: u64,
@@ -104,6 +122,47 @@ impl PartialEq for Desk {
 
 impl Eq for Desk {}
 
+/// A world the match server took as the match's own: the initial world, or
+/// an upload the other games' hashes agree with (`Game::check_candidates`;
+/// S5-S7 of `docs/notes/player-to-player.md`). Its record is the world's
+/// time as uploaded (u32 LE, the chunks' item time) and the SHA-256 of its
+/// body. A replay's key frames are made of these worlds only
+/// (`sur_convert`), never of an upload the server ignored or refused. A
+/// hash, not the games' CRC: one game can make a forged world of any CRC.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct AcceptedWorld {
+    pub time: u32,
+    pub sha256: [u8; 32],
+}
+
+impl AcceptedWorld {
+    const BYTES: usize = 4 + 32;
+
+    pub fn of(time: u32, body: &[u8]) -> Self {
+        Self {
+            time,
+            sha256: openssl::sha::sha256(body),
+        }
+    }
+
+    pub fn to_bytes(self) -> [u8; Self::BYTES] {
+        let mut bytes = [0; Self::BYTES];
+        bytes[..4].copy_from_slice(&self.time.to_le_bytes());
+        bytes[4..].copy_from_slice(&self.sha256);
+        bytes
+    }
+
+    /// An [`ACCEPTED_WORLD`] record's bytes; `None` for any other length.
+    pub fn parse(bytes: &[u8]) -> Option<Self> {
+        let bytes: &[u8; Self::BYTES] = bytes.try_into().ok()?;
+        let (time, sha256) = bytes.split_first_chunk::<4>()?;
+        Some(Self {
+            time: u32::from_le_bytes(*time),
+            sha256: sha256.try_into().ok()?,
+        })
+    }
+}
+
 /// The match of a kept recording's file name, `rec026g_<UTC
 /// start>_<id:08x>.srprec`.
 pub fn match_of_file(path: &Path) -> Option<u32> {
@@ -126,7 +185,7 @@ impl RecordSettings {
             min_players: super::parse_number(
                 "SRP_RECORD_MIN_PLAYERS",
                 var("SRP_RECORD_MIN_PLAYERS").as_deref(),
-                6,
+                MIN_PLAYERS as u32,
             )
             .max(1) as usize,
             max_bytes: u64::from(super::parse_number(
@@ -150,6 +209,9 @@ enum Job {
     Record { match_id: u32, bytes: Vec<u8> },
     Keep { match_id: u32 },
     Close { match_id: u32 },
+    /// Tests: answers once every job before it has been handled.
+    #[cfg(test)]
+    Barrier(SyncSender<()>),
 }
 
 /// The writing thread's door: one for the match server, shared by its
@@ -185,12 +247,31 @@ impl Recorder {
         Ok(Self { jobs, min_players })
     }
 
-    /// The recording of a new match: its header note goes first.
-    pub fn open(&self, match_id: u32, header: serde_json::Value, now: Instant) -> Recording {
+    /// Tests: waits until the writing thread has handled every job sent so far (the jobs are handled in order, so
+    /// a file kept, dropped or deleted by them, and the replays told of it, is done when this returns).
+    #[cfg(test)]
+    pub fn settled(&self) {
+        let (done, wait) = mpsc::sync_channel(1);
+        self.jobs.send(Job::Barrier(done)).unwrap();
+        wait.recv_timeout(Duration::from_secs(60))
+            .expect("the writing thread handles its jobs");
+    }
+
+    /// The recording of a new match, named by its replay id: its header
+    /// note goes first.
+    pub fn open(
+        &self,
+        replay: &ReplayId,
+        vs_bots: bool,
+        header: serde_json::Value,
+        now: Instant,
+    ) -> Recording {
         let started = SystemTime::now();
-        let name = format!("rec026g_{}_{match_id:08x}", utc_stamp(started));
+        let match_id = replay.match_id();
+        let name = replay.as_str().to_owned();
         let mut recording = Recording {
             recorder: self.clone(),
+            min_players: if vs_bots { 1 } else { self.min_players },
             match_id,
             began: now,
             entered: HashSet::new(),
@@ -202,8 +283,9 @@ impl Recorder {
         if let Some(object) = header.as_object_mut() {
             object.insert("note".into(), "header".into());
             object.insert("format".into(), 1.into());
+            object.insert("accepted_worlds".into(), true.into());
             object.insert("began_unix_ms".into(), unix_ms(started).into());
-            object.insert("min_players".into(), self.min_players.into());
+            object.insert("min_players".into(), recording.min_players.into());
             object.insert("srp".into(), env!("CARGO_PKG_VERSION").into());
         }
         recording.note(&header, now);
@@ -215,6 +297,7 @@ impl Recorder {
 /// minimum, else deleted.
 pub(crate) struct Recording {
     recorder: Recorder,
+    min_players: usize,
     match_id: u32,
     began: Instant,
     /// The places that entered, test bots not counted.
@@ -267,6 +350,28 @@ impl Recording {
         self.record(OUT, place_byte(place), datagram, now);
     }
 
+    /// A human input accepted at its final time, even when there is no
+    /// other client to receive a relay (a solo bot match).
+    pub fn accepted_input(&mut self, place: usize, time: u32, input: &PlayerInput, now: Instant) {
+        let mut bytes = [0; 12];
+        bytes[..4].copy_from_slice(&time.to_le_bytes());
+        bytes[4..8].copy_from_slice(&input.rotation);
+        bytes[8..].copy_from_slice(&input.actions.to_le_bytes());
+        self.record(ACCEPTED_INPUT, place_byte(place), &bytes, now);
+    }
+
+    pub fn accepted_profile(&mut self, place: usize, time: u32, kit: u8, now: Instant) {
+        let mut bytes = [0; 5];
+        bytes[..4].copy_from_slice(&time.to_le_bytes());
+        bytes[4] = kit;
+        self.record(ACCEPTED_PROFILE, place_byte(place), &bytes, now);
+    }
+
+    /// A world the server took as the match's.
+    pub fn accepted_world(&mut self, world: AcceptedWorld, now: Instant) {
+        self.record(ACCEPTED_WORLD, NO_PLACE, &world.to_bytes(), now);
+    }
+
     /// A JSON note.
     pub fn note(&mut self, note: &serde_json::Value, now: Instant) {
         self.record(NOTE, NO_PLACE, note.to_string().as_bytes(), now);
@@ -276,7 +381,7 @@ impl Recording {
     /// the minimum have.
     pub fn entered(&mut self, place: usize) {
         self.entered.insert(place);
-        if !self.kept && self.entered.len() >= self.recorder.min_players {
+        if !self.kept && self.entered.len() >= self.min_players {
             self.kept = true;
             log::info!(
                 "Match {:#x}: {} players have entered; its recording is kept",
@@ -421,6 +526,10 @@ impl Writer {
                 }
             }
             Job::Close { match_id } => self.close(match_id),
+            #[cfg(test)]
+            Job::Barrier(done) => {
+                let _ = done.send(());
+            }
         }
     }
 
@@ -580,7 +689,7 @@ pub fn read_each(path: &Path, mut each: impl FnMut(RecordRef<'_>)) -> io::Result
 
 /// [`read_each`] until `each` says `false`: the blocks after that record's
 /// are not read or unpacked.
-fn read_while(path: &Path, mut each: impl FnMut(RecordRef<'_>) -> bool) -> io::Result<()> {
+pub(super) fn read_while(path: &Path, mut each: impl FnMut(RecordRef<'_>) -> bool) -> io::Result<()> {
     let mut file = io::BufReader::new(File::open(path)?);
     let mut magic = [0u8; 8];
     if io::Read::read_exact(&mut file, &mut magic).is_err() || magic != *MAGIC {
@@ -679,33 +788,13 @@ fn unix_ms(time: SystemTime) -> u64 {
         .map_or(0, |since| since.as_millis() as u64)
 }
 
-/// `YYYYMMDD-HHMMSS` in UTC.
-fn utc_stamp(time: SystemTime) -> String {
-    let secs = time
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    let (days, rest) = (secs / 86_400, secs % 86_400);
-    // Days since 1970-01-01 to a civil date (H. Hinnant's algorithm).
-    let z = days as i64 + 719_468;
-    let era = z.div_euclid(146_097);
-    let doe = z.rem_euclid(146_097);
-    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
-    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    let mp = (5 * doy + 2) / 153;
-    let day = doy - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = yoe + era * 400 + i64::from(month <= 2);
-    format!(
-        "{year:04}{month:02}{day:02}-{:02}{:02}{:02}",
-        rest / 3_600,
-        rest % 3_600 / 60,
-        rest % 60
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn id(match_id: u32) -> ReplayId {
+        ReplayId::new(match_id, SystemTime::now())
+    }
 
     fn settings(dir: &Path, min_players: usize) -> RecordSettings {
         RecordSettings {
@@ -749,12 +838,64 @@ mod tests {
     }
 
     #[test]
-    fn utc_stamps() {
-        assert_eq!(utc_stamp(UNIX_EPOCH), "19700101-000000");
-        let time = UNIX_EPOCH + Duration::from_secs(1_791_945_296);
-        assert_eq!(utc_stamp(time), "20261014-023456");
-        let leap = UNIX_EPOCH + Duration::from_secs(951_782_400 + 3_661);
-        assert_eq!(utc_stamp(leap), "20000229-010101");
+    fn a_bot_match_is_kept_after_one_human_but_empty_and_small_pvp_matches_are_not() {
+        use session::v026g::replays::{Known, ReplaySettings, Status};
+        let root = temp_dir("solo-bots");
+        let dir = root.join("recordings");
+        let replays = Arc::new(Replays::new(
+            Some(
+                ReplaySettings {
+                    replay_dir: root.join("replays"),
+                    record_dir: dir.clone(),
+                    max_recording_bytes: 1 << 20,
+                    max_replay_bytes: 1 << 20,
+                }
+                .checked()
+                .unwrap(),
+            ),
+            6,
+        ));
+        let mut settings = settings(&dir, 6);
+        settings.replays = Some(Desk(replays.clone()));
+        let recorder = Recorder::start(settings).unwrap();
+        let now = Instant::now();
+        let empty = recorder.open(&id(1), true, serde_json::json!({}), now);
+        drop(empty);
+        let mut pvp = recorder.open(&id(2), false, serde_json::json!({}), now);
+        pvp.entered(0);
+        drop(pvp);
+        let mut pve = recorder.open(&id(3), true, serde_json::json!({}), now);
+        pve.entered(0);
+        drop(pve);
+        let names = settle(&dir, |names| {
+            names.len() == 1
+                && names[0].ends_with("_00000003.srprec")
+                && read_header(&dir.join(&names[0])).is_ok_and(|h| h.is_some())
+        });
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert!(names[0].ends_with("_00000003.srprec"));
+        let header = read_header(&dir.join(&names[0])).unwrap().unwrap();
+        let header: serde_json::Value = serde_json::from_slice(&header.bytes).unwrap();
+        assert_eq!(header["min_players"], 1);
+        assert!(
+            replays.jobs().is_empty(),
+            "conversion waits for a watch request"
+        );
+        assert_eq!(
+            replays.ask(
+                1,
+                3,
+                Some(14),
+                Some(Known {
+                    played: true,
+                    places: 1
+                }),
+                now + Duration::from_secs(10)
+            ),
+            Status::Preparing
+        );
+        assert_eq!(replays.jobs(), [3]);
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]
@@ -762,7 +903,12 @@ mod tests {
         let dir = temp_dir("kept");
         let recorder = Recorder::start(settings(&dir, 2)).unwrap();
         let now = Instant::now();
-        let mut recording = recorder.open(0xAB, serde_json::json!({"match_id": "0xab"}), now);
+        let mut recording = recorder.open(
+            &id(0xAB),
+            false,
+            serde_json::json!({"match_id": "0xab"}),
+            now,
+        );
         recording.datagram_in(0, &[1, 2, 3], now);
         recording.entered(0);
         // A late joiner makes the second.
@@ -817,7 +963,7 @@ mod tests {
         let dir = temp_dir("small");
         let recorder = Recorder::start(settings(&dir, 6)).unwrap();
         let now = Instant::now();
-        let mut recording = recorder.open(0xCD, serde_json::json!({}), now);
+        let mut recording = recorder.open(&id(0xCD), false, serde_json::json!({}), now);
         for place in 0..5 {
             recording.entered(place);
             recording.datagram_in(place, &[place as u8], now);
@@ -864,7 +1010,7 @@ mod tests {
         // The new file is small: only it fits with neither old one.
         settings.max_bytes = 700;
         let recorder = Recorder::start(settings).unwrap();
-        let mut recording = recorder.open(3, serde_json::json!({}), Instant::now());
+        let mut recording = recorder.open(&id(3), false, serde_json::json!({}), Instant::now());
         recording.entered(0);
         drop(recording);
         let names = settle(&dir, |names| names.len() == 1);
@@ -890,7 +1036,6 @@ mod tests {
                 ReplaySettings {
                     replay_dir: root.join("replays"),
                     record_dir: dir.clone(),
-                    modes_dir: root.join("modes"),
                     max_recording_bytes: 1 << 20,
                     max_replay_bytes: 1 << 20,
                 }
@@ -906,26 +1051,27 @@ mod tests {
         settings.replays = Some(Desk(replays.clone()));
         let recorder = Recorder::start(settings).unwrap();
         let now = Instant::now();
-        let mut kept = recorder.open(0xAB, serde_json::json!({}), now);
+        let mut kept = recorder.open(&id(0xAB), false, serde_json::json!({}), now);
         kept.entered(0);
         kept.entered(1);
         drop(kept);
-        let mut small = recorder.open(0xCD, serde_json::json!({}), now);
+        let mut small = recorder.open(&id(0xCD), false, serde_json::json!({}), now);
         small.entered(0);
         drop(small);
-        // The writer works on its own thread: wait for both closes.
-        let mut waited = false;
-        for _ in 0..300 {
-            let names = files(&dir);
-            let parts = names.iter().any(|name| name.ends_with(".part"));
-            let kept = names.iter().any(|name| name.ends_with("_000000ab.srprec"));
-            if !old_replay.exists() && kept && !parts {
-                waited = true;
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(10));
-        }
-        assert!(waited, "{:?}", files(&dir));
+        // The writer works on its own thread, in order: when it has reached the barrier, both closes are done
+        // and the replays have heard of every file (polling the files cannot tell when the last close told them:
+        // the .part is gone a moment before the replays are told).
+        recorder.settled();
+        let names = files(&dir);
+        assert!(!old_replay.exists(), "{names:?}");
+        assert!(
+            names.iter().any(|name| name.ends_with("_000000ab.srprec")),
+            "{names:?}"
+        );
+        assert!(
+            !names.iter().any(|name| name.ends_with(".part")),
+            "{names:?}"
+        );
         // Kept, but converted only when someone asks for it.
         assert!(replays.jobs().is_empty());
         let known = Some(Known {
@@ -965,7 +1111,7 @@ mod tests {
         let dir = temp_dir("blocks");
         let recorder = Recorder::start(settings(&dir, 1)).unwrap();
         let now = Instant::now();
-        let mut recording = recorder.open(4, serde_json::json!({}), now);
+        let mut recording = recorder.open(&id(4), false, serde_json::json!({}), now);
         recording.entered(0);
         // 3 MB of datagrams: three blocks or more.
         let datagram: Vec<u8> = (0..500u32).map(|i| (i * 7 % 251) as u8).collect();

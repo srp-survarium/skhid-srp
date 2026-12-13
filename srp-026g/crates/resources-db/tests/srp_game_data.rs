@@ -66,7 +66,7 @@ fn listing(folder: &Path) -> Vec<String> {
 const BASE: &str = "http://203.0.113.5/patches";
 
 /// A project of nothing: a binary config of an empty table (the root value,
-/// its children at 24, none; `server_objects_of` keeps it as it is).
+/// its children at 24, none; `objects_of` keeps it as it is).
 const PROJECT: &str = "\x18\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\x03\0\0\0";
 
 /// A game folder: resources.db and resources.db.patch_1.
@@ -82,6 +82,45 @@ fn game(folder: &Folder) -> (String, String) {
     );
     let patch = folder.archive("resources.db.patch_1", &[("gameplay/a", "patch a")]);
     (db, patch)
+}
+
+#[test]
+fn same_passes_only_on_the_one_archive_of_what_the_layers_show() {
+    let folder = Folder::new("same");
+    let (db, patch) = game(&folder);
+    let seen = [
+        ("gameplay/a", "patch a"),
+        ("gameplay/b", "db b"),
+        ("projects/p/client_project", PROJECT),
+        ("models/m", "not read"),
+    ];
+    let check = |name: &str, files: &[(&str, &str)]| {
+        let one = folder.archive(name, files);
+        run(&["same", "--db", &db, "--patch", &patch, "--as", &one])
+    };
+    let passed = check("one", &seen);
+    assert!(passed.status.success(), "{}", stderr(&passed));
+    assert!(String::from_utf8_lossy(&passed.stdout).starts_with("same: 4 files, "));
+    let mut stale = seen;
+    stale[0].1 = "db a";
+    let mut more = seen.to_vec();
+    more.push(("gameplay/c", "extra"));
+    for (name, files, said) in [
+        ("stale", &stale[..], "differs gameplay/a"),
+        ("less", &seen[1..], "missing gameplay/a"),
+        ("more", &more[..], "extra gameplay/c"),
+    ] {
+        let failed = check(name, files);
+        assert_eq!(failed.status.code(), Some(1), "{name}");
+        assert!(stderr(&failed).contains(said), "{name}: {}", stderr(&failed));
+    }
+    // Bytes after the table that are no file's.
+    let one = folder.path("one");
+    let mut bytes = std::fs::read(&one).unwrap();
+    bytes.extend_from_slice(b"dead");
+    std::fs::write(&one, bytes).unwrap();
+    let failed = run(&["same", "--db", &db, "--patch", &patch, "--as", &one]);
+    assert!(stderr(&failed).contains("bytes of no file"), "{}", stderr(&failed));
 }
 
 #[test]

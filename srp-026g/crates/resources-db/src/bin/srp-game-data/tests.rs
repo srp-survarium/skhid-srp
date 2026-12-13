@@ -6,7 +6,7 @@ fn args(text: &str) -> Vec<String> {
 }
 
 fn parsed(text: &str) -> Result<(PathBuf, Vec<PatchFile>, Option<PathBuf>), String> {
-    archives(&args(text))
+    archives(&args(text)).map(|archives| (archives.db, archives.patches, archives.out))
 }
 
 fn refused(text: &str) -> String {
@@ -80,7 +80,7 @@ fn a_patch_takes_its_urls_one_space_apart() {
     ]
     .map(str::to_owned)
     .to_vec();
-    let (_, patches, _) = archives(&options).unwrap();
+    let patches = archives(&options).unwrap().patches;
     assert_eq!(
         patches[0].urls,
         [
@@ -96,7 +96,7 @@ fn a_patch_takes_its_urls_one_space_apart() {
             .into_iter()
             .chain([format!("p/resources.db.patch_12={bad}")])
             .collect();
-        let (_, patches, _) = archives(&options).unwrap();
+        let patches = archives(&options).unwrap().patches;
         assert!(
             resources_db::server::check_urls(&patches[0].urls)
                 .unwrap_err()
@@ -104,6 +104,42 @@ fn a_patch_takes_its_urls_one_space_apart() {
             "{bad:?}"
         );
     }
+}
+
+/// The game's archive: the row of the release's list as one argument.
+#[test]
+fn the_games_archive_is_a_row_of_the_list() {
+    let sha = "ab".repeat(32);
+    let options: Vec<String> = [
+        "--db".into(),
+        "resources.db".into(),
+        "--game".into(),
+        format!("survarium-026g.7z {sha} 2906544103 http://h/g https://m.example/g"),
+    ]
+    .to_vec();
+    let game = archives(&options).unwrap().game.unwrap();
+    assert_eq!(
+        (
+            game.input.name.as_str(),
+            game.input.size,
+            game.urls.join(" ")
+        ),
+        (
+            "survarium-026g.7z",
+            2_906_544_103,
+            "http://h/g https://m.example/g".into()
+        )
+    );
+    assert_eq!(archives(&args("--db resources.db")).unwrap().game, None);
+    for bad in [
+        format!("survarium-026g.7z {sha} 2906544103"),
+        format!("survarium-026g.7z {sha} big http://h/g"),
+    ] {
+        let options = ["--db".into(), "resources.db".into(), "--game".into(), bad];
+        assert!(archives(&options).unwrap_err().starts_with("--game: "));
+    }
+    let twice = ["--game", "g", "--game", "g", "--db", "resources.db"].map(str::to_owned);
+    assert_eq!(archives(&twice).unwrap_err(), "--game is given twice");
 }
 
 #[test]
@@ -251,7 +287,13 @@ fn get_and_compare_see_the_files_as_the_game_mounts_them() {
     );
 
     let made = game.0.join("made");
-    for (path, text) in [("a/x", "patched x"), ("a/y", "new y"), ("b/z", "z")] {
+    for (path, text) in [
+        ("a/x", "patched x"),
+        ("a/y", "new y"),
+        ("b/z", "z"),
+        ("gameplay/g", "g"),
+        ("projects/p/client_project", "not a config"),
+    ] {
         std::fs::create_dir_all(made.join(path).parent().unwrap()).unwrap();
         std::fs::write(made.join(path), text).unwrap();
     }
@@ -261,7 +303,70 @@ fn get_and_compare_see_the_files_as_the_game_mounts_them() {
         [
             "same a/x resources.db.patch_5",
             "differs a/y resources.db",
-            "new b/z"
+            "new b/z",
+            "new gameplay/g server",
+            "new projects/p/client_project server",
         ]
     );
+}
+
+/// A project's change is the server's only when its cut changes.
+#[test]
+fn the_server_sees_a_project_change_only_in_its_cut() {
+    use binary_config_parser::tree::ConfigValue;
+    let project = |light: &str, points: usize| {
+        let named = |pairs: Vec<(&str, ConfigValue)>| {
+            ConfigValue::Named(pairs.into_iter().map(|(k, v)| (k.into(), v)).collect())
+        };
+        let object =
+            |kind: &str| named(vec![("game_object_type", ConfigValue::String(kind.into()))]);
+        named(vec![
+            ("light_name", ConfigValue::String(light.into())),
+            (
+                "client_objects",
+                ConfigValue::Indexed(vec![object("ambient_light")]),
+            ),
+            (
+                "server_objects",
+                named(vec![(
+                    "respawn_points",
+                    ConfigValue::Indexed(vec![
+                        named(vec![("team", ConfigValue::Integer(1))]);
+                        points
+                    ]),
+                )]),
+            ),
+        ])
+        .to_bytes()
+        .unwrap()
+    };
+    let path = "projects/level_01/day/client_project";
+    assert!(!server_sees(
+        path,
+        Some(&project("warm", 2)),
+        &project("cold", 2)
+    ));
+    assert!(server_sees(
+        path,
+        Some(&project("warm", 2)),
+        &project("warm", 3)
+    ));
+    assert!(server_sees(path, None, &project("warm", 2)));
+    assert!(!server_sees("textures/a.dds", None, b"x"));
+}
+
+#[test]
+fn the_disk_check_requires_exact_bytes_even_across_chunks() {
+    let dir = Game::new("disk-check", &[]);
+    let path = dir.0.join("resources.db.part");
+    let bytes = vec![19; 65539];
+    std::fs::write(&path, &bytes).unwrap();
+    check_written(&path, &bytes).unwrap();
+    assert!(check_written(&path, &bytes[..65536]).is_err());
+    std::fs::write(&path, &bytes[..65537]).unwrap();
+    assert!(check_written(&path, &bytes).is_err());
+    let mut damaged = bytes.clone();
+    damaged[65536] ^= 1;
+    std::fs::write(&path, damaged).unwrap();
+    assert!(check_written(&path, &bytes).is_err());
 }

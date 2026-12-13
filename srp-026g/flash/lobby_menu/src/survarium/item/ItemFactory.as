@@ -5,9 +5,11 @@ package survarium.item
    import survarium.constants.Reward;
    import survarium.core.Icon;
    import survarium.data.IconContainer;
+   import survarium.data.ItemCopies;
    import survarium.data.ItemData;
    import survarium.data.ItemDescriptor;
    import survarium.data.LocalizationData;
+   import survarium.data.ModificationValues;
    import survarium.data.PropertiesDescriptor;
    import survarium.interfaces.IItemFactory;
    import survarium.upgrade.UpgradeWindow;
@@ -21,7 +23,6 @@ package survarium.item
    import survarium.constants.ModifierType;
    import survarium.constants.QuickSlotSize;
    import survarium.constants.SuperCategory;
-   import survarium.constants.VoucherType;
    
    public class ItemFactory implements IItemFactory
    {
@@ -160,36 +161,81 @@ package survarium.item
          return category == ItemCategory.SCOPES ? SuperCategory.UPGRADES : getCategory(category);
       }
       
-      // A golden item: a golden weapon or a premium armour piece (golden::is_golden).
-      public static function isGolden(dictId:int) : Boolean
+      // ItemCopies by list and dict id (items.tsv's like, start and form, as srp reads them from its
+      // game data: the build makes the table of it): {of: the plain or base item, start}.
+      private static var _copies:Object;
+      
+      private static function copies(list:String) : Dictionary
       {
-         return ItemDictId.GOLDEN_WEAPONS.indexOf(dictId) != -1 || ItemDictId.PREMIUM_ARMOUR.indexOf(dictId) != -1;
+         var row:Object = null;
+         if(!_copies)
+         {
+            _copies = {"copy":new Dictionary(),"form":new Dictionary(),"base":new Dictionary()};
+            for each(row in ItemCopies.copy)
+            {
+               _copies.copy[row.dict] = row;
+            }
+            for each(row in ItemCopies.form)
+            {
+               _copies.form[row.dict] = row;
+               _copies.base[row.of] = row;
+            }
+         }
+         return _copies[list];
       }
       
-      // A golden item's plain item; anything else itself.
+      // A golden item: a golden weapon or a premium armour piece, a copy of its plain item
+      // (golden::is_golden).
+      public static function isGolden(dictId:int) : Boolean
+      {
+         return copies("copy")[dictId] != null;
+      }
+      
+      // Whether the item is another form of one (the closed Keeper), and whether one is another
+      // form of it (the open Keeper).
+      public static function isOtherForm(dictId:int) : Boolean
+      {
+         return copies("form")[dictId] != null;
+      }
+      
+      public static function hasOtherForm(dictId:int) : Boolean
+      {
+         return copies("base")[dictId] != null;
+      }
+      
+      // A golden item's plain item, another form's base item (the closed Keeper's open one);
+      // anything else itself.
       public static function plainOf(dictId:int) : int
       {
-         var index:int = ItemDictId.GOLDEN_WEAPONS.indexOf(dictId);
-         if(index != -1)
+         var row:Object = copies("form")[dictId];
+         if(row != null)
          {
-            return int(ItemDictId.GOLDEN_PLAIN[index]);
+            dictId = row.of;
          }
-         index = ItemDictId.PREMIUM_ARMOUR.indexOf(dictId);
-         return index == -1 ? dictId : int(ItemDictId.PREMIUM_ARMOUR_PLAIN[index]);
+         row = copies("copy")[dictId];
+         return row == null ? dictId : int(row.of);
       }
       
       // The bonuses srp gives a new golden item as its own first modifications
       // (golden::starting_modifications), as the exe gives the movie a modification ({state, icon,
-      // name, props} from its ui_desc; the name is unused for a modification): [id, icon, prop_id,
-      // prop_value] a line. A test holds these to the data (survarium::v026g::golden::tests).
+      // name, props} from its ui_desc; the name is unused for a modification): [id, icon, prop_id] a
+      // line, its value the game's own (bonusValue: scripts/content-edit/modifications.tsv, the one
+      // place it is written). A test holds these to the data (survarium::v026g::golden::tests).
       public static const BONUS_UI:Array = [
-         [1230,66,126,"0.10"], // +10 % silver
-         [1240,65,127,"0.05"], // +5 % experience
-         [1250,67,128,"0.05"], // +5 % reputation with the Scavengers
-         [1260,68,129,"0.05"] // +5 % reputation with the Black Market
+         [1230,66,126], // silver
+         [1240,65,127], // experience
+         [1250,67,128], // reputation with the Scavengers
+         [1260,68,129], // reputation with the Black Market
+         [1270,69,130], // reputation with the Renaissance Army
+         [1280,70,131] // reputation with the Fringe Settlers
       ];
       
-      public static const SILVER_BONUS:int = 1230;
+      // A BONUS_UI row's value, its card line's text: the modification's value (ModificationValues,
+      // made by the build from modifications.tsv), two decimals as the game's own rows (0.20).
+      public static function bonusValue(row:Array) : String
+      {
+         return Util.fixed(Number(ModificationValues.value[String(row[0])]),2,true);
+      }
       
       // Modification id as the exe gives it to the movie, of BONUS_UI; null for another id.
       public static function bonusModifier(id:int) : Object
@@ -204,7 +250,7 @@ package survarium.item
                   icon:row[1],
                   props:[{
                      prop_id:row[2],
-                     prop_value:row[3]
+                     prop_value:bonusValue(row)
                   }]
                };
             }
@@ -213,30 +259,20 @@ package survarium.item
       }
       
       // The modifications of its own a new item of dictId has, as srp gives them
-      // (golden::starting_modifications): the silver bonus for a golden weapon, its premium bonuses
-      // for a premium armour piece, none for anything else. For entries of items not owned (the
-      // shop's, a bundle's contents); an owned item has the server's.
+      // (golden::starting_modifications: its `start`, the silver bonus for a golden weapon, its
+      // premium bonuses for a premium armour piece), none for anything else. For entries of items not
+      // owned (the shop's, a bundle's contents); an owned item has the server's.
       public static function startingModifiers(dictId:int) : Array
       {
-         var ids:Array;
-         if(ItemDictId.GOLDEN_WEAPONS.indexOf(dictId) != -1)
-         {
-            ids = [SILVER_BONUS];
-         }
-         else
-         {
-            var index:int = ItemDictId.PREMIUM_ARMOUR.indexOf(dictId);
-            if(index == -1)
-            {
-               return [];
-            }
-            ids = ItemDictId.PREMIUM_ARMOUR_BONUSES[index];
-         }
+         var row:Object = copies("copy")[dictId];
          var modifiers:Array = [];
-         var id:int;
-         for each(id in ids)
+         var id:String = null;
+         for each(id in row == null ? [] : String(row.start).split(" "))
          {
-            modifiers.push(bonusModifier(id));
+            if(id != "")
+            {
+               modifiers.push(bonusModifier(int(id)));
+            }
          }
          return modifiers;
       }
@@ -254,9 +290,17 @@ package survarium.item
       // panel's Upgrade and the right-click menu's entry are off then (owner 2026-10-22).
       public static function isItemCraftable(value:ItemData) : Boolean
       {
-         return !value.isStack && value.descriptor <= ItemPlace.INVENTORY && !value.repairTime && value.rank < ItemRank.MAX && (value.superCategory == SuperCategory.EQUIPMENT || value.superCategory == SuperCategory.WEAPONS || value.superCategory == SuperCategory.AMMO);
+         return !value.isStack && value.descriptor <= ItemPlace.INVENTORY && value.rank < ItemRank.MAX && (value.superCategory == SuperCategory.EQUIPMENT || value.superCategory == SuperCategory.WEAPONS || value.superCategory == SuperCategory.AMMO);
       }
       
+      // A camouflage's icons in the lists: an item's own (items_compatibility binds it to its weapon or
+      // armour piece) the gun, or the piece in that look, across the middle 140 x 76 of its 140 px
+      // cell, the shape of a tile's picture; any other its 72 px disc.
+      public static function camouflageIcons(dictId:int) : IconContainer
+      {
+         return IconContainer.getInstance(UpgradeWindow.isOwnCamouflage(dictId) ? "camo_paint" : "camo");
+      }
+
       public function registerItemDescriptor(link:ItemDescriptor) : void
       {
          _itemDescriptor = link;
@@ -296,7 +340,7 @@ package survarium.item
             }
             else
             {
-               icons = IconContainer.getInstance("camo");
+               icons = camouflageIcons(dictId);
             }
          }
          else
@@ -341,10 +385,8 @@ package survarium.item
          item.isWeapon = superCategory == SuperCategory.WEAPONS;
          item.isStack = description.is_stack;
          item.oneHanded = !description.double_handed;
-         item.isPremium = description.is_premium;
          item.name = description.name;
          item.dictId = dictId;
-         item.repairCostRatio = description.repair_cost_ratio;
          if(description.modifiers == undefined)
          {
             description.modifiers = [];
@@ -362,6 +404,7 @@ package survarium.item
             i++;
          }
          item.properties = description.item_properties;
+         WeaponMovement.expose(item);
          if(description.descr)
          {
             item.itemDescription = description.descr;
@@ -386,13 +429,12 @@ package survarium.item
          item.upgradesAvailable = description.upgrades_available;
          item.weight = description.weight;
          item.clipSize = description.clip_size;
-         item.quickSlotItemSize = description.fills_whole_pocket ? QuickSlotSize.WHOLE : QuickSlotSize.HALF;
+         item.quickSlotItemSize = QuickSlotSize.of(description);
          item.clipsInBag = description.clips_in_bag;
          if(description.required_bags != undefined)
          {
             item.clipsInBag = 1 / description.required_bags;
          }
-         item.usable = item.category == ItemCategory.VOUCHERS && (item.type == VoucherType.PREMIUM || item.type == VoucherType.RENAME);
          var ammoList:String = "";
          var ammoIds:Array;
          var unusedText:String;
@@ -459,7 +501,7 @@ package survarium.item
          }
          item.sellerIcon = sellerIcon;
          item.factionId = factionId;
-         trace("IL::create_item::",item.name,item.category,item.usable,item.type,item.category == ItemCategory.VOUCHERS,description.descr);
+         trace("IL::create_item::",item.name,item.category,item.type,item.category == ItemCategory.VOUCHERS,description.descr);
          return item;
       }
       
@@ -478,7 +520,6 @@ package survarium.item
          }
          if(itemInfo.modifiers != undefined)
          {
-            item.broken = this.getItemBroken(itemInfo.modifiers);
             item.modifiers = (itemInfo.modifiers as Array).concat(item.modifiersDefault);
          }
          if(itemInfo.rarity_level != undefined)
@@ -521,8 +562,8 @@ package survarium.item
                postfix = propDesc.modifier_type == ModifierType.ADD ? propDesc.postfix : "%";
                sign = prop.prop_value >= 0 ? "+" : "";
                color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
-               line = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + (postfix ? postfix : ""),color);
+               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
+               line = propDesc.prop_name + ": " + Util.styledChar(sign + Util.fixed(propValue,2) + (postfix ? postfix : ""),color);
                modifier.textValue += line + "\n";
             }
          }
@@ -578,8 +619,8 @@ package survarium.item
                   postfix = propDesc.modifier_type == ModifierType.ADD ? propDesc.postfix : "%";
                   sign = prop.prop_value >= 0 ? "+" : "";
                   color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-                  propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
-                  line = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + (postfix ? postfix : ""),color);
+                  propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
+                  line = propDesc.prop_name + ": " + Util.styledChar(sign + Util.fixed(propValue,2) + (postfix ? postfix : ""),color);
                   modifiers[i].textValue += line + "\n";
                }
             }
@@ -601,10 +642,9 @@ package survarium.item
                   propDesc.modifier_type = ModifierType.INVALID;
                   propDesc.modifier_type = prop.modifier_type;
                }
-               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
-               propValue = Math.round(propValue / 0.01) * 0.01;
+               propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : Util.percent(prop.prop_value);
                color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-               totalLine = propDesc.prop_name + ": " + Util.styledChar(sign + propValue + postfix,color);
+               totalLine = propDesc.prop_name + ": " + Util.styledChar(sign + Util.fixed(propValue,2) + postfix,color);
                if(!prop.modifier.textValue)
                {
                   prop.modifier.textValue = totalLine;
@@ -668,102 +708,6 @@ package survarium.item
          item.tipText = tip;
       }
       
-      protected function getFailModifiers(itemInfo:Object) : Array
-      {
-         var modifiers:Array = itemInfo.modifiers != null ? itemInfo.modifiers : [];
-         var failed:Array = [];
-         var i:uint = 0;
-         var icons:IconContainer;
-         var modifierIcon:Icon;
-         while(i < modifiers.length)
-         {
-            if(modifiers[i].state == ModificationState.DEFECT)
-            {
-               icons = IconContainer.getInstance("modifiers");
-               modifierIcon = icons.getIcon(modifiers[i].icon);
-               failed.push({
-                  name:modifiers[i].name,
-                  props:modifiers[i].props,
-                  icon:modifierIcon,
-                  state:modifiers[i].state,
-                  fix_time_general:modifiers[i].fix_time_general,
-                  fix_cost_general:modifiers[i].fix_cost_general,
-                  fix_cost_gold:modifiers[i].fix_cost_gold
-               });
-            }
-            i++;
-         }
-         this.fillModifiersNames(failed);
-         return failed;
-      }
-      
-      protected function fillModifiersNames(modifiers:Array) : void
-      {
-         var i:uint = 0;
-         var propsText:String;
-         var props:Object;
-         var prop:Object;
-         var propDesc:Object;
-         var postfix:String;
-         var sign:String;
-         var propValue:Number;
-         var color:String;
-         while(i < modifiers.length)
-         {
-            propsText = "";
-            props = modifiers[i].props;
-            trace("props::",propsText,props,this._propsDescriptor);
-            for each(prop in props)
-            {
-               propDesc = this._propsDescriptor.getPropertyDescription(prop.prop_id);
-               if(propDesc)
-               {
-                  if(propDesc.postfix == undefined)
-                  {
-                     propDesc.postfix = "";
-                  }
-                  postfix = propDesc.modifier_type == ModifierType.ADD ? propDesc.postfix : "%";
-                  sign = prop.prop_value >= 0 ? "+" : "";
-                  if(propDesc.modifier_type == undefined)
-                  {
-                     propDesc.modifier_type = ModifierType.INVALID;
-                     propDesc.modifier_type = prop.modifier_type;
-                  }
-                  if(propDesc.modifier_type == ModifierType.INVALID)
-                  {
-                     throw Error("modifier_type at modifier " + modifiers[i].name + " for prop_id " + prop.prop_id + " is invalid");
-                  }
-                  trace("propValue::",propDesc.direction,prop.direction);
-                  propValue = propDesc.modifier_type == ModifierType.ADD ? (prop.prop_value) : prop.prop_value * 100;
-                  color = ModificationRolls.style(propDesc,prop.prop_id,ModificationRolls.value(prop));
-                  propsText += propDesc.prop_name + ": " + Util.styledChar(sign + (int(propValue) == propValue ? propValue.toString() : propValue.toFixed(1)) + postfix,color) + "\n";
-               }
-            }
-            modifiers[i].name = propsText;
-            i++;
-         }
-      }
-      
-      private function getItemBroken(modifiers:Array) : Boolean
-      {
-         if(!modifiers)
-         {
-            return false;
-         }
-         var count:uint = modifiers.length;
-         var i:uint = 0;
-         var modifier:Object;
-         while(i < count)
-         {
-            modifier = modifiers[i];
-            if(modifier.state)
-            {
-               return true;
-            }
-            i++;
-         }
-         return false;
-      }
    }
 }
 

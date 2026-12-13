@@ -1,0 +1,87 @@
+[
+{
+"word": "Damage calculator",
+"context": "title"
+},
+{
+"word": "Damage calculator"
+},
+{
+"word": "Shooter"
+},
+{
+"word": "Weapon"
+},
+{
+"word": "Ammo"
+},
+{
+"word": "Distance to target"
+},
+{
+"word": "Wall in front of the target"
+},
+{
+"word": "Weapon bonuses"
+},
+{
+"word": "Target"
+},
+{
+"word": "Current pain"
+},
+{
+"word": "Armour bonuses"
+},
+{
+"word": "Artefacts, drugs & skills"
+},
+{
+"word": "Measure on a map"
+},
+{
+"word": "Map"
+},
+{
+"word": "Clear points"
+},
+{
+"word": "Shot sequence"
+},
+{
+"word": "Shots one after another at the target above (its armour, drugs and pain). After the last one, the same part again until the target falls."
+},
+{
+"word": "Result"
+},
+{
+"word": "Damage over distance"
+},
+{
+"word": "bullet before armour"
+},
+{
+"word": "after this armour"
+},
+{
+"word": "Every body part, this shot"
+},
+{
+"word": "Every weapon against this target"
+},
+{
+"word": "Same distance, wall, body part, armour and target effects. Each gun uses its best ammo for this target unless you pick \"default ammo\". Click a row to load that gun."
+},
+{
+"word": "Formula"
+},
+{
+"word": "Healing"
+},
+{
+"word": "Previous shot"
+},
+{
+"word": "Next shot"
+}
+]

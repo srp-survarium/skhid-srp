@@ -1,0 +1,26 @@
+name = "packet_recovery"
+patch = 97
+
+[[hook]]
+site = "world_load.loaded"
+handler = "on_loaded"
+order = 1
+
+# after patch 126's and patch 125's end-of-match reports (orders 1 and 2)
+[[hook]]
+site = "match_recovery.close"
+handler = "on_close"
+order = 3
+
+# every frame (after patch 88's music, order 1): a receipt that waited for room
+[[hook]]
+site = "game.tick"
+handler = "on_frame"
+order = 2
+
+# last of the close's hooks (after the reports' and the lobby's, orders 1 to 10): the packets they
+# queued handed to the link before on_finish_match disconnects it (patch 286)
+[[hook]]
+site = "match_recovery.close"
+handler = "on_closed"
+order = 11

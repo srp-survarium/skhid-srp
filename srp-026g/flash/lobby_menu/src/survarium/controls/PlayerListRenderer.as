@@ -85,12 +85,20 @@ package survarium.controls
          invalidateData();
       }
       
+      // Seconds as m:ss.
+      private static function clock(seconds:int) : String
+      {
+         var s:int = seconds % 60;
+         return int(seconds / 60) + ":" + (s < 10 ? "0" : "") + s;
+      }
+
       public function updateData() : void
       {
          var colorTransform:ColorTransform;
          var clr:int;
          if(_data)
          {
+            var board:PlayerList = owner != null ? owner.parent as PlayerList : null;
             this.ui_name.text = _data.name;
             if(_data.online != undefined && _data.online == false)
             {
@@ -104,9 +112,12 @@ package survarium.controls
             this.ui_kills.text = _data.kills;
             this.ui_deaths.text = _data.deaths;
             this.ui_rank.text = _data.rank;
+            // Catch the Battery (PlayerList.held): the score column shows the held time, m:ss; the
+            // server sends the held seconds in the row's score (the hud's Tab list does the same).
+            // Arms Race (PlayerList.ladder): the ladder's kills the row's score carries, as they are.
             if(this.ui_score)
             {
-               this.ui_score.text = _data.score;
+               this.ui_score.text = board != null && board.held ? clock(int(_data.score)) : _data.score;
             }
             if(this.background)
             {
@@ -131,7 +142,8 @@ package survarium.controls
                {
                   this.squad_icon.visible = true;
                   this.squad_icon.gotoAndStop(_data.squad_id);
-                  if(_data.team != TeamSide.ALLY)
+                  // ranked (free for all), every other player is an opponent, squad mates too
+                  if(board != null && board.ranked ? _data.isLocal != true : _data.team != TeamSide.ALLY)
                   {
                      this.ui_name.textColor = 16777215;
                      colorTransform = new ColorTransform();

@@ -1,27 +1,37 @@
 //! The requests about one item (`lobby_requests.md`): its cosmetics
 //! (`46 01`, `02`, `05`), changing a modification (`46 06`..`08`),
-//! upgrading it with a donor (`46 09`) and the repair (`47 03`). The rules
+//! upgrading it with a donor (`46 09`). The rules
 //! are `session::v026g::items_rules`; here is what the client is sent for
 //! each, and what it needs to get out of the state its window is in:
 //!
 //! | request | done | refused |
 //! |---|---|---|
-//! | `46 01` attach | `83 46 01`, then the inventory and the account | `84 46` `st_cannot_upgrade_item`, then the inventory and the account (the window showed the cosmetic in its slot already) |
-//! | `46 02` detach | `83 46 02`, then the same (also for a cosmetic that is gone: sold, Flash's `on_item_sold` asks after the sale) | the same |
+//! | `46 01` attach | `83 46 01`, then the inventory and the account; on a weapon the inventory and the account alone | `84 46` `st_cannot_upgrade_item`, then the inventory and the account (the window showed the cosmetic in its slot already) |
+//! | `46 02` detach | `83 46 02`, then the same (also for a cosmetic that is gone: sold, Flash's `on_item_sold` asks after the sale); on a weapon the inventory and the account alone | the same |
 //! | `46 05` place a decal | nothing: the client wrote the value itself and has no handler for an answer; on a weapon the inventory and the account (patch 47: the lobby builds the weapon again with it) | `84 46`, then the inventory and the account |
 //! | `46 06` window opened | `83 46 06`, and `83 46 07` again for a change not chosen yet | `84 46` `st_cannot_select_rerolled_modification` |
 //! | `46 07` reroll | `83 46 07` and the money | `84 46`, then `83 46 06`: the window is locked until it is filled again |
 //! | `46 08` choose | `83 46 08` (the client changes its copies itself; keeping the old one: the old one into itself) | `84 46`, then `83 46 06` (and `07`) |
 //! | `46 09` craft | `83 46 09`, then the inventory, the account and the money | `83 46 09 FE`: the window waits for a result, and shows `st_cannot_craft_item` for this one |
-//! | `47 03` repair | `83 47 03`, then the inventory (the client leaves the defects on its copy), the account and the money | `84 47` with the rule's text |
 //!
-//! A repair paid in silver for an item with defects takes time: when it is
-//! over the client is told with an important message, `#ir[<item>]`.
+//! There is no repair (the owner, 2026-11-08): `47 03` is not read
+//! (`core`'s unreadable request, `84 47 st_cannot_buy_item`).
+//!
+//! A weapon's upgrades are the weapon kit's (`items_rules`,
+//! `survarium::v026g::weapon_kit`): up to six, sent packed into three
+//! records. The client's own copy of an attach or a detach (`83 46 01`,
+//! `83 46 02`) would write a record of a logical slot into its item, a
+//! fourth beside the decals and the kit (the client's fatal assert), or
+//! take the kit off for its own; so a weapon's change is answered with the
+//! inventory and the account alone, which the client takes as they are
+//! (patch 48's preview waits for the account).
 
 use session::LockExt;
 use session::v026g::items_rules::{self, Detached, ItemError, RerollWindow};
-use session::v026g::{quests, wire};
-use survarium::v026g::lobby::requests::{RepairPayment, id};
+use session::v026g::wire;
+use survarium::v026g::dictionary::Dictionary;
+use survarium::v026g::modifications::{Modifications, item_mods};
+use survarium::v026g::lobby::requests::id;
 use survarium::v026g::lobby::{self, Crafted};
 
 use super::core::{Core, Who};
@@ -39,13 +49,24 @@ impl Core<'_> {
         self.squads_dirty = true;
     }
 
+    /// `host` is a weapon of the account: its upgrades are the weapon
+    /// kit's, answered with the inventory and the account alone.
+    fn is_weapon(&self, who: &Who, host: u32) -> bool {
+        who.account
+            .locked()
+            .item(host)
+            .is_some_and(|item| items_rules::is_weapon(item.dict_id))
+    }
+
     // ------------------------------------------------------- cosmetics
 
     /// `46 01 <kit> <host> <upgrade> <slot> <u64 0>`.
     pub(super) fn attach_upgrade(&mut self, who: &Who, host: u32, upgrade: u32, slot: u8) {
         let attached =
             items_rules::attach_upgrade(&mut who.account.locked(), host, upgrade, slot);
+        let weapon = self.is_weapon(who, host);
         match attached {
+            Ok(_) if weapon => None,
             Ok(attached) => self.send(
                 who.addr,
                 lobby::permitted_upgrade_attached(
@@ -66,8 +87,10 @@ impl Core<'_> {
 
     /// `46 02 <kit> <upgrade> <host>` (the host is patch 30's).
     pub(super) fn detach_upgrade(&mut self, who: &Who, host: u32, upgrade: u32) {
+        let weapon = self.is_weapon(who, host);
         let detached = items_rules::detach_upgrade(&mut who.account.locked(), host, upgrade);
         match detached {
+            Ok(_) if weapon => {}
             // Gone: Flash's on_item_sold, after the sale's answer (the
             // cosmetic came off every item with it). It is off: a refusal
             // would show the player an error for the sale.
@@ -102,14 +125,47 @@ impl Core<'_> {
 
     // ---------------------------------------------------------- reroll
 
+    pub(super) fn sync_item_rolls(&mut self, who: &Who, selected: Option<u32>) {
+        let Some(known) = self.player_mut(who.addr).and_then(|p| p.item_rolls.as_mut()) else {
+            return;
+        };
+        let account = who.account.locked();
+        let mut current = std::collections::BTreeMap::new();
+        let mut rows = Vec::new();
+        for item in &account.inventory {
+            if selected.is_some_and(|id| id != item.item_id)
+                || !item_mods(item.dict_id).is_some_and(|params| params.modifications != 0)
+            {
+                continue;
+            }
+            let cost = Modifications::shared().reroll.price(items_rules::item_level(item.dict_id));
+            let cursor = (item.roll_seed, cost, item.reroll.offer.is_some());
+            if selected.is_some() || known.get(&item.item_id) != Some(&cursor) {
+                rows.push((item.item_id, cursor.0, cursor.1, cursor.2));
+            }
+            current.insert(item.item_id, cursor);
+        }
+        if selected.is_some() {
+            known.append(&mut current);
+        } else {
+            *known = current;
+        }
+        drop(account);
+        for page in rows.chunks(24) {
+            self.send_made(who.addr, lobby::item_rolls(page, selected.is_some()));
+        }
+    }
+
     /// `83 46 06`, and `83 46 07` for a change that waits for its choice.
     fn send_reroll_window(&mut self, who: &Who, window: &RerollWindow) {
+        self.sync_item_rolls(who, Some(window.item_id));
         self.send(
             who.addr,
             lobby::permitted_reroll_window(
                 window.item_id,
-                window.regular_cost,
-                window.premium_cost,
+                window.cost,
+                // Nothing is paid in gold.
+                0,
                 window.changed,
             ),
         );
@@ -145,17 +201,14 @@ impl Core<'_> {
         }
     }
 
-    /// `46 07 <item> <modification> <gold>`.
-    pub(super) fn reroll_modifier(&mut self, who: &Who, item_id: u32, modification: u32, gold: bool) {
+    /// `46 07 <item> <modification>`.
+    pub(super) fn reroll_modifier(&mut self, who: &Who, item_id: u32, modification: u32) {
         let rolled = {
             let mut account = who.account.locked();
             items_rules::reroll(
                 &mut account,
                 item_id,
                 modification,
-                gold,
-                quests::now(),
-                &mut self.rng,
             )
             .map(|rolled| (rolled, wire::money(&account)))
         };
@@ -170,12 +223,13 @@ impl Core<'_> {
                     );
                 } else {
                     log::info!(
-                        "{} changes modification {modification} of item {item_id} for {:?}",
+                        "{} changes modification {modification} of item {item_id} for {} silver",
                         who.name,
                         rolled.paid
                     );
                 }
                 self.accounts.mark_dirty(who.account_id);
+                self.sync_item_rolls(who, Some(item_id));
                 self.send(
                     who.addr,
                     lobby::permitted_reroll_result(item_id, rolled.choices, rolled.reroll_seconds),
@@ -183,7 +237,7 @@ impl Core<'_> {
                 self.send(who.addr, money);
                 if let Some(player) = self.player_mut(who.addr) {
                     let account = who.account.locked();
-                    player.money_sent = (account.generic_money, account.premium_money);
+                    player.money_sent = account.generic_money;
                 }
             }
             Err(error) => {
@@ -217,6 +271,7 @@ impl Core<'_> {
                     self.squads_dirty = true;
                 }
                 let window = chosen.window;
+                self.sync_item_rolls(who, Some(window.item_id));
                 let (changed, wait) = window.changed.unwrap_or((chosen.new_modification, 0));
                 debug_assert_eq!(changed, chosen.new_modification);
                 self.send(
@@ -225,9 +280,21 @@ impl Core<'_> {
                         item_id,
                         chosen.old_modification,
                         chosen.new_modification,
-                        [window.regular_cost, window.premium_cost, wait],
+                        [window.cost, 0, wait],
                     ),
                 );
+                // The client changes its copies of the item, but shows a kit's ammo bags, pockets
+                // and weight again only with the account (`on_profile_changed` 0x222330): a
+                // worn item's change is sent with it, as a move is.
+                let worn = who
+                    .account
+                    .locked()
+                    .kits
+                    .iter()
+                    .any(|kit| kit.slot_of(item_id).is_some());
+                if worn && chosen.new_modification != chosen.old_modification {
+                    self.item_changed(who);
+                }
             }
             Err(error) => {
                 self.refuse_item(who, id::INVENTORY, "a modification's choice", error);
@@ -238,8 +305,29 @@ impl Core<'_> {
 
     // ----------------------------------------------------------- craft
 
-    /// `46 09 <item> <donor> <gold>`.
-    pub(super) fn craft(&mut self, who: &Who, item_id: u32, donor: u32, gold: bool) {
+    /// `46 0B <item>`: the item switched to its other form; the account
+    /// answers it, as after a move. Not for a worn item while the account
+    /// waits for or plays a match (`visor-switch.md`: the lobby only).
+    pub(super) fn switch_form(&mut self, who: &Who, item_id: u32) {
+        let busy = self.player(who.addr).is_some_and(|player| {
+            player.queued_since.is_some()
+                || player.in_match.is_some_and(|id| self.matches.contains_key(&id))
+        });
+        let switched = items_rules::switch_form(
+            &mut who.account.locked(),
+            Dictionary::shared(),
+            item_id,
+            busy,
+        );
+        match switched {
+            Ok(form) => log::info!("{} switched item {item_id} to dict {form}", who.name),
+            Err(why) => log::info!("{}: a switch of item {item_id} refused: {why}", who.name),
+        }
+        self.item_changed(who);
+    }
+
+    /// `46 09 <item> <donor>`.
+    pub(super) fn craft(&mut self, who: &Who, item_id: u32, donor: u32) {
         let queued = self
             .player(who.addr)
             .is_some_and(|player| player.queued_since.is_some());
@@ -247,51 +335,21 @@ impl Core<'_> {
             &mut who.account.locked(),
             item_id,
             donor,
-            gold,
             queued,
-            quests::now(),
-            &mut self.rng,
         );
         match crafted {
             Ok(crafted) => {
                 log::info!("{} upgraded item {item_id} with {donor}: {crafted:?}", who.name);
-                self.send_made(who.addr, lobby::permitted_crafted(item_id, crafted));
+                self.sync_item_rolls(who, Some(item_id));
+                self.send(who.addr, lobby::permitted_crafted(item_id, crafted));
                 self.item_changed(who);
             }
             Err(why) => {
+                self.sync_item_rolls(who, Some(item_id));
                 log::info!("{}: an upgrade of item {item_id} refused: {why}", who.name);
-                self.send_made(who.addr, lobby::permitted_crafted(item_id, Crafted::Failed));
+                self.sync_item_rolls(who, Some(item_id));
+                self.send(who.addr, lobby::permitted_crafted(item_id, Crafted::Failed));
             }
         }
-    }
-
-    // ---------------------------------------------------------- repair
-
-    /// `47 03 <item> <kind> [<kit item>]`.
-    pub(super) fn repair(&mut self, who: &Who, item_id: u32, payment: RepairPayment) {
-        let repaired =
-            items_rules::repair(&mut who.account.locked(), item_id, payment, quests::now());
-        match repaired {
-            Ok(repaired) => {
-                self.send_made(who.addr, lobby::permitted_repaired(item_id, repaired));
-                self.item_changed(who);
-            }
-            Err(error) => {
-                self.refuse_item(who, id::SHOP, &format!("a repair of item {item_id}"), error)
-            }
-        }
-    }
-
-    /// The pass of every tick: the repairs of a player in the lobby that
-    /// are over are told to its client (`#ir[<item>]`), which unlocks the
-    /// item.
-    pub(super) fn item_timers(&mut self, who: &Who) {
-        let done = items_rules::finish_repairs(&mut who.account.locked(), quests::now());
-        if done.is_empty() {
-            return;
-        }
-        self.accounts.mark_dirty(who.account_id);
-        let notices: Vec<_> = done.into_iter().map(items_rules::repaired_notice).collect();
-        self.notify(who, &notices);
     }
 }

@@ -16,13 +16,15 @@ mouse button? Scroll shouldn't work though".
   character view: the right button (and the 5th and 7th) turns at once; the left button
   turns once it has moved more than 8 units, so a click on a kit still picks it. During the
   drag the cursor is off the screen (a drag begun on a kit picks nothing) and it is back where
-  the drag began at the release.
+  the drag began at the release. Not while the main menu (Esc) is open over the kits: its
+  moves and clicks are its pointer's (kit-change-before-start.md).
 - **Effect (the owner, after the first test, 2026-10-21: "sometimes you can see inside of
   models"; "still orbit around eyes but take a pose into consideration"):** the camera stays
   at the corpse's eyes and the drag turns it as the head would turn, relative to the head's
   own pose, read every frame (the head bone's transform, player+44Ch): left/right about the
   head's up, then up/down about the turned right, the step of the player's own mouse look
-  (sensitivity, invert). No per-pose tables: whatever pose the body falls in, the look stays
+  (sensitivity, invert; since patch 112 with 16:9's height over width at every window while
+  "Lock vertical sensitivity" is ticked, the vertical sensitivity at 1:1 when it is not). No per-pose tables: whatever pose the body falls in, the look stays
   in a cone in front of the face: at most **70 degrees to either side, 60 up, 40 down** of
   the face's forward (40 down stays short of the chest; to be tuned in the game). Releasing
   the button stops; the view stays where it was turned until the respawn. Not an orbit.

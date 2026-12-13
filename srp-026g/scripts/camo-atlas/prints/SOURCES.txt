@@ -1,0 +1,14 @@
+Ahegao Brushstrokes (3194) uses the complete 720 × 720 JPEG supplied by the owner.
+https://www.reddit.com/r/Animemes/comments/byf8oz/ahegao_brushstrokes/
+https://i.redd.it/aym3kxhjk8331.jpg
+Source SHA-256: 23ba21acf6dde39320964da56bfbd71d5b0a52e030c3d29ca206f1653a15b76b
+Converted to lossless RGB WebP. Artist and licence unverified.
+
+Letov Collage (3204) is a collage by Egor Letov, photographed from Natalia Chumakova's archive and
+shown in The City's article on the exhibition «Трава по пояс» (Voznesensky Center).
+https://thecity.m24.ru/articles/16645
+https://thecity.m24.ru/b/d/SYketSiveY0_JPLXfurQC04VAxhsdX2wkIdGMmtJvlX_49eCzXzJFQrlYMY7JVR6WoTD2DI04RDHeM3PN6f3GWEN5xZVlR0M=YvowNKrG9yZQ0rvKxc-hrg.jpg
+Source SHA-256: 1c9a2761136e7908091e113099f3bd37c4494df5802c8b2b7839a289278c5fb2 (1200 × 1200 JPEG)
+Made seamless by joining opposite edges along minimum-cost seams through a 300 px overlap with an
+8 px feather; the 900 px repeat was resampled to 768 × 768. Lossless RGB WebP. Artist's rights,
+licence not stated.

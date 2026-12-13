@@ -1,0 +1,12 @@
+# Patch 226: the IK solver's sixteen locator names made without vsnprintf,
+# the same strings (locator_names_026g.asm). Only the decisions: the site
+# and the code.
+name = "locator_names"
+patch = 226
+
+# fixed_string<32>::createf 0x20B410, whole (its only caller set_weapon_locators 0x392AE0, every restore)
+[[hook]]
+site = "fixed_string.createf"
+source = "locator_names_026g.asm"
+symbol = "locator_names_createf"
+limit = 160

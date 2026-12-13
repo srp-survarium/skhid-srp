@@ -1,6 +1,6 @@
 //! Research (mode 5) units against the floors of their maps: where a
 //! standing player counts as inside a unit (exe patch 53's test,
-//! `research_rule_026g.c` `inside_shape`), on what floors.
+//! `research-rule` `inside_shape`), on what floors.
 //!
 //! ```text
 //! mapdata-zones --db <resources.db> --patch <resources.db.patch_12> ... [--config <path>]...
@@ -10,8 +10,9 @@
 //! archives give. For each unit it samples its shapes' footprints (widened by
 //! the capsule's reach) every `--step` metres, finds every walkable face of
 //! the walker mesh in each column (`walk` faces, and `by slope` ones up to
-//! 60°), and stands a player there (his transform is his feet, his capsule
-//! 1.8 m tall and the config's `capture_reach` round, as patch 53 tests).
+//! the game's 55°, `grid::Body`), and stands a player there (his transform
+//! is his feet, his capsule 1.8 m tall and the config's `capture_reach`
+//! round, as patch 53 tests).
 //! The heights at which he counts as inside are grouped into floors (faces
 //! within `--gap` of one another, so a ramp or stairs are one floor). The
 //! lowest floor is the unit's own; any other is printed as `ABOVE`: a report
@@ -23,7 +24,7 @@ use std::process::ExitCode;
 
 use binary_config_parser::ConfigValue;
 use clap::Parser;
-use mapdata::{MapData, Materials, Resources, WalkerBehaviour};
+use mapdata::{Body, MapData, Materials, Resources, WalkerBehaviour};
 
 #[derive(Parser)]
 #[command(about = "Research units against the floors of their maps")]
@@ -51,9 +52,8 @@ struct Cli {
     strict: bool,
 }
 
-/// A player's capsule (`grid::Body`, research_rule_026g.c's defaults).
+/// A player's capsule (research-rule's defaults; the steepest ground is `grid::Body`'s).
 const HALF_HEIGHT: f32 = 0.9;
-const MIN_GROUND_NORMAL_Y: f32 = 0.5;
 
 struct Shape {
     kind: i32,
@@ -92,7 +92,7 @@ impl Shape {
         }
     }
 
-    /// research_rule_026g.c's inside_shape: a capsule standing on `feet`,
+    /// research-rule's inside_shape: a capsule standing on `feet`,
     /// `2 * half_height` tall and `reach` round, overlaps the shape.
     fn inside(&self, feet: [f32; 3], reach: f32, half_height: f32) -> bool {
         let (mut lo, mut hi) = (feet[1] + reach, feet[1] + 2.0 * half_height - reach);
@@ -321,7 +321,7 @@ fn run(cli: &Cli) -> Result<bool, Box<dyn std::error::Error>> {
 }
 
 /// The height of a face over (x, z), if (x, z) is over it and the face is
-/// ground (`walk`, or `by slope` up to 60°).
+/// ground (`walk`, or `by slope` up to `Body::min_ground_normal_y`).
 fn face_height(t: &mapdata::Triangle, x: f32, z: f32) -> Option<f32> {
     let [a, b, c] = t.v;
     let (e1, e2) = (
@@ -337,7 +337,8 @@ fn face_height(t: &mapdata::Triangle, x: f32, z: f32) -> Option<f32> {
     if len == 0.0 || n.1.abs() < 1e-6 {
         return None;
     }
-    if t.walker == WalkerBehaviour::BySlope && n.1.abs() / len < MIN_GROUND_NORMAL_Y {
+    if t.walker == WalkerBehaviour::BySlope && n.1.abs() / len < Body::client().min_ground_normal_y
+    {
         return None;
     }
     let det = (b.x - a.x) * (c.z - a.z) - (c.x - a.x) * (b.z - a.z);

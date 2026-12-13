@@ -39,7 +39,7 @@ impl World {
         client.decoded.clear();
         client.ids.clear();
         client.sign_in_as_held(session_id);
-        self.clients[index] = (format!("127.0.0.1:{port}").parse().unwrap(), client);
+        self.clients[index] = (udp_transport::relay::Peer::direct(format!("127.0.0.1:{port}").parse().unwrap()), client);
         self.settle();
     }
 
@@ -201,9 +201,9 @@ fn the_ranking_page_is_right_after_a_restart_and_a_new_player() {
 }
 
 /// The sign-in's ordered pushes for a game that holds the shop.
-const SECOND_SIGN_IN: [u8; 21] = [
+const SECOND_SIGN_IN: [u8; 24] = [
     0x8F, 0x90, 0x8B, 0x96, 0x8E, 0x8D, 0x94, 0x8A, 0x8E, 0x89, 0x87, 0x8C, 0x92, 0x9C, 0x9D, 0x9B,
-    0x85, 0x91, 0xA3, 0xA3, 0x99,
+    0x85, 0x91, 0x91, 0x91, 0x91, 0xA3, 0xA3, 0x99,
 ];
 
 fn ordered(ids: &[u8]) -> Vec<u8> {
@@ -218,12 +218,12 @@ fn the_daily_bonus_is_in_the_clients_order_byte_for_byte() {
     let mut world = World::new();
     let alice = world.connect("Alice");
     // One day, nothing won; a stack (the flag FIRST), item id 0, dict
-    // 0xD7, 50 of it; no modifications, no upgrades; not given; the
+    // 0xD6 (silver), 0 of it (no reward: its gold is gone); no modifications, no upgrades; not complete; the
     // welcome window. 17 bytes, and the client reads 17.
     assert_eq!(
         world.last_pushed(alice, 0x99),
         [
-            0x99, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xD7, 0x00, 0x32, 0x00, 0x00, 0x00,
+            0x99, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xD6, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x01
         ]
     );
@@ -256,7 +256,7 @@ fn a_game_that_connects_again_after_a_restart_takes_the_whole_sign_in_again() {
     assert_eq!(
         world.last_pushed(alice, 0x99),
         [
-            0x99, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xD7, 0x00, 0x32, 0x00, 0x00, 0x00,
+            0x99, 0x01, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0xD6, 0x00, 0x00, 0x00, 0x00, 0x00,
             0x00, 0x00, 0x00, 0x00
         ]
     );

@@ -3,13 +3,22 @@ package survarium.controls
    import flash.display.Bitmap;
    import flash.display.BitmapData;
    import flash.display.MovieClip;
+   import flash.events.Event;
    import flash.geom.Point;
    import flash.geom.Rectangle;
    import flash.utils.Dictionary;
    import scaleform.clik.layout.LayoutData;
-   
+   import survarium.modes.ArtefactHuntState;
+   import survarium.modes.FrozenPlaces;
+   import survarium.modes.RevealedPlaces;
+
+   // Whether a minimap shows is its owner's (the HUD: the setting's position, and the map): a
+   // Minimap never sets its own visible. It says whether it has a map (hasMap) and dispatches
+   // MAP_LOADED when setProps loads one.
    public class Minimap extends MovieClip
    {
+      
+      public static const MAP_LOADED:String = "minimapMapLoaded";
       
       public var minimap:MovieClip;
       
@@ -22,8 +31,6 @@ package survarium.controls
       public var compass_border:MovieClip;
       
       private const to_dir:Number = 57.29577951308232;
-      
-      private var level_03_map:BitmapData = new minimap_base();
       
       protected var _cx:Number = 1;
       
@@ -56,26 +63,41 @@ package survarium.controls
          "player_local":PlayerLocal,
          "battery_spawn":SpawnIcon,
          "resupply":ResupplyIcon,
-         "research_point":ResearchMinimapPoint
+         "research_point":ResearchMinimapPoint,
+         "artefact_hunt_artefact":ArtefactMinimapPoint
       };
       
-      protected var _levels:Object = {
-         "level_01":new minimap_rudnya(),
-         "level_02":new minimap_school(),
-         "level_03":level_03_map,
-         "level_04":new minimap_zavod(),
-         "test":level_03_map,
-         "level_03_evn":level_03_map,
-         "level_03_rain":level_03_map,
-         "level_05":new minimap_fort(),
-         "level_06":new Map_06(),
-         "level_07":new Map_07(),
-         "level_08":new Map_08(),
-         "level_09":new Map_09(),
-         "v011e_level_04":new minimap_zv11e(),
-         "v011e_level_03":new minimap_bv11()
+      private static const MAP_CLASSES:Object = {
+         "level_01":minimap_rudnya,
+         "level_02":minimap_school,
+         "level_03":minimap_base,
+         "level_04":minimap_zavod,
+         "test":minimap_base,
+         "level_03_evn":minimap_base,
+         "level_03_rain":minimap_base,
+         "level_05":minimap_fort,
+         "level_06":Map_06,
+         "level_07":Map_07,
+         "level_08":Map_08,
+         "level_09":Map_09,
+         "v032a_level_09":Map_09,
+         "v044a_level_09":minimap_v044a_level_09,
+         "v011e_level_04":minimap_zv11e,
+         "v011e_level_03":minimap_bv11,
+         "cs_mp_bath":minimap_cs_mp_bath,
+         "cs_mp_military_1":minimap_cs_mp_military_1,
+         "cs_training_camp":minimap_cs_training_camp,
+         "cs_mp_rembasa":minimap_cs_mp_rembasa,
+         "soc_ug_station":minimap_soc_ug_station,
+         "soc_ug_depository":minimap_soc_ug_depository,
+         "cs_mp_firestation":minimap_cs_mp_firestation,
+         "cop_close_combat":minimap_cop_close_combat
       };
       
+      // The corner and Tab maps display the same unmodified bitmap. Keep only the current map
+      // in this HUD movie, including when two level names use the same image.
+      private static var currentMap:BitmapData;
+
       protected var _objects:Dictionary = new Dictionary(true);
       
       protected var _objects_static:Dictionary = new Dictionary(true);
@@ -96,18 +118,58 @@ package survarium.controls
       
       protected var _mapVisibleRectangle:Rectangle = null;
       
-      // Research (mode 5): the units, kept among the exe's objects
-      // (setResearchUnits); the exe's last objects to add them to.
-      protected var _researchUnits:Array = [];
+      // A mode's own objects, kept among the exe's (setResearchUnits: Research's units;
+      // setArtefactHunt: Artifact Hunt's bases and artefact); the exe's last objects to add them to.
+      protected var _modeObjects:Array = [];
       
       protected var _exeObjects:Object = [];
       
       public static const RESEARCH_ID:int = 0x7000;
+
+      // Artifact Hunt's: a base HUNT_BASE_ID + its team, the artefact HUNT_ARTEFACT_ID.
+      public static const HUNT_BASE_ID:int = 0x7100;
+
+      public static const HUNT_ARTEFACT_ID:int = 0x7110;
+
+      // Catch the Artifact's lying artefacts: CATCH_BATTERY_ID + the artefact's number.
+      public static const CATCH_BATTERY_ID:int = 0x7120;
+
+      // Catch the Artifact (HUD.set_game_type with mode 19).
+      private var _catchBattery:Boolean = false;
+
+      // Catch the Artifact: the places that carry an artefact (HUD.catch_battery_update; the exe lists
+      // them for everyone); each one's icon is marked as Artifact Hunt's carrier's
+      // (MinimapObjectPlayer.carrying), the local player's own arrow ringed (CarryRing) while he is one.
+      private var _catchCarriers:Array = [];
+
+      // Artifact Hunt: the carrier's place (an icon's player_id), -1 none; his icon is marked
+      // (MinimapObjectPlayer.carrying).
+      protected var _carrier:int = -1;
+      private var _localRing:CarryRing;
+
+      // Freeze Tag (HUD.freeze_tag_rows): the places frozen; a frozen teammate's icon is ice blue
+      // (MinimapObjectPlayer.frozen), an enemy's as it is.
+      protected var _frozen:FrozenPlaces = FrozenPlaces.NONE;
+
+      // Freeze Tag (HUD.freeze_tag_revealed): the places revealed, a team's last one fighting; an
+      // enemy's icon of one is marked red (MinimapObjectPlayer.revealed). The HUD tells the Tab map, and the corner minimap by HUD.REVEALED_ON_MINIMAP.
+      protected var _revealed:RevealedPlaces = RevealedPlaces.NONE;
+
+      // The players' names by place (setPlayerNames: the Tab list's rows, id the place, which is an
+      // icon's player_id) and whether they show over the icons (namesShown, HUD.showMapNames: the Tab
+      // map by Alt and "Names on map", the corner minimap by "Names on minimap").
+      protected var _names:Object = {};
+
+      protected var _namesShown:Boolean = false;
+
+      // A map hidden by its setting or by Tab is held for player updates. It keeps
+      // the last players' (setPlayersData) and the local player's (updatePlayerPos) and draws them
+      // when it shows again. Null while the map follows every update.
+      private var _held:HeldUpdates = null;
       
       public function Minimap()
       {
          super();
-         visible = false;
          mouseChildren = false;
          mouseEnabled = false;
          this.minimap.map_ground.addChild(this._mapBitmap);
@@ -147,6 +209,50 @@ package survarium.controls
             "posX":14.23,
             "posY":-42.196
          };
+         // The STALKER maps (srp-026g/scripts/stalker-maps/ui_images.py; the frame of
+         // resource-porter's render_minimap.py, docs/notes/stalker-maps.md).
+         this._minimapProps.cs_mp_bath = {
+            "size":73.143,
+            "posX":-7.02,
+            "posY":15.03
+         };
+         this._minimapProps.cs_mp_military_1 = {
+            "size":141.527,
+            "posX":-5.845,
+            "posY":12.13
+         };
+         // Framed on the crater wall + 15 m (render_minimap.py --frame-outline training-arena.tsv).
+         this._minimapProps.cs_training_camp = {
+            "size":79.709,
+            "posX":18.685,
+            "posY":6.53
+         };
+         this._minimapProps.cs_mp_rembasa = {
+            "size":89.164,
+            "posX":2.285,
+            "posY":-7.7
+         };
+         this._minimapProps.soc_ug_station = {
+            "size":139.055,
+            "posX":170.25,
+            "posY":-53.8
+         };
+         this._minimapProps.soc_ug_depository = {
+            "size":73.143,
+            "posX":30.285,
+            "posY":6.97
+         };
+         // stalker-maps-2's Fire Station (the frame of render_minimap.py on what a walker reaches, the added ways up too).
+         this._minimapProps.cs_mp_firestation = {
+            "size":73.143,
+            "posX":-8.48,
+            "posY":14.84
+         };
+         this._minimapProps.cop_close_combat = {
+            "size":73.143,
+            "posX":-418.415,
+            "posY":-355.897
+         };
          this._minimapProps.level_05 = {
             "size":90,
             "posX":-1.096,
@@ -172,6 +278,11 @@ package survarium.controls
             "posX":0,
             "posY":-5
          };
+         // London (v0.32), pack london-v032: London's minimap and frame (0.32a4's map_09.png is the same picture).
+         this._minimapProps.v032a_level_09 = this._minimapProps.level_09;
+         // London (v0.42), pack london-v042: 0.44a5's own minimap of the reworked map in London's frame (0.44a5's
+         // hud has the same frame for level_09).
+         this._minimapProps.v044a_level_09 = this._minimapProps.level_09;
          this._minimapProps.level_03_rain = this._minimapProps.level_03;
          this._minimapProps.level_03_evn = this._minimapProps.level_03;
       }
@@ -188,7 +299,102 @@ package survarium.controls
       
       public function setPlayersData(value:Object) : void
       {
+         if(this._held)
+         {
+            this._held.players = value;
+            return;
+         }
          this.setData(value);
+      }
+
+      public function get held() : Boolean
+      {
+         return this._held != null;
+      }
+
+      // Held, updates wait (the last of each kind); released, the last ones are drawn at once, the
+      // local player's first (the players' icons are told apart against its team), as if it had
+      // followed them.
+      public function set held(value:Boolean) : void
+      {
+         if(value == this.held)
+         {
+            return;
+         }
+         if(value)
+         {
+            _held = new HeldUpdates();
+            // A carrier or a frozen/revealed place can change before the next player update.
+            _held.players = this._data;
+            return;
+         }
+         var updates:HeldUpdates = this._held;
+         _held = null;
+         if(updates.local)
+         {
+            this.updatePlayerPos(updates.local[0],updates.local[1],updates.local[2],updates.local[3]);
+         }
+         if(updates.players)
+         {
+            this.setData(updates.players);
+         }
+      }
+
+      // The Tab list's rows ({id, name}, root.list_set_players): a name for each place listed.
+      public function setPlayerNames(rows:Array) : void
+      {
+         this._names = {};
+         for each(var row:Object in rows)
+         {
+            this._names[row.id] = row.name;
+         }
+         this.showNames();
+      }
+
+      public function get namesShown() : Boolean
+      {
+         return this._namesShown;
+      }
+
+      public function set namesShown(value:Boolean) : void
+      {
+         if(this._namesShown == value)
+         {
+            return;
+         }
+         _namesShown = value;
+         this.showNames();
+      }
+
+      // The name a player's icon shows: its place's while the names are shown, never the local
+      // player's own, none for a place the list has no row for.
+      private function shownName(player:Object) : String
+      {
+         if(!this._namesShown || Boolean(player.is_local_player))
+         {
+            return null;
+         }
+         var name:* = this._names[player.player_id];
+         return name is String && name != "" ? name : null;
+      }
+
+      // Each player icon of the last update shows the name it should (an icon keeps its label and
+      // changes it only when the name does).
+      private function showNames() : void
+      {
+         var icon:MinimapObjectPlayer;
+         if(!this._data)
+         {
+            return;
+         }
+         for each(var player:Object in this._data)
+         {
+            icon = this._objects[player.player_id] as MinimapObjectPlayer;
+            if(icon)
+            {
+               icon.showName(this.shownName(player));
+            }
+         }
       }
       
       // Research's units (HUD.research_update): [{cp_id, pos_x, pos_y, owner,
@@ -197,10 +403,10 @@ package survarium.controls
       {
          var i:int = 0;
          var point:ResearchMinimapPoint;
-         this._researchUnits = [];
+         this._modeObjects = [];
          while(i < units.length)
          {
-            this._researchUnits.push({
+            this._modeObjects.push({
                "id":RESEARCH_ID + units[i].cp_id,
                "type":"research_point",
                "pos_x":units[i].pos_x,
@@ -221,6 +427,113 @@ package survarium.controls
          }
       }
       
+      // Artifact Hunt (mode 13, HUD.artefact_hunt_update): the bases (the game's own team's
+      // highlighted while its viewed player carries, 0.46c2's base_highlighted), the artefact while it
+      // lies, the carrier's icon marked; null takes them away.
+      public function setArtefactHunt(state:ArtefactHuntState) : void
+      {
+         var carrier:int = state == null ? -1 : state.carrier;
+         this._modeObjects = [];
+         if(state != null)
+         {
+            for each(var base:Object in state.bases)
+            {
+               this._modeObjects.push({
+                  "id":HUNT_BASE_ID + base.team,
+                  "type":!state.isOwn(base.team) ? "base_enemy" : (state.viewerCarries ? "base_highlighted" : "base"),
+                  "pos_x":base.x,
+                  "pos_y":base.y
+               });
+            }
+            if(state.artefact == ArtefactHuntState.LYING)
+            {
+               this._modeObjects.push({
+                  "id":HUNT_ARTEFACT_ID,
+                  "type":"artefact_hunt_artefact",
+                  "pos_x":state.x,
+                  "pos_y":state.y
+               });
+            }
+         }
+         this.setObjectData(this._exeObjects);
+         this._localRing = CarryRing.update(this.minimap.player,this._localRing,state != null && state.viewerCarries);
+         if(carrier != this._carrier)
+         {
+            this._carrier = carrier;
+            if(this._data && !this._held)
+            {
+               this.setData(this._data);
+            }
+         }
+      }
+
+      public function get catchBattery() : Boolean
+      {
+         return this._catchBattery;
+      }
+
+      // A change draws the players again.
+      public function set catchBattery(value:Boolean) : void
+      {
+         if(value == this._catchBattery)
+         {
+            return;
+         }
+         _catchBattery = value;
+         if(this._data && !this._held)
+         {
+            this.setData(this._data);
+         }
+      }
+
+      // Catch the Artifact (HUD.catch_battery_update): the lying artefacts ({x, y}, the exe's minimap
+      // coordinates), drawn as Artifact Hunt's lying artefact ("artefact_hunt_artefact"), and the
+      // carriers' places; [] and [] take them away.
+      public function setCatchBattery(batteries:Array, carriers:Array) : void
+      {
+         this._modeObjects = [];
+         for(var i:int = 0; i < batteries.length; i++)
+         {
+            this._modeObjects.push({
+               "id":CATCH_BATTERY_ID + i,
+               "type":"artefact_hunt_artefact",
+               "pos_x":batteries[i].x,
+               "pos_y":batteries[i].y
+            });
+         }
+         this.setObjectData(this._exeObjects);
+         var changed:Boolean = carriers.join(",") != this._catchCarriers.join(",");
+         this._catchCarriers = carriers;
+         if(changed && this._data && !this._held)
+         {
+            this.setData(this._data);
+         }
+         this.ringCatchCarrier();
+      }
+
+      // The local player's arrow ringed while he carries an artefact in Catch the Artifact.
+      private function ringCatchCarrier() : void
+      {
+         var carries:Boolean = false;
+         if(this._catchBattery && this._data)
+         {
+            for(var i:int = 0; i < this._data.length; i++)
+            {
+               var player:Object = this._data[i];
+               if(Boolean(player.is_local_player) && this.catchCarrier(player.player_id))
+               {
+                  carries = true;
+               }
+            }
+         }
+         this._localRing = CarryRing.update(this.minimap.player,this._localRing,carries);
+      }
+
+      private function catchCarrier(place:*) : Boolean
+      {
+         return this._catchBattery && this._catchCarriers.indexOf(int(place)) >= 0;
+      }
+
       public function setObjectData(exeObjects:Object) : void
       {
          var _obj:Object = null;
@@ -232,7 +545,7 @@ package survarium.controls
             value.push(exeObjects[i]);
             i++;
          }
-         value = value.concat(this._researchUnits);
+         value = value.concat(this._modeObjects);
          i = 0;
          while(i < value.length)
          {
@@ -250,34 +563,68 @@ package survarium.controls
          this.clear_objects(this._objects_static);
          this.update_objects();
       }
+
+      public function set frozen(places:FrozenPlaces) : void
+      {
+         if(places == this._frozen)
+         {
+            return;
+         }
+         _frozen = places;
+         if(this._data && !this._held)
+         {
+            this.setData(this._data);
+         }
+      }
       
+      public function set revealed(places:RevealedPlaces) : void
+      {
+         if(places == this._revealed)
+         {
+            return;
+         }
+         _revealed = places;
+         if(this._data && !this._held)
+         {
+            this.setData(this._data);
+         }
+      }
+
       public function clear_minimap() : void
       {
          var _inst:MinimapObject = null;
+         if(this._held)
+         {
+            _held = new HeldUpdates();
+         }
+         // no players to draw again (frozen, setArtefactHunt) until the next update
+         this._data = null;
          this._objects = new Dictionary(true);
          this._objects_static = new Dictionary(true);
-         this._researchUnits = [];
+         this._modeObjects = [];
          this._exeObjects = [];
+         this._carrier = -1;
+         this._catchCarriers = [];
          var i:int = 0;
          while(i < this._renderers.length)
          {
             _inst = this._renderers[i];
-            if(_inst is MinimapObjectBasix)
+            if(_inst.parent != null)
             {
-               this.minimap.removeChild(_inst);
-            }
-            else
-            {
-               this.minimap._players.removeChild(_inst);
+               _inst.parent.removeChild(_inst);
             }
             i++;
          }
+         // a second clear (the next match's) no longer finds the last match's icons
+         this._renderers = new Vector.<MinimapObject>();
       }
       
+      // A player's icon follows the data of every update: the local team
+      // (update_local_player) can come after the other players, as for a game
+      // that joined late, whose allies are in the world before it spawns.
       private function setData(value:Object) : void
       {
          var _obj:Object = null;
-         var _inst:MinimapObjectPlayer = null;
          var tp:String = null;
          this._data = value;
          var l:uint = uint(this._data.length);
@@ -286,65 +633,64 @@ package survarium.controls
          while(i < l)
          {
             _obj = this._data[i];
-            _inst = this._objects[_obj.player_id];
-            if(_obj.is_carrying_item == undefined)
+            tp = this.playerIcon(_obj);
+            if(!(this._objects[_obj.player_id] is (this._icons[tp] as Class)))
             {
-               _obj.is_carrying_item = false;
-            }
-            if(Boolean(_inst) && _obj.is_carrying_item != _inst.isCarryingItem)
-            {
-               trace("clearObject::",_obj.player_id,i,_obj.is_carrying_item,_inst.isCarryingItem);
-               this.clear_object(_obj.player_id);
-            }
-            if(!this._objects[_obj.player_id])
-            {
-               if(_obj.team == this._my_team && Boolean(_obj.is_local_player))
-               {
-                  tp = "player_local";
-               }
-               else if(_obj.team == this._my_team && Boolean(_obj.is_carrying_item))
-               {
-                  tp = _obj.is_squad_player == true ? "player_carry_squad" : "player_carry";
-               }
-               else if(_obj.is_squad_player == true)
-               {
-                  tp = "player_squad";
-               }
-               else
-               {
-                  tp = _obj.team == this._my_team ? "player_blue" : "player_red";
-               }
                trace("register::",_obj.player_id,tp,_obj.team,this._my_team,_obj.type);
-               this.registerObject(_obj.player_id,tp,_obj.player_pos_x,_obj.player_pos_y,this._objects,_obj.type,_obj.is_carrying_item);
+               this.registerObject(_obj.player_id,tp,_obj.player_pos_x,_obj.player_pos_y,this._objects,_obj.type);
             }
             else
             {
                trace("update::",_obj.player_id);
+               MinimapObjectPlayer(this._objects[_obj.player_id]).type = _obj.type;
                this.updateObjectPos(_obj.player_id,_obj.player_pos_x,_obj.player_pos_y,0,this._objects);
             }
+            MinimapObjectPlayer(this._objects[_obj.player_id]).carrying = _obj.player_id == this._carrier || this.catchCarrier(_obj.player_id);
+            MinimapObjectPlayer(this._objects[_obj.player_id]).frozen = this.frozenTeammate(_obj);
+            MinimapObjectPlayer(this._objects[_obj.player_id]).revealed = this.revealedEnemy(_obj);
             i++;
          }
          this.clear_objects(this._objects);
-         this.update_objects();
-      }
-      
-      private function clear_object(target:int) : void
-      {
-         var _inst:MinimapObject = null;
-         if(Boolean(this._objects[target]))
+         if(this._namesShown)
          {
-            _inst = this._objects[target];
-            delete this._objects[target];
-            this._renderers.splice(this._renderers.indexOf(_inst),1);
-            if(_inst is MinimapObjectBasix)
-            {
-               this.minimap.removeChild(_inst);
-            }
-            else
-            {
-               this.minimap._players.removeChild(_inst);
-            }
+            this.showNames();
          }
+         this.update_objects();
+         if(this._catchBattery)
+         {
+            this.ringCatchCarrier();
+         }
+      }
+
+      // An enemy of the local player who is revealed (the exe lists him whatever his spotted time).
+      private function revealedEnemy(player:Object) : Boolean
+      {
+         return player.team != this._my_team && this._revealed.has(player.player_id);
+      }
+
+      // A teammate of the local player (not himself) who is frozen.
+      private function frozenTeammate(player:Object) : Boolean
+      {
+         return player.team == this._my_team && !Boolean(player.is_local_player) && this._frozen.has(player.player_id);
+      }
+
+      // The icon of a player of update_players, against the local team now.
+      private function playerIcon(player:Object) : String
+      {
+         var ally:Boolean = player.team == this._my_team;
+         if(ally && Boolean(player.is_local_player))
+         {
+            return "player_local";
+         }
+         if(ally && Boolean(player.is_carrying_item))
+         {
+            return player.is_squad_player == true ? "player_carry_squad" : "player_carry";
+         }
+         if(player.is_squad_player == true)
+         {
+            return "player_squad";
+         }
+         return ally ? "player_blue" : "player_red";
       }
       
       private function clear_objects(target:Dictionary) : void
@@ -465,7 +811,6 @@ package survarium.controls
       {
          var _obj:Object = null;
          var max_map_size:int = 0;
-         visible = true;
          trace("*************setProps::",value.map);
          if(!this._minimapProps[value.map])
          {
@@ -481,7 +826,12 @@ package survarium.controls
          }
          this._map_sx = _obj.size * 2;
          this._map_sy = _obj.size * 2;
-         var _mapb:BitmapData = this._levels[value.map];
+         var mapClass:Class = MAP_CLASSES[value.map];
+         if(!(currentMap is mapClass))
+         {
+            currentMap = new mapClass();
+         }
+         var _mapb:BitmapData = currentMap;
          this._cx = _mapb.width / this._map_sx;
          this._cy = _mapb.height / this._map_sy;
          if(this._centerPlayer)
@@ -501,8 +851,18 @@ package survarium.controls
             this.sizeBitmap.width = max_size;
             this.sizeBitmap.height = max_size;
          }
-         this._mapVisibleRectangle = _mapb.getColorBoundsRect(16777215,0,false);
-         this._mapBitmap.bitmapData = _mapb;
+         if(this._mapBitmap.bitmapData !== _mapb)
+         {
+            this._mapVisibleRectangle = null;
+            this._mapBitmap.bitmapData = _mapb;
+         }
+         dispatchEvent(new Event(MAP_LOADED));
+      }
+      
+      // No map until the first setProps (a match's map), the last one loaded after that.
+      public function get hasMap() : Boolean
+      {
+         return this._mapBitmap.bitmapData != null;
       }
       
       public function getMapSize() : Point
@@ -516,20 +876,26 @@ package survarium.controls
       
       public function getVisibleRectangle() : Rectangle
       {
-         if(Boolean(this._mapVisibleRectangle) && Boolean(this._mapBitmap.bitmapData) && this._mapVisibleRectangle.width == 0)
+         // Only the Tab layout needs the cropped bounds, and only once per image.
+         var bitmap:BitmapData = this._mapBitmap.bitmapData;
+         if(this._mapVisibleRectangle == null && bitmap != null)
          {
-            this._mapVisibleRectangle = this._mapBitmap.bitmapData.rect;
-            trace("new_mapVisibleRectangle",this._mapVisibleRectangle);
-         }
-         else
-         {
-            trace("cur_mapVisibleRectangle",this._mapVisibleRectangle);
+            this._mapVisibleRectangle = bitmap.getColorBoundsRect(16777215,0,false);
+            if(this._mapVisibleRectangle.width == 0)
+            {
+               this._mapVisibleRectangle = bitmap.rect;
+            }
          }
          return this._mapVisibleRectangle;
       }
       
       public function updatePlayerPos(posX:Number, posY:Number, rot:Number, team:uint = 23) : void
       {
+         if(this._held)
+         {
+            this._held.local = [posX,posY,rot,team];
+            return;
+         }
          this._my_team = team;
          if(this._centerPlayer)
          {
@@ -656,7 +1022,7 @@ package survarium.controls
          }
       }
       
-      protected function registerObject(_id:int, type_nm:String, posX:Number, posY:Number, target:Dictionary, playerClass:int = -1, carry_item:Boolean = false) : void
+      protected function registerObject(_id:int, type_nm:String, posX:Number, posY:Number, target:Dictionary, playerClass:int = -1) : void
       {
          var pos:int = 0;
          var _objects:Dictionary = target;
@@ -695,7 +1061,6 @@ package survarium.controls
          if(_inst is MinimapObjectPlayer)
          {
             (_inst as MinimapObjectPlayer).type = playerClass;
-            (_inst as MinimapObjectPlayer).isCarryingItem = carry_item;
          }
          if(_inst is MinimapObjectBasix)
          {
@@ -709,3 +1074,11 @@ package survarium.controls
    }
 }
 
+// What a held Minimap keeps: the last players' update (setPlayersData) and the local player's
+// (updatePlayerPos: x, y, rotation, team), each null until one comes.
+class HeldUpdates
+{
+   public var players:Object = null;
+
+   public var local:Array = null;
+}

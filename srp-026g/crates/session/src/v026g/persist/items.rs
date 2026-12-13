@@ -6,6 +6,8 @@
 //! (`repair_time`, `reroll_time`: now the Unix second each ends at; they
 //! were always 0 before).
 
+use survarium::v026g::modifications::RerollChoices;
+
 use super::super::account::{Item, Reroll};
 use super::{PersistError, bad_row};
 
@@ -13,21 +15,27 @@ use super::{PersistError, bad_row};
 pub const MIGRATION: &str = "
     -- `modification:count`, then `:replaced:first:second:third` while a
     -- paid change waits for its choice; empty for an item never changed.
+    -- (The count is written 0 and not read since 2026-11-08: the price
+    -- never grew with it.)
     ALTER TABLE g26_items ADD COLUMN reroll TEXT NOT NULL DEFAULT '';
 ";
 
-/// The column's text for an item.
+/// The column's text for an item: `modification:0`, then, while a paid
+/// change waits for its choice, `:replaced` and the ones offered, one to
+/// three (three always until 2026-12-04, when an offer of fewer was
+/// allowed; [`MIGRATION`]'s comment is of its time).
 pub fn reroll_text(item: &Item) -> String {
     let reroll = &item.reroll;
     if *reroll == Reroll::default() {
         return String::new();
     }
-    let mut text = format!("{}:{}", reroll.modification, reroll.count);
+    // The count of the column's format: 0, not kept any more.
+    let mut text = format!("{}:0", reroll.modification);
     if let Some((replaced, choices)) = reroll.offer {
-        text.push_str(&format!(
-            ":{replaced}:{}:{}:{}",
-            choices[0], choices[1], choices[2]
-        ));
+        text.push_str(&format!(":{replaced}"));
+        for choice in choices.ids() {
+            text.push_str(&format!(":{choice}"));
+        }
     }
     text
 }
@@ -43,15 +51,13 @@ pub fn parse_reroll(account_id: u32, text: &str) -> Result<Reroll, PersistError>
         .map(|field| field.parse().map_err(|_| bad()))
         .collect::<Result<_, _>>()?;
     match fields[..] {
-        [modification, count] => Ok(Reroll {
+        [modification, _count] => Ok(Reroll {
             modification,
-            count,
             offer: None,
         }),
-        [modification, count, replaced, first, second, third] => Ok(Reroll {
+        [modification, _count, replaced, ref choices @ ..] => Ok(Reroll {
             modification,
-            count,
-            offer: Some((replaced, [first, second, third])),
+            offer: Some((replaced, RerollChoices::new(choices).ok_or_else(bad)?)),
         }),
         _ => Err(bad()),
     }
@@ -84,19 +90,29 @@ mod tests {
         assert_eq!(parse_reroll(1, "").unwrap(), Reroll::default());
         account.inventory[0].reroll = Reroll {
             modification: 2000,
-            count: 3,
             offer: None,
         };
-        assert_eq!(reroll_text(&account.inventory[0]), "2000:3");
+        assert_eq!(reroll_text(&account.inventory[0]), "2000:0");
+        // A count written before is read and dropped.
         assert_eq!(
             parse_reroll(1, "2000:3").unwrap(),
             account.inventory[0].reroll
         );
-        account.inventory[0].reroll.offer = Some((2000, [2010, 2020, 2031]));
+        let offer = |ids: &[u32]| RerollChoices::new(ids).unwrap();
+        // Three offered: the text of every offer saved before 2026-12-04.
+        account.inventory[0].reroll.offer = Some((2000, offer(&[2010, 2020, 2031])));
         let text = reroll_text(&account.inventory[0]);
-        assert_eq!(text, "2000:3:2000:2010:2020:2031");
+        assert_eq!(text, "2000:0:2000:2010:2020:2031");
         assert_eq!(parse_reroll(1, &text).unwrap(), account.inventory[0].reroll);
-        for damaged in ["x", "1", "1:2:3", "1:2:3:4:5:6:7", "1:-2"] {
+        // Two, or one.
+        for ids in [&[2011, 2013][..], &[2011]] {
+            account.inventory[0].reroll.offer = Some((2012, offer(ids)));
+            let text = reroll_text(&account.inventory[0]);
+            assert!(text.starts_with("2000:0:2012:2011"), "{text}");
+            assert_eq!(parse_reroll(1, &text).unwrap(), account.inventory[0].reroll);
+        }
+        // None offered, more than three, or one twice: damaged.
+        for damaged in ["x", "1", "1:2:3", "1:2:3:4:5:6:7", "1:-2", "1:0:2:4:4"] {
             assert!(parse_reroll(1, damaged).is_err(), "{damaged}");
         }
     }
@@ -159,10 +175,8 @@ mod tests {
         // And the new column is kept.
         account.inventory[0].reroll = Reroll {
             modification: 2000,
-            count: 2,
-            offer: Some((2000, [2010, 2020, 2030])),
+            offer: Some((2000, RerollChoices::new(&[2010, 2020]).unwrap())),
         };
-        account.inventory[0].reroll_time = 1_800_000_000;
         repository.save(5, account).unwrap();
         drop(repository);
         let mut repository = SqliteGameRepository::open(&path).unwrap();

@@ -18,7 +18,8 @@
 //! lands on the sections of every snapshot kept (1222 of them).
 //!
 //! Of the state, the head is fixed (PROVEN): which of the player's objects
-//! it is, one u32 for every item of the profile (what is left in store of
+//! it is, client patch 85's pickup record ([`FIELDS_AT`]), one u32 for
+//! every item of the profile (what is left in store of
 //! a stack item, the condition of another), whether the player is alive.
 //! The inventory further on has variable parts that were not all traced
 //! (effects, weapons), so its items are found by their header's three id
@@ -29,6 +30,7 @@
 use std::collections::BTreeMap;
 
 use super::super::dictionary::Dictionary;
+use srp_validate::world::{Ammo, Body, Chamber, GunState, Item, Measure};
 use super::super::item_params::item_params;
 use super::static_info::MatchProfile;
 
@@ -167,6 +169,8 @@ pub struct PlayerState {
     /// owner's kit index too].
     pub current_index: u8,
     pub target_index: u8,
+    /// Client patch 85's record: the player's drop and its picked guns.
+    pub pickup: weapon_pickup::Record,
     /// One for each item of the profile, in the static info's order:
     /// `amount_in_storage` of a stack item (what was not handed out to a
     /// slot), the `condition` of any other.
@@ -183,19 +187,27 @@ pub struct PlayerState {
     pub effects: u32,
 }
 
+/// Where the native fields start: after the two kit indices, client patch
+/// 85 (`weapon_pickup`, written at base_player::serialize's start 0x2DAF70,
+/// read at 0x2DB4CF) puts the player's pickup record
+/// (`weapon_pickup::Record`: its drop and its picked guns).
+pub const FIELDS_AT: usize = 2 + weapon_pickup::Record::BYTES;
+
 impl PlayerState {
     /// The head's length for a profile of `items` items.
     pub fn head_len(items: usize) -> usize {
-        4 * items + 29
+        FIELDS_AT + 4 * items + 27
     }
 
     /// Reads the head of the state of a player whose profile has `items`
-    /// items. `None`: the state is shorter, or a bool is no bool.
+    /// items. `None`: the state is shorter, a bool is no bool, or the
+    /// pickup record is none.
     pub fn read(state: &[u8], items: usize) -> Option<Self> {
         let head = state.get(..Self::head_len(items))?;
+        let pickup = weapon_pickup::Record::decode(head[2..FIELDS_AT].try_into().ok()?)?;
         let u32_at =
             |at: usize| u32::from_le_bytes([head[at], head[at + 1], head[at + 2], head[at + 3]]);
-        let fixed = 2 + 4 * items;
+        let fixed = FIELDS_AT + 4 * items;
         // The bool writer (0x80FA0) writes 0x00 or 0xFF.
         let flag = |at: usize| match head[at] {
             0 => Some(false),
@@ -205,7 +217,8 @@ impl PlayerState {
         Some(Self {
             current_index: head[0],
             target_index: head[1],
-            items: (0..items).map(|item| u32_at(2 + 4 * item)).collect(),
+            pickup,
+            items: (0..items).map(|item| u32_at(FIELDS_AT + 4 * item)).collect(),
             alive: flag(fixed)?,
             has_to_die: flag(fixed + 1)?,
             look_pitch: f32::from_bits(u32_at(fixed + 3)),
@@ -257,10 +270,24 @@ pub struct Supplies {
     pub kit: u8,
     /// Whether the kit's items were found in the inventory: with `false`
     /// every `in_hand`, `condition` and `magazine` is `None` and says
-    /// nothing (a dead player's inventory, or a layout read wrong).
+    /// nothing (a dead player's inventory, or a layout read wrong). For a
+    /// player holding a picked gun (client patch 85), the own stacks the
+    /// pick set aside are out of the inventory: read as the kit gives them.
     pub inventory_read: bool,
     /// By profile item, in the static info's order.
     pub items: Vec<ItemLeft>,
+    /// [A334] The kit slot whose weapon is in hands: `inventory::serialize`'s `m_active_slot` (inventory+0x170), 2 bytes before the
+    /// first slot item's record (fx-review A334b from the exe's write order; PROVEN on live worlds, A334c: 7 in 7,575 blocks, 10 in
+    /// 646, swaps 46). Set at the
+    /// selection (0x2FCB18), so in a swap it already names the new slot. `None` unless the inventory was read and the byte names a
+    /// slot of the kit in use that holds a weapon.
+    pub hands_slot: Option<u8>,
+    /// [A334] The client's own carried weight `w` (`m_carried_weight`), kg, read before the artefact slots when nothing is carried
+    /// (PROVEN, fx-review A334c: equal to `bot_skills`' kit weight, median 0.000, 94-95 % within 1.5 kg). `None` otherwise.
+    pub carried_weight: Option<f32>,
+    /// [A334] Whether the player carries an item (a battery): no layout without a carried object fits before the first record while
+    /// a weapon slot is in hands (fx-review A334c: 0 of 420 such blocks sprint). `None` when that cannot be told.
+    pub carrying: Option<bool>,
 }
 
 impl Supplies {
@@ -288,7 +315,10 @@ impl Supplies {
             })
             .collect();
         let mut inventory_read = false;
-        if let Some(kit) = profile.kits.get(usize::from(head.current_index)) {
+        // [A334] The first slot item's record: the inventory's own fields just before it.
+        let mut first: Option<usize> = None;
+        let kit = profile.kits.get(usize::from(head.current_index));
+        if let Some(kit) = kit {
             let state = block.state;
             let mut at = PlayerState::head_len(items.len());
             // Items come by ascending slot (0x2FE50A..0x2FE53B), each with
@@ -321,6 +351,7 @@ impl Supplies {
                     continue;
                 };
                 inventory_read = true;
+                first.get_or_insert(start);
                 at = start + value + 3;
                 item.slot = Some(slot as u8);
                 if item.stack {
@@ -342,13 +373,146 @@ impl Supplies {
                     }
                 }
             }
+            // A pick (patch 85) sets own stacks aside, out of the inventory
+            // (its read misses them; a borrowed item's header names its
+            // donor's place, so none is read as the own): they are neither
+            // charged nor refunded (the owner, 2026-11-02), so a stack of
+            // the kit not found is taken as the kit gives it.
+            if head.pickup.picks.iter().any(Option::is_some) {
+                for (slot, held) in kit.slots.iter().enumerate() {
+                    let Some((index, count)) = *held else { continue };
+                    if let Some(item) = items.get_mut(usize::from(index)).filter(|item| item.stack && item.in_hand.is_none()) {
+                        item.slot = Some(slot as u8);
+                        item.in_hand = Some(count);
+                        inventory_read = true;
+                    }
+                }
+            }
         }
+        let state = block.state;
+        let byte = |back: usize| first.and_then(|at| at.checked_sub(back)).and_then(|at| state.get(at).copied());
+        let hands_slot = byte(2).filter(|&slot| {
+            kit.and_then(|kit| kit.slots.get(usize::from(slot)).copied().flatten())
+                .and_then(|(index, _)| profile.items.get(usize::from(index)))
+                .is_some_and(|item| item_params(item.dict_id).is_some_and(|params| params.kind.starts_with("wpn")))
+        });
+        // [A334c] Back from the first record: grenade slot (-1), active slot (-2), then the artefact slots (k, each a byte and a
+        // begin byte when k > 0), k, the carried object's id (0xFF none), the weight's recalculation flag (0 or 0xFF) and `w`. A
+        // layout fits for one k in 0..=8 with nothing carried; none fitting with a weapon slot in hands is a carrier; none fitting
+        // otherwise is a first record read wrong (fx-review A334c on 8,438 live blocks: the fitting ones sprint 37 %, the carriers
+        // 0 of 420).
+        let weight_at = |back: usize| {
+            first
+                .and_then(|at| at.checked_sub(back))
+                .and_then(|at| state.get(at..at + 4))
+                .map(|b| f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .filter(|w| w.is_finite() && (0.0..200.0).contains(w))
+        };
+        let fitted = (0u8..=8).find_map(|k| {
+            let n = 2 + if k > 0 { usize::from(k) + 1 } else { 0 };
+            (byte(n + 1) == Some(k) && byte(n + 2) == Some(0xFF) && matches!(byte(n + 3), Some(0 | 0xFF)))
+                .then(|| weight_at(n + 7))
+                .flatten()
+        });
+        let (carrying, carried_weight) = match (fitted, byte(2)) {
+            (Some(w), _) => (Some(false), Some(w)),
+            (None, Some(7 | 10)) => (Some(true), None),
+            (None, _) => (None, None),
+        };
         Some(Self {
             alive: head.alive,
             kit: head.current_index,
             inventory_read,
             items,
+            hands_slot,
+            carried_weight,
+            carrying,
         })
+    }
+
+    /// The same, from the world's typed views ([`srp_validate::world::validate_kept`], the world format's one definition)
+    /// instead of a byte search: `state` the place's state to its inventory header, `items` its items and the rest when the
+    /// match's kits are known. Each field keeps [`Self::read`]'s meaning: a kit item is the one whose header names this
+    /// place, the kit in use and its slot (a picked gun's names its donor); a pick's own stacks not in the inventory are
+    /// taken as the kit gives them; `carried_weight` is given only when nothing is carried, `carrying` whenever the header
+    /// was read.
+    pub fn of_world(
+        place: u8,
+        state: &srp_validate::world::PlayerState<'_>,
+        items: Option<&srp_validate::world::ItemsAndRest<'_, '_>>,
+        profile: &MatchProfile,
+        dictionary: &Dictionary,
+    ) -> Self {
+        use srp_validate::world::{ItemBody, Left};
+        let head = state.head();
+        let kit_in_use = head.current_kit().get();
+        let mut items_left: Vec<ItemLeft> = profile
+            .items
+            .iter()
+            .zip(head.stored())
+            .map(|(item, stored)| ItemLeft {
+                dict_id: item.dict_id,
+                stack: dictionary.is_stack(item.dict_id),
+                stored,
+                in_hand: None,
+                condition: None,
+                magazine: None,
+                slot: None,
+            })
+            .collect();
+        let mut inventory_read = false;
+        let kit = profile.kits.get(usize::from(kit_in_use));
+        if let (Some(kit), Some(read)) = (kit, items) {
+            for (slot, held) in read.by_slot() {
+                let Some(owner) = held.owner() else { continue };
+                if owner.place().get() != place || owner.kit().get() != kit_in_use || owner.slot().get() != slot {
+                    continue;
+                }
+                let Some((index, _)) = kit.slots.get(usize::from(slot)).copied().flatten() else {
+                    continue;
+                };
+                let Some(item) = items_left.get_mut(usize::from(index)) else {
+                    continue;
+                };
+                inventory_read = true;
+                item.slot = Some(slot);
+                match held.left() {
+                    Left::Amount(amount) => item.in_hand = Some(amount),
+                    Left::Condition(condition) => {
+                        item.condition = Some(condition.get());
+                        if let ItemBody::Weapon(gun) = held.body() {
+                            item.magazine = Some(gun.ammo_in_magazine());
+                        }
+                    }
+                }
+            }
+            if head.pickup().picks.iter().any(Option::is_some) {
+                for (slot, held) in kit.slots.iter().enumerate() {
+                    let Some((index, count)) = *held else { continue };
+                    if let Some(item) = items_left.get_mut(usize::from(index)).filter(|item| item.stack && item.in_hand.is_none()) {
+                        item.slot = Some(slot as u8);
+                        item.in_hand = Some(count);
+                        inventory_read = true;
+                    }
+                }
+            }
+        }
+        let inventory = state.inventory();
+        let hands_slot = inventory.active_slot().map(|slot| slot.get()).filter(|&slot| {
+            kit.and_then(|kit| kit.slots.get(usize::from(slot)).copied().flatten())
+                .and_then(|(index, _)| profile.items.get(usize::from(index)))
+                .is_some_and(|item| item_params(item.dict_id).is_some_and(|params| params.kind.starts_with("wpn")))
+        });
+        let carrying = inventory.carried().is_some();
+        Self {
+            alive: head.alive(),
+            kit: kit_in_use,
+            inventory_read,
+            items: items_left,
+            hands_slot,
+            carried_weight: (!carrying).then(|| inventory.carried_weight().get()),
+            carrying: Some(carrying),
+        }
     }
 
     /// What is left of each stack item, by dict id: what is in store,
@@ -447,6 +611,7 @@ pub fn animation_bytes(tree: &[bool], times: &[u32], floats: &[f32]) -> Vec<u8> 
 pub fn state_bytes(head: &PlayerState, inventory: &[u8]) -> Vec<u8> {
     let flag = |set: bool| if set { 0xFF } else { 0 };
     let mut out = vec![head.current_index, head.target_index];
+    out.extend(head.pickup.encode());
     for item in &head.items {
         out.extend(item.to_le_bytes());
     }
@@ -458,6 +623,76 @@ pub fn state_bytes(head: &PlayerState, inventory: &[u8]) -> Vec<u8> {
     out.extend([0; 4]);
     out.extend(head.effects.to_le_bytes());
     out.extend_from_slice(inventory);
+    out
+}
+
+/// The items of a kit's inventory as a game saves them untouched, for tests
+/// and scripted games (`srp_validate::world::Inventory`): each one's
+/// amount or condition, its owner (`place`, `kit`) and slot, and its body
+/// as cooked: a weapon with no round chambered, a medkit and an oxygen tank
+/// not in use. The gun of the weapon slot `in_hands` is the one its player
+/// holds: idle, with its hands' part, its selector standing (`alive`) or
+/// dead.
+pub fn untouched_items(place: u8, kit: u8, items: &[Item], in_hands: Option<u8>, alive: bool) -> Vec<u8> {
+    let mut out = Vec::new();
+    for item in items {
+        match item.measure {
+            Measure::Amount => out.extend(1u16.to_le_bytes()),
+            Measure::Condition => out.extend(1.0f32.to_le_bytes()),
+        }
+        out.extend([place, kit, item.slot]);
+        match item.body {
+            Body::None | Body::GrenadeSet => {}
+            Body::Medkit { .. } => out.push(0),
+            Body::OxygenTank => out.extend([0; 5]),
+            Body::Weapon(gun) => {
+                // The seed as the constructor stores it (a minstd_rand's
+                // state is 1..2^31-2, never 0), the tick.
+                out.extend(1u32.to_le_bytes());
+                out.extend([0; 4]);
+                out.extend([0, 0, 0, 0]); // load, magazine, fire queue, ammo
+                if gun.chamber == Chamber::Saved {
+                    out.push(0);
+                }
+                if in_hands != Some(item.slot) {
+                    continue;
+                }
+                // No ammo switch (a list of two or more saves it), the
+                // recoil's seed and no shot.
+                if matches!(gun.ammo, Ammo::Kit(list) if list >= 2) {
+                    out.extend(u32::MAX.to_le_bytes());
+                }
+                out.extend(0u32.to_le_bytes());
+                out.extend(u32::MAX.to_le_bytes());
+                // Two settled dispersions, the skill influence, not aimed
+                // and its settled progress.
+                let settled = |out: &mut Vec<u8>| {
+                    out.extend([0; 16]);
+                    out.extend(u32::MAX.to_le_bytes());
+                };
+                settled(&mut out);
+                settled(&mut out);
+                out.extend(0f32.to_le_bytes());
+                out.push(0);
+                settled(&mut out);
+                // No sprint animation waited for, no auto reload, its idle
+                // state with its flag.
+                out.extend([6, 0]);
+                let idle = gun.states.iter().position(|state| *state == GunState::Flag);
+                out.extend([idle.unwrap_or(0) as u8, 0]);
+                // The portable object: a seed, the leg, the selector's
+                // state (standing; dead with its flag and animation), the
+                // eight hit parts.
+                out.extend([0; 5]);
+                if alive {
+                    out.push(0);
+                } else {
+                    out.extend([6, 0, 0]);
+                }
+                out.extend([0; 96]);
+            }
+        }
+    }
     out
 }
 
@@ -591,6 +826,8 @@ mod tests {
             kits: vec![kit],
             items: vec![item(3, 1_000_000), item(7, 300), item(5, 6)],
             squad: 0,
+            face: crate::v026g::faces::Face::DEFAULT,
+            notice: crate::v026g::match_msgs::static_info::Notice::Skipped,
         }
     }
 
@@ -598,6 +835,7 @@ mod tests {
         PlayerState {
             current_index: 0,
             target_index: 0,
+            pickup: weapon_pickup::Record::EMPTY,
             // The condition, 180 rounds and 4 grenades in store.
             items: vec![990_000, 180, 4],
             alive,
@@ -636,6 +874,9 @@ mod tests {
             state,
             [
                 0, 0, // current and target index
+                8, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, // patch 85's record (version 8), empty
+                0, 0, 0, 0, 0, 0, 0, 0, // no pick, no own wear
+                0, // no drop's recipe
                 0x30, 0x1B, 0x0F, 0x00, // the weapon's condition, 990 000
                 180, 0, 0, 0, // rounds in store
                 4, 0, 0, 0, // grenades in store
@@ -652,8 +893,55 @@ mod tests {
         // Too short for the profile's items, or a bool that is none.
         assert_eq!(PlayerState::read(&state, 4), None);
         let mut wrong = state.clone();
-        wrong[14] = 1;
+        wrong[FIELDS_AT + 12] = 1;
         assert_eq!(PlayerState::read(&wrong, 3), None);
+        // A pickup record that does not decode.
+        let mut wrong = state.clone();
+        wrong[2] = 0;
+        assert_eq!(PlayerState::read(&wrong, 3), None);
+    }
+
+    /// [A334] The inventory's own fields before the first slot item's record: the active slot 2 bytes before it, the carried
+    /// object's id 4 before (0xFF none), the artefacts 3 before, and the carried weight 9 before when neither is held.
+    #[test]
+    fn the_hands_slot_the_carrier_and_the_carried_weight_are_read() {
+        let dictionary = Dictionary::shared();
+        let mut inventory = inventory();
+        inventory[40 - 2] = 7;
+        inventory[40 - 4] = 0xFF;
+        inventory[40 - 3] = 0;
+        inventory[40 - 5] = 0; // the recalculation flag
+        inventory[40 - 9..40 - 5].copy_from_slice(&23.5f32.to_le_bytes());
+        let state = state_bytes(&head(true), &inventory);
+        let block = PlayerBlock { place: 4, state: &state, animation: None };
+        let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
+        assert_eq!(supplies.hands_slot, Some(7), "the weapon in slot 7");
+        assert_eq!(supplies.carrying, Some(false));
+        assert_eq!(supplies.carried_weight, Some(23.5));
+        // One artefact slot (k 1: its byte, its begin byte): the carried id and the weight sit two bytes further back.
+        let mut art = inventory.clone();
+        art[40 - 3] = 0xFF; // the artefact
+        art[40 - 4] = 15; // its begin
+        art[40 - 5] = 1; // k
+        art[40 - 6] = 0xFF; // nothing carried
+        art[40 - 7] = 0; // the recalculation flag
+        art[40 - 11..40 - 7].copy_from_slice(&31.25f32.to_le_bytes());
+        let state = state_bytes(&head(true), &art);
+        let block = PlayerBlock { place: 4, state: &state, animation: None };
+        let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
+        assert_eq!((supplies.hands_slot, supplies.carrying, supplies.carried_weight), (Some(7), Some(false), Some(31.25)));
+        // A carried item: no layout fits; with a weapon in hands, carrying.
+        inventory[40 - 4] = 3;
+        let state = state_bytes(&head(true), &inventory);
+        let block = PlayerBlock { place: 4, state: &state, animation: None };
+        let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
+        assert_eq!((supplies.hands_slot, supplies.carrying, supplies.carried_weight), (Some(7), Some(true), None));
+        // Neither fitting nor a weapon slot in hands: not told.
+        inventory[40 - 2] = 8;
+        let state = state_bytes(&head(true), &inventory);
+        let block = PlayerBlock { place: 4, state: &state, animation: None };
+        let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
+        assert_eq!((supplies.hands_slot, supplies.carrying, supplies.carried_weight), (None, None, None));
     }
 
     #[test]
@@ -723,6 +1011,27 @@ mod tests {
         let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
         assert!(!supplies.inventory_read);
         assert!(supplies.items.iter().all(|item| item.in_hand.is_none()));
+        // Holding a borrowed gun (patch 85): the kit's items found are read
+        // as found (here none set aside); a stack set aside is not (below,
+        // `a_borrowing_players_set_aside_ammunition_is_not_charged`).
+        let recipe = weapon_pickup::Recipe::Kit(weapon_pickup::KitGun {
+            place: weapon_pickup::Place::new(2).unwrap(),
+            kit: weapon_pickup::Kit::new(1).unwrap(),
+            slot: weapon_pickup::WeaponSlot::Second,
+        });
+        let pick = weapon_pickup::Pick { taken: weapon_pickup::Ms(5_000), recipe };
+        let held = weapon_pickup::Held { pick, own: weapon_pickup::Wear::of(0.9) };
+        let pickup = weapon_pickup::Record { picks: [Some(held), None], ..weapon_pickup::Record::EMPTY };
+        let state = state_bytes(&PlayerState { pickup, ..head(true) }, &inventory());
+        let block = PlayerBlock {
+            place: 4,
+            state: &state,
+            animation: None,
+        };
+        let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
+        assert!(supplies.alive && supplies.inventory_read);
+        let own = |dict_id: u16| supplies.items.iter().find(|item| item.dict_id == dict_id).unwrap().in_hand;
+        assert_eq!((own(7), own(5)), (Some(95), Some(1)));
         // A state too short for the profile is not read at all.
         let block = PlayerBlock {
             place: 4,
@@ -730,6 +1039,52 @@ mod tests {
             animation: None,
         };
         assert_eq!(Supplies::read(&block, &profile(), dictionary), None);
+    }
+
+    /// The owner's case (2026-11-01): the AK kit of place 4 took a PKP
+    /// (patch 85), fired 300 rounds with it, and the match ends with it in
+    /// hand. Its inventory holds the borrowed PKP and its ammunition, whose
+    /// headers name their donor's place (2); its own AK and its 5.45 are set
+    /// aside, neither charged nor refunded (2026-11-02): the 5.45 is taken as
+    /// the kit gives it (120), nothing of the 300 rounds is its.
+    #[test]
+    fn a_borrowing_players_set_aside_ammunition_is_not_charged() {
+        let dictionary = Dictionary::shared();
+        let mut inventory = vec![0xA5; 40];
+        // The borrowed PKP: f32 condition, donor 2, kit 1, slot 7, then 5 in its magazine.
+        inventory.extend(0.8f32.to_le_bytes());
+        inventory.extend([2, 1, 7]);
+        inventory.extend([0x11; 8]);
+        inventory.push(0);
+        inventory.push(5);
+        inventory.extend([0x22; 30]);
+        // Its 7N13 in slot 8 (its donor's header), the own grenade in slot 19.
+        inventory.extend([100, 0, 2, 1, 8]);
+        inventory.extend([1, 0, 4, 0, 19]);
+        inventory.extend([0x33; 12]);
+        let recipe = weapon_pickup::Recipe::Kit(weapon_pickup::KitGun {
+            place: weapon_pickup::Place::new(2).unwrap(),
+            kit: weapon_pickup::Kit::new(1).unwrap(),
+            slot: weapon_pickup::WeaponSlot::First,
+        });
+        let pick = weapon_pickup::Pick { taken: weapon_pickup::Ms(5_000), recipe };
+        let pickup = weapon_pickup::Record {
+            picks: [Some(weapon_pickup::Held { pick, own: weapon_pickup::Wear::of(0.9) }), None],
+            ..weapon_pickup::Record::EMPTY
+        };
+        let state = state_bytes(&PlayerState { pickup, ..head(true) }, &inventory);
+        let block = PlayerBlock {
+            place: 4,
+            state: &state,
+            animation: None,
+        };
+        let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
+        assert!(supplies.alive && supplies.inventory_read);
+        let own = |dict_id: u16| *supplies.items.iter().find(|item| item.dict_id == dict_id).unwrap();
+        assert_eq!((own(7).slot, own(7).in_hand), (Some(8), Some(120)), "the set-aside 5.45 as the kit gives it");
+        assert_eq!(own(5).in_hand, Some(1));
+        // 180 in store + the kit's 120; 4 + 1 grenades.
+        assert_eq!(supplies.left(), BTreeMap::from([(7, 300), (5, 5)]));
     }
 
     #[test]
@@ -748,5 +1103,148 @@ mod tests {
         let supplies = Supplies::read(&block, &profile(), dictionary).unwrap();
         assert_eq!(supplies.items[1].in_hand, Some(60));
         assert_eq!(supplies.items[0].magazine, None);
+    }
+}
+
+/// The client patch revision from which a state ends with client patch 78's
+/// carry snapshot (`motion`'s `native_state`).
+pub const CARRY_REVISION: u16 = 38;
+/// The client patch revision from which a state has client patch 85's pickup
+/// record after the two kit indices: version 4 (48 bytes) in revision 41.
+pub const PICKUP_REVISION: u16 = 41;
+/// The client patch revision from which the pickup record is today's
+/// (`weapon_pickup::Record`, version 8, 29 bytes).
+pub const PICKUP_V8_REVISION: u16 = 42;
+/// The bytes of revision 41's pickup record (version 4: 20 bytes and two
+/// parked kits of 2 + 3 x 4).
+const PICKUP_V4_BYTES: usize = 48;
+
+/// A state that a client of patch revision `revision` wrote, in the layout
+/// this server reads ([`PlayerState::read`], `Motion::read`): for recordings,
+/// saved worlds and fixtures made before (A218, the owner's of 2026-11-01:
+/// read them too).
+/// - Before revision 41 the state has no pickup record: the empty one goes
+///   after the two kit indices.
+/// - Revision 41's record (version 4) is replaced by the empty one: its
+///   picks are not read.
+/// - Before revision 38 there is no carry snapshot either: a new carry's
+///   goes at the end.
+///
+/// From revision 42 on the state is as it is. `None`: a state too short for
+/// its kit indices, or for revision 41's record.
+pub fn state_at_revision(state: &[u8], revision: u16) -> Option<std::borrow::Cow<'_, [u8]>> {
+    use artefact_carry::carry::Carry;
+    use std::borrow::Cow;
+    if revision >= PICKUP_V8_REVISION {
+        return Some(Cow::Borrowed(state));
+    }
+    let skip = if revision >= PICKUP_REVISION { PICKUP_V4_BYTES } else { 0 };
+    let rest = state.get(2 + skip..)?;
+    let mut out = Vec::with_capacity(state.len() + weapon_pickup::Record::BYTES + Carry::SNAPSHOT_SIZE);
+    out.extend_from_slice(&state[..2]);
+    out.extend(weapon_pickup::Record::EMPTY.encode());
+    out.extend_from_slice(rest);
+    if revision < CARRY_REVISION {
+        out.extend(Carry::NEW.snapshot());
+    }
+    Some(Cow::Owned(out))
+}
+
+#[cfg(test)]
+mod revision_tests {
+    use super::super::motion::Motion;
+    use super::*;
+
+    fn today() -> Vec<u8> {
+        let head = PlayerState {
+            current_index: 1,
+            target_index: 1,
+            pickup: weapon_pickup::Record::EMPTY,
+            items: vec![990_000, 180, 4],
+            alive: true,
+            has_to_die: false,
+            look_pitch: 0.25,
+            rotation_y: -2.0,
+            actions_mask: 0xa,
+            effects: 0,
+        };
+        state_bytes(&head, &[0xA5; 40])
+    }
+
+    #[test]
+    fn a_state_of_revision_42_or_later_is_read_as_it_is() {
+        let state = today();
+        for revision in [42, 48, 60] {
+            assert_eq!(state_at_revision(&state, revision).unwrap().as_ref(), &state[..]);
+        }
+    }
+
+    #[test]
+    fn a_state_before_revision_41_gets_the_empty_pickup_record() {
+        let state = today();
+        let mut old = state[..2].to_vec();
+        old.extend_from_slice(&state[FIELDS_AT..]);
+        for revision in [38, 40] {
+            let now = state_at_revision(&old, revision).unwrap();
+            assert_eq!(now.as_ref(), &state[..], "{revision}");
+            assert_eq!(PlayerState::read(&now, 3).unwrap().items, vec![990_000, 180, 4]);
+        }
+        assert_eq!(PlayerState::read(&old, 3), None, "main's reader refuses it as it is");
+    }
+
+    #[test]
+    fn revision_41s_record_is_replaced_by_the_empty_one() {
+        let state = today();
+        let mut old = state[..2].to_vec();
+        let mut v4 = [0u8; PICKUP_V4_BYTES];
+        v4[0] = 4;
+        old.extend_from_slice(&v4);
+        old.extend_from_slice(&state[FIELDS_AT..]);
+        assert_eq!(state_at_revision(&old, 41).unwrap().as_ref(), &state[..]);
+        assert_eq!(state_at_revision(&[1, 1, 4], 41), None, "too short for its record");
+    }
+
+    #[test]
+    fn a_state_before_revision_38_gets_a_carry_snapshot_too() {
+        use artefact_carry::carry::Carry;
+        let state = today();
+        let mut old = state[..2].to_vec();
+        old.extend_from_slice(&state[FIELDS_AT..]);
+        let now = state_at_revision(&old, 34).unwrap();
+        assert_eq!(&now[..state.len()], &state[..]);
+        assert_eq!(&now[state.len()..], &Carry::NEW.snapshot()[..]);
+    }
+
+    /// A world a live client uploaded with client patch 78 (rev 38): School,
+    /// day 4, match 4758f64b at 203,850 ms, 20 places, 1 human and 19 server
+    /// bots, all alive (A154, e28746ead). Read through [`state_at_revision`],
+    /// every body of it reads under today's layout, as it did then.
+    #[test]
+    fn every_body_of_a_live_rev_38_world_reads_at_its_revision() {
+        const WORLD: &[u8] =
+            include_bytes!("../../../../../resources/worlds-026g/school_rev38_4758f64b_203850.bin");
+        const TIME_MS: u32 = 203_850;
+        let (blocks, _) = walk(WORLD).expect("the world's player blocks");
+        assert_eq!(blocks.len(), 20);
+        let bodies: Vec<(u8, Motion)> = blocks
+            .iter()
+            .filter_map(|block| {
+                let state = state_at_revision(block.state, 38)?;
+                Motion::find(&state, TIME_MS).map(|(_, motion)| (block.place, motion))
+            })
+            .filter(|(_, motion)| motion.body.is_some())
+            .collect();
+        assert!(bodies.len() * 100 >= blocks.len() * 99, "{} of {} blocks read with a body", bodies.len(), blocks.len());
+        // Without it, today's reader finds none.
+        assert!(blocks.iter().all(|block| Motion::find(block.state, TIME_MS).is_none()));
+        // Place 1, as the recording and the snapshot table read it: feet
+        // (48.022, 15.606, 117.538), yaw -2.1051, keys 0xa.
+        let (_, one) = bodies.iter().find(|(place, _)| *place == 1).expect("place 1");
+        let feet = one.body.as_ref().unwrap().feet();
+        assert!(
+            (feet[0] - 48.022).abs() < 0.01 && (feet[1] - 15.606).abs() < 0.01 && (feet[2] - 117.538).abs() < 0.01,
+            "{feet:?}"
+        );
+        assert!((one.rotation_y + 2.1051).abs() < 1e-3 && one.actions_mask == 0xa && one.alive);
     }
 }

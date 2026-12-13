@@ -1,0 +1,17 @@
+[package]
+name = "map-cache"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+# The built files' header (`mapdata::built`) and the memo segments' frame (`mapdata::grid::memo`, `mapdata::digest`).
+mapdata = { path = "../mapdata" }
+# Each stored file's claim: the sha256 of its bytes.
+sha2 = { workspace = true }
+
+[[bin]]
+name = "srp-map-cache"
+path = "src/bin/srp-map-cache.rs"

@@ -16,18 +16,25 @@
 //!   event the clock still puts in the future is dropped;
 //! - the key frames (chunk 3): the worlds the clients uploaded (0xE0
 //!   chunks), the same upload of several clients as one when they agree,
-//!   thinned to what the client can hold;
+//!   thinned to what the client can hold. Only a world the match server
+//!   took as the match's ([`record::AcceptedWorld`]); in a recording from
+//!   before those records, only an upload that passes the server's world
+//!   check against the recording's own roster ([`WorldsFrom`]). Every
+//!   watcher's game loads its key frames with no check of its own: an
+//!   upload the server ignored or refused (one sent unasked, of a forged
+//!   time) is never one;
 //! - the config (chunk 4): given by the caller.
 //!
 //! Every choice is listed in [`Report`].
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::item_params::item_params;
 use survarium::v026g::lzma2;
 use survarium::v026g::maps;
+use survarium::v026g::match_msgs::late_join;
 use survarium::v026g::match_msgs::snapshot;
 use survarium::v026g::match_msgs::static_info;
 use survarium::v026g::match_msgs::upload::{Chunk, Pushed, Reassembler};
@@ -35,10 +42,14 @@ use survarium::v026g::match_msgs::{mask_bytes, tick_time};
 use udp_transport::table::{Direction, Table};
 use udp_transport::wire;
 
-use super::record::{self, IN, NOTE, OUT, Record, RecordRef};
-use super::sur::{
-    self, Coding, Event, InputValue, KeyFrame, MAX_KEY_FRAMES, MAX_PLAYERS, Parts, TICK_MS, Writer,
+use super::record::{
+    self, ACCEPTED_INPUT, ACCEPTED_PROFILE, ACCEPTED_WORLD, AcceptedWorld, IN, NOTE, OUT, Record,
+    RecordRef,
 };
+use super::sur::{
+    self, Coding, Event, InputValue, KeyFrame, MAX_KEY_FRAMES, MAX_PLAYERS, Parts, Writer,
+};
+use super::world_validation::{self, Roster};
 
 /// An event the clock puts this far ahead of the recording is dropped: the
 /// server itself refuses inputs more than 2.5 s ahead.
@@ -73,7 +84,8 @@ const LATE_JOINER_WORLD_AFTER_MS: u32 = 300;
 /// no 0xE4 with its place was seen.
 const INSTALL_WINDOW_MS: u32 = 60_000;
 /// A late joiner's install is looked for from this long before the first
-/// 0xE4 that had its place (the recording's clock less the offset).
+/// 0xE4 that had its place, the one that prepared it in the other games or
+/// one with its roster (the recording's clock less the offset).
 const OFFER_SLACK_MS: u32 = 1_000;
 /// A world is the one before it with zero bytes put in front when, past
 /// those bytes, at least this many bytes (or the whole of the world before)
@@ -89,6 +101,9 @@ pub struct Settings {
     /// Key frames at these times are left out (for finding what the
     /// client chokes on).
     pub drop_key_frames: Vec<u32>,
+    /// Only these key frames (and the first): for a replay that must reach
+    /// one world without loading the worlds before it (a crash repro).
+    pub keep_key_frames: Option<Vec<u32>>,
     /// Only the first world as a key frame (the replay is never put
     /// right).
     pub first_key_frame_only: bool,
@@ -100,6 +115,7 @@ impl Default for Settings {
             coding: Coding::Packed,
             key_frame_every_ms: DEFAULT_KEY_FRAME_EVERY_MS,
             drop_key_frames: Vec::new(),
+            keep_key_frames: None,
             first_key_frame_only: false,
         }
     }
@@ -155,6 +171,14 @@ pub struct Report {
     pub worlds_complete: usize,
     pub world_times: usize,
     pub worlds_disagreeing: usize,
+    /// Where the key frames' worlds come from.
+    pub worlds_from: WorldsSource,
+    /// Complete uploads no key frame is made of: not a world the server
+    /// took, or (an older recording) refused by the world check.
+    pub worlds_untaken: usize,
+    /// The first [`MAX_REFUSALS`] uploads the world check refused: their
+    /// time and why.
+    pub refusals: Vec<(u32, String)>,
     pub first_world_ms: Option<u32>,
     pub start_ms: u32,
     pub end_ms: u32,
@@ -170,6 +194,20 @@ pub struct Report {
     pub decoded_bytes: usize,
     pub notes: Vec<String>,
 }
+
+/// Where a replay's key frames come from ([`WorldsFrom`]).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum WorldsSource {
+    /// The worlds the server took as the match's.
+    #[default]
+    Accepted,
+    /// A recording from before those records: the uploads that pass the
+    /// world check against its own roster.
+    Checked,
+}
+
+/// The refusals a [`Report`] lists; the others are counted.
+pub const MAX_REFUSALS: usize = 8;
 
 /// Why a recording cannot be converted.
 #[derive(Debug)]
@@ -190,7 +228,11 @@ impl std::fmt::Display for ConvertError {
             Self::Read(error) => write!(f, "the recording: {error}"),
             Self::NoHeader => write!(f, "no header note"),
             Self::NoOptions => write!(f, "no 0xE4 (static info) in the recording"),
-            Self::NoWorlds => write!(f, "no complete uploaded world in the recording"),
+            Self::NoWorlds => write!(
+                f,
+                "no uploaded world in the recording the match server took (or, in an older \
+                 recording, that passes its world check)"
+            ),
             Self::Sur(error) => write!(f, "{error}"),
             Self::Verify(why) => write!(f, "the file made does not check out: {why}"),
         }
@@ -206,10 +248,61 @@ impl From<sur::SurError> for ConvertError {
 }
 
 /// The name of the recording's mode config under `gameplay/game_modes/`
-/// (`level_01_day_2.options`): the `maps_dict` row of its map id.
+/// (`level_01_day_2.options`): the `maps_dict` row of its map id, while the
+/// game data can play that map. A retired map (its project left out of the
+/// players' base: `release/content.tsv`'s drop rows) has none: a game could
+/// not load its replay.
 pub fn config_name(records: &[Record]) -> Option<String> {
-    let id = u8::try_from(header(records)?.get("map_id")?.as_u64()?).ok()?;
-    maps::map_mode(id).map(|row| row.config.to_string())
+    let id = maps::MapId::new(u16::try_from(header(records)?.get("map_id")?.as_u64()?).ok()?);
+    maps::map_mode(id).filter(|row| row.is_playable()).map(|row| row.config.to_string())
+}
+
+/// The mode config `name` ([`config_name`]) of the game data: the file the
+/// map's row was made of (`maps::derive`), so a known map has it.
+pub fn config(name: &str) -> Option<&'static [u8]> {
+    survarium::v026g::game_data::shared().file(&format!("{}{name}", maps::GAME_MODES_DIR))
+}
+
+/// A replay of `map` with nobody in it, `length_ms` long: the world the
+/// game builds fresh from the options and the mode's config, no key frame,
+/// no event (`srp-map-sur`, for captures that start straight in a map:
+/// `scripts/capture`). One roster place, which never enters.
+pub fn of_map(map: maps::MatchMap, length_ms: u32) -> Result<Vec<u8>, String> {
+    let config = config(map.map().config)
+        .ok_or_else(|| format!("the game data has no mode config {}", map.map().config))?;
+    let nobody = static_info::MatchProfile {
+        team: match map.mode().sides() {
+            maps::Sides::Own => maps::free_for_all_team(0),
+            maps::Sides::Teams => 0,
+        },
+        name: "capture".into(),
+        clan_tag: String::new(),
+        protection: static_info::NO_PROTECTION,
+        kits: vec![static_info::MatchKit::empty(1, "kit")],
+        items: vec![static_info::MatchItem::default()],
+        squad: 0,
+        face: survarium::v026g::faces::Face::DEFAULT,
+        notice: survarium::v026g::match_msgs::static_info::Notice::Skipped,
+    };
+    let options = static_info::MatchOptions {
+        players: vec![nobody],
+        map,
+        match_id: 1,
+        match_level: 1,
+        score_weights: static_info::score_weights(map.map().mode.rules()),
+        privacy: static_info::Privacy::Public,
+        ladder: None,
+        start: static_info::Start::Countdown,
+    };
+    let info = static_info::StaticInfo::new(&options, Dictionary::shared())
+        .map_err(|error| format!("the options: {error}"))?;
+    let payload = info.payload(0).ok_or("no place 0")?;
+    let start = sur::TICK_MS;
+    let body = Writer::new(start).finish(start + length_ms);
+    let parts = Parts { options_lzma2: &payload[1..], body: &body, key_frames: &[], config };
+    let file = sur::write(&parts, info.options().len(), Coding::Packed).map_err(|e| e.to_string())?;
+    sur::verify(&file)?;
+    Ok(file)
 }
 
 fn header(records: &[Record]) -> Option<serde_json::Value> {
@@ -219,23 +312,32 @@ fn header(records: &[Record]) -> Option<serde_json::Value> {
         .and_then(|r| serde_json::from_slice(&r.bytes).ok())
 }
 
-/// recording ms less match ms: the median over every note with both.
+/// A clock note is authoritative. Other time-bearing notes only estimate the offset.
+fn noted_offset(record: RecordRef<'_>) -> Option<(i64, bool)> {
+    let note: serde_json::Value = serde_json::from_slice(record.bytes).ok()?;
+    let time = i64::try_from(note["match_ms"].as_u64()?).ok()?;
+    Some((i64::from(record.at_ms) - time, note["note"] == "clock"))
+}
+
+/// Recording time less match time at the instant the server started the clock.
 fn clock_offset(records: &[Record]) -> Option<i64> {
-    let mut offsets: Vec<i64> = records
-        .iter()
-        .filter(|r| r.kind == NOTE)
-        .filter_map(|r| {
-            let note: serde_json::Value = serde_json::from_slice(&r.bytes).ok()?;
-            let match_ms = note.get("match_ms")?.as_u64()?;
-            Some(i64::from(r.at_ms) - match_ms as i64)
-        })
-        .collect();
+    let mut offsets = Vec::new();
+    for record in records.iter().filter(|r| r.kind == NOTE) {
+        if let Some((offset, authoritative)) = noted_offset(record.borrowed()) {
+            if authoritative {
+                return Some(offset);
+            }
+            // Older or incomplete recordings: use the former estimate. Roster
+            // changes can name a future tick when they are scheduled.
+            offsets.push(offset);
+        }
+    }
     offsets.sort_unstable();
     offsets.get(offsets.len() / 2).copied()
 }
 
 /// The world of an item time that most uploads agree on.
-fn majority(bodies: &[Vec<u8>]) -> (usize, usize) {
+fn majority(bodies: &[&[u8]]) -> (usize, usize) {
     let mut counts: Vec<(usize, usize)> = Vec::new();
     for (i, body) in bodies.iter().enumerate() {
         match counts.iter_mut().find(|(first, _)| bodies[*first] == *body) {
@@ -251,13 +353,192 @@ fn majority(bodies: &[Vec<u8>]) -> (usize, usize) {
     (best.0, counts.len())
 }
 
+/// Which uploads a key frame may be made of. A recording's header says
+/// which: one with `accepted_worlds` has a record of each world the server
+/// took ([`AcceptedWorld`]).
+enum WorldsFrom {
+    /// The worlds the server took, by time and hash, as recorded.
+    Accepted(HashSet<AcceptedWorld>),
+    /// A recording from before those records: an upload that passes the
+    /// match server's world check (S6) against the recording's own roster
+    /// ([`world_validation::check`]); the header's first roster, if it has
+    /// one.
+    Checked { initial_players: Option<usize> },
+}
+
+impl WorldsFrom {
+    fn of_header(head: &serde_json::Value) -> Self {
+        if head["accepted_worlds"].as_bool() == Some(true) {
+            Self::Accepted(HashSet::new())
+        } else {
+            Self::Checked {
+                initial_players: head["initial_players"]
+                    .as_u64()
+                    .and_then(|n| usize::try_from(n).ok()),
+            }
+        }
+    }
+}
+
+/// How an upload is judged ([`WorldsFrom`]).
+enum Judge<'a> {
+    Accepted(&'a HashSet<AcceptedWorld>),
+    /// Against the recording's largest roster, as `world_check::Recording`
+    /// checks it.
+    Checked { roster: Roster<'a>, places: usize },
+    /// An older recording with no roster to check against: nothing is
+    /// known of any upload.
+    Unchecked,
+}
+
+impl<'a> Judge<'a> {
+    fn of(
+        from: &'a WorldsFrom,
+        rosters: &'a BTreeMap<u8, (u32, static_info::MatchOptions)>,
+        growing_roster: bool,
+    ) -> Self {
+        let initial_players = match from {
+            WorldsFrom::Accepted(taken) => return Self::Accepted(taken),
+            WorldsFrom::Checked { initial_players } => *initial_players,
+        };
+        let (Some((&first, _)), Some((_, (_, options)))) =
+            (rosters.first_key_value(), rosters.last_key_value())
+        else {
+            return Self::Unchecked;
+        };
+        Self::Checked {
+            roster: Roster {
+                map: options.map,
+                profiles: &options.players,
+                initial_players: initial_players.unwrap_or(usize::from(first)),
+                ladder: options.ladder,
+            },
+            places: if growing_roster {
+                srp_validate::MAX_PLAYERS
+            } else {
+                options.players.len()
+            },
+        }
+    }
+
+    fn source(&self) -> WorldsSource {
+        match self {
+            Self::Accepted(_) => WorldsSource::Accepted,
+            Self::Checked { .. } | Self::Unchecked => WorldsSource::Checked,
+        }
+    }
+
+    /// Whether a key frame may be made of `body`, an upload of `time`; a
+    /// refusal of the check goes into the report.
+    fn passes(&self, time: u32, body: &[u8], report: &mut Report) -> bool {
+        match self {
+            Self::Accepted(taken) => taken.contains(&AcceptedWorld::of(time, body)),
+            Self::Checked { roster, places } => {
+                match world_validation::check(body, time, *places, *roster) {
+                    Ok(()) => true,
+                    Err(refused) => {
+                        if report.refusals.len() < MAX_REFUSALS {
+                            report.refusals.push((time, refused.to_string()));
+                        }
+                        false
+                    }
+                }
+            }
+            Self::Unchecked => false,
+        }
+    }
+}
+
+/// One world for each time that has one a key frame may be made of
+/// ([`WorldsFrom`]): of those, the one most uploads agree on.
+fn choose_worlds(
+    worlds: BTreeMap<u32, Vec<Vec<u8>>>,
+    from: &WorldsFrom,
+    rosters: &BTreeMap<u8, (u32, static_info::MatchOptions)>,
+    report: &mut Report,
+) -> BTreeMap<u32, Vec<u8>> {
+    let judge = Judge::of(from, rosters, report.growing_roster);
+    report.worlds_from = judge.source();
+    let mut chosen = BTreeMap::new();
+    for (time, bodies) in worlds {
+        // Each different body judged once.
+        let mut judged: Vec<(&[u8], bool)> = Vec::new();
+        let mut usable: Vec<&[u8]> = Vec::new();
+        for body in &bodies {
+            let passes = match judged.iter().find(|(seen, _)| *seen == body.as_slice()) {
+                Some(&(_, passes)) => passes,
+                None => {
+                    let passes = judge.passes(time, body, report);
+                    judged.push((body, passes));
+                    passes
+                }
+            };
+            if passes {
+                usable.push(body);
+            } else {
+                report.worlds_untaken += 1;
+            }
+        }
+        if usable.is_empty() {
+            continue;
+        }
+        let (best, kinds) = majority(&usable);
+        if kinds > 1 {
+            report.worlds_disagreeing += 1;
+        }
+        chosen.insert(time, usable[best].to_vec());
+    }
+    chosen
+}
+
 #[derive(Default)]
 struct PlaceState {
     /// The roster of the 0xE4 this place got.
     roster: u8,
-    /// 0xE4 parts by unique id: (count, parts).
-    options: HashMap<u8, (u8, BTreeMap<u8, Vec<u8>>)>,
+    options: OptionsParts,
     uploads: Reassembler,
+}
+
+/// The 0xE4s a place was sent, in parts by unique id.
+#[derive(Default)]
+pub(crate) struct OptionsParts(HashMap<u8, Gathering>);
+
+/// One 0xE4's parts so far: the count (part 0 carries it), the parts by index.
+type Gathering = (Option<u8>, BTreeMap<u8, Vec<u8>>);
+
+impl OptionsParts {
+    /// A 0xE4 message to the place: its whole payload once its last part
+    /// is in. A part sent again after its message was whole is kept until
+    /// its message's part 0 comes again, never taken for a whole message.
+    pub(crate) fn push(&mut self, message: &wire::Message) -> Option<Vec<u8>> {
+        let x = message.x?;
+        let Some(part) = message.part else {
+            return Some(message.payload.to_vec());
+        };
+        let (count, parts) = self.0.entry(x).or_default();
+        if part.count.is_some() {
+            *count = part.count;
+        }
+        parts.insert(part.index, message.payload.to_vec());
+        if parts.len() < usize::from((*count)?) {
+            return None;
+        }
+        let (_, parts) = self.0.remove(&x)?;
+        Some(parts.into_values().flatten().collect())
+    }
+}
+
+/// The mask bytes of the datagrams to a place: a match that lets players in
+/// late sends its masks for 20 from the start (`Game::snapshot_players`),
+/// any other for the roster of the 0xE4 the place got (none before it).
+pub(crate) fn mask_len(growing_roster: bool, roster: u8) -> usize {
+    if growing_roster {
+        mask_bytes(MAX_PLAYERS as u8)
+    } else if roster == 0 {
+        0
+    } else {
+        mask_bytes(roster)
+    }
 }
 
 /// Makes the `.sur` of a recording. `config` is the mode's `.options` file.
@@ -287,9 +568,53 @@ pub fn convert_file(
     config: &[u8],
     settings: Settings,
 ) -> Result<(Vec<u8>, Report), ConvertError> {
-    let mut gather = Gather::new(notes)?;
-    record::read_each(path, |record| gather.push(record)).map_err(ConvertError::Read)?;
-    gather.finish(config, settings)
+    gather_file(path, notes, |_| {})?.finish(config, settings)
+}
+
+fn gather_file(
+    path: &Path,
+    clock_notes: &[Record],
+    mut on_note: impl FnMut(RecordRef<'_>),
+) -> Result<Gather, ConvertError> {
+    let mut gather = Gather::new(clock_notes)?;
+    record::read_each(path, |record| {
+        if record.kind == NOTE {
+            on_note(record);
+        } else {
+            gather.push(record);
+        }
+    }).map_err(ConvertError::Read)?;
+    Ok(gather)
+}
+
+/// A replay and the recording notes used to determine its players and revisions.
+pub struct ConvertedRecording {
+    pub file: Vec<u8>,
+    pub report: Report,
+    pub notes: Vec<Record>,
+}
+
+/// Read only up to the authoritative clock before gathering the replay. Get all
+/// the notes for its sidecar during the full pass over the datagrams. Old
+/// recordings without a clock still use the median of all available estimates.
+pub fn convert_recording(
+    path: &Path,
+    config: &[u8],
+    settings: Settings,
+) -> Result<ConvertedRecording, ConvertError> {
+    let mut clock_notes = Vec::new();
+    record::read_while(path, |record| {
+        if record.kind != NOTE {
+            return true;
+        }
+        let clock = noted_offset(record).is_some_and(|(_, authoritative)| authoritative);
+        clock_notes.push(record.to_record());
+        !clock
+    }).map_err(ConvertError::Read)?;
+    let mut notes = Vec::new();
+    let gather = gather_file(path, &clock_notes, |note| notes.push(note.to_record()))?;
+    let (file, report) = gather.finish(config, settings)?;
+    Ok(ConvertedRecording { file, report, notes })
 }
 
 /// A list that grows a piece at a time: it is never copied whole, as a
@@ -339,10 +664,20 @@ struct Gather {
     /// Every copy in the recording's order: `(ms, place, message)`.
     copies: Pieces<(u32, u8, u32)>,
     worlds: BTreeMap<u32, Vec<Vec<u8>>>,
+    /// Authoritative human actions for PvE, including actions with no relay.
+    accepted_inputs: BTreeMap<(u32, u8), [u8; 8]>,
+    accepted_profiles: BTreeMap<(u32, u8), u8>,
     /// The 0xE4 streams (without the index byte), by roster.
     options: BTreeMap<u8, Vec<u8>>,
     /// The options of each roster, and when a 0xE4 of it first went out.
     rosters: BTreeMap<u8, (u32, static_info::MatchOptions)>,
+    /// When each late place's profile first went to the games of the match
+    /// (the 0xE4 that prepares it, [`late_join::Prepare`]): they install it
+    /// then, however long its own game takes to come for its 0xE4.
+    prepared: BTreeMap<u8, u32>,
+    /// Which uploads a key frame may be made of; the worlds the server
+    /// took, as they come.
+    worlds_from: WorldsFrom,
 }
 
 impl Gather {
@@ -367,13 +702,48 @@ impl Gather {
             counts: Vec::new(),
             copies: Pieces::default(),
             worlds: BTreeMap::new(),
+            accepted_inputs: BTreeMap::new(),
+            accepted_profiles: BTreeMap::new(),
             options: BTreeMap::new(),
             rosters: BTreeMap::new(),
+            prepared: BTreeMap::new(),
+            worlds_from: WorldsFrom::of_header(&head),
         })
     }
 
     /// One record of the recording, in order.
     fn push(&mut self, record: RecordRef<'_>) {
+        if record.kind == ACCEPTED_WORLD {
+            match (&mut self.worlds_from, AcceptedWorld::parse(record.bytes)) {
+                (WorldsFrom::Accepted(taken), Some(world)) => {
+                    taken.insert(world);
+                }
+                _ => self.report.unparsed += 1,
+            }
+            return;
+        }
+        if matches!(record.kind, ACCEPTED_INPUT | ACCEPTED_PROFILE) {
+            if record.place >= MAX_PLAYERS as u8 {
+                self.report.unparsed += 1;
+                return;
+            }
+            match (record.kind, record.bytes) {
+                (ACCEPTED_INPUT, bytes) if bytes.len() == 12 => {
+                    let time = u32::from_le_bytes(bytes[..4].try_into().unwrap());
+                    self.accepted_inputs
+                        .entry((time, record.place))
+                        .or_insert(bytes[4..].try_into().unwrap());
+                }
+                (ACCEPTED_PROFILE, bytes) if bytes.len() == 5 => {
+                    let time = u32::from_le_bytes(bytes[..4].try_into().unwrap());
+                    self.accepted_profiles
+                        .entry((time, record.place))
+                        .or_insert(bytes[4]);
+                }
+                _ => self.report.unparsed += 1,
+            }
+            return;
+        }
         if record.kind != IN && record.kind != OUT {
             return;
         }
@@ -408,15 +778,7 @@ impl Gather {
             return;
         }
         report.datagrams_out += 1;
-        // A match that lets players in late sends its masks for 20 from
-        // the start (`Game::snapshot_players`).
-        let mask_len = if report.growing_roster {
-            mask_bytes(MAX_PLAYERS as u8)
-        } else if place.roster == 0 {
-            0
-        } else {
-            mask_bytes(place.roster)
-        };
+        let mask_len = mask_len(report.growing_roster, place.roster);
         let parsed = wire::parse(Table::Match, Direction::ToClient, record.bytes, mask_len);
         let datagram = match parsed {
             Ok(datagram) => datagram,
@@ -430,31 +792,20 @@ impl Gather {
             let payload = message.payload;
             match message.id {
                 0xE4 => {
-                    let Some(x) = message.x else { continue };
-                    let (count, parts) = place.options.entry(x).or_insert((1, BTreeMap::new()));
-                    match message.part {
-                        Some(part) => {
-                            if let Some(n) = part.count {
-                                *count = n;
-                            }
-                            parts.insert(part.index, payload.to_vec());
-                            if parts.len() < usize::from(*count) {
-                                continue;
-                            }
-                        }
-                        None => {
-                            parts.insert(0, payload.to_vec());
-                        }
-                    }
-                    let whole: Vec<u8> = parts.values().flatten().copied().collect();
-                    place.options.remove(&x);
-                    if let Ok((_, parsed)) = static_info::parse_payload(&whole, dictionary) {
+                    let Some(whole) = place.options.push(message) else {
+                        continue;
+                    };
+                    if whole.starts_with(&srp_validate::executable::REPLY_MAGIC) { continue; }
+                    let clock = (i64::from(record.at_ms) - self.offset).max(0) as u32;
+                    if let Ok(prepare) = late_join::Prepare::decode(&whole, dictionary) {
+                        let first = self.prepared.entry(prepare.proposal.place).or_insert(clock);
+                        *first = (*first).min(clock);
+                    } else if let Ok((_, parsed)) = static_info::parse_payload(&whole, dictionary) {
                         let roster = parsed.players.len() as u8;
                         place.roster = roster;
                         self.options
                             .entry(roster)
                             .or_insert_with(|| whole[1..].to_vec());
-                        let clock = (i64::from(record.at_ms) - self.offset).max(0) as u32;
                         let first = self.rosters.entry(roster).or_insert((clock, parsed));
                         first.0 = first.0.min(clock);
                     }
@@ -506,8 +857,12 @@ fn finish(
         counts,
         copies,
         worlds,
+        accepted_inputs,
+        accepted_profiles,
         options,
         rosters,
+        prepared,
+        worlds_from,
     } = gathered;
     // The places' half-read uploads and options are of no use now.
     drop(places);
@@ -535,7 +890,12 @@ fn finish(
     let times_of = |id: usize| &sent[starts[id]..starts[id + 1]];
     // Events by (time, player), the first copy kept.
     let mut inputs: BTreeMap<(u32, u8), InputValue> = BTreeMap::new();
-    let mut profiles: BTreeMap<(u32, u8), u8> = BTreeMap::new();
+    let mut profiles = accepted_profiles;
+    // Accepted actions take precedence over any relayed copy. Old files
+    // have no such records and continue to use their network relays alone.
+    for ((time, player), bytes) in accepted_inputs {
+        keep_input(&mut inputs, &mut report, time, player, &bytes);
+    }
     let mut entered: BTreeMap<(u32, u8), ()> = BTreeMap::new();
     let mut left: BTreeMap<(u32, u8), ()> = BTreeMap::new();
 
@@ -678,15 +1038,9 @@ fn finish(
         ));
     }
 
-    // One world for each time.
-    let mut chosen: BTreeMap<u32, Vec<u8>> = BTreeMap::new();
-    for (time, bodies) in &worlds {
-        let (best, kinds) = majority(bodies);
-        if kinds > 1 {
-            report.worlds_disagreeing += 1;
-        }
-        chosen.insert(*time, bodies[best].clone());
-    }
+    // One world for each time, of those a key frame may be made of; none
+    // is no replay, never one of worlds nobody vouched for.
+    let chosen = choose_worlds(worlds, &worlds_from, &rosters, &mut report);
     let first_world = *chosen.keys().next().ok_or(ConvertError::NoWorlds)?;
     report.first_world_ms = Some(first_world);
 
@@ -722,19 +1076,6 @@ fn finish(
     let end = last_event.max(last_world);
     report.end_ms = end;
 
-    let mut writer = Writer::new(start);
-    for event in events.values() {
-        // An input of a player outside the roster the client knows.
-        let mut event = event.clone();
-        event
-            .inputs
-            .retain(|&(player, _)| usize::from(player) < MAX_PLAYERS);
-        writer.push(&event)?;
-    }
-    let body = writer.finish(end);
-    report.body_bytes = body.len();
-    let records_read = sur::read_body(&body).expect("the writer's own body reads back");
-
     // Key frames: the first world; one soon after each late joiner enters
     // (the client has no late join to run in a replay, so the world that
     // holds the newcomer is what puts it there); and one at least every
@@ -767,6 +1108,9 @@ fn finish(
     times.dedup();
     times.truncate(MAX_KEY_FRAMES);
     times.retain(|time| !settings.drop_key_frames.contains(time));
+    if let Some(keep) = &settings.keep_key_frames {
+        times.retain(|time| *time == first_world || keep.contains(time));
+    }
     if settings.first_key_frame_only {
         times.truncate(1);
     }
@@ -776,7 +1120,7 @@ fn finish(
     // bytes put in front of the saved objects (client_patch.md 3.14). A
     // world from before an install is given those bytes here, or every
     // object of the viewer reads out of step (docs/notes/replay_sur.md).
-    let joiners = late_places(&rosters, &entered, initial, &mut report);
+    let joiners = late_places(&rosters, &prepared, &entered, initial, &mut report);
     let (installs, unsure) = find_installs(&chosen, &joiners, &mut report);
     // A key frame from while a joiner's install is not known may lack its
     // objects' bytes or have them: it is left out.
@@ -785,13 +1129,24 @@ fn finish(
         time == first_world || !unsure.iter().any(|&(from, to)| from <= time && time <= to)
     });
     report.dropped_unsure_key_frames = before - times.len();
-    let mut frames = Vec::new();
-    for &time in &times {
-        // Where the reading goes on: the first record after the world's time.
-        let offset = records_read
-            .iter()
-            .find(|record| record.event.time > time)
-            .map_or(body.len(), |record| record.offset);
+    let mut writer = Writer::new(start);
+    let mut pending = times.iter().copied().peekable();
+    let mut offsets = Vec::with_capacity(times.len());
+    for mut event in events.into_values() {
+        // The game resumes at the first record strictly after the saved world.
+        while pending.next_if(|&time| time < event.time).is_some() {
+            offsets.push(writer.offset());
+        }
+        event.inputs.retain(|&(player, _)| usize::from(player) < MAX_PLAYERS);
+        writer.push(&event)?;
+    }
+    let end_offset = writer.offset();
+    let end_time = writer.end_time(end);
+    let body = writer.finish(end);
+    offsets.extend(pending.map(|time| if time < end_time { end_offset } else { body.len() }));
+    report.body_bytes = body.len();
+    let mut frames = Vec::with_capacity(times.len());
+    for (&time, offset) in times.iter().zip(offsets) {
         let missing: usize = installs
             .iter()
             .filter(|install| install.at > time)
@@ -880,6 +1235,7 @@ struct LatePlace {
 /// so the largest roster's is the one the recorded games installed.
 fn late_places(
     rosters: &BTreeMap<u8, (u32, static_info::MatchOptions)>,
+    prepared: &BTreeMap<u8, u32>,
     entered: &BTreeMap<(u32, u8), ()>,
     initial: u8,
     report: &mut Report,
@@ -914,8 +1270,10 @@ fn late_places(
         let offered = rosters
             .iter()
             .filter(|&(&roster, _)| roster > place)
-            .map(|(_, (time, _))| time.saturating_sub(OFFER_SLACK_MS))
-            .min();
+            .map(|(_, (time, _))| *time)
+            .chain(prepared.get(&place).copied())
+            .min()
+            .map(|time| time.saturating_sub(OFFER_SLACK_MS));
         let from = match (offered, entry) {
             (Some(offered), Some(entry)) => offered.min(entry),
             (Some(offered), None) => offered,
@@ -1150,9 +1508,126 @@ fn keep_input(
     }
 }
 
+/// What a recording holds of the players, for tables (`srp-rec-table`, local analysis tool): every input the server
+/// relayed or accepted, by (match ms, place), read as [`convert_file`] reads them; every world the clients uploaded, by its
+/// item time (match ms), each upload's body; and the report.
+pub struct Tables {
+    pub inputs: BTreeMap<(u32, u8), InputValue>,
+    pub worlds: BTreeMap<u32, Vec<Vec<u8>>>,
+    pub report: Report,
+    /// The 0xE4 options of each roster size, and when one first went out (fx-review's A314/A332 reading): the players' profiles.
+    pub rosters: BTreeMap<u8, (u32, static_info::MatchOptions)>,
+}
+
+/// [`Tables`] of a recording, by the converter's own reading (the relays' copies resolved as [`finish`] does).
+pub fn tables_of_file(path: &Path, notes: &[Record]) -> Result<Tables, ConvertError> {
+    let gather = gather_file(path, notes, |_| {})?;
+    let Gather { mut report, offset, counts, copies, messages, worlds, accepted_inputs, rosters, .. } = gather;
+    let mut starts = Vec::with_capacity(counts.len() + 1);
+    let mut total = 0usize;
+    for &count in &counts {
+        starts.push(total);
+        total += count as usize;
+    }
+    starts.push(total);
+    let mut sent = vec![(0u32, 0u8); total];
+    {
+        let mut fill = starts.clone();
+        for &(at_ms, place, id) in copies.iter() {
+            let at = &mut fill[id as usize];
+            sent[*at] = (at_ms, place);
+            *at += 1;
+        }
+    }
+    for id in 0..counts.len() {
+        sent[starts[id]..starts[id + 1]].sort_unstable();
+    }
+    let times_of = |id: usize| &sent[starts[id]..starts[id + 1]];
+    let mut inputs: BTreeMap<(u32, u8), InputValue> = BTreeMap::new();
+    for ((time, player), bytes) in accepted_inputs {
+        keep_input(&mut inputs, &mut report, time, player, &bytes);
+    }
+    let mut by_id: Vec<(u8, usize, &[u8])> = vec![(0, 0, &[]); counts.len()];
+    for ((message_id, mask_len, payload), &id) in &messages {
+        by_id[id] = (*message_id, *mask_len, payload);
+    }
+    let mut behind: BTreeMap<u8, Vec<u32>> = BTreeMap::new();
+    for id in 0..counts.len() {
+        let times = times_of(id);
+        for &(at_ms, place) in times {
+            let from = times.partition_point(|&(t, _)| t + LOOKBACK_MS < at_ms);
+            let to = times.partition_point(|&(t, _)| t <= at_ms + NEAR_AFTER_MS);
+            let others = || times[from..to].iter().filter(|&&(_, other)| other != place);
+            if others().any(|&(t, _)| t + BEHIND_MS < at_ms) && !others().any(|&(t, _)| t + BEHIND_MS >= at_ms) {
+                behind.entry(place).or_default().push(at_ms);
+            }
+        }
+    }
+    for signs in behind.values_mut() {
+        signs.sort_unstable();
+    }
+    drop(sent);
+    let lagging = |place: u8, at_ms: u32| {
+        behind.get(&place).is_some_and(|signs| {
+            let next = signs.partition_point(|&t| t + LAG_HOLD_MS < at_ms);
+            signs.get(next).is_some_and(|&t| t <= at_ms + LAG_HOLD_MS)
+        })
+    };
+    for &(at_ms, place, id) in copies.iter() {
+        if lagging(place, at_ms) {
+            continue;
+        }
+        let clock = (i64::from(at_ms) - offset).max(0) as u32;
+        let (message_id, mask_len, payload) = by_id[id as usize];
+        match message_id {
+            0xEB => {
+                if let Some(time) = resolve(payload[0], 0, clock, &mut report) {
+                    keep_input(&mut inputs, &mut report, time, payload[1], &payload[2..10]);
+                }
+            }
+            0xEC => {
+                if let Some(time) = resolve(payload[0], payload[1], clock, &mut report) {
+                    keep_input(&mut inputs, &mut report, time, payload[2], &payload[3..11]);
+                }
+            }
+            0xED | 0xEE => {
+                let precise = message_id == 0xEE;
+                let head = if precise { 2 } else { 1 };
+                if payload.len() < head + mask_len {
+                    continue;
+                }
+                let ms = if precise { payload[1] } else { 0 };
+                let Some(time) = resolve(payload[0], ms, clock, &mut report) else {
+                    continue;
+                };
+                let mask = &payload[head..head + mask_len];
+                let players: Vec<u8> = (0..(mask_len * 8) as u8).filter(|p| mask[usize::from(p / 8)] & (1 << (p % 8)) != 0).collect();
+                let n = players.len();
+                let rest = &payload[head + mask_len..];
+                if rest.len() < 8 * n {
+                    continue;
+                }
+                let (actions, rest) = rest.split_at(4 * n);
+                let (rot_x, rot_y) = rest.split_at(2 * n);
+                for (i, &player) in players.iter().enumerate() {
+                    let mut bytes = [0u8; 8];
+                    bytes[0..2].copy_from_slice(&rot_x[2 * i..2 * i + 2]);
+                    bytes[2..4].copy_from_slice(&rot_y[2 * i..2 * i + 2]);
+                    bytes[4..8].copy_from_slice(&actions[4 * i..4 * i + 4]);
+                    keep_input(&mut inputs, &mut report, time, player, &bytes);
+                }
+            }
+            _ => {}
+        }
+    }
+    report.inputs = inputs.len();
+    report.world_times = worlds.len();
+    Ok(Tables { inputs, worlds, report, rosters })
+}
+
 /// The start of the tick a time is in; here for the CLI's summary.
 pub fn tick_of(time: u32) -> u32 {
-    time / TICK_MS
+    time / super::sur::TICK_MS
 }
 
 #[cfg(test)]
@@ -1173,6 +1648,8 @@ mod tests {
             kits: vec![MatchKit::empty(1, "kit")],
             items: vec![MatchItem::default()],
             squad: 0,
+            face: survarium::v026g::faces::Face::DEFAULT,
+            notice: survarium::v026g::match_msgs::static_info::Notice::Skipped,
         }
     }
 
@@ -1205,23 +1682,34 @@ mod tests {
         payload
     }
 
+    /// The map of the recordings here: a match of two teams (places on
+    /// teams 0 and 1), the first battery map.
+    fn battery_map() -> &'static survarium::v026g::maps::MapMode {
+        survarium::v026g::maps::playable_in(survarium::v026g::maps::GameMode::Batteries)
+            .next()
+            .expect("the game has battery maps")
+    }
+
     /// Two places, a match clock 1300 ms behind the recording.
     fn recording() -> Vec<Record> {
-        let map = survarium::v026g::maps::playable().next().unwrap();
+        let map = battery_map();
         let options = MatchOptions {
             players: vec![profile("a", 0), profile("b", 1)],
-            map_id: map.id,
+            map: survarium::v026g::maps::MatchMap::of(map.id).unwrap(),
             match_id: 1,
             match_level: 1,
             score_weights: [0.0; SCORE_EVENTS],
+            privacy: static_info::Privacy::Public,
+            ladder: None,
+            start: static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         let mut records = vec![
             note(
                 0,
                 &format!(
-                    r#"{{"note":"header","map":"{}","map_id":{},"mode":{},"match_id":"0x1","places":[{{"place":0}},{{"place":1}}]}}"#,
-                    map.name, map.id, map.mode
+                    r#"{{"note":"header","map":"{}","map_id":{},"mode":{},"match_id":"0x1","accepted_worlds":true,"places":[{{"place":0}},{{"place":1}}]}}"#,
+                    map.name, map.id, map.mode.rules()
                 ),
             ),
             note(1350, r#"{"note":"clock","match_ms":50}"#),
@@ -1276,13 +1764,159 @@ mod tests {
         records.push(datagram(OUT, 0, 2500, 0xF3, None, &[22, 1, 3]));
         records.push(datagram(OUT, 0, 2600, 0xEA, None, &[40, 1]));
         records.push(datagram(OUT, 1, 2600, 0xEA, None, &[0, 1]));
-        // Worlds at 50 ms and 1050 ms, uploaded by place 0.
+        // Worlds at 50 ms and 1050 ms, uploaded by place 0 and taken.
         for (time, fill) in [(50u32, 1u8), (1050, 2)] {
-            for chunk in upload::split(time, &vec![fill; 700]).unwrap() {
-                records.push(datagram(IN, 0, 3000 + time, 0xE0, None, &chunk));
-            }
+            records.extend(taken_upload(0, 3000 + time, time, &vec![fill; 700]));
         }
         records
+    }
+
+    /// The chunks of `place`'s upload of `body`, a world at `time`, and the
+    /// server's record that it took it as the match's world.
+    fn taken_upload(place: u8, at_ms: u32, time: u32, body: &[u8]) -> Vec<Record> {
+        let mut records = upload_chunks(place, at_ms, time, body);
+        records.push(Record {
+            kind: ACCEPTED_WORLD,
+            place: record::NO_PLACE,
+            at_ms,
+            bytes: AcceptedWorld::of(time, body).to_bytes().to_vec(),
+        });
+        records
+    }
+
+    /// The chunks of `place`'s upload of `body`, a world at `time`.
+    fn upload_chunks(place: u8, at_ms: u32, time: u32, body: &[u8]) -> Vec<Record> {
+        upload::split(time, body)
+            .unwrap()
+            .iter()
+            .map(|chunk| datagram(IN, place, at_ms, 0xE0, None, chunk))
+            .collect()
+    }
+
+    #[test]
+    fn a_maps_replay_is_its_options_and_config_with_nobody_in_it() {
+        let map = survarium::v026g::maps::MatchMap::of(battery_map().id).unwrap();
+        let file = of_map(map, 60_000).unwrap();
+        let verified = sur::verify(&file).unwrap();
+        assert_eq!((verified.start_ms, verified.end_ms, verified.records), (50, 60_050, 2));
+        assert!(verified.key_frames.is_empty());
+        let chunks = sur::chunks(&file).unwrap();
+        let options = lzma2::unpack(chunks[1].1, 0x578A0).unwrap();
+        let parsed = static_info::parse_options(&options, Dictionary::shared()).unwrap();
+        assert_eq!(parsed.map, map);
+        assert_eq!(parsed.players.len(), 1);
+    }
+
+    #[test]
+    fn solo_pve_keeps_the_humans_accepted_actions_and_kit_without_another_client() {
+        let mut records = recording();
+        // Only place 0 has a client. Its own action at 1050 had only been
+        // relayed to place 1; the bot's actions to place 0 remain available.
+        records.retain(|r| r.kind != OUT || r.place == 0);
+        let mut accepted = 1057u32.to_le_bytes().to_vec();
+        accepted.extend([5, 6, 7, 8]);
+        accepted.extend(0x8000_0020u32.to_le_bytes());
+        records.push(Record {
+            kind: ACCEPTED_INPUT,
+            place: 0,
+            at_ms: 2420,
+            bytes: accepted,
+        });
+        let mut kit = 1100u32.to_le_bytes().to_vec();
+        kit.push(2);
+        records.push(Record {
+            kind: ACCEPTED_PROFILE,
+            place: 0,
+            at_ms: 2500,
+            bytes: kit,
+        });
+        // Raw incoming actions are not an acceptance record (may be late,
+        // invalid or discarded). They must not manufacture replay actions.
+        records.push(datagram(
+            IN,
+            0,
+            2500,
+            0xDB,
+            None,
+            &[22, 1, 2, 3, 4, 99, 0, 0, 0],
+        ));
+        let (file, report) = convert(&records, b"config", Settings::default()).unwrap();
+        assert_eq!(report.inputs, 3);
+        let chunks = sur::chunks(&file).unwrap();
+        let events = sur::read_body(&lzma2::unpack(chunks[2].1, 1 << 20).unwrap()).unwrap();
+        let inputs: Vec<_> = events
+            .iter()
+            .flat_map(|r| {
+                r.event
+                    .inputs
+                    .iter()
+                    .map(move |(place, input)| (r.event.time, *place, input.actions))
+            })
+            .collect();
+        assert_eq!(inputs, [(1000, 1, 0x10), (1007, 1, 0x30), (1057, 0, 0x20)]);
+        let kits: Vec<_> = events
+            .iter()
+            .flat_map(|r| r.event.profiles.clone())
+            .collect();
+        assert!(kits.contains(&(0, 2)));
+    }
+
+    #[test]
+    fn accepted_actions_and_network_copies_become_one_replay_action() {
+        let mut records = recording();
+        let mut bytes = 1050u32.to_le_bytes().to_vec();
+        bytes.extend([5, 6, 7, 8]);
+        bytes.extend(0x20u32.to_le_bytes());
+        records.push(Record {
+            kind: ACCEPTED_INPUT,
+            place: 0,
+            at_ms: 2420,
+            bytes,
+        });
+        let (_, report) = convert(&records, b"config", Settings::default()).unwrap();
+        assert_eq!(report.inputs, 3);
+        assert_eq!(report.input_conflicts, 0);
+        assert_eq!(report.input_copies, 2);
+    }
+
+    #[test]
+    fn malformed_accepted_actions_are_not_played() {
+        let mut records = recording();
+        records.extend([
+            Record {
+                kind: ACCEPTED_INPUT,
+                place: 0,
+                at_ms: 2420,
+                bytes: vec![0; 11],
+            },
+            Record {
+                kind: ACCEPTED_INPUT,
+                place: 255,
+                at_ms: 2420,
+                bytes: vec![0; 12],
+            },
+            Record {
+                kind: ACCEPTED_PROFILE,
+                place: 0,
+                at_ms: 2420,
+                bytes: vec![0; 6],
+            },
+        ]);
+        let (_, report) = convert(&records, b"config", Settings::default()).unwrap();
+        assert_eq!(report.inputs, 3);
+        assert_eq!(report.unparsed, 3);
+    }
+
+    #[test]
+    fn scheduled_entries_do_not_shift_the_recorded_match_clock() {
+        let entries = [
+            note(3100, r#"{"note":"entered","match_ms":2100}"#),
+            note(4100, r#"{"note":"entered","match_ms":3100}"#),
+        ];
+        assert_eq!(clock_offset(&entries), Some(1000));
+        let mut records = entries.to_vec();
+        records.push(note(1350, r#"{"note":"clock","match_ms":50}"#));
+        assert_eq!(clock_offset(&records), Some(1300));
     }
 
     #[test]
@@ -1294,6 +1928,7 @@ mod tests {
                 coding,
                 key_frame_every_ms: 10_000,
                 drop_key_frames: Vec::new(),
+                keep_key_frames: None,
                 first_key_frame_only: false,
             };
             let (file, report) = convert(&records, config, settings).unwrap();
@@ -1511,17 +2146,23 @@ mod tests {
     /// get `zeros` zero bytes in front of their objects at 20 050 ms, and a
     /// grenade of the map thrown at once unless `exact`.
     fn late_recording(zeros: usize, exact: bool) -> Vec<Record> {
-        let mut records: Vec<Record> = recording().into_iter().filter(|r| r.kind != IN).collect();
+        let mut records: Vec<Record> = recording()
+            .into_iter()
+            .filter(|r| r.kind != IN && r.kind != ACCEPTED_WORLD)
+            .collect();
         let mut header: serde_json::Value = serde_json::from_slice(&records[0].bytes).unwrap();
         header["growing_roster"] = true.into();
         records[0].bytes = serde_json::to_vec(&header).unwrap();
-        let map = survarium::v026g::maps::playable().next().unwrap();
+        let map = battery_map();
         let options = MatchOptions {
             players: vec![profile("a", 0), profile("b", 1), armed("c", 0)],
-            map_id: map.id,
+            map: survarium::v026g::maps::MatchMap::of(map.id).unwrap(),
             match_id: 1,
             match_level: 1,
             score_weights: [0.0; SCORE_EVENTS],
+            privacy: static_info::Privacy::Public,
+            ladder: None,
+            start: static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         for place in 0..3u8 {
@@ -1547,15 +2188,13 @@ mod tests {
         }
         for time in (50..=30_050u32).step_by(5_000) {
             let objects = if time < 20_050 { &before } else { &after };
-            for chunk in upload::split(time, &world(objects)).unwrap() {
-                records.push(datagram(IN, 0, 1_300 + time + 500, 0xE0, None, &chunk));
-            }
+            records.extend(taken_upload(0, 1_300 + time + 500, time, &world(objects)));
         }
         records
     }
 
-    /// `(time, game objects)` of every key frame of a file.
-    fn key_frame_objects(file: &[u8]) -> Vec<(u32, Vec<u8>)> {
+    /// `(time, world)` of every key frame of a file.
+    fn key_frame_worlds(file: &[u8]) -> Vec<(u32, Vec<u8>)> {
         let chunks = sur::chunks(file).unwrap();
         let frames = chunks
             .iter()
@@ -1569,16 +2208,136 @@ mod tests {
             let len = usize::from(u16::from_le_bytes([table[at], table[at + 1]]));
             let data = &table[at + 6..at + 6 + len];
             let time = u32::from_le_bytes(data[..4].try_into().unwrap());
-            out.push((
-                time,
-                snapshot::Sections::walk(&data[4..])
-                    .unwrap()
-                    .objects
-                    .to_vec(),
-            ));
+            out.push((time, data[4..].to_vec()));
             at += 6 + len;
         }
         out
+    }
+
+    /// `(time, game objects)` of every key frame of a file.
+    fn key_frame_objects(file: &[u8]) -> Vec<(u32, Vec<u8>)> {
+        key_frame_worlds(file)
+            .into_iter()
+            .map(|(time, world)| {
+                let objects = snapshot::Sections::walk(&world).unwrap().objects.to_vec();
+                (time, objects)
+            })
+            .collect()
+    }
+
+    /// A key frame wherever there is a world.
+    fn every_world() -> Settings {
+        Settings {
+            key_frame_every_ms: 0,
+            ..Settings::default()
+        }
+    }
+
+    /// What a modified game uploads to put a world into the replay: one of
+    /// a time no game is at, sent unasked (before the match's first, so it
+    /// would be key frame 0), and three of a time the others uploaded, to
+    /// outnumber their world; each upload of a time again after 16 others
+    /// (a place's reassembler takes a time again once it forgot it). The
+    /// live server ignores all of them (S5, S7). `FORGED` in all.
+    fn forged_uploads(records: &mut Vec<Record>) {
+        records.extend(upload_chunks(1, 2_000, 0, &[0xFF; 900]));
+        let mut others = (0..).map(|n| 100_000 + 50 * n);
+        for copy in 0..3 {
+            if copy > 0 {
+                for time in others.by_ref().take(16) {
+                    records.extend(upload_chunks(1, 4_000, time, &[0xDD; 900]));
+                }
+            }
+            records.extend(upload_chunks(1, 4_000, 1050, &[0xEE; 900]));
+        }
+    }
+
+    /// The uploads [`forged_uploads`] adds.
+    const FORGED: usize = 1 + 3 + 2 * 16;
+
+    #[test]
+    fn an_upload_the_server_did_not_take_is_no_key_frame() {
+        let clean = recording();
+        let mut forged = clean.clone();
+        forged_uploads(&mut forged);
+        let (clean_file, _) = convert(&clean, b"config", every_world()).unwrap();
+        let (file, report) = convert(&forged, b"config", every_world()).unwrap();
+        assert_eq!(report.worlds_from, WorldsSource::Accepted);
+        assert_eq!(report.worlds_complete, 2 + FORGED);
+        assert_eq!(report.worlds_untaken, FORGED);
+        assert_eq!(report.first_world_ms, Some(50));
+        assert_eq!(
+            key_frame_worlds(&file),
+            [(50, vec![1; 700]), (1050, vec![2; 700])]
+        );
+        assert_eq!(file, clean_file, "the forged uploads change nothing");
+    }
+
+    #[test]
+    fn a_recording_with_no_world_the_server_took_is_no_replay() {
+        let mut records = recording();
+        records.retain(|r| r.kind != ACCEPTED_WORLD);
+        forged_uploads(&mut records);
+        assert!(matches!(
+            convert(&records, b"config", Settings::default()),
+            Err(ConvertError::NoWorlds)
+        ));
+    }
+
+    /// [`recording`] as the server recorded before [`AcceptedWorld`]: no
+    /// such records, a header without `accepted_worlds`, and worlds of the
+    /// scripted games, which pass the world check.
+    fn older_recording() -> (Vec<Record>, [Vec<u8>; 2]) {
+        let mut records: Vec<Record> = recording()
+            .into_iter()
+            .filter(|r| r.kind != IN && r.kind != ACCEPTED_WORLD)
+            .collect();
+        let mut header: serde_json::Value = serde_json::from_slice(&records[0].bytes).unwrap();
+        header.as_object_mut().unwrap().remove("accepted_worlds");
+        records[0].bytes = serde_json::to_vec(&header).unwrap();
+        let sim = super::super::scripted::Sim::new(2, battery_map().id);
+        let worlds = [sim.world(50), sim.world(1050)];
+        for (time, world) in [50, 1050].into_iter().zip(&worlds) {
+            records.extend(upload_chunks(0, 3000 + time, time, world));
+        }
+        (records, worlds)
+    }
+
+    #[test]
+    fn an_older_recordings_uploads_are_key_frames_only_past_the_world_check() {
+        let (clean, [first, second]) = older_recording();
+        let mut forged = clean.clone();
+        forged_uploads(&mut forged);
+        let (clean_file, clean_report) = convert(&clean, b"config", every_world()).unwrap();
+        assert_eq!(clean_report.worlds_untaken, 0, "{:?}", clean_report.refusals);
+        let (file, report) = convert(&forged, b"config", every_world()).unwrap();
+        assert_eq!(report.worlds_from, WorldsSource::Checked);
+        assert_eq!(report.worlds_untaken, FORGED);
+        // Each different body of a time is checked once; the first few
+        // refusals are listed.
+        let refused: Vec<u32> = report.refusals.iter().map(|(time, _)| *time).collect();
+        assert_eq!(refused[..3], [0, 1050, 100_000]);
+        assert_eq!(refused.len(), MAX_REFUSALS);
+        assert_eq!(key_frame_worlds(&file), [(50, first), (1050, second)]);
+        assert_eq!(file, clean_file, "the forged uploads change nothing");
+    }
+
+    #[test]
+    fn an_older_recording_with_no_world_past_the_check_is_no_replay() {
+        let (mut records, _) = older_recording();
+        records.retain(|r| r.kind != IN);
+        forged_uploads(&mut records);
+        assert!(matches!(
+            convert(&records, b"config", Settings::default()),
+            Err(ConvertError::NoWorlds)
+        ));
+    }
+
+    #[test]
+    fn an_accepted_world_record_reads_back() {
+        let world = AcceptedWorld::of(1050, &[2; 700]);
+        assert_eq!(AcceptedWorld::parse(&world.to_bytes()), Some(world));
+        assert_eq!(AcceptedWorld::parse(&world.to_bytes()[1..]), None);
     }
 
     #[test]
@@ -1624,5 +2383,45 @@ mod tests {
         // entry the world is as the games had it.
         assert_eq!(frames[0].1, [vec![0; 5], map_objects()].concat());
         assert_eq!(frames[2].1, [vec![0; 4], map_objects()].concat());
+    }
+
+    /// The games of the match are told of a late place when it is taken
+    /// (the 0xE4 that prepares it) and install it then; its own game got
+    /// its 0xE4 here 4.5 s later, after the worlds had its objects.
+    #[test]
+    fn an_install_is_looked_for_from_the_places_prepare_not_its_own_games_options() {
+        let mut records = late_recording(5, false);
+        let options: Vec<usize> = (0..records.len())
+            .filter(|&i| records[i].kind == OUT && records[i].at_ms == 20_000)
+            .collect();
+        assert_eq!(options.len(), 3);
+        let own = records[options[2]].clone();
+        let prepare = late_join::Prepare {
+            proposal: late_join::Proposal {
+                match_id: 1,
+                serial: 1,
+                place: 2,
+            },
+            profile: armed("c", 0),
+        }
+        .encode(Dictionary::shared())
+        .unwrap();
+        for (place, &at) in options[..2].iter().enumerate() {
+            records[at] = datagram(OUT, place as u8, 20_000, 0xE4, Some(1), &prepare);
+        }
+        records[options[2]] = Record {
+            at_ms: 24_500,
+            ..own
+        };
+        let (file, report) = convert(&records, b"config", Settings::default()).unwrap();
+        assert_eq!(report.installs, [(2, 20_050, 5)]);
+        assert!(report.installs_unsure.is_empty());
+        assert_eq!(report.dropped_unsure_key_frames, 0);
+        let frames = key_frame_objects(&file);
+        let times: Vec<u32> = frames.iter().map(|f| f.0).collect();
+        assert_eq!(times, [50, 10_050, 20_050, 30_050]);
+        for (time, objects) in &frames {
+            assert_eq!(objects.len(), map_objects().len() + 5, "{time}");
+        }
     }
 }

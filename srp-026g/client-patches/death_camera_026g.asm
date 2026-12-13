@@ -22,6 +22,19 @@
 ; game sends no input for a dead local player (game_world::tick, 0x1F7883:
 ; the input is built only while player+33Ch is set).
 ;
+; The main menu (Esc) over the kits takes the moves first (game_options,
+; priority 5) and gives each to this handler's on_mouse_move as well
+; (game_options::on_mouse_move 0x2017A0 -> the scene's handler +0Ch) to move
+; its own pointer, while the mouse's buttons stay the mouse's: a click on the
+; menu that moved past CLICK was a drag of patch 31 or 46 here, the menu's
+; pointer taken off the screen (its press let go outside what it pressed)
+; and put back where the drag began at the next move (the owner,
+; 2026-12-02: "it got reset to the center", Esc while the match waited).
+; So while the menu is shown (game+57F4h+44h) every move is the original's,
+; the cursor's, before patch 46's and patch 31's tests (ORIGINAL: warmup_
+; look's own way to the original, its first four instructions and the jump
+; back, which patch_026g.py checks).
+;
 ; Here, while the kits are shown, the player's handler is in the first
 ; person mode and the local player (game+53ACh, the client, +4) is dead:
 ; - a button held: a drag as warmup_look's (the lobby's buttons, right, 5th
@@ -59,7 +72,8 @@ ORG CAVE
 %define POINTER     -0x16C         ; handler: the hud's pointer, x and y (game world+8Ch, +90h)
 %define CLIENT      0x53AC         ; game: the network client
 %define LOCAL        4             ; network client: the local player
-%define RENDER      0x5348         ; game: its vtable+1Ch gives the window's size (w, h), 0x2402BE
+%define MENU_SHOWN  0x5838         ; game: the main menu shown (game_options +57F4h, its +44h)
+%define ORIGINAL    (LOOK + 0x1C)  ; warmup_look's .original: the original's start, then 0x25D0EA
 %define ALIVE       0x33C          ; player: m_is_alive
 %define MODE        0x358          ; player's input handler: its mode, 0 the first person
 %define VIEW_WORLD  0x334          ; player's input handler: the game world
@@ -73,6 +87,7 @@ ORG CAVE
 %define AWAY        -128           ; the hud's pointer in a drag
 %define SENSITIVITY 0xA74AEC       ; the option sensitivity, a float (0x24026C)
 %define INVERT      0x1F1D9D3      ; the option mouse_invertion, a byte (0x240226)
+%define SIXTEEN_NINE 0xA2D79C      ; 0.5625 (.rdata), 16:9's height over width (patch 112, locked)
 %define DEATH_VIEW_OFFSET 0x200   ; death_view's place in the section
 %define UPDATE      0x2422B0       ; the view's update (the handler, the transform; ret 8)
 %define THIRD       0x2422DE       ; its step for the modes but 0 and 4
@@ -89,6 +104,11 @@ ORG CAVE
 death_look:
     cmp byte [ecx+KITS], 0
     je .warmup
+    mov eax, [ecx+GAME]
+    test eax, eax
+    jz .warmup
+    cmp byte [eax+MENU_SHOWN], 0
+    jne ORIGINAL                    ; the main menu's move: its pointer's, never a drag
     mov eax, [ecx+INPUT]
     test eax, eax
     jz .warmup
@@ -147,19 +167,22 @@ death_look:
     mov eax, [ecx]
     call [eax+0x30]                 ; the hud's pointer off the screen
 .turn:
-    mov ecx, [esi+GAME]             ; the window's height over its width
-    mov ecx, [ecx+RENDER]
-    sub esp, 8
-    push esp
-    mov eax, [ecx]
-    call [eax+0x1C]                 ; w, h into the 8 bytes (`ret 4`, 0x283E1C)
-    movss xmm1, [esp+4]
-    divss xmm1, [esp]
-    add esp, 8
     movss xmm0, [SENSITIVITY]       ; a unit's turn, as the player's look (0x24026C..0x240353)
     mulss xmm0, [step]
+    xor eax, eax                    ; patch 112's entry, when the build wrote it: EAX 1 with
+    cmp dword [pitch_entry], 0      ; "Lock vertical sensitivity" unticked, XMM1 the vertical
+    je .locked                      ; sensitivity; EAX 0 locked
+    movss xmm1, [SENSITIVITY]
+    call [pitch_entry]
+    test eax, eax
+    jz .locked
+    mulss xmm1, [step]              ; unlocked: the pitch's radians a count the yaw's
+    jmp .pitched
+.locked:
+    movss xmm1, [SIXTEEN_NINE]      ; locked: the look's step with 16:9's height over width
     mulss xmm1, xmm0
     mulss xmm1, [aspect]
+.pitched:
     cmp byte [INVERT], 0
     je .upright
     movd eax, xmm1
@@ -176,7 +199,7 @@ death_look:
     mov eax, [edi+8]
     test eax, eax
     jz .taken
-    cvtsi2ss xmm2, eax              ; pitch -= y * step * h / w * 0.955 (inverted: +)
+    cvtsi2ss xmm2, eax              ; pitch -= y * the pitch's step (inverted: +)
     mulss xmm2, xmm1
     movss xmm3, [STATE+S_PITCH]
     subss xmm3, xmm2
@@ -199,6 +222,7 @@ death_look:
     jmp LOOK                        ; on to warmup_look and the original: the cursor's
 
 align 4, db 0xcc
+pitch_entry: dd 0                   ; patch 112's mouse_pitch_on_death_pitch (DEATH_CAMERA_PITCH: the build writes it)
 step:   dd 0.0017453292             ; pi / 180 * 0.1 (0x2402F1: 1/180, pi, 0.1)
 aspect: dd 0.95492965               ; 0xA2DAC4
 yaw_max:    dd 1.2217305            ; 70 degrees to either side of the face

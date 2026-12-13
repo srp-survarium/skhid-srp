@@ -1,0 +1,21 @@
+# Patch 310: a match made for one place plays from its first entry
+# (start_at_once.rs; client_patch.md "A match of one starts at once"). The two
+# options reads after the other patches' (orders -1 to 10).
+name = "start_at_once"
+patch = 310
+
+# the options read: what srp's block says of the match's start (tag 12)
+[[hook]]
+site = "static_info.options_read"
+handler = "on_static_info"
+order = 11
+
+[[hook]]
+site = "replay.options_read"
+handler = "on_replay_options"
+order = 11
+
+# timelimit_rule_core's constructor storing the countdown: 0 ms in such a match
+[[hook]]
+site = "time_rule.countdown"
+handler = "on_countdown"

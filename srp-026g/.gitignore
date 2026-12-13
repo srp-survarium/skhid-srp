@@ -22,3 +22,18 @@ target-*/
 
 # Python caches of the scripts
 __pycache__/
+
+# The client patches' generated sources: written by every link of the exe's
+# arena (client-patches/patch_026g.py's generate_sources), never committed
+/client-patches/engine_026g.asm
+/client-patches/engine_026g.h
+/client-patches/engine_026g.inc
+/client-patches/engine_026g.rs
+/client-patches/raw_026g.rs
+/client-patches/hooks_026g.rs
+/client-patches/hook_entries_026g.asm
+/client-patches/languages_026g.rs
+# rustc's dumps of a long type in a diagnostic (the arena's rustc, link_026g.py)
+/client-patches/patches.long-type-*.txt
+# The admin pages' country table, fetched by release.sh for the image (Dockerfile)
+/countries.tsv

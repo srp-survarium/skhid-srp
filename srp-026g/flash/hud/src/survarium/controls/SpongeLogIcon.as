@@ -2,19 +2,19 @@ package survarium.controls
 {
    import flash.display.Bitmap;
    import flash.display.BitmapData;
-   
+
    // The Sponge's combat-log icon (ui_desc/combat_log_icon 17 of artefact_sponge.options, frame 18
    // of the icon clip). 0.26g's movie has no picture in that frame; this is 0.28d0's (its hud.swf,
    // DefineBitsLossless2 491, 29 x 21), where 0.28d0's frame puts it: 2 px down.
    public class SpongeLogIcon extends Bitmap
    {
-      
+
       public static const ICON:int = 17;
-      
+
       private static const WIDTH:int = 29;
-      
+
       private static const HEIGHT:int = 21;
-      
+
       // A row a string, a pixel eight hex digits: ARGB, straight alpha.
       private static const PIXELS:Array = [
          "000000000000000000000000000000000000000000000000000000000000000051f9f9f9e1fdfdfdfdfdfdfdccfcfcfc68fafafa12e3e3e3000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
@@ -38,15 +38,15 @@ package survarium.controls
          "00000000000000000000000000000000000000000f0000003c0000006100000021000000120000002e0000007a4747479d919191aae0e0e0d0fdfdfdeafdfdfdfcfdfdfdd3fdfdfd81fbfbfb3e676767670000006700000065000000420000001200000000000000000000000000000000000000",
          "000000000000000000000000000000000000000000000000000000000500000021000000380000004e000000610000006700000061000000240000000500000000000000020000000e00000034000000640000003d0000000f000000000000000000000000000000000000000000000000000000",
          "0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000f000000250000003d000000540000005d0000006500000055000000340000000b0000000000000000000000000000000000000000000000000000000000000000000000"];
-      
+
       private static var picture:BitmapData;
-      
+
       public function SpongeLogIcon()
       {
          super(SpongeLogIcon.draw());
          y = 2;
       }
-      
+
       private static function draw() : BitmapData
       {
          var row:int;

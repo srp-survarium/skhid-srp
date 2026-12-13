@@ -45,14 +45,13 @@ from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC
 from unicorn import UC_HOOK_CODE
 
 import patch_026g as base
-from check_sponge_a_026g import Run, Game, pe_sections, loaded, f32, bcw, CORE, CONFIG, STACK
+from check_sponge_026g import Run, Game, pe_sections, loaded, f32, bcw, CORE, CONFIG, STACK
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 # The arena's link (link_026g.py): the Rattle's entries, C functions and
 # data, and rt_g, the steps' pending quiet (the block rattle.state).
 ARENA = base.arena()
 SYMBOLS = {name: va for name, va in ARENA.symbols.items() if name.startswith(("rt_", "rattle_"))}
-SPONGE_SYMBOLS = {name: va for name, va in ARENA.symbols.items() if name.startswith("sp_")}
 STATE = SYMBOLS["rt_g"]
 # the content pack (release/content.tsv rattle@4), in the main checkout's private folder
 PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-4")
@@ -114,6 +113,9 @@ class SoundWorld:
     def __init__(self, r, game):
         self.r = r
         self.game = game
+        # The step guard asks for the thread id and the optional step log switch.
+        r.word(0x870118, r.stub(lambda r: 1, 0))
+        r.word(0x8701B4, r.stub(lambda r: 0, 12))
         self.made, self.played, self.voices = [], [], []
         # the world (+94h the sound scene, +9Ch the client; slot 13 the step manager, slot 7 the
         # materials), the client (+53ACh the camera, +5350h the sound world's holder), the scene's pool
@@ -438,7 +440,6 @@ def main():
         r.emu.hook_add(UC_HOOK_CODE, lambda emu, address, size, name: entered.append(
             (name, r.read(emu.reg_read(UC_X86_REG_ESP)))), name, begin=SYMBOLS[name], end=SYMBOLS[name])
     called_from = lambda name, start, end: [ret for n, ret in entered if n == name and start <= ret < end]
-    fire_kind = ARENA.blocks["artefacts.code"]
 
     # 1. The cook: the size and the object.
     size, cleanup = r.thiscall(0x25E770, game.cook, game.resource_ptr)
@@ -475,12 +476,12 @@ def main():
           r.read(rattle + R_DURATION) == 10000 and r.readf(rattle + R_PASSIVE_STEPS) == PASSIVE_STEPS
           and r.readf(rattle + R_ACTIVE_STEPS) == ACTIVE_STEPS and r.readf(rattle + R_ACTIVE_SHOTS) == ACTIVE_SHOTS
           and r.read(rattle + R_LEFT) == 0)
-    from check_sponge_a_026g import config_resource, sponge_options
+    from check_sponge_026g import config_resource, sponge_options
     pointer = config_resource(r, CONFIG + 0x8000, sponge_options())
     memory = r.allocate(0x700, 0xAB)
     made, _ = r.thiscall(0x25E660, game.cook, memory, pointer, r.allocate(4), game.scene)
     check("type 12 is still the Sponge's (the Sponge's switch before the type 8 case)",
-          made == memory and r.read(memory) == SPONGE_SYMBOLS["sp_vtable"] + 4, f"{r.read(memory):#x}")
+          made == memory and r.read(memory) == ARENA.symbols["sponge_artefact_vtable"] + 4, f"{r.read(memory):#x}")
 
     # 2. In an inventory, the press, the active's ticks; the original beside it.
     first, _, _ = make(r, game, 13)
@@ -492,10 +493,10 @@ def main():
     entered.clear()
     _, cleanup = r.thiscall(vt(r, first, 11), first, 1, 100000)
     check("driven: slot 32, enable_active(time), through artefact_base::action 0x313300 (patch 54's press of "
-          "every ready one of the kind, its block artefacts.code): both Rattles active from it (state 4, +2A0h "
+          "every ready one of the kind, returning to native action): both Rattles active from it (state 4, +2A0h "
           "the time), each for its duration as the holder's artefact_duration modifier makes it (10000 x 1.2 = "
           "12000 ms); ret 8",
-          cleanup == 8 and len(called_from("rt_enable_active", fire_kind.va, fire_kind.va + fire_kind.size)) == 2 and [r.read(x + STATE_AT) for x in (first, second)] == [4, 4]
+          cleanup == 8 and len(called_from("rt_enable_active", 0x313300, 0x313344)) == 2 and [r.read(x + STATE_AT) for x in (first, second)] == [4, 4]
           and [r.read(x + ACTIVATED) for x in (first, second)] == [100000, 100000]
           and [r.read(x + R_LEFT) for x in (first, second)] == [12000, 12000],
           str([(r.read(x + STATE_AT), r.read(x + R_LEFT)) for x in (first, second)]))
@@ -550,8 +551,10 @@ def main():
         return emu.bytes(emu.read(buffer + 4), emu.read(buffer + 0xC)), cleanup
 
     def load(emu, obj, blob):
-        reader, source = emu.allocate(8), emu.allocate(len(blob) + 16)
+        reader, source = emu.allocate(12), emu.allocate(len(blob) + 16)
         emu.emu.mem_write(source, blob)
+        emu.word(reader, source)
+        emu.word(reader + 8, len(blob))
         emu.word(reader + 4, source)
         _, cleanup = emu.thiscall(vt(emu, obj, 27), obj, reader, 0, 0)
         return emu.read(reader + 4) - source, cleanup
@@ -817,8 +820,10 @@ def main():
           eip == 0x31B089 and moved == 0 and through == direct and through.endswith(struct.pack("<I", 4321)),
           f"{len(through)} / {len(direct)} bytes")
     fresh, _, _ = make(r, game)
-    reader, source = r.allocate(8), r.allocate(len(direct) + 16)
+    reader, source = r.allocate(12), r.allocate(len(direct) + 16)
     r.emu.mem_write(source, direct)
+    r.word(reader, source)
+    r.word(reader + 8, len(direct))
     r.word(reader + 4, source)
     artefacts_of(fresh)
     eip, moved = r.span(0x31B1A0, 0x31B1BB, {UC_X86_REG_EDI: holder, UC_X86_REG_ESI: 0, UC_X86_REG_EBX: reader},

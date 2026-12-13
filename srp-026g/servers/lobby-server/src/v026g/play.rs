@@ -26,18 +26,25 @@
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs};
 use std::time::{Duration, Instant};
 
+use udp_transport::relay::Peer;
+
 use session::matchmaking_policy::{self as policy, LateRule, Worth};
+use session::v026g::level_stats;
+use session::v026g::match_kind::{BotsFrom, MatchKind};
 use session::v026g::{Account, matchmaking, quests, rules, wire};
-use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState};
-use survarium::v026g::loadouts::BotRole;
+use session::{Level, LockExt, MAX_PLAYERS_PER_MATCH, QueuePool, QueueState, Strength};
+use survarium::v026g::faces::{Face, Faces};
+use survarium::v026g::loadouts::{self, BotEquipment, BotRole, BotTier};
 use survarium::v026g::lobby::requests::id;
 use survarium::v026g::lobby::{self, ClientState, limits};
 use survarium::v026g::maps;
+use survarium::v026g::twist::Played;
 use survarium::v026g::match_msgs::static_info::{
     KIT_NOT_LOADED, MatchItem, MatchKit, MatchProfile, Upgrade,
 };
 
 use super::core::{Core, Who};
+use super::rooms::{RoomKind, RoomLaunch};
 
 /// A match seated (a room's, a clan match, one against bots) is made at the
 /// match server by the first of its players the lobby looks at; one not
@@ -90,6 +97,14 @@ pub trait MatchHost: Send + Sync {
     /// connection with the session, 0xD8). `false` when the match is over
     /// or the account has no place in it.
     fn reseat(&self, match_id: u32, account_id: u32, session_id: u32) -> bool;
+    /// A match against bots holds roster place `place` for its player, who
+    /// timed out (the match server's `SRP_PVB_REJOIN_S`): how long ago it
+    /// timed out. `None`: no place of the match is held, or the host does
+    /// not say. For the log only: a player with a seat goes back to it
+    /// either way.
+    fn rejoin_hold(&self, _match_id: u32, _place: usize, _now: Instant) -> Option<Duration> {
+        None
+    }
 }
 
 /// A match as the match server has it now ([`MatchHost::live`]).
@@ -133,27 +148,28 @@ pub struct MatchPlayer {
 
 /// The name the server's `n`-th bot of a match plays under (1 on).
 fn server_bot_name(n: usize) -> String {
-    format!("Bot-{n}")
+    survarium::v026g::loadouts::bot_name(n)
 }
 
-/// The match server's own bot of `role` on `team`, number `n` of its match
-/// (1 on): a place with no account, its player with the role's two kits
-/// (`loadouts::bot_kits`): the role's weapon in slot 7 with the most ammo
-/// players carry, the role's armour, a backpack and trousers that open
-/// three pockets (four for a support), and in them medkits, the radio and
-/// two RGD-5 grenades; the second the same with another weapon and its
-/// ammo (`BotRole::backup`), for when the first kit's ammo is spent. The match server reads the
-/// role back from the profile (`loadouts::bot_role_of`).
-pub fn server_bot(n: usize, team: u8, role: BotRole) -> MatchPlayer {
-    let mut profile = MatchProfile::from_loadouts(
-        &server_bot_name(n),
-        team,
-        &survarium::v026g::loadouts::bot_kits(role),
-        [0.0; survarium::v026g::skills::MODIFIERS],
-        survarium::v026g::dictionary::Dictionary::shared(),
-        1,
-    );
-    profile.clan_tag = "BOT".to_owned();
+/// The match server's own bot of `role` on `team` with `equipment` (a
+/// tier's and the kit its rusher wears), number `n` of its match (1 on): a
+/// place with no account, its player with the role's three kits of the
+/// tier (`loadouts::bot_kits`):
+/// each another weapon in slot 7 with its own ammo, as much as the kit's
+/// ammo bags hold and six lives of it in storage (`BOT_AMMO_LIVES`); the
+/// role's armour, which opens three or four pockets of two, and in them
+/// two medkits, two bandages, two bear traps (a grenade and no traps for the
+/// support) and the radio where a pocket is left
+/// (`loadouts::bot_pockets`). Its kits carry the skills of
+/// its kits' gear level (`bot_skills::BOT_SKILL_TIERS`), as a player's
+/// carry the player's. The match server reads the equipment and the role
+/// back from the profile (`loadouts::bot_equipment_of`). The profile is
+/// `loadouts::bot_profile`, which the real-map bench builds its bots' from
+/// too; so are their roles (`loadouts::bot_roles`). Its face is `face`
+/// (`face-choice.md`: a bot's, fixed for its match, `Faces::bot_face`).
+pub fn server_bot(n: usize, team: u8, role: BotRole, equipment: BotEquipment, face: Face) -> MatchPlayer {
+    let mut profile = survarium::v026g::loadouts::bot_profile(n, team, role, equipment);
+    profile.face = face;
     MatchPlayer {
         session_id: 0,
         account_id: 0,
@@ -161,23 +177,6 @@ pub fn server_bot(n: usize, team: u8, role: BotRole) -> MatchPlayer {
         bot: false,
         driven: true,
     }
-}
-
-/// The roles of bots on `teams`, in order: each team's `k`-th bot gets
-/// `BotRole::nth(k)` (the shares by smooth weighted round robin: a
-/// flanker, a rusher, a support, a camper, ...), so it depends only on the
-/// bots' places and the same roster gets the same roles.
-fn server_bot_roles(teams: &[u8]) -> Vec<BotRole> {
-    let mut on_team = [0_usize; 2];
-    teams
-        .iter()
-        .map(|&team| {
-            let k = &mut on_team[usize::from(team.min(1))];
-            let role = BotRole::nth(*k);
-            *k += 1;
-            role
-        })
-        .collect()
 }
 
 /// The teams of `count` bots added to a roster whose teams are `teams`:
@@ -206,19 +205,17 @@ fn server_bot_teams(teams: &[u8], counts: [f64; 2], count: usize) -> Vec<u8> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct MatchSetup {
     pub pool: QueuePool,
-    /// A playable `maps_dict` id: the map and the mode.
-    pub map_id: u8,
+    /// The map, the mode and a free-for-all's twist.
+    pub played: Played,
     /// The row of `match_levels_dict` the match's rewards are multiplied
     /// by: the mean of its players' levels
     /// (`session::v026g::matchmaking::match_level`).
     pub match_level: u16,
     pub players: Vec<MatchPlayer>,
-    /// One player against the server's own bots (`pvb`): the match
-    /// server's `MatchSetup::vs_bots`.
-    pub vs_bots: bool,
-    /// A match of a room with a PIN: it pays nothing (the match server's
-    /// `MatchSetup::private`; the owner's of 2026-10-20).
-    pub private: bool,
+    /// Against the server's bots (`pvb`, a room's with bots), a room's with
+    /// a PIN (it pays nothing: the owner's of 2026-10-20), or a normal one:
+    /// the match server's `MatchSetup::kind`.
+    pub kind: MatchKind,
     /// A room's match: the room's minimum of players (the match server's
     /// `MatchSetup::room_minimum`).
     pub room_minimum: Option<u8>,
@@ -241,31 +238,92 @@ pub(super) struct Running {
     pub pool: QueuePool,
     pub fixed_teams: bool,
     pub ticket: MatchTicket,
-    pub map_id: u8,
-    /// Its roster's sessions and teams, by place.
+    /// What it plays: its map, mode and twist.
+    pub map: Played,
+    /// Its roster's sessions and teams, by place. The teams are the
+    /// lobby's seating; what a place plays on is its [`Running::side`].
     pub seats: Vec<(u32, u8)>,
     /// By place: what its player counted for when it was seated, beside
-    /// being there (`Weights::strength`).
-    pub strengths: Vec<i32>,
+    /// being there ([`strength_in`]).
+    pub strengths: Vec<Strength>,
     /// By place: its player's name, for the log.
     pub names: Vec<String>,
     /// When the log last had what the sides count for.
     pub predicted_at: Option<Instant>,
-    /// One player against the server's own bots (`pvb`).
-    pub vs_bots: bool,
+    /// The server's bots play in it (against bots, or a room's with bots):
+    /// one of `pvb::Config::max_matches`.
+    pub server_bots: bool,
+    /// Its all-chat's last lines, the oldest first (`room_chat::MATCH_KEPT`):
+    /// its view, gone with it.
+    pub chat: std::collections::VecDeque<super::room_chat::Line>,
+    /// Each account's hud's last ask for the match's lines, its token
+    /// (`room_chat`): a retry (the same token) is given none, so never the
+    /// lines twice; a new hud (its game started anew) is given them again.
+    pub hud_asks: std::collections::HashMap<u32, String>,
+}
+
+/// The side a place of a match plays on, as the match itself has it (the
+/// match server's `registry::own_side`): two places play together when
+/// their sides are equal.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Side {
+    /// A match of two teams: the team the lobby seated the place on.
+    Team(u8),
+    /// A mode of each for himself (a free-for-all, `docs/notes/ffa.md`; Catch the Battery): the
+    /// place alone. The team the lobby seated it on is only its seating.
+    Alone(usize),
+}
+
+impl Running {
+    /// The side its roster place `place` plays on; none for a place it has
+    /// not.
+    pub(super) fn side(&self, place: usize) -> Option<Side> {
+        let &(_, team) = self.seats.get(place)?;
+        Some(match self.map.mode().sides() {
+            maps::Sides::Own => Side::Alone(place),
+            maps::Sides::Teams => Side::Team(team),
+        })
+    }
 }
 
 /// One player as the log's "sides" and "late join" lines have it: what it
-/// counts for and the parts of that. `scripts/balance-refit` reads these.
-fn counted_player(account: &Account, counts: f64, gear: u8) -> String {
+/// counts for and the parts of that, at the match's equipment level
+/// `at`, and `, strong` at the end for a strong one (`level_stats::STRONG`).
+fn counted_player(account: &Account, counts: f64, strength: Strength, gear: u8, at: u8) -> String {
+    let there = account.level_stats.at(at);
+    let strong = if strength >= level_stats::STRONG {
+        ", strong"
+    } else {
+        ""
+    };
     format!(
-        "{} {counts:.1} (gear {gear}, level {}, rating {:+.2} of {} matches)",
+        "{} {counts:.2} (gear {gear}, level {}, rating {:+.2} of {} matches, at {at}: kd {:.2} \
+         of {}/{}{strong})",
         account.name,
         account.level(),
         f64::from(account.balance.rating) / f64::from(session::v026g::balance::UNIT),
-        account.balance.matches
+        account.balance.matches,
+        account.level_stats.kd_at(at).as_kd(),
+        there.kills,
+        there.deaths,
     )
 }
+
+/// What a player counts for in a match of equipment level `gear`, beside
+/// being there: its K/D there (`level_stats`; the owner's of 2026-11-01),
+/// 1.3 times for a member of a squad that plays together.
+pub(super) fn strength_in(account: &Account, gear: u8, squad: bool) -> Strength {
+    let strength = account.level_stats.kd_at(gear);
+    if squad {
+        level_stats::in_squad(strength)
+    } else {
+        strength
+    }
+}
+
+/// The instance id of Trophy Trap's slot's trap stack: the match's own, no account's (an
+/// account's items are numbered from 1).
+const TROPHY_INSTANCE: u32 = 0;
 
 /// The account as a match shows it: every kit with what it wears, the
 /// items once, and the modifiers its skills give
@@ -286,57 +344,94 @@ fn counted_player(account: &Account, counts: f64, gear: u8) -> String {
 /// has a dead player with an empty kit as its next (three matches lost
 /// that day). Until then every kit of an account went as usable, the
 /// empty ones too.
+///
+/// A kit's pockets go packed ([`MatchKit::new`]): an empty pocket before a
+/// held one put the game's artefact slots over the held one, and the next
+/// read of that player's state ended the game (match 0x55809714).
 pub fn match_profile(account: &Account, team: u8, squad: u8, now: u64) -> MatchProfile {
-    let body = wire::account_body(account, now);
+    let body = wire::account_body(account);
+    let dicts: Vec<u16> = body.items.iter().map(|item| item.dict_id).collect();
+    let mut items: Vec<MatchItem> = body
+        .items
+        .into_iter()
+        .map(|item| MatchItem {
+            instance_id: item.item_id,
+            dict_id: item.dict_id,
+            condition_or_stack: item.condition_or_stack,
+            // No repair (the owner, 2026-11-08).
+            repair_time: 0,
+            reroll_time: item.reroll_time,
+            modifications: item
+                .modifications
+                .iter()
+                .map(|modification| (modification.id, modification.state))
+                .collect(),
+            upgrades: item
+                .upgrades
+                .iter()
+                .map(|upgrade| Upgrade {
+                    id: upgrade.id,
+                    unknown_4: upgrade.a,
+                    unknown_8: upgrade.value,
+                    param: upgrade.param,
+                })
+                .collect(),
+        })
+        .collect();
+    // Trophy Trap's empty slot: one trap stack of the match's own, with a stock of 0
+    // (loadouts::trophy_pocket), made once for every kit that gets the slot.
+    let mut trophy_item: Option<u16> = None;
+    let kits = body
+        .kits
+        .into_iter()
+        .map(|kit| {
+            let state = if rules::check_play(account, kit.id, now).is_ok() {
+                kit.state
+            } else {
+                KIT_NOT_LOADED
+            };
+            let mut slots = kit
+                .slots
+                .map(|slot| slot.map(|slot| (slot.item_index, slot.count)));
+            let open = account.open_pockets(kit.id);
+            let pocket = loadouts::trophy_pocket(&slots, &kit.modifiers, open, |index| {
+                dicts.get(usize::from(index)).copied()
+            });
+            if let (Some(pocket), Some(trap)) = (pocket, loadouts::trap_set_dict()) {
+                let index = *trophy_item.get_or_insert_with(|| {
+                    items.push(MatchItem {
+                        instance_id: TROPHY_INSTANCE,
+                        dict_id: trap,
+                        condition_or_stack: 0,
+                        repair_time: 0,
+                        reroll_time: 0,
+                        modifications: Vec::new(),
+                        upgrades: Vec::new(),
+                    });
+                    (items.len() - 1) as u16
+                });
+                slots[pocket] = Some((index, 1));
+            }
+            // An empty pocket before a held one is the lobby's to show,
+            // never the match's: its pockets go packed, the quick keys naming them so.
+            let order = account
+                .kits
+                .iter()
+                .find(|own| own.id == kit.id)
+                .map_or(quick_order::Order::DEFAULT, |own| own.quick_order);
+            MatchKit::ordered(state, kit.id, kit.name, slots, kit.modifiers, order)
+        })
+        .collect();
     MatchProfile {
         team,
         name: body.name,
         clan_tag: body.clan_tag,
         protection: body.protection,
-        kits: body
-            .kits
-            .into_iter()
-            .map(|kit| MatchKit {
-                state: if rules::check_play(account, kit.id, now).is_ok() {
-                    kit.state
-                } else {
-                    KIT_NOT_LOADED
-                },
-                id: kit.id,
-                name: kit.name,
-                slots: kit
-                    .slots
-                    .map(|slot| slot.map(|slot| (slot.item_index, slot.count))),
-                modifiers: kit.modifiers,
-            })
-            .collect(),
-        items: body
-            .items
-            .into_iter()
-            .map(|item| MatchItem {
-                instance_id: item.item_id,
-                dict_id: item.dict_id,
-                condition_or_stack: item.condition_or_stack,
-                repair_time: item.repair_time,
-                reroll_time: item.reroll_time,
-                modifications: item
-                    .modifications
-                    .iter()
-                    .map(|modification| (modification.id, modification.state))
-                    .collect(),
-                upgrades: item
-                    .upgrades
-                    .iter()
-                    .map(|upgrade| Upgrade {
-                        id: upgrade.id,
-                        unknown_4: upgrade.a,
-                        unknown_8: upgrade.value,
-                        param: upgrade.param,
-                    })
-                    .collect(),
-            })
-            .collect(),
+        kits,
+        items,
         squad,
+        face: account.face,
+        notice: survarium::v026g::match_msgs::static_info::Notice::Skipped,
     }
 }
 
@@ -394,8 +489,7 @@ impl Core<'_> {
                 continue;
             }
             let side = &mut sides[usize::from(team.min(1))];
-            side.players += 1;
-            side.strength += i64::from(running.strengths.get(place).copied().unwrap_or(0));
+            *side = side.with(running.strengths.get(place).copied().unwrap_or_default());
         }
         sides
     }
@@ -412,11 +506,12 @@ impl Core<'_> {
 
     /// What each side's lead counts for in a running match
     /// (`Weights::lead`).
-    fn lead_now(&self, running: &Running, live: Option<&LiveView>) -> [i64; 2] {
-        let mode = maps::map_mode(running.map_id).map_or(0, |map| map.mode);
+    fn lead_now(&self, running: &Running, live: Option<&LiveView>) -> [Strength; 2] {
+        let mode = running.map.mode().rules();
         live.and_then(|live| live.points)
-            .map_or([0; 2], |points| self.settings.balance.lead(mode, points))
-            .map(i64::from)
+            .map_or([Strength::ZERO; 2], |points| {
+                self.settings.balance.lead(mode, points)
+            })
     }
 
     /// Whether a running match takes players now: one of growing rosters
@@ -428,12 +523,17 @@ impl Core<'_> {
             && self.host.admits(running.ticket.match_id, now)
     }
 
-    /// The sides of a running match as they are now, and the rule a late
-    /// joiner is put into it by ([`policy::place_joiner`]): sides of at
-    /// most `capacity` each (the caller's, a room's size), and no more
-    /// places than the match has left (places are never used twice).
+    /// The sides of a running match (`match_id`) as they are now, and the
+    /// rule a late joiner is put into it by ([`policy::place_joiner`]):
+    /// sides of at most `capacity` each (the caller's, a room's size), and
+    /// no more places than the match has left (places are never used
+    /// twice). A side's size counts its players in the match and the
+    /// places kept for players not in it now (`Matchmaking::held_places`:
+    /// a game that broke comes back to its place with Play), or one would
+    /// come back to a side a late joiner had filled, past its size.
     pub(super) fn late_rule(
         &self,
+        match_id: u32,
         running: &Running,
         live: Option<&LiveView>,
         capacity: usize,
@@ -441,24 +541,52 @@ impl Core<'_> {
         let rule = LateRule {
             capacity: capacity.min(MAX_PLAYERS_PER_MATCH / 2),
             room: MAX_PLAYERS_PER_MATCH.saturating_sub(running.seats.len()),
-            player_value: i64::from(self.settings.balance.player_value()),
+            player_value: self.settings.balance.player_value(),
             lead: self.lead_now(running, live),
+            kept: self.kept_places(match_id, running, live),
         };
         (Self::sides_now(running, live), rule)
     }
 
-    /// `(what a side counts for, the players in it, its lead)`, in gear
-    /// levels, for the log.
-    pub(super) fn counted(&self, sides: [Worth; 2], lead: [i64; 2]) -> [(f64, usize, f64); 2] {
-        let scale = f64::from(session::STRENGTH_SCALE);
-        let player = i64::from(self.settings.balance.player_value());
+    /// Each side's places kept for players who are not in the match now
+    /// ([`LateRule::kept`]).
+    /// A place is kept only while its player is a member of the match's
+    /// room: one the room let go (its game gone past the ~90 s, or Leave)
+    /// frees it.
+    fn kept_places(&self, match_id: u32, running: &Running, live: Option<&LiveView>) -> [Worth; 2] {
+        let Some(live) = live else {
+            // Not said: the whole roster counts as in it.
+            return [Worth::default(); 2];
+        };
+        let room = self.rooms.all().find(|room| {
+            matches!(room.stage, session::v026g::rooms::Stage::InMatch { match_id: id, .. } if id == match_id)
+        });
+        let mut kept = [Worth::default(); 2];
+        for (place, account_id) in self.store.matchmaking().held_places(match_id) {
+            let away = place >= 32 || live.present >> place & 1 == 0;
+            let member = room.is_some_and(|room| room.members.contains(&account_id));
+            if let Some(&(_, team)) = running.seats.get(place)
+                && away
+                && member
+            {
+                let side = &mut kept[usize::from(team.min(1))];
+                *side = side.with(running.strengths.get(place).copied().unwrap_or_default());
+            }
+        }
+        kept
+    }
+
+    /// `(what a side counts for, the players in it, its lead)`, in K/Ds,
+    /// for the log.
+    pub(super) fn counted(
+        &self,
+        sides: [Worth; 2],
+        lead: [Strength; 2],
+    ) -> [(Strength, usize, Strength); 2] {
+        let player = self.settings.balance.player_value();
         std::array::from_fn(|side| {
-            let all = player * sides[side].players as i64 + sides[side].strength + lead[side];
-            (
-                all as f64 / scale,
-                sides[side].players,
-                lead[side] as f64 / scale,
-            )
+            let all = player.times(sides[side].players) + sides[side].strength + lead[side];
+            (all, sides[side].players, lead[side])
         })
     }
 
@@ -489,20 +617,19 @@ impl Core<'_> {
             let sides = Self::sides_now(running, Some(&live));
             let lead = self.lead_now(running, Some(&live));
             let counted = self.counted(sides, lead);
-            let scale = f64::from(session::STRENGTH_SCALE);
-            let apart = ((counted[0].0 - counted[1].0) * scale).round() as i64;
+            let apart = counted[0].0 - counted[1].0;
             let out = Self::out_now(running, &live);
             log::info!(
-                "Match {:#x} at {} s: team 0 counts {:.1} ({} in, lead {:.1}), team 1 counts {:.1} \
-                 ({} in, lead {:.1}); points {}, kills {:?}; team 0 expected at {:.0} %{}",
+                "Match {:#x} at {} s: team 0 counts {:.2} ({} in, lead {:.2}), team 1 counts {:.2} \
+                 ({} in, lead {:.2}); points {}, kills {:?}; team 0 expected at {:.0} %{}",
                 running.ticket.match_id,
                 played.as_secs(),
-                counted[0].0,
+                counted[0].0.as_kd(),
                 counted[0].1,
-                counted[0].2,
-                counted[1].0,
+                counted[0].2.as_kd(),
+                counted[1].0.as_kd(),
                 counted[1].1,
-                counted[1].2,
+                counted[1].2.as_kd(),
                 live.points
                     .map_or("unknown".to_owned(), |points| format!("{points:?}")),
                 live.kills,
@@ -522,19 +649,18 @@ impl Core<'_> {
     /// Players the match server took into a running match (`joined`: each
     /// with its team and what it counted for): the lobby's roster of the
     /// match grows by them, the map is one more each has played, and the
-    /// log has the "late join" line (`scripts/balance-refit` reads it) with
+    /// log has the "late join" line with
     /// the sides as `placement` has them.
     pub(super) fn seated_late(
         &mut self,
         id: u32,
-        joined: &[(session::Player, u8, i32)],
+        joined: &[(session::Player, u8, Strength)],
         placement: &policy::LatePlacement,
-        lead: [i64; 2],
+        lead: [Strength; 2],
     ) {
         let unix = quests::now();
         let counted = self.counted(placement.sides, lead);
         let weights = self.settings.balance;
-        let scale = f64::from(session::STRENGTH_SCALE);
         // The seats as they are now, the joiners' with them: one that had
         // a place in this match before (it left by its own word and came
         // again) has played its map once already.
@@ -548,7 +674,17 @@ impl Core<'_> {
             return;
         };
         let ticket = running.ticket.match_id;
-        let map = maps::map_mode(running.map_id).map_or(0, |map| map.level);
+        let map = running.map.map().level;
+        let mode = running.map.mode();
+        // The joiners are in: the match's equipment level is the highest
+        // of its players' (`level_stats`).
+        let mut match_gear = self.results.match_gear(ticket).unwrap_or(0);
+        for &(player, ..) in joined {
+            if let Some(account) = self.accounts.get(player.account_id) {
+                let gear = matchmaking::gear_level(&account.locked(), unix);
+                match_gear = self.results.raise_match_gear(ticket, gear);
+            }
+        }
         let mut said = Vec::new();
         for &(player, team, strength) in joined {
             running.seats.push((player.session_id, team));
@@ -561,8 +697,10 @@ impl Core<'_> {
                     "{} to team {team}",
                     counted_player(
                         &account,
-                        weights.player + f64::from(strength) / scale,
-                        matchmaking::level(&account, unix).min
+                        weights.player + strength.as_kd(),
+                        strength,
+                        matchmaking::level(&account, unix).min,
+                        match_gear
                     )
                 ));
                 let places = seats
@@ -571,22 +709,23 @@ impl Core<'_> {
                     .count();
                 if places <= 1 {
                     matchmaking::count_map_play(&mut account, map);
+                    account.mode_introductions.count(mode);
                     self.accounts.mark_dirty(player.account_id);
                 }
             }
             running.names.push(name);
         }
         log::info!(
-            "Match {ticket:#x} late join: {}; with them team 0 counts {:.1} ({} in, lead \
-             {:.1}), team 1 counts {:.1} ({} in, lead {:.1}); the sides were {:.1} apart",
+            "Match {ticket:#x} late join: {}; with them team 0 counts {:.2} ({} in, lead \
+             {:.2}), team 1 counts {:.2} ({} in, lead {:.2}); the sides were {:.2} apart",
             said.join(", "),
-            counted[0].0,
+            counted[0].0.as_kd(),
             counted[0].1,
-            counted[0].2,
-            counted[1].0,
+            counted[0].2.as_kd(),
+            counted[1].0.as_kd(),
             counted[1].1,
-            counted[1].2,
-            placement.apart_before as f64 / scale
+            counted[1].2.as_kd(),
+            placement.apart_before.as_kd()
         );
     }
 
@@ -599,21 +738,13 @@ impl Core<'_> {
         }
     }
 
-    /// What the account counts for when the sides of a match are made, on
-    /// top of what every player does (`session::v026g::balance`): its gear
-    /// level (`level`), its own level and its balance rating as far as
-    /// that is trusted.
-    pub(super) fn strength_of(&self, account_id: u32, level: Level) -> i32 {
-        let (player_level, balance) = match self.accounts.get(account_id) {
-            Some(account) => {
-                let account = account.locked();
-                (account.level(), account.balance)
-            }
-            None => (0, Default::default()),
-        };
-        self.settings
-            .balance
-            .strength(level.min, player_level, balance)
+    /// [`strength_in`] of the account; a new player's for an account the
+    /// lobby does not have.
+    pub(super) fn strength_of(&self, account_id: u32, gear: u8, squad: bool) -> Strength {
+        match self.accounts.get(account_id) {
+            Some(account) => strength_in(&account.locked(), gear, squad),
+            None => level_stats::DEFAULT_KD,
+        }
     }
 
     /// `2F <kit id>`: Play. After a choice of a match against the server's
@@ -647,6 +778,13 @@ impl Core<'_> {
         // A match that ended without a word frees its seats first: Play
         // would send the player back to it.
         self.check_matches(now);
+        // A place in a match goes first, a choice of bots too: the choice
+        // of a player whose place against bots is held since it timed out
+        // (`pvb_choose`) takes it back there. Another choice with a place
+        // is refused by the rule anyway (`pvb_fit`: in a match).
+        if pvb_hold.is_some() && self.back_to_seat(who.addr, now) {
+            return;
+        }
         if let Some(held) = pvb_hold {
             if held.until > now {
                 self.play_vs_bots(who, kit_id, held, now);
@@ -665,21 +803,41 @@ impl Core<'_> {
             }
             return;
         }
-        // A player with a place in a match (it closed the match early, or
-        // signed in again) goes back to it, as in 0.21d.
-        let player = session::Player {
-            session_id: who.session_id,
-            account_id: who.account_id,
-            profile_id: kit_id,
-        };
-        if self.store.matchmaking().back_to_seat(player) {
-            if let Some(player) = self.player_mut(who.addr) {
-                player.queued_since = Some(now);
-            }
-            self.queue_status(who.addr, now);
+        if self.back_to_seat(who.addr, now) {
             return;
         }
         self.room_play(who, now);
+    }
+
+    /// A player with a place in a match (it closed the match early, or
+    /// signed in again) goes back to it, as in 0.21d: by Play, and by its
+    /// room's Join match or turn (`rooms::room_late_join`). False: it has
+    /// no place in a match.
+    pub(super) fn back_to_seat(&mut self, addr: Peer, now: Instant) -> bool {
+        let Some(player) = self.player(addr) else {
+            return false;
+        };
+        let player = session::Player {
+            session_id: player.session_id,
+            account_id: player.account_id,
+            profile_id: player.account.locked().active_kit,
+        };
+        if !self.store.matchmaking().back_to_seat(player) {
+            return false;
+        }
+        if let Some(player) = self.player_mut(addr) {
+            player.queued_since = Some(now);
+        }
+        self.queue_status(addr, now);
+        true
+    }
+
+    /// The account's seat is a place that a match against bots holds for it
+    /// since it timed out ([`MatchHost::rejoin_hold`]): how long ago.
+    pub(super) fn held_for_rejoin(&self, account_id: u32, now: Instant) -> Option<Duration> {
+        let (match_id, index) = self.store.matchmaking().seat_of_account(account_id)?;
+        let running = self.matches.get(&match_id)?;
+        self.host.rejoin_hold(running.ticket.match_id, index, now)
     }
 
     /// `31 <order> <left match>`: the player stopped waiting (a clan
@@ -722,7 +880,7 @@ impl Core<'_> {
     ///   sent);
     /// - once its match is seated, "match found" and where the match server
     ///   is (0x82), once.
-    pub(super) fn queue_status(&mut self, addr: SocketAddr, now: Instant) {
+    pub(super) fn queue_status(&mut self, addr: Peer, now: Instant) {
         let Some(player) = self.player(addr) else {
             return;
         };
@@ -818,6 +976,17 @@ impl Core<'_> {
                         ticket.port
                     );
                 }
+                if let Some(ago) = self.host.rejoin_hold(ticket.match_id, index, now)
+                    && let Some(player) = self.player(addr)
+                {
+                    log::info!(
+                        "{} goes back to its place {index} in match {:#x} against bots, held for \
+                         it since it timed out {:.1} s ago",
+                        player.name,
+                        ticket.match_id,
+                        ago.as_secs_f32()
+                    );
+                }
             }
             Some(QueueState::Waiting {
                 place,
@@ -849,11 +1018,12 @@ impl Core<'_> {
     /// The match server's host for the client at `addr`: one on this
     /// machine or its network is told the address it reached srp at, when
     /// the match server is on this machine too.
-    fn match_host_for(&self, addr: SocketAddr, ticket: &MatchTicket) -> String {
-        let reached = self
-            .player(addr)
-            .and_then(|player| player.reached)
-            .map(|reached| reached.to_canonical());
+    pub(super) fn match_host_for(&self, addr: Peer, ticket: &MatchTicket) -> String {
+        let reached = match self.player(addr).map(|player| &player.arrival) {
+            Some(super::core::Arrival::Relayed(ip)) => return ip.to_string(),
+            Some(super::core::Arrival::Direct(reached)) => reached.map(|ip| ip.to_canonical()),
+            None => None,
+        };
         match reached {
             Some(IpAddr::V4(reached))
                 if self.settings.local_peers
@@ -880,35 +1050,58 @@ impl Core<'_> {
             return false;
         };
         let pvb = self.pvb_launching.get(&match_id).copied();
-        // A room's match: the map its vote chose, the room's minimum and
-        // whether it has a PIN (`rooms`).
+        // A room's match: the map its vote chose, the room's minimum,
+        // whether it has a PIN and its bots (`rooms`).
         let room = self.room_launching.get(&match_id).copied();
-        let room_map = room.map(|(map_id, ..)| map_id);
+        let room_played = room.map(|room| room.played);
         let unix = quests::now();
-        // Its players' levels.
+        // Its players' levels, and the highest of their equipment levels
+        // (the tier of the bots of a match against bots).
         let mut levels = Vec::with_capacity(formed.seats.len());
+        let mut gear = 0;
         // Why the sides are as they are, for the log.
         let weights = self.settings.balance;
         let mut sides: [(f64, Vec<String>); 2] = Default::default();
         let mut strengths = Vec::with_capacity(formed.seats.len());
         let mut names = Vec::with_capacity(formed.seats.len());
+        // The match's equipment level: the highest gear level of its
+        // players (the owner's of 2026-11-01), what each counts for at.
+        let match_gear = formed
+            .seats
+            .iter()
+            .filter_map(|seat| self.accounts.get(seat.player.account_id))
+            .map(|account| {
+                let mut account = account.locked();
+                account.settle_active_kit(unix);
+                matchmaking::gear_level(&account, unix)
+            })
+            .max()
+            .unwrap_or(0);
         let players: Option<Vec<MatchPlayer>> = formed
             .seats
             .iter()
             .map(|seat| {
                 let account = self.accounts.get(seat.player.account_id)?;
-                let mut account = account.locked();
-                account.settle_active_kit(unix);
+                let account = account.locked();
                 let level = matchmaking::level(&account, unix).min;
                 levels.push(level);
-                let scale = f64::from(session::STRENGTH_SCALE);
-                let strength = weights.strength(level, account.level(), account.balance);
+                gear = gear.max(matchmaking::gear_level(&account, unix));
+                // A squad of one (its mate not in) plays as anyone alone.
+                let together = seat.squad != 0
+                    && formed
+                        .seats
+                        .iter()
+                        .filter(|other| other.squad == seat.squad)
+                        .count()
+                        > 1;
+                let strength = strength_in(&account, match_gear, together);
                 strengths.push(strength);
                 names.push(account.name.clone());
-                let counts = weights.player + f64::from(strength) / scale;
+                let counts = weights.player + strength.as_kd();
                 let side = &mut sides[usize::from(seat.team.min(1))];
                 side.0 += counts;
-                side.1.push(counted_player(&account, counts, level));
+                side.1
+                    .push(counted_player(&account, counts, strength, level, match_gear));
                 Some(MatchPlayer {
                     session_id: seat.player.session_id,
                     account_id: seat.player.account_id,
@@ -919,50 +1112,125 @@ impl Core<'_> {
             })
             .collect();
         // The match server's own bots, after the players: against bots,
-        // 2N - 1 of them; none in any other match.
+        // 2N - 1 of them; a room's with bots, as many on each team as it
+        // says; none in any other match.
         let seat_teams: Vec<u8> = formed.seats.iter().map(|seat| seat.team).collect();
-        let bots = pvb.map_or(0, |choice| {
-            (2 * usize::from(choice.size)).saturating_sub(formed.seats.len())
-        });
-        let bot_teams = server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots);
-        let bot_roles = server_bot_roles(&bot_teams);
+        let bot_teams: Vec<u8> = match (pvb, room) {
+            (Some(choice), _) => {
+                let bots = (2 * usize::from(choice.size)).saturating_sub(formed.seats.len());
+                server_bot_teams(&seat_teams, [sides[0].0, sides[1].0], bots)
+            }
+            (
+                None,
+                Some(RoomLaunch {
+                    kind: RoomKind::WithBots { bots: [first, second], .. },
+                    ..
+                }),
+            ) => std::iter::repeat_n(0, first)
+                .chain(std::iter::repeat_n(1, second))
+                .take(session::MAX_PLAYERS_PER_MATCH.saturating_sub(seat_teams.len()))
+                .collect(),
+            (None, _) => Vec::new(),
+        };
+        // Against bots, a room's with bots too: paid as against bots; a room
+        // with a PIN, with bots or without, says so to its games (the
+        // collision view, `collision-view.md`).
+        let kind = match (pvb, room.map(|room| room.kind)) {
+            (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
+            (None, Some(RoomKind::WithBots { entry, .. })) => MatchKind::WithBots(BotsFrom::Room(entry)),
+            (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
+            (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
+        };
+        let bots = bot_teams.len();
+        let bot_roles = survarium::v026g::loadouts::bot_roles(&bot_teams);
+        // TEST ONLY: a client test may choose the roles (`client_test.rs`).
+        #[cfg(feature = "client-test")]
+        let bot_roles = super::client_test::roles(pvb.map(|choice| (choice.size, choice.map_id)), &bot_teams, bot_roles);
+        let bot_tier = BotTier::of_gear(gear);
+        let bot_equipment = BotEquipment::of(bot_tier, self.settings.pvb.rusher_kits);
+        if bots > 0 {
+            log::info!(
+                "Match {match_id:#x}: {bots} bots with equipment of level {bot_tier} (the players' highest equipment level is {gear}), their rusher in the `{}` kit",
+                bot_equipment.rusher.name()
+            );
+        }
+        // Their faces: fixed for the match, by the second it is made.
+        let faces = Faces::shared();
         let players = players.map(|mut players| {
             players.extend(
                 bot_teams
                     .iter()
                     .zip(&bot_roles)
                     .enumerate()
-                    .map(|(n, (&team, &role))| server_bot(n + 1, team, role)),
+                    .map(|(n, (&team, &role))| server_bot(n + 1, team, role, bot_equipment, faces.bot_face(unix, n + 1))),
             );
             players
         });
-        let map_id = match (pvb, room_map) {
-            (Some(choice), _) => choice.map_id,
-            (None, Some(map_id)) => map_id,
-            (None, None) => match self.settings.maps.len() {
-                0 => maps::playable().next().map_or(0, |map| map.id),
-                count => self.settings.maps[self.rng.below(count as u32) as usize],
-            },
+        let plain = |map_id: maps::MapId| (map_id, maps::MatchMap::of(map_id).map(Played::plain));
+        let (chosen, played) = match (pvb, room_played) {
+            (Some(choice), _) => plain(choice.map_id),
+            (None, Some(played)) => (played.map().id, Some(played)),
+            // Neither a room's nor against bots: a map of the pool drawn at
+            // random, never Blackout (a room's mode only, by its card) nor a
+            // mode of each for himself (this match is of two teams, up to 20 players).
+            (None, None) => {
+                let drawn = |map: &&maps::MapMode| {
+                    map.mode != maps::GameMode::Blackout && map.mode.sides() == maps::Sides::Teams
+                };
+                let pool: Vec<maps::MapId> = self
+                    .settings
+                    .maps
+                    .iter()
+                    .filter_map(|&id| maps::map_mode(id))
+                    .filter(drawn)
+                    .map(|map| map.id)
+                    .collect();
+                plain(match pool.len() {
+                    0 => maps::playable().find(drawn).map_or(maps::MapId::new(0), |map| map.id),
+                    count => pool[self.rng.below(count as u32) as usize],
+                })
+            }
         };
+        // Each player's mode notice (`docs/notes/mode_introductions.md`):
+        // shown in its account's first three matches of the mode, counted
+        // once the match is made.
+        let players = players.map(|mut players| {
+            if let Some(played) = played {
+                for player in players.iter_mut().filter(|player| !player.driven) {
+                    if let Some(account) = self.accounts.get(player.account_id) {
+                        player.profile.notice =
+                            account.locked().mode_introductions.notice(played.mode());
+                    }
+                }
+            }
+            players
+        });
         let match_level = matchmaking::match_level(&levels);
         let compatible = self
             .pool_for_sessions(formed.seats.iter().map(|seat| seat.player.session_id))
             == Some(formed.pool);
-        let made = match players.filter(|_| compatible) {
-            Some(players) => self.host.create(MatchSetup {
-                pool: formed.pool,
-                map_id,
-                match_level,
-                players,
-                vs_bots: pvb.is_some(),
-                private: room.is_some_and(|(.., private)| private),
-                room_minimum: room.map(|(_, minimum, _)| minimum),
-            }),
-            None => Err("a seated player is unavailable or uses an incompatible client".to_owned()),
+        let made = match (players.filter(|_| compatible), played) {
+            (Some(players), Some(played)) => self
+                .host
+                .create(MatchSetup {
+                    pool: formed.pool,
+                    played,
+                    match_level,
+                    players,
+                    kind,
+                    room_minimum: room.map(|room| room.minimum),
+                })
+                .map(|ticket| (ticket, played)),
+            (None, _) => {
+                Err("a seated player is unavailable or uses an incompatible client".to_owned())
+            }
+            (_, None) => Err(format!("map {chosen} cannot be played")),
         };
         match made {
-            Ok(ticket) => {
-                let map = maps::map_mode(map_id).map_or(0, |map| map.level);
+            Ok((ticket, played)) => {
+                self.results.raise_match_gear(ticket.match_id, match_gear);
+                let map_id = played.map().id;
+                let map = played.map().level;
                 log::info!(
                     "Match {:#x} made for {} players (levels {levels:?}: match level \
                      {match_level}) on map {map_id} (level_{map:02}), at {}:{}",
@@ -972,7 +1240,8 @@ impl Core<'_> {
                     ticket.port
                 );
                 log::info!(
-                    "Match {:#x} sides: team 0 counts {:.1}: {} | team 1 counts {:.1}: {}",
+                    "Match {:#x} sides (equipment level {match_gear}): team 0 counts {:.2}: {} \
+                     | team 1 counts {:.2}: {}",
                     ticket.match_id,
                     sides[0].0,
                     sides[0].1.join(", "),
@@ -980,7 +1249,7 @@ impl Core<'_> {
                     sides[1].1.join(", ")
                 );
                 if let Some(choice) = pvb {
-                    let mode = maps::map_mode(map_id).map_or(0, |map| map.mode);
+                    let mode = played.mode().lobby_number();
                     log::info!(
                         "Match {:#x} vs bots: {} with {} of the server's bots against {}, {} v {} \
                          on map {map_id} (level_{map:02}, mode {mode}); {} bot matches of {} at \
@@ -999,9 +1268,19 @@ impl Core<'_> {
                         self.settings.pvb.max_matches
                     );
                 }
+                // A match of its mode more for each of them, whatever its
+                // kind, in a mode with a notice: its notice was theirs to see.
+                for seat in formed.seats.iter().filter(|_| played.mode().notice().is_some()) {
+                    let account_id = seat.player.account_id;
+                    if let Some(account) = self.accounts.get(account_id) {
+                        account.locked().mode_introductions.count(played.mode());
+                        self.accounts.mark_dirty(account_id);
+                    }
+                }
                 // The map is one more that each of them has played; a
-                // match against bots counts towards no map rotation.
-                for seat in formed.seats.iter().filter(|_| pvb.is_none()) {
+                // match against bots (a room's with bots too) counts towards
+                // no map rotation.
+                for seat in formed.seats.iter().filter(|_| !kind.vs_bots()) {
                     let account_id = seat.player.account_id;
                     if let Some(account) = self.accounts.get(account_id) {
                         matchmaking::count_map_play(&mut account.locked(), map);
@@ -1014,23 +1293,26 @@ impl Core<'_> {
                         pool: formed.pool,
                         fixed_teams: formed.fixed_teams,
                         ticket,
-                        map_id,
+                        map: played,
                         seats: formed
                             .seats
                             .iter()
                             .map(|seat| (seat.player.session_id, seat.team))
                             .chain(bot_teams.iter().map(|&team| (0, team)))
                             .collect(),
+                        // A bot counts for an average player.
                         strengths: strengths
                             .into_iter()
-                            .chain(bot_teams.iter().map(|_| 0))
+                            .chain(bot_teams.iter().map(|_| level_stats::BOT_STRENGTH))
                             .collect(),
                         names: names
                             .into_iter()
                             .chain((1..=bot_teams.len()).map(server_bot_name))
                             .collect(),
                         predicted_at: None,
-                        vs_bots: pvb.is_some(),
+                        server_bots: !bot_teams.is_empty(),
+                        chat: Default::default(),
+                        hud_asks: Default::default(),
                     },
                 );
                 true
@@ -1040,7 +1322,7 @@ impl Core<'_> {
                     "A match for {} players could not be made: {error}; they are back in the lobby",
                     formed.seats.len()
                 );
-                self.store.matchmaking().end_match(match_id);
+                self.store.end_match(match_id);
                 for seat in &formed.seats {
                     let account_id = seat.player.account_id;
                     if let Some(account) = self.store.account(account_id) {
@@ -1080,20 +1362,24 @@ impl Core<'_> {
                 && now.saturating_duration_since(formed_at) >= UNMADE_MATCH
             {
                 log::warn!("Match {id:#x} was seated but never made; its seats are freed");
-                self.store.matchmaking().end_match(id);
+                self.store.end_match(id);
             }
         }
+    }
+
+    /// The lobby's id (its players' `in_match`) of the running match the
+    /// clients were told as `ticket_match_id` (the match server's).
+    pub(super) fn running_id(&self, ticket_match_id: u32) -> Option<u32> {
+        self.matches
+            .iter()
+            .find(|(_, running)| running.ticket.match_id == ticket_match_id)
+            .map(|(id, _)| *id)
     }
 
     /// [`super::Inbox::match_finished`], by the id the clients were told.
     pub(super) fn match_finished(&mut self, finished: super::MatchFinished, _now: Instant) {
         let ticket_match_id = finished.match_id;
-        let id = self
-            .matches
-            .iter()
-            .find(|(_, running)| running.ticket.match_id == ticket_match_id)
-            .map(|(id, _)| *id);
-        match id {
+        match self.running_id(ticket_match_id) {
             Some(id) if finished.not_made => self.finish_not_made(id),
             Some(id) => self.finish(id),
             None => log::debug!("Match {ticket_match_id:#x} is over; the lobby had freed it"),
@@ -1118,7 +1404,10 @@ impl Core<'_> {
         let Some(running) = self.matches.remove(&match_id) else {
             return;
         };
-        self.store.matchmaking().end_match(match_id);
+        // Its leaves first: `end_match` drops the ones no tick has read yet,
+        // and a leave that ended the match would put its member back.
+        self.room_left_matches();
+        self.store.end_match(match_id);
         // A room's match: its players are back in the room.
         if made {
             self.room_match_over(match_id);
@@ -1128,7 +1417,7 @@ impl Core<'_> {
         log::info!(
             "Match {:#x} (map {}) is over: {} seats freed",
             running.ticket.match_id,
-            running.map_id,
+            running.map.map().id,
             running.seats.len()
         );
         for (session_id, _) in &running.seats {
@@ -1169,7 +1458,7 @@ impl Core<'_> {
     /// when the match is over by then, and in the lobby when it ends later.
     /// What the match changed of the account, such a client has from its
     /// sign-in or gets with the account's next push.
-    pub(super) fn show_results(&mut self, addr: SocketAddr, after_sign_in: bool) {
+    pub(super) fn show_results(&mut self, addr: Peer, after_sign_in: bool) {
         let Some(who) = self.who(addr) else {
             return;
         };
@@ -1190,8 +1479,8 @@ impl Core<'_> {
             return;
         }
         let push = if after_sign_in {
-            // The inventory once more if autobuy or auto-repair spent
-            // anything: the screen lists it from there.
+            // The inventory once more if autobuy spent anything: the
+            // screen lists it from there.
             let account = who.account.locked();
             unseen.report.screen_for(who.account_id).map(|screen| {
                 let mut push = Vec::new();
@@ -1203,16 +1492,11 @@ impl Core<'_> {
             })
         } else {
             // With no account locked: the ranking locks each in turn.
-            let place = self
-                .accounts
-                .ranking()
-                .iter()
-                .position(|row| row.0 == who.account_id)
-                .map(|index| index as u32 + 1);
+            let own = self.accounts.own_row(who.account_id, quests::now());
             let account = who.account.locked();
             unseen
                 .report
-                .lobby_push(who.account_id, &account, quests::now(), place)
+                .lobby_push(who.account_id, &account, quests::now(), own)
         };
         match push {
             Some(Ok(push)) => {
@@ -1222,10 +1506,7 @@ impl Core<'_> {
                     unseen.report.match_id
                 );
                 self.send_all(addr, push);
-                let balance = {
-                    let account = who.account.locked();
-                    (account.generic_money, account.premium_money)
-                };
+                let balance = who.account.locked().generic_money;
                 if let Some(player) = self.player_mut(addr) {
                     player.money_sent = balance;
                 }
@@ -1238,25 +1519,35 @@ impl Core<'_> {
             None => {}
         }
         self.notify(&who, &unseen.notices);
-        // The daily bonus as the match left it, and a premium offer
-        // (`shop`).
-        self.after_results(&who, &unseen.report);
+        // The daily bonus as the match left it (`shop`).
+        self.after_results(&who);
     }
 
-    /// The team of a player in the match it was sent to.
-    pub(super) fn team_in_match(&self, match_id: u32, session_id: u32) -> Option<u8> {
-        self.matches
-            .get(&match_id)?
+    /// The side a player plays on in the match it was sent to: who has the
+    /// same one plays with it (a team channel's line is theirs, `social`);
+    /// in a free-for-all, nobody.
+    pub(super) fn side_played(&self, match_id: u32, session_id: u32) -> Option<Side> {
+        let running = self.matches.get(&match_id)?;
+        let place = running
             .seats
             .iter()
-            .find(|(session, _)| *session == session_id)
-            .map(|(_, team)| *team)
+            .position(|(session, _)| *session == session_id)?;
+        running.side(place)
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A map of two teams, for options whose places are on teams 0 and 1:
+    /// the first battery map.
+    fn two_team_map() -> maps::MatchMap {
+        let map = maps::playable_in(maps::GameMode::Batteries)
+            .next()
+            .expect("the game has battery maps");
+        maps::MatchMap::of(map.id).expect("playable")
+    }
 
     #[test]
     fn the_client_is_given_an_ipv4_address() {
@@ -1276,93 +1567,147 @@ mod tests {
     #[test]
     fn a_server_bot_wears_its_roles_kit_and_a_client_reads_it() {
         use survarium::v026g::dictionary::Dictionary;
-        use survarium::v026g::loadouts::{self, bot_kit_items, bot_role_of, bot_second_kit_items};
+        use survarium::v026g::loadouts::{
+            self, BOT_AMMO_LIVES, BotMask, bot_equipment_of, bot_kit_items, bot_of,
+        };
         use survarium::v026g::match_msgs::static_info::{
             KIT_USABLE, MatchOptions, SCORE_WEIGHTS, StaticInfo, parse_payload,
         };
 
         let dictionary = Dictionary::shared();
-        let bots: Vec<MatchPlayer> = BotRole::ALL
-            .iter()
-            .enumerate()
-            .map(|(n, &role)| server_bot(n + 1, (n % 2) as u8, role))
+        // Every tier with each kit its rusher can wear in the data in use.
+        let equipments: Vec<BotEquipment> = BotTier::ALL
+            .into_iter()
+            .flat_map(|tier| {
+                tier.rusher_kits()
+                    .iter()
+                    .copied()
+                    .filter(move |&kit| kit.worn_in(tier) == kit)
+                    .flat_map(move |rusher| {
+                        BotMask::ALL
+                            .into_iter()
+                            .filter(move |&mask| mask == BotMask::Table || tier.top_mask().is_some())
+                            .map(move |mask| BotEquipment { tier, rusher, mask })
+                    })
+            })
             .collect();
-        for (bot, role) in bots.iter().zip(BotRole::ALL) {
-            let profile = &bot.profile;
-            // Its role's kit, then the second (its backup's weapon and
-            // ammo), no item in both.
-            assert_eq!(profile.kits.len(), 2);
-            let used: Vec<u16> = profile
-                .kits
+        for equipment in equipments {
+            let tier = equipment.tier;
+            let bots: Vec<MatchPlayer> = BotRole::ALL
                 .iter()
-                .flat_map(|kit| kit.slots.iter().flatten().map(|(index, _)| *index))
+                .enumerate()
+                .map(|(n, &role)| server_bot(n + 1, (n % 2) as u8, role, equipment, Face::DEFAULT))
                 .collect();
-            let mut once = used.clone();
-            once.sort_unstable();
-            once.dedup();
-            assert_eq!(once.len(), used.len(), "{role}: an item in two kits");
-            for (k, kit) in profile.kits.iter().enumerate() {
-                assert_eq!(kit.id, k as u32 + 1);
-                assert_eq!(kit.state, KIT_USABLE);
-                let items: Vec<_> = if k == 0 {
-                    bot_kit_items(role).collect()
-                } else {
-                    bot_second_kit_items(role).collect()
-                };
-                // Every piece of the kit in its slot, the count as given;
-                // nothing else.
-                assert_eq!(
-                    kit.slots.iter().filter(|slot| slot.is_some()).count(),
-                    items.len()
+            for (bot, role) in bots.iter().zip(BotRole::ALL) {
+                let profile = &bot.profile;
+                // Its three kits, each another weapon and its ammo, no
+                // item in two kits.
+                assert_eq!(profile.kits.len(), 3);
+                // Every kit carries the skills of its kits' gear level:
+                // the carry path at its most, 40 kg.
+                let skills = survarium::v026g::bot_skills::BotSkillTier::for_kits(
+                    &loadouts::bot_kits(equipment, role),
                 );
-                for wanted in items {
-                    let (index, count) = kit.slots[usize::from(wanted.slot)]
-                        .unwrap_or_else(|| panic!("{role}: nothing in slot {}", wanted.slot));
-                    let item = &profile.items[usize::from(index)];
+                for kit in &profile.kits {
+                    assert_eq!(kit.modifiers, skills.modifiers(), "{tier} {role}");
+                    assert_eq!(kit.modifiers[5], 10.0, "{tier} {role}: max_carried_weight");
+                }
+                let used: Vec<u16> = profile
+                    .kits
+                    .iter()
+                    .flat_map(|kit| kit.slots.iter().flatten().map(|(index, _)| *index))
+                    .collect();
+                let mut once = used.clone();
+                once.sort_unstable();
+                once.dedup();
+                assert_eq!(once.len(), used.len(), "{tier} {role}: an item in two kits");
+                for (k, kit) in profile.kits.iter().enumerate() {
+                    assert_eq!(kit.id, k as u32 + 1);
+                    assert_eq!(kit.state, KIT_USABLE);
+                    let items = bot_kit_items(equipment, role, k);
+                    // Every piece of the kit in its slot, the count as
+                    // given; nothing else.
                     assert_eq!(
-                        dictionary.item(item.dict_id).unwrap().name,
-                        wanted.name,
-                        "{role}: slot {}",
-                        wanted.slot
+                        kit.slots.iter().filter(|slot| slot.is_some()).count(),
+                        items.len()
                     );
-                    assert_eq!(u32::from(count), wanted.count, "{}", wanted.name);
+                    for wanted in items {
+                        let (index, count) = kit.slots[usize::from(wanted.slot)]
+                            .unwrap_or_else(|| panic!("{role}: nothing in slot {}", wanted.slot));
+                        let item = &profile.items[usize::from(index)];
+                        assert_eq!(
+                            dictionary.item(item.dict_id).unwrap().name,
+                            wanted.name,
+                            "{role}: slot {}",
+                            wanted.slot
+                        );
+                        assert_eq!(u32::from(count), wanted.count, "{}", wanted.name);
+                        // The ammo's storage: the lives' worth.
+                        if loadouts::BOT_AMMO_SLOTS.contains(&wanted.slot) {
+                            assert_eq!(item.condition_or_stack, wanted.count * BOT_AMMO_LIVES);
+                        }
+                    }
+                }
+                // The pockets' things (medkits, the radio and the grenades,
+                // or with the owner's kit bandages, traps or a grenade and
+                // the radio) in the open pockets, whichever kit is on.
+                let (pockets, _) = loadouts::pockets(loadouts::bot_kit(equipment, role));
+                let held = if loadouts::new_kit() {
+                    loadouts::bot_pockets(role, pockets)
+                } else {
+                    loadouts::BOT_POCKETS.to_vec()
+                };
+                for item in held {
+                    assert!(loadouts::POCKET_SLOTS[..pockets as usize].contains(&item.slot));
                 }
             }
-            // The medkits, the radio and the grenades in the open pockets.
-            let (pockets, _) = loadouts::pockets(loadouts::bot_kit(role));
-            for item in [
-                loadouts::BOT_MEDKIT,
-                loadouts::BOT_RADIO,
-                loadouts::BOT_GRENADE,
-            ] {
-                assert!(loadouts::POCKET_SLOTS[..pockets as usize].contains(&item.slot));
+            // The client's reader takes the profiles as they are, and the
+            // tier and the role read back from what it read.
+            let options = MatchOptions {
+                players: bots.iter().map(|bot| bot.profile.clone()).collect(),
+                map: two_team_map(),
+                match_id: 0x1234,
+                match_level: 1,
+                score_weights: SCORE_WEIGHTS,
+                privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
+                ladder: None,
+                start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+            };
+            let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
+            let (index, read) = parse_payload(&info.payload(1).unwrap(), dictionary).unwrap();
+            assert_eq!(index, 1);
+            for ((read, bot), role) in read.players.iter().zip(&bots).zip(BotRole::ALL) {
+                assert_eq!(read.kits, bot.profile.kits);
+                assert_eq!(read.items, bot.profile.items);
+                assert_eq!(bot_of(read), Some((tier, role)));
+                if role == BotRole::Rusher {
+                    let (read, _) = bot_equipment_of(read).unwrap();
+                    assert_eq!(read, equipment, "{tier}");
+                }
             }
-        }
-        // The client's reader takes the profiles as they are, and the role
-        // reads back from what it read.
-        let options = MatchOptions {
-            players: bots.iter().map(|bot| bot.profile.clone()).collect(),
-            map_id: maps::playable().next().unwrap().id,
-            match_id: 0x1234,
-            match_level: 1,
-            score_weights: SCORE_WEIGHTS,
-        };
-        let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
-        let (index, read) = parse_payload(&info.payload(1).unwrap(), dictionary).unwrap();
-        assert_eq!(index, 1);
-        for ((read, bot), role) in read.players.iter().zip(&bots).zip(BotRole::ALL) {
-            assert_eq!(read.kits, bot.profile.kits);
-            assert_eq!(read.items, bot.profile.items);
-            assert_eq!(bot_role_of(read), Some(role));
         }
     }
 
-    /// A scope on a weapon reaches the match as its record: the owned scope
-    /// item's id and the variant made for the weapon (whose modification
-    /// the client applies, `survarium::v026g::scopes`), in slot 3; the
-    /// client's reader of the static info takes it as it is.
+    /// On the live game data (`SRP_GAME_DATA`, the server's file: the repo's
+    /// test data lacks the 0.29a3 weapons) the same holds for every rusher
+    /// kit of both higher tiers, the P90 and the Kriss among them. Run
+    /// alone:
+    /// `SRP_GAME_DATA=<server-game-data.db> cargo test -p lobby-server --lib
+    /// -- --ignored on_the_live_data_a_server_bot`
     #[test]
-    fn a_scope_on_a_weapon_reaches_the_match_as_its_variant() {
+    #[ignore = "needs SRP_GAME_DATA, the server's game data"]
+    fn on_the_live_data_a_server_bot_wears_every_rusher_kit() {
+        survarium::v026g::game_data::init().expect("SRP_GAME_DATA reads and passes srp's checks");
+        a_server_bot_wears_its_roles_kit_and_a_client_reads_it();
+    }
+
+    /// A scope on a weapon reaches the match as its record: the owned scope
+    /// item's id and its own dict id (whose modification the client
+    /// applies, `survarium::v026g::scopes`), in slot 3, the weapon kit's
+    /// mark in its value; the client's reader of the static info takes it
+    /// as it is.
+    #[test]
+    fn a_scope_on_a_weapon_reaches_the_match_as_its_record() {
         use session::v026g::account::Upgrade as Record;
         use survarium::v026g::dictionary::Dictionary;
         use survarium::v026g::lobby::FULL_CONDITION;
@@ -1379,14 +1724,13 @@ mod tests {
             .find_map(|slot| account.kits[0].slots[slot])
             .expect("a new account's weapon")
             .item_id;
-        // 0.26g's Leupold stands for a shop scope and its 1P69 (362) for
-        // the variant made for the weapon (the test data has none; the wire
-        // sends no record whose dict id the data lacks, and the record is
-        // otherwise carried as it is).
+        // 0.26g's Leupold (69) stands for a shop scope (the test data's
+        // modules table fits none; the wire sends no record whose dict id
+        // the data lacks, and the record is otherwise carried as it is).
         let scope = account.add_item(69, FULL_CONDITION);
         let record = Record {
             id: scope,
-            a: 362,
+            a: 69,
             value: 0,
             param: 3,
         };
@@ -1398,12 +1742,14 @@ mod tests {
             .iter()
             .find(|item| item.instance_id == weapon)
             .expect("the worn weapon");
+        // A weapon's records are the weapon kit's (client patch 68): the
+        // scope alone is a kit of its own, its value marked.
         assert_eq!(
             item.upgrades,
             [Upgrade {
                 id: scope,
-                unknown_4: 362,
-                unknown_8: 0,
+                unknown_4: 69,
+                unknown_8: u64::from(survarium::v026g::weapon_kit::KIT_MAGIC) << 56 | 3 << 48,
                 param: 3,
             }]
         );
@@ -1411,26 +1757,123 @@ mod tests {
         assert!(profile.items.iter().all(|item| item.instance_id != scope));
         let options = MatchOptions {
             players: vec![profile.clone()],
-            map_id: maps::playable().next().unwrap().id,
+            map: two_team_map(),
             match_id: 0x1234,
             match_level: 1,
             score_weights: SCORE_WEIGHTS,
+            privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
+            ladder: None,
+            start: survarium::v026g::match_msgs::static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
         let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();
         assert_eq!(read.players[0].items, profile.items);
     }
 
+    /// A weapon's four upgrades (two decals, a camouflage, a scope; an
+    /// account saved before the weapon kit holds them so, in their logical
+    /// slots) reach the match as three records, the decals and the kit
+    /// (client patch 68): the static info a client can hold (three records
+    /// an item, the client's), read back as it was written; a late join's
+    /// and a replay's static info is this same message.
     #[test]
-    fn each_teams_bots_take_the_roles_by_the_shares() {
-        use BotRole::*;
+    fn a_weapons_four_upgrades_reach_the_match_in_three_records() {
+        use session::v026g::account::Upgrade as Record;
+        use survarium::v026g::dictionary::Dictionary;
+        use survarium::v026g::lobby::FULL_CONDITION;
+        use survarium::v026g::match_msgs::static_info::{
+            MatchOptions, SCORE_WEIGHTS, StaticInfo, parse_payload,
+        };
+        use survarium::v026g::weapon_kit::{self, KIT_MAGIC};
+
+        let dictionary = Dictionary::shared();
+        let mut account = Account::new("Alice");
+        let weapon = [7, 10]
+            .into_iter()
+            .find_map(|slot| account.kits[0].slots[slot])
+            .expect("a new account's weapon")
+            .item_id;
+        let named = |name: &str| dictionary.item_named(name).unwrap().dict_id;
+        let decal_dicts: Vec<u16> = dictionary
+            .items
+            .iter()
+            .filter(|item| item.category == 26)
+            .take(2)
+            .map(|item| item.dict_id)
+            .collect();
+        let camo = account.add_item(named("camo_city"), FULL_CONDITION);
+        let scope = account.add_item(69, FULL_CONDITION);
+        let first = account.add_item(decal_dicts[0], FULL_CONDITION);
+        let second = account.add_item(decal_dicts[1], FULL_CONDITION);
+        let logical = vec![
+            Record {
+                id: scope,
+                a: 362,
+                value: 0,
+                param: 3,
+            },
+            Record {
+                id: camo,
+                a: named("camo_city").into(),
+                value: 0,
+                param: 2,
+            },
+            Record {
+                id: second,
+                a: decal_dicts[1].into(),
+                value: 0x22,
+                param: 1,
+            },
+            Record {
+                id: first,
+                a: decal_dicts[0].into(),
+                value: 0x11,
+                param: 0,
+            },
+        ];
+        account.item_mut(weapon).unwrap().upgrades = logical;
+
+        let profile = match_profile(&account, 0, 0, 0);
+        let item = profile
+            .items
+            .iter()
+            .find(|item| item.instance_id == weapon)
+            .expect("the worn weapon");
+        let kit = u64::from(KIT_MAGIC) << 56 | 3 << 48 | u64::from(named("camo_city"));
         assert_eq!(
-            server_bot_roles(&[0, 1, 0, 1, 0, 1, 0, 1]),
+            item.upgrades
+                .iter()
+                .map(|u| (u.id, u.unknown_4, u.unknown_8, u.param))
+                .collect::<Vec<_>>(),
             [
-                Flanker, Flanker, Rusher, Rusher, Support, Support, Camper, Camper
+                (first, u32::from(decal_dicts[0]), 0x11, 0),
+                (second, u32::from(decal_dicts[1]), 0x22, 1),
+                (scope, 362, kit, 3)
             ]
         );
-        assert_eq!(server_bot_roles(&[1, 1, 1]), [Flanker, Rusher, Support]);
-        assert!(server_bot_roles(&[]).is_empty());
+        let as_lobby: Vec<survarium::v026g::lobby::Upgrade> = item
+            .upgrades
+            .iter()
+            .map(|u| survarium::v026g::lobby::Upgrade {
+                id: u.id,
+                a: u.unknown_4,
+                value: u.unknown_8,
+                param: u.param,
+            })
+            .collect();
+        assert_eq!(weapon_kit::unpack(&as_lobby).map(|logical| logical.len()), Ok(4));
+        let options = MatchOptions {
+            players: vec![profile.clone()],
+            map: two_team_map(),
+            match_id: 0x1234,
+            match_level: 1,
+            score_weights: SCORE_WEIGHTS,
+            privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
+            ladder: None,
+            start: survarium::v026g::match_msgs::static_info::Start::Countdown,
+        };
+        let info = StaticInfo::new(&options, dictionary).expect("a client can hold it");
+        let (_, read) = parse_payload(&info.payload(0).unwrap(), dictionary).unwrap();
+        assert_eq!(read.players[0].items, profile.items);
     }
 }

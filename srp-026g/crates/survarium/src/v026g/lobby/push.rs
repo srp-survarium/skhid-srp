@@ -4,9 +4,10 @@
 
 use std::num::NonZeroU16;
 
-use super::super::dictionary::Dictionary;
+use super::super::dictionary::{Dictionary, MapId};
+use super::super::faces::{Face, Faces};
 use super::super::lzma2;
-use super::super::modifications::Modifications;
+use super::super::modifications::{Modifications, REROLL_CHOICES, RerollChoices};
 use super::super::prices::PriceItem;
 use super::super::skills::{MODIFIERS, write_modifier_block};
 use super::{
@@ -64,10 +65,9 @@ pub struct ItemDescr {
     pub dict_id: u16,
     /// A stack's count, or an item's condition × 10 000.
     pub condition_or_stack: u32,
-    /// Only on the wire for an item that is no stack (and only in the
-    /// lobby's form of the descriptor). Meaning LIKELY from the UI's names
-    /// (`repair_time`, `reroll_time`); srp sends 0.
-    pub repair_time: u32,
+    /// Only on the wire for an item that is no stack. Meaning LIKELY from
+    /// the UI's names. Before it, in the lobby's form, the item's
+    /// `repair_time`: always 0, srp has no repair (the owner, 2026-11-08).
     pub reroll_time: u32,
     pub modifications: Vec<Modification>,
     pub upgrades: Vec<Upgrade>,
@@ -80,7 +80,6 @@ impl ItemDescr {
             item_id,
             dict_id,
             condition_or_stack,
-            repair_time: 0,
             reroll_time: 0,
             modifications: Vec::new(),
             upgrades: Vec::new(),
@@ -94,7 +93,7 @@ impl ItemDescr {
 pub(crate) enum DescrMode {
     /// Mode 0: every lobby reader but the results' dropped item.
     Lobby,
-    /// Mode 1: no `repair_time`.
+    /// Mode 1: no `repair_time` (srp writes 0 in mode 0).
     Brief,
 }
 
@@ -127,7 +126,8 @@ pub(crate) fn write_item_tail(
     writer.u32(item.condition_or_stack);
     if !is_stack {
         if mode == DescrMode::Lobby {
-            writer.u32(item.repair_time);
+            // repair_time: no repair.
+            writer.u32(0);
         }
         writer.u32(item.reroll_time);
     }
@@ -283,17 +283,17 @@ pub struct OwnAccount {
     /// The id of the kit the player plays; the client selects the kit with
     /// this id.
     pub active_kit: u32,
-    /// The two boxes of the kit window: one byte on the wire, bit 0
-    /// autobuy and bit 1 auto-repair (the client hands the byte to
-    /// `root.set_autobuy` as a number, 0x227760; `LobbyMenu.set_autobuy`
-    /// ticks autobuy for 1 and 3, auto-repair for 2 and 3. PROVEN).
-    pub autobuy: bool,
-    pub auto_repair: bool,
     /// The account's level: also the skill points it has unlocked.
     pub level: u8,
     pub exp_total: u32,
     pub exp_level_start: u32,
     pub exp_next_level: u32,
+    /// srp's first byte after the rest: the account's face, which the exe
+    /// draws the lobby's character by (`face-choice.md`).
+    pub face: Face,
+    /// srp's second byte: how many faces the game data lists, which the
+    /// exe gives the lobby movie with the face (its Face button).
+    pub faces: Faces,
 }
 
 /// `80`: the lobby has signed the client in (`lobby.md` §2.1). The client
@@ -449,20 +449,30 @@ pub fn own_account(account: &OwnAccount) -> Result<ServerMessage, WireError> {
     }
     writer
         .u32(account.active_kit)
-        .u8(auto_state(account.autobuy, account.auto_repair))
+        // The kit window's boxes, autobuy (bit 0) and auto-repair (bit 1),
+        // which the client stores and hands to `root.set_autobuy` (0x227760;
+        // PROVEN; nothing else in the exe reads it). Autobuy is always on
+        // and srp has no repair: 1. The lobby shows neither box.
+        .u8(AUTOBUY_ON)
         .u8(account.level)
         .u32(account.exp_total)
         .u32(account.exp_level_start)
-        .u32(account.exp_next_level);
+        .u32(account.exp_next_level)
+        .u8(account.face.index())
+        .u8(account.faces.count());
     Ok(writer.done(ServerId::Account))
 }
 
 /// `88`: a squad mate's account, the answer to `34 00 <account> <kit>`
-/// (`lobby.md` §2.8).
-pub fn squad_member_account(body: &AccountBody, revision: u32) -> Result<ServerMessage, WireError> {
+/// (`lobby.md` §2.8), then srp's byte: the mate's face (`face-choice.md`).
+pub fn squad_member_account(
+    body: &AccountBody,
+    revision: u32,
+    face: Face,
+) -> Result<ServerMessage, WireError> {
     let mut writer = Writer::new();
     write_account_body(&mut writer, body)?;
-    writer.u32(revision);
+    writer.u32(revision).u8(face.index());
     Ok(writer.done(ServerId::SquadMemberAccount))
 }
 
@@ -470,12 +480,12 @@ pub fn squad_member_account(body: &AccountBody, revision: u32) -> Result<ServerM
 /// of `89` (`lobby.md` §2.9; client 0x26EF40): three lists of `(silver,
 /// dict id)`, shown on the results screen as "Ammunition", "Special
 /// equipment" and "Repair cost" (`VictoryScreen.setSpendMoneyDetailed`).
-/// All empty unless the server really took that money.
+/// All empty unless the server really took that money; the repair list
+/// always is (srp has no repair).
 #[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SpentMoney {
     pub autobuy_ammo: Vec<(u32, u16)>,
     pub autobuy_consumables: Vec<(u32, u16)>,
-    pub repair: Vec<(u32, u16)>,
 }
 
 /// One list of [`SpentMoney`]: what it is, its rows, and the most the
@@ -497,7 +507,7 @@ impl SpentMoney {
                 &self.autobuy_consumables,
                 limits::SPENT_AUTOBUY_CONSUMABLES,
             ),
-            ("repair rows", &self.repair, limits::SPENT_REPAIR),
+            ("repair rows", &[], limits::SPENT_REPAIR),
         ]
     }
 }
@@ -549,12 +559,13 @@ pub fn prices(records: &[PriceItem]) -> Result<ServerMessage, WireError> {
     Ok(writer.done(ServerId::Prices))
 }
 
-/// `8B`: the account's silver and gold (`lobby.md` §2.11). The client never
-/// asks: push it after every change.
-pub fn money(generic: u32, premium: u32) -> ServerMessage {
+/// `8B`: the account's silver and gold (`lobby.md` §2.11); gold is always 0
+/// (gone, the owner's of 2026-11-08). The client never asks: push it
+/// after every change.
+pub fn money(silver: u32) -> ServerMessage {
     Writer::new()
-        .u32(generic)
-        .u32(premium)
+        .u32(silver)
+        .u32(0)
         .done(ServerId::Money)
 }
 
@@ -592,7 +603,8 @@ pub struct ServicePrices {
     pub profile: u32,
     /// `set_change_name_cost`.
     pub change_name: u32,
-    /// `set_premium_exchange_rate`: silver for one gold.
+    /// `set_premium_exchange_rate`: silver for one gold; 0, since nothing is
+    /// paid in gold.
     pub premium_exchange_rate: u32,
     /// `set_clan_creation_cost`.
     pub clan_creation: u32,
@@ -639,29 +651,60 @@ pub fn base_info(ranked_players: u32, nickname: &str) -> ServerMessage {
         .done(ServerId::BaseInfo)
 }
 
-/// `90`: the account's own row of the ranking: its place (from 1), rating
-/// and the rating before its last match (`lobby.md` §2.16; layout as
+/// A player's favourite weapon as the Players page shows it (the ranking's
+/// page; srp keeps no rating since 2026-12-08): its items_dict id and the
+/// recent matches it was the weapon of.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FavouriteWeapon {
+    pub weapon: u16,
+    pub games: u16,
+}
+
+/// The most games a row says. The client takes the `90`'s first number for
+/// a rating and adds its `elo_modifiers` row to the lobby's equipment level
+/// (0x2274B0 keeps it at ui+0x3128, `matchmaking.md` §1); the data's rows up
+/// to 10 000 add nothing.
+pub const MOST_GAMES: u16 = 10_000;
+
+/// The two numbers of a ranking row that once were the rating and the rating
+/// before: the games and the weapon. The page reads the games as `ranking`
+/// and the weapon as `ranking - ranking_diff`, which the `91` sends as it is
+/// and the client works out for the `90` (0x22762A). `(0, 0)` for none, and
+/// for a weapon whose difference does not fit the `91`'s i16 (no items_dict
+/// id is that high).
+fn ranking_numbers(favourite: Option<FavouriteWeapon>) -> (u16, u16) {
+    match favourite {
+        Some(FavouriteWeapon { weapon, games }) if weapon <= i16::MAX as u16 => {
+            (games.min(MOST_GAMES), weapon)
+        }
+        _ => (0, 0),
+    }
+}
+
+/// `90`: the account's own row of the Players page: its place (from 1) and
+/// its favourite weapon ([`ranking_numbers`]; `lobby.md` §2.16, layout as
 /// 0.21d's `36 0B`).
-pub fn player_elo(place: u32, rating: u16, rating_before: u16) -> ServerMessage {
+pub fn player_row(place: u32, favourite: Option<FavouriteWeapon>) -> ServerMessage {
+    let (games, weapon) = ranking_numbers(favourite);
     Writer::new()
         .u32(place)
-        .u16(rating)
-        .u16(rating_before)
+        .u16(games)
+        .u16(weapon)
         .done(ServerId::PlayerElo)
 }
 
-/// A row of the ranking.
+/// A row of the Players page, or of srp's own lists that come as its rows
+/// (with no favourite).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Ranked {
     pub name: String,
-    pub rating: u16,
-    pub rating_before: u16,
+    pub favourite: Option<FavouriteWeapon>,
 }
 
-/// `91`: the ranking from place `start + 1` on, the answer to
-/// `3B 00 <start> <count>`: each row `{name, place, rating, change}`
-/// (layout as 0.21d's `36 0C`).
-pub fn elo_list(start: u32, rows: &[Ranked]) -> Result<ServerMessage, WireError> {
+/// `91`: the Players page from place `start + 1` on, the answer to
+/// `3B 00 <start> <count>`: each row `{name, place, games, games - weapon}`
+/// ([`ranking_numbers`]; layout as 0.21d's `36 0C`).
+pub fn ranking_list(start: u32, rows: &[Ranked]) -> Result<ServerMessage, WireError> {
     let placed: Vec<(u32, &Ranked)> = rows
         .iter()
         .enumerate()
@@ -676,12 +719,14 @@ pub(super) fn elo_rows(rows: &[(u32, &Ranked)]) -> Result<ServerMessage, WireErr
     let mut writer = Writer::new();
     writer.u8(rows.len() as u8);
     for (place, row) in rows {
-        let change = i32::from(row.rating) - i32::from(row.rating_before);
+        let (games, weapon) = ranking_numbers(row.favourite);
+        // Both at most i16::MAX: the difference fits.
+        let change = i32::from(games) - i32::from(weapon);
         writer
             .str(&row.name, limits::NAME)
             .u32(*place)
-            .u16(row.rating)
-            .u16(change.clamp(i16::MIN.into(), i16::MAX.into()) as i16 as u16);
+            .u16(games)
+            .u16(change as i16 as u16);
     }
     Ok(writer.done(ServerId::EloList))
 }
@@ -732,8 +777,12 @@ pub fn ranking_flush(top: &[Ranked]) -> Option<Result<ServerMessage, WireError>>
 /// never sends one. Only "Player vs Bots" ([`PVB_STATUS_START`],
 /// [`PVB_CHOOSE_BASE`]), the rooms (`rooms::ROOMS_FIRST` to
 /// `rooms::ROOMS_LAST`), the kit presets (`presets::PRESETS_FIRST` to
-/// `presets::PRESETS_LAST`) and the replay poll ([`REPLAY_START`]) are
-/// answered; every other one gets no answer (the "matches now" list and
+/// `presets::PRESETS_LAST`), the ask of the shop's "Hide owned" box
+/// (`shop_filter::SHOP_FILTER_FIRST`), the faces (`faces::FACES_FIRST` to
+/// `faces::FACES_LAST`) and the action mark ([`ACTION_MARK_START`]) and the replay poll ([`REPLAY_START`])
+/// are answered (a lobby pick, `lobby_pick::LOBBY_PICK_BASE` + id, is kept and
+/// shown back in `0xA1`, and the box's click, the next two starts, is kept,
+/// not answered); every other one gets no answer (the "matches now" list and
 /// its JOIN, at 2 000 000 000 and from 2 100 000 000, went with the queue:
 /// the owner's of 2026-10-17).
 pub const RESERVED_START: u32 = 2_000_000_000;
@@ -782,6 +831,10 @@ pub const PVB_STATUS_START: u32 = 2_050_000_000;
 pub const PVB_CHOOSE_BASE: u32 = 2_051_000_000;
 /// The last start of a choice: `PVB_CHOOSE_BASE + 999 999`.
 pub const PVB_CHOOSE_LAST: u32 = PVB_CHOOSE_BASE + 999_999;
+/// A choice's size step: the movie's `PVB_SIZE_STEP`, so a bot map's id is
+/// under it.
+const PVB_SIZE_STEP: u32 = 1000;
+const BOT_MAP_OVER: &str = "a bot map's id over 999";
 /// The first field of [`pvb_status`]'s header row.
 pub const PVB_STATUS_VERSION: &str = "B1";
 /// The first field of the row of a choice's answer.
@@ -844,13 +897,13 @@ pub struct PvbStatus {
     /// The team sizes offered, each side's players.
     pub sizes: Vec<u8>,
     pub default_size: u8,
-    pub default_map: u8,
+    pub default_map: MapId,
 }
 
 /// A map of [`pvb_status`]: one row.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct PvbMap {
-    pub map_id: u8,
+    pub map_id: MapId,
     /// `maps::MapMode`'s level and mode.
     pub level: u8,
     pub mode: u8,
@@ -859,7 +912,7 @@ pub struct PvbMap {
 }
 
 /// `91` as the answer to `3B 00 <PVB_STATUS_START> <count>`. **srp's own**,
-/// as [`matches_now`]: ranking rows with rating and change 0.
+/// as [`matches_now`]: ranking rows with both numbers 0.
 ///
 /// - row 0, the header, always there: `place = PVB_STATUS_START`, `name =
 ///   "B1;<code>;<gear>;<max gear>;<sizes>;<default size>;<default
@@ -875,10 +928,12 @@ pub fn pvb_status(
     count: u8,
 ) -> Result<ServerMessage, WireError> {
     at_most("bot maps", maps.len(), PVB_MAP_ROWS)?;
+    if maps.iter().any(|map| pvb_choice_start(0, map.map_id).is_none()) {
+        return Err(WireError::BadValue(BOT_MAP_OVER));
+    }
     let row = |name: String| Ranked {
         name,
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     let sizes: Vec<String> = status.sizes.iter().map(u8::to_string).collect();
     let numbers = status.numbers;
@@ -909,34 +964,35 @@ pub fn pvb_status(
 }
 
 /// What a choice's start asks for: `(size, map_id)`; `None` for a start
-/// that is no choice (outside `PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST`, a size
-/// over 255 or a map id over 255). Whether the server offers it is the
-/// lobby's to say.
-pub fn pvb_choice(start: u32) -> Option<(u8, u8)> {
+/// that is no choice (outside `PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST` or a size
+/// over 255). Whether the server offers it is the lobby's to say.
+pub fn pvb_choice(start: u32) -> Option<(u8, MapId)> {
     if !(PVB_CHOOSE_BASE..=PVB_CHOOSE_LAST).contains(&start) {
         return None;
     }
     let offset = start - PVB_CHOOSE_BASE;
-    let size = u8::try_from(offset / 1000).ok()?;
-    let map_id = u8::try_from(offset % 1000).ok()?;
+    let size = u8::try_from(offset / PVB_SIZE_STEP).ok()?;
+    let map_id = MapId::new(u16::try_from(offset % PVB_SIZE_STEP).ok()?);
     Some((size, map_id))
 }
 
-/// The start a choice of `size` and `map_id` is asked with.
-pub fn pvb_choice_start(size: u8, map_id: u8) -> u32 {
-    PVB_CHOOSE_BASE + u32::from(size) * 1000 + u32::from(map_id)
+/// The start a choice of `size` and `map_id` is asked with; none for a map
+/// the movie's `size × 1000 + map` cannot name (an id over 999).
+pub fn pvb_choice_start(size: u8, map_id: MapId) -> Option<u32> {
+    let map = u32::from(map_id.get());
+    (map < PVB_SIZE_STEP).then(|| PVB_CHOOSE_BASE + u32::from(size) * PVB_SIZE_STEP + map)
 }
 
 /// `91` as the answer to a choice that was granted: one row at its start,
 /// `"B2;ok;<size>;<map_id>"`. A place is held for the asker for a few
 /// seconds; the movie then presses Play for it.
-pub fn pvb_choose_ok(size: u8, map_id: u8) -> Result<ServerMessage, WireError> {
+pub fn pvb_choose_ok(size: u8, map_id: MapId) -> Result<ServerMessage, WireError> {
+    let start = pvb_choice_start(size, map_id).ok_or(WireError::BadValue(BOT_MAP_OVER))?;
     let row = Ranked {
         name: format!("{PVB_CHOOSE_VERSION};ok;{size};{map_id}"),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
-    elo_rows(&[(pvb_choice_start(size, map_id), &row)])
+    elo_rows(&[(start, &row)])
 }
 
 /// `91` as the answer to a choice that was refused: one row at the start
@@ -952,32 +1008,127 @@ pub fn pvb_choose_no(
             "{PVB_CHOOSE_VERSION};no;{};{};{};{};{}",
             code as u8, numbers.gear, numbers.max_gear, numbers.running, numbers.max_matches
         ),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     elo_rows(&[(start, &row)])
 }
 
 /// `91` as the answer to a replay poll (`3B 00 <REPLAY_START> <count>`):
 /// one row, `name = "R1;<status>;<match id 8 lower hex>;<n>"`,
-/// `place = REPLAY_START`, rating and change 0 (`CONTRACT-R1`). `status`
+/// `place = REPLAY_START`, both numbers 0 (`CONTRACT-R1`). `status`
 /// is the word of the asker's latest ask (`session::v026g::replays::
 /// Status::word`), the match the one it asked for (0 before any), the last
 /// field the replay file's size when it is ready, its place in the
 /// conversion line while preparing (1 being made now, 0 not known), else
 /// 0. The movie's
 /// `PlayerRanking.fillPlayers` routes an `R1;` header to the History, as
-/// `M2;` and `J1;` go to the matches' window. **srp's own**, as safe for
-/// the client as [`join_answer`]: 45 bytes at the most (the longest word is
+/// `M2;` and `J1;` go to the matches' window. **srp's own**, safe for
+/// the client: 45 bytes at the most (the longest word is
 /// 12 letters, a u64 20 digits), the place a u32 the movie tells apart from
 /// a ranking row.
 pub fn replay_answer(status: &str, match_id: u32, size: u64) -> Result<ServerMessage, WireError> {
     let row = Ranked {
         name: format!("{REPLAY_ANSWER_VERSION};{status};{match_id:08x};{size}"),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     elo_rows(&[(REPLAY_START, &row)])
+}
+
+/// The `start` of a `3B` the lobby movie sends right after a request whose
+/// result it shows at once (`lobby-prediction.md`). The server takes a
+/// client's requests in the order sent, so every request before the mark is
+/// handled, and its state pushed, before the mark's answer
+/// ([`action_answer`]). **srp's own** ([`RESERVED_START`]).
+pub const ACTION_MARK_START: u32 = 2_097_500_000;
+/// The movie opts in before opening a reroll window. Rows precede the native window update.
+pub const REROLL_PREVIEW: u32 = ACTION_MARK_START + 1;
+
+/// A page of gear cursors. Fixed-width hexadecimal keeps a complete row inside the nickname limit.
+pub fn item_rolls(items: &[(u32, u32, u32, bool)], callback: bool) -> Result<ServerMessage, WireError> {
+    let tag = if callback { "W2" } else { "S2" };
+    let rows: Vec<_> = items.iter().map(|&(item, seed, cost, pending)| Ranked {
+        name: format!("{tag}{item:08x}{seed:08x}{cost:08x}{}", u8::from(pending)), favourite: None,
+    }).collect();
+    let placed: Vec<_> = rows.iter().map(|row| (REROLL_PREVIEW, row)).collect();
+    elo_rows(&placed)
+}
+
+/// The first field of [`action_answer`]'s row.
+pub const ACTION_ANSWER_VERSION: &str = "K1";
+
+/// What [`action_answer`] tells the lobby movie.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ActionAnswer {
+    /// After a lobby sign-in (a first one or a reconnect): a mark sent on an
+    /// earlier link gets no answer, so the movie drops every guess it holds.
+    Reset,
+    /// The answer to one mark: the movie drops its oldest guess.
+    Done,
+}
+
+impl ActionAnswer {
+    fn digit(self) -> u8 {
+        match self {
+            ActionAnswer::Reset => 0,
+            ActionAnswer::Done => 1,
+        }
+    }
+}
+
+/// `91`, one row at [`ACTION_MARK_START`], `name = "K1;<0 reset | 1 done>"`,
+/// both numbers 0. The movie's `PlayerRanking.fillPlayers` routes it
+/// to the character panel (`LocalPlayerProfile.answerTake`).
+pub fn action_answer(answer: ActionAnswer) -> Result<ServerMessage, WireError> {
+    let row = Ranked {
+        name: format!("{ACTION_ANSWER_VERSION};{}", answer.digit()),
+        favourite: None,
+    };
+    elo_rows(&[(ACTION_MARK_START, &row)])
+}
+
+/// The place of [`player_skills`]'s header row; its rows follow at the next
+/// places. **srp's own** ([`RESERVED_START`]): a `3B` there is not answered.
+pub const PLAYER_SKILLS_PLACE: u32 = 2_097_600_000;
+/// The first field of [`player_skills`]'s header.
+pub const PLAYER_SKILLS_VERSION: &str = "G1";
+
+/// `91` sent right before each `93` of a player's kits: that player's skill
+/// ranks, for the Skills tab of the game's "Information about the player"
+/// window (`player_gear.md`). A `93` names nobody, so the movie gives these
+/// rows to the next `93` it takes. Header `G1;<n>` at
+/// [`PLAYER_SKILLS_PLACE`], `n` the skills with points; then rows
+/// `<skill>.<points>,...` at the next places, as many to a row as a name
+/// holds, in `ranks`' order. A movie before it takes them as rows of the
+/// removed "matches now" window and draws nothing.
+pub fn player_skills(ranks: &[(u16, u8)]) -> Result<ServerMessage, WireError> {
+    let taken: Vec<String> = ranks
+        .iter()
+        .filter(|&&(_, points)| points > 0)
+        .map(|&(skill, points)| format!("{skill}.{points}"))
+        .collect();
+    let mut names = vec![format!("{PLAYER_SKILLS_VERSION};{}", taken.len())];
+    let mut row = String::new();
+    for entry in taken {
+        if !row.is_empty() && row.len() + 1 + entry.len() > limits::NAME {
+            names.push(std::mem::take(&mut row));
+        }
+        if !row.is_empty() {
+            row.push(',');
+        }
+        row.push_str(&entry);
+    }
+    if !row.is_empty() {
+        names.push(row);
+    }
+    let rows: Vec<Ranked> = names
+        .into_iter()
+        .map(|name| Ranked {
+            name,
+            favourite: None,
+        })
+        .collect();
+    let placed: Vec<(u32, &Ranked)> = (PLAYER_SKILLS_PLACE..).zip(&rows).collect();
+    elo_rows(&placed)
 }
 
 /// One 20-byte `quest_instance` of 0x92.
@@ -1013,19 +1164,11 @@ pub fn quests(records: &[QuestRecord]) -> ServerMessage {
     writer.done(ServerId::Quests)
 }
 
-/// `94`: the account's services (`lobby.md` §2.17). Only the premium
-/// account (type 0, its hours left) is read; `None` sends none.
-pub fn services(premium_hours: Option<u32>) -> ServerMessage {
-    let mut writer = Writer::new();
-    match premium_hours {
-        Some(hours) => {
-            writer.u8(1).u8(0).u8(0).u32(hours).u32(0);
-        }
-        None => {
-            writer.u8(0);
-        }
-    }
-    writer.done(ServerId::Services)
+/// `94`: the account's services (`lobby.md` §2.17): none. The only one
+/// the client reads is the premium account (type 0, its hours left), and
+/// there is no premium account (the owner, 2026-11-09).
+pub fn services() -> ServerMessage {
+    Writer::new().u8(0).done(ServerId::Services)
 }
 
 /// An item of a shop record: 0x24 bytes (`premium.md` §1; the offsets are
@@ -1191,14 +1334,6 @@ pub fn permitted_upgrade_detached(upgrade_item_id: u32, host_item_id: u32) -> Se
         .done(ServerId::Permitted)
 }
 
-/// `83 46 04`: one of a usable item was used; the client takes one off its
-/// count and drops the item at 0.
-pub fn permitted_item_used(item_id: u32) -> ServerMessage {
-    permitted_event(INVENTORY, 4)
-        .u32(item_id)
-        .done(ServerId::Permitted)
-}
-
 /// `83 46 06`: the reroll window of an item: what the next change costs
 /// in silver (`a`) and in gold (`b`), and, once one of its modifications
 /// was changed, `more`: that modification's id (`was_rerolled_before`,
@@ -1221,17 +1356,27 @@ pub fn permitted_reroll_window(
     writer.done(ServerId::Permitted)
 }
 
-/// `83 46 07`: the three modifications a reroll offers, and the item's new
-/// `reroll_time`. Each must be a modification the client has (0x29F680
-/// looks them up).
-pub fn permitted_reroll_result(item_id: u32, choices: [u32; 3], reroll_time: u32) -> ServerMessage {
+/// `83 46 07`: the modifications a reroll offers, and the item's new
+/// `reroll_time`. The message has three places: the offered ones, then
+/// [`NO_CHOICE`] in each place left, which the client skips (0x29F6A9,
+/// 0x29F6C6, 0x29F6E3: an id of -1 is not put in the list it gives the
+/// window). Each offered one must be a modification the client has
+/// (0x29F717 looks them up).
+pub fn permitted_reroll_result(
+    item_id: u32,
+    choices: RerollChoices,
+    reroll_time: u32,
+) -> ServerMessage {
     let mut writer = permitted_event(INVENTORY, 7);
     writer.u32(item_id);
-    for choice in choices {
-        writer.u32(choice);
+    for place in 0..REROLL_CHOICES {
+        writer.u32(choices.get(place).unwrap_or(NO_CHOICE));
     }
     writer.u32(reroll_time).done(ServerId::Permitted)
 }
+
+/// A place of `83 46 07` with no modification offered.
+pub const NO_CHOICE: u32 = u32::MAX;
 
 /// `83 46 08`: a modification was replaced. `rest` is what the window
 /// shows next: the cost in silver, the cost in gold and the item's
@@ -1254,20 +1399,14 @@ pub fn permitted_modifier_chosen(
     writer.done(ServerId::Permitted)
 }
 
-/// What a craft did to the item (`83 46 09`).
+/// What a craft did to the item (`83 46 09`). The game's other modes, 0
+/// ("nothing happened") and the rest ("one fewer"), are never sent: an
+/// upgrade always adds a modification (the owner, 2026-11-08).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Crafted {
-    /// Mode 0: nothing changed; `consumed_item_id` is taken from the
-    /// inventory.
-    Nothing { consumed_item_id: u32 },
-    /// Mode 1: the modification was added.
+    /// Mode 1: the modification was added; `consumed_item_id` is taken from
+    /// the inventory.
     Added {
-        consumed_item_id: u32,
-        modification: u32,
-    },
-    /// Another non-zero mode but 0xFE: the modification was removed.
-    Removed {
-        mode: u8,
         consumed_item_id: u32,
         modification: u32,
     },
@@ -1278,12 +1417,9 @@ pub enum Crafted {
 
 /// `83 46 09`: the result of a craft. The item's `dict_id` must be one the
 /// client knows (it is looked up with no check).
-pub fn permitted_crafted(item_id: u32, crafted: Crafted) -> Result<ServerMessage, WireError> {
+pub fn permitted_crafted(item_id: u32, crafted: Crafted) -> ServerMessage {
     let mut writer = permitted_event(INVENTORY, 9);
     match crafted {
-        Crafted::Nothing { consumed_item_id } => {
-            writer.u8(0).u32(item_id).u32(consumed_item_id);
-        }
         Crafted::Added {
             consumed_item_id,
             modification,
@@ -1294,25 +1430,11 @@ pub fn permitted_crafted(item_id: u32, crafted: Crafted) -> Result<ServerMessage
                 .u32(consumed_item_id)
                 .u32(modification);
         }
-        Crafted::Removed {
-            mode,
-            consumed_item_id,
-            modification,
-        } => {
-            if matches!(mode, 0 | 1 | 0xFE) {
-                return Err(WireError::BadValue("a remove mode that means another"));
-            }
-            writer
-                .u8(mode)
-                .u32(item_id)
-                .u32(consumed_item_id)
-                .u32(modification);
-        }
         Crafted::Failed => {
             writer.u8(0xFE).u32(item_id);
         }
     }
-    Ok(writer.done(ServerId::Permitted))
+    writer.done(ServerId::Permitted)
 }
 
 // ---- 83 47: the shop (`process_shop_action`) ----
@@ -1360,43 +1482,6 @@ pub fn permitted_offer_bought() -> ServerMessage {
     permitted_event(SHOP, 2).done(ServerId::Permitted)
 }
 
-/// How a repair was paid (`83 47 03`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Repaired {
-    /// The item's `repair_time` becomes this non-zero value.
-    Timed { repair_time: u32 },
-    /// At once, with nothing taken from the inventory.
-    AtOnce,
-    /// At once with a repair kit: `used` of the kit item are taken.
-    WithKit { kit_item_id: u32, used: u8 },
-}
-
-/// `83 47 03`: repaired. The client sets the item's condition to full and
-/// its `repair_time`; **only for a `repair_time` of 0** it reads a kit item
-/// id, and for a kit it has, how many were used.
-pub fn permitted_repaired(item_id: u32, repaired: Repaired) -> Result<ServerMessage, WireError> {
-    let mut writer = permitted_event(SHOP, 3);
-    writer.u32(item_id);
-    match repaired {
-        Repaired::Timed { repair_time } => {
-            if repair_time == 0 {
-                return Err(WireError::BadValue("a timed repair with no time"));
-            }
-            writer.u32(repair_time);
-        }
-        Repaired::AtOnce => {
-            writer.u32(0).u32(0);
-        }
-        Repaired::WithKit { kit_item_id, used } => {
-            if kit_item_id == 0 {
-                return Err(WireError::BadValue("a repair kit with no id"));
-            }
-            writer.u32(0).u32(kit_item_id).u8(used);
-        }
-    }
-    Ok(writer.done(ServerId::Permitted))
-}
-
 /// `83 47 04` (gold exchanged) and `83 47 05` (shows an important message
 /// of type 7): no body is read.
 pub fn permitted_shop_event(event: u8) -> Result<ServerMessage, WireError> {
@@ -1408,24 +1493,9 @@ pub fn permitted_shop_event(event: u8) -> Result<ServerMessage, WireError> {
 
 // ---- 83 49: kits and the account (`process_profiles_action`) ----
 
-/// `83 49 01`: the account's autobuy box.
-pub fn permitted_autobuy(on: bool) -> ServerMessage {
-    permitted_auto_state(on, false)
-}
-
-/// The lobby's number for the autobuy and auto-repair boxes: bit 0 and
-/// bit 1 (`LobbyMenu.set_autobuy`).
-pub(crate) fn auto_state(autobuy: bool, auto_repair: bool) -> u8 {
-    u8::from(autobuy) | u8::from(auto_repair) << 1
-}
-
-/// `83 49 01`: the account's autobuy and auto-repair boxes, one byte the
-/// client stores and shows (0x275CC5 → `root.set_autobuy`).
-pub fn permitted_auto_state(autobuy: bool, auto_repair: bool) -> ServerMessage {
-    permitted_event(PROFILE, 1)
-        .u8(auto_state(autobuy, auto_repair))
-        .done(ServerId::Permitted)
-}
+/// The lobby's number for the kit window's boxes in `87`: bit 0 autobuy,
+/// always on; bit 1, the stock auto-repair, 0 (srp has no repair).
+pub(crate) const AUTOBUY_ON: u8 = 1;
 
 /// `83 49 02`: the active kit. The client stores the id and selects the kit
 /// with it.
@@ -1467,10 +1537,14 @@ pub fn permitted_nickname_check(nickname: &str, refusal: Option<NameRefusal>) ->
     writer.done(ServerId::Permitted)
 }
 
-/// `83 49 04`: the nickname was changed; one of the ticket item is taken
-/// (0 for none).
-pub fn permitted_nickname_changed(ticket_item_id: u32) -> ServerMessage {
-    permitted_event(PROFILE, 4)
-        .u32(ticket_item_id)
-        .done(ServerId::Permitted)
+/// `83 49 04`: the nickname was changed. Its u32 is the rename voucher one
+/// was taken of, which the client takes off its copy: always 0, the vouchers
+/// are gone (the owner, 2026-11-08) and a rename is paid in silver.
+pub fn permitted_nickname_changed() -> ServerMessage {
+    permitted_event(PROFILE, 4).u32(0).done(ServerId::Permitted)
+}
+
+/// `83 49 05`: the comment was stored. The stock client reads no body.
+pub fn permitted_player_comment() -> ServerMessage {
+    permitted_event(PROFILE, 5).done(ServerId::Permitted)
 }

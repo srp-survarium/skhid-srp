@@ -1,0 +1,20 @@
+These 768 px WebPs preserve the pixels of the three prepared work-camo-folk/tiles
+PNGs. The pack builder uses them for the game textures and both lobby icon sizes.
+
+3191  Belarusian Band
+The owner supplied the reference photograph of a traditional Belarusian band.
+The tile reconstructs the band in red and black cross-stitch on a linen ground.
+Source PNG SHA-256 dcb211b11d2e4f00745315e609afbe8ca2deee11ea73b2acead3e2b92635a7db
+
+3192  Polissia Stars
+The cross-stitch chart follows the cover of Jadwiga Korzeniowska's Hafty poleskie
+i wołyńskie (1933). The tile repeats the stars in staggered rows.
+https://rcin.org.pl/ibl/dlibra/publication/156547/edition/125030/content
+Source PNG SHA-256 9a5ebef53165d23394d6e484321cb28085011e5d1c528cf4e837d9795c3a74b9
+
+3193  Kashubian Spray
+The floral spray follows the serving-cloth design in figure 59 of Ernst
+Seefried-Gulgowski's Von einem unbekannten Volke in Deutschland (1911).
+The tile renders the monochrome figure in the colours of Wdzydze embroidery.
+https://polona.pl/item/MTQ4MTEyNTMx/
+Source PNG SHA-256 90d517dba900add3c4169c58fc64d4a6026d3e3f49a2b42bd54a4de2c1997915

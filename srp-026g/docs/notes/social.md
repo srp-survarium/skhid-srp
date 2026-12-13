@@ -118,7 +118,7 @@ Types (lobby_menu 0x226020, PROVEN unless marked):
 | 1 | quest | text `#+q` (new) / `#!q` (failed) / `#q!` (completed); queries 0x3E / 0x40, 0x39, 0x3E / 0x3C via 0x26FE20 (other agent); auto-accept |
 | 2 | squad invite | `st_add_to_squad_request`; waits |
 | 3 | squad invite accepted | no UI; auto-accept, then `4A 02 <sender_name>` |
-| 4 | reputation level unlocked | text `#ru…`; queries 0x40, 0x39 (0x2265F6, 0x226606; **corrected 2026-10-12**: the exe has no writer for 0x3A, `coverage.md` §1.2); auto-accept |
+| 4 | reputation level unlocked | text `#ru…`; queries 0x40, 0x39 (0x2265F6, 0x226606; **corrected 2026-10-12**: the exe has no writer for 0x3A); auto-accept |
 | 5 | drop arrived | log only; auto-accept |
 | 6 | item repaired | text `#ir[<item id>]` (PROVEN: the bracket parser 0x227120; the item's `repair_time` is set to 0, 0x22693A); inventory refresh (0x288520). Not auto-answered (GUESS: stays pending; server should not expect `50`) |
 | 7 | **clan invite** NEW | `st_add_to_clan_request` + `%s "%s"` (LIKELY text = clan name); waits |
@@ -178,6 +178,7 @@ Sent at sign-in (0x26FBE2, right after 0x80 is read and before the client's `32`
 | n × | member (0x50): `u32 account_id` (+0), `u32 profile_id` (+4), `u32 profile_revision` (+8), `string name` (+0x10, buf 64 → ≤ 63), `bool online` (+0xC), `bool ready` (+0xD) | |
 | bool | i_am_commander | +0x1EAAAC |
 | u32 | revision | +0x1EAAA0 (log `squad info arrived rev. %d`) |
+| u8, u8 | srp's: the receiver's lobby pick, its commander's (0 none) | srp's own, after the squad, and after the id alone for none (`A1 00000000 <own> 00`): the stock reader stops before them; exe patch 81 reads them (`lobby-scenes.md`, `lobby.md` 2.16.5) |
 
 Then `lobby_menu::fill_squad_info(squad, i_am_commander)` 0x2277C0 (PROVEN):
 - `root.show_squad`, `root.remove_squad_player` 0..2, `root.set_squad_commander_mode(n == 0 ? true : i_am_commander)`, then per member `root.set_squad_player(index, …, name, ready)`.
@@ -200,6 +201,8 @@ PROVEN, in this order (each failure logs a `PlayBtn disabled reason is: …` lin
 
 So a server that marks the commander ready when the commander presses Play locks the soldiers' Play (they cannot cancel/ready once the squad is queued), and a commander can only press Play once every soldier is ready.
 
+With rooms (since 2026-10-31, `squads.md`) srp's 0.26g lobby sends the commander ready always, so its Play is on and its soldier's is off all the time (only the commander acts for the squad, the owner's of 2026-10-31); the soldier ready while its commander's actions take it along (`rooms::squad_ready`). Before, nothing set ready, and a commander's Play stayed off (0 ≥ 1 fails).
+
 ### 2.3 Squad actions (client → server) — were 0x2A 01..04, now 0x4A
 
 PROVEN (senders 0x274580..0x2746D0; all require order/match id lobby_client+0x1E57A8 == -1, as in 0.21d):
@@ -214,6 +217,78 @@ PROVEN (senders 0x274580..0x2746D0; all require order/match id lobby_client+0x1E
 Invite flow is the 0.21d one on new ids: `invite_to_squad` → `4D` type 2 text `invite` → server relays `A4` type 2 → target accepts → target's client sends `4D` type 3 `membership accepted` to the inviter and `50 id 00` → server relays `A4` type 3 to the inviter → inviter's client auto-answers `50 id 00` and sends `4A 02 <name>` → server pushes new 0xA1 to every member.
 
 No operation_permitted (0x83) case exists for op 0x4A (byte table 0x2751FC handles only 0x30/0x46/0x47/0x49/0x4B), so the server answers squad actions only with 0xA1.
+
+Squad name resolution must select a unique connected player, ignoring ASCII case,
+for both `4D` types 2/3 and `4A 02`. Display names are not unique in existing
+accounts: the 2026-11-12 report had offline account 777 and connected account 778
+both named `Mamoru`; player 760 (`dizkodancerskeleton`) was friends with 778.
+The global account search selected 777 before checking whether it was connected.
+At 14:12:54 UTC the live log recorded both "squad message 3 not sent: Mamoru is
+not in the lobby" and acceptance of Mamoru's invite; reverse invites failed the
+same lookup. An offline namesake must not hide the connected player. If multiple
+connected players match, refuse the ambiguous request rather than pick an account
+by its id. Adding a member still requires that account's accepted invite.
+
+The underlying namespace is owned by `SessionStore` (`crates/session/src/identity.rs`).
+Registration checks the display name **after** splitting an email login and
+cutting it to the wire's 63-byte limit. A new account did not choose that name,
+so a taken one is not a refusal (the owner, 2026-11-12; until then it was the
+invalid-user-name response, which the game shows as a wrong password, and about
+1 % of sign-ups could never register): the account is made with `<name>_<id>`,
+schema 8's replacement below, from the same function
+(`nickname_key::replacement`), and the player renames it later. `adam@yahoo.com`
+signing up as account 1650 while an `Adam` exists is `adam_1650`. The name is
+picked and the account made under the login lock, the one every rename holds,
+so it is free when it is taken; the registrant is never signed into the name
+owner's account. Only the name a new account shows is checked: its login is
+what the player typed, and may read like another account's name. Sign-up still
+refuses an empty or over-long user name and one with control characters.
+Paid renames parse a `Nickname` and recheck availability under the same
+lock as registration before charging. Account IDs, logins and passwords do not
+change. Availability uses Unicode lowercase followed by the explicit Cyrillic/
+Latin pairs in `scripts/nickname-lookalikes.tsv`: for example Cyrillic `о` and
+Latin `o` share a key. The same table is used by Rust and SQLite's
+`skhid_nickname` collation. Display names retain their original spelling.
+There is no edit-distance, digit/letter or punctuation matching. A conflicting
+rename, paid or the admin's, returns an error; a refused rename is not charged.
+
+The live audit under these rules found 23 collision groups, including account
+649 (`sovspiranha`) and 741 (`sоvspiranha`, Cyrillic `о`), and 576 (`TECTEP`)
+and 594 (`ТЕСТЕР`). Schema 8's rule (below) keeps 649 and 576.
+
+Persistence schema 8 adds `accounts_unique_nickname`. A saver takes a coherent
+namespace snapshot and writes the dirty accounts in one transaction, allowing
+two accounts to exchange names through intermediate renames between saves.
+Failure rolls back the whole batch and retries it. Duplicate names at load are
+also refused, including with a non-SQLite repository. The shared account name is
+authoritative; startup restores the 0.26g display-name copies from it before the
+lobby starts, recovering a crash between the two savers' passes.
+
+Schema 8 repairs existing duplicates and lookalikes itself, in the step's
+transaction and before the index is made (`rename_shared_nicknames`,
+`crates/session/src/persist/sqlite.rs`): of the accounts whose names share a
+key the one that plays keeps its name, that is the one with the most 0.26g
+experience (`g26_accounts.exp_total`; 0 for an account without a row there,
+or in a file without that table), the lowest account id among equals. Each
+other becomes `<name>_<id>`, cut to the wire limit, with a counter after it
+while that is another account's nickname or login. The reason for the rule is
+the owner's 2026-11-12 choice that 778, the account in use, keeps `Mamoru`
+and 777 becomes `Mamoru_777`: the step makes it. The new name is written to `accounts.name`,
+`accounts.game_name` and the 0.26g copy `g26_accounts.name`; ids, logins,
+passwords and everything an account owns are not touched. Each rename is one
+warning in srp's log (account id, old name, new name). No release, test
+environment or older local database needs a step by hand, and srp's copy of
+srp.db from the start of that run (`backups/`) holds the names as they were.
+
+Every connection to srp.db is opened by `persist::connect`, which registers
+the `skhid_nickname` collation: without it SQLite refuses a write to
+`accounts` and a `VACUUM` of the file (the 0.26g tables' connection lacked it,
+and a new database could not start).
+
+Validation: session identity races and persistence round trips (a database
+with shared names through schema 8; a new database through srp's start), lobby
+squad and paid-rename tests. These are automated checks; they do not
+constitute an in-game test or a live deployment.
 
 ### 2.4 How a squad mate's 0x88 is filed (added 2026-10-12) — PROVEN
 
@@ -370,7 +445,7 @@ Reader 0x271860 → `lobby_menu::set_online_stats` 0x225E80 (0.21d `read_online_
 - **== 0 → system message `st_maintenance` (0x21E680); the game no longer quits** (0.21d called `game::exit_and_launch_launcher`).
 - ≤ 30 → Play disabled (2.2). Then `update_play_button_state`.
 
-Initial value 0 → Play stays disabled until the first 0x9F. **Send ≥ 60** (31..59 shows the warning). 0x9F is the lobby's one send-once message (transport.md §4.1: no x byte, never resent), so a lost one would leave Play off: srp sends the counts again every 5 s, changed or not (`servers/lobby-server/src/v026g/core.rs`).
+Initial value 0 → Play stays disabled until the first 0x9F. **Send ≥ 60** (31..59 shows the warning). 0x9F is the lobby's one send-once message (transport.md §4.1: no x byte, never resent), so a lost one would leave Play off: srp sends the counts again every 5 s, changed or not (`servers/lobby-server/src/v026g/core.rs`), but none to a player in a match: each 0x9F runs `update_play_button_state` (§2.2), which in a match (state 2) logs `PlayBtn disabled reason is: state=2 ...`, a line every 5 s for the whole match; the counts go again once it is back in the lobby.
 
 ---
 
@@ -520,8 +595,7 @@ So: on the general, match and team channels a stock client lets through at most 
 | `4D` type 0 | already a friend, already asked, or the player ignores the sender | nothing | no text for any of them |
 | `4D` type 2 (squad invite) | the name is no account, or the player is not in the lobby | `84 49 00 st_player_not_found` | |
 | `4D` type 2 | the player ignores the sender | nothing | |
-| `4D` type 2 | squads are off (`SRP_SQUADS=off`) | `84 49 00 <SRP_SQUADS_OFF_TEXT>`, by default the sentence "Squads are switched off on this server." | the game has no text for it (9.2); a text that is no key is shown as it is (`lobby_requests.md` §4.2). The invite's button is the client's and stays. Not yet seen in a real game |
-| `4A 02` | squads are off | the squad as it is (`A1`: none), no text | the invite was already refused; this is a client that adds a player all the same |
+| `4D` type 2 | the sender's squad has two (`squads.md`) | nothing: not passed on | no text (9.2); the movie offers no invite then |
 | `4D` type 3 (the client's own "membership accepted") | can not be passed on | nothing | not the player's act |
 | `4E 04` (ignore by a typed name) | the name is no account | `A3 08` (the list as it is), then `84 49 00 st_player_not_found` | |
 | `4A 01..04` | refused (not the commander, squad full, not invited, in no squad) | the squad as it is (`A1`), no text | `84 4A` is dropped by the client and the game has no text (9.2) |
@@ -540,6 +614,8 @@ So: on the general, match and team channels a stock client lets through at most 
 - The client's side: `4F` slot 1 is 1 for a `russian` or `ukrainian` client and 2 for any other, and the last byte is the language (§1.6); a general line goes out with that slot's id as its `channel_id` (§1.1). `A2` carries **no** room id: the client shows a line by its channel byte alone (§1.2). So the rooms exist only if the server splits by them.
 - srp's side: the ten ids are stored for each client (`dispatch.rs`, `Subscribe`); a general line goes to every client whose slot 1 is set, whatever its value; the `channel_id` of `4C` and the language byte are not used (`social.rs` `chat`).
 - Test: `the_general_channel_is_one_room_for_every_language` (an English, a Ukrainian, a Russian and a German client, each with its own room id and language byte, each hears the three others, byte for byte).
+- **Its last lines** (2026-12-05, the owner's: "global chat should be similar too and preserve last messages", "100 msgs in room (room + matches) / global"): the lobby keeps the general channel's last 100 players' lines (`room_chat::Place::General`, `Core::general_chat`, `room_chat::GENERAL_KEPT`; in memory: a restart of srp starts empty; the server's own "System" lines are not kept). A game that signs in anew (a new session; not one that connects again or comes back from away, whose lobby movie has them) is sent them after its `80`, the oldest first, each a kept line (below: `A2` channel 11, the sender's id, name and clan tag, its age before its text), an ignored sender's left out or `<muted>` as live. The chat handler's movie is the lobby's from `lobby_menu::on_activate` (0x21D2E0, `set_mode` at 0x21D34F); `add_message` reads the movie's +108h without a check, so a line with no movie would fault: the `80` handler itself invokes the lobby movie (`root.close_sync`) and sends `4F`, after which live general lines already come at once. Test: `a_game_that_signs_in_gets_the_general_chats_last_lines`. Not run in a game.
+- **The time a line shows** (2026-12-07, the owner's: "general chat timings are wrong": every one of the last lines under the one time his game signed in). `A2` (§1.2) carries no time; `add_message` (0x208AD0) gives the movie an object of `type`, `name`, `abbr` and `text` (`color` and `tab_id` for some) and nothing else; `Chat.got_message` stamped each line with its own clock as it came. That is right for a line said now and wrong for a view's lines, which all come at once (the general channel's at sign-in, a room's when its tab comes up, §9.8). So a view's line is a **kept line** (`lobby::kept_chat_text`, `KeptView`): the lobby keeps when each line was said (`room_chat::Line::at`, `rooms::ChatLine::at`: its monotonic clock) and sends it on the view's own channel, 11 for the general channel's and 12 for a room's, with its age in whole seconds before its text: `<seconds> <text>`. 11 and 12 are srp's, as 10 is: the exe compares a line's channel with 1, 3, 4 and 5 only and hands any other to the chat handler's movie as it is. Only the server speaks on them: a `4C` on 11 or 12 reaches nobody and is not kept, so no player can give a line an age. The lobby movie reads the age once, where the line comes in (`Chat.saidAt`): the line becomes its channel's (1 or 10) and shows the player's clock less the age, so the time is the player's own (its time zone) and does not need the two clocks to agree; a kept line without an age is no line. A line said now is as before: it shows the time it comes. The time of day alone: a line of another day shows no date. The age's bytes come out of the body's 255 (`limits::TEXT`): the chat input's 120 characters of two-byte letters (240 bytes) fit, a longer body loses its last bytes in a view. A game whose lobby movie is older lists 11 and 12 in no tab and shows no view (`got_message` puts a line in the tabs that list its `type`; no fault). In a match the exe would give a kept line to the hud's movie (only 1 and 4 go to the lobby's then, `client_patch.md` §3.53), which lists it nowhere: both views are given in the lobby (the sign-in's answer; a member in a match is given no line). A match's view for its hud (§9.8) stays on channel 10: the match's chat shows no times. Tests: `a_game_that_signs_in_gets_the_general_chats_last_lines` and `a_newcomer_gets_the_last_lines_and_a_game_without_the_tab_none` (the ages); `scripts/chat-names/check.sh` (Ruffle, the rebuilt lobby movie: a kept line of 11 and of 12 in its channel's tab with the time it was said, a line said now with the clock's, a kept line without an age shown nowhere). Not run in a game.
 
 ### 9.7 Lines about the search (2026-10-13 to 2026-10-17, `queue_chat.rs`)
 
@@ -601,20 +677,56 @@ one", "there should be to the right of [General Chat] [Room Chat]" (the rules:
   a new tab and a new ask, a match's results too (`RoomsWindow.matchOver`:
   the lines of the match did not come). `LobbyChat.get_styled_text`
   (`roomLine`) colours a channel-10 line as the general chat does ("White";
-  the exe gives channel 10 no colour) and the room's own lines (no sender)
-  "Blue", their English words in the player's language (`RoomsText.notice`).
+  the exe gives channel 10 no colour).
 - **srp's lobby:** `4C` on channel 10 goes to the sender's room (the
   `channel_id` is not read): an `A2` line of sender type 5, its account, name
   and clan tag, channel 10, to every other member whose movie asked and who is
   in no match, but those who ignore the sender. The flood allowance is the
   other channels'. A line from a player in no room reaches nobody. The room
-  keeps its last 20 lines (`session::v026g::rooms::CHAT_KEPT`), given to the
-  asker (but an ignored sender's) before the answer; they go with the room.
-- **The room's own lines:** `<name> joined the room` / `<name> left the room`,
-  an `A2` of sender type 5, id 0, an empty name, no tag, channel 10, said on
-  the tick after the change whatever made it, kept with the other lines (no
-  join for a player alone in its room). The empty name is the queue chat's
-  (§9.7), which ran on the players' server so.
+  keeps its last 100 lines, said in it and in its matches together, in order
+  (the owner's of 2026-12-05: "100 msgs in room (room + matches)";
+  `session::v026g::rooms::CHAT_KEPT`; each with its `Said`, the room or the
+  match), given to the asker (but an ignored sender's) before the answer,
+  as kept lines on channel 12 (§9.6: each shows the time it was said, not
+  the time the tab came up); they go with the room.
+- **A match's all-chat:** a `4C` on channel 5 from a player of its room's
+  match goes to its match as before and is also kept in the room's chat as a
+  channel-10 line of its own (sent at once to the members in the lobby whose
+  movie asked), so the tab shows it after the match. Team channels (6, 7) are
+  not kept, nor another match's (a member's against bots).
+- **At a match's start:** srp's hud (`RoomHistory.as`) sends `4C` channel 10
+  `#room-chat:<token>` once its match chat has tabs (a new token after
+  `reset`, a new match), again with the same token 2 s later while not
+  answered, 3 times at most. A `4C` on channel 10 is parsed as this ask
+  (`room_chat::HistoryAsk`) before the flood allowance and the admin's
+  mute. From a player in a match, an ask is answered and
+  anything else dropped (a match's chat has no tab that sends on 10); from
+  the lobby, an ask (a retry come after its match) is dropped and anything
+  else is a room line. A match's chat holds that match's lines only (the
+  owner's of 2026-12-05: older ones "are misdirected, since they might be very
+  old"; "properly (structurally) associating each message with match id or
+  lobby", "and then you only give messages (last n) for this match id"). The
+  lobby takes every kept line with its place (`room_chat::Place`: the general
+  channel, a room's own chat, or a match's all-chat with the room it is the
+  match of, if any) and keeps it in that place's views only: a match keeps its
+  own last 10 (`Running::chat`, `room_chat::MATCH_KEPT`, as many as the hud's
+  log shows; gone with the match). The lobby answers once a token (a retry:
+  none; a new hud of a game that started anew: again) with them, but an
+  ignored sender's, `A2` channel 10 as above, then every ask with `A2` channel
+  10 from "System" (sender id 0) `#room-chat:<token>:done`: at the start, to a
+  late joiner and to a rejoiner alike, in every match, a room's or not. The
+  room's own lines and an earlier match's are not the match's, so never sent
+  to its hud. Each ask is logged at INFO (`hud asks`, `asked for its match's
+  lines`). In a match the exe
+  gives channel 10 to the hud's movie (`add_message` gives the lobby's only 1
+  and 4 then, `client_patch.md` §3.53); the hud consumes the ask's local echo
+  and "System" lines starting with `#`, and puts any other line in every match
+  tab (`GameChat.addRoomLine`) only until its "done", so a retry's answer is
+  never shown twice. Patch 58's "Hide chat in match" drops channel 10 in a
+  match too (since 2026-11-06): the hud is then given nothing and stops after
+  its 3 asks.
+- **No lines of the room's own** (since 2026-11-06): who joined or left is not
+  said.
 - **Not checked in the game.**
 
 ## Correction (2026-10-12): the order of an accepted squad invite
