@@ -20,7 +20,7 @@ The owner (2026-11-05): let Windows players try DXVK; off by default.
   start or not, the options DXVK was given). Its room is kept whether it shows or not, so nothing
   moves when it appears; the lists' open popups lie over it.
 - **DirectX 11 by default.** Apply saves it as `srp_dxvk on|off` (on: Vulkan) in
-  `Documents\survarium\user.cfg`, as the HUD crosshair list keeps its Hidden choice (exe patch 83's
+  `game\user\user.cfg`, as the HUD crosshair list keeps its Hidden choice (exe patch 83's
   saved bools, `hide-hit-markers-scores.md`); Cancel puts the saved choice back.
 - **At the next start:** the game's Direct3D DLLs (d3d9, dxgi, d3d11) are delayed imports, so a
   module of the same name loaded first serves them. Nothing changes in a running game.

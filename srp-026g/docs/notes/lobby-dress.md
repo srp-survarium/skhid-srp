@@ -161,7 +161,7 @@ it is translated, with its class and thread):
 - "the skin made" is the combined model's end (class 22). The skin query (class 17, the model
   instance) goes on: the piece's camouflage and decal baker (class 108, camouflage_decal_baker_cook
   0x134020), its four type queries a surface (class 107), and their baked textures (class 5, the
-  files of `Documents/Survarium/streamed_textures`), then ends.
+  files of `game/user/streamed_textures`), then ends.
 - The texture queries are translated by the **resources thread**. That thread and the cooker
   thread each sleep between their turns on an event, up to 300 ms (the resources thread's loop
   0x1BD58..0x1BE35 waits what is left of 300 ms, 0x1BE2B; engine_world::cooker_thread 0x1BEA0

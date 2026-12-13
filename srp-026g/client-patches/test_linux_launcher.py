@@ -30,8 +30,9 @@ class LauncherTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='skhid-bash-')
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.bin = self.root / "game with spaces & apostrophe's"
-        self.bin.mkdir()
+        self.game = self.root / "game with spaces & apostrophe's"
+        self.bin = self.game / 'binaries/x86'
+        self.bin.mkdir(parents=True)
         self.script = self.bin / 'play_skhid.sh'
         self.drm = self.root / 'drm'
         self.drm.mkdir()
@@ -40,7 +41,8 @@ class LauncherTests(unittest.TestCase):
             .replace('/dev/ntsync', str(self.ntsync))
             .replace(GECKO_SHA, hashlib.sha256(GECKO_MSI).hexdigest())
             .replace(VIEWER_SHA, hashlib.sha256(VIEWER_EXE).hexdigest()))
-        self.config = self.bin / 'wineprefix/drive_c/users' / pwd.getpwuid(os.getuid()).pw_name / 'Documents/Survarium/user.cfg'
+        self.documents = self.bin / 'wineprefix/drive_c/users' / pwd.getpwuid(os.getuid()).pw_name / 'Documents'
+        self.config = self.game / 'user/user.cfg'
         self.tools = self.root / 'tools'
         self.tools.mkdir()
         self.calls = self.root / 'calls.jsonl'
@@ -548,6 +550,62 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.config.read_bytes(), custom)
         self.assertTrue(self.config.is_symlink())
+
+    def test_first_run_copies_the_launchers_files_and_leaves_documents(self):
+        self.copy_exe()
+        survarium = self.documents / 'Survarium'
+        (survarium / 'streamed_textures').mkdir(parents=True)
+        (survarium / 'streamed_textures/srpw1_0').write_bytes(b'baked')
+        for name in ('launcher_skhid.route', 'launcher_skhid.route_played'):
+            (survarium / name).write_bytes(b'relay\r\n')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ('launcher_skhid.route', 'launcher_skhid.route_played'):
+            self.assertEqual((self.game / 'user' / name).read_bytes(), b'relay\r\n')
+            self.assertEqual((survarium / name).read_bytes(), b'relay\r\n')
+        self.assertFalse((self.game / 'user/launcher_skhid.torrent_reset').exists())
+        self.assertEqual((survarium / 'streamed_textures/srpw1_0').read_bytes(), b'baked')
+        # Once: a later run leaves the folder as it is.
+        (survarium / 'launcher_skhid.route').write_bytes(b'direct\r\n')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.game / 'user/launcher_skhid.route').read_bytes(), b'relay\r\n')
+
+    def old_link(self, settings):
+        """What the script before the user folder left: Documents/Survarium/user.cfg, a link to the
+        player's own file."""
+        self.shared_config.parent.mkdir(parents=True)
+        self.shared_config.write_bytes(settings)
+        link = self.documents / 'Survarium/user.cfg'
+        link.parent.mkdir(parents=True)
+        link.symlink_to(self.shared_config)
+        return link
+
+    def test_settings_linked_from_documents_survive_two_starts(self):
+        self.copy_exe()
+        custom = b'r_fullscreen off\r\nsnd_volume 0.3\r\n'
+        link = self.old_link(custom)
+        for _ in range(2):
+            result = self.run_script()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(self.config.is_symlink())
+            self.assertEqual(self.config.resolve(), self.shared_config)
+            self.assertEqual(self.config.read_bytes(), custom)
+            self.assertEqual(link.resolve(), self.shared_config)
+
+    def test_settings_survive_a_launcher_that_made_the_user_folder_first(self):
+        """The release's own start: the new launcher runs before the new script and copies user.cfg
+        through the old link into the folder it made; the player's file stays where it was."""
+        self.copy_exe()
+        custom = b'r_fullscreen off\r\nsnd_volume 0.3\r\n'
+        link = self.old_link(custom)
+        self.config.parent.mkdir()
+        shutil.copyfile(link, self.config)
+        for _ in range(2):
+            result = self.run_script()
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(self.config.resolve(), self.shared_config)
+            self.assertEqual(self.shared_config.read_bytes(), custom)
 
     def test_xdg_config_home_override_and_invalid_relative_path(self):
         self.copy_exe()

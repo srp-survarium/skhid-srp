@@ -152,13 +152,10 @@ pub fn delete(path: Path) -> bool {
     unsafe { (raw::engine_delete_file_a)(path.ptr()) != 0 }
 }
 
-/// Makes a folder (none of its parents; what CreateDirectoryA says is not
-/// asked).
-pub fn create_folder(path: Path) {
+/// Makes a folder (none of its parents): whether this call made it.
+pub fn create_folder(path: Path) -> bool {
     // SAFETY: the exe's import, a NUL-ended path, no security attributes.
-    unsafe {
-        (raw::engine_create_directory_a)(path.ptr(), null_mut());
-    }
+    unsafe { (raw::engine_create_directory_a)(path.ptr(), null_mut()) != 0 }
 }
 
 /// The bytes free for the user on the drive of `path` (a path that starts

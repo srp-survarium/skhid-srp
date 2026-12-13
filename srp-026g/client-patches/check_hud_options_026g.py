@@ -24,7 +24,7 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
 - the process's start (memory::platform::allocate_arenas 0xE9580 to past its
   first instruction, `mov eax,11A8h`), kernel32's and shell32's imports and
   the four Vulkan functions stubbed (`Run.kernel`): user.cfg read from
-  SHGetFolderPathA(CSIDL_PERSONAL)\\survarium, the four dxvk\\ files it loads
+  patch 390's user folder (game\\user, there already), the four dxvk\\ files it loads
   looked for by full path, the marker; Vulkan/DXVK picked with all four, no marker
   and a 1.4 device: the marker written first, vulkan-1.dll loaded, an
   instance made and destroyed, the DLL let go, each vendor's drivers alone
@@ -164,7 +164,8 @@ LOGIN, LOGIN_PAST = 0x21EAC8, 0x21EACE                # login_menu::on_activate'
 MALLOC = 0xE4F90                                      # the engine's allocator: never called at the process's start
 DOCUMENTS = b"C:\\Users\\p\\Documents"
 EXE_PATH = b"C:\\Game\\game\\binaries\\x86\\survarium_skhid.exe"
-USER_CFG = "C:\\Users\\p\\Documents\\survarium\\user.cfg"
+USER_FOLDER = "C:\\Game\\game\\user"          # patch 390's, of EXE_PATH
+USER_CFG = USER_FOLDER + "\\user.cfg"
 DXVK_DIR = "C:\\Game\\game\\binaries\\x86\\dxvk\\"
 PATCHES_LOGS = "..\\..\\logs\\"   # the patches' run logs' folder, game\logs, from the exe's
 DXVK = ("dxgi.dll", "d3d11.dll", "d3d10core.dll", "d3d9.dll")   # the load order (d3d8.dll shipped, never loaded)
@@ -436,6 +437,8 @@ class Run(language.Run):
             assert arg(1) == 5, arg(1)                 # CSIDL_PERSONAL
             emu.mem_write(arg(4), DOCUMENTS + b"\0")
             result = 0
+        elif name == "CreateDirectoryA" and self.text(arg(0)).decode() == USER_FOLDER:
+            result = 0                                 # patch 390's user folder: there already
         elif name == "vkCreateInstance":
             self.calls_made.append((name,))
             # the drivers the loader takes: VK_DRIVER_FILES' manifest alone when it is set, else those whose

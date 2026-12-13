@@ -15,30 +15,31 @@ rem   (updater_skhid.<time>.log, srp_patches.<time>.log in game\logs, and
 rem   the launcher's Measure performance files, srp_perf.<match start>.log, a
 rem   match each, small rows of numbers, with the logs of the same runs, and
 rem   the updater_skhid.log and srp_patches.log of before the runs were
-rem   named), the launcher's, the game's own (game\logs and Documents\Survarium\Survarium*.log,
+rem   named), the launcher's, the game's own (game\logs and game\user\Survarium*.log,
 rem   one a run), DXVK's, skhid-wine.log (game\logs) of Skhid.sh,
 rem   skhid-download.log of Skhid-without-updater.bat; each through a filter
 rem   that removes every line naming a password, a digest, a token, a key, a
 rem   cookie, a command line or a URL with a user in it (the crash
 rem   reporter's, client/bugtrap/src/sanitize.rs), and the record it starts;
-rem - the crash reporter's text reports (SRP-crash-*.txt, beside the game
-rem   and in the temporary folder), and of the newest 5 crash ZIPs their
+rem - the crash reporter's text reports (SRP-crash-*.txt, beside the
+rem   game), and of the newest 5 crash ZIPs their
 rem   crash.txt and breadcrumbs.txt (the match and its last events); its
 rem   dumps are only listed, never taken (their memory may hold the
 rem   password), the ZIPs too, for the dump in them;
 rem - the updater's small state files and play_skhid.bat;
-rem - the list of the folder game (names, sizes, dates) and of this
-rem   folder's Skhid files (no other name of it), the sha256 of the game's
-rem   programs, its certificate, resources.db and every resources.db.patch_*
-rem   (against the server's list), the exe's patch revision;
+rem - the list of the folder game (names, sizes, dates; game\user only by
+rem   name) and of this folder's Skhid files (no other name of it), the
+rem   sha256 of the game's programs, its certificate, resources.db and every
+rem   resources.db.patch_* (against the server's list), the exe's patch
+rem   revision;
 rem - Windows' version and display language, the free disk space, the
 rem   Defender exclusion and Skhid's firewall rules (read, never changed),
 rem   the antivirus programs' names, the network adapters' names, Windows'
 rem   error events of the game's programs, and what the servers the updater
 rem   and the game use answer (each address once, 10 s at most).
 rem Never: user.cfg (the saved sign-in), any password or token, a dump, a
-rem file outside the game's folder but its logs and crash reports, or the
-rem names of other files beside the game.
+rem file outside the game's folder, or the names of other files beside the
+rem game.
 rem
 rem The code page: this file is kept in UTF-8, and make_client_026g.py ships
 rem it in code page 866 (DOS Cyrillic). cmd reads each line of a script in
@@ -122,8 +123,8 @@ goto end
 %RU% Пробный запуск: ничего не собирается, только выводится, что было бы собрано.
 %EN% Dry run: nothing is collected, only what would be is printed.
 echo.
-echo [dry-run] logs: Documents\Survarium, "%TOP%\game\logs", "%X86%", "%TOP%\game", "%TOP%", "%TOP%\temp"
-echo [dry-run] crash reports: SRP-crash-*.txt in "%X86%" and the temporary folder, the text of the newest 5 SRP-crash-*.zip
+echo [dry-run] logs: "%TOP%\game\user", "%TOP%\game\logs", "%X86%", "%TOP%\game", "%TOP%", "%TOP%\temp"
+echo [dry-run] crash reports: SRP-crash-*.txt in "%X86%", the text of the newest 5 SRP-crash-*.zip
 echo [dry-run] sha256: game\binaries\x86 programs, the certificate, game\resources.db, game\resources.db.patch_*
 echo [dry-run] servers: updater_skhid.url's (else https://skhid.link) /api/client-files, /patches, /game and their hosts
 echo [dry-run] write: Desktop\Skhid-logs-^<date^>-^<time^>.zip
@@ -151,11 +152,11 @@ goto end
 :no_powershell
 %RU% Не найден PowerShell, без него собрать логи нельзя. Отправьте сами
 %RU% новейшие файлы updater_skhid.*.log и srp_patches.*.log из папки
-%RU% game\logs и логи из папки Документы\Survarium.
+%RU% game\logs и логи из папки game\user.
 %EN% PowerShell is not found, and the logs cannot be collected without it.
 %EN% Send the newest updater_skhid.*.log and srp_patches.*.log of the folder
 %EN% game\logs and the logs in the folder
-%EN% Documents\Survarium yourself.
+%EN% game\user yourself.
 set "RC=1"
 goto end
 
@@ -203,10 +204,7 @@ function Part([string]$title, [scriptblock]$body) {
 
 $x86 = Under $top @('game', 'binaries', 'x86')
 $game = Under $top @('game')
-$temp = [IO.Path]::GetTempPath()
-$documents = [Environment]::GetFolderPath('MyDocuments')
-$gameDocuments = ''
-if ($documents) { $gameDocuments = Under $documents @('Survarium') }
+$user = Under $top @('game', 'user')
 
 # Shared reads: a log the game or the updater is writing is read as it is.
 function Open-Shared([string]$path) {
@@ -527,7 +525,7 @@ try {
         # A run's log: <kind>.<its start, YYYY-MM-DD_HH-MM-SS>[_<n>].log (client/bugtrap/src/run_name.rs).
         $run = '(\.\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(_\d{1,2})?)?'
         $name = '^(survarium(_.*)?' + $run + '\.(log|journal)|(updater_skhid|srp_patches|srp_perf)' + $run + '\.log|launcher(_skhid)?\.log|skhid-download\.log|skhid-wine\.log)$'
-        $places = @(@('documents', $gameDocuments), @('game-logs', (Under $game @('logs'))), @('game-x86', $x86), @('game', $game), @('game-folder', $top), @('game-folder-temp', (Under $top @('temp'))))
+        $places = @(@('game-user', $user), @('game-logs', (Under $game @('logs'))), @('game-x86', $x86), @('game', $game), @('game-folder', $top), @('game-folder-temp', (Under $top @('temp'))))
         $found = @()
         foreach ($place in $places) {
             if (-not $place[1] -or -not [IO.Directory]::Exists($place[1])) { Line ('  ' + $place[0] + ': no folder'); continue }
@@ -543,14 +541,14 @@ try {
     }
 
     Part 'Crash reports' {
-        $places = @(@('game-x86', $x86), @('temp', $temp), @('documents', $gameDocuments))
+        $places = @(@('game-x86', $x86), @('game-user', $user))
         $reports = @()
         $dumps = @()
         foreach ($place in $places) {
             if (-not $place[1] -or -not [IO.Directory]::Exists($place[1])) { continue }
             $dir = [IO.DirectoryInfo]$place[1]
             $files = @($dir.GetFiles('SRP-crash-*'))
-            if ($place[0] -ne 'temp') { $files += @($dir.GetFiles('*.dmp') | Where-Object { $_.Name -notlike 'SRP-crash-*' }) }
+            $files += @($dir.GetFiles('*.dmp') | Where-Object { $_.Name -notlike 'SRP-crash-*' })
             foreach ($f in $files) {
                 if ($f.Name -like 'SRP-crash-*.txt') { $reports += @{ Place = $place[0]; File = $f } }
                 else { $dumps += @{ Place = $place[0]; File = $f } }
@@ -659,6 +657,8 @@ try {
         if ($item -is [IO.DirectoryInfo]) {
             if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { [void]$listing.Add('<link>  ' + (Utc $item.LastWriteTime) + '  ' + (Relative $item.FullName) + '\ (not followed)'); return }
             [void]$listing.Add('<dir>  ' + (Utc $item.LastWriteTime) + '  ' + (Relative $item.FullName) + '\')
+            # The player's own files (settings, bake cache): their logs and dumps are above.
+            if ($item.FullName -eq $user) { [void]$listing.Add('  (the player''s files, not listed)'); return }
             try { foreach ($i in @($item.GetFileSystemInfos() | Sort-Object Name)) { List-Entry $i } } catch { [void]$listing.Add('  (not read: ' + (Why $_.Exception) + ')') }
         } else { [void]$listing.Add([string]$item.Length + '  ' + (Utc $item.LastWriteTime) + '  ' + (Relative $item.FullName)) }
     }

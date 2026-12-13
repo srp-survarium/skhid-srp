@@ -58,7 +58,7 @@ where the premium (camouflaged) weapons have their paint; the tooling to do that
   9 each, and a surface past the eighth stayed plain whatever its mask said (the HK416's
   magazine).
 - **Cost.** A bake per weapon surface the first time a camouflage is seen on that weapon (cached in
-  `Documents/Survarium/streamed_textures/srpw1_*`, the 1 GiB baked-texture cache armour uses):
+  `game/user/streamed_textures/srpw1_*`, the 1 GiB baked-texture cache armour uses):
   two 2048² textures (diffuse and smoothness), about 5.5 MB on disk and in video memory; the
   weapon's own normal texture is used as it is (until 2026-11-11 a third, the normal with the
   camouflage's weave, 11 MB together).

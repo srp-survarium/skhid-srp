@@ -15,7 +15,6 @@ Windows, or Linux under Wine; Python with libtorrent and cryptography (as
 test_torrent.py).
 """
 
-import getpass
 import os
 import random
 import socket
@@ -35,20 +34,6 @@ setUpModule = t.setUpModule
 tearDownModule = t.tearDownModule
 harness = wine.harness
 CAP = 1 << 20
-
-
-def user_cfg():
-    """The game's user.cfg the updater reads "Allow torrent" from
-    (`<Documents>\\survarium\\user.cfg`). Under Wine, in the tests' prefix:
-    its Documents, which Wine links to this home's, is made a folder of its
-    own first, so that a player's real user.cfg is never written to."""
-    if wine.WINDOWS:
-        raise unittest.SkipTest("Windows: these tests would write the player's own user.cfg")
-    documents = os.path.join(wine.PREFIX, "drive_c", "users", getpass.getuser(), "Documents")
-    if os.path.islink(documents):
-        os.unlink(documents)
-    os.makedirs(os.path.join(documents, "survarium"), exist_ok=True)
-    return os.path.join(documents, "survarium", "user.cfg")
 
 
 class SeedTest(wine.WineTest):
@@ -73,11 +58,10 @@ class SeedTest(wine.WineTest):
         super().tearDown()
 
     def allow(self, on, reset=True):
-        """The launcher's "Allow torrent": its line in user.cfg, and its
-        one-time reset done (`launcher_skhid.torrent_reset` beside user.cfg)."""
-        with open(user_cfg(), "w", newline="\r\n") as file:
-            file.write(f"localization en\nenable_torrent_seeding {'on' if on else 'off'}\n")
-        marker = os.path.join(os.path.dirname(user_cfg()), "launcher_skhid.torrent_reset")
+        """The launcher's "Allow torrent": its line in game/user/user.cfg, and
+        its one-time reset done (`launcher_skhid.torrent_reset` beside it)."""
+        self.write("game/user/user.cfg", f"localization en\r\nenable_torrent_seeding {'on' if on else 'off'}\r\n".encode())
+        marker = self.path("game/user/launcher_skhid.torrent_reset")
         if reset:
             open(marker, "wb").close()
         elif os.path.exists(marker):

@@ -444,7 +444,7 @@ unsafe fn save(
 unsafe extern "system" fn worker(parameter: *mut c_void) -> u32 {
     WORKER.store(GetCurrentThreadId(), Ordering::Release);
     let request = &mut *parameter.cast::<Request>();
-    let mut dir = folder();
+    let dir = folder();
     let library = dbghelp(&dir);
     let mut path = Wide::<32768>::new();
     let mut error = ERROR_MOD_NOT_FOUND;
@@ -460,21 +460,7 @@ unsafe extern "system" fn worker(parameter: *mut c_void) -> u32 {
             };
             match primary {
                 Ok(()) => request.saved = true,
-                Err((e, retained, stage)) => {
-                    (error, partial, capture) = (e, retained, stage);
-                    if !partial {
-                        let n = GetTempPathW(dir.buf.len() as u32, dir.buf.as_mut_ptr()) as usize;
-                        if n > 0 && n < dir.buf.len() {
-                            dir.len = n;
-                            match save(&dir, &mut path, request, write_dump) {
-                                Ok(()) => request.saved = true,
-                                Err((e, retained, stage)) => {
-                                    (error, partial, capture) = (e, retained, stage);
-                                }
-                            }
-                        }
-                    }
-                }
+                Err((e, retained, stage)) => (error, partial, capture) = (e, retained, stage),
             }
         } else {
             error = ERROR_PROC_NOT_FOUND;
@@ -493,9 +479,9 @@ unsafe extern "system" fn worker(parameter: *mut c_void) -> u32 {
         );
     }
     crate::report::finish(&mut report, request.saved, partial, error, capture);
-    // The text report beside the dump (or, with none, beside the exe or in
-    // the temporary folder, and the dialog names it in the dump's place);
-    // when neither takes it, the dialog still shows it.
+    // The text report beside the dump (or, with none, beside the exe, and the
+    // dialog names it in the dump's place); when that fails, the dialog
+    // still shows it.
     let reported = crate::report::save(&report, kept, &mut path, request.exception.ThreadId);
     // A full-memory dump is kept for the developer, never posted (also one
     // saved only in part): the dialog names its report to send (beside it,
@@ -520,8 +506,8 @@ unsafe extern "system" fn worker(parameter: *mut c_void) -> u32 {
     if request.crash {
         PHASE.store(CRASH_CLOSED, Ordering::Release);
     }
-    // Older crashes' files: each folder keeps its newest ten (crash_files.rs).
-    prune_folders();
+    // Older crashes' files: the folder keeps its newest ten (crash_files.rs).
+    prune(&mut folder());
     if !library.is_null() {
         FreeLibrary(library);
     }
@@ -543,17 +529,6 @@ unsafe extern "system" fn worker(parameter: *mut c_void) -> u32 {
         }
     }
     if request.saved { 0 } else { error }
-}
-
-/// [`prune`] beside the exe and in the temporary folder, each alone.
-unsafe fn prune_folders() {
-    let mut folder = folder();
-    prune(&mut folder);
-    let n = GetTempPathW(folder.buf.len() as u32, folder.buf.as_mut_ptr()) as usize;
-    if n > 0 && n < folder.buf.len() {
-        folder.len = n;
-        prune(&mut folder);
-    }
 }
 
 /// Deletes the files of `folder`'s crashes past its newest

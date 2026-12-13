@@ -21,7 +21,7 @@ use survarium::v026g::faces::Faces;
 use super::clans::Clan;
 use super::moderation::AdminAction;
 use crate::LockExt;
-use crate::persist::{DB_FILE, DB_VAR, PersistError, connect};
+use crate::persist::{DB_FILE, DB_VAR, PersistError, Scratch, connect};
 
 mod admin_actions;
 mod balance;
@@ -541,27 +541,30 @@ impl SqliteGameRepository {
     /// Open (or create) the database at `path` and bring the 0.26g tables
     /// to the newest schema. Refuses tables newer than this code.
     pub fn open(path: &Path) -> Result<Self, PersistError> {
-        let connection = connect(path)?;
+        Self::open_keeping(path, Scratch::Files, History::Kept)
+    }
+
+    fn open_keeping(path: &Path, scratch: Scratch, history: History) -> Result<Self, PersistError> {
+        let connection = connect(path, scratch)?;
         migrate(&connection)?;
         Ok(Self {
             connection,
             path: path.to_owned(),
-            history: History::Kept,
+            history,
         })
-    }
-
-    /// The same, keeping no match history: `srp_offline`'s.
-    pub fn without_history(self) -> Self {
-        Self {
-            history: History::NotKept,
-            ..self
-        }
     }
 
     /// `<dir>/srp.db`, the directory made if missing.
     pub fn open_in(dir: &Path) -> Result<Self, PersistError> {
         std::fs::create_dir_all(dir).map_err(|error| PersistError::Io(dir.to_owned(), error))?;
         Self::open(&dir.join(DB_FILE))
+    }
+
+    /// [`Self::open_in`] for `srp_offline`: no match history is kept, and
+    /// nothing of SQLite's is written outside `dir` ([`Scratch::Memory`]).
+    pub fn open_offline_in(dir: &Path) -> Result<Self, PersistError> {
+        std::fs::create_dir_all(dir).map_err(|error| PersistError::Io(dir.to_owned(), error))?;
+        Self::open_keeping(&dir.join(DB_FILE), Scratch::Memory, History::NotKept)
     }
 
     /// The repository srp's environment asks for: `None` with `SRP_DB=off`
@@ -1377,6 +1380,29 @@ mod tests {
             .map(|(id, _)| id)
             .collect();
         assert_eq!(ids, [1, 2]);
+    }
+
+    /// `srp_offline`'s repository keeps in memory what SQLite would put in a
+    /// temporary file; the server's keeps SQLite's files.
+    #[test]
+    fn the_offline_repository_writes_no_temporary_file() {
+        let temp = TempDb::new("offline-scratch");
+        let temp_store = |repository: SqliteGameRepository| -> i64 {
+            repository
+                .connection
+                .pragma_query_value(None, "temp_store", |row| row.get(0))
+                .unwrap()
+        };
+        const DEFAULT: i64 = 0;
+        const MEMORY: i64 = 2;
+        assert_eq!(
+            temp_store(SqliteGameRepository::open_offline_in(&temp.0).unwrap()),
+            MEMORY
+        );
+        assert_eq!(
+            temp_store(SqliteGameRepository::open(&temp.path()).unwrap()),
+            DEFAULT
+        );
     }
 
     /// The starter grant is a new account's only: one signed up, played

@@ -143,17 +143,6 @@ fn mixed_kinds() {
 }
 
 #[test]
-fn two_folders_counted_apart() {
-    // Eight crashes beside the game and eight in the temporary folder: each
-    // folder is listed and decided alone, so nothing goes from either.
-    let beside = crashes(8);
-    let temp: Vec<_> = (20..28).map(|i| (crash(i, 100 + i, ".txt"), u64::from(i))).collect();
-    assert!(going(&beside).is_empty() && going(&temp).is_empty());
-    // Together they would be sixteen: the point of one Folder per folder.
-    assert!(!going(&[beside, temp].concat()).is_empty());
-}
-
-#[test]
 fn bounded() {
     // More files than a folder takes: only those seen are decided, and with
     // more than ten newer seen, the oldest seen still go.

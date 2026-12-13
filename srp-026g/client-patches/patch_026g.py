@@ -183,8 +183,9 @@ Patches:
   the containers stay usable, so the replay ends as the first run did.
   The match's end is the server's (it reads the points);
 - a start with a Documents folder the game may not write to (two sites,
-  eight bytes, client_patch.md section 3.10). The user folder is the
-  folder Survarium in Documents, mounted as `user_data`. When it does not exist
+  eight bytes, client_patch.md section 3.10). The user folder (Survarium
+  in Documents; `user` in the game folder since patch 390) is mounted as
+  `user_data`. When it does not exist
   and cannot be made, the mount fails and has no root; mounter::finish
   0x469F0 still called the "mounted" callback, resources_manager::on_mounted
   0xF9A80, with a null node (access violation at 0xF9A8F). `xor ecx,ecx` /
@@ -1194,8 +1195,8 @@ SOUND_QUEUE_HOOK = (SOUND_QUEUE_HOOK_VA, bytes.fromhex("8b068b4e04"),
 # for a mount without a root `xor ecx,ecx` / `jmp short 46B12h`, which goes
 # on to call file_system.on_mounted(NULL) -> `jmp short 46B36h` (the
 # function's end) / two nops. A mount has no root when it failed, as the
-# user folder's does when <Documents>\Survarium is not there and cannot be
-# made; resources_manager::on_mounted 0xF9A80 reads the node's flags at
+# user folder's does when it is not there and cannot be made;
+# resources_manager::on_mounted 0xF9A80 reads the node's flags at
 # +30h without looking (client_patch.md section 3.10).
 MOUNT_NO_ROOT = (0x46B0B, bytes.fromhex("33c9eb03"), bytes.fromhex("eb299090"))
 MOUNT_NO_ROOT_END = 0x46B36

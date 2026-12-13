@@ -1084,9 +1084,9 @@ class ReleaseTests(unittest.TestCase):
         if os.name != 'nt':
             x86 = 'Z:' + x86.replace('/', '\\')
         top_windows = x86.rsplit('\\game\\', 1)[0]
-        dry = [f'[dry-run] logs: Documents\\Survarium, "{x86}", "{top_windows}\\game", "{top_windows}", '
-               f'"{top_windows}\\temp"',
-               f'[dry-run] crash reports: SRP-crash-*.txt in "{x86}" and the temporary folder, the text of the newest 5 SRP-crash-*.zip',
+        dry = [f'[dry-run] logs: "{top_windows}\\game\\user", "{top_windows}\\game\\logs", "{x86}", "{top_windows}\\game", '
+               f'"{top_windows}", "{top_windows}\\temp"',
+               f'[dry-run] crash reports: SRP-crash-*.txt in "{x86}", the text of the newest 5 SRP-crash-*.zip',
                '[dry-run] sha256: game\\binaries\\x86 programs, the certificate, game\\resources.db, '
                'game\\resources.db.patch_*',
                "[dry-run] servers: updater_skhid.url's (else https://skhid.link) /api/client-files, /patches, /game "
@@ -1118,11 +1118,11 @@ class ReleaseTests(unittest.TestCase):
         self.assertFalse([line for line in lost if line.startswith('[dry-run]')])
 
     @unittest.skipUnless(POWERSHELL and os.name != 'nt',
-                         "PowerShell 7 (on Windows it would read the tester's Documents and write on their Desktop)")
+                         "PowerShell 7 (on Windows it would write on the tester's Desktop)")
     def test_the_log_collection_takes_the_logs_and_no_secret(self):
         """The shipped script's PowerShell, started as the cmd starts it,
         against a game folder here, a Documents and a temporary folder of the
-        test's and a server here: one ZIP on the Desktop, nothing of the game
+        test's (neither read) and a server here: one ZIP on the Desktop, nothing of the game
         folder changed; the logs with every credential line (and its record)
         removed and the game's own code page kept; the crash reports' text,
         never a dump, user.cfg or a file beside the game; the sha256 of the
@@ -1151,8 +1151,11 @@ class ReleaseTests(unittest.TestCase):
         documents, desktop = (Path(line) for line in asked.stdout.decode().splitlines())
         for folder in (documents, desktop):
             self.assertTrue(folder.is_relative_to(home), folder)
-        own = documents / 'Survarium'
+        own = top / 'game' / 'user'
         own.mkdir(parents=True)
+        # Before the game folder kept them: not read.
+        (documents / 'Survarium').mkdir()
+        (documents / 'Survarium' / 'Survarium_old.log').write_bytes(b'not the game')
 
         def record(clock, text):
             return f'core <info>\t[{clock}]\t'.encode() + text + b'\r\n'
@@ -1173,7 +1176,7 @@ class ReleaseTests(unittest.TestCase):
         (x86 / 'srp_patches.log').write_bytes(b'pid 7 pickup: refused, no drop to take\r\n')
         # Each run's logs, named by its start (a second part of the patches' log too), in game\logs
         # with Skhid.sh's; one an older updater did not move, beside the exe.
-        runs = {'documents/Survarium.2026-11-15_14-03-07.log': b'core <info>\t[14:03:07.000]\tstarted\r\n',
+        runs = {'game-user/Survarium.2026-11-15_14-03-07.log': b'core <info>\t[14:03:07.000]\tstarted\r\n',
                 'game-logs/updater_skhid.2026-11-15_14-03-05.log': b'2026-11-15 14:03:05 ok\r\n',
                 'game-logs/srp_patches.2026-11-15_14-03-07.log': b'srp: a run\r\n',
                 'game-logs/srp_patches.2026-11-15_14-03-07_2.log': b'srp: its next part\r\n',
@@ -1182,7 +1185,7 @@ class ReleaseTests(unittest.TestCase):
                     b'srp_perf 1\tmatch 0x1a2b3c4d\tmap 39\r\nfps\tframe10\r\n143\t70\t21\t48\t63\t31\t2\t2970\tG\r\n',
                 'game-logs/skhid-wine.log': b'Wine runtime: wine-11.8\n',
                 'game-x86/srp_patches.2026-11-14_10-00-00.log': b'srp: an older run\r\n'}
-        places = {'documents': own, 'game-logs': top / 'game' / 'logs', 'game-x86': x86}
+        places = {'game-user': own, 'game-logs': top / 'game' / 'logs', 'game-x86': x86}
         places['game-logs'].mkdir()
         for entry, data in runs.items():
             place, name = entry.split('/', 1)
@@ -1284,10 +1287,10 @@ class ReleaseTests(unittest.TestCase):
                 with zipfile.ZipFile(made) as archive:
                     entries = {name: archive.read(name) for name in archive.namelist()}
                 self.assertEqual(set(entries), {
-                    'report.txt', 'folder.txt', 'logs/documents/Survarium_player.log',
+                    'report.txt', 'folder.txt', 'logs/game-user/Survarium_player.log',
                     'logs/game-x86/updater_skhid.log', 'logs/game-x86/srp_patches.log',
                     'logs/game/Survarium_big.log', 'logs/game-folder/skhid-download.log',
-                    'crash/game-x86/SRP-crash-20261102-1.txt', 'crash/temp/SRP-crash-20261101-2.txt',
+                    'crash/game-x86/SRP-crash-20261102-1.txt',
                     'crash/game-x86/SRP-crash-20261102-1/crash.txt', 'crash/game-x86/SRP-crash-20261102-1/breadcrumbs.txt',
                     'state/game-x86/updater_skhid.url', 'state/game-x86/play_skhid.bat'}
                     | {'logs/' + entry for entry in runs})
@@ -1299,7 +1302,7 @@ class ReleaseTests(unittest.TestCase):
                         if name != 'report.txt' or secret != b'user.cfg':
                             self.assertNotIn(secret, data, name)
                 removed = b'[Skhid: sensitive log record removed]\r\n'
-                self.assertEqual(entries['logs/documents/Survarium_player.log'],
+                self.assertEqual(entries['logs/game-user/Survarium_player.log'],
                                  record('12:00:00.000', b'started') + removed
                                  + record('12:00:01.000', 'Динамики'.encode('cp1251')))
                 self.assertEqual(entries['logs/game-x86/updater_skhid.log'],
@@ -1320,17 +1323,17 @@ class ReleaseTests(unittest.TestCase):
                              '  not taken: game-x86/SRP-crash-20261102-1.dmp',
                              '  not taken: game-x86/SRP-crash-20261102-1.zip',
                              '  crash/game-x86/SRP-crash-20261101-0.zip: its text not read: ',
-                             '  not taken: documents/engine.dmp',
-                             'logs/documents/Survarium.journal'):
+                             '  not taken: game-user/engine.dmp',
+                             'logs/game-user/Survarium.journal'):
                     self.assertIn(line, report, report)
                 self.assertRegex(report, rf'  GET http://127\.0\.0\.1:{nowhere}/p1: (?!HTTP)')
                 self.assertRegex(report, r'game/binaries/x86/survarium_skhid\.exe  5120 bytes, [^\n]*patch revision 42')
                 self.assertRegex(report, r'game/resources\.db\.patch_1  3 bytes, [^\n]*, matches the list')
                 self.assertRegex(report, r'game/resources\.db\.patch_2  12 bytes, [^\n]*, DIFFERS from the list')
-                self.assertRegex(report, r'logs/documents/Survarium\.journal  \d+ bytes, [^\n]*, not taken: not text')
-                self.assertRegex(report, r'logs/documents/Survarium_player\.log  \d+ bytes, [^\n]*, 2 lines removed')
+                self.assertRegex(report, r'logs/game-user/Survarium\.journal  \d+ bytes, [^\n]*, not taken: not text')
+                self.assertRegex(report, r'logs/game-user/Survarium_player\.log  \d+ bytes, [^\n]*, 2 lines removed')
                 listing = entries['folder.txt'].decode('utf-8-sig').replace('\\', '/')
-                for name in ('game/binaries/x86/survarium_skhid.exe', 'game/resources.db.patch_2', 'Skhid.bat',
+                for name in ('game/binaries/x86/survarium_skhid.exe', 'game/resources.db.patch_2', 'Skhid.bat', 'game/user/',
                              overlay.COLLECT_LOGS, '(1 other files and folders beside game, not listed)'):
                     self.assertIn(name, listing)
         # Each host once a run, by its first address: the game's, on the

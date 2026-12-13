@@ -1,7 +1,7 @@
 // The crash's text report: what happened and where, from the exception and
 // context records, and how far the game got (its log's last lines). It is
-// made even when the dump is not: written beside the dump (or to the
-// temporary folder), put in the ZIP as `crash.txt`, shown in the dialog in
+// made even when the dump is not: written beside the dump (or alone, beside
+// the exe), put in the ZIP as `crash.txt`, shown in the dialog in
 // short and copied from it for Discord. No game lock or heap is touched;
 // every read of the game's memory goes through ReadProcessMemory, so a
 // damaged pointer gives no line, not a second crash.
@@ -438,24 +438,11 @@ pub unsafe fn collect(
     // Non-ASCII folders (a Cyrillic user name): the paths themselves stay
     // on the player's PC.
     let folder = crate::dump::folder();
-    let mut temp = [0u16; 1024];
-    let n = GetTempPathW(temp.len() as u32, temp.as_mut_ptr()) as usize;
-    let temp = &temp[..n.min(temp.len())];
-    let game = details::needs_simple_path(&folder.buf[..folder.len]);
-    let in_temp = details::needs_simple_path(temp);
-    if game || in_temp {
-        let _ = write!(
-            w,
-            "Paths:     non-ASCII letters in {}",
-            match (game, in_temp) {
-                (true, true) => "the game folder and the temporary folder",
-                (true, false) => "the game folder",
-                _ => "the temporary folder",
-            }
-        );
+    if details::needs_simple_path(&folder.buf[..folder.len]) {
+        let _ = w.write_str("Paths:     non-ASCII letters in the game folder");
         // Beyond the ANSI code page, the game's ANSI calls (GetModuleFileNameA,
-        // CreateFileA, SHGetFolderPathA) cannot even name the folder.
-        if outside_ansi(&folder.buf[..folder.len]) || outside_ansi(temp) {
+        // CreateFileA) cannot even name the folder.
+        if outside_ansi(&folder.buf[..folder.len]) {
             let _ = w.write_str(", outside the ANSI code page");
         }
         let _ = w.write_str("\r\n");
@@ -562,8 +549,7 @@ unsafe fn newest_game_log(folder: &Wide<1024>) -> Option<[u16; 260]> {
 /// `srp_patches.<stamp>.log` in `game\logs` (logs::Candidate::patch_log),
 /// what the client patches said last.
 unsafe fn patch_tail(w: &mut dyn Write) {
-    // The exe's folder from GetModuleFileNameW alone (logs::folders would
-    // ask the shell for Documents too).
+    // The exe's folder from GetModuleFileNameW.
     let exe = crate::dump::folder();
     let log = crate::logs::Candidate::patch_log(&exe.buf[..exe.len]);
     let folder = crate::logs::game_logs(&exe.buf[..exe.len]);
@@ -796,8 +782,8 @@ pub unsafe fn finish(report: &mut Report, saved: bool, partial: bool, error: u32
 
 /// Writes the report. `kept`: `path` names a kept dump, and the report goes
 /// beside it, its `.dmp` made `.txt` (`path` is left as it was). Otherwise
-/// a new `SRP-crash-….txt` beside the exe or in the temporary folder, and
-/// `path` names it (or nothing, when neither takes it).
+/// a new `SRP-crash-….txt` beside the exe, and
+/// `path` names it (or nothing, when that folder does not take it).
 pub unsafe fn save(report: &Report, kept: bool, path: &mut Wide<32768>, thread: u32) -> bool {
     let bytes = &report.text.buf[..report.text.len];
     if kept {
@@ -821,18 +807,8 @@ pub unsafe fn save(report: &Report, kept: bool, path: &mut Wide<32768>, thread: 
         return false;
     }
     let out = path;
-    let mut folder = crate::dump::folder();
-    for attempt in 0..2 {
-        if attempt == 1 {
-            let n = GetTempPathW(folder.buf.len() as u32, folder.buf.as_mut_ptr()) as usize;
-            if n == 0 || n >= folder.buf.len() {
-                return false;
-            }
-            folder.len = n;
-        }
-        if folder.len == 0 {
-            continue;
-        }
+    let folder = crate::dump::folder();
+    if folder.len != 0 {
         for _ in 0..16 {
             if crate::dump::name(&folder, out, thread, "txt").is_err() {
                 break;
