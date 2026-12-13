@@ -53,7 +53,7 @@ GUNS = {
               W + 'akmsu_069/item/stand/3rd_view/idle', W + 'akmsu_069/player/stand/3rd_view/on_site/hands_only/idle'),
     'pkp': (make_pack.RIFLES, 'models/weapons/remodel_069/pkp_pecheneg/pkp_pecheneg.skinned_model',
             'animations/skeletons/weapons/pkp_pecheneg/pkp_pecheneg.skeleton', W + 'pkp_pecheneg_069d0/item/stand/3rd_view/idle',
-            W + 'pkp_pecheneg_069d0/player/stand/3rd_view/on_site/hands_only/idle'),
+            make_pack.PKP_HANDS),
     'rem870': (make_pack.RIFLES, 'models/weapons/remodel_069/rem_870/rem_870.skinned_model', 'animations/skeletons/weapons/rem_870.skeleton',
                W + 'rem870/item/stand/3rd_view/idle', W + 'rem870/player/stand/3rd_view/on_site/hands_only/idle'),
     'tt33': (make_pack.PISTOLS, 'models/weapons/remodel_069/tt_33/tt_33.skinned_model', 'animations/skeletons/weapons/tt33.skeleton',
@@ -144,7 +144,9 @@ class Scene:
         folder, groups, slots, ours, theirs = self.sets[GUNS[gun][0]]
         slot, g = slots[(group, index)], groups.get(group, groups['stand'])
         donor_name = theirs[group + '_hud'][slot.donor_index]
-        dest = self.spec.dest(folder, donor_name)
+        variants = dict(make_pack.variants(folder, slot, g))
+        variant = gun if gun in variants else folder
+        dest = self.spec.dest(variant, donor_name)
         body, donor = self.motion(self.live, ours[group][index]), self.motion(self.donor, donor_name, True)
         donor_added = g.donor_added and self.motion(self.donor, g.donor_added, True)
         added = self.gun(gun)[2]
@@ -155,7 +157,8 @@ class Scene:
             shift = handling.phase_shift(self.rig, body, donor, donor_rig=self.donor_rig)[0] if slot.loop else None
             r = handling.Retarget(self.rig, body, donor, self.motion(self.live, g.stance),
                                   self.motion(self.donor, g.donor_stance, True),
-                                  g.added and self.motion(self.live, g.added), shift, self.donor_rig, donor_added)
+                                  added if variant != folder else g.added and self.motion(self.live, g.added),
+                                  shift, self.donor_rig, donor_added)
             grip0, grip1 = r.stance.hand[handling.GRIP], r.donor_stance.hand[handling.GRIP]
             r.stance.gun = np.linalg.inv(grip0) @ grip1 @ r.donor_stance.gun
             columns.append((r, self.rig, added, 'place'))

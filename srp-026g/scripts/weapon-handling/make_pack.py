@@ -38,7 +38,8 @@ RIFLES = 'gameplay/items/weapons/common/rifles.user_animations'
 PISTOLS = 'gameplay/items/weapons/common/pistols_new.user_animations'
 AK, TT = CLIPS + 'ak/player/', CLIPS + 'tt33/player/'
 STAND = AK + 'stand/3rd_view/on_site/on_site_idle'
-LIVE = (RIFLES, PISTOLS, SKELETON, AK, TT)  # what a build reads of 0.26g
+PKP_HANDS = CLIPS + 'pkp_pecheneg_069d0/player/stand/3rd_view/on_site/hands_only/idle'
+LIVE = (RIFLES, PISTOLS, SKELETON, AK, TT, PKP_HANDS)  # what a build reads of 0.26g
 ROW = '%s\t%s\t%s\t%g\t%g\t%.3f\t%.2f\t%.2f\t%.3f\t%.1f\t%.3f\t%.1f\t%.1f'
 
 
@@ -104,7 +105,7 @@ def groups_021(added, donor_added, donor_aimed):
 RUNS_021 = tuple(Slot(g, 6 * d + r, 3 * d + r) for g in ('stand', 'aimed_stand', 'crouch', 'aimed_crouch')
                  for d in range(1, 9) for r in (0, 1))
 V021 = Donor(
-    id='weapon-handling-021', version='2',
+    id='weapon-handling-021', version='3',
     description="0.21d's first-person weapon handling for the rifles' and pistols' runs, aimed and crouched "
                 "runs, and the rifles' sprints and on-site jumps, on 0.26g's movement clips "
                 "(scripts/weapon-handling/make_pack.py 021)",
@@ -120,6 +121,12 @@ V021 = Donor(
                                           TT + 'stand/1st_view/on_site/hands_only/aimed_idle'), RUNS_021)},
     extract=(RIFLES, PISTOLS, SKELETON, AK, TT))
 DONORS = {'021': V021}
+
+
+def variants(folder, slot, group):
+    yield folder, group.added
+    if folder == 'rifles' and slot.group == 'sprint':
+        yield 'pkp', PKP_HANDS
 
 
 def string_arrays(port, path):
@@ -175,24 +182,27 @@ def build(spec, port, donor, live, out):
                 raise ValueError(f'{path} {slot.group}[{slot.index}]: the first view no longer plays the body clip')
             if not donor_name.startswith(spec.clips):
                 raise ValueError(f'{path} {slot.group}_hud[{slot.donor_index}]: unexpected donor {donor_name}')
-            dest = spec.dest(folder, donor_name)
-            values[f'{slot.group}_hud.{slot.index}'] = 'resources/' + dest
+            values[f'{slot.group}_hud.{slot.index}'] = 'resources/' + spec.dest(folder, donor_name)
             source, motion = body(name), donor_clip(donor_name)
             if slot.loop:
                 shift, likeness, unshifted = handling.phase_shift(rig, source, motion, donor_rig=donor_rig)
             else:
                 shift, likeness, unshifted = None, math.nan, math.nan
-            retarget = handling.Retarget(rig, source, motion, body(group.stance), donor_clip(group.donor_stance),
-                                         group.added and body(group.added), shift, donor_rig,
-                                         group.donor_added and donor_clip(group.donor_added))
-            made = handling.made_clip(source, retarget.tracks())
-            if files.setdefault(dest, made) != made:
-                raise ValueError(f'{dest}: two slots make it otherwise')
-            report.append((dest.removeprefix(CLIPS), name.removeprefix(CLIPS), donor_name.removeprefix(spec.clips),
-                           source.length, motion.length, shift if slot.loop else math.nan, likeness, unshifted, retarget.reach,
-                           1000 * retarget.short, math.degrees(retarget.error), 1000 * retarget.moved,
-                           math.degrees(retarget.turned)))
-            print(ROW % report[-1], file=sys.stderr, flush=True)
+            # The PKP adds a different wrist and forearm rotation. Solve its three
+            # sprints with that layer present, then subtract it before the game adds it.
+            for variant, hands in variants(folder, slot, group):
+                dest = spec.dest(variant, donor_name)
+                retarget = handling.Retarget(rig, source, motion, body(group.stance), donor_clip(group.donor_stance),
+                                             hands and body(hands), shift, donor_rig,
+                                             group.donor_added and donor_clip(group.donor_added))
+                made = handling.made_clip(source, retarget.tracks())
+                if files.setdefault(dest, made) != made:
+                    raise ValueError(f'{dest}: two slots make it otherwise')
+                report.append((dest.removeprefix(CLIPS), name.removeprefix(CLIPS), donor_name.removeprefix(spec.clips),
+                               source.length, motion.length, shift if slot.loop else math.nan, likeness, unshifted, retarget.reach,
+                               1000 * retarget.short, math.degrees(retarget.error), 1000 * retarget.moved,
+                               math.degrees(retarget.turned)))
+                print(ROW % report[-1], file=sys.stderr, flush=True)
         operations.append({'op': 'config_set', 'path': path, 'values': values})
 
     assets = []
@@ -210,7 +220,7 @@ def build(spec, port, donor, live, out):
           'feet alike\tunshifted\tarm reach\tchest short (mm)\tfit (degrees)\tdonor gun moves (mm)\t(degrees)')
     for row in report:
         print(ROW % row)
-    print(f"{len(files)} clips, {sum(len(op['values']) for op in operations)} set entries; "
+    print(f"{len(files)} clips, {sum(len(op['values']) for op in operations)} shared set entries; "
           f"pack.json {sha256((out / 'pack.json').read_bytes()).hexdigest()}")
 
 

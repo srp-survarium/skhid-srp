@@ -1,8 +1,8 @@
 # 0.21d's first-person weapon handling (pack weapon-handling-021)
 
 Weapon View offers **0.21 animations**. It starts off. The content source is
-`$SKHID_PACKS_DIR/weapon-handling-021-2` from `scripts/weapon-handling/make_pack.py 021`.
-`weapon-handling-1.json` checks the 149 alternate clips against the final body clips.
+`$SKHID_PACKS_DIR/weapon-handling-021-3` from `scripts/weapon-handling/make_pack.py 021`.
+`weapon-handling-1.json` checks the 152 distinct alternate clips against the final body clips.
 
 ## What 0.21d has (measured on its resources.db)
 
@@ -43,7 +43,7 @@ Weapon View offers **0.21 animations**. It starts off. The content source is
 
 0.21d's fire clips are `hands_only` but whole poses: their body is the move clip's to 0 mm, their
 hands within 1.6 cm of it. 0.26g's forward run's fire clip is its move clip (measured equal), as its aimed and crouched
-groups name one clip for both. 149 clips (rifles 85, pistols 64) under
+groups name one clip for both. 149 shared clips (rifles 85, pistols 64) under
 `animations/single/weapons/srp_handling_021/{rifles,pistols}/`, 149 set entries.
 
 Each group is matched on its own still clip in both builds (`stand`: `on_site_idle`, `aimed_stand`:
@@ -101,6 +101,34 @@ differently. For example, during a forward run the AK-74N reference point above 
 31.7 mm across and 33.4 mm vertically in 0.21d, compared with 31.7 and 33.5 mm in the port.
 The corresponding TT-33 values were 31.9 and 34.8 mm versus 20.1 and 24.9 mm. A sprint
 cycle still takes 18 frames in the port and 22 in the original.
+
+### PKP sprint in pack 3
+
+The PKP already adds its own hands clip to the common rifle pose. In the shared sprint
+that rotated the left wrist back toward the shoulder. The existing additive turns
+`LeftHand` by 97° and `LeftForeArm_Roll` by 93°. Pack 3 solves the three sprints with
+that clip present and subtracts it from the result so the game adds it only once. The
+original 149 clips are byte-for-byte identical to pack 2.
+
+`weapon-handling-pkp-1.json` copies the finished rifle set, redirects the PKP's
+`user_animations` to the copy and replaces only `sprint_hud[0,2,4]` with the clips under
+`srp_handling_021/pkp/`. All body entries, the rest of the HUD entries and the other
+items' sets stay unchanged. The final check counts distinct clip pairs across the sets.
+
+In the offline pose, sample every quarter frame of the packed curves with the game's
+PKP hands added. Measure the left wrist relative to the model against the same wrist
+in its resting pose. The largest displacement and rotation over each cycle were
+
+| Sprint | Pack 2 | Pack 3 |
+|---|---|---|
+| Forward | 165.69 mm, 59.71° | 1.42 mm, 0.28° |
+| Right | 158.38 mm, 55.21° | 1.39 mm, 0.27° |
+| Left | 161.34 mm, 57.32° | 2.29 mm, 0.27° |
+
+The PKP's stance-relative movement matched the 0.21d reference within 1.29 mm and
+0.251° across the 216 samples. This is a comparison of the authored curves before
+the game's live blend and hand adjustments. To inspect them, run `preview.py` with
+`--guns pkp --clips sprint.0,sprint.2,sprint.4`.
 
 ## Not done, and why
 
@@ -184,8 +212,9 @@ the alternate at +0. The pack is shared by all clients. No selection is sent ove
   counts, new and restored trees, the lobby idle during a second map load, invalid and stale
   IDs, an absent name, registry reset, all three sprint end callbacks and footstep timing.
 - The final content edit compares the duration, events, bone names and unchanged tracks of
-  all 149 alternate clips against their movement slots after earlier edits.
+  all 152 alternate clips against their movement slots after earlier edits.
 - In a local match, compare forward and sideways movement, crouched movement, sprint and
-  landing with the setting off and on. Check third person, return to the lobby, then load
-  a second map without restarting the client. The
-  offline measurements above do not establish how the live animation blend looks.
+  landing with the setting off and on. Check the PKP arm through each sprint and the
+  transition to idle. Confirm both mouse actions work after the normal fade. Check
+  third person, return to the lobby, then load a second map without restarting the
+  client. The offline measurements above do not establish how the live blend looks.

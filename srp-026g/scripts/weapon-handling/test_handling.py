@@ -18,6 +18,7 @@ class Handling(unittest.TestCase):
         self.assertEqual(check['placed'], handling.GUN)
         self.assertNotIn(handling.EYE, check['bones'])
         total = 0
+        specific = {}
         for path, (folder, groups, slots) in spec.sets.items():
             dest = spec.dest(folder, make_pack.AK + 'stand/1st_view/run/forward')
             self.assertTrue(dest.startswith(check['at'] + folder + '/'))
@@ -26,6 +27,13 @@ class Handling(unittest.TestCase):
             self.assertEqual(len(keys), 85 if path == make_pack.RIFLES else 64)
             total += len(keys)
             for s in slots:
+                group = groups.get(s.group, groups['stand'])
+                variants = dict(make_pack.variants(folder, s, group))
+                self.assertEqual(variants.pop(folder), group.added)
+                if variants:
+                    self.assertEqual((path, s.group), (make_pack.RIFLES, 'sprint'))
+                    self.assertEqual(variants, {'pkp': preview.GUNS['pkp'][4]})
+                    specific[s.index] = variants
                 if s.group in ('sprint', 'jump'):
                     self.assertEqual(path, make_pack.RIFLES)
                     self.assertEqual(s.index, s.donor_index)
@@ -35,7 +43,24 @@ class Handling(unittest.TestCase):
                     self.assertIn(direction, range(1, 9))
                     self.assertIn(role, (0, 1))
                     self.assertEqual(s.donor_index, 3 * direction + role)
-        self.assertEqual(total, check['count'])
+        self.assertEqual(set(specific), {0, 2, 4})
+        self.assertEqual(total + len(specific), check['count'])
+
+    def test_only_the_pkp_sprint_views_change_in_the_copy_of_the_final_set(self):
+        edits = Path(__file__).resolve().parent.parent / 'content-edit' / 'weapon-handling-pkp-1.json'
+        data = json.loads(edits.read_text())
+        copy, = data['copy']
+        self.assertEqual(copy['files'], make_pack.RIFLES)
+        self.assertEqual(copy['from'], make_pack.RIFLES)
+        item, *views = data['set_string']
+        self.assertEqual(item, {'file': 'gameplay/items/weapons/wpn_pkp_pecheneg.options',
+                                'path': 'user_animations', 'from': make_pack.RIFLES, 'to': copy['to']})
+        self.assertEqual(len(views), 3)
+        for view, (index, suffix) in zip(views, [(0, ''), (2, '_right'), (4, '_left')]):
+            name = make_pack.AK + 'stand/1st_view/sprint/sprint' + suffix
+            self.assertEqual(view, {'file': copy['to'], 'path': f'sprint_hud[{index}]',
+                                    'from': 'resources/' + make_pack.V021.dest('rifles', name),
+                                    'to': 'resources/' + make_pack.V021.dest('pkp', name)})
 
     def test_jump_and_landing_end_on_the_donor_final_pose(self):
         for slot in make_pack.V021.sets[make_pack.RIFLES][2]:
