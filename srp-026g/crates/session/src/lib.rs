@@ -127,6 +127,15 @@ pub const UNCLAIMED_LIMIT: Duration = Duration::from_secs(24 * 3600);
 /// Why a sign-in was refused. The client is told the same for the first
 /// two as for a name no account can have (`invalid_user_name_or_password`),
 /// so nothing tells a guesser which.
+/// What a sign-in does with an account that has no password ([`Password::Unset`], [`Password::Unclaimed`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Unset {
+    /// The game's own sign-in: the password given becomes the account's.
+    Claim,
+    /// An offline server's sync: refused.
+    Refuse,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SignInError {
     WrongPassword,
@@ -714,7 +723,7 @@ impl SessionStore {
         now: Instant,
     ) -> Result<u32, SignInError> {
         let user_name = user_name.parse().expect("a test's user name");
-        self.authenticate(&user_name, password, None, now)
+        self.authenticate(&user_name, password, None, Unset::Claim, now)
             .map(|signed_in| signed_in.account_id)
     }
 
@@ -730,7 +739,7 @@ impl SessionStore {
         ip: IpAddr,
         now: Instant,
     ) -> Result<SignedIn, SignInError> {
-        self.authenticate(user_name, password, Some(ip), now)
+        self.authenticate(user_name, password, Some(ip), Unset::Claim, now)
     }
 
     /// [`Self::sign_in_from`] for the 0.26g client, which gives the SHA-1 of
@@ -748,7 +757,23 @@ impl SessionStore {
         if !password::is_sha1_digest(digest) {
             return Err(SignInError::WrongPassword);
         }
-        self.authenticate(user_name, digest, Some(ip), now)
+        self.authenticate(user_name, digest, Some(ip), Unset::Claim, now)
+    }
+
+    /// [`Self::sign_in_with_digest_from`] for an offline server's sync (`login_server::offline_sync`): an
+    /// account's own password, or a new name; an account with no password ([`Password::Unset`],
+    /// [`Password::Unclaimed`]) is claimed by the game's own sign-in alone, and refused here.
+    pub fn sign_in_to_sync_from(
+        &self,
+        user_name: &UserName,
+        digest: &[u8],
+        ip: IpAddr,
+        now: Instant,
+    ) -> Result<SignedIn, SignInError> {
+        if !password::is_sha1_digest(digest) {
+            return Err(SignInError::WrongPassword);
+        }
+        self.authenticate(user_name, digest, Some(ip), Unset::Refuse, now)
     }
 
     /// The id of the account signing in as `user_name`, if there is one.
@@ -766,6 +791,7 @@ impl SessionStore {
         user_name: &UserName,
         password: &[u8],
         ip: Option<IpAddr>,
+        unset: Unset,
         now: Instant,
     ) -> Result<SignedIn, SignInError> {
         let key = user_name.key();
@@ -828,9 +854,11 @@ impl SessionStore {
             Password::Unclaimed { until } if unix_now() >= until => {
                 return Err(SignInError::Expired);
             }
-            Password::Unset | Password::Unclaimed { .. } => {
-                self.adopt_password(&account, password, password_epoch)
-            }
+            Password::Unset | Password::Unclaimed { .. } => match unset {
+                Unset::Claim => self.adopt_password(&account, password, password_epoch),
+                // Not a wrong password: none is set.
+                Unset::Refuse => return Err(SignInError::WrongPassword),
+            },
         };
         #[cfg(test)]
         self.hook(HookPoint::PasswordChecked);

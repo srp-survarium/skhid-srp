@@ -14,7 +14,7 @@ binary-config-parser = { workspace = true }
 flate2 = { workspace = true }
 # SHA-1: the digest the 0.26g client gives for a password.
 sha1 = { workspace = true }
-# SHA-256: the versions of the pages' scripts and files, the launcher's ZIP.
+# SHA-256: the versions of the pages' scripts and files, the launcher's ZIP, `/bot-data`'s hashes.
 sha2 = { workspace = true }
 # Random bytes: the admin's sessions and the moderation tokens.
 getrandom = { workspace = true }

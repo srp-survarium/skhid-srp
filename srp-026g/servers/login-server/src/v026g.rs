@@ -14,10 +14,12 @@ use std::time::Instant;
 
 use ban_reason::{BanEnd, BanReason, BanTold};
 use session::client_text::Escaped;
+use session::v026g::GameAccounts;
 use session::{SESSION_IDLE_LIMIT, SessionStore, SignInError, UserName};
 use vostok::config::{self, ServerConfig};
 
 use super::admission::{AddressPlace, Admission, Admitted, Refusals, Slot};
+use super::offline_sync::{self, Profile};
 use super::sealed::{self, Sealed, ServerKey};
 use super::timed::{CONNECTION_TIME, Timed};
 use udp_transport::relay::{Peer, Relays, Route};
@@ -263,7 +265,7 @@ fn resolve_ipv4(host: &str, port: u16) -> Option<Ipv4Addr> {
 
 /// The 0.26g login server: sign-ins on the login server's TCP address, each
 /// answered with a session and the lobby's UDP address.
-pub fn run(store: Arc<SessionStore>) -> io::Result<()> {
+pub fn run(store: Arc<SessionStore>, accounts: Arc<GameAccounts>) -> io::Result<()> {
     // Once, so a missing or bad key stops the server here rather than
     // failing every sign-in.
     let key = Arc::new(sealed::key_from_env().map_err(io::Error::other)?);
@@ -271,7 +273,11 @@ pub fn run(store: Arc<SessionStore>) -> io::Result<()> {
     let config = config::get();
     let lobby = Lobby::new(&config.login_server, &config.lobby_server)?;
     let listener = TcpListener::bind(config.login_server.bind_addr())?;
-    accept(&listener, store, key, lobby, RevisionGate::default(), Relays::from_env()?)
+    let desk = Desk {
+        accounts,
+        profile: Arc::new(Profile::Online),
+    };
+    accept(&listener, store, desk, key, lobby, RevisionGate::default(), Relays::from_env()?)
 }
 
 /// Where a login server started with [`serve`] sends its clients, and the
@@ -295,6 +301,16 @@ pub struct Endpoint {
     /// The relays whose tunnel addresses may say a sign-in's own address
     /// (`SRP_RELAYS`, parsed once by the caller).
     pub relays: Relays,
+    /// The real server's, or `srp_offline`'s ([`Profile`]).
+    pub profile: Arc<Profile>,
+}
+
+/// What the login server changes besides the sessions: the 0.26g accounts
+/// (an offline server's sync), and as which server it signs in.
+#[derive(Clone)]
+struct Desk {
+    accounts: Arc<GameAccounts>,
+    profile: Arc<Profile>,
 }
 
 /// [`run`] on a listener already bound (a caller that picks the address
@@ -302,6 +318,7 @@ pub struct Endpoint {
 pub fn serve(
     listener: &TcpListener,
     store: Arc<SessionStore>,
+    accounts: Arc<GameAccounts>,
     endpoint: &Endpoint,
 ) -> io::Result<()> {
     let key = endpoint.key.clone();
@@ -321,9 +338,14 @@ pub fn serve(
         server(&endpoint.public_host, port),
         server(&endpoint.lobby_host, endpoint.lobby_port),
     )?;
+    let desk = Desk {
+        accounts,
+        profile: endpoint.profile.clone(),
+    };
     accept(
         listener,
         store,
+        desk,
         Arc::new(key),
         lobby,
         endpoint.revision_gate.clone(),
@@ -335,6 +357,7 @@ pub fn serve(
 fn accept(
     listener: &TcpListener,
     store: Arc<SessionStore>,
+    desk: Desk,
     key: Arc<ServerKey>,
     lobby: Lobby,
     gate: RevisionGate,
@@ -384,7 +407,7 @@ fn accept(
         let Some(slot) = admission.enter(&stream, accepted) else {
             continue;
         };
-        let (store, key, gate) = (store.clone(), key.clone(), gate.clone());
+        let (store, desk, key, gate) = (store.clone(), desk.clone(), key.clone(), gate.clone());
         let (relays, admission) = (relays.clone(), admission.clone());
         let handler = move || {
             let handled = std::panic::catch_unwind(|| {
@@ -393,7 +416,7 @@ fn accept(
                     arrival,
                     accepted,
                 };
-                handle_client(&store, &key, lobby, &gate, &relays, &admission, entry, stream);
+                handle_client(&store, &desk, &key, lobby, &gate, &relays, &admission, entry, stream);
             });
             if handled.is_err() {
                 log::error!("Connection handler panicked; dropped the connection");
@@ -466,6 +489,7 @@ pub fn run_collector(store: Arc<SessionStore>) {
 #[expect(clippy::too_many_arguments)]
 fn handle_client(
     store: &SessionStore,
+    desk: &Desk,
     key: &ServerKey,
     lobby: Lobby,
     gate: &RevisionGate,
@@ -508,7 +532,12 @@ fn handle_client(
     // The 0.26g client connects only to sign in: it signs out without a word
     // (`login_client_impl::sign_out` 0x385860 just closes).
     if request_type[0] == SIGN_IN {
-        handle_sign_in(store, key, lobby, gate, peer, stream);
+        handle_sign_in(store, desk, key, lobby, gate, peer, stream);
+    } else if request_type[0] == offline_sync::REQUEST {
+        match desk.profile.as_ref() {
+            Profile::Online => offline_sync::handle(store, &desk.accounts, key, peer, stream),
+            Profile::Offline(_) => log::warn!("An offline sync from {peer}: this is an offline server; dropped"),
+        }
     } else {
         log::warn!(
             "Unknown login request type {} from {peer}; dropped the connection",
@@ -714,6 +743,7 @@ fn unix_now() -> u64 {
 
 fn handle_sign_in(
     store: &SessionStore,
+    desk: &Desk,
     key: &ServerKey,
     lobby: Lobby,
     gate: &RevisionGate,
@@ -823,8 +853,13 @@ fn handle_sign_in(
     };
     // The account (made here on a first sign-in) and the session come only
     // once the digest is right.
+    let signed_in = match desk.profile.as_ref() {
+        Profile::Online => store.sign_in_with_digest_from(&user_name, digest, peer.ip(), Instant::now()),
+        // The real server first (`docs/notes/offline-mode.md`).
+        Profile::Offline(offline) => offline.sign_in(store, &desk.accounts, &user_name, digest, peer.ip()),
+    };
     let signed_in =
-        match store.sign_in_with_digest_from(&user_name, digest, peer.ip(), Instant::now()) {
+        match signed_in {
             Ok(signed_in) => signed_in,
             Err(error) => {
                 match error {
@@ -992,7 +1027,11 @@ mod tests {
         let key = Arc::new(sealed::test_key());
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
-        std::thread::spawn(move || accept(&listener, store, key, lobby, gate, Relays::default()));
+        let desk = Desk {
+            accounts: Arc::new(GameAccounts::new()),
+            profile: Arc::new(Profile::Online),
+        };
+        std::thread::spawn(move || accept(&listener, store, desk, key, lobby, gate, Relays::default()));
         addr
     }
 

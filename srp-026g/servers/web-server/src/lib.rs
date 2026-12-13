@@ -42,6 +42,7 @@
 
 mod admin_auth;
 mod admin_views;
+mod bot_data;
 mod bots;
 mod artefacts;
 mod built;
@@ -74,6 +75,7 @@ mod v026g;
 mod wiki;
 mod words;
 
+pub use bot_data::BotData;
 pub use modes::Pools;
 pub use patches::{Downloads, OfferedPatch};
 pub use v026g::{Game, LiveKind, LiveMatch, LivePhase, LiveStanding, LobbyLink, MatchCounter};
@@ -696,6 +698,7 @@ pub struct Admin {
 
 /// The page, as the environment asks for it.
 pub fn run_026g(store: Arc<SessionStore>, game: Game) -> io::Result<()> {
+    game.bot_data.hash_ahead();
     let bind = std::env::var("SRP_WEB_BIND").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("SRP_WEB_PORT").unwrap_or_else(|_| "8088".into());
     let _ = CONNECT.set(Connect {
@@ -928,6 +931,18 @@ impl Web {
             && let Some(file) = available_download()
         {
             self.download(&mut stream, &request, file);
+            return;
+        }
+        if matches!(request.method.as_str(), "GET" | "HEAD")
+            && let Some(file) = self.game.bot_data.file(&request.path)
+        {
+            self.send_file(
+                &mut stream,
+                &request,
+                file,
+                &self.game.bot_data.slots,
+                "application/octet-stream",
+            );
             return;
         }
         if request.path == torrent::PATH
@@ -1279,6 +1294,7 @@ impl Web {
         if request.method == "GET" {
             match request.path.as_str() {
                 "/api/stats" => return stats::response(&self.store, game),
+                bot_data::LIST => return game.bot_data.list_response(),
                 history::PATH => return stats_page(request.lang, &request.target),
                 history::SPEEDRUNS_PATH => return speedruns_page(request.lang),
                 history::REPLAY

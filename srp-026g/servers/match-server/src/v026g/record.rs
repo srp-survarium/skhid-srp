@@ -90,7 +90,7 @@ pub const MIN_PLAYERS: usize = session::v026g::persist::history::Eligibility::MI
 
 /// `SRP_RECORD_*`.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct RecordSettings {
+pub struct RecordSettings {
     pub dir: PathBuf,
     /// A match is kept once this many players (test bots not counted) have
     /// entered it, at its start or later ([`MIN_PLAYERS`] unless set). PvE
@@ -102,7 +102,7 @@ pub(crate) struct RecordSettings {
     /// replay is made when first asked for, [`super::replay`]), closed
     /// under the minimum, or deleted by the cap (its replay goes too). Set
     /// by [`super::run_on_with_replays`]; `None` from the environment alone.
-    pub replays: Option<Desk>,
+    pub(crate) replays: Option<Desk>,
 }
 
 /// The replays of the srp process, as the writer tells them of its files.

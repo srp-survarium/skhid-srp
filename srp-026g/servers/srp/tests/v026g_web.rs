@@ -11,6 +11,8 @@
 
 use sha1::Digest as _;
 use std::io::{Read, Write};
+
+use sha1::Digest as _;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

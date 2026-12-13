@@ -227,6 +227,9 @@ pub struct Account {
     pub item_names: super::item_names::ItemNames,
     /// The names it gave its loadouts ([`super::item_names`]).
     pub loadout_names: super::item_names::LoadoutNames,
+    /// The real server's: the end of the last offline match whose rewards it took
+    /// ([`super::offline::take`]); none before the first.
+    pub offline_cutoff: Option<super::offline::UnixTime>,
 }
 
 /// The pockets of a kit's `slots` ([`POCKET_SLOTS`]) holding an item type
@@ -365,6 +368,7 @@ impl Account {
             face: Face::DEFAULT,
             item_names: Default::default(),
             loadout_names: Default::default(),
+            offline_cutoff: None,
         };
         for worn in &loadout.items {
             let Some(entry) = dictionary.item(worn.dict_id) else {

@@ -43,6 +43,8 @@
 
 use sha1::Digest as _;
 use std::io::{self, Read, Write};
+
+use sha1::Digest as _;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
