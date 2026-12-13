@@ -3390,6 +3390,8 @@ INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: parti
 # Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
 INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
                     None, None)
+# Patch 383 (ogg_page_crc's code hook, ogg_page_crc_026g.asm)
+INSTALLS[0x3453F0] = (ENTRY, "ogg_page_checksum_set: eight bytes at a time, same page checksum", None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)

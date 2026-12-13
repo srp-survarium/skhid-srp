@@ -3489,3 +3489,8 @@ va	name	source	ret_cleanup	result
 0x008260f0	_CIpow	manual	0	ST0: base to the power of exponent
 0x00828550	_CIpow_sse2 [descriptive]	manual	0	ST0: base to the power of exponent
 0x00828569	__libm_sse2_pow [descriptive]	manual	0	ST0: base to the power of exponent
+0x003453f0	ogg_page_checksum_set	manual	0	void
+0x003455c0	ogg_sync_pageseek	manual	0	EAX: bytes consumed, zero for more data or negative skipped bytes
+0x00065f40	vostok::sound::ogg_utils::seek_callback	manual	0	EAX: zero
+0x00065fd0	vostok::sound::ogg_utils::read_callback	manual	0	EAX: elements copied (0x6609C)
+0x000660b0	vostok::sound::ogg_utils::tell_callback	manual	0	EAX: offset (0x660B4)
