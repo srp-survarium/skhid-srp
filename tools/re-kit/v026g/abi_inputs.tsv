@@ -7411,6 +7411,27 @@ va	name	location	role	basis
 0x00065ea0	ogg_malloc_impl	entry ESP+4	allocation size in bytes	observed
 0x00065ec0	ogg_calloc_impl	entry ESP+4	element count multiplied at 0x65ED7	observed
 0x00065ec0	ogg_calloc_impl	entry ESP+8	element size in bytes	observed
+0x004020c0	ov_pcm_seek_page	entry ESP+4	OggVorbis_File pointer (0x4020E1)	observed
+0x004020c0	ov_pcm_seek_page	entry ESP+8	wanted sample, low 32 bits	observed
+0x004020c0	ov_pcm_seek_page	entry ESP+0Ch	wanted sample, high 32 bits	observed
+0x00403000	_make_decode_ready	entry ESP+4	OggVorbis_File pointer (state at +58h)	observed
+0x004030c0	_fetch_and_process_packet	entry ESP+4	OggVorbis_File pointer	observed
+0x004030c0	_fetch_and_process_packet	entry ESP+8	optional packet	observed
+0x004030c0	_fetch_and_process_packet	entry ESP+0Ch	read more data flag (0x40335B)	observed
+0x004030c0	_fetch_and_process_packet	entry ESP+10h	span links flag (0x4033DF)	observed
+0x004001c0	_get_next_page	entry ESP+4	OggVorbis_File pointer	observed
+0x004001c0	_get_next_page	entry ESP+8	ogg_page output	observed
+0x004001c0	_get_next_page	entry ESP+0Ch	boundary, low 32 bits	observed
+0x004001c0	_get_next_page	entry ESP+10h	boundary, high 32 bits	observed
+0x0005e940	vostok::sound::sound_buffer_factory::new_sound_buffer	entry ESP+4	buffer factory (0x5E948)	observed
+0x0005e940	vostok::sound::sound_buffer_factory::new_sound_buffer	entry ESP+8	encoded sound reference	observed
+0x0005e940	vostok::sound::sound_buffer_factory::new_sound_buffer	entry ESP+0Ch	starting sample	observed
+0x0005e940	vostok::sound::sound_buffer_factory::new_sound_buffer	entry ESP+10h	position output passed to the fill at 0x5E9DF	observed
+0x000638b0	vostok::sound::sound_buffer::fill [descriptive]	ESI	sound buffer (0x638D8)	observed
+0x000638b0	vostok::sound::sound_buffer::fill [descriptive]	ECX	encoded sound reference (0x638B0)	observed
+0x000638b0	vostok::sound::sound_buffer::fill [descriptive]	EAX	position output passed to decompress (0x6390C)	observed
+0x000638b0	vostok::sound::sound_buffer::fill [descriptive]	entry ESP+4	starting sample (0x638B7)	observed
+0x000199a0	sound_thread_loop [descriptive]	ECX	engine thread owner saved in ESI (0x199AD)	observed
 0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+4	OggVorbis_File pointer passed to seek, read and tell	observed
 0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+8	destination PCM bytes	observed
 0x000660c0	vostok::sound::ogg_utils::decompress	entry ESP+0Ch	PCM position pointer, read before seek and updated after tell	observed
