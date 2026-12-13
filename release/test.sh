@@ -1466,7 +1466,7 @@ out=$(env SKHID_RELEASE_ENV="$benv" "$here/upload-base" --dry-run "$T/b/out" 2>&
 check "upload-base --dry-run writes nothing" test ! -e "$T/patches/b/resources.db.base_202" -a ! -e "$T/b/base.tsv" -a "$(cat "$T/b/patches.tsv")" = "$before"
 out=$(yes_to env SKHID_RELEASE_ENV="$benv" "$here/upload-base" "$T/b/out") || fail "upload-base: $out"
 check "upload-base publishes the base" cmp -s "$base" "$T/patches/b/resources.db.base_202"
-check "upload-base asks its URL for it whole" has "$out" "published: $P/b/resources.db.base_202 (downloaded whole)"
+check "upload-base asks its URL for its first bytes" has "$out" "published: $P/b/resources.db.base_202 (by its first bytes (status, type, size, start))"
 check "upload-base records the base and what it is made of" \
     test "$(rows "$T/b/base.tsv")" = "resources.db.base_202 resources.db resources.db.patch_201 resources.db.patch_202 leave-out"
 check "upload-base takes every row out of the list" test -z "$(rows "$T/b/patches.tsv")"

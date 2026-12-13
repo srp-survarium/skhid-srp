@@ -7,8 +7,8 @@
 #      (size, sha256), made of exactly the offered-patch list as it is now;
 #   2. uploads it to the patches server as release/upload-patch uploads a
 #      patch (<name>.tmp, its sha256 checked there, mv -n: never over a
-#      file), and asks $SKHID_PATCHES_URL/<name> for it whole (200, the
-#      sha256); the file goes into the patch cache, where
+#      file), and asks $SKHID_PATCHES_URL/<name> for its first bytes (the
+#      sha256 was checked there); the file goes into the patch cache, where
 #      release/build-server-db and release/build-torrent take it;
 #   3. release/dropbox-upload puts it on the owner's Dropbox too, its
 #      address before the patches server's in the row (not with --test;
@@ -95,7 +95,9 @@ fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 if ((!dropbox_only)); then
-    check_patch_url "$url" "$sha" "$size" "$work" full || die "$URL_PROBLEM; nothing recorded"
+    # Its sha256 was checked on the server: the address is asked for its first bytes only.
+    check_patch_url "$url" "$sha" "$size" "$work" quick || die "$URL_PROBLEM; nothing recorded"
+    remember_url "$sha" "$size" "$url"
     say "published: $url ($CHECKED)"
 fi
 mkdir -p "$PATCH_CACHE"

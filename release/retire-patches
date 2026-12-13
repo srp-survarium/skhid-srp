@@ -15,8 +15,10 @@
 #      Drive's, srp's mirrors.tsv) upload-base named when it retired them;
 #   3. publishes the base on the patches server, where it had no room beside
 #      them (upload-base --dropbox-only put it on Dropbox before the release):
-#      <name>.tmp, its sha256 checked there, mv -n, never over a file; then
-#      GET of its URL there must give it whole. A base published there
+#      the server fetches it from its Dropbox address itself (curl there; this
+#      PC sends it only when it has no such address) as <name>.tmp, its sha256
+#      checked there, mv -n, never over a file; then
+#      its URL there asked for its first bytes (status, size, start). A base published there
 #      already, with these bytes, is passed over.
 # Nothing here is undone by release/rollback: a rollback after it would offer
 # patches that are gone (the updater of that revision then fails to fetch
@@ -68,10 +70,21 @@ fi
 # 3. The base on the patches server.
 there=$(on_patches "cd $dir && if test -e $(q "$name"); then sha256sum < $(q "$name"); else echo none; fi")
 if [[ $there == none ]]; then
-    file=$PATCH_CACHE/$name
-    [[ -f $file && $(size_of "$file") == "$size" && $(sha256_of "$file") == "$sha" ]] ||
-        die "$file is not the base $BASE_LIST names ($size bytes, sha256 $sha): release/upload-base put it in the cache"
-    write_on patches "cat > $dir/$(q "$name.tmp")" "$file"
+    # The patches server fetches it itself from Dropbox (a 17 GB stream from this PC would take hours
+    # at its uplink); without a Dropbox address it is sent from the patch cache.
+    read -r -a base_urls <<<"${BASE_ROW#* * * }"
+    from=''
+    for u in "${base_urls[@]}"; do
+        if [[ $u == https://dl.dropboxusercontent.com/* ]]; then from=$u; break; fi
+    done
+    if [[ -n $from ]]; then
+        write_on patches "cd $dir && rm -f $(q "$name.tmp") && curl -fsSL --retry 3 --connect-timeout 30 -o $(q "$name.tmp") $(q "$from")"
+    else
+        file=$PATCH_CACHE/$name
+        [[ -f $file && $(size_of "$file") == "$size" && $(sha256_of "$file") == "$sha" ]] ||
+            die "$file is not the base $BASE_LIST names ($size bytes, sha256 $sha): release/upload-base put it in the cache"
+        write_on patches "cat > $dir/$(q "$name.tmp")" "$file"
+    fi
     if ((!DRY_RUN)); then
         uploaded=$(on_patches "sha256sum < $dir/$(q "$name.tmp")")
         [[ ${uploaded%% *} == "$sha" ]] || die "$name.tmp on the server has sha256 ${uploaded%% *}, not $sha; left there as .tmp"
@@ -83,10 +96,12 @@ else
     say "$name: on $PATCHES_LABEL already, these same bytes"
 fi
 if ((DRY_RUN)); then
-    say "[dry run] then: GET $PATCHES_URL/$name must give the $size bytes of sha256 $sha"
+    say "[dry run] then: $PATCHES_URL/$name asked for its first bytes"
     exit 0
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-check_patch_url "$PATCHES_URL/$name" "$sha" "$size" "$work" full || die "$URL_PROBLEM"
+# Its sha256 was checked on the server: the address is asked for its first bytes only (nothing comes back).
+check_patch_url "$PATCHES_URL/$name" "$sha" "$size" "$work" quick || die "$URL_PROBLEM"
+remember_url "$sha" "$size" "$PATCHES_URL/$name"
 say "retired: ${#retired[@]} old patch(es) gone; $PATCHES_URL/$name gives the base ($CHECKED)"

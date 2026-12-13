@@ -19,8 +19,11 @@
 #      which answers with the file at once. The www.dropbox.com form of the
 #      same link redirects to an address that ends in `#`, which the updater
 #      refuses;
-#   4. GET of that address as the updater fetches it must answer 200 with
-#      the file's size and sha256 (a whole download).
+#   4. Dropbox's own content_hash of the file there (files/get_metadata: the
+#      sha256 of the sha256s of its 4 MiB blocks) must be the one of the
+#      local file: nothing is downloaded back (the owner, 2026-12-13: "what
+#      is the point of downloading back"). The address's form is checked;
+#      the updater checks every file it fetches by its sha256 anyway.
 # Nothing is asked: nothing here is offered to a player until its address is
 # in a list. --dry-run says what would be uploaded.
 #
@@ -120,6 +123,12 @@ content() {
     [[ $status == 200 ]] || die "Dropbox: $1 answered $status ($(why))"
 }
 
+# Dropbox's content_hash of a local file: the sha256 of the concatenated sha256s of its 4 MiB blocks.
+content_hash() {
+    perl -MDigest::SHA=sha256 -e 'open(my $f, "<", $ARGV[0]) or die "$ARGV[0]: $!\n"; binmode $f; my $all = "";
+        while (read($f, my $block, 4 << 20)) { $all .= sha256($block) } print unpack("H*", sha256($all)), "\n"' "$1"
+}
+
 why() { jq -r '.error_summary // "no reason"' "$work/answer.json" 2>/dev/null || head -c 200 "$work/answer.json"; }
 
 upload() {
@@ -198,13 +207,15 @@ for file in "${files[@]}"; do
     fi
     url=$(address "$path" "$name")
     is_patch_url "$url" || die "$url is not an address the players' updater takes"
+    status=$(api files/get_metadata "$(jq -cn --arg p "$path" '{path:$p}')")
+    [[ $status == 200 ]] || die "Dropbox: $path cannot be looked at after the upload ($status: $(why))"
+    theirs=$(jq -r '.content_hash // empty' "$work/answer.json")
+    ours=$(content_hash "$file")
+    [[ $(jq -r '.size' "$work/answer.json") == "$size" && $theirs == "$ours" ]] ||
+        die "$path on Dropbox is not $file: content_hash $theirs, not $ours (or another size)"
     sha=$(sha256_of "$file")
-    got=$({ curl -sS "${CURL_AS_UPDATER[@]}" --connect-timeout 30 --speed-limit 10240 --speed-time 120 \
-        -w '%{stderr}%{http_code} %{size_download}\n' "$url" 2>"$work/get" || true; } | sha256sum | cut -d' ' -f1)
-    [[ $(tail -n 1 "$work/get") == "200 $size" && $got == "$sha" ]] ||
-        die "GET $url gave $(tail -n 1 "$work/get") (status, bytes) with sha256 $got, not 200 $size with $sha"
-    # Checked whole: build-server-db asks it for its first bytes only.
+    # Its bytes are Dropbox's own: build-server-db asks the address for its first bytes only.
     remember_url "$sha" "$size" "$url"
-    say "$name: $url gives it (200, sha256 $sha)" >&2
+    say "$name: on Dropbox with the file's content_hash $ours; $url" >&2
     printf '%s\t%s\n' "$name" "$url"
 done
