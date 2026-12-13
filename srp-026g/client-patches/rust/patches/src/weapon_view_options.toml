@@ -30,3 +30,29 @@ order = 2
 site = "hands_ik.aim_aligned"
 handler = "on_eye_aligned"
 order = 0
+
+# The snapshot is for draw workers only. The shared resolver never reads it.
+[[hook]]
+site = "weapon_view.world_tick"
+handler = "on_world_tick"
+order = 1
+
+[[hook]]
+site = "animations.new_interval"
+handler = "on_new_interval"
+
+[[hook]]
+site = "animations.sprint_end"
+handler = "on_sprint_end"
+
+[[hook]]
+site = "animations.player_clip"
+handler = "on_clip"
+
+[[hook]]
+site = "animations.own_view"
+handler = "on_own_view"
+
+[[hook]]
+site = "animations.draw_interval"
+handler = "on_draw_interval"

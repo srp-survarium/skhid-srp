@@ -8291,18 +8291,31 @@ va	name	location	role	basis
 0x002d1340	survarium::game_world_core::erase_impl	entry ESP+8	the place (a byte)	observed
 0x002d1340	survarium::game_world_core::erase_impl	entry ESP+12	a byte: the server-aware mask (+194h) cleared too	observed
 0x002d21e0	survarium::game_world_core::tick_events	world +18FC8h	the rollback point set to -1 at every step that starts from the ring's newest item (0x2D225A, inside the loop: the loop goes back to 0x2D224E); a rollback ends there	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+4	the out resource_ptr	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+8	the registry (0x2247D00, bound at 0x2D7E6E by set_resolvers 0x2D7DB0 as the player's animation player's clip resolver)	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+0Ch	the id (u16)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	EAX	pointer to the first resource_ptr (the first-person clip)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	entry ESP+4	pointer to the second resource_ptr (the body clip)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	ESI	the pair to make	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	pair order at 0x2DF01D..0x2DF026	first the set's +468h handle (the first-person block +108h..+598h: sprint_hud), second its +8F8h handle (the body block +598h..+A28h: sprint); each block holds stand, aimed_stand, crouch, aimed_crouch (54 each), sprint (6), jump (60), stand_hit (8) and the death list (+590h, +A20h), queried _hud first by the set's loader (0x2CF11A..0x2CF293)	observed
+0x002da5b0	survarium::base_player::recompute_damage_collision_bones	resolver at 0x2DA6D4..0x2DA6EA	binds game_world::animation_resolver (0x1F18B0, a pair's second resource) on the registry 0x2247D00: the hit model's bones come from the body clips for every player, never from a first-person clip	observed
+0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	EAX	boost function: tagged manager at +0, bound functor at +8	observed
+0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	entry ESP+4 / ESP+8	out resource_ptr and animation id (low word)	observed
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+4 / ESP+8 / ESP+0Ch	converter with the id resolver at +0, output tree handle, allocation buffer	observed
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	0x39979C..0x399830	ESI: source interval with its two resource_ptrs. Calls the id resolver at 0x3997B0, retains the first clip directly and writes the id into the new interval's +8	observed
+0x002e25c0	survarium::weapon_core::on_sprint_animation_ended	0x2E25ED	EAX points to both retained sprint resources on the stack. The first is compared with the event clip in EDI after releasing both temporaries.	observed
 0x00391a20	vostok::animation::animation_player::compute_bone_matrix [descriptive]	EAX	the animation_player (a player's +750h; its tree at +E100h, 0x391A28)	observed
 0x00391a20	vostok::animation::animation_player::compute_bone_matrix [descriptive]	EDX	the bone's record in its skeleton (1Ch bytes, skeleton+110h + 1Ch x index)	observed
 0x00391a20	vostok::animation::animation_player::compute_bone_matrix [descriptive]	entry ESP+4	out matrix, 16 floats (0x391AA2)	observed
 0x00391a20	vostok::animation::animation_player::compute_bone_matrix [descriptive]	entry ESP+8	the skeleton whose record it is ([player+408h] at 0x2DA4D8; a held item's own)	observed
 0x00391a20	vostok::animation::animation_player::compute_bone_matrix [descriptive]	entry ESP+0xC	the animated object whose animations of the tree are mixed: the player (0x2DA4C5), or the item it holds	observed
 0x00391a20	vostok::animation::animation_player::compute_bone_matrix [descriptive]	entry ESP+0x10	the clips' resolver, a boost::function's address: an empty one (its first dword 0) takes each animation's own clip (0x2DA4CB)	observed
-0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	ECX	the animation states (tree +10h)	observed
+0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	ECX	B0h-byte animation states (tree +10h, 0x39F774..0x39F77A)	observed
 0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	EAX	their count (tree +20h)	observed
 0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	entry ESP+4	the computer, 18h bytes (written +00h..+14h)	observed
-0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	entry ESP+8	the animated object	observed
+0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	entry ESP+8	the animated object key compared at 0x3B195C	observed
 0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	entry ESP+0xC	the skeleton	observed
-0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	entry ESP+0x10	the clips' resolver (a boost::function; first dword 0: each interval's own clip)	observed
+0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	entry ESP+0x10	clip resolver by reference. At 0x3B1985 ECX has this resolver and EAX a 14h-byte interval. Empty uses its clip at +0, bound passes its id at +8 to 0x395D70	observed
 0x003b28d0	vostok::animation::bone_matrices_computer::computed_bone_matrix	ECX	the computer	observed
 0x003b28d0	vostok::animation::bone_matrices_computer::computed_bone_matrix	entry ESP+4	out matrix, 16 floats	observed
 0x003b28d0	vostok::animation::bone_matrices_computer::computed_bone_matrix	entry ESP+8	the bone's record	observed
@@ -8311,6 +8324,3 @@ va	name	location	role	basis
 0x003b1ab0	vostok::animation::bone_matrices_computer::~bone_matrices_computer	EAX	the computer	observed
 0x003b0b00	vostok::animation::mixing::n_ary_tree_weight_calculator::visit [animation node]	ECX	the weight calculator (+10h time ms, +14h weight)	observed
 0x003b0b00	vostok::animation::mixing::n_ary_tree_weight_calculator::visit [animation node]	entry ESP+4	the animation node	observed
-0x00395d70	boost::function<resource_ptr(u32)>::operator() [descriptive]	EAX	the boost::function	observed
-0x00395d70	boost::function<resource_ptr(u32)>::operator() [descriptive]	entry ESP+4	&result (resource_ptr)	observed
-0x00395d70	boost::function<resource_ptr(u32)>::operator() [descriptive]	entry ESP+8	the animation id (interval +8)	observed

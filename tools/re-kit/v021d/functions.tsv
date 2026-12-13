@@ -24,3 +24,7 @@ va	status	ref_026g	name
 0x002681a5	observed		create_default_texture_rgba_gradient
 0x00277c6f	observed		texture_handler_collect_hardware_views_with_default_fallback
 0x0027721e	verified	0x003d5c90	vostok::render::textures_handler<1>::apply
+0x001d57e4	verified	0x002da4b0	survarium::base_player::computed_head_transform
+0x0024cc39	verified		vostok::animation::calculated_head_matrix
+0x001d3cee	observed	0x002d7c50	survarium::base_player::animation_resolver
+0x00156a6b	observed	0x001f2640	survarium::player::first_third_person_animations_resolver

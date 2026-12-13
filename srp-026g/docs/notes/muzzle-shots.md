@@ -328,3 +328,25 @@ What a match computes does not change: the inputs a game sends are its own to ma
 plays the same ones. What it costs is the aim's own lag: a shot right after a flick goes where the
 gun is, behind the view, where the crosshair shows it. The swing of the Weapon bone, the arms'
 filter and the 19-degree bend are gone. Emulation-checked (`check_gun_sway_026g.py`); not played.
+
+## Replay and HUD tests, 2026-12-13
+
+From the repository root, use a local recording with at least 150 shots in the first
+three minutes of playback. Build the client and the HUD movie from this branch.
+
+```sh
+~/.cache/skhid-heavy/run --capture python3 srp-026g/scripts/capture/muzzle_e2e.py \
+    --exe "$EXE" --replay "$REPLAY" --content "$HUD_PATCH" --out "$OUT"
+```
+
+The trace now reads back the transform that the game uses. The test compares the first
+150 logged events at each frame cap. On local revision 96 content, all 150 events in
+each run moved the origin by over 10 cm. Replays can repeat events on resync. At
+60 fps there were 114 distinct inputs and at 27 fps there were 120. All 63 shared
+inputs produced identical direction and position bits. This exercises playback on
+one machine. Live multiplayer and mouse movement still need playtesting.
+
+The HUD keeps the last projected position in screen fractions. Its resize handler
+reapplies that position even if the player stands still and the client sends no new
+coordinates. The Ruffle test sends a resize between two updates and checks the
+crosshair at both 1280×720 and 1920×1080.
