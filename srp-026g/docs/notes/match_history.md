@@ -67,11 +67,15 @@ What survarium.pro showed of players, matches and clans, kept by srp itself and 
   - Maps: one table, its columns fixed (what opens moves none), a row a map, the maps in the order
     of the rooms' create window (the owner, 2026-11-26: "sorted in the same order they are sorted
     in room creation"; `maps::in_room_order` over the lobby's pool and experimental maps, the one
-    rule the lobby's room list uses), the maps it does not list after it by build and level. A map the game data no
-    longer has (taken out of the game: Training Camp's Team Deathmatch 212 and Freeze Tag 450 at
-    revision 76) is on neither board by map, nor in the Maps board's total (the owner, 2026-12-05:
-    "i'd rather it didn't display them at all"; `plays::Atlas::on_maps`); a mode's matches, share
-    and trend on the Modes board are still all of its matches. A map is its level (`match_making_params.map_id`, as the
+    rule the lobby's room list uses), the maps it does not list after it by build and level. The boards
+    show what the server offers (`MapMode::is_playable`). A map it does not offer (taken out of the
+    game data: Training Camp's Team Deathmatch 212 and Freeze Tag 450 at revision 76; or retired, its
+    config kept and its project gone: the 0.69 maps at revision 96) is on neither board by map, nor
+    in the Maps board's total (the owner, 2026-12-05: "i'd rather it didn't display them at all";
+    2026-12-13, of the retired ones: "sure"; `plays::Atlas::on_maps`); a mode's matches, share and
+    trend on the Modes board are still all of its matches. A mode it offers no map of (one srp no
+    longer knows too) has no row on either board, and its matches are in neither's total nor in the
+    shares (`plays::Atlas::of_modes`). A map is its level (`match_making_params.map_id`, as the
     create window has it): every ported version its own map, "Rudnya (v0.69)" apart from Rudnya
     (the owner: "those are separate maps with separate balancing"; the rooms' vote still takes a
     map's versions as one, `maps::Place`). A map's row is its team matches, the free-for-alls
@@ -689,9 +693,9 @@ on it, every free-for-all one, in the window's mode order, each with its own and
 its weathers. `duration_s`: the matches' average length. `sides`: how the team matches ended, `wins`
 team 1's and team 2's, as `team_points` (`win_rates`, `draw_rate`: shares of them, three
 decimals; `unknown`: a match no trusted snapshot told the end of); `null` for a free-for-all.
-`map_key` of a mode: its first weather's. `weather`: the rooms' word, `null` without one. A mode
-srp no longer knows: `"Mode N"`, its `mode_url` and `rules` `null`. A map the game data no longer
-has: left out, its matches in no row and not in `matches`.
+`map_key` of a mode: its first weather's. `weather`: the rooms' word, `null` without one. A map
+the server does not offer (retired, or out of the game data) and a mode it offers no map of:
+left out, their matches in no row and not in `matches`.
 
 ```json
 {"period":"all","matches":120,
@@ -711,8 +715,10 @@ The counted public matches of the period by mode (every free-for-all one, its va
 window's order, each with its popularity's `rank` (1: the most played; ties: that order), its
 `share` of them all (three decimals), average length and `trend`: its matches in
 each step of `steps` (each step's start, Unix seconds; `step`: `hour` for a day, `day` for 7 or
-30 days, `week` for all time, the last 26). `pairs`: the ten most played map + mode pairs, of maps the game data has (a mode's `matches`,
-`share` and `trend` count its matches on a map it no longer has too).
+30 days, `week` for all time, the last 26). Only the modes the server offers a map of: `matches`
+is the matches of the modes listed, and the shares are of them. `pairs`: the ten most played
+map + mode pairs, of the maps the server offers (a mode's `matches`, `share` and `trend` count
+its matches on a map it no longer offers too).
 
 ```json
 {"period":"week","matches":60,"step":"day","steps":[1793059200,…],
@@ -729,7 +735,7 @@ Play vs Bots, or a room made with bots) with its play kept, that came to its own
 (`mode_rule` or `time_limit`; not deserted or stalled; a server stop settles nothing), whose
 humans were all on one side and all `whole`: one human a solo run, two or more a team run. Its
 time is `played_ms`; its kills its humans' together. A board is a map id and mode, every map the
-bots play (`pvb::MAPS`, their order) and any other a run was on; side, team size, party,
+bots play (`pvb::MAPS`, their order) and any other the server offers that a run was on (a retired map has no board); side, team size, party,
 revision and equipment level are a run's columns, not boards. `fastest`: the runs their side won,
 the shortest first (ties: the earlier); `kills`: every run, a loss too, the most first (ties: the
 shorter, then the earlier). Each lists a player's (a group's: the same accounts in any order) best

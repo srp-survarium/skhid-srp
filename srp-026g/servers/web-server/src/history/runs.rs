@@ -21,7 +21,7 @@ use std::num::NonZeroU8;
 
 use serde_json::{Value, json};
 use session::v026g::persist::history::{BotMatch, KeptMode, Winner};
-use survarium::v026g::maps::{self, MapId};
+use survarium::v026g::maps::{MapId, MatchMap};
 use survarium::v026g::twist::LobbyMode;
 
 use super::named;
@@ -220,9 +220,10 @@ pub(super) fn boards<'a>(
 }
 
 /// The answer: every map the server's bots play (their order: Play vs
-/// Bots'), and any other a kept run was on, each with its two lists (empty:
-/// no run yet); the revisions of all runs and every team size a match against
-/// bots can have, to filter by.
+/// Bots'), and any other the server offers ([`MatchMap`]) that a kept run
+/// was on, each with its two lists (empty: no run yet); the revisions of all
+/// runs and every team size a match against bots can have, to filter by. A
+/// retired map has no board: its runs are on none.
 pub(super) fn answer(
     matches: &[BotMatch],
     filter: &Filter,
@@ -232,16 +233,14 @@ pub(super) fn answer(
     let mut boards = boards(matches, filter, keep);
     let mut order: Vec<Board> = session::v026g::pvb::MAPS
         .iter()
-        .filter_map(|&id| {
-            let map = maps::map_mode(id)?;
-            Some((id, LobbyMode::Plain(map.mode).number()))
-        })
+        .filter_map(|&id| Some((id, LobbyMode::Plain(MatchMap::of(id)?.mode()).number())))
         .collect();
     order.extend(boards.keys().filter(|board| !order.contains(board)).copied().collect::<Vec<_>>());
     let list = |ranking: &Ranking| ranking.runs.iter().map(Run::json).collect::<Vec<_>>();
     let maps: Vec<Value> = order
         .into_iter()
-        .map(|board @ (id, mode)| {
+        .filter_map(|board @ (id, mode)| {
+            let map = MatchMap::of(id)?.map();
             let lists = boards.remove(&board).unwrap_or_default();
             let mut value = json!({
                 "map_id": id.get(),
@@ -252,13 +251,9 @@ pub(super) fn answer(
                     "kills": lists.kills.held_since,
                 },
             });
-            let face = maps::map_mode(id).map_or_else(
-                || json!({ "map": null, "map_key": null, "map_icon": null }),
-                |map| map_fields(map, lang),
-            );
-            super::extend(&mut value, face);
+            super::extend(&mut value, map_fields(map, lang));
             super::extend(&mut value, mode_fields(KeptMode::of_number(mode), lang));
-            value
+            Some(value)
         })
         .collect();
     let all: Vec<Run> = matches.iter().filter_map(Run::of).collect();
@@ -290,6 +285,7 @@ pub(super) fn answer(
 mod tests {
     use super::*;
     use session::v026g::persist::history::{BotRunner, Conditions, End, Named, Play};
+    use survarium::v026g::maps;
 
     const MAP: MapId = MapId::new(61);
 
@@ -457,5 +453,20 @@ mod tests {
         let lists = kept.values().next().unwrap();
         assert_eq!((lists.fastest.held_since, lists.kills.held_since), (Some(1), Some(5)));
         assert_eq!(board(&[], &SOLO).fastest.held_since, None);
+    }
+
+    /// A board is a map the server offers: a run on one it does not (Cologne
+    /// at night, 107: its config kept, its project gone) is on none.
+    #[test]
+    fn a_map_the_server_does_not_offer_has_no_board() {
+        let retired = MapId::new(107);
+        assert!(maps::map_mode(retired).is_some() && MatchMap::of(retired).is_none());
+        let run = |map_id| BotMatch { map_id, ..played(60_000, 1, vec![human(1, 0, 5)]) };
+        let answer = answer(&[run(retired), run(MAP)], &SOLO, &|_| true, Lang::En);
+        let boards = answer["maps"].as_array().unwrap();
+        let listed: Vec<u64> = boards.iter().map(|map| map["map_id"].as_u64().unwrap()).collect();
+        assert_eq!(listed, session::v026g::pvb::MAPS.map(|id| u64::from(id.get())), "the bots' maps alone");
+        assert!(boards.iter().all(|map| map["map"].is_string() && map["map_key"].is_string()));
+        assert_eq!(boards[0]["fastest"].as_array().unwrap().len(), 1);
     }
 }
