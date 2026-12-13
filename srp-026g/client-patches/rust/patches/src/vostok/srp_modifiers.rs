@@ -4,7 +4,7 @@
 use super::{Context, Thread, config::ConfigValue, context::Reg, drug::HitType, melee::DealingHit, sync::Lock};
 use crate::{
     raw,
-    srp_modifiers::{Event, SrpModifier, Table, Values, blast_damage, crate_refill_ms, with_set},
+    srp_modifiers::{Event, Key, SrpModifier, Table, Values, blast_damage, crate_refill_ms, with_set},
 };
 
 /// An armour piece or a booster, by its address: a row's key between its constructor and its
@@ -15,6 +15,18 @@ pub struct ItemKey(u32);
 /// A kit's modifiers container (a profile's kit), by its address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KitKey(u32);
+
+impl Key for ItemKey {
+    fn bucket(self) -> usize {
+        self.0.bucket()
+    }
+}
+
+impl Key for KitKey {
+    fn bucket(self) -> usize {
+        self.0.bucket()
+    }
+}
 
 impl KitKey {
     fn of(modifiers: raw::PlayerParamsModifiersContainer) -> KitKey {
