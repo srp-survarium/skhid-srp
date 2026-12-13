@@ -420,7 +420,9 @@ fn an_older_database_loads_and_its_counters_are_repaired() {
         .unwrap();
     drop(connection);
 
-    let repository = SqliteRepository::open_with_backup(&dir.db(), &dir.0.join("backups")).unwrap();
+    let repository =
+        SqliteRepository::open_with_backup(&dir.db(), &dir.0.join("backups"), Scratch::Files)
+            .unwrap();
     assert_eq!(repository.version().unwrap(), MIGRATIONS.len() as i64);
     let store = SessionStore::with_repository(GATHER, Box::new(repository)).unwrap();
     let account = store.account(4).unwrap();
@@ -468,7 +470,7 @@ fn a_database_newer_than_the_code_is_refused() {
     drop(connection);
     for result in [
         SqliteRepository::open(&dir.db()),
-        SqliteRepository::open_with_backup(&dir.db(), &dir.0.join("backups")),
+        SqliteRepository::open_with_backup(&dir.db(), &dir.0.join("backups"), Scratch::Files),
     ] {
         assert!(matches!(
             result,

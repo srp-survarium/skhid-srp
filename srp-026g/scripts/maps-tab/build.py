@@ -487,7 +487,7 @@ def main():
     ap.add_argument("--allow-missing-renders", action="store_true", help="a map without a render shows its minimap only")
     ap.add_argument("--work", help="keep the extracted files here and reuse them (while working on the page)")
     args = ap.parse_args()
-    rows = offered(args.list, args.with_patch)
+    rows, leave = offered(args.list, args.with_patch), leave_out(args.list)
     revision = revision_of(rows)
     out = Path(args.out)
 
@@ -496,7 +496,7 @@ def main():
         raw = tmp / "raw"
         if not (args.work and raw.is_dir()):
             raw.mkdir(parents=True, exist_ok=True)
-            extract(args.dbgrab, args.stock, rows, args.patches, WANTED + [BATTERY_MESH], raw, leave_out(args.list))
+            extract(args.dbgrab, args.stock, rows, args.patches, WANTED + [BATTERY_MESH], raw, leave)
         texts = localization(raw)
         text = lambda key: {code: texts[code].get(key) or texts["en"].get(key, key) for code in CODES}
         dictionary = load(raw, "gameplay/db_static_dictionaries")
@@ -635,7 +635,7 @@ def main():
         "files! {\n" + "".join(
             f'    "{f}" => "{TYPES[f.rsplit(".", 1)[1]]}",\n' for f in served)
         + "}\n")
-    write_built_from(out / "built-from.tsv", rows, "the Maps tab (srp-026g/scripts/maps-tab/build.py)")
+    write_built_from(out / "built-from.tsv", rows, leave, "the Maps tab (srp-026g/scripts/maps-tab/build.py)")
     points = sum(len(mo["respawn"]) + len(mo["spawners"]) + len(mo["stations"]) + len(mo["containers"]) + len(mo["units"])
                  + len(mo["hunt"]) + len(mo["bases"])
                  for m in data_maps for mo in m["modes"]) + sum(len(m["artefacts"]) for m in data_maps)

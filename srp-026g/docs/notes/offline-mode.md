@@ -112,6 +112,10 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   locally only and the journal keeps everything for a later sync.
 - One `srp_offline` at a time has `game\offline\`: `serve` takes the lock file
   `srp_offline.lock` there and waits for a sync holding it; a `sync` that finds it held skips.
+- It writes nothing outside the game folder. What SQLite would put in a temporary file in the
+  system's temporary folder (a sort that outgrows its memory, a statement's journal) its connections
+  keep in memory (`PRAGMA temp_store = MEMORY`: `session::persist::open_offline_in`,
+  `SqliteGameRepository::open_offline_in`, `Journal::open`); the real server's keep SQLite's files.
 - Its data are in `game\offline\`: `srp.db` (accounts, the reward journal, the stored digests),
   `server-game-data.db` and `mapdata\` (the 16 bots' maps' files) it builds from the game folder's
   own `resources.db` and its patches (in-process, as `srp-game-data build` and `mapdata-dump`; built
@@ -132,7 +136,7 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
 - Bot matches (Player vs Bots, and rooms with bots: a match paid as `WithBots`) pay as online, into
   the local copy, and each such match's rewards go into the journal (`g26_offline_journal`, one
   record a player that was paid anything): start, end, map, silver, experience (with faction
-  reputation), the dropped item. No match history row (`SqliteGameRepository::without_history`).
+  reputation), the dropped item. No match history row (`SqliteGameRepository::open_offline_in`).
   Every record the real server answered for leaves the journal, taken or refused.
 - Only Player vs Bots and private rooms (with bots or without) are played offline (`lobby::Profile::Offline`,
   which srp takes from its own profile): Play (the rooms' and the game's own) enters and makes no public

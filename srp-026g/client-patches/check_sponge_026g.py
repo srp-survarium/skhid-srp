@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check Sponge from its cook to a contact burst, cloud and world reload in Unicorn.
 
-Pass the stock executable and --pack <sponge-6>. The linked client runs against
+Pass the stock executable and --pack <sponge-7>. The linked client runs against
 fixture inventories, players, physics callbacks and damage zones.
 """
 import argparse
@@ -62,8 +62,8 @@ def pull_pin(r, sponge, time):
     r.emu.mem_write(state + 0x180, b"\xFF")
     r.word(sub + 0x138, state)
     return r.span(0x3103C9, 0x3103E3, {UC_X86_REG_ESI: sub, UC_X86_REG_EAX: time, UC_X86_REG_EDI: 0})
-# the content pack (release/content.tsv sponge@6), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-6")
+# the content pack (release/content.tsv sponge@7), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "sponge-7")
 HEAP, STACK, FAKE, CORE, CONFIG = 0x30000000, 0x21000000, 0x22000000, 0x40000000, 0x50000000
 STOP = FAKE + 0x10
 NEVER = 0xFFFFFFFF
@@ -131,7 +131,7 @@ FIRE = 6                                               # retail's "fire" (0x9257
 
 
 def sponge_options():
-    """The Sponge's artefact_sponge.options as the pack (sponge@6) makes it,
+    """The Sponge's artefact_sponge.options as the pack (sponge@7) makes it,
     but the pack's passive and description (0.28d0's here): 0.28d0's file
     with contact-only behavior and retail damage in 0.26g's keys
     (bcw: tuples are float vectors); --options compares it with the pack's."""
@@ -557,7 +557,7 @@ def main():
     parser.add_argument("original")
     parser.add_argument("--options", help="the pack's gameplay/items/artefacts/artefact_sponge.options")
     parser.add_argument("--pack", default=os.environ.get("SRP_SPONGE_PACK", PACK),
-                        help="the content pack's folder (sponge@6: private/content-packs/sponge-6)")
+                        help="the content pack's folder (sponge@7: private/content-packs/sponge-7)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -2065,7 +2065,7 @@ def main():
           "+10h, the position the Sponge keeps there", eip == 0x3308CF and moved == 0
           and where == struck + S_INFLICTOR + 0x10, f"{eip:#x} {moved} {where:#x}")
 
-    # 15. The content pack's own config (release/content.tsv sponge@6, SRP_SPONGE_PACK or --pack: its
+    # 15. The content pack's own config (release/content.tsv sponge@7, SRP_SPONGE_PACK or --pack: its
     #     folder), loaded as the game loads it: the cook reads it, and its passive keeps infection full.
     pack_config = os.path.join(args.pack, "files", "gameplay", "items", "artefacts", "artefact_sponge.options")
     if os.path.exists(pack_config):

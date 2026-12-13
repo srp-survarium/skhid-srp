@@ -1,10 +1,10 @@
-//! The game's `<Documents>\survarium\user.cfg`: saved console commands,
+//! The game's `<game>\user\user.cfg`: saved console commands,
 //! `<name> <value>` a line. The launcher keeps "Allow torrent" there so it
 //! stays as the player left it, whatever is installed or replaced.
 
-/// Beside user.cfg (both are the Windows user's), made by the launcher once it
-/// has reset the original default `enable_torrent_seeding on`: until then the
-/// line is not the player's choice.
+/// Beside user.cfg, made by the launcher once it has reset the original
+/// default `enable_torrent_seeding on`: until then the line is not the
+/// player's choice.
 pub const RESET_FILE: &str = "launcher_skhid.torrent_reset";
 
 /// The first word after `name` on its first line, as the launcher reads it.

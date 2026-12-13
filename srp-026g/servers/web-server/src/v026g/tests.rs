@@ -1559,9 +1559,10 @@ fn every_file_the_maps_name_is_served() {
 
 #[test]
 fn the_site_pages_are_built_from_the_offered_patches() {
-    // A live release rebuilds the pages from the patches it offers and its
-    // record commits them with release/patches.tsv (release/build-site); this
-    // fails a PR that changes one without the other.
+    // A live release rebuilds the pages from the game data players have (release/build-site):
+    // the patches their base is made of, the listed ones over it, less what the base leaves
+    // out. Its record commits them with release/patches.tsv; this fails a PR that changes one
+    // without the other.
     let rows = |text: &str| -> Vec<(String, String)> {
         text.lines()
             .filter(|line| !line.starts_with('#') && !line.trim().is_empty())
@@ -1574,22 +1575,25 @@ fn the_site_pages_are_built_from_the_offered_patches() {
             })
             .collect()
     };
-    let offered = rows(include_str!("../../../../../release/patches.tsv"));
-    let maps = rows(include_str!("../../maps/built-from.tsv"));
-    assert_eq!(
-        maps, offered,
-        "the Maps tab is built from other patches than release/patches.tsv: rebuild it with build.py (srp-026g/scripts/maps-tab/README.md)"
-    );
-    let calculator = rows(include_str!("../../damage/built-from.tsv"));
-    assert_eq!(
-        calculator, offered,
-        "the calculator is built from other patches than release/patches.tsv: rebuild it with build_site.py (srp-026g/scripts/damage-calc/README.md)"
-    );
-    let skills = rows(include_str!("../../skills/built-from.tsv"));
-    assert_eq!(
-        skills, offered,
-        "the skills are built from other patches than release/patches.tsv: rebuild them with release/build-site (srp-026g/scripts/skills-tab/build.py)"
-    );
+    // The base's record: the base, the db it is made of, its patches, then its leave-out rows.
+    let base = rows(include_str!("../../../../../release/base.tsv"));
+    let listed = rows(include_str!("../../../../../release/patches.tsv"));
+    let of_base = |start: &'static str| base.iter().filter(move |(name, _)| name.starts_with(start)).cloned();
+    let players: Vec<(String, String)> = of_base("resources.db.patch_")
+        .chain(listed)
+        .chain(of_base("leave-out"))
+        .collect();
+    for (page, built) in [
+        ("the Maps tab", include_str!("../../maps/built-from.tsv")),
+        ("the calculator", include_str!("../../damage/built-from.tsv")),
+        ("the skills", include_str!("../../skills/built-from.tsv")),
+    ] {
+        assert_eq!(
+            rows(built),
+            players,
+            "{page} is built from other game data than release/base.tsv and release/patches.tsv name: rebuild the pages (release/build-site --tree .)"
+        );
+    }
 }
 
 /// The value of the hidden field `name` the page shows (a plan's one-time

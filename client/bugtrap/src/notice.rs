@@ -1,5 +1,5 @@
 // A notice at the game's start when Windows does not let the game write to
-// its folder in Documents (settings, log). The game itself says nothing:
+// its folder (settings, logs: `<game>\user`). The game itself says nothing:
 // before client patch revision 4 it stopped two seconds after its start, and
 // since then it runs on with settings that are not saved.
 //
@@ -20,31 +20,18 @@ use windows_sys::Win32::{
     Globalization::GetUserDefaultUILanguage,
     Storage::FileSystem::*,
     System::{LibraryLoader::GetModuleFileNameW, Threading::GetCurrentProcessId},
-    UI::{Shell::*, WindowsAndMessaging::*},
+    UI::WindowsAndMessaging::*,
 };
 
 static DONE: AtomicBool = AtomicBool::new(false);
 
-unsafe fn length(text: *const u16, limit: usize) -> usize {
-    let mut n = 0;
-    while n < limit && *text.add(n) != 0 {
-        n += 1;
-    }
-    n
-}
-
-/// 0 when a file can be made in `folder` (made first when it is missing, as
-/// the game does), else the Windows error of the step that was refused.
+/// 0 when a file can be made in `folder`, the game's (nothing else is made:
+/// the game's own `<game>\user` is made by its first start), else the
+/// Windows error.
 unsafe fn refused(folder: &Wide<1024>) -> u32 {
-    if CreateDirectoryW(folder.ptr(), null()) == 0 {
-        let error = GetLastError();
-        if error != ERROR_ALREADY_EXISTS {
-            return error.max(1);
-        }
-    }
     let mut file = Wide::<1100>::new();
     let _ = file.wide(&folder.buf[..folder.len]);
-    if write!(file, "\\skhid-write-test-{}.tmp", GetCurrentProcessId()).is_err() {
+    if write!(file, "skhid-write-test-{}.tmp", GetCurrentProcessId()).is_err() {
         return 0;
     }
     // A new file of our own name, gone when the handle closes.
@@ -84,21 +71,12 @@ pub unsafe fn check_once() {
     if !is_game(&exe.buf[..n]) {
         return;
     }
-    // The game's user folder (0.26g, 0x18BD0): SHGetFolderPath(CSIDL_PERSONAL),
-    // a backslash and the application's name. Nothing moves it.
-    let mut folder = Wide::<1024>::new();
-    if SHGetFolderPathW(
-        null_mut(),
-        CSIDL_PERSONAL as i32,
-        null_mut(),
-        0,
-        folder.buf.as_mut_ptr(),
-    ) != 0
-    {
+    // The game's folder, `<game>\` of `<game>\binaries\x86\<exe>`.
+    let Some(at) = exe.buf[..n].iter().rposition(|&c| c == b'\\' as u16) else {
         return;
-    }
-    folder.len = length(folder.buf.as_ptr(), MAX_PATH as usize);
-    if folder.len == 0 || write!(folder, "\\Survarium").is_err() {
+    };
+    let folder = crate::logs::game_folder(&exe.buf[..at + 1]);
+    if folder.len == 0 {
         return;
     }
     let error = refused(&folder);

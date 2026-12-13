@@ -12,8 +12,8 @@ unreviewed name).
 
     python3 analyze.py PROFILE [--run N] [--snapshot N] [--top N] [--arena NAME]
 
-PROFILE is the file in the game's user data folder (Documents\\Survarium; a
-local Wine client's prefix: drive_c/users/<user>/Documents/Survarium). A file
+PROFILE is the file in the game's user data folder (`game\\user`, exe patch
+390; before it Documents\\Survarium). A file
 holds every run of the game since it was made, each from its `run` line: the
 last is read unless --run says (1 the first, -1 the last). The snapshot is the
 run's last unless --snapshot says (its number, or `all` for each in turn); a

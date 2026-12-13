@@ -217,7 +217,7 @@ install_status:
 
 ; ---------------------------------------------------------------------------
 ; The language: the game's own choice, `localization <name>` in
-; <Documents>\survarium\user.cfg (the line the game's Settings write, exe
+; <game>\user\user.cfg (the line the game's Settings write, exe
 ; patch 79, docs/notes/language-option.md), is the launcher's too. Its menu
 ; lists every language of the game (launcher_languages_026g.inc, generated
 ; from localization_026g.py's LANGUAGES) and writes that line; at its start
@@ -238,9 +238,9 @@ install_status:
 ;   pick_language     0x19A08  the button's click: a menu of every language (it opened
 ;                              the five-row drop-down)
 ;
-; user.cfg is in SHGetFolderPath(CSIDL_PERSONAL) + "\survarium", the game's
-; folder (client_patch.md, the user folder); paths are UTF-16 here, so that a
-; Documents folder outside the ANSI code page works.
+; user.cfg is in the game's user folder, `<game>\user` (config_path, exe
+; patch 390; client_patch.md, the user folder); paths are UTF-16 here, so
+; that a folder outside the ANSI code page works.
 
 IAT_CloseHandle         equ 0x3B098
 IAT_ReadFile            equ 0x3B0EC
@@ -321,6 +321,9 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
                                         ; then DOWNLOAD_HOOKS (the bots' data under PLAY, patch 20)
         jmp     near download_state
         align   8, db 0xCC
+                                        ; then LOG_HOOKS (the launcher's own log in game\logs)
+        jmp     near log_folder
+        align   8, db 0xCC
                                         ; and the dispatch table's entries of messages 0A and 0B
         jmp     near route_message
         align   8, db 0xCC
@@ -364,57 +367,165 @@ language_page:
         pop     ebx
         ret
 
-; edi = a PATH_SIZE buffer, dl = 1 to make the folder -> the path of user.cfg
-; in it, eax = 1; eax = 0 when there is no Documents folder. edi kept.
+; edi = a PATH_SIZE buffer -> the path of user.cfg in it, eax = 1; eax = 0
+; when Windows does not say where the launcher is. The folder is the game's
+; user folder, `user` in the game folder two above the launcher's
+; `binaries\x86` (exe patch 390's); made when it is not there, and then the
+; settings an earlier game kept in <Documents>\survarium copied into it
+; (copy_settings). edi kept.
 config_path:
         push    esi
+        push    PATH_SIZE / 2
         push    edi
-        movzx   eax, dl
-        push    eax                     ; [esp]: make the folder
-        lea     esi, [ebx + shell32_name]
-        lea     edi, [ebx + folder_path_name]
-        call    procedure               ; SHGetFolderPathW: not imported
-        mov     edi, [esp + 4]
+        push    0
+        call    [ebx + IAT_GetModuleFileNameW]
+        cmp     eax, PATH_SIZE / 2 - 8  ; 0, or no room for the longest name
+        jae     .fail
         test    eax, eax
         jz      .fail
+        lea     ecx, [edi + eax*2]
+        mov     edx, 3                  ; <game>\binaries\x86\<launcher>: three names off
+.back:  sub     ecx, 2
+        cmp     ecx, edi
+        jb      .fail
+        cmp     word [ecx], 0x5C
+        jne     .back
+        dec     edx
+        jnz     .back
+        lea     edx, [ebx + user_name]
+        call    append                  ; ecx = the folder's zero
+        push    ecx
         push    edi
+        lea     esi, [ebx + shell32_name]
+        lea     edi, [ebx + make_folder_name]
+        call    procedure               ; SHCreateDirectoryExW
+        pop     edi
+        push    0
+        push    edi
+        push    0
+        call    eax                     ; 0: made now; ERROR_ALREADY_EXISTS: there
+        test    eax, eax
+        mov     ecx, [esp]
+        jnz     .file
+        call    copy_settings
+.file:  pop     ecx
+        lea     edx, [ebx + file_name]
+        call    append
+        mov     eax, 1
+        pop     esi
+        ret
+.fail:  xor     eax, eax
+        pop     esi
+        ret
+
+; edi = the user folder, made now, ecx = its zero: the settings of
+; <Documents>\survarium (settings_names) copied into it, each that is there
+; (CopyFileW, never over a file that is there). A copy, never a move: it
+; reads through a link (under Wine user.cfg there is a link to the player's
+; own file, which a move would take away) and leaves Documents as it is, for
+; an earlier build that still reads it and for another Survarium build that
+; shares the folder. No Documents folder: nothing. Every register kept.
+COPY_FROM               equ 0                   ; locals: the path in Documents
+COPY_END                equ PATH_SIZE           ; the folder's zero
+COPY_FUNCTION           equ PATH_SIZE + 4       ; CopyFileW
+COPY_LOCALS             equ PATH_SIZE + 8
+
+copy_settings:
+        pushad
+        sub     esp, COPY_LOCALS
+        mov     ebp, esp
+        mov     [ebp + COPY_END], ecx
+        lea     esi, [ebx + shell32_name]
+        lea     edi, [ebx + folder_path_name]
+        call    procedure               ; SHGetFolderPathW
+        lea     ecx, [ebp + COPY_FROM]
+        push    ecx
         push    0
         push    0
         push    CSIDL_PERSONAL
         push    0
         call    eax
         test    eax, eax
-        jnz     .fail
-        mov     ecx, edi
+        jnz     .done
+        lea     ecx, [ebp + COPY_FROM]
 .end:   cmp     word [ecx], 0
-        je      .folder
+        je      .documents
         add     ecx, 2
         jmp     .end
-.folder:
+.documents:
         lea     edx, [ebx + folder_name]
-        call    append
-        cmp     dword [esp], 0
-        je      .file
-        push    ecx
-        lea     esi, [ebx + shell32_name]
-        lea     edi, [ebx + make_folder_name]
-        call    procedure               ; SHCreateDirectoryExW
-        mov     edi, [esp + 8]
-        test    eax, eax
-        jz      .made
-        push    0
-        push    edi
-        push    0
-        call    eax                     ; or it is there already
-.made:  pop     ecx
-.file:  lea     edx, [ebx + file_name]
-        call    append
-        mov     eax, 1
-        jmp     .out
-.fail:  xor     eax, eax
-.out:   add     esp, 4
-        pop     edi
+        call    append                  ; <Documents>\survarium
+        mov     word [ecx], 0x5C
+        add     ecx, 2
+        mov     esi, ecx                ; where a name goes
+        mov     edi, [ebp + COPY_END]
+        mov     word [edi], 0x5C
+        push    esi
+        lea     esi, [ebx + kernel32_name]
+        lea     edi, [ebx + copy_name]
+        call    procedure               ; CopyFileW
         pop     esi
+        mov     [ebp + COPY_FUNCTION], eax
+        lea     edi, [ebx + settings_names]
+.copy:  cmp     word [edi], 0
+        je      .copied
+        mov     ecx, esi
+        mov     edx, edi
+        call    append                  ; <Documents>\survarium\<name>
+        mov     ecx, [ebp + COPY_END]
+        add     ecx, 2
+        mov     edx, edi
+        call    append                  ; <user folder>\<name>; edx = the name's zero
+        lea     edi, [edx + 2]          ; the next name
+        push    1                       ; never over a file that is there
+        push    dword [ebp + COPY_LOCALS]       ; pushad's edi: the folder
+        lea     eax, [ebp + COPY_FROM]
+        push    eax
+        call    [ebp + COPY_FUNCTION]
+        jmp     .copy
+.copied:
+        mov     edi, [ebp + COPY_END]
+        mov     word [edi], 0           ; the folder's path again
+.done:  add     esp, COPY_LOCALS
+        popad
+        ret
+
+; get_user_data_folder (0x11000), where the launcher makes its own log
+; (logging::initialize 0x1DFFB, its name made at 0x1DE16; the log's writer
+; 0x11443): `<game>\logs`, the run logs' folder two above the launcher's
+; `binaries\x86`, not <Documents>\<product>. -> eax = the folder (ANSI, in the
+; launcher's own static, worked out at the first call as the original's
+; was). Every other register kept.
+LOG_FOLDER              equ 0x488E0     ; the original's static, MAX_PATH bytes
+LOG_FOLDER_MADE         equ 0x47044     ; its flag: the static is made
+IAT_GetModuleFileNameA  equ 0x3B1A4
+
+log_folder:
+        push    ebx
+        push    ecx
+        push    edx
+        DELTA
+        lea     eax, [ebx + LOG_FOLDER]
+        cmp     byte [ebx + LOG_FOLDER_MADE], 0
+        jne     .done
+        push    260 - 8                 ; room for \logs past the three names off
+        push    eax
+        push    0
+        call    [ebx + IAT_GetModuleFileNameA]
+        lea     ecx, [ebx + LOG_FOLDER + eax]
+        mov     edx, 3                  ; <game>\binaries\x86\<launcher>: three names off
+.back:  dec     ecx
+        cmp     byte [ecx], 0x5C
+        jne     .back
+        dec     edx
+        jnz     .back
+        mov     dword [ecx], '\log'
+        mov     word [ecx + 4], 's'
+        mov     byte [ebx + LOG_FOLDER_MADE], 1
+        lea     eax, [ebx + LOG_FOLDER]
+.done:  pop     edx
+        pop     ecx
+        pop     ebx
         ret
 
 ; The zero-ended UTF-16 text at edx to ecx, its zero included; ecx = that zero.
@@ -609,7 +720,6 @@ reload_language:
         DELTA
         sub     esp, PATH_SIZE
         mov     edi, esp
-        xor     edx, edx
         call    config_path
         test    eax, eax
         jz      .locale
@@ -672,7 +782,6 @@ reload_torrent:
         test    eax, eax
         jz      .set                    ; no reset: the line is not the player's
         lea     edi, [esp + 4]
-        xor     edx, edx
         call    config_path
         test    eax, eax
         jz      .set
@@ -700,7 +809,7 @@ reload_torrent:
         ret
 
 ; The one-time reset: the original game saved `enable_torrent_seeding on` for
-; every player. RESET_NAME beside user.cfg (both are the Windows user's) says
+; every player. RESET_NAME beside user.cfg (in the game's user folder) says
 ; the line was written `off` once; it is made first and removed again when the
 ; line cannot be written, so the next start tries again. -> eax = 1 when the
 ; reset is done; every other register kept.
@@ -709,7 +818,6 @@ torrent_reset:
         DELTA
         sub     esp, PATH_SIZE
         mov     edi, esp
-        xor     edx, edx
         call    marker_path
         test    eax, eax
         jz      .done
@@ -719,13 +827,7 @@ torrent_reset:
         jne     .reset                  ; there: done before
         call    [ebx + IAT_GetLastError]
         cmp     eax, 2                  ; ERROR_FILE_NOT_FOUND
-        je      .make
-        cmp     eax, 3                  ; ERROR_PATH_NOT_FOUND: no folder yet
         jne     .not
-.make:  mov     dl, 1
-        call    marker_path
-        test    eax, eax
-        jz      .done
         push    0
         push    0x80                    ; FILE_ATTRIBUTE_NORMAL
         push    1                       ; CREATE_NEW
@@ -761,8 +863,8 @@ torrent_reset:
         popad
         ret
 
-; edi = a PATH_SIZE buffer, dl = 1 to make the folder -> RESET_NAME's path
-; beside user.cfg, eax = 1; eax = 0 when there is no Documents folder.
+; edi = a PATH_SIZE buffer -> RESET_NAME's path beside user.cfg, eax = 1;
+; eax = 0 when config_path's is 0.
 marker_path:
         call    config_path
         test    eax, eax
@@ -842,7 +944,6 @@ save_setting:
         mov     [esp + SAVE_VALUE], eax
         mov     dword [esp + SAVE_DONE], 0
         lea     edi, [esp + SAVE_PATH]
-        mov     dl, 1
         call    config_path
         test    eax, eax
         jz      .done
@@ -1983,7 +2084,6 @@ perf_click:
         sub     esp, PERF_LOCALS
         mov     dword [esp + PERF_ON], 0
         lea     edi, [esp + PERF_PATH]
-        xor     edx, edx
         call    config_path
         test    eax, eax
         jz      .menu
@@ -2507,6 +2607,10 @@ comctl32_wide:  dw __utf16__('comctl32.dll'), 0
 tooltips_class: dw __utf16__('tooltips_class32'), 0
 reset_name:     dw __utf16__('launcher_skhid.torrent_reset'), 0
 folder_name:    dw __utf16__('\survarium'), 0
+user_name:      dw __utf16__('\user'), 0
+; the settings copy_settings takes from <Documents>\survarium; an empty name ends them
+settings_names: dw __utf16__('user.cfg'), 0, __utf16__('launcher_skhid.route'), 0
+                dw __utf16__('launcher_skhid.route_played'), 0, __utf16__('launcher_skhid.torrent_reset'), 0, 0
 file_name:      dw __utf16__('\user.cfg'), 0
 new_suffix:     dw __utf16__('.new'), 0
 shell32_name:   db 'shell32.dll', 0
@@ -2517,6 +2621,7 @@ kernel32_name:  db 'kernel32.dll', 0
 user32_name:    db 'user32.dll', 0
 lcid_name:      db 'GetUserDefaultLCID', 0
 move_name:      db 'MoveFileExW', 0
+copy_name:      db 'CopyFileW', 0
 create_name:    db 'CreatePopupMenu', 0
 append_name:    db 'AppendMenuW', 0
 track_name:     db 'TrackPopupMenu', 0

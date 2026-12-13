@@ -1,7 +1,4 @@
 //! A local replay selected in Explorer. No shell command is ever evaluated.
-use alloc::{format, string::String};
-
-pub const PROG_ID: &str = "Skhid.Replay.1";
 
 /// Select the local-file entry point, including Open With / dragging onto the exe.
 pub fn command<S: AsRef<str>>(line: &[S]) -> Option<(&[S], bool)> {
@@ -41,17 +38,6 @@ impl<'a> LocalReplay<'a> {
     }
 }
 
-/// Fully quoted command registered with Explorer. %1 is substituted by Windows.
-pub fn association_command(updater: &str) -> Option<String> {
-    if updater.is_empty()
-        || updater.ends_with('\\')
-        || updater.chars().any(|c| c == '"' || c.is_control())
-    {
-        return None;
-    }
-    Some(format!("\"{updater}\" open-replay \"%1\""))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -61,7 +47,8 @@ mod tests {
     fn explorer_and_drop_commands_keep_one_path_and_game_memory_defaults() {
         let updater = r"C:\My Games\game\binaries\x86\updater_skhid.exe";
         let file = r"D:\Downloaded replays\матч 1.SUR";
-        let registered = association_command(updater).unwrap().replace("%1", file);
+        // The command earlier updaters registered (HKCU keys left as they are).
+        let registered = format!("\"{updater}\" open-replay \"{file}\"");
         for text in [registered, format!("\"{updater}\" \"{file}\"")] {
             let args = args::split(&text);
             let (args, quiet) = command(&args).unwrap();

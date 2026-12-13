@@ -8332,6 +8332,34 @@ va	name	location	role	basis
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+4 / ESP+8 / ESP+0Ch	converter with the id resolver at +0, output tree handle, allocation buffer	observed
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	0x39979C..0x399830	ESI: source interval with its two resource_ptrs. Calls the id resolver at 0x3997B0, retains the first clip directly and writes the id into the new interval's +8	observed
 0x002e25c0	survarium::weapon_core::on_sprint_animation_ended	0x2E25ED	EAX points to both retained sprint resources on the stack. The first is compared with the event clip in EDI after releasing both temporaries.	observed
+0x00336ac0	survarium::user_animations::jump_clip_pair [descriptive]	ECX	the pair to make	observed
+0x00336ac0	survarium::user_animations::jump_clip_pair [descriptive]	EAX	the clip index, of jump_clip_index 0x337660	observed
+0x00336ac0	survarium::user_animations::jump_clip_pair [descriptive]	entry ESP+4	the active clip set (the state selector's +40h)	observed
+0x00337660	survarium::player_logic_stand_jump_state::jump_clip_index [descriptive]	EAX	the base index: 0 a start, as its callers 0x342FA3 and 0x3435A0 pass	observed
+0x00337660	survarium::player_logic_stand_jump_state::jump_clip_index [descriptive]	CL	the stand jump state's byte +198h (LIKELY m_from_right_leg), read for a sprint jump only	observed
+0x00337660	survarium::player_logic_stand_jump_state::jump_clip_index [descriptive]	entry ESP+4	m_jump_type (the state's +190h), 1..12	observed
+0x00341440	survarium::animations_pair::assign [descriptive]	EDI	the pair written (a jump step's +1Ch, jump_logic_state_start's sprint pair +28h)	observed
+0x00341440	survarium::animations_pair::assign [descriptive]	ESI	the pair copied	observed
+0x003422a0	survarium::short_jump_landing_state::on_jump_event [descriptive]	ECX	the state	observed
+0x003422a0	survarium::short_jump_landing_state::on_jump_event [descriptive]	entry ESP+4	the callback params	observed
+0x00337750	survarium::player_logic_crouch_state::movement_clip_pair [descriptive]	EAX	the clip set: the pair of slot [esp+14h] from its crouch tables (+2B8h and +748h, or the aimed ones +390h and +820h when the byte at [esp+0Ch] is set), by animations_pair 0x3377ED, as the stand state's 0x335990 from +108h/+598h and +1E0h/+670h	observed
+0x003388a0	survarium::user_animations::register_animations [descriptive]	EDI	the clip set	observed
+0x003388a0	survarium::user_animations::register_animations [descriptive]	entry ESP+4	the animations registry	observed
+0x003375a0	survarium::player_logic_stand_jump_state::prepare_time_scale [descriptive]	EAX	the stand jump state (+1Ch its player, [+18h]+40h the clip set), as jump_logic_state_prepare::initialize passes its +18h (0x3425C1)	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	entry ESP+4	the calculator to make	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	entry ESP+8	the clip set	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	entry ESP+12	the player	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	at 0x34451D	EAX the first clip of the pair movement_clip_pair 0x335990 made of a stand slot (aimed for the second six), kept in the list; the pair's second is not read	observed
+0x00344440	survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator	at 0x3445AA	EAX the first clip of the pair sprint_clip_pair 0x2DEFA0 made of sprint 0, 2 or 4, kept in the list	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	ECX	the calculator	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	entry ESP+4	the animation state's record, as n_ary_tree::dump_animation_states 0x39EDE0 hands it	observed
+0x00344640	survarium::fwd_animation_interval_end_time_calculator::dump_state	at 0x34466D	EDI the state's current interval (its clip at +0), EAX and ESI the calculator's fifteen clips' begin and end: the clip the tree plays is looked for among the pairs' first clips	observed
+0x00335990	survarium::player_logic_stand_state::movement_clip_pair [descriptive]	at 0x344503	called by the calculator's constructor for the slots 6, 7, 12, 13, 48, 49 of the stand tables, then of the aimed ones (EAX the set, the stack the pair, the aimed byte, the slot)	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	at 0x344590	called by the calculator's constructor for the sprints 0, 2, 4	observed
+0x002ef060	survarium::animations_registry::less	at 0x2EF077	compares the two entries' first clips by name (0xF7200 of each resource, a strcmp), then their second clips by name: the order actualize 0x2EF280 sorts the vector in before it numbers the ids, so an id is its pair's rank among the registered pairs' names	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	at 0x296F60	every pair of a user_animations set: sprint_clip_pair 0x2DF026, jump_clip_pair 0x336B46, the stand and crouch movement pairs 0x335A2D and 0x3377ED, the hit pair 0x330166, register_animation 0x2EF1A6; the indexed reads of the set's first-person tables (+1E0h, +2B8h, +390h, +468h, +480h, +570h) are in those five getters alone	observed
+0x00341780	survarium::short_jump_start_state::on_animation_end	at 0x34178A	the event's clip (params +4) against the first clip of the state's pair (+1Ch); a match sets m_jump_animation_ended (+28h), the state's is_ready_for_transition	observed
+0x00342a50	survarium::jump_logic_state_prepare::on_interval_end	at 0x342A5A	the event's clip (params +4) against the first clip of the state's pair (+1Ch), the sprint pair of 0x34267A	observed
 0x001c89c0	vostok::render::potential_request::cancel_request	EAX	request (mov eax,esi at 0x1543B7). Restores wanted mips and dimensions to resident, clears +44h and +61h	observed
 0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	entry ESP+4	ready vector at scene+210170h	observed
 0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	EDI	source ready entry (0x154DE8)	observed
@@ -8364,3 +8392,10 @@ va	name	location	role	basis
 0x00330890	survarium::hit_animations_selector::on_hit	stack+16	a hit inflictor or 0 (0 skips the whole: 0x3308A1); its vtable slot +8 (position) called at 0x3308CD with ECX the inflictor, the 3 floats it returns turned into the owner's frame (the owner [this+0F8h]); ret 10h	observed
 0x00242ae0	survarium::replay_network_client::attach_to_player	ECX	the replay network client (the delegate 0x218A8F binds it: the console command attach_to_player, kind 1)	observed
 0x00242ae0	survarium::replay_network_client::attach_to_player	stack+4	text: the command's argument, a C string read as a place (sscanf %d at 0x242AF3; a place under 20 with a player: its vtable +5Ch attaches the camera, then first person 0x1F8200)	observed
+0x002e1050	survarium::weapon_core::state_transition_time	ECX	the state's id; XMM0 out the seconds its hands lexeme's weight takes to come in: 8 (melee) 0.1 (0x2E107B), 3 under the tests at 0x2E1089..0x2E109F 0.3, else 0	observed
+0x002e1050	survarium::weapon_core::state_transition_time	EDX	the weapon: +2ECh 0 gives 0.3; +2E8h the other state, 7 on either side gives 0.3 (0x2E1050..0x2E1074)	observed
+0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+0Ch	parameters +4Ch (the melee state passes 0Bh)	observed
+0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+10h	float, parameters +44h: the clip's time scale (the melee state's +138h: its clip's length over melee_time)	observed
+0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+18h	parameters +58h, the bone mask (the melee state: -1 on site with no second context, else 3)	observed
+0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+1Ch	byte, parameters +54h the layer: 1 added over the movement, 0 mixed with it by weight (the melee state: 1 for kick, 0 for kick_sprint; 0x310C58)	observed
+0x00310b10	survarium::weapon_core_melee_state::weapon_and_hands_expression	stack+16	the posture's motion: 3 (a sprint) takes the clip pair at +14Ch (kick_sprint) on layer 0, any other the pair at +144h (kick) on layer 1 (0x310B21, 0x310C06..0x310C7C)	observed

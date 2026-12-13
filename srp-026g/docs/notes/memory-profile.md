@@ -28,9 +28,8 @@ contents"), and the two go together:
 
 ## What it writes, and when
 
-`srp_memory_profile.txt` in the game's user data folder (`Documents\Survarium`,
-the game's `get_user_data_directory` 0x18BD0; under Wine
-`<prefix>/drive_c/users/<user>/Documents/Survarium/`). The file only grows: each
+`srp_memory_profile.txt` in the game's user data folder (`game\user`, the
+game's `get_user_data_directory` 0x18BD0). The file only grows: each
 start of the game appends a `run` line, then its snapshots. A snapshot is taken:
 
 - when a match's world is in (`world_load.loaded`, every one: the first and a resync's);
@@ -67,7 +66,7 @@ Each snapshot has:
 ## Reading it
 
 ```sh
-python3 srp-026g/scripts/memory-profile/analyze.py <prefix>/drive_c/users/<user>/Documents/Survarium/srp_memory_profile.txt
+python3 srp-026g/scripts/memory-profile/analyze.py <game>/user/srp_memory_profile.txt
 ```
 
 It reads the file's last run (`--run N`), prints a line per snapshot, then the last

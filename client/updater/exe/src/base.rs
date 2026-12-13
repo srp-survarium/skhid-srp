@@ -322,7 +322,7 @@ impl Run<'_> {
                     None => "deleting the old resources would not make room either".into(),
                 }
             );
-            let language = win::documents().as_deref().and_then(win::game_language);
+            let language = win::game_language(&self.layout.user_dir);
             let words = base::short_words(language, &self.layout.game_dir, more, download.map(|size| (disk.old, size)));
             self.session.state(state::ERROR);
             let answer = crate::room_box(self.session, &words, download.is_some());

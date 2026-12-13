@@ -238,7 +238,11 @@ impl SqliteRepository {
     /// Open (or create) the database at `path` and bring it to the newest
     /// schema. Refuses a database newer than this code.
     pub fn open(path: &Path) -> Result<Self, PersistError> {
-        let connection = connect(path)?;
+        Self::open_keeping(path, Scratch::Files)
+    }
+
+    fn open_keeping(path: &Path, scratch: Scratch) -> Result<Self, PersistError> {
+        let connection = connect(path, scratch)?;
         migrate(&connection, MIGRATIONS.len())?;
         Ok(Self {
             connection,
@@ -250,13 +254,17 @@ impl SqliteRepository {
     /// `backups/srp-<unix>.db` (the newest [`BACKUPS_KEPT`] are kept). The
     /// copy is made with `VACUUM INTO`, so it holds what the write-ahead log
     /// had too.
-    pub fn open_with_backup(path: &Path, backups: &Path) -> Result<Self, PersistError> {
+    pub(crate) fn open_with_backup(
+        path: &Path,
+        backups: &Path,
+        scratch: Scratch,
+    ) -> Result<Self, PersistError> {
         if path.exists() {
-            let connection = connect(path)?;
+            let connection = connect(path, scratch)?;
             check_version(&connection)?;
             backup(&connection, backups);
         }
-        Self::open(path)
+        Self::open_keeping(path, scratch)
     }
 
     /// The schema version of the file.
@@ -265,11 +273,34 @@ impl SqliteRepository {
     }
 }
 
+/// Where a connection keeps what SQLite would put in a temporary file (a
+/// sort that outgrows its memory, a statement's journal).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Scratch {
+    /// SQLite's own way, files in the system's temporary folder: the real
+    /// server's, whose sorts and migrations may be larger than its memory.
+    Files,
+    /// In memory: `srp_offline`'s, which writes nothing outside the game
+    /// folder (its database is one player's).
+    Memory,
+}
+
+impl Scratch {
+    /// `PRAGMA temp_store`'s value.
+    pub(crate) fn temp_store(self) -> &'static str {
+        match self {
+            Scratch::Files => "DEFAULT",
+            Scratch::Memory => "MEMORY",
+        }
+    }
+}
+
 /// A connection to srp.db, for the account store and the 0.26g tables alike.
 /// Every one knows the collation of the nickname index: without it SQLite
 /// refuses a write to `accounts` and a `VACUUM`.
-pub(crate) fn connect(path: &Path) -> Result<Connection, PersistError> {
+pub(crate) fn connect(path: &Path, scratch: Scratch) -> Result<Connection, PersistError> {
     let connection = Connection::open(path)?;
+    connection.pragma_update(None, "temp_store", scratch.temp_store())?;
     crate::nickname_key::sqlite_collation(&connection)?;
     let _mode: String = connection.query_row("PRAGMA journal_mode = WAL", [], |row| row.get(0))?;
     connection.execute_batch(

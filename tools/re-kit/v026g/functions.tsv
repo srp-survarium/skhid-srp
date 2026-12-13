@@ -2823,6 +2823,15 @@ va	status	ref_021d	name
 0x00336a90	reviewed		survarium::player_logic_stand_sprint_state::is_ready_for_transition
 0x00337040	reviewed		survarium::player_logic_stand_jump_state::initialize
 0x002defa0	observed		survarium::user_animations::sprint_clip_pair
+0x00336ac0	observed		survarium::user_animations::jump_clip_pair [descriptive]
+0x00337660	observed		survarium::player_logic_stand_jump_state::jump_clip_index [descriptive]
+0x00341440	observed		survarium::animations_pair::assign [descriptive]
+0x003422a0	observed		survarium::short_jump_landing_state::on_jump_event [descriptive]
+0x00337750	observed		survarium::player_logic_crouch_state::movement_clip_pair [descriptive]
+0x003388a0	observed		survarium::user_animations::register_animations [descriptive]
+0x003375a0	observed		survarium::player_logic_stand_jump_state::prepare_time_scale [descriptive]
+0x00344440	observed		survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator
+0x00344640	observed		survarium::fwd_animation_interval_end_time_calculator::dump_state
 0x00072e90	verified		btCollisionObject::setCollisionShape
 0x00072eb0	reviewed		btTransformUtil::calculateVelocity
 0x00072fb0	reviewed		btTransformUtil::calculateDiffAxisAngle
@@ -3125,3 +3134,4 @@ va	status	ref_021d	name
 0x0019d610	observed		vostok::render::spot_light_effect<0,1>::compile
 0x0019da50	observed		vostok::render::spot_light_effect<1,0>::compile
 0x0019de90	observed		vostok::render::spot_light_effect<1,1>::compile
+0x00018bd0	reviewed		vostok::engine::engine_world::get_user_data_directory

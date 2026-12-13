@@ -91,7 +91,7 @@ def check(data, delta):
 def main():
     original = Path(sys.argv[1]).read_bytes()
     patched, _ = L.build(original, L.code())
-    C.use_documents(C.DOCUMENTS_FOLDERS[0])
+    C.use_game(C.GAME_FOLDERS[0])
     for delta in (0, 0x100000):
         print(f'base+{delta:#x}: {check(bytes(patched), delta)} updater state cases pass')
     print('ALL DOWNLOAD STATE CASES PASSED')

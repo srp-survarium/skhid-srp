@@ -16,8 +16,8 @@
 
 A pose is put together as the game does (docs/notes/weapon-hands.md): the set's first-person clip,
 the gun's hands idle clip added on it (a bone's turn after the base's, translations added), the gun's
-own skeleton on the player's `Weapon` bone turned half a turn about Y, the view from the rig's
-camera. The columns: "0.26g now" (the body clip, which the first view plays today), the donor (its
+own skeleton on the player's `Weapon` bone with its contact bones at the stance's hands (`Scene.hung`),
+the view from the rig's camera. The columns: "0.26g now" (the body clip, which the first view plays today), the donor (its
 first-person clip on its own rig, from its own camera, with its own reference hands clip if the set
 has one; 0.21d hangs the gun from `Weapon` as 0.26g does: its rifle stance's hands are on `Weapon`
 where 0.26g's are, to 0.1 mm) and "port" (the pack's clip). Out, per gun and clip: <gun>_<group>_<clip>.png (a strip, a row a column) and, with
@@ -126,8 +126,24 @@ class Scene:
             pose = clips.world_pose(clips.local_pose(clips.parse_clip(self.read(idle + '.b-spline'))[0], gun_names, 0),
                                     parents, gun_names)
             added = handling.Motion(self.read(hands + '.b-spline'), self.names) if hands else None
-            self.guns[name] = (meshes, pose, added)
+            self.guns[name] = (meshes, pose, added, self.hung(name, pose, added))
         return self.guns[name]
+
+    def hung(self, name, pose, added):
+        """The gun's skeleton on the player's `Weapon` bone: where its contact bones meet the hands of
+        its own stance (0.26g's clips put the hands on them). That is half a turn about Y for most
+        guns; the AK-74N's and the PKP's item clips stand on the bone as they are."""
+        local = self.motion(self.live, make_pack.STAND).local(0.0)
+        if added is not None:
+            for bone, (r, p) in added.local(0.0).items():
+                local[bone] = (local[bone][0] @ r, local[bone][1] + p)
+        world = self.rig.world(local)
+        gap = lambda turn: max(float(np.linalg.norm((handling.matrix(*pose[side.lower() + '_hand_cont']) @ turn @ world[handling.GUN]
+                                                     - world[side + 'Hand'])[3, :3])) for side in handling.SIDES)
+        turn = min((handling.matrix(clips.rotation([0, math.pi, 0]), [0, 0, 0]), np.eye(4)), key=gap)
+        if gap(turn) > 0.002:
+            raise ValueError('%s: its stance does not hold it by its contact bones (%.0f mm off)' % (name, 1000 * gap(turn)))
+        return turn
 
     def motion(self, tree, name, donor=False):
         header = {'event_header': self.spec.event_header} if donor else {}
@@ -173,8 +189,8 @@ class Scene:
             for bone, (r, p) in added.local(0.0).items():
                 local[bone] = (local[bone][0] @ r, local[bone][1] + p)
         world = rig.world(local)
-        _, gun_pose, _ = self.gun(gun)
-        root = handling.matrix(clips.rotation([0, math.pi, 0]), [0, 0, 0]) @ world[handling.GUN]
+        _, gun_pose, _, hung = self.gun(gun)
+        root = hung @ world[handling.GUN]
         split = lambda bones: {n: (m[:3, :3], m[3, :3]) for n, m in bones.items()}
         gun_world = {n: handling.matrix(r, p) @ root for n, (r, p) in gun_pose.items()}
         return split(world), split(gun_world), root, rig.eye(world)

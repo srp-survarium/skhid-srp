@@ -3119,7 +3119,6 @@ va	status	ref_021d	name
 0x00301cb0	inferred-medium		survarium::victory_item_core::activate_physics
 0x00332440	inferred-medium		survarium::ammo_data::load
 0x00332440	inferred-high		survarium::weapon_ammunition_params::weapon_ammunition_params
-0x00018bd0	observed		vostok::engine::engine_world::get_user_data_directory
 0x0032e3e0	inferred-medium		survarium::bullet::apply_hit_impulse
 0x00127c30	inferred-medium		vostok::render::skeleton_combined_cook_data::skeleton_combined_cook_data
 0x00127cb0	inferred-medium		vostok::render::skeleton_combined_cook_data::part::part
@@ -4204,3 +4203,4 @@ va	status	ref_021d	name
 0x002d4640	inferred-medium		survarium::game_world_core::link_game_event_history_item
 0x00330890	inferred-medium		survarium::hit_animations_selector::on_hit
 0x00242ae0	inferred-high		survarium::replay_network_client::attach_to_player
+0x002e1050	inferred-medium		survarium::weapon_core::state_transition_time [descriptive]

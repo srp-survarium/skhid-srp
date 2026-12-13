@@ -51,24 +51,13 @@ impl Path {
     }
 }
 
-/// `<Documents>\survarium\user.cfg` as the engine finds its user folder
-/// (SHGetFolderPathA CSIDL_PERSONAL, 0x18BD0; client_patch.md "The user
-/// folder"), read whole (at most 64 KiB) into the static buffer, handed to
-/// `f`. None when there is no such file.
-pub fn with_user_cfg<R>(_: &Thread, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
-    const CSIDL_PERSONAL: u32 = 5;
+/// user.cfg of the game's user folder (patch 390, `vostok::user_folder`),
+/// read whole (at most 64 KiB) into the static buffer, handed to `f`. None
+/// when there is no such file.
+pub fn with_user_cfg<R>(thread: &Thread, f: impl FnOnce(&[u8]) -> R) -> Option<R> {
     let mut path = Path { bytes: [0; PATH_ROOM], len: 0 };
-    // SAFETY: SHGetFolderPathA writes at most MAX_PATH (260) bytes and its
-    // NUL into the 512 given (the delay-loaded slot: its helper loads
-    // shell32 at the first call, as the engine's own call does).
-    let found = unsafe {
-        (raw::engine_sh_get_folder_path_a)(null_mut(), CSIDL_PERSONAL, null_mut(), 0, path.bytes.as_mut_ptr())
-    };
-    if found != 0 {
-        return None;
-    }
-    path.len = path.bytes.iter().position(|&b| b == 0)?;
-    path.push(b"\\survarium\\user.cfg")?;
+    path.push(super::user_folder::path(thread))?;
+    path.push(b"\\user.cfg")?;
     const GENERIC_READ: u32 = 1 << 31;
     const SHARE_ALL: u32 = 7;
     const OPEN_EXISTING: u32 = 3;
