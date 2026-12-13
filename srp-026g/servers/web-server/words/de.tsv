@@ -1193,6 +1193,9 @@ No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet e
 One hit reaches the cap: the roll does nothing for this gun	Ein Treffer erreicht das Maximum: die Modifikation bringt dieser Waffe nichts
 Never at the cap at its rate of fire	Bei ihrer Feuerrate nie am Maximum
 Hits to the cap: {without}, with {roll}: {with}	Treffer bis zum Maximum: {without}, mit {roll}: {with}
+One hit reaches the cap	Ein Treffer erreicht das Maximum
+Hits to the cap: {n}	Treffer bis zum Maximum: {n}
+The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Das Ziel läuft {run} vorwärts, {strafe} seitwärts; eine Kugel alle {gap} ({rpm})
 At {rpm}, hits within {window}: at most {n}	Bei {rpm} Treffer innerhalb {window}: höchstens {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Ein Treffer: Schaden nach Rüstung × Anteil des Körperteils geht in seinen Pool, × sein Schmerzanteil in den Schmerz; Schmerzmittel senken den Schmerzanteil
 A hit: stamina −{base} × {k} = −{drain}	Ein Treffer: Ausdauer −{base} × {k} = −{drain}
