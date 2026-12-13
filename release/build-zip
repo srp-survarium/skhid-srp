@@ -190,8 +190,7 @@ if ! (cd "$work/src" && nix develop ./srp-026g -c bash srp-026g/client-voice/bui
 fi
 say "building srp_offline.exe (log: $work/offline.log) ..."
 # The offline server (docs/notes/offline-mode.md): the launcher's OFFLINE starts it.
-if ! offline_exe=$(cd "$work/src" && nix develop ./srp-026g -c bash srp-026g/servers/srp/build-offline.sh 2>"$work/offline.log" | tail -n 1) ||
-    [[ ! -f $offline_exe ]]; then
+if ! offline_exe=$(cd "$work/src" && nix develop ./srp-026g -c bash srp-026g/servers/srp/build-offline.sh 2>"$work/offline.log" | tail -n 1); then
     tail -n 30 "$work/offline.log" >&2
     die "srp_offline.exe's build failed (log: $work/offline.log)"
 fi

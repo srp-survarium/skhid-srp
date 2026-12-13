@@ -342,7 +342,7 @@ pub fn id_key(dir: &std::path::Path) -> Result<[u8; 32], String> {
         Err(error) => return Err(format!("can't read {}: {error}", path.display())),
     }
     let mut key = [0; 32];
-    getrandom::getrandom(&mut key).map_err(|error| format!("no random key: {error}"))?;
+    getrandom::getrandom(&mut key).expect("the system's random bytes");
     std::fs::create_dir_all(dir)
         .map_err(|error| format!("can't make {}: {error}", dir.display()))?;
     let mut options = std::fs::OpenOptions::new();
