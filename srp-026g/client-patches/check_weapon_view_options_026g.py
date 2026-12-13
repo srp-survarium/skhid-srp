@@ -180,6 +180,35 @@ def check_movement(r, setting, world, expect):
         expect(True, "the simulation's pair, view selection, the drawn clip by the gun's set, retention, the lobby's idle")
 
 
+def jump_step_ends(r):
+    """A rifle's jump on the game's own path: `jump_clip_pair` (0x336AC0) of a set whose jump 0 has a
+    clip of the pack over its body clip, the pair kept by a jump step (+1Ch, as 0x341440 copies it),
+    and `short_jump_start_state::on_animation_end` (0x341780) given the event of the body clip, the
+    one the tree plays. Whether the step ended (+28h and the event's +24h)."""
+    at = 0x42000000
+    r.emu.mem_map(at, 0x10000)
+    clips, pair, step, event, first, body, entry, name = (at + v for v in range(0, 0x8000, 0x1000))
+    r.word(clips + 0x480, first)
+    r.word(clips + 0x910, body)
+    r.word(first + 0xB0, entry)
+    r.word(entry + 8, name)
+    r.emu.mem_write(name, b"resources/animations/single/weapons/srp_handling_021/rifles/stand/jump/on_site" + bytes(1))
+    for res in (first, body):
+        r.word(res + 0xDC, 3)
+    regs, advance = r.call_at(0x336AC0, (clips,), {EAX: 0, ECX: pair})
+    assert advance == 8 and regs[EAX] == pair and r.read(pair + 4) == body
+    assert r.read(first + 0xDC) + r.read(body + 0xDC) == 8
+    r.word(step + 0x1C, r.read(pair))
+    r.word(step + 0x20, r.read(pair + 4))
+    r.word(event + 4, body)
+    r.emu.mem_write(event + 0x22, b"\x01")
+    regs, advance = r.call_at(0x341780, (event,), {ECX: step})
+    assert advance == 8 and regs[EAX] == 0
+    ended = r.read(step + 0x28, 1), r.read(event + 0x24, 1)
+    assert ended in ((b"\x00", b"\x00"), (b"\x01", b"\x01")), ended
+    return ended[0] == b"\x01"
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -234,6 +263,8 @@ def main():
                and count == saves and (new.read(world[3], 1) == b"\x01") == want,
                f"{WORLD} with {argument!r}: {int(want)}, user.cfg written {saves} time(s), answered")
     check_movement(new, handling[3], world[3], expect)
+    expect(jump_step_ends(new) and not jump_step_ends(old),
+           "a jump's pair from jump_clip_pair ends its step on the body clip's event; the original exe's does not")
     invokes, count = new.callback("srp_weapon_view_texts")
     expect(invokes == [(language.MOVIE, "root.srp_weapon_view_texts",
                         tuple(LABELS[key] for key in ("st_srp_weapon_view_heading", "st_srp_sight_distance_note",

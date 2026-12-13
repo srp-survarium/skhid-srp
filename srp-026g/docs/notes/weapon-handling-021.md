@@ -190,11 +190,29 @@ tree, the restored tree and the sprint wait each turned to the body clip (0x3997
 plays, so in the local match of 2026-12-13 a jump off the ground stayed in its start step
 (the player hung in the air 20 s, `m_jump_animation_ended` clear, until he died) and a
 sprint jump stayed in its run-up with the sprint wait set (40 s and 84 s, no shot). And
-with those waits turned too (0x34178A, 0x3422AE, 0x342A5A), the pairs themselves still
-differed from revision 96's: the aimed and the crouched runs name one body clip for
-moving and for firing, one pair and one id there, two with the pack (24 such in each
-set), and a rifle's and a pistol's run were one pair, two with the pack. 141 pairs of the
-three sets (rifles, pistols, the PKP's copy) became 250, and the ids of all of them moved.
+with those waits turned too (0x34178A, 0x3422AE, 0x342A5A), a sprint jump's run-up was
+still mistimed, because the game also reads a pair's first clip where no wait is:
+
+- The run-up's time scale is made when the step starts (`jump_logic_state_prepare::initialize`
+  0x3425C7 calls 0x3375A0, the result kept at +28h and saved in the world). 0x3375A0 builds a
+  `fwd_animation_interval_end_time_calculator` (0x344440) and runs it over the player's tree
+  (`dump_animation_states` 0x2D78B0). Its list is the **first** clips of 15 pairs: the stand and
+  the aimed stand slots 6, 7, 12, 13, 48, 49 (the forward, forward-right and forward-left runs
+  and their fire slots, by 0x335990, read at 0x34451D) and the sprints 0, 2, 4 (by 0x2DEFA0,
+  read at 0x3445AA).
+- `dump_state` (0x344640) looks for the clip the tree's node plays among them (0x34466D). Found,
+  it takes A, the seconds left of that clip's interval, and B, a float of the node (+234h); the run-up's
+  time scale is (A / C + B) / 2, C `jump_prepare_interval_length` (0.040 in `startup.cfg`), so the
+  run-up lasts 2AC / (A + BC), under 80 ms.
+- With the pack's clips first in those pairs the tree's body clip was never among them: A stayed 0
+  and B 1, the time scale a constant 0.5 (the 0.5 of every saved run-up of that match), and the
+  run-up played what was left of the sprint's interval at half speed, up to 0.6 s (an interval is 9
+  frames).
+
+The pairs also were not revision 96's in what a world holds: the aimed and the crouched runs
+name one body clip for moving and for firing, one pair and one id there, two with the pack (24
+such in each set), and a rifle's and a pistol's run were one pair, two with the pack. 141 pairs
+of the three sets (rifles, pistols, the PKP's copy) became 250, and the ids of all of them moved.
 
 The picture is chosen at the draw alone:
 
@@ -219,10 +237,18 @@ The picture is chosen at the draw alone:
 - `tools/check hud-options footsteps` runs the client code in Unicorn with a gun's clip set
   whose slots hold independent resources. It checks the pair `animations_pair` makes (the
   body clip twice for a clip of the pack, by its name with and without `resources/`, any
-  other pair as the game's, the reference counts), the view selection (a dead player, no
+  other pair as the game's, the reference counts), a jump's pair from `jump_clip_pair` on that
+  set and the jump's step ending on the body clip's event (on the original exe with the same
+  set it does not), the view selection (a dead player, no
   gun), the drawn clip by the set, the lobby idle during a second map load and footstep timing.
 - The final content edit compares the duration, events, bone names and unchanged tracks of
   all 152 alternate clips against their movement slots after earlier edits.
+- **The acceptance test in a game**, with a rifle, the option off and then on. Sprint and jump: the
+  saved worlds' `Prepare.time_scale` (srp-validate's `JumpStep::Prepare`) is (1 + A / 0.04) / 2 of
+  the sprint's interval left at the press (A up to 0.3 s), another value each jump, never a
+  constant 0.5. Jump on the spot and from a run: the landing step comes 16 steps (800 ms) after
+  the jump's clip starts, the take-off at its frame 6 and twelve steps in the air (`jump_arc.rs`,
+  `AIR_STEPS`). A shot follows each landing.
 - In a local match, compare forward and sideways movement, crouched movement, sprint and
   landing with the setting off and on. Jump on the spot, while running each way and out
   of a sprint, and shoot after each landing. Check the PKP arm through each sprint and the

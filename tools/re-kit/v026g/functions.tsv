@@ -2829,6 +2829,9 @@ va	status	ref_021d	name
 0x003422a0	observed		survarium::short_jump_landing_state::on_jump_event [descriptive]
 0x00337750	observed		survarium::player_logic_crouch_state::movement_clip_pair [descriptive]
 0x003388a0	observed		survarium::user_animations::register_animations [descriptive]
+0x003375a0	observed		survarium::player_logic_stand_jump_state::prepare_time_scale [descriptive]
+0x00344440	observed		survarium::fwd_animation_interval_end_time_calculator::fwd_animation_interval_end_time_calculator
+0x00344640	observed		survarium::fwd_animation_interval_end_time_calculator::dump_state
 0x00072e90	verified		btCollisionObject::setCollisionShape
 0x00072eb0	reviewed		btTransformUtil::calculateVelocity
 0x00072fb0	reviewed		btTransformUtil::calculateDiffAxisAngle
