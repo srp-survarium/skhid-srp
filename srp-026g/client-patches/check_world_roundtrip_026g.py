@@ -217,6 +217,10 @@ OWN_CHECKS = {
                    "tank's m_amount_ms, always written (the players section; srp-validate's OxygenTank reads them); "
                    "technical_skills::OxygenRush's and TankUse's tests and srp-validate's parse",
     (0x33E82F, 7): "technical.tank_load: as technical.tank_save, checked against the stream's end",
+    (0x3320AB, 5): "recoil.saved (patch 274): the run's streak, a byte after a weapon's recoil shot fields "
+                   "(none without a shot), the patch's own for a weapon with recoil keys and 0 for another "
+                   "(srp-validate's Shot reads it); check_recoil_026g.py saves and loads it and fires on from it",
+    (0x332135, 5): "recoil.world_loaded: as recoil.saved, checked against the stream's end",
 }
 CODEC = re.compile(r"::(de)?serialize")
 CODEC_ALSO = {0x32BBC0: "survarium::bullet::bullet (the bullet loader)",

@@ -13,13 +13,20 @@ Requires Python `unicorn`. In the patched exe, on made-up weapons:
   and left by its own `ret` and `ret 4` with every register kept: after
   each, the calculator's fields (the generator's seed, the last shot, the
   recoil, its speeds, the controller's error and integral) against the rule
-  written out here, the game's own pow (0x3A9B0) run as it is.
+  written out here, the game's own pow (0x3A9B0) run as it is;
+- the calculator's serialize at its end (`recoil.saved`, 0x3320AB, to its
+  `ret`) and deserialize after a shot's fields (`recoil.world_loaded`,
+  0x332135, to its `ret`): the run's streak after them, the game's byte
+  writer stubbed, a reader of ours.
 
 Checked: a stock weapon's held trigger at 650 a minute (shots inside the
 ticks) and its way back; a weapon whose config has every new key, from the
-hip and aimed and crouched, a first shot and the ones after it; a tick of
-a weapon not fired changes nothing; a weapon destroyed is stock again at
-its address.
+hip and aimed and crouched, a first shot and the ones after it (each axis's
+growth: the top's and the right's up, the left's down, to their limits); a
+tick of a weapon not fired changes nothing; the streak saved (a byte after a
+shot's fields, 0 for a weapon without keys, nothing for one not fired) and
+loaded (the next shot's kicks go on from it); a weapon destroyed is stock
+again at its address.
 """
 import math
 import os
@@ -29,7 +36,7 @@ import sys
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # a span hook's bytes (patch_026g.RUST_HOOKS)
 
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EDI, UC_X86_REG_ESI
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_ESI
 
 import patch_026g as base
 import check_hide_ui_026g as hide
@@ -37,6 +44,7 @@ import check_second_sights_026g as sights
 
 LOADED, LOADED_AFTER = 0x2DF2AF, 0x2DF2B6
 SHOT, TICK = 0x331C50, 0x331A50
+SAVED, WORLD_LOADED = 0x3320AB, 0x332135
 GUN = sights.WEAPONS + 0x2000 * 6
 CALC, PARAMETERS = GUN + 0x468, GUN + 0x430
 CLIPS, POSTURE = GUN + 0x1800, GUN + 0x1900
@@ -45,7 +53,10 @@ TOP, SIDE, STEP = 63.735, 21.48, 50
 # min/max left, right (config numbers over 21.48), top (over 63.735), shake; shake_time_scale, power, P, I, D
 RANGES = (1.4 / SIDE, 1.8 / SIDE, 1.2 / SIDE, 2.0 / SIDE, 1.8 / TOP, 2.2 / TOP, 0.8, 1.0)
 POWER, GAINS = 0.8, (5.0, 10.0, 0.0)
-STOCK = dict(delay=50, limit=1.0, first_after=300, first=1.0, aimed=1.0, crouch=1.0, kick=None)
+# a limit in units, None for none (every kick whole); a growth (per shot, its limit or None), None for none
+NO_GROWTH = dict(top=None, left=None, right=None)
+STOCK = dict(delay=50, limit=1.0, side_limit=1.0, shake_limit=1.0, first_after=300, first=1.0, growth=NO_GROWTH,
+             aimed=1.0, crouch=1.0, kick=None)
 
 
 def f32(value):
@@ -73,20 +84,39 @@ class Model:
                                    (RANGES[2:4], RANGES[0:2], RANGES[4:6], RANGES[6:8]))
         tuning, before = self.tuning, self.fired
         first = before is None or at - before["shot"] >= tuning["first_after"]
-        scale = (tuning["first"] if first else 1.0) * (tuning["aimed"] if aimed else 1.0) * (tuning["crouch"] if crouched else 1.0)
+        streak = 0 if first else min(before["streak"] + 1, 255)
+
+        def run(growth):
+            if growth is None:
+                return tuning["first"] if streak == 0 else 1.0
+            per, limit = growth
+            grown = tuning["first"] + streak * per
+            if limit is not None:
+                grown = min(grown, limit) if per > 0 else max(grown, limit)
+            return max(grown, 0.0)
+
+        held = (tuning["aimed"] if aimed else 1.0) * (tuning["crouch"] if crouched else 1.0)
+        growth = tuning["growth"]
+        if growth["left"] is None and growth["right"] is None:
+            side, side_scale = right - left, run(None) * held
+        else:
+            side, side_scale = right * run(growth["right"]) - left * run(growth["left"]), held
+        scales = (side_scale, run(growth["top"]) * held, run(None) * held)
         now = [0.0] * 3 if before is None else before["at"]
         ahead = 0.0 if before is None else max(0, before["shot"] + self.kick - ticked) / 1000.0
         heading = now if before is None else [now[i] + before["speed"][i] * ahead for i in range(3)]
-        so_far = (abs(heading[0]), min(max(heading[1], 0.0) / tuning["limit"], 1.0), heading[2])
-        drawn = (right - left, top, shake)
+        so_far = (abs(heading[0]), max(heading[1], 0.0), heading[2])
+        limits = (tuning["side_limit"], tuning["limit"], tuning["shake_limit"])
+        kept = [1.0 if limits[i] is None else 1.0 - min(so_far[i] / limits[i], 1.0) ** POWER for i in range(3)]
+        drawn = (side, top, shake)
         low = (-1.0, -1.0, 0.0)
-        target = [min(1.0, max(low[i], heading[i] + drawn[i] * (1.0 - so_far[i] ** POWER) * scale)) for i in range(3)]
+        target = [min(1.0, max(low[i], heading[i] + drawn[i] * kept[i] * scales[i])) for i in range(3)]
         left_ms = at + self.kick - ticked
         if left_ms > 0:
             speed = [(target[i] - now[i]) / (left_ms / 1000.0) for i in range(3)]
         else:
             now, speed = target, [0.0] * 3
-        self.fired = dict(shot=at, at=list(now), speed=speed, error=[0.0] * 3, integral=[0.0] * 3)
+        self.fired = dict(shot=at, at=list(now), speed=speed, error=[0.0] * 3, integral=[0.0] * 3, streak=streak)
 
     def tick(self, start, now):
         fired = self.fired
@@ -143,6 +173,33 @@ class Run(sights.Run):
         _, out, esp, _ = self.site(start, (hide.SENTINEL,), regs, frame)
         assert esp == hide.STACK + 0x9000 + 4 + 4 * len(arguments), hex(esp)
         assert out == {**hide.GAME, **regs}, {hex(r): hex(v) for r, v in out.items()}
+
+    def saved(self):
+        """serialize's end, `pop ebx / add esp,8 / ret`, from `recoil.saved`: the bytes the patch
+        writes after the calculator's own."""
+        self.written.clear()
+        frame = {0: bytes(12), 12: struct.pack("<I", hide.SENTINEL)}
+        regs = {UC_X86_REG_EDI: CALC, UC_X86_REG_ESI: sights.WRITER}
+        _, out, esp, _ = self.site(SAVED, (hide.SENTINEL,), regs, frame)
+        assert esp == hide.STACK + 0x9000 + 16, hex(esp)
+        assert {r: v for r, v in out.items() if r != UC_X86_REG_EBX} == \
+            {r: v for r, v in {**hide.GAME, **regs}.items() if r != UC_X86_REG_EBX}, out
+        return bytes(self.written)
+
+    def world_loaded(self, stream):
+        """deserialize after a shot's fields, `mov [eax+44h],esi / pop esi / ret`, from
+        `recoil.world_loaded` over `stream`: how many bytes the patch read."""
+        at, reader = self.block(len(stream) + 4), self.block(12)
+        self.emu.mem_write(at, stream)
+        for offset, value in ((0, at), (4, at), (8, len(stream))):
+            self.word(reader + offset, value)
+        integral_z = self.read(CALC + 0x44)
+        frame = {0: struct.pack("<II", 0x05050505, hide.SENTINEL)}
+        regs = {UC_X86_REG_EAX: CALC, UC_X86_REG_ECX: reader, UC_X86_REG_ESI: integral_z}
+        _, _, esp, _ = self.site(WORLD_LOADED, (hide.SENTINEL,), regs, frame)
+        assert esp == hide.STACK + 0x9000 + 8, hex(esp)
+        assert self.read(CALC + 0x44) == integral_z
+        return self.read(reader + 4) - at
 
     def state(self):
         seed, shot = struct.unpack("<II", self.read(CALC + 4, 8))
@@ -204,9 +261,12 @@ def main():
     print(f"ok a stock weapon at 650 a minute: 12 shots and the way back as the rule has them, each "
           f"tick and shot; {climb:.1f} of the config's degrees up with the trigger held")
 
-    keys = dict(compensation_delay=0.2, recoil_limit=10.0, first_shot_recoil_scale=2.0, first_shot_reset_time=0.2,
-                aimed_recoil_scale=0.5, crouch_recoil_scale=0.8, kick_time=0.03)
-    tuned = dict(delay=200, limit=10.0 / TOP, first_after=200, first=2.0, aimed=0.5, crouch=0.8, kick=30)
+    keys = dict(compensation_delay=0.2, recoil_limit=10.0, side_recoil_limit=3.0, shake_recoil_limit=0.0,
+                first_shot_recoil_scale=2.0, first_shot_reset_time=0.2, top_recoil_growth=0.25,
+                top_recoil_growth_limit=3.0, left_recoil_growth=-0.1, left_recoil_growth_limit=0.5,
+                right_recoil_growth=0.1, aimed_recoil_scale=0.5, crouch_recoil_scale=0.8, kick_time=0.03)
+    tuned = dict(delay=200, limit=10.0 / TOP, side_limit=3.0 / SIDE, shake_limit=None, first_after=200, first=2.0,
+                 growth=dict(top=(0.25, 3.0), left=(-0.1, 0.5), right=(0.1, None)), aimed=0.5, crouch=0.8, kick=30)
     for aimed, crouched in ((False, False), (True, False), (True, True)):
         r.weapon(600, seed=7, aimed=aimed, crouched=crouched)
         r.loaded(keys)
@@ -215,6 +275,26 @@ def main():
         # a second burst after the first's way back: its first shot a first shot again
         r.fire(model, 600, shots=3, until=400, aimed=aimed, crouched=crouched, start=14_050)
     print("ok a weapon with every new key: from the hip, aimed, aimed and crouched; two bursts")
+
+    r.weapon(600, seed=7)
+    r.loaded(keys)
+    assert r.saved() == b"", "a weapon not fired saves no streak"
+    model = Model(600, tuned, 7)
+    r.fire(model, 600, shots=3, until=200)
+    assert r.saved() == bytes([2]), "the third shot of a run"
+    assert r.world_loaded(bytes([9, 0xAA])) == 1
+    model.fired["streak"] = 9
+    r.fire(model, 600, shots=1, until=0, start=10_250)
+    assert model.fired["streak"] == 10 and r.saved() == bytes([10]), "the loaded run goes on"
+    r.weapon(600, seed=7)
+    r.loaded({})
+    model = Model(600, STOCK, 7)
+    r.fire(model, 600, shots=3, until=200)
+    assert r.saved() == bytes([0]), "a weapon without keys keeps no streak"
+    assert r.world_loaded(bytes([4])) == 1
+    r.fire(model, 600, shots=1, until=0, start=10_250)
+    print("ok the streak saved after a shot's fields and loaded: the run goes on from it; 0 without keys, "
+          "nothing for a weapon not fired")
 
     r.destroyed(GUN)
     r.weapon(600, seed=7)
