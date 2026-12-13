@@ -14,7 +14,7 @@
 //! - [`camera`]: the death camera's follow of a tumbling head.
 
 #![no_std]
-#![feature(core_float_math)]
+#![feature(core_float_math, portable_simd)]
 
 pub mod body;
 pub mod camera;
