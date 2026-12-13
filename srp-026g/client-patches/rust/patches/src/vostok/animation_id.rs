@@ -17,6 +17,7 @@ use core::ffi::CStr;
 
 use super::context::{Context, Reg};
 use super::hook::Thread;
+use super::sync::Lock;
 use super::ui::c_string;
 use super::world::read;
 use crate::raw;
@@ -110,102 +111,40 @@ unsafe fn clip<'t>(resource: raw::ManagedResource) -> Clip<'t> {
     Clip { address: resource.address(), name }
 }
 
-/// The fresh tree stores a direct resource after resolving the pair's id.
-/// Keep both inputs intact for subsequent lookups. The engine retains EAX.
-pub(crate) fn new_interval(ctx: &mut Context<'_>) {
-    // SAFETY: the converter holds both resources of the source interval.
-    let Some(key) = (unsafe { raw::site::animations_new_interval::key(ctx) }) else { return };
-    // SAFETY: the two resource_ptrs at the start of the interval are the
-    // pair just passed to the id resolver at 0x3997B0.
-    if let Some(body) = unsafe { converted_body(key) } {
-        ctx.set_reg(Reg::Eax, body.address());
-    }
-}
+/// The slots of a locomotion set's block: stand, aimed_stand, crouch and
+/// aimed_crouch 54 each, sprint 6, jump 60, stand_hit 8 (0x3388AB..0x3388E6).
+const SLOTS: usize = 290;
 
-/// Compare the end event to the clip that actually played. The engine
-/// still checks the sprint direction and current state and releases both
-/// resources through its own stack slots.
-pub(crate) fn sprint_end(ctx: &mut Context<'_>) {
-    // SAFETY: sprint_clip_pair just constructed both handles on this stack.
-    let Some(key) = (unsafe { raw::site::animations_sprint_end::key(ctx) }) else { return };
-    // SAFETY: both resources remain held until after the load at 0x2E25ED.
-    if unsafe { converted_body(key) }.is_some() {
-        ctx.set_reg(Reg::Eax, key.address() + 4);
-    }
-}
-
-/// A jump step waits for its pair's clip as the sprint wait does: the tree
-/// played a converted pair's original, so the step's event names that. Any
-/// other event is left to the engine's own comparison.
+/// A first-person clip of the optional 0.21 movement pack.
 ///
 /// # Safety
-/// `step` and `event` are the callback's live state and event.
-unsafe fn original_ended(step: raw::JumpStep, event: raw::AnimationCallbackParams) -> bool {
-    // SAFETY: the step holds both resources of its pair while it is the
-    // machine's state, and the event its clip through the callback.
-    let (body, ended) = unsafe { (converted_body(step.clips()), event.animation()) };
-    body.zip(ended).is_some_and(|(body, ended)| body.address() == ended.address())
+/// `resource` is a live resource.
+unsafe fn drawn_only(resource: raw::ManagedResource) -> bool {
+    // SAFETY: the caller's.
+    let Some(path) = (unsafe { clip(resource) }).name else { return false };
+    let path = path.to_bytes();
+    path.strip_prefix(b"resources/").unwrap_or(path).starts_with(b"animations/single/weapons/srp_handling_021/")
 }
 
-/// `animations.short_jump_end`: a jump off the ground, to its landing.
-pub(crate) fn short_jump_ended(ctx: &Context<'_>) -> bool {
-    use raw::site::animations_short_jump_end as site;
-    // SAFETY: on_animation_end has its state in ECX and the event in EAX.
-    let (Some(step), Some(event)) = (unsafe { (site::step(ctx), site::event(ctx)) }) else { return false };
-    // SAFETY: both are live through the callback.
-    unsafe { original_ended(step, event) }
-}
-
-/// `animations.short_landing_end`: the landing, to the end of the jump.
-pub(crate) fn short_landing_ended(ctx: &Context<'_>) -> bool {
-    use raw::site::animations_short_landing_end as site;
-    // SAFETY: the landing's callback has its state in ESI and the event in EDI.
-    let (Some(step), Some(event)) = (unsafe { (site::step(ctx), site::event(ctx)) }) else { return false };
-    // SAFETY: both are live through the callback.
-    unsafe { original_ended(step, event) }
-}
-
-/// `animations.jump_prepare_end`: a sprint jump's run-up, the sprint clip.
-pub(crate) fn jump_prepare_ended(ctx: &Context<'_>) -> bool {
-    use raw::site::animations_jump_prepare_end as site;
-    // SAFETY: on_interval_end has its state in ECX and the event in EAX.
-    let (Some(step), Some(event)) = (unsafe { (site::step(ctx), site::event(ctx)) }) else { return false };
-    // SAFETY: both are live through the callback.
-    unsafe { original_ended(step, event) }
-}
-
-/// Keep the same direct clip when restoring a tree from its ids.
-pub(crate) fn use_original(ctx: &mut Context<'_>) {
-    // SAFETY: animations.player_clip has the live registry entry in EDI.
-    // The pair retains both clips, including their name entries.
-    let Some(key) = (unsafe { raw::site::animations_player_clip::key(ctx) }) else { return };
-    // SAFETY: the registry entry holds both resources through evaluation.
-    if unsafe { converted_body(key) }.is_some() {
-        ctx.set_reg(Reg::Edi, key.address() + 4);
+/// The pack's clips are drawn, never simulated. A pair whose first clip is
+/// one is made of its body clip twice, as before the pack: the states, the
+/// registry's ids, the trees and their events are the game's own.
+pub(crate) fn pair(ctx: &mut Context<'_>) {
+    use raw::site::animations_pair as site;
+    // SAFETY: animations_pair's entry: EAX and its stack argument each point
+    // to a handle its caller holds through the call.
+    let (Some(first), Some(second)) = (unsafe { (site::first(ctx), site::frame(ctx).and_then(|frame| frame.second())) })
+        else { return };
+    // SAFETY: the handle holds its clip.
+    if unsafe { first.clip().is_some_and(|clip| drawn_only(clip)) } {
+        ctx.set_reg(Reg::Eax, second.address());
     }
-}
-
-/// Only the pack splits previously identical resources. Other pairs can
-/// differ too, so select the second resource only for the pack directory.
-///
-/// # Safety
-/// The caller holds the pair and its resources for the duration of this call.
-unsafe fn converted_body(key: raw::RegistryKey) -> Option<raw::ManagedResource> {
-    // SAFETY: both fields belong to the live entry.
-    let (first, second) = unsafe { (key.first()?, key.second()?) };
-    if first.address() == second.address() {
-        return None;
-    }
-    // SAFETY: first is retained by the pair for the duration of this read.
-    let path = unsafe { clip(first) }.name?.to_bytes();
-    let path = path.strip_prefix(b"resources/").unwrap_or(path);
-    path.starts_with(b"animations/single/weapons/srp_handling_021/").then_some(second)
 }
 
 /// A distinct, empty boost function. The draw passes it by const reference
 /// (0x247687 -> 0x2E2F93 -> 0x2FF633 -> 0x39F769 -> 0x3B197A). Its address
-/// identifies this view without storing a player or a registry across draws.
-/// Empty means the engine can always use the interval's retained clip.
+/// identifies the looked-through player's draw. Empty means the engine can
+/// always use the interval's retained clip.
 #[repr(align(8))]
 struct DirectView([u32; 8]);
 static DIRECT_VIEW: DirectView = DirectView([0; 8]);
@@ -214,14 +153,29 @@ fn direct_view() -> u32 {
     DIRECT_VIEW.0.as_ptr() as usize as u32
 }
 
+/// The clip set of the gun the looked-through player holds, from his draw's
+/// start to its bones: one draw a frame takes [`DIRECT_VIEW`], on one task.
+struct Viewed(raw::LocomotionClips);
+// SAFETY: the set is the game's, read only, alive while its gun is held.
+unsafe impl Send for Viewed {}
+static VIEWED: Lock<Option<Viewed>> = Lock::new(None);
+
 pub(crate) fn select_view(ctx: &mut Context<'_>) {
     use raw::site::animations_own_view as site;
     // SAFETY: mt_draw holds the player and has just constructed the resolver.
     let (Some(player), Some(resolver)) = (unsafe { (site::player(ctx), site::resolver(ctx)) }) else { return };
-    // SAFETY: both are live through the draw. Leave body and dead views alone.
-    if unsafe { read(resolver.manager()) == 0 && read(player.alive()) != 0 } {
-        ctx.set_reg(Reg::Eax, direct_view());
-    }
+    // SAFETY: both are live through the draw. Leave body and dead views
+    // alone. The held item is read as a gun only when its vtable says so.
+    let clips = unsafe {
+        if read(resolver.manager()) != 0 || read(player.alive()) == 0 {
+            return;
+        }
+        player.held_item().filter(|held| read(held.vtable()) == raw::image::WEAPON_VTABLE)
+            .and_then(|held| held.weapon().user_animations()).and_then(|user| user.clips())
+    };
+    let Some(clips) = clips else { return };
+    VIEWED.with(ctx.thread(), |viewed| *viewed = Some(Viewed(clips)));
+    ctx.set_reg(Reg::Eax, direct_view());
 }
 
 pub(crate) fn draw_interval(ctx: &mut Context<'_>) {
@@ -230,25 +184,19 @@ pub(crate) fn draw_interval(ctx: &mut Context<'_>) {
         return;
     }
     // SAFETY: the current animation node owns the interval through this draw.
-    let Some(interval) = (unsafe { site::interval(ctx) }) else { return };
-    // SAFETY: the interval's clip is retained for the draw.
-    let (id, Some(current)) = (unsafe { (read(interval.clip_id()), interval.clip()) }) else { return };
-    let registry = raw::image::animations_registry();
-    // SAFETY: the registry lives in the image. A draw observes a stable vector.
-    let (numbered, begin, end) = unsafe {
-        (read(registry.actualized()), read(registry.ids_begin()), read(registry.ids_end()))
-    };
-    // The lobby is still drawn while the next match's registry is numbered.
-    // Its idle has a direct clip and no id. Never index the vector for it.
-    if numbered == 0 || begin == 0 || u32::from(id) >= end.saturating_sub(begin) / 4 {
-        return;
-    }
-    // SAFETY: the checked slot is within the live vector of entry pointers.
-    let Some(key) = (unsafe { (begin as *const Option<raw::RegistryKey>).add(usize::from(id)).read() }) else { return };
-    // SAFETY: the registry owns this entry and retains its two resources.
-    if unsafe { converted_body(key) }.is_some_and(|body| body.address() == current.address()) {
+    let Some(current) = (unsafe { site::interval(ctx).and_then(|interval| interval.clip()) }) else { return };
+    let Some(clips) = VIEWED.with(ctx.thread(), |viewed| viewed.as_ref().map(|viewed| viewed.0)) else { return };
+    // SAFETY: select_view took the set in this draw; its blocks hold their
+    // clips. A body clip in several slots (a run and its fire) is drawn as
+    // the first one's.
+    let drawn = (0..SLOTS).find_map(|slot| unsafe {
+        let (body, first) = (clips.body().at(slot), clips.first_view().at(slot));
+        (body.clip().is_some_and(|body| body.address() == current.address())
+            && first.clip().is_some_and(|first| drawn_only(first))).then_some(first)
+    });
+    if let Some(first) = drawn {
         // With the empty delegate the engine consumes just the resource_ptr
         // at +0, retaining it exactly as it would the interval's own clip.
-        ctx.set_reg(Reg::Eax, key.address());
+        ctx.set_reg(Reg::Eax, first.address());
     }
 }
