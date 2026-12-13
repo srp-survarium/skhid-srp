@@ -1059,6 +1059,13 @@ no limit	bez limitu
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Ile trwa, zanim jedno szarpnięcie osiągnie pełną wysokość. 0: natychmiastowy skok; dłużej: płynniej.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Szarpnięcie pierwszego strzału: po przerwie, przeładowaniu lub wyjęciu broni. 2 = dwa razy mocniej, 0,5 = o połowę słabiej.
 Stop firing this long and the next shot counts as a first shot again.	Przestań strzelać na tyle czasu, a następny strzał znowu liczy się jako pierwszy.
+{axis} growth	Wzrost: {axis}
+{axis} growth limit	Limit wzrostu: {axis}
+Growth	Wzrost
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Jak seria strzałów zmienia to szarpnięcie: pierwszy strzał szarpie × Pierwszy strzał, każdy następny o tyle więcej (ujemne: mniej). 0 lub puste: zwykła reguła, pierwszy × Pierwszy strzał, pozostałe × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: miejsce strzału w serii, 0 dla pierwszego. Seria to strzały, każdy w czasie Pierwszy strzał po od poprzedniego; dłuższa przerwa, przeładowanie lub wyjęcie broni zaczyna nową.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Gdzie wzrost się zatrzymuje: przy wzroście szarpnięcie nigdy nie przekracza tylu razy, przy spadku nigdy nie schodzi poniżej. Puste: bez zatrzymania (i nigdy poniżej 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Wzrost w górę, w lewo i w prawo zaczyna się od tej wartości i dzieli jej serię: strzały, każdy w czasie Pierwszy strzał po od poprzedniego.
 Kick while aiming down the sights. 0.5 = half the kick.	Szarpnięcie przy celowaniu przez przyrządy. 0,5 = o połowę słabiej.
 Kick while crouching, still or moving. 0.5 = half the kick.	Szarpnięcie w kucki, w miejscu lub w ruchu. 0,5 = o połowę słabiej.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Jak długo widok zostaje w górze po tym, jak przestaniesz strzelać, zanim zacznie wracać; liczone od chwili, gdy broń mogłaby znowu strzelić.

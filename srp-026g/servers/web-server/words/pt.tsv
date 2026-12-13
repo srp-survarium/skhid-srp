@@ -1059,6 +1059,13 @@ no limit	sem limite
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Quanto tempo um coice leva para chegar à altura máxima. 0: um tranco instantâneo; mais: um empurrão mais suave.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Coice de um primeiro tiro: depois de uma pausa, de recarregar ou de sacar a arma. 2 = o dobro do coice, 0,5 = a metade.
 Stop firing this long and the next shot counts as a first shot again.	Pare de atirar por esse tempo e o próximo tiro conta como primeiro de novo.
+{axis} growth	Crescimento: {axis}
+{axis} growth limit	Limite de crescimento: {axis}
+Growth	Crescimento
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Como uma sequência de tiros muda este coice: o primeiro tiro dá × Primeiro tiro, cada tiro seguinte esse tanto a mais (negativo: a menos). 0 ou vazio: a regra normal, o primeiro × Primeiro tiro e todos os outros × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: a posição do tiro na sequência, 0 para o primeiro. Uma sequência são tiros, cada um dentro de Primeiro tiro após do anterior; uma pausa maior, uma recarga ou sacar a arma começa outra.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Onde o crescimento para: crescendo, o coice nunca passa dessas vezes; diminuindo, nunca fica abaixo. Vazio: sem parada (e nunca abaixo de 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Os crescimentos de Cima, Esquerda e Direita começam deste valor e seguem a mesma sequência: tiros, cada um dentro de Primeiro tiro após do anterior.
 Kick while aiming down the sights. 0.5 = half the kick.	Coice mirando pela mira. 0,5 = metade do coice.
 Kick while crouching, still or moving. 0.5 = half the kick.	Coice agachado, parado ou andando. 0,5 = metade do coice.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Quanto tempo a visão fica lá em cima depois que você para de atirar, antes de começar a voltar; contado a partir de quando a arma já poderia atirar de novo.

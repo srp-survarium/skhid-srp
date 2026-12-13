@@ -45,6 +45,22 @@ const run = WeaponRecoil.simulate(reference,12);
   assert.equal(most({side_recoil_limit:4 * 21.48}, 'horizontal'), 21.48, 'over the range: stopped at the clip\'s range');
   assert.equal(most({side_recoil_limit:0}, 'horizontal'), 21.48, 'none: stopped at the clip\'s range');
   assert.equal(tuned({shake_recoil_limit:0}).tuning.shakeLimit, null);
+  // A run's growth of each kick from the first shot's scale, stopped at its limit and at 0; a pause starts another run.
+  const steps = (keys, shots = 6, click = 0) => {
+    const frames = WeaponRecoil.simulate(tuned({recoil_limit:0, kick_time:0, first_shot_recoil_scale:.5, ...keys}), shots, 1, {aim:'hip'}, click).frames;
+    const at = shot => frames.find(frame => frame.shots === shot).vertical;
+    return Array.from({length: shots}, (_, n) => +((at(n + 1) - (n ? at(n) : 0)) / 2).toFixed(4));
+  };
+  assert.deepEqual(steps({}), [.5, 1, 1, 1, 1, 1], 'no growth: the first times its scale, every other 1');
+  assert.deepEqual(steps({top_recoil_growth:.5, top_recoil_growth_limit:2}), [.5, 1, 1.5, 2, 2, 2], 'growing to its limit');
+  assert.deepEqual(steps({top_recoil_growth:-.25}), [.5, .25, 0, 0, 0, 0], 'shrinking, never below 0');
+  const clicked = keys => WeaponRecoil.simulate(tuned({first_shot_recoil_scale:.5, ...keys}), 4, 1, {aim:'hip'}, .5).frames;
+  assert.deepEqual(clicked({top_recoil_growth:.5}), clicked({}), 'clicks past the reset time: each a run of its own');
+  assert.deepEqual(tuned({left_recoil_growth_limit:1}).tuning, tuned({}).tuning, 'a limit without a growth is no value');
+  const sideways = keys => WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm:600, min_left_recoil:.5, max_left_recoil:.5,
+    min_right_recoil:1, max_right_recoil:1, side_recoil_limit:0, kick_time:0, ...keys}), 3, 1, {aim:'hip'}).frames
+    .reduce((most, frame) => Math.max(most, frame.horizontal), 0);
+  assert.ok(Math.abs(sideways({right_recoil_growth:1}) - 4.5) < 1e-9, 'the side: right times its ramp, less left times its own');
   assert.equal(tuned({kick_time:0, compensation_delay:.1}).tuning.kickMs, 0);
 }
 const fixed=WeaponRecoil.parse({...raw,min_left_recoil:3,max_left_recoil:3,min_right_recoil:3,max_right_recoil:3});

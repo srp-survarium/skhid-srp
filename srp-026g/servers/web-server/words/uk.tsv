@@ -1059,6 +1059,13 @@ no limit	без межі
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	За скільки один поштовх досягає повної висоти. 0: миттєвий ривок; більше: плавніший поштовх.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Поштовх першого пострілу: після паузи, перезаряджання або коли щойно дістав зброю. 2 — удвічі сильніше, 0,5 — удвічі слабше.
 Stop firing this long and the next shot counts as a first shot again.	Не стріляй стільки часу — і наступний постріл знову рахується першим.
+{axis} growth	Зростання: {axis}
+{axis} growth limit	Межа зростання: {axis}
+Growth	Зростання
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Як серія пострілів змінює цей поштовх: перший постріл штовхає × Перший постріл, кожен наступний на стільки більше (від'ємне: менше). 0 або порожньо: звичайне правило, перший × Перший постріл, решта × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: номер пострілу в серії, 0 у першого. Серія — постріли, кожен не пізніше Перший постріл через після попереднього; довша пауза, перезаряджання чи зміна зброї починають нову.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Де зростання зупиняється: при зростанні поштовх не стає більшим за стільки разів, при спаді — меншим. Порожньо: без зупинки (і не менше 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Зростання вгору, ліворуч і праворуч починається з цього значення і йде за однією серією: постріли, кожен не пізніше Перший постріл через після попереднього.
 Kick while aiming down the sights. 0.5 = half the kick.	Поштовх, коли цілишся через приціл. 0,5 — удвічі слабше.
 Kick while crouching, still or moving. 0.5 = half the kick.	Поштовх присівши, на місці чи в русі. 0,5 — удвічі слабше.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Скільки камера тримається вгорі після того, як перестав стріляти, перш ніж почне повертатися; відлік — з моменту, коли зброя вже могла б вистрілити знову.

@@ -26,7 +26,8 @@
 //! recoil_calculator                +0x468  u32 m_random seed, u32 m_time_of_last_shot_in_ms
 //!                                          (0xFFFFFFFF none); after a shot float3 m_recoil,
 //!                                          m_recoil_speed and its pid controller's m_error,
-//!                                          m_integral
+//!                                          m_integral, then exe patch 274's u8 streak (the
+//!                                          shot's place in its run, any byte)
 //! dispersion_calculator            +0x3F8  transitions m_character_dispersion,
 //!                                          m_weapon_dispersion (LIKELY names), f32
 //!                                          m_skill_influence
@@ -257,6 +258,7 @@ pub struct Shot {
     recoil_speed: [Finite; 3],
     error: [Finite; 3],
     integral: [Finite; 3],
+    streak: recoil::Streak,
 }
 
 impl Shot {
@@ -284,6 +286,13 @@ impl Shot {
     /// The pid controller's `m_integral`.
     pub fn integral(&self) -> [Finite; 3] {
         self.integral
+    }
+
+    /// Exe patch 274's byte after them (`recoil.saved`, `recoil.world_loaded`):
+    /// where in its run of shots the last one was, which a weapon's
+    /// `*_recoil_growth` keys scale its kicks by (docs/notes/recoil.md).
+    pub fn streak(&self) -> recoil::Streak {
+        self.streak
     }
 }
 
@@ -510,6 +519,7 @@ impl InHand {
                 recoil_speed: floats(reader)?,
                 error: floats(reader)?,
                 integral: floats(reader)?,
+                streak: recoil::Streak::saved(u8(reader)?),
             }),
         };
         let character_dispersion = Transition::read(reader)?;

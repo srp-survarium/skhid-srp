@@ -1059,6 +1059,13 @@ no limit	ei rajaa
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Kuinka kauan yksi potku kestää täyteen korkeuteen. 0: välitön nykäys; pidempi: pehmeämpi työntö.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Ensimmäisen laukauksen potku: tauon, latauksen tai aseen esiin ottamisen jälkeen. 2 = tuplapotku, 0,5 = puolet.
 Stop firing this long and the next shot counts as a first shot again.	Lopeta ampuminen näin pitkäksi aikaa, niin seuraava laukaus lasketaan taas ensimmäiseksi.
+{axis} growth	{axis}: kasvu
+{axis} growth limit	{axis}: kasvun raja
+Growth	Kasvu
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Miten laukaussarja muuttaa tätä potkua: ensimmäinen laukaus potkaisee × Ensimmäinen laukaus, jokainen seuraava näin paljon enemmän (negatiivinen: vähemmän). 0 tai tyhjä: tavallinen sääntö, ensimmäinen × Ensimmäinen laukaus ja muut × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: laukauksen paikka sarjassa, ensimmäisellä 0. Sarja on laukauksia, kukin enintään Ensimmäinen laukaus tauon jälkeen edellisestä; pidempi tauko, lataus tai aseen esiin ottaminen aloittaa uuden.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Mihin kasvu pysähtyy: kasvaessa potku ei koskaan ylitä tätä kerrointa, pienentyessä ei alita sitä. Tyhjä: ei pysähdystä (eikä koskaan alle 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Ylös, vasemmalle ja oikealle kasvu alkaa tästä ja kulkee saman sarjan mukaan: laukauksia, kukin enintään Ensimmäinen laukaus tauon jälkeen edellisestä.
 Kick while aiming down the sights. 0.5 = half the kick.	Potku tähtäimien läpi tähdätessä. 0,5 = puolet.
 Kick while crouching, still or moving. 0.5 = half the kick.	Potku kyykyssä, paikallaan tai liikkuen. 0,5 = puolet.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Kuinka kauan näkymä pysyy ylhäällä, kun lopetat ampumisen, ennen kuin se alkaa palata; lasketaan siitä, kun ase voisi jo ampua uudestaan.

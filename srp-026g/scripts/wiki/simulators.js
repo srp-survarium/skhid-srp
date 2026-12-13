@@ -403,6 +403,15 @@
   // downward turn takes the climb itself first (0x2E0FB0), a sideways one nothing of the side's.
   const hardStop = T("Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.");
   const pullDown = T('You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.');
+  // A run's growth of a drawn kick (the recoil crate's Growth): shot n of a run draws it times
+  // first_shot_recoil_scale + n × growth, stopped at its limit and at 0; without one, the stock rule.
+  const firstShot = T('First shot'), growthName = T('Growth');
+  const growthFields = (axis, label) => [
+    [`${axis}_recoil_growth`, Tf('{axis} growth', {axis: label}), '', .05, [T('How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.'),
+      formula(() => [[mi(T('kick')), mo('=')], [mi(label), mo('×')], [mo('('), mi(firstShot), mo('+'), mi(growthName), mo('×'), mi('n'), mo(')')]]),
+      T("n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.")]],
+    [`${axis}_recoil_growth_limit`, Tf('{axis} growth limit', {axis: label}), '', .05, [T('Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).')]]];
+  const sharedRun = T('The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.');
   const helpCameraUp = [T('How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.')];
   const helpCameraSide = [T('How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.')];
   const FIELDS = [
@@ -410,10 +419,16 @@
       ['rpm', rate, Tc('unit', 'rpm'), 1, [T('Shots the gun fires in a minute.'),
         formula(() => [[mi(interval), mo('=')], [mm('mfrac', mm('mrow', mn('60'), thin(), mi(sec)), mi(rate))]])]],
     ]], ['recoil', null, [
+      ['first_shot_recoil_scale', firstShot, '×', .05, [T('Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.'), sharedRun]],
+      ['first_shot_reset_time', T('First shot after'), sec, .05, [T('Stop firing this long and the next shot counts as a first shot again.'), sharedRun]],
+    ]], ['recoil', null, [
       ['min_top_recoil', `${up} min`, '', .01, helpUp, degreesOf], ['max_top_recoil', `${up} max`, '', .01, helpUp, degreesOf],
+      ...growthFields('top', up),
     ]], ['recoil', null, [
       ['min_left_recoil', `${left} min`, '', .01, helpSide], ['max_left_recoil', `${left} max`, '', .01, helpSide],
+      ...growthFields('left', left),
       ['min_right_recoil', `${right} min`, '', .01, helpSide], ['max_right_recoil', `${right} max`, '', .01, helpSide],
+      ...growthFields('right', right),
       ['side_recoil_limit', sideLimit, '', .5, [T('Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.'),
         formula(sideTaper), noLimit, hardStop, pullDown], limitOf(() => '')],
     ]], ['recoil', null, [
@@ -427,8 +442,6 @@
       ['kick_time', kickTime, sec, .01, [T('How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.'),
         formula(() => [[mtext(T('default')), mo(':')], [mi(kickTime), mo('=')], [mi(interval)]])]],
     ]], ['recoil', null, [
-      ['first_shot_recoil_scale', T('First shot'), '×', .05, [T('Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.')]],
-      ['first_shot_reset_time', T('First shot after'), sec, .05, [T('Stop firing this long and the next shot counts as a first shot again.')]],
       ['aimed_recoil_scale', T('Aimed'), '×', .05, [T('Kick while aiming down the sights. 0.5 = half the kick.')]],
       ['crouch_recoil_scale', T('Crouched'), '×', .05, [T('Kick while crouching, still or moving. 0.5 = half the kick.')]]]],
     ['recoil', T('Way back'), [

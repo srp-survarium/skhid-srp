@@ -1059,6 +1059,13 @@ no limit	nincs határ
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Mennyi idő alatt ér fel egy rúgás a teljes magasságra. 0: azonnali rántás; hosszabb: lágyabb lökés.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Az első lövés rúgása: szünet, újratöltés vagy a fegyver elővétele után. 2 = dupla rúgás, 0,5 = fele.
 Stop firing this long and the next shot counts as a first shot again.	Ennyi ideig ne lőj, és a következő lövés újra elsőnek számít.
+{axis} growth	{axis}: növekedés
+{axis} growth limit	{axis}: növekedés határa
+Growth	Növekedés
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Hogyan változtatja ezt a rúgást egy lövéssorozat: az első lövés × Első lövés rúgással rúg, minden következő ennyivel többel (negatív: kevesebbel). 0 vagy üres: a szokásos szabály, az első × Első lövés, a többi × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: a lövés helye a sorozatában, az elsőé 0. A sorozat olyan lövésekből áll, amelyek mindegyike az előzőhöz képest Első lövés ennyi után időn belül jön; hosszabb szünet, újratöltés vagy a fegyver elővétele újat kezd.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Hol áll meg a növekedés: növekedéskor a rúgás sosem lesz ennyiszeresnél több, csökkenéskor sosem kevesebb. Üres: nincs megállás (és sosem 0 alatt).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	A Fel, Balra és Jobbra növekedése ettől az értéktől indul, és ugyanazt a sorozatot követi: lövések, mindegyik az előzőhöz képest Első lövés ennyi után időn belül.
 Kick while aiming down the sights. 0.5 = half the kick.	Rúgás, amikor az irányzékon át célzol. 0,5 = fele akkora rúgás.
 Kick while crouching, still or moving. 0.5 = half the kick.	Rúgás guggolva, helyben vagy mozgás közben. 0,5 = fele akkora rúgás.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Mennyi ideig marad fent a nézet, miután abbahagyod a lövést, mielőtt elindulna vissza; attól számítva, amikor a fegyver már újra lőhetne.

@@ -121,7 +121,9 @@ top kick's numbers and the climb limit show their degrees of view (60 / 63.735 a
 shows that it is none. The limits' and the Taper's cards say the hard stop: whatever the limit, the
 recoil's offset from the mouse's aim (never the view, which turns with it) stops at the clip's range (about 60
 degrees up, 2.2 right and 2.4 left, the hip shake's whole), and that pulling the mouse down takes the climb
-itself off, while a sideways turn only aims against the side's offset. Fields of a
+itself off, while a sideways turn only aims against the side's offset. Each kick's range has its run's growth
+and its limit beside it, and First shot and First shot after (whose run they share) come before the ranges.
+Fields of a
 kind start a row of their own (a min and its max one cell); a row's columns are as wide as its longest
 name, which never breaks its line.
 

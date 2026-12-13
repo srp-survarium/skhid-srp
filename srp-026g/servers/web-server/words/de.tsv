@@ -1059,6 +1059,13 @@ no limit	keine Grenze
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Wie lange ein Stoß braucht, bis er ganz oben ist. 0: ein sofortiger Ruck; länger: ein weicherer Stoß.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Stoß eines ersten Schusses: nach einer Pause, nach dem Nachladen oder nach dem Ziehen der Waffe. 2 = doppelt so stark, 0,5 = halb so stark.
 Stop firing this long and the next shot counts as a first shot again.	Hör so lange auf zu schießen, und der nächste Schuss zählt wieder als erster.
+{axis} growth	{axis}: Anstieg
+{axis} growth limit	{axis}: Anstiegsgrenze
+Growth	Anstieg
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Wie eine Schussfolge diesen Stoß verändert: Der erste Schuss stößt × Erster Schuss, jeder weitere um so viel mehr (negativ: weniger). 0 oder leer: die normale Regel, der erste × Erster Schuss, jeder andere × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: die Stelle des Schusses in seiner Folge, 0 für den ersten. Eine Folge sind Schüsse, jeder höchstens Erster Schuss nach nach dem vorigen; eine längere Pause, ein Nachladen oder das Ziehen der Waffe beginnt eine neue.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Wo der Anstieg stoppt: steigend nie über so viel mal, fallend nie darunter. Leer: kein Stopp (und nie unter 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Die Anstiege von Hoch, Links und Rechts beginnen hier und teilen ihre Folge: Schüsse, jeder höchstens Erster Schuss nach nach dem vorigen.
 Kick while aiming down the sights. 0.5 = half the kick.	Stoß beim Zielen über die Visierung. 0,5 = halb so stark.
 Kick while crouching, still or moving. 0.5 = half the kick.	Stoß in der Hocke, stehend oder gehend. 0,5 = halb so stark.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Wie lange die Sicht oben bleibt, nachdem du aufhörst zu schießen, bevor sie zurückkommt; gezählt ab dem Moment, ab dem die Waffe wieder feuern könnte.

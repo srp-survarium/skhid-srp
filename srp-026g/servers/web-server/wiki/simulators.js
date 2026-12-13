@@ -20,8 +20,11 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
 // `side_recoil_limit` and `shake_recoil_limit` (how far along its axis a
 // kick is nothing; 0: no taper, every kick whole; either way the axis stops
 // at its clip's range), `first_shot_recoil_scale` and
-// `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale` and
-// `kick_time`. With it, from the exe (re-kit rows of those addresses):
+// `first_shot_reset_time` (a run: shots each within it of the one before),
+// `top_`, `left_` and `right_recoil_growth` and their `_limit` (shot n of a
+// run draws that kick times first_shot_recoil_scale + n x growth, stopped at
+// the limit and at 0; none: the first times its scale, every other 1),
+// `aimed_recoil_scale`, `crouch_recoil_scale` and `kick_time`. With it, from the exe (re-kit rows of those addresses):
 // - the camera shake, a third recoil axis `z` run like the climb (a draw in
 //   [min_shake_recoil, max_shake_recoil] per shot, the same PID back to 0)
 //   weighting the stock clip camerashake_v2 (CAMERA_SHAKE, degrees), which
@@ -44,14 +47,23 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
   }
   // A weapon's own values over the rule (the crate's Tuning): STOCK for a
   // config with none of the keys, or with one that is no value. A limit is
-  // in units (the clip's range is 1), null for none.
+  // in units (the clip's range is 1), null for none; a growth {perShot, limit
+  // (null: not stopped)} of each drawn kick, null for none.
+  const AXES = ['top', 'left', 'right'];
   const STOCK = Object.freeze({delayMs: 50, limit: 1, sideLimit: 1, shakeLimit: 1, firstAfterMs: 300, firstScale: 1,
-    aimedScale: 1, crouchScale: 1, kickMs: null});
+    growth: Object.freeze({top: null, left: null, right: null}), aimedScale: 1, crouchScale: 1, kickMs: null});
+  const GROWTH = AXES.flatMap(axis => [`${axis}_recoil_growth`, `${axis}_recoil_growth_limit`]);
   const KEYS = ['compensation_delay', 'recoil_limit', 'side_recoil_limit', 'shake_recoil_limit', 'first_shot_recoil_scale',
-    'first_shot_reset_time', 'aimed_recoil_scale', 'crouch_recoil_scale', 'kick_time'];
+    'first_shot_reset_time', 'aimed_recoil_scale', 'crouch_recoil_scale', 'kick_time', ...GROWTH];
   function tuning(raw) {
     const given = KEYS.filter(key => raw[key] !== undefined);
-    if (!given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) && raw[key] >= 0)) return STOCK;
+    // A growth and its limit any number, every other key 0 or more; a limit without a growth (or 0) is no value.
+    if (!given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) && (GROWTH.includes(key) || raw[key] >= 0))) return STOCK;
+    const growth = Object.fromEntries(AXES.map(axis => {
+      const perShot = raw[`${axis}_recoil_growth`] ?? 0, limit = raw[`${axis}_recoil_growth_limit`];
+      return [axis, perShot === 0 ? (limit === undefined ? null : undefined) : {perShot, limit: limit ?? null}];
+    }));
+    if (Object.values(growth).includes(undefined)) return STOCK;
     const value = (key, stock, of = v => v) => given.includes(key) ? of(raw[key]) : stock;
     const ms = seconds => Math.ceil(seconds * 1000);
     const limit = unit => v => v === 0 ? null : v / unit;
@@ -59,7 +71,7 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
       limit: value('recoil_limit', STOCK.limit, limit(TOP)), sideLimit: value('side_recoil_limit', STOCK.sideLimit, limit(SIDE)),
       shakeLimit: value('shake_recoil_limit', STOCK.shakeLimit, limit(1)),
       firstAfterMs: value('first_shot_reset_time', STOCK.firstAfterMs, ms),
-      firstScale: value('first_shot_recoil_scale', STOCK.firstScale),
+      firstScale: value('first_shot_recoil_scale', STOCK.firstScale), growth: Object.freeze(growth),
       aimedScale: value('aimed_recoil_scale', STOCK.aimedScale), crouchScale: value('crouch_recoil_scale', STOCK.crouchScale),
       kickMs: value('kick_time', STOCK.kickMs, ms)});
   }
@@ -141,17 +153,24 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
       while (fired < shots && fired * spacing <= now + .001) {
         const time = fired * spacing;
         const top = draw(model.top) / TOP, right = draw(model.right), left = draw(model.left);
-        const side = (right - left) / SIDE;
         const shake = model.shake ? model.shake.range[0] + (model.shake.range[1] - model.shake.range[0]) * extra() : 0;
         // Where the kick still on its way ends: the next one is on top of it.
         const before = state.kind === 'shot' ? Math.max(0, state.time + kickMs - now) / 1000 : 0;
         const to = at.map((value, axis) => value + speed[axis] * before);
-        const first = state.kind !== 'shot' || time - state.time >= tuned.firstAfterMs;
-        const scale = held * (first ? tuned.firstScale : 1);
+        // Where in its run the shot is (0 its first), and a drawn kick's scale for it with `growth`.
+        const streak = state.kind !== 'shot' || time - state.time >= tuned.firstAfterMs ? 0 : Math.min(255, state.streak + 1);
+        const run = growth => {
+          if (growth === null) return streak === 0 ? tuned.firstScale : 1;
+          const grown = tuned.firstScale + streak * growth.perShot;
+          const stopped = growth.limit === null ? grown : growth.perShot > 0 ? Math.min(grown, growth.limit) : Math.max(grown, growth.limit);
+          return Math.max(0, stopped);
+        };
+        const grows = tuned.growth, scale = held * run(null);
+        const side = (grows.left === null && grows.right === null ? (right - left) * run(null) : right * run(grows.right) - left * run(grows.left)) / SIDE;
         // What is left of a kick with its axis `soFar` along: 1 - (soFar / limit)^power, all of it with none.
         const kept = (soFar, limit) => limit === null ? 1 : 1 - Math.min(1, soFar / limit) ** model.power;
-        const target = [clamp(to[0] + scale * side * kept(Math.abs(to[0]), tuned.sideLimit), -1, 1),
-          clamp(to[1] + scale * top * kept(Math.max(to[1], 0), tuned.limit), -1, 1),
+        const target = [clamp(to[0] + held * side * kept(Math.abs(to[0]), tuned.sideLimit), -1, 1),
+          clamp(to[1] + held * run(grows.top) * top * kept(Math.max(to[1], 0), tuned.limit), -1, 1),
           clamp(to[2] + scale * shake * kept(to[2], tuned.shakeLimit), 0, 1)];
         const remaining = (time + kickMs - now) / 1000;
         for (let axis = 0; axis < 3; axis++) {
@@ -162,7 +181,7 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
         // The bullet leaves inside the spread of the moment, then the shot adds to it.
         const cone = spreadNow(), n = normal(.5), tilt = .5 * cone * (n - Math.trunc(n)), angle = 2 * Math.PI * extra();
         if (spread) shotSpread = Math.min(spread.max, shotSpread + spread.perShot);
-        state = {kind: 'shot', time}; fired++;
+        state = {kind: 'shot', time, streak}; fired++;
         // At the shot's own moment (60/rpm apart), not the tick that ran it.
         events.push({time: time / 1000, shot: fired, spread: cone, bullet: {side: tilt * Math.cos(angle), up: tilt * Math.sin(angle)}});
       }
@@ -177,6 +196,7 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
   // What the new keys are for a weapon whose config has none (a custom gun's fields start there).
   const stock = raw => ({compensation_delay: STOCK.delayMs / 1000, recoil_limit: TOP, side_recoil_limit: SIDE,
     shake_recoil_limit: STOCK.shakeLimit, first_shot_recoil_scale: STOCK.firstScale,
+    ...Object.fromEntries(GROWTH.map(key => [key, key.endsWith('_limit') ? '' : 0])),
     first_shot_reset_time: STOCK.firstAfterMs / 1000, aimed_recoil_scale: STOCK.aimedScale, crouch_recoil_scale: STOCK.crouchScale,
     kick_time: +(60 / raw.rpm).toFixed(3)});
   globalThis.WeaponRecoil = Object.freeze({parse, simulate, shakeAt, stock});
@@ -984,6 +1004,15 @@ const HUD = (() => {
   // downward turn takes the climb itself first (0x2E0FB0), a sideways one nothing of the side's.
   const hardStop = T("Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.");
   const pullDown = T('You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.');
+  // A run's growth of a drawn kick (the recoil crate's Growth): shot n of a run draws it times
+  // first_shot_recoil_scale + n × growth, stopped at its limit and at 0; without one, the stock rule.
+  const firstShot = T('First shot'), growthName = T('Growth');
+  const growthFields = (axis, label) => [
+    [`${axis}_recoil_growth`, Tf('{axis} growth', {axis: label}), '', .05, [T('How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.'),
+      formula(() => [[mi(T('kick')), mo('=')], [mi(label), mo('×')], [mo('('), mi(firstShot), mo('+'), mi(growthName), mo('×'), mi('n'), mo(')')]]),
+      T("n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.")]],
+    [`${axis}_recoil_growth_limit`, Tf('{axis} growth limit', {axis: label}), '', .05, [T('Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).')]]];
+  const sharedRun = T('The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.');
   const helpCameraUp = [T('How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.')];
   const helpCameraSide = [T('How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.')];
   const FIELDS = [
@@ -991,10 +1020,16 @@ const HUD = (() => {
       ['rpm', rate, Tc('unit', 'rpm'), 1, [T('Shots the gun fires in a minute.'),
         formula(() => [[mi(interval), mo('=')], [mm('mfrac', mm('mrow', mn('60'), thin(), mi(sec)), mi(rate))]])]],
     ]], ['recoil', null, [
+      ['first_shot_recoil_scale', firstShot, '×', .05, [T('Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.'), sharedRun]],
+      ['first_shot_reset_time', T('First shot after'), sec, .05, [T('Stop firing this long and the next shot counts as a first shot again.'), sharedRun]],
+    ]], ['recoil', null, [
       ['min_top_recoil', `${up} min`, '', .01, helpUp, degreesOf], ['max_top_recoil', `${up} max`, '', .01, helpUp, degreesOf],
+      ...growthFields('top', up),
     ]], ['recoil', null, [
       ['min_left_recoil', `${left} min`, '', .01, helpSide], ['max_left_recoil', `${left} max`, '', .01, helpSide],
+      ...growthFields('left', left),
       ['min_right_recoil', `${right} min`, '', .01, helpSide], ['max_right_recoil', `${right} max`, '', .01, helpSide],
+      ...growthFields('right', right),
       ['side_recoil_limit', sideLimit, '', .5, [T('Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.'),
         formula(sideTaper), noLimit, hardStop, pullDown], limitOf(() => '')],
     ]], ['recoil', null, [
@@ -1008,8 +1043,6 @@ const HUD = (() => {
       ['kick_time', kickTime, sec, .01, [T('How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.'),
         formula(() => [[mtext(T('default')), mo(':')], [mi(kickTime), mo('=')], [mi(interval)]])]],
     ]], ['recoil', null, [
-      ['first_shot_recoil_scale', T('First shot'), '×', .05, [T('Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.')]],
-      ['first_shot_reset_time', T('First shot after'), sec, .05, [T('Stop firing this long and the next shot counts as a first shot again.')]],
       ['aimed_recoil_scale', T('Aimed'), '×', .05, [T('Kick while aiming down the sights. 0.5 = half the kick.')]],
       ['crouch_recoil_scale', T('Crouched'), '×', .05, [T('Kick while crouching, still or moving. 0.5 = half the kick.')]]]],
     ['recoil', T('Way back'), [

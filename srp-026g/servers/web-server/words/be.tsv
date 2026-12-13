@@ -1059,6 +1059,13 @@ no limit	без мяжы
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	За колькі адзін штуршок дасягае поўнай вышыні. 0: імгненны рывок; больш: плаўней.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Штуршок першага стрэлу: пасля паўзы, перазарадкі або калі толькі дастаў зброю. 2 — удвая мацней, 0,5 — удвая слабей.
 Stop firing this long and the next shot counts as a first shot again.	Не страляй столькі часу — і наступны стрэл зноў лічыцца першым.
+{axis} growth	Рост: {axis}
+{axis} growth limit	Мяжа росту: {axis}
+Growth	Рост
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Як серыя стрэлаў мяняе гэты штуршок: першы стрэл штурхае × Першы стрэл, кожны наступны на столькі больш (адмоўнае: менш). 0 або пуста: звычайнае правіла, першы × Першы стрэл, астатнія × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: нумар стрэлу ў серыі, 0 у першага. Серыя — стрэлы, кожны не пазней за Першы стрэл праз пасля папярэдняга; даўжэйшая паўза, перазарадка ці змена зброі пачынаюць новую.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Дзе рост спыняецца: пры росце штуршок не становіцца большым за столькі разоў, пры спадзе — меншым. Пуста: без спынення (і не менш за 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Рост уверх, улева і ўправа пачынаецца з гэтага значэння і ідзе па адной серыі: стрэлы, кожны не пазней за Першы стрэл праз пасля папярэдняга.
 Kick while aiming down the sights. 0.5 = half the kick.	Штуршок, калі цэлішся праз прыцэл. 0,5 — удвая слабей.
 Kick while crouching, still or moving. 0.5 = half the kick.	Штуршок у прысядзе, на месцы ці ў руху. 0,5 — удвая слабей.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Колькі камера трымаецца ўгары пасля таго, як перастаў страляць, перш чым пачне вяртацца; адлік — з моманту, калі зброя ўжо магла б стрэліць зноў.

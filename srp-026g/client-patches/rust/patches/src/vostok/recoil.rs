@@ -1,9 +1,10 @@
 //! What patch 274 (`recoil`) reads and writes of the game: a weapon's
-//! `recoil` config as it is made, and its recoil calculator (weapon +468h)
-//! at a shot and at the weapon's tick (the rules: docs/notes/recoil.md).
+//! `recoil` config as it is made, its recoil calculator (weapon +468h) at a
+//! shot and at the weapon's tick, and the run's streak a world saves after
+//! the calculator's own fields (the rules: docs/notes/recoil.md).
 //! Every value is read here once, typed; the `recoil` crate decides.
 
-use ::recoil::{Aim, Draws, Fired, Gains, Game, GameTime, Keys, Kick, Posture, Range, Shot};
+use ::recoil::{Aim, Draws, Fired, Gains, Game, GameTime, Keys, Kick, Posture, Range, Shot, Streak};
 
 use super::config::ConfigValue;
 use super::context::Context;
@@ -32,6 +33,12 @@ pub fn loaded(ctx: &Context<'_>) -> Option<(WeaponId, Keys)> {
         side_recoil_limit: number(c"side_recoil_limit"),
         shake_recoil_limit: number(c"shake_recoil_limit"),
         first_shot_recoil_scale: number(c"first_shot_recoil_scale"),
+        top_recoil_growth: number(c"top_recoil_growth"),
+        top_recoil_growth_limit: number(c"top_recoil_growth_limit"),
+        left_recoil_growth: number(c"left_recoil_growth"),
+        left_recoil_growth_limit: number(c"left_recoil_growth_limit"),
+        right_recoil_growth: number(c"right_recoil_growth"),
+        right_recoil_growth_limit: number(c"right_recoil_growth_limit"),
         first_shot_reset_time: number(c"first_shot_reset_time"),
         aimed_recoil_scale: number(c"aimed_recoil_scale"),
         crouch_recoil_scale: number(c"crouch_recoil_scale"),
@@ -73,7 +80,13 @@ impl Calculator {
         }
     }
 
-    fn fired(&self) -> Option<Fired> {
+    fn has_fired(&self) -> bool {
+        // SAFETY: the live calculator's own field.
+        unsafe { read(self.this.last_shot()) != u32::MAX }
+    }
+
+    /// Its recoil since its reset, the run at `streak` (the patch's own).
+    fn fired(&self, streak: Streak) -> Option<Fired> {
         // SAFETY: the live calculator's own fields.
         unsafe {
             let shot = read(self.this.last_shot());
@@ -83,10 +96,12 @@ impl Calculator {
                 speed: floats(self.this.speed()),
                 error: floats(self.this.error()),
                 integral: floats(self.this.integral()),
+                streak,
             })
         }
     }
 
+    /// The game's fields of `fired` (its streak is the patch's to keep).
     fn set(&self, fired: Fired) {
         // SAFETY: the live calculator's own fields, the game's thread's to write in its shot and tick.
         unsafe {
@@ -120,8 +135,8 @@ impl Shooting {
         self.calculator.kick()
     }
 
-    pub fn before(&self) -> Option<Fired> {
-        self.calculator.fired()
+    pub fn before(&self, streak: Streak) -> Option<Fired> {
+        self.calculator.fired(streak)
     }
 
     /// The shot: its draws taken from the calculator's generator, the
@@ -197,11 +212,69 @@ impl Ticking {
         self.calculator.kick()
     }
 
-    pub fn fired(&self) -> Option<Fired> {
-        self.calculator.fired()
+    pub fn fired(&self, streak: Streak) -> Option<Fired> {
+        self.calculator.fired(streak)
     }
 
     pub fn finish(self, fired: Fired) {
         self.calculator.set(fired);
+    }
+}
+
+/// A weapon's recoil being saved, at `recoil.saved`: its calculator's own
+/// fields written.
+pub struct Saving {
+    calculator: Calculator,
+    writer: raw::BufferWriter,
+}
+
+impl Saving {
+    pub fn at(ctx: &Context<'_>) -> Option<Saving> {
+        use raw::site::recoil_saved as site;
+        // SAFETY: the site's EDI is the saved weapon's calculator, ESI serialize's writer.
+        unsafe { Some(Saving { calculator: Calculator::of(site::calculator(ctx)?)?, writer: site::writer(ctx)? }) }
+    }
+
+    pub fn weapon(&self) -> WeaponId {
+        self.calculator.weapon()
+    }
+
+    /// `streak` after the shot's fields; nothing for a weapon not fired
+    /// since its reset (the game wrote no shot).
+    pub fn finish(self, streak: Streak) {
+        if !self.calculator.has_fired() {
+            return;
+        }
+        let byte = streak.byte();
+        // SAFETY: serialize's live writer, the game's own byte writer, as the fields before it.
+        unsafe {
+            raw::engine_write_u8((&raw const byte).cast(), Some(self.writer), c"recoil".as_ptr().cast(), 274,
+                c"serialize".as_ptr().cast(), c"streak".as_ptr().cast());
+        }
+    }
+}
+
+/// A weapon's recoil being loaded, at `recoil.world_loaded`: a shot's fields
+/// read, the streak next.
+pub struct Loading {
+    calculator: Calculator,
+    reader: raw::BufferReader,
+}
+
+impl Loading {
+    pub fn at(ctx: &Context<'_>) -> Option<Loading> {
+        use raw::site::recoil_world_loaded as site;
+        // SAFETY: the site's EAX is the loaded weapon's calculator, ECX deserialize's reader.
+        unsafe { Some(Loading { calculator: Calculator::of(site::calculator(ctx)?)?, reader: site::reader(ctx)? }) }
+    }
+
+    pub fn weapon(&self) -> WeaponId {
+        self.calculator.weapon()
+    }
+
+    /// The streak after the shot's fields, `None` past the stream's end
+    /// (the world check refuses such a world before it is loaded).
+    pub fn streak(self) -> Option<Streak> {
+        super::carry_runtime::read_bytes::<1>(self.reader).map(|[byte]| Streak::saved(byte))
     }
 }

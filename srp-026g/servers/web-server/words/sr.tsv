@@ -1059,6 +1059,13 @@ no limit	bez granice
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Koliko treba da jedan trzaj dođe do pune visine. 0: trenutni trzaj; duže: mekši potisak.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Trzaj prvog hica: posle pauze, punjenja ili vađenja oružja. 2 = dupli trzaj, 0,5 = pola.
 Stop firing this long and the next shot counts as a first shot again.	Prestani da pucaš ovoliko dugo i sledeći hitac se opet računa kao prvi.
+{axis} growth	Rast: {axis}
+{axis} growth limit	Granica rasta: {axis}
+Growth	Rast
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Kako niz hitaca menja ovaj trzaj: prvi hitac trza × Prvi hitac, svaki sledeći toliko više (negativno: manje). 0 ili prazno: uobičajeno pravilo, prvi × Prvi hitac, svi ostali × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: mesto hica u nizu, 0 za prvi. Niz su hici, svaki unutar Prvi hitac posle od prethodnog; duža pauza, punjenje ili vađenje oružja počinje novi.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Gde rast staje: pri rastu trzaj nikad ne prelazi toliko puta, pri padu nikad ispod. Prazno: bez zaustavljanja (i nikad ispod 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Rast nagore, levo i desno kreće od ove vrednosti i deli njen niz: hici, svaki unutar Prvi hitac posle od prethodnog.
 Kick while aiming down the sights. 0.5 = half the kick.	Trzaj kad nišaniš kroz nišan. 0,5 = pola trzaja.
 Kick while crouching, still or moving. 0.5 = half the kick.	Trzaj u čučnju, u mestu ili u hodu. 0,5 = pola trzaja.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Koliko pogled ostaje gore pošto prestaneš da pucaš, pre nego što počne da se vraća; broji se od trenutka kad bi oružje već moglo opet da opali.
