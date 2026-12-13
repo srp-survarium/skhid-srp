@@ -317,7 +317,7 @@ pub(super) fn policy() -> &'static str {
         format!(
             "{}; img-src data:; script-src 'sha256-{}'; connect-src 'self'",
             crate::POLICY,
-            base64::engine::general_purpose::STANDARD.encode(&sha2::Sha256::digest(SCRIPT.as_bytes()))
+            base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(SCRIPT.as_bytes()))
         )
     })
 }
@@ -1143,7 +1143,7 @@ mod tests {
     fn the_launchers_policy_lets_its_script_run_and_no_other() {
         let policy = policy();
         assert!(policy.starts_with(crate::POLICY));
-        let hash = base64::engine::general_purpose::STANDARD.encode(&sha2::Sha256::digest(SCRIPT.as_bytes()));
+        let hash = base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(SCRIPT.as_bytes()));
         assert!(policy.contains(&format!("script-src 'sha256-{hash}';")));
         assert!(policy.contains("connect-src 'self'"));
         assert!(policy.contains("img-src data:;"));

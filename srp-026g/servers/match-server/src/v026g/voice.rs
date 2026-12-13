@@ -304,7 +304,7 @@ impl<T: Seats + ?Sized> Seats for std::sync::Arc<T> {
 pub fn voice_id(key: &[u8; 32], account_id: u32) -> u32 {
     let mut hasher = sha2::Sha256::new();
     hasher.update(key);
-    hasher.update(&account_id.to_le_bytes());
+    hasher.update(account_id.to_le_bytes());
     let digest = hasher.finalize();
     match u32::from_le_bytes([digest[0], digest[1], digest[2], digest[3]]) {
         0 => 1,
