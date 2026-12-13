@@ -79,7 +79,39 @@ impl Stat {
     }
 }
 
+/// Changing an inactive row should keep the player's other profile on
+/// file, but the client must identify which version would use that row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecoilMode {
+    V1,
+    V2,
+}
+
+impl RecoilMode {
+    pub fn inactive(self, stat: Stat) -> Option<Self> {
+        use Stat::*;
+        match self {
+            Self::V1 if stat.pattern() && stat != RecoilVersion => Some(Self::V2),
+            Self::V2 if matches!(
+                stat,
+                Recoil | TopMin | TopMax | LeftMin | LeftMax | RightMin | RightMax
+                    | PidP | PidI | PidD | RecoilDelay | KickTime | RecoilLimit
+                    | FirstShot | FirstShotAfter | AimedRecoil | CrouchRecoil | ShakeMin | ShakeMax
+            ) => Some(Self::V1),
+            _ => None,
+        }
+    }
+}
+
 impl Table {
+    pub fn recoil_mode(&self, id: WeaponId) -> RecoilMode {
+        if self.get(id, Stat::RecoilVersion) == Some(2.0) {
+            RecoilMode::V2
+        } else {
+            RecoilMode::V1
+        }
+    }
+
     pub(super) fn tuned_profile(&self, id: WeaponId, mut profile: Profile) -> Profile {
         for (aim, controls, _, _) in modes() {
             for (p, stat) in profile.controls(aim).iter_mut().zip(controls) {

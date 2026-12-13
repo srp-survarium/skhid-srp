@@ -4,14 +4,14 @@
 //! A saver's table is announced to every game under the next version; when
 //! each has answered that it holds it, the saver is told to play the switch
 //! input, which every game plays at its tick. One change at a time; a save
-//! that comes meanwhile waits, only the newest. A saver that leaves before
+//! that comes meanwhile waits, the newest per player. A saver that leaves before
 //! its switch ends the change: the version stays free, and the next change
 //! announces it again with a new serial.
 //!
 //! [`Lab::in_force_at`] is what the match's own computations (the bots'
 //! weapon facts) read of the values at a tick.
 
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 
 use survarium::v026g::match_msgs::static_info::WeaponLab;
 use weapon_lab::wire::{Answer, Message, Place, SaveId, Serial};
@@ -87,13 +87,13 @@ struct Saver {
 struct Announced {
     serial: Serial,
     version: Version,
-    saver: Saver,
+    source: Waiting,
     table: Box<Table>,
 }
 
 impl Announced {
     fn message(&self) -> Message {
-        Message::Table { serial: self.serial, version: self.version, saver: self.saver.place, table: *self.table }
+        Message::Table { serial: self.serial, version: self.version, saver: self.source.saver.place, table: *self.table }
     }
 }
 
@@ -101,16 +101,40 @@ impl Announced {
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct Waiting {
     saver: Saver,
-    table: Box<Table>,
+    edit: Edit,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Edit {
+    File(Box<Table>),
+    Reset,
+}
+
+/// Compare the editor's last applied file with their new file, then apply
+/// just those changes to the current match. A stale copy of somebody else's
+/// value must not restore it when the editor changes an unrelated setting.
+/// Build separately so exceeding the limit cannot partially update a match.
+fn merge(current: &Table, previous: &Table, file: &Table) -> Option<Box<Table>> {
+    let mut result = Box::new(Table::EMPTY);
+    let unchanged = |entry: &weapon_lab::Entry| {
+        let read = |table: &Table| table.get_at(entry.weapon(), entry.stat(), entry.index()).map(f32::to_bits);
+        read(previous) == read(file)
+    };
+    for &entry in current.entries().iter().filter(|e| unchanged(e))
+        .chain(file.entries().iter().filter(|e| !unchanged(e)))
+    {
+        result.insert(entry).ok()?;
+    }
+    Some(result)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Change {
     Idle,
     /// Announced; these games have not answered yet.
-    Asking { announced: Announced, games: Places, next: Option<Waiting> },
+    Asking { announced: Announced, games: Places },
     /// Every game holds it; the saver was told to switch.
-    Switching { announced: Announced, next: Option<Waiting> },
+    Switching { announced: Announced },
 }
 
 /// What happens to a lab match.
@@ -118,6 +142,8 @@ enum Change {
 pub enum Event {
     /// A game's save, whole, of weapons the server knows.
     Saved { place: Place, save: SaveId, table: Box<Table> },
+    /// An explicitly blank file resets the shared table.
+    Reset { place: Place, save: SaveId },
     /// A game holds the table of an announcement.
     Holds { place: Place, serial: Serial },
     /// A game loaded the level: it is one of the games a change waits for,
@@ -143,11 +169,15 @@ pub struct Lab {
     switched: VecDeque<Switched>,
     last_serial: Option<Serial>,
     change: Change,
+    /// Only files whose changes actually took effect. Never advance on a
+    /// rejected, superseded or abandoned save.
+    files: HashMap<Place, Box<Table>>,
+    waiting: VecDeque<Waiting>,
 }
 
 impl Default for Lab {
     fn default() -> Self {
-        Self { switched: VecDeque::new(), last_serial: None, change: Change::Idle }
+        Self { switched: VecDeque::new(), last_serial: None, change: Change::Idle, files: HashMap::new(), waiting: VecDeque::new() }
     }
 }
 
@@ -169,80 +199,100 @@ impl Lab {
 
     /// Whether `place`'s switch input is the one awaited.
     pub fn may_switch(&self, place: Place) -> bool {
-        matches!(&self.change, Change::Switching { announced, .. } if announced.saver.place == place)
+        matches!(&self.change, Change::Switching { announced, .. } if announced.source.saver.place == place)
     }
 
     /// The one transition. `games`: the games a new announcement waits for
     /// (loaded, connected, not a bot).
     pub fn step(&mut self, event: Event, games: Places) -> Vec<Send> {
         let mut sends = Vec::new();
-        let change = std::mem::replace(&mut self.change, Change::Idle);
-        self.change = match (change, event) {
-            (Change::Idle, Event::Saved { place, save, table }) => {
-                self.announce(Waiting { saver: Saver { place, save }, table }, games, &mut sends)
+        let active = std::mem::replace(&mut self.change, Change::Idle);
+        let mut present = games;
+        if active != Change::Idle
+            && let Event::Saved { place, save, .. } | Event::Reset { place, save } = &event
+        {
+            sends.push(Send { to: *place, message: Message::Answer { save: *save, answer: Answer::Waits } });
+        }
+        self.change = match (active, event) {
+            (change, Event::Saved { place, save, table }) => {
+                self.enqueue(Waiting { saver: Saver { place, save }, edit: Edit::File(table) }, &mut sends);
+                change
             }
-            (Change::Asking { announced, games: asking, next }, Event::Saved { place, save, table }) => {
-                let next = Some(self.wait(next, Waiting { saver: Saver { place, save }, table }, &mut sends));
-                Change::Asking { announced, games: asking, next }
+            (change, Event::Reset { place, save }) => {
+                self.enqueue(Waiting { saver: Saver { place, save }, edit: Edit::Reset }, &mut sends);
+                change
             }
-            (Change::Switching { announced, next }, Event::Saved { place, save, table }) => {
-                let next = Some(self.wait(next, Waiting { saver: Saver { place, save }, table }, &mut sends));
-                Change::Switching { announced, next }
+            (Change::Asking { announced, games }, Event::Holds { place, serial }) if serial == announced.serial => {
+                Self::asked(announced, games.without(place), &mut sends)
             }
-            (Change::Asking { announced, games, next }, Event::Holds { place, serial }) if serial == announced.serial => {
-                Self::asked(announced, games.without(place), next, &mut sends)
-            }
-            (Change::Asking { announced, games, next }, Event::Loaded { place }) => {
+            (Change::Asking { announced, games }, Event::Loaded { place }) => {
                 self.send_kept(place, Some(&announced), &mut sends);
-                Change::Asking { announced, games: games.with(place), next }
+                Change::Asking { announced, games: games.with(place) }
             }
-            (Change::Switching { announced, next }, Event::Loaded { place }) => {
+            (Change::Switching { announced }, Event::Loaded { place }) => {
                 self.send_kept(place, Some(&announced), &mut sends);
-                Change::Switching { announced, next }
+                Change::Switching { announced }
             }
             (Change::Idle, Event::Loaded { place }) => {
                 self.send_kept(place, None, &mut sends);
                 Change::Idle
             }
-            (Change::Asking { announced, next, .. } | Change::Switching { announced, next }, Event::Left { place })
-                if announced.saver.place == place =>
-            {
-                // The change ends; its version is the next one's.
-                match next.filter(|next| next.saver.place != place) {
-                    Some(next) => self.announce(next, games.without(place), &mut sends),
-                    None => Change::Idle,
+            (change, Event::Left { place }) => {
+                self.files.remove(&place);
+                self.waiting.retain(|w| w.saver.place != place);
+                present = present.without(place);
+                match change {
+                    Change::Asking { announced, .. } | Change::Switching { announced }
+                        if announced.source.saver.place == place => Change::Idle,
+                    Change::Asking { announced, games } => Self::asked(announced, games.without(place), &mut sends),
+                    other => other,
                 }
             }
-            (Change::Asking { announced, games, next }, Event::Left { place }) => {
-                Self::asked(announced, games.without(place), next.filter(|next| next.saver.place != place), &mut sends)
-            }
-            (Change::Switching { announced, next }, Event::Left { place }) => {
-                Change::Switching { announced, next: next.filter(|next| next.saver.place != place) }
-            }
-            (Change::Switching { announced, next }, Event::Switched { place, at }) if announced.saver.place == place => {
+            (Change::Switching { announced }, Event::Switched { place, at }) if announced.source.saver.place == place => {
+                match announced.source.edit {
+                    Edit::File(file) => { self.files.insert(place, file); }
+                    Edit::Reset => self.files.clear(),
+                }
                 if self.switched.len() == KEPT {
                     self.switched.pop_front();
                 }
                 self.switched.push_back(Switched {
-                    at,
-                    version: announced.version,
-                    serial: announced.serial,
-                    saver: announced.saver.place,
-                    table: announced.table,
+                    at, version: announced.version, serial: announced.serial, saver: place, table: announced.table,
                 });
-                match next {
-                    Some(next) => self.announce(next, games, &mut sends),
-                    None => Change::Idle,
-                }
+                Change::Idle
             }
-            // An answer of an older announcement, a switch not awaited (never
-            // relayed, `may_switch`), a leaver of no change.
-            (change, Event::Holds { .. } | Event::Switched { .. } | Event::Left { .. }) => change,
+            (change, Event::Holds { .. } | Event::Switched { .. }) => change,
         };
+        while self.change == Change::Idle {
+            let Some(save) = self.waiting.pop_front() else { break };
+            self.change = self.announce(save, present, &mut sends);
+        }
         sends
     }
 
-    fn announce(&mut self, save: Waiting, games: Places, sends: &mut Vec<Send>) -> Change {
+    /// Keep one queued file per editor. A superseding file goes to the back
+    /// so the last edit to a contested field wins in server arrival order.
+    fn enqueue(&mut self, save: Waiting, sends: &mut Vec<Send>) {
+        let to = save.saver.place;
+        if let Some(old) = self.waiting.iter().position(|w| w.saver.place == to).and_then(|i| self.waiting.remove(i)) {
+            sends.push(Send { to, message: Message::Answer { save: old.saver.save, answer: Answer::Replaced } });
+        }
+        self.waiting.push_back(save);
+    }
+
+    fn announce(&mut self, source: Waiting, games: Places, sends: &mut Vec<Send>) -> Change {
+        let place = source.saver.place;
+        let table = match &source.edit {
+            Edit::Reset => Box::new(Table::EMPTY),
+            Edit::File(file) => {
+                let previous = self.files.get(&place).map_or(&Table::EMPTY, Box::as_ref);
+                let Some(table) = merge(self.in_force().1, previous, file) else {
+                    sends.push(Send { to: place, message: Message::Answer { save: source.saver.save, answer: Answer::Full } });
+                    return Change::Idle;
+                };
+                table
+            }
+        };
         let serial = self.last_serial.map_or(Some(Serial::FIRST), Serial::next);
         let version = self.in_force().0.next();
         let (Some(serial), Some(version)) = (serial, version) else {
@@ -250,32 +300,22 @@ impl Lab {
             return Change::Idle;
         };
         self.last_serial = Some(serial);
-        let announced = Announced { serial, version, saver: save.saver, table: save.table };
+        let announced = Announced { serial, version, source, table };
         for to in games.each() {
             sends.push(Send { to, message: announced.message() });
         }
-        Self::asked(announced, games, None, sends)
+        Self::asked(announced, games, sends)
     }
 
-    /// The change once `games` have yet to answer.
-    fn asked(announced: Announced, games: Places, next: Option<Waiting>, sends: &mut Vec<Send>) -> Change {
+    fn asked(announced: Announced, games: Places, sends: &mut Vec<Send>) -> Change {
         if !games.is_empty() {
-            return Change::Asking { announced, games, next };
+            return Change::Asking { announced, games };
         }
         sends.push(Send {
-            to: announced.saver.place,
+            to: announced.source.saver.place,
             message: Message::Switch { serial: announced.serial, version: announced.version },
         });
-        Change::Switching { announced, next }
-    }
-
-    /// `save` waits in the place of `next`, which is told it was replaced.
-    fn wait(&self, next: Option<Waiting>, save: Waiting, sends: &mut Vec<Send>) -> Waiting {
-        if let Some(next) = next {
-            sends.push(Send { to: next.saver.place, message: Message::Answer { save: next.saver.save, answer: Answer::Replaced } });
-        }
-        sends.push(Send { to: save.saver.place, message: Message::Answer { save: save.saver.save, answer: Answer::Waits } });
-        save
+        Change::Switching { announced }
     }
 
     /// The tables a world sent to `place` may name, the one under way too.

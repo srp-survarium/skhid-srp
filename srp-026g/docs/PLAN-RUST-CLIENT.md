@@ -17,8 +17,12 @@ released. No release is authorized by this plan.
 - The opt-in [equipment lab](notes/weapon-lab.md) carries a version in the
   respawn rule so a restored world can select the same settings on each client.
   The December 13 [work log](RUST-CLIENT-WORK.md) separates network tests from
-  native play. The balance build embeds a sorted equipment file from the
-  lab server data. Its startup hook creates the file only when missing.
+  native play. The revision 96 balance build uses the compacted base and embeds a sorted
+  equipment file from the same data as the lab server. It flags inactive
+  recoil edits in the console and the current file. The server merges each
+  player's edits into the shared table. A client holds an early switch request
+  until it plays the previous version. The startup hook creates the editable
+  file only when missing.
   The same table carries live camera wobble and gun kick. The balance
   client applies them while mixing shot animation samples, including on
   restored ticks. The optional [V2 recoil model](notes/recoil.md#lab-version-2)
@@ -30,6 +34,9 @@ released. No release is authorized by this plan.
   Both versions draw first-person scope reticles once after
   distortion (main PR #3792). Version 1 remains the default. This
   adds no migration or release gate.
+
+- First-person reticles use the late foreground draw alone. The [work log](RUST-CLIENT-WORK.md)
+  records the native check and its limits. This is a rendering change only.
 
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the

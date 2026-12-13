@@ -571,9 +571,6 @@ va	status	ref_021d	name
 0x000f45f0	inferred-medium	0x000bce6a	PPM_CONTEXT::refresh
 0x000f5490	inferred-medium	0x000bda6c	PPM_CONTEXT::encodeBinSymbol
 0x000f55b0	inferred-medium	0x000bdb7d	PPM_CONTEXT::decodeBinSymbol
-0x000f6b10	inferred-high		vostok::configs::binary_config_value::operator[]
-0x000f6c00	inferred-high		vostok::configs::binary_config_value::value_exists
-0x000f6d50	inferred-medium		vostok::configs::binary_config_value::find_child_by_crc
 0x000f70f0	inferred-medium	0x000be9be	vostok::resources::resource_base::resource_base
 0x000f7650	inferred-medium	0x000bedb5	malloc
 0x000f7680	inferred-medium	0x000bedfb	realloc
@@ -4067,7 +4064,6 @@ va	status	ref_021d	name
 0x00011450	inferred-high		vostok::intrusive_ptr<managed_resource>::release
 0x00040510	inferred-high		vostok::fs_new::windows_hdd_file_system::close
 0x00012a00	inferred-medium		vostok::crypt::get_sign_size [descriptive]
-0x0001c210	inferred-medium		vostok::fs_new::crc32 table init (boost::crc_optimal<32,0x04C11DB7> reflected, table 0x225FD68) [descriptive]
 0x0001c320	inferred-medium		boost::detail::reflector<32>::reflect [descriptive]
 0x00042050	inferred-medium		boost::crc_optimal<32,0x04C11DB7,0,0,true,false>::process_bytes [descriptive]
 0x00041740	inferred-medium		vostok::fs_new::synchronous_device_interface::open [descriptive]

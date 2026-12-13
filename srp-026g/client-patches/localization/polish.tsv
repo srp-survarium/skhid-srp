@@ -961,6 +961,11 @@ st_camo_own_ravens_vssk_tide	VSSK "Pierwszy przypływ"
 st_camo_own_rem_700_premium	Remington 700 "Oprawca"
 st_camo_own_rem_700_summer17	Remington 700 "Sadza"
 st_camo_own_rem_870_premium	Remington 870 "Urban"
+st_camo_own_risingsun_bread	Saiga-12S "Ostatnia bułka"
+st_camo_own_risingsun_pop	FN P90 "Miękki reset"
+st_camo_own_risingsun_rush	ASh-12 "Jeszcze pięć minut"
+st_camo_own_risingsun_save	KRISS Vector "Pokój zapisu"
+st_camo_own_risingsun_snip	FN SCAR-H "Tu ciąć"
 st_camo_own_rpd_premium	RPD "Błysk"
 st_camo_own_saiga_12_premium	Saiga-12S
 st_camo_own_saiga_12_spring_league_2020	Saiga-12K "Legenda"
@@ -4493,6 +4498,8 @@ st_srp_mode_roulette_low	FFA: Ruletka
 st_srp_mode_roulette_mid	FFA: Ruletka
 st_srp_mode_team_deathmatch	Walka drużynowa
 st_srp_motion_blur_quality_hint	Rozmywa obraz podczas obracania się.\n+ Ruch wygląda płynniej przy niskiej liczbie klatek\n- Gorzej widać przy obrocie; każdy poziom kosztuje tyle samo\nWymaga postprocessingu powyżej Minimalne.
+st_srp_mountain_rucksack_desc	Płócienny plecak górski z dwiema bocznymi kieszeniami i wzmocnionym dnem. Po latach noszenia szelki wytarły się na gładko.
+st_srp_mountain_rucksack_name	Plecak Bundeswehry, 35 l
 st_srp_mouse_lock_option	Zablokuj czułość pionową
 st_srp_mouse_vertical_option	Czułość pionowa
 st_srp_muzzle_slot	Nasadka lufy

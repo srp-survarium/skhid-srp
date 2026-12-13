@@ -3,6 +3,50 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — Revision 96 lab and concurrent editor saves
+
+**Implemented.** The balance branch includes the recorded revision 96 client
+and compacted base. The lab server merges each editor's changes by item,
+stat and row against their last applied file. Each editor can have one queued
+file, and a blank file explicitly resets the match. The client holds an early
+switch request until the preceding switch runs, retries an unavailable
+dictionary entry next tick and records the version, matching instance counts
+and inactive recoil fields in `weapon-lab.current.txt`.
+
+**Evidence.** A prior client log showed 34 overrides from another player at
+513100 ms, 21 local overrides at 516300 ms and 34 remote overrides again at
+530100 ms. Each save replaced the entire table then. The old lab logged four
+accepted saves in the two reported sessions but did not log the individual
+fields. Their exact effect on the equipped variant cannot be reconstructed.
+
+**Checked.** `tools/check cargo:weapon-lab` passed all 21 cases and Clippy.
+Eight match-server lab tests passed, including overlapping two-player saves,
+a stale aimed value, reverting one player's overrides and a full reset.
+The i686 lab-template build passed 24 client lab tests, including the early
+switch and an AK-12 V2 first aimed step with zero kick and added spread
+while hip fire stayed unchanged. Client and server test Clippy emitted
+19 and 23 existing warnings respectively, none in the changed files.
+All 32 reticle checks passed on the actual EXE. Its embedded text has 422
+unique sections and 14,863 settings and matches the generator output.
+The previously recorded failures on older worlds remain outside these checks.
+
+**Deployment.** Only the dedicated hop lab runs this build. Its revision 96
+EXE is `281364e8881fde38e34d8852750003d3a864ed6f2adf62fb98b50e0c8074424e`,
+server is `f699d218803e283756ee0b97295de15a2eea7a518489341bfff304b9a01dff21`
+and game data is `3cf50c8d4d949da7ff6c055ccbcd940fdf152d3b0e0f67f2c5ac024d36d7ee2d`.
+The container loaded 103 profiles and offered all 16 bot maps.
+On hop, two scripted clients and ten bots entered a private room on map 117
+(match `0x35fb6437`). Both clients received identical tables and the peer's
+switch relay. The second save kept aimed strength 0 and added magazine 12.
+The third changed strength to 3 while keeping magazine 12. An earlier probe
+overrode the scripted client's 20 reserved snapshot slots with two and hop
+refused its opening world. Only the probe was corrected. A solo run after
+leaving the previous room joined eleven bots on map 117 and received the
+combined weapon, armour and set table and switch with no client faults.
+The installed client reached the lobby under Wine. Two human players still
+need to compare actual camera motion with the same variant equipped.
+There was no public release.
+
 ## 2026-12-13 — Scope-only rendering from main
 
 Main merged #3792 at `ba61e24e68`. The revision 94 balance client uses
@@ -233,6 +277,72 @@ Unicorn world round trip passed 60 cases but the coverage check still
 reports 0x2DB7F3 and 0x2F7D5B. A native session with two games still needs
 to verify creating and editing the file, the in-hand switch, respawn, set
 restoration and reconnect. Deployed for testing on hop only. No player release.
+
+## 2026-12-13 — One draw for first-person scope reticles
+
+A firing screenshot from the revision 94 balance client showed a doubled dot
+with motion blur and antialiasing off. The experimental EXE suppressed all
+early first-person forward draws. Patch 386 instead leaves just the reticle
+materials to the late pass. The glass, the first-person emission call in
+patch 385 and all world calls remain in place. [Draw order and material
+keys](notes/renderer-026g.md#92-other-passes-one-line-each).
+
+`tools/check first-person-occlusion` passed in Unicorn. The original and
+patched forward loop selected the expected surfaces in all six calls for
+eight material cases and four combinations of foreground flags. The
+existing seven visibility cases passed too. The asset check found the
+same dot material in ten collimators and the same grid and red centre
+in nine magnified scopes in `weapon-modules@50`.
+
+`tools/check patches-crate` reported 915 passed, five ignored and one
+failure. `artefact_skills.rs:814` got 786250 instead of 820125, also seen
+before this change in the December 12 check log `74a9deeb17ab`. Running
+the skipped Clippy step separately with warnings denied reported existing
+diagnostics, including the test module preceding TAA helpers. None pointed
+to the new code. No in-game verification of this narrower change or release.
+
+## 2026-12-12 — Five More Minutes, moving artwork
+
+Local match 0x6d85b647 on level_08/day_4 reached play with the
+every-third-headshot client and eleven bots. The owner saw the whole
+skin blur on the moving poses. The original 4096² sheet exceeded the
+largest texture pool. The revised packs use 2048², keep the diffuse
+sample outside the moving regions and use it everywhere while the
+sheet streams in. Built with `risingsun/dance.py`. The updated shader
+has not been tried in game. No release.
+
+## 2026-12-12 — Five More Minutes, every third headshot
+
+The HUD now uses the existing cause icon’s low byte and the local
+player’s spawn time. Each third confirmed headshot kill in a life
+starts the dance. Death and match start clear progress and motion.
+This affects presentation only. The local revision 94 preview is in
+`private/five-more-minutes-bots`. No release.
+
+`tools/check kill-feed-once` passed on its own after a concurrent
+archive build failed. In `tools/check patches-crate weapon-bake-coordinates
+kill-feed-once`, the four crab tests passed and the linked renderer
+fixture saw the third and sixth headshots, stale and duplicate events,
+bakes and death. The suites still hit the earlier skill timing failure
+(915 passed, 1 failed, 5 ignored) and the separate camo fixture’s
+unmapped read. Clippy reproduced the existing diagnostics. Live visual
+confirmation of the third headshot remains open.
+
+## 2026-12-12 — Five More Minutes
+
+The [crab dance](notes/weapon-camo.md#the-crab-dance) uses the existing HUD
+line and G-buffer callbacks. Only local presentation changes. The two Rust
+timing tests pass. The linked client passed `kill-feed-once` and the renderer
+fixture in `check_weapon_bake_coordinates_026g.py`. A synthetic local kill
+selected both directions and expired. A repeat, a self kill, another player’s
+kill, world draws and decal overrides left the expected texture in place.
+DXVK created all 184 updated pixel programs. No match or release yet.
+
+The rest of `weapon-bake-coordinates` stops in `check_weapon_camo_026g.py`
+at an unmapped read. The same read, the artefact skill timing assertion,
+the Clippy diagnostics and four web tests also fail on unmodified
+`7f8921edb9`. The two Rust suites had 911 and 913 passes respectively
+before and after this change, one failure each and five ignored each.
 
 ## 2026-12-09 — The oxygen tank has no quick key
 

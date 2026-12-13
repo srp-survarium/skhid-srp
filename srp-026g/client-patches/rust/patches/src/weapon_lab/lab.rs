@@ -72,6 +72,7 @@ impl Tables {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Save {
     None,
+    Reset(SaveId),
     /// Its parts from `next` on are still to go (the pool had no room).
     Sending { id: SaveId, table: Table, next: u8 },
 }
@@ -111,6 +112,8 @@ pub enum Event<'a> {
     Message(&'a Message),
     /// The file was saved and read into a table.
     Saved(&'a Table),
+    /// A blank file resets the match, including other editors' changes.
+    Reset,
     /// A save's part went (`false`: the pool had no room; tried again next frame).
     PartSent(bool),
     /// A frame's end: `busy` when a profile input queued now could share the last one's wire tick.
@@ -177,25 +180,41 @@ impl On {
                 Action::Holds(serial)
             }
             Event::Message(&Message::Switch { serial, version }) => {
-                let told = self.version.next() == Some(version)
-                    && self.tables.held(version).is_some_and(|held| held.serial == serial);
-                if told {
+                // The next instruction can arrive before another player's
+                // preceding switch has been simulated. Retain it until then,
+                // without queuing a duplicated instruction a second time.
+                let pending = match self.switch {
+                    Switch::None => self.version,
+                    Switch::Told(v) | Switch::Queued(v) => v,
+                };
+                if version > self.version && version > pending
+                    && self.tables.held(version).is_some_and(|held| held.serial == serial)
+                {
                     self.switch = Switch::Told(version);
                 }
                 Action::None
             }
             Event::Message(&Message::Answer { save, answer }) => match self.save {
-                Save::Sending { id, .. } if id != save => Action::None,
+                Save::Sending { id, .. } | Save::Reset(id) if id != save => Action::None,
                 _ => Action::Answered(answer),
             },
-            Event::Saved(table) => {
+            Event::Saved(_) | Event::Reset => {
                 let id = SaveId(self.next_save);
                 self.next_save = self.next_save.wrapping_add(1);
-                self.save = Save::Sending { id, table: *table, next: 0 };
+                self.save = if let Event::Saved(table) = event {
+                    Save::Sending { id, table: *table, next: 0 }
+                } else {
+                    Save::Reset(id)
+                };
                 Action::SendPart { id, part: 0 }
             }
             Event::PartSent(went) => match self.save {
                 Save::None => Action::None,
+                Save::Reset(id) if !went => Action::SendPart { id, part: 0 },
+                Save::Reset(_) => {
+                    self.save = Save::None;
+                    Action::None
+                }
                 Save::Sending { id, table, next } => {
                     let next = if went { next.saturating_add(1) } else { next };
                     if next >= weapon_lab::wire::parts_of(&table) {
@@ -208,7 +227,7 @@ impl On {
                 }
             },
             Event::FrameEnd { busy } => match self.switch {
-                Switch::Told(version) if !busy => {
+                Switch::Told(version) if !busy && self.version.next() == Some(version) => {
                     self.switch = Switch::Queued(version);
                     Action::QueueSwitch
                 }
@@ -233,6 +252,9 @@ impl On {
             },
             Event::WorldLoaded(version) if self.tables.get(version).is_some() => {
                 self.version = version;
+                if matches!(self.switch, Switch::Told(v) | Switch::Queued(v) if v <= version) {
+                    self.switch = Switch::None;
+                }
                 Action::Apply { version, fit: false }
             }
             Event::WorldLoaded(version) => Action::UnknownWorld(version),
@@ -269,6 +291,36 @@ mod tests {
             Lab::On(on) => on,
             Lab::Off => panic!("off"),
         }
+    }
+
+    #[test]
+    fn another_editors_switch_can_arrive_after_our_instruction() {
+        let mut lab = Lab::Off;
+        lab.step(Event::Options(true));
+        announce(&mut lab, 1, 1, 0.4);
+        announce(&mut lab, 2, 2, 0.5);
+        let version = Version::new(2);
+        let told = Message::Switch { serial: Serial::new(2).unwrap(), version };
+        lab.step(Event::Message(&told));
+        let frame = Event::FrameEnd { busy: false };
+        assert_eq!(lab.step(frame), Action::None);
+        assert_eq!(lab.step(Event::Input), Action::Apply { version: Version::new(1), fit: true });
+        assert_eq!(lab.step(frame), Action::QueueSwitch);
+        lab.step(Event::Message(&told));
+        assert_eq!(lab.step(frame), Action::None);
+        assert_eq!(lab.step(Event::Input), Action::Apply { version, fit: true });
+        assert_eq!(on(&lab).switch, Switch::None);
+    }
+
+    #[test]
+    fn a_blank_reset_retries_until_sent() {
+        let mut lab = Lab::Off;
+        lab.step(Event::Options(true));
+        let part = Action::SendPart { id: SaveId(1), part: 0 };
+        assert_eq!(lab.step(Event::Reset), part);
+        assert_eq!(lab.step(Event::PartSent(false)), part);
+        assert_eq!(lab.step(Event::PartSent(true)), Action::None);
+        assert_eq!(on(&lab).save, Save::None);
     }
 
     #[test]

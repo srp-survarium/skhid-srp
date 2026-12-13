@@ -6,7 +6,7 @@ host, for balancing together: every match on it is a weapon lab match
 its own. Players reach it with one file, `survarium_balance.exe`, dropped into
 their Skhid game.
 
-The revision 94 lab runs on the owner’s hop host as Compose project `srplab`,
+The revision 96 lab runs on the owner’s hop host as Compose project `srplab`,
 service `balance`, in `/opt/srp-lab`. The host has limited disk space, so this
 installation uses the locally compiled release binary with its matching loader
 and libraries in a small image. It runs under uid 10001, with its own database,
@@ -127,6 +127,10 @@ who want the new example at the top can move their file aside and launch
 the updated EXE. The example is entirely commented out.
 The EXE also carries the lab address, public sign-in key, separate
 `Documents\survarium_balance` folder and required release patch list.
+For revision 96 the updater folds all older files into `resources.db`.
+Update the regular installation first. The balance EXE has no loose
+patch requirements for this revision. The builder checks that an empty
+patch list has a matching `release/base.tsv` entry, as `release/build-zip` does.
 
 Use a dedicated database. The lab grants level 100, max faction reputation,
 all playable inventory items and 100 million silver to new accounts and

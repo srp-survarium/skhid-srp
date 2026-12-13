@@ -364,7 +364,7 @@ pub struct Table {
 impl Table {
     /// Resolve the per-item choice once per switch. Absence means the original rule.
     pub fn pattern(&self, id: WeaponId, bank: &'static [u8]) -> Option<pattern::Rule> {
-        if self.get(id, Stat::RecoilVersion) != Some(2.0) { return None }
+        if self.recoil_mode(id) != tuning::RecoilMode::V2 { return None }
         let scale = |stat| self.get(id, stat).unwrap_or(1.0);
         Some(pattern::Rule {
             profile: self.tuned_profile(id, pattern::Profile::find(bank, id.get())?),

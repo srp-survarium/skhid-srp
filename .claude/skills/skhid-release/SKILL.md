@@ -224,9 +224,39 @@ It is made between two releases, in two commands and a PR; the release
 after it ships it by itself (no option of `release.sh` or `build-content`):
 
 ```sh
-release/build-base --out <new folder>     # reads only: makes and checks it
-release/upload-base <that folder>         # publishes it, writes the lists
+release/build-base [--revision <n>] --out <new folder>   # reads only: makes and checks it
+release/upload-base <that folder>                        # publishes it, writes the lists
 ```
+
+Every patch carries only what players lack (the owner, 2026-12-12: "so they
+don't fight"): `build-content` packs only files whose bytes players do not
+have at their path (an overwrite, as a new lobby movie, ships whole), the
+archive writer stores each content once, and `srp-game-data fresh` refuses a
+patch that breaks either (build-content runs it on every patch, release.sh's
+preflight again on `--resources`). Over a base, players' files are the base
+and the patches over it.
+
+With a base the ZIP brings the original exe and splash image: a new player
+downloads the base alone, never the 2.9 GB game archive.
+
+What the base leaves out: the `drop` rows of `release/content.tsv` (a path or
+a folder/, e.g. a retired map's files). `build-base` passes them to
+`skhid-compact` and `srp-game-data same` and records them as `base.tsv`'s
+`leave-out` rows; the ZIP's `updater_skhid.base` carries them; each must
+cover a path of the archives. `build-content` neither compares nor packs
+what a drop covers.
+
+Release 96 (the owner, 2026-12-13) is the first, with nothing else in it:
+its base is everything up to patch_95 (`build-base --revision 96`, after 95
+is out and patch_95 is in the list), the next patch is `patch_97`, and every
+old patch is retired at it. The run:
+  1. `build-base --revision 96 --out <hdd folder>` (reads only);
+  2. `upload-base --dropbox-only <folder>`: the base on Dropbox alone (the
+     patches server has no room beside the old patches), `base.tsv` written
+     with every patch retired (`-`), `patches.tsv` emptied; commit by a PR;
+  3. on the owner's go, `release.sh` (no `--resources`): the swap, the record,
+     then step 9, `retire-patches`: the old patches deleted on the patches
+     server and Dropbox, the base put on the patches server in their room.
 
 - `build-base` makes `<folder>/resources.db.base_<n>` (n the list's highest
   revision) of the stock db and the list's patches with `skhid-compact`,
@@ -234,14 +264,21 @@ release/upload-base <that folder>         # publishes it, writes the lists
   `srp-game-data same` reads it back with the repo's other reader against
   those archives: every path, the same bytes, no other path, the same empty
   folders, no byte that is no file's. Anything else stops it. It needs the
-  base's size free in the folder (17 GB) and reads about 60 GB: half an
-  hour on the SSD. Run it with nothing else heavy.
+  base's size free in the folder (17.6 GB: put it on /mnt/hdd) and
+  reads about 60 GB. Run it with nothing else heavy.
 - `upload-base` uploads it to the patches server (and Dropbox), asks the
   URL for it whole, then writes `release/base.tsv` (the base's row; the
   stock db's; the list's rows, which are what it is made of) and takes every
   row out of `release/patches.tsv`. **Commit both by a PR.** The patches the
-  base is made of stay on the patches server and their mirrors: a player
-  who skipped releases completes them before the base is made.
+  base is made of are retired in `base.tsv` (`-` for their URLs) but for the
+  newest ones (`upload-base --keep-patches`, 6 by default; the owner,
+  2026-12-13: "leave past 5-6 patches there, so people who didn't update for
+  a bit didn't have to redownload everything"); the release that ships the
+  base deletes the retired ones after its swap (release.sh step 9,
+  `retire-patches`). A player who lacks only kept patches downloads them
+  and makes the base; one who lacks a retired one downloads the base. This
+  PC keeps them all in its patch cache: build-content and build-site read
+  them (the retired ones can no longer be downloaded).
 - The next release then goes as any: `build-content <revision> --full`
   reads players' files as before (the patches in the base and the offered
   ones over the stock db, which show what the base shows) and checks its
@@ -251,13 +288,19 @@ release/upload-base <that folder>         # publishes it, writes the lists
   base's row for `Skhid-without-updater.bat` into the ZIP; `build-torrent`
   takes the base as `game/resources.db`; the preflight checks the base's
   URLs and that the ZIP and the data name the same base.
-- **That release must bring a patch** (`--resources`): its exe requires the
-  patches over the base, and a folder whose db is not the base yet has none
-  of them (the updater fetches them only over the base). That is what stops
-  a game started by hand on the old files. The preflight says so.
+- **That release brings a patch** (`--resources`) unless the base is of its
+  own revision (`--revision`, as 96): its exe requires the patches over the
+  base, and a folder whose db is not the base yet has none of them (the
+  updater fetches them only over the base). That is what stops a game
+  started by hand on the old files. A base of the release's own revision
+  holds nothing those files lack, so it needs none (and takes none). The
+  preflight says so.
+- A patch of the base retired later: its row in `base.tsv` gets `-` for its
+  URLs (the next ZIP then names it without addresses); an updater that
+  lacks it downloads the base whole.
 - This PC keeps the stock db and the patches of `base.tsv` in the patch
-  cache: `build-content` and `build-site` read them (re-downloaded from the
-  patches server when missing).
+  cache: `build-content` and `build-site` read them; once retired they are
+  nowhere else (keep ~/.cache/skhid-release/patches).
 - A rollback of that release hands the old ZIP and data out again: a game
   already on the base then downloads the old patches over it (they show the
   same files over the base as over the stock db), 22 GB for whoever updated

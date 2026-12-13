@@ -1,11 +1,23 @@
 # Live equipment lab
 
 Copy `survarium_balance.exe` beside `survarium_skhid.exe` in `game\binaries\x86` of a
-revision 94 installation. Double-click the balance exe and choose a separate lab account.
+revision 96 installation with the compacted `resources.db`. Double-click the balance exe and choose a separate lab account.
 Start a room with other players or choose Player vs Bots. Once the match loads, edit
-`weapon-lab.txt` beside the exe and save. Anyone in the match can do this. Each save
-replaces all overrides for the match. To keep someone else's changes, copy
-`weapon-lab.current.txt` over your file before editing. Save an empty file to reset.
+`weapon-lab.txt` beside the exe and save. Anyone in the match can do this.
+
+Your first save in a match shares all nondefault values in your file. Later saves
+update just the fields you changed since your last applied save. For instance, if
+one player changes aimed recoil and another changes magazine size, both changes
+stay active. If both edit the same field, the later edit wins. Restoring a field
+to its default removes that override. Saving a **blank file** resets the whole
+match and starts each editor's history over.
+
+Each PC keeps its own editable file. Compare `weapon-lab.current.txt` on both PCs
+after a switch. It gives the shared version, the player who saved it, and the
+active overrides. For each changed weapon it shows how many matching copies
+had reached that version on the client when it wrote the file, including other
+kits. A count of zero can indicate a different variant. The file also flags
+edits that need another recoil mode.
 
 The server and the game agree on a switch tick. The game updates weapons in hand,
 worn armour and active set bonuses on that tick. A save usually takes about a
@@ -43,7 +55,7 @@ game still supplies the models, sounds and runtime values.
 The file lists **Weapons**, **Armor** and **Sets** in that order. Each group
 is sorted alphabetically. Armour keys include their directory, so
 `[helmet/duty_exo_026]` and `[gloves/duty_exo_026]` refer to different items.
-Older short names work where they identify one item. Revision 94 has 46 sets.
+Older short names work where they identify one item. Revision 96 has 46 sets.
 Five have editable bonuses. The rest have empty sections.
 
 ### Copying values from the simulator
@@ -236,6 +248,19 @@ v2_gun = 1
 v2_aim[1] = 1.25, 90, 4
 ```
 
+Save **after the match loads**. The first file check records the file already
+on disk, so joining a room with an old file never overwrites another player's
+settings. Confirm a change in `weapon-lab.current.txt`.
+
+For aimed fire, `aimed_recoil` only applies with `recoil_version = 1`.
+To change `v2_aim[n]`, set `recoil_version = 2` under that same heading.
+The first row controls the first shot after recovery. The aimed pattern
+takes over once the aim is complete. A row for the inactive version stays
+in the table so switching versions preserves a player's other settings.
+The client warns once per affected weapon on the console and marks the
+individual rows in `weapon-lab.current.txt`. For diagnosis the lab server
+logs the first 16 changed weapon entries, including mode and index.
+
 Version 1 is the default. Version 2 uses this item's 0.69d hip and aimed
 sequences. Each multiplier accepts 0 to 5. Start with 1 for the original
 pattern, or use 0 randomness to follow the centre of each step. With 0
@@ -277,10 +302,10 @@ or world load. Other protection totals stay untouched.
 The server sends set membership and existing values from its game data in lab
 options (tag 14 after tag 13). A complete set counts copies and covered slots.
 The game applies the difference to the kit's original modifier block, preserving
-the other skills and bonuses. A replacement save which omits a line restores its
-original value. Changes affect the match. Lobby cards still show the release data.
+the other skills and bonuses. Removing a line you previously changed restores
+its original value. Changes affect the match. Lobby cards still show the release data.
 
-| Section in revision 94 | Editable lines |
+| Section in revision 96 | Editable lines |
 | --- | --- |
 | `[set.duty]` | breath_vibration, movement_speed_when_aiming |
 | `[set.freedom]` | movement_speed, dispersion |
@@ -304,13 +329,18 @@ state, switched at one tick:
   only), so a replayed tick, a resync and a late joiner use the values of the tick they are at.
 - **Order of a change:**
   1. the saver's game parses the file and sends the table to the server;
-  2. the server checks it, numbers it (the next version) and sends it to every game of the
-     match, again until each has answered;
+  2. the server checks the table and applies the differences from that player's
+     last applied file to the shared settings, keyed by item, field and row index.
+     It numbers the combined table and sends it to every game of the match
+     until each has answered;
   3. when every game has it, the server tells the saver's game, which plays "the next
      version" as an input of its place at a tick; the server relays it like any input;
   4. every game switches at that tick, in every replay of that tick.
-- **One change at a time:** a save that comes while a change is on its way waits for it, and
-  only the newest waiting save is kept.
+- **One change at a time.** Each player can have one waiting file. A newer
+  save from that player replaces only their own waiting file and goes to the back
+  of the queue. A rejected or cancelled save leaves the player's history unchanged.
+  An early switch request waits until the game has played the preceding version.
+  If the combined table exceeds 768 overrides, the server refuses the entire edit.
 - **A game that joins or is resynced** gets the tables its world may need before the world.
   A world naming a version the game does not hold is refused, never played with other values.
 - **No timers:** each step waits for the answer of the step before; a saver that leaves
@@ -455,11 +485,10 @@ state, switched at one tick:
    second later every game in the match has them, the bots too; the console (`~`) says who
    saved, the version and how many values differ. A line the game cannot read changes nothing
    and the console says which line and why.
-4. The last save wins: your file is the whole state, so start from the others' values when
-   someone else saved last: copy `weapon-lab.current.txt` (beside it, what is in force now, only
-   the changed values) over `weapon-lab.txt`. A file with no values in it is the game's own
-   values again; a deleted file is made anew, whole, at the next match. The file as it stands
-   when a match begins is not taken: save it once in the match.
+4. Read `weapon-lab.current.txt` to compare the applied version and settings
+   with the other players. The first save shares your overrides and later saves
+   merge your edits. A blank file resets all players' settings. The game leaves
+   the file alone on entry, so save once during the match.
 5. What a save does not change, and what does it later: "What a switch does in a game" above
    (a reload or a draw under way takes the new pace at its next clip; a gun's modifications keep
    their proportion).

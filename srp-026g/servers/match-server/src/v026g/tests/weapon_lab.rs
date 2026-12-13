@@ -147,27 +147,59 @@ fn a_save_reaches_every_game_and_its_saver_switches_them_all() {
 }
 
 #[test]
-fn a_save_during_a_change_waits_and_only_the_newest_is_kept() {
+fn overlapping_player_saves_keep_the_other_players_aimed_edit_on_both_clients() {
     let mut bench = lab_match(2);
-    save(&mut bench, 0, 1, &table(0.4));
+    let aimed = |value| Entry::new(weapon(0), Stat::AimedRecoil, value).unwrap();
+    let mut first = table(0.4);
+    first.insert(aimed(0.7)).unwrap();
+    save(&mut bench, 0, 1, &first);
     bench.run(300);
-    save(&mut bench, 1, 1, &table(0.5));
+
+    let mut second = Table::EMPTY;
+    second.insert(aimed(0.0)).unwrap();
+    save(&mut bench, 1, 1, &second);
     bench.run(300);
+    // Place 0 still sees 0.7 in the editor. Only their damage changed.
+    for (save_id, damage) in [(2, 0.5), (3, 0.6)] {
+        let mut next = table(damage);
+        next.insert(aimed(0.7)).unwrap();
+        save(&mut bench, 0, save_id, &next);
+        bench.run(300);
+    }
     assert_eq!(answers(&bench.clients[1]), [(1, Answer::Waits)]);
-    save(&mut bench, 0, 2, &table(0.6));
+    assert!(answers(&bench.clients[0]).contains(&(2, Answer::Replaced)));
+
+    let switch = |bench: &mut Bench, version, editor, expected| {
+        for client in &bench.clients {
+            assert_eq!(tables(client).last(), Some(&(version, version, editor, expected)));
+        }
+        for place in 0..2 {
+            holds(bench, place, serial(version));
+        }
+        bench.run(300);
+        assert_eq!(switches(&bench.clients[usize::from(editor)]).last(), Some(&(version, version)));
+        bench.clients[usize::from(editor)].profile_input(SWITCH);
+        bench.run(300);
+        assert_eq!(in_force(bench), (Version::new(version), expected));
+    };
+    switch(&mut bench, 1, 0, first);
+    let mut combined = table(0.4);
+    combined.insert(aimed(0.0)).unwrap();
+    switch(&mut bench, 2, 1, combined);
+    let mut final_table = table(0.6);
+    final_table.insert(aimed(0.0)).unwrap();
+    switch(&mut bench, 3, 0, final_table);
+    assert_eq!(relayed_switches(&bench.clients[0]), [1]);
+    assert_eq!(relayed_switches(&bench.clients[1]), [0, 0]);
+
+    // Reverting one player's file to defaults leaves the other's overrides.
+    save(&mut bench, 1, 2, &Table::EMPTY);
     bench.run(300);
-    assert_eq!(answers(&bench.clients[1]), [(1, Answer::Waits), (1, Answer::Replaced)]);
-    assert_eq!(answers(&bench.clients[0]), [(2, Answer::Waits)]);
-    for place in 0..2 {
-        holds(&mut bench, place, serial(1));
-    }
+    switch(&mut bench, 4, 1, table(0.6));
+    let (bytes, len) = wire::reset(static_id(bench.match_id), SaveId(3)).unwrap();
+    bench.clients[1].send(survarium::v026g::match_msgs::id::LEAVE, &bytes[..len], true);
     bench.run(300);
-    bench.clients[0].profile_input(SWITCH);
-    bench.run(300);
-    // The waiting save goes as the next version once the first is in force.
-    for client in &bench.clients {
-        assert_eq!(tables(client).last(), Some(&(2, 2, 0, table(0.6))));
-    }
+    switch(&mut bench, 5, 1, Table::EMPTY);
     bench.assert_no_faults();
 }
 

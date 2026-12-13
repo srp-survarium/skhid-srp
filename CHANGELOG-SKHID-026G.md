@@ -9,6 +9,39 @@ release that made it what it is now.
 
 ---
 
+## 13 Dec, 06:10 — TODO: the owner's words (update required)
+
+<!-- Revision 96 (026g-rev96), released 2026-12-13 06:10 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3794 Self-test: the screen-extent edit (0x1590AA) is no INSTALLS row
+- TODO: #3778 Release 96: one compact resources.db, old patches retired, unused content left out, lean patches
+- TODO: #3811 build-zip: no required patch over a base of the release's own revision
+- TODO: #3815 release: cached file sizes read through the base's cache link
+- TODO: #3817 build-server-db: the release's own base needs no patches-server copy yet
+- TODO: #3818 release: the swap's check asks /patches?base=<n> over a base
+
+## 13 Dec, 00:42 — TODO: the owner's words (update required)
+
+<!-- Revision 95 (026g-rev95), released 2026-12-13 00:42 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3776 Track the six resource-porter pipelines on v0.10b
+- TODO: #3782 Patch 385: what is held in first person glows where it is drawn
+- TODO: #3781 Hand-painted paints: text reads right in the game (engine's left-handed frame)
+- TODO: #3786 PvB drops: item levels 12, 13 and 14 at 40/40/20
+- TODO: #3780 Index server item parameters once for shop, loadout and reward lookups
+- TODO: #3641 Patch 358: a config key's CRC seed without its bit-by-bit reverse
+- TODO: #3732 Patch 382 hashes archive paths four bytes at a time
+- TODO: #3735 Patch 356: a static surface's UV records two vertices at a time
+- TODO: #3736 Patch 357: the streaming factor's ratio by selection, not a full sort
+- TODO: #3741 Patch 297: the turbulence's three noise axes share each octave's lattice
+- TODO: #3777 Patch 381 builds Vorbis decoder words in one pass
+- TODO: #3779 Reuse the projected surface extent instead of calling pow(x, 1)
+- TODO: #3787 Let TAA follow idle animation with a stationary camera
+- TODO: #3788 Add five Rising Sun appearances and the Five More Minutes crab dance
+- TODO: #3791 Add the Bundeswehr 35 L backpack as a lightweight level 10 item
+- TODO: #3792 Draw first-person scope reticles once after distortion
+- TODO: #3793 Record the Bundeswehr backpack for replay compatibility
+
 ## 12 Dec, 07:15 — TODO: the owner's words (update required)
 
 <!-- Revision 94 (026g-rev94), released 2026-12-12 07:15 UTC. To be worded for players; what it shipped: -->

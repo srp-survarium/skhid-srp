@@ -416,8 +416,13 @@ pub fn set_bake_coordinates(ctx: &Context<'_>) {
     // value is the 16 bytes a host's binding reads.
     unsafe {
         let (Some(surface), Some(backend)) = (site::surface(ctx), site::backend(ctx)) else { return };
-        let channels: [f32; 4] =
+        let mut channels: [f32; 4] =
             core::array::from_fn(|i| if surface.textures().at(i).texture().is_some() { 1.0 } else { 0.0 });
+        // A baked channel always takes precedence over the pose sheet.
+        use super::occlusion::Drawn;
+        if channels == [0.0; 4] && Drawn::of_surface(surface) == Drawn::FirstPerson {
+            channels = crate::crab_dance::draw(ctx.thread()).channels();
+        }
         raw::engine_set_ps_constant(Some(host), Some(backend), channels.as_ptr());
     }
 }

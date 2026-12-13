@@ -518,3 +518,30 @@ fn lip_guard_exempts_forecast_placement_taps() {
     assert_eq!(decision.keys, key::BACK, "placement tap must not be braked by lip guard");
     assert_eq!(bot.bench_guard, 5, "placement tap must exit via the left/exempt branch");
 }
+
+/// [shut links] The drive's filters judge the own traps' links by the body's feet and the goal's floor: from a lip 0.3 m from its
+/// own trap below (a stranded body's feet, on no floor, too) the drop off it stays open, as the route check takes it; from far
+/// off it is shut; the narrow fallback's filter is given the same ends.
+#[test]
+fn the_drives_filters_judge_trap_links_by_the_feet_and_the_goal() {
+    use crate::v026g::bots::trap_know::TrapField;
+    use crate::v026g::bots::traps::{FALLBACK_REACH_M, OWN_TRAP_CLEAR_M};
+    let (grid, from, to) = crate::v026g::bots::trap_know::tests::lip_drop();
+    let (top, low) = (grid.position(from), grid.position(to));
+    let length = top.distance_xz(low);
+    let along = Vec3::new((top.x - low.x) / length, 0.0, (top.z - low.z) / length);
+    let trap = Vec3::new(top.x + along.x * 0.3, low.y, top.z + along.z * 0.3);
+    let tuning = Tuning::default();
+    let mut bot = Bot::new(1, 0, 0, None, &tuning);
+    bot.features.traps.field = std::sync::Arc::new(TrapField::round_within(vec![trap], &grid, OWN_TRAP_CLEAR_M).shutting_links(&grid));
+    let goal = grid.locate(Vec3::new(19.0, 2.0, 2.0), 1.5);
+    let far = Vec3::new(0.0, 4.0, 2.0);
+    let drop_shut = |filter: RouteFilter| filter.walks().is_some_and(|w| w.shut_walk_is(from, to));
+    let hard = |feet: Vec3, here: Option<NodeId>| drive_hard_filter(&bot, Vec::new(), here, feet, goal, &grid);
+    assert!(!drop_shut(hard(top, Some(from))), "from the lip");
+    assert!(!drop_shut(hard(top + Vec3::new(0.0, 0.6, 0.0), None)), "stranded above the lip, on no floor");
+    assert!(drop_shut(hard(far, grid.locate(far, 1.5))), "from far off");
+    let narrow = std::sync::Arc::new(TrapField::round_within(vec![trap], &grid, FALLBACK_REACH_M).shutting_links(&grid));
+    let fallback = |feet: Vec3| route_trap_ends(traps::filter_within(&bot, &narrow, Vec::new(), grid.locate(feet, 1.5)), feet, goal, &grid);
+    assert!(!drop_shut(fallback(top)), "the fallback from the lip");
+}

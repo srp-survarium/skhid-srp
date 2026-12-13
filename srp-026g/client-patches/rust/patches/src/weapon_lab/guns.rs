@@ -47,6 +47,14 @@ impl Guns {
         Ok(slot.insert(Gun { id, weapon, built, holds: Version::GAME_DATA, holder: None, view: (recoil::Aim::Hip, Optics::Bare), motion: None, pattern: None }))
     }
 
+    /// A snapshot for the shared settings file. Count all matching
+    /// instances across the match, including unequipped kits.
+    pub fn counts(&self, item: weapon_lab::WeaponId, version: Version) -> (u32, u32) {
+        let matching = self.guns.iter().flatten().filter(|gun| gun.weapon.0 == item.get());
+        let ready = matching.clone().filter(|gun| gun.holds == version).count();
+        (ready as u32, matching.count() as u32)
+    }
+
     /// Draw workers take a copy and release the lock before sampling the clip.
     pub fn motion(&self, actor: Actor, item: WeaponId, bone: &[u8]) -> Option<(Motion, Target)> {
         self.guns.iter().flatten().find_map(|gun| {
@@ -91,6 +99,19 @@ mod tests {
             states: States { show: None, hide: None, fire: None, chamber: None, reload: Reload::None, idle: Idle::Single },
         };
         Values { gun, tuning: recoil::Tuning::STOCK }
+    }
+
+    #[test]
+    fn counts_track_each_copy_and_do_not_mix_variants() {
+        let mut guns = Guns::EMPTY;
+        let item = weapon_lab::WeaponId::new(7).unwrap();
+        let version = Version::new(1);
+        guns.add(WeaponId::numbered(1), DictId(7), built()).unwrap().holds = version;
+        guns.add(WeaponId::numbered(2), DictId(8), built()).unwrap().holds = version;
+        guns.add(WeaponId::numbered(3), DictId(7), built()).unwrap();
+        assert_eq!(guns.counts(item, version), (1, 2));
+        guns.remove(WeaponId::numbered(3));
+        assert_eq!(guns.counts(item, version), (1, 1));
     }
 
     #[test]

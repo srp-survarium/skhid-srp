@@ -98,7 +98,9 @@ required=$(list_numbers)
 # Over a base too: its exe requires the patches over the base, and a folder
 # whose db was not made the base yet has none of them (the updater fetches
 # them only over the base), so the game stops at its start there.
-[[ -n $required ]] || die "$PATCH_LIST names no patch: the exe would require none (patch 49)"
+# None over a base of this release's own revision (checked below, once the
+# revision is known): the base is the whole of the content, and a folder
+# not made the base yet has every file of it.
 [[ -n $GAME_ROW ]] || say "WARNING: $GAME_LIST has no row of $GAME_NAME: the updater and Skhid-without-updater.bat get no address of the game built in"
 # The /patch-sizes of the list (each patch's sha256 and size, as srp offers
 # them), for the updater's bar over every patch when the server does not say them.
@@ -148,6 +150,8 @@ fi
 say "patch revision: $revision for this build ($live_revision live, REVISION $recorded on $ref, the last release's)"
 say "required patches: ${required//,/, } (every patch of $PATCH_LIST)"
 ((revision >= recorded)) || die "revision $revision is below REVISION $recorded of $ref (patch_026g.py builds none below the last release's)"
+[[ -n $required ]] || { [[ -n $BASE_ROW ]] && ((BASE_REV == revision)); } ||
+    die "$PATCH_LIST names no patch and no base of revision $revision: the exe would require none (patch 49)"
 if [[ $live_revision == unknown ]]; then
     say "WARNING: the live exe's revision cannot be read; compare by hand"
 elif ((revision <= live_revision && test_server)); then

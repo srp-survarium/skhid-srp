@@ -181,10 +181,12 @@ fn bring(thread: &Thread, gun: &Gun<'_>, version: Version, table: &Table, fit: b
         known.holder = holder;
         known.view = gun.view();
         if known.holds == version { return None }
-        known.holds = version;
+        // A gun still being bound can lack its dictionary entry. Leave
+        // the old version in place so the next tick retries the lookup.
         let weapon = WeaponId::new(known.weapon.0)?;
-        known.motion = motion::Motion::from_table(weapon, table);
         let data = gun.weapon()?;
+        known.holds = version;
+        known.motion = motion::Motion::from_table(weapon, table);
         let pattern = table.pattern(weapon, RECOIL_BANK);
         // Only a live switch resets the controller. A world load restores
         // the very controller that belongs to the loaded table.
@@ -377,6 +379,7 @@ pub fn on_message(thread: &Thread, message: LabMessage<'_>) {
             let mut line = Line::new();
             line.push("weapon lab: ");
             match answer {
+                Answer::Full => line.push("shared table full. Reduce the overrides and save again."),
                 Answer::Waits => line.push("your save waits for the change under way"),
                 Answer::Replaced => line.push("a newer save took your waiting save's place"),
                 Answer::NotAWeapon(weapon) => {
@@ -465,6 +468,7 @@ fn send_parts(thread: &Thread, connection: &Connection<'_>, mut action: Action) 
     while let Action::SendPart { id, part } = action {
         let sent = LAB.with(thread, |lab| match lab {
             Lab::On(on) => match on.save {
+                Save::Reset(id) => wire::reset(connection.match_id(), id),
                 Save::Sending { table, .. } => wire::save_part(&table, connection.match_id(), id, part),
                 Save::None => None,
             },
@@ -555,7 +559,13 @@ pub fn on_process_start(_: &mut Context<'_>) -> Flow<NoExit> {
 fn take(thread: &Thread, dictionary: &Dictionary<'_>, connection: Option<&Connection<'_>>) {
     let started = vostok::clock::milliseconds(thread);
     let read = Path::new(FILE).map_or(Err(ReadRefusal::NotRead), |path| {
-        files::read_whole(path, FILE_ROOM, |text| SETS.with(thread, |sets| text::parse(text, &Data::of(dictionary, sets))))
+        files::read_whole(path, FILE_ROOM, |text| {
+            if text.iter().all(u8::is_ascii_whitespace) {
+                Ok(None)
+            } else {
+                SETS.with(thread, |sets| text::parse(text, &Data::of(dictionary, sets))).map(Some)
+            }
+        })
     });
     let took = vostok::clock::milliseconds(thread).wrapping_sub(started);
     let mut line = Line::new();
@@ -570,13 +580,22 @@ fn take(thread: &Thread, dictionary: &Dictionary<'_>, connection: Option<&Connec
             line.push(": ");
             error.reason.describe(&mut line);
         }
-        Ok(Ok(table)) => {
-            line.push("saved: ");
-            line.number(table.len() as u32);
-            line.push(" values differ from the game data");
+        Ok(Ok(file)) => {
+            let event = match &file {
+                Some(table) => {
+                    line.push("saved: ");
+                    line.number(table.len() as u32);
+                    line.push(" local overrides. Waiting for the shared version.");
+                    Event::Saved(table)
+                }
+                None => {
+                    line.push("blank: resetting everyone's changes");
+                    Event::Reset
+                }
+            };
             say(thread, &line);
             log::line(&[Text("weapon_lab: read and parsed in "), Dec(took), Text(" ms")]);
-            let action = step(thread, Event::Saved(&table));
+            let action = step(thread, event);
             if let Some(connection) = connection {
                 send_parts(thread, connection, action);
             }
@@ -584,6 +603,27 @@ fn take(thread: &Thread, dictionary: &Dictionary<'_>, connection: Option<&Connec
         }
     }
     say(thread, &line);
+}
+
+/// Warn once per affected weapon on the console and mark each unused
+/// field in the current file. A comment survives a copy back to the editor.
+fn inactive_setting(table: &Table, entry: weapon_lab::Entry, data: &Data<'_, '_>) -> Option<Line> {
+    use weapon_lab::tuning::RecoilMode;
+    let required = table.recoil_mode(entry.weapon()).inactive(entry.stat())?;
+    let mut line = Line::new();
+    line.push("weapon lab: [");
+    line.put(data.name(entry.weapon()).unwrap_or(b"?"));
+    line.push("] ");
+    line.push(entry.stat().name());
+    if entry.index() != 0 {
+        line.push("[");
+        line.number(u32::from(entry.index()));
+        line.push("]");
+    }
+    line.push(" inactive. Set recoil_version = ");
+    line.push(match required { RecoilMode::V1 => "1", RecoilMode::V2 => "2" });
+    line.push(" in this section and save again.");
+    Some(line)
 }
 
 /// At a version newer than any told: the console's line and `weapon-lab.current.txt`.
@@ -602,14 +642,40 @@ fn tell_new_version(thread: &Thread, data: &Data<'_, '_>) {
     line.number(held.table.len() as u32);
     line.push(" values differ from the game data");
     say(thread, &line);
+    let mut warned = None;
+    for &entry in held.table.entries() {
+        if warned != Some(entry.weapon()) && let Some(message) = inactive_setting(&held.table, entry, data) {
+            say(thread, &message);
+            warned = Some(entry.weapon());
+        }
+    }
     let Some(mut writer) = Writer::create(CURRENT) else { return };
-    writer.put(b"# The values in force: copy over weapon-lab.txt to go on from them.\r\n");
+    writer.put(b"# Shared settings in force. Check the same version on both computers.\r\n# ");
+    writer.put(line.text().as_bytes());
+    writer.put(b"\r\n");
     let mut last = None;
     for entry in held.table.entries() {
         if last != Some(entry.weapon()) {
             last = Some(entry.weapon());
             writer.put(b"\r\n");
             text::write_weapon(&mut writer, data.name(entry.weapon()).unwrap_or(b"?"));
+            if entry.weapon().set_index().is_none() && entry.stat().for_gun() {
+                let (ready, total) = GUNS.with(thread, |guns| guns.counts(entry.weapon(), held.version));
+                let mut status = Line::new();
+                status.push("# Matching weapons on this client at the switch: ");
+                status.number(ready);
+                status.push(" of ");
+                status.number(total);
+                status.push(" on this version");
+                if total == 0 { status.push(". Check the equipped variant."); }
+                writer.put(status.text().as_bytes());
+                writer.put(b"\r\n");
+            }
+        }
+        if let Some(message) = inactive_setting(&held.table, *entry, data) {
+            writer.put(b"# ");
+            writer.put(message.text().as_bytes());
+            writer.put(b"\r\n");
         }
         text::write_entry(&mut writer, *entry);
     }
@@ -643,4 +709,39 @@ fn included_patterns_switch_the_ak12_and_keep_the_original_default() {
     let next = rule.shot(Some(first), 0.1, Shot { at: GameTime(92), ..shot }, &Plain);
     assert!((next.speed[0] * 0.1 + 0.0004575684).abs() < 1e-7);
     assert!((next.speed[1] * 0.1 - 0.010460044).abs() < 1e-7);
+
+    // A row can parse and travel in a V1 table without changing a V1
+    // shot. Exercise the player's text through the live shot callback.
+    struct Example(WeaponId);
+    impl text::GameData for Example {
+        fn weapon(&self, name: &[u8]) -> Option<WeaponId> {
+            (name == b"wpn_ak_12").then_some(self.0)
+        }
+        fn base(&self, _: WeaponId, stat: Stat) -> Option<f32> {
+            matches!(stat, Stat::RecoilVersion | Stat::V2Randomness | Stat::AimedRecoil).then_some(1.0)
+        }
+        fn profile(&self, id: WeaponId) -> Option<weapon_lab::pattern::Profile> {
+            weapon_lab::pattern::Profile::find(RECOIL_BANK, id.get())
+        }
+    }
+
+    use weapon_lab::tuning::RecoilMode::{V1, V2};
+    let data = Example(id);
+    let inactive = text::parse(b"[wpn_ak_12]\nrecoil_version = 1\nv2_aim[1] = 0, 0, 0\n", &data).unwrap();
+    assert!(inactive.pattern(id, RECOIL_BANK).is_none());
+    assert_eq!(inactive.recoil_mode(id).inactive(Stat::V2AimStrength), Some(V2));
+    assert_eq!(inactive.recoil_mode(id).inactive(Stat::AimedRecoil), None);
+    let active = text::parse(
+        b"[wpn_ak_12]\nrecoil_version = 2\nv2_randomness = 0\nv2_aim[1] = 0, 0, 0\naimed_recoil = 3\n",
+        &data,
+    ).unwrap();
+    assert_eq!(active.recoil_mode(id).inactive(Stat::AimedRecoil), Some(V1));
+    assert_eq!(active.recoil_mode(id).inactive(Stat::V2AimStrength), None);
+    let edited = active.pattern(id, RECOIL_BANK).unwrap();
+    let fire = |aim| edited.shot_with(None, 0.1, Shot { aim, ..shot }, &Plain, |step| {
+        active.edit_step(id, step, f32::sin_cos);
+    });
+    let (aimed, spread) = fire(Aim::Aimed);
+    assert_eq!((aimed.speed[0], aimed.speed[1], spread), (0.0, 0.0, 0.0));
+    assert_eq!(fire(Aim::Hip).0.speed, hip.speed);
 }

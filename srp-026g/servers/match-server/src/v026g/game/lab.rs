@@ -23,6 +23,11 @@ impl Game {
         }
         let event = match carrier.upload {
             Upload::Holds(serial) => Event::Holds { place, serial },
+            Upload::Reset(save) => {
+                if !peer.lab_saves.take_reset(save) { return true }
+                log::info!("Match {:#x}: player {index} reset the lab with a blank file", self.id);
+                Event::Reset { place, save }
+            }
             Upload::Save(part) => {
                 let Some((save, table)) = peer.lab_saves.take(&part) else { return true };
                 let dictionary = Dictionary::shared();
@@ -55,6 +60,17 @@ impl Game {
                     self.id,
                     table.len()
                 );
+                // Record only parsed settings, capped even for a full table.
+                // A version in force alone cannot tell whether an edit applied
+                // to the chosen recoil mode.
+                for entry in table.entries().iter().filter(|e| e.stat().for_gun() && e.weapon().set_index().is_none()).take(16) {
+                    let mode = table.recoil_mode(entry.weapon());
+                    log::info!(
+                        "Match {:#x}: lab item {} {:?} {} index {} = {}{}",
+                        self.id, entry.weapon().get(), mode, entry.stat().name(), entry.index(), entry.value(),
+                        if mode.inactive(entry.stat()).is_some() { " (inactive in this mode)" } else { "" },
+                    );
+                }
                 Event::Saved { place, save, table: Box::new(table) }
             }
         };
@@ -79,9 +95,9 @@ impl Game {
         let Some(lab) = self.lab.as_mut() else { return };
         let before = lab.in_force().0;
         let sends = lab.step(event, games);
-        let after = lab.in_force().0;
+        let (after, live) = lab.in_force();
         if after != before {
-            log::info!("Match {:#x}: weapon values version {} in force", self.id, after.get());
+            log::info!("Match {:#x}: weapon values version {} in force ({} shared overrides)", self.id, after.get(), live.len());
         }
         for send in sends {
             self.send_lab(send.to, &send.message);

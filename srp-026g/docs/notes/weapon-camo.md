@@ -160,6 +160,13 @@ generic ones are shown)".
     four from the atlas; the emission pass binds `texture_emissive` from the material and reads it
     at the model's own UVs. A paint is never baked with a camouflage (no `data/camouflage`).
   - The lamp glass's new meshes are in weapon-decal-uv@16 (every body surface must be).
+  - **In first person** (the owner, 2026-12-12, revision 94: the Firebird's glow not seen at
+    all, a TOZ-34 paint's not "where weapon is"): up to revision 94 the game drew every
+    emission before the first person's pass, at the world's projection, so a held gun's glow
+    lay under the gun's own pixels or beside them, never on them (an optic of its own, as the
+    VSS's: nothing at all). Patch 385 draws it in the first person's pass (`client_patch.md`
+    3.147); third person and the lobby were right. Every glowing paint had it, the 0.69d0 ones
+    of weapon-modules@32 too.
   - Strengths are a start: the captures before the merge decide.
 - **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
   ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
@@ -562,6 +569,37 @@ the weapon's decal coordinates for the new bodies; the item, its lobby icons and
 the site (`make_pack.py`, `scripts/wiki/render_paints.py`). The ASh-12's Ariadne came first, with a
 script of its own; `painted.py` is the same steps for any weapon.
 
+**The frame a paint is drawn in.** A model's own frame is the engine's: left-handed, +y up, +z the
+muzzle's way, +x the weapon's right (`docs/notes/player_bots_mapdata.md`, "Frame"; the stock SCAR-H's
+"MK 17 MOD 0" reads right only so). The paints' tools and `scripts/weapon-icons/renderer.py` took it
+as right-handed, +x on the weapon's left. A paint whose sides are drawn apart (one print per side,
+or by the side a point is on) then shows in the game as the mirror image of what its tools drew and
+its previews showed: up to weapon-modules@44 every letter and number read backwards on both sides
+(Route Zero's ПІВНІЧ and ДОДОМУ, On Hold's ГОТЕЛЬ, 24h and dial, One Short's tin ends, Lefty's rib),
+and each side's picture was on the other side (Palesse, Small Change, After Hours, One Short). A
+paint projected across the gun (Ravens, The Ferryman's Toll, Ariadne's and Firebird's sides) draws
+the same on either frame; one side of it shows the drawing mirrored, so no lettering goes there.
+The paints' tools now take the model through `renderer.right_handed()` (`right_handed_mesh()`): x
+mirrored with the tangent frame, so the normal maps' values stay; a place across the gun a script
+names (One Short's mid-plane, After Hours' centre lines, Firebird's spare magazine, Lefty's texels
+two sides share) is the mirrored one. `renderer.render()` draws the model's own frame: RIGHT is the
+weapon's right side. Lobby icons and site pictures drawn before 2026-12-12 are mirror images of the
+gun's left side; the hand-painted paints' were drawn again with @45.
+
+**Retuning laid paints.** A paint's build with `--retune <n> <bundle>` writes its maps, made again,
+at their places in weapon-modules@<n> under `<bundle>/overlay` and makes no pack; `retune.py` then
+lays the bundle as one version of weapon-modules (`../weapon-modules/pack_over.py`) and draws every
+hand-painted paint's icons and site picture anew in one weapon-own-camo version (its `VERSION`). The
+bodies, materials, table and decal coordinates stay. weapon-modules@45 and weapon-own-camo@25 are the
+27 paints of @44 and @24 made again in the engine's frame: each paint's maps step as in its section
+below (over weapon-modules@44 and weapon-decal-uv@28), its build with `--retune 44 <bundle>`, then
+
+```sh
+python3 srp-026g/scripts/weapon-own-camo/retune.py --bundle <bundle> --packs "$SKHID_PACKS_DIR" \
+    --modules 44 45 --own-camo 24 --stock "$SKHID_STOCK_DB" --base-19 <resources.db.patch_19> \
+    --game-data srp-026g/target/release/srp-game-data --note "<what changed>"
+```
+
 "Lefty" (3364, the TOZ-34; weapon-modules@34, weapon-decal-uv@18, weapon-own-camo@14) is Leskov's
 tale of the Tula gunsmiths (1881) on Tula's gun: the English flea shod by Tula's masters, the
 left-hander who forged the nails, and his dying message that muskets are not to be cleaned with
@@ -819,3 +857,67 @@ OPENBLAS_NUM_THREADS=1 python3 "$art/build.py" \
     --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
     --game-data srp-026g/target/release/srp-game-data
 ```
+
+### Rising Sun
+
+One Last Bun (3391), Save Room (3392), Cut Here (3393), Five More Minutes
+(3394) and Soft Reset (3395) each have one side view in
+`scripts/weapon-own-camo/risingsun`. Five More Minutes uses the second
+illustration with the sleeper and the crabs. Soft Reset uses the original
+red bubble and headphones on the pink background. Each
+composition spans the complete model. All surfaces use the same projection
+bounds, including the fourth surface that Save Room has only when assembled.
+
+Use Python 3.13 with Pillow, NumPy and SciPy, and resvg 0.51. Start with
+weapon-modules@45 and its build record, weapon-decal-uv@28, weapon-own-camo@25
+and weapons-031@13, weapons-046@13 and weapons-069@19. This first step writes
+weapon-modules@49, weapon-decal-uv@32 and weapon-own-camo@27.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/risingsun
+export OPENBLAS_NUM_THREADS=1
+python3 "$art/project.py" "$SKHID_PACKS_DIR/weapon-modules-45" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$SKHID_STOCK_DB.patch_19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+#### The crab dance
+
+In first person the eleven crabs on Five More Minutes lean in opposite
+directions on the third, sixth and every subsequent third headshot kill
+in one life. Two full swings and one small swing take about two seconds.
+The little crab on the sleeper stays with the drawing.
+
+The HUD contributes one confirmed line per death. Only the local player's
+headshot icon counts, including a headshot with extra icons. Other kills
+leave the count alone. The count can advance during the dance. Each new
+group of three starts the motion again. Death or match start clears both
+the count and the motion. The player's spawn time separates lives, so a
+line from before a respawn cannot count in the new life. All of this
+runs on the client. No extra match data is saved or transmitted.
+
+Run the last step after building the five illustrations. It needs london-v042@7
+and produces weapon-modules@50 and weapon-decal-uv@33.
+
+```sh
+python3 "$art/dance.py" --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The diffuse texture stays in place. The four poses share a 2048² BC3
+sheet in the Fresnel slot. Alpha holds the original Fresnel field.
+Only this material has the exact Fresnel floor 2⁻¹⁷ that selects this
+layout. Each quadrant stores only the 24 × 24 regions that differ in
+at least one pose, with a four-pixel border for filtering. A central
+directory maps the original coordinates to each region. Empty entries
+keep the diffuse sample. All smaller mips leave the directory blank, so
+a client waiting for the full texture still displays the original drawing.
+
+On an unbaked foreground draw the first two
+channel values give a tile centre, each 0.25 or 0.75. Only 1 selects the
+decal coordinates. A surface with an existing bake keeps its decals and
+the neutral pose. The linked-client fixture in
+`check_weapon_bake_coordinates_026g.py` drives synthetic feed lines through
+the HUD and checks the third and sixth headshots, a respawn, repeated
+lines, normal kills, intervening world draws and existing bakes.

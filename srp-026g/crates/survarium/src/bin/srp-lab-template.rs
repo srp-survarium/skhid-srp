@@ -369,6 +369,8 @@ impl Template {
             .collect();
         self.group(view, &mut values, "Recoil version", PATTERN);
         if let View::Example = view {
+            self.put(b"# Aimed fire: V1 uses aimed_recoil. For v2_aim[n], set recoil_version = 2 in that weapon section.\r\n");
+            self.put(b"# Save during a match. See weapon-lab.current.txt for active settings and warnings.\r\n");
             self.put(b"# V2 uses this weapon's 0.69 shot sequence and recovery. Leave all three multipliers at 1 to start.\r\n");
             self.put(b"# Both versions use rpm. V2 ignores V1 recoil, Way back and Hip shake. Camera wobble and Gun kick stay separate.\r\n");
         }
@@ -435,7 +437,7 @@ fn template(simulator: &Simulator, bank: &'static [u8]) -> Template {
     {
         out.weapon(View::Example, key, item, simulator);
     }
-    out.put(b"# Equipment lab. Save during a match to update every player and bot. The last save replaces all changes.\r\n# ");
+    out.put(b"# Equipment lab. Save during a match to update every player and bot. The first save shares your overrides. Later saves merge only your edits.\r\n# Compare weapon-lab.current.txt on both computers. A blank weapon-lab.txt resets the whole match.\r\n# ");
     text::write_range(&mut out, Stat::Rpm);
     out.put(b". ");
     text::write_range(&mut out, Stat::Magazine);
@@ -456,7 +458,7 @@ fn template(simulator: &Simulator, bank: &'static [u8]) -> Template {
                             weapon_lab::pattern::Aim::Hip => "hip",
                             weapon_lab::pattern::Aim::Aimed => "aim",
                         };
-                        writeln!(out.0, "# V2 {mode} recovery and accuracy\r").unwrap();
+                        writeln!(out.0, "# V2 {mode} recovery and accuracy (requires recoil_version = 2)\r").unwrap();
                         for stat in controls {
                             text::write_value(
                                 &mut out,
@@ -469,7 +471,7 @@ fn template(simulator: &Simulator, bank: &'static [u8]) -> Template {
                             let [kick, spread] = profile.zoom(aim, slot).unwrap();
                             writeln!(out.0, "v2_{mode}_zoom[{slot}] = {kick}, {spread}\r").unwrap();
                         }
-                        writeln!(out.0, "# Shot | strength, direction, spread\r").unwrap();
+                        writeln!(out.0, "# Shot | strength, direction, spread (requires recoil_version = 2)\r").unwrap();
                         for n in 1..=profile.steps(aim) {
                             let row = profile.step(aim, n).unwrap();
                             writeln!(

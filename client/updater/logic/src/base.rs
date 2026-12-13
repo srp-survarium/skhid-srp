@@ -9,12 +9,14 @@
 //! the base is and what it is made of:
 //!
 //! ```text
-//! skhid-base 1
+//! skhid-base 2
 //! revision 88
 //! from 6285533906
 //! {"sha256": "<64 hex>", "size": 17331619829, "urls": ["http://203.0.113.5/resources.db.base_88"]}
 //! {"patch_12": {"sha256": "<64 hex>", "urls": ["http://203.0.113.5/resources.db.patch_12"]}, ...}
 //! {"patch_12": {"sha256": "<64 hex>", "size": 86199749}, ...}
+//! leave-out projects/v069d_level_01/
+//! leave-out textures/v069d_rudnya/
 //! ```
 //!
 //! `revision`: the last patch revision whose files the base holds; the
@@ -24,6 +26,9 @@
 //! the patches it is made of as `GET /patches` lists patches
 //! ([`crate::patches::parse_list`]) and their sizes as `GET /patch-sizes`
 //! gives them ([`crate::patches::parse_sizes`]), a line each.
+//! Then a `leave-out` line for each rule of what the base leaves out of
+//! them ([`LeaveOut`]: a path, or a folder with its `/`), none or more:
+//! the same rules make the same file of the same archives.
 //!
 //! A player who has the game's own db is not sent the base: the updater
 //! makes it of the files in the folder ([`Way::Compact`]), and takes it
@@ -37,14 +42,18 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::checked::{Identity, RECHECK_AFTER};
+use crate::compact::LeaveOut;
 use crate::patches::{Download, List, ListError, Sizes, parse_game, parse_list, parse_sizes};
 use crate::sha256::{from_hex, to_hex};
 
 /// Beside the updater, a file of the players' ZIP.
 pub const FILE: &str = "updater_skhid.base";
-/// The longest file taken: three lists.
-pub const MAX_FILE: usize = 3 * crate::patches::MAX_LIST;
-const HEADER: &str = "skhid-base 1";
+/// The longest file taken: three lists and the most leave-out rules.
+pub const MAX_FILE: usize =
+    3 * crate::patches::MAX_LIST + crate::compact::LeaveOut::MOST * (LEAVE_OUT.len() + crate::compact::MAX_PATH + 2);
+/// The line of a leave-out rule: this, then the rule.
+const LEAVE_OUT: &str = "leave-out ";
+const HEADER: &str = "skhid-base 2";
 
 /// The base a release names.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -58,12 +67,17 @@ pub struct Base {
     /// ... and these patches over it, each with its size.
     pub patches: List,
     pub sizes: Sizes,
+    /// What it leaves out of them although they have it: the files no game
+    /// loads any more (`release/content.tsv`'s `drop` rows).
+    pub leave_out: LeaveOut,
 }
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum BaseError {
-    /// Not the six lines above.
+    /// Not the six lines above, then the leave-out lines.
     Form,
+    /// A leave-out rule that is none, or one twice.
+    LeaveOut,
     /// A revision that is no patch revision, or a size that is none.
     Number,
     /// One of the three lists, by its line (4 to 6).
@@ -115,9 +129,13 @@ pub fn parse(bytes: &[u8]) -> Result<Base, BaseError> {
         .split('\n')
         .map(|line| line.strip_suffix('\r').unwrap_or(line))
         .collect();
-    let [header, revision, from, file, patches, sizes] = lines[..] else {
+    let [header, revision, from, file, patches, sizes, ref rules @ ..] = lines[..] else {
         return Err(BaseError::Form);
     };
+    let rules: Vec<String> = rules
+        .iter()
+        .map(|line| line.strip_prefix(LEAVE_OUT).map(String::from).ok_or(BaseError::Form))
+        .collect::<Result<_, _>>()?;
     if header != HEADER {
         return Err(BaseError::Form);
     }
@@ -128,6 +146,7 @@ pub fn parse(bytes: &[u8]) -> Result<Base, BaseError> {
         file: parse_game(file.as_bytes()).map_err(|error| BaseError::List(4, error))?,
         patches: parse_list(patches.as_bytes()).map_err(|error| BaseError::List(5, error))?,
         sizes: parse_sizes(sizes.as_bytes()).map_err(|error| BaseError::List(6, error))?,
+        leave_out: LeaveOut::new(rules).map_err(|_| BaseError::LeaveOut)?,
     };
     match base
         .patches
@@ -159,18 +178,57 @@ pub enum Way {
     /// The folder has the game's own db: the patches the base is made of
     /// are completed, and the base is made of them here.
     Compact,
-    /// It is downloaded: there is nothing to make it of, or more of that
-    /// would have to be downloaded than the base itself.
+    /// It is downloaded: there is nothing to make it of, more of that
+    /// would have to be downloaded than the base itself, or a patch of it
+    /// that is not here is no longer offered.
     Download,
 }
 
-/// `missing`: the bytes of the patches the base is made of that the folder
-/// has not (their sizes).
-pub fn way(db: Db, base: &Base, missing: u64) -> Way {
-    match db {
-        Db::Base => Way::InPlace,
-        Db::Other(size) if size == base.db_size && missing < base.file.size => Way::Compact,
-        Db::Other(_) | Db::Missing => Way::Download,
+/// What the folder lacks of the patches the base is made of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Lacks {
+    /// These bytes (their sizes), downloaded from their addresses before
+    /// the base is made here; 0: every one is here.
+    Bytes(u64),
+    /// This patch, which is no longer offered (its row has no address: the
+    /// release retired it): the base is downloaded whole, never made.
+    Retired(u8),
+}
+
+impl Lacks {
+    /// The bytes to download before the base is made here.
+    pub fn bytes(self) -> u64 {
+        match self {
+            Self::Bytes(bytes) => bytes,
+            Self::Retired(_) => 0,
+        }
+    }
+}
+
+/// What the folder lacks, `here` saying each patch's size in the folder
+/// (none: not there).
+pub fn lacks(base: &Base, here: impl Fn(&crate::patches::Patch) -> Option<u64>) -> Lacks {
+    let mut bytes = 0u64;
+    for patch in &base.patches.patches {
+        let Some(size) = base.sizes.of(patch) else { continue };
+        if here(patch) == Some(size) {
+            continue;
+        }
+        if patch.addresses.is_empty() {
+            return Lacks::Retired(patch.number);
+        }
+        bytes = bytes.saturating_add(size);
+    }
+    Lacks::Bytes(bytes)
+}
+
+/// The way: made here when the folder has the game's own db and less of
+/// the patches is to be downloaded than the base, none of them retired.
+pub fn way(db: Db, base: &Base, lacks: Lacks) -> Way {
+    match (db, lacks) {
+        (Db::Base, _) => Way::InPlace,
+        (Db::Other(size), Lacks::Bytes(missing)) if size == base.db_size && missing < base.file.size => Way::Compact,
+        (Db::Other(_) | Db::Missing, _) => Way::Download,
     }
 }
 
@@ -237,15 +295,15 @@ fn gigabytes(bytes: u64, comma: bool) -> String {
     alloc::format!("{}{}{}", tenths / 10, if comma { ',' } else { '.' }, tenths % 10)
 }
 
-/// The box of [`Room::Short`] in the game's language
-/// (`crate::replay::LANGUAGES` order; English for an unknown one), for the
-/// drive of the game folder. With `download` (the old resources' bytes, the
-/// download's) its buttons are Windows' Cancel, Try Again and Continue:
-/// free the space and try again, or continue to delete and download; else
-/// Retry and Cancel.
+/// The box of [`Room::Short`] in the game's language, every one the
+/// launcher has (`crate::replay::LANGUAGES` order; English for an unknown
+/// one), for the drive of the game folder. With `download` (the old
+/// resources' bytes, the download's) its buttons are Windows' Cancel, Try
+/// Again and Continue: free the space and try again, or continue to delete
+/// and download; else Retry and Cancel.
 pub fn short_words(language: Option<u32>, folder: &str, more: u64, download: Option<(u64, u64)>) -> String {
     let drive = crate::disk::drive(folder);
-    let language = language.filter(|&n| n < 5).unwrap_or(0);
+    let language = language.filter(|&n| (n as usize) < crate::replay::LANGUAGES.len()).unwrap_or(0);
     let more = gigabytes(more, language != 0);
     let Some((old, size)) = download else {
         return match language {
@@ -253,6 +311,13 @@ pub fn short_words(language: Option<u32>, folder: &str, more: u64, download: Opt
             2 => alloc::format!("Для підготовки ресурсів гри на диску {drive} потрібно ще {more} ГБ вільного місця. Звільніть його і повторіть спробу. Доти гра не запуститься."),
             3 => alloc::format!("Für die Ressourcen des Spiels fehlen auf Laufwerk {drive} noch {more} GB freier Speicherplatz. Gib ihn frei und versuche es erneut. Bis dahin startet das Spiel nicht."),
             4 => alloc::format!("Do przygotowania zasobów gry brakuje {more} GB wolnego miejsca na dysku {drive}. Zwolnij je i spróbuj ponownie. Do tego czasu gra się nie uruchomi."),
+            5 => alloc::format!("Za pripremu resursa igre potrebno je još {more} GB slobodnog prostora na disku {drive}. Oslobodite ga i pokušajte ponovo. Do tada se igra neće pokrenuti."),
+            6 => alloc::format!("Pro přípravu herních prostředků je na disku {drive} potřeba ještě {more} GB volného místa. Uvolněte je a zkuste to znovu. Do té doby se hra nespustí."),
+            7 => alloc::format!("A játék erőforrásainak előkészítéséhez még {more} GB szabad hely kell a(z) {drive} meghajtón. Szabadítsa fel, majd próbálja újra. Addig a játék nem indul el."),
+            8 => alloc::format!("Pelin resurssien valmisteluun tarvitaan vielä {more} Gt vapaata tilaa asemalla {drive}. Vapauta sitä ja yritä uudelleen. Siihen asti peli ei käynnisty."),
+            9 => alloc::format!("Для падрыхтоўкі рэсурсаў гульні на дыску {drive} патрэбна яшчэ {more} ГБ вольнага месца. Вызваліце яго і паспрабуйце зноў. Да гэтага гульня не запусціцца."),
+            10 => alloc::format!("Za pripremu resursa igre potrebno je još {more} GB slobodnog prostora na disku {drive}. Oslobodite ga i pokušajte ponovno. Do tada se igra neće pokrenuti."),
+            11 => alloc::format!("Para preparar os recursos do jogo, são necessários mais {more} GB de espaço livre na unidade {drive}. Libere-o e tente novamente. Até lá, o jogo não será iniciado."),
             _ => alloc::format!("Preparing the game's resources needs {more} GB more free space on drive {drive}. Free it, then try again. PLAY stays off until then."),
         };
     };
@@ -262,6 +327,13 @@ pub fn short_words(language: Option<u32>, folder: &str, more: u64, download: Opt
         2 => alloc::format!("Для підготовки ресурсів гри на диску {drive} потрібно ще {more} ГБ вільного місця. Звільніть його і повторіть спробу, або продовжте: старі ресурси (game\\resources.db і патчі, {old} ГБ) буде видалено, а натомість завантажено {size} ГБ. Доти гра не запуститься."),
         3 => alloc::format!("Für die Ressourcen des Spiels fehlen auf Laufwerk {drive} noch {more} GB freier Speicherplatz. Gib ihn frei und versuche es erneut, oder fahre fort: Die alten Ressourcen (game\\resources.db und Patches, {old} GB) werden gelöscht und stattdessen {size} GB heruntergeladen. Bis dahin startet das Spiel nicht."),
         4 => alloc::format!("Do przygotowania zasobów gry brakuje {more} GB wolnego miejsca na dysku {drive}. Zwolnij je i spróbuj ponownie albo kontynuuj: stare zasoby (game\\resources.db i łatki, {old} GB) zostaną usunięte, a zamiast tego zostanie pobrane {size} GB. Do tego czasu gra się nie uruchomi."),
+        5 => alloc::format!("Za pripremu resursa igre potrebno je još {more} GB slobodnog prostora na disku {drive}. Oslobodite ga i pokušajte ponovo, ili nastavite: stari resursi (game\\resources.db i zakrpe, {old} GB) biće obrisani, a umesto toga biće preuzeto {size} GB. Do tada se igra neće pokrenuti."),
+        6 => alloc::format!("Pro přípravu herních prostředků je na disku {drive} potřeba ještě {more} GB volného místa. Uvolněte je a zkuste to znovu, nebo pokračujte: staré prostředky (game\\resources.db a záplaty, {old} GB) budou smazány a místo toho se stáhne {size} GB. Do té doby se hra nespustí."),
+        7 => alloc::format!("A játék erőforrásainak előkészítéséhez még {more} GB szabad hely kell a(z) {drive} meghajtón. Szabadítsa fel, majd próbálja újra, vagy folytassa: a régi erőforrások (game\\resources.db és a javítások, {old} GB) törlődnek, és helyettük {size} GB töltődik le. Addig a játék nem indul el."),
+        8 => alloc::format!("Pelin resurssien valmisteluun tarvitaan vielä {more} Gt vapaata tilaa asemalla {drive}. Vapauta sitä ja yritä uudelleen, tai jatka: vanhat resurssit (game\\resources.db ja korjaukset, {old} Gt) poistetaan ja niiden sijaan ladataan {size} Gt. Siihen asti peli ei käynnisty."),
+        9 => alloc::format!("Для падрыхтоўкі рэсурсаў гульні на дыску {drive} патрэбна яшчэ {more} ГБ вольнага месца. Вызваліце яго і паспрабуйце зноў, або працягніце: старыя рэсурсы (game\\resources.db і патчы, {old} ГБ) будуць выдалены, а замест іх спампавана {size} ГБ. Да гэтага гульня не запусціцца."),
+        10 => alloc::format!("Za pripremu resursa igre potrebno je još {more} GB slobodnog prostora na disku {drive}. Oslobodite ga i pokušajte ponovno ili nastavite: stari resursi (game\\resources.db i zakrpe, {old} GB) bit će izbrisani, a umjesto toga preuzet će se {size} GB. Do tada se igra neće pokrenuti."),
+        11 => alloc::format!("Para preparar os recursos do jogo, são necessários mais {more} GB de espaço livre na unidade {drive}. Libere-o e tente novamente, ou continue: os recursos antigos (game\\resources.db e seus patches, {old} GB) serão excluídos e, em vez disso, {size} GB serão baixados. Até lá, o jogo não será iniciado."),
         _ => alloc::format!("Preparing the game's resources needs {more} GB more free space on drive {drive}. Free it, then try again; or continue: the old resources (game\\resources.db and its patches, {old} GB) are deleted and {size} GB downloaded instead. PLAY stays off until then."),
     }
 }
@@ -346,7 +418,7 @@ mod tests {
 
     fn file(patches: &str, sizes: &str) -> String {
         alloc::format!(
-            "skhid-base 1\nrevision 88\nfrom 6285533906\n\
+            "skhid-base 2\nrevision 88\nfrom 6285533906\n\
              {{\"sha256\": \"{SHA}\", \"size\": 17331619829, \"urls\": [\"http://203.0.113.5/resources.db.base_88\"]}}\n\
              {patches}\n{sizes}\n"
         )
@@ -385,12 +457,13 @@ mod tests {
     #[test]
     fn the_file_as_the_release_writes_it_is_read() {
         // release/lib.sh base_file_text, of a base of two patches (jq's
-        // lists: no spaces).
+        // lists: no spaces) and two leave-out rules.
         let base = parse(include_bytes!("../tests/data/updater_skhid.base")).unwrap();
         assert_eq!((base.revision, base.db_size, base.file.size), (202, 4000, 5000));
         assert_eq!(base.file.addresses.len(), 2);
         assert_eq!(base.patches_size(), 300);
         assert_eq!(base.patches.patches[1].addresses[1].text, "https://m/p202");
+        assert_eq!(base.leave_out.rules(), ["projects/v069d_level_01/", "a b/c.material"]);
     }
 
     #[test]
@@ -399,7 +472,7 @@ mod tests {
         assert_eq!(parse(b""), Err(BaseError::Form));
         assert_eq!(parse(good.trim_end().as_bytes()), Err(BaseError::Form));
         assert_eq!(parse(alloc::format!("{good}more\n").as_bytes()), Err(BaseError::Form));
-        assert_eq!(parse(good.replace("skhid-base 1", "skhid-base 2").as_bytes()), Err(BaseError::Form));
+        assert_eq!(parse(good.replace("skhid-base 2", "skhid-base 3").as_bytes()), Err(BaseError::Form));
         for (from, to) in [
             ("revision 88", "revision 0"),
             ("revision 88", "revision 256"),
@@ -423,15 +496,48 @@ mod tests {
     #[test]
     fn the_way_follows_what_the_db_is() {
         let base = parse(good().as_bytes()).unwrap();
-        assert_eq!(way(Db::Base, &base, 0), Way::InPlace);
+        assert_eq!(way(Db::Base, &base, Lacks::Bytes(0)), Way::InPlace);
         // A player of the release before, and one who skipped a release.
-        assert_eq!(way(Db::Other(6_285_533_906), &base, 0), Way::Compact);
-        assert_eq!(way(Db::Other(6_285_533_906), &base, 1_570_000_000), Way::Compact);
+        assert_eq!(way(Db::Other(6_285_533_906), &base, Lacks::Bytes(0)), Way::Compact);
+        assert_eq!(way(Db::Other(6_285_533_906), &base, Lacks::Bytes(1_570_000_000)), Way::Compact);
         // The game's own db and none of the patches: more to download than the base.
-        assert_eq!(way(Db::Other(6_285_533_906), &base, 23_000_000_000), Way::Download);
-        assert_eq!(way(Db::Other(17_331_619_829), &base, 0), Way::Download);
-        assert_eq!(way(Db::Other(1), &base, 0), Way::Download);
-        assert_eq!(way(Db::Missing, &base, 0), Way::Download);
+        assert_eq!(way(Db::Other(6_285_533_906), &base, Lacks::Bytes(23_000_000_000)), Way::Download);
+        assert_eq!(way(Db::Other(17_331_619_829), &base, Lacks::Bytes(0)), Way::Download);
+        assert_eq!(way(Db::Other(1), &base, Lacks::Bytes(0)), Way::Download);
+        assert_eq!(way(Db::Missing, &base, Lacks::Bytes(0)), Way::Download);
+    }
+
+    #[test]
+    fn a_retired_patch_not_here_means_the_download() {
+        // patch_12 no longer offered (no address), patch_88 offered.
+        let retired = good().replace("\"urls\": [\"http://203.0.113.5/p12\"]", "\"urls\": []");
+        let base = parse(retired.as_bytes()).unwrap();
+        let both = |patch: &crate::patches::Patch| base.sizes.of(patch);
+        assert_eq!(lacks(&base, both), Lacks::Bytes(0));
+        let no_88 = |patch: &crate::patches::Patch| (patch.number == 12).then(|| base.sizes.of(patch)).flatten();
+        assert_eq!(lacks(&base, no_88), Lacks::Bytes(1_570_000_000));
+        let no_12 = |patch: &crate::patches::Patch| (patch.number == 88).then(|| base.sizes.of(patch)).flatten();
+        assert_eq!(lacks(&base, no_12), Lacks::Retired(12));
+        // A damaged one (another size) is not here either.
+        let short_12 = |patch: &crate::patches::Patch| Some(base.sizes.of(patch).unwrap() - 1);
+        assert_eq!(lacks(&base, short_12), Lacks::Retired(12));
+        let stock = Db::Other(6_285_533_906);
+        assert_eq!(way(stock, &base, lacks(&base, both)), Way::Compact);
+        assert_eq!(way(stock, &base, lacks(&base, no_88)), Way::Compact);
+        assert_eq!(way(stock, &base, lacks(&base, no_12)), Way::Download);
+    }
+
+    #[test]
+    fn the_leave_out_lines_are_its_rules() {
+        let with = alloc::format!("{}leave-out projects/v069d_level_01/\nleave-out a b/c d.material\n", good());
+        let base = parse(with.as_bytes()).unwrap();
+        assert_eq!(base.leave_out.rules(), ["projects/v069d_level_01/", "a b/c d.material"]);
+        assert!(parse(good().as_bytes()).unwrap().leave_out.rules().is_empty());
+        let twice = alloc::format!("{}leave-out a/\nleave-out a/\n", good());
+        assert_eq!(parse(twice.as_bytes()), Err(BaseError::LeaveOut));
+        assert_eq!(parse(alloc::format!("{}leave-out ../a\n", good()).as_bytes()), Err(BaseError::LeaveOut));
+        assert_eq!(parse(alloc::format!("{}leave a/\n", good()).as_bytes()), Err(BaseError::Form));
+        assert_eq!(parse(good().replace("skhid-base 2", "skhid-base 1").as_bytes()), Err(BaseError::Form));
     }
 
     #[test]
@@ -491,17 +597,21 @@ mod tests {
         let english = short_words(None, "D:\\Games\\Survarium\\game", GB + 1, Some((28 * GB, 17 * GB + GB / 2)));
         assert!(english.starts_with("Preparing the game's resources needs 1.1 GB more free space on drive D:."), "{english}");
         assert!(english.contains("(game\\resources.db and its patches, 28.0 GB) are deleted and 17.5 GB downloaded"), "{english}");
-        assert_eq!(short_words(Some(9), "D:\\x", GB + 1, Some((28 * GB, 17 * GB + GB / 2))), english);
+        assert_eq!(short_words(Some(12), "D:\\x", GB + 1, Some((28 * GB, 17 * GB + GB / 2))), english);
         let alone = short_words(None, "D:\\x", 3 * GB, None);
         assert_eq!(
             alone,
             "Preparing the game's resources needs 3.0 GB more free space on drive D:. Free it, then try again. PLAY stays off until then."
         );
-        for language in 1..5 {
+        let mut seen = alloc::vec::Vec::new();
+        for language in 1..12 {
             let text = short_words(Some(language), "D:\\x", GB + 1, Some((28 * GB, 17 * GB + GB / 2)));
             assert!(text.contains("D:") && text.contains("1,1") && text.contains("28,0") && text.contains("17,5"), "{text}");
             let alone = short_words(Some(language), "D:\\x", 3 * GB, None);
             assert!(alone.contains("D:") && alone.contains("3,0") && !alone.contains("resources.db"), "{alone}");
+            // Each language its own words (Serbian and Croatian differ in a word or two).
+            assert!(!seen.contains(&text), "{text}");
+            seen.push(text);
         }
     }
 

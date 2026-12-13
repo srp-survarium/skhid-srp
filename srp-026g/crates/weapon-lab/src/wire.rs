@@ -8,6 +8,7 @@
 //!     kind 1 save part: u32 save  u8 part  u8 parts  u8 count  count x entry
 //!            parts 1..=16, part < parts, PER_PART entries in each but the last
 //!     kind 2 holds:     u32 serial   (this game holds the table of that announcement)
+//!     kind 3 reset:     u32 save     (an explicitly blank file resets the match)
 //! server -> game: 0xE4 of MAGIC, kept until acked
 //!   magic[4]  u32 match_id  u8 kind
 //!     kind 1 table:  u32 serial  u32 version  u8 saver  u16 count  count x entry   (to every game)
@@ -145,8 +146,7 @@ fn write_entries(out: &mut [u8], entries: &[Entry]) -> Option<usize> {
     Some(at)
 }
 
-/// How many carriers a table's save takes: one at least (the empty table,
-/// back to the game data, is a save too).
+/// A table with no overrides is still an edit of this player's file.
 pub fn parts_of(table: &Table) -> u8 {
     u8::try_from(table.len().div_ceil(PER_PART).max(1)).unwrap_or(MAX_PARTS)
 }
@@ -170,6 +170,14 @@ pub fn save_part(table: &Table, match_id: u32, save: SaveId, part: u8) -> Option
     Some((out, len))
 }
 
+/// A blank file resets the whole match. A filled-in template with all
+/// defaults is a normal edit, which can undo just one player's changes.
+pub fn reset(match_id: u32, save: SaveId) -> Option<([u8; MAX_CARRIER], usize)> {
+    let (mut out, _) = save_part(&Table::EMPTY, match_id, save, 0)?;
+    put(&mut out, 12, &[3])?;
+    Some((out, HOLDS_LEN))
+}
+
 /// The answer that this game holds the table of an announcement.
 pub fn holds(match_id: u32, serial: Serial) -> [u8; HOLDS_LEN] {
     let mut out = [0; HOLDS_LEN];
@@ -190,7 +198,7 @@ pub fn carrier_len(bytes: &[u8]) -> Option<usize> {
     }
     let len = match *bytes.get(12)? {
         1 => PART_HEAD.checked_add(usize::from(*bytes.get(19)?).checked_mul(ENTRY)?)?,
-        2 => HOLDS_LEN,
+        2 | 3 => HOLDS_LEN,
         _ => return None,
     };
     (len <= MAX_CARRIER && bytes.len() >= len).then_some(len)
@@ -209,6 +217,7 @@ pub struct SavePart {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Upload {
     Save(SavePart),
+    Reset(SaveId),
     Holds(Serial),
 }
 
@@ -239,6 +248,7 @@ impl Carrier {
                 Upload::Save(SavePart { save: SaveId(word(bytes, 13)?), part, parts, entries })
             }
             2 => Upload::Holds(Serial::new(word(bytes, 13)?)?),
+            3 => Upload::Reset(SaveId(word(bytes, 13)?)),
             _ => return None,
         };
         Some(Carrier { match_id, upload })
@@ -264,6 +274,16 @@ struct Gathering {
 }
 
 impl Saves {
+    /// Resets participate in the same ordering and retransmission rules as saves.
+    pub fn take_reset(&mut self, save: SaveId) -> bool {
+        if self.last_whole.is_some_and(|id| id >= save) || self.gathering.is_some_and(|g| g.save >= save) {
+            return false;
+        }
+        self.gathering = None;
+        self.last_whole = Some(save);
+        true
+    }
+
     /// A part in; a save it makes whole.
     pub fn take(&mut self, part: &SavePart) -> Option<(SaveId, Table)> {
         if self.last_whole.is_some_and(|whole| part.save <= whole) {
@@ -308,6 +328,8 @@ pub enum Answer {
     Replaced,
     /// The table names an item that is not a weapon of the server's data.
     NotAWeapon(WeaponId),
+    /// Combining the players’ overrides would exceed the table capacity.
+    Full,
 }
 
 /// What the server tells a game.
@@ -356,6 +378,7 @@ impl Message {
                     Answer::Waits => (0, 0),
                     Answer::Replaced => (1, 0),
                     Answer::NotAWeapon(weapon) => (2, weapon.get()),
+                    Answer::Full => (3, 0),
                 };
                 put(&mut out, 8, &[3])?;
                 put(&mut out, 9, &save.0.to_le_bytes())?;
@@ -400,6 +423,7 @@ impl Message {
                     (0, 0) => Answer::Waits,
                     (1, 0) => Answer::Replaced,
                     (2, weapon) => Answer::NotAWeapon(WeaponId::new(weapon)?),
+                    (3, 0) => Answer::Full,
                     _ => return None,
                 };
                 Message::Answer { save, answer }
@@ -412,6 +436,20 @@ impl Message {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn only_a_new_reset_clears_a_save() {
+        let mut saves = Saves::default();
+        let (bytes, len) = reset(7, SaveId(3)).unwrap();
+        assert_eq!(Carrier::parse(&bytes[..len]), Some(Carrier { match_id: 7, upload: Upload::Reset(SaveId(3)) }));
+        assert!(Carrier::parse(&bytes[..len + 1]).is_none());
+        assert!(saves.take_reset(SaveId(3)));
+        assert!(!saves.take_reset(SaveId(3)));
+        let (bytes, len) = save_part(&Table::EMPTY, 7, SaveId(4), 0).unwrap();
+        let Upload::Save(part) = Carrier::parse(&bytes[..len]).unwrap().upload else { panic!() };
+        assert_eq!(saves.take(&part), Some((SaveId(4), Table::EMPTY)));
+        assert!(!saves.take_reset(SaveId(3)));
+    }
+
     use super::*;
 
     fn table(count: usize) -> Table {
@@ -511,6 +549,7 @@ mod tests {
             Message::Switch { serial, version: Version::new(2) },
             Message::Answer { save: SaveId(5), answer: Answer::Waits },
             Message::Answer { save: SaveId(5), answer: Answer::Replaced },
+            Message::Answer { save: SaveId(5), answer: Answer::Full },
             Message::Answer { save: SaveId(5), answer: Answer::NotAWeapon(WeaponId::new(300).unwrap()) },
         ];
         for message in messages {

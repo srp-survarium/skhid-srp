@@ -36,10 +36,15 @@ original=${original:-$main/private/function-map/inputs/026g/survarium.exe}
 
 # The patches a Skhid install has: the exe stops at its start without one.
 required=$(sed -n 's/^resources\.db\.patch_\([0-9][0-9]*\)\t.*/\1/p' "$root/release/patches.tsv" | sort -n | paste -sd,)
-[[ -n $required ]] || die "release/patches.tsv lists no patch"
 recorded=$(sed -n 's/^REVISION = \([0-9][0-9]*\)$/\1/p' "$root/srp-026g/client-patches/patch_026g.py")
 newest=${required##*,}
 revision=${revision:-$((newest > recorded ? newest : recorded))}
+# A release can consolidate all patches into its base. Match build-zip:
+# only that base's revision may have an empty list of required patches.
+if [[ -z $required ]]; then
+    base=$(sed -n 's/^resources\.db\.base_\([0-9][0-9]*\)\t.*/\1/p' "$root/release/base.tsv")
+    [[ $base == "$revision" ]] || die "no required patches and no base for revision $revision"
+fi
 
 options=(--server="$server" --revision="$revision" --required-patches="$required" --user-folder="$folder")
 [[ -z $key ]] || options+=(--sign-in-key="$key")

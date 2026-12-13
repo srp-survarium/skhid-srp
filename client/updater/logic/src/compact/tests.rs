@@ -42,7 +42,7 @@ fn archive(files: &[(&str, &[u8])], empty: &[&str]) -> Vec<u8> {
         bytes.extend_from_slice(content);
     }
     listing.empty_folders = empty.iter().map(|path| (*path).into()).collect();
-    written(&plan(vec![listing]).unwrap(), vec![bytes]).unwrap()
+    written(&plan(vec![listing], &LeaveOut::default()).unwrap(), vec![bytes]).unwrap()
 }
 
 fn written(plan: &Plan, mut sources: Vec<Vec<u8>>) -> Result<Vec<u8>, Error<()>> {
@@ -58,7 +58,7 @@ fn compact(sources: Vec<Vec<u8>>) -> Result<Vec<u8>, Error<()>> {
     for (index, source) in sources.iter().enumerate() {
         listings.push(list(index, &mut source.clone())?);
     }
-    written(&plan(listings).map_err(Error::Whole)?, sources)
+    written(&plan(listings, &LeaveOut::default()).map_err(Error::Whole)?, sources)
 }
 
 /// Every file of `bytes` with its content, and its empty folders.
@@ -157,6 +157,37 @@ fn a_later_archive_wins_and_what_no_path_leads_to_is_left_out() {
     assert_eq!(one, compact(vec![db, first, second]).unwrap());
 }
 
+#[test]
+fn what_the_release_drops_is_left_out_and_a_rule_must_cover_a_path() {
+    let db = archive(
+        &[("maps/old/a", &[1; 3000]), ("maps/old x", b"kept too"), ("maps/older", b"kept"), ("x", b"x")],
+        &["maps/old/empty"],
+    );
+    let patch = archive(&[("maps/old/b", b"b"), ("y", b"y")], &[]);
+    let listings = || vec![list::<()>(0, &mut db.clone()).unwrap(), list(1, &mut patch.clone()).unwrap()];
+    let rules = |rules: &[&str]| LeaveOut::new(rules.iter().map(|rule| String::from(*rule)).collect()).unwrap();
+    let plan = plan(listings(), &rules(&["maps/old/", "y"])).unwrap();
+    let one = written(&plan, vec![db.clone(), patch.clone()]).unwrap();
+    let (seen, empty) = read(&one);
+    assert_eq!(seen, owned(&[("maps/old x", b"kept too"), ("maps/older", b"kept"), ("x", b"x")]));
+    assert!(empty.is_empty());
+    assert!(one.len() < db.len());
+    // A rule that covers nothing; a folder rule that names a file; a path
+    // rule that names a folder: no archive.
+    for idle in ["maps/gone/", "x/", "maps/ol/", "maps/old"] {
+        assert!(super::plan(listings(), &rules(&[idle])).is_err(), "{idle}");
+    }
+    // An empty folder alone is covered.
+    assert!(super::plan(listings(), &rules(&["maps/old/empty/"])).is_ok());
+    for bad in ["", "/", "a//b", "a/../b", "../a", "a\\b", "a/\n"] {
+        assert!(LeaveOut::new(vec![bad.into()]).is_err(), "{bad:?}");
+    }
+    assert!(LeaveOut::new(vec!["a/".into(), "a/".into()]).is_err());
+    let leave = rules(&["a/b/", "c"]);
+    assert!(leave.covers("a/b") && leave.covers("a/b/c/d") && leave.covers("c"));
+    assert!(!leave.covers("a/bc") && !leave.covers("a/b c") && !leave.covers("c/d") && !leave.covers("a"));
+}
+
 /// The bytes this writer gives are a base's: a player's updater must make
 /// the file a release recorded, of the same archives, for as long as
 /// folders on those archives exist. A change that moves this checksum
@@ -183,7 +214,7 @@ fn equal_files_are_stored_once_and_bytes_are_in_the_order_read() {
     let db = archive(&[("z/late", b"shared bytes"), ("a/early", b"only here")], &[]);
     let patch = archive(&[("copy", b"shared bytes"), ("m", b"patch file")], &[]);
     let listings = vec![list::<()>(0, &mut db.clone()).unwrap(), list(1, &mut patch.clone()).unwrap()];
-    let plan = plan(listings).unwrap();
+    let plan = plan(listings, &LeaveOut::default()).unwrap();
     assert_eq!((plan.files, plan.stored), (4, 3));
     let one = written(&plan, vec![db.clone(), patch]).unwrap();
     assert_eq!(offset_of(&one, "copy"), offset_of(&one, "z/late"));
@@ -274,7 +305,7 @@ fn a_damaged_source_is_an_error_never_a_panic() {
 #[test]
 fn a_stop_stops() {
     let db = archive(&[("a", &[1; 3 << 20])], &[]);
-    let plan = plan(vec![list::<()>(0, &mut db.clone()).unwrap()]).unwrap();
+    let plan = plan(vec![list::<()>(0, &mut db.clone()).unwrap()], &LeaveOut::default()).unwrap();
     let mut source = db;
     let mut out = Vec::new();
     let mut calls = 0;

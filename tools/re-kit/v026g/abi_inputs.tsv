@@ -389,6 +389,9 @@ va	name	location	role	basis
 0x00040f00	vostok::fs_new::windows_hdd_file_system::find_close	stack+4	low handle word	observed
 0x000411e0	vostok::fs_new::physical_path_info_data::physical_path_info_data	ESI	path-info-data destination	observed
 0x000411e0	vostok::fs_new::physical_path_info_data::physical_path_info_data	EDI	path-info-data source	observed
+0x00041fb0	vostok::fs_new::path_crc32	EDI	data: the path bytes (find_no_branch_lock loads the buffer at 0x45298, calls 0x41FB0 at 0x452A9)	observed
+0x00041fb0	vostok::fs_new::path_crc32	EAX	start_value: the previous hash, zero for a fresh path (0x4529F; reflected at 0x41FB3)	observed
+0x00041fb0	vostok::fs_new::path_crc32	entry ESP+4	size: path byte length, consumed as a signed loop bound (0x4529E, 0x41FC7); caller discards the argument	observed
 0x00042d30	vostok::vfs::archive_mounter::archive_mounter	EDI	archive_mounter storage	observed
 0x00042d30	vostok::vfs::archive_mounter::archive_mounter	EAX	forwarded to mounter::mounter 0x466F0	observed
 0x00042d30	vostok::vfs::archive_mounter::archive_mounter	ECX	forwarded to mounter::mounter 0x466F0	observed
@@ -2080,6 +2083,11 @@ va	name	location	role	basis
 0x001c83b0	vostok::render::calculate_streaming_texture_factor	entry ESP+12	vertex byte stride	observed
 0x001c83b0	vostok::render::calculate_streaming_texture_factor	entry ESP+16	u16 triangle indices	observed
 0x001c83b0	vostok::render::calculate_streaming_texture_factor	entry ESP+20	index count	observed
+0x001c8f60	stlp_std::priv::__introsort_loop<float *>	entry ESP+4	first float in the ascending range	observed
+0x001c8f60	stlp_std::priv::__introsort_loop<float *>	entry ESP+8	one past last float	observed
+0x001c8f60	stlp_std::priv::__introsort_loop<float *>	entry ESP+16	remaining partition depth; zero selects heap sort	observed
+0x001c9040	stlp_std::priv::__final_insertion_sort<float *>	EAX	first float	observed
+0x001c9040	stlp_std::priv::__final_insertion_sort<float *>	EDI	one past last float	observed
 0x001c9370	vostok::render::light::light	entry ESP+4	light receiver loaded after0x58 locals and two saved registers	observed
 0x001c9370	vostok::render::light::light	EAX	collision tree pointer stored owner+2B0 before first call	observed
 0x001c9710	vostok::render::light::on_render_options_changed	EDX	light receiver supplying configured/effective options388/38C	observed
@@ -5646,6 +5654,7 @@ va	name	location	role	basis
 0x0014f200	vostok::render::scene::particle_engine::add_light	[ECX+8]+0x9B7670	the same scene light database (call at 0x14F254)	observed
 0x00162550	vostok::render::rt_index_to_name	EAX	render-target index, 0..75 (jump table at 0x162559)	observed
 0x0016ea30	vostok::render::static_render_surface::load	surface +48h	vertex stride 28, or 32 (with COLOR) when +48h is 4 (0x16EA91..0x16EABF); declarations 0x9CBFD0 / 0x9CC060; u16 indices; vertex/index counts to +10h/+14h, res_geometry to +4	observed
+0x0016ea30	vostok::render::static_render_surface::load	chunk 3 vertex +0, +18h, +1Ah	position float3 and binary16 UV; expanded into float3/float2 records in a temporary 20 * vertex_count stack buffer for calculate_streaming_texture_factor (0x16EBAD..0x16EC73)	observed
 0x0016f390	vostok::render::static_render_model_instance::get_surfaces	record+0x44; LOD code; category mask	the all-surfaces code AAh tests each record's +44h flags against the mask; an explicit LOD (0x16F4D5) tests bit 0 only, whatever the mask. Records: instance +298h, 64h bytes each, count byte +294h, all LODs	observed
 0x0015a450	vostok::render::skeleton_render_model_instance::get_surfaces	record+0x44	records at instance +62D4h (count byte +62D0h), 64h bytes each; the filtered path tests +44h against the mask (0x15A487); the constructor stores 3 (0x15A3B9)	observed
 0x00150560	vostok::render::scene::select_models	category mask (calls 0x1B790D, 0x17515E)	the camera passes mask 1 (0x1B78F2..0x1B7912), the sun shadow mask 2 (0x175140..0x175163); forwarded with filtering on to get_surfaces (virtual +58h) at 0x1506B1..0x1506D8	observed
@@ -7953,3 +7962,14 @@ va	name	location	role	basis
 0x0050c600	Scaleform::Render::FileImageSource::GetSize	entry ESP+4	where the size is written (the hidden result pointer)	observed
 0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	ECX	the wrapper image source (this)	observed
 0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	entry ESP+4	where the size is written (the hidden result pointer)	observed
+0x00067caa	_make_words	ESP+4	codeword lengths	observed
+0x00067caa	_make_words	ESP+8	entry count	observed
+0x00067caa	_make_words	ESP+12	number of used entries	observed
+0x000681af	vorbis_book_init_decode	EDI	destination decode codebook	observed
+0x000681af	vorbis_book_init_decode	EAX	source static codebook	observed
+0x008260f0	_CIpow	ST0	exponent	observed
+0x008260f0	_CIpow	ST1	base	observed
+0x00828550	_CIpow_sse2 [descriptive]	ST0	exponent	observed
+0x00828550	_CIpow_sse2 [descriptive]	ST1	base	observed
+0x00828569	__libm_sse2_pow [descriptive]	entry ESP+4	base, double	observed
+0x00828569	__libm_sse2_pow [descriptive]	entry ESP+12	exponent, double	observed
