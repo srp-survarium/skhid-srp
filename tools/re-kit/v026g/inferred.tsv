@@ -694,11 +694,7 @@ va	status	ref_021d	name
 0x001119d0	inferred-medium	0x000d0e6c	vostok::logging::enumerate_filters
 0x00111ed0	inferred-medium		vostok::logging::log_message
 0x001122c0	inferred-medium	0x000d1582	vostok::buffer_vector<enum vostok::logging::format_specifier_enum>::push_back
-0x001125d0	inferred-medium	0x000d17c8	vostok::logging::log_file::append
-0x00112740	inferred-medium	0x000d1909	vostok::logging::log_file::goto_line
-0x001127d0	inferred-medium	0x000d198b	vostok::logging::log_file::read_next_char
 0x00112920	inferred-medium	0x000d1af3	vostok::buffer_vector<int>::push_back
-0x001129a0	inferred-medium	0x000d1b5f	vostok::logging::log_file::process_next_line<vostok::logging::processor>
 0x00112a70	inferred-medium	0x000d1c1f	vostok::logging::log_file::process_next_line<void (__cdecl*)(char)>
 0x00112d60	inferred-medium	0x000d1eb3	compare_parts
 0x00113080	inferred-medium	0x000d20aa	vostok::buffer_vector<char const *>::push_back
