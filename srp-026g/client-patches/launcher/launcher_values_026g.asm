@@ -311,6 +311,13 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
                                         ; then PERF_HOOKS ("Measure performance", patch 18)
         jmp     near perf_click
         align   8, db 0xCC
+                                        ; then OFFLINE_HOOKS ("OFFLINE", patch 19)
+        jmp     near offline_made
+        align   8, db 0xCC
+        jmp     near offline_click
+        align   8, db 0xCC
+        jmp     near offline_caption
+        align   8, db 0xCC
                                         ; and the dispatch table's entries of messages 0A and 0B
         jmp     near route_message
         align   8, db 0xCC
@@ -2060,6 +2067,294 @@ perf_click:
         popad
         ret
 
+; ---------------------------------------------------------------------------
+; OFFLINE (patch 19, docs/notes/offline-mode.md): a button left of PLAY, in
+; PLAY's style and smaller, always enabled, that starts
+; `updater_skhid.exe offline <PLAY's game arguments>` beside the launcher and
+; closes the launcher as PLAY does. The updater runs the local server
+; (srp_offline.exe) and the game; the launcher only starts it.
+;
+; Facebook's control (form+670h, out of sight since patch 8) is the button,
+; in the bottom panel at its rect (OFFLINE_RECT, static: patch_launcher_026g.py).
+; Its pictures are PLAY's three PNGs (315 to 317), loaded into CREATE
+; ACCOUNT's slots (CREATE ACCOUNT, out of sight too, takes Facebook's unused
+; two), each cut to the button's size (`offline_made`: PLAY's pictures are
+; the same in every column between their frames, FRAME_COLUMNS wide). Its
+; caption is painted where draw_button_texts painted CREATE ACCOUNT's
+; (`offline_caption`), centred in PLAY's colour as PLAY's, in the smaller
+; font of its "UPDATING...". Nothing enables or disables it: it is there
+; whatever the updater says, servers down included.
+
+FORM_OFFLINE            equ 0x670       ; Facebook's control
+OFFLINE_RECT            equ 0x458B4     ; its place in the bottom panel: left, top, right, bottom
+PLAY_RECT               equ 0x45894     ; PLAY's: its pictures' width
+FRAME_COLUMNS           equ 6           ; PLAY's pictures: their right frame
+CAPTION_HEIGHT          equ 28          ; draw_button_texts' font of "UPDATING..."
+PLAY_COLOUR             equ 0xD1D1D3    ; draw_button_texts' PLAY
+CENTRED                 equ 0x25        ; DT_CENTER | DT_VCENTER | DT_SINGLELINE, as PLAY's
+DRAW_CONTROL_TEXT       equ 0x1381C     ; esi = a control: (text, &font, colour, format, left,
+                                        ;   right margin, top) into its three pictures; cdecl
+SRCCOPY                 equ 0xCC0020
+MB_ICONERROR            equ 0x10
+MAX_PATH                equ 260
+IAT_CreateCompatibleDC  equ 0x3B070
+IAT_SelectObject        equ 0x3B06C
+IAT_BitBlt              equ 0x3B060
+IAT_DeleteDC            equ 0x3B05C
+IAT_CreateProcessW      equ 0x3B0DC
+IAT_PostQuitMessage     equ 0x3B2D4
+IAT_MessageBoxW         equ 0x3B388
+UPDATER_FILE            equ 0x3DF6C     ; L"updater_skhid.exe" (patch 6)
+CANNOT_START            equ 0x3EA90     ; L"Cannot start updater_skhid.exe. Copy the files again." (patch 10)
+LAUNCHER_TITLE          equ 0x3E944     ; L"Launcher": the title of the launcher's own boxes
+
+; In place of transparent_control::transparent_control for Facebook's
+; control (0x1AE61): ebx = the form, the control's eight arguments on the
+; stack. Its picture, the one under the pointer and the pressed one are
+; PLAY's, cut to the button's size; the form keeps them (and deletes them as
+; it deleted the PNGs').
+offline_made:
+        pushad
+        mov     esi, ebx                ; the form
+        DELTA
+        xor     edi, edi
+.each:  mov     ebp, [ebx + offline_slots + edi*4]
+        mov     eax, [esi + ebp]
+        call    offline_picture
+        test    eax, eax
+        jz      .keep                   ; none: PLAY's, uncut
+        xchg    eax, [esi + ebp]
+        push    eax
+        call    [ebx + IAT_DeleteObject]
+.keep:  mov     eax, [esi + ebp]
+        mov     [esp + 32 + 4 + 12 + edi*4], eax
+        inc     edi
+        cmp     edi, 3
+        jb      .each
+        popad
+        jmp     TRANSPARENT_CONTROL
+
+; eax = one of PLAY's pictures, ebx = DELTA -> eax = a new picture of the
+; button's size (OFFLINE_RECT): PLAY's left part, and PLAY's right frame
+; where the button ends; 0 when none was made. esi, edi, ebp kept.
+CUT_RECT                equ 0           ; locals: 0, 0, the button's width, height
+CUT_SOURCE              equ 16          ; PLAY's picture
+CUT_NEW                 equ 20
+CUT_FROM                equ 24          ; the two DCs
+CUT_TO                  equ 28
+CUT_LOCALS              equ 32
+
+offline_picture:
+        push    esi
+        push    edi
+        push    ebp
+        sub     esp, CUT_LOCALS
+        mov     [esp + CUT_SOURCE], eax
+        xor     ecx, ecx
+        mov     [esp + CUT_RECT], ecx
+        mov     [esp + CUT_RECT + 4], ecx
+        mov     ecx, [ebx + OFFLINE_RECT + 8]
+        sub     ecx, [ebx + OFFLINE_RECT]
+        mov     [esp + CUT_RECT + 8], ecx
+        mov     ecx, [ebx + OFFLINE_RECT + 12]
+        sub     ecx, [ebx + OFFLINE_RECT + 4]
+        mov     [esp + CUT_RECT + 12], ecx
+        push    eax
+        lea     eax, [esp + 4 + CUT_RECT]
+        call    CROP_PICTURE            ; the left part
+        add     esp, 4
+        mov     [esp + CUT_NEW], eax
+        test    eax, eax
+        jz      .done
+        push    0
+        call    [ebx + IAT_CreateCompatibleDC]
+        mov     [esp + CUT_FROM], eax
+        push    0
+        call    [ebx + IAT_CreateCompatibleDC]
+        mov     [esp + CUT_TO], eax
+        push    dword [esp + CUT_SOURCE]
+        push    dword [esp + 4 + CUT_FROM]
+        call    [ebx + IAT_SelectObject]
+        mov     esi, eax                ; the DCs' own, put back after
+        push    dword [esp + CUT_NEW]
+        push    dword [esp + 4 + CUT_TO]
+        call    [ebx + IAT_SelectObject]
+        mov     edi, eax
+        push    SRCCOPY                 ; every byte, the alpha too
+        push    0
+        mov     eax, [ebx + PLAY_RECT + 8]
+        sub     eax, [ebx + PLAY_RECT]
+        sub     eax, FRAME_COLUMNS
+        push    eax                     ; PLAY's right frame
+        push    dword [esp + 12 + CUT_FROM]
+        push    dword [esp + 16 + CUT_RECT + 12]
+        push    FRAME_COLUMNS
+        push    0
+        mov     eax, [esp + 28 + CUT_RECT + 8]
+        sub     eax, FRAME_COLUMNS
+        push    eax                     ; where the button ends
+        push    dword [esp + 32 + CUT_TO]
+        call    [ebx + IAT_BitBlt]
+        push    edi
+        push    dword [esp + 4 + CUT_TO]
+        call    [ebx + IAT_SelectObject]
+        push    esi
+        push    dword [esp + 4 + CUT_FROM]
+        call    [ebx + IAT_SelectObject]
+        push    dword [esp + CUT_TO]
+        call    [ebx + IAT_DeleteDC]
+        push    dword [esp + CUT_FROM]
+        call    [ebx + IAT_DeleteDC]
+.done:  mov     eax, [esp + CUT_NEW]
+        add     esp, CUT_LOCALS
+        pop     ebp
+        pop     edi
+        pop     esi
+        ret
+
+; In place of draw_button_texts' painting of CREATE ACCOUNT's caption
+; (0x1BA64; its seven cdecl arguments, which the caller takes off, are not
+; used): OFFLINE's, in the launcher's language, into the button's three
+; pictures. edi = the form. Every register kept.
+offline_caption:
+        pushad
+        mov     ebp, edi                ; the form
+        DELTA
+        push    0                       ; the font
+        mov     esi, esp
+        lea     eax, [ebx + CALIBRI]
+        push    eax
+        push    FONT_BOLD
+        push    CAPTION_HEIGHT
+        call    MAKE_FONT
+        call    relay_language          ; the launcher's five texts' language
+        mov     edi, [ebx + offline_captions + eax*4]
+        add     edi, ebx
+        lea     esi, [ebp + FORM_OFFLINE]
+        mov     eax, esp                ; the font
+        push    0                       ; top
+        push    0                       ; right margin
+        push    0                       ; left
+        push    CENTRED
+        push    PLAY_COLOUR
+        push    eax
+        push    edi
+        call    DRAW_CONTROL_TEXT
+        add     esp, 28
+        call    [ebx + IAT_DeleteObject]        ; the font: its argument, on the stack
+        popad
+        ret
+
+; The button's click (Facebook's click handler 0x1BD16, cdecl, the form):
+; `"<the launcher's folder>\updater_skhid.exe" offline <PLAY's game
+; arguments>` (offline_tail) started in the launcher's folder, as PLAY's game
+; is, then PostQuitMessage(0), as PLAY. Not started: the launcher's box of
+; an updater it cannot start (patch 10), and the launcher stays.
+CLICK_FOLDER            equ 0                   ; the launcher's folder, UTF-16
+CLICK_LINE              equ 2*MAX_PATH          ; the command line, UTF-16
+CLICK_LINE_CHARS        equ 512
+CLICK_STARTUP           equ CLICK_LINE + 2*CLICK_LINE_CHARS     ; STARTUPINFOW
+STARTUP_SIZE            equ 68
+CLICK_PROCESS           equ CLICK_STARTUP + STARTUP_SIZE        ; PROCESS_INFORMATION
+CLICK_LOCALS            equ CLICK_PROCESS + 16
+
+offline_click:
+        pushad
+        DELTA
+        sub     esp, CLICK_LOCALS
+        lea     edi, [esp + CLICK_FOLDER]
+        push    MAX_PATH
+        push    edi
+        push    0
+        call    [ebx + IAT_GetModuleFileNameW]
+        test    eax, eax
+        jz      .failed
+        cmp     eax, MAX_PATH
+        jae     .failed                 ; cut short
+        lea     ecx, [edi + eax*2]
+.back:  cmp     ecx, edi
+        je      .failed
+        sub     ecx, 2
+        cmp     word [ecx], '\'
+        jne     .back
+        mov     word [ecx], 0           ; the folder
+        lea     edx, [esp + CLICK_LINE]
+        mov     word [edx], '"'
+        add     edx, 2
+        mov     esi, edi
+        call    copy_wide
+        mov     word [edx], '\'
+        add     edx, 2
+        lea     esi, [ebx + UPDATER_FILE]
+        call    copy_wide
+        mov     word [edx], '"'
+        add     edx, 2
+        lea     esi, [ebx + offline_tail]
+.tail:  movzx   eax, byte [esi]         ; ASCII, its zero too
+        mov     [edx], ax
+        inc     esi
+        add     edx, 2
+        test    eax, eax
+        jnz     .tail
+        lea     edi, [esp + CLICK_STARTUP]
+        xor     eax, eax
+        mov     ecx, (STARTUP_SIZE + 16) / 4
+        rep     stosd
+        mov     dword [esp + CLICK_STARTUP], STARTUP_SIZE
+        lea     eax, [esp + CLICK_PROCESS]
+        push    eax
+        lea     eax, [esp + 4 + CLICK_STARTUP]
+        push    eax
+        lea     eax, [esp + 8 + CLICK_FOLDER]
+        push    eax                     ; its folder: the launcher's
+        push    0                       ; the launcher's environment
+        push    0                       ; no flags
+        push    0                       ; no handle inherited
+        push    0
+        push    0
+        lea     eax, [esp + 32 + CLICK_LINE]
+        push    eax
+        push    0
+        call    [ebx + IAT_CreateProcessW]
+        test    eax, eax
+        jz      .failed
+        push    dword [esp + CLICK_PROCESS + 4]
+        call    [ebx + IAT_CloseHandle]         ; its thread
+        push    dword [esp + CLICK_PROCESS]
+        call    [ebx + IAT_CloseHandle]         ; and the process
+        push    0
+        call    [ebx + IAT_PostQuitMessage]
+        jmp     .done
+.failed:
+        push    MB_ICONERROR
+        lea     eax, [ebx + LAUNCHER_TITLE]
+        push    eax
+        lea     eax, [ebx + CANNOT_START]
+        push    eax
+        mov     eax, [esp + 12 + CLICK_LOCALS + 36]     ; the form
+        push    dword [eax + 4]                         ; its window
+        call    [ebx + IAT_MessageBoxW]
+.done:  add     esp, CLICK_LOCALS
+        popad
+        ret
+
+; esi = a UTF-16 text -> copied to edx, without its zero; edx past it. eax changed.
+copy_wide:
+        mov     ax, [esi]
+        test    ax, ax
+        jz      .done
+        mov     [edx], ax
+        add     esi, 2
+        add     edx, 2
+        jmp     copy_wide
+.done:  ret
+
+        align   4, db 0
+offline_slots:  dd 0xA4, 0xB0, 0xBC     ; CREATE ACCOUNT's: PLAY's PNGs 315, 316, 317
+offline_captions: dd offline_en, offline_ru, offline_ru, offline_en, offline_en
+offline_en:     dw __utf16__('OFFLINE'), 0
+offline_ru:     dw __utf16__('ОФЛАЙН'), 0      ; Russian and Ukrainian alike
+
 perf_rows:      dd perf_en, perf_ru, perf_uk, perf_de, perf_pl
 perf_en:        dw __utf16__('Measure performance (sent to the server)'), 0
 perf_ru:        dw __utf16__('Замерять производительность (отправляется на сервер)'), 0
@@ -2211,3 +2506,10 @@ init_controls_name: db 'InitCommonControlsEx', 0
 
         align   2, db 0
 %include "launcher_languages_026g.inc"
+
+; The last bytes of the code: OFFLINE's command line after the updater's
+; name, ASCII with a zero at its end (` offline <PLAY's game arguments>`),
+; written by patch_launcher_026g.py (OFFLINE_TAIL_SIZE from the end).
+OFFLINE_TAIL_SIZE       equ 192
+offline_tail:
+        times OFFLINE_TAIL_SIZE db 0

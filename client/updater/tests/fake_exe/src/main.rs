@@ -34,6 +34,12 @@
 //!   file `<say>`'s bytes to the pipe whenever it is there, and once the
 //!   file `<stop>` is there closes the pipe (as entering a match does) and
 //!   ends with the updater's exit code once it is gone.
+//! - `fake-exe.exe serve ...`: `srp_offline.exe serve` (OFFLINE, `offline.rs`):
+//!   appends its command line to `<its own path>.serve.txt`; with
+//!   `<its own path>.fail` beside it ends at once with 2 (could not start),
+//!   else listens on 127.0.0.1:47234 until its standard input closes, then
+//!   writes `<its own path>.stopped.txt` and ends with 0. (`sync` is the
+//!   plain start: `<its own path>.started.txt`.)
 #![windows_subsystem = "windows"]
 
 extern crate alloc;
@@ -387,6 +393,29 @@ fn game(updater: &str, out: &str, stop: &str, say: &str) -> u32 {
     code
 }
 
+/// `srp_offline.exe serve`'s stand-in.
+fn serve(line: &str) -> u32 {
+    use std::io::{Read, Write};
+    let own = std::env::current_exe().expect("its own path");
+    let beside = |suffix: &str| {
+        let mut path = own.clone().into_os_string();
+        path.push(suffix);
+        std::path::PathBuf::from(path)
+    };
+    let mut said = std::fs::OpenOptions::new().create(true).append(true).open(beside(".serve.txt")).expect("serve.txt");
+    writeln!(said, "{line}").expect("serve.txt written");
+    if beside(".fail").exists() {
+        return 2;
+    }
+    let Ok(listener) = std::net::TcpListener::bind("127.0.0.1:47234") else {
+        return 2;
+    };
+    std::thread::spawn(move || for _ in listener.incoming() {});
+    let _ = std::io::stdin().read_to_end(&mut Vec::new());
+    std::fs::write(beside(".stopped.txt"), b"stopped").expect("stopped.txt");
+    0
+}
+
 fn main() {
     std::panic::set_hook(Box::new(fatal_panic));
     unsafe {
@@ -412,6 +441,7 @@ fn main() {
             "game" => ExitProcess(game(argument(2), argument(3), argument(4), argument(5))),
             "lock" => ExitProcess(hold(argument(2), argument(3), argument(4), 0)),
             "window" => ExitProcess(window(argument(2), argument(3))),
+            "serve" => ExitProcess(serve(&line)),
             "launcher" => ExitProcess(launcher(
                 argument(2),
                 argument(3),

@@ -36,6 +36,7 @@ mod install;
 mod leftover;
 mod libtorrent;
 mod log;
+mod offline;
 mod old_restore;
 mod patches;
 mod pipe;
@@ -1597,6 +1598,10 @@ fn run() -> u32 {
     }
     if arguments.get(1).is_some_and(|a| a == "play") {
         return play::run(&arguments[2..]);
+    }
+    // The launcher's OFFLINE (its patch 19): the local server and the game.
+    if let Some(play_arguments) = updater_logic::offline::command(&arguments) {
+        return offline::run(play_arguments);
     }
     let options = options();
     let layout = match Layout::find() {

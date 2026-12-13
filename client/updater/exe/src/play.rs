@@ -123,6 +123,11 @@ fn launch(arguments: &[String], wait: bool, quiet: bool) -> Result<(), Ended> {
             log::log!("play: trying again");
         }
     }
+    // The offline bot rewards waiting go to the server the game signs in to,
+    // beside it.
+    if !replay && let Some(real) = arguments.iter().find_map(|a| a.strip_prefix("-server=")) {
+        crate::offline::sync_beside_play(&layout, real);
+    }
     // Use Rust's Windows argument quoting; never assemble an unchecked command
     // line from user-supplied strings. The helper itself runs beside the game.
     let mut game = std::process::Command::new(&game)
