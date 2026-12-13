@@ -95,6 +95,8 @@ handler = "on_probe"
 [[hook]]
 site = "env_probes.technique"
 handler = "on_technique"
+gate = "Draw"
 [[hook]]
 site = "env_probes.done"
 handler = "on_probe_done"
+gate = "Draw"

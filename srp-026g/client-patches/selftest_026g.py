@@ -1017,7 +1017,19 @@ def test_rust_hooks(original, image, before):
     for h in hooks_026g.hooks(exe=hooks_026g.original_reader(original)):
         if h["kind"] == "lohook":
             entry = linked.symbols[h["entry"]]
-            texts = [text for _, _, text in ndisasm(image.read(entry, 0x80), entry)]
+            listing = ndisasm(image.read(entry, 0x80), entry)
+            texts = [text for _, _, text in listing]
+            if h.get("gate"):
+                # The inactive path restores flags and replays the site.
+                # The active path restores flags before the standard save.
+                gate = linked.symbols[hooks_026g.gate_name(h)]
+                head, texts = texts[:6], texts[6:]
+                replay = branch_target(head[4])
+                if (head[:2] != ["pushf", f"cmp byte [{gate:#x}],0x0"]
+                        or not head[2].startswith(("jnz ", "jne ")) or branch_target(head[2]) != listing[5][0]
+                        or head[3] != "popf" or head[5] != "popf" or not head[4].startswith("jmp ")
+                        or not replay or image.read(replay, len(h["original"])) != h["original"]):
+                    bad.append(f"{h['site_name']}: {h['entry']} does not gate the save on {gate:#x}")
             if h.get("only"):
                 # `only`: the register tested against its bit set, nothing saved, before the prologue
                 _, reg, _ = h["only"]

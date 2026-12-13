@@ -566,12 +566,23 @@ def only_of(name, row, site):
     raise Bad(f"{name}: `only` names {held!r}, no `name=REGISTER:u32` of site {site['site']}'s holds")
 
 
+def gate_name(h):
+    return f"{h['patch']}_gate_{h['gate']}"
+
+
 def lohook_entry(h):
     """The NASM of a lohook entry: save, call the shim, take its Flow code,
     restore, and jump where it says (the replay stub, past the span, or an
     exit). Reached by a jump from the site; leaves esp as it was."""
     e, past = h["entry"], h["site"] + len(h["original"])
     lines = [f"global {e}", f"extern {h['shim']}", f"{e}:"]
+    if h.get("gate"):
+        # The first byte of Gated<T> is the published state. MOV/LEA in
+        # the replay can leave live flags, so preserve them on both paths.
+        gate = gate_name(h)
+        lines += [f"extern {gate}", "    pushfd", f"    cmp byte [{gate}], 0",
+                  f"    jne {e}_save", "    popfd", f"    jmp {e}_replay",
+                  f"{e}_save:", "    popfd"]
     if h.get("only"):                                   # the handler's values only: a bit test, nothing saved
         _, reg, _ = h["only"]
         lines += [f"extern {e}_only",
@@ -692,6 +703,13 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
                 out.append(entry_hook(patch, row, sites))
             else:
                 raise Bad(f"{patch['name']}: site {row['site']} has unknown kind {kind!r}")
+            if "gate" in row:
+                gate = row["gate"]
+                if kind != "lohook" or "only" in row:
+                    raise Bad(f"{patch['name']}: a gate needs an unfiltered lohook")
+                if not isinstance(gate, str) or not re.fullmatch(r"[A-Z][A-Za-z0-9_]*", gate):
+                    raise Bad(f"{patch['name']}: gate names a state type of the patch (got {gate!r})")
+                out[-1]["gate"] = gate
             install = row.get("install", "build")
             if install not in ("build", "on_demand"):
                 raise Bad(f"{patch['name']}: a [[hook]]'s `install` is \"build\" or \"on_demand\"")
@@ -723,6 +741,8 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
         orders = [h.get("order") for h in group]
         if any(h.get("on_demand") for h in group):
             raise Bad("a hook installed on demand cannot share its site")
+        if any(h.get("gate") for h in group):
+            raise Bad("a gated lohook cannot share its site")
         if any(h.get("only") for h in group):
             raise Bad("a filtered lohook (`only`) cannot share its site")
         if (any(h["kind"] != "lohook" for h in group)
@@ -830,6 +850,13 @@ def rs_text(hs, tables=()):
              "// which the generated NASM entry (hook_entries_026g.asm) calls with the",
              "// site's arguments. The shim builds the typed arguments and calls the",
              "// patch's function (rust_patches.md)."]
+    # All sites in a patch with the same gate use one owner, including
+    # the Rust handler that opens and closes it from an ungated site.
+    gates = {gate_name(h): h for h in hs if h.get("gate")}
+    for symbol, h in gates.items():
+        state = f"crate::{h['patch']}::{h['gate']}"
+        lines += ["", "#[unsafe(no_mangle)]", "#[allow(non_upper_case_globals)]",
+                  f"pub(crate) static {symbol}: super::hook::Gated<{state}> = super::hook::Gated::new();"]
     for h in [member for h in hs for member in h.get("chain", [h])]:
         if h["kind"] == "code":
             continue                                   # raw NASM, no shim or Original
