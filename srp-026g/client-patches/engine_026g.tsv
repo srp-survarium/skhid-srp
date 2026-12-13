@@ -561,6 +561,7 @@ engine_rattle_loaded	0x2605f0	EDI:artefact ESP+4:queries_result	void engine_ratt
 engine_rattle_set_world	0x25fb30	ECX:artefact ESP+4:game_world_core	void engine_rattle_set_world(struct artefact *artefact, unsigned int world)	thiscall	artefact: Sponge, world: u32 ->
 engine_rattle_draw	0x25fb80	ECX:callback	void engine_rattle_draw(struct scene_drawable *drawable)	thiscall	drawable: SpongeDrawable ->
 engine_rattle_destroy	0x260860	ECX:artefact ESP+4:flags	unsigned int engine_rattle_destroy(struct artefact *artefact, unsigned int flags)	thiscall	artefact: Sponge, flags: u32 -> u32
+rattle_vtable_address	-	-	unsigned int rattle_vtable_address(void)	arena	
 engine_cook_finish_query	0x2ee8d0	ECX:cook EDX:resource_ptr ESI:artefact EDI:query	void engine_cook_finish_query(void *cook, void *resource, void *artefact, void *query)	thunk	
 engine_artefact_tick	0x313200	ECX:artefact ESP+4:dt ESP+8:time	void engine_artefact_tick(struct artefact *artefact, unsigned int dt, unsigned int time)	thiscall	artefact: Sponge, dt: u32, time: u32 ->
 engine_artefact_serialize	0x313670	ECX:artefact ESP+4:writer ESP+8:optional_effect_serialization_context	void engine_artefact_serialize(struct artefact *artefact, struct buffer_writer *writer, unsigned int dumper)	thiscall	artefact: Sponge, writer: SpongeWriter, dumper: u32 ->
