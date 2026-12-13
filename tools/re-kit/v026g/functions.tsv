@@ -2348,6 +2348,7 @@ va	status	ref_021d	name
 0x00301470	observed	0x001e7a74	survarium::victory_item_core::serialize
 0x003402c0	observed		survarium::hit_player_game_effect_presenter::serialize
 0x00331ff0	observed		survarium::recoil_calculator::serialize
+0x003320b0	observed		survarium::recoil_calculator::deserialize
 0x0032b720	reviewed	0x00200d54	stlp_std::for_each<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> const *,survarium::serialize_affect_functor>
 0x00300d30	reviewed	0x001e76d9	survarium::victory_item_core::taken_from_container
 0x00301240	reviewed		survarium::victory_item_core::update_logic

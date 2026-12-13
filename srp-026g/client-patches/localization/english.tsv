@@ -4621,6 +4621,7 @@ st_srp_rooms_code_label	code
 st_srp_rooms_countdown	Starts
 st_srp_rooms_create	Create
 st_srp_rooms_enter_anyway	Enter anyway
+st_srp_rooms_enter_empty	Enter empty room
 st_srp_rooms_exit	Exit
 st_srp_rooms_experimental	exp.
 st_srp_rooms_in_match	Playing
@@ -4656,6 +4657,7 @@ st_srp_rooms_none_quiet	No rooms yet.
 st_srp_rooms_nothing	None
 st_srp_rooms_offer_fits	Your gear %2$s is over the room's max level %1$s. %3$s is level %4$s.
 st_srp_rooms_offer_higher	Room max level %1$s, your gear %2$s. %3$s is level %4$s.
+st_srp_rooms_offer_manual	Your gear is level %2$s. You can change it in the lobby for a room capped at level %1$s.
 st_srp_rooms_offer_unfit	Your loadout can't play. %1$s is level %2$s.
 st_srp_rooms_open	open
 st_srp_rooms_open_slots	%1$s open
@@ -4679,6 +4681,7 @@ st_srp_rooms_start_match	Start
 st_srp_rooms_starts	Match starts in
 st_srp_rooms_state	State
 st_srp_rooms_switch_enter	Switch and enter
+st_srp_rooms_switch_queue	Switch and queue
 st_srp_rooms_switch_to	Switch room
 st_srp_rooms_switch_who	%1$s's room · %2$s players
 st_srp_rooms_switch_why	Fairer match: opponents' gear up to level %1$s
@@ -4691,6 +4694,7 @@ st_srp_rooms_teams_owner	Move players between the teams with « and ».
 st_srp_rooms_unfit_gear	Your equipment is above the max level: lower it, or you leave the room at the start.
 st_srp_rooms_unfit_kit	Your kit cannot play (no weapon or too little ammo): fix it, or you leave the room at the start.
 st_srp_rooms_vote	Vote for the next map
+st_srp_rooms_vote_bots	Vote for a bot map or wait for opponents.
 st_srp_rooms_voting	Map vote
 st_srp_rooms_waiting	Waiting for players
 st_srp_rooms_waiting_owner	Waiting for the creator to start.

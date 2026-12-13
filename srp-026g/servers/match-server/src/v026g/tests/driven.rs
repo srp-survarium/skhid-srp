@@ -670,6 +670,50 @@ fn the_bots_entries_after_a_slow_map_handover_are_stamped_after_it() {
     bench.assert_no_faults();
 }
 
+/// The first native solo Play on Cologne took 100 s to load the bot map
+/// on a debug server. Neither the room nor the PvB timeout may start it early.
+#[test]
+fn standing_room_waits_for_the_bot_map_before_spawning() {
+    use crate::v026g::game::Handover;
+
+    let mut setup = setup(10, MAP_TDM);
+    setup.room_minimum = Some(1);
+    setup.kind = session::v026g::match_kind::MatchKind::WithBots(
+        session::v026g::match_kind::BotsFrom::Standing,
+    );
+    let settings = Settings {
+        maps: Some(walking_map()),
+        ..Settings::default()
+    };
+    let mut bench = Bench::with_setup(setup, settings, &[], &[1, 2, 3, 4, 5, 6, 7, 8, 9], true);
+    let id = bench.match_id;
+    bench.clients[0].connect();
+    assert!(bench.until(1_000, |b| b.clients[0].model.options.is_some()));
+    bench
+        .server
+        .games
+        .get_mut(&id)
+        .unwrap()
+        .set_bots_handover(Handover::Held);
+    bench.clients[0].ready();
+    assert!(bench.until(30_000, |b| b.clients[0].entered() == [0]));
+    bench.run_long(100_000);
+    assert_eq!(bench.clients[0].entered(), [0]);
+    assert_eq!(bench.game().rule_state(), state::WAITING_FOR_PLAYERS);
+    assert_eq!(bench.game().live_now(bench.now()).players, [5, 5]);
+    bench
+        .server
+        .games
+        .get_mut(&id)
+        .unwrap()
+        .set_bots_handover(Handover::Now);
+    assert!(bench.until(3_000, |b| b.clients[0].entered()
+        == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]));
+    assert!(bench.game().bots_have_map());
+    assert_eq!(bench.game().rule_state(), state::COUNTDOWN);
+    bench.assert_no_faults();
+}
+
 /// The game-level intake (`Game::observe_stock`) on bytes a live client wrote:
 /// the roster place 2 is a real player's profile, and the worlds the client
 /// uploads hold that player's state as recorded in a match of 20 places

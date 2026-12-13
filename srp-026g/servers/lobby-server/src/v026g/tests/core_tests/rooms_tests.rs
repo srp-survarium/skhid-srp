@@ -20,6 +20,7 @@ use crate::v026g::LiveView;
 mod free_for_all;
 mod scaling;
 mod squads;
+mod standing_bots;
 
 /// Fields of the state's header (`S1;R;<key>;<level>;<max level>;<size>;
 /// <wait>;<phase>;<secs>;<owner>;<pool>;<members>;<serial>;<pin>;<next map>;
@@ -3289,7 +3290,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     assert!(world.core.rooms.of(world.ids[alice].0).is_none());
     assert_eq!(
         world.core.rooms.len(),
-        usize::from(world.core.rooms.standing().is_some())
+        world.core.rooms.all().filter(|room| room.stays()).count()
     );
 
     // Mixed pool (supported Batteries + TDM + unsupported maps): only the

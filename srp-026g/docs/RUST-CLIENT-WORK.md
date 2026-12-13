@@ -3,6 +3,74 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — Public level rooms and PLAY
+
+Implemented on `feat/standing-bot-room` after `1fe23fe39f`. The three
+permanent level rooms and public overflow rooms split the vote into four
+bot maps and four PvP maps. FFA-only keeps its own ballot. A lone player
+or squad must pick bots to start a countdown. PLAY uses human population,
+party size and gear limits. The alternative to an empty room can switch
+a preset and join or queue. Without a suitable preset the popup offers
+a return to the lobby. Bot rounds reuse the earlier roster implementation.
+
+Host evidence includes 342 lobby library tests and one doctest, 44 session
+room tests and 13 wire tests. The isolated `release_data_has_four_complete_ballots`
+test passed with cached game data SHA-256
+`4b43373709941e4257d8c229c2a38057e293b5060277116645e2fff4be19188f`.
+It checked eight FFA cards and all three 4+4 splits. The older test
+archive only provides six FFA variants.
+
+The localization checks passed for all twelve languages. The standard
+`ffa-ui` build gives the movie empty derived tables and fails on map
+names. Rebuilt with `srp-lobby-tables` over the local base 96 game with
+its mounted patches 97–99, the movie SHA-256 was
+`71d75e842de510d6b3dcc555ded608798b094d630b28b64fde4e22c6b4b4ee7f`.
+Both the FFA and room Ruffle suites passed, including labels, the solo
+hint, alternate gear, queue and manual prompts. Broader Rust checks
+reported one unrelated failure each in session persistence (fixture
+missing modification 1374) and the survarium golden bonus UI parser.
+
+No native match played, deployment or release. Check PLAY with a squad,
+bot replacement, and a switch to PvP on the next map in a native game.
+No change to the client simulation or saved worlds.
+
+## 2026-12-13 — Standing BOT room
+
+Implemented on `feat/standing-bot-room` from `5b5f56b4eb` and integrated
+with #3830 at `3aae261381` and #3831 at `00a465e5f2`. The two standing rooms
+have distinct identities. BOT uses ready PvB maps and tops each side
+up to five at launch. After six solo arrivals a 5 v 5 reaches 8 v 8. Four
+more can replace bots before the 20-place roster is spent. A pair can stay
+together at 8 v 7. The server reserves indices for bots separately from
+account seats and protects reconnects. Regular Play and player-created
+rooms retain their existing rules.
+
+Host testing covered one player, squads, starts with 3, 9, 10, 12 and 16
+humans, six additions, four replacements and the next-map queue. The lobby
+room suite passed 122 tests with one ignored after #3830, including a vote
+for the eighth card that started on its chosen map. All 44 session room
+tests passed. The ballot draws up to eight distinct maps from bot-ready
+lobby entries. Ruffle displayed eight cards for one human and nine bots.
+
+Match-server tests for `late_join`, `driven` and the registry passed 85 with
+one ignored, including
+delayed bot map loading, a failed join and catch-up on Batteries and Team
+Deathmatch. Session tests passed for bot indices, growth and squads. Ruffle
+showed 9, 9 and 5 bots with 1, 7 and 11 humans respectively, and switched
+from Join to Queue at the roster limit.
+
+The replay list fix in #3831 resolved the four lobby failures. The full
+`tools/check cargo:lobby-server` passed (key `42b3243c658f`, 336 library
+tests and one other test passed, three ignored). Library Clippy passed
+for the four affected crates. Broader checks reported game data, map name
+and tile failures and test lints outside the changes. The full match
+suite was stopped during unrelated bot movement tests after the focused
+server tests passed.
+
+No native game was played for this change. It has not been released.
+The next in-game check is a solo launch followed by late joins through
+the first replacement and a map rotation.
+
 ## 2026-12-13 — Keeper gifts, Sponge and Rattle (#369)
 
 Keeper now draws Larkspur, Spring, Sponge
