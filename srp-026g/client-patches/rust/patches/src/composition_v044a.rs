@@ -1,4 +1,5 @@
-//! Patch 178: the ported Londons' deferred composition is 0.44a5's
+//! Patches 178 and 350 choose a deferred composition for each scene.
+//! London uses 0.44a5 and Vostok v0.11 uses the 0.11e light resolve
 //! (docs/notes/client_patch.md section 3.98, README "The ported Londons'
 //! composition").
 //!
@@ -15,11 +16,12 @@
 //! 0.26g's keys.
 //!
 //! - The compiles: each of stage_composition's eight effects compiles its
-//!   one technique again after its own (technique 1, [`TWIN`]), the same
+//!   native technique, then the London and Vostok variants. London uses the same
 //!   code with 0.44a5's pixel shader, its sun shadow bound as t_sun_shadow
 //!   (0.44a5's name of the slot 0.26g calls t_sun_shadow_and_scattering;
 //!   .x is the shadow in both). Every compile makes it, on every map, so the
-//!   effects stay whole through their life.
+//!   effects stay whole through their life. Vostok keeps the native texture
+//!   bindings and selects its own light resolve on the 0.11e scene.
 //! - The map: a project whose config has [`MAP_KEY`], a table of the four
 //!   values its donor's environment sets (the first key frame, the one the
 //!   port's environment is made of; the donors set the same in both). They
@@ -29,7 +31,7 @@
 //! - The draw: a frame that draws that project's scene applies the twin and
 //!   sets the four constants (0.44a5's execute 0x48F2E0: the colour times
 //!   the intensity, w 1). Any other scene, the lobby's included, draws with
-//!   0.26g's programs: the lobby's projects stay loaded during a match, so
+//!   its own programs. The lobby's projects stay loaded during a match, so
 //!   the map is its scene, never a time.
 //!
 //! Presentation only: nothing a match computes reads any of it.
@@ -55,8 +57,22 @@ const PIXEL_SHADER: &CStr = c"composition_v044a";
 /// 0.44a5's name of the sun shadow's slot.
 const SUN_SHADOW: &CStr = c"t_sun_shadow";
 
-/// Each composition effect compiles technique 0 composition, then 1, its twin.
-const TWIN: Technique = Technique::new(1);
+/// The order in which the effect compiles its techniques is also the
+/// index passed to the renderer. The native pass is technique zero.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Variant {
+    London = 1,
+    Vostok = 2,
+}
+
+impl Variant {
+    fn shader(self) -> &'static CStr {
+        match self {
+            Self::London => PIXEL_SHADER,
+            Self::Vostok => c"composition_v011w",
+        }
+    }
+}
 
 /// The four settings as a donor's environment writes them.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -139,9 +155,9 @@ static MAP: Lock<Map> = Lock::new(Map::Native);
 /// What a compile does at its end.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum End {
-    /// Compile the twin: back to the technique's start.
-    Twin,
-    /// Return, the twin compiled.
+    /// Return to the technique start for the next variant.
+    Next,
+    /// All three techniques have been compiled.
     Return,
 }
 
@@ -149,44 +165,44 @@ enum End {
 /// game stops (a round lost would leave an effect without its twin).
 const ROUNDS: usize = 64;
 
-/// The compilers compiling a composition effect's twin.
-struct Rounds([Option<CompilerId>; ROUNDS]);
+/// Effects can be built on different resource threads at the same time.
+struct Rounds([Option<(CompilerId, Variant)>; ROUNDS]);
 
 impl Rounds {
     const fn new() -> Rounds {
         Rounds([None; ROUNDS])
     }
 
-    fn position(&self, compiler: CompilerId) -> Option<usize> {
-        self.0.iter().position(|slot| *slot == Some(compiler))
+    fn variant(&self, compiler: CompilerId) -> Option<Variant> {
+        self.0.iter().flatten().find(|(id, _)| *id == compiler).map(|&(_, variant)| variant)
     }
 
-    /// The compile by `compiler` is at its end.
     fn end(&mut self, compiler: CompilerId) -> End {
-        match self.position(compiler) {
+        use Variant::{London, Vostok};
+        let slot = self.0.iter_mut().find(|slot| matches!(slot, Some((id, _)) if *id == compiler));
+        match slot {
             None => {
                 let free = self.0.iter_mut().find(|slot| slot.is_none()).expect("fewer compiles at once than ROUNDS");
-                *free = Some(compiler);
-                End::Twin
+                *free = Some((compiler, London));
+                End::Next
             }
-            Some(i) => {
-                self.0[i] = None;
+            Some(slot @ Some((_, London))) => {
+                *slot = Some((compiler, Vostok));
+                End::Next
+            }
+            Some(slot) => {
+                *slot = None;
                 End::Return
             }
         }
-    }
-
-    /// Whether `compiler` compiles a twin now.
-    fn twin(&self, compiler: CompilerId) -> bool {
-        self.position(compiler).is_some()
     }
 }
 
 static ROUNDS_NOW: Lock<Rounds> = Lock::new(Rounds::new());
 
-fn in_twin(ctx: &Context<'_>, site: CompileSite) -> bool {
+fn variant(ctx: &Context<'_>, site: CompileSite) -> Option<Variant> {
     let compiler = effect_compile::compiler_id(ctx, site);
-    ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twin(compiler))
+    ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.variant(compiler))
 }
 
 /// project.insert (after patch 130's): a project whose config has the key
@@ -223,10 +239,10 @@ pub fn on_project_destroy(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// A composition effect's begin_pass: the twin's with 0.44a5's program.
+/// Each additional technique changes the pixel shader at begin_pass.
 fn begin_pass(ctx: &mut Context<'_>, composition: Composition) -> Flow<NoExit> {
-    if in_twin(ctx, CompileSite::CompositionPass(composition)) {
-        effect_compile::set_composition_pixel_shader(ctx, composition, PIXEL_SHADER);
+    if let Some(pass) = variant(ctx, CompileSite::CompositionPass(composition)) {
+        effect_compile::set_composition_pixel_shader(ctx, composition, pass.shader());
     }
     Flow::Continue
 }
@@ -234,15 +250,14 @@ fn begin_pass(ctx: &mut Context<'_>, composition: Composition) -> Flow<NoExit> {
 /// A composition effect's t_sun_shadow_and_scattering: the twin binds the
 /// same target as t_sun_shadow. True when the caller takes `bound`.
 fn sun_shadow(ctx: &mut Context<'_>, composition: Composition) -> bool {
-    let twin = in_twin(ctx, CompileSite::CompositionSunShadow(composition));
+    let twin = variant(ctx, CompileSite::CompositionSunShadow(composition)) == Some(Variant::London);
     if twin {
         effect_compile::bind_composition_sun_shadow(ctx, composition, SUN_SHADOW);
     }
     twin
 }
 
-/// A composition effect's end: the first time back to its technique, for
-/// the twin; the second time its return.
+/// Repeat the technique until both variants are built.
 fn compiled(ctx: &mut Context<'_>, composition: Composition) -> End {
     let compiler = effect_compile::compiler_id(ctx, CompileSite::CompositionEnd(composition));
     ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler))
@@ -261,7 +276,7 @@ macro_rules! composition_hooks {
 
         pub fn $compiled(ctx: &mut Context<'_>) -> Flow<vostok::$compiled_exit> {
             match compiled(ctx, Composition::$composition) {
-                End::Twin => Flow::Exit(vostok::$compiled_exit::Technique),
+                End::Next => Flow::Exit(vostok::$compiled_exit::Technique),
                 End::Return => Flow::Continue,
             }
         }
@@ -285,25 +300,24 @@ pub fn on_constructed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-fn drawn(ctx: &Context<'_>, site: StageSite) -> Option<Settings> {
-    let scene = render_stage::drawn_scene(ctx, site);
-    MAP.with(ctx.thread(), |map| map.drawn(scene))
-}
-
-/// stage_composition::execute's technique: the twin on the ported map's scene.
+/// Choose the technique for the scene the frame actually draws.
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<vostok::CompositionV044AOnTechniqueExit> {
-    match drawn(ctx, StageSite::CompositionTechnique) {
-        Some(_) => {
-            render_stage::set_composition_technique(ctx, TWIN);
-            Flow::Exit(vostok::CompositionV044AOnTechniqueExit::Apply)
-        }
-        None => Flow::Continue,
-    }
+    let scene = render_stage::drawn_scene(ctx, StageSite::CompositionTechnique);
+    let pass = if MAP.with(ctx.thread(), |map| map.drawn(scene)).is_some() {
+        Variant::London
+    } else if crate::v011w_render::uses_composition(ctx, scene) {
+        Variant::Vostok
+    } else {
+        return Flow::Continue;
+    };
+    render_stage::set_composition_technique(ctx, Technique::new(pass as u32));
+    Flow::Exit(vostok::CompositionV044AOnTechniqueExit::Apply)
 }
 
 /// stage_composition::execute's constants: the map's four on its scene.
 pub fn on_constants(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    if let Some(settings) = drawn(ctx, StageSite::CompositionConstants) {
+    let scene = render_stage::drawn_scene(ctx, StageSite::CompositionConstants);
+    if let Some(settings) = MAP.with(ctx.thread(), |map| map.drawn(scene)) {
         render_stage::set_composition_lighting(ctx, &settings.lighting());
     }
     Flow::Continue
@@ -343,13 +357,23 @@ mod tests {
     }
 
     #[test]
-    fn a_compile_returns_on_its_second_end() {
+    fn concurrent_compilers_build_each_variant_once_and_release_their_slots() {
         let mut rounds = Rounds::new();
         let (a, b) = (CompilerId::for_test(1), CompilerId::for_test(2));
-        assert_eq!(rounds.end(a), End::Twin);
-        assert!(rounds.twin(a) && !rounds.twin(b));
-        assert_eq!(rounds.end(b), End::Twin);
+        assert_eq!(rounds.variant(a), None);
+        assert_eq!(rounds.end(a), End::Next);
+        assert_eq!(rounds.variant(a), Some(Variant::London));
+        assert_eq!(rounds.variant(b), None);
+        assert_eq!(rounds.end(b), End::Next);
+        assert_eq!(rounds.end(a), End::Next);
+        assert_eq!(rounds.variant(a), Some(Variant::Vostok));
+        assert_eq!(rounds.variant(b), Some(Variant::London));
         assert_eq!(rounds.end(a), End::Return);
-        assert!(!rounds.twin(a) && rounds.twin(b));
+        assert_eq!(rounds.variant(a), None);
+        assert_eq!(rounds.end(b), End::Next);
+        assert_eq!(rounds.end(b), End::Return);
+        assert_eq!(rounds.variant(b), None);
+        assert_eq!(rounds.end(a), End::Next);
+        assert_eq!(rounds.variant(a), Some(Variant::London));
     }
 }

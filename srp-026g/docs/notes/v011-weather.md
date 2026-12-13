@@ -1,4 +1,68 @@
-# Original Vostok 0.11e evening and rain
+# Vostok Radar Station 0.11e day, evening and rain
+
+## Building and comparing Vostok
+
+Keep the existing day on level 13. Level 33 is the three 0.11e projects. Close Combat
+already uses 250, so the three Research configs use 704–706.
+
+| Mode | Day | Evening | Rain |
+| --- | ---: | ---: | ---: |
+| Protective Device | 286 | 272 | 274 |
+| Team Deathmatch | 287 | 273 | 275 |
+| Research | 704 | 705 | 706 |
+| Free for All | 512 | 513 | 514 |
+| Blackout | 515 | 516 | 517 |
+| Freeze Tag | 454 | 455 | 456 |
+| Artifact Hunt | 354 | 355 | 356 |
+| Catch the Artifact | 649 | 699 | 700 |
+| Arms Race | 701 | 702 | 703 |
+
+### Source packs and iteration
+
+- Keep the private source packs named in `release/content.tsv`. The assets and server
+  projects need conversion only if the maps themselves change. To recover the inputs,
+  use resource-porter's `ports/survarium-011e-radar-weather-to-026g.json` at `29e6af8`
+  with `build-survarium-maps-026`, the 0.11e client database, the 0.11a server donor
+  and the stock 0.26g target. Run `pack reuse-textures --share-port ported/v011e`
+  from `4e9d14f` against the stock database and the player layers through revision 92.
+  Pass the resulting bundle and **only the stock base** to `pack from-bundle`.
+  The converted pack has 373 files. Sharing 551 models and materials retains the
+  existing surface fixes and reduces the additional assets from 876 MB to 43 MB.
+- The level names, maps, configs and shader masks require a composed local build.
+  Reuse its archive and server data for every executable-only change. After the masks
+  exist, feed just the changed shader binaries at their resource paths to
+  `tools/test-patch`. Rebuilding all content for a shader iteration repeats work on
+  unrelated maps and items.
+- The deferred composition has three techniques. The native one stays at 0. London
+  uses technique 1 and its own shadow binding. Technique 2 keeps the 0.26g bindings
+  and is selected only when the scene owns the 0.11e atmosphere profile.
+  `scripts/v011-weather/make_composition_pack.py STOCK_DB OUT` compiles 16 distinct
+  programs for the 64 engine keys. Shadow quality selects an upstream texture.
+  This program encodes sunlight before shadowing and combines it with the encoded
+  ambient and local light buffers before squaring the sum. The local lights still
+  accumulate together in linear space. The original engine encoded each separately.
+- `shaders/v011w.sh check ORIGINAL_DB` compares the original source variants with
+  the 0.11e bytecode. The 0.26g adapters use the target renderer's input layout.
+  `client-patches/check_v011w_render_026g.py` runs the actual effect compilers and
+  tests scene selection, removal and destruction.
+
+### Fixed cameras
+
+`scripts/v011-weather/views.json` gives the same ten 1280×720 views for each weather.
+Use the saved native captures and their pose records. For example, from `srp-026g`
+with the local build in `BUILD`, the original captures in `REF` and a new folder `OUT`:
+
+```sh
+python3 scripts/capture/capture.py --map 272 --poses scripts/v011-weather/views.json \
+  --exe "$BUILD/survarium_skhid.exe" --content "$BUILD/content/resources.db.patch_$REV" --out "$OUT"
+python3 scripts/v011-weather/compare.py "$REF/evening" "$OUT"
+```
+
+The comparison needs NumPy and Pillow. It reports mean absolute error and root mean
+square error across RGB channels, then Rec. 709 luma for each view, all in 0–255
+display units. The last row averages the ten views equally. The score includes
+moving clouds, rain, animation and grain. Inspect the tower, distant forest,
+hangar lamps and shadowed interiors before accepting a lighting change.
 
 ## Four versions of Vostok v0.11 (2026-12-11)
 
@@ -14,12 +78,12 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
 
 - **A version is a level.** Names, room tiles and play counts key on `match_making_params.map_id`, as London
   (v0.42) is level 32 beside London's 9: the three faithful weathers are level 33 (`st_level_33_name`,
-  `st_srp_map_vostok_v011e`, "Vostok Radar Station (v0.11)"); level 13 keeps every id and only its name
+  "Vostok Radar Station (v0.11)"); level 13 keeps every id and only its name
   changes ("(v0.11-skhid)"). No id moves: stats, match history, rooms, drafts and recordings name a map by it.
 - **The faithful day is 0.11e's own `level_03`**, converted in the same bundle as the evening and rain
   (resource-porter `port/v011-weathers`), not a copy of the live day's projects. Its server project is 0.11a's
   (`a8c6ca4f`), whose respawns, collectors and zones match 0.11e's client exactly.
-- **On the live port's models and materials** (pack `v011e-radar-weather@9`, the owner on Evening (0.11),
+- **On the live port's models and materials** (pack `v011e-radar-weather@10`, the owner on Evening (0.11),
   2026-12-11: "most of those problems we actually fixed before but they are here again": black skeletons,
   glossy violet walls and cabinets from a conversion without the live port's material fixes). The three
   versions' projects name the live Vostok v0.11 port's models and materials (`ported/v011e`, the same donor
@@ -47,7 +111,7 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   project, copied, with the live day_5's 55 station visuals, 88 collisions and 12 station objects and its config's
   capture zones, or the live day_8's solo points (the owner's picks) and its two roofs' walker collision, or the
   Protective device config again for Blackout; Freeze Tag 454-456 and Artifact Hunt 354-356 by
-  `scripts/mode-maps/make.py` (pack `artefact-hunt-maps@6`); Catch the Artifact and Arms Race from the Free for
+  `scripts/mode-maps/make.py` (pack `artefact-hunt-maps@7`); Catch the Artifact and Arms Race from the Free for
   All maps by the same tool. `check_modes.py` stands each taken place on the version's walker floors beside the
   live day's: 69 of the 73 solo points fit as on the live day, 3 fit on neither, and one, `ffa_cover_65`, stands
   on the antenna tree at 18 m, which the live day walks on by 0.26g's own walker collision while 0.11e's antenna

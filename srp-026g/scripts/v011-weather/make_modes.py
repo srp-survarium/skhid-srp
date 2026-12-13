@@ -120,7 +120,7 @@ def build(live, bundle):
                                   'from': f'projects/{folder}/{weather}_4/', 'to': f'projects/{folder}/{weather}_{mode}/'})
         # Research: the stations
         for gone in clearance:
-            where = gone['where']  # the versions name the live port's models (pack v011e-radar-weather@9)
+            where = gone['where']  # the versions name the live port's models (pack v011e-radar-weather@10)
             hits = [e for e in own[gone['list']] if all(same(e.get(k), v) for k, v in where.items())]
             if len(hits) == 1:
                 edits['remove_entry'].append({'file': research_file, 'list': gone['list'], 'where': where})

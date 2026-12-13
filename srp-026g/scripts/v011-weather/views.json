@@ -1,0 +1,15 @@
+{
+  "capture": {"size": "1280x720", "wait_ms": 20000, "user_cfg": {"r_texture_quality": "2", "r_motion_blur_quality": "0", "r_antialiasing_method": "0"}, "settle": "time"},
+  "poses": [
+    {"name": "factory_upper", "position": [-7.764, 15.5, -31.853], "yaw": 180.0, "pitch": -6.8, "hfov": 90, "settle_ms": 6000},
+    {"name": "hospital_east_path", "position": [-45, 7.28, 0], "yaw": -101.3, "pitch": 0.0, "hfov": 90, "settle_ms": 6000},
+    {"name": "radar_011e_hangar_lamp_south", "position": [-43, 7.2, -30], "yaw": -140.1, "pitch": 7.2, "hfov": 90, "settle_ms": 6000},
+    {"name": "door_far", "position": [-5, 4, 20], "yaw": -151.8, "pitch": 34.0, "hfov": 90, "settle_ms": 6000},
+    {"name": "radar_spawn05", "position": [61.196, 2.564, 5.013], "yaw": -5.2, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "radar_yard_270", "position": [48.593, 2.1, 16.238], "yaw": -90.0, "pitch": 0.0, "hfov": 90, "settle_ms": 6000},
+    {"name": "radar_011e_east_hangar_lamp", "position": [35, 3, 1], "yaw": -36.7, "pitch": 17.0, "hfov": 90, "settle_ms": 6000},
+    {"name": "antenna_control_east", "position": [-55, 7.9, -7], "yaw": 0.0, "pitch": 0.0, "hfov": 90, "settle_ms": 6000},
+    {"name": "radar_tower", "position": [12, 6, 12], "yaw": -136.0, "pitch": 35.7, "hfov": 90, "settle_ms": 6000},
+    {"name": "radar_yard_090", "position": [48.593, 2.1, 16.238], "yaw": 90.0, "pitch": 0.0, "hfov": 90, "settle_ms": 6000}
+  ]
+}

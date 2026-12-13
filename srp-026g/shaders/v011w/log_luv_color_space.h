@@ -59,7 +59,7 @@ half4 log_luv_blend		( in half4 left_in_log_luv, in half4 right_in_log_luv )
 	half4 result;
 	half left_lightness	= log_luv_get_lightness( left_in_log_luv );
 	half right_lightness	= log_luv_get_lightness( right_in_log_luv );
-	result.xy				= 
+	result.xy				=
 		lerp (
 			left_in_log_luv.xy,
 			right_in_log_luv.xy,

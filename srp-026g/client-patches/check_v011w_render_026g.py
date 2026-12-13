@@ -179,6 +179,54 @@ TARGETS_ID = 0x5150
 FLAGS = HEAP + 0x3C0000                     # execute's [ebp+8]: its +18h and +19h the remake flags (0)
 
 
+def check_composition(stock, patched):
+    """Run each composition compiler and switch scenes on the same effect."""
+    def variant(events, family):
+        for event in events:
+            if event[0] == "begin_pass":
+                assert event[4] == "composition"
+                yield (*event[:4], family, event[5])
+            elif (event[0] == "set_texture" and event[2] == "t_sun_shadow_and_scattering"
+                  and family == "composition_v044a"):
+                yield (*event[:2], "t_sun_shadow", *event[3:])
+            else:
+                yield event
+
+    def draw(m, scene):
+        m.w(ATMOSPHERE + 4, CONTEXT)
+        m.w(CONTEXT + 0x416C, scene)
+        m.run(0x1A85B4, {0x1A85BE}, regs={UC_X86_REG_EBP: ATMOSPHERE, UC_X86_REG_EAX: EFFECT})
+        return m.r(EFFECT + 0x5620)
+
+    for m in (stock, patched):
+        compile_stubs(m)
+    for effect in range(8):
+        start = 0x1A9330 + 0x2A0 * effect
+        for caching in (0, 1):
+            native, = run_compile(stock, start, caching)
+            expected = [native, list(variant(native, "composition_v044a")), list(variant(native, "composition_v011w"))]
+            assert run_compile(patched, start, caching) == expected, (hex(start), caching)
+    for m in (stock, patched):
+        m.stubs = {}
+        assert draw(m, RENDER_SCENE) == 0
+
+    patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    london = dict(direct_translucency_r=1, direct_translucency_g=1, direct_translucency_b=1,
+                  direct_translucency_intensity=1, sun_dir_vs_normal_factor=1, translucency_power=1,
+                  rain_shadow_diffuse_multiplier=0.85)
+    for root, technique, gone in (({"srp_renderer_v011w": profile(200)}, 2, remove),
+                                  ({"srp_composition_v044a": london}, 1, remove),
+                                  ({"srp_renderer_v011w": profile(300)}, 2, destroy)):
+        set_project(patched, PROJECT, GAME_SCENE, root)
+        insert(patched, PROJECT)
+        assert draw(patched, RENDER_SCENE) == technique
+        assert draw(patched, LOBBY_SCENE) == 0
+        assert draw(patched, RENDER_SCENE) == technique
+        gone(patched, PROJECT)
+        assert draw(patched, RENDER_SCENE) == 0
+    print("  ok all eight composition effects, building and caching, and Vostok, London and lobby scene switches")
+
+
 def check_compile(stock, patched):
     for m in (stock, patched):
         compile_stubs(m)
@@ -702,6 +750,7 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     check(stock, patched)
     stock, patched = Machine(original), Machine(bytes(built))
+    check_composition(stock, patched)
     check_compile(stock, patched)
     check_sky(stock, patched)
     stock, patched = Machine(original), Machine(bytes(built))

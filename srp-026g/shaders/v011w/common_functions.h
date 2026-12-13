@@ -40,7 +40,7 @@ half3 desaturate(half3 in_color, half a)
 
 half4 hdr_color_to_rgba8(half3 color)
 {
-	half max_rgb1 = max(max(1.0h, color.r), max(color.g, color.b)); 
+	half max_rgb1 = max(max(1.0h, color.r), max(color.g, color.b));
 	return half4(color.rgb, 1.0h) / max_rgb1;
 }
 
@@ -50,21 +50,21 @@ half3 rgba8_to_hdr_color(half4 rgba_value)
 }
 
 half get_random_value(half2 uv)
-{ 
-    half rnd 	= frac(pow(9.213h, fmod(uv.x, 0.25h) + 3.0h) * pow(7.12345h, fmod(uv.y, 0.25h) + 3.0h)); 
-		  rnd 	= (rnd - 0.5h); 
-    return 		rnd; 
+{
+    half rnd 	= frac(pow(9.213h, fmod(uv.x, 0.25h) + 3.0h) * pow(7.12345h, fmod(uv.y, 0.25h) + 3.0h));
+		  rnd 	= (rnd - 0.5h);
+    return 		rnd;
 }
 
 half beckmann_specular(half3 normal, half3 light_dir, half3 view_dir, half m)
 {
 	half3 half_vector = normalize(light_dir + view_dir);
 	half a = acos(dot(normal, half_vector));
-	
+
 	half e = (1.0h - pow(cos(a),2)) / (pow(cos(a),2)*m*m);
-	
+
 	half specular = exp(e) / (3.14159h*m*m*pow(cos(a),4));
-	
+
 	return specular;
 }
 
@@ -102,7 +102,7 @@ half2 unpack_tc_base( half2 tc, half du, half dv )
 half3 	unpack_normal( half3 v )	{ return 2*v-1; }
 half3 	unpack_bx2( half3 v )		{ return 2*v-1; }
 half3 	unpack_bx4( half3 v )		{ return 4*v-2; } //!reduce the amount of stretching from 4*v-2 and increase precision
-half2 	unpack_tc_lmap( half2 tc )	{ return tc * (1.f/32768.f);	} // [-1  .. +1 ] 
+half2 	unpack_tc_lmap( half2 tc )	{ return tc * (1.f/32768.f);	} // [-1  .. +1 ]
 half4	unpack_color( half4 c ) 	{ return c.bgra; }
 half4	unpack_D3DCOLOR( half4 c ) { return c.bgra; }
 half3	unpack_D3DCOLOR( half3 c ) { return c.bgr; }

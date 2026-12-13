@@ -4,8 +4,8 @@
 //////////////////////////////////////////////////////////////////////////////////////////
 // Geometry phase / deferring               	//
 
-uniform sampler 	s_nofilter;		//	Use D3DTADDRESS_CLAMP,	D3DTEXF_POINT,			D3DTEXF_NONE,	D3DTEXF_POINT 
-uniform sampler 	s_rtlinear;		//	Use D3DTADDRESS_CLAMP,	D3DTEXF_LINEAR,			D3DTEXF_NONE,	D3DTEXF_LINEAR 
+uniform sampler 	s_nofilter;		//	Use D3DTADDRESS_CLAMP,	D3DTEXF_POINT,			D3DTEXF_NONE,	D3DTEXF_POINT
+uniform sampler 	s_rtlinear;		//	Use D3DTADDRESS_CLAMP,	D3DTEXF_LINEAR,			D3DTEXF_NONE,	D3DTEXF_LINEAR
 uniform sampler 	s_linear;		//	Use	D3DTADDRESS_WRAP,	D3DTEXF_LINEAR,			D3DTEXF_LINEAR,	D3DTEXF_LINEAR
 
 uniform sampler 	s_border;
@@ -38,7 +38,7 @@ SamplerComparisonState		s_shmap;	//	Special comare sampler
 Texture2D 			t_base;
 
 #ifdef USE_MSAA
-Texture2DMS<half4, MSAA_SAMPLES>	
+Texture2DMS<half4, MSAA_SAMPLES>
 					t_generic;				//	smp_generic
 #else
 Texture2D   		t_generic;
@@ -47,7 +47,7 @@ Texture2D   		t_generic;
 Texture2D 			t_bump;             	//
 Texture2D 			t_bumpX;                //
 Texture2D 			t_detail;               //
-Texture2D 			t_detailBump;           //	
+Texture2D 			t_detailBump;           //
 Texture2D 			t_detailBumpX;          //	Error for bump detail
 //Texture2D 			t_bumpD;                //
 Texture2D 			t_hemi;             	//
@@ -69,11 +69,11 @@ Texture2D 			t_dn_a;                	//
 
 //uniform sampler2D       s_depth;                //
 #ifdef USE_MSAA
-Texture2DMS<half4, MSAA_SAMPLES>	t_position;	
-Texture2DMS<half4, MSAA_SAMPLES>	t_normal;	
+Texture2DMS<half4, MSAA_SAMPLES>	t_position;
+Texture2DMS<half4, MSAA_SAMPLES>	t_normal;
 #else
-Texture2D	t_position;	
-Texture2D	t_normal;	
+Texture2D	t_position;
+Texture2D	t_normal;
 #endif
 Texture2D	t_lmap;		// 2D/???cube projector lightmap
 Texture3D	t_material;	//	smp_material

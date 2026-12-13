@@ -8,7 +8,7 @@
 cbuffer	dynamic_transforms
 {
 	float4x4		m_WVP;		// World View Projection composition
-	float3x4		m_WV;		
+	float3x4		m_WV;
 	float3x4	    m_W;
 }
 
@@ -17,13 +17,13 @@ cbuffer	material_parameters
 	float4	    	solid_color_specular;		// color.xyz, specular_intensity
 	float4	    	solid_material_params;		// specular_power, diffuse_power, material_param1(translucesy), material_id
 	float4	    	solid_emission_color;		// emission color xyz
-	
+
 	// x - min fresnel / fresnel constant
 	// y - max fresnel
 	// z - min roughness / roughness constant
 	// w - max roughness
 	float4  specular_fresnel_roughness_parameters;
-	
+
 	float4 	packed_variation_mask_parameters;
 	float4 	variation_color;
 	float4 	far_fog_color_and_distance;
@@ -42,13 +42,13 @@ cbuffer	material_parameters
 	float3	wind_info_parameters;
 
 	float3 	ambient_color;
-	
+
 	float3 	hue_matrix_component_x;
 	float3 	hue_matrix_component_y;
 	float3 	hue_matrix_component_z;
 
 	float3  fuzziness_parameters;
-	
+
 	float3  constant_diffuse_mask_color;
 
 	float3 	sun_direction;
@@ -71,13 +71,13 @@ cbuffer	material_parameters
 	float 	alpha_ref_parameter;
 	float 	reflection_power;
 	float 	min_reflection_angle;
-	
+
 	float 	near_fog_distance;
 	float 	fog_alpha;
 	float 	smoothness_multiplier;
-	
+
 	float 	wind_scale;
-	
+
 	//uniform float4	    	solid_diffuse_attenuation_color;		// diffuse attenuation color
 }
 
@@ -108,16 +108,16 @@ cbuffer	static_globals
 {
 	float4x4 	m_P;
 	float4x4 	m_VP;
-	float3x4	m_V;			
+	float3x4	m_V;
 	float3x4 	m_V2W;
 	float4		fog_params;		// x=near*(1/(far-near)), ?,?, w = -1/(far-near)
-	
+
 	float3 		eye_position;				// in world space
 	float3 		eye_position_view_space;
 	float3 		eye_direction;
-	
+
 	float		scene_time;
-	
+
 	float4		screen_res;		// Screen resolution (x-Width,y-Height, zw - 1/resolution)
 }
 #endif

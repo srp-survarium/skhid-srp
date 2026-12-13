@@ -11,8 +11,8 @@ struct v_post_process
 struct v2p_post_process
 {
 	half4 	homogeneous_position	: SV_Position;
-	half2 	uv						: TEXCOORD0;	
-	half3 	eye_ray					: TEXCOORD1;	
+	half2 	uv						: TEXCOORD0;
+	half3 	eye_ray					: TEXCOORD1;
 };
 
 
@@ -21,13 +21,13 @@ struct v2p_post_process
 struct	v_TL0uv_positiont
 {
 	half4	P		: POSITIONT;
-	half4	Color	: COLOR; 
+	half4	Color	: COLOR;
 };
 
 struct	v_TL0uv
 {
 	half3	P		: POSITION;
-	half4	Color	: COLOR; 
+	half4	Color	: COLOR;
 };
 
 struct	v2p_TL0uv
@@ -64,8 +64,8 @@ struct 	v2p_volume
 struct v2p_sun
 {
 	half4 	HPos	: SV_Position;	// Clip-space position 	(for rasterization)
-	half2 	Tex0	: TEXCOORD0;	
-	half3 	eye_ray	: TEXCOORD1;	
+	half2 	Tex0	: TEXCOORD0;
+	half3 	eye_ray	: TEXCOORD1;
 };
 
 ////////////////////////////////////////////////////////////////
@@ -87,7 +87,7 @@ struct	v_TL
 {
 	half4	P		: POSITION;
 	half2	Tex0	: TEXCOORD0;
-	half4	Color	: COLOR; 
+	half4	Color	: COLOR;
 };
 
 struct	v2p_TL
@@ -111,7 +111,7 @@ struct	v_TL2uv
 	half4	P		: POSITIONT;
 	half2	Tex0	: TEXCOORD0;
 	half2	Tex1	: TEXCOORD1;
-	half4	Color	: COLOR; 
+	half4	Color	: COLOR;
 };
 
 struct	v2p_TL2uv
@@ -134,7 +134,7 @@ struct	p_TL2uv
 struct	v_postpr
 {
 	half4	P		: POSITIONT;
-	half2 	Tex0	: TEXCOORD0;	// base1 (duality)	
+	half2 	Tex0	: TEXCOORD0;	// base1 (duality)
 	half2	Tex1	: TEXCOORD1;	// base2 (duality)
 	half2	Tex2	: TEXCOORD2;	// base  (noise)
 	half4	Color	: COLOR0;		// multiplier, color.w = noise_amount
@@ -143,7 +143,7 @@ struct	v_postpr
 
 struct	v2p_postpr
 {
-	half2 	Tex0	: TEXCOORD0;	// base1 (duality)	
+	half2 	Tex0	: TEXCOORD0;	// base1 (duality)
 	half2	Tex1	: TEXCOORD1;	// base2 (duality)
 	half2	Tex2	: TEXCOORD2;	// base  (noise)
 	half4	Color	: COLOR0;		// multiplier, color.w = noise_amount
@@ -153,7 +153,7 @@ struct	v2p_postpr
 
 struct	p_postpr
 {
-	half2 	Tex0	: TEXCOORD0;	// base1 (duality)	
+	half2 	Tex0	: TEXCOORD0;	// base1 (duality)
 	half2	Tex1	: TEXCOORD1;	// base2 (duality)
 	half2	Tex2	: TEXCOORD2;	// base  (noise)
 	half4	Color	: COLOR0;		// multiplier, color.w = noise_amount

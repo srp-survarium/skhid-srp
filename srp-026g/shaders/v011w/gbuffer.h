@@ -8,7 +8,7 @@
 #define UNORM_EPS									(0.0001f)
 
 #define	GBUFFER_POS_PACKING_XYZ_PARAM				0
-#define	GBUFFER_POS_PACKING_Z_QUADRATIC_NORM_PARAM	1	
+#define	GBUFFER_POS_PACKING_Z_QUADRATIC_NORM_PARAM	1
 
 
 // Moved to global settings of render
@@ -45,8 +45,8 @@ struct	g_struct
 #if 1//RT_EXTENTION_TARGET
 	float4	emissive		: SV_Target3;        // emmisive rgb
 #endif // RT_USE_PRESISION_TEST_TARGET
-	
-#if RT_USE_PRESISION_TEST_TARGET 
+
+#if RT_USE_PRESISION_TEST_TARGET
 	float4	precision_test	: SV_Target3;        // x,y,z float32 for precision test
 #endif // RT_USE_PRESISION_TEST_TARGET
 };
@@ -97,12 +97,12 @@ float4 gbuffer_store_rt_normal( float3 normal, float shparam, float material /*m
 {
 	//float packed_params = floor(shparam)*1.f/1023.f;
 	float packed_params = (4.f*floor(shparam)+floor(material))*1.f/1023.f;
-	
+
 	//Spheremap Transform
     //half2 enc = normalize(normal.xy) * (sqrt(-normal.z*0.5+0.5));
     //enc = enc*0.5+0.5;
 	//return float4( enc, packed_params, normal.z > 0 ? 0 : 1);
-	
+
 	return float4( normal.xy*.5f + .5f, packed_params, normal.z > 0 ? 0 : 1);
 }
 #endif
@@ -113,7 +113,7 @@ float4 gbuffer_store_rt_normal( float3 normal, float shparam, float material /*m
 // {
 // 	//float packed_params = floor(shparam)*1.f/1023.f;
 // 	float packed_params = (4.f*floor(shparam)+floor(material))*1.f/1023.f;
-// 
+//
 // 	return float4( normal.xy*.5f + .5f, (-normal.z+z_range)/(1+z_range), normal.z > 0 ? 0 : 1);
 // }
 // #endif
@@ -128,7 +128,7 @@ float4 gbuffer_store_rt_normal( float3 normal, float shparam /*ignored*/, float 
 #endif
 
 //////////////////////////////////////////////////////////////////////////
-// Store all 
+// Store all
 g_struct gbuffer_store( float3 pos, float3 normal, float4 color_specular, float material, float sh_param, float diffuse_power, float specular_power)
 {
 	g_struct result;
@@ -136,13 +136,13 @@ g_struct gbuffer_store( float3 pos, float3 normal, float4 color_specular, float 
 	result.position_param1	= gbuffer_store_rt_position	( pos, diffuse_power, specular_power);
 	result.normal_material	= gbuffer_store_rt_normal	( normal, sh_param, material);
 	result.color_specular	= color_specular;
-	
-#if RT_USE_PRESISION_TEST_TARGET	
+
+#if RT_USE_PRESISION_TEST_TARGET
 	result.precision_test.x 	= pos.x;
 	result.precision_test.y 	= pos.y;
 	result.precision_test.z 	= pos.z;
 	result.precision_test.w 	= floor(sh_param);
-#endif // RT_USE_PRESISION_TEST_TARGET	
+#endif // RT_USE_PRESISION_TEST_TARGET
 
 #if RT_EXTENTION_TARGET
 	result.emissive = float4( 0.f, 0.f, 0.f, 0.f);
@@ -159,8 +159,8 @@ void gbuffer_read_rt_position( float2 tc, float3 eye_ray, out float3 position, o
 {
 	float4 data 	= t_position.SampleLevel ( s_position, tc, 0);
 	position 		= data.xyz;
-	
-	float magnified = (data.y)*65535.f + 0.1;  // 0.1 is espilon to correct floating poin precision error  
+
+	float magnified = (data.y)*65535.f + 0.1;  // 0.1 is espilon to correct floating poin precision error
 	diffuse_power	= floor(magnified/256.f);
 	specular_power	= floor(magnified - diffuse_power*256.f);
 //	diffuse_power	= 1;
@@ -183,7 +183,7 @@ void gbuffer_read_rt_position( float2 tc, float3 eye_ray, out float3 position, o
 
 	position.xyz	= eye_ray * (data.x*data.x);
 
-	//float magnified = (data.y)*65535.f + 0.1;  // 0.1 is espilon to correct floating poin precision error  
+	//float magnified = (data.y)*65535.f + 0.1;  // 0.1 is espilon to correct floating poin precision error
 	diffuse_power	= 0;//floor(magnified/256.f);
 	specular_power	= data.y;//floor(magnified - diffuse_power*256.f);
 }
@@ -220,21 +220,21 @@ void gbuffer_read_rt_normal( float2 tc, out float3 normal, out float shparam, ou
 	float4 				data;
 	data 				= t_normal.SampleLevel ( s_normal, tc, 0);
 	float4 decal_normal_and_alpha = t_decals_normal.SampleLevel(s_normal, tc, 0);
-	
+
 	normal.xy			= (data.xy-0.5001f)*2.f;
 	normal.z			= sqrt( saturate(1.f - normal.x*normal.x - normal.y*normal.y));
 	normal.z			*= -(data.w*2.f-1.f);
-	
+
 	// Blend with decal accumulated decal normals.
 	normal				= lerp(
 		normalize(normal),
-		normalize(decal_normal_and_alpha.xyz + 0.0001f),// * 2.0f - 1.0f, 
+		normalize(decal_normal_and_alpha.xyz + 0.0001f),// * 2.0f - 1.0f,
 		decal_normal_and_alpha.a
 	);
-	
+
 	normal.xyz 			= normalize(normal.xyz);
-	
-	float magnified 	= (data.z)*1023.f + 0.1f;  // 0.1 is espilon to correct floating poin precision error  
+
+	float magnified 	= (data.z)*1023.f + 0.1f;  // 0.1 is espilon to correct floating poin precision error
 	shparam				= floor(magnified/4.f);
 	mat_id				= floor(magnified - shparam*4.f);
 }
@@ -244,9 +244,9 @@ float3 gbuffer_read_frame_normal(float2 tc)
 {
 	float3 out_normal;
 	float2 temp;
-	
+
 	gbuffer_read_rt_normal(tc, out_normal, temp.x, temp.y);
-	
+
 	return out_normal;
 }
 
@@ -256,11 +256,11 @@ float3 gbuffer_read_frame_normal(float2 tc)
 // {
 // 	float4 data;
 // 	data =  t_normal.SampleLevel ( s_normal, tc, 0);
-// 
+//
 // 	normal.xy	= (data.xy-0.5001f)*2.f;
-// 
+//
 // 	normal.z	= -(data.z*(z_range+1) ) - z_range;
-// 
+//
 // 	shparam			= 0.f;
 // 	mat_id			= 0.f;
 // }
@@ -288,7 +288,7 @@ void  gbuffer_read_rt_color( float2 tc, out float3 diffuse, out float specular)
 	float4 result 			=  t_diffuse.SampleLevel ( s_diffuse, tc, 0);
 	diffuse 				= result.xyz;
 	specular 				= result.w;
-	
+
 	//float4 decal_diffuse_and_alpha = t_decals_diffuse.SampleLevel(s_diffuse, tc, 0);
 	//diffuse					= diffuse * (1.0f - decal_diffuse_and_alpha.a) + decal_diffuse_and_alpha.rgb;
 }
@@ -300,19 +300,19 @@ g_data gbuffer_read ( float2 tc, float3 eye_ray)
 	gbuffer_read_rt_position( tc, eye_ray, data.position, data.diffuse_power, data.specular_power);
 	gbuffer_read_rt_normal	( tc, data.normal, data.sh_param, data.mat_id);
 	gbuffer_read_rt_color	( tc, data.diffuse, data.specular_intensity);
-	
+
 	return data;
 }
 
 float4 gbuffer_read_material_parameters(float2 uv)
 {
-	// 0.1 is espilon to correct floating poin precision error  
+	// 0.1 is espilon to correct floating poin precision error
 	float magnified 					= t_position.SampleLevel(s_position, uv, 0).y * 65535.0f + 0.1f;
 	//float fresnel_at_0_degree_value		= floor(magnified / 256.0f);
 	float fresnel_at_0_degree_value		= t_normal.SampleLevel(s_normal, uv, 0).z;
 	float alpha_model_parameter_value 	= 0.0f;//t_normal.SampleLevel(s_normal, uv, 0).z;
 	float2 roughness					= t_position.SampleLevel(s_position, uv, 0).zw;
-	
+
 	return float4						(
 		fresnel_at_0_degree_value,
 		alpha_model_parameter_value,
@@ -329,151 +329,151 @@ float4 gbuffer_read_material_parameters(float2 uv)
 // 	float3  Color;
 // 	float   Gloss;
 // };
-// 
+//
 // #ifndef GBUFFER_OPTIMIZATION
-// 
+//
 // struct	f_deffer
 // {
 // 	float4	PositionMtl	: COLOR0;        // Px, Py, Pz, Mtl-ID
 // 	float4	NormalHemi	: COLOR1;        // Nx, Ny, Nz, Hemi
 // 	float4	ColorGloss	: COLOR2;        // R, G, B,  Gloss
 // };
-// 
+//
 // f_deffer GBufferPack (float4 Position, float4 Normal, float4 Color)
 // {
 // 	f_deffer Result;
-// 
+//
 // 	Result.PositionMtl	= Position;
 // 	Result.NormalHemi	= Normal;
 // 	Result.ColorGloss	= Color;
-// 
+//
 // 	return Result;
 // }
-// 
+//
 // GBufferData GBufferUnpack(float2 TC : TEXCOORD, float2 Pos2D)
 // {
 // 	GBufferData GData;
-// 
+//
 // 	float4 PositionMtl = tex2D(s_position, TC);
-// 
+//
 // 	GData.Position	= PositionMtl.xyz;
 // 	GData.Mtl		= PositionMtl.w;
-// 
+//
 // 	float4 NormalHemi	= tex2D(s_normal, TC);
-// 
+//
 // 	GData.Normal	= NormalHemi.xyz;
 // 	GData.Hemi		= NormalHemi.w;
-// 
+//
 // 	float4	ColorGloss	= tex2D(s_diffuse, TC);
-// 
+//
 // 	GData.Color		= ColorGloss.xyz;
 // 	GData.Gloss		= ColorGloss.w;
-// 
+//
 // 	return GData;
 // }
-// 
+//
 // GBufferData GBufferUnpackWithOffset(float2 tc : TEXCOORD, float2 OffsetTC : TEXCOORD, float2 pos2d)
 // {
 // 	return GBufferUnpack(OffsetTC, 0);
 // }
-// 
+//
 // #else
-// 
+//
 // struct	f_deffer
 // {
 // 	float4	PackedPosLProps	: COLOR0;        // Pz, Mtl-ID, Hemi
 // 	float4	PackedNormal   	: COLOR1;        // Packed Nx, Packed Ny
 // 	float4	Color          	: COLOR2;        // R, G, B,  Gloss
 // };
-// 
+//
 // float2 GBufferPackPosition (float Depth)
 // {
 // 	float2 Result;
-// 	
+//
 // 	float DepthRange = 1.0; //FIX ME!!! Maybe z_near - z_far???? or its postprojection space?
 // 	float DepthValue = Depth * (256.0 / DepthRange);
 // 	Result = float2(floor(DepthValue) / 256.0, frac(DepthValue));
 // 	return Result;
 // }
-// 
+//
 // float4 GBufferPackNormal (float4 Normal)
 // {
 // 	float4 Result;
-// 
+//
 // 	Result.rg = 0.5 * (Normal.xy + float2(1, 1));
 // 	Result.b = Normal.w;
 // 	Result.a = (Normal.z > 0 ? 1.0 : 0.0);
-// 
+//
 // 	return Result;
 // }
-// 
+//
 // f_deffer GBufferPack (float4 Position, float4 Normal, float4 Color)
 // {
 // 	f_deffer Result;
-// 
+//
 // 	Result.PackedPosLProps	= float4(Position.zw, 0.0, 0.0)/*GBufferPackLProps(Position.w, Normal.w)*/;
 // 	Result.PackedNormal		= GBufferPackNormal(Normal);
 // 	Result.Color			= Color;
-// 
+//
 // 	return Result;
 // }
-// 
+//
 // float3 GBufferUnpackNormal (float4 Normal)
 // {
 // 	float3 Result;
-// 
+//
 // 	Result.xy = (2.0 * abs(Normal.rg)) - float2(1, 1);
 // 	Result.z = (Normal.a > 0.0 ? 1.0 : -1.0) * sqrt(abs(1 - Result.x * Result.x - Result.y * Result.y));
-// 
+//
 // 	return Result;
 // }
-// 
+//
 // float3 GBufferUnpackPosition (float Depth, float2 Pos2D)
 // {
 // 	float3 Result;
-// 	
+//
 // 	// 3d view space pos reconstruction math
 // 	// center of the plane (0,0) or (0.5,0.5) at distance 1 is eyepoint(0,0,0) + lookat (assuming |lookat| ==1
-// 	// left/right = (0,0,1) -/+ tan(fHorzFOV/2) * (1,0,0 ) 
+// 	// left/right = (0,0,1) -/+ tan(fHorzFOV/2) * (1,0,0 )
 // 	// top/bottom = (0,0,1) +/- tan(fVertFOV/2) * (0,1,0 )
 // 	// lefttop		= ( -tan(fHorzFOV/2),  tan(fVertFOV/2), 1 )
 // 	// righttop		= (  tan(fHorzFOV/2),  tan(fVertFOV/2), 1 )
 // 	// leftbottom   = ( -tan(fHorzFOV/2), -tan(fVertFOV/2), 1 )
 // 	// rightbottom	= (  tan(fHorzFOV/2), -tan(fVertFOV/2), 1 )
 // 	Result = float3(Depth * (Pos2D * pos_decompression_params.zw - pos_decompression_params.xy), Depth);
-// 
+//
 // 	return Result;
 // }
-// 
+//
 // GBufferData GBufferUnpack(float2 TC : TEXCOORD, float2 Pos2D)
 // {
 // 	GBufferData GData;
-// 
+//
 // 	float2	PositionLProps	= tex2D(s_position, TC);
-// 
+//
 // 	GData.Position  = GBufferUnpackPosition(PositionLProps.r, Pos2D);
 // 	GData.Mtl		= PositionLProps.g;//GBufferUnpackMtl(PositionLProps.y);
-// 
+//
 // 	float4	PackedNormal	= tex2D(s_normal, TC);
-// 
+//
 // 	GData.Normal	= GBufferUnpackNormal(PackedNormal);
 // 	GData.Hemi		= PackedNormal.b;//GBufferUnpackHemi(PositionLProps.y);
-// 
+//
 // 	float4	ColorData		= tex2D(s_diffuse, TC);
-// 
+//
 // 	GData.Color		= ColorData.xyz;
 // 	GData.Gloss		= ColorData.w;
-// 
+//
 // 	return GData;
 // }
-// 
+//
 // GBufferData GBufferUnpackWithOffset(float2 tc : TEXCOORD, float2 OffsetTC : TEXCOORD, float2 pos2d)
 // {
 // 	float2  delta	  = ( ( OffsetTC - tc ) * pos_decompression_params2.xy );
-// 
+//
 // 	return GBufferUnpack(OffsetTC, pos2d + delta);
 // }
-// 
-// #endif 
+//
+// #endif
 
 #endif // g_buffer_h_included

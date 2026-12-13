@@ -76,6 +76,11 @@ light variants above are local builds.
 
 ## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
 
+`v011w/composition_v011w.ps` adapts the 0.11e light resolve to the 0.26g G-buffer and shadow texture.
+`../scripts/v011-weather/make_composition_pack.py` emits this family at all stock composition keys.
+The shader mask and files ship together. The original source comparison below covers the donor
+programs. Use `../scripts/v011-weather/views.json` and `compare.py` to measure the adapted resolve.
+
 The 0.11 weathers' programs (`../docs/notes/v011-weather.md`). `v011w/` is vostok's 0.10b shader
 sources (`resources/sources/shaders/sm_4_0`, vostok commit 2abd75e36, GPL-3.0 as this repository): the
 four atmosphere programs, the post blend and the headers they include, with 0.11e's changes (the additive

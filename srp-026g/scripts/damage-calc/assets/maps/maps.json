@@ -122093,7 +122093,7 @@
   "v011w_level_03": {
    "name": "Vostok Radar Station (v0.11)",
    "name_key": "st_level_33_name",
-   "origin": "skhid pack v011e-radar-weather@9: 0.11e's own day project of the map; the image is v011e_level_03's (the same map in the same HUD frame)",
+   "origin": "skhid pack v011e-radar-weather@10: 0.11e's own day project of the map; the image is v011e_level_03's (the same map in the same HUD frame)",
    "image": "v011e_level_03.webp",
    "image_size_px": [
     1536,
@@ -126433,7 +126433,7 @@
   "v011w_level_03_evn": {
    "name": "Vostok Radar Station (v0.11)",
    "name_key": "st_level_33_name",
-   "origin": "skhid pack v011e-radar-weather@9: 0.11e's own evening project of the map; the image is v011e_level_03's (the same map in the same HUD frame)",
+   "origin": "skhid pack v011e-radar-weather@10: 0.11e's own evening project of the map; the image is v011e_level_03's (the same map in the same HUD frame)",
    "image": "v011e_level_03.webp",
    "image_size_px": [
     1536,
@@ -130773,7 +130773,7 @@
   "v011w_level_03_rain": {
    "name": "Vostok Radar Station (v0.11)",
    "name_key": "st_level_33_name",
-   "origin": "skhid pack v011e-radar-weather@9: 0.11e's own rain project of the map; the image is v011e_level_03's (the same map in the same HUD frame)",
+   "origin": "skhid pack v011e-radar-weather@10: 0.11e's own rain project of the map; the image is v011e_level_03's (the same map in the same HUD frame)",
    "image": "v011e_level_03.webp",
    "image_size_px": [
     1536,

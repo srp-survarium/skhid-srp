@@ -7089,11 +7089,12 @@ release.
 
 The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered as 0.11e renders them; (2026-12-11)
 "let's also port v0.11 radar 3 weather variants", "to keep them as close to reality as possible": Vostok Radar
-Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@7`), each drawn so,
+Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@10`), each drawn so,
 compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the
-sky, the skylight and the post (`../docs/notes/client_patch.md` section 3.143). Everything keys on the project's
-profile, so
-another map's project takes a 0.11 weather by giving it one:
+sky, skylight and post (`../docs/notes/client_patch.md` section 3.143). The project's profile also selects
+the third deferred composition technique (`v011e-radar-composition@1`). It combines the sun and the
+other light buffers in 0.11e's square-root space. The native and London techniques keep their indices.
+
 
 - 0.11e fogs the geometry in two passes of `effect_atmospheric_scattering`: it multiplies the frame by
   1 - min(depth, D) / D / 10 (blend ZERO, SRC_COLOR), then adds the light the air scatters toward the eye,

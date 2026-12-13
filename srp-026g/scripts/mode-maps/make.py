@@ -125,7 +125,7 @@ research = ah.research
 FT_EDITS, AH_EDITS = 'freeze-tag-maps-1.json', 'artefact-hunt-maps-1.json'
 CTB_EDITS = 'catch-the-battery-maps-1.json'
 AR_EDITS = 'arms-race-maps-1.json'
-PACK_ID, VERSION = 'artefact-hunt-maps', '6'
+PACK_ID, VERSION = 'artefact-hunt-maps', '7'
 FT_MODE, AH_MODE, TDM, FFA, CTB_MODE = 12, 13, 4, 8, 19
 AR_MODE = 20
 # Arms Race (docs/notes/arms-race.md): its loading-screen icon (SrvGameModeIcons frame 13); its gather

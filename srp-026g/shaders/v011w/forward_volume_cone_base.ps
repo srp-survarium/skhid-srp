@@ -322,33 +322,33 @@ float4 	main			(in vertex_output_struct input): SV_TARGET0
 {
 	material_parameters parameters = get_material_parameters(input);
 	fill_material_parameters(parameters);
-	
+
 	float4 out_color		= 0;
-	
+
 	float3 position			= parameters.world_view_position.xyz;
 	float3 normal 			= float3(0.0f, 0.0f, 1.0f);
-	
+
 	float3x3 tangent_trans	= mul(m_V2W, parameters.tangent_to_viewspace);
-	
+
 	float2 tc_proj			= input.homogeneous_position.xy / screen_res.xy;
-	
+
 	float3 view_direction 	= normalize( eye_position - mul(m_V2W, float4(position,1)) );
 	float3 view_direction_tangent_space	= normalize( mul(view_direction, tangent_trans) );
-	
+
 	float3 reflection   	= reflect(view_direction_tangent_space, normal);
 	reflection.z 			= pow((reflection.z + 8.0f) * 0.8f, 0.5f);
-	
+
 	float pixel_depth 		= position.z;
 	float depth_diff 		= saturate(0.75f * (gbuffer_read_frame_depth(tc_proj)-pixel_depth));
-	
+
 	float attenuation		= saturate(attenuation_scale * pow(pixel_depth,1.0f));
-	
+
 	const float2 spot_uv	= float2(reflection.x / reflection.z + 0.5, parameters.tc.y);
 	float cone				= t_spot_falloff.Sample(s_base, spot_uv).r;
 							// = saturate(10.0f*pow(((input.tc.y*1.0f) * (1-input.tc.y*1.0f)),1.3f));
-	
+
 	float alpha 			= saturate(attenuation * cone * depth_diff * volume_color.a * t_sphere_falloff.Sample(s_base, float2(reflection.x / reflection.z + 0.5, reflection.y / reflection.z + 0.5)).r);
-	
+
 	float2 moved_uv			= mode_direction_and_uv_tile.w * float2(2.0f, 1.0f) * (parameters.tc + mode_direction_and_uv_tile.xy * scene_time);
 
 	if (CONFIG_TTRANSPARENCY)
@@ -363,6 +363,6 @@ float4 	main			(in vertex_output_struct input): SV_TARGET0
 
 	out_color.rgb			= dust_color + volume_color.rgb;
 	out_color.a				= alpha;
-	
+
 	return out_color;
 }

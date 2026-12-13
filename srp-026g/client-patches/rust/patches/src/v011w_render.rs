@@ -419,6 +419,11 @@ impl Fog {
 
 static FOG: Lock<Fog> = Lock::new(Fog::Idle);
 
+/// The deferred composition uses the same scene selection as the sky.
+pub(crate) fn uses_composition(ctx: &Context<'_>, scene: Option<RenderSceneId>) -> bool {
+    MAP.with(ctx.thread(), |map| map.look(scene).programs() == Programs::V011w)
+}
+
 fn look(ctx: &Context<'_>, site: StageSite) -> Look {
     let drawn = render_stage::drawn_scene(ctx, site);
     MAP.with(ctx.thread(), |map| map.look(drawn))

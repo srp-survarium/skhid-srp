@@ -27,7 +27,7 @@ struct material_parameters
 
 float4 blend_subuv_sample(Texture2D in_texture, material_parameters parameters)
 {
-	return lerp(in_texture.Sample( s_base, parameters.tc ), 
+	return lerp(in_texture.Sample( s_base, parameters.tc ),
 				in_texture.Sample( s_base, parameters.sub_uv.yz ),
 				parameters.sub_uv.x
 		   );
@@ -50,52 +50,26 @@ void clear_material_parameters(out material_parameters parameters)
 void fill_material_parameters(inout material_parameters parameters)
 {
 	// TODO: fill by material parameters textures, constants, passes, blend modes
-	
+
 	parameters.world_view_proj_position = mul(m_P, parameters.world_view_position);
 /*
 #if CONFIG_DECAL_MATERIAL
 	float4 decal_projected_position 	= mul(world_to_decal, float4(parameters.world_position, 1.0f));
 	decal_projected_position.xyz 		/= decal_projected_position.w;
-	
+
 	// Clip if out of decal box.
 	//if (decal_projected_position.z < 0.0f 		||
 	//	decal_projected_position.z > 1.0f 		||
 	//	abs(decal_projected_position.x) > 1.0f 	||
 	//	abs(decal_projected_position.y) > 1.0f)
 	//	clip(-1);
-	
+
 	decal_projected_position.y			*= -1.0f;
 	decal_projected_position.xy			= decal_projected_position.xy * 0.5f + 0.5f;
-	
+
 	parameters.tc						= decal_projected_position.xy;
 #endif // #if CONFIG_DECAL_MATERIAL
 */
 }
 
 #endif // #ifndef SHADERS_SM_4_0_MATERIAL_H_INCLUDED
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
