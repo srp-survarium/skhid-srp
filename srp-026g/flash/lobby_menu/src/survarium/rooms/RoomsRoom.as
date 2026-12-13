@@ -198,7 +198,7 @@ package survarium.rooms
             // A private room: its owner's two teams (the owner's of
             // 2026-10-26); an open room: one list, the sides drawn at the start.
             var arranged:Boolean = RoomKind.isPrivate(room.kind) && room.teams != null;
-            var roster:String = room.members.length + " / " + room.size * 2;
+            var roster:String = RoomsLook.occupied(room, room.members.length) + " / " + room.size * 2;
             if (arranged)
             {
                 var hint:String = !room.owner ? "st_srp_rooms_teams_member"
@@ -259,7 +259,7 @@ package survarium.rooms
                 colW = (look._w - 32 - 24) / 4;
                 rowH = Math.min(34, int((look._h - RoomsLook.FOOT_H - y - 8 - 46) / Math.ceil(slots / 4)));
                 for (m = 0; m < slots; m++)
-                    memberRow(inner, room, m < room.members.length ? m : -1, (m % 4) * colW, int(m / 4) * rowH, colW, rowH, null);
+                    memberRow(inner, room, m, (m % 4) * colW, int(m / 4) * rowH, colW, rowH, null);
             }
             // A room of a lower max level that takes us: one click there
             // (the server offers it only while we play no match).
@@ -292,13 +292,13 @@ package survarium.rooms
         }
 
         // A place of the room's list at (mx, my): the member at `m` of the
-        // state (-1: a free place), its gear, red mark and name; for the
+        // state (indices after the members are bots or free), its gear, red mark and name; for the
         // owner of a private room its kick and, with `move`, its move to the
         // other team.
         private function memberRow(inner:Sprite, room:Object, m:int, mx:Number, my:Number, colW:Number, rowH:int,
             move:String):void
         {
-            var member:Object = m >= 0 ? room.members[m] : null;
+            var member:Object = m < room.members.length ? room.members[m] : null;
             var mid:int = int((rowH - 20) / 2);
             var under:Shape = new Shape();
             under.graphics.beginFill(0x1A232B, 1);
@@ -307,7 +307,10 @@ package survarium.rooms
             inner.addChild(under);
             if (member == null)
             {
-                look.text(inner, win.say("st_srp_rooms_open"), mx + 34, my + mid, colW - 50, 15, 0x4D5C67);
+                if (m < RoomsLook.occupied(room, room.members.length))
+                    look.botSlot(inner, mx + 34, my + mid, colW - 50, 16, room.phase == RoomPhase.IN_MATCH);
+                else
+                    look.text(inner, win.say("st_srp_rooms_open"), mx + 34, my + mid, colW - 50, 15, 0x4D5C67);
                 return;
             }
             // A right-click on it: its equipment, by its place and the

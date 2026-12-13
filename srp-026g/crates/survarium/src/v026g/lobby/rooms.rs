@@ -732,6 +732,8 @@ pub enum RoomCode {
 /// A room in [`room_list`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomRow {
+    /// The standing BOT room can exhaust the roster before all seats are taken.
+    pub bot_slots: Option<BotSlots>,
     pub key: u32,
     /// Its level: worked out from its players (the level its match would
     /// have now).
@@ -748,6 +750,12 @@ pub struct RoomRow {
     pub kind: RoomKind,
     /// The owner's name: the room's.
     pub name: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BotSlots {
+    pub bots: u8,
+    pub full: bool,
 }
 
 /// What a room is, two facts apart (the owner's of 2026-12-07: "allow with bots rooms without
@@ -900,6 +908,8 @@ pub enum Fit {
 /// The asker's room as [`room_state`] tells it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomView {
+    /// Planned or active server bots in the standing room. Only humans have member indices.
+    pub standing_bots: Option<u8>,
     pub key: u32,
     /// Its level: worked out from its players.
     pub level: u8,
@@ -1070,6 +1080,7 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
 ///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`RoomKind::number`]).
 ///
+/// Only the standing BOT room appends `;<bots>;<roster full>`.
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
     rooms: &[RoomRow],
@@ -1080,7 +1091,7 @@ pub fn room_list(
     let most = usize::from(count).saturating_sub(1).min(LIST_ROWS);
     let mut names = vec![format!("{ROOMS_VERSION};L;{total};{my_key}")];
     names.extend(rooms.iter().take(most).map(|room| {
-        format!(
+        let mut line = format!(
             "{};{};{};{};{};{};{};{};{};{}",
             room.key,
             room.level,
@@ -1092,7 +1103,11 @@ pub fn room_list(
             room.map_id.map_or(0, MapId::get),
             room.kind.number(),
             row_name(&room.name)
-        )
+        );
+        if let Some(slots) = room.bot_slots {
+            line.push_str(&format!(";{};{}", slots.bots, u8::from(slots.full)));
+        }
+        line
     }));
     rows_at(ROOMS_LIST, names)
 }
@@ -1154,6 +1169,9 @@ pub fn room_state(
         room.min_players,
         code as u8
     )];
+    if let Some(bots) = room.standing_bots {
+        names[0].push_str(&format!(";{bots}"));
+    }
     names.extend(room.cards.iter().enumerate().map(|(index, card)| {
         format!(
             "C;{index};{};{};{};{}",

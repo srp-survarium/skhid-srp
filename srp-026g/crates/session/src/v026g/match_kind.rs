@@ -30,6 +30,8 @@ pub enum BotsFrom {
     /// A room made with bots (`rooms.md`), with a PIN or open to anyone
     /// (since 2026-12-07).
     Room(Entry),
+    /// The lobby's permanent BOT room. New players can replace bots during play.
+    Standing,
 }
 
 /// What a match pays ([`MatchKind::paid_as`]): all a result needs of its kind.
@@ -65,7 +67,7 @@ impl MatchKind {
     pub fn pin_room(self) -> bool {
         match self {
             Self::PrivateRoom | Self::WithBots(BotsFrom::Room(Entry::Pin)) => true,
-            Self::Normal | Self::WithBots(BotsFrom::Play | BotsFrom::Room(Entry::Open)) => false,
+            Self::Normal | Self::WithBots(BotsFrom::Play | BotsFrom::Room(Entry::Open) | BotsFrom::Standing) => false,
         }
     }
 }
@@ -79,6 +81,10 @@ mod tests {
         let of = |kind: MatchKind| (kind.paid_as(), kind.pin_room());
         assert_eq!(of(MatchKind::Normal), (PaidAs::Normal, false));
         assert_eq!(of(MatchKind::PrivateRoom), (PaidAs::PrivateRoom, true));
+        assert_eq!(
+            of(MatchKind::WithBots(BotsFrom::Standing)),
+            (PaidAs::WithBots, false)
+        );
         assert_eq!(of(MatchKind::WithBots(BotsFrom::Play)), (PaidAs::WithBots, false));
         assert_eq!(of(MatchKind::WithBots(BotsFrom::Room(Entry::Pin))), (PaidAs::WithBots, true));
         assert_eq!(of(MatchKind::WithBots(BotsFrom::Room(Entry::Open))), (PaidAs::WithBots, false));

@@ -3,6 +3,35 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — Standing BOT room
+
+Implemented on `feat/standing-bot-room` from `5b5f56b4eb`. The two standing
+rooms have distinct identities. BOT uses ready PvB maps and tops each side
+up to five at launch. After six solo arrivals a 5 v 5 reaches 8 v 8. Four
+more can replace bots before the 20-place roster is spent. A pair can stay
+together at 8 v 7. The server reserves indices for bots separately from
+account seats and protects reconnects. Regular Play and player-created
+rooms retain their existing rules.
+
+Host testing covered one player, squads, starts with 3, 9, 10, 12 and 16
+humans, six additions, four replacements and the next-map queue. The lobby
+room suite passed 120 tests with one ignored. Match-server tests for
+`late_join`, `driven` and the registry passed 85 with one ignored, including
+delayed bot map loading, a failed join and catch-up on Batteries and Team
+Deathmatch. Session tests passed for bot indices, growth and squads. Ruffle
+showed 9, 9 and 5 bots with 1, 7 and 11 humans respectively, and switched
+from Join to Queue at the roster limit.
+
+Library Clippy passed for the four affected crates. Broader checks failed
+on the existing simulation change list (line 77 after `next`), game data,
+map names and tiles, and test lints outside the changes. The full match
+suite was stopped during unrelated bot movement tests after the focused
+server tests passed.
+
+No native game was played for this change. It has not been released.
+The next in-game check is a solo launch followed by late joins through
+the first replacement and a map rotation.
+
 ## 2026-12-13 — Keeper gifts, Sponge and Rattle (#369)
 
 Keeper now draws Larkspur, Spring, Sponge

@@ -897,13 +897,13 @@ package survarium.rooms
                     var f:Array = RoomsWire.fields(rows[i]);
                     _rooms.push({"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
                         "players": int(f[4]), "phase": int(f[5]), "secs": int(f[6]), "map": int(f[7]),
-                        "kind": RoomsWire.listKind(f[8]), "name": f.slice(9).join(";")});
+                        "kind": RoomsWire.listKind(f[8]), "name": f[9], "standingBots": int(f[10]), "rosterFull": f[11] == "1"});
                 }
                 var sig:String = "";
                 for (var q:int = 0; q < _rooms.length; q++)
                 {
                     var r0:Object = _rooms[q];
-                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name].join(",") + "|";
+                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.rosterFull].join(",") + "|";
                 }
                 sig += _total;
                 // A squad's soldier has Join and New room greyed: drawn
@@ -1043,6 +1043,7 @@ package survarium.rooms
                 _room = {"key": int(head[2]), "level": int(head[3]), "max": int(head[4]), "size": int(head[5]),
                     "wait": int(head[6]), "phase": int(head[7]), "secs": int(head[8]), "owner": head[9] == "1",
                     "pool": int(head[10]), "serial": int(head[12]), "kind": RoomsWire.stateKind(head[13], rows), "next": int(head[14]), "min": int(head[15]),
+                    "standingBots": int(head[17]),
                     "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null};
                 var squads:String = "";
                 _roomAt = getTimer();
@@ -1386,7 +1387,7 @@ package survarium.rooms
                 goOn(asked, 0);
                 return;
             }
-            var full:Boolean = asked.room != null && asked.room.players >= asked.room.size * 2;
+            var full:Boolean = asked.room != null && (asked.room.rosterFull || asked.room.players >= asked.room.size * 2);
             _offer = {"kind": kind, "preset": int(head[4]), "level": int(head[5]), "gear": int(head[6]),
                 "max": int(head[7]), "room": asked.room, "play": asked.play,
                 "queue": (asked.play && head.length > 8 && head[8] == "1") || (full && kind == 1)};

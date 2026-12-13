@@ -252,7 +252,7 @@ pub(super) struct Running {
     pub predicted_at: Option<Instant>,
     /// The server's bots play in it (against bots, or a room's with bots):
     /// one of `pvb::Config::max_matches`.
-    pub server_bots: bool,
+    pub server_bots: std::ops::Range<usize>,
     /// Its all-chat's last lines, the oldest first (`room_chat::MATCH_KEPT`):
     /// its view, gone with it.
     pub chat: std::collections::VecDeque<super::room_chat::Line>,
@@ -275,6 +275,16 @@ pub(super) enum Side {
 }
 
 impl Running {
+    pub(super) fn live_bots(&self, live: Option<&LiveView>) -> [usize; 2] {
+        let mut bots = [0; 2];
+        for place in self.server_bots.clone() {
+            if live.is_none_or(|view| view.present >> place & 1 != 0) {
+                bots[usize::from(self.seats[place].1)] += 1;
+            }
+        }
+        bots
+    }
+
     /// The side its roster place `place` plays on; none for a place it has
     /// not.
     pub(super) fn side(&self, place: usize) -> Option<Side> {
@@ -1123,7 +1133,8 @@ impl Core<'_> {
             (
                 None,
                 Some(RoomLaunch {
-                    kind: RoomKind::WithBots { bots: [first, second], .. },
+                    kind: RoomKind::WithBots { bots: [first, second], .. }
+                        | RoomKind::Standing { bots: [first, second] },
                     ..
                 }),
             ) => std::iter::repeat_n(0, first)
@@ -1139,6 +1150,7 @@ impl Core<'_> {
             (Some(_), _) => MatchKind::WithBots(BotsFrom::Play),
             (None, Some(RoomKind::WithBots { entry, .. })) => MatchKind::WithBots(BotsFrom::Room(entry)),
             (None, Some(RoomKind::Private)) => MatchKind::PrivateRoom,
+            (None, Some(RoomKind::Standing { .. })) => MatchKind::WithBots(BotsFrom::Standing),
             (None, Some(RoomKind::Open) | None) => MatchKind::Normal,
         };
         let bots = bot_teams.len();
@@ -1310,7 +1322,7 @@ impl Core<'_> {
                             .chain((1..=bot_teams.len()).map(server_bot_name))
                             .collect(),
                         predicted_at: None,
-                        server_bots: !bot_teams.is_empty(),
+                        server_bots: formed.seats.len()..formed.seats.len() + bots,
                         chat: Default::default(),
                         hud_asks: Default::default(),
                     },

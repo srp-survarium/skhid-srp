@@ -158,6 +158,15 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
+### Standing BOT room (2026-12-13)
+
+The lobby and match servers use the existing growing roster protocol for
+one join-only room. A human takes a new roster index and a bot leaves by
+the usual roster event once the newcomer catches up. The client simulation
+and saved worlds are unchanged. Room selection and roster tests passed
+locally. A native multiplayer run and release are outstanding. See the
+[work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
+
 ### Keeper items (PR #369)
 
 The Sponge lifecycle and world record live in the safe `sponge` crate.

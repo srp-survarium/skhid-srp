@@ -60,6 +60,24 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - No Free for All map in the match pool (`SRP_MATCH_MODES`, `SRP_MATCH_MAPS`): no such room.
   - It counts as one of the rooms (`rooms_most`, the site's room count), and leaving it
     frees no room's place: with the most rooms there, its only member makes no other.
+- **Permanent BOT room** (`Host::Bots`, `Rooms::stand_bots`)
+  - One open room beside FFA-only, entered through Join or its queue. It stays empty
+    between visits. Normal Play keeps its own rooms. The lobby creates BOT when
+    PvB is enabled, eight per team is allowed and a supported map is ready.
+  - One human can start the vote. The cards use ordinary Team Deathmatch and
+    Batteries maps with ready bot files. The usual PvB match limit, cooldown
+    and reward rules apply. A squad can start together against bots.
+  - At match start bots fill each side up to five. With one human, the first
+    six newcomers grow the teams from 5 v 5 to 8 v 8. The next four take
+    bots’ places. A squad may take a bot’s place at 8 v 7 to stay together.
+    A joining player gets a fresh roster index. The server waits
+    until the newcomer has caught up and a bot can leave safely. It keeps
+    objective carriers and living bots that cannot respawn.
+  - A round has 20 roster indices including departed players, retired bots
+    and failed reservations. Once used, an index stays used through the end
+    of the map. Further arrivals queue for the next vote. The room list
+    appends the number of bots and the queue flag to its BOT row. The room
+    header appends the number of bots. Member indices still refer to humans.
 - **Making one:** players may create private rooms only, with a 4-digit PIN (required
   for a room of players alone, optional with bots: "With bots", below) and a chosen map/mode pool. No team-size, minimum, max-level or countdown
   controls. The server refuses a public CREATE request (code 16), including from
@@ -341,7 +359,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
       2026-11-05: "PIN * should be replaced with BOT *").
     - **The list's order** (the owner's of 2026-12-06 and 2026-12-07: "properly sorted BOT comes
       first, so others could join in when there is free space"): open level-15 rooms, open
-      level-10 rooms, FFA-only, other open rooms, BOT, BOT · PIN, PIN; within each, by key
+      level-10 rooms, FFA-only, permanent BOT, other open rooms, BOT, BOT · PIN, PIN; within each, by key
       (`ListGroup`).
     - Its team size is its maker's (the owner's of 2026-11-29: "they cannot choose to play
       10vs10"; 8 v 8 for all of them from 2026-11-05): turned on, "With bots" shows a box a

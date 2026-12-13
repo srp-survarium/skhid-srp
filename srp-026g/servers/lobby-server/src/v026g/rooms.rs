@@ -46,7 +46,8 @@
 //!   Full rooms queue newcomers; three ready waiters in the same bracket
 //!   (Play's or a public room's Queue alike) open another room.
 //!   Only private rooms may be created by a client.
-//! - **Its own room.** One open room is the lobby's ([`STANDING_NAME`],
+//! - **Standing rooms.** The lobby keeps a BOT room with a one-player
+//!   minimum and a pool of ready bot maps alongside its FFA room ([`STANDING_NAME`],
 //!   `room_stand`; the owner's of 2026-12-01): there from the start with
 //!   nobody in it, max level the highest, its pool the match pool's Free
 //!   for All maps alone. Play never fills it and its queue opens no other
@@ -162,6 +163,7 @@ enum ListGroup {
     UpTo10,
     /// An open room whose every map is a free-for-all (the lobby's own).
     FreeForAll,
+    StandingBots,
     /// Another open room: another max level, or any.
     OtherOpen,
     /// A room with bots anyone may join ("BOT").
@@ -173,6 +175,9 @@ enum ListGroup {
 
 impl ListGroup {
     fn of(room: &model::Room) -> Self {
+        if room.host == Host::Bots {
+            return Self::StandingBots;
+        }
         let free_for_all = |id| {
             maps::map_mode(id).is_some_and(|map| map.mode == maps::GameMode::FreeForAll)
         };
@@ -301,6 +306,8 @@ pub(super) struct RoomLaunch {
 pub(super) enum RoomKind {
     /// Paid as any match.
     Open,
+    /// The lobby’s permanent bot room accepts late arrivals.
+    Standing { bots: [usize; 2] },
     /// A PIN: it pays nothing (`MatchKind::PrivateRoom`).
     Private,
     /// A room made with bots, with a PIN or without (`entry`): the server's
@@ -463,12 +470,12 @@ impl Core<'_> {
     /// The commander of a soldier that waits in `room` to go into its match:
     /// the soldier goes in with it, by the commander's turn
     /// (`late_placement`), never alone.
-    fn waiting_commander(&self, account_id: u32, room: &model::Room) -> Option<u32> {
+    fn waiting_commander(&self, account_id: u32, room: &model::Room, now: Instant) -> Option<u32> {
         let commander = self.store.squads().of(account_id)?.commander();
         (commander != account_id
             && room.members.contains(&commander)
             && !room.in_match.contains(&commander)
-            && self.room_ready(commander).is_some())
+            && self.room_ready(commander, now).is_some())
         .then_some(commander)
     }
 
@@ -872,6 +879,16 @@ impl Core<'_> {
     /// none left, or a squad's two not on one side) waits in its queue, its
     /// mate with it. The state answers it.
     fn room_join(&mut self, who: &Who, key: u32, now: Instant) {
+        if self
+            .rooms
+            .get(key)
+            .is_some_and(|room| room.host == Host::Bots)
+            && let Some(remaining) = self.pvb_cooldown_remaining(who.account_id, now)
+        {
+            self.pvb_send_cooldown_notice(who.addr, remaining);
+            self.send_room_state(who, RoomCode::Bad, now);
+            return;
+        }
         let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
         let mate = self.room_mate(who.account_id);
         let code = match self.room_enter_fit(who) {
@@ -1626,6 +1643,7 @@ impl Core<'_> {
             Err(hold) => (None, Some(hold)),
         };
         Some(RoomView {
+            standing_bots: self.standing_bots(room, now),
             key: room.key,
             level: self.room_level(room),
             max_level: room.max_level(),
@@ -1690,7 +1708,19 @@ impl Core<'_> {
         }
         // Anyone not strong: a strong one's side is `room_join_in`'s.
         let anyone = Worth::of([Strength::ZERO]);
-        if policy::place_joiner(sides, anyone, None, &rule).is_none() {
+        let placement = if running.server_bots.is_empty() {
+            policy::place_joiner(sides, anyone, None, &rule)
+        } else {
+            policy::place_with_bots(
+                sides,
+                running.live_bots(live.as_ref()),
+                anyone,
+                None,
+                None,
+                &rule,
+            )
+        };
+        if placement.is_none() {
             return Err(Some(JoinHold::Full));
         }
         if self.late_admission(running, now) {
@@ -1744,7 +1774,7 @@ impl Core<'_> {
         if self.member_fit(who.account_id) != Fit::Yes {
             return Ok(None);
         }
-        // A room with bots plays its size from its start (the owner's of
+        // A private room with bots plays its size from its start (the owner's of
         // 2026-11-05): its newcomers take bots' places in the next match.
         if room.with_bots() {
             return Err(JoinHold::Full);
@@ -1759,9 +1789,9 @@ impl Core<'_> {
         // players): it waits, told the match is full. A soldier whose
         // commander waits is told what the pair is: its commander's check.
         let whose = self
-            .waiting_commander(who.account_id, room)
+            .waiting_commander(who.account_id, room, now)
             .unwrap_or(who.account_id);
-        if let Some(ready) = self.room_ready(whose) {
+        if let Some(ready) = self.room_ready(whose, now) {
             let late = self.late_placement(whose, room, match_id, running, &ready, now);
             if late.placement.is_none() {
                 return Err(JoinHold::Full);
@@ -1852,6 +1882,26 @@ impl Core<'_> {
             .collect()
     }
 
+    /// Before the vote ends show the expected 5 v 5. Once the match starts
+    /// count only bots still present, leaving the room's member list human.
+    fn standing_bots(&self, room: &model::Room, now: Instant) -> Option<u8> {
+        if room.host != Host::Bots {
+            return None;
+        }
+        let count = match room.stage {
+            Stage::Waiting if room.members.is_empty() => 0,
+            Stage::Waiting | Stage::Vote { .. } => {
+                (2 * model::BOT_START).saturating_sub(room.members.len())
+            }
+            Stage::InMatch { match_id, .. } => {
+                let running = self.matches.get(&match_id)?;
+                let live = self.host.live(running.ticket.match_id, now);
+                running.live_bots(live.as_ref()).iter().sum()
+            }
+        };
+        Some(count as u8)
+    }
+
     fn room_list(
         &self,
         who: &Who,
@@ -1873,6 +1923,10 @@ impl Core<'_> {
                 };
                 let map_id = shown.map(|played| played.map().id);
                 RoomRow {
+                    bot_slots: self.standing_bots(room, now).map(|bots| wire::BotSlots {
+                        bots,
+                        full: room.free_places() == 0,
+                    }),
                     key: room.key,
                     level: self.room_level(room),
                     max_level: room.max_level(),
@@ -1890,11 +1944,12 @@ impl Core<'_> {
         wire::room_list(&rows, rows.len(), my_key, count)
     }
 
-    /// A room's name: its maker's, the lobby's own [`STANDING_NAME`].
+    /// The creator's name or a fixed label for each standing room.
     fn room_name(&self, room: &model::Room) -> String {
         match room.host {
             Host::Player(maker) => self.name_of(maker).unwrap_or_default(),
             Host::Lobby => STANDING_NAME.to_owned(),
+            Host::Bots => "BOT".to_owned(),
         }
     }
 
@@ -1907,7 +1962,32 @@ impl Core<'_> {
     /// maps: its vote every free-for-all version once, in the wiki's order
     /// (`twist::deal_each`). None while the match pool has no such map.
     fn room_stand(&mut self) {
-        if self.rooms.standing().is_some() || self.maintenance_is_near() {
+        if self.maintenance_is_near() {
+            return;
+        }
+        self.stand_ffa();
+        if self.rooms.bot_room().is_some()
+            || self.rooms.len() >= self.settings.rooms.max_rooms
+            || self.settings.pvb.max_matches == 0
+            || usize::from(self.settings.pvb.max_team_size) < model::BOT_SIDE
+        {
+            return;
+        }
+        let pool = self.settings.pvb.bot_maps_ready();
+        if pool.is_empty() {
+            return;
+        }
+        let rng = &mut self.rng;
+        if let Ok(key) = self
+            .rooms
+            .stand_bots(pool, &mut |bound| rng.below(bound as u32) as usize)
+        {
+            log::info!("Room {key}: permanent BOT room, 5 v 5 up to 8 v 8");
+        }
+    }
+
+    fn stand_ffa(&mut self) {
+        if self.rooms.standing().is_some() {
             return;
         }
         let free_for_all = maps::GameMode::FreeForAll.lobby_number();
@@ -2249,7 +2329,16 @@ impl Core<'_> {
     /// The member as its room's match takes it as a new place: free in the
     /// lobby, with no place kept in a match, its active kit one Play would
     /// take, its game of the pool.
-    fn room_ready(&self, account_id: u32) -> Option<Ready> {
+    fn room_ready(&self, account_id: u32, now: Instant) -> Option<Ready> {
+        // A cooldown on a returning member must not stall the room for everyone.
+        if self
+            .rooms
+            .of(account_id)
+            .is_some_and(|room| room.host == Host::Bots)
+            && self.pvb_cooldown_remaining(account_id, now).is_some()
+        {
+            return None;
+        }
         let player = self.player(self.room_free(account_id)?)?;
         if self
             .store
@@ -2346,12 +2435,13 @@ impl Core<'_> {
                         .members
                         .iter()
                         .copied()
-                        .filter(|&member| self.room_ready(member).is_some())
+                        .filter(|&member| self.room_ready(member, now).is_some())
                         .collect();
                     // A squad alone is no match (the owner's of 2026-10-31:
                     // a pair is never played against itself): its room
                     // waits for a third.
                     let pair_alone = room.is_open()
+                        && room.host != Host::Bots
                         && ready.len() == 2
                         && squads.mate_of(ready[0]) == Some(ready[1]);
                     if pair_alone { Vec::new() } else { ready }
@@ -2430,6 +2520,7 @@ impl Core<'_> {
             return;
         };
         let size = usize::from(room.spec.size);
+        let standing = room.host == Host::Bots;
         let room_minimum = u8::try_from(room.needs()).unwrap_or(u8::MAX);
         // A PIN is the room's for its whole life, and so are its bots.
         let door = room.spec.door;
@@ -2453,8 +2544,8 @@ impl Core<'_> {
         // A room with bots plays only while the server's bots may play
         // one more match (`pvb`: the mode on, under its most at once), and
         // only on an offered PvB map whose bots' built files are still ready.
-        if door.players() == Players::WithBots {
-            if let Some((member_id, remaining)) = members
+        if door.players() == Players::WithBots || standing {
+            if !standing && let Some((member_id, remaining)) = members
                 .iter()
                 .find_map(|&member| {
                     self.pvb_cooldown_remaining(member, now)
@@ -2516,7 +2607,7 @@ impl Core<'_> {
         let free_for_all = played.mode().sides() == maps::Sides::Own;
         let ready: Vec<Ready> = members
             .iter()
-            .filter_map(|&account_id| self.room_ready(account_id))
+            .filter_map(|&account_id| self.room_ready(account_id, now))
             .collect();
         // The match's equipment level: the highest gear level of the
         // players placed (the owner's of 2026-11-01); each counts for its
@@ -2553,7 +2644,7 @@ impl Core<'_> {
         }
         // A squad alone plays no match against itself (the owner's of
         // 2026-10-31): the room waits for a third.
-        if arranged.is_none() && parties.len() == 1 && parties[0].is_squad() {
+        if !standing && arranged.is_none() && parties.len() == 1 && parties[0].is_squad() {
             log::info!("Room {key}: no match yet: only a squad can play");
             self.rooms.not_started(key, now);
             return;
@@ -2565,6 +2656,9 @@ impl Core<'_> {
         let player_value = self.settings.balance.player_value();
         let sides = match &arranged {
             Some(arranged) => arranged.clone(),
+            None if standing && parties.len() == 1 => {
+                [parties[0].members().collect(), Vec::new()]
+            }
             None => model::sides(&parties, size, player_value, seed),
         };
         let player_of = |account_id: &u32| {
@@ -2650,22 +2744,24 @@ impl Core<'_> {
             squad_ids.insert(account_id, next_squad);
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
-        let Some(match_id) = self.store.matchmaking().seat_sides_in_pool(
+        let bots = self.rooms.get(key).map_or([0, 0], |room| {
+            room.bots_for([teams[0].len(), teams[1].len()])
+        });
+        // Only the standing room appends players behind the bots.
+        let reserved = if standing { bots.iter().sum() } else { 0 };
+        let Some(match_id) = self.store.matchmaking().seat_room(
             [&teams[0], &teams[1]],
             now,
             QueuePool::GrowingRoster,
             &squad_of,
+            reserved,
         ) else {
             log::warn!("Room {key}: its match could not be seated");
             self.rooms.not_started(key, now);
             return;
         };
-        // A room with bots fills each team with them, its players in bots'
-        // places (the owner's of 2026-11-05).
-        let bots = self.rooms.get(key).map_or([0, 0], |room| {
-            room.bots_for([teams[0].len(), teams[1].len()])
-        });
         let kind = match door.kind() {
+            _ if standing => RoomKind::Standing { bots },
             wire::RoomKind {
                 players: Players::WithBots,
                 entry,
@@ -2712,7 +2808,8 @@ impl Core<'_> {
             bots[1]
         );
         // `launch` made the match (it is in `matches` from here on).
-        self.rooms.started(key, match_id, played, &seated, now);
+        self.rooms
+            .started_with_bots(key, match_id, played, &seated, reserved, now);
         for player in teams.iter().flatten() {
             // The room's state first, its `L` row this match's mode: the movie's loading screen
             // shows a free-for-all twist's own icon from its first frame (`LobbyGameLoad.twist`).
@@ -2794,7 +2891,7 @@ impl Core<'_> {
             }
             return;
         }
-        // A room with bots takes no late joiner: its teams are full (`room_join_in`).
+        // A private room with bots handles arrivals on its next map.
         if room.with_bots() {
             return;
         }
@@ -2805,12 +2902,12 @@ impl Core<'_> {
         // One that left this match by its own word comes again as a new
         // place, its state fresh; the place it left is gone for good
         // (`room_left_matches`). A place is never taken twice.
-        let Some(ready) = self.room_ready(account_id) else {
+        let Some(ready) = self.room_ready(account_id, now) else {
             return;
         };
         // A soldier whose commander waits in the room to go in goes with
         // it, by its commander's turn (`late_placement`).
-        if self.waiting_commander(account_id, room).is_some() {
+        if self.waiting_commander(account_id, room, now).is_some() {
             return;
         }
         let Late {
@@ -2939,7 +3036,7 @@ impl Core<'_> {
             .filter(|mate| {
                 mate_side.is_none() && room.members.contains(mate) && !room.in_match.contains(mate)
             })
-            .and_then(|mate| self.room_ready(mate));
+            .and_then(|mate| self.room_ready(mate, now));
         let going: Vec<(session::Player, u8)> = std::iter::once((ready.player, ready.gear))
             .chain(waiting_mate.map(|mate| (mate.player, mate.gear)))
             .collect();
@@ -2967,6 +3064,9 @@ impl Core<'_> {
         // every place, given up or not.
         let previous = side_in_match(account_id);
         let placement = match (room.arranged_side(account_id), mate_side) {
+            _ if room.host == Host::Bots => policy::place_with_bots(
+                sides, running.live_bots(live.as_ref()), worth, previous, mate_side, &rule,
+            ),
             (Some(side), _) => policy::place_joiner_on(sides, worth, side, &rule),
             // The strong dealt evenly in an open room; a private room's owner
             // arranges its sides.

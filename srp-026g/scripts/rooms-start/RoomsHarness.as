@@ -142,6 +142,9 @@ package
             "Press Start when everyone is in.", false, 0, 0, ["B"]);
          check("bots with a PIN, owner, waiting", 1007, true, true, 0, "01010", true, 5,
             "Press Start when everyone is in.", false, 0, 1, ["B"]);
+         checkStandingBots(1, 9);
+         checkStandingBots(7, 9);
+         checkStandingBots(11, 5);
          // Out of the room: the list. A private room of max level 0 (the server's for it) and an
          // open room of max level 5; the private one chosen (the first). Then an open room alone
          // under the same key, chosen too.
@@ -862,6 +865,24 @@ package
          return misses;
       }
 
+      private function checkStandingBots(humans:int, bots:int):void
+      {
+         var names:Array = [["S1","R",1008,2,15,8,30,2,124,0,4,humans,1008,0,0,1,0,bots].join(";")];
+         for(var i:int = 0; i < humans; i++)
+            names.push(["P",i,2,i == 0 ? 1 : 0,i == 0 ? 1 : 0,1,0,0,"Player" + i].join(";"));
+         names.push("L;61");
+         tell(names);
+         var texts:Array = [];
+         walk(win,[],texts,0);
+         var shown:int = 0;
+         for each(var field:Object in texts)
+            if(field.text == "BOT")
+               shown++;
+         trace("ROOMS standing BOT " + humans + " humans, " + shown + " bots");
+         if(shown != bots)
+            failures.push("standing BOT with " + humans + " humans showed " + shown + " of " + bots + " bots");
+      }
+
       // The selected room's footer owns its queue action; there is no
       // duplicate cancellation button above the list.
       private function checkQueueButton():void
@@ -877,6 +898,11 @@ package
          tell(["S1;L;1;0", "1001;2;15;8;16;0;0;0;0;QueueDemo01"]);
          tell(["S1;N;0;0;0"]);
          queueButton("queue cancelled", "Queue", false);
+         // Same 8 v 8. Four more roster indices are available in the first case.
+         tell(["S1;L;1;0", "1001;2;15;8;7;2;124;61;0;BOT;9;0"]);
+         queueButton("standing BOT with replacements", "Join", false);
+         tell(["S1;L;1;0", "1001;2;15;8;11;2;124;61;0;BOT;5;1"]);
+         queueButton("standing BOT at roster limit", "Queue", false);
       }
 
       // Play's preset offer (presets.md, the owner's of 2026-10-30): Play that would queue is

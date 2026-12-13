@@ -67,7 +67,9 @@
 //!   of 2026-12-07: "allow with bots rooms without pins"): without one,
 //!   anyone joins it from the list; it is still its owner's to start.
 //!
-//! - One room is the lobby's own ([`Host::Lobby`]; the owner's of
+//! - The standing BOT room ([`Host::Bots`]) fills each side up to five at
+//!   the vote's end, then grows to eight per side as humans join.
+//! - The standing FFA room ([`Host::Lobby`]; the owner's of
 //!   2026-12-01: "one always open room on lvl 15 which is just ffa
 //!   everywhere", "named FFA-only", "join only"): there with nobody in it,
 //!   entered by Join or its Queue alone ([`Room::is_public`]). Its vote is
@@ -133,8 +135,9 @@ pub struct Spec {
     pub wait: u8,
     /// Who it lets in: an open room's max level, a private room's PIN.
     pub door: Door,
-    /// The players an open room needs before its vote begins: 2 (1 v 1), 4
-    /// or 6. A private room has none: its owner starts it ([`Room::needs`]).
+    /// The players an open room needs before its vote begins. The lobby's
+    /// BOT room needs one. Other open rooms need two, four or six.
+    /// The owner starts a private room ([`Room::needs`]).
     pub min_players: u8,
 }
 
@@ -215,7 +218,14 @@ pub enum Host {
     /// The lobby's own ([`Rooms::stand`]): there with nobody in it, and
     /// never Play's ([`Room::is_public`]).
     Lobby,
+    /// The second join-only room. It votes on bot maps with one ready member.
+    Bots,
 }
+
+/// The permanent BOT room grows from five to eight places per side.
+/// The four remaining lifetime profiles can replace bots during play.
+pub const BOT_START: usize = 5;
+pub const BOT_SIDE: usize = 8;
 
 /// Where a room is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -474,7 +484,7 @@ impl Room {
     /// Whether it is there with nobody in it and nobody waiting for it:
     /// the lobby's own.
     pub fn stays(&self) -> bool {
-        self.host == Host::Lobby
+        matches!(self.host, Host::Lobby | Host::Bots)
     }
 
     /// A private room made with bots, with a PIN or without.
@@ -482,15 +492,15 @@ impl Room {
         self.spec.door.players() == Players::WithBots
     }
 
-    /// The server's bots each team of its match takes when `seated` play on
-    /// it: a room with bots fills each team up to its size (its maker's, one
-    /// of `pvb/sizes`), its players in bots' places (the owner's of 2026-11-05);
-    /// none in any other room.
+    /// At launch the standing room tops up to five per team. A private room
+    /// with bots fills both teams to the size its creator chose.
     pub fn bots_for(&self, seated: [usize; 2]) -> [usize; 2] {
-        if !self.with_bots() {
-            return [0, 0];
-        }
-        seated.map(|on| usize::from(self.spec.size).saturating_sub(on))
+        let size = match self.host {
+            Host::Bots => BOT_START,
+            _ if self.with_bots() => usize::from(self.spec.size),
+            _ => return [0, 0],
+        };
+        seated.map(|on| size.saturating_sub(on))
     }
 
     /// Whether a player of equipment level `gear` is let in, and may play
@@ -855,7 +865,7 @@ impl Rooms {
 
     /// The lobby's own room ([`Host::Lobby`]), if it is there.
     pub fn standing(&self) -> Option<&Room> {
-        self.rooms.values().find(|room| room.stays())
+        self.rooms.values().find(|room| room.host == Host::Lobby)
     }
 
     /// The lobby's own room is there: made now with nobody in it, unless
@@ -867,7 +877,38 @@ impl Rooms {
         pool: Vec<MapId>,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Result<u32, Refused> {
-        if let Some(room) = self.standing() {
+        self.stand_as(Host::Lobby, spec, pool, below)
+    }
+
+    pub fn bot_room(&self) -> Option<&Room> {
+        self.rooms.values().find(|room| room.host == Host::Bots)
+    }
+
+    /// The lobby owns the vote and start. No account can make another.
+    pub fn stand_bots(
+        &mut self,
+        pool: Vec<MapId>,
+        below: &mut impl FnMut(usize) -> usize,
+    ) -> Result<u32, Refused> {
+        let spec = Spec {
+            size: BOT_SIDE as u8,
+            wait: rules().default.wait,
+            door: Door::Open {
+                max_level: rules().level_most,
+            },
+            min_players: 1,
+        };
+        self.stand_as(Host::Bots, spec, pool, below)
+    }
+
+    fn stand_as(
+        &mut self,
+        host: Host,
+        spec: Spec,
+        pool: Vec<MapId>,
+        below: &mut impl FnMut(usize) -> usize,
+    ) -> Result<u32, Refused> {
+        if let Some(room) = self.rooms.values().find(|room| room.host == host) {
             return Ok(room.key);
         }
         if pool.is_empty() || spec.size == 0 || !matches!(spec.door, Door::Open { .. }) {
@@ -875,9 +916,9 @@ impl Rooms {
         }
         let key = self.new_key(below).ok_or(Refused::TooMany)?;
         let serial = self.next_serial();
-        let cards = Self::deal(Host::Lobby, &pool, spec.door, below);
+        let cards = Self::deal(host, &pool, spec.door, below);
         self.rooms
-            .insert(key, Room::new(key, Host::Lobby, spec, pool, cards, serial));
+            .insert(key, Room::new(key, host, spec, pool, cards, serial));
         Ok(key)
     }
 
@@ -1493,7 +1534,12 @@ impl Rooms {
     /// The lobby's own room's ([`Host::Lobby`]) are every free-for-all version once, in the wiki's
     /// order, each on a map of its pool ([`twist::deal_each`]; the owner, 2026-12-08: "so all FFA
     /// modes are always there"): [`twist::SHARES`]' eight, as many as the wire's most.
-    fn deal(host: Host, pool: &[MapId], door: Door, below: &mut impl FnMut(usize) -> usize) -> Vec<Played> {
+    fn deal(
+        host: Host,
+        pool: &[MapId],
+        door: Door,
+        below: &mut impl FnMut(usize) -> usize,
+    ) -> Vec<Played> {
         if let (Host::Lobby, Door::Open { max_level }) = (host, door) {
             let maps: Vec<maps::MatchMap> = pool.iter().copied().filter_map(maps::MatchMap::of).collect();
             return twist::deal_each(&maps, max_level, below);
@@ -1503,6 +1549,7 @@ impl Rooms {
             .filter_map(maps::MatchMap::of)
             .collect();
         match door {
+            Door::Open { .. } if host == Host::Bots => maps.into_iter().map(Played::plain).collect(),
             Door::Open { max_level } => twist::deal(&maps, max_level, below),
             Door::Private { .. } => maps.into_iter().map(Played::plain).collect(),
         }
@@ -1607,12 +1654,32 @@ impl Rooms {
     }
 
     /// The room's match was made: `seated` went to it.
-    pub fn started(&mut self, key: u32, match_id: u32, played: Played, seated: &[u32], now: Instant) {
+    pub fn started(
+        &mut self,
+        key: u32,
+        match_id: u32,
+        played: Played,
+        seated: &[u32],
+        now: Instant,
+    ) {
+        self.started_with_bots(key, match_id, played, seated, 0, now);
+    }
+
+    /// Bots have permanent roster indices but hold no account seats.
+    pub fn started_with_bots(
+        &mut self,
+        key: u32,
+        match_id: u32,
+        played: Played,
+        seated: &[u32],
+        bots: usize,
+        now: Instant,
+    ) {
         if let Some(room) = self.rooms.get_mut(&key) {
             room.stage = Stage::InMatch {
                 match_id,
                 since: now,
-                roster: seated.len(),
+                roster: seated.len() + bots,
             };
             room.last = Some(played);
             room.in_match = seated.iter().copied().collect();
