@@ -190,7 +190,6 @@ fn world_of(project: &str) -> Arc<World> {
         digest.finish()
     };
     let map = mapdata::MapData::from_bytes(&bytes).unwrap();
-    let links = bench_tuning().off_mesh_links();
     let extras = mapdata::GridExtras {
         wall_clearance: bench_wall_clearance(),
         open_sides: bench_open_sides(),
@@ -198,7 +197,7 @@ fn world_of(project: &str) -> Arc<World> {
         pull_walk: true,
         walker_shapes: true,
     };
-    Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, bench_tuning().grid_body(), links, extras))
+    Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, bench_tuning().grid_body(), extras))
 }
 
 /// The floor of `p` (within PASS_M / PASS_Y_M, the nearest), else the grid's nearest within 2 m.

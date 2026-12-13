@@ -1160,11 +1160,11 @@ mod tests {
         WalkGrid::build(&tris, [0.0, 0.0, 20.0, 20.0], 0.25, mapdata::Body::client())
     }
 
-    /// The grid's jump up to deck A nearest `at`, as a failed link.
+    /// The grid's jump up to deck A nearest `at` (a plain Jump or the rim jumps' flown GapJump, both `FailedKind::Jump`), as a failed link.
     fn jump_near(grid: &WalkGrid, at: Vec3) -> FailedLink {
         grid.floors_in([at.x - 1.0, at.z - 1.0, at.x + 1.0, at.z + 1.0])
             .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
-            .filter(|&(a, b, k)| k == LinkKind::Jump && (grid.position(b).y - grid.position(a).y - 1.0).abs() < 0.1)
+            .filter(|&(a, b, k)| matches!(k, LinkKind::Jump | LinkKind::GapJump) && (grid.position(b).y - grid.position(a).y - 1.0).abs() < 0.1)
             .map(|(a, b, _)| FailedLink { kind: FailedKind::Jump, take_off: grid.position(a), landing: grid.position(b) })
             .min_by(|x, y| x.take_off.distance_xz(at).total_cmp(&y.take_off.distance_xz(at)))
             .expect("a jump up to deck A")
@@ -1175,7 +1175,18 @@ mod tests {
     #[test]
     fn a_ledge_has_its_parallel_links_as_siblings() {
         let grid = two_decks();
-        let link = jump_near(&grid, Vec3::new(9.9, 0.0, 5.0));
+        // The jump straight across the edge (the rim jumps' flown presses leave it at many ways and lengths: a slanted one has
+        // fewer parallels).
+        let link = grid
+            .floors_in([8.9, 4.0, 10.9, 6.0])
+            .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))
+            .filter(|&(a, b, k)| {
+                let (p, q) = (grid.position(a), grid.position(b));
+                matches!(k, LinkKind::Jump | LinkKind::GapJump) && (q.y - p.y - 1.0).abs() < 0.1 && (q.z - p.z).abs() < 0.01
+            })
+            .map(|(a, b, _)| FailedLink { kind: FailedKind::Jump, take_off: grid.position(a), landing: grid.position(b) })
+            .min_by(|x, y| x.take_off.distance_xz(Vec3::new(9.9, 0.0, 5.0)).total_cmp(&y.take_off.distance_xz(Vec3::new(9.9, 0.0, 5.0))))
+            .expect("a jump straight up to deck A");
         let siblings = ledge_siblings(&grid, &link);
         assert!(siblings.len() >= 6, "the edge's run: {siblings:?}");
         assert!(siblings.len() <= SIBLINGS_MAX);
@@ -1206,7 +1217,7 @@ mod tests {
         use crate::v026g::bots::body::tests::floor;
         let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
         tris.extend(floor(11.5, 0.0, 20.0, 10.0, 0.0));
-        let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, mapdata::Body::client(), mapdata::OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, mapdata::Body::client());
         let gap = grid
             .floors_in([9.0, 4.0, 10.0, 6.0])
             .flat_map(|a| grid.links(a).map(move |(b, k)| (a, b, k)))

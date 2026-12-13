@@ -1,4 +1,4 @@
-//! [body physics S5d] The share-0 sprint links no client variant makes ([`super::Body::share0_drop`]).
+//! [body physics S5d] The share-0 sprint links no client variant makes (`share0_drop`).
 //!
 //! A sprint press lands only when each of the client's sprint variants does: the supporting leg (the selector's
 //! `m_right_leg_is_supporting`, +50h, read at 0x3371F3) and the first air frame (the prepare's phase, 0x3375A0). The bot does not
@@ -88,7 +88,7 @@ impl WalkGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, LinkKind, OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{Body, LinkKind, STANDING_JUMP_M};
     use crate::{Triangle, Vec3, WalkerBehaviour};
 
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
@@ -110,10 +110,10 @@ mod tests {
     /// from where every variant comes to rest goes; a link not at share 0, or not a sprint, is not judged.
     #[test]
     fn a_share0_sprint_link_goes_only_where_no_variant_rests_on_its_landing() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let tris = block();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let (caster, s) = body.controller();
         let world = Collision::build(&tris).with_caster(caster);
         let made = grid

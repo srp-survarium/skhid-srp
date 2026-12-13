@@ -1,0 +1,22 @@
+{
+  "class_aim": {
+    "bolt": [1.0, 1.0, 1.0],
+    "marksman": [1.0, 1.0, 1.0],
+    "mg": [1.0, 1.0, 1.0],
+    "pistol": [1.0, 1.0, 1.0],
+    "rifle": [1.0, 1.0, 1.0],
+    "shotgun": [1.0, 1.0, 1.0],
+    "smg": [1.0, 1.0, 1.0]
+  },
+  "combat": {
+    "recoil_pull_low": 0.5,
+    "fire_through_ms": 0,
+    "grenade_chance": 0.15,
+    "grenade_friend_m": 6.0,
+    "grenade_land_m": 12.0,
+    "grenade_lead_s": 4.0,
+    "grenade_track_chance": 0.08,
+    "grenade_wall_m": 18.0,
+    "settle_k_low": 1.0
+  }
+}

@@ -221,7 +221,7 @@ impl BlockTally {
             if let Some(held) = bot.reflex.held_for() {
                 e.held += 1;
                 let t = bots.tunings.of(bot.team).aim.friends;
-                let base = super::friends::FriendlyFireTuning {
+                let base = super::tuning::FriendlyFireTuning {
                     touch_m: 0.0,
                     past_target_m: 2.0,
                     ..t
@@ -231,7 +231,7 @@ impl BlockTally {
                     game,
                     vec![measure_place_view(game, place), measure_place_view(game, held.who)],
                 );
-                let on = |t: &super::friends::FriendlyFireTuning| {
+                let on = |t: &super::tuning::FriendlyFireTuning| {
                     super::friends::blocking(
                         &measure_place_view(game, place),
                         &view,
@@ -405,7 +405,7 @@ impl BlockTally {
     /// shot on the true bodies (the shot's own eye and line), and on the
     /// bodies as the shooter reckoned them; how far the reckoning was off.
     pub(crate) fn team_hit_tick(&mut self, game: &Game, bots: &Bots, events: &mut BenchEvents) {
-        let t = super::friends::FriendlyFireTuning::default();
+        let t = super::tuning::FriendlyFireTuning::default();
         let place_view = |place: Place, feet: Vec3, yaw: f32, pitch: f32| {
             let body = &game.bodies[place];
             PlaceView {

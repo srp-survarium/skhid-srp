@@ -297,18 +297,18 @@ fn load(setup: &Setup) -> Result<Loaded, String> {
     let map_file = map_file.finish();
     let map = MapData::from_bytes(&bytes).map_err(|e| format!("{}: {e}", setup.map.display()))?;
     drop(bytes);
-    let (body, links) = (tuning.grid.body(), tuning.off_mesh_links());
+    let body = tuning.grid.body();
     let walker = map.walker_triangles();
     let source = mapdata::source::short(mapdata::source::SRC_GRID);
     let (key, names) = match &setup.folder {
         Folder::Built(dir) => {
             // [grid-key-inputs] The server's key reads what the grid reads of the map file (`MapData::grid_inputs_digest`),
             // not the file's digest: only the bench's key below takes that.
-            let key = mapdata::World::map_grid_key(&map, &walker, mapdata::CELL, body, links);
+            let key = mapdata::World::map_grid_key(&map, &walker, mapdata::CELL, body);
             (key, vec![dir.join(mapdata::built::grid_file_name(key))])
         }
         Folder::Cache(dir) => {
-            let key = bench_key(&map, &walker, map_file, body, links);
+            let key = bench_key(&map, &walker, map_file, body);
             let names = ["bench-grid", "bench-grid-memo"].map(|named| dir.join(format!("{named}-{source}-{key:016x}.bin")));
             (key, names.to_vec())
         }
@@ -384,26 +384,23 @@ fn sight(folder: &Folder, map: &MapData) -> Result<RayTree, String> {
 }
 
 /// The key the bench's grid cache files a map's grid by (`bots::tests::grid_cache::world`): the server's grid key of the walker
-/// triangles, the play area, the cell, the body, the seeds and the links, then the spawns, and the map file's digest when the
-/// body flies the rim jumps. A file of another key is not read ([`WalkGrid::read`] checks it), so a key that differs only
+/// triangles, the play area, the cell, the body and the seeds, then the spawns, and the map file's digest (every
+/// body flies the rim jumps since S10c). A file of another key is not read ([`WalkGrid::read`] checks it), so a key that differs only
 /// finds no file.
-fn bench_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, body: mapdata::Body, links: mapdata::OffMeshLinks) -> u64 {
+fn bench_key(map: &MapData, walker: &[mapdata::Triangle], map_file: u64, body: mapdata::Body) -> u64 {
     let mut digest = Digest::new();
-    digest.u64(mapdata::grid_key_with_links(
+    digest.u64(mapdata::grid_key(
         walker,
         map.play_area(mapdata::AREA_MARGIN),
         mapdata::CELL,
         body,
         &map.grid_seeds(),
-        links,
     ));
     digest.len(map.spawns.len());
     for spawn in &map.spawns {
         [spawn.position.x, spawn.position.y, spawn.position.z].into_iter().for_each(|v| digest.f32(v));
     }
-    if body.rim_jumps {
-        digest.u64(map_file);
-    }
+    digest.u64(map_file);
     digest.finish()
 }
 
@@ -557,10 +554,10 @@ fn seed_cache(setup: &Setup, seed: &Seed) -> Result<String, String> {
     let map_file = map_file.finish();
     let map = MapData::from_bytes(&bytes).map_err(|e| format!("{}: {e}", setup.map.display()))?;
     drop(bytes);
-    let (body, links) = (tuning.grid.body(), tuning.off_mesh_links());
+    let body = tuning.grid.body();
     let walker = map.walker_triangles();
-    let server_key = World::map_grid_key(&map, &walker, mapdata::CELL, body, links);
-    let bench = bench_key(&map, &walker, map_file, body, links);
+    let server_key = World::map_grid_key(&map, &walker, mapdata::CELL, body);
+    let bench = bench_key(&map, &walker, map_file, body);
     let sight_key = map.bullet_mesh().key();
     let (grid_source, sight_source) = (mapdata::source::short(mapdata::source::SRC_GRID), mapdata::source::short(mapdata::source::SRC_SIGHT));
     eprintln!(
@@ -1274,7 +1271,7 @@ mod tests {
         // Two floors with a 0.5 m gap between them: the gap pass makes pressed GapJump links across (the default body).
         let mut tris = quad(0.0, 4.0, 0.0, 4.0, 0.0).to_vec();
         tris.extend(quad(4.5, 9.0, 0.0, 4.0, 0.0));
-        let grid = WalkGrid::build_with_links(&tris, [0.0, 0.0, 9.0, 4.0], 0.25, mapdata::Body::default(), mapdata::OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&tris, [0.0, 0.0, 9.0, 4.0], 0.25, mapdata::Body::default());
         let off = grid.off_links();
         assert!(!off.is_empty() && off.iter().all(|l| l.kind == LinkKind::GapJump && matches!(l.press, Takeoff::Press(_))), "{off:?}");
         for l in off {

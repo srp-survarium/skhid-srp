@@ -7,7 +7,7 @@
 //! - the grid: the server's own key (`mapdata::grid_key_with_links`: the walker triangles as placed, the play area, the cell, the
 //!   grid body, the seeds, the off-mesh links and the build's algorithm numbers), the spawns (`WalkGrid::build_kept_with_links`
 //!   keeps their pockets; the server's key leaves them out because its maps share a grid only between projects of one geometry),
-//!   and, when the grid body flies the rim jumps (`Body::rim_jumps`), the map file's digest: the jumps fly on the game's shapes
+//!   and the map file's digest (every grid body flies the rim jumps since S10c): the jumps fly on the game's shapes
 //!   (`Collision::build_exe`: the map's objects, placements and library meshes), which the walker triangles do not hold;
 //! - the sight tree: the server's own key (`mapdata::sight_key`: the bullet triangles and their armor);
 //! - each: its builder's source, baked into the binary at compile time (its file names carry it, so the files of another builder
@@ -26,7 +26,7 @@ use std::time::Instant;
 
 use mapdata::digest::Digest;
 use mapdata::grid::memo::{Memo, Mode};
-use mapdata::{Body, GridExtras, MapData, OffMeshLinks, RayTree, WalkGrid, World};
+use mapdata::{Body, GridExtras, MapData, RayTree, WalkGrid, World};
 
 use super::settings::bench_settings;
 
@@ -91,11 +91,10 @@ pub(crate) fn world(
     map_file: u64,
     cell: f32,
     body: Body,
-    links: OffMeshLinks,
     extras: GridExtras,
 ) -> World {
     let Some(cache) = cache() else {
-        return World::build_with_extras(map, cell, body, links, extras);
+        return World::build_with_extras(map, cell, body, extras);
     };
     // As `World::build_with_extras`, each part by its key.
     let started = Instant::now();
@@ -104,8 +103,8 @@ pub(crate) fn world(
     let (area, seeds) = (map.play_area(mapdata::AREA_MARGIN), map.grid_seeds());
     let grid_key = {
         let mut digest = Digest::new();
-        digest.u64(mapdata::grid_key_with_links(
-            &walker, area, cell, body, &seeds, links,
+        digest.u64(mapdata::grid_key(
+            &walker, area, cell, body, &seeds,
         ));
         digest.len(spawns.len());
         for spawn in &spawns {
@@ -113,9 +112,7 @@ pub(crate) fn world(
                 .into_iter()
                 .for_each(|v| digest.f32(v));
         }
-        if body.rim_jumps {
-            digest.u64(map_file);
-        }
+        digest.u64(map_file);
         digest.finish()
     };
     // [incremental grids PR 5] The job memo (`SRP_BENCH_GRID_MEMO`, off by default): its segments under the cache's `memo/`, a
@@ -132,10 +129,10 @@ pub(crate) fn world(
         format!("{named}-{}-{grid_key:016x}.bin", mapdata::source::short(mapdata::source::SRC_GRID)),
         |path| WalkGrid::read(path, grid_key, body),
         || {
-            let global = World::memo_global(&map, &walker, map_file, cell, body, links);
+            let global = World::memo_global(&map, &walker, map_file, cell, body);
             let memo_dir = cache.dir.join("memo").join(mapdata::source::short(global));
             let mut memo = Memo::new(memo_mode, memo_dir, global);
-            let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, links, &mut memo);
+            let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, &mut memo);
             if memo_mode != Mode::Off {
                 eprintln!("  grid cache: memo {memo_mode:?} in {}", cache.dir.join("memo").join(mapdata::source::short(global)).display());
                 for line in memo.table().lines() {
@@ -407,7 +404,7 @@ mod tests {
             walker_shapes: true,
         };
         let started = Instant::now();
-        let w = world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras);
+        let w = world(map, map_file, mapdata::CELL, t.grid_body(), extras);
         eprintln!("one map: {project} floors {} in {:.1} s", w.grid.len(), started.elapsed().as_secs_f64());
     }
 }

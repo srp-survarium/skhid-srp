@@ -1,4 +1,4 @@
-use super::*;
+use super::{BTreeMap, Check, Consideration, Deserialize, PlayKind, Rank, Serialize, check, plays};
 
 /// One play's tuning: its rank band, its considerations, and its numbers.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]

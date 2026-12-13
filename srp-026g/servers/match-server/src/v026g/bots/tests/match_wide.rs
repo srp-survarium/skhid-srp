@@ -142,21 +142,14 @@ fn every_read_of_the_match_wide_tuning_in_the_source_is_listed() {
 fn the_defaults_and_all_off_differ_in_these_match_wide_keys() {
     let keys: Vec<String> = match_wide_differences(&Tuning::default(), &Tuning::all_off()).into_iter().map(|d| d.0).collect();
     assert!(keys.contains(&"feel.press_forecast".to_owned()), "{keys:?}");
-    assert_eq!(keys, ALL_OFF_MATCH_WIDE, "update ALL_OFF_MATCH_WIDE (and the bench's OFF-arm notes) with all_off.json");
+    assert_eq!(keys, ALL_OFF_MATCH_WIDE, "update ALL_OFF_MATCH_WIDE (and the bench's OFF-arm notes) with tuning/all_off/");
 }
 
-/// The match-wide keys all_off.json sets apart from the defaults (pinned by the test above).
-const ALL_OFF_MATCH_WIDE: [&str; 11] = [
-    "grid.client_controller",
-    "grid.crouch_floors",
-    "grid.drop_room_walk_faces",
-    "grid.exact_erosion",
-    "grid.gap_links",
-    "grid.honest_drops",
+/// The match-wide keys tuning/all_off/ sets apart from the defaults (pinned by the test above).
+const ALL_OFF_MATCH_WIDE: [&str; 4] = [
     "grid.jump_cap_m",
-    "grid.landing_carry",
-    "grid.ramp_faces",
-    "grid.walk_off_lips",
+    "grid.jump_window_taught",
+    "grid.press_rest_centre",
     "feel.press_forecast",
 ];
 

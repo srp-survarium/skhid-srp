@@ -16,8 +16,7 @@ fn deck_clear() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_08/day_2"))).unwrap();
-    let links = Tuning::default().grid.off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let grid = &world.grid;
     let deck = Vec3::new(-31.8, 35.6, 28.6);
     let start = grid.locate(Vec3::new(-38.2, 35.6, 33.6), 1.0).unwrap();

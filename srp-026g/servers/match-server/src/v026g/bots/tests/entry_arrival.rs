@@ -276,7 +276,7 @@ fn school_pit_stair_entry_is_walked_onto_and_begun() {
         pull_walk: true,
         walker_shapes: true,
     };
-    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), extras));
     let grid = &world.grid;
     let entry = grid.locate(Vec3::new(0.45, 16.32, 140.72), 0.3).expect("the stair's top floor");
     eprintln!("entry {:?}", grid.position(entry));
