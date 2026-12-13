@@ -7540,6 +7540,17 @@ va	name	location	role	basis
 0x001e9070	survarium::game::game	entry ESP+4	the game, always the static object 0xA96848 (its one caller pushes it, 0x1E8B33); its vtable 0x9FAC8C written at 0x1E9089, the game world constructed in place at +18h	observed
 0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	entry ESP+4	animation root from tree+4 or previous node+34h	observed
 0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	entry ESP+8	elapsed time in milliseconds, added to each active channel at node.state+80h/+90h/+A0h	observed
+0x00395a90	vostok::animation::animation_player::serialize_state	EAX	address of the animation tree reference at animation_player+E100h (capture_state call at 0x395B01)	observed
+0x00395a90	vostok::animation::animation_player::serialize_state	EDI	output tree reference, passed to clone_tree at 0x395AC2	observed
+0x00395a90	vostok::animation::animation_player::serialize_state	EDX	clone context, passed as the second stack argument of clone_tree	observed
+0x00392420	vostok::animation::animation_player::clone_tree	EAX	source tree reference, read at 0x392420. A null tree clears the output without copying	observed
+0x00392420	vostok::animation::animation_player::clone_tree	entry ESP+4	output reference, returned on both paths	observed
+0x00392420	vostok::animation::animation_player::clone_tree	entry ESP+8	clone context for clone_into_buffer at 0x39245B	observed
+0x00392420	vostok::animation::animation_player::clone_tree	entry ESP+12	time shift in ms from serialize_state (0x395AC2) or deserialize_state (0x395BDA)	observed
+0x003a6d20	vostok::animation::mixing::n_ary_tree::clone_into_buffer	EAX	clone context, +14h points to the destination buffer descriptor. Append the copy at the old used size (+0Ch)	observed
+0x003a6d20	vostok::animation::mixing::n_ary_tree::clone_into_buffer	ECX	source block descriptor {tree-8, byte count from tree-4}. EBX carries the count to memcpy at 0x3A6D5A	observed
+0x003a6d20	vostok::animation::mixing::n_ary_tree::clone_into_buffer	entry ESP+4	output tree reference, set to the copied block plus 8 after pointer fixup	observed
+0x003a6d20	vostok::animation::mixing::n_ary_tree::clone_into_buffer	entry ESP+8	time shift in ms, added to tree+2Ch and passed to shift_animation_node_time for each root	observed
 0x002d86e0	survarium::base_player::apply_new_input	at 0x2D86EE..0x2D8741	the two early-outs exactly: m_is_alive [player+33Ch] 0 leaves (0x2D86F5); else the input actions (+4) equal to [player+330h] and both halves of its own turn (+0, +2, half_to_float 0xF66D0) equal to 0.0 (ucomiss: -0.0 too, a NaN not) leave (0x2D8741). The stored turn +32Ch is not compared; every other input is applied (0x2D8747)	observed
 0x0037a0e0	vostok::network::match_client::new_packet	entry ESP+4	the message's id, its first byte on the wire (push 46h at 0x27095C, send_apply_decal; push 4Eh at 0x26B691, find_players)	observed
 0x00379640	vostok::network::match_client::enqueue	entry ESP+4	the match client the message was begun on, the lobby client+8 for the lobby's (push ebp at 0x270A0F, send_apply_decal)	observed

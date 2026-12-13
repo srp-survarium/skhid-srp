@@ -259,3 +259,95 @@ thread CPU times for 12 alternating pairs per path on one logical CPU,
 each traversing 1,024 synthetic boxes 512 times at camera scale 1. Every
 pair improved and all final factors matched. Frame time also depends on
 how many surfaces need an update.
+
+## Hardware counters in the 16-player replay (#3708, 2026-12-13)
+
+Investigate the render thread first in this scene. In the first 45-second
+interval it ran for almost the entire window. The logic thread ran about
+half as long and median GPU utilization was 38–41%. Keeping the game on one
+CCD nearly eliminated remote cache fills but did not increase frame count in
+that run. Leave CPU placement to the scheduler pending repeated comparisons.
+
+The same revision 87 recording, client built from `18c178a17a`, game data
+and 800×600 configuration ran headless under Wine and NVIDIA DXVK on a
+Ryzen 9 5900X. The host reports two separate 32 MiB L3 caches. FR0 takes
+key frames with no forced rollback. FR150 varies the forced rollback up to
+150 ms. The third run used FR0 with `taskset -c 0-5,12-17` for the whole
+game. Samples of the logic and render threads stayed on that CCD.
+
+The table gives **render / logic** for each pair. A row is comparable
+across runs at the same match time. Each event group gets its own 45 s
+window. The time column gives the start in seconds on the replay clock.
+
+| Start | Quantity | FR0 | FR150 | FR0 on one CCD |
+| ---: | --- | ---: | ---: | ---: |
+| 400 | Frames | 7,431 | 7,088 | 7,336 |
+| 400 | Scheduled seconds | 44.91 / 22.22 | 44.59 / 21.84 | 44.94 / 21.44 |
+| 400 | Median GPU utilization | 41% | 38% | 40% |
+| 400 | Branch mispredictions | 0.85% / 2.44% | 0.84% / 2.43% | 0.82% / 2.44% |
+| 400 | Million cycles per net tick | 222.1 / 95.5 | 218.6 / 94.3 | 222.6 / 92.9 |
+| 448 | Frames | 7,341 | 6,382 | 7,153 |
+| 448 | Remote cache demand fills per frame | 2,016 / 725 | 1,836 / 908 | 0.27 / 0.53 |
+| 448 | Local memory demand fills per frame | 5,681 / 4,566 | 13,751 / 9,543 | 5,376 / 6,057 |
+| 496 | L2 data TLB misses per frame | 62,102 / 8,400 | 65,385 / 8,729 | 77,499 / 7,850 |
+| 544 | Thousand x87 instructions per frame | 313 / 283 | 314 / 304 | 314 / 281 |
+| 544 | Million SSE instructions per frame | 7.87 / 4.62 | 8.33 / 4.88 | 8.39 / 4.61 |
+| 592 | Million SSE/AVX operations per frame | 4.52 / 2.43 | 4.67 / 2.63 | 4.70 / 2.46 |
+
+These are single observations. The change in memory fills affects both
+threads. The runs do not isolate the cost of rollback or the benefit of
+pinning. Full I/O pressure exceeded 10% at three FR0 and four FR150
+one-second samples during the TLB group. Treat those counts as exploratory.
+
+### Reproducing the counter comparison
+
+- Find the main thread by its render samples and identify the simulation
+  thread independently in the controller sweeps and the animation update.
+  Use per-process user-mode cycle samples at 4,999 Hz for six seconds.
+  Restrict subsequent collection to those two thread IDs.
+- Use `perf stat` with at most five grouped user-mode events per thread.
+  The watchdog leaves five usable counters. Require 100% counter coverage.
+  At 400 s count cycles, instructions, retired branches, mispredictions and
+  indirect mispredictions. At 448 s count cycles and the four sources of
+  `ls_dmnd_fills_from_sys` (L2, local cache, remote cache and local memory).
+  At 496 s count `ls_l1_d_tlb_miss.all` and sum the 4K, 2M, 1G and coalesced
+  L2 misses. At 544 s count cycles, L2 read-block requests, store-to-load
+  stalls and `ex_ret_mmx_fp_instr` x87 and SSE instructions. At 592 s count
+  cycles, instructions and `fp_ret_sse_avx_ops.all`.
+- Anchor elapsed time to the engine's full resync lines. Divide by the
+  number of displayed frames from MangoHud timestamps or by the match time
+  advanced in 50 ms steps. The latter counts net ticks only. A replay may
+  evaluate additional ticks. Frame boundaries are approximate at each end.
+- Sample one retired branch misprediction in 2,000 and one local memory
+  fill in 200 per thread at 750–795 s. In both unpinned runs the leading
+  in-client branch sample was at `0x13C09C` near the surface sort predicate
+  on render and at `dbvt_ray_test_internal.pop+0xC` on logic. Event samples
+  can land after the actual operation. Use these sites to choose benchmarks.
+- This kernel rejected per-thread `ibs_op//u`. No system-wide tracing was
+  enabled. The counters cannot assign individual cache lines or pages to
+  player objects, controllers or history entries. That part of #3708
+  remains open.
+
+### Animation clone size
+
+In a separate private diagnostic build, record EBX immediately after the
+copy at `0x3A6D5A`. The source descriptor at ECX on entry to `0x3A6D20`
+holds a pointer to the start of the allocation and the exact byte count.
+`clone_tree` at `0x392420` reads that count from four bytes before the tree.
+The call returns at `0x392460`. Separate capture and restore by the return
+address of the outer call. Null trees return before the copy.
+
+| 16 players, FR0 for 45 s | Copies | Bytes copied | Median bytes | p95 | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Capture, return at `0x395AC7` | 14,320 | 59,189,824 | 4,300 | 6,868 | 12,992 |
+| Restore, return at `0x395BDF` | 105,840 | 434,750,888 | 4,300 | 6,772 | 12,992 |
+
+This sample used a 45-second clock starting 390 seconds after the first
+observed clone or broadphase query, within the recording's 16-player
+interval. The first 300,000 copies of a separate FR150 run in the earlier
+12-player section had median sizes of 4,260 bytes on capture and 3,740 on
+restore. Use those as a check on the range only. They cover a different
+part of the match. The copy has variable length. Multiplying the reserved
+buffer size by the number of players would overstate the actual bytes
+copied. Neither the size logger nor query recording was enabled for the
+hardware counter runs.
