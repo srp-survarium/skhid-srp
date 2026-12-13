@@ -87,9 +87,21 @@ Check: `srp-026g/scripts/grenade-icons/check.sh` (Ruffle, the stock feed and the
   test patch 180 uses); a toxic smoke (a smoke whose thrower's kit has Toxic Smoke 441). When the
   marker was last told another kind, `set_hud_icon_type(ui [player+F480h], 2Fh + BL, MarkerType)`
   (0x23BEA0, the game's own, its Invoke root.set_player_icon_type). The type is set in the same frame
-  as the position, before the movie draws.
-- **`player_icons.enemy_ids`** (order 3): initialize_match is about to make the match's markers anew,
-  each a frag's (type 0): what the markers were told is forgotten.
+  as the position, before the movie draws (st_draw runs for each place at 0x1F7F1F, update_ui with
+  the icons' flush and the movie's advance after it, 0x1F8023).
+- **`grenade_icons.markers_made`** (0x2357D7, a lohook of 7 bytes: `mov esi,[esp+5E8h]`):
+  initialize_match is about to make the six grenade markers, each a frag's (type 0): what the
+  markers were told is forgotten. It is the one place the markers are made, and only a match's
+  start comes to it.
+  - Until 2026-12-14 this handler was on `player_icons.enemy_ids` (0x235709, the enemy list sent
+    to the movie), which is not only a match's start: the players' lists made again in a match
+    (the late join's `rebuild_lists`: at a newcomer's install, and at a Tab list shown after the
+    places in the match changed, the first Tab of a match too) run initialize_match from 0x234E71
+    through that site and leave at 0x23572B (`lists_hook`), before the markers' loops. So what the
+    markers were told was forgotten while the markers kept their types, and a marker that had last
+    shown a smoke showed the smoke's mark over the next frag that took it (the owner, 2026-12-13:
+    "sometimes someone throws rgd but the icon is for smoke"), until a smoke took it again. Live
+    from revision 72 (patch 194's first) to the revision that ships this.
 - **A marker reused**: the six markers are filled in the order the sensor finds grenades, so a
   marker moves from grenade to grenade. Every grenade that takes a marker is compared with what that
   marker was last told, so a smoke's marker taken by a frag next is told the frag's again; a hidden
