@@ -1201,6 +1201,13 @@ impl KnownWeapons {
     }
 }
 
+/// Timed batteries: the batteries announced so far (`placed`) and the match time (ms) the team first saw that count.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Announced {
+    pub placed: u32,
+    pub at: u32,
+}
+
 /// What a team's bots share: callouts (one bot's sense, the others' a
 /// moment later), danger spots, thefts, and with the battery cheat off
 /// what they know of the batteries and the spawners they have looked at.
@@ -1234,6 +1241,12 @@ pub struct TeamKnowledge {
     /// The team's bots checking spawners now and the spawner each looks
     /// at (the commander's, from the plays it handed out).
     pub searching: Vec<(Place, usize)>,
+    /// The team's bots in a Station play now (the commander's, from the plays it handed out): in timed batteries they look
+    /// for a battery just announced first (`plays::collect`'s spawner search waits for them a moment).
+    pub stationed: Vec<Place>,
+    /// Timed batteries: the batteries announced so far and when the team first saw that count (the commander's, from the
+    /// HUD's clock, [`super::view::BatteryClock::placed`]).
+    pub announced: Option<Announced>,
     /// [A192] The team's bots running Crossfire now and the choke each
     /// covers (the commander's, from the plays it handed out).
     pub crossfiring: Vec<(Place, super::plays::TargetRef)>,

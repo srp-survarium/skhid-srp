@@ -2465,6 +2465,18 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     if missing == 0 || (!searching && others.len() >= missing) {
         return;
     }
+    // Timed batteries: a battery just announced comes by a station in play, and the team's bots in a Station play look for
+    // it first (whether it came to their station, Station's `look_s`), as players at the stations do. No new search starts
+    // in that glance while one of them is at it: searchers sent at the message would drop the search as soon as one of the
+    // waiters sees the battery, a moment later. After it the search goes as ever.
+    let glance_ms = (cx.num(PlayKind::Station, "look_s") * 1000.0) as u32;
+    if !searching
+        && cx.view.objective().refills_on_a_clock()
+        && cx.team.announced.is_some_and(|announced| cx.now < announced.at.saturating_add(glance_ms))
+        && cx.team.stationed.iter().any(|&place| place != cx.me.place)
+    {
+        return;
+    }
     let spawners = &cx.tactics.world.map.battery_spawners;
     let worth: Vec<usize> = (0..spawners.len())
         .filter(|&i| cx.spawner_worth_checking(i))
