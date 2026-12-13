@@ -81,6 +81,7 @@ dependencies = [
  "artefact-hunt-rule",
  "catch-battery-rule",
  "quick-order",
+ "recoil",
  "second-sight",
  "sponge",
  "technical-skills",

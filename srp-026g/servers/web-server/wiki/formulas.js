@@ -226,9 +226,9 @@ const CARDS = {
     paint();
   },
 
-  // Hits in a row at the weapon's rate of fire, without → with the picked stopping power roll (0: none): the
-  // slow after each hit, the hits to the cap, and how far a target moves until the next bullet,
-  // running forward and strafing. The slow(t) of the bullets younger than the window; a forward run
+  // Hits in a row at the weapon's rate of fire, without → with the picked stopping power roll (0:
+  // none; it adds to the weapon's): the slow after each hit, the hits to the cap, and how far a
+  // target moves until the next bullet, running forward and strafing. The slow(t) of the bullets younger than the window; a forward run
   // is at its speed cap, max_speed's walk_fwd × (1 − slow), so it slows at once; a strafe is under
   // it: its clip's rate takes each change of the slow over the ramp, the changes adding up (a
   // second change during a ramp nests), and never above the cap (stagger_and_legs.md).
@@ -242,7 +242,7 @@ const CARDS = {
       const { w, a } = gun(state);
       let k = Math.max(0, 1 + state.sum + (state.spring ? DATA.spring.mod : 0));
       if (state.painkiller) k *= 1 - state.unflinching * DATA.unflinching;
-      const base = w.stopping_power * a.k_power * k, rolled = base * (1 + state.roll);
+      const base = w.stopping_power * a.k_power * k, rolled = (w.stopping_power + state.roll) * a.k_power * k;
       if (!(rolled > 0)) { fill(out, el("p", { class: "fx-result", text: T("No slow") })); return; }
       // A hit counts while younger than the window: bullets `gap` apart, at most `fit` of them at once.
       const gap = 60 / w.rpm, fit = Math.max(1, Math.ceil(window / gap - 1e-6));

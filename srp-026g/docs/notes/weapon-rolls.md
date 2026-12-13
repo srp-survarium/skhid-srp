@@ -75,20 +75,28 @@ the lobby card shows all three (`flash/lobby_menu`, `WeaponDetails.as`, `ItemCom
 ## Stopping power in place of damage (2026-12-09)
 
 The owner: "damage should be replaced w/stopping force 6/7/8". `stopping-power-rolls-1.json`
-edits 2002-2004 in place: `parameters/stopping_power`, type 2, +12/+15/+18 % (the values are
-`modifications.tsv`'s; +6/+7/+8 % until 2026-12-11, the owner: "sure we can go for 12/15/18"),
-card property 132 (`st_inv_stopingpower`, the weapon card's own row,
-which scales with it), icon 22, `lobby_info/stopping_power`. Same ids, type 1 and drop weights:
+edits 2002-2004 in place: `parameters/stopping_power`, icon 22, `lobby_info/stopping_power`,
+card property 132 (`st_inv_stopingpower`, the weapon card's own row). Same ids and drop weights:
 an owned damage roll is the stopping power roll of its grade. Every weapon has the key;
 `weapon_damage_params` 0x332330 reads it from the cooked config, and `base_player::hit_impl`
 queues stopping_power x k_power per bullet for patch 54's stagger. A simulation change.
 
-What it buys is hits to the slow's cap (0.5 within 0.5 s, `stagger_and_legs.md`): a 0.15 gun
-caps on the 4th hit, with +12 % or more on the 3rd (16.8 / 33.6 / 50 %); a 0.2 gun on the 3rd
-either way (the 2nd from +25 %), the 0.3 to 0.4 guns on the 2nd, a gun of 0.5 and more on the
-1st, where the roll does nothing; a 0.1 gun on the 5th either way. A slow-firing gun may never
-get two hits into the window (one every 0.5 s or slower: the Magnum's 120 a minute). The wiki's
-formulas page, "Slowdown from hits", shows it for each gun and grade.
+Since 2026-12-13 the roll adds (modifier type 1): +0.04/+0.06/+0.08 (the values are
+`modifications.tsv`'s; it multiplied by 1.12/1.15/1.18 from 2026-12-11, by 1.06/1.07/1.08
+before). Property 132 is `mod_type` 1, so the lobby adds the roll's text to the card's own
+(60 + 8 for an SVU with the top roll, where a multiplying roll showed 60 x 1.18 = 70.8 and
+players read it as broken); the roll's text is in the card's units, x100 of its value.
+
+What it buys is hits to the slow's cap (0.5 within 0.5 s, `stagger_and_legs.md`). The owner's
+aim (2026-12-13): only the top grade will stay, never too strong, and Anesthetic with
+Unflinching 4 (x0.6) should take it back. With +0.08, hits to the cap: a 0.1 gun 5 -> 3, a
+0.15 gun 4 -> 3, a 0.2 gun 3 -> 2; the 0.29 to 0.4 guns stay on the 2nd and the guns of 0.5
+and more on the 1st, where no roll does anything. Against Unflinching 4 a rolled 0.1 / 0.15 /
+0.2 gun needs 5 / 4 / 3 hits, what the plain gun needs on an unprotected target. +0.1 would be
+the next step: a 0.15 gun on the 2nd hit and a 0.4 gun on the 1st. Over a kill the target moves
+5 to 10 cm less (the formulas page's movement model). A slow-firing gun may never get two hits
+into the window (one every 0.5 s or slower: the Magnum's 120 a minute). The wiki's formulas
+page, "Slowdown from hits", shows it for each gun and grade.
 
 ## Wall penetration in place of armour penetration (2026-12-09)
 

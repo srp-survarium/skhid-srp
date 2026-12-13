@@ -98,7 +98,8 @@ pub struct Kick {
     pub right: Range,
     pub top: Range,
     pub shake: Range,
-    /// `recoil_power`: a kick is times `1 - x^power`, x the kick so far.
+    /// `recoil_power`: a kick is times `1 - x^power`, x the kick so far
+    /// over its axis's [`Limit`].
     pub power: f32,
     pub gains: Gains,
     /// 60 / `rounds_per_minute`, seconds.
@@ -142,8 +143,21 @@ pub struct Keys {
     pub compensation_delay: Option<f32>,
     /// `recoil_limit`, in the top kick's numbers.
     pub recoil_limit: Option<f32>,
+    /// `side_recoil_limit`, in the side kick's numbers.
+    pub side_recoil_limit: Option<f32>,
+    /// `shake_recoil_limit`, in the shake's numbers.
+    pub shake_recoil_limit: Option<f32>,
     /// `first_shot_recoil_scale`.
     pub first_shot_recoil_scale: Option<f32>,
+    /// `top_recoil_growth`, `top_recoil_growth_limit`.
+    pub top_recoil_growth: Option<f32>,
+    pub top_recoil_growth_limit: Option<f32>,
+    /// `left_recoil_growth`, `left_recoil_growth_limit`.
+    pub left_recoil_growth: Option<f32>,
+    pub left_recoil_growth_limit: Option<f32>,
+    /// `right_recoil_growth`, `right_recoil_growth_limit`.
+    pub right_recoil_growth: Option<f32>,
+    pub right_recoil_growth_limit: Option<f32>,
     /// `first_shot_reset_time`, seconds.
     pub first_shot_reset_time: Option<f32>,
     /// `aimed_recoil_scale`.
@@ -154,12 +168,21 @@ pub struct Keys {
     pub kick_time: Option<f32>,
 }
 
-/// A key of [`Keys`] whose value cannot be one (negative, not a number).
+/// A key of [`Keys`] whose value cannot be one (not a number; negative but
+/// for a growth; a growth's limit without a growth).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InvalidKey {
     CompensationDelay,
     RecoilLimit,
+    SideRecoilLimit,
+    ShakeRecoilLimit,
     FirstShotRecoilScale,
+    TopRecoilGrowth,
+    TopRecoilGrowthLimit,
+    LeftRecoilGrowth,
+    LeftRecoilGrowthLimit,
+    RightRecoilGrowth,
+    RightRecoilGrowthLimit,
     FirstShotResetTime,
     AimedRecoilScale,
     CrouchRecoilScale,
@@ -171,12 +194,97 @@ impl InvalidKey {
         match self {
             InvalidKey::CompensationDelay => "compensation_delay",
             InvalidKey::RecoilLimit => "recoil_limit",
+            InvalidKey::SideRecoilLimit => "side_recoil_limit",
+            InvalidKey::ShakeRecoilLimit => "shake_recoil_limit",
             InvalidKey::FirstShotRecoilScale => "first_shot_recoil_scale",
+            InvalidKey::TopRecoilGrowth => "top_recoil_growth",
+            InvalidKey::TopRecoilGrowthLimit => "top_recoil_growth_limit",
+            InvalidKey::LeftRecoilGrowth => "left_recoil_growth",
+            InvalidKey::LeftRecoilGrowthLimit => "left_recoil_growth_limit",
+            InvalidKey::RightRecoilGrowth => "right_recoil_growth",
+            InvalidKey::RightRecoilGrowthLimit => "right_recoil_growth_limit",
             InvalidKey::FirstShotResetTime => "first_shot_reset_time",
             InvalidKey::AimedRecoilScale => "aimed_recoil_scale",
             InvalidKey::CrouchRecoilScale => "crouch_recoil_scale",
             InvalidKey::KickTime => "kick_time",
         }
+    }
+}
+
+/// An axis's taper: how far along it a kick has shrunk to nothing. Either
+/// way the axis stops at its clip's range ([`Axis::clamp`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Limit {
+    /// A kick is times `1 - x^power`, x how far the axis is over this many
+    /// units (more than 0), at most 1. Above 1 (the clip's range) a kick
+    /// shrinks less, and never to nothing.
+    Tapers(f32),
+    /// Every kick whole (a config's 0).
+    Off,
+}
+
+impl Limit {
+    /// What is left of a kick with the axis `so_far` along.
+    fn left_of_kick(self, so_far: f32, power: f32, game: &impl Game) -> f32 {
+        match self {
+            Limit::Tapers(units) => 1.0 - game.pow((so_far / units).min(1.0), power),
+            Limit::Off => 1.0,
+        }
+    }
+}
+
+/// How a run's kicks grow (or shrink) on an axis: its shot n (0 the first)
+/// draws times `first_shot_scale + n × per_shot` (`per_shot` not 0), stopped
+/// at `limit` (growing: never above it, shrinking: never below; none: not
+/// stopped), and never below 0.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Growth {
+    pub per_shot: f32,
+    pub limit: Option<f32>,
+}
+
+impl Growth {
+    fn at(self, first_shot_scale: f32, streak: Streak) -> f32 {
+        let grown = first_shot_scale + f32::from(streak.0) * self.per_shot;
+        let stopped = match self.limit {
+            None => grown,
+            Some(limit) if self.per_shot > 0.0 => grown.min(limit),
+            Some(limit) => grown.max(limit),
+        };
+        stopped.max(0.0)
+    }
+}
+
+/// Each drawn kick's growth over a run (the shake has none).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Growths {
+    pub top: Option<Growth>,
+    pub left: Option<Growth>,
+    pub right: Option<Growth>,
+}
+
+/// Where in its run a shot is: 0 a run's first (the first since the
+/// weapon's reset, or one [`Tuning::first_shot_after_ms`] or more after the
+/// one before it), n the n-th after that. A world saves it as a byte (exe
+/// patch 274 after the recoil's own fields): it stops at 255.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Streak(u8);
+
+impl Streak {
+    pub const FIRST: Streak = Streak(0);
+
+    /// The streak a world saved (every byte is one).
+    pub const fn saved(byte: u8) -> Streak {
+        Streak(byte)
+    }
+
+    /// Its byte in a world.
+    pub const fn byte(self) -> u8 {
+        self.0
+    }
+
+    fn next(self) -> Streak {
+        Streak(self.0.saturating_add(1))
     }
 }
 
@@ -195,13 +303,21 @@ pub struct Tuning {
     /// From the moment the weapon could have fired again to the start of
     /// the way back.
     pub delay_ms: u32,
-    /// The climb, in units, at which a shot's top kick has shrunk to
-    /// nothing (the game's own: 1, the whole look range).
-    pub top_limit: f32,
+    /// The top kick's against the climb (the game's own: 1 unit, the whole
+    /// look range).
+    pub top_limit: Limit,
+    /// The side kick's against how far across the view is (the game's own:
+    /// 1 unit).
+    pub side_limit: Limit,
+    /// The shake's against the shake so far (the game's own: 1).
+    pub shake_limit: Limit,
     /// A shot this long after the one before it (or the first since the
-    /// weapon was reset) kicks times `first_shot_scale`.
+    /// weapon was reset) starts a run ([`Streak`]); see [`Tuning::run_scale`].
     pub first_shot_after_ms: u32,
     pub first_shot_scale: f32,
+    /// None on an axis: the game's own, a run's first times
+    /// `first_shot_scale`, every other times 1.
+    pub growth: Growths,
     pub aimed_scale: f32,
     pub crouch_scale: f32,
     pub kick_time: KickTime,
@@ -216,9 +332,12 @@ fn ms_of(seconds: f32) -> u32 {
 impl Tuning {
     pub const STOCK: Tuning = Tuning {
         delay_ms: 50,
-        top_limit: 1.0,
+        top_limit: Limit::Tapers(1.0),
+        side_limit: Limit::Tapers(1.0),
+        shake_limit: Limit::Tapers(1.0),
         first_shot_after_ms: 300,
         first_shot_scale: 1.0,
+        growth: Growths { top: None, left: None, right: None },
         aimed_scale: 1.0,
         crouch_scale: 1.0,
         kick_time: KickTime::Interval,
@@ -226,29 +345,62 @@ impl Tuning {
 
     /// The tuning `keys` say, each key not there as [`Tuning::STOCK`] has it.
     pub fn parse(keys: Keys) -> Result<Tuning, InvalidKey> {
-        // seconds and scales: zero or more; a limit: more than zero
+        // seconds and scales: zero or more; a limit: more than zero, or 0 for none
         let amount = |value: Option<f32>, key| match value {
             Some(value) if value.is_finite() && value >= 0.0 => Ok(Some(value)),
             Some(_) => Err(key),
             None => Ok(None),
         };
         let stock = Tuning::STOCK;
-        let limit = match amount(keys.recoil_limit, InvalidKey::RecoilLimit)? {
-            Some(limit) if limit > 0.0 => (limit / TOP_PER_UNIT).min(1.0),
-            Some(_) => return Err(InvalidKey::RecoilLimit),
-            None => stock.top_limit,
+        let limit = |value, key, unit: f32, stock| match amount(value, key)? {
+            Some(0.0) => Ok(Limit::Off),
+            Some(limit) if limit / unit > 0.0 => Ok(Limit::Tapers(limit / unit)),
+            Some(_) => Err(key),
+            None => Ok(stock),
+        };
+        // a growth and its limit: any number; 0 (or none) no growth, and then no limit
+        let number = |value: Option<f32>, key| match value {
+            Some(value) if value.is_finite() => Ok(Some(value)),
+            Some(_) => Err(key),
+            None => Ok(None),
+        };
+        let growth = |per_shot, key, limit, limit_key| match (number(per_shot, key)?, number(limit, limit_key)?) {
+            (Some(per_shot), limit) if per_shot != 0.0 => Ok(Some(Growth { per_shot, limit })),
+            (_, Some(_)) => Err(limit_key),
+            (_, None) => Ok(None),
         };
         Ok(Tuning {
             delay_ms: amount(keys.compensation_delay, InvalidKey::CompensationDelay)?.map_or(stock.delay_ms, ms_of),
-            top_limit: limit,
+            top_limit: limit(keys.recoil_limit, InvalidKey::RecoilLimit, TOP_PER_UNIT, stock.top_limit)?,
+            side_limit: limit(keys.side_recoil_limit, InvalidKey::SideRecoilLimit, SIDE_PER_UNIT, stock.side_limit)?,
+            shake_limit: limit(keys.shake_recoil_limit, InvalidKey::ShakeRecoilLimit, 1.0, stock.shake_limit)?,
             first_shot_after_ms: amount(keys.first_shot_reset_time, InvalidKey::FirstShotResetTime)?
                 .map_or(stock.first_shot_after_ms, ms_of),
             first_shot_scale: amount(keys.first_shot_recoil_scale, InvalidKey::FirstShotRecoilScale)?
                 .unwrap_or(stock.first_shot_scale),
+            growth: Growths {
+                top: growth(keys.top_recoil_growth, InvalidKey::TopRecoilGrowth, keys.top_recoil_growth_limit,
+                    InvalidKey::TopRecoilGrowthLimit)?,
+                left: growth(keys.left_recoil_growth, InvalidKey::LeftRecoilGrowth, keys.left_recoil_growth_limit,
+                    InvalidKey::LeftRecoilGrowthLimit)?,
+                right: growth(keys.right_recoil_growth, InvalidKey::RightRecoilGrowth, keys.right_recoil_growth_limit,
+                    InvalidKey::RightRecoilGrowthLimit)?,
+            },
             aimed_scale: amount(keys.aimed_recoil_scale, InvalidKey::AimedRecoilScale)?.unwrap_or(stock.aimed_scale),
             crouch_scale: amount(keys.crouch_recoil_scale, InvalidKey::CrouchRecoilScale)?.unwrap_or(stock.crouch_scale),
             kick_time: amount(keys.kick_time, InvalidKey::KickTime)?.map_or(stock.kick_time, |s| KickTime::Ms(ms_of(s))),
         })
+    }
+
+    /// A drawn kick, times, for where in its run the shot is: with `growth`,
+    /// [`Growth`]'s ramp from `first_shot_scale`; without (the game's own),
+    /// a run's first `first_shot_scale`, every other 1.
+    pub fn run_scale(&self, growth: Option<Growth>, streak: Streak) -> f32 {
+        match (growth, streak) {
+            (None, Streak::FIRST) => self.first_shot_scale,
+            (None, _) => 1.0,
+            (Some(growth), streak) => growth.at(self.first_shot_scale, streak),
+        }
     }
 }
 
@@ -341,6 +493,8 @@ pub struct Fired {
     /// The controller's last error and its integral.
     pub error: Axes,
     pub integral: Axes,
+    /// Where in its run the last shot was.
+    pub streak: Streak,
 }
 
 impl Fired {
@@ -396,27 +550,39 @@ impl Fired {
 pub fn shot(before: Option<Fired>, weapon: &Weapon, shot: &Shot, game: &impl Game) -> Fired {
     let ticked = shot.ticked.unwrap_or(shot.at);
     let tuning = &weapon.tuning;
-    let first = before.is_none_or(|fired| shot.at.since(fired.shot) >= tuning.first_shot_after_ms as i32);
-    let scale = if first { tuning.first_shot_scale } else { 1.0 }
-        * match shot.aim {
+    let streak = match before {
+        Some(fired) if shot.at.since(fired.shot) < tuning.first_shot_after_ms as i32 => fired.streak.next(),
+        _ => Streak::FIRST,
+    };
+    // a kick's scale with `run` its run's (the game's order of the factors)
+    let scaled = |run: f32| {
+        run * match shot.aim {
             Aim::Hip => 1.0,
             Aim::Aimed => tuning.aimed_scale,
-        }
-        * match shot.posture {
+        } * match shot.posture {
             Posture::Standing => 1.0,
             Posture::Crouched => tuning.crouch_scale,
-        };
+        }
+    };
+    let (growth, run) = (tuning.growth, tuning.run_scale(None, streak));
     let at = before.map_or([0.0; 3], |fired| fired.at);
     let heading = before.map_or([0.0; 3], |fired| fired.heading(weapon, ticked));
     let kick = &weapon.kick;
     let target: Axes = core::array::from_fn(|i| {
         let axis = Axis::ALL[i];
-        let (drawn, so_far) = match axis {
-            Axis::Side => (kick.right.at(shot.draws.right) - kick.left.at(shot.draws.left), heading[i].abs()),
-            Axis::Top => (kick.top.at(shot.draws.top), (heading[i].max(0.0) / tuning.top_limit).min(1.0)),
-            Axis::Shake => (kick.shake.at(shot.draws.shake), heading[i]),
+        let (right, left) = (kick.right.at(shot.draws.right), kick.left.at(shot.draws.left));
+        let (drawn, scale, so_far, limit) = match axis {
+            Axis::Side if growth.left.is_none() && growth.right.is_none() => {
+                (right - left, scaled(run), heading[i].abs(), tuning.side_limit)
+            }
+            Axis::Side => {
+                let (right, left) = (right * tuning.run_scale(growth.right, streak), left * tuning.run_scale(growth.left, streak));
+                (right - left, scaled(1.0), heading[i].abs(), tuning.side_limit)
+            }
+            Axis::Top => (kick.top.at(shot.draws.top), scaled(tuning.run_scale(growth.top, streak)), heading[i].max(0.0), tuning.top_limit),
+            Axis::Shake => (kick.shake.at(shot.draws.shake), scaled(run), heading[i], tuning.shake_limit),
         };
-        let shrunk = drawn * (1.0 - game.pow(so_far, kick.power));
+        let shrunk = drawn * limit.left_of_kick(so_far, kick.power, game);
         axis.clamp(heading[i] + game.modified(shrunk * scale))
     });
     let left = shot.at.after(weapon.kick_ms()).since(ticked);
@@ -425,7 +591,7 @@ pub fn shot(before: Option<Fired>, weapon: &Weapon, shot: &Shot, game: &impl Gam
     } else {
         (target, [0.0; 3])
     };
-    Fired { shot: shot.at, at, speed, error: [0.0; 3], integral: [0.0; 3] }
+    Fired { shot: shot.at, at, speed, error: [0.0; 3], integral: [0.0; 3], streak }
 }
 
 #[cfg(test)]
@@ -523,6 +689,31 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_on_either_axis_is_where_its_kick_has_shrunk_to_nothing() {
+        // 10 a shot to the right, 2 up, each kick in at once: where the 30th leaves the view
+        let drift = |keys: Keys| {
+            let mut weapon = weapon(650.0, Tuning::parse(Keys { kick_time: Some(0.0), ..keys }).unwrap());
+            weapon.kick.right = Range { min: 10.0 / SIDE_PER_UNIT, max: 10.0 / SIDE_PER_UNIT };
+            weapon.kick.left = Range { min: 0.0, max: 0.0 };
+            let at = burst(&weapon, 30, 0, HIP).1.unwrap().at;
+            (at[0] * SIDE_PER_UNIT, at[1] * TOP_PER_UNIT)
+        };
+        let (side, top) = drift(Keys::default());
+        assert!(side > 15.0 && side < SIDE_PER_UNIT, "{side}");
+        // a side limit under the clip's range: the side stops there
+        let (short, _) = drift(Keys { side_recoil_limit: Some(15.0), ..Keys::default() });
+        assert!(short > 0.8 * 15.0 && short <= 15.0, "{short}");
+        // limits over the clip's range: each kick shrinks less, and the clip's range still stops the view
+        let over = Keys { side_recoil_limit: Some(4.0 * SIDE_PER_UNIT), recoil_limit: Some(4.0 * TOP_PER_UNIT), ..Keys::default() };
+        let (wide, high) = drift(over);
+        assert_eq!(wide, SIDE_PER_UNIT);
+        assert!(high > top && high <= TOP_PER_UNIT, "{high} and {top}");
+        // none: every kick whole, 2 a shot up to the clip's range
+        let (_, unlimited) = drift(Keys { recoil_limit: Some(0.0), ..Keys::default() });
+        assert!((unlimited - 60.0).abs() < 1e-3, "{unlimited}");
+    }
+
+    #[test]
     fn the_first_shot_the_aim_and_the_crouch_scale_the_kick() {
         let keys = Keys {
             first_shot_recoil_scale: Some(2.0),
@@ -553,6 +744,50 @@ mod tests {
     }
 
     #[test]
+    fn a_run_grows_its_kicks_and_a_pause_starts_another() {
+        // 2 up a shot, whole (no limit), at once: each kick is the climb's step
+        let keys = Keys {
+            recoil_limit: Some(0.0), kick_time: Some(0.0), top_recoil_growth: Some(0.5), top_recoil_growth_limit: Some(2.0),
+            first_shot_recoil_scale: Some(0.5), ..Keys::default()
+        };
+        let weapon = weapon(600.0, Tuning::parse(keys).unwrap());
+        let (climbs, fired) = burst(&weapon, 6, 0, HIP);
+        let steps: Vec<f32> = climbs.windows(2).map(|pair| (pair[1] - pair[0]) * TOP_PER_UNIT / 2.0).collect();
+        for (step, want) in steps.iter().zip([0.5, 1.0, 1.5, 2.0, 2.0]) {
+            assert!((step - want).abs() < 1e-4, "{steps:?}");
+        }
+        let fired = fired.unwrap();
+        assert_eq!(fired.streak, Streak::saved(5));
+        // a shot a reset time after the last: a run's first again
+        let mut rested = fired;
+        rested.tick(&weapon, GameTime(500), GameTime(800));
+        let this = Shot { at: GameTime(800), ticked: Some(GameTime(800)), draws: Draws::MIDDLE, aim: Aim::Hip, posture: Posture::Standing };
+        assert_eq!(shot(Some(rested), &weapon, &this, &Plain).streak, Streak::FIRST);
+        // a shrinking ramp stops at its limit, and never below 0
+        let shrinking = |limit| Growth { per_shot: -0.25, limit };
+        let ramp = |growth| [0, 1, 2, 5, 9].map(|n| weapon.tuning.run_scale(Some(growth), Streak::saved(n)));
+        assert_eq!(ramp(shrinking(Some(0.25))), [0.5, 0.25, 0.25, 0.25, 0.25]);
+        assert_eq!(ramp(shrinking(None)), [0.5, 0.25, 0.0, 0.0, 0.0]);
+        // no growth (or 0): the first times its scale, every other 1; a limit without one is no value
+        let first_only = Tuning::parse(Keys { first_shot_recoil_scale: Some(2.0), left_recoil_growth: Some(0.0),
+            ..Keys::default() }).unwrap();
+        assert_eq!((first_only.run_scale(None, Streak::FIRST), first_only.run_scale(None, Streak::saved(200))), (2.0, 1.0));
+        assert_eq!(first_only.growth, Growths::default());
+        assert_eq!(Tuning::parse(Keys { right_recoil_growth_limit: Some(2.0), ..Keys::default() }),
+            Err(InvalidKey::RightRecoilGrowthLimit));
+        // the side: right times its ramp, less left times its own
+        let sided = Keys { kick_time: Some(0.0), right_recoil_growth: Some(1.0), ..Keys::default() };
+        let mut drifting = super::tests::weapon(600.0, Tuning::parse(sided).unwrap());
+        drifting.kick.right = Range { min: 1.0 / SIDE_PER_UNIT, max: 1.0 / SIDE_PER_UNIT };
+        drifting.kick.left = Range { min: 0.5 / SIDE_PER_UNIT, max: 0.5 / SIDE_PER_UNIT };
+        drifting.tuning.side_limit = Limit::Off;
+        let side = burst(&drifting, 3, 0, HIP).1.unwrap().at[0] * SIDE_PER_UNIT;
+        // (1 - 0.5) + (2 - 0.5) + (3 - 0.5)
+        assert!((side - 4.5).abs() < 1e-4, "{side}");
+        assert_eq!(Streak::saved(255).next(), Streak::saved(255));
+    }
+
+    #[test]
     fn a_kick_time_is_how_long_a_kick_takes() {
         let tuning = Tuning::parse(Keys { kick_time: Some(0.0), ..Keys::default() }).unwrap();
         let fired = burst(&weapon(600.0, tuning), 1, 0, HIP).1.unwrap();
@@ -565,7 +800,9 @@ mod tests {
         // A kick of 1, long arrived. By hand: 1 - 0.05 (5 + 10 x 0.05) = 0.725, then
         // 0.725 - 0.05 (5 x 0.725 + 10 x 0.08625) = 0.5006; below 0 by 19 % at most, then back.
         let weapon = weapon(650.0, Tuning::STOCK);
-        let mut fired = Fired { shot: GameTime(0), at: [0.0, 1.0, 0.0], speed: [0.0; 3], error: [0.0; 3], integral: [0.0; 3] };
+        let mut fired = Fired {
+            shot: GameTime(0), at: [0.0, 1.0, 0.0], speed: [0.0; 3], error: [0.0; 3], integral: [0.0; 3], streak: Streak::FIRST,
+        };
         fired.tick(&weapon, GameTime(1_000), GameTime(1_050));
         assert!((fired.at[1] - 0.725).abs() < 1e-5, "{}", fired.at[1]);
         fired.tick(&weapon, GameTime(1_050), GameTime(1_100));
@@ -592,7 +829,13 @@ mod tests {
     #[test]
     fn a_key_that_cannot_be_a_value_is_refused() {
         assert_eq!(Tuning::parse(Keys::default()), Ok(Tuning::STOCK));
-        assert_eq!(Tuning::parse(Keys { recoil_limit: Some(0.0), ..Keys::default() }), Err(InvalidKey::RecoilLimit));
+        assert_eq!(Tuning::parse(Keys { recoil_limit: Some(-1.0), ..Keys::default() }), Err(InvalidKey::RecoilLimit));
+        let none = Tuning::parse(Keys { shake_recoil_limit: Some(0.0), ..Keys::default() });
+        assert_eq!(none, Ok(Tuning { shake_limit: Limit::Off, ..Tuning::STOCK }));
+        assert_eq!(
+            Tuning::parse(Keys { side_recoil_limit: Some(-1.0), ..Keys::default() }),
+            Err(InvalidKey::SideRecoilLimit)
+        );
         assert_eq!(Tuning::parse(Keys { kick_time: Some(-1.0), ..Keys::default() }), Err(InvalidKey::KickTime));
         assert_eq!(
             Tuning::parse(Keys { aimed_recoil_scale: Some(f32::NAN), ..Keys::default() }),
