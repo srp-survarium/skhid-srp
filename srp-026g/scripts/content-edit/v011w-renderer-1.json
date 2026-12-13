@@ -1,5 +1,5 @@
 {
- "_about": "The profile exe patch 350 (v011w_render) reads to draw a project as build 0.11e draws it: srp_renderer_v011w at the root of each client project of Vostok Radar Station (v0.11), its day, evening and rain (pack v011e-radar-weather; the live v0.11-skhid day, v011e_level_03, has none and stays as it is), a table of 0.11e's post-process material of that weather (material_instances/post_process/level_03_day, _evn, _rain of 0.11e's resources.db, read as 0.11e's material_manager reads them): inscatter_distance (atmosphere_inscatter_distance); the skylight: skylight_light = skylight_color^2.2 * skylight_multiplier, skylight_lower, _upper, _power, the six environment_skycolor_* faces, sun_tint = environment_suncolor * environment_sun_color; the clouds: clouds_color = sky_clouds_color^2.2 * sky_clouds_color_multiplier, clouds_u_tile, clouds_fog_power, clouds_fog_up_limit; 0.11e's filmic curve: shoulder_strength, linear_strength, linear_angle, toe_strength, toe_numerator, toe_denominator, linear_white (filmic_tonemap_liner_white) and dark_desaturation_limit (frame_dark_desaturation_limit). On those scenes the patch draws 0.11e's geometry fog, scattering tables, sky, skylight, clouds, post and gamma copy. Converted by rule from the donor's values; nothing is tuned by view. The cloud vertex shaders have the same transform. To reproduce 0.11e's (cos, sin) with 0.26g's (sin, cos), set sky_clouds_rotation to (90 - source degrees) modulo 360. Rotation speed is zero in the converted projects. The 300 m sphere also contributes specular light in 0.11e. Restore its specular_multiplier from the source project in all six conversions.",
+ "_about": "The profile exe patch 350 (v011w_render) reads to draw a project as build 0.11e draws it: srp_renderer_v011w at the root of each client project of Vostok Radar Station (v0.11), its day, evening and rain (pack v011e-radar-weather; the live v0.11-skhid day, v011e_level_03, has none and stays as it is), a table of 0.11e's post-process material of that weather (material_instances/post_process/level_03_day, _evn, _rain of 0.11e's resources.db, read as 0.11e's material_manager reads them): inscatter_distance (atmosphere_inscatter_distance); the skylight: skylight_light = skylight_color^2.2 * skylight_multiplier, skylight_lower, _upper, _power, the six environment_skycolor_* faces, sun_tint = environment_suncolor * environment_sun_color; the clouds: clouds_color = sky_clouds_color^2.2 * sky_clouds_color_multiplier, clouds_u_tile, clouds_fog_power, clouds_fog_up_limit; 0.11e's filmic curve: shoulder_strength, linear_strength, linear_angle, toe_strength, toe_numerator, toe_denominator, linear_white (filmic_tonemap_liner_white) and dark_desaturation_limit (frame_dark_desaturation_limit). On those scenes the patch draws 0.11e's geometry fog, scattering tables, sky, skylight, clouds, post and gamma copy. Converted by rule from the donor's values; nothing is tuned by view. The cloud vertex shaders have the same transform. To reproduce 0.11e's (cos, sin) with 0.26g's (sin, cos), set sky_clouds_rotation to (90 - source degrees) modulo 360. Rotation speed is zero in the converted projects. The 300 m sphere also contributes specular light in 0.11e. Restore its specular_multiplier from the source project in all six conversions. The six environments carry their material's max_variance in aberration_amount. The renderer uses the original grain intensity and update frequency before grading.",
  "add_value": [
   {
    "files": [
@@ -284,6 +284,42 @@
    "path": "client_objects[16]/specular_multiplier",
    "from": 0,
    "to": 1
+  },
+  {
+   "file": "projects/v011w_level_03/day_2/client_project",
+   "path": "client_objects[0]/properties/aberration_amount",
+   "from": 1.5,
+   "to": 1.6
+  },
+  {
+   "file": "projects/v011w_level_03/day_4/client_project",
+   "path": "client_objects[0]/properties/aberration_amount",
+   "from": 1.5,
+   "to": 1.6
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_2/client_project",
+   "path": "client_objects[0]/properties/aberration_amount",
+   "from": 1.5,
+   "to": 1.6
+  },
+  {
+   "file": "projects/v011w_level_03_evn/evening_4/client_project",
+   "path": "client_objects[0]/properties/aberration_amount",
+   "from": 1.5,
+   "to": 1.6
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_2/client_project",
+   "path": "client_objects[0]/properties/aberration_amount",
+   "from": 1.5,
+   "to": 2.0
+  },
+  {
+   "file": "projects/v011w_level_03_rain/rain_4/client_project",
+   "path": "client_objects[0]/properties/aberration_amount",
+   "from": 1.5,
+   "to": 2.0
   }
  ]
 }

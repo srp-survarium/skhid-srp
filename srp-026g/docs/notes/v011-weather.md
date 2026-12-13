@@ -92,6 +92,16 @@ already uses 250, so the three Research configs use 704–706.
   the velocity vector and divides by 12. This also affects still views. The 0.26g object
   flag keeps stationary foreground objects out of camera blur. The normal
   off and pause gates still bypass the entire stage.
+- Grain belongs between the filmic curve and colour grading. Bind the alpha
+  64×64 noise texture under a separate name. Use the original intensity
+  (0.08 day and rain, 0.09 evening) and frequency 2. At sky depth alone use
+  the 4×4 average mip at one texel per pixel to limit shimmer. In a 12-frame
+  stationary evening burst over 187,466 interior sky pixels, mean temporal
+  luma deviation went from 2.25 with full noise to 0.90 with this mip and
+  0.77 with the two-frame resolve. The previous last-pass grain scored 0.68.
+  The final pass still applies the original radial lens distortion with the
+  weather material's maximum variance (1.6 day and evening, 2 in rain).
+  Only the frame copy of the post parameters changes.
 - `shaders/v011w.sh check ORIGINAL_DB` compares the original source variants with
   the 0.11e bytecode. The 0.26g adapters use the target renderer's input layout.
   `client-patches/check_v011w_render_026g.py` runs the actual effect compilers and
@@ -103,7 +113,11 @@ already uses 250, so the three Research configs use 704–706.
 The reference client uses high motion blur. Set `r_motion_blur_quality` to 3
 on 0.26g too. The alpha capture uses 32 AO taps. The repeatable comparison
 sets `r_ambient_occlusion_quality` to 2 for that path. Set it to 1 to reproduce
-the default-quality run. These are capture settings only.
+the default-quality run. Set `r_antialiasing_method` to 2. The 0.11e camera
+log precedes projection jitter. The GPU sun pass has projection offsets
+−0.0003906 and +0.0006945, a quarter pixel per axis at 1280×720. The filmic
+scene uses the two opposite offsets and previous input frame, with 0.26g's
+camera cut and motion-vector controls. These are capture settings only.
 Use the saved native captures and their pose records. Run these commands from
 `srp-026g` with the local build in `BUILD`, its patch number in `REV`, the original
 captures in `REF` and a new folder in `OUT`.
@@ -122,7 +136,8 @@ hangar lamps and shadowed interiors before accepting a lighting change.
 
 ### Results on 2026-12-13
 
-The ten views per weather use identical camera records and anti-aliasing off.
+The ten views per weather use identical camera records. The first runs
+disabled anti-aliasing on the port. The reference has temporal AA throughout.
 The previous build (`0d4f45c62a`) included the lighting, clouds, fog, filmic
 post and full-resolution motion pass. Its RGB MAE was 11.57, down from 16.45
 before that work. The next run added bloom and flares (10.96), then restored
@@ -143,7 +158,23 @@ grass and the dark side of the wall still differ. The scenes average 3–5
 luma units darker. The port retains 0.26g's temporal AO filter, local light
 accumulation and shadow maps, and uses less grain.
 
-The source check reproduced all 44 original shader variants byte for byte,
+The next run restored transmission, pre-grading grain and radial aberration.
+Both AA runs use the same poses. All 30 full frames
+improved over the AO quality 2 run, even with AA off.
+
+| Weather | AA off | Patch 347 AA | Two-frame AA | Two-frame RMSE | Luma original / two-frame |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Day | 8.90 | 8.45 | 8.09 | 14.52 | 72.04 / 71.16 |
+| Evening | 9.18 | 8.49 | 8.33 | 13.99 | 79.33 / 77.67 |
+| Rain | 4.96 | 4.58 | 4.58 | 8.09 | 58.19 / 57.22 |
+
+The mean over all 30 views fell from 8.65 through 7.68 and 7.17 to
+7.00/255 (2.74%). Evening hospital is still at 20.44. Two original-client
+runs at 6 and 20 seconds differ by 13.25 there and by 3.15 at the tower.
+That variation remains in all scores. The separate Poisson shadow sampling
+experiment increased error on 12 day and evening views and was left out.
+
+The source check reproduced all 48 original shader variants byte for byte,
 including the four AO qualities. The 0.26g adapters have different bindings.
 The Unicorn harness exercised effect compilation, caching, switching between
 Vostok, London and the lobby, the full-resolution motion pass, the complete
@@ -154,7 +185,7 @@ runs followed the same scripted path at a 60 Hz simulation step, with blur off,
 blur on, and blur with temporal AA. The recorded camera positions and directions
 matched for every frame. Only the temporal AA run had subpixel jitter.
 
-With the current executable and content, the AO-off run rendered the evening
+In the AO quality 2 build, the AO-off run rendered the evening
 hospital path and east hangar. On the existing day map (208), RGB MAE against
 `0d4f45c62a` was 0.96 at the tower and 0.53 at the hangar lamp. Mean luma
 changed by less than 0.02 at each camera. The two control views had motion
@@ -210,8 +241,7 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   (298), besides the 343 textures players have byte for byte. The pack ships only each weather's own: its
   probes, sky, colour grading and sounds (`ported/v011w`), 43 MB where @7 was 876 MB. Sharing is read-only;
   a later edit of a live port's model or material changes the three versions too, which is the point. The
-  lists that made the live day's projects what they are cover the versions by the same rule: grain
-  (`scripts/ported-grain`, 0.02 at 1), the ambient occlusion (`scripts/ported-ao`, every 0.11e port), and,
+  lists that made the live day's projects what they are cover the versions by the same rule except for grain and ambient occlusion, which the filmic profile handles. This includes,
   after every list that makes their modes, the breakable lamps, the sitting skeleton's cap, the kitchen ware
   and the wading water (`breakable-lamps-v011w-1.json`, `skeleton-cap-v011w-1.json`,
   `kitchen-ware-v011w-1.json`, `water-steps-v011w-1.json`, each by its generator). The vignette stays 0.11e's
@@ -240,11 +270,8 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   (the earlier fourfold edit was retired on 2026-12-13). The lamp cones are the live day's (above).
 - **Main's renderer since.** The view depth in 32 bits (patch 343): 0.11e's programs sample the depth and
   position targets as floats, which an R32_FLOAT target serves as an R16_FLOAT one did. The sun's shadow
-  (patch 341, `sun-shadow@1`): untouched (no stage of patch 350 draws the sun). The temporal anti-aliasing
-  (patch 347, `temporal-aa@8`): its sites in stage_postprocess::execute (0x1B2F19, 0x1B2F4A) come after the
-  blend (0x1B2A35) and the gamma copy (0x1B2DAB), so it works on 0.11e's post's picture as on 0.26g's (not
-  captured with it on: the pairs are shot with anti-aliasing off).
-- **Against 0.11e** (ten views a weather, 1280x720, anti-aliasing off; `private/renders/v011-radar-weathers/`):
+  (patch 341, `sun-shadow@1`): untouched (no stage of patch 350 draws the sun). The temporal AA changes and new comparison are above.
+- **Earlier comparison against 0.11e** (ten views a weather, 1280×720, AA off on the port, `private/renders/v011-radar-weathers/`).
 
   | Version | Mean abs diff | RMSE | Luma (0.11e's) |
   | --- | --- | --- | --- |

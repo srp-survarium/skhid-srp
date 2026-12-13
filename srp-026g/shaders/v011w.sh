@@ -44,10 +44,17 @@ case $mode in
 check)
   bad=0
   for program in atmosphere make_mie_rayleigh_texture atmospheric_scattering_on_geometry_mul atmospheric_scattering_on_geometry_add skylight \
-      atmosphere_clouds_alpha_blend atmosphere_clouds_modulate copy_image gather_bloom lens_flares; do
+      atmosphere_clouds_alpha_blend atmosphere_clouds_modulate copy_image gather_bloom lens_flares aberration temporal_antialiasing; do
     compile $program "$tmp/out.dxbc"
     if cmp -s <(dxbc "$(shipped $program)") "$tmp/out.dxbc"; then echo "$program byte-identical"
     else echo "$program DIFF"; bad=$((bad + 1)); fi
+  done
+  "$dbgrab" "$db" get translucency.ps/ "$tmp/translucency" > /dev/null
+  for quality in 0 3; do
+    set -- "$tmp/translucency"/*.ps____${quality}____*
+    compile translucency "$tmp/out.dxbc" /D GLOBAL_LIGHTING_QUALITY=$quality
+    if cmp -s <(dxbc "$1") "$tmp/out.dxbc"; then echo "translucency quality $quality byte-identical"
+    else echo "translucency quality $quality DIFF"; bad=$((bad + 1)); fi
   done
   "$dbgrab" "$db" get ssao_accumulation.ps/ "$tmp/ssao" > /dev/null
   for quality in 0 1 2 3; do

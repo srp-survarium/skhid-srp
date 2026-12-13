@@ -254,7 +254,50 @@ def check_composition(stock, patched):
         m.stubs = {}
         assert draw(m, RENDER_SCENE) == 0
 
-    patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    names = ("direct_translucency_color", "sun_dir_vs_normal_factor", "translucency_power",
+             "rain_shadow_diffuse_multiplier")
+    hosts = {name: HEAP + 0x390000 + 0x100 * i for i, name in enumerate(names)}
+    m = patched
+    stubs(m, hosts)
+    string = HEAP + 0x390400
+
+    def create(esp):
+        m.w(string, 0)
+        m.w(string + 4, m.r(esp + 4))
+        m.emu.reg_write(UC_X86_REG_EAX, string)
+        return 4, None
+
+    def assign(esp):
+        assert m.emu.reg_read(UC_X86_REG_EAX) == string
+        m.w(m.emu.reg_read(UC_X86_REG_EDI), string)
+        m.w(string, 1)
+        return 0, None
+
+    def register(esp):
+        assert m.emu.reg_read(UC_X86_REG_EAX) == BACKEND
+        assert m.r(m.r(esp + 4)) == string and m.r(esp + 8) == 0
+        name = m.text(m.r(string + 4))
+        m.emu.reg_write(UC_X86_REG_EAX, hosts[name])
+        return 8, ("host", name)
+
+    m.stubs.update({0xE0B50: create, 0x11170: assign, 0x3C8BC0: register, 0xE0AE0: lambda esp: (4, None)})
+    m.w(BACKEND_SLOT, BACKEND)
+    m.w(CONTEXT + 0x4170, VIEW)
+    m.events = []
+    m.run(0x1A77B7, {0x1A77BD}, regs={UC_X86_REG_ESI: ATMOSPHERE}, frame=bytes(16))
+    assert m.events == [("host", name) for name in names], m.events
+
+    def frame(scene, technique, sun):
+        assert draw(m, scene) == technique
+        m.emu.mem_write(VIEW + 0x118 + 0x48, struct.pack("<4f", sun[3], *sun[:3]))
+        m.events = []
+        m.run(0x1A85D6, {0x1A85DC}, regs={UC_X86_REG_EBP: ATMOSPHERE, UC_X86_REG_EDI: BACKEND},
+              frame=bytes(32))
+        expected = {0: [], 1: [(1, 1, 1, 1), (1, 0, 0, 0), (1, 0, 0, 0), (0.85, 0, 0, 0)], 2: [sun]}
+        assert m.events == [("constant", n, True, v) for n, v in zip(names, expected[technique])], m.events
+        m.events = None
+
+    m.w(GAME_SCENE + 4, RENDER_SCENE)
     london = dict(direct_translucency_r=1, direct_translucency_g=1, direct_translucency_b=1,
                   direct_translucency_intensity=1, sun_dir_vs_normal_factor=1, translucency_power=1,
                   rain_shadow_diffuse_multiplier=0.85)
@@ -263,11 +306,11 @@ def check_composition(stock, patched):
                                   ({"srp_renderer_v011w": profile(300)}, 2, destroy)):
         set_project(patched, PROJECT, GAME_SCENE, root)
         insert(patched, PROJECT)
-        assert draw(patched, RENDER_SCENE) == technique
-        assert draw(patched, LOBBY_SCENE) == 0
-        assert draw(patched, RENDER_SCENE) == technique
+        frame(RENDER_SCENE, technique, (0.9, 0.3, 0.1, 0.75))
+        frame(LOBBY_SCENE, 0, (1, 1, 1, 1))
+        frame(RENDER_SCENE, technique, (0.4, 0.5, 0.7, 0))
         gone(patched, PROJECT)
-        assert draw(patched, RENDER_SCENE) == 0
+        frame(RENDER_SCENE, 0, (0.3, 0.3, 0.3, 1))
     print("  ok all eight composition effects, building and caching, and Vostok, London and lobby scene switches")
 
 
@@ -374,11 +417,92 @@ def check_post_compiles(stock, patched):
                 assert len(ours) == 2 and ours[0] == native[0], (name, len(ours))
                 twin = [("begin_pass", e[1], e[2], e[3], shader, e[5]) if e[0] == "begin_pass"
                         else e for e in native[0]]
-                assert ours[1] == twin, (name, "the twin: the same pass with 0.11e's post")
+                first = next(i for i, e in enumerate(twin) if e[0] == "set_texture")
+                twin.insert(first, ("set_texture", 0, "t_grain_noise", "engine/noise_64x64_v011w",
+                                    (0, 0xFFFFFFFF, 0, 0x3F800000, 1)))
+                assert ours[1] == twin, (name, ours[1][first], twin[first])
         print(f"  ok effect_complex_post_process_blend{name}::compile (building, caching): its technique, then the"
-              f" twin with ps {shader} (every texture and state the same), twice")
+              f" twin with ps {shader} (0.11e noise, all other textures and states unchanged), twice")
     for m in (stock, patched):
         m.stubs = {}
+
+
+def check_temporal(stock, patched):
+    """The resolve, projection jitter and history copy must switch together."""
+    for m in (stock, patched):
+        compile_stubs(m)
+    for caching in (0, 1):
+        native, = run_compile(stock, 0x1D6960, caching)
+        # Patch 347 writes the alpha channel too (TAA_HISTORY_RGBA).
+        native = [("write", 0x503BC, 1, 15) if e == ("write", 0x503BC, 1, 7) else e for e in native]
+        twin = [(*e[:4], "temporal_antialiasing_v011w", e[5]) if e[0] == "begin_pass" else e for e in native]
+        assert run_compile(patched, 0x1D6960, caching) == [native, twin]
+    for m in (stock, patched):
+        m.stubs = {}
+
+    def draw(m, scene, alpha):
+        post_stage(m, scene)
+        m.w(POST_STAGE + 0xE4, EFFECT)
+        pair = struct.pack("<4f", 0.25, -0.25, -0.25, 0.25)
+        _, sp = m.run(0x1BE560, {0x1BE568}, regs={UC_X86_REG_EBP: CONTEXT}, frame=bytes(0x18) + pair)
+        offsets = m.emu.mem_read(sp + 0x18, len(pair))
+        if alpha or m is stock:
+            assert offsets == pair
+        else:
+            assert offsets[:8] == offsets[8:]
+        m.run(0x1B2EC2, {0x1B2ECA}, regs={UC_X86_REG_EBP: POST_STAGE})
+        assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT
+        assert m.emu.reg_read(UC_X86_REG_ECX) == int(alpha)
+        m.run(0x1B2F4A, {0x1B2F4F}, regs={UC_X86_REG_EBP: POST_STAGE})
+        assert m.emu.reg_read(UC_X86_REG_ECX) == (0x0D if alpha or m is stock else 0x34)
+
+    draw(stock, RENDER_SCENE, False)
+    draw(patched, RENDER_SCENE, False)
+    patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    for gone in (remove, destroy):
+        set_project(patched, PROJECT, GAME_SCENE, {"srp_renderer_v011w": profile(200)})
+        insert(patched, PROJECT)
+        draw(patched, RENDER_SCENE, True)
+        draw(patched, LOBBY_SCENE, False)
+        gone(patched, PROJECT)
+        draw(patched, RENDER_SCENE, False)
+    print("  ok temporal AA compiler, jitter, resolve and history across marked scene, lobby and unload")
+
+
+def check_aberration(stock, patched):
+    """Compile the last pass and follow the renderer's choice of effect and technique."""
+    for m in (stock, patched):
+        compile_stubs(m)
+    for caching in (0, 1):
+        for index in range(8):
+            start = 0x1B5920 + 0x140 * index
+            native, = run_compile(stock, start, caching)
+            expected = [native]
+            if index == 4:
+                expected.append([(*e[:4], "aberration_v011w", e[5]) if e[0] == "begin_pass" else e for e in native])
+            assert run_compile(patched, start, caching) == expected, index
+
+    def draw(m, scene, alpha):
+        post_stage(m, scene)
+        m.stubs = {}
+        for index in range(8):
+            slot = 0x3A + index
+            m.w(POST_STAGE + 4 * slot, EFFECT + index * 0x100)
+            m.run(0x1B33E8, {0x1B33EE}, regs={UC_X86_REG_EDX: slot, UC_X86_REG_EBP: POST_STAGE})
+            assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT + index * 0x100
+            assert m.emu.reg_read(UC_X86_REG_ECX) == int(alpha and index == 4)
+
+    draw(stock, RENDER_SCENE, False)
+    draw(patched, RENDER_SCENE, False)
+    patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    for gone in (remove, destroy):
+        set_project(patched, PROJECT, GAME_SCENE, {"srp_renderer_v011w": profile(200)})
+        insert(patched, PROJECT)
+        draw(patched, RENDER_SCENE, True)
+        draw(patched, LOBBY_SCENE, False)
+        gone(patched, PROJECT)
+        draw(patched, RENDER_SCENE, False)
+    print("  ok all eight final effects, radial aberration only on the marked scene, lobby and unload")
 
 
 def post_stage(m, drawn):
@@ -392,9 +516,20 @@ def post_stage(m, drawn):
     m.w(BACKEND_SLOT, BACKEND)
 
 
-def blend_apply(m, drawn, index):
+def blend_apply(m, drawn, index, quality=3, grain=1):
     post_stage(m, drawn)
-    m.run(0x1B2A35, {0x1B2A3E}, regs={UC_X86_REG_EBP: POST_STAGE, UC_X86_REG_EAX: index})
+    options = HEAP + 0x392000
+    m.w(0x2260498, options)
+    m.w(options + 0xDC, quality)
+    frame = bytearray(0x400)
+    struct.pack_into("<4f", frame, 0x68, 0.25, 0.75, 0.06, 1.0)
+    struct.pack_into("<If", frame, 0x318, grain, 0.09)
+    _, sp = m.run(0x1B2A35, {0x1B2A3E}, regs={UC_X86_REG_EBP: POST_STAGE, UC_X86_REG_EAX: index}, frame=bytes(frame))
+    if m.emu.reg_read(UC_X86_REG_ECX) == 1:
+        struct.pack_into("<f", frame, 0x70, 0.09 if grain and quality else 0.0)
+        frame[0x318] = 0
+        frame[0x324] = 1
+    assert m.emu.mem_read(sp, len(frame)) == frame, "phase, scale, vignette and last pass"
     assert m.emu.reg_read(UC_X86_REG_EAX) == BLENDS[index], "EAX the blend of the index"
     return m.emu.reg_read(UC_X86_REG_ECX)
 
@@ -426,6 +561,8 @@ def check_post(stock, patched):
     assert all(blend_apply(patched, LOBBY_SCENE, i) == 0 for i in BLENDS), "the lobby's post"
     assert blend_constants(patched, LOBBY_SCENE) == [], "the lobby's constants"
     assert all(blend_apply(patched, RENDER_SCENE, i) == 1 for i in BLENDS), "0.11e's post on the marked scene"
+    for quality, enabled in ((0, 1), (2, 0), (1, 1)):
+        assert blend_apply(patched, RENDER_SCENE, 0, quality, enabled) == 1
     rounded = tuple(tuple(round(x, 5) for x in p) for p in PACKED)
     assert blend_constants(patched, RENDER_SCENE) == [("filmic_0", True, rounded[0]), ("filmic_1", True, rounded[1])]
     remove(patched, PROJECT)
@@ -470,7 +607,7 @@ def check_skylight_compile(stock, patched):
     for m in (stock, patched):
         m.stubs = {}
     print("  ok effect_skylight::compile (building, caching): techniques 0..1 the original's, 2..3 their twins with"
-          " ps skylight_v011w (every texture and state the same), twice")
+          " ps skylight_v011w (0.11e noise, all other textures and states unchanged), twice")
 
 
 def ambient_stage(m, drawn):
@@ -598,7 +735,7 @@ def check_clouds_compile(stock, patched):
                     assert ours[3 + original] == want, (name, original)
         print(f"  ok effect_atmosphere_clouds{name}::compile (building, caching): techniques 0..2 the original's,"
               " 3..5 their twins, 3 with ps atmosphere_clouds_alpha_blend_v011w and 4 with"
-              " atmosphere_clouds_modulate_v011w (every texture and state the same), twice")
+              " atmosphere_clouds_modulate_v011w (0.11e noise, all other textures and states unchanged), twice")
     for m in (stock, patched):
         m.stubs = {}
 
@@ -1004,6 +1141,8 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     check_post_compiles(stock, patched)
     check_post(stock, patched)
+    check_temporal(stock, patched)
+    check_aberration(stock, patched)
     stock, patched = Machine(original), Machine(bytes(built))
     check_skylight_compile(stock, patched)
     check_skylight(stock, patched)

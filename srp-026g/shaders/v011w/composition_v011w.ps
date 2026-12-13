@@ -21,6 +21,7 @@
 	row_major float4x4	view_to_shadow;		// c26
 	float		use_rain;					// c30
 	float		rain_density;
+	float4		direct_translucency_color;	// c31, linear RGB and intensity
 
 cbuffer static_globals
 {
@@ -54,6 +55,8 @@ Texture2D			t_position;
 Texture2D			t_diffuse_accumulation;
 Texture2D			t_specular_accumulation;
 Texture2D			t_sun_shadow_and_scattering;
+
+#include "transmitted_light.h"
 
 struct composition_output
 {
@@ -115,19 +118,20 @@ composition_output main( float4 hpos : SV_POSITION, float2 tc : TEXCOORD0 )
 		sun_diffuse			= encode( light_color*diffuse )*sun_shadow.x;
 		sun_specular		= encode( light_color*specular )*sun_shadow.x;
 	}
-	if ( 0.001f < parameters.z )
+	if ( parameters.z > 0.f )
 	{
-		float3	light		= max( dot( normal, light_direction ), 0.f )*light_color*sun_shadow.y*parameters.z
-							+ parameters.z*0.02f*light_color;
-		float3	world_normal	= mul( (float3x3)m_V2W, normal );
-		float	up			= world_normal.y*rsqrt( dot( world_normal, world_normal ) );
-		light				+= saturate( -up )*parameters.z*(-up*eye_direction.y);
-		translucency		= encode( light );
-
+		// 0.11e stage_translucency cubes the original sun colour. The
+		// environment supplies RGB raised to 2.2, before intensity.
+		float3	sun			= pow( abs( direct_translucency_color.rgb ), 3.f/2.2f )*direct_translucency_color.w;
+		// At quality zero the donor samples visibility instead of blocker depth.
+		float	attenuation	= LIGHTING_QUALITY == 3 ? sun_shadow.y : sun_shadow.x;
+		translucency		= encode( transmitted_light( normal, normalize( position ), light_direction,
+													sun, parameters.z, attenuation ).rgb );
 	}
 #endif // SUN
 
-	float3	specular_color	= parameters.w;
+	// Alpha stores transmission in place of specular strength on thin materials.
+	float3	specular_color	= parameters.z > 0.f ? 1.f : parameters.w;
 #if LIGHTING_QUALITY == 3
 	{
 		float	edge		= pow5( 1.f - saturate( dot( normal, normalize( -position ) ) ) );

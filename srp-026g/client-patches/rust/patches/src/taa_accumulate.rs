@@ -39,6 +39,9 @@ static PLACE: AtomicU32 = AtomicU32::new(0);
 
 /// `taa.jitter_offsets`: this frame's place, the next of the eight.
 pub fn on_jitter(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if crate::v011w_render::uses_two_samples(ctx, render_stage::StageSite::Jitter) {
+        return Flow::Continue;
+    }
     let place = (PLACE.load(Ordering::Relaxed) + 1) % PLACES.len() as u32;
     PLACE.store(place, Ordering::Relaxed);
     render_stage::set_jitter(ctx, PLACES[place as usize]);
@@ -113,6 +116,9 @@ pub fn on_frame_index(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// `postprocess.history_source`: the history is the resolved picture.
 pub fn on_history_source(ctx: &mut Context<'_>) -> Flow<TaaAccumulateOnHistorySourceExit> {
     HISTORY.with(ctx.thread(), |history| history.transition(Event::Copy));
+    if crate::v011w_render::uses_two_samples(ctx, render_stage::StageSite::HistorySource) {
+        return Flow::Continue;
+    }
     render_stage::history_from_resolve(ctx);
     Flow::Exit(TaaAccumulateOnHistorySourceExit::Chosen)
 }

@@ -374,6 +374,8 @@ enum Twins {
     Motion,
     Sphere,
     Scattering,
+    Temporal,
+    Aberration,
     PostBlend,
     Skylight,
     Clouds,
@@ -631,6 +633,78 @@ pub fn on_post_blend_11_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRen
     }
 }
 
+/// The alpha resolve needs exactly two opposite offsets and the
+/// previous input, as supplied by the stock engine.
+pub(crate) fn uses_two_samples(ctx: &Context<'_>, site: StageSite) -> bool {
+    matches!(look(ctx, site), Look::V011w(Profile { post: Post::Filmic(_), .. }))
+}
+
+pub fn on_temporal_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::TemporalPass, PassSite::Temporal, Twins::Temporal, c"temporal_antialiasing_v011w");
+    Flow::Continue
+}
+
+pub fn on_temporal_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnTemporalCompiledExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::TemporalEnd);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Temporal)) {
+        End::Twins => Flow::Exit(vostok::V011WRenderOnTemporalCompiledExit::Begin),
+        End::Return => Flow::Continue,
+    }
+}
+
+pub fn on_temporal_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnTemporalApplyExit> {
+    if uses_two_samples(ctx, StageSite::TemporalApply) {
+        render_stage::apply_technique(ctx, ApplySite::Temporal, render_stage::POST_V011W);
+        return Flow::Exit(vostok::V011WRenderOnTemporalApplyExit::Apply);
+    }
+    Flow::Continue
+}
+
+/// 0.11e shifts red and blue radially after motion blur. The amount
+/// comes from the weather and the game's own last-pass constant upload.
+pub fn on_aberration_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::AberrationPass, PassSite::Aberration, Twins::Aberration, c"aberration_v011w");
+    Flow::Continue
+}
+
+pub fn on_aberration_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnAberrationCompiledExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::AberrationEnd);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Aberration)) {
+        End::Twins => Flow::Exit(vostok::V011WRenderOnAberrationCompiledExit::Begin),
+        End::Return => Flow::Continue,
+    }
+}
+
+pub fn on_aberration_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnAberrationApplyExit> {
+    if render_stage::aberration_only(ctx)
+        && let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::AberrationApply)
+    {
+        render_stage::apply_technique(ctx, ApplySite::Aberration, render_stage::POST_V011W);
+        return Flow::Exit(vostok::V011WRenderOnAberrationApplyExit::Apply);
+    }
+    Flow::Continue
+}
+
+fn bind_grain(ctx: &Context<'_>, site: CompileSite) -> Flow<NoExit> {
+    let compiler = effect_compile::compiler_id(ctx, site);
+    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::PostBlend) {
+        effect_compile::bind_grain(ctx, site);
+    }
+    Flow::Continue
+}
+
+pub fn on_post_blend_00_grain(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    bind_grain(ctx, CompileSite::PostBlend00Grain)
+}
+
+pub fn on_post_blend_10_grain(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    bind_grain(ctx, CompileSite::PostBlend10Grain)
+}
+
+pub fn on_post_blend_11_grain(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    bind_grain(ctx, CompileSite::PostBlend11Grain)
+}
+
 /// A post blend's technique begins its pass: the twin's with 0.11e's post.
 pub fn on_post_blend_00_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
     twin_pass(ctx, CompileSite::PostBlend00Pass, PassSite::PostBlend00, Twins::PostBlend, POST_PS);
@@ -816,6 +890,7 @@ pub fn on_copy_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnCopyApp
 pub fn on_post_blend_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnPostBlendApplyExit> {
     match look(ctx, StageSite::PostBlendApply) {
         Look::V011w(Profile { post: Post::Filmic(_), .. }) => {
+            render_stage::prepare_alpha_post(ctx);
             render_stage::apply_technique(ctx, ApplySite::PostBlend, render_stage::POST_V011W);
             Flow::Exit(vostok::V011WRenderOnPostBlendApplyExit::Apply)
         }

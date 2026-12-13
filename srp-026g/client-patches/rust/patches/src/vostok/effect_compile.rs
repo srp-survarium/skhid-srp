@@ -122,6 +122,11 @@ pub enum CompileSite {
     ScatteringTablesPass,
     /// `scattering.sky_pass`: its technique 1's begin_pass.
     ScatteringSkyPass,
+    TemporalPass,
+    TemporalEnd,
+    /// effect_aberration_and_sharpen<1,0,0>, before begin_pass and after end_technique.
+    AberrationPass,
+    AberrationEnd,
     /// `post_blend_<ab>.compiled`: effect_complex_post_process_blend<a,b>::compile's epilogue.
     PostBlend00End,
     PostBlend10End,
@@ -130,6 +135,10 @@ pub enum CompileSite {
     PostBlend00Pass,
     PostBlend10Pass,
     PostBlend11Pass,
+    /// `post_blend_<ab>.grain`: the open pass before t_frame_color.
+    PostBlend00Grain,
+    PostBlend10Grain,
+    PostBlend11Grain,
     /// `skylight.compiled`: effect_skylight::compile's epilogue.
     SkylightEnd,
     /// `skylight.pass_<n>`: its technique n's begin_pass.
@@ -212,12 +221,19 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::SphereEnd => raw::site::probe_lighting_0001_compiled::compiler(ctx),
             CompileSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::compiler(ctx),
             CompileSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::compiler(ctx),
+            CompileSite::TemporalPass => raw::site::temporal_pass::compiler(ctx),
+            CompileSite::TemporalEnd => raw::site::temporal_compiled::compiler(ctx),
+            CompileSite::AberrationPass => raw::site::aberration_pass::compiler(ctx),
+            CompileSite::AberrationEnd => raw::site::aberration_compiled::compiler(ctx),
             CompileSite::PostBlend00End => raw::site::post_blend_00_compiled::compiler(ctx),
             CompileSite::PostBlend10End => raw::site::post_blend_10_compiled::compiler(ctx),
             CompileSite::PostBlend11End => raw::site::post_blend_11_compiled::compiler(ctx),
             CompileSite::PostBlend00Pass => raw::site::post_blend_00_pass::compiler(ctx),
             CompileSite::PostBlend10Pass => raw::site::post_blend_10_pass::compiler(ctx),
             CompileSite::PostBlend11Pass => raw::site::post_blend_11_pass::compiler(ctx),
+            CompileSite::PostBlend00Grain => raw::site::post_blend_00_grain::compiler(ctx),
+            CompileSite::PostBlend10Grain => raw::site::post_blend_10_grain::compiler(ctx),
+            CompileSite::PostBlend11Grain => raw::site::post_blend_11_grain::compiler(ctx),
             CompileSite::SkylightEnd => raw::site::skylight_compiled::compiler(ctx),
             CompileSite::SkylightPass0 => raw::site::skylight_pass_0::compiler(ctx),
             CompileSite::SkylightPass1 => raw::site::skylight_pass_1::compiler(ctx),
@@ -348,6 +364,8 @@ pub enum PassSite {
     ScatteringTables,
     /// `scattering.sky_pass`: its technique 1.
     ScatteringSky,
+    Temporal,
+    Aberration,
     /// `post_blend_<ab>.pass`: effect_complex_post_process_blend<a,b>'s technique.
     PostBlend00,
     PostBlend10,
@@ -378,6 +396,8 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::Motion => raw::site::motion_blur_pass_0::frame(ctx),
             PassSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::frame(ctx),
             PassSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::frame(ctx),
+            PassSite::Temporal => raw::site::temporal_pass::frame(ctx),
+            PassSite::Aberration => raw::site::aberration_pass::frame(ctx),
             PassSite::PostBlend00 => raw::site::post_blend_00_pass::frame(ctx),
             PassSite::PostBlend10 => raw::site::post_blend_10_pass::frame(ctx),
             PassSite::PostBlend11 => raw::site::post_blend_11_pass::frame(ctx),
@@ -437,6 +457,16 @@ pub fn bind_composition_sun_shadow(ctx: &Context<'_>, composition: Composition, 
     // and keeps them by name.
     unsafe {
         raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), c"$user$sun_shadow_and_scattering".as_ptr().cast(), esi, u32::MAX, esi, 1.0, esi)
+    }
+}
+
+/// Bind the 0.11e noise tile before the post blend's first input.
+pub fn bind_grain(ctx: &Context<'_>, site: CompileSite) {
+    let compiler = compiler(ctx, site);
+    // SAFETY: the live effect compiler has begun this pass on the resource
+    // thread. Both names are static, with the same binding as engine/bokeh_image.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_grain_noise".as_ptr().cast(), c"engine/noise_64x64_v011w".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 1);
     }
 }
 

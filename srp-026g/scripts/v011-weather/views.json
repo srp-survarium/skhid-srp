@@ -1,5 +1,5 @@
 {
-  "capture": {"size": "1280x720", "wait_ms": 20000, "user_cfg": {"r_texture_quality": "2", "r_ambient_occlusion_quality": "2", "r_motion_blur_quality": "3", "r_antialiasing_method": "0"}, "settle": "time"},
+  "capture": {"size": "1280x720", "wait_ms": 20000, "user_cfg": {"r_texture_quality": "2", "r_ambient_occlusion_quality": "2", "r_motion_blur_quality": "3", "r_antialiasing_method": "2"}, "settle": "time"},
   "poses": [
     {"name": "factory_upper", "position": [-7.764, 15.5, -31.853], "yaw": 180.0, "pitch": -6.8, "hfov": 90, "settle_ms": 6000},
     {"name": "hospital_east_path", "position": [-45, 7.28, 0], "yaw": -101.3, "pitch": 0.0, "hfov": 90, "settle_ms": 6000},

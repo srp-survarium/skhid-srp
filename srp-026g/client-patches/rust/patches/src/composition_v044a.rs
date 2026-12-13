@@ -314,11 +314,13 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<vostok::CompositionV044AOnTec
     Flow::Exit(vostok::CompositionV044AOnTechniqueExit::Apply)
 }
 
-/// stage_composition::execute's constants: the map's four on its scene.
+/// Upload only the constants used by the selected composition program.
 pub fn on_constants(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let scene = render_stage::drawn_scene(ctx, StageSite::CompositionConstants);
     if let Some(settings) = MAP.with(ctx.thread(), |map| map.drawn(scene)) {
         render_stage::set_composition_lighting(ctx, &settings.lighting());
+    } else if crate::v011w_render::uses_alpha_lighting(ctx, scene) {
+        render_stage::set_alpha_translucency(ctx);
     }
     Flow::Continue
 }

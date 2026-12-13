@@ -69,6 +69,10 @@ pub enum StageSite {
     TablesApply,
     /// `atmosphere.sky_apply`.
     SkyApply,
+    TemporalApply,
+    Jitter,
+    HistorySource,
+    AberrationApply,
     /// `postprocess.blend_apply`.
     PostBlendApply,
     /// `postprocess.blend_constants`.
@@ -121,6 +125,10 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::TablesDue => raw::site::atmosphere_tables_due::stage(ctx)?.context(),
             StageSite::TablesApply => raw::site::atmosphere_tables_apply::stage(ctx)?.context(),
             StageSite::SkyApply => raw::site::atmosphere_sky_apply::stage(ctx)?.context(),
+            StageSite::TemporalApply => raw::site::postprocess_temporal_apply::stage(ctx)?.context(),
+            StageSite::Jitter => raw::site::taa_jitter_offsets::renderer(ctx),
+            StageSite::HistorySource => raw::site::postprocess_history_source::stage(ctx)?.context(),
+            StageSite::AberrationApply => raw::site::postprocess_aberration_apply::stage(ctx)?.context(),
             StageSite::PostBlendApply => raw::site::postprocess_blend_apply::stage(ctx)?.context(),
             StageSite::PostBlendConstants => raw::site::postprocess_blend_constants::stage(ctx)?.context(),
             StageSite::ProbeNext => raw::site::env_probes_next::stage(ctx)?.stage()?.context(),
@@ -274,6 +282,8 @@ pub enum ApplySite {
     Drops,
     /// `atmosphere.tables_apply` (the scattering tables, technique 0).
     Tables,
+    Temporal,
+    Aberration,
     /// `postprocess.blend_apply` (the post blend of the index in EAX, technique 0).
     PostBlend,
     Motion,
@@ -296,6 +306,12 @@ pub fn apply_technique(ctx: &mut Context<'_>, site: ApplySite, technique: Techni
                 .map(|effect| effect.address()),
             ApplySite::Motion => raw::site::postprocess_motion_apply::stage(ctx)
                 .and_then(|stage| stage.motion_effect())
+                .map(|effect| effect.address()),
+            ApplySite::Temporal => raw::site::postprocess_temporal_apply::stage(ctx)
+                .and_then(|stage| stage.temporal_effect())
+                .map(|effect| effect.address()),
+            ApplySite::Aberration => raw::site::postprocess_aberration_apply::stage(ctx)
+                .and_then(|stage| stage.aberration_effect())
                 .map(|effect| effect.address()),
             ApplySite::PostBlend => raw::site::postprocess_blend_apply::stage(ctx)
                 .and_then(|stage| match ctx.reg(Reg::Eax) {
@@ -398,6 +414,30 @@ pub fn set_sky_technique(ctx: &Context<'_>, technique: Technique) {
 /// twin effect_complex_post_process_blend compiles of its one technique with
 /// `complex_post_process_blend_v011w_026g` (0.11e's equations on 0.26g's inputs).
 pub const POST_V011W: Technique = Technique::new(1);
+
+/// The effect vector at +E8h starts with pass 000. The renderer selected
+/// 100 when EDX is (E8h/4) + 4. Keep every other combination native.
+pub fn aberration_only(ctx: &Context<'_>) -> bool {
+    ctx.reg(Reg::Edx) == 0x3e
+}
+
+/// 0.11e grains the tone-mapped linear image before grading. Its phase
+/// comes from the same frame counter, its strength directly from the
+/// weather. Only this frame's copy loses the later 0.26g grain pass.
+pub fn prepare_alpha_post(ctx: &Context<'_>) {
+    let quality = post_process_quality().expect("render options");
+    // SAFETY: the live postprocess frame at blend_apply owns both the
+    // phase vector passed at 0x1B2B75 and the copy tested at 0x1B337D.
+    unsafe {
+        let frame = raw::site::postprocess_blend_apply::frame(ctx).expect("postprocess frame");
+        let enabled = frame.final_c().read() != 0 && quality > 0;
+        frame.grain_scale().write(if enabled { frame.grain_intensity().read() } else { 0.0 });
+        frame.final_c().write(0);
+        // All three donor post materials enable aberration. The native
+        // quality gate at 0x1B334A still determines whether it runs.
+        frame.final_a().write(1);
+    }
+}
 
 /// Sets 0.11e's two filmic constants for the bound post blend
 /// (`postprocess.blend_constants`): the hosts 0.26g registers at its
@@ -927,6 +967,26 @@ pub fn register_composition_lighting(ctx: &Context<'_>) {
     let [a, b, c, d] = COMPOSITION_HOST_NAMES.map(register_host);
     if let (Some(a), Some(b), Some(c), Some(d)) = (a, b, c, d) {
         COMPOSITION_HOSTS.with(ctx.thread(), |slot| *slot = Some(CompositionHosts([a, b, c, d])));
+    }
+}
+
+/// 0.11e uses sun RGB cubed for transmitted light, while direct light
+/// uses RGB raised to 2.2. Give the shader the unscaled linear RGB and
+/// intensity separately so a black sun needs no special handling.
+pub fn set_alpha_translucency(ctx: &Context<'_>) {
+    let host = COMPOSITION_HOSTS.with(ctx.thread(), |slot| slot.as_ref().expect("composition hosts").0[0]);
+    // SAFETY: EBP is the live stage at composition.constants. The frame
+    // owns its scene view and the inline environment until the draw ends.
+    let sun = unsafe {
+        let view = context(ctx, StageSite::CompositionConstants).and_then(|c| c.scene_view()).expect("scene view");
+        let env = view.environment();
+        [env.sun_red().read(), env.sun_green().read(), env.sun_blue().read(), env.sun_intensity().read()]
+    };
+    // SAFETY: EDI is the renderer backend after apply_pass. The same
+    // render thread registered this float4 host in the stage constructor.
+    unsafe {
+        let backend = raw::site::composition_constants::backend(ctx).expect("composition backend");
+        raw::engine_set_ps_constant(Some(host), Some(backend), sun.as_ptr());
     }
 }
 

@@ -61,8 +61,8 @@ def main():
     operations = [{'op': 'config_set', 'path': 'shaders/masks', 'values': {FAMILY: {'table': {'ps': MASK}}}}]
     operations.extend({'op': 'add_file', 'path': path} for path in files)
     manifest = {
-        'format_version': 1, 'id': 'v011e-radar-composition', 'version': '2', 'target_build': '0.26g',
-        'description': 'Vostok 0.11e sunlight and light resolve for 0.26g composition.',
+        'format_version': 1, 'id': 'v011e-radar-composition', 'version': '3', 'target_build': '0.26g',
+        'description': 'Vostok 0.11e sunlight, translucency and light resolve for 0.26g composition.',
         'operations': operations,
     }
     data = (json.dumps(manifest, indent=2) + '\n').encode()

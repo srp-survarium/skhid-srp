@@ -1676,6 +1676,8 @@ vostok::render::skylight_fill_frame	default_depth	0x10	u32	render_skylight's fil
 vostok::render::stage_postprocess	bloom_effect	0x74	ptr<vostok::render::res_effect>	effect_gather_bloom (0x1B25B0 and 0x1B296F)
 vostok::render::stage_postprocess	bloom_scale	0x318	ptr<vostok::render::constant_host>	bloom_parameters, the first host passed at 0x1B25C3
 vostok::render::stage_postprocess	bloom_color	0x31C	ptr<vostok::render::constant_host>	bloom_parameters1, the second host read by 0x1AF542
+vostok::render::stage_postprocess	temporal_effect	0xE4	ptr<vostok::render::res_effect>	effect_temporal_antialiasing, read at 0x1B2EC2
+vostok::render::stage_postprocess	aberration_effect	0xF8	ptr<vostok::render::res_effect>	effect_aberration_and_sharpen<1,0,0>, 0x1B33E8 with edx=3Eh
 vostok::render::stage_postprocess	blend_00	0xA4	ptr<vostok::render::res_effect>	its effect_complex_post_process_blend<0,0> (the constructor's 0x1B00CC; execute's blend index 0)
 vostok::render::stage_postprocess	blend_01	0xA8	ptr<vostok::render::res_effect>	the blend of index 1 (the constructor makes none)
 vostok::render::stage_postprocess	blend_10	0xAC	ptr<vostok::render::res_effect>	its effect_complex_post_process_blend<1,0> (0x1B00DC; index 2)
@@ -1702,6 +1704,9 @@ vostok::render::renderer_context	eye_ray_y	0x53AC	f32	s_eye_ray_corner's y
 vostok::render::renderer_context	eye_ray_z	0x53B0	f32	s_eye_ray_corner's z
 vostok::render::scene_view	environment	0x118	obj<vostok::render::environment_properties>	its environment record: stage_atmosphere::execute passes +118h to environment_sun_direction (0x1A4267..0x1A4276); stage_rain reads its +1D0h as the view's +2E8h
 vostok::render::environment_properties	sun_intensity	0x48	f32	the sun's intensity (stage_atmosphere::execute 0x1A42A6: to_sun_direction_parameter.w)
+vostok::render::environment_properties	sun_red	0x4C	f32	linear sun colour before multiplying by intensity (0x191FE3..0x192063)
+vostok::render::environment_properties	sun_green	0x50	f32	linear sun colour, green
+vostok::render::environment_properties	sun_blue	0x54	f32	linear sun colour, blue
 vostok::render::environment_properties	clouds_blend_mode	0xE8	u32	sky_clouds_blend_mode (the project reader 0x34E8CC): stage_atmosphere::execute applies technique 1 of its cloud effect when 0 (modulate), 0 when not (alpha blend) (cmp [ebx+0E8h],ecx / sete cl, 0x1A4E87)
 vostok::render::environment_properties	rayleigh_sun	0xB8	f32	atmosphere_rayleighSun_multiplier (the project reader 0x34E693); 0.26g's scattering-tables pass does not upload it (0x1A446A..0x1A44A7 send sun_intensity in its place); 0.10b/0.11e's atmosphere_parameters.x
 vostok::render::environment_properties	mie_sun	0xBC	f32	atmosphere_mieSun_multiplier (0x34E6C5); the tables pass's atmosphere_rayleigh_mie_parameters.y
@@ -2280,6 +2285,8 @@ vostok::render::shadow_target	texture	0x1C	ptr<vostok::render::res_texture>	a ca
 vostok::render::shadow_target	view	0x18	u32	its depth-stencil view (the clear 0x1736F1, the static draw's binding 0x17389D)
 vostok::render::shadow_loop_frame	stage	0x20	ptr<vostok::render::stage_shadow_direct>	stage_shadow_direct::execute's [esp+20h] in its cascade loops (0x17351F, 0x1736AF, 0x173A6D): the stage
 vostok::render::shadow_loop_frame	scroll	0x34	f32	in the scroll's loop, the cascade's scroll this frame, 3 f32 (0x1735BA..0x1735C6: the last kept origin less this frame's, the copy's constant)
+vostok::render::postprocess_frame	grain_scale	0x70	f32	z of image_grain_parameters at esp+68h, scaled by render width at 0x1B2518, passed to 0x1AFB10 at 0x1B2B75
+vostok::render::postprocess_frame	grain_intensity	0x31C	f32	authored image_grain_intensity in the frame copy of the environment (+20Ch, 0x34F399)
 vostok::render::postprocess_frame	has_lens_mask	0x17	u8	texture presence (setne 0x1B248C), tested before binding t_lensdirt
 vostok::render::postprocess_frame	bloom_ratio	0x340	f32	environment+230h (0x34F530), alpha bloom_scale
 vostok::render::postprocess_frame	bloom_red	0x348	f32	environment+238h (0x34F581), linear halo colour passed to 0x1AF500

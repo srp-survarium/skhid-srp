@@ -47,6 +47,11 @@ cbuffer	material_parameters
 	float3 	hue_matrix_component_y;
 	float3 	hue_matrix_component_z;
 
+#ifdef V011W_TRANSLUCENCY
+}
+cbuffer material_parameters1
+{
+#endif
 	float3  fuzziness_parameters;
 
 	float3  constant_diffuse_mask_color;
@@ -68,7 +73,9 @@ cbuffer	material_parameters
 
 	float 	ditail_texture_tile;
 
+#ifndef V011W_TRANSLUCENCY
 	float 	alpha_ref_parameter;
+#endif
 	float 	reflection_power;
 	float 	min_reflection_angle;
 
@@ -76,7 +83,9 @@ cbuffer	material_parameters
 	float 	fog_alpha;
 	float 	smoothness_multiplier;
 
+#ifndef V011W_TRANSLUCENCY
 	float 	wind_scale;
+#endif
 
 	//uniform float4	    	solid_diffuse_attenuation_color;		// diffuse attenuation color
 }

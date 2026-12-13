@@ -7092,8 +7092,9 @@ The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered a
 Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@10`), each drawn so,
 compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the
 sky, skylight and post (`../docs/notes/client_patch.md` section 3.143). The project's profile also selects
-the third deferred composition technique (`v011e-radar-composition@2`). It combines the sun and the
-other light buffers in 0.11e's square-root space. The native and London techniques keep their indices.
+the third deferred composition technique (`v011e-radar-composition@3`). It combines the sun and the
+other light buffers in 0.11e's square-root space. Thin surfaces use the original transmission
+term with the environment's sun colour and intensity. The native and London techniques keep their indices.
 
 
 - 0.11e fogs the geometry in two passes of `effect_atmospheric_scattering`: it multiplies the frame by
@@ -7106,7 +7107,7 @@ other light buffers in 0.11e's square-root space. The native and London techniqu
   5's place and, at its god rays' entry, 4: the constants 0.11e sets for it (to_sun_direction_parameter as
   the geometry pass's (0, 1, 0, 1), inscatter_parameters, s_eye_ray_corner), target 37h
   and fill_surfaces as stage_atmosphere::execute's own pass. Once a frame; the sky stage never.
-- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@16` gives its
+- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@17` gives its
   file 0.11e's program, compiled from source for 0.26g's layout (`../shaders/v011w.sh`,
   `scripts/v011-weather/make_fog_pack.py`).
   Nothing else draws technique 4: no other map changes. The lobby's scene, unmarked projects and every
@@ -7167,8 +7168,12 @@ cones for a material with `srp_cone_v011w`: Vostok (v0.11)'s ported/v011w one; t
 Nothing a match computes. Checked with `check_v011w_render_026g.py` (Unicorn, original and patched exe) and
 the patch crate's tests. Both packs and the profile edit ship with the executable. With main's later renderer: the view depth in 32 bits (patch
 343) is read as a float by 0.11e's programs, as R16_FLOAT was; the sun's shadow (341) is no stage of this patch;
-the temporal anti-aliasing (347): its sites in stage_postprocess::execute (0x1B2F19, 0x1B2F4A) come after the
-blend (0x1B2A35) and the gamma copy (0x1B2DAB), so it works on 0.11e's post's picture (the pairs were shot with it off).
+the filmic profile supplies the grain texture to the three post blends and moves grain ahead of grading.
+The last pass applies the weather's radial aberration. The temporal AA option still controls whether
+the stage runs. On a filmic scene, patch 347 leaves the two stock jitter offsets and the original
+history source in place. The second technique of the temporal effect blends the two samples.
+The other scenes keep their eight offsets and accumulated history.
+
 ## Face choice (patch 123, unreleased)
 
 0.26g draws every character with one head, `gameplay/bodyparts/default`'s `body_parts.head`. With

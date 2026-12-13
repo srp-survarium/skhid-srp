@@ -4,16 +4,17 @@
 
 uniform float4 filmic_tonemap_packed_parameters_0;
 uniform float4 filmic_tonemap_packed_parameters_1;
-uniform float4 image_grain_parameters;		// w: the vignette's power
+uniform float4 image_grain_parameters;		// xy: tile phase, z: intensity, w: vignette
 
+Texture2D	t_grain_noise;
 Texture2D	t_frame_color;
 Texture3D	t_color_grading_lut;
 Texture2D	t_frame_luminance;
 Texture2D	t_light_scattering_result;
 Texture2D	t_bloom_combine;
 
-#if CONFIG_USE_BOKEH_DOF
 #include "gbuffer.h"
+#if CONFIG_USE_BOKEH_DOF
 #include "dof_functions.h"
 Texture2D t_bokeh_image;
 float4 bokeh_dof_parameters;
@@ -68,6 +69,20 @@ float4 main( v2p_post I ) : SV_TARGET
 	// 0.11e's dark desaturation after the curve
 	float lum				= dot(float3(0.3f, 0.7f, 0.2f), color);
 	color					= lerp(lum * float3(0.8f, 0.8f, 1.4f), color, saturate(lum * filmic_tonemap_packed_parameters_1.w + 0.21f));
+
+	// 0.11e grained_color runs between the filmic curve and the LUT.
+	// Undo the curve's built-in gamma for this operation only.
+	if (image_grain_parameters.z > 0.f)
+	{
+		float3 linear_color = pow(abs(color), 2.2f);
+		float2 tile = screen_res.xy * (uv + image_grain_parameters.xy * 2.f - 1.f) / 64.f;
+		// On the sky sample the tile's 4x4 averages at one texel per
+		// pixel. Keep its mean without the full-resolution shimmer.
+		bool sky = gbuffer_read_frame_depth(uv) >= 0.99f * near_far_invn_invf.y;
+		float3 noise = t_grain_noise.SampleLevel(s_nofilter, sky ? tile * 4.f : tile, sky ? 2 : 0).rgb;
+		float3 amount = pow(linear_color, 0.6f) * image_grain_parameters.z;
+		color = pow(saturate(linear_color + noise * amount), 1.f / 2.2f);
+	}
 
 	// the grading, indexed in gamma space as 0.11e's, back to linear
 	color					= t_color_grading_lut.SampleLevel(s_material1, color * 15.0f / 16.0f + 0.5f / 16.0f, 0).rgb;

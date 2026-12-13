@@ -4,11 +4,11 @@
 usage: python3 -I make_edits.py <live folder> [<level prefix>...]
 
 <live folder> holds the projects of the ported maps at their game paths, as the content build has them
-where the list's row is. <level prefix>: the levels covered (default v011e_ v011w_: every port of 0.11e's
-maps). Prints the list's `set` entries for every environment whose grain is not stock day's (0.02 at
+where the list's row is. <level prefix>: the levels covered (default v011e_, the ports with
+0.26g's post process). Prints the list's `set` entries for every environment whose grain is not stock day's (0.02 at
 update frequency 1): 0.11e's own environments carry 0.08 to 0.09 at 2, which 0.26g adds last at four
-times stock (the owner, 2026-11-13: "always noisy in the distance"; 2026-12-11 on Evening (0.11): "sky is
-too dizzery").
+times stock (the owner, 2026-11-13: "always noisy in the distance"). The v011w_ projects
+use their own pre-grading grain and a quieter sky in complex_post_process_blend_v011w_026g.ps.
 """
 import json
 import os
@@ -22,7 +22,7 @@ STOCK = {'image_grain_intensity': 0.02, 'image_grain_update_frequency': 1}
 
 def main():
     live, *levels = sys.argv[1:]
-    levels = levels or ['v011e_', 'v011w_']
+    levels = levels or ['v011e_']
     edits = []
     root = os.path.join(live, 'projects')
     for level in sorted(os.listdir(root)):

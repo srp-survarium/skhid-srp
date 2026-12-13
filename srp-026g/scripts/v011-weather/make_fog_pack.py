@@ -1,10 +1,10 @@
 """make_fog_pack.py STOCK_DB ORIGINAL_DB OUT: the pack v011e-radar-fog, 0.11e's atmosphere programs for exe patch
 v011w_render: its additive geometry fog in 0.26g's own additive fog program, and its scattering tables,
-sky, skylight, probes, SSAO, clouds, bloom, lens flares, post and motion blur as the twin families the patch compiles (make_mie_rayleigh_texture_v011w,
+sky, skylight, probes, SSAO, clouds, bloom, lens flares, post, aberration, temporal AA and motion blur as the twin families the patch compiles (make_mie_rayleigh_texture_v011w,
 atmosphere_v011w, skylight_v011w, atmosphere_clouds_alpha_blend_v011w, atmosphere_clouds_modulate_v011w,
 environment_probe_sphere_v011w, environment_probe_box_v011w, ssao_accumulation_low_v011w, ssao_accumulation_high_v011w,
 gather_bloom_v011w, bloom_combine_v011w, lens_flares_v011w,
-motion_blur_v011w and the plain, DOF and
+aberration_v011w, temporal_antialiasing_v011w, motion_blur_v011w and the plain, DOF and
 textured bokeh forms of complex_post_process_blend_v011w on 0.26g's inputs, under the plain key);
 its gamma copy (copy_image_v011w_026g, pow(x, 1/(2.2*gamma)) where 0.26g's copy is sRGB-like); and 0.11e's light cones: its forward_volume_cone_base for vertex inputs 1..6 (forward_volume_cone_base_v011w_<n>,
 which the patch gives a marked cone material's passes) and the falloff its cones read and 0.26g has none of,
@@ -29,8 +29,12 @@ REPO = Path(__file__).resolve().parents[3]
 SHADERS = REPO / 'srp-026g/shaders'
 STOCK_DB_SHA = 'c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c'
 STOCK_SHA = 'd9334ae5a9c103f5a9b0569d2bb7f5d26705ce68451e02efc503b8d84a952a8a'   # 0.26g's add.ps file
-SPHERE_FALLOFF = {'textures/fx/sphere_falloff.dds': '7cb7da5821e77a34e0b0f579ad08c169f20a392b5459d26a154632b49ba8413f',
-                  'textures/fx/sphere_falloff.options': '382274d7d0b81c72a86a2a1e88d74f8c457329b92d1fa4786ef5aa3571f11d27'}
+DONOR_TEXTURES = {
+    'textures/engine/noise_64x64.dds': 'ffb8e574b8b4529f025d9c320e27cf1bf84e7e8f0995249f72ffff09b1e739b1',
+    'textures/engine/noise_64x64.options': '068bad0e3a75fd45b4185b1d38c441ebbf8e38a8580e7ea8e9aa5ac5d6980291',
+    'textures/fx/sphere_falloff.dds': '7cb7da5821e77a34e0b0f579ad08c169f20a392b5459d26a154632b49ba8413f',
+    'textures/fx/sphere_falloff.options': '382274d7d0b81c72a86a2a1e88d74f8c457329b92d1fa4786ef5aa3571f11d27',
+}
 
 
 def main():
@@ -56,22 +60,26 @@ def main():
                  + build('--twin-of', 'bloom_combine', 'bloom_combine')
                  + build('--twin-of', 'lens_flares', 'lens_flares')
                  + build('--twin-of', 'motion_blur', 'motion_blur')
+                 + build('--twin-of', 'aberration', 'aberration')
+                 + build('--twin-of', 'temporal_antialiasing', 'temporal_antialiasing')
                  + build('--cone') + build('--copy'))
         for name in [path, *twins]:
             (out / 'files' / name).parent.mkdir(parents=True, exist_ok=True)
             (out / 'files' / name).write_bytes(Path(tmp, 'built', name).read_bytes())
-        for name, digest in SPHERE_FALLOFF.items():
+        for name, digest in DONOR_TEXTURES.items():
             subprocess.run([dbgrab, str(original_db), 'get', name, f'{tmp}/original'], check=True, stdout=subprocess.DEVNULL)
             data = Path(tmp, 'original', name.replace('/', '__')).read_bytes()
             assert hashlib.sha256(data).hexdigest() == digest, f'not 0.11e\'s {name}'
-            (out / 'files' / name).parent.mkdir(parents=True, exist_ok=True)
-            (out / 'files' / name).write_bytes(data)
-        twins += list(SPHERE_FALLOFF)
+            # The stock last pass still uses 0.26g's noise on every other map.
+            dest = name.replace('noise_64x64.', 'noise_64x64_v011w.')
+            (out / 'files' / dest).parent.mkdir(parents=True, exist_ok=True)
+            (out / 'files' / dest).write_bytes(data)
+            twins.append(dest)
     pack = {
-        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '16', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'v011e-radar-fog', 'version': '17', 'target_build': '0.26g',
         'description': "0.11e's atmosphere for exe patch v011w_render: its additive geometry fog in 0.26g's own "
                        "additive fog program (technique 4 of effect_atmospheric_scattering, which only the patch "
-                       "draws), its scattering tables, sky, skylight, probes, SSAO, clouds, bloom, lens flares, post and motion blur as the twin families the patch compiles, "
+                       "draws), its scattering tables, sky, skylight, probes, SSAO, clouds, bloom, lens flares, post, aberration, temporal AA and motion blur as the twin families the patch compiles, "
                        "and its light cones (their program for vertex inputs 1 to 6 and textures/fx/sphere_falloff)",
         'requires': [], 'base_db_sha256': STOCK_DB_SHA,
         'operations': [{'op': 'replace_file', 'path': path, 'base_sha256': STOCK_SHA}]

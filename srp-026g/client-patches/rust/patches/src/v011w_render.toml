@@ -73,6 +73,33 @@ handler = "on_post_blend_10_pass"
 site = "post_blend_11.pass"
 handler = "on_post_blend_11_pass"
 [[hook]]
+site = "post_blend_00.grain"
+handler = "on_post_blend_00_grain"
+[[hook]]
+site = "post_blend_10.grain"
+handler = "on_post_blend_10_grain"
+[[hook]]
+site = "post_blend_11.grain"
+handler = "on_post_blend_11_grain"
+[[hook]]
+site = "temporal.pass"
+handler = "on_temporal_pass"
+[[hook]]
+site = "temporal.compiled"
+handler = "on_temporal_compiled"
+[[hook]]
+site = "postprocess.temporal_apply"
+handler = "on_temporal_apply"
+[[hook]]
+site = "aberration.pass"
+handler = "on_aberration_pass"
+[[hook]]
+site = "aberration.compiled"
+handler = "on_aberration_compiled"
+[[hook]]
+site = "postprocess.aberration_apply"
+handler = "on_aberration_apply"
+[[hook]]
 site = "postprocess.blend_apply"
 handler = "on_post_blend_apply"
 [[hook]]
