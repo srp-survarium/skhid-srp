@@ -27,8 +27,13 @@ udp-transport = { workspace = true }
 match-server = { path = "../match-server" }
 web-server = { path = "../web-server" }
 
-# The test bot's sign-in (`src/bot.rs`): TLS, as the client does it.
-openssl = { workspace = true }
+# `srp_offline` (`src/offline.rs`): the offline key, the server game data and the bots' map files it makes.
+sign-in-cipher = { workspace = true }
+resources-db = { workspace = true }
+mapdata = { path = "../../crates/mapdata" }
+
+# The test bot's password digest (`src/bot.rs`).
+sha1 = { workspace = true }
 
 [dev-dependencies]
 # `SessionStore::sign_in` by a user name as text, for the tests.

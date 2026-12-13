@@ -10,6 +10,7 @@
 //! and Modes boards (`plays`): the period's matches added up by map and mode,
 //! kept by the history until a match is written ([`MatchHistory::plays`]).
 
+use sha2::Digest as _;
 use serde_json::{Value, json};
 use std::time::Instant;
 
@@ -51,7 +52,7 @@ pub(crate) const SET_MARK_PATH: &str = "/stats/set-bonus.png";
 fn script_url() -> &'static str {
     static URL: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     URL.get_or_init(|| {
-        let digest: String = openssl::sha::sha256(SCRIPT)[..6]
+        let digest: String = sha2::Sha256::digest(SCRIPT)[..6]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();

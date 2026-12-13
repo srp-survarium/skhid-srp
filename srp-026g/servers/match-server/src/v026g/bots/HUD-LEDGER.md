@@ -33,10 +33,13 @@ The match clock. Blackout keeps it.
 
 ## `NextBattery`
 
-Timed batteries: the message that a battery spawned, and when the next is due.
+Timed batteries: the message that a battery spawned (to everyone, no place), the match clock, and the mode's period.
+No HUD shows the rule's due time (`m_next_spawn_time_ms`); the bots do not read it.
 
-- `MatchView::next_battery` → `ObjectiveMap::clock` → Station (`plays/station.rs`). Phase 4 replaces the due time by the
-  cadence a human can see (the last spawn message + 60 ± 10 s).
+- `MatchView::battery_clock` (the rule's start, `vi_spawn_time` and `vi_spawn_variation`, the batteries announced so far:
+  `game/driven.rs` from the world, the stand-in from its rule) → `ObjectiveMap::clock` (the next battery's mark: the rule's
+  tick puts battery `k` `k` periods after the start, give or take the variation) → Station (`plays/station.rs`: when to
+  go, and that the awaited battery came).
 
 ## `KillFeed`
 
@@ -60,9 +63,15 @@ Teammates' positions and their death spots. Blackout keeps them.
 
 ## `Minimap`
 
-Spotted enemies and the charging stations on the minimap. Blackout hides it. The inventory for this ledger found no
-input of the bots read from it apart from what the other lines name (the battery marks are their own line); a spotted
+Spotted enemies and the charging stations on the minimap. Blackout hides it. Apart from the stations below, the inventory for this
+ledger found no input of the bots read from it beyond what the other lines name (the battery marks are their own line); a spotted
 enemy is the bot's own sight or a callout (`sense.rs`, `know.rs`).
+
+- Timed batteries: the minimap shows only the stations in play, from the match's start (the rule's `on_match_ready`
+  0x315450 lists them, `fill_match_hud_state` 0x315F70 hands them to the HUD, `update_minimap_objects` 0x238CC9 draws
+  them). `MatchView::stations_in_play`, the game's own draw from the match id (`mapdata::stations::draw`, checked on
+  live recordings: `crates/mapdata/tests/station_draw_recordings.rs`), set once the map is loaded (`game/driven.rs`) →
+  Station (`plays/station.rs`: only those stations are waited at).
 
 ## `BatteryMarks`
 

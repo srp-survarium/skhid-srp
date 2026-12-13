@@ -35,6 +35,7 @@ mod items;
 mod level_stats;
 mod map_plays;
 mod mode_intro;
+pub mod offline;
 mod presets;
 mod faces;
 mod results;
@@ -200,6 +201,9 @@ const MIGRATIONS: &[&str] = &[
     history::PLAY_MIGRATION,
     // 34: the names an account gave its loadouts (`item_names`).
     item_names::LOADOUTS_MIGRATION,
+    // 35: offline mode: the real server's cutoffs, srp_offline's journal and
+    // logins (`offline`).
+    offline::MIGRATION,
 ];
 
 /// The child tables of an account, children of children first.
@@ -522,6 +526,15 @@ impl GameRepository for MemoryGameRepository {
 pub struct SqliteGameRepository {
     connection: Connection,
     path: PathBuf,
+    history: History,
+}
+
+/// Whether a repository keeps the match history.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum History {
+    Kept,
+    /// `srp_offline`'s: offline matches never enter a history (`docs/notes/offline-mode.md`).
+    NotKept,
 }
 
 impl SqliteGameRepository {
@@ -533,7 +546,16 @@ impl SqliteGameRepository {
         Ok(Self {
             connection,
             path: path.to_owned(),
+            history: History::Kept,
         })
+    }
+
+    /// The same, keeping no match history: `srp_offline`'s.
+    pub fn without_history(self) -> Self {
+        Self {
+            history: History::NotKept,
+            ..self
+        }
     }
 
     /// `<dir>/srp.db`, the directory made if missing.
@@ -732,6 +754,7 @@ impl GameRepository for SqliteGameRepository {
                         face: Default::default(),
                         item_names: Default::default(),
                         loadout_names: Default::default(),
+                        offline_cutoff: None,
                     },
                 ))
             })?;
@@ -754,6 +777,7 @@ impl GameRepository for SqliteGameRepository {
             account.skill_builds = skill_builds::load(&transaction, account_id)?;
             account.item_names = item_names::load(&transaction, account_id)?;
             account.loadout_names = item_names::load_loadouts(&transaction, account_id)?;
+            account.offline_cutoff = offline::load(&transaction, account_id)?;
             {
                 let mut statement = transaction.prepare_cached(
                     "SELECT faction, points FROM g26_reputations
@@ -954,11 +978,17 @@ impl GameRepository for SqliteGameRepository {
     }
 
     fn record_match(&mut self, record: &history::MatchRecord) -> Result<(), PersistError> {
-        history::record(&mut self.connection, record)
+        match self.history {
+            History::Kept => history::record(&mut self.connection, record),
+            History::NotKept => Ok(()),
+        }
     }
 
     fn history(&self) -> Result<Option<history::MatchHistory>, PersistError> {
-        history::MatchHistory::open(&self.path).map(Some)
+        match self.history {
+            History::Kept => history::MatchHistory::open(&self.path).map(Some),
+            History::NotKept => Ok(None),
+        }
     }
 }
 
@@ -1033,6 +1063,7 @@ fn write_account(
     skill_builds::save(transaction, account_id, &account.skill_builds)?;
     item_names::save(transaction, account_id, &account.item_names, &account.inventory)?;
     item_names::save_loadouts(transaction, account_id, &account.loadout_names)?;
+    offline::save(transaction, account_id, account.offline_cutoff)?;
     for (seq, &(faction, points)) in account.reputations.iter().enumerate() {
         transaction.execute(
             "INSERT INTO g26_reputations (account_id, seq, faction, points)

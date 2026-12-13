@@ -74,7 +74,10 @@ libc = "0.2"
 lzma-rust2 = { version = "0.22", default-features = false, features = ["std", "encoder", "optimization"] }
 num-derive = "0.4" # TODO: Remove
 num-traits = "0.2" # TODO: Remove
-openssl = "0.10"
+# Hashes, random bytes and base64 in pure Rust (the servers build for Windows too: `srp_offline`, docs/notes/offline-mode.md).
+base64 = "0.22"
+getrandom = { version = "0.2", features = ["std"] }
+sha1 = "0.10"
 argon2 = { version = "0.5", features = ["std"] }
 password-hash = { version = "0.5", features = ["getrandom"] }
 rusqlite = { version = "0.37", features = ["bundled"] }

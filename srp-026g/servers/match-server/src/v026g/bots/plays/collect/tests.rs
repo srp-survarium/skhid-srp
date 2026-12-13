@@ -640,6 +640,36 @@ fn fair() -> (Scenario, [Vec3; 3]) {
     (s, items)
 }
 
+/// Timed batteries: in the glance after a battery's message (Station's `look_s`, 2 s), while a mate is in a Station play (he
+/// looks for the battery first, `plays::station`), no new spawner search starts; the bot's own Station play does not count,
+/// a search running goes on, and after the glance the search starts with the mate still there.
+#[test]
+fn in_timed_batteries_a_spawner_search_waits_for_the_mates_at_the_stations() {
+    let (mut s, items) = fair();
+    s.view.mode = Mode::TimedBatteries;
+    s.battery(BatteryState::Free(items[1]));
+    s.battery(BatteryState::Free(items[2]));
+    let spawners = (0..3).map(TargetRef::Spawner).collect::<Vec<_>>();
+    assert_eq!(collects(&s), spawners);
+    s.team.stationed = vec![3];
+    assert_eq!(collects(&s), spawners, "no message: a mate at a station holds nothing");
+    s.team.announced = Some(crate::v026g::bots::know::Announced { placed: 2, at: s.view.clock - 1_900 });
+    assert!(collects(&s).is_empty(), "1.9 s after the message a mate at a station looks first");
+    s.team.stationed = vec![0];
+    assert_eq!(collects(&s), spawners, "its own Station play");
+    s.team.stationed = vec![3];
+    s.current = Some((PlayKind::Collect, TargetRef::Spawner(0), s.view.clock));
+    assert!(collects(&s).contains(&TargetRef::Spawner(0)), "{:?}", collects(&s));
+    s.current = None;
+    // The glance over (2 s after the message), the search starts with the mate still at his station.
+    s.view.clock += 100;
+    assert_eq!(collects(&s), spawners, "2.0 s after the message");
+    // The battery mode has no stations: the rule is timed batteries' alone.
+    s.view.clock -= 100;
+    s.view.mode = Mode::Batteries;
+    assert_eq!(collects(&s), spawners);
+}
+
 /// With the battery cheat off a bot goes only for the batteries its
 /// team knows of; while some are missing it looks at the spawners'
 /// spots (no more bots than batteries missing), a known battery first;

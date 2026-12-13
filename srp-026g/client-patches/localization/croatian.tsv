@@ -4512,6 +4512,8 @@ st_srp_mouse_lock_option	Zaključaj okomitu osjetljivost
 st_srp_mouse_vertical_option	Okomita osjetljivost
 st_srp_muzzle_slot	Nastavak cijevi
 st_srp_no_muzzle_flash	Bez bljeska
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Dostupni su samo mečevi protiv botova i privatne sobe.
 st_srp_optics	Optika
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Osvjetljenje dima i iskri.\n+ Na višim razinama više izvora svjetla osvjetljava dim.\n- Gusti dim više opterećuje grafičku karticu.

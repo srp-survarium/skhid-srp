@@ -14,5 +14,7 @@ wine=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#wineWow64Pa
 xvfb=$(nix build --no-link --print-out-paths --inputs-from . nixpkgs#xvfb-run)
 cd ..
 "$xvfb/bin/xvfb-run" -a "${PYTHON:-python3}" client/updater/tests/check_local_replay.py --wine "$wine/bin/wine"
+"$xvfb/bin/xvfb-run" -a "${PYTHON:-python3}" client/updater/tests/check_offline.py --wine "$wine/bin/wine"
 # The patch step, the earlier updaters' leftovers, and play_skhid.bat as make_client_026g.py writes it.
 (cd client/updater && SKHID_TEST_WINE="$wine/bin/wine" "${PYTHON:-python3}" tests/test_db_patches.py)
+(cd client/updater && SKHID_TEST_WINE="$wine/bin/wine" "${PYTHON:-python3}" tests/test_bot_data.py)

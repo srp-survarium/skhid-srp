@@ -69,14 +69,10 @@ const MAX_PLANS: usize = 256;
 pub(crate) struct Plans(Mutex<HashMap<String, (String, Instant)>>);
 
 impl Plans {
-    /// A new token for a preview of the plan `key`; `None` if the system
-    /// gave no random bytes (no confirm is offered then).
-    fn issue(&self, key: String) -> Option<String> {
+    /// A new token for a preview of the plan `key`.
+    fn issue(&self, key: String) -> String {
         let mut bytes = [0_u8; 16];
-        if let Err(error) = openssl::rand::rand_bytes(&mut bytes) {
-            log::error!("No random bytes for a moderation preview: {error}");
-            return None;
-        }
+        getrandom::getrandom(&mut bytes).expect("the system's random bytes");
         let token: String = bytes.iter().map(|byte| format!("{byte:02x}")).collect();
         let now = Instant::now();
         let mut plans = self.0.locked();
@@ -90,7 +86,7 @@ impl Plans {
             plans.remove(&oldest);
         }
         plans.insert(token.clone(), (key, now + PLAN_LIFE));
-        Some(token)
+        token
     }
 
     /// The plan `token` was issued for, the token used up: `None` for one
@@ -328,8 +324,7 @@ impl Web {
             lang.t("Check the change below, then press Apply. Nothing is changed until then.")
         };
         let plan = (!applied && !change.is_nothing() && reason.is_some())
-            .then(|| self.plans.issue(change.key()))
-            .flatten();
+            .then(|| self.plans.issue(change.key()));
         view.shown = Some(MoneyShown {
             card,
             confirmable: plan.is_some(),
@@ -457,8 +452,7 @@ impl Web {
                     lang.t("Check what would be taken below, then press Apply. Nothing is changed until then.")
                 };
                 let token = (!applied && reason.is_some())
-                    .then(|| self.plans.issue(take_key(account_id, &plan)))
-                    .flatten();
+                    .then(|| self.plans.issue(take_key(account_id, &plan)));
                 view.confirmable = token.is_some();
                 view.plan = Some((plan, token));
                 message

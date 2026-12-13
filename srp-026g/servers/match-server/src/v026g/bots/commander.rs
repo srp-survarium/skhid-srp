@@ -936,6 +936,23 @@ impl Bots {
             })
             .collect();
         self.teams[usize::from(team)].knowledge.searching = searching;
+        // The bots in a Station play now (timed batteries: they look for a battery just announced, `plays::collect`).
+        let stationed = self
+            .bots
+            .iter()
+            .flatten()
+            .filter(|b| b.team == team)
+            .filter(|b| b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Station))
+            .map(|b| b.place)
+            .collect();
+        self.teams[usize::from(team)].knowledge.stationed = stationed;
+        // Timed batteries: when the team first saw the batteries announced so far (a new count is a battery's message).
+        if let Some(placed) = view.battery_clock.map(|clock| clock.placed) {
+            let knowledge = &mut self.teams[usize::from(team)].knowledge;
+            if knowledge.announced.is_none_or(|announced| announced.placed != placed) {
+                knowledge.announced = Some(crate::v026g::bots::know::Announced { placed, at: view.clock });
+            }
+        }
         // [A192] The bots running Crossfire now, and on which choke.
         let crossfiring = self
             .bots

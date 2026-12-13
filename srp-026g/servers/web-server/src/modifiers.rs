@@ -7,6 +7,7 @@
 //! says what drops, whatever a release changes. The icons are the lobby's
 //! ([`crate::icons`]).
 
+use sha2::Digest as _;
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
 
@@ -35,7 +36,7 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
 fn script_url() -> &'static str {
     static URL: OnceLock<String> = OnceLock::new();
     URL.get_or_init(|| {
-        let digest: String = openssl::sha::sha256(SCRIPT.source())[..6]
+        let digest: String = sha2::Sha256::digest(SCRIPT.source())[..6]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();

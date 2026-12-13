@@ -50,6 +50,7 @@ pub mod mode_intro;
 pub mod moderation;
 pub mod names;
 pub mod notices;
+pub mod offline;
 pub mod number_decals;
 pub mod pay;
 pub mod persist;
@@ -511,6 +512,22 @@ impl GameAccounts {
         drop(accounts);
         self.mark_dirty(account_id);
         (account, true)
+    }
+
+    /// `srp_offline`: the account becomes `account`, the real server's
+    /// ([`offline::read_account_copy`]), whatever it was; marked for saving.
+    /// Call it with no account locked.
+    pub fn replace(&self, account_id: u32, account: Account) {
+        let held = self.accounts.locked().get(&account_id).cloned();
+        match held {
+            Some(held) => *held.locked() = account,
+            None => {
+                self.accounts
+                    .locked()
+                    .insert(account_id, Arc::new(Mutex::new(account)));
+            }
+        }
+        self.mark_dirty(account_id);
     }
 
     /// **Testing only**: whether a new account is made with what it is

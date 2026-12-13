@@ -134,6 +134,8 @@ class Site:
         self.base = None                # the revision of the base the list goes over: /patches answers only to ?base=<n>
         self.files = {}                 # name -> bytes: other files at /store/<name> (a base, a patch no list has)
         self.replays = {}               # /replays/<token>: token -> bytes
+        self.bot_data = None            # path -> bytes: listed at /bot-data, served at /bot-data/<path> (None: 404)
+        self.bot_data_asked = []        # (path, its Range header or None), each request of a bot data file
         self.replay_answers = {}        # token -> (status, headers, body) instead
         self.requests = []
         site = self
@@ -286,6 +288,25 @@ class Site:
                             pass
                         if number in site.patch_cut:
                             self.close_connection = True
+                elif self.path == "/bot-data":
+                    if site.bot_data is None:
+                        self.answer(404, b"not found\n")
+                    else:
+                        self.answer(200, site.true_bot_data_list())
+                elif self.path.startswith("/bot-data/") and site.bot_data is not None \
+                        and self.path[len("/bot-data/"):] in site.bot_data:
+                    name = self.path[len("/bot-data/"):]
+                    body = site.bot_data[name]
+                    asked = self.headers.get("Range")
+                    site.bot_data_asked.append((name, asked))
+                    start = int(asked[len("bytes="):-1]) if asked and asked.startswith("bytes=") and asked.endswith("-") else 0
+                    self.send_response(206 if start else 200)
+                    if start:
+                        self.send_header("Content-Range", f"bytes {start}-{len(body) - 1}/{len(body)}")
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(len(body) - start))
+                    self.end_headers()
+                    self.wfile.write(body[start:])
                 elif self.path.startswith("/replays/"):
                     token = self.path[len("/replays/"):]
                     if token in site.replay_answers:
@@ -321,6 +342,9 @@ class Site:
             else:
                 listed[f"patch_{n}"] = {"sha256": sha256(data), "urls": urls}
         return json.dumps(listed).encode()
+
+    def true_bot_data_list(self):
+        return "".join(f"{path} {sha256(data)} {len(data)}\n" for path, data in self.bot_data.items()).encode()
 
     def true_patch_sizes(self):
         return json.dumps({f"patch_{n}": {"sha256": sha256(data), "size": len(data)}

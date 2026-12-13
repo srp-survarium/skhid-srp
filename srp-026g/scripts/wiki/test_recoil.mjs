@@ -31,7 +31,36 @@ const run = WeaponRecoil.simulate(reference,12);
   assert.ok(Math.abs(second(keys, {aim:'aimed', stance:'crouch_walk'}) - 1.6) < 1e-6, 'aimed and crouched');
   const limited = Math.max(...WeaponRecoil.simulate(tuned({recoil_limit:10}), 30).frames.map(frame => frame.vertical));
   assert.ok(limited > 8 && limited <= 10, `a limit is where the climb stops: ${limited}`);
-  assert.deepEqual(tuned({recoil_limit:0}).tuning, tuned({}).tuning, 'a key that is no value: none of the new keys');
+  assert.deepEqual(tuned({recoil_limit:-1}).tuning, tuned({}).tuning, 'a key that is no value: none of the new keys');
+  // A limit on each axis, also over the clip's range or none (0); the clip's range stops the view either way.
+  const most = (keys, axis) => Math.max(...WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm:600, min_top_recoil:2,
+    max_top_recoil:2, min_left_recoil:0, max_left_recoil:0, min_right_recoil:10, max_right_recoil:10, kick_time:0, ...keys}), 30)
+    .frames.map(frame => frame[axis]));
+  assert.ok(Math.abs(most({recoil_limit:0}, 'vertical') - 60) < 1e-6, 'no limit: 30 whole kicks of 2');
+  assert.ok(most({recoil_limit:4 * 63.735}, 'vertical') > most({}, 'vertical'), 'a limit over the range: the kick fades later');
+  const side = most({}, 'horizontal');
+  assert.ok(side > 15 && side < 21.48, `the side tapers against 21.48: ${side}`);
+  const short = most({side_recoil_limit:15}, 'horizontal');
+  assert.ok(short > 12 && short <= 15, `a side limit is where the side stops: ${short}`);
+  assert.equal(most({side_recoil_limit:4 * 21.48}, 'horizontal'), 21.48, 'over the range: stopped at the clip\'s range');
+  assert.equal(most({side_recoil_limit:0}, 'horizontal'), 21.48, 'none: stopped at the clip\'s range');
+  assert.equal(tuned({shake_recoil_limit:0}).tuning.shakeLimit, null);
+  // A run's growth of each kick from the first shot's scale, stopped at its limit and at 0; a pause starts another run.
+  const steps = (keys, shots = 6, click = 0) => {
+    const frames = WeaponRecoil.simulate(tuned({recoil_limit:0, kick_time:0, first_shot_recoil_scale:.5, ...keys}), shots, 1, {aim:'hip'}, click).frames;
+    const at = shot => frames.find(frame => frame.shots === shot).vertical;
+    return Array.from({length: shots}, (_, n) => +((at(n + 1) - (n ? at(n) : 0)) / 2).toFixed(4));
+  };
+  assert.deepEqual(steps({}), [.5, 1, 1, 1, 1, 1], 'no growth: the first times its scale, every other 1');
+  assert.deepEqual(steps({top_recoil_growth:.5, top_recoil_growth_limit:2}), [.5, 1, 1.5, 2, 2, 2], 'growing to its limit');
+  assert.deepEqual(steps({top_recoil_growth:-.25}), [.5, .25, 0, 0, 0, 0], 'shrinking, never below 0');
+  const clicked = keys => WeaponRecoil.simulate(tuned({first_shot_recoil_scale:.5, ...keys}), 4, 1, {aim:'hip'}, .5).frames;
+  assert.deepEqual(clicked({top_recoil_growth:.5}), clicked({}), 'clicks past the reset time: each a run of its own');
+  assert.deepEqual(tuned({left_recoil_growth_limit:1}).tuning, tuned({}).tuning, 'a limit without a growth is no value');
+  const sideways = keys => WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm:600, min_left_recoil:.5, max_left_recoil:.5,
+    min_right_recoil:1, max_right_recoil:1, side_recoil_limit:0, kick_time:0, ...keys}), 3, 1, {aim:'hip'}).frames
+    .reduce((most, frame) => Math.max(most, frame.horizontal), 0);
+  assert.ok(Math.abs(sideways({right_recoil_growth:1}) - 4.5) < 1e-9, 'the side: right times its ramp, less left times its own');
   assert.equal(tuned({kick_time:0, compensation_delay:.1}).tuning.kickMs, 0);
 }
 const fixed=WeaponRecoil.parse({...raw,min_left_recoil:3,max_left_recoil:3,min_right_recoil:3,max_right_recoil:3});

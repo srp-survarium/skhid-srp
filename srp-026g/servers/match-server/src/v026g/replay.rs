@@ -41,6 +41,7 @@
 //! conversion. One at a time, about two seconds of CPU for a match of 20
 //! places.
 
+use sha2::Digest as _;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -242,7 +243,7 @@ pub fn make(settings: &ReplaySettings, match_id: u32) -> Result<Sidecar, MakeErr
     let sidecar = Sidecar {
         match_id,
         size: file.len() as u64,
-        sha256: openssl::sha::sha256(&file)
+        sha256: sha2::Sha256::digest(&file)
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect(),

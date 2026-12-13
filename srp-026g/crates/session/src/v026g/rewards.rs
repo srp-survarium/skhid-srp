@@ -3079,7 +3079,7 @@ impl<'a> Shared<'a> {
 /// modifications of its rarity (`items_rules::roll_modifications`), whole.
 /// Returns what was given and the item as a message describes it (a
 /// stack's value is the units dropped, not the stack's size).
-fn give_drop(account: &mut Account, rolled: &drops::Drop, rng: &mut Rng) -> (Dropped, ItemDescr) {
+pub(super) fn give_drop(account: &mut Account, rolled: &drops::Drop, rng: &mut Rng) -> (Dropped, ItemDescr) {
     let dictionary = Dictionary::shared();
     let mut shown = None;
     let (item_id, value, rarity) = match rolled.dict_id {
