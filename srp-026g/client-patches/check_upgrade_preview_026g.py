@@ -7,7 +7,10 @@ and patch 32's finds through setup_profile's entry, with the game's own
 setup_profile (to the query), profile ctor and copy, inventory find,
 the stash's and patch 32's code, on a made-up account: a profile with
 three kits, its item table and the inventory vector after it, a lobby
-character with its three copies, the items dictionary.
+character with its three copies, the items dictionary. The scope clicks
+run with the full hook chain. The stock three-copy and quick-Esc cases
+exercise patch 48 independently of patch 300's separate player cache.
+check_lobby_dress_026g.py exercises the cache and its module callbacks.
     python check_upgrade_preview_026g.py <original survarium.exe>
 Requires Python `unicorn` (2.1.4) and `capstone` (the alignment probe,
 align_probe_026g.py: every aligned-SSE operand our code runs, patch 68's
@@ -474,7 +477,16 @@ def main():
     late_join = open(base.late_join_bin(), "rb").read()
     build, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(),
                           late_join=late_join)
+    # The waiting copy and early-return tests model the stock character.
+    # Patch 300 takes ownership of that wait and can skip setup_profile
+    # altogether. Restore the two stock entries for these cases only.
     e = Emu(build)
+    stock = {0x284B28, PLAYER_READY}  # lobby_dress.setup and lobby_dress.ready
+    for va, old, _, _ in base.rust_hooks(original):
+        if va in stock:
+            e.emu.mem_write(va, old)
+            stock.remove(va)
+    assert not stock, stock
     failures = 0
 
     def say(ok, text):
@@ -576,7 +588,8 @@ def main():
         "scope into slot 3 then goes in too, four upgrades in three records (the kit its own, the camouflage "
         "named in its value), made again at once")
 
-    # 5. scopes: the scope item's own dict id, on every weapon
+    # 5. Run both scope clicks on the unmodified build, including patch 300.
+    stock_character, e = e, Emu(build)
     fresh()
     e.relocate(AK, SCOPE, 3)
     rec = e.table_record(e.copy(1), AK)
@@ -589,6 +602,8 @@ def main():
     say(kit and stash,
         "a scope's record holds the scope item's own dict id (the AK's PSO-1 2101, made again at once); a rifle "
         "only in the stash, shown in the chosen kit's hands, its ACOG 2102")
+
+    e = stock_character
 
     # 6. nothing previewed
     for name, prepare, args in (

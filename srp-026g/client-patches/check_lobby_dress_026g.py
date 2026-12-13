@@ -169,9 +169,11 @@ class Lobby:
             callback = struct.unpack("<8I", cpu.mem_read(args[0], 32))
             entry = next(v for v in callback[2:] if base.ARENA_VA <= v < base.ARENA_VA + base.ARENA_LIMIT or v == READY)
             target = callback[callback.index(entry) + 2]
-            if request_class == 0x55:
+            if entry != READY:
+                # Skin and ahead-player callbacks take a serial as their object.
+                # Their profile is in the request variant, not on the character.
                 profile = u32(cpu, u32(cpu, args[2]) + 8)
-            else:                                                 # a player: made from the copy after the shown one
+            else:                                                 # stock player: the copy after the shown one
                 profile = target + 0x18 + (cpu.mem_read(target + 0xD2B4, 1)[0] + 1) % 3 * PROFILE
             self.queries.append({"class": request_class, "entry": entry, "object": target, "profile": profile})
             cpu.reg_write(x.UC_X86_REG_EAX, 0x100 + len(self.queries))
@@ -322,12 +324,19 @@ class Lobby:
         """The player query asked last ends: a player made of its profile's kit, on that profile;
         on_player_ready with it. (the player, the calls made)"""
         query = self.queries.pop()
-        assert query["class"] == 0x54 and query["entry"] == READY and query["object"] == character
+        assert query["class"] == 0x54
+        if query["entry"] == READY:
+            assert query["object"] == character
         new = self.player(self.worn(query["profile"]))
         word(self.cpu, new + 0x6B8, query["profile"])
         result = RESULTS + self.players * 0x400
         word(self.cpu, result + 0x12C, new)
-        return new, self.run(READY, RETURN, (result,), ecx=character)
+        word(self.cpu, result + 0x38, 1)
+        calls = self.run(query["entry"], RETURN, (result,), ecx=query["object"])
+        if query["entry"] != READY:
+            # The ahead callback leaves the result for the next lobby frame.
+            calls += self.frame()
+        return new, calls
 
     def skinned(self, model, parts=b""):
         """The skin query asked last ends with `model` (0: none made), its cook having written
