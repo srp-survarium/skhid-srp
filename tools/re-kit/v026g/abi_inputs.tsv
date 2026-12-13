@@ -7427,6 +7427,37 @@ va	name	location	role	basis
 0x00402b60	ov_pcm_seek	entry ESP+8	target PCM sample, low 32 bits	observed
 0x00402b60	ov_pcm_seek	entry ESP+0Ch	target PCM sample, high 32 bits	observed
 0x004037c0	ov_pcm_tell	entry ESP+4	OggVorbis_File pointer	observed
+0x00404000	ov_read	entry ESP+4	OggVorbis_File pointer (0x40401F)	observed
+0x00404000	ov_read	entry ESP+8	PCM destination	observed
+0x00404000	ov_read	entry ESP+0Ch	capacity in bytes	observed
+0x00404000	ov_read	entry ESP+10h	big endian flag	observed
+0x00404000	ov_read	entry ESP+14h	bytes per sample	observed
+0x00404000	ov_read	entry ESP+18h	signed flag	observed
+0x00404000	ov_read	entry ESP+1Ch	optional output link index	observed
+0x004039e0	ov_read_filter	entry ESP+4	OggVorbis_File pointer (0x4039EB)	observed
+0x004039e0	ov_read_filter	entry ESP+8	PCM destination (0x403BFF)	observed
+0x004039e0	ov_read_filter	entry ESP+0Ch	capacity in bytes	observed
+0x004039e0	ov_read_filter	entry ESP+10h	big endian flag	observed
+0x004039e0	ov_read_filter	entry ESP+14h	bytes per sample	observed
+0x004039e0	ov_read_filter	entry ESP+18h	signed flag	observed
+0x004039e0	ov_read_filter	entry ESP+1Ch	optional output link index	observed
+0x004039e0	ov_read_filter	entry ESP+20h	optional PCM filter	observed
+0x004039e0	ov_read_filter	entry ESP+24h	filter argument	observed
+0x00403f90	vorbis_ftoi	entry ESP+4	double sample scaled for conversion (0x403F94)	observed
+0x00403fb0	vorbis_fpu_setround	entry ESP+4	control word pointer (0x403BC6)	observed
+0x00403fc0	vorbis_fpu_restore	entry ESP+4	control word (0x403C81)	observed
+0x0006776c	vorbis_synthesis_read	entry ESP+4	vorbis_dsp_state pointer	observed
+0x0006776c	vorbis_synthesis_read	entry ESP+8	frames to consume (0x6776C)	observed
+0x00067c3c	vorbis_synthesis_halfrate_p	entry ESP+4	vorbis_info pointer (0x67C3C)	observed
+0x003ffb90	ov_open_callbacks	entry ESP+4	source object (0x64DC6)	observed
+0x003ffb90	ov_open_callbacks	entry ESP+8	OggVorbis_File destination	observed
+0x003ffb90	ov_open_callbacks	entry ESP+0Ch	optional initial bytes	observed
+0x003ffb90	ov_open_callbacks	entry ESP+10h	initial byte count	observed
+0x003ffb90	ov_open_callbacks	entry ESP+14h	read callback	observed
+0x003ffb90	ov_open_callbacks	entry ESP+18h	seek callback	observed
+0x003ffb90	ov_open_callbacks	entry ESP+1Ch	close callback	observed
+0x003ffb90	ov_open_callbacks	entry ESP+20h	tell callback	observed
+0x003ffa20	ov_clear	entry ESP+4	OggVorbis_File pointer (0x3FFA24)	observed
 0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	EAX	first 118h-byte request in the range	observed
 0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	entry ESP+4	past-last request	observed
 0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	entry ESP+8	texture passed by value with a retained reference, released on return	observed
