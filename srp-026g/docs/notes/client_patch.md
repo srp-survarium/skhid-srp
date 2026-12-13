@@ -6309,6 +6309,50 @@ the camera (Distance detail option, "Textures in Maximum").
   same walk rested with r_max_anisotropic 0 and 4: the same pictures (each pose's sharpness equal to
   two decimals, differences only where wind and clouds move).
 
+#### Returning to a surface (2026-12-13, local experiment on 5f9ed76ed6)
+
+Keep patch 327 as it stands. A trial held the previous texture size when the worker
+asked to drop one mip and the pool had spare slots. It reduced resize requests, yet
+the same part of the picture still went soft. The trial hook was removed.
+
+- **Movement.** On map 500 under Wine, with Distance detail Maximum, 2560×1440 at
+  100%, AA and motion blur off, two trips through the doorway and back plus a turn
+  sent 246 resize requests down the ordinary path, 126 with the trial. A narrower
+  view gave 230 and 150. Three trips outside gave 361 and 335. Counts at 0x1541BD
+  depend on when the worker finishes a batch. They measure requests before slot
+  assignment and say nothing directly about disk reads. The number of 32×32 tiles
+  varying in sharpness by a factor above 1.25 between visits to the same pose
+  went from 26 to 26, 7 to 7 and 52 to 47 respectively, excluding changes in mean
+  brightness of 3 or more on the 0–255 scale. After a longer jump between spots
+  the two runs peaked at 454 and 479 MiB in occupied slots. Occupancy includes
+  preallocated memory. The allocated pools peaked at 972 and 965 MiB.
+- **Repeatable case.** Run `scripts/capture/capture.py` with `--map 500` and
+  `--poses scripts/capture/map-500-texture-return.json` from `srp-026g`.
+  The camera cuts back to the same parked car after each excursion. Compare
+  `back12` (80 ms requested) with `rest12` (another 3.8 s) on the grille at
+  the right edge. The numbers in the names are approximate distances in metres.
+  These are cuts. Saving each image adds time and the test cannot establish
+  how many frames a player sees the change while walking.
+- **Measurement.** Use mean absolute four-neighbour Laplacian on 8-bit luma.
+  In three 12 m returns, the same eleven tiles stayed below 80% of settled
+  sharpness in both builds, even after the trial required proof that the
+  occupied slot still held the texture. The zero-based tile coordinates
+  (column, row) are (72,28), (72,29), (71–73,30), (71,31), (73–74,31),
+  (73–74,32) and (74,34). Their mean sharpness was 19.6–19.7 on return
+  and 25.7–25.8 after settling. Three returns through the doorway gave
+  no repeatable drop of that size in either build.
+- **Controls on the unmodified build.** The 6 m and 12 m cuts reproduced
+  the drop on all eleven grille tiles, the 1 m and 3 m cuts on none. The
+  result held with `r_ambient_occlusion_quality 0`, `r_ssdo off` and
+  `r_ssao_use_temporal_filtering off` together. In a separate run with
+  `r_lazy_streaming on` the count was zero at every distance, with mean
+  sharpness 24.9 on return from 12 m and 25.8 after settling. Each control
+  repeated the 12 m cut three times before the shorter cuts. This implicates
+  texture residency at a camera cut. Keeping every full texture after its
+  first upgrade risks exhausting slots needed by other surfaces (3.99).
+  Leave lazy streaming off. These runs used the installed revision 96
+  content in an empty replay. They do not measure pressure in a full match.
+
 ### 3.142 A sun cascade's cached casters found by a table, not a walk of the frame before's list (written 2026-12-10, README patch 326) — PROVEN in the code and under Unicorn; the same lists as the game's in headless replays (0 mismatches); not played
 
 - **The split** (PROVEN, instructions read; `renderer-026g.md` 4.5). With r_use_csm_scrolling on (0xA71ACF, 1 in the image) stage_shadow_direct::execute (0x172E30) splits each cascade's casters after they are culled (the loop 0x17321E..0x1732D9, on the render thread; prepare_visibile_objects runs there too, or on the task pool behind 0x1F1D9A9, off, joined at 0x1731EB before the loop: patch 319's join). For cascade i the loop empties A (+94h + 800Ch x i) and B (+200C4h), then walks C (+400F4h, this frame's casters, sorted by renderer::sort_models 0x13C160) in order: is_cached_caster (0x172BF0, a pure read of the surface's model and material) refuses a moving or skinned caster, which goes to B (push_back 0x176000); a cached one is searched in D (+60124h, C of the frame before: the copy at 0x173D9B..0x173DD8) by `stlp_std::find` (0x1762E0: EAX the first, ESI the end, [esp+4] the surface; a dword compare, 4x unrolled, returning the first match or the end); found with its byte +4 0 (the caster lay inside the cascade's frustum the frame before), it is left out (the scroll of the cache keeps it); else it goes to A, drawn into the map and copied into the cache. Each list is a fixed_vector<caster_model,4096> (begin, end, capacity end, 4096 x 8 bytes; constructor 0x176080). The report's "against the previous cascade's list" (player-scaling) is the same cascade's list of the frame before; `r_csm_cull_in_previous_cascade` (0xA71A36) is another rule, in prepare_visibile_objects (0x17531C).

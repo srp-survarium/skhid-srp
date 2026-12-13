@@ -8291,3 +8291,4 @@ va	name	location	role	basis
 0x002d1340	survarium::game_world_core::erase_impl	entry ESP+8	the place (a byte)	observed
 0x002d1340	survarium::game_world_core::erase_impl	entry ESP+12	a byte: the server-aware mask (+194h) cleared too	observed
 0x002d21e0	survarium::game_world_core::tick_events	world +18FC8h	the rollback point set to -1 at every step that starts from the ring's newest item (0x2D225A, inside the loop: the loop goes back to 0x2D224E); a rollback ends there	observed
+0x001c89c0	vostok::render::potential_request::cancel_request	EAX	request (mov eax,esi at 0x1543B7). Restores wanted mips and dimensions to resident, clears +44h and +61h	observed
