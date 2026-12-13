@@ -252,6 +252,10 @@ Patch number
   `stroke_scroll_rattle`, `rays_rattle`) and the point light: a muted yellow leaning to grey, of
   about the green's brightness (luminance 0.57). It was a 0.5 grey from @3 (2026-10-25).
 - Draw side only: nothing a match computes reads an effect (drugs_zones_artefacts.md).
+- Not seen in a game yet (2026-12-14). Checked: `check_rattle_026g.py` (the press plays and ends
+  the effect through the game's own code; the pack's effect read by the game's cook is the two
+  views); a headless replay of the owner's Rattle match with this build loads the pack and its 105
+  glow effects arrive, but the replay stayed in its free camera, so no picture of an activation.
 
 ## Wear (the owner, 2026-12-13: "also rattle doesn't decay"; it should, "like other artis")
 
