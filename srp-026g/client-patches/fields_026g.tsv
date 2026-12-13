@@ -2856,6 +2856,8 @@ survarium::image	animations_registry	0x2247D00	obj<survarium::animations_registr
 vostok::animation::animation_interval	clip_id	0x8	u16	match id (0x3958D9), FFFFh on a direct-only interval such as the lobby idle
 vostok::animation::clip_resolver	manager	0x0	u32	empty when zero, otherwise a tagged boost function table (0x3B1985, 0x395D82)
 vostok::animation::clip_resolver	size	0x20	size	mt_draw holds this boost function between EBP-68h and EBP-48h
+vostok::animation::animation_callback_params	animation	0x4	ptr<vostok::resources::managed_resource>	the clip the event is of, the tree interval's own (the jump steps compare it with their pair's first clip, 0x34178A; on_sprint_animation_ended 0x2E25EA)
+survarium::jump_step	clips	0x1C	obj<vostok::animation::registry_key>	a jump sub-state's pair of the clip it plays and waits the end of: +1Ch the first-person clip, +20h the body clip (0x341440 copies it from user_animations' jump pair 0x336AC0, the prepare step from the sprint pair 0x2DEFA0; short_jump_start, short_jump_landing, jump_logic prepare, start and landing alike)
 vostok::render::process_streaming_frame	eye_x	0x10	f32	eye passed at 0x15497C
 vostok::render::process_streaming_frame	eye_y	0x14	f32	the by-value eye passed to the next worker (0x15497C)
 vostok::render::process_streaming_frame	eye_z	0x18	f32	eye passed at 0x15497C

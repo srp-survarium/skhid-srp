@@ -152,6 +152,27 @@ def check_movement(r, setting, world, expect):
         assert r.read(event + 0x24) == int(released)
         assert all(r.read(res + 0xDC) == 3 for res in (first, body))
 
+    def jump_step_end(callback, ended_flag, event_clip, ended):
+        # A jump step keeps its pair at +1Ch and waits for that clip's
+        # event (+22h set). The short landing also wants its interval (+21h
+        # against +24h) and unsubscribes (empty list here).
+        step, owner, selector, event = (player + v for v in (0x1C000, 0x1D000, 0x1D100, 0x1B000))
+        r.emu.mem_write(step, bytes(0x40))
+        r.emu.mem_write(event, bytes(0x28))
+        r.word(step + 0x18, owner)
+        r.word(owner + 0x18, selector)
+        r.word(selector + 0x44, player)
+        r.word(step + 0x1C, first)
+        r.word(step + 0x20, body)
+        r.emu.mem_write(step + 0x24, b"\x05")
+        r.word(event + 4, event_clip)
+        r.emu.mem_write(event + 0x21, b"\x05\x01")
+        regs, advance = r.call_at(callback, (event,), {ECX: step})
+        assert advance == 8 and regs[EAX] == 0
+        got = r.read(step + ended_flag, 1), r.read(event + 0x24, 1)
+        assert got == (bytes([ended]),) * 2, f"{callback:#x}: its step ended {got}, expected {ended}"
+        assert all(r.read(res + 0xDC) == 3 for res in (first, body))
+
     tag = b"animations/single/weapons/srp_handling_021/rifles/stand/run/forward"
     for argument, enabled, saves in ((None, False, 0), ("1", True, 1), ("bad", True, 0), ("0", False, 1)):
         invokes, count = r.callback(HANDLING, argument)
@@ -201,6 +222,16 @@ def check_movement(r, setting, world, expect):
             sprint_end(direction, first, True)
             sprint_end(direction, body, False)
         expect(True, "sprint ends on its evaluated clip in all three directions, other events keep the wait")
+        # short_jump_start_state, short_jump_landing_state and jump_logic_state_prepare
+        # (the sprint jump's run-up, which holds the sprint pair): each with its flag.
+        for callback, ended_flag in ((0x341780, 0x28), (0x3422A0, 0x25), (0x342A50, 0x2C)):
+            r.emu.mem_write(name, b"resources/animations/single/weapons/srp_handling_021/rifles/stand/jump/on_site" + bytes(1))
+            jump_step_end(callback, ended_flag, body, True)
+            jump_step_end(callback, ended_flag, idle, False)
+            r.emu.mem_write(name, b"resources/animations/single/weapons/other" + bytes(1))
+            jump_step_end(callback, ended_flag, first, True)
+            jump_step_end(callback, ended_flag, body, False)
+        expect(True, "a jump, its landing and a sprint jump's run-up end on the evaluated clip, other events keep the step")
 
 
 def main():

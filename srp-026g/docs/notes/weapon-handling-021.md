@@ -185,6 +185,19 @@ the alternate at +0. The pack is shared by all clients. No selection is sent ove
   long after the character stopped. At 0x2E25ED the end callback now compares the event
   with the original clip for converted pairs in both views. The normal fade and checks
   for the correct direction and state still apply.
+- A jump's steps wait the same way. Each keeps its pair (+1Ch) and goes on when an
+  event names the pair's first clip: the jump off the ground (`short_jump_start_state`
+  0x341780, `jump_hud[4d]`), its landing (0x3422A0, `[4d+2]`) and a sprint jump's run-up
+  (`jump_logic_state_prepare` 0x342A50, which holds the sprint pair). The tree played
+  the original, so with a rifle none of them ended. In the local match of 2026-12-13
+  (the option off) the saved worlds have the player in the start step of a forward jump
+  for 20 s, `m_jump_animation_ended` clear, until he died: the landing step, whose start
+  ends the character controller's jump (`end_jump` 0x7F050 from 0x3421F4), never came,
+  and the owner saw him float. Later they have him 40 s and 84 s in a sprint jump's
+  run-up, its time scale 0.5 and the sprint wait set, so no shot (`fire_pred`,
+  [sprint_state.md](sprint_state.md)). At 0x34178A, 0x3422AE and 0x342A5A a converted
+  pair's step now takes the original's event. The sprint jump's own start and landing
+  (0x343470, 0x3441E0) compare the same way; the pack converts none of their clips.
 - At the start of a world tick the game thread snapshots the preference for draw workers.
   With the setting enabled, `mt_draw` at 0x247684 passes a distinct empty resolver by
   reference for living players whose view already used the empty resolver. The normal
@@ -210,11 +223,13 @@ the alternate at +0. The pack is shared by all clients. No selection is sent ove
 - `tools/check hud-options footsteps` runs the client code in Unicorn with a registered pair
   and independent resources for both slots. It checks the tick, both draw choices, reference
   counts, new and restored trees, the lobby idle during a second map load, invalid and stale
-  IDs, an absent name, registry reset, all three sprint end callbacks and footstep timing.
+  IDs, an absent name, registry reset, all three sprint end callbacks, the three jump
+  steps' callbacks and footstep timing.
 - The final content edit compares the duration, events, bone names and unchanged tracks of
   all 152 alternate clips against their movement slots after earlier edits.
 - In a local match, compare forward and sideways movement, crouched movement, sprint and
-  landing with the setting off and on. Check the PKP arm through each sprint and the
+  landing with the setting off and on. Jump on the spot, while running each way and out
+  of a sprint, and shoot after each landing. Check the PKP arm through each sprint and the
   transition to idle. Confirm both mouse actions work after the normal fade. Check
   third person, return to the lobby, then load a second map without restarting the
   client. The offline measurements above do not establish how the live blend looks.

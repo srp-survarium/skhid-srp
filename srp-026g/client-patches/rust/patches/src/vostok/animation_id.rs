@@ -134,6 +134,46 @@ pub(crate) fn sprint_end(ctx: &mut Context<'_>) {
     }
 }
 
+/// A jump step waits for its pair's clip as the sprint wait does: the tree
+/// played a converted pair's original, so the step's event names that. Any
+/// other event is left to the engine's own comparison.
+///
+/// # Safety
+/// `step` and `event` are the callback's live state and event.
+unsafe fn original_ended(step: raw::JumpStep, event: raw::AnimationCallbackParams) -> bool {
+    // SAFETY: the step holds both resources of its pair while it is the
+    // machine's state, and the event its clip through the callback.
+    let (body, ended) = unsafe { (converted_body(step.clips()), event.animation()) };
+    body.zip(ended).is_some_and(|(body, ended)| body.address() == ended.address())
+}
+
+/// `animations.short_jump_end`: a jump off the ground, to its landing.
+pub(crate) fn short_jump_ended(ctx: &Context<'_>) -> bool {
+    use raw::site::animations_short_jump_end as site;
+    // SAFETY: on_animation_end has its state in ECX and the event in EAX.
+    let (Some(step), Some(event)) = (unsafe { (site::step(ctx), site::event(ctx)) }) else { return false };
+    // SAFETY: both are live through the callback.
+    unsafe { original_ended(step, event) }
+}
+
+/// `animations.short_landing_end`: the landing, to the end of the jump.
+pub(crate) fn short_landing_ended(ctx: &Context<'_>) -> bool {
+    use raw::site::animations_short_landing_end as site;
+    // SAFETY: the landing's callback has its state in ESI and the event in EDI.
+    let (Some(step), Some(event)) = (unsafe { (site::step(ctx), site::event(ctx)) }) else { return false };
+    // SAFETY: both are live through the callback.
+    unsafe { original_ended(step, event) }
+}
+
+/// `animations.jump_prepare_end`: a sprint jump's run-up, the sprint clip.
+pub(crate) fn jump_prepare_ended(ctx: &Context<'_>) -> bool {
+    use raw::site::animations_jump_prepare_end as site;
+    // SAFETY: on_interval_end has its state in ECX and the event in EAX.
+    let (Some(step), Some(event)) = (unsafe { (site::step(ctx), site::event(ctx)) }) else { return false };
+    // SAFETY: both are live through the callback.
+    unsafe { original_ended(step, event) }
+}
+
 /// Keep the same direct clip when restoring a tree from its ids.
 pub(crate) fn use_original(ctx: &mut Context<'_>) {
     // SAFETY: animations.player_clip has the live registry entry in EDI.

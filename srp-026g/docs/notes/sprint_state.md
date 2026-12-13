@@ -102,5 +102,8 @@ ended for it:
 
 ## Not read
 
-The jump state's `is_ready_for_transition` 0x337330 (when a landing lets the sprint resume); where the client
-clears SPRINT in its outgoing input.
+Where the client clears SPRINT in its outgoing input.
+
+The jump state is ready for a transition (`is_ready_for_transition` 0x337330) once its current step's
+`m_is_jump_finished` (+25h) is set; the steps and what each waits for are in
+[weapon-handling-021.md](weapon-handling-021.md), "Selecting a view".

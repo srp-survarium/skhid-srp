@@ -44,6 +44,20 @@ handler = "on_new_interval"
 site = "animations.sprint_end"
 handler = "on_sprint_end"
 
+# The jump steps whose pairs the pack converts wait for the clip the tree
+# played, as the sprint wait does.
+[[hook]]
+site = "animations.short_jump_end"
+handler = "on_short_jump_end"
+
+[[hook]]
+site = "animations.short_landing_end"
+handler = "on_short_landing_end"
+
+[[hook]]
+site = "animations.jump_prepare_end"
+handler = "on_jump_prepare_end"
+
 [[hook]]
 site = "animations.player_clip"
 handler = "on_clip"

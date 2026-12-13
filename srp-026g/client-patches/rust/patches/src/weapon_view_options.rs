@@ -41,7 +41,10 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::vostok::log::{Piece, line};
 use crate::vostok::settings::{ConsoleBool, ConsoleFloat, OptionsCall, SliderSteps, save_user_config};
-use crate::vostok::{Context, Flow, Lock, NoExit, Thread, WeaponViewOptionsOnOptionsCallExit, animation_id};
+use crate::vostok::{
+    Context, Flow, Lock, NoExit, Thread, WeaponViewOptionsOnJumpPrepareEndExit, WeaponViewOptionsOnOptionsCallExit,
+    WeaponViewOptionsOnShortJumpEndExit, WeaponViewOptionsOnShortLandingEndExit, animation_id,
+};
 
 /// 0.69d0's first-person angles (`update_camera` 0x2002C2D70 of its exe):
 /// 65 degrees at the hip, times a rifle's aimed factor 0.5 fully aimed
@@ -384,6 +387,30 @@ pub fn on_new_interval(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The end event names the sprint evaluated by the tree in either view.
 pub fn on_sprint_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
     animation_id::sprint_end(ctx);
+    Flow::Continue
+}
+
+/// A jump leaves the ground phase when the body clip the tree played ends.
+pub fn on_short_jump_end(ctx: &mut Context<'_>) -> Flow<WeaponViewOptionsOnShortJumpEndExit> {
+    if animation_id::short_jump_ended(ctx) {
+        return Flow::Exit(WeaponViewOptionsOnShortJumpEndExit::Ended);
+    }
+    Flow::Continue
+}
+
+/// The landing ends the jump on its own body clip.
+pub fn on_short_landing_end(ctx: &mut Context<'_>) -> Flow<WeaponViewOptionsOnShortLandingEndExit> {
+    if animation_id::short_landing_ended(ctx) {
+        return Flow::Exit(WeaponViewOptionsOnShortLandingEndExit::Ended);
+    }
+    Flow::Continue
+}
+
+/// A sprint jump's run-up ends on the sprint's body clip.
+pub fn on_jump_prepare_end(ctx: &mut Context<'_>) -> Flow<WeaponViewOptionsOnJumpPrepareEndExit> {
+    if animation_id::jump_prepare_ended(ctx) {
+        return Flow::Exit(WeaponViewOptionsOnJumpPrepareEndExit::Ended);
+    }
     Flow::Continue
 }
 
