@@ -3561,11 +3561,11 @@ mod tuning_tests {
     fn a_one_sided_run_is_refused_when_its_sides_differ_in_a_match_wide_key() {
         let apart = settings(&[
             ("SRP_BENCH_ONE_SIDE", "1"),
-            ("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"rays_per_poll": 20}, "grid": {"press_rest_centre": false}}"#),
+            ("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"rays_per_poll": 20}, "grid": {"jump_window_cut": true}}"#),
         ]);
         let refusal = one_sided_refusal(&apart).expect("refused");
         assert!(refusal.contains("think.rays_per_poll (team 0 400, team 1 20)"), "{refusal}");
-        assert!(refusal.contains("grid.press_rest_centre"), "{refusal}");
+        assert!(refusal.contains("grid.jump_window_cut"), "{refusal}");
         assert!(refusal.contains("2 match-wide key(s)"), "{refusal}");
         let per_team = settings(&[("SRP_BENCH_ONE_SIDE", "1"), ("SRP_BENCH_SIDE1_TUNING", r#"{"perch": {"hold_share": 0.3}}"#)]);
         assert_eq!(one_sided_refusal(&per_team), None);

@@ -89,7 +89,7 @@ impl SwitchReport {
 }
 
 impl SwitchReport {
-    /// The golden text's lines: [`Self::lines`] with each entry on a line of its own (`switches ON grid: press_rest_centre`), in
+    /// The golden text's lines: [`Self::lines`] with each entry on a line of its own (`switches ON mods: aggression_gap.invert`), in
     /// the same order; a kind with no entries is its one `none` line. Joined back per kind and section, they are the lines.
     pub fn golden_lines(&self) -> Vec<String> {
         let mut lines = Vec::new();
@@ -228,8 +228,8 @@ mod tests {
         let default = serde_json::to_value(Tuning::all_off()).unwrap();
         let mut all = Vec::new();
         bools(&mut Vec::new(), &default, &mut all);
-        // S10c step 4 left 13: a switch added or removed changes this number with the report golden.
-        assert_eq!(all.len(), 13, "the tuning's switches");
+        // S10c step 4 left 11: a switch added or removed changes this number with the report golden.
+        assert_eq!(all.len(), 11, "the tuning's switches");
         let report = Tuning::all_off().switch_report();
         let name = |(section, text): &(String, String)| format!("{section}.{text}");
         let on: Vec<String> = report.on.iter().map(name).collect();

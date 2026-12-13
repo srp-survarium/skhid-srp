@@ -1,5 +1,3 @@
-switches ON grid: jump_window_taught
-switches ON grid: press_rest_centre
 switches ON mods: aggression_gap.invert
 switches ON mods: aggression_time.invert
 switches ON mods: urgency_time.invert

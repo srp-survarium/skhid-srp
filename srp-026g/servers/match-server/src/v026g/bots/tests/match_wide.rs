@@ -144,11 +144,7 @@ fn the_defaults_and_all_off_differ_in_these_match_wide_keys() {
 }
 
 /// The match-wide keys tuning/all_off/ sets apart from the defaults (pinned by the test above).
-const ALL_OFF_MATCH_WIDE: [&str; 3] = [
-    "grid.jump_cap_m",
-    "grid.jump_window_taught",
-    "grid.press_rest_centre",
-];
+const ALL_OFF_MATCH_WIDE: [&str; 1] = ["grid.jump_cap_m"];
 
 /// The differences are named leaf by leaf, with both values; equal tunings have none.
 #[test]

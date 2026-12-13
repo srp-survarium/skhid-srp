@@ -210,9 +210,7 @@ impl MemoInput for super::Body {
             capsule_steps,
             fastest_walk_cap,
             give_back_in_cell,
-            press_rest_centre,
             jump_window_cut,
-            jump_window_taught,
             landing_walk_on,
         } = *self;
         digest.str(b"step");
@@ -237,12 +235,8 @@ impl MemoInput for super::Body {
         fastest_walk_cap.feed(digest);
         digest.str(b"give_back_in_cell");
         give_back_in_cell.feed(digest);
-        digest.str(b"press_rest_centre");
-        press_rest_centre.feed(digest);
         digest.str(b"jump_window_cut");
         jump_window_cut.feed(digest);
-        digest.str(b"jump_window_taught");
-        jump_window_taught.feed(digest);
         digest.str(b"landing_walk_on");
         landing_walk_on.feed(digest);
     }
@@ -265,9 +259,7 @@ impl super::Body {
             capsule_steps,
             fastest_walk_cap,
             give_back_in_cell,
-            press_rest_centre,
             jump_window_cut,
-            jump_window_taught,
             landing_walk_on,
         } = *self;
         digest.str(name.as_bytes());
@@ -283,9 +275,7 @@ impl super::Body {
             "capsule_steps" => capsule_steps.feed(digest),
             "fastest_walk_cap" => fastest_walk_cap.feed(digest),
             "give_back_in_cell" => give_back_in_cell.feed(digest),
-            "press_rest_centre" => press_rest_centre.feed(digest),
             "jump_window_cut" => jump_window_cut.feed(digest),
-            "jump_window_taught" => jump_window_taught.feed(digest),
             "landing_walk_on" => landing_walk_on.feed(digest),
             other => panic!("the body has no field `{other}` (mapdata-srchash's site_body)"),
         }
