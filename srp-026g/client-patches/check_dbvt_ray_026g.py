@@ -23,12 +23,15 @@ trees with btDbvt::rayTestInternal (0xB5CA0, the patch's):
   boxes, so the ray leaves the chain at some depth; the patch must have
   recursed in both sets;
 - the callback's process (vtable +4, thiscall, `ret 4`) a stub that records
-  its ECX and proxy and leaves random EAX, ECX, EDX and XMM0..7.
+  its ECX and proxy and leaves random EAX, ECX, EDX and XMM0..7;
+- all eight sign masks, nonfinite slabs on every axis and signalling NaNs
+  in the two padding words. Compare the SSE status as well as the leaves.
 
 Both must give the callback the same proxies in the same order and return
 with the same EBX, ESI, EDI, EBP and ESP; the original's allocations are
 freed, the patch makes none. Prints the instructions of each.
 """
+import itertools
 import os
 import random
 import struct
@@ -38,7 +41,7 @@ from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI,
                                UC_X86_REG_EDI, UC_X86_REG_EBP, UC_X86_REG_ESP, UC_X86_REG_EIP, UC_X86_REG_XMM0,
                                UC_X86_REG_XMM1, UC_X86_REG_XMM2, UC_X86_REG_XMM3, UC_X86_REG_XMM4,
-                               UC_X86_REG_XMM5, UC_X86_REG_XMM6, UC_X86_REG_XMM7)
+                               UC_X86_REG_XMM5, UC_X86_REG_XMM6, UC_X86_REG_XMM7, UC_X86_REG_MXCSR)
 
 if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])
@@ -265,6 +268,56 @@ class Case:
             self.box = ([-r] * 3, [r] * 3)
 
 
+class Slabs:
+    """Two identical leaves. Visiting the second also tests the masks after process."""
+    origin = target = (0., 0., 0.)
+    box = ((0., 0., 0.), (0., 0., 0.))
+    lambda_max = 2.
+    roots = (NODES, 0)
+
+    def __init__(self, signs, axis, low, high, inverse):
+        self.signs = signs
+        self.inverse = [(-1 if sign else 1) * (inverse if i == axis else 1.)
+                        for i, sign in enumerate(signs)]
+        lo, hi = [-1.] * 3, [1.] * 3
+        lo[axis], hi[axis] = low, high
+        # Preserve the signalling bit. Packing Python floats can quiet NaNs.
+        bounds = struct.pack("<3fI3fI", *lo, 0x7f800001, *hi, 0xff800002)
+        self.nodes = b"".join(bounds + struct.pack("<3I4x", 0, left, right)
+                              for left, right in ((NODES + NODE, NODES + 2 * NODE),
+                                                  (PROXY, 0), (PROXY + 1, 0)))
+
+
+def check_slabs(stock, patched):
+    inf, nan = float("inf"), float("nan")
+    bounds = ((-1., 1., 1.), (nan, 1., 1.), (-1., nan, 1.), (-inf, inf, 1.),
+              (0., 1., inf), (-1., -0., inf), (-1., 1., nan), (1., 1., 1.))
+    checked = 0
+    axes = list(itertools.product(range(3), bounds))
+    for signs, (axis, values) in itertools.product(itertools.product((0, 1), repeat=3), axes):
+        case = Slabs(signs, axis, *values)
+        results = []
+        for machine in (stock, patched):
+            machine.emu.reg_write(UC_X86_REG_MXCSR, 0x1f80)
+            leaves, kept, _, _ = machine.run(case)
+            results.append((leaves, kept, machine.emu.reg_read(UC_X86_REG_MXCSR)))
+        assert results[0] == results[1], (signs, axis, values, results)
+        if values == bounds[0]:
+            assert results[0][0] == [(CALLBACK, PROXY + 1), (CALLBACK, PROXY)]
+            assert not results[0][2] & 1, "padding raised invalid"
+        checked += 1
+    # An X/Y miss must suppress 0 * infinity on Z, even with packed math.
+    for signs in itertools.product((0, 1), repeat=3):
+        case = Slabs(signs, 2, 0., 1., inf)
+        case.origin = (10., 0., 0.)
+        for machine in (stock, patched):
+            machine.emu.reg_write(UC_X86_REG_MXCSR, 0x1f80)
+            assert not machine.run(case)[0]
+            assert not machine.emu.reg_read(UC_X86_REG_MXCSR) & 1, "evaluated Z after an XY miss"
+        checked += 1
+    print(f"  ok  {checked} slab cases with signalling padding, all sign masks and SSE status")
+
+
 def main():
     if len(sys.argv) != 2:
         sys.exit(__doc__)
@@ -272,6 +325,7 @@ def main():
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     stock, patched = Machine(original), Machine(bytes(built))
+    check_slabs(stock, patched)
     rng = random.Random(225)
     failed = 0
     for what, count, kind in (("trees", 3000, "tree"), ("deep chains", 40, "chain"),
