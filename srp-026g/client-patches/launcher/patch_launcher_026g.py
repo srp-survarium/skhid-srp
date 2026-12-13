@@ -137,7 +137,26 @@ COUNT_HOOKS = [
 PERF_HOOKS = [
     (0x1B810, "51578b7c24", "jmp", "the settings gear's click is the Measure performance menu"),
 ]
-ENTRY_HOOKS = LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS
+# 19. OFFLINE, left of PLAY: Facebook's control (gone since 8) with PLAY's
+# pictures cut to its size and its caption painted where CREATE ACCOUNT's
+# was; its click starts `updater_skhid.exe offline` with PLAY's game
+# arguments (offline_tail) and closes the launcher as PLAY does
+# (launcher_values_026g.asm, "OFFLINE"). Nothing enables or disables it.
+# Its entries follow the perf menu's; no relocation is under any.
+OFFLINE_HOOKS = [
+    (0x1AE61, "e8e276ffff", "call", "launcher_form: Facebook's control is OFFLINE, PLAY's pictures cut to its size"),
+    (0x1BD16, "837c240400", "jmp", "Facebook's click is OFFLINE's: updater_skhid.exe offline, then the launcher closes"),
+    (0x1BA64, "e8b37dffff", "call", "draw_button_texts: CREATE ACCOUNT's caption is OFFLINE's"),
+]
+# 20. The bots' data under PLAY: the updater's states 8 and 9 after its 14
+# (launcher state 6, PLAY on) are launcher state 4, which draws the
+# download's bar, PLAY left on (launcher_values_026g.asm, "The bots' data
+# under PLAY"). Its entry follows OFFLINE's; no relocation is under it.
+DOWNLOAD_HOOKS = [
+    (0x16143, "83e805754f", "jmp", "on_updater_state_changed: 8 and 9 after 14 draw the download, PLAY on"),
+]
+ENTRY_HOOKS = (LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS + OFFLINE_HOOKS
+               + DOWNLOAD_HOOKS)
 # on_updater_message's dispatch table (0x1609E, `jmp [0x1609E + (id-1)*4]`):
 # message 0A's entry (it pointed at the handlers' common end, as 0B..0D
 # still do) becomes the entry after the hooks' (`route_message`). A
@@ -152,6 +171,14 @@ MESSAGE_TABLES = [ROUTE_TABLE, COUNT_TABLE]     # their entries from ROUTE_ENTRY
 # the page that was already there, zero and unused. The file count (FILE_COUNT,
 # 0x4A810..0x4A814) follows it.
 DATA_SECTION = (2, b".data\0\0\0", 0x67FC, 0x6814)
+
+# 19. OFFLINE's place: left of PLAY (694, 9; 189 by 65), as high as PLAY, a
+# gap of OFFLINE_GAP between them; the status line ends STATUS_GAP before it.
+PLAY_LEFT, PLAY_TOP, PLAY_HEIGHT = 694, 9, 65
+OFFLINE_WIDTH, OFFLINE_GAP = 136, 6
+OFFLINE_LEFT = PLAY_LEFT - OFFLINE_GAP - OFFLINE_WIDTH
+STATUS_LEFT, STATUS_GAP = 200, 16
+STATUS_WIDTH = OFFLINE_LEFT - STATUS_GAP - STATUS_LEFT
 
 # (VA, original bytes, new bytes, what): code and read-only data, in place.
 PATCHES = [
@@ -198,7 +225,6 @@ PATCHES = [
     # is in the lobby now: they do nothing (and are moved out of sight below).
     (0x1BBEF, "55", "c3", "SHOP click: ret"),
     (0x1BC45, "55", "c3", "CREATE ACCOUNT click: ret"),
-    (0x1BD16, "83", "c3", "Facebook click: ret"),
     (0x1BD29, "837c", "ebd8", "Twitter click (the box's text, 15): jmp 0x1BD03, the box's"),
     # 15. The box is YouTube's control: the settings window's pictures of
     # its box in the place of YouTube's (unticked, under the pointer,
@@ -221,7 +247,41 @@ PATCHES = [
     (0x1ABCD, "6853010000", "6836010000", "launcher_form: VK's pressed is PNG 310"),
     (0x3A766, "83c01b", "83c014", "VK's rect: add eax,20 (the relay button's width)"),
     (0x3A773, "83c01b", "83c014", "VK's rect: add eax,20 (the relay button's height)"),
+    # 19. OFFLINE is Facebook's control: its rect static, as PLAY's height.
+    # Its pictures are PLAY's PNGs (315 to 317), loaded into CREATE ACCOUNT's
+    # slots (form+A4h, B0h, BCh: PNG, type 2, as PLAY's; the type's string is
+    # RELOCATED_OPERANDS'), and CREATE ACCOUNT, out of sight, shows Facebook's
+    # unused two (form+170h, 17Ch). The status line is narrower, ending
+    # before OFFLINE.
+    (0x3A72B, "a1", "c3", "Facebook's rect: its initializer returns at once"),
+    (0x458BC, "0000000000000000",
+     struct.pack("<ii", OFFLINE_LEFT + OFFLINE_WIDTH, PLAY_TOP + PLAY_HEIGHT).hex(),
+     "OFFLINE's rect: its right and bottom"),
+    (0x1A9C8, "6a04", "6a02", "launcher_form: CREATE ACCOUNT's slot's picture is a PNG"),
+    (0x1A9D5, "6842010000", "683b010000", "launcher_form: ... PLAY's PNG 315"),
+    (0x1A9DF, "6a04", "6a02", "launcher_form: CREATE ACCOUNT's slot under the pointer is a PNG"),
+    (0x1A9EC, "6843010000", "683c010000", "launcher_form: ... PLAY's PNG 316"),
+    (0x1A9F6, "6a04", "6a02", "launcher_form: CREATE ACCOUNT's slot pressed is a PNG"),
+    (0x1AA03, "6844010000", "683d010000", "launcher_form: ... PLAY's PNG 317"),
+    (0x1ACE0, "8b83bc000000", "8b837c010000", "launcher_form: CREATE ACCOUNT's pressed is Facebook's unused 17Ch"),
+    (0x1ACE6, "8b8bb0000000", "8b8b7c010000", "launcher_form: CREATE ACCOUNT's under the pointer, 17Ch"),
+    (0x1ACEC, "8b93a4000000", "8b9370010000", "launcher_form: CREATE ACCOUNT's picture, 170h"),
+    (0x3A781, "05de010000", "05" + struct.pack("<I", STATUS_WIDTH).hex(),
+     "the status bar's rect: its width ends before OFFLINE"),
 ]
+
+# (operand VA, original dword, new dword, what): relocated `push <string>`
+# operands pointed at another of the launcher's strings; each stays relocated.
+PNG_TYPE, JPG_TYPE = 0x3F368, 0x3F4B8           # L"PNG", L"JPG"
+RELOCATED_OPERANDS = [
+    (0x1A9CB, JPG_TYPE, PNG_TYPE, "launcher_form: CREATE ACCOUNT's slot's picture is PLAY's PNG"),
+    (0x1A9E2, JPG_TYPE, PNG_TYPE, "launcher_form: ... under the pointer"),
+    (0x1A9F9, JPG_TYPE, PNG_TYPE, "launcher_form: ... pressed"),
+]
+
+# The last OFFLINE_TAIL_SIZE bytes of launcher_values_026g.bin: what OFFLINE's
+# command line has after "<folder>\updater_skhid.exe" (ASCII, a zero after it).
+OFFLINE_TAIL_SIZE = 192
 
 # start_updater, when no version could be read (the game exe PLAY starts is
 # not there): the original shows "Can't retrieve first install version or
@@ -295,7 +355,7 @@ RECTS = [
     # status line and PLAY; their text (25 pixels right) ends before the
     # status line (x 200).
     (0x458A4, 32, 28, 28, 20, "YouTube's: the Allow torrent box (15)"),
-    (0x458B4, 68, 28, GONE, 28, "Facebook"),
+    (0x458B4, 68, 28, OFFLINE_LEFT, PLAY_TOP, "Facebook's: OFFLINE, left of PLAY (19)"),
     (0x458C4, 104, 28, 53, 20, "Twitter's: over the Allow torrent text, clickable (15)"),
     (0x458D4, 140, 28, 28, 46, "VK's: the relay button (16), hidden until the updater says"),
 ]
@@ -367,6 +427,20 @@ def relocated(data):
                 found.add(IMAGE_BASE + page + (entry & 0xFFF))
         at += block
     return found
+
+
+def offline_tail(game_exe, arguments):
+    """` offline <PLAY's game arguments>`: what follows the updater's name on
+    OFFLINE's command line. A relay build's PLAY already starts the updater
+    (`play <game arguments>`); its game arguments are the rest."""
+    if game_exe == UPDATER_NAME:
+        if not arguments.startswith("play "):
+            sys.exit(f"PLAY starts {UPDATER_NAME} without `play`: {arguments!r}")
+        arguments = arguments[len("play "):]
+    tail = " offline " + arguments
+    if len(tail) >= OFFLINE_TAIL_SIZE:
+        sys.exit(f"OFFLINE's arguments are {len(tail)} characters; {OFFLINE_TAIL_SIZE - 1} fit")
+    return tail.encode("ascii")
 
 
 def utf16(text):
@@ -460,10 +534,15 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
     for va, left, top, new_left, new_top, what in RECTS:
         image.patch(va, struct.pack("<ii", left, top), struct.pack("<ii", new_left, new_top), what)
 
+    for va, old, new, what in RELOCATED_OPERANDS:
+        if va not in relocations:
+            sys.exit(f"{va:#x} ({what}): the operand is not a relocated address")
+        image.patch(va, struct.pack("<I", old), struct.pack("<I", new), what)
+
     # The language's sites, and the box's, call or jump to their entries.
     if len(code) < ENTRIES_AT + 8 * len(ENTRY_HOOKS):
         sys.exit(f"launcher_values_026g.bin is {len(code)} bytes: no entries")
-    for va, expected, _, what in TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS:
+    for va, expected, _, what in ENTRY_HOOKS[len(LANGUAGE_HOOKS):]:
         if any(va <= at + 3 and at < va + len(bytes.fromhex(expected)) for at in relocations):
             sys.exit(f"{va:#x} ({what}): a relocation overlaps the hook")
     for number, (va, old, what) in enumerate(MESSAGE_TABLES, ROUTE_ENTRY):
@@ -497,6 +576,10 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
         if len(text) >= size:
             sys.exit(f"{name} is {len(text)} characters; {size - 1} fit")
         section[at:at + len(text)] = text.encode("ascii")
+    tail = offline_tail(game_exe, arguments)
+    if any(section[-OFFLINE_TAIL_SIZE:]):
+        sys.exit("launcher_values_026g.bin: OFFLINE's tail is not its last bytes, or not empty")
+    section[len(section) - OFFLINE_TAIL_SIZE:len(section) - OFFLINE_TAIL_SIZE + len(tail)] = tail
     for operand, old_va, old, suffix, what in URLS:
         image.expect(old_va, utf16(old) + b"\0\0", what)
         if operand not in relocations:
@@ -552,6 +635,8 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
                   f"Relay: auto/on/off under it ({len(RELAY_HOOKS)} sites and message 0A), "
                   f"the file count of a download ({len(COUNT_HOOKS)} site and message 0B), "
                   f"Measure performance in the settings gear's menu ({len(PERF_HOOKS)} site), "
+                  f"OFFLINE left of PLAY ({len(OFFLINE_HOOKS)} sites), "
+                  f"a download after PLAY drawn with PLAY on ({len(DOWNLOAD_HOOKS)} site), "
                   f"local pages in {PAGES_DIR}, {sum(1 for r in RECTS if r[3] == GONE)} buttons removed, "
                   "signature removed")
 
