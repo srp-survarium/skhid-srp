@@ -226,7 +226,7 @@ const CARDS = {
     paint();
   },
 
-  // Hits in a row at the weapon's rate of fire, without → with the picked stopping power roll: the
+  // Hits in a row at the weapon's rate of fire, without → with the picked stopping power roll (0: none): the
   // slow after each hit, the hits to the cap, and how far a target moves until the next bullet,
   // running forward and strafing. The slow(t) of the bullets younger than the window; a forward run
   // is at its speed cap, max_speed's walk_fwd × (1 − slow), so it slows at once; a strafe is under
@@ -268,18 +268,22 @@ const CARDS = {
         step(num(Math.min(cap, n * base) * 100), num(Math.min(cap, n * rolled) * 100)),
         step(num(m0[n][0]), num(m1[n][0])), step(num(m0[n][1]), num(m1[n][1]))]);
       const shown = n => (n <= fit ? String(n) : "—");
-      const result = n0 === 1 ? T("One hit reaches the cap: the roll does nothing for this gun")
+      const withRoll = state.roll !== 0;
+      const result = n0 === 1 ? (withRoll ? T("One hit reaches the cap: the roll does nothing for this gun") : T("One hit reaches the cap"))
         : n1 > fit ? T("Never at the cap at its rate of fire")
-          : Tf("Hits to the cap: {without}, with {roll}: {with}", { without: shown(n0), roll: signed(state.roll), with: shown(n1) });
+          : withRoll ? Tf("Hits to the cap: {without}, with {roll}: {with}", { without: shown(n0), roll: signed(state.roll), with: shown(n1) })
+            : Tf("Hits to the cap: {n}", { n: shown(n0) });
+      const target = { run: `${num(run, 2)} ${MS}`, strafe: `${num(strafe, 2)} ${MS}`, gap: `${num(gap, 3)} ${S}`, rpm: `${w.rpm} ${RPM}` };
       fill(out,
         table([T("Hits"), T("Slow, %"), T("Forward, cm"), T("Strafe, cm")], body),
-        el("p", { style: "margin: 0.3em 0" }, el("small", { text: Tf("No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", {
-          roll: signed(state.roll), run: `${num(run, 2)} ${MS}`, strafe: `${num(strafe, 2)} ${MS}`, gap: `${num(gap, 3)} ${S}`, rpm: `${w.rpm} ${RPM}` }) })),
+        el("p", { style: "margin: 0.3em 0" }, el("small", { text: withRoll
+          ? Tf("No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", { roll: signed(state.roll), ...target })
+          : Tf("The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})", target) })),
         el("p", { class: "fx-result", text: result }),
         fit < Math.max(n0, n1) ? el("p", { class: "f", text: Tf("At {rpm}, hits within {window}: at most {n}", { rpm: `${w.rpm} ${RPM}`, n: fit, window: `${num(window)} ${S}` }) }) : null);
     };
     box.append(gunPicker(state, paint),
-      row([glyph(DATA.roll_icons.stopping), T("Weapon's stopping power roll")], chips(rolls, rolls.map(signed), state.roll, v => { state.roll = v; paint(); })),
+      row([glyph(DATA.roll_icons.stopping), T("Weapon's stopping power roll")], chips([0, ...rolls], ["0", ...rolls.map(signed)], state.roll, v => { state.roll = v; paint(); })),
       out,
       sources("artefact_synergy", v => { state.sum = v; paint(); }),
       row([icon(DATA.icons.spring), Tf("{name} (artefact, while active): slow × {k}", { name: DATA.names.spring, k: num(Math.max(0, 1 + DATA.spring.mod)) })],
