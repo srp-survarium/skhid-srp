@@ -387,7 +387,9 @@ impl Draw {
                 panic!("probe_tiers: probe {index} of the sorted list starts the {other:?} tier inside the {group:?} tier's run")
             }
             (tiers @ Draw::Tiers { .. }, DrawEvent::Probe { .. }) => (tiers, Action::None),
-            (Draw::Native, DrawEvent::Done { .. }) => (Draw::Native, Action::None),
+            (Draw::Native, DrawEvent::Done { index, .. }) => {
+                panic!("probe_tiers: probe {index}'s loop end with no tier drawn (the gate passes it only in a tier)")
+            }
             (tiers @ Draw::Tiers { group, .. }, DrawEvent::Done { next: Some(next), .. }) if next == group => (tiers, Action::None),
             (Draw::Tiers { tier, group, first, targets }, DrawEvent::Done { index, next }) => match (tier.next(), next) {
                 (Some(run), _) => {
@@ -435,38 +437,33 @@ pub fn on_probe(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// env_probes.technique: a local probe's pass draws with its run's technique.
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let draw = DRAW.read(ctx.thread());
-    if let Draw::Tiers { .. } = draw {
-        let (probe, index) = probe_tiers::technique_at(ctx);
-        if ProbeEffect::of_index(index).is_none() {
-            panic!(
-                "probe_tiers: the local probe {:#x} (number {} of the sorted list, radius bits {:#x}) draws with effect {} of 16 (8 geometry + 4 smart_attenuation + 2 blend + affect_diffuse), which has no tiers: a 0.69d local probe is a box without smart attenuation",
-                probe.address, probe.index, probe.radius.to_bits(), index
-            );
-        }
-        let radii = probe_tiers::radii_at_technique(ctx);
-        let Some(constants) = TierConstants::of(radii) else {
-            panic!(
-                "probe_tiers: the tiered probe {:#x} (number {} of the sorted list) has radius bits {:#x} (tie-breaker {:#x}, inner {:#x}): no falloff the 0.69d converter writes",
-                probe.address,
-                probe.index,
-                radii.radius.to_bits(),
-                radii.tie.to_bits(),
-                radii.inner.to_bits()
-            );
-        };
-        probe_tiers::send_light_range_and_inner_radius(ctx, constants.light_range(), constants.inner_radius());
-        let pass = probe_tiers::pass_at(ctx);
-        probe_tiers::set_technique(ctx, draw.technique(pass));
+    let (probe, index) = probe_tiers::technique_at(ctx);
+    if ProbeEffect::of_index(index).is_none() {
+        panic!(
+            "probe_tiers: the local probe {:#x} (number {} of the sorted list, radius bits {:#x}) draws with effect {} of 16 (8 geometry + 4 smart_attenuation + 2 blend + affect_diffuse), which has no tiers: a 0.69d local probe is a box without smart attenuation",
+            probe.address, probe.index, probe.radius.to_bits(), index
+        );
     }
+    let radii = probe_tiers::radii_at_technique(ctx);
+    let Some(constants) = TierConstants::of(radii) else {
+        panic!(
+            "probe_tiers: the tiered probe {:#x} (number {} of the sorted list) has radius bits {:#x} (tie-breaker {:#x}, inner {:#x}): no falloff the 0.69d converter writes",
+            probe.address,
+            probe.index,
+            radii.radius.to_bits(),
+            radii.tie.to_bits(),
+            radii.inner.to_bits()
+        );
+    };
+    probe_tiers::send_light_range_and_inner_radius(ctx, constants.light_range(), constants.inner_radius());
+    let pass = probe_tiers::pass_at(ctx);
+    probe_tiers::set_technique(ctx, draw.technique(pass));
     Flow::Continue
 }
 
 /// env_probes.done: after a probe's passes; at its tier's last probe, the
 /// next run, or the next tier.
 pub fn on_probe_done(ctx: &mut Context<'_>) -> Flow<vostok::ProbeTiersOnProbeDoneExit> {
-    if DRAW.read(ctx.thread()) == Draw::Native {
-        return Flow::Continue;
-    }
     let at = probe_tiers::done_at(ctx);
     let event = DrawEvent::Done { index: at.index, next: at.next_radius.map(Group::of) };
     let action = DRAW.transition(ctx.thread(), |draw| draw.step(event));
@@ -627,8 +624,6 @@ mod tests {
             let (next, action) = draw.step(probe(i, None, targets));
             assert_eq!((next, action), (Draw::Native, Action::None));
             draw = next;
-            let (next, action) = draw.step(done(i, (i < 2).then_some(Group::Local)));
-            assert_eq!((next, action), (Draw::Native, Action::None));
         }
         assert_eq!(draw.technique(0), 0);
     }
