@@ -272,10 +272,11 @@ impl Loading {
         self.calculator.weapon()
     }
 
-    /// The streak after the shot's fields (the world check refuses a world
-    /// without it before it is loaded).
+    /// The streak after the shot's fields: every current game writes it with each shot, and the
+    /// match server's upload check reads every weapon to its end (world_validation.rs, the kits).
+    /// The game's own check (patch 87) does not read the inventory.
     pub fn streak(self) -> Streak {
-        let [byte] = super::carry_runtime::read_bytes::<1>(self.reader).expect("the world check read the streak");
+        let [byte] = super::carry_runtime::read_bytes::<1>(self.reader).expect("the server's upload check read the streak");
         Streak::saved(byte)
     }
 }

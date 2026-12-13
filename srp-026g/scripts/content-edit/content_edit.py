@@ -1264,19 +1264,30 @@ def recoil_problems(row):
     """Why exe patch 274 cannot read a weapon-stats row's recoil keys: the rules of recoil::Tuning::parse
     (srp-026g/crates/recoil), which the game and the server's game data check read them by."""
     out = []
+    def f32(value):
+        return struct.unpack('<f', struct.pack('<f', value))[0]
     def number(column):
-        try:
-            value = float(row[column]) if row[column] != '' else None
-        except ValueError:
+        # The writer adds a key as a number only in NUMBER's form (anything else would be text),
+        # and the game reads it as an f32.
+        if row[column] == '':
+            return None
+        if not NUMBER.fullmatch(row[column]):
             return out.append('%s is %s, not a number' % (column, row[column]))
-        if value is not None and not math.isfinite(value):
+        try:
+            value = f32(float(row[column]))
+        except OverflowError:
             return out.append('%s is %s, not a number' % (column, row[column]))
         return value
-    for column in ('recoil_delay', 'kick_time', 'recoil_limit', 'side_limit', 'shake_limit', 'first_shot',
-                   'first_shot_after', 'aimed_recoil', 'crouch_recoil'):
+    for column in ('recoil_delay', 'kick_time', 'first_shot', 'first_shot_after', 'aimed_recoil', 'crouch_recoil'):
         value = number(column)
         if value is not None and value < 0:
             out.append('%s is %s, below 0' % (column, row[column]))
+    # A limit: 0 for none, else more than zero once in the game's units (recoil::Tuning::parse, its
+    # TOP_PER_UNIT and SIDE_PER_UNIT).
+    for column, unit in (('recoil_limit', 63.735), ('side_limit', 21.48), ('shake_limit', 1.0)):
+        value = number(column)
+        if value is not None and value != 0 and not f32(value / f32(unit)) > 0:
+            out.append('%s is %s, not 0 or more than 0' % (column, row[column]))
     for axis in ('top', 'left', 'right'):
         growth, limit = number(axis + '_growth'), number(axis + '_growth_limit')
         if limit is not None and not growth:
