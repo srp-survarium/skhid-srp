@@ -213,11 +213,9 @@ the installed eye relief and the host's blend.
 
 ## Reticle during fire
 
-Both recoil versions use the same renderer. The balance EXE draws first-person
-forward surfaces, including the red dot, once after distortion. The stock
-renderer also draws them before distortion, so an effect that displaces the
-earlier picture can leave a second dot. This change can also affect the
-brightness of transparent surfaces. See [the draw order](renderer-026g.md#92-other-passes-one-line-each).
+Both versions use main's patch 386. The renderer draws first-person dots,
+rings and scope grids once after distortion. The separate lens and paint
+keep their original passes. See [the draw order](renderer-026g.md#92-other-passes-one-line-each).
 It needs no setting in the text file.
 
 ## Recoil versions

@@ -2,7 +2,6 @@ va	status	ref_021d	name
 0x00011170	inferred-high		vostok::intrusive_ptr<shared_string>::assign
 0x00011540	inferred-high		vostok::intrusive_ptr<render_model_instance>::release
 0x00011b80	inferred-medium	0x00011ba9	raii_buffer::~raii_buffer
-0x000127c0	inferred-high		vostok::buffer_string::assign
 0x00012940	inferred-medium	0x0001262c	application_mutex_guard::on_crash
 0x00012b10	inferred-medium		vostok::crypt::close_cert_store
 0x00012be0	inferred-medium		vostok::crypt::close_cert_context
@@ -840,9 +839,7 @@ va	status	ref_021d	name
 0x00134850	inferred-high		vostok::render::render_texture_cook::`dynamic initializer'
 0x001348c0	inferred-medium	0x000e45b1	vostok::render::render_texture_cook::translate_query
 0x00134b10	inferred-medium	0x000e46ed	vostok::render::render_texture_cook::on_texture_loaded
-0x00135440	inferred-medium	0x000e49b6	vostok::render::material_cook::translate_query
 0x00135570	inferred-medium	0x000e4a70	vostok::render::material_cook::on_material_config_loaded
-0x001355e0	inferred-medium	0x000e4ab7	vostok::render::material_cook::on_material_binary_config_loaded
 0x00135850	inferred-medium	0x000e4c91	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf1<void,vostok::render::material_cook,vostok::resources::queries_result &>,boost::_bi::list2<boost::_bi::value<vostok::render::material_cook *>,boost::arg<1> > > >::manager
 0x00136fb0	inferred-medium	0x000e5f09	vostok::render::make_effect_name
 0x00137640	inferred-medium	0x000e6228	vostok::variant<32>::try_get<vostok::render::material_effects_instance_cook_data *>

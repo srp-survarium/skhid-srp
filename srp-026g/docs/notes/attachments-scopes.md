@@ -57,6 +57,10 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
   out (2026-11-22, again 2026-11-26). 0.69d0's reticle material and 0.26g's own EOTech 552 and
   Walther emitters (`eotech_552_emissive`, `walther_comp2_emissive`, at the same place in their
   housings) have no fade; loc2's material, which the 0.26 and 0.30-era sights use, is unchanged.
+- **The reticle and distortion** (patch 386). The first-person reticle is drawn once
+  after distortion. The stock forward stages also draw it earlier, so distortion can
+  displace one copy while firing. The lens keeps its original passes
+  ([draw order](renderer-026g.md#92-other-passes-one-line-each)).
 - **The reticle and the hi-Z occlusion**: the dot is a surface of its own, a disk 0.66 mm across, and
   until patch 213 it took the world's hi-Z test like any surface in view, the housing around it a
   separate answer (`renderer-026g.md` 5.7): a wrong answer dropped the dot alone for a frame or more.

@@ -207,6 +207,8 @@ pub mod shadow_caster_find;
 pub mod god_rays_once;
 // patch 224: a forward stage copies the scene only where a reader is: the sky's for its models, the opaque one never
 pub mod forward_copy;
+// patch 386: first-person reticles drawn only after distortion
+pub mod scope_reticle;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
 // patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places

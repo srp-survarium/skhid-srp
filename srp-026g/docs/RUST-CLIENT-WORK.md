@@ -3,6 +3,23 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — Scope-only rendering from main
+
+Main merged #3792 at `ba61e24e68`. The revision 94 balance client uses
+the same patch 386 material filter. The two whole forward sequences
+temporarily suppressed below are restored byte for byte. Only the early
+first-person calls skip recognised reticle materials. Glass and other
+surfaces, live editing, simulation and data stay unchanged.
+
+The actual balance EXE passed all 32 `check_reticle` cases in Unicorn
+against the original. The embedded template matches all 421 sections
+and 14,861 values, the embedded recoil bank matches hop. SHA-256
+`17778cd7bc336c45e9df0d28f89fae5a3130bb92faa379cf221b29382c0b2c96`
+matches the home and game copies, hop's `download/survarium_balance.exe`,
+the container mount and the service reference. The live file stayed
+unchanged. The isolated lab reported 103 profiles and 16 of 16 bot
+maps and answered HTTP. No play verification of this build or release.
+
 ## 2026-12-13 — A single forward pass for the balance client's reticle
 
 The owner still saw the doubled dot after the V2 alignment change, in

@@ -1168,24 +1168,33 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
   generic0 lookup by distortion * mask. PROVEN (shader).
 - Volume fog (slot 21): exponential fog volumes, alpha = (1 - exp(-d * k)) * density, colour
   constant; lerp. PROVEN (shader tail).
-- Foreground (slot 22): `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)
+- Foreground (slot 22). `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)
   calls slots 15 and 16 through vtable +8 at 0x1AF38B and 0x1AF3A7. PROVEN.
 
-**First-person forward surfaces.** Slots 13 and 15 copy the view's forward list (+C4B8h,
-0x1AB9BC) and drop water. Each draws the world and then the first person, selected in
-`render_forward_models` by the model's +114h or the surface's +63h (0x1AB410..0x1AB43B).
-The other argument selects one of two groups by the material's +0Ch (0x1AB47E..0x1AB49A).
-The first-person calls at 0x1ABB27 and 0x1ABDA0 each draw one group. Slot 22 calls
-`stage_forward::execute_foreground` (0x1AB750) over the same list (0x1AB82C), this time
-drawing **both** groups of first-person surfaces at 0x1AB88A and 0x1AB898. PROVEN.
-The forward-only dot belongs to one group, so it has a draw before the slot 19 distortion
-and one after. A displacement at its screen position can separate the two.
+**First-person reticles (patch 386).** Slots 13 and 15 copy the view's forward list
+(+C4B8h, 0x1AB9BC) and drop water. Each draws the world and then the first person,
+selected in `render_forward_models` by the model's +114h or the surface's +63h
+(0x1AB410..0x1AB43B). The other argument selects one of two groups by the material's
++0Ch (0x1AB47E..0x1AB49A). The calls at 0x1ABB27 and 0x1ABDA0 each draw one
+first-person group. Slot 22 calls `stage_forward::execute_foreground` (0x1AB750)
+over the same list (0x1AB82C), this time drawing both first-person groups at
+0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
+and one after. A displacement at its screen position can separate them.
 
-The balance build (`SRP_LAB_TEMPLATE`) leaves those surfaces to slot 22. `LAB_FORWARD_ONCE`
-removes just the two early foreground begin/draw/end spans. World draws, opaque emission,
-lights, the distortion effect and the projection used by slot 22 stay in place. This affects
-all first-person forward surfaces, including transparent glass. Check brightness as well as
-the reticle during fire. The standard build keeps both passes.
+`forward.reticle` at 0x1AB433 runs on the foreground branch only. Only the two
+early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
+joining the pass mismatch at 0x1AB570 with ESI still the current list slot.
+The late pass uses the same stage as slot 15, so testing the stage alone
+would also remove its dot. Glass, paint, lighting and the emission draw
+(6.2) retain their original paths.
+
+The material cook formats `resources/material_instances/%s.material`
+(0x1354E4, 0x9EE870) and copies the query key into the material name
+(0x135636..0x135654). `on_effect_ready` copies that key to the effects
+instance's inline string (0x136428..0x13643E, buffer +114h, 260 bytes).
+The aimed models of `weapon-modules@50` use three keys for the dot or
+ring, grid and red centre. `scope_reticle.rs` also recognises the older
+loc2 dot. An unknown or missing material keeps the original draw.
 
 ### 9.3 One-layer transparency (OLTA, `use_olta`)
 
