@@ -2,6 +2,7 @@
 ; answer is AL = 0. Keep the point/spot streak in light_occlusion.rs.
 bits 32
 section .text
+%include "first_person_026g.inc"
 
 global hiz_probe_answer
 hiz_probe_answer:
@@ -15,23 +16,15 @@ hiz_ambient_light_answer:
     mov [ecx+0xa4], al
     jmp 0x1b8049
 
-; Patch 213. The world depth cannot hide a surface drawn over the world.
-; Test the same two foreground bytes as render_forward_models. A surface
-; without a model uses its own byte. EAX is replaced by the second stolen
+; Patch 213. The world depth cannot hide a surface drawn over the world
+; (first_person_026g.inc). EAX is replaced by the second stolen
 ; instruction, so it can also hold the model pointer.
 global hiz_model_answer
 hiz_model_answer:
     pushfd
     test al, al
     jz .visible
-    cmp byte [ecx+0x63], 0
-    jne .visible
-    mov eax, [ecx+0x3c]
-    test eax, eax
-    jz .occluded
-    cmp byte [eax+0x114], 0
-    jne .visible
-.occluded:
+    JUMP_IF_FIRST_PERSON ecx, eax, .visible
     mov al, 1
     jmp .store
 .visible:

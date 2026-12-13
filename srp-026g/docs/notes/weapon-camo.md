@@ -932,7 +932,8 @@ the value, even when both masks are zero.
 The filter follows `set_ps_constant` at 0x132A90. It compares the host
 stamp with the global backend stamp and checks for a missing slot. For an
 unbound world draw the only effect is the backend's call counter. The
-first-person case still enters Rust because the pose clock can settle
+first-person case (`first_person_026g.inc`, the test patch 213's hi-Z
+answer and `Drawn::of_surface` use too) still enters Rust because the pose clock can settle
 during that draw. The generated hook saves flags across the filter and
 replays the original instructions on both paths.
 
