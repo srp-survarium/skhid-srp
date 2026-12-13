@@ -64,12 +64,26 @@ fn in_play(cx: &Ctx, station: usize) -> bool {
     cx.view.stations_in_play.is_none_or(|stations| stations.has(station))
 }
 
+/// Whether the battery is late: `due` seconds to its mark with `give` seconds of give, past the give and `after_s` more with
+/// no message. The play ends there (`step`) and is not offered again until the clock moves (`candidates`): offered, every
+/// bot near a station would take it and end it at once, tick after tick.
+fn late(cx: &Ctx, due: f32, give: f32) -> bool {
+    due < -(give + cx.num(PlayKind::Station, "after_s"))
+}
+
+/// Whether the team knows a battery lying within the spots' reach of `station` (`spot_max_m`): one the bot on its way to
+/// look would see there.
+fn seen_by(cx: &Ctx, station: Vec3) -> bool {
+    let reach = cx.num(PlayKind::Station, "spot_max_m");
+    (0..cx.view.batteries.len()).any(|battery| cx.battery_lying(battery).is_some_and(|at| at.distance_xz(station) <= reach))
+}
+
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     let running = matches!(cx.bot.current, Some((PlayKind::Station, ..)));
-    let Some((_, due, _)) = due(cx) else {
+    let Some((_, due, give)) = due(cx) else {
         return;
     };
-    if cx.me.carrying.is_some() || (!running && due > cx.num(PlayKind::Station, "ahead_s")) {
+    if cx.me.carrying.is_some() || late(cx, due, give) || (!running && due > cx.num(PlayKind::Station, "ahead_s")) {
         return;
     }
     let overdue_far = |at: Vec3| !running && due < 0.0 && cx.me.feet.distance_xz(at) > cx.num(PlayKind::Station, "overdue_near_m");
@@ -136,6 +150,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
             if cx.me.feet.distance_xz(spot) < 1.5 {
                 return Step::Done("looked after the battery came");
             }
+            // The battery it goes to look for is known (a mate saw it, or a spot): nothing to look for.
+            if seen_by(cx, station) {
+                return Step::Done("the battery came and is seen");
+            }
             return Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0));
         }
         State::Going { spot, mark } | State::Waiting { spot, mark } => (spot, mark),
@@ -150,21 +168,16 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
         return Step::Done("the battery came");
     };
     // Past the mark's give and a little more, and no message: wait no longer.
-    if due < -(give + cx.num(PlayKind::Station, "after_s")) {
+    if late(cx, due, give) {
         return Step::Done("the battery is late");
     }
-    match state {
-        State::Going { spot, mark } => {
-            let (spot, mark) = (*spot, *mark);
-            if cx.me.feet.distance_xz(spot) < 1.5 {
-                *state = State::Waiting { spot, mark };
-            }
-            Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0))
+    if matches!(state, State::Going { .. }) {
+        if cx.me.feet.distance_xz(spot) < 1.5 {
+            *state = State::Waiting { spot, mark };
         }
-        State::Waiting { .. } | State::Looking { .. } => {
-            Step::Continue(Intent::stay().crouched().looking(Look::At(station)))
-        }
+        return Step::Continue(Intent::to(spot, cx.pace_toward(spot)).within(1.0));
     }
+    Step::Continue(Intent::stay().crouched().looking(Look::At(station)))
 }
 
 #[cfg(test)]
@@ -209,8 +222,10 @@ mod tests {
         assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station));
         s.view.stations_in_play = Some(crate::v026g::bots::view::StationsInPlay::of(&[true]));
         assert_eq!(s.candidates(0)[0].kind, PlayKind::Station);
-        // The mark passed 3 s ago (a 10 s give): no new wait from 30 m off; from 10 m, yes.
+        // The mark passed 3 s ago (a 10 s give): no new wait from 30 m off; from 10 m, yes. The control: from 30 m off with the
+        // battery not due yet, a wait is offered.
         s.bot(0, 0, Vec3::new(10.0, 0.0, 30.0));
+        assert_eq!(s.candidates(0)[0].kind, PlayKind::Station, "30 m off, the battery due in 15 s");
         s.view.battery_clock = Some(crate::v026g::bots::view::BatteryClock {
             start: s.view.clock - 63_000,
             every_ms: 60_000,
@@ -278,10 +293,53 @@ mod tests {
         assert_eq!(state, State::Looking { spot });
         s.bot(0, 0, spot);
         assert_eq!(step(&mut state, target, &s.cx(0), &mut rng), Step::Done("looked after the battery came"));
+        // On its way to look, a mate sees the battery by the station: nothing to look for, done at once.
+        let mut s = fresh();
+        let mut looking = State::Looking { spot };
+        came(&mut s);
+        let lying = Vec3::new(41.0, 0.0, 36.0);
+        s.view.batteries = vec![crate::v026g::bots::view::BatteryState::Free(lying)];
+        s.team.set_battery(0, Some(crate::v026g::bots::know::KnownBattery { at: lying, time: s.view.clock, hud: false }));
+        assert_eq!(step(&mut looking, target, &s.cx(0), &mut rng), Step::Done("the battery came and is seen"));
         // Waiting at its spot: it sees the station, and is done at once.
         let mut s = fresh();
         let mut waiting = State::Waiting { spot, mark };
         came(&mut s);
         assert_eq!(step(&mut waiting, target, &s.cx(0), &mut rng), Step::Done("the battery came"));
+    }
+
+    /// The battery's mark `overdue_ms` ago (a 60 s period, 10 s give, none placed).
+    fn overdue(s: &mut Scenario, overdue_ms: u32) {
+        s.view.clock = s.view.clock.max(200_000);
+        s.view.battery_clock = Some(crate::v026g::bots::view::BatteryClock {
+            start: s.view.clock - 60_000 - overdue_ms,
+            every_ms: 60_000,
+            give_ms: 10_000,
+            placed: 0,
+            total: 10,
+        });
+    }
+
+    /// A battery late past its give and `after_s` (10 + 4 s) with no message: no bot is offered a wait, not even 5 m from the
+    /// station. The play ends there ("the battery is late"), so an offer would be taken and ended tick after tick.
+    #[test]
+    fn a_late_battery_offers_no_wait_even_by_the_station() {
+        let mut s = Scenario::field(Mode::TimedBatteries);
+        with_station(&mut s);
+        s.bot(0, 0, Vec3::new(36.0, 0.0, 33.0));
+        overdue(&mut s, 20_000);
+        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station), "{:#?}", s.candidates(0));
+    }
+
+    /// The cut-off is the step's own: 13.9 s past the mark (within 10 + 4 s) a wait 5 m off is offered; 14.1 s past it, none.
+    #[test]
+    fn the_late_cut_off_is_the_give_and_after_s() {
+        let mut s = Scenario::field(Mode::TimedBatteries);
+        with_station(&mut s);
+        s.bot(0, 0, Vec3::new(36.0, 0.0, 33.0));
+        overdue(&mut s, 13_900);
+        assert_eq!(s.candidates(0)[0].kind, PlayKind::Station, "13.9 s past the mark");
+        overdue(&mut s, 14_100);
+        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Station), "14.1 s past the mark");
     }
 }
