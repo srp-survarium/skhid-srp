@@ -21,7 +21,6 @@
 //! area file, and `Tuning` only names it. Limits are parsed where a type can hold them
 //! (`limits`: `Metres`, `Positive`, `Span`), so a bad file fails when it is read; the
 //! older sections keep a [`Check`] each, listed in [`Tuning::validate`] (sorted).
-//! The keys of a field that moved into a section are in `legacy`.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -94,7 +93,6 @@ mod grid;
 mod hazard;
 mod heal;
 mod kit;
-mod legacy;
 mod limits;
 mod live;
 mod motion;
@@ -273,29 +271,20 @@ impl Tuning {
     /// The defaults with the changes of a JSON merge patch (RFC 7386, [`Tuning::apply_patch`]), checked.
     pub fn patched(patch: serde_json::Value) -> Result<Self, String> {
         let mut value = serde_json::to_value(Self::default()).map_err(|e| e.to_string())?;
-        Self::apply_patch(&mut value, patch)?;
+        Self::apply_patch(&mut value, patch);
         Self::from_value(value)
     }
 
-    /// `patch` merged into a tuning's JSON `value`: the old keys of a moved field read as their new ones, an object
-    /// merges key by key, a list or a scalar replaces what is there, and a `null` sets the field to none, at any
+    /// `patch` merged into a tuning's JSON `value`: an object merges key by key, a list or a scalar replaces what is there, and a `null` sets the field to none, at any
     /// depth, under a section that is none in `value` too ([`merge_patch`]). The defaults are on, so a patch that
     /// switches an optional field off says `null`. A field that cannot be none, or a name the tuning does not
     /// have, refuses the `null` when the whole is read.
-    pub fn apply_patch(value: &mut serde_json::Value, mut patch: serde_json::Value) -> Result<(), String> {
-        legacy::upgrade(&mut patch)?;
+    pub fn apply_patch(value: &mut serde_json::Value, patch: serde_json::Value) {
         merge_patch(value, patch);
-        Ok(())
     }
 
-    /// A patch's or a file's JSON with the old key of a moved field at its new place (`legacy`).
-    pub fn upgrade_keys(value: &mut serde_json::Value) -> Result<(), String> {
-        legacy::upgrade(value)
-    }
-
-    /// The tuning a file's JSON says (its old keys read as their new ones), checked.
-    pub fn from_value(mut value: serde_json::Value) -> Result<Self, String> {
-        legacy::upgrade(&mut value)?;
+    /// The tuning a file's JSON says, checked.
+    pub fn from_value(value: serde_json::Value) -> Result<Self, String> {
         let mut tuning: Self = serde_json::from_value(value).map_err(|e| e.to_string())?;
         // A `plays` given names only the plays it changes.
         let mut plays = PlaysTuning::default();
@@ -563,9 +552,6 @@ mod tests {
         assert_eq!(tuning.hazard.margin_m.get(), 1.5);
         assert_eq!(tuning.plays, defaults.plays);
         assert_ne!(tuning.hash(), defaults.hash());
-        // The old key of a moved field still reads.
-        std::fs::write(&path, r#"{"hazard_margin":1.5}"#).unwrap();
-        assert_eq!(Tuning::load(&path).unwrap().hazard.margin_m.get(), 1.5);
         // Unknown fields and bad values are refused.
         std::fs::write(&path, r#"{"sense":{"shot_range":70}}"#).unwrap();
         assert!(Tuning::load(&path).is_err());
@@ -575,10 +561,9 @@ mod tests {
         assert!(Tuning::load(&path).is_err());
         std::fs::write(&path, r#"{"aim":{"combat":{"strafe_run_ms":[0,100]}}}"#).unwrap();
         assert!(Tuning::load(&path).is_err());
-        // A value a type cannot hold is refused when it is read, whichever key names it.
+        // A value a type cannot hold is refused when it is read.
         for bad in [
             r#"{"hazard":{"margin_m":-1}}"#,
-            r#"{"hazard_margin":-1}"#,
             r#"{"feel":{"hop_every_s":0}}"#,
             r#"{"feel":{"hop_rise_m":[1,0.5]}}"#,
             r#"{"kit":{"frags":"sideways"}}"#,
@@ -726,7 +711,7 @@ mod tests {
         assert_eq!(Tuning::parse(r#"{"threat":{"concede":null}}"#).unwrap().threat.concede, None);
         // The same through `apply_patch` over another base (the bench's way): over all-off too, where the section is none.
         let mut value = serde_json::to_value(Tuning::all_off()).unwrap();
-        Tuning::apply_patch(&mut value, serde_json::json!({"threat": {"concede": {"fails": 3}}})).unwrap();
+        Tuning::apply_patch(&mut value, serde_json::json!({"threat": {"concede": {"fails": 3}}}));
         let read = Tuning::from_value(value).unwrap();
         assert_eq!(read.threat.concede, Some(Concede { fails: 3, ..Concede::default() }));
         // A `null` for a field that cannot be none, or for a name the tuning does not have, is refused, whichever way

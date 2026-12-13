@@ -263,8 +263,7 @@ mod tests {
                 "kit": {"frags": "support_two"},
                 "traps": {"camper_job": {"near_m": 4.0}},
             }),
-        )
-        .unwrap();
+        );
         let tuning = Tuning::from_value(value).unwrap();
         let lines = tuning.switch_report().lines();
         let line = |prefix: &str| lines.iter().find(|l| l.starts_with(prefix)).unwrap_or_else(|| panic!("no `{prefix}` in {lines:?}"));
@@ -294,7 +293,7 @@ mod tests {
         assert_eq!(section_lines("switches ON", &Entries::new()), ["switches ON: none"]);
         // One switch flipped: the lines that differ are those of its own section.
         let mut value = serde_json::to_value(Tuning::all_off()).unwrap();
-        Tuning::apply_patch(&mut value, serde_json::json!({"take": {"clear_first": true}})).unwrap();
+        Tuning::apply_patch(&mut value, serde_json::json!({"take": {"clear_first": true}}));
         let flipped = Tuning::from_value(value).unwrap().switch_report().lines();
         let base = Tuning::all_off().switch_report().lines();
         let moved: Vec<&String> = flipped.iter().filter(|l| !base.contains(l)).collect();

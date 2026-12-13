@@ -670,8 +670,8 @@ pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     if let Some(text) = &patch {
         let patch: serde_json::Value = serde_json::from_str(text)
             .unwrap_or_else(|cause| panic!("{prefix}TUNING is not JSON: {cause}"));
-        // The patch of the `SRP_BOT_TUNING` file ([`Tuning::apply_patch`]): the old keys of a moved field still work.
-        Tuning::apply_patch(&mut tuning, patch).unwrap_or_else(|cause| panic!("{prefix}TUNING: {cause}"));
+        // The patch of the `SRP_BOT_TUNING` file ([`Tuning::apply_patch`]).
+        Tuning::apply_patch(&mut tuning, patch);
     }
     let tuning: Tuning = serde_json::from_value(tuning)
         .unwrap_or_else(|cause| panic!("the bench's tuning: {cause}"));
@@ -3650,20 +3650,6 @@ mod tuning_tests {
         );
         assert_eq!(by_patch, by_switches);
         assert_ne!(by_patch, Tuning::default());
-        // The keys of the fields that moved into a section (`tuning/legacy.rs`) still work in a patch, and are the new ones.
-        let old = tuning_from(
-            &settings(&[("SRP_BENCH_TUNING", r#"{"hazard_margin": 2.5}"#)]),
-            false,
-        );
-        let new = tuning_from(
-            &settings(&[(
-                "SRP_BENCH_TUNING",
-                r#"{"hazard": {"margin_m": 2.5}}"#,
-            )]),
-            false,
-        );
-        assert_eq!(old, new);
-        assert_eq!(old.hazard.margin_m.get(), 2.5);
         // Team 1 reads its own patch only.
         let side1 = tuning_from(&settings(&[("SRP_BENCH_SIDE1_TUNING", patch)]), true);
         assert_eq!(side1, by_patch);
@@ -3692,7 +3678,7 @@ mod tuning_tests {
     fn a_patch_that_is_wrong_refuses_the_run() {
         for bad in [
             r#"{"aim": {"combat": {"no_such_switch": true}}}"#,
-            r#"{"hazard_margin": "yes"}"#,
+            r#"{"hazard": {"margin_m": "yes"}}"#,
             r#"{"sense": {"view_deg": 0}}"#,
             "{not json",
         ] {

@@ -755,7 +755,7 @@ fn combine(file: &LoadedTuning, changes: &Changes) -> Result<LoadedTuning, Strin
     }
     let patch = patch_of(changes, file.tuning());
     let mut value = serde_json::to_value(&**file.tuning()).map_err(|e| e.to_string())?;
-    Tuning::apply_patch(&mut value, patch.clone())?;
+    Tuning::apply_patch(&mut value, patch.clone());
     let tuning = Tuning::from_value(value).map_err(|e| format!("the admin page's changes: {e}"))?;
     Ok(file.changed(bytes_sha(&bytes_of(&patch)), tuning))
 }
