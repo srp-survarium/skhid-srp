@@ -1539,3 +1539,41 @@ fn stationary_gave_up_breaks_glide_brake_loop_while_moving_gave_up_still_brakes_
     assert_ne!(dec_mov.keys, 0, "genuine glide after moving GaveUp must still be braked");
 }
 
+/// [under its floor] A body in a hole the grid has no floor in, 0.95 m under the floor beside it (`locate` takes floors up to 1 m
+/// over the feet) and over a floor it drops to: a route from the floor beside it, on along that floor with no drop, has its
+/// first leg over the body by more than a walked leg keeps a body on it (`Route::progress` finds it on no leg: off at once,
+/// every replan); the route starts on the floor below, its own place first, and the body is on it. 0.5 m under the floor
+/// beside it, the route starts there as before.
+#[test]
+fn a_body_under_the_floor_beside_it_plans_from_the_floor_below() {
+    use crate::v026g::bots::body::tests::floor;
+    use mapdata::{Body, Triangle, WalkerBehaviour};
+    let mut tris = Vec::new();
+    // The low floor; the slab over its north part, on east to the goal at its own height (a route from it drops nowhere); a
+    // ramp from the low floor's south part up to the slab's east end.
+    tris.extend(floor(0.0, 0.0, 10.0, 8.0, 0.0));
+    tris.extend(floor(4.5, 0.0, 23.0, 4.0, 3.3));
+    tris.push(Triangle { v: [Vec3::new(10.0, 0.0, 4.0), Vec3::new(20.0, 3.3, 4.0), Vec3::new(20.0, 3.3, 8.0)], walker: WalkerBehaviour::BySlope });
+    tris.push(Triangle { v: [Vec3::new(10.0, 0.0, 4.0), Vec3::new(20.0, 3.3, 8.0), Vec3::new(10.0, 0.0, 8.0)], walker: WalkerBehaviour::BySlope });
+    tris.extend(floor(20.0, 4.0, 23.0, 8.0, 3.3));
+    let grid = mapdata::WalkGrid::build(&tris, [0.0, -1.0, 24.0, 9.0], 0.25, Body::default());
+    let goal = grid.locate(Vec3::new(22.0, 3.3, 2.0), 1.5).expect("the goal's floor");
+    let feet = Vec3::new(4.3, 3.3 - 0.95, 2.0);
+    let here = grid.locate(feet, 1.5).expect("the slab's floor, over the feet");
+    assert!(grid.position(here).y - feet.y > path::OFF_WALK_BELOW_M, "the premise: the floor `locate` finds is over the feet");
+    let walked_off = |route: &mut path::Route| {
+        route.set_below_walk(path::OFF_WALK_BELOW_M);
+        route.progress_readonly(feet).1.is_infinite()
+    };
+    let mut from_here = path::plan(&grid, here, goal).expect("a way from the slab");
+    assert!(walked_off(&mut from_here), "a route from the slab: the body under it is on none of its legs");
+    let RouteStart::Stand(Some(below)) = route_start(&grid, Some(here), feet) else {
+        panic!("under the slab: {:?}", route_start(&grid, Some(here), feet));
+    };
+    assert!(grid.position(below).y.abs() < 0.05, "the low floor: {:?}", grid.position(below));
+    let mut stand = stranded_leg(path::plan(&grid, below, goal).expect("a way from the low floor"), feet);
+    assert!(!walked_off(&mut stand), "the route from the low floor, the feet first: the body is on it");
+    // Within a walked leg's reach under the slab: from the slab, as before.
+    let near = Vec3::new(4.3, 3.3 - 0.5, 2.0);
+    assert_eq!(route_start(&grid, grid.locate(near, 1.5), near), RouteStart::Floor(grid.locate(near, 1.5).unwrap()));
+}

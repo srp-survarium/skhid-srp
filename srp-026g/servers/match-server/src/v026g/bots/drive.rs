@@ -503,6 +503,58 @@ fn stranded_leg(route: Route, feet: Vec3) -> Route {
     route.from_stand(feet)
 }
 
+/// Where a body's route search starts ([`route_start`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum RouteStart {
+    /// The body is on this floor, or near enough over or under it that the route's first leg counts it on the route.
+    Floor(NodeId),
+    /// The route starts on this floor (none: no floor to start from), and the body's own place goes first
+    /// ([`stranded_leg`]): its first leg is the drop off what it stands on.
+    Stand(Option<NodeId>),
+}
+
+impl RouteStart {
+    /// The floor the search starts from.
+    fn floor(self) -> Option<NodeId> {
+        match self {
+            Self::Floor(node) => Some(node),
+            Self::Stand(node) => node,
+        }
+    }
+
+    /// Whether the body's own place goes first ([`stranded_leg`]).
+    fn stands(self) -> bool {
+        matches!(self, Self::Stand(_))
+    }
+}
+
+/// [under its floor] Where the route of a body at `feet` starts, `here` the floor `locate` found for it (up to 1 m over the
+/// feet and 2.5 m under them):
+/// - on no floor: from the floor it drops to ([`path::stranded_floor`]), its own place first;
+/// - over `here` by more than [`path::OFF_ROUTE_HEIGHT_M`] (a prop or a pipe): from `here`, its own place first;
+/// - under `here` by more than [`path::OFF_WALK_BELOW_M`] (in a hole the grid has no floor in, below the floor beside it):
+///   as on no floor, when there is a floor to drop to. A route from `here` has its first leg over the body by more than
+///   the motor keeps a body on a walked leg (`Route::progress`), so every route would end off at once. Level_07 day 3,
+///   (54.6, 24.1, -18.7): a body that fell back from a failed jump up stood 0.91 m under the floor 0.84 m across and
+///   3.3 m over the floor of its own column; each route from the floor over it ended off at its first tick, a replan
+///   every 0.45 s for 126 s;
+/// - else from `here`.
+fn route_start(grid: &mapdata::grid::WalkGrid, here: Option<NodeId>, feet: Vec3) -> RouteStart {
+    let Some(here) = here else {
+        return RouteStart::Stand(path::stranded_floor(grid, feet));
+    };
+    let up = feet.y - grid.position(here).y;
+    if up > path::OFF_ROUTE_HEIGHT_M {
+        return RouteStart::Stand(Some(here));
+    }
+    if -up > path::OFF_WALK_BELOW_M
+        && let Some(below) = path::stranded_floor(grid, feet)
+    {
+        return RouteStart::Stand(Some(below));
+    }
+    RouteStart::Floor(here)
+}
+
 /// Immediate `RouteEnd::Off` spin detector: if a route ends `Off` within this age at the same
 /// XZ spot (`OFF_SPIN_MOVED_M`) at least `OFF_SPIN_LIMIT` consecutive times, back off planning
 /// for one think interval so an unforeseen off-floor stand cannot spin A* at 20 Hz.
@@ -2296,10 +2348,11 @@ fn drive_tick_inner(
                 }
                 (found, _) => found,
             };
-            // Standing on no floor, or over the nearest floor by more than `OFF_ROUTE_HEIGHT_M`
-            // (a prop or pipe 1.5-2.5 m above the floor `locate` found): prepend `me.feet` so the
-            // drop leg off the edge stays on the route.
-            let needs_stand = here.is_none_or(|n| me.feet.y - tactics.world.grid.position(n).y > path::OFF_ROUTE_HEIGHT_M);
+            // Standing on no floor, over the nearest floor by more than `OFF_ROUTE_HEIGHT_M` (a prop or pipe 1.5-2.5 m
+            // above the floor `locate` found), or under it by more than a walked leg allows ([`route_start`]): prepend
+            // `me.feet` so the drop leg off the edge stays on the route.
+            let route_from = route_start(&tactics.world.grid, here, me.feet);
+            let needs_stand = route_from.stands();
             if let Some(crossing::Found { goal, route, crossed, was_unshut, trap_links_shut }) = found {
                 // [#2081] The way keeps the clearance from the team's own traps, or there is none; a fallback search's way is held
                 // to its own reach (`traps::FALLBACK_REACH_M`).
@@ -2436,11 +2489,10 @@ fn drive_tick_inner(
                     here,
                 );
                 let avoiding = filter.has_soft();
-                // On no floor (the top of an object, 2.5 m or more above the floors): plans from the floor it
-                // drops to (`ThinkTuning::stranded_start`), its first leg the drop off the edge.
-                let on_floor = here;
-                let stranded = on_floor.is_none();
-                let start_floor = on_floor.or_else(|| stranded.then(|| path::stranded_floor(grid, me.feet)).flatten());
+                // On no floor (the top of an object, 2.5 m or more above the floors), or in a hole under the floor
+                // beside it: plans from the floor it drops to (`ThinkTuning::stranded_start`), its first leg the drop off
+                // the edge ([`route_start`]).
+                let start_floor = route_from.floor();
                 let ends = start_floor.zip(trap_goal);
                 // Already on the goal's floor (the nearest to a goal on none):
                 // as near as it gets, nothing to search. A stranded body is not on it yet.
