@@ -3130,7 +3130,6 @@ INSTALLS = {
     0x2D1055: (CALLEE, "a first world's kit choices: first_load_kit", None, None),
     0x242900: (ENTRY, "the camera's projection: fov_projection", None, None),
     0x16F2A4: (INLINE, "select_lod's x0.5: fov_lod_scale", None, None),
-    0x1590AA: (INLINE, "screen factor: reload the extent instead of pow(extent, 1)", None, None),
     0x1590AF: (INLINE, "the screen factor's x100: fov_screen_scale", None, None),
     0x23537A: (ABI, "the scoreboard's row: tab_row", 0,
                "the site's `push eax / push ebx / push eax / call edx` is SetElement(data, place, row), thiscall, "
