@@ -3,6 +3,7 @@
 //! `SRP_BOT_UPGRADES`). The tuning's switches are [`super::tuning::SwitchReport`]. Logging only: nothing here is read by a
 //! decision, and it is called once per match (the server) or once per run (the bench), never per tick.
 
+use sha2::Digest as _;
 use std::ffi::OsStr;
 use std::fmt::Write as _;
 use std::path::Path;
@@ -11,7 +12,7 @@ use super::{foliage, grass, routes};
 
 /// `sha256:` and the first 12 hex digits of the SHA-256 of `bytes`.
 pub fn bytes_sha(bytes: &[u8]) -> String {
-    let digest = openssl::sha::sha256(bytes);
+    let digest = sha2::Sha256::digest(bytes);
     let mut hex = String::with_capacity(12);
     for byte in &digest[..6] {
         let _ = write!(hex, "{byte:02x}");

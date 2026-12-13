@@ -46,7 +46,7 @@ pub const MAX_BODY: usize = MAX_MESSAGE + aead::TAG;
 pub struct Random([u8; 32]);
 
 impl Random {
-    /// `bytes` must come from the system's (or OpenSSL's) generator.
+    /// `bytes` must come from the system's generator.
     pub const fn from_generator(bytes: [u8; 32]) -> Self {
         Self(bytes)
     }

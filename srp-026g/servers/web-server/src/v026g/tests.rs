@@ -1,6 +1,7 @@
 //! The 0.26g page against a store and 0.26g accounts in memory, with a
 //! lobby link that records what it is told.
 
+use sha1::Digest as _;
 use std::sync::atomic::AtomicU32;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -16,7 +17,7 @@ use crate::{Lang, Request, Web};
 /// SHA-1 as the 0.26g client sends a password: 40 lower-case hex
 /// characters (what the login server keeps the argon2id hash of).
 fn sha1_hex(bytes: &[u8]) -> Vec<u8> {
-    let digest: String = openssl::sha::sha1(bytes)
+    let digest: String = sha1::Sha1::digest(bytes)
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();

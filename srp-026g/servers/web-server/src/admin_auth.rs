@@ -11,6 +11,7 @@
 //! per name ([`MAX_FAILURES`] in [`FAILURE_WINDOW`]). Sessions live in
 //! memory: a restart signs everyone out.
 
+use sha1::Digest as _;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Mutex;
@@ -224,7 +225,7 @@ impl Gate {
 /// What the 0.26g client sends for a password: the SHA-1 of its bytes in
 /// lower-case hex (`SessionStore::sign_in_with_digest_from`).
 pub(crate) fn client_digest(password: &str) -> String {
-    openssl::sha::sha1(password.as_bytes())
+    sha1::Sha1::digest(password.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
@@ -251,7 +252,7 @@ fn session_id(cookies: &str) -> Option<&str> {
 /// 32 random bytes, in hex.
 fn random_token() -> String {
     let mut bytes = [0_u8; 32];
-    openssl::rand::rand_bytes(&mut bytes).expect("the system's random bytes");
+    getrandom::getrandom(&mut bytes).expect("the system's random bytes");
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

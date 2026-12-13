@@ -17,6 +17,8 @@
 //! - `GET /launcher/places/<language>`: what changes on that page, each part
 //!   behind the name of its place, which that script asks for.
 
+use base64::Engine as _;
+use sha2::Digest as _;
 use std::fs::File;
 use std::io::Read;
 use std::path::PathBuf;
@@ -133,7 +135,7 @@ static BOARD: Mutex<Option<(Instant, Board)>> = Mutex::new(None);
 /// are in it, in one read.
 fn read_through(file: &PathBuf) -> Option<(String, bool, bool)> {
     let mut open = File::open(file).ok()?;
-    let mut hash = openssl::sha::Sha256::new();
+    let mut hash = sha2::Sha256::new();
     // The end of what was read before stays in front of each new piece, so
     // a name that lies across two pieces is found too.
     let keep = LAUNCHER_NAME.len().max(EXTRACTOR_NAME.len()) - 1;
@@ -155,7 +157,7 @@ fn read_through(file: &PathBuf) -> Option<(String, bool, bool)> {
         }
     }
     let sha256 = hash
-        .finish()
+        .finalize()
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
@@ -315,7 +317,7 @@ pub(super) fn policy() -> &'static str {
         format!(
             "{}; img-src data:; script-src 'sha256-{}'; connect-src 'self'",
             crate::POLICY,
-            openssl::base64::encode_block(&openssl::sha::sha256(SCRIPT.as_bytes()))
+            base64::engine::general_purpose::STANDARD.encode(&sha2::Sha256::digest(SCRIPT.as_bytes()))
         )
     })
 }
@@ -660,14 +662,14 @@ fn style() -> &'static str {
                 "@BACKGROUND@",
                 &format!(
                     "data:image/jpeg;base64,{}",
-                    openssl::base64::encode_block(include_bytes!("../launcher-skin/back.jpg"))
+                    base64::engine::general_purpose::STANDARD.encode(include_bytes!("../launcher-skin/back.jpg"))
                 ),
             )
             .replace(
                 "@SHADOW@",
                 &format!(
                     "data:image/png;base64,{}",
-                    openssl::base64::encode_block(include_bytes!("../launcher-skin/shadow.png"))
+                    base64::engine::general_purpose::STANDARD.encode(include_bytes!("../launcher-skin/shadow.png"))
                 ),
             )
     })
@@ -994,7 +996,7 @@ mod tests {
             ),
         ] {
             assert!(url.len() <= 32768, "IE8 silently discards longer data URLs");
-            let decoded = openssl::base64::decode_block(url.strip_prefix(prefix).unwrap()).unwrap();
+            let decoded = base64::engine::general_purpose::STANDARD.decode(url.strip_prefix(prefix).unwrap()).unwrap();
             assert_eq!(decoded, original);
         }
         let css = skin.to_ascii_lowercase();
@@ -1141,7 +1143,7 @@ mod tests {
     fn the_launchers_policy_lets_its_script_run_and_no_other() {
         let policy = policy();
         assert!(policy.starts_with(crate::POLICY));
-        let hash = openssl::base64::encode_block(&openssl::sha::sha256(SCRIPT.as_bytes()));
+        let hash = base64::engine::general_purpose::STANDARD.encode(&sha2::Sha256::digest(SCRIPT.as_bytes()));
         assert!(policy.contains(&format!("script-src 'sha256-{hash}';")));
         assert!(policy.contains("connect-src 'self'"));
         assert!(policy.contains("img-src data:;"));
@@ -1283,7 +1285,7 @@ mod tests {
             let (sha256, launcher, extractor) = read_through(&file).unwrap();
             assert!(launcher, "{before}");
             assert!(!extractor, "{before}");
-            let whole: String = openssl::sha::sha256(&bytes)
+            let whole: String = sha2::Sha256::digest(&bytes)
                 .iter()
                 .map(|byte| format!("{byte:02x}"))
                 .collect();

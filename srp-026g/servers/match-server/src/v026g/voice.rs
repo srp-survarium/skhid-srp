@@ -81,6 +81,7 @@
 //! Settings: `SRP_VOICE=on|off` (default `on`): srp binds the match port + 1
 //! for it (the games send to that port; there is no setting of its own).
 
+use sha2::Digest as _;
 use std::collections::HashMap;
 use std::io;
 use std::net::{IpAddr, UdpSocket};
@@ -301,10 +302,10 @@ impl<T: Seats + ?Sized> Seats for std::sync::Arc<T> {
 /// An account's voice id: the first four bytes of SHA-256(key, account id),
 /// never 0 (the games' "not known").
 pub fn voice_id(key: &[u8; 32], account_id: u32) -> u32 {
-    let mut hasher = openssl::sha::Sha256::new();
+    let mut hasher = sha2::Sha256::new();
     hasher.update(key);
     hasher.update(&account_id.to_le_bytes());
-    let digest = hasher.finish();
+    let digest = hasher.finalize();
     match u32::from_le_bytes([digest[0], digest[1], digest[2], digest[3]]) {
         0 => 1,
         id => id,
@@ -341,7 +342,7 @@ pub fn id_key(dir: &std::path::Path) -> Result<[u8; 32], String> {
         Err(error) => return Err(format!("can't read {}: {error}", path.display())),
     }
     let mut key = [0; 32];
-    openssl::rand::rand_bytes(&mut key).map_err(|error| format!("no random key: {error}"))?;
+    getrandom::getrandom(&mut key).map_err(|error| format!("no random key: {error}"))?;
     std::fs::create_dir_all(dir)
         .map_err(|error| format!("can't make {}: {error}", dir.display()))?;
     let mut options = std::fs::OpenOptions::new();

@@ -73,7 +73,7 @@ impl Plans {
     /// gave no random bytes (no confirm is offered then).
     fn issue(&self, key: String) -> Option<String> {
         let mut bytes = [0_u8; 16];
-        if let Err(error) = openssl::rand::rand_bytes(&mut bytes) {
+        if let Err(error) = getrandom::getrandom(&mut bytes) {
             log::error!("No random bytes for a moderation preview: {error}");
             return None;
         }

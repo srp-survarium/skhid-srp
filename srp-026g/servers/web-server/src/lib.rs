@@ -78,6 +78,7 @@ pub use modes::Pools;
 pub use patches::{Downloads, OfferedPatch};
 pub use v026g::{Game, LiveKind, LiveMatch, LivePhase, LiveStanding, LobbyLink, MatchCounter};
 
+use sha2::Digest as _;
 use std::collections::HashMap;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
@@ -884,7 +885,7 @@ fn static_file(path: &str) -> Option<(&'static str, &'static [u8])> {
 /// pages name their files), if there is one.
 fn versioned(path: &str) -> Option<String> {
     let (_, bytes) = static_file(path)?;
-    let version: String = openssl::sha::sha256(bytes)[..6]
+    let version: String = sha2::Sha256::digest(bytes)[..6]
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
