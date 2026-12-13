@@ -148,7 +148,15 @@ OFFLINE_HOOKS = [
     (0x1BD16, "837c240400", "jmp", "Facebook's click is OFFLINE's: updater_skhid.exe offline, then the launcher closes"),
     (0x1BA64, "e8b37dffff", "call", "draw_button_texts: CREATE ACCOUNT's caption is OFFLINE's"),
 ]
-ENTRY_HOOKS = LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS + OFFLINE_HOOKS
+# 20. The bots' data under PLAY: the updater's states 8 and 9 after its 14
+# (launcher state 6, PLAY on) are launcher state 4, which draws the
+# download's bar, PLAY left on (launcher_values_026g.asm, "The bots' data
+# under PLAY"). Its entry follows OFFLINE's; no relocation is under it.
+DOWNLOAD_HOOKS = [
+    (0x16143, "83e805754f", "jmp", "on_updater_state_changed: 8 and 9 after 14 draw the download, PLAY on"),
+]
+ENTRY_HOOKS = (LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS + OFFLINE_HOOKS
+               + DOWNLOAD_HOOKS)
 # on_updater_message's dispatch table (0x1609E, `jmp [0x1609E + (id-1)*4]`):
 # message 0A's entry (it pointed at the handlers' common end, as 0B..0D
 # still do) becomes the entry after the hooks' (`route_message`). A
@@ -534,7 +542,7 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
     # The language's sites, and the box's, call or jump to their entries.
     if len(code) < ENTRIES_AT + 8 * len(ENTRY_HOOKS):
         sys.exit(f"launcher_values_026g.bin is {len(code)} bytes: no entries")
-    for va, expected, _, what in TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS + OFFLINE_HOOKS:
+    for va, expected, _, what in ENTRY_HOOKS[len(LANGUAGE_HOOKS):]:
         if any(va <= at + 3 and at < va + len(bytes.fromhex(expected)) for at in relocations):
             sys.exit(f"{va:#x} ({what}): a relocation overlaps the hook")
     for number, (va, old, what) in enumerate(MESSAGE_TABLES, ROUTE_ENTRY):
@@ -628,6 +636,7 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
                   f"the file count of a download ({len(COUNT_HOOKS)} site and message 0B), "
                   f"Measure performance in the settings gear's menu ({len(PERF_HOOKS)} site), "
                   f"OFFLINE left of PLAY ({len(OFFLINE_HOOKS)} sites), "
+                  f"a download after PLAY drawn with PLAY on ({len(DOWNLOAD_HOOKS)} site), "
                   f"local pages in {PAGES_DIR}, {sum(1 for r in RECTS if r[3] == GONE)} buttons removed, "
                   "signature removed")
 

@@ -523,6 +523,34 @@ route, every transition); `tests/check_offline.py` under Wine (stand-ins for srp
 game: sync, serve, the game, the server stopped; no real server; a relay download; a server that
 cannot start; none there).
 
+### The bots' data
+
+Player vs Bots offline needs the bots' map files, `game\offline\mapdata\` (1.45 GB: the 16 maps'
+`.mapdata`, the built grids, sight and tactics, the routes; `srp-026g/docs/notes/offline-mode.md`, "The
+bots' data"). The update brings the folder in line with the server's list (`exe/src/bot_data.rs`, the
+rules in `logic/src/bot_data.rs`), after it said "The latest version of the game is installed", in
+the pauses of the server's watch (`gate.rs`): it never keeps PLAY off, and the watch goes on meanwhile.
+
+- `GET /bot-data`: lines `<path> <sha256> <size>`. A 404: the server offers none, nothing is done. A
+  list that cannot be read changes nothing. Paths are checked before any is joined to the folder.
+- A listed file is hashed only when it changed since the updater put it there (size, last-write time,
+  file ID: the record `updater_skhid.botdata` beside the updater); missing or not the listed file:
+  `GET /bot-data/<path>` into `<file>.skhid-new`, from where an earlier download stopped (`Range`),
+  checked by its SHA-256 and moved into place. A 503 (the server's downloads are taken): again in
+  15 s. A file that fails 4 times, or a disk error, ends the step for this run.
+- A file the updater put there that the list no longer has is deleted; no other file of the folder is
+  touched (`srp_offline` keeps its own there).
+- `mapdata\bot-data.txt`, the list as answered, is written once every listed file is in place, and
+  deleted while the files change.
+- The launcher's bar shows the download (states 9 and its progress, "(2/40)"), PLAY on (launcher patch
+  20); a click on PLAY closes the launcher, which stops it, and the next start goes on. Not while
+  "Server maintenance..." holds PLAY off.
+
+Checked: `logic/src/bot_data.rs`'s tests (paths, the list, the record, what is done with a file);
+`tests/test_bot_data.py` under Wine (downloaded after "latest" with PLAY on; nothing read again at the
+next start; a file gone from the list deleted, a changed one downloaded, another file of the folder
+kept; a damaged file downloaded again, a partial one resumed; no list).
+
 ## Watch replay
 
 The lobby's History offers a replay of a match the player played. The

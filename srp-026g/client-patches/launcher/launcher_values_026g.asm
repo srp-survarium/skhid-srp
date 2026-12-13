@@ -318,6 +318,9 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
         align   8, db 0xCC
         jmp     near offline_caption
         align   8, db 0xCC
+                                        ; then DOWNLOAD_HOOKS (the bots' data under PLAY, patch 20)
+        jmp     near download_state
+        align   8, db 0xCC
                                         ; and the dispatch table's entries of messages 0A and 0B
         jmp     near route_message
         align   8, db 0xCC
@@ -2348,6 +2351,35 @@ copy_wide:
         add     edx, 2
         jmp     copy_wide
 .done:  ret
+
+; ---------------------------------------------------------------------------
+; The bots' data under PLAY (patch 20): after "The latest version of the game
+; is installed" (launcher state 6, PLAY on) the updater downloads offline
+; mode's bot data and says so with its states 8 and 9 and their progress,
+; which the launcher draws only in its state 4. on_updater_state_changed's
+; branch of the states it does nothing for (`sub eax,5 / jnz` at 0x16143,
+; after 13, 14 and 17) comes here: 8 or 9 in launcher state 6 is launcher
+; state 4, its bar and lines drawn by refresh_status as for any download.
+; PLAY is not touched (only 14 and 22 set it), so it stays on; the
+; updater's 14 at the end is state 6 again. Maintenance (22, state 7) and
+; every other state are as they were.
+LAUNCHER_STATE          equ 0x2DD4
+UPDATER_STATE           equ 0x2DD8
+STATE_MAINTENANCE       equ 0x16148     ; on_updater_state_changed: its 22
+STATE_CHANGED_END       equ 0x16197
+
+download_state:
+        sub     eax, 5                  ; the replaced instruction: 22?
+        jz      STATE_MAINTENANCE
+        mov     eax, [esi + UPDATER_STATE]
+        cmp     eax, 8                  ; checking downloaded files
+        jb      .done
+        cmp     eax, 9                  ; downloading
+        ja      .done
+        cmp     dword [esi + LAUNCHER_STATE], 6
+        jne     .done
+        mov     dword [esi + LAUNCHER_STATE], 4
+.done:  jmp     STATE_CHANGED_END
 
         align   4, db 0
 offline_slots:  dd 0xA4, 0xB0, 0xBC     ; CREATE ACCOUNT's: PLAY's PNGs 315, 316, 317

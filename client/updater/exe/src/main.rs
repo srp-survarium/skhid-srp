@@ -28,6 +28,7 @@
 extern crate alloc;
 
 mod base;
+mod bot_data;
 mod game;
 mod play;
 mod gate;

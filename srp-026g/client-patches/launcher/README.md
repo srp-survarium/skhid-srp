@@ -34,7 +34,7 @@ your own copy, and the patched exe is made from it.
 | `patch_launcher_026g.py` | Builds the patched launcher from the original. Python 3, nothing else |
 | `launcher_values_026g.asm` | The new code (304 bytes and three text slots): the values the launcher used to read from the installer's registry key, worked out from where the launcher is; and Enter pressing PLAY. Assembled by every build (`patch_launcher_026g.py`'s `code()`) |
 | `launcher_pages.py` | The ten small pages the launcher shows from its own folder while the server's page loads and when it cannot be loaded |
-| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18), OFFLINE (19) |
+| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18), OFFLINE (19), a download with PLAY on (20) |
 | `selftest_launcher_026g.py` | Builds it in memory and checks it: every changed byte is one named below, the PE is well formed, the hook and its way back, the addresses, the relocations, no old address left, the `.asm` gives the `.bin` |
 | `../make_client_026g.py` | Puts all of it into the players' ZIP (the default; `--no-launcher` leaves it out) |
 | `../../../client/updater/` | The updater: Rust source, its tests |
@@ -945,6 +945,29 @@ left, always enabled; PLAY stays online only.
   the start fails or the path does not fit. `selftest_launcher_026g.py` (3e, 3f: the tail and the
   relocated type operands) and the other checks still pass. Not run in a real launcher, not run on
   Windows.
+
+### 20. A download with PLAY on: the bots' data
+
+The offline mode's bots' data (`../../docs/notes/offline-mode.md`, "The bots' data"; 1.45 GB) is
+downloaded by the updater after it said "The latest version of the game is installed", while the
+launcher stays open (`../../../client/updater/README.md`, "Offline"). Its bar is shown as a patch's,
+and PLAY stays on: a click starts the game and closes the launcher, which stops the download; the next
+start goes on from there.
+
+- **Why a patch:** the launcher draws the updater's states 8 and 9 (and their progress) only in its
+  own state 4. The updater's 14 put it in state 6, which shows the one line, and nothing in the
+  original leads from 6 back to 4 but a new updater.
+- **Where:** on_updater_state_changed (0x1612B) handles 13, 14, 17 and 22 and nothing else; its
+  branch to the others (`sub eax,5 / jnz 0x16197` at 0x16143) jumps to `download_state`
+  (`DOWNLOAD_HOOKS`, its entry after OFFLINE's): 22 as before, and 8 or 9 in launcher state 6 is
+  launcher state 4. refresh_status draws state 4 by the updater's state, the bar and its lines as for
+  any download (the status bar's window and the panel's texts are worked out anew at each refresh).
+  PLAY is not touched: only 14 and 22 set it. The updater's 14 at the end is state 6 again; its 22
+  ("Server maintenance...") turns PLAY off as ever.
+- Checked: `check_download_state_026g.py` runs on_updater_state_changed under Unicorn at two bases
+  for launcher states 4, 6 and 7 and every updater state but 13 and 17 (they start programs): 8 and 9
+  in state 6 are state 4 with PLAY untouched; 14 and 22 as in the original; the others change nothing;
+  the registers and stack kept. Not run in a real launcher, not run on Windows.
 
 ## The pipe, in short
 

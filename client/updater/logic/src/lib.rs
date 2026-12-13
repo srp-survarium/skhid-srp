@@ -8,6 +8,7 @@ extern crate alloc;
 pub mod args;
 pub mod base;
 pub mod bencode;
+pub mod bot_data;
 pub mod checked;
 pub mod compact;
 pub mod diagnosis;
