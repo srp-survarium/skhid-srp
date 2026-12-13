@@ -17,7 +17,7 @@ pub fn on_sensed(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// initialize_match is about to make the match's markers (`player_icons.enemy_ids`).
+/// initialize_match is about to make the six grenade markers (`grenade_icons.markers_made`).
 pub fn on_markers_made(ctx: &mut Context<'_>) -> Flow<NoExit> {
     grenade_icons::markers_made(ctx.thread());
     Flow::Continue
