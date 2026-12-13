@@ -62,10 +62,10 @@ SCENE = ("scene_remove", "material_off", "scene_add", "material")
 HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL = 1001, 1002, 1003, 2001, 2002, 2003, 2101
 MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT = 1101, 1201, 1301, 1401, 1501, 1601, 3001, 4001
 TWIN_A = 5001                        # another helmet of HELMET_A's kind (an item's kind here: its id % 1000)
-MUZZLE, GRIP = 6007, 6008            # two modules of the window's weapon (dict ids 7, 8: no scopes)
+MUZZLE, GRIP, SCOPE = 6007, 6008, 6009   # three modules of the window's weapon, each by its own dict id
 OWNED = (HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL, MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT,
-         TWIN_A, MUZZLE, GRIP)
-DICTIONARY = GAME + 0x8000           # the items dictionary (game+53A4h): the modules' entries
+         TWIN_A, MUZZLE, GRIP, SCOPE)
+DICTIONARY = GAME + 0x8000           # the items dictionary (game+53A4h)
 UPGRADES, ROOM = 0x60, 0x6C          # an item record's upgrade vector {begin, end, capacity end}, its own room
 KIT_ID = 77
 
@@ -105,12 +105,7 @@ class Lobby:
         word(cpu, MENU + 0x694, CHAR)
         word(cpu, MENU + 0x9C, GAME)
         word(cpu, MENU + 0x6A0, ACCOUNT)
-        word(cpu, GAME + 0x53A4, DICTIONARY)                      # the modules' entries: +0 the dict id, +228h the category
-        word(cpu, DICTIONARY + 0x130, DICTIONARY + 0x200)
-        word(cpu, DICTIONARY + 0x134, 2)
-        for n, module in enumerate((MUZZLE, GRIP)):
-            cpu.mem_write(DICTIONARY + 0x200 + n * 0x3A0, struct.pack("<H", module % 1000))
-            cpu.mem_write(DICTIONARY + 0x200 + n * 0x3A0 + 0x228, b"\x18")
+        word(cpu, GAME + 0x53A4, DICTIONARY)                      # the items dictionary (the player request names it)
         for copy in range(3):                                     # the character's copies, constructed
             self.vectors(CHAR + 0x18 + copy * PROFILE)
         word(cpu, MENU + 0xF0 + 0x5B8 + 0x2A24, MENU)             # the flash handler's logic's menu
@@ -169,9 +164,11 @@ class Lobby:
             callback = struct.unpack("<8I", cpu.mem_read(args[0], 32))
             entry = next(v for v in callback[2:] if base.ARENA_VA <= v < base.ARENA_VA + base.ARENA_LIMIT or v == READY)
             target = callback[callback.index(entry) + 2]
-            if request_class == 0x55:
+            if entry != READY:
+                # Skin and ahead-player callbacks take a serial as their object.
+                # Their profile is in the request variant, not on the character.
                 profile = u32(cpu, u32(cpu, args[2]) + 8)
-            else:                                                 # a player: made from the copy after the shown one
+            else:                                                 # stock player: the copy after the shown one
                 profile = target + 0x18 + (cpu.mem_read(target + 0xD2B4, 1)[0] + 1) % 3 * PROFILE
             self.queries.append({"class": request_class, "entry": entry, "object": target, "profile": profile})
             cpu.reg_write(x.UC_X86_REG_EAX, 0x100 + len(self.queries))
@@ -322,12 +319,19 @@ class Lobby:
         """The player query asked last ends: a player made of its profile's kit, on that profile;
         on_player_ready with it. (the player, the calls made)"""
         query = self.queries.pop()
-        assert query["class"] == 0x54 and query["entry"] == READY and query["object"] == character
+        assert query["class"] == 0x54
+        if query["entry"] == READY:
+            assert query["object"] == character
         new = self.player(self.worn(query["profile"]))
         word(self.cpu, new + 0x6B8, query["profile"])
         result = RESULTS + self.players * 0x400
         word(self.cpu, result + 0x12C, new)
-        return new, self.run(READY, RETURN, (result,), ecx=character)
+        word(self.cpu, result + 0x38, 1)
+        calls = self.run(query["entry"], RETURN, (result,), ecx=query["object"])
+        if query["entry"] != READY:
+            # The ahead callback leaves the result for the next lobby frame.
+            calls += self.frame()
+        return new, calls
 
     def skinned(self, model, parts=b""):
         """The skin query asked last ends with `model` (0: none made), its cook having written
@@ -749,7 +753,7 @@ def kit_switch(data):
     return say
 
 
-def window_modules(data):
+def window_modules(data, module, slot):
     """The attachments window: the players of its weapon with each module told are made ahead,
     kept unspawned, and a click on a module shows its player at once (no query); the window's close
     lets the others go."""
@@ -763,18 +767,19 @@ def window_modules(data):
     lobby.vectors(WINDOW)
     lobby.setup(WINDOW)
     say.append(("the window opens on the weapon held: nothing made (the shown copy takes its kit)", not lobby.queries))
-    lobby.modules(GUN, [(MUZZLE, 4), (GRIP, 5)])
+    lobby.modules(GUN, [(module, slot), (GRIP, 5)])
     lobby.frame()
     lobby.frame()
     asked = [lobby.upgrades(q["profile"], GUN) for q in lobby.queries]
-    say.append(("at the second frame one player is asked for: the window's kit, its weapon with the muzzle device "
-                "(the kit record patch 68 packs, the module its own)",
-                [q["class"] for q in lobby.queries] == [0x54] and len(asked[0]) == 1 and asked[0][0][:2] == (MUZZLE, 7)))
-    muzzled_records = asked[0]
-    muzzled, calls = lobby.made()
+    label = "scope without a variant" if module == SCOPE else "muzzle device"
+    say.append((f"the second frame requests the {label} with its own dictionary id",
+                [q["class"] for q in lobby.queries] == [0x54] and len(asked[0]) == 1
+                and asked[0][0][:2] == (module, module % 1000)))
+    preview_records = asked[0]
+    previewed, calls = lobby.made()
     say.append(("made, it is kept and not shown: nothing spawned or taken out, on a profile of its own, no query left",
                 lobby.shown() == first and not {"spawn", "insert", "remove", "finish"} & set(names(calls))
-                and lobby.own(muzzled) and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF))
+                and lobby.own(previewed) and u32(cpu, CHAR + 0xD2C4) == 0xFFFFFFFF))
     lobby.frame()
     lobby.frame()
     asked = [lobby.upgrades(q["profile"], GUN) for q in lobby.queries]
@@ -783,18 +788,18 @@ def window_modules(data):
     lobby.frame()
     lobby.frame()
     say.append(("every module made: nothing more asked for", not lobby.queries))
-    # the click on the muzzle device: patch 48's scratch, the weapon's record with it
+    # the click on the first module: patch 48's scratch, the weapon's record with it
     lobby.profile(WINDOW, kit)
     lobby.vectors(WINDOW)
-    lobby.set_upgrades(WINDOW, GUN, muzzled_records)
+    lobby.set_upgrades(WINDOW, GUN, preview_records)
     revision = u32(cpu, WINDOW + 0x45FC)
     calls = lobby.setup(WINDOW)
     say.append(("the click: its kept player is shown in setup_profile by the game's on_player_ready (the shown one "
                 "taken out, the kept one spawned), nothing asked for",
-                lobby.shown() == muzzled and [c[1] for c in calls if c[0] == "remove"] == [first]
+                lobby.shown() == previewed and [c[1] for c in calls if c[0] == "remove"] == [first]
                 and "spawn" in names(calls) and not lobby.queries))
     say.append(("the shown copy is the window's kit as asked, its revision patch 48's (its answer then makes nothing)",
-                lobby.upgrades(lobby.mirror(), GUN) == muzzled_records and u32(cpu, lobby.mirror() + 0x45FC) == revision))
+                lobby.upgrades(lobby.mirror(), GUN) == preview_records and u32(cpu, lobby.mirror() + 0x45FC) == revision))
     lobby.setup(WINDOW)
     say.append(("the server's answer asks for what is shown: nothing made", not lobby.queries))
     cpu.mem_write(CHAR + 0xD515, b"\x00")
@@ -887,7 +892,8 @@ def main():
     patched, _ = base.build(data, "section", Path(base.default_bin("section")).read_bytes(),
                             None, Path(base.late_join_bin()).read_bytes())
     patched = bytes(patched)
-    results = (original(data) + scenario(patched) + ahead_player(patched) + kit_switch(patched) + window_modules(patched)
+    results = (original(data) + scenario(patched) + ahead_player(patched) + kit_switch(patched)
+               + window_modules(patched, MUZZLE, 4) + window_modules(patched, SCOPE, 3)
                + crashes(patched) + squad(patched))
     failed = 0
     for what, ok in results:

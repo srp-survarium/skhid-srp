@@ -3182,7 +3182,7 @@ round trip live); then the character's player is made again; a camouflage's firs
 of GPU and compression (the game's own log lines). Now the drop itself changes what the character
 is built from; what is sent is not changed and the server's account stays the truth.
 
-`upgrade_preview_026g.asm` at `.srpw`+2000h (1638 bytes, the section's third page), its state
+`upgrade_preview_026g.asm` at `.srpw`+2000h (1273 bytes, the section's third page), its state
 (A0h bytes: the window's item, the queue of changes, the revision last given and its upgrades,
 the last query's time and kit) at `.srpd`+D60h, after the patches' mount's and before patch 32's; seven `jmp near`, its entries:
 
@@ -3192,9 +3192,12 @@ the last query's time and kit) at `.srpd`+D60h, after the patches' mount's and b
   For the window's weapon (patch 32's mode 1, its item the host, the lobby character's window
   open): the change is queued ({upgrade, the record's dict id, slot}, or "take off"), a log line
   is written ("srp: upgrade preview: item <host>, upgrade <id>, slot <n>") and setup_profile is
-  called at once. A scope's record holds the variant made for the weapon, as the server's
-  (`ScopeFits`): the first category-22 entry of the items dictionary whose config's
-  `srp_scope_fit` names the scope and the weapon (by name or dict id); none: nothing is queued.
+  called at once. The record's dict id is the upgrade item's own, a scope's too (since the
+  scopes are modules of the table, `attachments-scopes.md`; until 2026-12-07 a scope was looked up
+  as a per-weapon variant by `srp_scope_fit`; since revision 69 no record names one: most
+  pairs found none and were not queued, and the 169 released pairs whose variant is a base
+  patch's entry, still in the dictionary (`fit_ak_74m_pso_1`, 2006, for the AK-74M's PSO-1),
+  were shown with that old variant until the answer put the scope item on).
 - **account** (+0Ah): the 0x87 reader's last call (`call 0x270320` at 0x270313): each account
   answers the oldest queued change (srp pushes the account after every `46 01` / `46 02`, a
   refusal too).
@@ -9321,9 +9324,8 @@ design `../docs/notes/lobby-view.md`):
 - **Players made ahead.** `srp_near_items` names first weapons too (slot 7); the attachments
   window's list is told as `srp_near_modules(weapon id, module id, slot, ...)` (each module the
   window's double click would put in a slot, `UpgradeWindow.nearSlot`), read into the change
-  patch 48 queues for that click: the module's id, the dict id its record on the weapon holds (a
-  scope's variant for that weapon, found in the items dictionary as patch 48's record_dict finds
-  it: category +228h, name +4h, `srp_scope_fit`), the slot. While the game makes no player (and,
+  patch 48 queues for that click: the module's id, the dict id its record on the weapon holds (the
+  module item's own, a scope's too), the slot. While the game makes no player (and,
   in the window, after a frame that made none: patch 45 draws the window's weapon at the bench
   only then), the frame asks for the player of the kit shown with the nearest weapon, or the
   window's kit with the nearest module put on (weapon_kit's `Logical`, as patch 48's apply) or an
