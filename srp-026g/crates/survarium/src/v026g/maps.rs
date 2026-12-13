@@ -1003,7 +1003,7 @@ pub fn untouched_objects(held: impl IntoIterator<Item = Held>, map: &Map) -> Vec
             }
             for item in artefacts.artefacts {
                 bytes.extend([0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
-                bytes.extend(item.core.untouched_own());
+                item.core.untouched_own(&mut bytes);
             }
         }
     }
