@@ -30,6 +30,8 @@
 #![cfg_attr(not(test), feature(linkage))]
 // `core::f32::math::sqrt` (sqrtss) for the texel factor patch 137 computes as the game does.
 #![feature(core_float_math)]
+// Patch 297 evaluates three independent noise sums in SSE lanes.
+#![feature(portable_simd)]
 
 #[cfg(test)]
 extern crate std;
