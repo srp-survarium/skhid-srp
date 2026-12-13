@@ -10,8 +10,8 @@ package {
   private var settings:Object;
   private var failures:Array = [];
   private var frame:int = 0;
-  private var pendingPreset:int = 3;
-  private var pendingDetail:int = 1;
+  private var pendingPreset:int = 1;
+  private var pendingDetail:int = 0;
   private var detailCalls:int = 0;
   private var labels:Array;
   public function DistanceDetailHarness() {
@@ -63,7 +63,10 @@ package {
     options.push(option);
    }
    settings.setSettings(2,options); settings.setSettings(0,[]); settings.selectIndex(2);
-   settings.setValues(2,[{id:8,value:3},{id:19,value:1}]);
+   // An older profile saved Low with Normal. Keep it until a preset is picked.
+   var saved:Array=[];
+   for(i=0;i<20;i++) saved.push({id:i,value:i>=8 && i<=18 ? 1 : 0});
+   settings.setValues(2,saved);
   }
   private function get detail():Object { return settings.settings_content["_distance_detail"]; }
   private function get preset():Object { return settings.settings_content["_overall_graphics"]; }
@@ -75,6 +78,7 @@ package {
   private function check(expectedPreset:int,expectedDetail:int,pending:Boolean=true):void {
    if(preset.selectedIndex!=expectedPreset || pendingPreset!=expectedPreset) failures.push("preset "+preset.selectedIndex+" native "+pendingPreset+" expected "+expectedPreset);
    if(detail.selectedIndex!=expectedDetail || pendingDetail!=expectedDetail) failures.push("detail "+detail.selectedIndex+" native "+pendingDetail+" expected "+expectedDetail);
+   if(detail.textField2.text!=detail.dataProvider[expectedDetail]) failures.push("stale detail label "+detail.textField2.text);
    if(pending && !settings.btn_accept.enabled) failures.push("Apply did not enable");
    if(detail.prevBtn.enabled!=(expectedDetail>0) || detail.nextBtn.enabled!=(expectedDetail<2)) failures.push("arrow enable states wrong");
    trace("DETAIL state preset="+preset.selectedIndex+" detail="+detail.selectedIndex+" apply="+settings.btn_accept.enabled+" left="+detail.prevBtn.enabled+" right="+detail.nextBtn.enabled);
@@ -84,9 +88,18 @@ package {
    try {
     if(frame==10) setup();
     // Real arrow ButtonEvents, not assignments to selectedIndex.
-    if(frame==20) click(preset.nextBtn); // High -> Ultra, native callback stages Maximum.
+    if(frame==15) {
+     check(1,0,false);
+     if(settings.btn_accept.enabled) failures.push("opening Graphics changed saved settings");
+     click(preset.nextBtn);
+     preset.validateNow();
+     check(2,2);
+    }
+    if(frame==18) { check(2,2); click(preset.nextBtn); }
+    if(frame==21) { check(3,2); click(preset.nextBtn); }
     if(frame==25) { check(4,2); click(preset.prevBtn); }
-    if(frame==30) { check(3,1,false); click(detail.prevBtn); }
+    if(frame==30) { check(3,2,false); click(detail.prevBtn); }
+    if(frame==33) { check(5,1); click(detail.prevBtn); }
     if(frame==35) { check(5,0); click(detail.nextBtn); }
     if(frame==40) { check(5,1); click(detail.nextBtn); }
     if(frame==45) { check(5,2); click(detail.prevBtn); }
@@ -113,7 +126,7 @@ package {
     if(frame==80) { check(5,1,false); preset.selectedIndex=0; }
     if(frame>=85 && frame<=125 && frame%10==5) {
      var expected:int=(frame-85)/10;
-     check(expected,Math.max(0,expected-2));
+     check(expected,expected==0 ? 0 : 2);
      if(expected<4) click(preset.nextBtn);
     }
     if(frame>=130 && frame<130+labels.length*10 && frame%10==0) {

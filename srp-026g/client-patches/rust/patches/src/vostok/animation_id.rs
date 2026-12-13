@@ -15,7 +15,7 @@
 
 use core::ffi::CStr;
 
-use super::context::Context;
+use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::ui::c_string;
 use super::world::read;
@@ -108,4 +108,107 @@ unsafe fn clip<'t>(resource: raw::ManagedResource) -> Clip<'t> {
     // resource is registered by name.
     let name = unsafe { resource.name_entry().and_then(|entry| c_string(entry.name(), NAME_LIMIT)) };
     Clip { address: resource.address(), name }
+}
+
+/// The fresh tree stores a direct resource after resolving the pair's id.
+/// Keep both inputs intact for subsequent lookups. The engine retains EAX.
+pub(crate) fn new_interval(ctx: &mut Context<'_>) {
+    // SAFETY: the converter holds both resources of the source interval.
+    let Some(key) = (unsafe { raw::site::animations_new_interval::key(ctx) }) else { return };
+    // SAFETY: the two resource_ptrs at the start of the interval are the
+    // pair just passed to the id resolver at 0x3997B0.
+    if let Some(body) = unsafe { converted_body(key) } {
+        ctx.set_reg(Reg::Eax, body.address());
+    }
+}
+
+/// Compare the end event to the clip that actually played. The engine
+/// still checks the sprint direction and current state and releases both
+/// resources through its own stack slots.
+pub(crate) fn sprint_end(ctx: &mut Context<'_>) {
+    // SAFETY: sprint_clip_pair just constructed both handles on this stack.
+    let Some(key) = (unsafe { raw::site::animations_sprint_end::key(ctx) }) else { return };
+    // SAFETY: both resources remain held until after the load at 0x2E25ED.
+    if unsafe { converted_body(key) }.is_some() {
+        ctx.set_reg(Reg::Eax, key.address() + 4);
+    }
+}
+
+/// Keep the same direct clip when restoring a tree from its ids.
+pub(crate) fn use_original(ctx: &mut Context<'_>) {
+    // SAFETY: animations.player_clip has the live registry entry in EDI.
+    // The pair retains both clips, including their name entries.
+    let Some(key) = (unsafe { raw::site::animations_player_clip::key(ctx) }) else { return };
+    // SAFETY: the registry entry holds both resources through evaluation.
+    if unsafe { converted_body(key) }.is_some() {
+        ctx.set_reg(Reg::Edi, key.address() + 4);
+    }
+}
+
+/// Only the pack splits previously identical resources. Other pairs can
+/// differ too, so select the second resource only for the pack directory.
+///
+/// # Safety
+/// The caller holds the pair and its resources for the duration of this call.
+unsafe fn converted_body(key: raw::RegistryKey) -> Option<raw::ManagedResource> {
+    // SAFETY: both fields belong to the live entry.
+    let (first, second) = unsafe { (key.first()?, key.second()?) };
+    if first.address() == second.address() {
+        return None;
+    }
+    // SAFETY: first is retained by the pair for the duration of this read.
+    let path = unsafe { clip(first) }.name?.to_bytes();
+    let path = path.strip_prefix(b"resources/").unwrap_or(path);
+    path.starts_with(b"animations/single/weapons/srp_handling_021/").then_some(second)
+}
+
+/// A distinct, empty boost function. The draw passes it by const reference
+/// (0x247687 -> 0x2E2F93 -> 0x2FF633 -> 0x39F769 -> 0x3B197A). Its address
+/// identifies this view without storing a player or a registry across draws.
+/// Empty means the engine can always use the interval's retained clip.
+#[repr(align(8))]
+struct DirectView([u32; 8]);
+static DIRECT_VIEW: DirectView = DirectView([0; 8]);
+
+fn direct_view() -> u32 {
+    DIRECT_VIEW.0.as_ptr() as usize as u32
+}
+
+pub(crate) fn select_view(ctx: &mut Context<'_>) {
+    use raw::site::animations_own_view as site;
+    // SAFETY: mt_draw holds the player and has just constructed the resolver.
+    let (Some(player), Some(resolver)) = (unsafe { (site::player(ctx), site::resolver(ctx)) }) else { return };
+    // SAFETY: both are live through the draw. Leave body and dead views alone.
+    if unsafe { read(resolver.manager()) == 0 && read(player.alive()) != 0 } {
+        ctx.set_reg(Reg::Eax, direct_view());
+    }
+}
+
+pub(crate) fn draw_interval(ctx: &mut Context<'_>) {
+    use raw::site::animations_draw_interval as site;
+    if ctx.reg(Reg::Ecx) != direct_view() {
+        return;
+    }
+    // SAFETY: the current animation node owns the interval through this draw.
+    let Some(interval) = (unsafe { site::interval(ctx) }) else { return };
+    // SAFETY: the interval's clip is retained for the draw.
+    let (id, Some(current)) = (unsafe { (read(interval.clip_id()), interval.clip()) }) else { return };
+    let registry = raw::image::animations_registry();
+    // SAFETY: the registry lives in the image. A draw observes a stable vector.
+    let (numbered, begin, end) = unsafe {
+        (read(registry.actualized()), read(registry.ids_begin()), read(registry.ids_end()))
+    };
+    // The lobby is still drawn while the next match's registry is numbered.
+    // Its idle has a direct clip and no id. Never index the vector for it.
+    if numbered == 0 || begin == 0 || u32::from(id) >= end.saturating_sub(begin) / 4 {
+        return;
+    }
+    // SAFETY: the checked slot is within the live vector of entry pointers.
+    let Some(key) = (unsafe { (begin as *const Option<raw::RegistryKey>).add(usize::from(id)).read() }) else { return };
+    // SAFETY: the registry owns this entry and retains its two resources.
+    if unsafe { converted_body(key) }.is_some_and(|body| body.address() == current.address()) {
+        // With the empty delegate the engine consumes just the resource_ptr
+        // at +0, retaining it exactly as it would the interval's own clip.
+        ctx.set_reg(Reg::Eax, key.address());
+    }
 }

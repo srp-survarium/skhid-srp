@@ -8,19 +8,18 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
 
 - Every shown row of the Graphics tab but Monitor and Gamma shows a hint when the pointer rests on it, the
   Vulkan options' tip (`dxvk-option.md`, "Hints": CLIK's ToolTip, `SrvProfileTipRenderer`, the "+"/"-"
-  sign column): what it does, "+" what a higher value gives, "-" what it costs, and a plain line where a
-  value is a trap (anti-aliasing Off, Postprocessing Minimal).
+  sign column). Each tip explains the control, a benefit (+) and a cost (−).
 - The arrow rows (CLIK `OptionStepper`) are ToolTips now, as `Button` is (`OptionStepper` extended
   `UIComponent`); its `configUI` calls the base's, which adds the hover listeners. The row's label is
   part of the stepper, so the tip comes over the label and the arrows alike. A ToolTip that the pointer
   is already over ignores the MOUSE_OVER of moving between its own parts (an arrow and the label), so the
   tip stays instead of restarting.
-- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 15 more after the Vertical sync
+- Texts: patch 83's `srp_hud_texts` (`hud_options.rs` TEXTS) gives 16 more after the Vertical sync
   hint: the rows of `SrpVideoTab.HINTED` (Resolution, Full screen, Antialiasing, Graphics quality,
   Shadows, Lighting, Shaders, Postprocessing, Ambient occlusion, Particles, Motion blur, Distance
-  detail, Texture filtering), then the Renderer list and Performance readout;
-  `st_srp_*_hint`, twelve dictionaries. `Settings.setHudTexts` gives them to their rows on the Graphics
-  frame.
+  detail, Texture filtering), then Renderer, Performance readout and 3D render scale.
+  All twelve dictionaries supply the `st_srp_*_hint` entries. The menu creates the Distance detail
+  picker before the renderer requests the texts so the first synchronous reply can reach it.
 - Not checked in the game: the tip's look and place in Scaleform (the Ruffle harness, `hud-options/check.sh
   --display-hints`, hovers every row in every language and checks the tip is inside the window).
 
@@ -43,6 +42,10 @@ clearly"; "we also have +/- for Vulkan options, maybe we can have the same for t
   | High    | High| High | High   | High  | High    | High  | High | HDAO | High      | High        |
   | Ultra   | High| High | Ultra  | Ultra | Ultra   | High  | High | SSDO | High      | High        |
 
+- **Distance detail** is the eleventh preset row. Minimal selects Normal. Low, Medium, High and
+  Ultra select Maximum, as do the Default button and a new profile. Existing profiles keep their
+  saved choice until the player changes the preset or the row itself. Picking a different detail level selects Custom.
+  The presets leave 3D render scale alone. Its changes take effect after restart.
 - **Texture filtering: 8x or 16x** (patch 348, the owner 2026-12-10: "16x default and ability to switch
   to 8x"; `client-patches/README.md`, "Texture filtering: 16x or 8x"). In the stock game nothing read
   `r_max_anisotropic` (options+CCh): the world's textures use `s_anisotropic`, made with MaxAnisotropy 8 as
