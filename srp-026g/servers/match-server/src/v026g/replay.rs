@@ -221,7 +221,7 @@ pub fn make(settings: &ReplaySettings, match_id: u32) -> Result<Sidecar, MakeErr
         .map_err(MakeError::read)?
         .ok_or_else(|| MakeError::lasting("the recording has no header"))?;
     let name = sur_convert::config_name(std::slice::from_ref(&header))
-        .ok_or_else(|| MakeError::lasting("the recording names no known map"))?;
+        .ok_or_else(|| MakeError::lasting("the recording names no map the game data can play"))?;
     let config = sur_convert::config(&name)
         .ok_or_else(|| MakeError::lasting(format!("the game data has no mode config {name}")))?;
     let sur_convert::ConvertedRecording { file, report, notes } =

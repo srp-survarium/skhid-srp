@@ -117,6 +117,12 @@ WHAT IT WRITES (the overlay mirrors the game's layout)
         with --base: the base the updater makes game\resources.db
         (../../client/updater/README.md, "The base"). Without it the game's own
         resources.db with its patches, as a local build has them.
+    <output>/game/binaries/x86/survarium.exe,
+    <output>/game/resources/sources/splash_screens/development_engine.bmp
+        with --base only: the game folder's original exe and splash image, the
+        files a new folder would otherwise take from the 2.9 GB game archive,
+        whose resources.db the base replaces: a new player downloads the base
+        alone.
     <output>/game/binaries/x86/dxvk/d3d8.dll, d3d9.dll, d3d10core.dll, d3d11.dll, dxgi.dll
         DXVK's 32-bit DLLs, unchanged (DXVK_VERSION, pinned): the game loads
         them from there at its start when the Settings' Renderer is Vulkan/DXVK
@@ -243,6 +249,7 @@ STARTER = "Skhid.bat"
 # antivirus deletes updater_skhid.exe: it installs and updates by itself.
 WITHOUT_UPDATER = "Skhid-without-updater.bat"
 CERT_REL = os.path.join("resources", "ssl", "survarium_login_server.crt")
+SPLASH_REL = os.path.join("resources", "sources", "splash_screens", "development_engine.bmp")
 LINUX_LAUNCHER = os.path.join("game", EXE_DIR, "play_skhid.sh")
 MAC_LAUNCHER = os.path.join("game", EXE_DIR, "play_skhid_mac.sh")
 # The same for Linux and macOS, run as `bash Skhid.sh` beside the `game` folder.
@@ -728,7 +735,7 @@ def main():
             downloads += read_downloads(option[len("--downloads="):])
         elif option.startswith("--base="):
             base = Path(option[len("--base="):]).read_bytes()
-            if not base.startswith(b"skhid-base 1\n") or base.count(b"\n") != 6:
+            if not base.startswith(b"skhid-base 2\n") or base.count(b"\n") < 6:
                 sys.exit(f"{option}: not an updater_skhid.base (release/lib.sh base_file_text)")
         elif option == "--pack-zip":
             archive = True
@@ -849,6 +856,17 @@ def main():
         ]
         files += [(os.path.join("game", EXE_DIR, L.PAGES_DIR, name), data)
                   for name, data in sorted(launcher_pages.pages(site, bool(relay)).items())]
+    if base:
+        # With a base a new folder needs nothing of the 2.9 GB game archive (its resources.db is the
+        # stock db the base replaces): the original files the game still takes from it come here,
+        # so the updater and Skhid-without-updater.bat find the game there and fetch the base alone.
+        splash = Path(source, SPLASH_REL)
+        if not splash.is_file():
+            sys.exit(f"{splash}: the game folder has no splash image")
+        files += [
+            (os.path.join("game", EXE_DIR, "survarium.exe"), original),
+            (os.path.join("game", SPLASH_REL), splash.read_bytes()),
+        ]
     listed = [(name.replace(os.sep, "/"), sha256(data)) for name, data in files]
     files.append(("README.txt", readme(server, description, listed, embedded,
                                        site if launcher else None, bool(relay))))

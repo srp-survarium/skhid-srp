@@ -59,7 +59,7 @@ from PIL import Image
 HERE = Path(__file__).resolve().parent
 SRP = HERE.parents[1]
 sys.path.insert(0, str(SRP / "scripts" / "released-game"))
-from released import LIST, die, extract, offered, revision as revision_of, write_built_from  # noqa: E402
+from released import LIST, die, extract, leave_out, offered, revision as revision_of, write_built_from  # noqa: E402
 from game_maps import ARTEFACT_HINT, BUILDS, FREE_FOR_ALL, WANTED, hud_minimaps, load, playable  # noqa: E402
 sys.path.insert(0, str(SRP / "scripts" / "site-texts"))
 from texts import CODES, DICTIONARIES, WORDS, Texts  # noqa: E402
@@ -496,7 +496,7 @@ def main():
         raw = tmp / "raw"
         if not (args.work and raw.is_dir()):
             raw.mkdir(parents=True, exist_ok=True)
-            extract(args.dbgrab, args.stock, rows, args.patches, WANTED + [BATTERY_MESH], raw)
+            extract(args.dbgrab, args.stock, rows, args.patches, WANTED + [BATTERY_MESH], raw, leave_out(args.list))
         texts = localization(raw)
         text = lambda key: {code: texts[code].get(key) or texts["en"].get(key, key) for code in CODES}
         dictionary = load(raw, "gameplay/db_static_dictionaries")

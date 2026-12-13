@@ -3,7 +3,8 @@
 # compaction, client/updater/logic) makes one archive of a db and two
 # patches, and srp-game-data same (resources-db's reader, which shares no
 # code with it) must find it to be what the game sees of them; the same
-# archives must give the same bytes again, and a changed byte must be found.
+# archives must give the same bytes again, and a changed byte must be found;
+# what a leave-out list covers must be gone, and the check must know it.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 work=$(mktemp -d)
@@ -42,4 +43,22 @@ if "$bin" same "${layers[@]}" --as again.db >/dev/null 2>&1; then
     echo "srp-game-data same took an archive with a changed byte"
     exit 1
 fi
-echo "base-compaction: one archive of a db and two patches, checked file by file; the same bytes twice"
+# What a drop row leaves out: gone from the archive, and the check knows it.
+printf 'textures/\ngameplay/a.options\n' >leave
+made=$("$compact" resources.db resources.db.patch_1 resources.db.patch_2 --leave-out leave --out left.db)
+grep -qx 'files 5' <<<"$made" || { echo "skhid-compact --leave-out: not 5 files: $made"; exit 1; }
+"$bin" same "${layers[@]}" --leave-out leave --as left.db
+if "$bin" same "${layers[@]}" --as left.db >/dev/null 2>&1; then
+    echo "srp-game-data same took an archive without two of its paths"
+    exit 1
+fi
+if "$bin" same "${layers[@]}" --leave-out leave --as one.db >/dev/null 2>&1; then
+    echo "srp-game-data same took an archive with a path left out"
+    exit 1
+fi
+printf 'maps/gone/\n' >idle
+if "$compact" resources.db resources.db.patch_1 --leave-out idle >/dev/null 2>&1; then
+    echo "skhid-compact took a leave-out rule that covers no path"
+    exit 1
+fi
+echo "base-compaction: one archive of a db and two patches, checked file by file; the same bytes twice; a leave-out list left out"
