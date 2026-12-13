@@ -3,6 +3,44 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — Keeper gifts, Sponge and Rattle (#369)
+
+Keeper now draws Larkspur, Spring, Sponge
+and Rattle at 24% each and Onyx at 4% once per match. The new kinds have
+20 copies each in the hidden pool. The server rejects them in ordinary
+map anomalies. See [Keeper](notes/artefact-skills.md), [Sponge](notes/sponge.md)
+and [Rattle](notes/rattle.md).
+
+The Rust [Sponge](../crates/sponge/src/machine.rs) from #1280 now waits
+for contact throughout flight. No timer starts in the hand or on launch.
+The client and world validator use the same record parser. The burst
+uses a processed F1 attack and the gas anomaly sound. The cloud retains
+the 15-second duration and fire damage type of #1280. Rattle uses the
+native arena with its original sound rules and separate grey materials.
+
+`tools/check` passed the linked client checks for Keeper (`7692822c61eb`),
+Sponge (`83745e7d390f`) and Rattle (`fd24c3249ac7`). They exercised gift
+eligibility, early and late impacts, interrupted throws, waiting in hand
+and in flight, a pending contact across load, and the listener and carrier
+volumes. The pack checks read sponge@6 and rattle@5. Rebuilding sponge@6
+from the cached v5 produced identical files, including its mono Vorbis audio.
+The localization and content edit checks and the `sponge` and
+`artefact-carry` crates passed. The validator passed 180 tests. Its Clippy
+run stopped at the constant assertion in `hit_report.rs`. The client
+passed 922 tests with five ignored and the 19 existing Clippy errors.
+
+The linked client passed all 1,596 native deserialization guard cases.
+The world round-trip test passed all 60 combinations of startup, resync
+and player state. The late-join test passed with the input-list heap
+fixture and the Rust arena data mapped. The server resync test also
+failed on December 11 (match-server log `180cf2cc864b`), as did the
+golden data test (survarium log `0ac5f2c56f1b`). Five other web tests
+failed on sets, generated pages, weapon kits, bot settings and translations.
+
+Implementation and emulation only. Before merge, play a local match,
+listen to the burst, and check its recorded worlds in the corpus. No
+release or revision change.
+
 ## 2026-12-13 — One ragdoll voice per death across listeners
 
 Patch 196 now selects a single recording using the match ID, place and life

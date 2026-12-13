@@ -9,7 +9,7 @@ and shots for ten seconds before duration modifiers. The cooldown is
 40 seconds. Its active glow is grey. The active state saves the remaining
 duration in milliseconds after the common artefact record.
 
-The manifest uses rattle@4 from `scripts/rattle/make_pack.py`. The client
+The manifest uses rattle@5 from `scripts/rattle/make_pack.py`. The client
 localization tables provide its twelve translations. The linked client
 test is `tools/check rattle`. Keeper's registration and delivery test
 is `tools/check artefact-keeper`.

@@ -8,7 +8,7 @@ usage: python3 -I make_pack.py --stock <folder> --donor <folder> --retail <folde
 --stock       0.26g's files the pack is made from, at their game paths, as the manifest's packs
               are composed over them (the stock resources.db and the base rows' patches:
               `srp-game-data get --db <resources.db> --patch <patch>... --out <folder> <path>...`):
-              every `stock/` path of inputs.sha256.
+              every `stock/` path of inputs.sha256 plus the stock sounds in impact.py.
 --donor       0.28d0's files, at their game paths (`vostok-port extract --db <0.28d0 resources.db>
               --path <path> --output <folder>/<path>`): every `donor/` path of inputs.sha256.
 --retail      0.69d0's files (the last build; its archive's volumes as one split, `vostok-port
@@ -23,7 +23,7 @@ Every input is checked against inputs.sha256. What the pack holds:
 - items_dict row 758 (artefact_sponge, category 12, a stack, base cost 0, as Lifebone's 54);
 - gameplay/items/artefacts/artefact_sponge.options: 0.28d0's file, which exe patch 59 (0.28d0's
   artefact_sponge_core written again for 0.26g, thrown and exploding as retail's) reads, with
-  retail's fuse, contact and numbers (RETAIL: 0.69d0's game.options, ammo_grenades_etc/
+  retail's damage and cloud settings (RETAIL: 0.69d0's game.options, ammo_grenades_etc/
   artefact_sponge, in the keys and places 0.26g and the patch read), two numbers of the owner's
   static toxin rule (PASSIVE: the passive keeps the toxin pool `infection` full while the Sponge
   is owned) and the description key srp's own text (0.28d0 names Spring's);
@@ -39,15 +39,14 @@ Every input is checked against inputs.sha256. What the pack holds:
   named beside them;
 - the textures of those materials 0.26g has not (TEXTURES), as 0.28d0 has them (DXT1, 0.26g's
   .options format);
-- the texts in 0.26g's six languages: the name and the pick-up hint as 0.28d0 has them
-  (CORRECTIONS aside), the description and the activation hint srp's own (texts.tsv).
+- a mono impact sound made by impact.py with ffmpeg 8.1.2 and libvorbis.
+The client localization tables provide the names and hints.
 The lobby icon is atlas cell [22, 1], which 0.26g's lobby movie already holds. The combat-log
 icon (17) is drawn by the hud movie's source (srp-026g/flash/hud, CombatLogItem).
 """
 import argparse
 import copy
 import hashlib
-import json
 import os
 from pathlib import Path
 import struct
@@ -56,11 +55,10 @@ import sys
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
+sys.path.insert(0, str(HERE))
+import impact  # noqa: E402
 
-PACK_ID = 'sponge'
-VERSION = '5'
-DICT_ID = 758
-CONFIG = 'gameplay/items/artefacts/artefact_sponge.options'
+CONFIG = impact.CONFIG
 # The owner's static toxin rule (2026-10-22): while a Sponge is owned its passive keeps infection
 # full. The passive is a regeneration modifier of the pool (exe patch 59, Lifebone's callback
 # 0x312590): speed (s + regen_add) x regen_mul, timeout (t + timeout_add s) x timeout_mul,
@@ -70,10 +68,7 @@ CONFIG = 'gameplay/items/artefacts/artefact_sponge.options'
 PASSIVE = {'regen_add': (0, 1000), 'timeout_mul': (1, 0)}
 # Retail's Sponge (0.69d0's game.options, ammo_grenades_etc/artefact_sponge; the owner chose its
 # numbers, 2026-10-24) over 0.28d0's file: {path: (0.28d0's value, ours)}, None for a key one of
-# them has not. In 0.26g's keys and places: the fuse, safe time and contact rule are
-# grenade_core's (data/ttl_ms, data/safe_time, data/explode_on_contact: 0.26g's grenade cook
-# 0x2E9290, the RGD-5's keys), read by exe patch 59 (as retail its own grenade_core, 0.31a2 on);
-# the splash and the zone stay where 0.28d0 has them (data/active). The hit types are retail's
+# them has not. The hit types are retail's
 # (the owner, 2026-10-25: "exactly the same logic as in retail"): the explosion's and the
 # cloud's damage type "fire" (0.26g has it: 0x9257E0's seventh); the cloud on retail's "health",
 # the pool every part of 0.69d0's damage model feeds (its hit_params[16]), which is 0.26g's
@@ -84,13 +79,9 @@ PASSIVE = {'regen_add': (0, 1000), 'timeout_mul': (1, 0)}
 # 0x339630 takes each entry's bone (0x339790: [player+498h]..+18h, 50h each) for the ray and
 # hands the entry to base_player::hit 0x2D9A60, which takes the target's record ([player+380h]
 # +120h, 6Ch each) built from hit_targets (0x710B0 reads hit_param and animation_bone). Fire on
-# the face: 0.26g's face sends it to head and pain (0.69d0's to head, then health). The fuse
-# starts at the pin's pull (0.69d0's start_timer_on_throw false); 0.26g has no exploded_ttl_ms.
+# the face: 0.26g's face sends it to head and pain (0.69d0's to head, then health).
 RETAIL = {
     ('data', 'activation_timeout_s'): (3, None),           # 0.28's fuse from the release
-    ('data', 'ttl_ms'): (None, 3000),                       # ttl_ms 3000
-    ('data', 'safe_time'): (None, 1500),                    # safe_time 1500
-    ('data', 'explode_on_contact'): (None, True),           # explode_on_contact true
     ('data', 'active', 'duration_s'): (10, 15),             # duration_s 15
     ('data', 'active', 'splash_min_damage'): (0.05, 0.3),   # explosive.min_damage 0.3
     ('data', 'active', 'splash_max_damage'): (1.5, 0.3),    # explosive.max_damage 0.3
@@ -106,17 +97,9 @@ RETAIL = {
 # the cloud's cylinder: 5.5 m across (0.28d0 3.5)
 ZONE_MESH = ((3.5, 1.5, 3.5), (5.5, 1.5, 5.5))
 # 0.28d0's ui_desc names Spring's description (st_artefact_spring_description); the Sponge's own
-# is texts.tsv's.
+# is in the client localization tables.
 DESCRIPTION = ('st_artefact_spring_description', 'st_artefact_sponge_description')
 MODEL = 'models/item/artefacts/artefact_sponge.model/'
-LANGUAGES = ('english', 'german', 'original', 'polish', 'russian', 'ukrainian')
-# 0.28d0's texts, in its six languages; the description and activation hint are texts.tsv's.
-DONOR_TEXTS = ('st_artefact_sponge_name', 'st_sponge_pickup_hint')
-# 0.28d0's texts put right: (language, key): (its text's part, ours). English as 0.26g's other
-# pick-up hints begin ("Larkspur artifact."; the site's /maps reads the name from it,
-# scripts/maps-tab/build.py artefact_names); a Ukrainian typo.
-CORRECTIONS = {('english', 'st_sponge_pickup_hint'): ('Artifact Sponge.', 'Sponge artifact.'),
-               ('ukrainian', 'st_sponge_pickup_hint'): ('ядовидих', 'отруйних')}
 PARTICLES = ('fx/artifacts/pre_mochalka2', 'fx/artifacts/pre_mochalka2_indoor', 'fx/artifacts/mochalka_idle')
 # retail's (0.69d0's): the spawn's (object/particle_on_spawn; 0.46c2's change: its 1000-particle
 # emitter on, a second glow) and the cloud's, the zone's idle particle for its whole time (0.31a2's
@@ -178,31 +161,6 @@ class Folder:
         if sha256(data) != want:
             sys.exit(f'{self.what}: {path} is not the file this pack is made of (sha256 {want})')
         return data
-
-
-def load_localization(data):
-    """A localization file: its texts are UTF-8 (a few other strings are not: kept as bytes)."""
-    def walk(node):
-        kind, payload = node[0], node[1]
-        if kind == bcw.STRING:
-            try:
-                return payload.decode('utf-8')
-            except UnicodeDecodeError:
-                return payload
-        if kind == bcw.NAMED:
-            return {key.decode('utf-8'): walk(child) for key, child in payload}
-        if kind == bcw.INDEXED:
-            return [walk(child) for child in payload]
-        return bcw.to_py(node)
-    return walk(bcw.read(data))
-
-
-def porter_text(text):
-    """The game keeps texts as UTF-8 bytes; the porter reads and writes a config's strings as
-    Windows-1251 (WHATWG's: byte 0x98 is U+0098), so a pack names the UTF-8 bytes so read
-    (research-mode's and decals-069d's make_pack.py)."""
-    raw = text.encode('utf-8')
-    return ''.join('\x98' if b == 0x98 else bytes([b]).decode('cp1251') for b in raw)
 
 
 def kind_of(value):
@@ -415,11 +373,6 @@ def convert_material(name, donor, template, log):
     return material
 
 
-def rows(name):
-    lines = (HERE / name).read_text(encoding='utf-8').splitlines()
-    return [line.split('\t') for line in lines if line and not line.startswith('#')]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--stock', required=True, type=Path)
@@ -505,55 +458,8 @@ def main():
     if missing:
         sys.exit(f'materials no particle names: {missing}')
 
-    texts = {key: {} for key in DONOR_TEXTS}
-    for language in LANGUAGES:
-        strings_of = load_localization(donor.read(f'localization/{language}/localization'))['strings']
-        for key in DONOR_TEXTS:
-            text = strings_of.get(key)
-            if not isinstance(text, str):
-                sys.exit(f'donor {language}: no {key} in UTF-8')
-            if (language, key) in CORRECTIONS:
-                was, now = CORRECTIONS[(language, key)]
-                if text.count(was) != 1:
-                    sys.exit(f'donor {language} {key}: not one {was!r}')
-                text = text.replace(was, now)
-            texts[key][language] = text
-    header, *table = rows('texts.tsv')
-    if tuple(header) != ('key',) + LANGUAGES:
-        sys.exit(f'texts.tsv: the columns are key and {", ".join(LANGUAGES)}')
-    for row in table:
-        if len(row) != 1 + len(LANGUAGES) or not all(row):
-            sys.exit(f'texts.tsv: {row[0]}: a text in each language')
-        texts[row[0]] = dict(zip(LANGUAGES, row[1:]))
-
-    operations = [{'op': 'add_file', 'path': path} for path in sorted(files)]
-    operations.append({'op': 'dictionary_add', 'table': 'items_dict', 'entries': [{
-        'base_cost': 0, 'cfg_name': CONFIG, 'dict_id': DICT_ID, 'is_premium': False, 'is_stack': True,
-        'item_category': 12, 'name': 'artefact_sponge'}]})
-    for language in LANGUAGES:
-        operations.append({'op': 'localization_add', 'languages': [language],
-                           'strings': {key: porter_text(by[language]) for key, by in texts.items()}})
-    pack = {
-        'format_version': 1,
-        'id': PACK_ID,
-        'version': VERSION,
-        'target_build': '0.26g',
-        'description': 'the Sponge (items_dict 758, 0.28d0\'s artefact_sponge as retail\'s): its config (0.28d0\'s '
-                       'with 0.69d0\'s fuse, contact and numbers, the passive keeping infection full), model, '
-                       'particles (the spawn\'s and the cloud\'s 0.69d0\'s), materials, textures and texts',
-        'operations': operations,
-        'notes': ['made by srp-026g/scripts/sponge/make_pack.py from inputs.sha256 and texts.tsv',
-                  'donor: Survarium 0.28d0; retail: Survarium 0.69d0'] + log,
-    }
-    for path, data in files.items():
-        target = args.out / 'files' / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(data)
-    (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    digest = sha256((args.out / 'pack.json').read_bytes())
+    impact.write_pack(args.out, files, args.stock)
     print('\n'.join(log))
-    print(f'{args.out}: {len(files)} files, pack.json sha256 {digest}')
-    print(f'manifest row: pack\t{PACK_ID}@{VERSION}\t{digest}\t{pack["description"]}')
 
 
 if __name__ == '__main__':

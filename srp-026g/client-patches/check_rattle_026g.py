@@ -3,7 +3,7 @@
 in the default build on made-up cooks, inventories, players, weapons, sound
 proxies and propagators, beside the original exe where they differ.
 
-    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-4 folder>]
+    python check_rattle_026g.py <original survarium.exe> [--pack <rattle-5 folder>]
 
 Requires Python `unicorn`. The built exe's sections are loaded as they are
 and its code (the arena's block rattle.code, linked by link_026g.py) runs as
@@ -53,13 +53,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ARENA = base.arena()
 SYMBOLS = {name: va for name, va in ARENA.symbols.items() if name.startswith(("rt_", "rattle_"))}
 STATE = SYMBOLS["rt_g"]
-# the content pack (release/content.tsv rattle@4), in the main checkout's private folder
-PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-4")
+# the content pack (release/content.tsv rattle@5), in the main checkout's private folder
+PACK = os.path.join(HERE, "..", "..", "..", "skhid-srp", "private", "content-packs", "rattle-5")
 # struct rattle (rattle_026g.c's _Static_asserts)
 R_DURATION, R_LEFT, R_PASSIVE_STEPS, R_ACTIVE_STEPS, R_ACTIVE_SHOTS, R_SIZE = 0x360, 0x364, 0x368, 0x36C, 0x370, 0x378
 STATE_AT, COOLDOWN, ACTIVATED = 0x280, 0x28C, 0x2A0
 QUIET = 0x3A                                       # a proxy's quiet (u16)
-# the pack's factors (rattle@4): 0.20e's own third-person step volumes, carried 0.5 a Rattle and
+# the pack's factors (rattle@5): 0.20e's own third-person step volumes, carried 0.5 a Rattle and
 # active 0; the active's shots 0 (the owner, 2026-10-25: an active Rattle dampens 100 %)
 PASSIVE_STEPS, ACTIVE_STEPS, ACTIVE_SHOTS = 0.5, 0.0, 0.0
 HUD_KIND = 0x80                                    # a proxy's kind: 3 a hud proxy (0x5A840), 0 a point one (0x5A6B0)
@@ -116,6 +116,7 @@ class SoundWorld:
         # The step guard asks for the thread id and the optional step log switch.
         r.word(0x870118, r.stub(lambda r: 1, 0))
         r.word(0x8701B4, r.stub(lambda r: 0, 12))
+        r.word(0x870048, r.stub(lambda r: 0xFFFFFFFF, 28))  # CreateFileA, log unavailable
         self.made, self.played, self.voices = [], [], []
         # the world (+94h the sound scene, +9Ch the client; slot 13 the step manager, slot 7 the
         # materials), the client (+53ACh the camera, +5350h the sound world's holder), the scene's pool
@@ -138,8 +139,17 @@ class SoundWorld:
         r.word(steps + 4, world)
         r.word(world + 0x4D4C, middle)
         r.word(middle + 0x130, collision)
+        r.word(middle + 0x12C, 0x7777)  # material manager
         r.word(hit, r.vtable({4: (lambda r: 7, 8)}))
-        r.word(collision, r.vtable({18: (lambda r: r.word(r.arg(0) + 0x1C, hit), 0x20)}))
+        # Current step_ground calls the ray directly. Stock goes through the vtable.
+        def floor(r):
+            result = r.arg(0)
+            r.floats(result, [0.0, 0.0, 0.0, 0.5, 0.0, 1.0, 0.0])
+            r.word(result + 0x1C, hit)
+            r.word(result + 0x20, 7)
+            r.emu.mem_write(result + 0x24, b"\0")
+        r.word(collision, r.vtable({18: (floor, 0x20)}))
+        r.stub(floor, 0x20, at=0x75E20, name="foot ray")
         # a sound (its intrusive count +D0h) and the step sound of the material
         self.sound = r.allocate(0x200)
         r.word(self.sound, r.vtable({7: (lambda r: 0x5555, 0)}))
@@ -199,6 +209,7 @@ class SoundWorld:
         r.word(effect + 0x3C, player)
         r.word(effect + 0x38, inner)
         r.word(inner + 0x20, movement)
+        r.word(movement + 0x24, 2)  # stand_run has a foot material
         r.word(effect + 0x40, world)
         r.emu.mem_write(effect + 0x44, b"\x01")
         # his weapon (+8 the user, +594h the user's game object, +650h its position) and its fire state
@@ -249,6 +260,7 @@ class SoundWorld:
         self.view(player if first_person else None)
         event = r.allocate(0x40)
         r.word(event, player)
+        r.word(CORE + 0x18FC4, r.read(CORE + 0x18FC4) + 300)  # a fresh step for the replay guard
         r.word(event + 0x10, r.read(CORE + 0x18FC4) + 100)           # after the world's time
         before = len(self.played)
         value, cleanup = r.thiscall(0x2A6470, effect, event)
@@ -416,7 +428,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("original")
     parser.add_argument("--pack", default=os.environ.get("SRP_RATTLE_PACK", PACK),
-                        help="the content pack's folder (rattle@4: private/content-packs/rattle-4)")
+                        help="the content pack's folder (rattle@5: private/content-packs/rattle-5)")
     args = parser.parse_args()
     original = open(args.original, "rb").read()
     code = open(base.default_bin("section"), "rb").read()

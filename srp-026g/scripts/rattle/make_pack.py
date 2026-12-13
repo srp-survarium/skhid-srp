@@ -35,8 +35,7 @@ Every input is checked against inputs.sha256. What the pack holds (docs/notes/ra
   (200, 300, 400; 0.20e said default). Its materials item/artefacts_02 and
   item/artefacts_pogremushka and texture item/artefacts/arttfacts02 are 0.26g's own. No collision:
   0.26g's Spring and Onyx have none either (an artefact is taken through its anomaly's container);
-- the texts in 0.26g's six languages (texts.tsv): the name and the description new keys; the pickup
-  and activation hints 0.26g has, set to ours (localization_add cannot change a text: config_set).
+- the client localization tables provide all names and hints.
 """
 import argparse
 import copy
@@ -51,14 +50,11 @@ sys.path.insert(0, str(HERE.parent / 'research-mode'))
 import bcw  # noqa: E402
 
 PACK_ID = 'rattle'
-VERSION = '4'
+VERSION = '5'
 DICT_ID = 759
 CONFIG = 'gameplay/items/artefacts/artefact_rattle.options'
 MODEL = 'models/item/artefacts/artefact_pogremushka.model/'
 SETTINGS = MODEL + 'settings'
-LANGUAGES = ('english', 'german', 'original', 'polish', 'russian', 'ukrainian')
-NEW_TEXTS = ('st_artefact_rattle_name', 'st_artefact_rattle_description')
-SET_TEXTS = ('st_rattle_pickup_hint', 'st_rattle_activation_hint')
 # The factors (rattle.md, @4, 2026-10-25): 0.20e's own third-person step volumes (carried 0.5 a
 # Rattle, active 0), for the carrier himself too (the owner, 2026-10-24); active (10 s, cooldown
 # 40 s) his shots silent as well (the owner, 2026-10-25: an active Rattle dampens 100 %).
@@ -74,9 +70,9 @@ EFFECT = 'artefact_rattle'
 EFFECT_FILE = f'gameplay/effects/effect_{EFFECT}.options'
 LIFEBONE_EFFECT = 'gameplay/effects/effect_artefact_lifebone.options'
 GLOW_PARTICLE = ('fx/artifacts/human_zhivokost', 'fx/artifacts/human_rattle')
-GLOW_MATERIALS = {'fx/artifacts/up_green': 'fx/artifacts/up_grey',
-                  'fx/artifacts/stroke_scroll_green': 'fx/artifacts/stroke_scroll_grey',
-                  'fx/artifacts/rays_green': 'fx/artifacts/rays_grey'}
+GLOW_MATERIALS = {'fx/artifacts/up_green': 'fx/artifacts/up_rattle',
+                  'fx/artifacts/stroke_scroll_green': 'fx/artifacts/stroke_scroll_rattle',
+                  'fx/artifacts/rays_green': 'fx/artifacts/rays_rattle'}
 # a light-to-mid grey, about the green's brightness (its luminance 0.57..0.59), not white
 GREY = (0.5, 0.5, 0.5)
 # 0.26g's Spring's LOD switching (its 0.20e settings said default_params true, as the Rattle's)
@@ -104,32 +100,6 @@ class Folder:
         if sha256(data) != want:
             sys.exit(f'{self.what}: {path} is not the file this pack is made of (sha256 {want})')
         return data
-
-
-def porter_text(text):
-    """The game keeps texts as UTF-8 bytes; the porter reads and writes a config's strings as
-    Windows-1251 (WHATWG's: byte 0x98 is U+0098), so a pack names the UTF-8 bytes so read
-    (the Sponge's make_pack.py)."""
-    raw = text.encode('utf-8')
-    return ''.join('\x98' if b == 0x98 else bytes([b]).decode('cp1251') for b in raw)
-
-
-def load_localization(data):
-    """A localization file: its texts are UTF-8 (a few other strings are not: kept as bytes; the
-    Sponge's make_pack.py)."""
-    def walk(node):
-        kind, payload = node[0], node[1]
-        if kind == bcw.STRING:
-            try:
-                return payload.decode('utf-8')
-            except UnicodeDecodeError:
-                return payload
-        if kind == bcw.NAMED:
-            return {key.decode('utf-8'): walk(child) for key, child in payload}
-        if kind == bcw.INDEXED:
-            return [walk(child) for child in payload]
-        return bcw.to_py(node)
-    return walk(bcw.read(data))
 
 
 def rattle_config(donor, spring):
@@ -273,11 +243,6 @@ def glow(stock, files, log):
                    f'{tuple(round(v, 4) for v in found[0][:3])} -> {GREY}')
 
 
-def rows(name):
-    lines = (HERE / name).read_text(encoding='utf-8').splitlines()
-    return [line.split('\t') for line in lines if line and not line.startswith('#')]
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--stock', required=True, type=Path)
@@ -311,55 +276,34 @@ def main():
     log.append(f'model item/artefacts/artefact_pogremushka: 0.20e\'s {len([p for p in files if p.startswith(MODEL)])} '
                f'files, its settings\' LOD switching 0.26g\'s Spring\'s {LOD_SWITCHING}')
 
-    header, *table = rows('texts.tsv')
-    if tuple(header) != ('key',) + LANGUAGES:
-        sys.exit(f'texts.tsv: the columns are key and {", ".join(LANGUAGES)}')
-    texts = {}
-    for row in table:
-        if len(row) != 1 + len(LANGUAGES) or not all(row):
-            sys.exit(f'texts.tsv: {row[0]}: a text in each language')
-        texts[row[0]] = dict(zip(LANGUAGES, row[1:]))
-    if set(texts) != set(NEW_TEXTS) | set(SET_TEXTS):
-        sys.exit(f'texts.tsv: the keys are {NEW_TEXTS + SET_TEXTS}')
-    for language in LANGUAGES:
-        strings = load_localization(stock.read(f'localization/{language}/localization'))['strings']
-        for key in NEW_TEXTS:
-            if key in strings:
-                sys.exit(f'stock {language}: {key} is there already')
-        for key in SET_TEXTS:
-            if not isinstance(strings.get(key), str):
-                sys.exit(f'stock {language}: no {key}')
-            log.append(f'{language} {key}: {strings[key]!r} -> {texts[key][language]!r}')
+    write_pack(args.out, files, log)
 
+
+def write_pack(out, files, log):
     operations = [{'op': 'add_file', 'path': path} for path in sorted(files)]
     operations.append({'op': 'dictionary_add', 'table': 'items_dict', 'entries': [{
         'base_cost': 0, 'cfg_name': CONFIG, 'dict_id': DICT_ID, 'is_premium': False, 'is_stack': True,
         'item_category': 12, 'name': 'artefact_rattle'}]})
-    for language in LANGUAGES:
-        operations.append({'op': 'localization_add', 'languages': [language],
-                           'strings': {key: porter_text(texts[key][language]) for key in NEW_TEXTS}})
-        operations.append({'op': 'config_set', 'path': f'localization/{language}/localization',
-                           'values': {f'strings.{key}': porter_text(texts[key][language]) for key in SET_TEXTS}})
     pack = {
         'format_version': 1,
         'id': PACK_ID,
         'version': VERSION,
         'target_build': '0.26g',
         'description': 'the Rattle (items_dict 759, 0.20e\'s artefact_rattle): its config (0.20e\'s step '
-                       'factors, silent shots when active, read by exe patch 59), 0.20e\'s model and texts, its active\'s glow '
+                       'factors, silent shots when active, read by exe patch 59), 0.20e\'s model, its active\'s glow '
                        '(Lifebone\'s effect and particle in grey)',
         'operations': operations,
-        'notes': ['made by srp-026g/scripts/rattle/make_pack.py from inputs.sha256 and texts.tsv',
+        'notes': ['made by srp-026g/scripts/rattle/make_pack.py from inputs.sha256',
                   'donor: Survarium 0.20e'] + log,
     }
     for path, data in files.items():
-        target = args.out / 'files' / path
+        target = out / 'files' / path
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(data)
-    (args.out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-    digest = sha256((args.out / 'pack.json').read_bytes())
+    (out / 'pack.json').write_text(json.dumps(pack, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    digest = sha256((out / 'pack.json').read_bytes())
     print('\n'.join(log))
-    print(f'{args.out}: {len(files)} files, pack.json sha256 {digest}')
+    print(f'{out}: {len(files)} files, pack.json sha256 {digest}')
     print(f'manifest row: pack\t{PACK_ID}@{VERSION}\t{digest}\t{pack["description"]}')
 
 

@@ -45,10 +45,10 @@ gets no credit. The HUD uses combat log icon 17.
 
 ## Content
 
-Run `scripts/sponge/make_pack.py` for the pinned donor assets (sponge@5).
-Run `scripts/sponge/impact.py` with that pack and the stock sound inputs
-listed in the script to make sponge@6. Only version 6 is in the manifest.
-It removes the old timing options and replaces the F1 composite with
+Run `scripts/sponge/make_pack.py` with the pinned donor assets and the
+stock sounds listed in `impact.py` to make sponge@6. A cached sponge@5
+can also be upgraded with `scripts/sponge/impact.py` and the same sounds.
+Only version 6 is in the manifest. It removes the old timing options and replaces the F1 composite with
 `artefacts/sponge_burst`. This mono effect mixes the filtered attack of
 `f1_base_01` with the gas anomaly recording and uses the anomaly's spatial
 settings. The body uses the default material to avoid a grenade bounce.

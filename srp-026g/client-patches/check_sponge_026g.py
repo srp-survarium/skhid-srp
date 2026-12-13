@@ -911,7 +911,7 @@ def main():
           and before_last[1] == [f32(5.2 + (impact - 50 - 100100) / 1000.0), 1.5,
                                  f32(7.1 + (impact - 50 - 100100) / 500.0)], str(before_last))
     hit, manager, at, when, instigator = splashes[0] if splashes else ({}, 0, [], 0, 0)
-    check("at 103050, 3 s from the pull, the splash (0.26g's service 0x339630, as a grenade's): its parameters "
+    check("at the contact tick 103050, the splash (0.26g's service 0x339630, as a grenade's): its parameters "
           "with the holder's radius (12: x1.5) and damage (11: x1.1) modifiers, the inflictor the sponge's naming "
           "the thrower's game object, where it is, the time",
           len(splashes) == 1 and hit["inflictor"] == sponge + S_INFLICTOR and hit["radius"] == 15.0
@@ -1727,7 +1727,6 @@ def main():
         game.targets = targets if early else []
         t, booms = run_to(obj, pull, pull + (100 if early else 1550))
         game.targets = targets if not early else []
-        queries_before = len([e for e in game.log if e[0] == "sphere_query"])
         t, booms2 = run_to(obj, t, pull + 4000)
         sensed.append((label, booms + booms2, contact_of(r, obj)))
         game.targets = []
@@ -1749,6 +1748,9 @@ def main():
         r.thiscall(vt(obj, 11), obj, 1, pull)
         pull_pin(r, obj, pull)
         r.thiscall(vt(obj, 11), obj, 0, pull)
+        # Keep the item in the throw state during the wind-up. Letting it go cancels the throw.
+        r.word(weapon + 0x330, throw_state)
+        r.word(throw_state + 0x17C, obj)
         t_w = pull
         while t_w < pull + 1550:
             t_w += 50

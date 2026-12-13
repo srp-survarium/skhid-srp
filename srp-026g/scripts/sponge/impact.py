@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
-"""Build sponge@6 from sponge@5 (make_pack.py) and stock 0.26g sound assets.
+"""Build sponge@6 from an existing sponge@5 and stock 0.26g sound assets.
 
 python3 -I impact.py --base <packs>/sponge-5 --stock <extracted stock> --out <packs>/sponge-6
+make_pack.py calls write_pack directly for a fresh build from donor assets.
 Uses ffmpeg 8.1.2 with libvorbis. The sound is a mono positional effect at the cloud.
 """
 import argparse
-import hashlib
 import importlib.util
 import json
 from pathlib import Path
-import shutil
 import sys
 
 HERE = Path(__file__).resolve().parent
@@ -62,36 +61,52 @@ def sound(stock):
     }
 
 
+def write_pack(out, files, stock):
+    """The same pack from the original donor assets or a cached v5."""
+    config = bcw.loads(files[CONFIG])
+    zone = config['data']['active']['damage_zone']
+    zone.update(activated_sound=BURST, activated_sound_resource_id=258)  # sound collection
+    files[CONFIG] = bcw.dump(config)
+    assets = sound(stock)
+    operations = [{'op': 'add_file', 'path': path} for path in sorted(files)]
+    operations.append({'op': 'dictionary_add', 'table': 'items_dict', 'entries': [{
+        'base_cost': 0, 'cfg_name': CONFIG, 'dict_id': 758, 'is_premium': False, 'is_stack': True,
+        'item_category': 12, 'name': 'artefact_sponge'}]})
+    operations.extend({'op': 'add_file', 'path': path} for path in sorted(assets))
+    pack = {
+        'format_version': 1,
+        'id': 'sponge',
+        'version': '6',
+        'target_build': '0.26g',
+        'description': 'Keeper Sponge, contact only, with a positional gas burst',
+        'operations': operations,
+        'notes': ['scripts/sponge/impact.py from sponge@5', BASE] + [
+            f'{path} {music.sha256(blob)}' for path, blob in sorted(assets.items())
+        ],
+    }
+    out.mkdir()
+    for path, blob in {**files, **assets}.items():
+        target = out / 'files' / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(blob)
+    manifest = json.dumps(pack, ensure_ascii=False, indent=2).encode() + b'\n'
+    (out / 'pack.json').write_bytes(manifest)
+    print(f'pack\tsponge@6\t{music.sha256(manifest)}\t{pack["description"]} (scripts/sponge/impact.py)')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('base', 'stock', 'out'):
         parser.add_argument('--' + name, type=Path, required=True)
     args = parser.parse_args()
-    pack = json.loads(music.read(args.base, 'pack.json', BASE))
-    config = bcw.load(args.base / 'files' / CONFIG)
-    data = config['data']
+    base = json.loads(music.read(args.base, 'pack.json', BASE))
+    files = {op['path']: (args.base / 'files' / op['path']).read_bytes()
+             for op in base['operations'] if op['op'] == 'add_file'}
+    config = bcw.loads(files[CONFIG])
     for key in ('safe_time', 'ttl_ms', 'explode_on_contact'):
-        del data[key]
-    zone = data['active']['damage_zone']
-    zone.update(activated_sound=BURST, activated_sound_resource_id=258)  # sound collection
-    assets = sound(args.stock)
-    pack['version'] = '6'
-    pack['description'] = 'Keeper Sponge, contact only, with a positional gas burst'
-    pack['notes'] = ['scripts/sponge/impact.py from sponge@5', BASE] + [
-        f'{path} {music.sha256(blob)}' for path, blob in sorted(assets.items())
-    ]
-    # The client localization tables are the source for every language.
-    pack['operations'] = [op for op in pack['operations'] if op['op'] != 'localization_add']
-    pack['operations'].extend({'op': 'add_file', 'path': path} for path in sorted(assets))
-    args.out.mkdir()
-    shutil.copytree(args.base / 'files', args.out / 'files')
-    for path, blob in {CONFIG: bcw.dump(config), **assets}.items():
-        target = args.out / 'files' / path
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(blob)
-    manifest = json.dumps(pack, ensure_ascii=False, indent=2).encode() + b'\n'
-    (args.out / 'pack.json').write_bytes(manifest)
-    print(f'pack\tsponge@6\t{music.sha256(manifest)}\t{pack["description"]} (scripts/sponge/impact.py)')
+        del config['data'][key]
+    files[CONFIG] = bcw.dump(config)
+    write_pack(args.out, files, args.stock)
 
 
 if __name__ == '__main__':

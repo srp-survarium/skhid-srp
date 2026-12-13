@@ -75,7 +75,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   names it. 42 (`artefact_synergy`) is patch 54's stopping list, 43/45 the medical ranks.
 - Keeper's draw is not a skill rank: srp draws it once per match and writes it into modifier
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
-  1 Larkspur, 2 Onyx, 3 Spring; 4 the Sponge once it is on main; 0 none), so every game knows it
+  1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 0 none), so every game knows it
   from the static info. The parser takes 1..6; a draw past the kinds gives nothing.
 - Bit 15 and above: nothing (a payload with one is refused).
 
@@ -444,7 +444,7 @@ chooses each.
   0x31192B (+394h), Lifebone 0x312300, Onyx 0x31291B (+F14h). Rank 5: Spring 10 -> 12.5 s,
   Onyx and Lifebone 3 -> 3.75 s. Patch 54's +1 s for each extra Onyx fired together is added
   after it, unscaled.
-- The Sponge (#1280, not on main): its active time is checked when it lands.
+- Rattle uses modifier 39 on its 10-second active. Sponge has a fixed 15-second cloud.
 - The active duration alone (the owner, 2026-11-07): the leg quarters it showed from 2026-11-06
   are Artifact Sight's now.
 
@@ -772,8 +772,8 @@ chooses each.
   the first); each Lifebone links one regeneration modifier into each part it heals (0x3121A0),
   each called at the part's tick (0x32A527). Nothing capped them because at most 4 containers
   could be had before 522 (the owner); the stock code itself has no limit. The
-  Rattle's core is a bare artefact_base (the cook's 0x2EE9F1 calls 0x312FD0, 340h bytes): no
-  passive to cap.
+  Rattle’s stock core is a bare artefact_base (the cook's 0x2EE9F1 calls 0x312FD0, 340h bytes): no
+  passive to cap. Patch 59 supplies its own Rattle core for Keeper.
 - Which count (one definition, `vostok::artefact_skills::own` with `Room::counts_own`): the
   player's own copies of the kind in their passive or active (state 3 or 4), in container
   order; the first 4 count. A copy past them gives nothing: no passive, and no active (the
