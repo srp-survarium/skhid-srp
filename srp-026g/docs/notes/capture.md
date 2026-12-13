@@ -202,13 +202,15 @@ The console command `where` (patch 133) prints a place and look to copy from a g
 - The match's own clock runs (a free-for-all shows its waiting countdown in the hud, which the
   picture leaves out).
 
-## A gun, first person (diagnostics)
+## First-person captures
 
-`capture.py --hold <gun dict id>[:<optic dict id>[:<rounds dict id>]] [--aim-ms 30000]` writes the
-replay with its one place entering at 1 s with that kit (`srp-map-sur --hold`: the gun in slot 7, the
-optic's record on it as the lobby writes it, the rounds in slot 8) and holding the aim key from
-`--aim-ms` on; the game simulates it as any replay's place. The poses file's defaults take
-`"follow": 0` (patch 176 asks the replay to follow place 0 in first person, once a second until it
-does) and a pose `{"name": ..., "eyes": true, "settle_ms": ...}` saves the game's own camera, those
-eyes. `--env SKHID_<name>=<value>` passes a diagnostic switch to the game; `--uncapped` drops the
-60 fps cap. Used for picture-in-picture scopes (`pip-scopes.md` section 6).
+Use `capture.py --hold <gun>[:<optic>[:<rounds>]]` with dictionary IDs. The replay starts
+a new game and puts the player in place 0 at one second. The player starts aiming at
+`--aim-ms` (30,000 by default) and holds aim until the end. Use `--turn <yaw>[:<pitch>]`
+for a single turn in degrees one second after entry. With `--move-ms` the player starts
+strafing while aiming. A turn and movement on the same tick share one input.
+
+Set `"follow": 0` in the capture defaults. A pose such as
+`{"name": "aimed", "eyes": true, "settle_ms": 16000}` saves the player's view.
+Both `--env SKHID_<name>=<value>` for diagnostics and `--uncapped` for frame timing
+start a fresh game. See the first-person replay test in [pip-scopes.md](pip-scopes.md).

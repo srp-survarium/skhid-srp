@@ -513,18 +513,13 @@ EndSection
         self.spawn('openbox', [f'{openbox}/bin/openbox'], self.env)
         log('display', self.env['DISPLAY'])
 
-    def client(self, script):
+    def client(self, script, *, uncapped=False):
         self.wine_env = dict(self.env, WINEPREFIX=str(self.wineprefix), WINEDEBUG='-all', DXVK_FRAME_RATE='60',
                              WINEDLLOVERRIDES='mscoree,mshtml,qwave=;winemenubuilder.exe=d;d3d11,dxgi=n,b;'
                                               'winepulse.drv,winealsa.drv,wineoss.drv=d', **SILENT,
                              SKHID_CAPTURE=windows(script))
-        if self.plan.a.uncapped:
+        if uncapped:
             del self.wine_env['DXVK_FRAME_RATE']
-        for pair in self.plan.a.env:
-            key, _, value = pair.partition('=')
-            if not key.startswith('SKHID_'):
-                raise SystemExit(f'--env {pair}: only SKHID_ switches')
-            self.wine_env[key] = value
         self.started = time.time()
         return self.spawn('client', [str(self.plan.wine), 'survarium_skhid.capture.exe',
                                      f'-match_replay={windows(self.plan.sur)}',
@@ -586,7 +581,10 @@ def run_fresh(plan, runtime):
         game.folder()
         game.prefix(dict(plan.restart, **plan.live))
         game.display()
-        client = game.client(script)
+        for pair in a.env:
+            key, _, value = pair.partition('=')
+            game.env[key] = value
+        client = game.client(script, uncapped=a.uncapped)
         log(f'game started: {plan.describe()}, {len(pictures)} pictures')
         try:
             code = client.wait(timeout=a.timeout)
@@ -915,6 +913,9 @@ def main():
     ap.add_argument('--env', action='append', default=[], help='SKHID_<name>=<value> for the game (diagnostics)')
     ap.add_argument('--uncapped', action='store_true', help='no frame limit (frame times)')
     a = ap.parse_args()
+    for pair in a.env:
+        if not re.fullmatch(r'SKHID_[A-Z0-9_]+=.*', pair) or pair.startswith('SKHID_CAPTURE='):
+            ap.error(f'--env {pair}: expected a diagnostic SKHID_<name>=<value>')
     # A held player's replay starts at a specific time. Diagnostic switches apply at process start.
     if a.hold or a.uncapped or a.env:
         a.fresh = True

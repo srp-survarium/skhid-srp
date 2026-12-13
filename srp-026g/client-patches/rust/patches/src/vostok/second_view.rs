@@ -587,31 +587,44 @@ pub struct Disc {
 }
 
 
-fn device_of(texture: &Held) -> Option<*mut c_void> {
+/// The reference returned by ID3D11DeviceChild::GetDevice.
+struct Device(*mut c_void);
+
+impl Drop for Device {
+    fn drop(&mut self) {
+        // SAFETY: this is the one reference acquired by device_of.
+        unsafe { raw::engine_d3d_device_release(self.0.cast()) };
+    }
+}
+
+fn device_of(texture: &Held) -> Option<Device> {
     let mut device = null_mut();
-    // SAFETY: a live texture's device, a reference added (the caller lets it go).
+    // SAFETY: a live texture's device, with one reference added.
     unsafe { raw::engine_device_child_get_device(Some(texture.0), &mut device) };
-    (!device.is_null()).then_some(device)
+    (!device.is_null()).then(|| Device(device))
 }
 
 impl Lens {
     /// The lens's objects, `vertex` and `pixel` the shaders' DXBC; at
     /// `render.flash_ui`, whose frame's back buffer names the device.
-    pub fn make(ctx: &Context<'_>, vertex: &[u8], pixel: &[u8]) -> Option<Lens> {
+    pub fn make(ctx: &Context<'_>, vertex: &[u8], pixel: &[u8]) -> Result<Lens, &'static str> {
         // SAFETY: as composite's: the frame's output window at this site.
-        let window = unsafe { raw::site::render_flash_ui::frame(ctx).and_then(|f| f.window()) }?;
-        let (buffer, _) = back_buffer(window)?;
-        let device = device_of(&buffer)?;
+        let window = unsafe { raw::site::render_flash_ui::frame(ctx).and_then(|f| f.window()) }.ok_or("frame window")?;
+        let (buffer, _) = back_buffer(window).ok_or("back buffer")?;
+        let device = device_of(&buffer).ok_or("D3D11 device")?;
         let made = |got: u32, object: Option<raw::HwResource>| object.filter(|_| got & 1 << 31 == 0).map(Held);
         // SAFETY: the device's Create* with descs and code of ours, each
-        // object into its own Option; then the device's reference let go.
+        // object immediately owned by Held.
         unsafe {
             let (mut v, mut p, mut c, mut s) = (None, None, None, None);
-            let gv = raw::engine_device_create_vertex_shader(device.cast(), vertex.as_ptr().cast(), vertex.len() as u32, null_mut(), &mut v);
-            let gp = raw::engine_device_create_pixel_shader(device.cast(), pixel.as_ptr().cast(), pixel.len() as u32, null_mut(), &mut p);
+            let gv = raw::engine_device_create_vertex_shader(device.0.cast(), vertex.as_ptr().cast(), vertex.len() as u32, null_mut(), &mut v);
+            let vertex = made(gv, v).ok_or("CreateVertexShader")?;
+            let gp = raw::engine_device_create_pixel_shader(device.0.cast(), pixel.as_ptr().cast(), pixel.len() as u32, null_mut(), &mut p);
+            let pixel = made(gp, p).ok_or("CreatePixelShader")?;
             // the shader's eleven float4, dynamic, a constant buffer, written by the CPU
             let desc = BufferDesc { bytes: CONSTANTS as u32 * 4, usage: 2, bind: 4, cpu_access: 1 << 16, misc: 0, stride: 0 };
-            let gc = raw::engine_device_create_buffer(device.cast(), (&raw const desc).cast(), null(), &mut c);
+            let gc = raw::engine_device_create_buffer(device.0.cast(), (&raw const desc).cast(), null(), &mut c);
+            let constants = made(gc, c).ok_or("CreateBuffer")?;
             // MIN_MAG_MIP_LINEAR, CLAMP, comparison NEVER, every mip
             let sampler = SamplerDesc {
                 filter: 0x15,
@@ -623,22 +636,16 @@ impl Lens {
                 min_lod: 0.0,
                 max_lod: f32::MAX,
             };
-            let gs = raw::engine_device_create_sampler_state(device.cast(), (&raw const sampler).cast(), &mut s);
+            let gs = raw::engine_device_create_sampler_state(device.0.cast(), (&raw const sampler).cast(), &mut s);
+            let sampler = made(gs, s).ok_or("CreateSamplerState")?;
             // D3D11_BLEND_DESC (264 bytes): no alpha to coverage, target 0: SRC_ALPHA, INV_SRC_ALPHA, ADD;
             // alpha ONE, ZERO, ADD; red, green and blue written, the frame's alpha kept (the other seven unused)
             let mut blend_desc = [0u32; 66];
             blend_desc[2..10].copy_from_slice(&[1, 5, 6, 1, 2, 1, 1, 0x07]);
             let mut b = None;
-            let gb = raw::engine_device_create_blend_state(device.cast(), blend_desc.as_ptr().cast(), &mut b);
-            raw::engine_d3d_device_release(device.cast());
-            Some(Lens {
-                vertex: made(gv, v)?,
-                pixel: made(gp, p)?,
-                constants: made(gc, c)?,
-                sampler: made(gs, s)?,
-                blend: made(gb, b)?,
-                depth: None,
-            })
+            let gb = raw::engine_device_create_blend_state(device.0.cast(), blend_desc.as_ptr().cast(), &mut b);
+            let blend = made(gb, b).ok_or("CreateBlendState")?;
+            Ok(Lens { vertex, pixel, constants, sampler, blend, depth: None })
         }
     }
 
@@ -766,11 +773,7 @@ impl Lens {
         let mut view = None;
         // SAFETY: the device's CreateShaderResourceView of a live texture with
         // a desc of ours; then the device's reference let go.
-        let got = unsafe {
-            let got = raw::engine_device_create_shader_resource_view(device.cast(), Some(depth.texture.0), desc.as_ptr().cast(), &mut view);
-            raw::engine_d3d_device_release(device.cast());
-            got
-        };
+        let got = unsafe { raw::engine_device_create_shader_resource_view(device.0.cast(), Some(depth.texture.0), desc.as_ptr().cast(), &mut view) };
         let view = view.filter(|_| got & 1 << 31 == 0).map(Held)?;
         let made = view.0;
         self.depth = Some((depth.texture.0, view));
@@ -1272,11 +1275,7 @@ pub fn copy_depth(kept: &mut Option<DepthTarget>, from: &DepthTarget) -> bool {
         };
         let mut texture = None;
         // SAFETY: the device's CreateTexture2D with a desc of ours; then its reference let go.
-        let got = unsafe {
-            let got = raw::engine_device_create_texture2d(device.cast(), (&raw const desc).cast(), null(), &mut texture);
-            raw::engine_d3d_device_release(device.cast());
-            got
-        };
+        let got = unsafe { raw::engine_device_create_texture2d(device.0.cast(), (&raw const desc).cast(), null(), &mut texture) };
         let Some(texture) = texture.filter(|_| got & 1 << 31 == 0).map(Held) else { return false };
         *kept = Some(DepthTarget { texture, width: from.width, height: from.height, format: from.format, samples: from.samples });
     }

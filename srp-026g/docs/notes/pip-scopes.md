@@ -173,8 +173,8 @@ the frame's draw, CPU    3.4 .. 4.8       3.0 .. 3.6   2.8 .. 3.4   3.3 .. 3.7  
   an `SrpCheckOption` on the video frame, Apply and Cancel as the other checkboxes of ours), the
   exe's `srp_pip_scopes on|off` in user.cfg (patch 83's console variable, `hud_options`), off by
   default, read each frame: off is today's behaviour exactly (no second view made or drawn, no hook
-  acts). Its label `st_srp_pip_scopes_option` is in the twelve dictionaries. The movie builds
-  (`flash_tree.py build`); its place on the tab is not seen yet (no Ruffle run).
+  acts). Its label `st_srp_pip_scopes_option` is in the twelve dictionaries. The Ruffle test
+  checks the layout with both renderer selections, all translations, Apply and Cancel.
 - `SKHID_PIP_SCOPES=on|256|512|1024` turns it on whatever the setting says (local tests).
 
 ## 5. Cheaper second view
@@ -745,3 +745,24 @@ more runs of the pair were right. Not found.
 
 **Not looked at:** in a match by the owner; the sun's cascades (patches 230, 222) and patch 234
 against the second view beyond the pictures of the rig.
+
+## First-person replay test, 2026-12-13
+
+From the repository root, with Pillow installed and the local capture setup available,
+use the client from this branch and the game data for the mounted content.
+
+```sh
+~/.cache/skhid-heavy/run --capture python3 srp-026g/scripts/capture/pip_e2e.py \
+    --exe "$EXE" --game-data "$GAME_DATA" --out "$OUT"
+```
+
+The test starts two games on Fire Station at 1280×720. Each reads the saved setting
+from its own run of the replay. The test compares the Hyperon reticle and the view
+inside the lens with the exposed scenery on both sides before and during aim. It
+keeps the frames and renderer logs under the output directory. The local run used
+revision 96 content and a matching replay generator with the new player inputs.
+
+The renderer creates the lens resources from precompiled shaders and makes the
+second view before changing how the game draws the scope. Setup stops at the
+first failed operation and logs its name. The normal replay exercises successful
+initialization and the disabled setting.

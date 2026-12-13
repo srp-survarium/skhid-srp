@@ -65,14 +65,17 @@ fn main() -> ExitCode {
         })
     });
     let known = options.keys().all(|k| ["minutes", "hold", "enter", "aim", "move", "turn"].contains(&k.as_str()));
-    let (true, Some(minutes), [id, out]) = (known, number("minutes", 30), plain.as_slice()) else {
+    let length = number("minutes", 30).and_then(|minutes| minutes.checked_mul(60_000));
+    let (true, Some(length @ 1..), [id, out]) = (known, length, plain.as_slice()) else {
         eprintln!("{USAGE}");
         return ExitCode::from(2);
     };
     let holder = match hold {
-        None => None,
-        Some(Some(holder)) => Some(holder),
-        Some(None) => {
+        None if options.keys().all(|k| k == "minutes") => None,
+        Some(Some(h)) if h.enter_ms < h.aim_ms && h.aim_ms < length
+            && h.move_ms.is_none_or(|t| h.aim_ms <= t && t < length)
+            && (h.turn.is_none() || h.enter_ms < length - 1_000) => Some(h),
+        _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
@@ -85,7 +88,7 @@ fn main() -> ExitCode {
         eprintln!("map {id}: no playable maps_dict row of that id in the game data");
         return ExitCode::FAILURE;
     };
-    match sur_convert::of_map(map, minutes.saturating_mul(60_000), holder.as_ref()) {
+    match sur_convert::of_map(map, length, holder.as_ref()) {
         Ok(file) => match std::fs::write(out, &file) {
             Ok(()) => {
                 println!("{out}: map {id} ({}, {}), {} bytes", map.map().project, map.map().config, file.len());

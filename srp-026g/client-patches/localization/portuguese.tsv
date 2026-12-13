@@ -4291,6 +4291,7 @@ st_srp_fullscreen_hint	O jogo ocupa a tela inteira.\n+ Quadros mais estáveis e 
 st_srp_graphics_preset_hint	Altera várias opções gráficas de uma vez.\n+ Níveis mais altos melhoram a iluminação e os detalhes das sombras.\n- O FPS pode cair. Só o mínimo reduz os detalhes à distância.\nResolução, escala de renderização e suavização de bordas são mantidas.
 st_srp_grenade_throw_time	Tempo de arremesso da granada
 st_srp_grip_slot	Empunhadura
+st_srp_handling_021_option	Animações da versão 0.21
 st_srp_hide_quests_option	Ocultar missões
 st_srp_hide_scores_option	Ocultar pontuações
 st_srp_hit_markers_all	Todos os indicadores

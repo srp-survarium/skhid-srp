@@ -251,13 +251,9 @@ static AIMED: Lock<Option<ModelId>> = Lock::new(None);
 /// The second view was drawn for a lens this frame: the frame's draw shows it.
 static LENS_DUE: AtomicBool = AtomicBool::new(false);
 
-enum LensState {
-    Unmade,
-    Made(Lens),
-    Failed,
-}
-
-static LENS: Lock<LensState> = Lock::new(LensState::Unmade);
+/// Only the render thread uses this. Publish a scope view to the other
+/// threads only after its shaders and the second view are both ready.
+static LENS: Lock<Option<Lens>> = Lock::new(None);
 
 /// r_gpu_sync as the second view's draw found it: put back at its end
 /// (`render.unmove`, past the wait it skips).
@@ -957,26 +953,32 @@ pub fn on_flash_ui_call(orig: &OrigRenderFlashUi, renderer: u32, window: u32) {
     }
 }
 
+/// The game switches away from its own scope when it sees Made.
+fn make_view(ctx: &Context<'_>, used: Use, size: u32) -> Result<Probe, &'static str> {
+    let lens = match used {
+        Use::Probe => None,
+        Use::Scopes | Use::ProbeLens => Some(Lens::make(ctx, &pip_lens::VERTEX, &pip_lens::PIXEL)?),
+    };
+    let second = second_view::make(ctx.thread(), size).map_err(|why| match why {
+        second_view::MakeError::Window => "window",
+        second_view::MakeError::Memory => "allocation",
+        second_view::MakeError::Constructed => "view construction",
+    })?;
+    LENS.with(ctx.thread(), |kept| *kept = lens);
+    log::line(&[Piece::Text("pip: second view made, "), Piece::Dec(size)]);
+    Ok(Probe::Made { second, used, main: None })
+}
+
 /// The frame's scene on its back buffer, before the interface: the view made
 /// when asked, its picture copied into the corner.
 pub fn on_interface(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
     let probe = PROBE.with(thread, |probe| {
         if let Probe::Wanted(used, size) = *probe {
-            *probe = match second_view::make(thread, size) {
-                Ok(second) => {
-                    log::line(&[Piece::Text("pip: second view made, "), Piece::Dec(size)]);
-                    Probe::Made { second, used, main: None }
-                }
-                Err(why) => {
-                    log::line(&[Piece::Text("pip: no second view: "), Piece::Text(match why {
-                        second_view::MakeError::Window => "no window",
-                        second_view::MakeError::Memory => "no memory",
-                        second_view::MakeError::Constructed => "not constructed",
-                    })]);
-                    Probe::Failed
-                }
-            };
+            *probe = make_view(ctx, used, size).unwrap_or_else(|step| {
+                log::line(&[Piece::Text("pip: setup failed at "), Piece::Text(step)]);
+                Probe::Failed
+            });
         }
         *probe
     });
@@ -1019,20 +1021,7 @@ pub fn on_interface(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Probe::Made { second, used: used @ (Use::Scopes | Use::ProbeLens), .. } if LENS_DUE.swap(false, Ordering::Relaxed) => {
             let (second, picture_size) = PICTURE.with(thread, Option::take).unwrap_or((second, SCOPE_SIZE));
             LENS.with(thread, |lens| {
-                let lens = match lens {
-                    LensState::Unmade => {
-                        *lens = match Lens::make(ctx, &pip_lens::VERTEX, &pip_lens::PIXEL) {
-                            Some(made) => LensState::Made(made),
-                            None => {
-                                log::line(&[Piece::Text("pip: no lens shaders")]);
-                                LensState::Failed
-                            }
-                        };
-                        lens
-                    }
-                    made => made,
-                };
-                if let LensState::Made(lens) = lens {
+                if let Some(lens) = lens {
                     let aspect = second_view::frame_aspect(ctx).unwrap_or(16.0 / 9.0);
                     // the real optic's glass this frame; the probe's, a flat disc at the centre
                     let rim = [RIM_SHARPNESS, RIM_DARKNESS];

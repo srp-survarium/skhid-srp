@@ -371,25 +371,29 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32, holder: Option<&Holder>) -> R
         enter.enter = 1;
         enter.profiles.push((0, 0));
         writer.push(&enter).map_err(|e| e.to_string())?;
-        if let Some((yaw, pitch)) = holder.turn {
-            let mut rotation = [0; 4];
-            rotation[..2].copy_from_slice(&super::drive::half_bits(f32::from(yaw).to_radians()).to_le_bytes());
-            rotation[2..].copy_from_slice(&super::drive::half_bits(f32::from(pitch).to_radians()).to_le_bytes());
-            let mut turn = Event::at(at(holder.enter_ms + 1_000));
-            turn.inputs.push((0, InputValue { rotation, actions: 0 }));
-            writer.push(&turn).map_err(|e| e.to_string())?;
-        }
-        let mut aim = Event::at(at(holder.aim_ms.max(holder.enter_ms + sur::TICK_MS)));
-        aim.inputs.push((0, InputValue { rotation: [0; 4], actions: super::drive::key::AIM }));
-        writer.push(&aim).map_err(|e| e.to_string())?;
-        if let Some(move_ms) = holder.move_ms.filter(|&ms| ms > holder.aim_ms) {
-            use super::drive::key::{AIM, FORWARD, LEFT, RIGHT};
+        // A tick has one input per player. Buttons stay down until the
+        // next change, while a turn is a delta for just its own tick.
+        use super::drive::key::{AIM, FORWARD, LEFT, RIGHT};
+        let aim = at(holder.aim_ms.max(holder.enter_ms + sur::TICK_MS));
+        let buttons = |actions| InputValue { rotation: [0; 4], actions };
+        let mut inputs = BTreeMap::from([(aim, buttons(AIM))]);
+        if let Some(move_ms) = holder.move_ms {
             for (n, ms) in (move_ms..length_ms).step_by(STRAFE_MS as usize).enumerate() {
                 let side = if n % 2 == 0 { LEFT } else { RIGHT };
-                let mut strafe = Event::at(at(ms));
-                strafe.inputs.push((0, InputValue { rotation: [0; 4], actions: AIM | FORWARD | side }));
-                writer.push(&strafe).map_err(|e| e.to_string())?;
+                inputs.insert(at(ms), buttons(AIM | FORWARD | side));
             }
+        }
+        if let Some((yaw, pitch)) = holder.turn {
+            let time = at(holder.enter_ms + 1_000);
+            let held = inputs.range(..=time).next_back().map_or(0, |(_, input)| input.actions);
+            let rotation = &mut inputs.entry(time).or_insert(buttons(held)).rotation;
+            rotation[..2].copy_from_slice(&super::drive::half_bits(f32::from(yaw).to_radians()).to_le_bytes());
+            rotation[2..].copy_from_slice(&super::drive::half_bits(f32::from(pitch).to_radians()).to_le_bytes());
+        }
+        for (time, input) in inputs {
+            let mut event = Event::at(time);
+            event.inputs.push((0, input));
+            writer.push(&event).map_err(|e| e.to_string())?;
         }
     }
     let body = writer.finish(start + length_ms);
