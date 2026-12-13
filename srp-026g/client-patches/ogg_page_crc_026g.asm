@@ -80,7 +80,7 @@ align 16
 ; Generate the non-reflected Ogg polynomial tables at assembly time.
 ; Slice zero is the game's table at 0x91D610. Each next slice advances
 ; its predecessor by one zero byte, by linearity of the CRC recurrence.
-align 16
+section .rodata align=64
 .tables:
 %assign i 0
 %rep 256
