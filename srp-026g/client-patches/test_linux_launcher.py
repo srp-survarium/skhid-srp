@@ -30,8 +30,9 @@ class LauncherTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix='skhid-bash-')
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
-        self.bin = self.root / "game with spaces & apostrophe's"
-        self.bin.mkdir()
+        self.game = self.root / "game with spaces & apostrophe's"
+        self.bin = self.game / 'binaries/x86'
+        self.bin.mkdir(parents=True)
         self.script = self.bin / 'play_skhid.sh'
         self.drm = self.root / 'drm'
         self.drm.mkdir()
@@ -40,7 +41,8 @@ class LauncherTests(unittest.TestCase):
             .replace('/dev/ntsync', str(self.ntsync))
             .replace(GECKO_SHA, hashlib.sha256(GECKO_MSI).hexdigest())
             .replace(VIEWER_SHA, hashlib.sha256(VIEWER_EXE).hexdigest()))
-        self.config = self.bin / 'wineprefix/drive_c/users' / pwd.getpwuid(os.getuid()).pw_name / 'Documents/Survarium/user.cfg'
+        self.documents = self.bin / 'wineprefix/drive_c/users' / pwd.getpwuid(os.getuid()).pw_name / 'Documents'
+        self.config = self.game / 'user/user.cfg'
         self.tools = self.root / 'tools'
         self.tools.mkdir()
         self.calls = self.root / 'calls.jsonl'
@@ -548,6 +550,25 @@ elif name=='winetricks' and os.environ.get('TEST_DXVK_FAIL')=='1':
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.config.read_bytes(), custom)
         self.assertTrue(self.config.is_symlink())
+
+    def test_first_run_moves_the_players_files_out_of_documents(self):
+        self.copy_exe()
+        survarium = self.documents / 'Survarium'
+        (survarium / 'streamed_textures').mkdir(parents=True)
+        for name in ('launcher_skhid.route', 'launcher_skhid.route_played'):
+            (survarium / name).write_bytes(b'relay\r\n')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ('launcher_skhid.route', 'launcher_skhid.route_played'):
+            self.assertEqual((self.game / 'user' / name).read_bytes(), b'relay\r\n')
+            self.assertFalse((survarium / name).exists())
+        self.assertFalse((self.game / 'user/launcher_skhid.torrent_reset').exists())
+        self.assertFalse((survarium / 'streamed_textures').exists())
+        # Once: a later run leaves the folder as it is.
+        (survarium / 'launcher_skhid.route').write_bytes(b'direct\r\n')
+        result = self.run_script()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.game / 'user/launcher_skhid.route').read_bytes(), b'relay\r\n')
 
     def test_xdg_config_home_override_and_invalid_relative_path(self):
         self.copy_exe()

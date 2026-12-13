@@ -1,0 +1,19 @@
+# Patch 390: the game's user folder is <game>\user, not <Documents>\survarium
+# (user_folder.rs, vostok/user_folder.rs; client_patch.md 3.10). Only the
+# decisions: the sites and the handlers.
+name = "user_folder"
+patch = 390
+
+# the process's start: the folder decided, made, and the settings of
+# <Documents>\survarium moved into it when it was made now; after patch 147's
+# start of the run (order 1), so its line goes to the run's log, before patch
+# 83's user.cfg (order 3)
+[[hook]]
+site = "memory.allocate_arenas"
+handler = "on_process_start"
+order = 2
+
+# engine_world::get_user_data_directory: the folder decided, for every caller
+[[hook]]
+site = "user_folder.get"
+handler = "on_get"

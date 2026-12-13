@@ -414,7 +414,7 @@ ZIP's files go in all or none, and a patch file is a checked file or none.
 | The download breaks off, or its checksum is wrong | Tried again, four times; then "The files downloaded from <host> are damaged (the checksum is wrong). Nothing was installed." |
 | The ZIP is not usable (not a ZIP, a bad name, a damaged entry) | "The downloaded archive cannot be used (<why>). Nothing was installed. Tell the server's operator." |
 | Not enough disk space | "Not enough free disk space for the update in <folder>: N MB needed, M MB free." |
-| Less than 5 GB free on the Documents drive (at every start, before PLAY) | Status "Error", PLAY stays off, a box in the game's language: "The game requires at least 5 GB of free disk space on drive C: to run smoothly. PLAY stays off until then." Retry asks again |
+| Less than 5 GB free on the game's drive (at every start, before PLAY) | Status "Error", PLAY stays off, a box in the game's language: "The game requires at least 5 GB of free disk space on its drive C: to run smoothly. PLAY stays off until then." Retry asks again |
 | The game folder cannot be written (Program Files, read-only) | "Cannot write <file>: Access is denied (error 5). Move the game out of Program Files or start the launcher as administrator; an antivirus can block it too." |
 | A file is held by another program (the game is running) | "Cannot replace <file>: ... (error 32). Nothing was changed. Another program holds the file: close the game and try again." |
 | Windows Security blocks a Skhid program file (error 225 or 226 at its read, write or rename), or a program holds it from every reader (a start script or text file is left alone) | Status "Error", PLAY stays off, nothing downloaded; the updater's own box, in the launcher's language, with Retry and Cancel: "Game files removed by antivirus: survarium_skhid.exe", then `Skhid-defender-setup.cmd` to run (with another antivirus, `game\binaries\x86` as an exclusion, or the game folder for a patch file), and the log's path (or "... is in use by another program. Close the game, then try again."). A file gone or denied right after the updater wrote it is the same box; a program file gone at the start is put back, then the same box with OK. Retry runs the update again ([updater README](../../../client/updater/README.md#a-file-that-cannot-be-read)) |
@@ -644,15 +644,24 @@ language the game has. `docs/notes/language-option.md` has the rule.
   there): another language shows them in English.
 - **The store.** `settings.language` is the index in that list. The start
   (`settings::reload_language` 0x1D852) reads the `localization` line of
-  `<Documents>\survarium\user.cfg` (SHGetFolderPathW(CSIDL_PERSONAL), the
-  game's folder, client_patch.md; UTF-16 paths and the W file functions, so a
-  Documents folder outside the ANSI code page works); without a registered one, the
+  `<game>\user\user.cfg` (the game's user folder, exe patch 390: `user` in the
+  game folder two above the launcher's `binaries\x86`; UTF-16 paths and the W
+  file functions, so a folder outside the ANSI code page works); without a registered one, the
   Windows user locale's language (patch 79's rule), else English; it writes
   nothing. `settings::save_language` (0x1D8DA) writes that line: replaced
   where it is, added at the end when missing, the file (and its folder) made
   when missing; written to `user.cfg.new`, then renamed over (MoveFileExW), so
   the game never finds it half written. A user.cfg it cannot read whole
   (64 KiB or more, or locked) is left alone.
+- **The settings an earlier game kept** (`config_path`, `move_settings`). The
+  launcher reads user.cfg at its start, before the updater and the game, so the
+  look that makes `<game>\user` (SHCreateDirectoryExW made it) also moves
+  `<Documents>\survarium`'s user.cfg, `launcher_skhid.route`,
+  `launcher_skhid.route_played` and `launcher_skhid.torrent_reset` into it
+  (MoveFileExW, MOVEFILE_COPY_ALLOWED) and deletes `<Documents>\survarium\streamed_textures`,
+  the game's bake cache (SHFileOperationW FO_DELETE, flags 414h, as the game
+  deletes it); the game does the same when it is first (exe patch 390). Once the
+  folder is there nothing asks Documents anything.
 - **The menu.** The button's click (`language_menu::expand_button_click`
   0x19A08), which opened the five-row drop-down, opens a Windows menu
   (CreatePopupMenu, TrackPopupMenu, by GetProcAddress) under the button;
@@ -674,9 +683,10 @@ language the game has. `docs/notes/language-option.md` has the rule.
   the locale, English; nothing written), the save (replaced, added, made,
   through a new file; a file it cannot read whole left alone), the menu
   (every language by its own name, the current one checked, the pick handed
-  on), and every language's label, LANGID and page; each with a Documents
-  folder of ASCII and one of Cyrillic and Chinese. Not yet run in a real
-  launcher window.
+  on), the folder made once with the settings of Documents moved into it and
+  its bake cache deleted, and every language's label, LANGID and page; each
+  with a game folder and a Documents folder of ASCII and ones of Cyrillic and
+  Chinese. Not yet run in a real launcher window.
 
 ### 15. "Allow torrent" on the main window, kept in user.cfg
 
@@ -730,7 +740,7 @@ for settings"), and it stays as they left it, kept as the language is.
     connected, 0x172FA), the pictures as
     `settings_window::show_torrent_checkbox` (0x1CE0E) shows them. A click
     on the text comes here the same way.
-- **The store:** user.cfg (`<Documents>\survarium\user.cfg`, patch 14),
+- **The store:** user.cfg (`<game>\user\user.cfg`, patch 14),
   the game's own saved command `enable_torrent_seeding on` / `off` (exe
   0x1EE580; the game keeps it when it rewrites the file), written as the
   language is (one `save_setting` for both: the line replaced or added,
@@ -967,6 +977,22 @@ start goes on from there.
   for launcher states 4, 6 and 7 and every updater state but 13 and 17 (they start programs): 8 and 9
   in state 6 are state 4 with PLAY untouched; 14 and 22 as in the original; the others change nothing;
   the registers and stack kept. Not run in a real launcher, not run on Windows.
+
+### 21. The launcher's own log in game\logs
+
+- **Where:** `get_user_data_folder` (0x11000) starts with a jump to `log_folder`
+  (`LOG_HOOKS`). It was the launcher's one source of `<Documents>\<product>`
+  (SHGetFolderPathA CSIDL_PERSONAL, lower-cased, the product's name appended,
+  kept in its static 0x488E0 once its flag 0x47044 is set), and its only
+  callers are the launcher's own log: `logging::initialize`'s name (0x1DE16:
+  `survarium_launcher_<user>...log`) and the log's writer (0x11443, which took
+  the temporary folder when the folder was none).
+- **Now:** the folder is `<game>\logs` (GetModuleFileNameA, three names off,
+  `\logs`), in the same static, worked out at the first call: nothing of the
+  launcher is written in Documents (exe patch 390; the user folder, section 14).
+- Checked: `check_language_026g.py` runs it in the patched launcher under
+  Unicorn at two bases, two game folders (one outside the ANSI code page,
+  whose letters Windows gives as `?`). Not run in a launcher window.
 
 ## The pipe, in short
 

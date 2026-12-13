@@ -155,8 +155,16 @@ OFFLINE_HOOKS = [
 DOWNLOAD_HOOKS = [
     (0x16143, "83e805754f", "jmp", "on_updater_state_changed: 8 and 9 after 14 draw the download, PLAY on"),
 ]
+# 21. The launcher's own log is made in the game's `logs` folder, not in
+# <Documents>\<product>: get_user_data_folder (0x11000), its one source
+# (logging::initialize's name and the log's writer), answers `<game>\logs`
+# (launcher_values_026g.asm, `log_folder`; exe patch 390). Its entry follows
+# the download's; no relocation is under it.
+LOG_HOOKS = [
+    (0x11000, "558bec81ec", "jmp", "get_user_data_folder: the launcher's log folder is the game's logs"),
+]
 ENTRY_HOOKS = (LANGUAGE_HOOKS + TORRENT_HOOKS + RELAY_HOOKS + COUNT_HOOKS + PERF_HOOKS + OFFLINE_HOOKS
-               + DOWNLOAD_HOOKS)
+               + DOWNLOAD_HOOKS + LOG_HOOKS)
 # on_updater_message's dispatch table (0x1609E, `jmp [0x1609E + (id-1)*4]`):
 # message 0A's entry (it pointed at the handlers' common end, as 0B..0D
 # still do) becomes the entry after the hooks' (`route_message`). A
@@ -637,6 +645,7 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
                   f"Measure performance in the settings gear's menu ({len(PERF_HOOKS)} site), "
                   f"OFFLINE left of PLAY ({len(OFFLINE_HOOKS)} sites), "
                   f"a download after PLAY drawn with PLAY on ({len(DOWNLOAD_HOOKS)} site), "
+                  f"its own log in game\\logs ({len(LOG_HOOKS)} site), "
                   f"local pages in {PAGES_DIR}, {sum(1 for r in RECTS if r[3] == GONE)} buttons removed, "
                   "signature removed")
 

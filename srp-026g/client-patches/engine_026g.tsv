@@ -52,6 +52,7 @@ engine_get_proc_address	0x870084	-	void *engine_get_proc_address(void *module, c
 engine_free_library	0x870088	-	unsigned int engine_free_library(void *module)	import	
 engine_get_module_file_name_a	0x87014c	-	unsigned int engine_get_module_file_name_a(void *module, char *name, unsigned int size)	import	
 engine_sh_get_folder_path_a	0xaefe7c	-	unsigned int engine_sh_get_folder_path_a(void *window, unsigned int folder, void *token, unsigned int flags, char *path)	import	
+engine_sh_file_operation_a	0xaefe78	-	unsigned int engine_sh_file_operation_a(void *operation)	import	
 engine_vk_create_instance	-	-	unsigned int engine_vk_create_instance(const void *info, const void *allocator, void **instance)	dynamic	
 engine_vk_destroy_instance	-	-	void engine_vk_destroy_instance(void *instance, const void *allocator)	dynamic	
 engine_vk_enumerate_physical_devices	-	-	unsigned int engine_vk_enumerate_physical_devices(void *instance, unsigned int *count, void **devices)	dynamic	

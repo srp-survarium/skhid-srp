@@ -3,7 +3,6 @@
 // nothing catches, or (from the review of PR 459) a null write with the
 // stack 400 KB deep, ESP 4-aligned or not ("deep", "misaligned"). It prints where its functions are, so the report's
 // module+offset and stack can be checked. Builds with MinGW (no __try).
-// Only for a disposable test profile: it redirects that profile's Documents.
 #include <windows.h>
 #include <stdio.h>
 #include <wchar.h>
@@ -104,20 +103,7 @@ static void Breadcrumbs()
 
 int wmain(int argc, wchar_t** argv)
 {
-    if (argc != 3) return 2;
-    const wchar_t* keys[] = {
-        L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
-        L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders"
-    };
-    for (unsigned i = 0; i < 2; ++i) {
-        HKEY key;
-        if (RegCreateKeyExW(HKEY_CURRENT_USER, keys[i], 0, NULL, 0, KEY_SET_VALUE,
-                            NULL, &key, NULL)) return 3;
-        LONG error = RegSetValueExW(key, L"Personal", 0, REG_SZ,
-            (const BYTE*)argv[1], (DWORD)(wcslen(argv[1]) + 1) * sizeof(wchar_t));
-        RegCloseKey(key);
-        if (error) return 3;
-    }
+    if (argc != 2) return 2;
     Breadcrumbs();
     HMODULE dll = LoadLibraryW(L"BugTrap.dll");
     if (!dll) return 4;
@@ -126,8 +112,8 @@ int wmain(int argc, wchar_t** argv)
     Print("fault", (void*)Fault);
     Print("throw", (void*)Throw);
     Print("caller", (void*)Caller);
-    int misaligned = !wcscmp(argv[2], L"misaligned");
-    if (misaligned || !wcscmp(argv[2], L"deep")) {
+    int misaligned = !wcscmp(argv[1], L"misaligned");
+    if (misaligned || !wcscmp(argv[1], L"deep")) {
         // More than the scan's 256 KiB below the stack's top: with ESP not
         // 4-aligned, the scan's bound is not either.
         volatile char* deep = (volatile char*)_alloca(400 * 1024);
@@ -143,5 +129,5 @@ int wmain(int argc, wchar_t** argv)
             __asm__ volatile("movl $0, %%eax\n\tmovl $0x5A5A, (%%eax)" ::: "eax", "memory");
 #endif
     }
-    return Caller(!wcscmp(argv[2], L"cpp"), nowhere) ? 5 : 6;
+    return Caller(!wcscmp(argv[1], L"cpp"), nowhere) ? 5 : 6;
 }

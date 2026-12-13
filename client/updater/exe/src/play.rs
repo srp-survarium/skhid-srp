@@ -88,7 +88,7 @@ fn launch(arguments: &[String], wait: bool, quiet: bool) -> Result<(), Ended> {
                 Err(selection) => selection,
             };
             let diagnosis = route::diagnose_game(config, &selection);
-            let language = win::documents().as_deref().and_then(win::game_language);
+            let language = win::game_language(&layout.user_dir);
             let (caption, message) = route::words(diagnosis, language);
             let again = match diagnosis {
                 // The row turns to auto: the relay answers, so on through
@@ -116,7 +116,7 @@ fn launch(arguments: &[String], wait: bool, quiet: bool) -> Result<(), Ended> {
     let replay = arguments.iter().any(|a| a.starts_with("-match_replay="));
     if !wait && !replay {
         while !leftover::close(&game) {
-            let language = win::documents().as_deref().and_then(win::game_language);
+            let language = win::game_language(&layout.user_dir);
             if quiet || !retry_box(crate::text::TITLE, updater_logic::leftover::cannot_close(language)) {
                 return Err(Ended::Told("an earlier game of this folder still runs: not started".into()));
             }

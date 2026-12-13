@@ -32,6 +32,7 @@ class LauncherTests(unittest.TestCase):
             "server": {"binary": "bin/srp", "working_dir": "server"},
         }
         self.config = self.load()
+        self.config.game.mkdir()
 
     def load(self):
         run.write_json(self.path, self.data)
@@ -100,6 +101,17 @@ class LauncherTests(unittest.TestCase):
         self.assertEqual(cfg.read_text(), original)
         settings = (cloned / "My Documents/Survarium/user.cfg").read_text()
         self.assertNotIn("account_digest", settings)
+        self.assertNotIn("account_name", settings)
+        self.assertIn("r_resolution 1280x720", settings)
+        self.assertIn("sound_volume 0.5", settings)
+        self.assertIn("store_user_password on", settings)
+
+    def test_the_game_folders_settings_take_the_runs_lines(self):
+        folder = self.config.game / "user"
+        folder.mkdir()
+        (folder / "user.cfg").write_text("account_name Old\nr_resolution 1920x1080\nsound_volume 0.5\n")
+        run.prepare_game_settings(self.config)
+        settings = (folder / "user.cfg").read_text()
         self.assertNotIn("account_name", settings)
         self.assertIn("r_resolution 1280x720", settings)
         self.assertIn("sound_volume 0.5", settings)

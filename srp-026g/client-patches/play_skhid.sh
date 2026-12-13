@@ -129,21 +129,29 @@ select_graphics() {
 }
 
 prepare_settings() {
-    local config_home=${XDG_CONFIG_HOME:-$HOME/.config} settings config documents resolution
+    local config_home=${XDG_CONFIG_HOME:-$HOME/.config} config documents user=../../user resolution file
     # XDG paths must be absolute; ignore invalid overrides.
     [[ $config_home == /* ]] || config_home="$HOME/.config"
     config="$config_home/skhid/user.cfg"
     documents="$WINEPREFIX/drive_c/users/$(id -un)/Documents"
     [[ ! -L "$documents" ]] || rm -- "$documents"
-    mkdir -p -- "$documents/Survarium" "$config_home/skhid"
-    settings="$documents/Survarium/user.cfg"
+    # The game's user folder: made here, before the launcher and the game, so
+    # this is where the player's files move from the prefix's Documents, once.
+    if [[ ! -e $user ]]; then
+        mkdir -- "$user"
+        for file in launcher_skhid.route launcher_skhid.route_played launcher_skhid.torrent_reset; do
+            [[ ! -e $documents/Survarium/$file ]] || mv -- "$documents/Survarium/$file" "$user/"
+        done
+        rm -rf -- "$documents/Survarium/streamed_textures"
+    fi
+    mkdir -p -- "$config_home/skhid"
     if [[ ! -e "$config" && ! -L "$config" ]]; then
         resolution=$(detect_resolution)
         printf 'r_fullscreen on\r\nr_resolution %s\r\n' "$resolution" > "$config"
         echo "Fullscreen resolution: $resolution"
     fi
     [[ -f "$config" && -w "$config" ]] || die "Settings file is not writable: $config"
-    ln -sfnT -- "$config" "$settings"
+    ln -sfnT -- "$config" "$user/user.cfg"
 }
 
 install_dxvk() {
@@ -255,15 +263,14 @@ See $log and the newest game/logs/updater_skhid.<date>.log"
         || die "Game exited with an error. See $log"
 }
 
-# The crash files a game started since $1 (seconds since the epoch) wrote:
-# beside the exe, or in Windows' temporary folder when that is not writable.
-# The launcher has closed by now; the game may still run, so wait for it.
+# The crash files a game started since $1 (seconds since the epoch) wrote
+# beside the exe. The launcher has closed by now; the game may still run, so
+# wait for it.
 print_crashes() {
-    local started=$1 temp file
+    local started=$1 file
     local -a found
     "$WINESERVER" -w || true
-    temp="$WINEPREFIX/drive_c/users/$(id -un)/AppData/Local/Temp"
-    mapfile -t found < <(find "$PWD" "$temp" -maxdepth 1 -type f -name 'SRP-crash-*' \
+    mapfile -t found < <(find "$PWD" -maxdepth 1 -type f -name 'SRP-crash-*' \
         ! -name '*.part' -newermt "@$started" 2>/dev/null | sort)
     if ((${#found[@]})); then
         echo 'Crash reports and full-memory dumps of this run:'

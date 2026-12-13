@@ -9,12 +9,12 @@ import time
 CHECKS = 150
 
 
-def check(run, updater, x86, started, log, win, survarium):
-    """`survarium`: the prefix's Documents\\survarium, where the updater keeps
+def check(run, updater, x86, started, log, win, user):
+    """`user`: the game's user folder (`game\\user`), where the updater keeps
     the player's route (launcher_skhid.route) and the route the last game
     played by (launcher_skhid.route_played)."""
-    choice = survarium / 'launcher_skhid.route'
-    played = survarium / 'launcher_skhid.route_played'
+    choice = user / 'launcher_skhid.route'
+    played = user / 'launcher_skhid.route_played'
 
     stop = threading.Event()
     enabled = [threading.Event(), threading.Event()]

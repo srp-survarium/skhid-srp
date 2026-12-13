@@ -3119,7 +3119,6 @@ va	status	ref_021d	name
 0x00301cb0	inferred-medium		survarium::victory_item_core::activate_physics
 0x00332440	inferred-medium		survarium::ammo_data::load
 0x00332440	inferred-high		survarium::weapon_ammunition_params::weapon_ammunition_params
-0x00018bd0	observed		vostok::engine::engine_world::get_user_data_directory
 0x0032e3e0	inferred-medium		survarium::bullet::apply_hit_impulse
 0x00127c30	inferred-medium		vostok::render::skeleton_combined_cook_data::skeleton_combined_cook_data
 0x00127cb0	inferred-medium		vostok::render::skeleton_combined_cook_data::part::part

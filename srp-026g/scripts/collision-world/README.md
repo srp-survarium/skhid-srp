@@ -38,8 +38,8 @@ python step_vs_recording.py steps.bdt <tables dir>/rec_worlds.csv
 - The live reader is Windows only (`ReadProcessMemory`); a capture is read anywhere (`bw_diff.py`,
   `bw_probe.py` and `bw_show.py` need numpy).
 - `bw_run_replay.py` refuses to start while another `survarium*` process runs, and ends only the process it
-  started. The game shares the user's `Documents\Survarium`: `user.cfg` is compared before and after and put
-  back if the game changed it. The game's sound still plays.
+  started. The game shares its folder's `game\user` (exe patch 390): `user.cfg` is compared before and after
+  and put back if the game changed it. The game's sound still plays.
 - `step_trace.py` is a debugger of the one process it is given: a worker's own test game, never another
   person's. The game may run slower than real time while traced (every stop is a round trip to the script); it
   detaches with the stops taken off and leaves the game running.

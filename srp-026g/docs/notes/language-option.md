@@ -20,7 +20,7 @@ the main menu movie (`flash/main_menu/src/SrpLanguage.as`).
 - **Applies after restart:** the note "Applies after restart." shows while the saved language is not
   the running one. No live switch: the engine reads its language once, before the dictionary, the
   Flash texts, the swear filter and the chat language load.
-- **Stored in user.cfg** (`Documents\survarium\user.cfg`), as the console variable `localization`
+- **Stored in user.cfg** (`game\user\user.cfg`), as the console variable `localization`
   (`localization czech`): the engine's own saved string variable, saved and read as every other
   setting is. A line the engine does not know (an older game) is ignored.
 

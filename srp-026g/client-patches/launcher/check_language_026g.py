@@ -5,13 +5,20 @@ rebased, with Windows' functions stubbed and user.cfg in memory.
 
 Usage: python check_language_026g.py ORIGINAL_survarium_launcher.exe
 
-Checks: the start reads user.cfg's `localization` line, else the Windows
-user locale's language, else English, and writes nothing; a choice rewrites
-only that line of user.cfg (added when missing, the file and its folder
-made when missing), through a new file renamed over it, and leaves a file it
-cannot read whole alone; the menu lists every language by its own name with
-the current one checked and hands the pick to language_selected; the
-button's label, the launcher's LANGID and the page's code of every language.
+Checks: user.cfg is the game's user folder's, `<game>\\user` two above the
+launcher's `binaries\\x86` (exe patch 390's); the first look that makes the
+folder moves the settings an earlier game kept in <Documents>\\survarium into
+it (MoveFileExW, MOVEFILE_COPY_ALLOWED: user.cfg, the route's two files, the
+torrent reset's marker) and deletes the bake cache there (SHFileOperationW
+FO_DELETE, flags 414h), and none after that asks Documents anything; the
+start reads user.cfg's `localization` line, else the Windows user locale's
+language, else English, and writes nothing; a choice rewrites only that
+line of user.cfg (added when missing, the file made when missing), through
+a new file renamed over it, and leaves a file it cannot read whole alone;
+the menu lists every language by its own name with the current one checked
+and hands the pick to language_selected; the launcher's own log's folder
+(get_user_data_folder) is `<game>\\logs`, worked out once; the button's
+label, the launcher's LANGID and the page's code of every language.
 """
 from pathlib import Path
 import struct
@@ -25,22 +32,26 @@ sys.path.insert(0, str(HERE.parent))
 from localization_026g import LANGUAGES, LAUNCHER_UI  # noqa: E402
 
 STACK, HEAP, STUBS, SETTINGS, MENU, STOP = 0x30008000, 0x40000000, 0x50000000, 0x31000000, 0x31001000, 0x32000000
-# The Documents folders the checks run with: the second outside every ANSI
-# code page (the paths are UTF-16).
-DOCUMENTS_FOLDERS = ('C:\\Users\\p\\Documents', 'C:\\Users\\\u0422\u0430\u0440\u0430\u0441 \u4e2d\u6587\\Documents')
-DOCUMENTS = CFG = MARKER = None
-SELF = 'C:\\Games\\Survarium\\game\\binaries\\x86\\launcher_skhid.exe'
+# The game folders and Documents folders the checks run with: the second
+# outside every ANSI code page (the paths are UTF-16).
+GAME_FOLDERS = (('C:\\Games\\Survarium\\game', 'C:\\Users\\p\\Documents'),
+                ('C:\\Users\\\u0422\u0430\u0440\u0430\u0441 \u4e2d\u6587\\Desktop\\Survarium\\game',
+                 'C:\\Users\\\u0422\u0430\u0440\u0430\u0441 \u4e2d\u6587\\Documents'))
+SELF = USER = CFG = MARKER = DOCUMENTS = OLD = None
+# what move_settings takes from <Documents>\\survarium
+TAKEN = ('user.cfg', 'launcher_skhid.route', 'launcher_skhid.route_played', 'launcher_skhid.torrent_reset')
 # (IAT slot, stub name)
 IAT = {0x3B098: 'CloseHandle', 0x3B0EC: 'ReadFile', 0x3B0F8: 'WriteFile', 0x3B118: 'GetProcessHeap',
        0x3B238: 'HeapFree', 0x3B23C: 'HeapAlloc', 0x3B258: 'GetModuleHandleA',
        0x3B1D8: 'GetProcAddress', 0x3B218: 'GetLastError', 0x3B394: 'GetWindowRect',
-       0x3B0BC: 'GetModuleFileNameW', 0x3B1BC: 'GetFileAttributesW', 0x3B12C: 'CreateFileW'}
+       0x3B0BC: 'GetModuleFileNameW', 0x3B1BC: 'GetFileAttributesW', 0x3B12C: 'CreateFileW',
+       0x3B1A4: 'GetModuleFileNameA'}
 # Stubs: name -> number of stdcall arguments.
 ARGS = {'CloseHandle': 1, 'ReadFile': 5, 'WriteFile': 5, 'GetProcessHeap': 0, 'HeapFree': 3, 'HeapAlloc': 3,
         'GetModuleHandleA': 1, 'GetProcAddress': 2, 'GetLastError': 0, 'DeleteFileW': 1,
-        'SHGetFolderPathW': 5, 'SHCreateDirectoryExW': 3, 'GetWindowRect': 2, 'GetUserDefaultLCID': 0,
+        'SHGetFolderPathW': 5, 'SHCreateDirectoryExW': 3, 'SHFileOperationW': 1, 'GetWindowRect': 2, 'GetUserDefaultLCID': 0,
         'MoveFileExW': 3, 'CreatePopupMenu': 0, 'AppendMenuW': 4, 'TrackPopupMenu': 7, 'DestroyMenu': 1,
-        'GetModuleFileNameW': 3, 'GetFileAttributesW': 1, 'CreateFileW': 7}
+        'GetModuleFileNameW': 3, 'GetFileAttributesW': 1, 'CreateFileW': 7, 'GetModuleFileNameA': 3}
 NAMES = list(ARGS)
 LANGUAGE_SELECTED = 0x19A20
 L_CFG_SIZE = 0x10000                    # launcher_values_026g.asm CFG_SIZE
@@ -62,7 +73,9 @@ class Launcher:
             u.mem_map(address, size)
         for slot, name in IAT.items():
             self.word(slot + delta, STUBS + 4 * NAMES.index(name))
-        self.files, self.folders, self.handles = {}, set(), {}
+        # the user folder there (a game or launcher of this build ran)
+        self.files, self.folders, self.handles = {}, {USER.lower()}, {}
+        self.documents_asked, self.deleted = 0, []
         self.heap, self.live = HEAP, set()
         self.lcid, self.last_error, self.menu, self.pick, self.selected = 0x0409, 0, [], 0, []
         self.locked, self.readonly = set(), set()
@@ -111,11 +124,23 @@ class Launcher:
     # --- Windows, as far as the code uses it ---
     def SHGetFolderPathW(self, hwnd, csidl, token, flags, path):
         assert csidl == 5 and path
+        self.documents_asked += 1
         self.u.mem_write(path, DOCUMENTS.encode('utf-16-le') + b'\0\0')
         return 0
 
     def SHCreateDirectoryExW(self, hwnd, path, attributes):
-        self.folders.add(self.wide(path).lower())
+        assert self.wide(path) == USER, self.wide(path)
+        if USER.lower() in self.folders:
+            return 183                              # ERROR_ALREADY_EXISTS
+        self.folders.add(USER.lower())
+        return 0
+
+    def SHFileOperationW(self, operation):
+        """SHFILEOPSTRUCTW, packed: hwnd, wFunc, pFrom (names, each zero-ended, then a zero), pTo, fFlags."""
+        window, function, names, to, flags = struct.unpack('<IIIIH', bytes(self.u.mem_read(operation, 18)))
+        raw = bytes(self.u.mem_read(names, 1024))
+        listed = raw[:next(i for i in range(0, len(raw), 2) if raw[i:i + 4] == b'\0\0\0\0') + 4]
+        self.deleted.append((window, function, listed.decode('utf-16-le'), to, flags))
         return 0
 
     def CreateFileW(self, path, access, share, security, disposition, flags, template):
@@ -132,7 +157,7 @@ class Launcher:
             assert access == 0x80000000
             if path not in self.files:
                 folder = path.rsplit('\\', 1)[0].lower()
-                self.last_error = 2 if folder in self.folders or not path.startswith(DOCUMENTS) else 3
+                self.last_error = 2 if folder in self.folders else 3
                 return -1
             data = self.files[path]
         else:
@@ -166,6 +191,13 @@ class Launcher:
         self.u.mem_write(buffer, SELF.encode('utf-16-le') + b'\0\0')
         return len(SELF)
 
+    def GetModuleFileNameA(self, module, buffer, size):
+        """The ANSI path: a letter outside the code page is a '?', as Windows gives it."""
+        path = SELF.encode('ascii', 'replace')
+        assert module == 0 and size > len(path)
+        self.u.mem_write(buffer, path + b'\0')
+        return len(path)
+
     def GetFileAttributesW(self, path):
         assert self.wide(path) == MARKER, self.wide(path)
         if self.marker:
@@ -183,6 +215,15 @@ class Launcher:
         return 1
 
     def MoveFileExW(self, existing, new, flags):
+        if flags == 2:                              # MOVEFILE_COPY_ALLOWED: move_settings
+            existing, new = self.wide(existing), self.wide(new)
+            assert existing.startswith(OLD + '\\') and new.startswith(USER + '\\'), (existing, new)
+            if existing not in self.files:
+                self.last_error = 2
+                return 0
+            self.files[new] = self.files.pop(existing)
+            self.marker |= new == MARKER
+            return 1
         assert flags == 1
         if self.wide(new).lower() in self.readonly:
             self.last_error = 5
@@ -209,6 +250,7 @@ class Launcher:
         name = self.ansi(name)
         assert (module, name) in {(0x7100, 'GetUserDefaultLCID'), (0x7100, 'MoveFileExW'), (0x7100, 'DeleteFileW'),
                                   (0x7300, 'SHGetFolderPathW'), (0x7300, 'SHCreateDirectoryExW'),
+                                  (0x7300, 'SHFileOperationW'),
                                   (0x7200, 'CreatePopupMenu'), (0x7200, 'AppendMenuW'),
                                   (0x7200, 'TrackPopupMenu'), (0x7200, 'DestroyMenu')}, name
         return STUBS + 4 * NAMES.index(name)
@@ -273,8 +315,8 @@ def check(data, delta):
     def launcher(files=None, lcid=0x0409, folder=True):
         launcher = Launcher(data, delta)
         launcher.files = dict(files or {})
-        if folder:
-            launcher.folders.add((DOCUMENTS + '\\survarium').lower())
+        if not folder:
+            launcher.folders.clear()
         launcher.lcid = lcid
         return launcher
 
@@ -302,9 +344,31 @@ def check(data, delta):
         one = launcher(files, lcid)
         assert one.reload() == index(expected), (files, lcid, expected, one.word(SETTINGS + 0x1C))
         assert one.files == files, 'the start writes nothing'
+        assert not one.documents_asked and not one.deleted, 'the folder there: Documents not asked'
         count += 1
-    one = launcher({}, 0x0405, folder=False)
-    assert one.reload() == index('czech') and not one.files and not one.folders
+
+    # The folder made: the settings of Documents moved into it, its bake cache deleted, once.
+    old = {f'{OLD}\\{name}': f'{name}\n'.encode() for name in TAKEN}
+    old[f'{OLD}\\user.cfg'] = b'r_fullscreen on\r\nlocalization ukrainian\r\n'
+    for kept in (TAKEN, TAKEN[:1], TAKEN[1:], ()):
+        files = {path: data for path, data in old.items() if path.rsplit('\\', 1)[1] in kept}
+        one = launcher(files, 0x0405, folder=False)
+        one.marker = False
+        expected = 'ukrainian' if 'user.cfg' in kept else 'czech'
+        assert one.reload() == index(expected), (kept, one.word(SETTINGS + 0x1C))
+        moved = {f'{USER}\\{path.rsplit(chr(92), 1)[1]}': data for path, data in files.items()}
+        # no marker came along: the one-time reset writes its line (check_torrent_box_026g.py)
+        written = {} if MARKER in moved else {CFG: moved.get(CFG, b'') + b'enable_torrent_seeding off\r\n'}
+        assert {**moved, **written} == one.files, (kept, one.files)
+        assert one.folders == {USER.lower()} and one.documents_asked == 1
+        assert one.deleted == [(0, 3, f'{OLD}\\streamed_textures\0\0', 0, 0x414)], one.deleted
+        before = dict(one.files)
+        one.reload()
+        assert one.files == before and one.documents_asked == 1 and len(one.deleted) == 1, 'moved once'
+        count += 1
+    one = launcher(old, 0x0405)
+    assert one.reload() == index('czech') and not one.documents_asked and not one.deleted
+    assert one.files == old, 'the folder there: what Documents holds is left alone'
     count += 1
 
     # A choice: the line replaced, added, or the file made; others kept.
@@ -325,9 +389,9 @@ def check(data, delta):
         one.save(index('finnish'))
         assert one.files == {CFG: after}, (before, one.files)
         count += 1
-    one = launcher({}, folder=False)
+    one = launcher({})
     one.save(index('czech'))
-    assert one.files == {CFG: b'localization czech\r\n'} and (DOCUMENTS + '\\survarium').lower() in one.folders
+    assert one.files == {CFG: b'localization czech\r\n'}
     count += 1
     big = b'#' * L_CFG_SIZE + b'\r\nlocalization polish\r\n'
     one = launcher({CFG: big})
@@ -354,6 +418,16 @@ def check(data, delta):
             assert one.selected == ([(MENU, pick - 1)] if pick else [])
             count += 1
 
+    # The launcher's own log's folder (get_user_data_folder 0x11000): the game's logs, made once.
+    logs = (SELF.rsplit('\\', 3)[0] + '\\logs').encode('ascii', 'replace')
+    one = launcher()
+    folder, moved = one.run(0x11000)
+    again, _ = one.run(0x11000)
+    assert moved == 4 and folder == again == 0x488E0 + delta and one.ansi(folder).encode('latin-1') == logs, \
+        one.ansi(folder)
+    assert not one.documents_asked and not one.files
+    count += 1
+
     # The label, the LANGID and the page's code of every language.
     for i, (name, native, windows, code) in enumerate(LANGUAGES):
         one = launcher()
@@ -369,22 +443,24 @@ def check(data, delta):
 
 
 
-def use_documents(folder):
-    global DOCUMENTS, CFG, MARKER
-    DOCUMENTS, CFG = folder, folder + '\\survarium\\user.cfg'
+def use_game(folders):
+    global SELF, USER, CFG, MARKER, DOCUMENTS, OLD
+    game, DOCUMENTS = folders
+    SELF, USER, OLD = game + '\\binaries\\x86\\launcher_skhid.exe', game + '\\user', DOCUMENTS + '\\survarium'
+    CFG = USER + '\\user.cfg'
     # "Allow torrent"'s one-time reset done (check_torrent_box_026g.py runs it).
-    MARKER = folder + '\\survarium\\launcher_skhid.torrent_reset'
+    MARKER = USER + '\\launcher_skhid.torrent_reset'
 
 
 def main():
     original = Path(sys.argv[1]).read_bytes()
     code = L.code()
     patched, _ = L.build(original, code)
-    for folder in DOCUMENTS_FOLDERS:
-        use_documents(folder)
+    for folders in GAME_FOLDERS:
+        use_game(folders)
         for delta in (0, 0x100000):
             count = check(bytes(patched), delta)
-            print(f'{folder}, base+{delta:#x}: {count} language cases pass')
+            print(f'{folders[0]}, base+{delta:#x}: {count} language cases pass')
     print('ALL LANGUAGE CASES PASSED')
 
 

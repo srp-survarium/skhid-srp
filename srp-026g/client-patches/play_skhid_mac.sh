@@ -190,18 +190,27 @@ detect_resolution() {
 }
 
 prepare_settings() {
-    local config="$SUPPORT/user.cfg" documents resolution
+    local config="$SUPPORT/user.cfg" documents user=../../user resolution file
     documents="$WINEPREFIX/drive_c/users/$WINE_USER/Documents"
     # Wine links Documents to the Mac's own; the game's files stay in the prefix.
     [[ ! -L "$documents" ]] || rm -- "$documents"
-    mkdir -p "$documents/Survarium" "$SUPPORT"
+    # The game's user folder: made here, before the launcher and the game, so
+    # this is where the player's files move from the prefix's Documents, once.
+    if [[ ! -e $user ]]; then
+        mkdir -- "$user"
+        for file in launcher_skhid.route launcher_skhid.route_played launcher_skhid.torrent_reset; do
+            [[ ! -e $documents/Survarium/$file ]] || mv -- "$documents/Survarium/$file" "$user/"
+        done
+        rm -rf -- "$documents/Survarium/streamed_textures"
+    fi
+    mkdir -p "$SUPPORT"
     if [[ ! -e "$config" && ! -L "$config" ]]; then
         resolution=$(detect_resolution)
         printf 'r_fullscreen on\r\nr_resolution %s\r\n' "$resolution" > "$config"
         echo "Fullscreen resolution: $resolution"
     fi
     [[ -f "$config" && -w "$config" ]] || die "Settings file is not writable: $config"
-    ln -sfn "$config" "$documents/Survarium/user.cfg"
+    ln -sfn "$config" "$user/user.cfg"
 }
 
 # The game's UI asks Windows for Calibri for some text (item levels); without
@@ -263,8 +272,8 @@ check_nx_compat() {
         'on macOS it may take minutes to show its first frame.' >&2
 }
 
-# The crash files a game started since the file $1 was made wrote: beside the
-# exe, or in Windows' temporary folder. The game may still run: wait for it.
+# The crash files a game started since the file $1 was made wrote beside the
+# exe. The game may still run: wait for it.
 print_crashes() {
     local since=$1 file found=
     "$WINESERVER" -w 2>/dev/null || true
@@ -277,8 +286,8 @@ print_crashes() {
             *.txt) echo "    $file  (the crash report: send this to a new post in #bugreports)" ;;
             *) echo "    $file" ;;
         esac
-    done < <(find "$PWD" "$WINEPREFIX/drive_c/users/$WINE_USER/AppData/Local/Temp" -maxdepth 1 -type f \
-        -name 'SRP-crash-*' ! -name '*.part' -newer "$since" 2>/dev/null | sort)
+    done < <(find "$PWD" -maxdepth 1 -type f -name 'SRP-crash-*' ! -name '*.part' -newer "$since" 2>/dev/null \
+        | sort)
     [[ -n $found ]] || echo 'No crash in this run.'
     rm -f -- "$since"
 }

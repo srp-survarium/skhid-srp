@@ -8,8 +8,11 @@ survive a restart.
 Requires Python 3.10+, Wine, GNU `cp`, a working game installation with
 `survarium_skhid.exe` (including the multiple-instance and Linux VRAM patches),
 and an **inactive** Wine prefix with working DXVK. The launcher copies this
-prefix once per client, keeping Documents inside each copy. It does not download
-game files or modify the source game/prefix.
+prefix once per client, keeping Documents inside each copy (exes before patch 390
+keep user.cfg there). It does not download game files or modify the source
+prefix; in the game folder it writes `user/user.cfg` (patch 390's user folder,
+which every client of the folder shares), with the run's resolution and
+fullscreen.
 
 From the repository root, configure once:
 

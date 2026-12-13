@@ -59,41 +59,27 @@ static bool Hook(HMODULE module, const char* function, ULONG_PTR replacement) {
     return false;
 }
 int wmain(int argc, wchar_t** argv) {
-    // Arguments after the third (a game option such as -localization=russian)
+    // Arguments after the second (a game option such as -localization=russian)
     // are only for the DLL, which reads this process's command line.
-    if (argc < 4) return 2;
-    // Only run in a disposable test profile: redirect its Documents folder.
-    const wchar_t* keys[] = {
-        L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\User Shell Folders",
-        L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Shell Folders"
-    };
-    for (unsigned i = 0; i < 2; ++i) {
-        HKEY key;
-        if (RegCreateKeyExW(HKEY_CURRENT_USER, keys[i], 0, NULL, 0, KEY_SET_VALUE,
-                            NULL, &key, NULL)) return 3;
-        LONG error = RegSetValueExW(key, L"Personal", 0, REG_SZ,
-            (const BYTE*)argv[1], (DWORD)(wcslen(argv[1]) + 1) * sizeof(wchar_t));
-        RegCloseKey(key);
-        if (error) return 3;
-    }
+    if (argc < 3) return 2;
     HMODULE dll = LoadLibraryW(L"BugTrap.dll");
     if (!dll) return 4;
     typedef BOOL (WINAPI *Snapshot)(LPCSTR);
     Snapshot snapshot = (Snapshot)GetProcAddress(dll, "BT_SaveSnapshot");
     if (!snapshot) return 5;
-    bool watch = !wcscmp(argv[2], L"watch");
+    bool watch = !wcscmp(argv[1], L"watch");
     if (watch && !Hook(dll, "WriteFile", (ULONG_PTR)WatchWrite)) return 10;
     HANDLE log = INVALID_HANDLE_VALUE;
-    if (wcscmp(argv[2], L"none") && !watch) {
-        DWORD share = wcscmp(argv[2], L"locked") ? FILE_SHARE_READ | FILE_SHARE_WRITE : 0;
-        log = CreateFileW(argv[3], GENERIC_READ | GENERIC_WRITE, share, NULL, OPEN_EXISTING, 0, NULL);
+    if (wcscmp(argv[1], L"none") && !watch) {
+        DWORD share = wcscmp(argv[1], L"locked") ? FILE_SHARE_READ | FILE_SHARE_WRITE : 0;
+        log = CreateFileW(argv[2], GENERIC_READ | GENERIC_WRITE, share, NULL, OPEN_EXISTING, 0, NULL);
         if (log == INVALID_HANDLE_VALUE) return 6;
     }
-    bool inject = !wcscmp(argv[2], L"readfail") || !wcscmp(argv[2], L"tailfail") || !wcscmp(argv[2], L"headfail") || !wcscmp(argv[2], L"slow") || !wcscmp(argv[2], L"short");
-    if (!wcscmp(argv[2], L"tailfail")) failAfter = 2;
-    if (!wcscmp(argv[2], L"headfail")) failAfter = 0;
-    shortRead = !wcscmp(argv[2], L"short");
-    slowRead = !wcscmp(argv[2], L"slow");
+    bool inject = !wcscmp(argv[1], L"readfail") || !wcscmp(argv[1], L"tailfail") || !wcscmp(argv[1], L"headfail") || !wcscmp(argv[1], L"slow") || !wcscmp(argv[1], L"short");
+    if (!wcscmp(argv[1], L"tailfail")) failAfter = 2;
+    if (!wcscmp(argv[1], L"headfail")) failAfter = 0;
+    shortRead = !wcscmp(argv[1], L"short");
+    slowRead = !wcscmp(argv[1], L"slow");
     if (slowRead) failAfter = 0;
     if (inject) {
         if (!GetFileInformationByHandle(log, &target) || !Hook(dll, "ReadFile", (ULONG_PTR)FailLogRead)) return 8;

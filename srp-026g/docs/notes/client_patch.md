@@ -343,7 +343,7 @@ builds retain the old behavior too.
 - **The reports.** Two BugTrap reports of one player, half an hour apart, each about two seconds after the game's start (the second before the renderer's DLLs were loaded), both with the user folder on another drive than the system's:
   - a breakpoint at 0x40141 with "assertion_failed / fatal error / failed opening file:`<Documents>\Survarium\Survarium_<Windows user>.journal` with open flags:create_always+read_write", `windows_hdd_file_system.cpp` line 97;
   - an access violation at 0xF9A8F (`esi` = 0, `edx` = 0xF9A80; the stack: 0x218980, 0x10E2DC).
-- **The user folder.** 0x18BD0: `SHGetFolderPathA(NULL, CSIDL_PERSONAL, …)` (the call at 0x18C2A; a delay-loaded import), lower-cased, plus `\` and the application's name. No option and no setting names another folder. The engine mounts it as `user_data` at its start (0x14D3C…0x14DED; `user_data/user.cfg`, `user_data/crashes`, `user_data/streamed_textures`), and makes the folder itself when it is missing (a file of that name in its place is deleted first).
+- **The user folder** (since patch 390 `<game>\user`, section 3.149). 0x18BD0: `SHGetFolderPathA(NULL, CSIDL_PERSONAL, …)` (the call at 0x18C2A; a delay-loaded import), lower-cased, plus `\` and the application's name. No option and no setting names another folder. The engine mounts it as `user_data` at its start (0x14D3C…0x14DED; `user_data/user.cfg`, `user_data/crashes`, `user_data/streamed_textures`), and makes the folder itself when it is missing (a file of that name in its place is deleted first).
 - **The second report: a mount without a root.** `vfs::mounter::finish` 0x469F0 ends every mount: the caller's callback (0x46ACC), then, when the result has a mount and it is not a lazy one, `root = [mount+34h]`, `ecx = root ? [root+40h] : 0`, and `file_system.on_mounted(ecx)` (0x46B31), which is `resources_manager::on_mounted` 0xF9A80 (bound in the manager's constructor, 0xF9288). That one reads `[node+30h]` at 0xF9A8F without looking. When the physical path is not there the mount fails ("mount physical path doesnt exist"), the result still has its mount object, the object has no root, and the node is null. The game's own message for it, "Cannot mount user_data folder. Please reinstall the application and try again." (0x148B0), is shown only for a result with no mount object at all, so it is never reached this way.
 - **The first report: the journal.** The game's start (0x1F6940…0x1F69CB) decides the journal's use: 2 (replay) with `-replay_journal`, else 1 (record) when the option object `-record_journal` (0xA9D628) reads as set, else 0. `journaling`'s start 0xEB310 makes no journal for 0; for 1 it opens `<user folder>\Survarium_<user>.journal` with create_always and read_write through `journaling::open_file` 0x103EE0, whose open asks for an assertion on failure. The option is set by default: its initializer 0x851CC2 is `push 0A9D628h` / `mov eax,9DB51Ch` (the text "1") / `call 0DDFF0h`, which stores the number 1; 0x145C0 then reads "set". The option's description in the exe is "disable journal recording".
   - Every use of the journal object (42 places that name its flag 0xA8394C) tests the flag first, apart from the places that set or clear it.
@@ -6529,3 +6529,38 @@ first-person camera leaves the world's. With the hook back at `game.tick` (revis
 frames under a millisecond fail: they get the world's projection.
 
 **Not run:** a game.
+
+
+### 3.149 The user folder is the game's (written 2026-12-13, README patch 390) — PROVEN in the code and under Unicorn; built, not played
+
+The owner, 2026-12-13: "let's make everything local, let's not store anything outside of the game folder".
+
+**The one place.** engine_world::get_user_data_directory (0x18BD0) is the engine's only source of the user
+folder (section 3.10, "The user folder"): no code calls it directly; every caller (14, `vtables.tsv`) calls
+slot +50h of engine_world's primary vtable (0x9DB60C) through the core's engine pointer [0x1F1D63C], and
+nothing else reads the buffer_string it fills (0xA264568). It made `<Documents>\survarium` once, at its
+first call (the flag 0x225FD61): SHGetFolderPathA(CSIDL_PERSONAL) at 0x18C2A, the only SHGetFolderPath of
+the exe, lower-cased (_strlwr_s 0x4225DD), the application's name appended as a path.
+
+**The patch.** A lohook at its start (`user_folder.get`, `sub esp,21Ch`, 6 bytes) sets EAX to our folder
+and exits to its `ret` (0x18CC0, the stack as at the start). The folder is decided at the process's start
+(`memory.allocate_arenas`, before the engine has a thread or asks for it): GetModuleFileNameA's path, three
+names off (`<game>\binaries\x86\<exe>`), `\user`; not lower-cased (a DBCS trail byte is not a letter;
+Windows' paths take any case). Patch 83's user.cfg read at the same start (`with_user_cfg`) takes it too.
+So user.cfg, the journal, the engine's log name (patch 147 then names it in `game\logs`), `user_data/crashes`,
+`user_data/streamed_textures` (the bake cache, patch 70), the `.sur` replays' folder and our files
+(srp_memory_profile.txt, the diagnostics' traces) are in `<game>\user`.
+
+**The settings an earlier game kept.** The process that makes the folder (CreateDirectoryA says it made
+it) moves `<Documents>\survarium`'s user.cfg, `launcher_skhid.route`, `launcher_skhid.route_played` and
+`launcher_skhid.torrent_reset` into it (MoveFileExA, MOVEFILE_COPY_ALLOWED: another drive too; a file
+that is not there is passed over) and deletes `<Documents>\survarium\streamed_textures` (SHFileOperationA
+FO_DELETE, flags 414h, as survarium::delete_folder 0x1E8DA0 deletes it): the cache is rebuilt, never
+carried. The launcher (`config_path`) does the same when it is first: it reads user.cfg at its start,
+before the updater and the game. Once the folder is there nothing asks Documents anything. A game
+started without the launcher (play_skhid.bat, Skhid-without-updater.bat) makes it itself; the Linux and
+macOS scripts move their prefix's files before either starts.
+
+**What stays outside.** Patch 26's sign-in reads whether `%TEMP%\shell_32.dll` exists, and patch 125's
+module report names modules loaded from the temporary folder: reads, nothing written. The game reads no
+registry key it does not read as stock (RegOpenKeyExW).

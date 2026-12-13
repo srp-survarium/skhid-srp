@@ -229,7 +229,8 @@ def prepare_prefix(config: Config, index: int) -> None:
         finally:
             if staging.exists():
                 shutil.rmtree(staging)
-    # Keep Documents in the clone even when the template redirects it outside Wine.
+    # Exes before patch 390 keep user.cfg in Documents: keep Documents in the clone even when
+    # the template redirects it outside Wine.
     for user in (prefix / "drive_c/users").iterdir():
         if not user.is_dir() or user.name in ("Public", "All Users"):
             continue
@@ -240,14 +241,26 @@ def prepare_prefix(config: Config, index: int) -> None:
             documents.mkdir(exist_ok=True)
             game_settings = documents / "Survarium"
             game_settings.mkdir(exist_ok=True)
-            cfg = game_settings / "user.cfg"
-            lines = cfg.read_text().splitlines() if cfg.exists() else []
-            # account_digest is machine-key XORed, NOT plain SHA-1. Always
-            # prefill through the native account_name/account_password options.
-            managed = {"account_name", "account_password", "account_digest", "r_fullscreen", "r_resolution", "store_user_password"}
-            lines = [line for line in lines if (line.split(maxsplit=1) or [""])[0] not in managed]
-            cfg.write_text("\n".join(lines + ["store_user_password on", f"r_fullscreen {'on' if config.fullscreen else 'off'}",
-                                     f"r_resolution {config.resolution}"]) + "\n")
+            write_settings(config, game_settings / "user.cfg")
+
+
+def write_settings(config: Config, cfg: Path) -> None:
+    """user.cfg with this run's managed lines, the rest kept."""
+    lines = cfg.read_text().splitlines() if cfg.exists() else []
+    # account_digest is machine-key XORed, NOT plain SHA-1. Always
+    # prefill through the native account_name/account_password options.
+    managed = {"account_name", "account_password", "account_digest", "r_fullscreen", "r_resolution", "store_user_password"}
+    lines = [line for line in lines if (line.split(maxsplit=1) or [""])[0] not in managed]
+    cfg.write_text("\n".join(lines + ["store_user_password on", f"r_fullscreen {'on' if config.fullscreen else 'off'}",
+                             f"r_resolution {config.resolution}"]) + "\n")
+
+
+def prepare_game_settings(config: Config) -> None:
+    """The game folder's user folder (exe patch 390: every client's, made here so no game moves
+    a prefix's Documents into it) and its user.cfg with this run's managed lines."""
+    folder = config.game / "user"
+    folder.mkdir(exist_ok=True)
+    write_settings(config, folder / "user.cfg")
 
 
 def preflight(config: Config, with_server: bool) -> None:
@@ -369,6 +382,7 @@ def start(config: Config, state: dict, count: int, clients_only: bool) -> None:
     revisions = check_revisions(config, count)
     for index in range(count):
         prepare_prefix(config, index)
+    prepare_game_settings(config)
     try:
         if not clients_only:
             server = config.server

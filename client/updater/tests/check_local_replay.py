@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Wine integration: local .sur launch and Explorer registration in a NEW prefix.
+"""Wine integration: local .sur launch and Explorer's open in a NEW prefix.
 
 Run after build.sh: python tests/check_local_replay.py --wine /path/to/wine
 Uses only a stand-in game. Keeps its temporary directory as evidence.
 """
 import argparse
-import getpass
 import hashlib
 import http.server
 import json
@@ -102,25 +101,13 @@ def main():
     assert not started.exists()
     status.write_text('ready\r\n')
 
-    # Registration leaves another program's extension default untouched.
-    ext = r'HKCU\Software\Classes\.sur'
-    run('reg', 'add', ext, '/ve', '/d', 'Other.Replay', '/f')
-    for _ in range(2):
-        run(updater, 'register-replays', 'quiet')
-    assert 'Other.Replay' in run('reg', 'query', ext, '/ve')
-    handler = run('reg', 'query', r'HKCU\Software\Classes\Skhid.Replay.1\shell\open\command', '/ve')
-    assert f'"{win(updater)}" open-replay "%1"' in handler
-    assert 'Skhid.Replay.1' in run('reg', 'query', ext + r'\OpenWithProgids')
-    assert 'Skhid Replay' in run('reg', 'query', r'HKCU\Software\RegisteredApplications', '/v', 'Skhid Replay')
-    # Wine's equivalent of choosing the handler, followed by the actual Shell open.
-    run('reg', 'add', ext, '/ve', '/d', 'Skhid.Replay.1', '/f')
-    # Wine 11.8 resolves HKCR from Machine\Software\Classes only (confirmed
-    # with +reg tracing), without Windows' HKCU merge. Mirror our exact values
-    # INSIDE THIS DISPOSABLE PREFIX to exercise ShellExecute's command dispatch.
-    # The production updater never writes HKLM/HKCR or changes an existing default.
-    for key in ['.sur', 'Skhid.Replay.1']:
-        run('reg', 'copy', 'HKCU\\Software\\Classes\\' + key,
-            'HKCR\\' + key, '/s', '/f')
+    # A .sur opens through the handler earlier updaters registered in HKCU
+    # (left as it is; this one registers nothing), written here by hand. Wine
+    # 11.8 resolves HKCR from Machine\Software\Classes only, without Windows'
+    # HKCU merge: the keys go to HKCR INSIDE THIS DISPOSABLE PREFIX.
+    run('reg', 'add', r'HKCR\.sur', '/ve', '/d', 'Skhid.Replay.1', '/f')
+    run('reg', 'add', r'HKCR\Skhid.Replay.1\shell\open\command', '/ve', '/d',
+        f'"{win(updater)}" open-replay "%1"', '/f')
     run(fake, 'open-replay-file', win(file))
     expect_game(win(file))
 
@@ -153,20 +140,19 @@ def main():
     finally:
         server.shutdown()
         server.server_close()
-    # The updater keeps the player's route in Documents\survarium: a folder of
-    # the test's own, never the one Wine links to this user's home.
-    documents = root / 'prefix' / 'drive_c' / 'users' / getpass.getuser() / 'Documents'
-    if documents.is_symlink():
-        documents.unlink()
-    (documents / 'survarium').mkdir(parents=True, exist_ok=True)
+    # The updater keeps the player's route in game\user, which only the
+    # launcher and the game make: the replays above did not.
+    user = game / 'user'
+    assert not user.exists() and ' not saved: ' in log(), log()
+    user.mkdir()
     import relay_play
-    relay_play.check(run, updater, x86, started, log, win, documents / 'survarium')
+    relay_play.check(run, updater, x86, started, log, win, user)
     assert hashlib.sha256(file.read_bytes()).hexdigest() == digest
     (root / 'result.json').write_text(json.dumps({'passed': True, 'updater_sha256':
         hashlib.sha256(updater.read_bytes()).hexdigest()}, indent=2) + '\n')
     subprocess.run([wineserver, '-k'], env=env, check=False, timeout=10)
-    print(f'PASS: local/drop/Shell launch, complete args/cwd, error/gate paths, registration '
-          f'and existing default, remote-link regression, no local downloads. Evidence: {root}')
+    print(f'PASS: local/drop/Shell launch, complete args/cwd, error/gate paths, '
+          f'remote-link regression, no local downloads, no user folder made. Evidence: {root}')
 
 
 if __name__ == '__main__':

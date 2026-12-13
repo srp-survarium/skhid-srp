@@ -14,8 +14,8 @@ place that shows a box, and only when not quiet); `run_updater` refuses any
 other command line, and `test_quiet_is_the_only_way_to_a_box` reads the
 source to keep it so. Should a window of the updater appear all the same,
 the process is killed at once and the test fails. The problem a run met is
-read from its log line (`replay: FAILED (<problem>): <text>`); the text is in
-the language the launcher keeps for this user, read here and never written.
+read from its log line (`replay: FAILED (<problem>): <text>`), in English:
+the test's game folder keeps no user.cfg.
 Nothing outside the temporary folder is touched; SKHID_TEST_TEMP names the
 folder the temporary folders go in. The game and the launcher are never
 started: the game exe of every test folder is the stand-in.
@@ -71,26 +71,8 @@ WORDS = {
 }
 
 
-def game_language():
-    """The messages' language: user.cfg's `localization` line (the game's and
-    the launcher's), its number in the updater's five, else English (0)."""
-    documents = ctypes.create_unicode_buffer(260)
-    if ctypes.windll.shell32.SHGetFolderPathW(None, 5, None, 0, documents):
-        return 0
-    try:
-        with open(os.path.join(documents.value, "survarium", "user.cfg"), "rb") as file:
-            lines = file.read().split(b"\n")
-    except OSError:
-        return 0
-    for line in lines:
-        words = line.split()
-        if words and words[0] == b"localization" and len(words) > 1 and line[12:13] in (b" ", b"\t"):
-            names = [b"english", b"russian", b"ukrainian", b"german", b"polish"]
-            return names.index(words[1]) if words[1] in names else 0
-    return 0
-
-
-LANGUAGE = game_language()
+# The messages' language: English, without user.cfg.
+LANGUAGE = 0
 
 
 def has_window(pid):
