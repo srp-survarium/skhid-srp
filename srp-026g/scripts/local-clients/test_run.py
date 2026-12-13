@@ -117,6 +117,20 @@ class LauncherTests(unittest.TestCase):
         self.assertIn("sound_volume 0.5", settings)
         self.assertIn("store_user_password on", settings)
 
+    def test_the_game_folders_settings_start_as_the_templates(self):
+        template = self.config.template / "drive_c/users/tester/Documents/Survarium"
+        template.mkdir(parents=True)
+        (template / "user.cfg").write_text("account_name Old\nbind forward kE\nsound_volume 0.5\n")
+        run.prepare_game_settings(self.config)
+        cfg = self.config.game / "user/user.cfg"
+        self.assertEqual(cfg.read_text(), "bind forward kE\nsound_volume 0.5\nstore_user_password on\n"
+                                          "r_fullscreen off\nr_resolution 1280x720\n")
+        # Only when it is made: the folder's own user.cfg is kept after that.
+        cfg.write_text("bind forward kW\n")
+        run.prepare_game_settings(self.config)
+        self.assertIn("bind forward kW", cfg.read_text())
+        self.assertNotIn("kE", cfg.read_text())
+
     def test_unmanaged_prefix_is_neither_modified_nor_stopped(self):
         prefix = self.config.prefix(0)
         prefix.mkdir(parents=True)

@@ -6552,14 +6552,32 @@ So user.cfg, the journal, the engine's log name (patch 147 then names it in `gam
 (srp_memory_profile.txt, the diagnostics' traces) are in `<game>\user`.
 
 **The settings an earlier game kept.** The process that makes the folder (CreateDirectoryA says it made
-it) moves `<Documents>\survarium`'s user.cfg, `launcher_skhid.route`, `launcher_skhid.route_played` and
-`launcher_skhid.torrent_reset` into it (MoveFileExA, MOVEFILE_COPY_ALLOWED: another drive too; a file
-that is not there is passed over) and deletes `<Documents>\survarium\streamed_textures` (SHFileOperationA
-FO_DELETE, flags 414h, as survarium::delete_folder 0x1E8DA0 deletes it): the cache is rebuilt, never
-carried. The launcher (`config_path`) does the same when it is first: it reads user.cfg at its start,
-before the updater and the game. Once the folder is there nothing asks Documents anything. A game
-started without the launcher (play_skhid.bat, Skhid-without-updater.bat) makes it itself; the Linux and
-macOS scripts move their prefix's files before either starts.
+it) copies `<Documents>\survarium`'s user.cfg, `launcher_skhid.route`, `launcher_skhid.route_played` and
+`launcher_skhid.torrent_reset` into it (CopyFileA by GetProcAddress, never over a file that is there; a
+file that is not there is passed over). The launcher (`config_path`, `copy_settings`: CopyFileW) does
+the same when it is first: it reads user.cfg at its start, before the updater and the game. Once the
+folder is there nothing asks Documents anything. A game started without the launcher (play_skhid.bat,
+Skhid-without-updater.bat) makes it itself; the Linux and macOS scripts make the folder before either
+starts, copy the launcher's three files with `cp` and link the player's own user.cfg into it.
+
+**A copy, never a move, and nothing of Documents deleted** (the review of #3859):
+- Under Wine `Documents/Survarium/user.cfg` is a link the start scripts made to the player's own file
+  (`~/.config/skhid/user.cfg`; on macOS the one in the Application Support folder). MoveFileEx moves a
+  link's target there (measured with Wine staging 11.8): the player's file went into the game folder, the
+  link dangled, and the next start of the script wrote a default file and linked it over the only
+  copy. A copy reads through the link and leaves the file where it is.
+- A build before patch 390 (a rollback) still reads Documents, and finds its settings.
+- Windows' Controlled Folder Access refuses a rename out of Documents and allows a read.
+- Another Survarium build keeps its files in the same `<Documents>\survarium`: its user.cfg, and its
+  `streamed_textures`, which may be that build's and is therefore not deleted either.
+
+**What stays in `<Documents>\survarium`.** Everything that was there, read by nothing of ours any more:
+the four settings files the copy read, the bake cache `streamed_textures` (up to 3 GiB with patch 70;
+a player may delete the folder), the journal, the engine's logs of exes before patch 147, `crashes`,
+the dumps and reports an older game wrote there, `replays` (a `.sur` wanted again goes to
+`game\user\replays`, `replay_sur.md`), srp_memory_profile.txt and the diagnostics' traces. The
+updater's test of 5 GB free before PLAY (`client/updater/logic/src/disk.rs`) is on the game folder's
+drive now, where the bake cache is, not on the Documents drive.
 
 **What stays outside.** Patch 26's sign-in reads whether `%TEMP%\shell_32.dll` exists, and patch 125's
 module report names modules loaded from the temporary folder: reads, nothing written. The game reads no

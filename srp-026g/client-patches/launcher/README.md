@@ -653,15 +653,17 @@ language the game has. `docs/notes/language-option.md` has the rule.
   when missing; written to `user.cfg.new`, then renamed over (MoveFileExW), so
   the game never finds it half written. A user.cfg it cannot read whole
   (64 KiB or more, or locked) is left alone.
-- **The settings an earlier game kept** (`config_path`, `move_settings`). The
+- **The settings an earlier game kept** (`config_path`, `copy_settings`). The
   launcher reads user.cfg at its start, before the updater and the game, so the
-  look that makes `<game>\user` (SHCreateDirectoryExW made it) also moves
+  look that makes `<game>\user` (SHCreateDirectoryExW made it) also copies
   `<Documents>\survarium`'s user.cfg, `launcher_skhid.route`,
   `launcher_skhid.route_played` and `launcher_skhid.torrent_reset` into it
-  (MoveFileExW, MOVEFILE_COPY_ALLOWED) and deletes `<Documents>\survarium\streamed_textures`,
-  the game's bake cache (SHFileOperationW FO_DELETE, flags 414h, as the game
-  deletes it); the game does the same when it is first (exe patch 390). Once the
-  folder is there nothing asks Documents anything.
+  (CopyFileW, never over a file that is there); the game does the same when it
+  is first (exe patch 390). A copy, never a move, and nothing of Documents is
+  deleted (`client_patch.md` 3.149): under Wine user.cfg there is a link to
+  the player's own file, which a move would take away, and an earlier build or
+  another Survarium build still reads that folder. Once the folder is there
+  nothing asks Documents anything.
 - **The menu.** The button's click (`language_menu::expand_button_click`
   0x19A08), which opened the five-row drop-down, opens a Windows menu
   (CreatePopupMenu, TrackPopupMenu, by GetProcAddress) under the button;
@@ -683,8 +685,8 @@ language the game has. `docs/notes/language-option.md` has the rule.
   the locale, English; nothing written), the save (replaced, added, made,
   through a new file; a file it cannot read whole left alone), the menu
   (every language by its own name, the current one checked, the pick handed
-  on), the folder made once with the settings of Documents moved into it and
-  its bake cache deleted, and every language's label, LANGID and page; each
+  on), the folder made once with the settings of Documents copied into it and
+  Documents left as it was, and every language's label, LANGID and page; each
   with a game folder and a Documents folder of ASCII and ones of Cyrillic and
   Chinese. Not yet run in a real launcher window.
 

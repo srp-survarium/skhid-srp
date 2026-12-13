@@ -20,7 +20,7 @@ use rusqlite::{Connection, MAIN_DB, OptionalExtension, params};
 use super::super::account::Account;
 use super::super::offline::{Digest, UnixTime};
 use super::{GameRepository, SqliteGameRepository, migrate, write_account};
-use crate::persist::{PersistError, connect};
+use crate::persist::{PersistError, Scratch, connect};
 use crate::{LockExt, UserName};
 
 /// The schema step that adds the tables.
@@ -136,8 +136,10 @@ pub fn read_account_copy(deflated: &[u8]) -> Result<Account, PersistError> {
     }
 }
 
+/// A database in memory, with nothing of it in a file ([`Scratch::Memory`]).
 fn in_memory() -> Result<Connection, PersistError> {
     let connection = Connection::open_in_memory()?;
+    connection.pragma_update(None, "temp_store", Scratch::Memory.temp_store())?;
     crate::nickname_key::sqlite_collation(&connection)?;
     connection.execute_batch("PRAGMA foreign_keys = ON;")?;
     Ok(connection)
@@ -176,7 +178,7 @@ impl Journal {
     /// The journal of the database at `path`, its tables brought to the
     /// newest schema.
     pub fn open(path: &Path) -> Result<Self, PersistError> {
-        let connection = connect(path)?;
+        let connection = connect(path, Scratch::Memory)?;
         migrate(&connection)?;
         Ok(Self {
             connection: Mutex::new(connection),

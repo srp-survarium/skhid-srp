@@ -371,8 +371,8 @@ language_page:
 ; when Windows does not say where the launcher is. The folder is the game's
 ; user folder, `user` in the game folder two above the launcher's
 ; `binaries\x86` (exe patch 390's); made when it is not there, and then the
-; settings an earlier game kept in <Documents>\survarium moved into it
-; (move_settings). edi kept.
+; settings an earlier game kept in <Documents>\survarium copied into it
+; (copy_settings). edi kept.
 config_path:
         push    esi
         push    PATH_SIZE / 2
@@ -407,7 +407,7 @@ config_path:
         test    eax, eax
         mov     ecx, [esp]
         jnz     .file
-        call    move_settings
+        call    copy_settings
 .file:  pop     ecx
         lea     edx, [ebx + file_name]
         call    append
@@ -419,28 +419,26 @@ config_path:
         ret
 
 ; edi = the user folder, made now, ecx = its zero: the settings of
-; <Documents>\survarium (settings_names) moved into it, each that is there
-; (MoveFileExW, to another drive too), and the bake cache the game kept
-; there (streamed_textures) deleted (SHFileOperationW FO_DELETE, the game's
-; flags 414h). No Documents folder: nothing. Every register kept.
-MOVE_FROM               equ 0                   ; locals: the path in Documents
-MOVE_OPERATION          equ PATH_SIZE           ; SHFILEOPSTRUCTW, 30 bytes
-MOVE_END                equ PATH_SIZE + 32      ; the folder's zero
-MOVE_FUNCTION           equ PATH_SIZE + 36      ; MoveFileExW
-MOVE_LOCALS             equ PATH_SIZE + 40
-MOVEFILE_COPY_ALLOWED   equ 2
-FO_DELETE               equ 3
-FOF_GAME                equ 0x414               ; silent, no confirmation, no error box
+; <Documents>\survarium (settings_names) copied into it, each that is there
+; (CopyFileW, never over a file that is there). A copy, never a move: it
+; reads through a link (under Wine user.cfg there is a link to the player's
+; own file, which a move would take away) and leaves Documents as it is, for
+; an earlier build that still reads it and for another Survarium build that
+; shares the folder. No Documents folder: nothing. Every register kept.
+COPY_FROM               equ 0                   ; locals: the path in Documents
+COPY_END                equ PATH_SIZE           ; the folder's zero
+COPY_FUNCTION           equ PATH_SIZE + 4       ; CopyFileW
+COPY_LOCALS             equ PATH_SIZE + 8
 
-move_settings:
+copy_settings:
         pushad
-        sub     esp, MOVE_LOCALS
+        sub     esp, COPY_LOCALS
         mov     ebp, esp
-        mov     [ebp + MOVE_END], ecx
+        mov     [ebp + COPY_END], ecx
         lea     esi, [ebx + shell32_name]
         lea     edi, [ebx + folder_path_name]
         call    procedure               ; SHGetFolderPathW
-        lea     ecx, [ebp + MOVE_FROM]
+        lea     ecx, [ebp + COPY_FROM]
         push    ecx
         push    0
         push    0
@@ -449,7 +447,7 @@ move_settings:
         call    eax
         test    eax, eax
         jnz     .done
-        lea     ecx, [ebp + MOVE_FROM]
+        lea     ecx, [ebp + COPY_FROM]
 .end:   cmp     word [ecx], 0
         je      .documents
         add     ecx, 2
@@ -460,52 +458,35 @@ move_settings:
         mov     word [ecx], 0x5C
         add     ecx, 2
         mov     esi, ecx                ; where a name goes
-        mov     edi, [ebp + MOVE_END]
+        mov     edi, [ebp + COPY_END]
         mov     word [edi], 0x5C
         push    esi
         lea     esi, [ebx + kernel32_name]
-        lea     edi, [ebx + move_name]
-        call    procedure               ; MoveFileExW
+        lea     edi, [ebx + copy_name]
+        call    procedure               ; CopyFileW
         pop     esi
-        mov     [ebp + MOVE_FUNCTION], eax
+        mov     [ebp + COPY_FUNCTION], eax
         lea     edi, [ebx + settings_names]
-.move:  cmp     word [edi], 0
-        je      .moved
+.copy:  cmp     word [edi], 0
+        je      .copied
         mov     ecx, esi
         mov     edx, edi
         call    append                  ; <Documents>\survarium\<name>
-        mov     ecx, [ebp + MOVE_END]
+        mov     ecx, [ebp + COPY_END]
         add     ecx, 2
         mov     edx, edi
-        call    append                  ; <user folder>\<name>; edx = its zero
+        call    append                  ; <user folder>\<name>; edx = the name's zero
         lea     edi, [edx + 2]          ; the next name
-        push    MOVEFILE_COPY_ALLOWED
-        push    dword [ebp + MOVE_LOCALS]       ; pushad's edi: the folder
-        lea     eax, [ebp + MOVE_FROM]
+        push    1                       ; never over a file that is there
+        push    dword [ebp + COPY_LOCALS]       ; pushad's edi: the folder
+        lea     eax, [ebp + COPY_FROM]
         push    eax
-        call    [ebp + MOVE_FUNCTION]
-        jmp     .move
-.moved: mov     edi, [ebp + MOVE_END]
+        call    [ebp + COPY_FUNCTION]
+        jmp     .copy
+.copied:
+        mov     edi, [ebp + COPY_END]
         mov     word [edi], 0           ; the folder's path again
-        mov     ecx, esi
-        lea     edx, [ebx + cache_name]
-        call    append
-        mov     word [ecx + 2], 0       ; the list's second zero
-        lea     edi, [ebp + MOVE_OPERATION]
-        xor     eax, eax
-        mov     ecx, 8
-        rep     stosd
-        mov     dword [ebp + MOVE_OPERATION + 4], FO_DELETE
-        lea     eax, [ebp + MOVE_FROM]
-        mov     [ebp + MOVE_OPERATION + 8], eax
-        mov     word [ebp + MOVE_OPERATION + 16], FOF_GAME
-        lea     esi, [ebx + shell32_name]
-        lea     edi, [ebx + file_operation_name]
-        call    procedure               ; SHFileOperationW
-        lea     ecx, [ebp + MOVE_OPERATION]
-        push    ecx
-        call    eax
-.done:  add     esp, MOVE_LOCALS
+.done:  add     esp, COPY_LOCALS
         popad
         ret
 
@@ -2627,8 +2608,7 @@ tooltips_class: dw __utf16__('tooltips_class32'), 0
 reset_name:     dw __utf16__('launcher_skhid.torrent_reset'), 0
 folder_name:    dw __utf16__('\survarium'), 0
 user_name:      dw __utf16__('\user'), 0
-cache_name:     dw __utf16__('streamed_textures'), 0
-; the settings move_settings takes from <Documents>\survarium; an empty name ends them
+; the settings copy_settings takes from <Documents>\survarium; an empty name ends them
 settings_names: dw __utf16__('user.cfg'), 0, __utf16__('launcher_skhid.route'), 0
                 dw __utf16__('launcher_skhid.route_played'), 0, __utf16__('launcher_skhid.torrent_reset'), 0, 0
 file_name:      dw __utf16__('\user.cfg'), 0
@@ -2636,12 +2616,12 @@ new_suffix:     dw __utf16__('.new'), 0
 shell32_name:   db 'shell32.dll', 0
 folder_path_name: db 'SHGetFolderPathW', 0
 make_folder_name: db 'SHCreateDirectoryExW', 0
-file_operation_name: db 'SHFileOperationW', 0
 delete_name:    db 'DeleteFileW', 0
 kernel32_name:  db 'kernel32.dll', 0
 user32_name:    db 'user32.dll', 0
 lcid_name:      db 'GetUserDefaultLCID', 0
 move_name:      db 'MoveFileExW', 0
+copy_name:      db 'CopyFileW', 0
 create_name:    db 'CreatePopupMenu', 0
 append_name:    db 'AppendMenuW', 0
 track_name:     db 'TrackPopupMenu', 0

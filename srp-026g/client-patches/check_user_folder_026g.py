@@ -14,15 +14,16 @@ it (no argument, `ret`, EAX the folder: abi.tsv's row; the original made
 <Documents>\\survarium with SHGetFolderPathA(CSIDL_PERSONAL) at its first call):
 
 - the folder there already: C:\\Game\\game\\user, asked of nothing but
-  GetModuleFileNameA (no SHGetFolderPathA, nothing moved or deleted),
-  user.cfg read from it, every register but EAX and the stack kept, the same
-  string at a second call;
-- the folder made now: the four settings moved from <Documents>\\survarium
-  (MoveFileExA, MOVEFILE_COPY_ALLOWED) and its streamed_textures deleted
-  (SHFileOperationA FO_DELETE, the engine's flags 414h, a double-NUL name),
-  all before user.cfg is read, so the moved one is what the start reads.
+  GetModuleFileNameA (no SHGetFolderPathA, nothing copied), user.cfg read
+  from it, every register but EAX and the stack kept, the same string at a
+  second call;
+- the folder made now: each of the four settings copied from
+  <Documents>\\survarium (CopyFileA, never over a file that is there), the
+  ones there counted in the log, all before user.cfg is read, so the copy is
+  what the start reads; <Documents>\\survarium itself is left as it is: no
+  other call names a path in it (kernel32 gives this run no MoveFileExA, and
+  shell32's SHFileOperationA has no stub: either would stop the run).
 """
-import struct
 import sys
 
 from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_ESP
@@ -32,12 +33,13 @@ import check_hide_ui_026g as hide
 import check_hud_options_026g as hud
 
 GET_USER_FOLDER = 0x18BD0
-SHELL32 = {"SHFileOperationA": (0xAEFE78, 1)}
 SETTINGS = ("user.cfg", "launcher_skhid.route", "launcher_skhid.route_played", "launcher_skhid.torrent_reset")
 OLD = hud.DOCUMENTS.decode() + "\\survarium"
 
-hud.SLOTS.update(SHELL32)
-hud.KERNEL_DYNAMIC["MoveFileExA"] = 3
+# the settings <Documents>\\survarium holds in the run that makes the folder
+THERE = ("user.cfg", "launcher_skhid.route_played")
+
+hud.KERNEL_DYNAMIC["CopyFileA"] = 3
 
 
 class Run(hud.Run):
@@ -54,15 +56,10 @@ class Run(hud.Run):
         elif name == "SHGetFolderPathA":
             self.done.append((name, arg(1)))
             super().kernel(emu, address, size, name)
-        elif name == "MoveFileExA":
-            self.done.append((name, self.text(arg(0)).decode(), self.text(arg(1)).decode(), arg(2)))
-            emu.reg_write(UC_X86_REG_EAX, 1)
-        elif name == "SHFileOperationA":
-            op = bytes(emu.mem_read(arg(0), 30))
-            window, function, names, to, flags = struct.unpack_from("<IIIIH", op)
-            raw = bytes(emu.mem_read(names, 300))
-            self.done.append((name, window, function, raw[:raw.index(b"\0\0") + 2].decode(), to, flags))
-            emu.reg_write(UC_X86_REG_EAX, 0)
+        elif name == "CopyFileA":
+            source = self.text(arg(0)).decode()
+            self.done.append((name, source, self.text(arg(1)).decode(), arg(2)))
+            emu.reg_write(UC_X86_REG_EAX, int(source in {f"{OLD}\\{name}" for name in THERE}))
         else:
             if name == "CreateFileA" and self.text(arg(0)).decode() == hud.USER_CFG:
                 self.done.append(("read", hud.USER_CFG))
@@ -88,15 +85,16 @@ def main():
            f"Documents, user.cfg read from it ({there.done})")
 
     made = Run(patched, made=True)
-    kept, _ = made.process_start(user_cfg=b"localization english\r\n")
+    kept, calls = made.process_start(user_cfg=b"localization english\r\n")
     regs, _ = made.call_at(GET_USER_FOLDER, ())
-    moves = [("MoveFileExA", f"{OLD}\\{name}", f"{hud.USER_FOLDER}\\{name}", 2) for name in SETTINGS]
-    delete = [("SHFileOperationA", 0, 3, f"{OLD}\\streamed_textures\0\0", 0, 0x414)]
+    copies = [("CopyFileA", f"{OLD}\\{name}", f"{hud.USER_FOLDER}\\{name}", 1) for name in SETTINGS]
     expect(kept and made.text(regs[UC_X86_REG_EAX]).decode() == hud.USER_FOLDER
-           and made.done == [("CreateDirectoryA", hud.USER_FOLDER), ("SHGetFolderPathA", 5)] + moves + delete
-           + [("read", hud.USER_CFG)],
-           f"made now: the four settings moved from {OLD}, its streamed_textures deleted, then user.cfg read "
-           f"({made.done})")
+           and made.done == [("CreateDirectoryA", hud.USER_FOLDER), ("SHGetFolderPathA", 5)] + copies
+           + [("read", hud.USER_CFG)]
+           and b"settings copied from Documents: %d\r\n" % len(THERE) in made.logged
+           and not [call for call in calls if any(OLD in str(part) for part in call)],
+           f"made now: each of the four settings copied from {OLD} (never over a file), the {len(THERE)} there "
+           f"counted, then user.cfg read; nothing else names {OLD}, which keeps its files ({made.done})")
 
 
 if __name__ == "__main__":

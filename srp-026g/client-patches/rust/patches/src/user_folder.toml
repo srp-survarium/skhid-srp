@@ -5,7 +5,7 @@ name = "user_folder"
 patch = 390
 
 # the process's start: the folder decided, made, and the settings of
-# <Documents>\survarium moved into it when it was made now; after patch 147's
+# <Documents>\survarium copied into it when it was made now; after patch 147's
 # start of the run (order 1), so its line goes to the run's log, before patch
 # 83's user.cfg (order 3)
 [[hook]]

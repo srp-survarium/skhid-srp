@@ -313,8 +313,8 @@ message says, and the player's to change.
 
 It is kept in `game\user\launcher_skhid.route` (one word:
 `automatic`, `relay`, `direct`; beside user.cfg). The updater never makes
-`game\user` (the launcher and the game make it, moving the player's files
-out of `Documents\survarium` once): without it, nothing is saved and the log
+`game\user` (the launcher and the game make it, copying the player's settings
+from `Documents\survarium` once): without it, nothing is saved and the log
 says so. Before
 the player has chosen, the updater decides once by the Windows region
 (`GetUserGeoID(GEOCLASS_NATION)`, not the language: Russian speakers

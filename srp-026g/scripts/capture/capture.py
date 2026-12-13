@@ -442,7 +442,7 @@ class Game:
         managed = {'account_name', 'account_password', 'account_digest', 'store_user_password', 'r_fullscreen',
                    'r_resolution', 's_general_volume', 'ui'} | set(user_cfg)
         # The template's user.cfg each run, in the game folder's user folder (exe patch 390), made
-        # here so the game moves nothing of the prefix's Documents: nothing an earlier run's poses
+        # here so the game copies nothing of the prefix's Documents: nothing an earlier run's poses
         # file set stays.
         source = next(TEMPLATE.glob('drive_c/users/*/Documents/Survarium/user.cfg'), None)
         lines = [x for x in (source.read_text().splitlines() if source else [])

@@ -5,13 +5,15 @@
 //! engine_world::get_user_data_directory (0x18BD0), answers this one.
 //!
 //! Decided once, at the process's start, from the exe's path. The process
-//! that makes the folder moves into it the settings an earlier game kept in
-//! Documents and deletes the bake cache it left there (the launcher does the
-//! same when it comes first); after that nothing reads Documents.
+//! that makes the folder copies into it the settings an earlier game kept in
+//! Documents (the launcher does the same when it comes first); after that
+//! nothing reads Documents. A copy, never a move: what is in Documents stays
+//! as it is, for an earlier build that still reads it, another Survarium
+//! build that shares the folder, and Wine, where user.cfg there is a link to
+//! the player's own file and a move would take that file away.
 
 use core::cell::UnsafeCell;
-use core::ffi::c_void;
-use core::ptr::{NonNull, null, null_mut};
+use core::ptr::{NonNull, null_mut};
 
 use super::context::{Context, Reg};
 use super::files::{self, Path};
@@ -21,7 +23,7 @@ use crate::raw;
 /// MAX_PATH: what the engine's own folder had room for.
 const ROOM: usize = 260;
 
-/// The settings of `<Documents>\survarium` the user folder takes over: the
+/// The settings of `<Documents>\survarium` the user folder starts with: the
 /// game's, and the launcher's and the updater's beside them.
 const SETTINGS: [&[u8]; 4] =
     [b"user.cfg", b"launcher_skhid.route", b"launcher_skhid.route_played", b"launcher_skhid.torrent_reset"];
@@ -70,8 +72,8 @@ impl Built {
 pub enum Decided {
     /// The folder was there.
     Kept,
-    /// Made now; `moved` settings came from Documents, whose bake cache went.
-    Made { moved: u32 },
+    /// Made now; `copied` settings came from Documents.
+    Made { copied: u32 },
 }
 
 /// Decides the folder: the process's first hook, once.
@@ -91,7 +93,7 @@ pub fn decide(_: &Thread) -> Decided {
     if !files::create_folder(folder.path()) {
         return Decided::Kept;
     }
-    Decided::Made { moved: take_over(&folder) }
+    Decided::Made { copied: copy_settings(&folder) }
 }
 
 /// The folder as decided, no NUL.
@@ -109,9 +111,9 @@ pub fn answer(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Eax, folder.as_ptr() as u32);
 }
 
-/// `<Documents>\survarium`'s settings moved into `folder` (each that is there)
-/// and its `streamed_textures` deleted: how many moved. No Documents folder: none.
-fn take_over(folder: &Built) -> u32 {
+/// `<Documents>\survarium`'s settings copied into `folder` (each that is
+/// there): how many. No Documents folder: none.
+fn copy_settings(folder: &Built) -> u32 {
     const CSIDL_PERSONAL: u32 = 5;
     let mut documents = Built { bytes: [0; ROOM], len: 0 };
     // SAFETY: SHGetFolderPathA (the delay-loaded slot) writes at most MAX_PATH bytes and its NUL.
@@ -123,57 +125,21 @@ fn take_over(folder: &Built) -> u32 {
     }
     documents.len = documents.bytes.iter().position(|&b| b == 0).expect("NUL-ended");
     let old = documents.joined(b"survarium");
-    let moved = SETTINGS.iter().filter(|name| move_file(&old.joined(name), &folder.joined(name))).count();
-    delete_folder(&old.joined(b"streamed_textures"));
-    moved as u32
+    SETTINGS.iter().filter(|name| copy_file(&old.joined(name), &folder.joined(name))).count() as u32
 }
 
-/// MoveFileExA, to another drive too (kernel32's: the exe does not import it): whether it moved.
-fn move_file(from: &Built, to: &Built) -> bool {
-    const MOVEFILE_COPY_ALLOWED: u32 = 2;
+/// CopyFileA, never over a file that is there (kernel32's: the exe does not
+/// import it): whether it copied. It reads through a link, and the file it
+/// read stays.
+fn copy_file(from: &Built, to: &Built) -> bool {
+    const FAIL_IF_EXISTS: u32 = 1;
     // SAFETY: GetModuleHandleA and GetProcAddress (the exe's imports) with NUL-ended names;
     // kernel32 is in every process and never unloaded.
     let function = unsafe {
         let kernel32 = (raw::engine_get_module_handle_a)(c"kernel32.dll".as_ptr().cast());
-        NonNull::new((raw::engine_get_proc_address)(kernel32, c"MoveFileExA".as_ptr().cast()))
+        NonNull::new((raw::engine_get_proc_address)(kernel32, c"CopyFileA".as_ptr().cast()))
     }
-    .expect("kernel32 has MoveFileExA");
-    // SAFETY: kernel32's MoveFileExA with two NUL-ended paths of ours.
-    unsafe { raw::engine_move_file_ex_a(function, from.bytes.as_ptr(), to.bytes.as_ptr(), MOVEFILE_COPY_ALLOWED) != 0 }
-}
-
-/// A folder and all in it deleted, as the engine deletes its bake cache
-/// (survarium::delete_folder 0x1E8DA0: SHFileOperationA FO_DELETE, silent).
-fn delete_folder(folder: &Built) {
-    /// SHFILEOPSTRUCTA, packed to 1 in a 32-bit process.
-    #[repr(C, packed)]
-    struct FileOperation {
-        window: *mut c_void,
-        function: u32,
-        from: *const u8,
-        to: *const u8,
-        flags: u16,
-        aborted: u32,
-        mappings: *mut c_void,
-        title: *const u8,
-    }
-    const FO_DELETE: u32 = 3;
-    /// FOF_SILENT | FOF_NOCONFIRMATION | FOF_NOERRORUI: the engine's 414h.
-    const FLAGS: u16 = 0x414;
-    // the list of names ends with a second NUL
-    let mut from = Built::of(&folder.bytes[..folder.len]);
-    from.push(b"\0");
-    let operation = FileOperation {
-        window: null_mut(),
-        function: FO_DELETE,
-        from: from.bytes.as_ptr(),
-        to: null(),
-        flags: FLAGS,
-        aborted: 0,
-        mappings: null_mut(),
-        title: null(),
-    };
-    // SAFETY: SHFileOperationA (the delay-loaded slot) reads the struct and the
-    // double-NUL-ended name, both ours for the call.
-    unsafe { (raw::engine_sh_file_operation_a)((&raw const operation).cast_mut().cast()) };
+    .expect("kernel32 has CopyFileA");
+    // SAFETY: kernel32's CopyFileA with two NUL-ended paths of ours.
+    unsafe { raw::engine_copy_file_a(function, from.bytes.as_ptr(), to.bytes.as_ptr(), FAIL_IF_EXISTS) != 0 }
 }

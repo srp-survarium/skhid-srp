@@ -195,13 +195,14 @@ prepare_settings() {
     # Wine links Documents to the Mac's own; the game's files stay in the prefix.
     [[ ! -L "$documents" ]] || rm -- "$documents"
     # The game's user folder: made here, before the launcher and the game, so
-    # this is where the player's files move from the prefix's Documents, once.
+    # this is where the launcher's files are copied from the prefix's Documents,
+    # once. Copied, never moved: what Documents holds stays as it is. user.cfg
+    # is the player's own file below, linked into the folder at every start.
     if [[ ! -e $user ]]; then
         mkdir -- "$user"
         for file in launcher_skhid.route launcher_skhid.route_played launcher_skhid.torrent_reset; do
-            [[ ! -e $documents/Survarium/$file ]] || mv -- "$documents/Survarium/$file" "$user/"
+            [[ ! -e $documents/Survarium/$file ]] || cp -- "$documents/Survarium/$file" "$user/"
         done
-        rm -rf -- "$documents/Survarium/streamed_textures"
     fi
     mkdir -p "$SUPPORT"
     if [[ ! -e "$config" && ! -L "$config" ]]; then

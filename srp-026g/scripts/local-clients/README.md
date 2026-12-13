@@ -12,7 +12,8 @@ prefix once per client, keeping Documents inside each copy (exes before patch 39
 keep user.cfg there). It does not download game files or modify the source
 prefix; in the game folder it writes `user/user.cfg` (patch 390's user folder,
 which every client of the folder shares), with the run's resolution and
-fullscreen.
+fullscreen. A `user/user.cfg` that is not there yet starts as the template's
+`Documents/Survarium/user.cfg` (its keys and settings).
 
 From the repository root, configure once:
 

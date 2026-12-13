@@ -7,10 +7,10 @@ Usage: python check_language_026g.py ORIGINAL_survarium_launcher.exe
 
 Checks: user.cfg is the game's user folder's, `<game>\\user` two above the
 launcher's `binaries\\x86` (exe patch 390's); the first look that makes the
-folder moves the settings an earlier game kept in <Documents>\\survarium into
-it (MoveFileExW, MOVEFILE_COPY_ALLOWED: user.cfg, the route's two files, the
-torrent reset's marker) and deletes the bake cache there (SHFileOperationW
-FO_DELETE, flags 414h), and none after that asks Documents anything; the
+folder copies the settings an earlier game kept in <Documents>\\survarium into
+it (CopyFileW, never over a file: user.cfg, the route's two files, the torrent
+reset's marker), what Documents holds stays as it was, and none after that
+asks Documents anything; the
 start reads user.cfg's `localization` line, else the Windows user locale's
 language, else English, and writes nothing; a choice rewrites only that
 line of user.cfg (added when missing, the file made when missing), through
@@ -38,7 +38,7 @@ GAME_FOLDERS = (('C:\\Games\\Survarium\\game', 'C:\\Users\\p\\Documents'),
                 ('C:\\Users\\\u0422\u0430\u0440\u0430\u0441 \u4e2d\u6587\\Desktop\\Survarium\\game',
                  'C:\\Users\\\u0422\u0430\u0440\u0430\u0441 \u4e2d\u6587\\Documents'))
 SELF = USER = CFG = MARKER = DOCUMENTS = OLD = None
-# what move_settings takes from <Documents>\\survarium
+# what copy_settings takes from <Documents>\\survarium
 TAKEN = ('user.cfg', 'launcher_skhid.route', 'launcher_skhid.route_played', 'launcher_skhid.torrent_reset')
 # (IAT slot, stub name)
 IAT = {0x3B098: 'CloseHandle', 0x3B0EC: 'ReadFile', 0x3B0F8: 'WriteFile', 0x3B118: 'GetProcessHeap',
@@ -49,7 +49,7 @@ IAT = {0x3B098: 'CloseHandle', 0x3B0EC: 'ReadFile', 0x3B0F8: 'WriteFile', 0x3B11
 # Stubs: name -> number of stdcall arguments.
 ARGS = {'CloseHandle': 1, 'ReadFile': 5, 'WriteFile': 5, 'GetProcessHeap': 0, 'HeapFree': 3, 'HeapAlloc': 3,
         'GetModuleHandleA': 1, 'GetProcAddress': 2, 'GetLastError': 0, 'DeleteFileW': 1,
-        'SHGetFolderPathW': 5, 'SHCreateDirectoryExW': 3, 'SHFileOperationW': 1, 'GetWindowRect': 2, 'GetUserDefaultLCID': 0,
+        'SHGetFolderPathW': 5, 'SHCreateDirectoryExW': 3, 'CopyFileW': 3, 'GetWindowRect': 2, 'GetUserDefaultLCID': 0,
         'MoveFileExW': 3, 'CreatePopupMenu': 0, 'AppendMenuW': 4, 'TrackPopupMenu': 7, 'DestroyMenu': 1,
         'GetModuleFileNameW': 3, 'GetFileAttributesW': 1, 'CreateFileW': 7, 'GetModuleFileNameA': 3}
 NAMES = list(ARGS)
@@ -75,7 +75,7 @@ class Launcher:
             self.word(slot + delta, STUBS + 4 * NAMES.index(name))
         # the user folder there (a game or launcher of this build ran)
         self.files, self.folders, self.handles = {}, {USER.lower()}, {}
-        self.documents_asked, self.deleted = 0, []
+        self.documents_asked = 0
         self.heap, self.live = HEAP, set()
         self.lcid, self.last_error, self.menu, self.pick, self.selected = 0x0409, 0, [], 0, []
         self.locked, self.readonly = set(), set()
@@ -135,13 +135,17 @@ class Launcher:
         self.folders.add(USER.lower())
         return 0
 
-    def SHFileOperationW(self, operation):
-        """SHFILEOPSTRUCTW, packed: hwnd, wFunc, pFrom (names, each zero-ended, then a zero), pTo, fFlags."""
-        window, function, names, to, flags = struct.unpack('<IIIIH', bytes(self.u.mem_read(operation, 18)))
-        raw = bytes(self.u.mem_read(names, 1024))
-        listed = raw[:next(i for i in range(0, len(raw), 2) if raw[i:i + 4] == b'\0\0\0\0') + 4]
-        self.deleted.append((window, function, listed.decode('utf-16-le'), to, flags))
-        return 0
+    def CopyFileW(self, existing, new, fail_if_exists):
+        """copy_settings: the file in Documents is read and stays."""
+        existing, new = self.wide(existing), self.wide(new)
+        assert existing.startswith(OLD + '\\') and new.startswith(USER + '\\'), (existing, new)
+        assert fail_if_exists == 1 and new not in self.files, (new, fail_if_exists)
+        if existing not in self.files:
+            self.last_error = 2
+            return 0
+        self.files[new] = self.files[existing]
+        self.marker |= new == MARKER
+        return 1
 
     def CreateFileW(self, path, access, share, security, disposition, flags, template):
         path = self.wide(path)
@@ -215,16 +219,7 @@ class Launcher:
         return 1
 
     def MoveFileExW(self, existing, new, flags):
-        if flags == 2:                              # MOVEFILE_COPY_ALLOWED: move_settings
-            existing, new = self.wide(existing), self.wide(new)
-            assert existing.startswith(OLD + '\\') and new.startswith(USER + '\\'), (existing, new)
-            if existing not in self.files:
-                self.last_error = 2
-                return 0
-            self.files[new] = self.files.pop(existing)
-            self.marker |= new == MARKER
-            return 1
-        assert flags == 1
+        assert flags == 1                           # MOVEFILE_REPLACE_EXISTING: user.cfg.new over user.cfg
         if self.wide(new).lower() in self.readonly:
             self.last_error = 5
             return 0
@@ -249,8 +244,8 @@ class Launcher:
     def GetProcAddress(self, module, name):
         name = self.ansi(name)
         assert (module, name) in {(0x7100, 'GetUserDefaultLCID'), (0x7100, 'MoveFileExW'), (0x7100, 'DeleteFileW'),
+                                  (0x7100, 'CopyFileW'),
                                   (0x7300, 'SHGetFolderPathW'), (0x7300, 'SHCreateDirectoryExW'),
-                                  (0x7300, 'SHFileOperationW'),
                                   (0x7200, 'CreatePopupMenu'), (0x7200, 'AppendMenuW'),
                                   (0x7200, 'TrackPopupMenu'), (0x7200, 'DestroyMenu')}, name
         return STUBS + 4 * NAMES.index(name)
@@ -344,30 +339,31 @@ def check(data, delta):
         one = launcher(files, lcid)
         assert one.reload() == index(expected), (files, lcid, expected, one.word(SETTINGS + 0x1C))
         assert one.files == files, 'the start writes nothing'
-        assert not one.documents_asked and not one.deleted, 'the folder there: Documents not asked'
+        assert not one.documents_asked, 'the folder there: Documents not asked'
         count += 1
 
-    # The folder made: the settings of Documents moved into it, its bake cache deleted, once.
+    # The folder made: the settings of Documents copied into it, once; Documents keeps its files
+    # (the bake cache among them: nothing of Documents is renamed or deleted).
     old = {f'{OLD}\\{name}': f'{name}\n'.encode() for name in TAKEN}
     old[f'{OLD}\\user.cfg'] = b'r_fullscreen on\r\nlocalization ukrainian\r\n'
     for kept in (TAKEN, TAKEN[:1], TAKEN[1:], ()):
         files = {path: data for path, data in old.items() if path.rsplit('\\', 1)[1] in kept}
+        files[f'{OLD}\\streamed_textures\\srpw1_0'] = b'baked'
         one = launcher(files, 0x0405, folder=False)
         one.marker = False
         expected = 'ukrainian' if 'user.cfg' in kept else 'czech'
         assert one.reload() == index(expected), (kept, one.word(SETTINGS + 0x1C))
-        moved = {f'{USER}\\{path.rsplit(chr(92), 1)[1]}': data for path, data in files.items()}
+        copied = {f'{USER}\\{name}': old[f'{OLD}\\{name}'] for name in kept}
         # no marker came along: the one-time reset writes its line (check_torrent_box_026g.py)
-        written = {} if MARKER in moved else {CFG: moved.get(CFG, b'') + b'enable_torrent_seeding off\r\n'}
-        assert {**moved, **written} == one.files, (kept, one.files)
+        written = {} if MARKER in copied else {CFG: copied.get(CFG, b'') + b'enable_torrent_seeding off\r\n'}
+        assert {**files, **copied, **written} == one.files, (kept, one.files)
         assert one.folders == {USER.lower()} and one.documents_asked == 1
-        assert one.deleted == [(0, 3, f'{OLD}\\streamed_textures\0\0', 0, 0x414)], one.deleted
         before = dict(one.files)
         one.reload()
-        assert one.files == before and one.documents_asked == 1 and len(one.deleted) == 1, 'moved once'
+        assert one.files == before and one.documents_asked == 1, 'copied once'
         count += 1
     one = launcher(old, 0x0405)
-    assert one.reload() == index('czech') and not one.documents_asked and not one.deleted
+    assert one.reload() == index('czech') and not one.documents_asked
     assert one.files == old, 'the folder there: what Documents holds is left alone'
     count += 1
 

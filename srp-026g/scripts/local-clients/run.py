@@ -256,11 +256,16 @@ def write_settings(config: Config, cfg: Path) -> None:
 
 
 def prepare_game_settings(config: Config) -> None:
-    """The game folder's user folder (exe patch 390: every client's, made here so no game moves
-    a prefix's Documents into it) and its user.cfg with this run's managed lines."""
+    """The game folder's user folder (exe patch 390: every client's, made here so no game copies
+    a prefix's Documents into it) and its user.cfg with this run's managed lines. A user.cfg
+    made now starts as the prefix template's (its keys and settings)."""
     folder = config.game / "user"
     folder.mkdir(exist_ok=True)
-    write_settings(config, folder / "user.cfg")
+    cfg = folder / "user.cfg"
+    template = next(config.template.glob("drive_c/users/*/Documents/Survarium/user.cfg"), None)
+    if template and not cfg.exists():
+        shutil.copyfile(template, cfg)
+    write_settings(config, cfg)
 
 
 def preflight(config: Config, with_server: bool) -> None:
