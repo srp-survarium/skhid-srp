@@ -881,6 +881,7 @@ dependencies = [
  "openssl",
  "resources-db",
  "session",
+ "sha2",
  "sign-in-cipher",
  "socket2",
  "survarium",
@@ -1080,6 +1081,7 @@ dependencies = [
  "resources-db",
  "serde_json",
  "session",
+ "sha2",
  "srp-validate",
  "survarium",
 ]

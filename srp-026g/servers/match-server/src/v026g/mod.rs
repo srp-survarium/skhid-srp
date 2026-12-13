@@ -597,7 +597,7 @@ pub(crate) fn parse_mapdata_dir(
 
 /// The bots' maps folder (`SRP_MAPDATA_DIR`: none when unset, empty or `off`) and their built folder
 /// (`SRP_MAPDATA_BUILT`: unset or empty for `<dir>/built`, `off` for none).
-fn mapdata_folders<'a>(value: Option<&'a str>, built: Option<&str>) -> Option<(&'a str, Option<std::path::PathBuf>)> {
+pub fn mapdata_folders<'a>(value: Option<&'a str>, built: Option<&str>) -> Option<(&'a str, Option<std::path::PathBuf>)> {
     let dir = value
         .map(str::trim)
         .filter(|value| !value.is_empty() && !value.eq_ignore_ascii_case("off"))?;

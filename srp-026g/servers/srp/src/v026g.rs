@@ -589,6 +589,8 @@ pub struct Stack {
     /// The lobby's pools (`SRP_MATCH_MAPS`, `SRP_ROOMS_EXTRA_MAPS`), which
     /// the wiki's modes page says the rooms offer.
     pools: web_server::Pools,
+    /// The bots' data files the web page offers (`GET /bot-data`).
+    bot_data: Arc<web_server::BotData>,
     stop: Arc<AtomicBool>,
     /// The lobby's and the match server's threads: the ones [`Stack::stop`]
     /// waits for.
@@ -619,6 +621,10 @@ impl Stack {
             log::info!("srp: the bots' maps' built files of {} maps named in {:.1} s", projects.len(), started.elapsed().as_secs_f32());
             options.lobby.pvb = options.lobby.pvb.clone().with_built(lobby::pvb::BuiltMaps { dir, files });
         }
+        let bot_data = Arc::new(web_server::BotData::new(match &options.lobby.pvb.map_files {
+            lobby::pvb::MapFiles::Checked(built) if options.lobby.pvb.enabled => bot_data_files(built),
+            _ => Vec::new(),
+        }));
         // Kept in the accounts' repository: a restart forgets neither a
         // results screen not shown yet nor an account's play period.
         let results = Results::attached(&accounts);
@@ -870,6 +876,7 @@ impl Stack {
                 &options.lobby.maps,
                 &options.lobby.rooms.extra_maps,
             ),
+            bot_data,
             stop,
             threads,
         })
@@ -895,6 +902,7 @@ impl Stack {
             bots: Some(self.bot_tuning.clone()),
             results: self.results.clone(),
             pools: self.pools.clone(),
+            bot_data: self.bot_data.clone(),
         }
     }
 
@@ -939,4 +947,43 @@ fn supervise(
             }
         })
         .expect("failed to spawn server thread")
+}
+
+/// `GET /bot-data`'s files (`web_server::BotData`), each under its path in the mapdata folder, where `srp_offline` reads
+/// it: of each map offered against bots whose built files are there, its map file and its three built files
+/// (`built/<name>`), then the routes, foliage and grass files the bots read (under their default names).
+fn bot_data_files(built: &lobby::pvb::BuiltMaps) -> Vec<(String, std::path::PathBuf)> {
+    use matches::bots::{foliage, grass, routes};
+    let var = |name: &str| std::env::var(name).ok();
+    let mapdata_dir = var("SRP_MAPDATA_DIR");
+    let Some((dir, _)) = matches::mapdata_folders(mapdata_dir.as_deref(), None) else {
+        return Vec::new();
+    };
+    let dir = std::path::PathBuf::from(dir);
+    let mut files = Vec::new();
+    for map in lobby::pvb::offered_maps().filter(|map| map.is_playable() && built.ready(map.project).is_ok()) {
+        let name = mapdata::format::file_name(map.project);
+        files.push((name.clone(), dir.join(&name)));
+        if let (Some(built_dir), Some((_, Ok(names)))) =
+            (&built.dir, built.files.iter().find(|(project, _)| project == map.project))
+        {
+            files.extend(names.iter().map(|name| (format!("built/{name}"), built_dir.join(name))));
+        }
+    }
+    let var_os = |name: &str| std::env::var_os(name);
+    if let routes::Source::Set(path) | routes::Source::Default(path) =
+        routes::Source::choose(var_os("SRP_BOT_ROUTES").as_deref(), Some(&dir))
+    {
+        files.push((routes::DEFAULT_FILE.to_owned(), path));
+    }
+    for (variable, name) in [("SRP_BOT_FOLIAGE", foliage::DEFAULT_FILE), ("SRP_BOT_GRASS", grass::DEFAULT_FILE)] {
+        if let foliage::Source::Set(path) | foliage::Source::Default(path) =
+            foliage::Source::choose_file(var_os(variable).as_deref(), Some(&dir), name)
+        {
+            files.push((name.to_owned(), path));
+        }
+    }
+    files.sort();
+    files.dedup();
+    files
 }

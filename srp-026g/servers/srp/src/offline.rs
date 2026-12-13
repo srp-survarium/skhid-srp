@@ -15,6 +15,7 @@
 
 #![forbid(unsafe_code)]
 
+use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -314,7 +315,9 @@ pub fn prepare(
     Ok(data)
 }
 
-/// The bots' maps' files (`mapdata-dump`'s) of every map played against bots.
+/// The bots' maps' files (`mapdata-dump`'s) of every map played against bots, but those the updater downloaded from
+/// the real server ([`BOT_DATA_LIST`]) whose SHA-256 and size are the listed ones: the built files downloaded with
+/// them are keyed by those bytes, which the game folder's own files may not give again.
 fn dump_maps(folders: &Folders, db: &Path, patches: &[PathBuf]) -> Result<(), String> {
     let mut projects: Vec<&str> = session::v026g::pvb::MAPS
         .iter()
@@ -323,6 +326,20 @@ fn dump_maps(folders: &Folders, db: &Path, patches: &[PathBuf]) -> Result<(), St
         .collect();
     projects.sort_unstable();
     projects.dedup();
+    let listed = downloaded(folders);
+    projects.retain(|project| {
+        let name = mapdata::format::file_name(project);
+        let kept = listed.get(&name).is_some_and(|wanted| {
+            sha256_of(&folders.mapdata().join(&name)).is_ok_and(|got| got == *wanted)
+        });
+        if kept {
+            log::info!("srp_offline: {project}'s map file is the real server's (downloaded); kept");
+        }
+        !kept
+    });
+    if projects.is_empty() {
+        return Ok(());
+    }
     let layers: Vec<PathBuf> = std::iter::once(db.to_owned())
         .chain(patches.iter().cloned())
         .collect();
@@ -340,6 +357,45 @@ fn dump_maps(folders: &Folders, db: &Path, patches: &[PathBuf]) -> Result<(), St
         log::info!("srp_offline: {project}'s map file made");
     }
     Ok(())
+}
+
+/// In `game\offline\mapdata\`: the list of the bots' data files the updater downloaded there, the real server's
+/// `GET /bot-data` as it answered (`docs/notes/offline-mode.md`, "The bots' data").
+pub const BOT_DATA_LIST: &str = "bot-data.txt";
+
+/// The listed files ([`BOT_DATA_LIST`]) by their path, with their SHA-256 and size; none without the list. A line that
+/// is not `<path> <64 lowercase hex> <size>` is skipped.
+fn downloaded(folders: &Folders) -> HashMap<String, (String, u64)> {
+    let Ok(list) = fs::read_to_string(folders.mapdata().join(BOT_DATA_LIST)) else {
+        return HashMap::new();
+    };
+    list.lines()
+        .filter_map(|line| {
+            let mut words = line.split(' ');
+            let (path, sha256, size) = (words.next()?, words.next()?, words.next()?.parse().ok()?);
+            let hex = sha256.len() == 64
+                && sha256.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
+            (hex && words.next().is_none()).then(|| (path.to_owned(), (sha256.to_owned(), size)))
+        })
+        .collect()
+}
+
+/// The SHA-256 (lowercase hex) and the size of the file at `path`.
+fn sha256_of(path: &Path) -> io::Result<(String, u64)> {
+    use sha2::Digest;
+    let mut file = File::open(path)?;
+    let (mut hash, mut size, mut buffer) = (sha2::Sha256::new(), 0_u64, vec![0_u8; 1 << 20]);
+    loop {
+        match io::Read::read(&mut file, &mut buffer)? {
+            0 => break,
+            read => {
+                hash.update(&buffer[..read]);
+                size += read as u64;
+            }
+        }
+    }
+    let sha256 = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+    Ok((sha256, size))
 }
 
 /// A line a file: its name, size and modification time.

@@ -31,6 +31,7 @@ web-server = { path = "../web-server" }
 sign-in-cipher = { workspace = true }
 resources-db = { workspace = true }
 mapdata = { path = "../../crates/mapdata" }
+sha2 = { workspace = true }
 
 # The test bot's sign-in (`src/bot.rs`): TLS, as the client does it.
 openssl = { workspace = true }

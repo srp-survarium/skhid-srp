@@ -109,8 +109,11 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   `server-game-data.db` and `mapdata\` (the 16 bots' maps' files) it builds from the game folder's
   own `resources.db` and its patches (in-process, as `srp-game-data build` and `mapdata-dump`; built
   again when a file's name, size or time changed: `made-of.txt`), and the bots' built grids,
-  sight trees and tactics in `mapdata\built\`, which it does not build (hours a map): the lobby
-  offers only the maps whose built files are there. Its log is
+  sight trees and tactics in `mapdata\built\`, which it does not build (hours a map): the updater
+  downloads them from the real server (below), and the lobby offers only the maps whose built files
+  are there (each map left out is an ERROR line of the log, with the file it lacks). A `.mapdata`
+  the updater downloaded is kept when its SHA-256 and size are those of `mapdata\bot-data.txt`,
+  never made again from the game's files: the built files' keys are of its bytes. Its log is
   `game\logs\srp_offline.<UTC start>.log`, the newest 100 kept.
 - At a sign-in when the real server answers: sends the account's waiting rewards (the sync above),
   then replaces the local copy with the account the real server answered (and its name, when free
@@ -124,6 +127,30 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   reputation), the dropped item. No match history row (`SqliteGameRepository::without_history`).
   Every record the real server answered for leaves the journal, taken or refused.
 - The lobby must say it is offline (lane: game).
+
+#### The bots' data (the real server's web page)
+
+The files the real server's bots use on the maps it offers against bots (`web-server/src/bot_data.rs`;
+`srp` names them at its start, the web page hashes them once):
+
+```text
+GET /bot-data         200, text/plain: one line a file, `<path> <sha256> <size>\n` (one space
+                      between; sha256 64 lowercase hex; size in bytes, decimal); 404 when the
+                      server offers none
+GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), or 206 from a
+                      single `Range: bytes=<first>-[<last>]` (Content-Range); 404 for any path
+                      not in the list; 503 + Retry-After while 5 downloads of them run
+```
+
+- `<path>` is under the mapdata folder, `/` between its parts, each part of `A-Z a-z 0-9 . _ -`,
+  never `.` or `..` (the server lists no other): `<project>.mapdata` (`level_01_day_4.mapdata`)
+  and `built/{grid,sight,tactics}-<16 hex>.bin` of each offered map whose built files are there,
+  then `bot-routes.json`, `bot-foliage.json`, `bot-grass.json` when the bots read them. About
+  1.45 GB in all (`release/bot-data.tsv`).
+- The updater puts each file at `game\offline\mapdata\<path>` (`/` as `\`), checks its sha256,
+  and, once every listed file is there, writes the list as it was answered to
+  `game\offline\mapdata\bot-data.txt`. A file it holds with the listed sha256 is not fetched
+  again; one no longer listed may be deleted. `srp_offline` reads them there as they are.
 
 ### 3. The game (lane: game)
 

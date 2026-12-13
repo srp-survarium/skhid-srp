@@ -295,6 +295,7 @@ fn world_with(accounts: GameAccounts) -> World {
             bots: None,
             results: Arc::new(session::v026g::rewards::Results::new()),
             pools: crate::Pools::every_playable(),
+            bot_data: Default::default(),
         },
     };
     World {
