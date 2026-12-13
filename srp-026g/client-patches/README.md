@@ -249,7 +249,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/first_person_emission.rs`, `src/first_person_emission.toml`, `src/vostok/emission.rs` | Patch 385: what is held in first person glows where it is drawn (`../docs/notes/renderer-026g.md` 6.2, `../docs/notes/client_patch.md` 3.147): the opaque forward stage drew every surface's emission (render_opaque_models 0x1AB5A0) before its `foreground_begin`, so a held gun's glow (the paints' emission maps: the VSS "Firebird", The Ferryman's Toll, the Rem 700 "Soot" and the other glowing paints) came out at the world's projection, off the gun or under it; a lohook at the top of its loop (`emission.surface` 0x1AB685) leaves a first-person surface out of the stage's own call (to 0x1AB727), and one after the stage's `foreground_begin` (`emission.first_person` 0x1ABD96) calls it again for the first person's surfaces alone (`engine_render_opaque_models`), at the first person's projection and depth range; third person and the lobby as before; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
-| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve `temporal-aa@5`; rendering only |
+| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve `temporal-aa@14`; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
@@ -7537,18 +7537,19 @@ the taskbar under it whenever the game is in front. The window's z-order and sty
 touched. Linux desktops do not read that list: not fixed there (`../docs/notes/dxvk-option.md`,
 "The taskbar after Alt+Tab"). Not run in a game.
 
-## A shot into a corpse (patch 196, unreleased)
+## A shot into a corpse (patch 196)
 
 From 0.5 s after a dead player's ragdoll began, one shot that meets it anywhere (as the shooter's
 game draws it) plays 0.21's death sound at the corpse for everyone near, and blackens the dead
 player's screen and cuts his game's sounds until he lives again; the voice chat and the music stay
 (`../docs/notes/corpse-shot-dark.md`). The shooter's game tells it in an input (patch 78's marker
 with one of the patterns 20..39, `weapon_pickup::corpse_shot`), which every game reads at
-`carry.filter` for the death its victim is dead of at that tick; patch 76's step plays the sound
-(`game_world::play_sound` 0x25B940, the pack `death-sound-021d@1`'s composite) and the local
-player's view: the hud movie's `root.set_dead_black`, and patch 144's Game share 0. No new site:
-patch 76's, 78's and 144's, `player_icons.update_start`, `game.clear_resources` and
-`resources.query_done`. Nothing a match computes. Checked: its transition's test; not run in a game.
+`carry.filter` for the death its victim is dead of at that tick. The match ID, victim's place and
+spawn time pick the same recording for every listener from `death-sound-021d@7` (four screams
+and a 3% chance of the Black Market line). Patch 76's step plays that single sound at the local
+ragdoll (`game_world::play_sound` 0x25B940). The victim's client calls the hud movie's
+`root.set_dead_black` and cuts patch 144's Game volume after three seconds. The match simulation
+is unchanged. The Rust tests and `tools/check ragdoll-native` cover the recording choice.
 
 ## A reload left after the magazine is in (patch 205, unreleased)
 
@@ -8904,8 +8905,8 @@ Patch 291 hooks the pass's choice of target (`postprocess.rewrite_target` 0x1B2E
 get_rt, `chosen` 0x1B2E43) and the copy (`postprocess.taa_input_copy` 0x1B2E6C, `skipped` 0x1B2EC2,
 the TAA's apply). The first decides for the frame and the second follows it.
 
-The TAA writes $user$present's colour only (write mask RGB), so the alpha it leaves there is the
-one it found: 1 after the copy_rewrite pass, the frame before's after the direct pass. The patch
+Through `temporal-aa@10`, TAA wrote $user$present's colour only (write mask RGB), leaving alpha
+at 1 after the copy_rewrite pass or the frame before's value after the direct pass. The patch
 draws direct only in a frame whose last pass runs (the test at 0x1B333F: the environment's byte
 +208h, or +214h or +224h from post-process quality 1): that pass copies $user$albedo, whose alpha is
 the copy_rewrite pass's 1 (the aberration writes colour only), whole into $user$present before the
@@ -8953,6 +8954,23 @@ only with r_antialiasing_method 2, 0x13D388; the two others are inside stage_pos
 branch, [esp+13h]): with anti-aliasing off or FXAA nothing changes. `@4` and the stock resolve must
 not run with this patch (they would take their own output as the other jitter sample): the patch and
 `temporal-aa@5` ship in one release. Rendering only: nothing a match computes.
+
+### Signed motion and depth history (`temporal-aa@14`, `render-scale@2`)
+
+Ship both packs with patch 347 and both edits in `patch_026g.py`. `SIGNED_OBJECT_MOTION` selects
+RGBA16_FLOAT for target 18 (0x163432). Its previous HDR colour format could only
+represent positive motion on the R11G11B10_FLOAT path. Motion blur shares the target.
+`TAA_HISTORY_RGBA` enables all four channels at 0x1D6A71. The resolve stores
+object coverage, edge evidence and logarithmic depth in $user$present's alpha.
+Codes 104–127 track sightings of thin world geometry over the jitter cycle.
+Patch 347 copies this result before blur or aberration. The presentation shader
+sets alpha to 1 before the HUD even when the last post-process pass is skipped.
+
+The low three bits of `frame_index` select the jitter. Bit 16 asks for a fresh
+resolve on startup, after an interrupted frame, a camera cut or a change of
+scene, view, targets, resolution, zoom or motion source. Bit 17 ignores an
+inactive motion buffer. See `../docs/notes/renderer-026g.md` §10.1 and
+`tools/check temporal-aa`.
 
 ## Grass culling to its callers' distance (patch 307, unreleased)
 
@@ -10011,3 +10029,20 @@ allocator for the bytes + 100h, the same return address, description, file and l
 registers after), and `free_node_impl`'s free of a root's table (the original with the allocator
 given; the build with the multithreaded one for a table inside the region, at its first and last
 bytes too, the given one outside it, no call for no table). Not run in a game.
+
+## The weapon's lens on a frame the world does not tick (patch 161, unreleased)
+
+The owner, 2026-11-28: since revision 74, at a high frame rate the held gun is drawn for single frames
+at another angle and place. It stops at a lower frame rate. game::tick runs the world's tick only on a
+frame whose game clock moved a millisecond (0x1ECB77), but draws the scene on every frame. Patch 161's
+lens was cleared at the start of each frame (`game.tick`) and set by the camera in the world's tick.
+So a frame under a millisecond after the last drew the gun, still where the last tick put it, at the
+world's projection: revision 73's angle for one frame.
+
+The lens is now cleared at the world tick's start (new site `weapon_view.world_tick`, 0x1F77EC, before
+its players are drawn), so every frame until the next tick draws that tick's lens. The look only:
+nothing a match computes changes, no `simulation_changes.tsv` row. Checked with Unicorn
+(`check_attachments_026g.py`, `tools/check attachments`): frames run through the `game.tick` site and
+game::tick's own choice of the world's tick, at 1 to 4 ms and under a millisecond. The three frames
+under a millisecond fail with the hook back at `game.tick`. Not run in a game. The reasoning:
+`../docs/notes/client_patch.md` 3.148.
