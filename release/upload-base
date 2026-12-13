@@ -99,7 +99,16 @@ if ((!dropbox_only)); then
     say "published: $url ($CHECKED)"
 fi
 mkdir -p "$PATCH_CACHE"
-[[ -f $PATCH_CACHE/$name ]] || cp --reflink=auto "$file" "$PATCH_CACHE/$name"
+# The base in the patch cache, where build-server-db and build-torrent take it: a copy when that disk
+# keeps 15 GB free beside it, else a link to the folder's file (which must then stay there).
+if [[ ! -e $PATCH_CACHE/$name ]]; then
+    if (($(stat -f -c '%a * %S' "$PATCH_CACHE") > size + (15 << 30))); then
+        cp --reflink=auto "$file" "$PATCH_CACHE/$name"
+    else
+        ln -s "$(realpath "$file")" "$PATCH_CACHE/$name"
+        say "$PATCH_CACHE/$name: a link to $(realpath "$file") (too little room for a copy): keep that file"
+    fi
+fi
 urls=$url
 if [[ $dropbox == on ]]; then
     mirror=$("$(dirname "$0")/dropbox-upload" "$file" | cut -f2) ||
