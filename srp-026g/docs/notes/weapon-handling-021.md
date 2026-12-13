@@ -1,7 +1,7 @@
 # 0.21d's first-person weapon handling (pack weapon-handling-021)
 
 Weapon View offers **0.21 animations**. It starts off. The content source is
-`$SKHID_PACKS_DIR/weapon-handling-021-3` from `scripts/weapon-handling/make_pack.py 021`.
+`$SKHID_PACKS_DIR/weapon-handling-021-4` from `scripts/weapon-handling/make_pack.py 021`.
 `weapon-handling-1.json` checks the 152 distinct alternate clips against the final body clips.
 
 ## What 0.21d has (measured on its resources.db)
@@ -130,13 +130,64 @@ The PKP's stance-relative movement matched the 0.21d reference within 1.29 mm an
 the game's live blend and hand adjustments. To inspect them, run `preview.py` with
 `--guns pkp --clips sprint.0,sprint.2,sprint.4`.
 
+### The spine in pack 4, and the gun-stock hit
+
+The owner, 2026-12-13, with the option on: "hitting with buttstock is broken", "broken bones",
+"elbow looks to the left" (his picture: the hit out of a sprint, the right forearm coming up the
+middle of the screen).
+
+- **0.21d has no gun-stock hit.** None of its 24 weapon configs has a `melee` state, no file of its
+  resources is a kick, a punch or a melee clip or sound, and its exe does not read `melee_time`.
+  The first held build with one is 0.23h (`ak/.../1st_view/on_site/hands_only/punch_add`, an added
+  clip of 30 frames, its hit at frame 10). So with the option on the hit is 0.26g's own clips, mixed
+  with the 0.21 movement clip under them.
+- **How 0.26g plays it** (`weapon_core_melee_state::weapon_and_hands_expression` 0x310B10): on site
+  and in a run `kick`, added over the movement clip (the lexeme's layer +54h is 1); in a sprint
+  `kick_sprint`, a pose of its own on the bones of mask 3 (layer 0), mixed with the movement clip by
+  weight, bone by bone (`computed_local_bone_transform` 0x3B2050). Its weight comes in over 0.1 s
+  (`weapon_core::state_transition_time` 0x2E1050), the clip plays in `melee_time` (0.2 s), and the
+  movement comes back over 0.3 s.
+- **What was wrong.** Packs 1 to 3 solved the spine as they solve an arm: two bones bent in a
+  plane, each rolled with that plane. A spine is nearly straight, so the plane turns freely about
+  it, and reaching for 0.21d's chest from 0.26g's leaning hips stretches it out: no plane at all.
+  The roll came out of rounding. In the sprints `Spin` stood half a turn about its own length from
+  the body clip's and `Chest` half a turn back (178 and 161 degrees from the stance; in the runs 57
+  and 57). Alone such a clip draws right. Mixed with a 0.26g clip each bone goes its own way round:
+  in the hit out of a sprint the mix took a hand up to 1.0 m from the gun and the drawn right elbow
+  45 cm from 0.26g's, to the left.
+- **Pack 4** turns the spine's bones by the shortest arc onto the solved places
+  (`handling.swing`): their roll is the donor's, as the chain starts. `Spin` and `Chest` are 48
+  and 40 degrees from 0.26g's sprint at most (0.21d's chest stands upright where 0.26g's leans),
+  31 and 12 in the runs. The 152 clips are made again; the arms and the gun in the view are pack
+  3's (the chest's place and turn are solved as before, and the arms hang from it).
+- **Checked** with `melee.py` (the hit over 0.26g's clips and over each pack's, the arms bent onto
+  the gun as the game's hand IK bends them; `private/renders/handling-021-buttstock/`):
+
+  | the hit | 0.26g | pack 3 | pack 4 |
+  |---|---|---|---|
+  | out of a sprint: the mix leaves the gun by | 93 to 107 mm | 870 to 1000 mm | 110 to 214 mm |
+  | out of a sprint: the right elbow from 0.26g's | | 432 to 452 mm | 179 to 207 mm |
+  | in a run: the mix leaves the gun by | 74 to 80 mm | 73 to 75 mm | 76 to 80 mm |
+  | in a run: the right elbow from 0.26g's | | 68 to 94 mm | 47 to 77 mm |
+
+  Pack 4's rest out of a sprint is the two sprint poses themselves, which the mix passes through
+  as it comes in and goes out (0.21d carries the gun across the chest, 0.26g at the hip). Standing
+  still the three are one picture: the idles are not converted.
+- `preview.py` drew the AK-74N and the PKP back to front: their item clips stand on `Weapon` as
+  they are, the other guns' half a turn about Y. It now hangs each gun where its contact bones
+  meet its stance's hands (`Scene.hung`; the owner's picture shows the AK's stock ahead in the hit).
+
 ## Not done, and why
 
 - **The looks** (role 2 and 0.26g's three more): additive clips scrubbed by the pitch
   (`mouse-pitch.md`); 0.21d's run looks are its still look plus the root motion (equal deltas). 0.26g's
   stay: they are the camera's pitch layer.
-- **The sprint jumps**: 0.26g's sprint-jump bodies lean so far that the spine falls 12 to 26 cm short
-  of 0.21d's chest, and the solved spine turns up to 16 degrees between two samples.
+- **The sprint jumps** (`jump_hud[36..59]`, 0.21d's `jump/sprint/forward_*`: the jumps and their
+  `landing_and_run`, 24 and 12 frames in both builds): 0.26g's sprint-jump bodies lean so far that
+  the spine falls 12 to 26 cm short of 0.21d's chest. With pack 4's spine the six clips from the
+  right leg fit (0.1 to 0.4 degrees, an arm's reach 0.77 at most); the six from the left leg do not
+  yet (5 to 16 degrees between two samples). Their states compare clips at 0x343470 and 0x3441E0,
+  so a converted pair there also needs the body clip's event, as the ordinary jumps' (#3865).
 - **The pistols' sprints and jumps**: their own clips (`tt33/...`) hold the pistol without the hands
   clip in both builds (0.26g's sprint has the right hand 2 cm from the TT-33's contact with it left
   out, 10 to 31 cm off with it added; the engine does not add it there), and 0.21d's hold it 13 cm from

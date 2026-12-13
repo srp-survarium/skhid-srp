@@ -213,6 +213,19 @@ def aim(local, rig, bone, old_tip, new_tip, old_hint, new_hint):
     set_world_turn(local, rig, bone, r @ (f0.T @ f1))
 
 
+def swing(local, rig, bone, old_tip, new_tip):
+    """Turn `bone` about its own origin by the shortest arc that points it at `new_tip` instead of
+    `old_tip`: its roll about its own length stays (no turn at all when it points there already)."""
+    world = rig.place(local, bone)
+    origin, r = world[3, :3], world[:3, :3]
+    unit = lambda v: v / np.linalg.norm(v)
+    a0, a1 = unit(old_tip - origin), unit(new_tip - origin)
+    x, y, z = np.cross(a0, a1)
+    k = np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]])
+    turn = np.eye(3) + k + k @ k / (1.0 + float(np.dot(a0, a1)))
+    set_world_turn(local, rig, bone, r @ turn.T)
+
+
 def mixed(a, b, share):
     """A place and turn `share` of the way from `a` to `b` (4x4s), eased in and out."""
     w = share * share * (3.0 - 2.0 * share)
@@ -223,11 +236,14 @@ def mixed(a, b, share):
     return out
 
 
-def solve_chain(local, rig, chain, place, turn, hint):
+def solve_chain(local, rig, chain, place, turn, hint, hinged=True):
     """Two-bone IK from where the chain is: its first two bones reach `place` with their own lengths,
     the middle joint on the side of `hint`, then its tip takes `turn` (all model space). A place out
-    of reach is neared as far as the chain goes. Returns the reach as a share of the chain's length
-    (past 1 the tip cannot be there)."""
+    of reach is neared as far as the chain goes. A hinged chain (an arm: its middle joint is a hinge)
+    rolls its bones with the plane it bends in; the spine is not one: it is nearly straight, so that
+    plane turns freely about it (stretched out, it is no plane at all), and its bones keep the roll
+    they start with. Returns the reach as a share of the chain's length (past 1 the tip cannot be
+    there)."""
     upper, fore, tip = chain
     origin = lambda bone: rig.place(local, bone)[3, :3]
     s, e0, h0 = origin(upper), origin(fore), origin(tip)
@@ -242,8 +258,12 @@ def solve_chain(local, rig, chain, place, turn, hint):
     pole = pole - dn * np.dot(pole, dn)
     pole /= max(np.linalg.norm(pole), 1e-9)
     middle, end = s + dn * along + pole * height, s + dn * dist
-    aim(local, rig, upper, e0, middle, h0, end)
-    aim(local, rig, fore, origin(tip), end, s, s)
+    if hinged:
+        aim(local, rig, upper, e0, middle, h0, end)
+        aim(local, rig, fore, origin(tip), end, s, s)
+    else:
+        swing(local, rig, upper, e0, middle)
+        swing(local, rig, fore, origin(tip), end)
     set_world_turn(local, rig, tip, turn)
     return reach
 
@@ -354,7 +374,7 @@ class Retarget:
         # the chest: the donor's move from its stance, in the chest's own stance frame, on our stance
         chest = in_view(theirs, SPINE[2], view) @ inv(s1.chest) @ s0.chest @ eye
         start(SPINE)
-        solve_chain(local, rig, SPINE, chest[3, :3], chest[:3, :3], bend(SPINE, chest[3, :3]))
+        solve_chain(local, rig, SPINE, chest[3, :3], chest[:3, :3], bend(SPINE, chest[3, :3]), hinged=False)
         self.short = max(self.short, float(np.linalg.norm(rig.place(local, SPINE[2])[3, :3] - chest[3, :3])))
         # the gun: the donor's move from its stance about its grip (the grip hand's stance place on
         # the gun, the same point of a gun in both builds wherever each hangs it from `Weapon`)

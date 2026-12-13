@@ -4203,3 +4203,4 @@ va	status	ref_021d	name
 0x002d10d0	inferred-medium		survarium::game_world_core::event_horizon_hash
 0x002d4640	inferred-medium		survarium::game_world_core::link_game_event_history_item
 0x00330890	inferred-medium		survarium::hit_animations_selector::on_hit
+0x002e1050	inferred-medium		survarium::weapon_core::state_transition_time [descriptive]
