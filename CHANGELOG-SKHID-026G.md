@@ -9,6 +9,17 @@ release that made it what it is now.
 
 ---
 
+## 13 Dec, 06:10 — TODO: the owner's words (update required)
+
+<!-- Revision 96 (026g-rev96), released 2026-12-13 06:10 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3794 Self-test: the screen-extent edit (0x1590AA) is no INSTALLS row
+- TODO: #3778 Release 96: one compact resources.db, old patches retired, unused content left out, lean patches
+- TODO: #3811 build-zip: no required patch over a base of the release's own revision
+- TODO: #3815 release: cached file sizes read through the base's cache link
+- TODO: #3817 build-server-db: the release's own base needs no patches-server copy yet
+- TODO: #3818 release: the swap's check asks /patches?base=<n> over a base
+
 ## 13 Dec, 00:42 — TODO: the owner's words (update required)
 
 <!-- Revision 95 (026g-rev95), released 2026-12-13 00:42 UTC. To be worded for players; what it shipped: -->
