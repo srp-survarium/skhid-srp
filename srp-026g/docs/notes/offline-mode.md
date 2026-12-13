@@ -126,6 +126,11 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   record a player that was paid anything): start, end, map, silver, experience (with faction
   reputation), the dropped item. No match history row (`SqliteGameRepository::without_history`).
   Every record the real server answered for leaves the journal, taken or refused.
+- Only Player vs Bots and private rooms (with bots or without) are played offline (`lobby::Profile::Offline`,
+  which srp takes from its own profile): Play (the rooms' and the game's own) enters and makes no public
+  room and says in the chat "Offline: only bot and private rooms are playable." (in the player's
+  language), and the lobby keeps no permanent room (FFA-only, the level rooms), so there is no public
+  room to join or queue for.
 - The lobby must say it is offline (lane: game).
 
 #### The bots' data (the real server's web page)

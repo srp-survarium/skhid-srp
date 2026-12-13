@@ -723,6 +723,11 @@ impl Stack {
                 .map(|lobby| lobby.with_replays(replays.clone()))
             }
         };
+        // The lobby runs as srp does (`Options::profile`, its one setting).
+        options.lobby.profile = match options.profile.as_ref() {
+            Profile::Online => lobby::Profile::Online,
+            Profile::Offline(_) => lobby::Profile::Offline,
+        };
         let first_lobby = bind_lobby(options.lobby.clone())?;
         let lobby_addr = first_lobby.local_addr()?;
         // Started again, it is on the address it got.

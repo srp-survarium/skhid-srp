@@ -103,7 +103,7 @@ use survarium::v026g::twist::{self, Played};
 use survarium::v026g::maps;
 use survarium::v026g::match_msgs::static_info::MatchProfile;
 
-use super::MAINTENANCE_WINDOW;
+use super::{MAINTENANCE_WINDOW, Profile};
 use super::core::{Core, Who};
 use super::play::{MatchPlayer, Running, match_profile};
 
@@ -805,7 +805,7 @@ impl Core<'_> {
         if self.back_to_seat(who.addr, now) {
             log::info!("{} pressed Play: back to its seat", who.name);
         } else {
-            self.room_quick(who, now);
+            self.room_quick_or_offline(who, now);
         }
         self.send_room_state(who, RoomCode::None, now);
     }
@@ -1299,8 +1299,19 @@ impl Core<'_> {
     /// has one.
     pub(super) fn room_play(&mut self, who: &Who, now: Instant) {
         self.room_shown(who.account_id);
-        self.room_quick(who, now);
+        self.room_quick_or_offline(who, now);
         self.send(who.addr, lobby::client_state(&ClientState::Lobby, None));
+    }
+
+    /// Play pressed: [`Self::room_quick`]; offline, where no public room is played, the chat says so instead.
+    fn room_quick_or_offline(&mut self, who: &Who, now: Instant) {
+        match self.settings.profile {
+            Profile::Online => self.room_quick(who, now),
+            Profile::Offline => {
+                log::info!("{} pressed Play: offline, no public room", who.name);
+                self.offline_send_notice(who.addr);
+            }
+        }
     }
 
     /// Play fills public rooms first. When all compatible rooms are full,
@@ -1308,8 +1319,11 @@ impl Core<'_> {
     /// A squad goes together: into the mate's room when it is in one (its
     /// queue when that is full), else the mate free in the lobby comes along
     /// (`play_party`): a room with places for both, by the higher gear of
-    /// the two, or the queue together, or a new room.
+    /// the two, or the queue together, or a new room. Offline: nothing.
     fn room_quick(&mut self, who: &Who, now: Instant) {
+        if self.settings.profile == Profile::Offline {
+            return;
+        }
         self.room_stand();
         if self.rooms.of(who.account_id).is_some() {
             return;
@@ -2013,7 +2027,7 @@ impl Core<'_> {
     /// Restore the permanent rooms at startup or after cancelled maintenance.
     /// Servers without ready bot maps keep their ordinary PvP matchmaking.
     fn room_stand(&mut self) {
-        if self.maintenance_is_near() {
+        if self.maintenance_is_near() || self.settings.profile == Profile::Offline {
             return;
         }
         self.stand_ffa();

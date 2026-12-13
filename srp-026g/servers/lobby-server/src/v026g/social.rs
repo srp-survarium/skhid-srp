@@ -163,6 +163,17 @@ pub(super) fn pvb_cooldown_text(remaining_s: u64, language: Option<u8>) -> Strin
     }
 }
 
+/// Offline, in the player's language: what is played there (the game's offline notice says the same).
+pub(super) fn offline_text(language: Option<u8>) -> &'static str {
+    match language {
+        Some(1) => "Офлайн: доступны только комнаты с ботами и приватные комнаты.",
+        Some(2) => "Офлайн: доступні лише кімнати з ботами та приватні кімнати.",
+        Some(3) => "Offline: Nur Bot-Räume und private Räume sind spielbar.",
+        Some(4) => "Offline: dostępne są tylko pokoje z botami i prywatne.",
+        _ => "Offline: only bot and private rooms are playable.",
+    }
+}
+
 /// What a player may still send of friend requests, and when that was
 /// counted: [`FRIEND_REQUEST_BURST`] at first, one more each
 /// [`FRIEND_REQUEST_EVERY`], never more than the burst.
@@ -530,6 +541,15 @@ impl Core<'_> {
 
     /// Sends a personal System chat line on `channel::GENERAL` explaining the
     /// remaining PvB AFK cooldown.
+    /// Offline (`Profile::Offline`): Play pressed, which enters no public room there.
+    pub(super) fn offline_send_notice(&mut self, addr: Peer) {
+        let Some(language) = self.player(addr).map(|player| player.language) else {
+            return;
+        };
+        let line = lobby::chat_text(sender::ACCOUNT, 0, SYSTEM_NAME, "", channel::GENERAL, offline_text(language));
+        self.send(addr, line);
+    }
+
     pub(super) fn pvb_send_cooldown_notice(&mut self, addr: Peer, remaining: Duration) {
         let Some(language) = self.player(addr).map(|player| player.language) else {
             return;

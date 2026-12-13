@@ -218,6 +218,19 @@ pub struct Settings {
     pub pvb: pvb::Config,
     /// Rooms (`RoomRules::rooms_most`, `SRP_ROOMS_EXTRA_MAPS`; `rooms`).
     pub rooms: rooms::Config,
+    /// [`Profile`]: what `srp` runs.
+    pub profile: Profile,
+}
+
+/// As which server the lobby runs: `srp` sets it from its own (`login_server::offline_sync::Profile`) when it starts
+/// the lobby.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Profile {
+    #[default]
+    Online,
+    /// `srp_offline` (`docs/notes/offline-mode.md`): only Player vs Bots and private rooms are played. Play makes and
+    /// enters no public room (it tells why in the chat), and the lobby keeps no permanent room.
+    Offline,
 }
 
 impl Settings {
@@ -349,6 +362,7 @@ impl Settings {
             balance: Weights::default(),
             pvb: pvb::Config::default(),
             rooms: rooms::Config::default(),
+            profile: Profile::Online,
         }
     }
 }
