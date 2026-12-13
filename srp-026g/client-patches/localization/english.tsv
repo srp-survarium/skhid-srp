@@ -4285,6 +4285,7 @@ st_srp_fullscreen_hint	The game takes over the whole screen.\n+ Often steadier f
 st_srp_graphics_preset_hint	Sets all the quality settings below at once.\n+ Higher: more detail, softer shadows, richer light\n- Higher: lower frame rate\nAntialiasing and resolution stay as they are.
 st_srp_grenade_throw_time	Grenade throw time
 st_srp_grip_slot	Grip
+st_srp_handling_021_option	0.21 animations
 st_srp_hide_quests_option	Hide quests
 st_srp_hide_scores_option	Hide player scores
 st_srp_hit_markers_all	All hit markers

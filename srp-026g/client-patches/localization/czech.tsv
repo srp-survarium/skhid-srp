@@ -4285,6 +4285,7 @@ st_srp_fullscreen_hint	Hra zabere celou obrazovku.\n+ Často plynulejší snímk
 st_srp_graphics_preset_hint	Nastaví všechny volby kvality níže najednou.\n+ Vyšší: více detailů, měkčí stíny, bohatší světlo\n- Vyšší: méně snímků za sekundu\nVyhlazování a rozlišení zůstanou, jak jsou.
 st_srp_grenade_throw_time	Doba hodu granátem
 st_srp_grip_slot	Rukojeť
+st_srp_handling_021_option	Animace z verze 0.21
 st_srp_hide_quests_option	Skrýt úkoly
 st_srp_hide_scores_option	Skrýt skóre hráčů
 st_srp_hit_markers_all	Ukazatele zásahů

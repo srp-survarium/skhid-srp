@@ -15,7 +15,7 @@
 
 use core::ffi::CStr;
 
-use super::context::Context;
+use super::context::{Context, Reg};
 use super::hook::Thread;
 use super::ui::c_string;
 use super::world::read;
@@ -108,4 +108,60 @@ unsafe fn clip<'t>(resource: raw::ManagedResource) -> Clip<'t> {
     // resource is registered by name.
     let name = unsafe { resource.name_entry().and_then(|entry| c_string(entry.name(), NAME_LIMIT)) };
     Clip { address: resource.address(), name }
+}
+
+/// The pack only replaces HUD slots whose body and HUD clips were identical.
+/// Keep the original in every player's evaluation, even with 0.21 enabled.
+/// Unrelated pairs can also differ (e.g. the Uzi), so test the pack directory.
+pub(crate) fn use_original(ctx: &mut Context<'_>) {
+    // SAFETY: animations.player_clip has the live registry entry in EDI.
+    // The pair retains both clips, including their name entries.
+    let Some(key) = (unsafe { raw::site::animations_player_clip::key(ctx) }) else { return };
+    // SAFETY: the two resource handles are immutable through evaluation.
+    let (Some(first), Some(second)) = (unsafe { (key.first(), key.second()) }) else { return };
+    if first.address() == second.address() {
+        return;
+    }
+    // SAFETY: first is retained by the pair for the duration of this read.
+    if let Some(name) = unsafe { clip(first) }.name {
+        let path = name.to_bytes();
+        let path = path.strip_prefix(b"resources/").unwrap_or(path);
+        if path.starts_with(b"animations/single/weapons/srp_handling_021/") {
+            ctx.set_reg(Reg::Edi, key.address() + 4);
+        }
+    }
+}
+
+/// At the empty delegate branch, leave dead players and non-match scenes alone.
+pub(crate) fn bind_first(ctx: &mut Context<'_>) -> bool {
+    // SAFETY: mt_draw holds the player across this call. The registry lives in
+    // the image and is numbered before a match and reset on destruction.
+    let Some(player) = (unsafe { raw::site::animations_own_view::player(ctx) }) else { return false };
+    let registry = raw::image::animations_registry();
+    // SAFETY: the player and registry above remain live during this draw.
+    if unsafe { read(player.alive()) == 0 || read(registry.actualized()) == 0 } {
+        return false;
+    }
+    ctx.set_reg(Reg::Ecx, registry.address());
+    ctx.set_reg(Reg::Eax, first_member as *const () as usize as u32);
+    true
+}
+
+/// Same thiscall as game_world::animation_resolver (0x1F18B0), selecting
+/// the first resource. Tail into its retain and return with the same stack,
+/// skipping only the add esi,4. The registry and IDs are the draw's own.
+#[unsafe(naked)]
+unsafe extern "thiscall" fn first_member(_registry: u32, _out: u32, _id: u32) -> u32 {
+    core::arch::naked_asm!(
+        "push ecx",
+        "movzx eax, word ptr [esp + 12]",
+        "mov ecx, [ecx + 0xe044]",
+        "push esi",
+        "mov esi, [ecx + eax * 4]",
+        "push edi",
+        "mov edi, [esp + 16]",
+        "mov ecx, {retain}",
+        "jmp ecx",
+        retain = const raw::image::ANIMATION_RETAIN,
+    );
 }

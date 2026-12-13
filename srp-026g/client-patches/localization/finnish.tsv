@@ -4285,6 +4285,7 @@ st_srp_fullscreen_hint	Peli käyttää koko näyttöä.\n+ Usein tasaisemmat kuv
 st_srp_graphics_preset_hint	Asettaa kaikki alla olevat laatuasetukset kerralla.\n+ Korkeampi: enemmän yksityiskohtia, pehmeämmät varjot\n- Korkeampi: vähemmän kuvia sekunnissa\nReunanpehmennys ja resoluutio pysyvät ennallaan.
 st_srp_grenade_throw_time	Kranaatin heittoaika
 st_srp_grip_slot	Kahva
+st_srp_handling_021_option	Version 0.21 animaatiot
 st_srp_hide_quests_option	Piilota tehtävät
 st_srp_hide_scores_option	Piilota pelaajien pisteet
 st_srp_hit_markers_all	Kaikki osumamerkit

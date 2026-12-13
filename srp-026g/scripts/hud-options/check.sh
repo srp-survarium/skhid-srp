@@ -43,7 +43,7 @@ here=$(dirname "$(readlink -f "$0")")
 menu=$(readlink -f "$1")
 # With --display-hints only the Graphics hover tips run (every hinted row, every language), on the rebuilt menu alone;
 # a screenshot of one (display-hint.png) into the work dir.
-if [[ $2 != --display-hints ]]; then hud=$(readlink -f "$2"); fi
+if [[ $2 != --display-hints && $2 != --weapon-view ]]; then hud=$(readlink -f "$2"); fi
 . "$here/../ruffle_harness.sh"
 harness_work "${3:-}"
 
@@ -81,7 +81,7 @@ keys = ('st_srp_hit_markers_all', 'st_srp_hide_scores_option', 'st_srp_options_h
         'st_srp_post_process_quality_hint', 'st_srp_ao_quality_hint', 'st_srp_particles_quality_hint',
         'st_srp_motion_blur_quality_hint', 'st_srp_distance_detail_hint',
         'st_srp_texture_filtering_hint', 'st_srp_renderer_hint',
-        'st_srp_perf_readout_hint')
+        'st_srp_perf_readout_hint', 'st_srp_handling_021_option')
 catalogs = (read_translations(CATALOG / f'{name}.tsv') for name, *_ in LANGUAGES)
 print(json.dumps([[catalog[k] for k in keys] for catalog in catalogs],
                  ensure_ascii=False, separators=(',', ':')))
@@ -90,6 +90,15 @@ PY
 
 harness_compile "$here/SettingsHarness.as" 1280,720
 cp "$menu" "$work/main_menu.swf"
+if [[ $2 == --weapon-view ]]; then
+    harness_display 1280x720
+    harness_run SettingsHarness.log -p high --no-gui --width 1280 --height 720 "-Ptexts=$texts" -PweaponView=1 SettingsHarness.swf
+    wait_for SettingsHarness.log 'SETTINGS RESULT \(pass\|fail\)' || true
+    harness_stop
+    harness_report 'SETTINGS .*' SettingsHarness.log
+    grep -q 'SETTINGS weapon view pass' "$work/SettingsHarness.log" && grep -q 'SETTINGS RESULT pass' "$work/SettingsHarness.log" || exit 1
+    exit
+fi
 if [[ $2 == --display-hints ]]; then
     harness_display 1280x720 ffmpeg-full
     harness_run SettingsHarness.log -p high --no-gui --width 1280 --height 720 "-Ptexts=$texts" -PdisplayHints=1 SettingsHarness.swf

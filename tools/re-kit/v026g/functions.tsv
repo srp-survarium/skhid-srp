@@ -3095,3 +3095,7 @@ va	status	ref_021d	name
 0x00112740	reviewed	0x000d1909	vostok::logging::log_file::goto_line
 0x001127d0	reviewed	0x000d198b	vostok::logging::log_file::read_next_char
 0x001129a0	reviewed	0x000d1b5f	vostok::logging::log_file::process_next_line<vostok::logging::processor>
+0x001f2640	observed	0x00156a6b	survarium::player::first_third_person_animations_resolver
+0x002d7c50	observed	0x001d3cee	survarium::base_player::animation_resolver
+0x001f18b0	observed		survarium::game_world::animation_resolver
+0x00296f60	observed		survarium::animations_pair::animations_pair [descriptive]

@@ -2350,7 +2350,7 @@ survarium::step_item	equipment	0x884	obj<survarium::player_equipment_sound_effec
 vostok::animation::animation_callback_params	size	0x28	size	Callback frame through the flags at +23h/+24h (0x30DB68, 0x30DB96); on_player_sound_event reads only object, time and domain.
 survarium::player_logic_state	animation_selector	0x18	ptr<survarium::locomotion_selector>	The state's selector, read at 0x336901 when choosing the two native sprint clips.
 survarium::locomotion_selector	clips	0x40	ptr<survarium::locomotion_clips>	The active weapon's locomotion clip set, passed to 0x2DEFA0 at 0x33690A.
-survarium::locomotion_clips	sprint_forward	0x468	ptr<vostok::resources::managed_resource>	First third-person sprint handle, loaded with six entries at 0x2CF8C7 and read at 0x2DEFFF (the HUD counterpart at +8F8h).
+survarium::locomotion_clips	body_sprint_forward	0x8F8	ptr<vostok::resources::managed_resource>	First body sprint handle (0x2CF8DB). The HUD block at +468h (0x2CF8C7) is loaded first and can hold a separate animation.
 survarium::player	damage_pose_time	0x344	u32	Recompute_damage_collision_bones compares its last evaluation to player time at 0x2DA605 and updates it at 0x2DA613.
 skhid::ray_target	object	0x0	obj<vostok::physics::bt_collision_object>	Stack query object for a single convex child. addSingleResult reads transform, broadphase and shape at 0x75C53..0x75D18.
 skhid::ray_target	size	0x100	size	Query-local storage through the user pointer at +0F8h, aligned by the caller.
@@ -2651,3 +2651,5 @@ scaleform::texture_manager	render_thread	0x18	u32	Scaleform::Render::TextureMana
 scaleform::image_size	width	0x0	u32	Scaleform::Render::ImageSize::Width, pixels (FileImageSource::GetSize 0x50C600 writes the source's +0Ch)
 scaleform::image_size	height	0x4	u32	ImageSize::Height (the source's +10h)
 scaleform::image_size	size	0x8	size	8 bytes: GetSize's result, written through its hidden pointer
+survarium::image	animations_registry	0x2247D00	obj<survarium::animations_registry>	the match registry bound by first_third_person_animations_resolver at 0x1F2680
+survarium::image	animation_retain	0x1F18C8	u32	game_world::animation_resolver after selecting the slot, ESI the resource_ptr, EDI the output
