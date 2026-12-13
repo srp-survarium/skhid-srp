@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: release/upload-base [--test] [--dry-run] <folder of release/build-base>
+# usage: release/upload-base [--test] [--dry-run] [--dropbox-only] <folder of release/build-base>
 #
 # Publishes a base and makes it the players' resources.db from the next
 # release on:
@@ -13,23 +13,33 @@
 #   3. release/dropbox-upload puts it on the owner's Dropbox too, its
 #      address before the patches server's in the row (not with --test;
 #      SKHID_DROPBOX=off: without);
-#   4. writes release/base.tsv (the folder's, with the addresses) and takes
-#      every row out of release/patches.tsv: the patches are in the base now,
-#      and the next release's patch is the first over it.
+#   4. writes release/base.tsv (the folder's, with the addresses; each patch
+#      it is made of retired, `-` for its URLs: the release that ships the
+#      base deletes them, release/retire-patches, and a folder that lacks one
+#      downloads the base) and takes every row out of release/patches.tsv:
+#      the patches are in the base now, and the next release's patch is the
+#      first over it. The retired rows' addresses that no script deletes
+#      (Google Drive's) are printed for the owner.
+#   --dropbox-only: steps 2's upload left to release/retire-patches (after
+#      the release: the patches server has no room for the base beside the
+#      old patches until they are deleted); the base is on Dropbox alone
+#      until then, its row naming the patches server's URL after Dropbox's.
 # Commit the two lists by a PR. Nothing changes for players until a release
 # ships them: its ZIP names the base (updater_skhid.base), its server data is
 # made of it, and its patch list is the new one. The patches the base is
-# made of stay on the patches server: a player's updater completes them
-# before it makes the base.
+# made of stay on the patches server until that release retires them
+# (release.sh step 9, release/retire-patches); a player's updater makes the
+# base of them only when it has every one, else downloads it.
 # Each write asks y/N first, showing the command. --dry-run prints them only.
 . "$(dirname "$0")/lib.sh"
 
-folder='' which=live
+folder='' which=live dropbox_only=0
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --dry-run) DRY_RUN=1; shift ;;
     --test) which='test'; shift ;;
+    --dropbox-only) dropbox_only=1; shift ;;
     -*) die "unknown option $1 (--help)" ;;
     *) [[ -z $folder ]] || usage 1; folder=$1; shift ;;
     esac
@@ -56,11 +66,15 @@ if [[ $which == live ]]; then
     dropbox=$(dropbox_setting)
     [[ -n $dropbox ]] || die "$DROPBOX_FORGOTTEN"
 fi
+((!dropbox_only)) || [[ $dropbox == on ]] || die "--dropbox-only: Dropbox is off, so no address would give the base"
 dir=$(q "$PATCHES_DIR")
 url=$PATCHES_URL/$name
 say "$name: $size bytes, sha256 $sha"
 there=$(on_patches "cd $dir && if test -e $(q "$name"); then sha256sum < $(q "$name"); else echo none; fi")
-if [[ $there != none ]]; then
+if ((dropbox_only)); then
+    [[ $there == none || ${there%% *} == "$sha" ]] || die "$name is already published with OTHER bytes (sha256 ${there%% *}): a base is never replaced"
+    say "$name: not uploaded to $PATCHES_LABEL now (--dropbox-only: release/retire-patches does it after the release)"
+elif [[ $there != none ]]; then
     [[ ${there%% *} == "$sha" ]] || die "$name is already published with OTHER bytes (sha256 ${there%% *}): a base is never replaced"
     say "$name is published already, with these same bytes"
 else
@@ -80,8 +94,10 @@ if ((DRY_RUN)); then
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-check_patch_url "$url" "$sha" "$size" "$work" full || die "$URL_PROBLEM; nothing recorded"
-say "published: $url ($CHECKED)"
+if ((!dropbox_only)); then
+    check_patch_url "$url" "$sha" "$size" "$work" full || die "$URL_PROBLEM; nothing recorded"
+    say "published: $url ($CHECKED)"
+fi
 mkdir -p "$PATCH_CACHE"
 [[ -f $PATCH_CACHE/$name ]] || cp --reflink=auto "$file" "$PATCH_CACHE/$name"
 urls=$url
@@ -93,7 +109,12 @@ if [[ $dropbox == on ]]; then
 elif [[ $which == live ]]; then
     say "NOT on Dropbox: SKHID_DROPBOX=off in $RELEASE_ENV"
 fi
-awk -F'\t' -v OFS='\t' -v name="$name" -v urls="$urls" '$1 == name { $4 = urls } { print }' "$folder/base.tsv" >"$work/base.tsv"
+awk -F'\t' -v OFS='\t' -v name="$name" -v urls="$urls" '$1 == name { $4 = urls } $1 ~ /^resources\.db\.patch_/ { $4 = "-" } { print }' "$folder/base.tsv" >"$work/base.tsv"
+others=$(awk -F'\t' -v keep="$PATCHES_URL/" '$1 ~ /^resources\.db\.patch_/ { n = split($4, u, " "); for (i = 1; i <= n; i++) if (index(u[i], keep) != 1 && u[i] !~ /^https:\/\/dl\.dropboxusercontent\.com\//) print "  " $1 ": " u[i] }' "$folder/base.tsv")
+if [[ -n $others ]]; then
+    say "retired with the base, at addresses no script deletes (the owner's to remove once the release is out):"
+    say "$others"
+fi
 mv "$work/base.tsv" "$target"
 grep '^#' "$PATCH_LIST" >"$work/patches.tsv" || true
 mv "$work/patches.tsv" "$PATCH_LIST"

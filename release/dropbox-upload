@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # usage: release/dropbox-upload [--dry-run] <file>...
+#        release/dropbox-upload [--dry-run] --delete <name>...
 #        release/dropbox-upload --login
 #
 # Puts each file on the owner's Dropbox, at $SKHID_DROPBOX_DIR/<name>
@@ -30,6 +31,9 @@
 # (https://www.dropbox.com/developers/apps): scoped access, its permissions
 # files.content.write, files.content.read, sharing.write, sharing.read.
 #
+#   --delete  deletes each named file of $SKHID_DROPBOX_DIR (a retired patch:
+#             release/retire-patches), its links with it; one not there is
+#             said and passed over.
 #   --login   makes the refresh token, once: says the page to open, reads the
 #             code it shows, and writes SKHID_DROPBOX_REFRESH_TOKEN into
 #             release.env (the app's key and secret must be there). Nothing
@@ -40,12 +44,13 @@
 . "$(dirname "$0")/lib.sh"
 
 PART=$((128 * 1024 * 1024))
-login=0 files=()
+login=0 delete=0 files=()
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --dry-run) DRY_RUN=1; shift ;;
     --login) login=1; shift ;;
+    --delete) delete=1; shift ;;
     -*) die "unknown option $1 (--help)" ;;
     *) files+=("$1"); shift ;;
     esac
@@ -87,7 +92,7 @@ fi
 folder=${SKHID_DROPBOX_DIR:-/patches}
 [[ $folder =~ ^(/[A-Za-z0-9._-]+)+$ ]] || die "SKHID_DROPBOX_DIR ($folder) must be /<folder> of plain characters"
 for file in "${files[@]}"; do
-    [[ -f $file ]] || die "$file: no such file"
+    ((delete)) || [[ -f $file ]] || die "$file: no such file"
     [[ ${file##*/} =~ ^[A-Za-z0-9._-]+$ ]] || die "${file##*/}: a name of letters, digits, . _ - only"
 done
 
@@ -152,6 +157,25 @@ address() {
     [[ $link =~ $form && ${BASH_REMATCH[2]} == "$name" ]] || die "Dropbox: a link of another form than expected for $path"
     printf 'https://dl.dropboxusercontent.com/scl/fi/%s/%s?rlkey=%s&dl=1\n' "${BASH_REMATCH[1]}" "$name" "${BASH_REMATCH[4]}"
 }
+
+if ((delete)); then
+    for file in "${files[@]}"; do
+        path=$folder/${file##*/}
+        if ((DRY_RUN)); then
+            say "[dry run] delete $path"
+            continue
+        fi
+        status=$(api files/delete_v2 "$(jq -cn --arg p "$path" '{path:$p}')")
+        if [[ $status == 200 ]]; then
+            say "$path: deleted"
+        elif [[ $status == 409 && $(why) == path_lookup/not_found* ]]; then
+            say "$path: not there"
+        else
+            die "Dropbox: $path cannot be deleted ($status: $(why))"
+        fi
+    done
+    exit 0
+fi
 
 for file in "${files[@]}"; do
     name=${file##*/} path=$folder/${file##*/}

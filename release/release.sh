@@ -208,6 +208,12 @@
 #   8. live only, after the record: release/publish-dht puts the torrent's
 #      signed item on the public DHT (for updaters that cannot reach the
 #      site; a failure is a warning: every updater that shares puts it again).
+#   9. live only, at the release that ships a base (base.tsv's revision is
+#      this release's): release/retire-patches deletes the patches the base
+#      is made of on the patches server and Dropbox and puts the base there
+#      in their room (release/upload-base --dropbox-only put it on Dropbox
+#      alone before the release). From then on a rollback would offer
+#      patches that are gone.
 # Stopped before the swap (a failure or Ctrl-C) at any point after the
 # lock: the maintenance cancelled when it was planned, the staged files
 # removed (the folder stays, state stopped), the image tag put back; the
@@ -1435,7 +1441,9 @@ urls_at_once() {
             [[ -n $name ]] || continue
             case $row in
             game) how=quick needed='' ;;
-            base) how='' needed=$PATCHES_URL/$name ;;
+            # The base of this release's own revision is on Dropbox alone until
+            # release/retire-patches (step 9) puts it on the patches server.
+            base) how='' needed=$( ((BASE_REV == ${rev:-0})) || printf '%s' "$PATCHES_URL/$name") ;;
             *) n=$((n + 1)) row=$n how='' needed=$PATCHES_URL/$name ;;
             esac
             {
@@ -2379,6 +2387,15 @@ else
     progress "8. the newest release's item on the public DHT (release/publish-dht)"
     if ! "$PUBLISH_DHT" --public-key "$work/signing.pub" "$work/skhid-rev$rev.torrent"; then
         say "WARNING: the DHT item was not put: release/publish-dht --public-key $work/signing.pub $work/skhid-rev$rev.torrent again by hand (the updaters that share put it too)"
+    fi
+    # The release that ships a base retires the patches it is made of: deleted on the patches
+    # server and Dropbox, then the base put on the patches server in their room (it was on
+    # Dropbox alone). Only now: a rollback before it still finds them.
+    if [[ -n $BASE_ROW ]] && ((BASE_REV == rev)); then
+        progress "9. the old patches retired, the base on $PATCHES_LABEL (release/retire-patches)"
+        if ! "$here/retire-patches" </dev/null; then
+            record_problem "the old patches are not all retired, or the base is not on $PATCHES_LABEL: release/retire-patches again (players have the base from Dropbox meanwhile)"
+        fi
     fi
 fi
 say

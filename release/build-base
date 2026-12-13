@@ -67,8 +67,9 @@ read_patch_list
 [[ -z $BASE_ROW ]] || die "$BASE_LIST names a base already (revision $BASE_REV): a base over a base is not built"
 [[ -n $LIST ]] || die "$PATCH_LIST names no patch: the stock db alone is no base"
 revision=${revision:-$LIST_TOP}
-is_revision "$revision" && ((revision >= LIST_TOP)) ||
+if ! is_revision "$revision" || ((revision < LIST_TOP)); then
     die "--revision $revision: a revision of 1 to 255, at least the list's highest ($LIST_TOP)"
+fi
 compact=$(compact_bin)
 bin=$(game_data_bin)
 cache_patches

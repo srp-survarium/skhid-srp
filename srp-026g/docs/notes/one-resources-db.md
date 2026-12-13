@@ -6,12 +6,12 @@ big"; "old players don't need to redownload the whole thing; for them this is ju
 script; new players get a single resources.db"; "we also get a chance to compact repeats that we
 have already".
 
-Release 95 is the first base (the owner, 2026-12-12: "start preparing compaction patch 95, its goal
+Release 96 is the first base (the owner, 2026-12-12: "start preparing compaction patch 95, its goal
 is to compact and remove all unused content and dedup, we also retire 0.69 map versions for now from
-it"). His rules for it: a player of any earlier revision ends with one compact `resources.db` of
-everything up to 95; a new player downloads that one file, never the stock db and patches; old
+it"; 2026-12-13: it is release 96, nothing else in it, of everything up to patch_95). His rules for
+it: a player of any earlier revision ends with one compact `resources.db` of everything up to 96; a new player downloads that one file, never the stock db and patches; old
 patches are retired later, and a folder whose way needs a patch no longer offered downloads the base
-whole; the numbers are not reset (the next patch is `patch_96`: "this incrementalism might solve some
+whole; the numbers are not reset (the next patch is `patch_97`: "this incrementalism might solve some
 problems in the future", over the earlier "reset patches"); with too little disk the player chooses
 between freeing space and trying again, and deleting the old resources to download the base, each
 with its size, never a half-made base, in every language the launcher has.
@@ -150,11 +150,14 @@ a path of the archives when the base is made. `build-content` neither compares n
 covers; over a base, the base's own rules say what players no longer have (a file made there is new
 to them, so taking a rule out again brings the files back in the next patch).
 
-Release 95 drops the 0.69 map versions (Rudnya, School, Vostok Radar Station and Cologne v0.69: their
+Release 96 drops the 0.69 map versions (Rudnya, School, Vostok Radar Station and Cologne v0.69: their
 projects, models, textures, material instances and Rudnya's water collision; 20,688 files, 1.42 GB of
 the base). Their configs and `maps_dict` rows stay, so history still names them; the server finds no
 project and offers none (`MapMode::is_playable`). Measured on revision 94's files: the stock db and
-74 patches, 30.96 GB; the base of revision 95, 17.73 GB (19.15 GB without the drops).
+74 patches, 30.96 GB; a base of them, 17.60 GB with every drop row (19.15 GB without them). At
+release 96 every patch the base is made of is retired: `base.tsv` names it with `-` for its URLs,
+`release/retire-patches` deletes it on the patches server and Dropbox after the swap and puts the base
+there in its room, and a folder that lacks any of them downloads the base.
 
 Not dropped, measured: what earlier pack versions left (build-content's "left", 33,613 files, 962 MB at
 their paths; 18,020 of them named by no live file, but they are the same bytes as their new versions:
@@ -163,7 +166,7 @@ their paths; 18,020 of them named by no live file, but they are the same bytes a
 ## The numbers after it
 
 Nothing is renumbered. The base of revision n holds the patches up to n (`build-base --revision`:
-the release's own when it ships no patch, as 95); the next release's patch
+the release's own when it ships no patch, as 96); the next release's patch
 is `resources.db.patch_<n+1>`, mounted over the base as before (the exe mounts `resources.db`, then
 each `patch_<m>` there, m from 1 to 255). `SRP_MIN_PATCH_REVISION` and the exe's revision byte are
 the release's, as at every release. The exe's required patches are the list's: those over the base.
