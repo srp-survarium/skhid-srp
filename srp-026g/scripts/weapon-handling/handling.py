@@ -286,12 +286,20 @@ def nearest_euler(r, like):
     return best[1]
 
 
+def donor_frame(t, length, donor_length, shift):
+    """Align a loop to the foot cycle. A one-shot (shift=None) includes its final pose."""
+    phase = t / length
+    if shift is not None:
+        phase = (phase + shift) % 1.0
+    return phase * donor_length
+
+
 class Retarget:
     """One made clip: `body` (0.26g's clip of the slot) with the handling bones as `donor` (the donor
     build's first-person clip of the slot, on `donor_rig`, by default `rig`) moves them from
     `donor_stance` (the donor's stance clip, frame 0), on `stance` (0.26g's). `added`, `donor_added`:
     the set's reference hands clips (their frame 0) in 0.26g and in the donor, or None. `shift`: the
-    donor's loop at the body's frame 0, a share of the loop (phase_shift)."""
+    donor's loop at the body's frame 0, a share of the loop (phase_shift). None for a one-shot."""
 
     def __init__(self, rig, body, donor, stance, donor_stance, added=None, shift=0.0, donor_rig=None,
                  donor_added=None):
@@ -322,15 +330,12 @@ class Retarget:
         r, p = self.added[bone]
         return final[bone][0] @ r.T, final[bone][1] - p
 
-    def donor_frame(self, t):
-        return ((t / self.body.length + self.shift) % 1.0) * self.donor.length
-
     def sample(self, t):
         """The body clip's local pose at frame t with the handling bones retargeted."""
         rig, s0, s1 = self.rig, self.stance, self.donor_stance
         base = self.body.local(t)
         local = self.final(base)
-        d_local = self.final(self.donor.local(self.donor_frame(t)), self.donor_added)
+        d_local = self.final(self.donor.local(donor_frame(t, self.body.length, self.donor.length, self.shift)), self.donor_added)
         ours, theirs = rig.world(local), self.donor_rig.world(d_local)
         eye, view = rig.eye(ours), self.donor_rig.eye(theirs)
         turn = eye[:3, :3]
@@ -384,11 +389,12 @@ class Retarget:
             base[bone] = self.less_added(local, bone)
         return base
 
-    def tracks(self, loop=True):
+    def tracks(self):
         """The handling bones' made tracks, {track index: (knots, points)}: sampled every STEP frames,
         each a curve through its samples with the samples' own slopes (clips.Channel.bezier). A loop's
         last sample is its first pose again, its angles on the turn the loop came round on (an arm
         near the XYZ turn's pole can come round a whole turn later: the same pose)."""
+        loop = self.shift is not None
         length = self.body.length
         count = int(round(length / STEP))
         times = [length * i / count for i in range(count + 1)]

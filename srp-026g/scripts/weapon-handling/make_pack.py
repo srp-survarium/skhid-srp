@@ -104,7 +104,7 @@ def groups_021(added, donor_added, donor_aimed):
 RUNS_021 = tuple(Slot(g, 6 * d + r, 3 * d + r) for g in ('stand', 'aimed_stand', 'crouch', 'aimed_crouch')
                  for d in range(1, 9) for r in (0, 1))
 V021 = Donor(
-    id='weapon-handling-021', version='1',
+    id='weapon-handling-021', version='2',
     description="0.21d's first-person weapon handling for the rifles' and pistols' runs, aimed and crouched "
                 "runs, and the rifles' sprints and on-site jumps, on 0.26g's movement clips "
                 "(scripts/weapon-handling/make_pack.py 021)",
@@ -181,15 +181,15 @@ def build(spec, port, donor, live, out):
             if slot.loop:
                 shift, likeness, unshifted = handling.phase_shift(rig, source, motion, donor_rig=donor_rig)
             else:
-                shift, likeness, unshifted = 0.0, math.nan, math.nan
+                shift, likeness, unshifted = None, math.nan, math.nan
             retarget = handling.Retarget(rig, source, motion, body(group.stance), donor_clip(group.donor_stance),
                                          group.added and body(group.added), shift, donor_rig,
                                          group.donor_added and donor_clip(group.donor_added))
-            made = handling.made_clip(source, retarget.tracks(slot.loop))
+            made = handling.made_clip(source, retarget.tracks())
             if files.setdefault(dest, made) != made:
                 raise ValueError(f'{dest}: two slots make it otherwise')
             report.append((dest.removeprefix(CLIPS), name.removeprefix(CLIPS), donor_name.removeprefix(spec.clips),
-                           source.length, motion.length, shift, likeness, unshifted, retarget.reach,
+                           source.length, motion.length, shift if slot.loop else math.nan, likeness, unshifted, retarget.reach,
                            1000 * retarget.short, math.degrees(retarget.error), 1000 * retarget.moved,
                            math.degrees(retarget.turned)))
             print(ROW % report[-1], file=sys.stderr, flush=True)

@@ -37,6 +37,20 @@ class Handling(unittest.TestCase):
                     self.assertEqual(s.donor_index, 3 * direction + role)
         self.assertEqual(total, check['count'])
 
+    def test_jump_and_landing_end_on_the_donor_final_pose(self):
+        for slot in make_pack.V021.sets[make_pack.RIFLES][2]:
+            if slot.group != 'jump':
+                continue
+            self.assertFalse(slot.loop)
+            length = 12 if slot.index % 4 else 24
+            for frame in (0, length - 0.25, length):
+                self.assertAlmostEqual(handling.donor_frame(frame, length, length, None), frame)
+
+    def test_sprint_resamples_and_wraps_even_without_a_phase_offset(self):
+        self.assertEqual(handling.donor_frame(9, 18, 22, 0.0), 11)
+        self.assertEqual(handling.donor_frame(18, 18, 22, 0.0), 0)
+        self.assertEqual(handling.donor_frame(9, 18, 22, 0.75), 5.5)
+
     def test_the_preview_ignores_padding_after_the_last_bone_index(self):
         # A vertex with two influences, then two bytes of exporter padding.
         vertex = struct.pack('<3f4Bf20x', 0, 0, 0, 2, 1, 255, 254, 0.75)

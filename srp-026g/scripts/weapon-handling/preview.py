@@ -152,7 +152,7 @@ class Scene:
                    (self.motion(self.pack, dest), self.rig, added, 'made')]
         if self.place:
             # the port again, the gun at rest with its grip on the donor's grip in the view: previews only
-            shift = handling.phase_shift(self.rig, body, donor, donor_rig=self.donor_rig)[0] if slot.loop else 0.0
+            shift = handling.phase_shift(self.rig, body, donor, donor_rig=self.donor_rig)[0] if slot.loop else None
             r = handling.Retarget(self.rig, body, donor, self.motion(self.live, g.stance),
                                   self.motion(self.donor, g.donor_stance, True),
                                   g.added and self.motion(self.live, g.added), shift, self.donor_rig, donor_added)

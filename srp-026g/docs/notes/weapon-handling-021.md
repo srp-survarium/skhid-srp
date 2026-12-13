@@ -1,7 +1,7 @@
 # 0.21d's first-person weapon handling (pack weapon-handling-021)
 
 Weapon View offers **0.21 animations**. It starts off. The content source is
-`$SKHID_PACKS_DIR/weapon-handling-021-1` from `scripts/weapon-handling/make_pack.py 021`.
+`$SKHID_PACKS_DIR/weapon-handling-021-2` from `scripts/weapon-handling/make_pack.py 021`.
 `weapon-handling-1.json` checks the 149 alternate clips against the final body clips.
 
 ## What 0.21d has (measured on its resources.db)
@@ -52,6 +52,10 @@ pistols' groups with the hands clips each build adds there (0.26g one for all; 0
 `aimed_idle` in the aimed groups, `wpn_tt_33`'s `idle.user_animations`). At rest the gun is where
 0.26g holds it in every group (every gun's hands clip, the hip-fire line and the aim stay right).
 
+The generator aligns the donor's loop with the 0.26g foot cycle. A jump or landing
+plays once. Pack 2 samples the donor's final pose at the end of each of those 18 clips.
+Pack 1 wrapped that sample to frame zero, introducing a turn of about 7 degrees.
+
 ## What the made clips do (make_pack's table, the largest of each kind)
 
 | kind (rifles; pistols alike) | clips | arm reach | chest short | fit | 0.21d's gun from its stance |
@@ -61,7 +65,7 @@ pistols' groups with the hands clips each build adds there (0.26g one for all; 0
 | crouched runs | 16 | 0.68 (0.91) | 0 | 0.1 deg | 33 mm, 12 deg |
 | crouched aimed runs | 16 | 0.63 (0.91) | 0 | 0.1 deg | 1 mm, 0.8 deg |
 | sprints (rifles) | 3 | 0.86 | 38 mm | 2.6 deg | 150 mm, 72 deg |
-| on-site jumps, landings (rifles) | 18 | 0.61 | 0 | 3.2 deg | 25 mm, 7 deg |
+| on-site jumps, landings (rifles) | 18 | 0.61 | 0 | 0.22 deg | 25 mm, 7 deg |
 
 0.21d's aimed runs hold the gun still in the view, and so do 0.26g's (the previews: under 0.3 mm
 in 0.26g, under 1 mm made): the aimed clips change only the arms and chest out of sight, nothing
@@ -82,6 +86,21 @@ the clip, mm right, up, forward; the port follows 0.21d within a few mm on the r
 The pistols' runs follow 0.21d less closely (the TT-33's forward run: 0.21d 32, 35, 7; port 20, 25,
 8): 0.21d's pistol grip is elsewhere on the gun than 0.26g's, so its turns about the grip move the
 muzzle less.
+
+### Comparison with the original 0.21d files
+
+For pack 2, the comparison sampled all 149 packed splines every quarter frame, including
+the last frame of each jump and landing. Each rig used its own camera and additive hands
+clip. Loops were aligned by foot phase. For each of the 15,354 sample pairs, the comparison
+measured the transform of the grip relative to its own stance in each build. The largest
+differences were 3.50 mm and 0.251° (rounded up). All 18 jump and landing endpoints
+matched to within 0.001 mm and 0.001°.
+
+This measures motion relative to the resting pose. The two builds still frame that pose
+differently. For example, during a forward run the AK-74N reference point above moved
+31.7 mm across and 33.4 mm vertically in 0.21d, compared with 31.7 and 33.5 mm in the port.
+The corresponding TT-33 values were 31.9 and 34.8 mm versus 20.1 and 24.9 mm. A sprint
+cycle still takes 18 frames in the port and 22 in the original.
 
 ## Not done, and why
 
@@ -126,16 +145,27 @@ The two slots already held identical resources for every converted entry. The pa
 checks that fact before it replaces the HUD path. Each pair keeps the original clip at +4 and
 the alternate at +0. The pack is shared by all clients. No selection is sent over the network.
 
-- The shared player resolver at 0x2D7C68 uses +4 for a first resource under
-  `animations/single/weapons/srp_handling_021/`. This restores the original evaluation for
-  both settings. Other pairs keep their first resource, including pairs whose two clips
-  already differed. The footstep callback identifies the movement family by the original
-  forward sprint (+8F8h), since the HUD path (+468h) now names the alternate.
-- At the start of a world tick, the game thread snapshots the preference for draw workers.
-  With the option off the game keeps its empty first-person delegate. When enabled the
-  first-person branch at 0x1F26A2 binds a member on the same registry. It selects +0 and
-  rejoins the engine at 0x1F18C8 to retain the selected clip. Dead players and an unnumbered
-  registry keep the default path. The body resolver and the collision model are unchanged.
+- New trees and restored trees take separate paths. In a new tree the converter at
+  0x399410 looks up the ID with both resources at 0x3997B0, then copies the first clip
+  directly. At 0x3997F3 we substitute the original just before the engine retains it.
+  For a restored tree, the player resolver at 0x2D7C68 reads the original at +4.
+  Both paths check the first clip's directory, `animations/single/weapons/srp_handling_021/`,
+  and leave unrelated pairs alone. The footstep callback recognizes the family by the
+  original forward sprint (+8F8h), since the HUD path (+468h) now names the alternate.
+- At the start of a world tick the game thread snapshots the preference for draw workers.
+  With the setting enabled, `mt_draw` at 0x247684 passes a distinct empty resolver by
+  reference for living players whose view already used the empty resolver. The normal
+  body resolver and the collision model are unchanged.
+- At 0x3B1985 the bone computer has both the resolver and the animation interval. Only
+  that distinct resolver can select an alternate. Its interval must have a numbered
+  registry, an in-range ID and a converted pair whose original matches the current
+  resource. The engine retains the selected clip at 0x3B19AA. Every other interval keeps
+  its own clip.
+- During the second map load the lobby can still draw after the new match has numbered
+  its registry. In the local crash the lobby item idle had a live resource, ID 0xFFFF
+  and a registry of 196 entries. The old first-person callback discarded that resource
+  and indexed by ID, crashing at 0x1F18C8. Replaying the draw from the dump in Unicorn
+  reproduced the fault and verified that the fixed draw retains the idle.
 - The additional pairs can split formerly shared IDs. Their representation in a world stays
   the same, but the ID assigned to an animation can change. The release must advance the
   minimum replay revision even for players who leave the checkbox off.
@@ -146,9 +176,11 @@ the alternate at +0. The pack is shared by all clients. No selection is sent ove
   pending settings in Ruffle, and checks the dictionaries.
 - `tools/check hud-options footsteps` runs the client code in Unicorn with a registered pair
   and independent resources for both slots. It checks the tick, both draw choices, reference
-  counts, a stock path, an absent name, inactive scenes and footstep timing.
+  counts, new and restored trees, the lobby idle during a second map load, invalid and stale
+  IDs, an absent name, registry reset and footstep timing.
 - The final content edit compares the duration, events, bone names and unchanged tracks of
   all 149 alternate clips against their movement slots after earlier edits.
 - In a local match, compare forward and sideways movement, crouched movement, sprint and
-  landing with the setting off and on. Check third person and a return to the lobby. The
+  landing with the setting off and on. Check third person, return to the lobby, then load
+  a second map without restarting the client. The
   offline measurements above do not establish how the live animation blend looks.
