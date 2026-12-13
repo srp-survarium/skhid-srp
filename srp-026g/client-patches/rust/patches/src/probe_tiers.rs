@@ -420,7 +420,9 @@ impl Draw {
                 panic!("probe_tiers: probe {index} of the sorted list starts the {other:?} tier inside the {group:?} tier's run")
             }
             (tiers @ Draw::Tiers { .. }, DrawEvent::Probe { .. }) => (tiers, Action::None),
-            (Draw::Native, DrawEvent::Done { .. }) => (Draw::Native, Action::None),
+            (Draw::Native, DrawEvent::Done { index, .. }) => {
+                panic!("probe_tiers: probe {index}'s loop end with no tier drawn (the gate passes it only in a tier)")
+            }
             (tiers @ Draw::Tiers { group, .. }, DrawEvent::Done { next: Some(next), .. }) if next == group => (tiers, Action::None),
             (Draw::Tiers { tier, group, first, targets }, DrawEvent::Done { index, next }) => match (tier.next(), next) {
                 (Some(run), _) => {
@@ -511,7 +513,7 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// next run, or the next tier.
 pub fn on_probe_done(ctx: &mut Context<'_>) -> Flow<vostok::ProbeTiersOnProbeDoneExit> {
     let event = match DRAW.read(ctx.thread()) {
-        Draw::Native => return Flow::Continue,
+        Draw::Native => unreachable!("probe_tiers: env_probes.done passes the gate only while a probe draw runs"),
         Draw::Vostok => DrawEvent::VostokDone,
         Draw::Tiers { .. } => {
             let at = probe_tiers::done_at(ctx);
@@ -687,8 +689,6 @@ mod tests {
             let (next, action) = draw.step(probe(i, None, targets));
             assert_eq!((next, action), (Draw::Native, Action::None));
             draw = next;
-            let (next, action) = draw.step(done(i, (i < 2).then_some(Group::Local)));
-            assert_eq!((next, action), (Draw::Native, Action::None));
         }
         assert_eq!(draw.technique(9, 0), 0);
     }
