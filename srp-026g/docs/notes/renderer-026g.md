@@ -1181,8 +1181,33 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
   generic0 lookup by distortion * mask. PROVEN (shader).
 - Volume fog (slot 21): exponential fog volumes, alpha = (1 - exp(-d * k)) * density, colour
   constant; lerp. PROVEN (shader tail).
-- Foreground (slot 22): first-person models via `stage_forward::execute_foreground` and
-  `stage_lights::execute_foreground` (vtable slot +8). LIKELY.
+- Foreground (slot 22). `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)
+  calls slots 15 and 16 through vtable +8 at 0x1AF38B and 0x1AF3A7. PROVEN.
+
+**First-person reticles (patch 386).** Slots 13 and 15 copy the view's forward list
+(+C4B8h, 0x1AB9BC) and drop water. Each draws the world and then the first person,
+selected in `render_forward_models` by the model's +114h or the surface's +63h
+(0x1AB410..0x1AB43B). The other argument selects one of two groups by the material's
++0Ch (0x1AB47E..0x1AB49A). The calls at 0x1ABB27 and 0x1ABDA0 each draw one
+first-person group. Slot 22 calls `stage_forward::execute_foreground` (0x1AB750)
+over the same list (0x1AB82C), this time drawing both first-person groups at
+0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
+and one after. A displacement at its screen position can separate them.
+
+`forward.reticle` at 0x1AB433 runs on the foreground branch only. Only the two
+early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
+joining the pass mismatch at 0x1AB570 with ESI still the current list slot.
+The late pass uses the same stage as slot 15, so testing the stage alone
+would also remove its dot. Glass, paint, lighting and the emission draw
+(6.2) retain their original paths.
+
+The material cook formats `resources/material_instances/%s.material`
+(0x1354E4, 0x9EE870) and copies the query key into the material name
+(0x135636..0x135654). `on_effect_ready` copies that key to the effects
+instance's inline string (0x136428..0x13643E, buffer +114h, 260 bytes).
+The aimed models of `weapon-modules@50` use three keys for the dot or
+ring, grid and red centre. `scope_reticle.rs` also recognises the older
+loc2 dot. An unknown or missing material keeps the original draw.
 
 ### 9.3 One-layer transparency (OLTA, `use_olta`)
 
@@ -1465,7 +1490,7 @@ game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur of
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
 
-**Accumulating resolve** (`temporal-aa@8` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
+**Accumulating resolve** (`temporal-aa@10` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
 "the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
 its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
 still view; in motion they decide per pixel and per frame whether the other sample may count, and
@@ -1534,6 +1559,30 @@ and the projection's offset the resolve reads were shown by a debug build drawin
 corner (each the place the rig's log has for that frame). Not seen: a moving character or the gun
 (no player in a capture), Windows, other GPUs, the pass's GPU time (it reads 32 texels a pixel, 40
 where the sub-pixel test runs; `@4` 30 and 38).
+
+**Idle animation** (`temporal-aa@10`, 2026-12-12). The owner saw intermittent blur as the lobby
+character idled. A skinned mesh writes the object flag and a zero vector even while the pose
+changes. With a fixed camera, `@8` could keep about nine tenths of the last pose at the same
+pixel whenever its colour still fit the new 3 × 3 neighbourhood.
+
+On those pixels the history lookup lands exactly on the texel. One load gives its colour.
+The other four reads sample the quadrants of a 3 × 3 tent shifted by the inverse screen jitter
+to line up with the current frame's tent. A change in the tent's Y raises the minimum share of
+the current frame up to 0.8. The tolerance accounts for quantization, local contrast and how
+much the centre's change differs from the tent's. The last term keeps a thin stitch hit by
+only some jitter samples from flashing. This also applies to held meshes in matches. The
+surrounding rings still guard against camera movement alone. Both history paths take five
+reads per pixel before the thin-detail test.
+
+Measured the two packs' DXBC under Wine D3D11 on the CPU, feeding the 8-bit result back over
+96 synthetic frames with all eight jitter positions (`private/taa-history-check/idle/`).
+Mean absolute error against the supersampled current pose fell from 12.15 to 8.03 levels for
+a swaying textured surface and from 5.68 to 4.48 for slower, lower-contrast motion. Mean
+frame-to-frame change at rest rose from 0.440 to 0.449 and 0.263 to 0.269 levels respectively.
+The largest steps at rest rose from 11 to 15 and 10 to 13. With identical history, the RGB
+control changed only flagged zero-vector pixels. With feedback, the thin-detail test also saw
+changes up to three pixels outside the mark in that sequence. Live lobby appearance and GPU
+cost remain unmeasured.
 
 ### 10.2 Motion blur
 

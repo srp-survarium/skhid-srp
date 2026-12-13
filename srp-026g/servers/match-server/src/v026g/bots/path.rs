@@ -1236,6 +1236,11 @@ impl FloorTests {
         out.into_iter()
     }
 
+    /// Whether `node` was asked and found open: a floor the search reached.
+    fn open(&self, node: NodeId) -> bool {
+        self.words[..self.len].get(node as usize / 32).is_some_and(|word| (word.get() >> ((node % 32) * 2)) & 3 == 3)
+    }
+
     /// `allowed`, with each floor's answer kept the first time it is asked (a floor past the grid's, asked each time).
     fn kept<'a>(&'a self, allowed: &'a impl Fn(NodeId) -> bool) -> impl Fn(NodeId) -> bool + 'a {
         move |node| {
@@ -1370,6 +1375,12 @@ impl Planning {
             self.exhausted = Some(Exhausted { answers, floors: self.search.expanded() });
         }
         Some(route)
+    }
+
+    /// [shut links] Whether the search reached `node`: its floor test asked it and let it through (a floor a link into it
+    /// was tried at; a search that ended with no way expanded every such floor).
+    pub fn reached(&self, node: NodeId) -> bool {
+        self.tested.open(node)
     }
 
     /// [bot CPU] The search's [`Exhausted`], once it ended over the whole grid with no way (taken).

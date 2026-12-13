@@ -31,10 +31,13 @@
 //! under 0.8 m caught (A165). Sharing the list among the bots is the ledger's C-T1:
 //! the placer could say it and the trap is a model on the floor.
 
+use std::sync::Arc;
+
+use mapdata::regions::ShutWalks;
 use mapdata::{NodeId, Vec3, WalkGrid};
 use survarium::v026g::match_msgs::traps::{PlacedTrap, TrapState};
 
-use super::traps::{FIELD_M, off_route_m};
+use super::traps::{FIELD_M, leg_passes_disc, off_route_m};
 use super::view::Place;
 
 /// A world's trap is the bot's promise if it lies this near, metres.
@@ -276,6 +279,9 @@ pub struct TrapField {
     /// [keep_off] How far round a disc the floors are shut, metres: [`FIELD_M`], or `TrapTuning::keep_off`'s `hard_m`
     /// ([`Self::reach`]; 0 in a default field, which has no discs).
     reach: f32,
+    /// [shut links] The off-mesh links between two open floors whose leg passes a disc nearer than the route check's clearance
+    /// for ends outside every disc ([`Self::links`]); none in a field made without them ([`Self::shutting_links`]).
+    links: Arc<TrapLinks>,
 }
 
 impl TrapField {
@@ -319,7 +325,15 @@ impl TrapField {
             ring_m: 0.0,
             stamp: 0,
             reach,
+            links: Arc::default(),
         }
+    }
+
+    /// [shut links] This field with the off-mesh links its discs shut ([`Self::links`]): for a field the route searches keep off
+    /// (the team's, the fallback's narrow one), not for the fields only read for their floors.
+    pub fn shutting_links(mut self, grid: &WalkGrid) -> Self {
+        self.links = Arc::new(TrapLinks::crossing(&self.discs, grid, self.reach, &self.shut));
+        self
     }
 
     /// The field of the standing traps in `list` with the ring of `ring_m` metres (0: none) round them.
@@ -329,7 +343,7 @@ impl TrapField {
 
     /// [keep_off] [`Self::of_ringed`] with the floors shut within `reach` of each trap (the ring outside that).
     pub fn of_ringed_within(list: &TrapList, grid: &WalkGrid, ring_m: f32, reach: f32) -> Self {
-        let mut field = Self::round_within(list.standing().map(|trap| trap.at).collect(), grid, reach);
+        let mut field = Self::round_within(list.standing().map(|trap| trap.at).collect(), grid, reach).shutting_links(grid);
         field.stamp = list.version();
 
         if ring_m > reach {
@@ -422,6 +436,103 @@ impl TrapField {
     pub fn reach(&self) -> f32 {
         self.reach
     }
+
+    /// [shut links] The off-mesh links the field's discs shut, by disc ([`TrapLinks`]); a search takes them through its filter
+    /// (`RouteFilter::shutting_trap_links`).
+    pub fn links(&self) -> &Arc<TrapLinks> {
+        &self.links
+    }
+}
+
+/// [shut links] The off-mesh links a trap field shuts to the route searches, one way, by disc. The route check refuses a leg that
+/// passes a disc nearer than [`TrapField::reach`] less the check's slack with an end on its floor
+/// ([`super::traps::route_keeps_clear`]), while the field shuts floors only: on level_07 a drop from a ledge into a pit, both
+/// ends 1.48 m or more from the trap at its foot and its leg 0.40 m off it, was the search's way again and again, refused each
+/// time (a bot of each play stood there 10-25 s). Walk, drop and jump links join neighbouring floors (0.71 m at most), which pass
+/// no disc nearer than the slack where both ends are open, so only the off-mesh links are looked at.
+///
+/// That clearance is the check's for ends outside the disc. With the body's feet or the goal within a disc's reach (in xz, at
+/// any height) the check holds the way to less (`clearance_leaving`, `clearance_for`: a body on a ledge above its own trap, a
+/// guard's spot 1.2-1.4 m from its trap), so [`Self::for_ends`] shuts a disc's link only where it passes nearer than the check's
+/// own need for those ends (`traps::clearance_need`): the search keeps off exactly the links the check would refuse.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct TrapLinks {
+    /// The discs that shut any link (ends outside them).
+    discs: Vec<DiscLinks>,
+    /// Every disc's links: what a search whose ends lie outside every disc keeps off. None: no link shut.
+    all: Option<Arc<ShutWalks>>,
+}
+
+/// [shut links] A disc of a [`TrapLinks`] and the links it shuts for ends outside it.
+#[derive(Clone, Debug, PartialEq)]
+struct DiscLinks {
+    at: Vec3,
+    /// Its field's reach, metres.
+    reach: f32,
+    /// The links with an end on its floor whose leg passes it nearer than its reach less the slack, each with how near (xz),
+    /// metres; sorted, each once.
+    links: Vec<((NodeId, NodeId), f32)>,
+}
+
+impl TrapLinks {
+    /// The links of the discs `discs` at `reach`, between floors outside `shut` (sorted, shut already).
+    fn crossing(discs: &[Vec3], grid: &WalkGrid, reach: f32, shut: &[NodeId]) -> Self {
+        let need = reach - super::traps::CLEAR_SLACK_M;
+        let open = |n: NodeId| shut.binary_search(&n).is_err();
+        let mut by_disc: Vec<DiscLinks> = discs.iter().map(|&at| DiscLinks { at, reach, links: Vec::new() }).collect();
+        if !discs.is_empty() {
+            for l in grid.off_links().iter().filter(|l| open(l.from) && open(l.to)) {
+                let (a, b) = (grid.position(l.from), grid.position(l.to));
+                for disc in by_disc.iter_mut().filter(|disc| leg_passes_disc(disc.at, a, b, need)) {
+                    disc.links.push(((l.from, l.to), off_route_m(&[a, b], disc.at)));
+                }
+            }
+        }
+        by_disc.retain(|disc| !disc.links.is_empty());
+        for disc in by_disc.iter_mut() {
+            disc.links.sort_unstable_by_key(|x| x.0);
+            disc.links.dedup_by(|x, y| x.0 == y.0);
+        }
+        Self::of(by_disc)
+    }
+
+    fn of(discs: Vec<DiscLinks>) -> Self {
+        let all = Self::merged(discs.iter().map(|disc| (disc, f32::INFINITY)));
+        Self { discs, all }
+    }
+
+    /// The links of each disc passing it nearer than its need.
+    fn merged<'a>(discs: impl Iterator<Item = (&'a DiscLinks, f32)>) -> Option<Arc<ShutWalks>> {
+        let pairs: Vec<(NodeId, NodeId)> =
+            discs.flat_map(|(disc, need)| disc.links.iter().filter(move |(_, pass)| *pass < need).map(|(link, _)| *link)).collect();
+        (!pairs.is_empty()).then(|| Arc::new(ShutWalks::shut_walks_of(pairs)))
+    }
+
+    /// Whether no link is shut.
+    pub fn is_empty(&self) -> bool {
+        self.all.is_none()
+    }
+
+    /// Every disc's links, for ends outside every disc (none: no link shut).
+    pub fn all(&self) -> Option<&ShutWalks> {
+        self.all.as_deref()
+    }
+
+    /// The links a search keeps off for a body with its feet at `feet` going to `goal` (none: not known, as outside every disc):
+    /// each disc's links that pass it nearer than the route check's need for those ends (`traps::clearance_need`). None: none.
+    pub fn for_ends(&self, feet: Option<Vec3>, goal: Option<Vec3>) -> Option<Arc<ShutWalks>> {
+        let full = |disc: &DiscLinks| disc.reach - super::traps::CLEAR_SLACK_M;
+        let need = |disc: &DiscLinks| super::traps::clearance_need(disc.at, feet, goal, disc.reach);
+        if self.discs.iter().all(|disc| need(disc) >= full(disc)) {
+            return self.all.clone();
+        }
+        Self::merged(self.discs.iter().map(|disc| (disc, need(disc))))
+    }
+
+    /// Both sets: a link shut by either.
+    pub fn and(&self, other: &Self) -> Self {
+        Self::of(self.discs.iter().chain(&other.discs).cloned().collect())
+    }
 }
 
 /// [#2081] The bench's promise -> world offsets: how far the trap a world confirms lies from the team's promise (the press's own
@@ -479,7 +590,7 @@ pub struct TeamTraps {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::route_filter::RouteFilter;
@@ -707,6 +818,107 @@ mod tests {
         let leg = |z: f32| [Vec3::new(20.0, 0.0, z), Vec3::new(30.0, 0.0, z)];
         assert!(field.hits(&leg(10.0 + 0.6)));
         assert!(!field.hits(&leg(10.0 + 0.8)));
+    }
+
+    /// [shut links] A walk-off drop from a lip 2 m down onto a floor 1.8 m past the edge (the gap test's world): the grid, and the
+    /// drop's floors (from, to).
+    pub(crate) fn lip_drop() -> (WalkGrid, NodeId, NodeId) {
+        use crate::v026g::bots::body::tests::floor;
+        use mapdata::{Body, Triangle, WalkerBehaviour};
+        let mut tris = Vec::new();
+        tris.extend(floor(0.0, 0.0, 10.0, 8.0, 4.0));
+        tris.extend(floor(10.75, 0.0, 11.0, 4.0, 0.5));
+        tris.extend(floor(11.8, 0.0, 20.0, 4.0, 2.0));
+        tris.push(Triangle { v: [Vec3::new(20.0, 2.0, 0.0), Vec3::new(24.0, 4.0, 0.0), Vec3::new(24.0, 4.0, 4.0)], walker: WalkerBehaviour::BySlope });
+        tris.push(Triangle { v: [Vec3::new(20.0, 2.0, 0.0), Vec3::new(24.0, 4.0, 4.0), Vec3::new(20.0, 2.0, 4.0)], walker: WalkerBehaviour::BySlope });
+        tris.extend(floor(24.0, 0.0, 26.0, 8.0, 4.0));
+        tris.extend(floor(10.0, 6.0, 24.0, 8.0, 4.0));
+        let grid = WalkGrid::build(&tris, [0.0, -1.0, 27.0, 9.0], 0.25, Body::default());
+        let drop = grid
+            .off_links()
+            .iter()
+            .find(|l| (grid.position(l.to).y - 2.0).abs() < 0.05 && grid.position(l.from).y > 3.9)
+            .unwrap_or_else(|| panic!("no drop from the lip: {:?}", grid.off_links()));
+        let (from, to) = (drop.from, drop.to);
+        (grid, from, to)
+    }
+
+    /// [shut links] With a trap under the lip's drop, on the landing's floor, both its ends open (the landing 1.6 m off, the lip on
+    /// another floor): the field shuts the link, as the grid has it (from the lip down), and neither floor; the route check refuses
+    /// that leg from far ends too, and a search between far ends keeps off it, also with the stuck walks a caller sets after the
+    /// trap links (`shutting_walks` replaces those only). A trap 4 m to the side shuts no link.
+    #[test]
+    fn a_drop_over_a_trap_between_two_open_floors_is_shut_as_a_link_and_its_floors_stay_open() {
+        use crate::v026g::bots::traps::{OWN_TRAP_CLEAR_M, route_keeps_clear};
+        let (grid, from, to) = lip_drop();
+        let (top, low) = (grid.position(from), grid.position(to));
+        let length = top.distance_xz(low);
+        assert!(length > 1.6, "a leg longer than the trap's offset: {length}");
+        let along = Vec3::new((top.x - low.x) / length, 0.0, (top.z - low.z) / length);
+        let trap = Vec3::new(low.x + along.x * 1.6, low.y, low.z + along.z * 1.6);
+        let field = TrapField::round_within(vec![trap], &grid, OWN_TRAP_CLEAR_M).shutting_links(&grid);
+        assert!(field.open(from) && field.open(to), "both ends open");
+        let all = field.links().all().expect("the links shut");
+        assert!(all.shut_walk_is(from, to), "{:?}", all.shut_walk_pairs());
+        // Each pair shut is a link of the grid, from its start to its end.
+        for &(a, b) in all.shut_walk_pairs() {
+            assert!(grid.off_links().iter().any(|l| l.from == a && l.to == b), "{a} -> {b} is no link the grid has");
+        }
+        // The check refuses the same leg, walked from far off to a goal far off.
+        let (far, goal) = (Vec3::new(0.0, 4.0, 2.0), Vec3::new(19.0, 2.0, 2.0));
+        assert!(!route_keeps_clear(&[top, low], &[trap], far, Some(goal), OWN_TRAP_CLEAR_M));
+        // A search between far ends keeps off it, with a stuck walk set after the trap links as well.
+        let far_n = grid.locate(far, 1.5).unwrap();
+        let stuck = (far_n, far_n + 1);
+        let filter = RouteFilter::open()
+            .shutting_trap_links(field.links())
+            .with_trap_ends(far, Some(goal))
+            .shutting_walks(Some(Arc::new(mapdata::regions::ShutWalks::shut_walks_of(vec![stuck]))));
+        let walks = filter.walks().expect("walks shut");
+        assert!(walks.shut_walk_is(from, to) && walks.shut_walk_is(stuck.0, stuck.1), "{:?}", walks.shut_walk_pairs());
+        // A search that reached the drop's start met a shut trap link; one that never came to any start did not.
+        assert!(filter.met_trap_links(|node| node == from));
+        assert!(!filter.met_trap_links(|_| false));
+        // A trap 4 m to the side shuts no link.
+        let side = TrapField::round_within(vec![trap + Vec3::new(0.0, 0.0, 4.0)], &grid, OWN_TRAP_CLEAR_M).shutting_links(&grid);
+        assert!(side.links().all().is_none_or(|all| !all.shut_walk_is(from, to)));
+    }
+
+    /// [shut links] A body on the lip 0.3 m (in xz) from its own trap 2 m below, the drop landing 2 m or more off it: the route check
+    /// lets the drop through from there (its clearance leaving the disc is the feet's own distance less the slack), so the search
+    /// from there keeps it open; from far off to a far goal, or to a guard's spot 1.3 m from the trap (the check's need 1.05 m, the
+    /// drop 0.3 m off), it is shut. For every link the field holds and each of those ends, the search's verdict is the check's.
+    #[test]
+    fn trap_links_are_shut_for_a_search_exactly_where_the_route_check_refuses_them() {
+        use crate::v026g::bots::traps::{OWN_TRAP_CLEAR_M, route_keeps_clear};
+        let (grid, from, to) = lip_drop();
+        let (top, low) = (grid.position(from), grid.position(to));
+        let length = top.distance_xz(low);
+        let along = Vec3::new((top.x - low.x) / length, 0.0, (top.z - low.z) / length);
+        // Behind the lip's edge, under it, on the landing's height.
+        let trap = Vec3::new(top.x + along.x * 0.3, low.y, top.z + along.z * 0.3);
+        let field = TrapField::round_within(vec![trap], &grid, OWN_TRAP_CLEAR_M).shutting_links(&grid);
+        assert!(field.open(from) && field.open(to), "both ends open");
+        let all = field.links().all().expect("the field's links");
+        assert!(all.shut_walk_is(from, to), "the field's links hold the drop");
+        let (far, goal) = (Vec3::new(0.0, 4.0, 2.0), Vec3::new(19.0, 2.0, 2.0));
+        let guard = Vec3::new(trap.x + along.x * 1.3, top.y, trap.z + along.z * 1.3);
+        let shut = |feet: Vec3, goal: Vec3, a: NodeId, b: NodeId| field.links().for_ends(Some(feet), Some(goal)).is_some_and(|w| w.shut_walk_is(a, b));
+        assert!(shut(far, goal, from, to), "far ends: shut");
+        assert!(!shut(top, goal, from, to), "from the lip: open");
+        assert!(shut(far, guard, from, to), "to the guard's spot: shut, the check's need 1.05 m");
+        for (feet, goal) in [(far, goal), (top, goal), (far, guard), (top, guard)] {
+            for &(a, b) in all.shut_walk_pairs() {
+                let refused = !route_keeps_clear(&[grid.position(a), grid.position(b)], &[trap], feet, Some(goal), OWN_TRAP_CLEAR_M);
+                assert_eq!(shut(feet, goal, a, b), refused, "link {a} -> {b}, feet {feet:?}, goal {goal:?}");
+            }
+        }
+        // Through the filter, by the ends it is given.
+        let walks = |feet: Vec3| RouteFilter::open().shutting_trap_links(field.links()).with_trap_ends(feet, Some(goal)).walks();
+        assert!(walks(top).is_none_or(|w| !w.shut_walk_is(from, to)));
+        assert!(walks(far).is_some_and(|w| w.shut_walk_is(from, to)));
+        // With no ends: as from far off.
+        assert!(RouteFilter::open().shutting_trap_links(field.links()).walks().is_some_and(|w| w.shut_walk_is(from, to)));
     }
 
     #[test]

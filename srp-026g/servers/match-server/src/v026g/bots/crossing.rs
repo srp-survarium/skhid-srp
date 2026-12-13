@@ -843,6 +843,10 @@ pub struct Found {
     pub crossed: bool,
     /// Whether the search finished on the unshut filter (drops/walks opened again), making `route: None` proof for the plays.
     pub was_unshut: bool,
+    /// [shut links] Whether the search it finished on, with no way, reached a link the own traps' links shut to it
+    /// (`RouteFilter::met_trap_links`):
+    /// `route: None` is then no proof, and the next search for the goal is the narrow fallback's (`traps::BotState::fallback_first`).
+    pub trap_links_shut: bool,
 }
 
 /// A bot's crossing state, by feature ([`super::features`]): the answer of its route search that went on over

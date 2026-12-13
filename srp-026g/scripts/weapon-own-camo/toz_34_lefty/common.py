@@ -18,7 +18,7 @@ SIZE = 2048
 
 
 def body():
-    return R.rifle_parts(PACK, MODEL)[0]
+    return R.right_handed(R.rifle_parts(PACK, MODEL))[0]
 
 
 def load(name):
