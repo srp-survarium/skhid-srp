@@ -3,7 +3,9 @@
 //! in line with the server's list, in pieces of the gate's pauses
 //! (`gate::watch`), so that the server is still watched meanwhile. Each file
 //! goes to `<file>.skhid-new` and on from there (`Range`), into its place
-//! once its SHA-256 is the list's. The launcher's bar shows the download
+//! once its SHA-256 is the list's; the ledger `bot-data.txt` names it from
+//! then on, and no longer from just before it is replaced or deleted
+//! (`updater_logic::bot_data`). The launcher's bar shows the download
 //! (state 9: launcher patch 20 keeps PLAY on); PLAY closes the launcher,
 //! which stops it, and the next start goes on. Nothing of it keeps PLAY
 //! off: a failure is logged and the step ends for this run.
@@ -19,7 +21,7 @@ use updater_logic::url::Url;
 use crate::http::{self, HttpError};
 use crate::install::Layout;
 use crate::log::log;
-use crate::win::{self, File};
+use crate::win::{self, Code, File};
 use crate::Session;
 
 const RECORD_FILE: &str = "updater_skhid.botdata";
@@ -31,20 +33,14 @@ const FILE_TRIES: u32 = 4;
 const RETRY_MS: u64 = 3000;
 const BUSY_MS: u64 = 15_000;
 
-/// The list as answered, and read.
-struct Listed {
-    bytes: Vec<u8>,
-    list: List,
-}
-
 enum Step {
     /// `GET /bot-data`.
     Ask { tries: u32 },
     /// Each listed file looked at (hashed when it changed); `fetch`: the
     /// ones to download, by their index in the list.
-    Look { listed: Listed, at: usize, fetch: Vec<usize> },
+    Look { list: List, at: usize, fetch: Vec<usize> },
     /// The downloads, in turn: the launcher's bar over all of them.
-    Fetch { listed: Listed, fetch: Vec<usize>, at: usize, tries: u32, done: u64, total: u64 },
+    Fetch { list: List, fetch: Vec<usize>, at: usize, tries: u32, done: u64, total: u64 },
     /// Nothing more this run.
     Done,
 }
@@ -55,6 +51,8 @@ pub struct BotData {
     idle_until: u64,
     record: Record,
     record_path: String,
+    /// The files in place, as `bot-data.txt` says them.
+    ledger: List,
     folder: String,
 }
 
@@ -71,13 +69,14 @@ impl BotData {
     pub fn new(layout: &Layout) -> Self {
         let record_path = format!("{}\\{RECORD_FILE}", layout.exe_dir);
         let record = win::read_file(&record_path, 4 << 20).map(|bytes| logic::parse_record(&bytes)).unwrap_or_default();
-        Self {
-            step: Step::Ask { tries: 0 },
-            idle_until: 0,
-            record,
-            record_path,
-            folder: format!("{}\\offline\\mapdata", layout.game_dir),
-        }
+        let folder = format!("{}\\offline\\mapdata", layout.game_dir);
+        // Written by this updater alone: none yet, or its lines.
+        let ledger = match win::read_file(&format!("{folder}\\{}", logic::LIST_FILE), logic::MAX_LIST) {
+            Ok(bytes) => logic::parse_list(&bytes).expect("bot-data.txt as this updater writes it"),
+            Err(code) if win::is_missing(code) => List::default(),
+            Err(code) => panic!("bot-data.txt cannot be read: {}", win::error_text(code)),
+        };
+        Self { step: Step::Ask { tries: 0 }, idle_until: 0, record, record_path, ledger, folder }
     }
 
     /// Works for `milliseconds` (or pauses, when there is nothing to do),
@@ -85,16 +84,18 @@ impl BotData {
     /// to stop.
     pub fn work(&mut self, session: &mut Session, server: &Url, site: &SiteRoute, milliseconds: u32) -> bool {
         let until = win::ticks() + u64::from(milliseconds);
+        // What is left of the piece: at most `milliseconds`.
+        let left = |to: u64, now: u64| (to - now) as u32;
         loop {
             let now = win::ticks();
             if now >= until {
                 return session.pump();
             }
             if matches!(self.step, Step::Done) {
-                return session.pause(u32::try_from(until - now).unwrap_or(u32::MAX));
+                return session.pause(left(until, now));
             }
             if now < self.idle_until {
-                if !session.pause(u32::try_from(self.idle_until.min(until) - now).unwrap_or(u32::MAX)) {
+                if !session.pause(left(self.idle_until.min(until), now)) {
                     return false;
                 }
                 continue;
@@ -118,58 +119,74 @@ impl BotData {
         match step {
             Step::Done => Next::Go(Step::Done),
             Step::Ask { tries } => self.ask(tries, session, server, site),
-            Step::Look { listed, at, mut fetch } => {
-                let Some(entry) = listed.list.entries.get(at) else {
+            Step::Look { list, at, mut fetch } => {
+                let Some(entry) = list.entries.get(at) else {
                     if fetch.is_empty() {
-                        self.finish(&listed);
+                        log!("bot data: every listed file is in place");
                         return Next::Go(Step::Done);
                     }
-                    let total = fetch.iter().map(|&index| listed.list.entries[index].size).sum();
-                    log!("bot data: {} of {} files to download, {} MB", fetch.len(), listed.list.entries.len(), total >> 20);
+                    let total = fetch.iter().map(|&index| list.entries[index].size).sum();
+                    log!("bot data: {} of {} files to download, {} MB", fetch.len(), list.entries.len(), total >> 20);
                     session.state(state::DOWNLOADING);
                     session.begin_progress();
-                    return Next::Go(Step::Fetch { listed, fetch, at: 0, tries: 0, done: 0, total });
+                    return Next::Go(Step::Fetch { list, fetch, at: 0, tries: 0, done: 0, total });
                 };
                 let place = self.place(&entry.path);
                 let found = win::identity(&place).ok();
-                match logic::look(entry, found, &self.record) {
-                    Look::Keep => {}
-                    Look::Fetch => fetch.push(at),
+                let in_place = match logic::look(entry, found, &self.record) {
+                    Look::Keep => true,
+                    Look::Fetch => false,
                     Look::Hash => match win::hash_file_identity(&place, &mut |_| session.pump()) {
                         Ok((size, sha256, Some(identity))) if logic::is_listed(entry, size, &sha256) => {
                             self.record.set(&entry.path, sha256, identity);
                             self.save_record();
+                            true
                         }
-                        Ok(_) => {
+                        Ok((_, _, Some(_))) => {
                             log!("bot data: {} is not the listed file: downloaded again", entry.path.as_str());
-                            fetch.push(at);
+                            false
                         }
-                        Err(_) if session.stopped() => return Next::Paused(Step::Look { listed, at, fetch }),
+                        Ok((_, _, None)) => {
+                            log!("bot data: {} changed while it was read: downloaded again", entry.path.as_str());
+                            false
+                        }
+                        Err(_) if session.stopped() => return Next::Paused(Step::Look { list, at, fetch }),
                         Err(code) => {
                             log!("bot data: {} cannot be read ({}): downloaded again", entry.path.as_str(), win::error_text(code));
-                            fetch.push(at);
+                            false
                         }
                     },
+                };
+                // The ledger names it only as the listed file, checked.
+                let ledger = if in_place {
+                    self.enter(entry)
+                } else {
+                    fetch.push(at);
+                    self.leave(&entry.path)
+                };
+                if let Err(code) = ledger {
+                    log!("bot data: {} cannot be written: {}: no more this run", logic::LIST_FILE, win::error_text(code));
+                    return Next::Go(Step::Done);
                 }
-                Next::Go(Step::Look { listed, at: at + 1, fetch })
+                Next::Go(Step::Look { list, at: at + 1, fetch })
             }
-            Step::Fetch { listed, fetch, at, tries, done, total } => {
+            Step::Fetch { list, fetch, at, tries, done, total } => {
                 let Some(&index) = fetch.get(at) else {
-                    self.finish(&listed);
+                    log!("bot data: every listed file is in place");
                     end_bar(session);
                     return Next::Go(Step::Done);
                 };
-                let entry = &listed.list.entries[index];
+                let entry = &list.entries[index];
                 session.send(ToLauncher::FileOf(FileOf::at(at, fetch.len())));
                 match self.fetch(entry, session, server, site, until, done, total) {
                     Fetched::Whole => {
-                        Next::Go(Step::Fetch { at: at + 1, tries: 0, done: done + entry.size, listed, fetch, total })
+                        Next::Go(Step::Fetch { at: at + 1, tries: 0, done: done + entry.size, list, fetch, total })
                     }
-                    Fetched::Paused => Next::Paused(Step::Fetch { listed, fetch, at, tries, done, total }),
-                    Fetched::Busy => Next::Later(Step::Fetch { listed, fetch, at, tries, done, total }, BUSY_MS),
+                    Fetched::Paused => Next::Paused(Step::Fetch { list, fetch, at, tries, done, total }),
+                    Fetched::Busy => Next::Later(Step::Fetch { list, fetch, at, tries, done, total }, BUSY_MS),
                     Fetched::Failed(why) if tries + 1 < FILE_TRIES => {
                         log!("bot data: {}: {why} (try {} of {FILE_TRIES})", entry.path.as_str(), tries + 1);
-                        Next::Later(Step::Fetch { listed, fetch, at, tries: tries + 1, done, total }, RETRY_MS)
+                        Next::Later(Step::Fetch { list, fetch, at, tries: tries + 1, done, total }, RETRY_MS)
                     }
                     Fetched::Failed(why) | Fetched::Disk(why) => {
                         log!("bot data: {}: {why}: no more this run (PLAY is not held up)", entry.path.as_str());
@@ -208,13 +225,11 @@ impl BotData {
             }
         };
         log!("bot data: {} files, {} MB listed", list.entries.len(), list.total() >> 20);
-        let listed = Listed { bytes, list };
-        // The list file says the files are in place: not while they change.
-        let list_file = self.list_file();
-        if win::read_file(&list_file, logic::MAX_LIST).ok().as_deref() != Some(&listed.bytes[..]) {
-            let _ = win::delete(&list_file);
-        }
-        for path in logic::stale(&listed.list, &self.record) {
+        for path in logic::stale(&list, &self.ledger) {
+            if let Err(code) = self.leave(&path) {
+                log!("bot data: {} cannot be written: {}: no more this run", logic::LIST_FILE, win::error_text(code));
+                return Next::Go(Step::Done);
+            }
             let place = self.place(&path);
             for file in [format!("{place}{}", logic::PARTIAL), place] {
                 match win::delete(&file) {
@@ -226,7 +241,7 @@ impl BotData {
             self.record.remove(&path);
         }
         self.save_record();
-        Next::Go(Step::Look { listed, at: 0, fetch: Vec::new() })
+        Next::Go(Step::Look { list, at: 0, fetch: Vec::new() })
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -273,16 +288,19 @@ impl BotData {
             }
             Err(error) => return Fetched::Failed(format!("{error:?}")),
         }
-        match win::hash_file_with(&partial, &mut |_| session.pump()) {
-            Ok((size, sha256)) if logic::is_listed(entry, size, &sha256) => {
+        match win::hash_file_identity(&partial, &mut |_| session.pump()) {
+            Ok((size, sha256, identity)) if logic::is_listed(entry, size, &sha256) => {
+                // Moved, the file keeps its ID, size and time.
+                let identity = identity.expect("the download, which nothing else writes");
+                // Its line went when it was found not in place (`Look`).
                 if let Err(code) = win::rename(&partial, &place, true) {
                     return Fetched::Disk(format!("{place} cannot be put in place: {}", win::error_text(code)));
                 }
-                match win::identity(&place) {
-                    Ok(identity) => self.record.set(&entry.path, sha256, identity),
-                    Err(_) => self.record.remove(&entry.path),
-                }
+                self.record.set(&entry.path, sha256, identity);
                 self.save_record();
+                if let Err(code) = self.enter(entry) {
+                    return Fetched::Disk(format!("{} cannot be written: {}", logic::LIST_FILE, win::error_text(code)));
+                }
                 Fetched::Whole
             }
             Ok(_) => {
@@ -294,26 +312,27 @@ impl BotData {
         }
     }
 
-    /// Every listed file is in place: the list goes beside them.
-    fn finish(&self, listed: &Listed) {
-        let list_file = self.list_file();
-        if win::read_file(&list_file, logic::MAX_LIST).ok().as_deref() == Some(&listed.bytes[..]) {
-            log!("bot data: every listed file is in place");
-            return;
-        }
-        let written = win::create_folders(&self.folder).and_then(|()| win::write_file(&list_file, &listed.bytes));
-        match written {
-            Ok(()) => log!("bot data: every listed file is in place: {} written", logic::LIST_FILE),
-            Err(code) => log!("bot data: {list_file} cannot be written: {}", win::error_text(code)),
-        }
+    /// The ledger: `entry` is in place.
+    fn enter(&mut self, entry: &Entry) -> Result<(), Code> {
+        if self.ledger.put(entry) { self.save_ledger() } else { Ok(()) }
+    }
+
+    /// The ledger: the file at `path` is about to be replaced or deleted.
+    fn leave(&mut self, path: &BotPath) -> Result<(), Code> {
+        if self.ledger.remove(path) { self.save_ledger() } else { Ok(()) }
+    }
+
+    /// Written beside and moved over: `srp_offline` reads it whole.
+    fn save_ledger(&self) -> Result<(), Code> {
+        let ledger = format!("{}\\{}", self.folder, logic::LIST_FILE);
+        let new = format!("{ledger}{}", logic::PARTIAL);
+        win::create_folders(&self.folder)?;
+        win::write_file(&new, &logic::write_list(&self.ledger))?;
+        win::rename(&new, &ledger, true)
     }
 
     fn place(&self, path: &BotPath) -> String {
         format!("{}\\{}", self.folder, path.windows())
-    }
-
-    fn list_file(&self) -> String {
-        format!("{}\\{}", self.folder, logic::LIST_FILE)
     }
 
     fn save_record(&self) {

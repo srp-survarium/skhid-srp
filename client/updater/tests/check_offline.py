@@ -15,6 +15,8 @@ Checks:
 - no server known: no sync, `serve` alone;
 - a relay build (updater_skhid.relay): the direct address on Automatic;
 - a server that cannot start: no game, the box, exit 1;
+- a folder PLAY refuses (its patches not ready): PLAY's box, exit 1;
+- a relay file PLAY refuses: its box, exit 1;
 - no srp_offline.exe: the box, exit 1, nothing started.
 Keeps its temporary directory as evidence on failure.
 """
@@ -35,7 +37,7 @@ def main():
     here = Path(__file__).resolve().parent
     root = Path(tempfile.mkdtemp(prefix='skhid-offline-test-', dir='/tmp'))
     env = dict(os.environ, WINEPREFIX=str(root / 'prefix'), WINEDEBUG='-all',
-               WINEDLLOVERRIDES='winemenubuilder.exe=d', SKHID_TEST_BOXES='ok,ok,ok,ok')
+               WINEDLLOVERRIDES='winemenubuilder.exe=d', SKHID_TEST_BOXES='ok,ok,ok,ok,ok,ok,ok,ok')
     env.pop('WINEARCH', None)
     game = root / 'Skhid' / 'game'
     x86 = game / 'binaries' / 'x86'
@@ -44,6 +46,9 @@ def main():
     shutil.copy2(here.parent / 'exe/target/i686-pc-windows-msvc/release/updater_skhid.exe', x86 / 'updater_skhid.exe')
     shutil.copy2(fake, x86 / 'survarium_skhid.exe')
     (game / 'resources.db').write_bytes(b'stand-in')
+    (x86 / 'updater_skhid.patches').write_text('{}')
+    status = x86 / 'updater_skhid.patches.status'
+    status.write_text('ready\r\n')
     server = x86 / 'srp_offline.exe'
     synced, served, stopped = (x86 / f'srp_offline.exe.{n}.txt' for n in ('started', 'serve', 'stopped'))
     played = x86 / 'survarium_skhid.exe.started.txt'
@@ -88,8 +93,17 @@ def main():
     (x86 / 'updater_skhid.relay').write_text('direct.example:47234\n192.0.2.7:47234\n')
     offline('-minimum_resources_memory_size=768')
     assert command(synced) == f'{quoted} sync --real direct.example:47234', command(synced)
+    (x86 / 'updater_skhid.relay').write_text('direct.example:47234\n')
+    offline('-minimum_resources_memory_size=768', expected=1)
+    assert command(synced) is None and not served.exists() and 'Invalid updater_skhid.relay' in log(), log()
     (x86 / 'updater_skhid.relay').unlink()
-    print('ok: a relay build: the direct address')
+    print('ok: a relay build: the direct address; a relay file PLAY refuses')
+
+    status.unlink()
+    offline('-minimum_resources_memory_size=768', expected=1)
+    assert not served.exists() and 'NOT READY' in log(), log()
+    status.write_text('ready\r\n')
+    print('ok: a folder PLAY refuses')
 
     (x86 / 'srp_offline.exe.fail').write_bytes(b'')
     offline('-minimum_resources_memory_size=768', expected=1)

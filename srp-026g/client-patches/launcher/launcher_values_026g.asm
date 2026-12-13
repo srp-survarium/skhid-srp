@@ -2124,12 +2124,10 @@ offline_made:
 .each:  mov     ebp, [ebx + offline_slots + edi*4]
         mov     eax, [esi + ebp]
         call    offline_picture
-        test    eax, eax
-        jz      .keep                   ; none: PLAY's, uncut
         xchg    eax, [esi + ebp]
         push    eax
         call    [ebx + IAT_DeleteObject]
-.keep:  mov     eax, [esi + ebp]
+        mov     eax, [esi + ebp]
         mov     [esp + 32 + 4 + 12 + edi*4], eax
         inc     edi
         cmp     edi, 3
@@ -2139,7 +2137,7 @@ offline_made:
 
 ; eax = one of PLAY's pictures, ebx = DELTA -> eax = a new picture of the
 ; button's size (OFFLINE_RECT): PLAY's left part, and PLAY's right frame
-; where the button ends; 0 when none was made. esi, edi, ebp kept.
+; where the button ends. esi, edi, ebp kept.
 CUT_RECT                equ 0           ; locals: 0, 0, the button's width, height
 CUT_SOURCE              equ 16          ; PLAY's picture
 CUT_NEW                 equ 20
@@ -2167,8 +2165,6 @@ offline_picture:
         call    CROP_PICTURE            ; the left part
         add     esp, 4
         mov     [esp + CUT_NEW], eax
-        test    eax, eax
-        jz      .done
         push    0
         call    [ebx + IAT_CreateCompatibleDC]
         mov     [esp + CUT_FROM], eax
@@ -2208,7 +2204,7 @@ offline_picture:
         call    [ebx + IAT_DeleteDC]
         push    dword [esp + CUT_FROM]
         call    [ebx + IAT_DeleteDC]
-.done:  mov     eax, [esp + CUT_NEW]
+        mov     eax, [esp + CUT_NEW]
         add     esp, CUT_LOCALS
         pop     ebp
         pop     edi
@@ -2275,9 +2271,7 @@ offline_click:
         cmp     eax, MAX_PATH
         jae     .failed                 ; cut short
         lea     ecx, [edi + eax*2]
-.back:  cmp     ecx, edi
-        je      .failed
-        sub     ecx, 2
+.back:  sub     ecx, 2
         cmp     word [ecx], '\'
         jne     .back
         mov     word [ecx], 0           ; the folder

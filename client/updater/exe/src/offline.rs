@@ -1,14 +1,14 @@
 //! OFFLINE (launcher patch 19): `srp_offline.exe` and the game against it,
 //! in the order of `updater_logic::offline`'s machine. Here are only its
-//! processes, the port probe and the waiting box; every choice is the
-//! machine's. Also PLAY's sync in the background ([`sync_beside_play`]).
-use std::io::ErrorKind;
+//! processes and the waiting box; every choice is the machine's. Also
+//! PLAY's sync in the background ([`sync_beside_play`]).
+use std::io::{BufRead, BufReader};
 use std::os::windows::process::CommandExt;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{self, Sender};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use updater_logic::offline::{self as logic, Action, Ended, Event, Offline, Outcome, Phase};
 use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, GetCurrentThreadId};
@@ -19,7 +19,7 @@ use windows_sys::Win32::UI::WindowsAndMessaging::{
 
 use crate::install::Layout;
 use crate::log::log;
-use crate::{exit, leftover, play, route, text, win};
+use crate::{exit, leftover, patches, play, route, text, win};
 
 /// The waiting box's title: the box is found by it.
 const BOX_TITLE: &str = "Skhid offline";
@@ -35,26 +35,32 @@ pub fn run(play_arguments: &[String]) -> u32 {
     crate::log::start(&layout);
     log!("---- updater {} offline in {}", env!("CARGO_PKG_VERSION"), layout.exe_dir);
     let language = win::documents().as_deref().and_then(win::game_language).unwrap_or(0);
+    // The folders PLAY refuses, with its words; and the server of its own.
+    if let Err(message) = patches::ready(&layout) {
+        crate::message_box(&message);
+        return exit::FAILED;
+    }
     let server = format!("{}\\{}", layout.exe_dir, logic::SERVER);
-    let game = format!("{}\\survarium_skhid.exe", layout.exe_dir);
-    for (path, name) in [
-        (&game, "game\\binaries\\x86\\survarium_skhid.exe"),
-        (&format!("{}\\resources.db", layout.game_dir), "game\\resources.db"),
-        (&server, "game\\binaries\\x86\\srp_offline.exe"),
-    ] {
-        if !win::exists(path) {
-            log!("offline: {path} is missing");
-            crate::message_box(&logic::missing(language, name));
+    if !win::exists(&server) {
+        log!("offline: {server} is missing");
+        crate::message_box(&logic::missing(language, "game\\binaries\\x86\\srp_offline.exe"));
+        return exit::FAILED;
+    }
+    let real = match real_server(play_arguments) {
+        Ok(real) => real,
+        Err(message) => {
+            log!("offline: {message}");
+            crate::message_box(message);
             return exit::FAILED;
         }
-    }
+    };
+    let game = format!("{}\\survarium_skhid.exe", layout.exe_dir);
     while !leftover::close(&game) {
         if !crate::retry_box(text::TITLE, updater_logic::leftover::cannot_close(Some(language))) {
             log!("offline: an earlier game of this folder still runs: not started");
             return exit::FAILED;
         }
     }
-    let real = real_server(play_arguments);
     match &real {
         Some(address) => log!("offline: the real server {address}"),
         None => log!("offline: no real server known: signs in locally only, no sync"),
@@ -68,7 +74,6 @@ pub fn run(play_arguments: &[String]) -> u32 {
         language,
         events: mpsc::channel(),
         input: None,
-        probing: Arc::new(AtomicBool::new(false)),
     };
     let waiting = WaitingBox::show(language, run.events.0.clone());
     let (mut state, first) = Offline::start(run.real.is_some());
@@ -78,9 +83,7 @@ pub fn run(play_arguments: &[String]) -> u32 {
         if let Offline::Done(outcome) = &state {
             break outcome.clone();
         }
-        let Ok(event) = run.events.1.recv() else {
-            break Outcome::Failed;
-        };
+        let event = run.events.1.recv().expect("`run` holds a sender");
         log!("offline: {event:?}");
         let (next, action) = state.on(event);
         state = next;
@@ -89,7 +92,6 @@ pub fn run(play_arguments: &[String]) -> u32 {
             run.act(action);
         }
     };
-    run.probing.store(false, Ordering::Relaxed);
     log!("offline: {outcome:?}");
     match outcome {
         Outcome::Played | Outcome::Cancelled => exit::OK,
@@ -98,33 +100,21 @@ pub fn run(play_arguments: &[String]) -> u32 {
 }
 
 /// The real server's address: the route PLAY would take (a relay build),
-/// else the one PLAY's arguments name.
-fn real_server(play_arguments: &[String]) -> Option<String> {
-    match play::config() {
-        Ok(Some(config)) => Some(
-            logic::real_server(
-                route::choice(),
-                route::played(),
-                &config.direct.address(),
-                &config.relay.address(),
-            )
-            .to_string(),
+/// else the one PLAY's arguments name. `Err`: the relay's file PLAY refuses.
+fn real_server(play_arguments: &[String]) -> Result<Option<String>, &'static str> {
+    Ok(match play::config()? {
+        Some(config) => Some(
+            logic::real_server(route::choice(), route::played(), &config.direct.address(), &config.relay.address())
+                .to_string(),
         ),
-        Ok(None) => logic::named_server(play_arguments).map(String::from),
-        Err(message) => {
-            log!("offline: {message}");
-            logic::named_server(play_arguments).map(String::from)
-        }
-    }
+        None => logic::named_server(play_arguments).map(String::from),
+    })
 }
 
 /// PLAY: the offline rewards waiting go to `real` in the background, never
 /// holding the game up (`srp_offline.exe` serialises its runs itself).
 pub fn sync_beside_play(layout: &Layout, real: &str) {
     let server = format!("{}\\{}", layout.exe_dir, logic::SERVER);
-    if !win::exists(&server) {
-        return;
-    }
     match server_command(&server, layout, "sync", Some(real)).spawn() {
         Ok(_) => log!("play: {} sync --real {real} started", logic::SERVER),
         Err(e) => log!("play: {} sync not started: {e}", logic::SERVER),
@@ -156,8 +146,6 @@ struct Running<'a> {
     events: (Sender<Event>, mpsc::Receiver<Event>),
     /// The server's standard input: closed, the server stops and saves.
     input: Option<ChildStdin>,
-    /// The port probe goes on while this is set.
-    probing: Arc<AtomicBool>,
 }
 
 impl Running<'_> {
@@ -183,17 +171,21 @@ impl Running<'_> {
             }
             Action::StartServer => {
                 let mut command = server_command(self.server, self.layout, "serve", self.real.as_deref());
-                match command.stdin(Stdio::piped()).spawn() {
+                match command.stdin(Stdio::piped()).stdout(Stdio::piped()).spawn() {
                     Ok(mut child) => {
                         self.input = child.stdin.take();
+                        let said = child.stdout.take().expect("its standard output, piped");
+                        // It says `ready` once it listens; its output ends
+                        // as it exits.
                         std::thread::spawn(move || {
-                            let ended = match child.wait() {
-                                Ok(status) => Ended::of_code(status.code().unwrap_or(-1)),
-                                Err(e) => Ended::NotRun(e.to_string()),
-                            };
-                            let _ = events.send(Event::ServerEnded(ended));
+                            for line in BufReader::new(said).lines().map_while(Result::ok) {
+                                if line.trim_end() == logic::READY {
+                                    let _ = events.send(Event::Listening);
+                                }
+                            }
+                            let status = child.wait().expect("a child of this process");
+                            let _ = events.send(Event::ServerEnded(Ended::of_code(status.code().unwrap_or(-1))));
                         });
-                        self.probe();
                     }
                     Err(e) => {
                         let _ = events.send(Event::ServerEnded(Ended::NotRun(e.to_string())));
@@ -201,7 +193,6 @@ impl Running<'_> {
                 }
             }
             Action::StartGame => {
-                self.probing.store(false, Ordering::Relaxed);
                 let game = Command::new(self.game)
                     .args(&self.game_arguments)
                     .current_dir(&self.layout.exe_dir)
@@ -221,34 +212,11 @@ impl Running<'_> {
                     }
                 }
             }
-            Action::StopServer => {
-                self.probing.store(false, Ordering::Relaxed);
-                self.input = None;
-            }
+            Action::StopServer => self.input = None,
             Action::Tell(failure) => {
-                self.probing.store(false, Ordering::Relaxed);
                 crate::message_box(&logic::failure(self.language, &failure));
             }
         }
-    }
-
-    /// Asks the login port twice a second until it accepts.
-    fn probe(&self) {
-        self.probing.store(true, Ordering::Relaxed);
-        let (probing, events) = (self.probing.clone(), self.events.0.clone());
-        std::thread::spawn(move || {
-            let address = logic::LOGIN.parse().expect("a socket address");
-            while probing.load(Ordering::Relaxed) {
-                match std::net::TcpStream::connect_timeout(&address, Duration::from_millis(500)) {
-                    Ok(_) => {
-                        let _ = events.send(Event::Listening);
-                        return;
-                    }
-                    Err(e) if e.kind() == ErrorKind::TimedOut => {}
-                    Err(_) => win::sleep(500),
-                }
-            }
-        });
     }
 }
 
@@ -272,7 +240,7 @@ impl WaitingBox {
             let owner = unsafe { GetCurrentThreadId() };
             let closed = AtomicBool::new(false);
             let ours = AtomicBool::new(false);
-            let answer = std::thread::scope(|scope| {
+            std::thread::scope(|scope| {
                 scope.spawn(|| {
                     let shown = || {
                         // SAFETY: both strings are zero-ended UTF-16 that outlive the calls.
@@ -311,7 +279,7 @@ impl WaitingBox {
                 let first = phase_of(shared.load(Ordering::Relaxed)).map_or_else(String::new, &words);
                 let body = win::wide(&first);
                 // SAFETY: both strings are zero-ended UTF-16 that outlive the call.
-                let answer = unsafe {
+                unsafe {
                     MessageBoxW(
                         core::ptr::null_mut(),
                         body.as_ptr(),
@@ -320,12 +288,8 @@ impl WaitingBox {
                     )
                 };
                 closed.store(true, Ordering::Relaxed);
-                answer
             });
-            // 0: Windows showed no box (no desktop): nothing to cancel.
-            if answer == 0 {
-                log!("offline: the waiting box could not be shown");
-            } else if !ours.load(Ordering::Relaxed) {
+            if !ours.load(Ordering::Relaxed) {
                 let _ = events.send(Event::Cancelled);
             }
         });

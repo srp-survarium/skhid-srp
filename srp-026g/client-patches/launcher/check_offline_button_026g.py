@@ -12,8 +12,7 @@ Checks:
 - launcher_form's Facebook control (0x1AE61) gets PLAY's three pictures cut
   to the button's size: each the left part, PLAY's right frame copied to
   where the button ends, the new picture in its slot and PLAY's copy deleted;
-  a picture that could not be cut stays PLAY's; transparent_control gets
-  them, its other arguments and registers as they were;
+  transparent_control gets them, its other arguments and registers as they were;
 - draw_button_texts' CREATE ACCOUNT caption (0x1BA64) is OFFLINE's in the
   launcher's language, centred in PLAY's colour into the button's three
   pictures, its font made and deleted, every register and the stack kept;
@@ -56,11 +55,11 @@ T.HELPERS[0x12548] = ('control', 8)
 
 
 class Offline(R.Relay):
-    def __init__(self, data, delta, folder=FOLDERS[0], started=True, crops=True):
+    def __init__(self, data, delta, folder=FOLDERS[0], started=True):
         super().__init__(data, delta)
         for slot, name in IAT.items():
             self.word(slot + delta, C.STUBS + 4 * C.NAMES.index(name))
-        self.path, self.started, self.crops = folder + '\\' + L.LAUNCHER_NAME, started, crops
+        self.path, self.started = folder + '\\' + L.LAUNCHER_NAME, started
 
     def GetModuleFileNameW(self, module, buffer, size):
         assert module == 0 and size == 260
@@ -93,10 +92,6 @@ class Offline(R.Relay):
         self.log.append(('box', window, self.wide(text), self.wide(title), flags))
         return 1
 
-    def crop(self, bitmap, *_):
-        made = super().crop(bitmap)
-        return made if self.crops else 0
-
     def control(self, *args):
         self.log.append(('control', self.reg(UC_X86_REG_EDI), self.reg(UC_X86_REG_ESI) - self.delta, args))
         return self.reg(UC_X86_REG_EDI)
@@ -126,8 +121,8 @@ def placed(one, delta):
     assert (left, right) == (200, RECT[0] - 16), (left, right)
 
 
-def made(data, delta, crops):
-    one = Offline(data, delta, crops=crops)
+def made(data, delta):
+    one = Offline(data, delta)
     placed(one, delta)
     one.u.mem_write(FORM, bytes(0x2000))
     for slot, png in zip(SLOTS, PLAY_PNGS):
@@ -140,11 +135,6 @@ def made(data, delta, crops):
     taken, registers = one.site(0x1AE61, 0x1AE66, pushed, ebx=FORM, edi=FORM + OFFLINE, esi=rect, ebp=0x9ABC)
     assert taken == 32 and registers == {'ebx': FORM, 'edi': FORM + OFFLINE, 'esi': rect, 'ebp': 0x9ABC}
     controls = [e for e in one.log if e[0] == 'control']
-    if not crops:
-        assert [one.word(FORM + slot) for slot in SLOTS] == list(PLAY_PNGS)
-        assert controls == [('control', FORM + OFFLINE, 0x458B4, (0x4E0, 1, 0x55, *PLAY_PNGS, 0x1BD16 + delta, FORM))]
-        assert not [e for e in one.log if e[0] in ('bitblt', 'delete')]
-        return 1
     new = [one.word(FORM + slot) for slot in SLOTS]
     crops_done = [e for e in one.log if e[0] == 'crop']
     assert [(e[1], e[2]) for e in crops_done] == [(png, (0, 0, RECT[2] - RECT[0], RECT[3] - RECT[1]))
@@ -205,8 +195,7 @@ def click(data, delta, relay, folder, started=True):
 
 def check(data, delta):
     count = 0
-    for crops in (True, False):
-        count += made(data, delta, crops)
+    count += made(data, delta)
     for index in R.BY_INDEX:
         count += caption(data, delta, index)
     long_folder = 'C:\\' + 'd' * 240

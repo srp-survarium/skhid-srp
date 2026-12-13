@@ -498,15 +498,17 @@ The launcher's OFFLINE (`srp-026g/client-patches/launcher/README.md`, patch 19;
 `srp-026g/docs/notes/offline-mode.md`) starts `updater_skhid.exe offline` with PLAY's game options and
 closes. The updater (`exe/src/offline.rs`, every choice in `logic/src/offline.rs`'s machine):
 
-1. Refuses, with a box in the game's language, a folder without `survarium_skhid.exe`,
-   `game\resources.db` or `srp_offline.exe`; closes a game of this folder left running, as PLAY does.
-   Never downloads, never takes the install lock.
+1. Refuses what PLAY refuses, with PLAY's box (`patches::ready`: the folder's files not those the
+   last update checked), a relay file that cannot be read included; and, in the game's language, a
+   folder without `srp_offline.exe`. Closes a game of this folder left running, as PLAY does. Never
+   downloads, never takes the install lock.
 2. The real server: the route PLAY would take, without its check (a download with
    `updater_skhid.relay`: the relay when chosen, or when PLAY last went through it on Automatic, else
    direct), else the `-server=` of PLAY's options. None known (a build with its server built in and no
    relay): no sync, and `serve` without `--real` signs in locally only.
 3. `srp_offline.exe sync --real <it>` (no window), until it ends, however; then `srp_offline.exe serve
-   [--real <it>]`, its standard input a pipe the updater holds, until 127.0.0.1:47234 accepts. A box
+   [--real <it>]`, its standard input and output pipes the updater holds, until it says `ready` on its
+   output (once it listens; a second OFFLINE's waits there for the first one's hold of the data). A box
    says which of the two runs and for how long (the first start prepares the game's data: minutes);
    its one button, Cancel, stops the server and the updater.
 4. The game, PLAY's options without their `-server=`, then `-server=127.0.0.1:47234 -skhid_offline`, in
@@ -520,8 +522,8 @@ for: the offline bot rewards reach the account. `srp_offline.exe` serialises its
 
 Checked: `logic/src/offline.rs`'s tests (the command, the game's options, the real server by the
 route, every transition); `tests/check_offline.py` under Wine (stand-ins for srp_offline.exe and the
-game: sync, serve, the game, the server stopped; no real server; a relay download; a server that
-cannot start; none there).
+game: sync, serve, the game, the server stopped; no real server; a relay download, and a relay file
+PLAY refuses; a server that cannot start; a folder PLAY refuses; none there).
 
 ### The bots' data
 
@@ -533,15 +535,16 @@ the pauses of the server's watch (`gate.rs`): it never keeps PLAY off, and the w
 
 - `GET /bot-data`: lines `<path> <sha256> <size>`. A 404: the server offers none, nothing is done. A
   list that cannot be read changes nothing. Paths are checked before any is joined to the folder.
+- `mapdata\bot-data.txt` is the ledger of the files in place, in the list's form: a file's line is
+  added once it landed checked, and taken out before it is replaced or deleted, or once the file is
+  found not to be the listed one. `srp_offline` reads it, and never writes a path it names.
 - A listed file is hashed only when it changed since the updater put it there (size, last-write time,
   file ID: the record `updater_skhid.botdata` beside the updater); missing or not the listed file:
   `GET /bot-data/<path>` into `<file>.skhid-new`, from where an earlier download stopped (`Range`),
   checked by its SHA-256 and moved into place. A 503 (the server's downloads are taken): again in
   15 s. A file that fails 4 times, or a disk error, ends the step for this run.
-- A file the updater put there that the list no longer has is deleted; no other file of the folder is
+- A file of the ledger that the list no longer has is deleted; no other file of the folder is
   touched (`srp_offline` keeps its own there).
-- `mapdata\bot-data.txt`, the list as answered, is written once every listed file is in place, and
-  deleted while the files change.
 - The launcher's bar shows the download (states 9 and its progress, "(2/40)"), PLAY on (launcher patch
   20); a click on PLAY closes the launcher, which stops it, and the next start goes on. Not while
   "Server maintenance..." holds PLAY off.
@@ -549,7 +552,8 @@ the pauses of the server's watch (`gate.rs`): it never keeps PLAY off, and the w
 Checked: `logic/src/bot_data.rs`'s tests (paths, the list, the record, what is done with a file);
 `tests/test_bot_data.py` under Wine (downloaded after "latest" with PLAY on; nothing read again at the
 next start; a file gone from the list deleted, a changed one downloaded, another file of the folder
-kept; a damaged file downloaded again, a partial one resumed; no list).
+kept; a damaged file the ledger named downloaded again, a partial one resumed, a ledger file no longer
+listed deleted; no list).
 
 ## Watch replay
 

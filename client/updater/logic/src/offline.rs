@@ -2,7 +2,7 @@
 //! OFFLINE (launcher patch 19, `srp-026g/docs/notes/offline-mode.md`). The
 //! updater runs the local server, `srp_offline.exe`, and the game against it:
 //! the rewards waiting are sent first (`sync`, when the real server is
-//! known), then `serve` until its login port accepts, then the game; when the
+//! known), then `serve` until it says it listens, then the game; when the
 //! game ends the server's input is closed and it stops, saving.
 //!
 //! Never a download, never the install lock: a folder that cannot run the
@@ -16,6 +16,8 @@ use crate::route::Choice;
 pub const SERVER: &str = "srp_offline.exe";
 /// Its login port, on this computer only.
 pub const LOGIN: &str = "127.0.0.1:47234";
+/// The line `serve` writes to its standard output once it listens.
+pub const READY: &str = "ready";
 /// The game's switch to the offline sign-in (patch 139).
 pub const FLAG: &str = "-skhid_offline";
 const SERVER_ARGUMENT: &str = "-server=";
@@ -64,7 +66,7 @@ pub enum Ended {
     Clean,
     /// Another exit code (2: it could not start).
     Code(i32),
-    /// It was never started: Windows' reason.
+    /// It could not be started: Windows' reason.
     NotRun(String),
 }
 
@@ -79,7 +81,7 @@ impl Ended {
 pub enum Event {
     /// `sync` ended, however (its rewards wait for the next one otherwise).
     SyncEnded,
-    /// The login port accepts.
+    /// `serve` said [`READY`].
     Listening,
     ServerEnded(Ended),
     GameEnded,
@@ -134,7 +136,8 @@ pub enum Phase {
 pub enum Offline {
     /// `srp_offline.exe sync`: the rewards waiting go to the real server.
     Syncing,
-    /// `srp_offline.exe serve`, until its login port accepts.
+    /// `srp_offline.exe serve`, until it says [`READY`] (behind another
+    /// run's hold of the data, it waits for that first).
     Starting,
     /// The game against the local server.
     Playing,
@@ -179,9 +182,13 @@ impl Offline {
             (O::Stopping(_), E::ServerEnded(ended)) => {
                 (O::Done(Outcome::Failed), Some(Action::Tell(Failure::Unclean(ended))))
             }
-            // Late or out of turn: the box closed as the game started, the
-            // port probe after a cancel, a sync that ended after a cancel.
-            (state, _) => (state, None),
+            // Late: the player's Cancel as the box closed for the game,
+            // `ready` after a cancel, anything after the end (a sync that
+            // ends after a cancel).
+            (state @ (O::Playing | O::Stopping(_)), E::Cancelled)
+            | (state @ O::Stopping(Reason::Cancelled), E::Listening)
+            | (state @ O::Done(_), _) => (state, None),
+            (state, event) => unreachable!("offline: {event:?} while {state:?}"),
         }
     }
 
@@ -253,43 +260,24 @@ fn ended(language: u32, ended: &Ended) -> String {
 
 /// The box of a server that failed.
 pub fn failure(language: u32, failure: &Failure) -> String {
-    let (what, how) = match failure {
-        Failure::NotStarted(how) => (0, how),
-        Failure::Lost(how) => (1, how),
-        Failure::Unclean(how) => (2, how),
-    };
-    let how = ended(language, how);
     let log = "game\\logs\\srp_offline.<date>.log";
-    match language {
-        1 => [
-            format!("Офлайн-сервер не запустился ({how}). Подробности: {log}."),
-            format!("Офлайн-сервер остановился во время игры ({how}). Подробности: {log}."),
-            format!("Офлайн-сервер завершился с ошибкой ({how}); последний матч мог не сохраниться. Подробности: {log}."),
-        ],
-        2 => [
-            format!("Офлайн-сервер не запустився ({how}). Подробиці: {log}."),
-            format!("Офлайн-сервер зупинився під час гри ({how}). Подробиці: {log}."),
-            format!("Офлайн-сервер завершився з помилкою ({how}); останній матч міг не зберегтися. Подробиці: {log}."),
-        ],
-        3 => [
-            format!("Der Offline-Server ist nicht gestartet ({how}). Details: {log}."),
-            format!("Der Offline-Server hat sich während des Spiels beendet ({how}). Details: {log}."),
-            format!("Der Offline-Server endete mit einem Fehler ({how}); das letzte Match ist vielleicht nicht gespeichert. Details: {log}."),
-        ],
-        4 => [
-            format!("Serwer offline się nie uruchomił ({how}). Szczegóły: {log}."),
-            format!("Serwer offline zatrzymał się w trakcie gry ({how}). Szczegóły: {log}."),
-            format!("Serwer offline zakończył się błędem ({how}); ostatni mecz mógł się nie zapisać. Szczegóły: {log}."),
-        ],
-        _ => [
-            format!("The offline server did not start ({how}). Details: {log}."),
-            format!("The offline server stopped during the game ({how}). Details: {log}."),
-            format!("The offline server ended with an error ({how}); the last match may not be saved. Details: {log}."),
-        ],
+    match (language, failure) {
+        (1, Failure::NotStarted(how)) => format!("Офлайн-сервер не запустился ({}). Подробности: {log}.", ended(1, how)),
+        (1, Failure::Lost(how)) => format!("Офлайн-сервер остановился во время игры ({}). Подробности: {log}.", ended(1, how)),
+        (1, Failure::Unclean(how)) => format!("Офлайн-сервер завершился с ошибкой ({}); последний матч мог не сохраниться. Подробности: {log}.", ended(1, how)),
+        (2, Failure::NotStarted(how)) => format!("Офлайн-сервер не запустився ({}). Подробиці: {log}.", ended(2, how)),
+        (2, Failure::Lost(how)) => format!("Офлайн-сервер зупинився під час гри ({}). Подробиці: {log}.", ended(2, how)),
+        (2, Failure::Unclean(how)) => format!("Офлайн-сервер завершився з помилкою ({}); останній матч міг не зберегтися. Подробиці: {log}.", ended(2, how)),
+        (3, Failure::NotStarted(how)) => format!("Der Offline-Server ist nicht gestartet ({}). Details: {log}.", ended(3, how)),
+        (3, Failure::Lost(how)) => format!("Der Offline-Server hat sich während des Spiels beendet ({}). Details: {log}.", ended(3, how)),
+        (3, Failure::Unclean(how)) => format!("Der Offline-Server endete mit einem Fehler ({}); das letzte Match ist vielleicht nicht gespeichert. Details: {log}.", ended(3, how)),
+        (4, Failure::NotStarted(how)) => format!("Serwer offline się nie uruchomił ({}). Szczegóły: {log}.", ended(4, how)),
+        (4, Failure::Lost(how)) => format!("Serwer offline zatrzymał się w trakcie gry ({}). Szczegóły: {log}.", ended(4, how)),
+        (4, Failure::Unclean(how)) => format!("Serwer offline zakończył się błędem ({}); ostatni mecz mógł się nie zapisać. Szczegóły: {log}.", ended(4, how)),
+        (_, Failure::NotStarted(how)) => format!("The offline server did not start ({}). Details: {log}.", ended(0, how)),
+        (_, Failure::Lost(how)) => format!("The offline server stopped during the game ({}). Details: {log}.", ended(0, how)),
+        (_, Failure::Unclean(how)) => format!("The offline server ended with an error ({}); the last match may not be saved. Details: {log}.", ended(0, how)),
     }
-    .into_iter()
-    .nth(what)
-    .unwrap_or_default()
 }
 
 /// The box of a folder that cannot play offline: `file` is missing.
@@ -386,10 +374,21 @@ mod tests {
 
     #[test]
     fn late_events_change_nothing() {
-        // The box's Cancel after the game started, a second port answer.
-        let (state, actions) = run(false, &[Event::Listening, Event::Cancelled, Event::Listening, Event::SyncEnded]);
+        // The player's Cancel as the box closed for the game.
+        let (state, actions) = run(false, &[Event::Listening, Event::Cancelled]);
         assert_eq!((state, actions.len()), (Offline::Playing, 2));
-        assert_eq!(Offline::Done(Outcome::Played).on(Event::GameEnded), (Offline::Done(Outcome::Played), None));
+        let (state, _) = run(false, &[Event::Listening, Event::GameEnded, Event::Cancelled]);
+        assert_eq!(state, Offline::Stopping(Reason::Played));
+        // `ready` after a cancel; the sync's end after one.
+        let (state, actions) = run(false, &[Event::Cancelled, Event::Listening]);
+        assert_eq!((state, actions.len()), (Offline::Stopping(Reason::Cancelled), 2));
+        assert_eq!(run(true, &[Event::Cancelled, Event::SyncEnded]).0, Offline::Done(Outcome::Cancelled));
+    }
+
+    #[test]
+    #[should_panic(expected = "offline: GameEnded while Starting")]
+    fn an_event_that_cannot_come_is_a_bug() {
+        let _ = Offline::Starting.on(Event::GameEnded);
     }
 
     #[test]

@@ -15,13 +15,15 @@
 //! `..` ([`BotPath`]). `404`: the server offers none, nothing is done. The
 //! file is `GET <site>/bot-data/<path>` (a `Range` resumes it).
 //!
+//! `mapdata\bot-data.txt` ([`LIST_FILE`]) is the ledger of the files in
+//! place, in the list's form: a file's line is added once it landed checked,
+//! and taken out before it is replaced or deleted. `srp_offline` reads it and
+//! never writes a path it names; a file the list no longer has is one of the
+//! ledger's ([`stale`]), so no other file of the folder is touched.
+//!
 //! A file is hashed only when it changed since the updater last saw it whole
 //! (its size, last-write time and file ID, `checked::Identity`): the record
-//! [`Record`], `updater_skhid.botdata` beside the updater, also names every
-//! file the updater put there, so that a file the list no longer has is
-//! deleted ([`stale`]) and no other file of the folder is touched. Once
-//! every listed file is in place the list is written, as answered, to
-//! `mapdata\bot-data.txt` ([`LIST_FILE`]), which `srp_offline` reads.
+//! [`Record`], `updater_skhid.botdata` beside the updater.
 
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -35,7 +37,7 @@ pub const MAX_LIST: usize = 1 << 20;
 pub const MAX_FILES: usize = 20_000;
 /// The largest file.
 pub const MAX_FILE: u64 = 4 << 30;
-/// The list, once every file is in place: `mapdata\bot-data.txt`.
+/// The ledger of the files in place: `mapdata\bot-data.txt`.
 pub const LIST_FILE: &str = "bot-data.txt";
 /// A download not yet whole: `<file>.skhid-new` beside its place.
 pub const PARTIAL: &str = ".skhid-new";
@@ -104,7 +106,7 @@ pub struct Entry {
     pub size: u64,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct List {
     pub entries: Vec<Entry>,
 }
@@ -117,6 +119,38 @@ impl List {
     fn has(&self, path: &BotPath) -> bool {
         self.entries.iter().any(|entry| entry.path.same(path))
     }
+
+    /// The ledger: `entry` in place. `false`: its line was there already.
+    pub fn put(&mut self, entry: &Entry) -> bool {
+        if self.entries.contains(entry) {
+            return false;
+        }
+        self.remove(&entry.path);
+        self.entries.push(entry.clone());
+        true
+    }
+
+    /// The ledger: the file at `path` is no longer in place. `false`: it
+    /// had no line.
+    pub fn remove(&mut self, path: &BotPath) -> bool {
+        let before = self.entries.len();
+        self.entries.retain(|entry| !entry.path.same(path));
+        self.entries.len() != before
+    }
+}
+
+/// A list's (the ledger's) lines, as [`parse_list`] reads them.
+pub fn write_list(list: &List) -> Vec<u8> {
+    let mut text = String::new();
+    for entry in &list.entries {
+        text.push_str(&alloc::format!(
+            "{} {} {}\n",
+            entry.path.as_str(),
+            core::str::from_utf8(&to_hex(&entry.sha256)).unwrap_or_default(),
+            entry.size
+        ));
+    }
+    text.into_bytes()
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -276,13 +310,13 @@ pub fn is_listed(entry: &Entry, size: u64, sha256: &[u8; 32]) -> bool {
     size == entry.size && *sha256 == entry.sha256
 }
 
-/// The files the updater put there that the list no longer has.
-pub fn stale(list: &List, record: &Record) -> Vec<BotPath> {
-    record
-        .seen
+/// The files in place (the ledger's) that the list no longer has.
+pub fn stale(list: &List, ledger: &List) -> Vec<BotPath> {
+    ledger
+        .entries
         .iter()
-        .filter(|seen| !list.has(&seen.path))
-        .map(|seen| seen.path.clone())
+        .filter(|entry| !list.has(&entry.path))
+        .map(|entry| entry.path.clone())
         .collect()
 }
 
@@ -353,8 +387,21 @@ mod tests {
         other.entries[0].sha256[0] ^= 1;
         assert_eq!(look(&other.entries[0], Some(identity(5, 100)), &record), Look::Hash);
         assert!(is_listed(a, 5, &a.sha256) && !is_listed(a, 4, &a.sha256));
-        assert_eq!(stale(&list, &record), [BotPath::parse("old/c").unwrap()]);
         assert_eq!(parse_record(b"skhid-bot-data 1\nfile a x 1 2 3 4\nend\n"), Record::default());
         assert_eq!(parse_record(b"skhid-bot-data 1\n"), Record::default());
+    }
+
+    #[test]
+    fn the_ledger() {
+        let list = parse_list(alloc::format!("a {SHA} 5\nb {SHA} 6\n").as_bytes()).unwrap();
+        let mut ledger = parse_list(alloc::format!("old/c {SHA} 1\nA {SHA} 4\n").as_bytes()).unwrap();
+        assert_eq!(stale(&list, &ledger), [BotPath::parse("old/c").unwrap()]);
+        assert!(ledger.remove(&BotPath::parse("old/c").unwrap()));
+        assert!(!ledger.remove(&BotPath::parse("old/c").unwrap()));
+        // A line of another SHA-256 or size is replaced, the same one kept.
+        assert!(ledger.put(&list.entries[0]) && !ledger.put(&list.entries[0]));
+        assert!(ledger.put(&list.entries[1]));
+        assert_eq!(parse_list(&write_list(&ledger)), Ok(list.clone()));
+        assert_eq!(write_list(&List { entries: Vec::new() }), b"");
     }
 }

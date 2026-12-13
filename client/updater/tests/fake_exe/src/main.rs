@@ -37,7 +37,8 @@
 //! - `fake-exe.exe serve ...`: `srp_offline.exe serve` (OFFLINE, `offline.rs`):
 //!   appends its command line to `<its own path>.serve.txt`; with
 //!   `<its own path>.fail` beside it ends at once with 2 (could not start),
-//!   else listens on 127.0.0.1:47234 until its standard input closes, then
+//!   else listens on 127.0.0.1:47234, says `ready` on its standard output,
+//!   until its standard input closes, then
 //!   writes `<its own path>.stopped.txt` and ends with 0. (`sync` is the
 //!   plain start: `<its own path>.started.txt`.)
 #![windows_subsystem = "windows"]
@@ -411,6 +412,9 @@ fn serve(line: &str) -> u32 {
         return 2;
     };
     std::thread::spawn(move || for _ in listener.incoming() {});
+    let mut said = std::io::stdout();
+    writeln!(said, "ready").expect("ready said");
+    said.flush().expect("ready said");
     let _ = std::io::stdin().read_to_end(&mut Vec::new());
     std::fs::write(beside(".stopped.txt"), b"stopped").expect("stopped.txt");
     0

@@ -938,8 +938,7 @@ left, always enabled; PLAY stays online only.
   draw_button_texts' CREATE ACCOUNT caption (0x1BA64) is `offline_caption`; Facebook's click
   (0x1BD16) jumps to `offline_click` (`OFFLINE_HOOKS`, their entries after the perf menu's).
 - Checked: `check_offline_button_026g.py` runs all three under Unicorn at two bases: the rect and the
-  status line's end; the cut pictures (crop, frame, slots, PLAY's copies deleted; uncut when a crop
-  fails) handed to transparent_control; the caption in each language into the three pictures, the
+  status line's end; the cut pictures (crop, frame, slots, PLAY's copies deleted) handed to transparent_control; the caption in each language into the three pictures, the
   font deleted, the registers and stack kept; the click's command line and folder (plain, relay, a
   folder outside every ANSI code page), both handles closed and the launcher quitting, the box when
   the start fails or the path does not fit. `selftest_launcher_026g.py` (3e, 3f: the tail and the
