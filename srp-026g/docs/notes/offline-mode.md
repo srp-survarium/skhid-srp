@@ -58,29 +58,71 @@ The server:
 
 The cutoff is kept with the account (a migration of `g26_*`).
 
+As built (`servers/login-server/src/offline_sync.rs`, `crates/session/src/v026g/offline.rs`):
+
+```text
+offline -> real   0x10 (the request), 0x01 (its version), then the cipher's hellos
+sealed, offline   user name (u8 length) | digest (40) | records: u16 count (500 at most), each
+                  u8 length | record
+record            u64 start | u64 end (Unix seconds) | u16 map | u32 silver | u32 experience |
+                  u8 faction (0: none) | u32 reputation | u8 drops (0 or 1) | u16 dict id |
+                  u32 count | u8 rarity as rolled            (little-endian; the map names the mode)
+sealed, real      0 | u16 count | a verdict byte a record (0 taken, 1 before the cutoff, 2.. a
+                  refusal) | u32 length | the account's copy; or one byte: 1 wrong digest, 2
+                  sign-ups closed, 3 banned, 4 too many attempts. Then it closes.
+```
+
+- The silver is the match's own (rows, the flat silver for staying, the items' bonus), the
+  experience too; the real server pays what the levels reached pay itself.
+- Checks: a map of `pvb::MAPS`; at least 60 s long; ending no later than the real server's clock
+  plus 10 minutes (a clock set ahead never moves the cutoff past matches to come); not starting
+  before the cutoff nor overlapping another record; silver, experience and reputation within
+  `offline::Ceiling` (the server's own PvB terms: its share, its levels' cap and rates, the flat
+  silver, as if every enemy a match holds were killed at each respawn for the map's whole time);
+  a drop the PvB drop table can give at its levels (`DropTable::could_give`), given anew with its
+  rolled rarity. No session is made.
+- The account's copy is its `g26_*` rows written by the repository into a database of their own,
+  serialized and deflated (`persist::offline::account_copy`); the offline server brings it to its own
+  schema and refuses a newer one.
+- The cutoff is `g26_offline_cutoffs` (migration 35), written in the same transaction as the account.
+
 ### 2. `srp_offline.exe` (lane: server)
 
 The same server code (`srp`'s login, lobby and match servers) in an offline profile. One program in
 `game\binaries\x86\` beside the updater, i686-pc-windows-msvc like the other Windows programs.
 
-- `srp_offline.exe serve --real <host:port>`: listens on 127.0.0.1 only: login 47234, lobby 47235,
-  match 47236 (voice 47237). Signs in with the offline key (`sign_in_cipher::OFFLINE_SECRET`).
+- `srp_offline.exe serve [--real <host:port>]`: listens on 127.0.0.1 only: login 47234, lobby 47235,
+  match 47236 (no voice). Signs in with the offline key (`sign_in_cipher::OFFLINE_SECRET`).
   Exits, saving everything, when its standard input closes: the updater holds it open while the game
-  runs, so the server stops with the game, and with the updater if that dies.
-- `srp_offline.exe sync --real <host:port>`: sends every local account's waiting rewards to the real
-  server, then exits. Exit code 0: nothing waits, or what waited was sent; 1: the real server could
-  not be reached; 2: other failure (logged).
+  runs, so the server stops with the game, and with the updater if that dies. Exit code 0 then; 2
+  when it could not start (logged).
+- `srp_offline.exe sync [--real <host:port>]`: sends every local account's waiting rewards to the real
+  server, then exits. Exit code 0: nothing waits, or what waited was answered for (or another
+  `srp_offline` has the data: it syncs itself); 1: the real server could not be reached, or none was
+  given; 2: other failure (logged).
+- Both take `--real-key <64 hex>` (the real server's public key; default `sign_in_cipher::SKHID`) and
+  `--game <folder>` (default: two folders above the program). Without `--real`, `serve` signs in
+  locally only and the journal keeps everything for a later sync.
+- One `srp_offline` at a time has `game\offline\`: `serve` takes the lock file
+  `srp_offline.lock` there and waits for a sync holding it; a `sync` that finds it held skips.
 - Its data are in `game\offline\`: `srp.db` (accounts, the reward journal, the stored digests),
-  the server game data and the bots' map files it builds from the game folder's own `resources.db`
-  and its patches (`srp-game-data build`, `mapdata-dump`; rebuilt when the patches change), and
-  the bots' built grids. Its log is `game\logs\srp_offline.<start>.log`, kept as the updater's are.
+  `server-game-data.db` and `mapdata\` (the 16 bots' maps' files) it builds from the game folder's
+  own `resources.db` and its patches (in-process, as `srp-game-data build` and `mapdata-dump`; built
+  again when a file's name, size or time changed: `made-of.txt`), and the bots' built grids,
+  sight trees and tactics in `mapdata\built\`, which it does not build (hours a map): the lobby
+  offers only the maps whose built files are there. Its log is
+  `game\logs\srp_offline.<UTC start>.log`, the newest 100 kept.
 - At a sign-in when the real server answers: sends the account's waiting rewards (the sync above),
-  then replaces the local copy with the account the real server answered. When the real server does
-  not answer: the local copy with that name if its digest matches; a new local account otherwise.
-  When the real server refuses the digest: the sign-in is refused.
-- Bot matches (Player vs Bots, and rooms with bots) pay as online, into the local copy, and each
-  such match's rewards go into the journal: start, end, map, mode, silver, experience (with
-  faction reputation), the dropped items. No match history row.
+  then replaces the local copy with the account the real server answered (and its name, when free
+  locally; a password changed online replaces the local one). When the real server does not answer
+  (5 s to connect): the local copy with that name if its digest matches; a new local account
+  otherwise. When the real server refuses the digest: the sign-in is refused. Its other refusals
+  (sign-ups closed, banned, too many attempts) play on the local copy.
+- Bot matches (Player vs Bots, and rooms with bots: a match paid as `WithBots`) pay as online, into
+  the local copy, and each such match's rewards go into the journal (`g26_offline_journal`, one
+  record a player that was paid anything): start, end, map, silver, experience (with faction
+  reputation), the dropped item. No match history row (`SqliteGameRepository::without_history`).
+  Every record the real server answered for leaves the journal, taken or refused.
 - The lobby must say it is offline (lane: game).
 
 ### 3. The game (lane: game)

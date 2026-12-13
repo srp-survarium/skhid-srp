@@ -33,11 +33,13 @@ use std::time::Duration;
 
 use lobby_server::v026g::{self as lobby, Inbox, Lobby, MatchFinished, MatchHost};
 use login_server::sealed::ServerKey;
+use login_server::offline_sync::Profile;
 use login_server::v026g::{self as login, Endpoint, RevisionGate};
 use match_server::v026g::{self as matches, MatchRegistry};
 use session::SessionStore;
 use session::v026g::replays::{ReplaySettings, Replays};
 use session::v026g::rewards::{self, Results, Terms};
+use session::v026g::offline::{self, Journal};
 use session::v026g::{GameAccounts, quests};
 use survarium::v026g::drops::Rng;
 
@@ -311,6 +313,9 @@ pub struct Settler {
     results: Arc<Results>,
     inbox: Arc<Inbox>,
     rng: Rng,
+    /// `srp_offline`'s: where each bot match's rewards wait for the real
+    /// server (`docs/notes/offline-mode.md`); none on the real server.
+    journal: Option<Arc<Journal>>,
 }
 
 impl Settler {
@@ -326,6 +331,65 @@ impl Settler {
             results,
             inbox,
             rng: Rng::from_time(),
+            journal: None,
+        }
+    }
+
+    /// `srp_offline`'s: each settled bot match's rewards go into `journal`.
+    pub fn journaling(self, journal: Option<Arc<Journal>>) -> Self {
+        Self { journal, ..self }
+    }
+
+    /// Into the journal, if this server keeps one: what a match against bots
+    /// that ended at `end` paid each account in it (no match history row is
+    /// made offline: the offline server's repository keeps none).
+    fn journal(&self, result: &rewards::MatchResult, report: &rewards::MatchReport, end: u64) {
+        let Some(journal) = &self.journal else {
+            return;
+        };
+        if result.paid_as != session::v026g::match_kind::PaidAs::WithBots {
+            return;
+        }
+        let start = end.saturating_sub(u64::from(result.duration_ms.div_ceil(1000)));
+        for player in report.players.iter().filter(|player| player.account_id != 0) {
+            let reward = &player.reward;
+            let played = offline::BotMatch {
+                start: offline::UnixTime(start),
+                end: offline::UnixTime(end),
+                map: result.map_id,
+                silver: reward.money,
+                experience: reward.experience,
+                reputation: offline::Faction::new(reward.reputation_faction)
+                    .filter(|_| reward.reputation > 0)
+                    .map(|faction| offline::Reputation {
+                        faction,
+                        points: reward.reputation,
+                    }),
+                drop: reward.drop.map(|dropped| survarium::v026g::drops::Drop {
+                    dict_id: dropped.dict_id,
+                    count: dropped.count,
+                    rarity: dropped.rolled_rarity,
+                }),
+            };
+            if played.silver == 0
+                && played.experience == 0
+                && played.reputation.is_none()
+                && played.drop.is_none()
+            {
+                continue;
+            }
+            match journal.record(player.account_id, &played.record()) {
+                Ok(()) => log::info!(
+                    "Offline: match {:#x}'s rewards of account {:#x} wait for the real server: {played:?}",
+                    result.match_id,
+                    player.account_id
+                ),
+                Err(error) => log::error!(
+                    "Offline: match {:#x}'s rewards of account {:#x} are not in the journal: {error}",
+                    result.match_id,
+                    player.account_id
+                ),
+            }
         }
     }
 }
@@ -344,6 +408,7 @@ impl matches::ResultsSink for Settler {
             .settle(&result, &self.accounts, &terms, &mut self.rng)
         {
             Some(report) => {
+                self.journal(&result, &report, terms.now);
                 log::info!(
                     "Match {match_id:#x} settled ({:?}, winner {:?}, {} players): {}",
                     result.end,
@@ -457,6 +522,8 @@ pub struct Options {
     /// the match server and voice take a peer's address from a PROXY header
     /// only when it comes from one of these tunnel addresses.
     pub relays: Result<udp_transport::relay::Relays, String>,
+    /// The real server (the default), or `srp_offline` (`docs/notes/offline-mode.md`).
+    pub profile: Arc<Profile>,
 }
 
 impl Options {
@@ -477,6 +544,7 @@ impl Options {
             voice: matches::voice::enabled_from_env(),
             relays: udp_transport::relay::Relays::from_env()
                 .map_err(|error| format!("SRP_RELAYS: {error}")),
+            profile: Arc::new(Profile::Online),
         }
     }
 
@@ -493,6 +561,7 @@ impl Options {
             replays: None,
             voice: false,
             relays: Ok(udp_transport::relay::Relays::default()),
+            profile: Arc::new(Profile::Online),
         }
     }
 }
@@ -674,6 +743,7 @@ impl Stack {
                 exempt: options.bots.clone(),
             },
             relays: relays.clone(),
+            profile: options.profile.clone(),
         };
 
         let mut threads = Vec::new();
@@ -682,6 +752,10 @@ impl Stack {
             Some(Err(error)) => log::error!("Replays: the conversion thread failed: {error}"),
             None => log::info!("Replays are off (SRP_REPLAY_DIR)"),
         }
+        let journal = match options.profile.as_ref() {
+            Profile::Online => None,
+            Profile::Offline(real) => Some(real.journal.clone()),
+        };
         {
             let (registry, store, accounts, results, inbox, stop, replays, relays, bot_tuning) = (
                 registry.clone(),
@@ -706,7 +780,8 @@ impl Stack {
                     accounts.clone(),
                     results.clone(),
                     inbox.clone(),
-                );
+                )
+                .journaling(journal.clone());
                 matches::run_on_with_replays(
                     &socket,
                     registry.clone(),
@@ -755,7 +830,7 @@ impl Stack {
             }));
         }
         {
-            let store = store.clone();
+            let (store, accounts) = (store.clone(), accounts.clone());
             let mut first = Some(listener);
             // Never joined: it waits in `accept`.
             supervise("login", stop.clone(), move || {
@@ -763,7 +838,7 @@ impl Stack {
                     Some(listener) => listener,
                     None => TcpListener::bind(login_addr)?,
                 };
-                login::serve(&listener, store.clone(), &endpoint)
+                login::serve(&listener, store.clone(), accounts.clone(), &endpoint)
             });
         }
         {
