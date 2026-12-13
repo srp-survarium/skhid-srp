@@ -14,29 +14,44 @@ def pixels(path):
         return np.asarray(image, dtype=np.float32)[:, :, :3]
 
 
-def compare(reference, capture, pose):
+def pair(reference, capture, pose):
     name = pose['name']
     original = json.loads((reference / f'{name}.json').read_text())['pose']
     for key in ('position', 'yaw', 'pitch', 'hfov'):
         if original[key] != pose[key]:
-            raise ValueError(f'{name} has a different {key} in the reference')
-    ref = pixels(reference / f'{name}.png')
-    port = pixels(capture / f'{name}.png')
+            raise ValueError(f'{reference / name} has a different {key}')
+    return pixels(reference / f'{name}.png'), pixels(capture / f'{name}.png')
+
+
+def compare(reference, capture, pose, repeat=None):
+    ref, port = pair(reference, capture, pose)
     diff = port - ref
     luma = (0.2126, 0.7152, 0.0722)
-    return (np.abs(diff).mean(), np.sqrt(np.mean(diff * diff)),
-            ref.mean(axis=(0, 1)) @ luma, port.mean(axis=(0, 1)) @ luma)
+    row = (np.abs(diff).mean(), np.sqrt(np.mean(diff * diff)),
+           ref.mean(axis=(0, 1)) @ luma, port.mean(axis=(0, 1)) @ luma)
+    if repeat is None:
+        return row
+    ref2, port2 = pair(*repeat, pose)
+    diff2 = port2 - ref2
+    # Keep both single-frame errors alongside the difference of the two-run means.
+    return (*row, np.abs(diff2).mean(), np.abs(ref2 - ref).mean(),
+            np.abs(port2 - port).mean(), np.abs((diff + diff2) / 2).mean())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reference', type=Path)
     parser.add_argument('capture', type=Path)
+    parser.add_argument('--repeat', type=Path, nargs=2, metavar=('REFERENCE', 'CAPTURE'),
+                        help='independent second runs of the same cameras and settings')
     args = parser.parse_args()
     poses = json.loads(Path(__file__).with_name('views.json').read_text())['poses']
-    rows = {p['name']: compare(args.reference, args.capture, p) for p in poses}
+    rows = {p['name']: compare(args.reference, args.capture, p, args.repeat) for p in poses}
     rows['mean'] = np.mean(list(rows.values()), axis=0)
-    print('view', 'RGB MAE', 'RGB RMSE', '0.11e luma', 'port luma', sep='\t')
+    columns = ['view', 'RGB MAE', 'RGB RMSE', '0.11e luma', 'port luma']
+    if args.repeat:
+        columns.extend(['second MAE', '0.11e repeat MAE', 'port repeat MAE', 'MAE of means'])
+    print(*columns, sep='\t')
     for name, row in rows.items():
         print(name, *(f'{x:.2f}' for x in row), sep='\t')
 

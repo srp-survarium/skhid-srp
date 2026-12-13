@@ -43,6 +43,22 @@ already uses 250, so the three Research configs use 704–706.
   sun before shadowing, combines it with the encoded ambient and local light buffers,
   then squares the sum. The port still accumulates local lights together in linear
   space. The original engine encoded each separately.
+- The two G-buffers store albedo differently. The 0.11e writer raises linear
+  colour to 1/2.2. The 0.26g writer uses an sRGB curve. On the same surfaces
+  across four evening captures, an encoded 0.26g value of 32 corresponds to
+  about 37 in 0.11e and 128 corresponds to 127. Decode the input with
+  0.26g's `((c + 0.055) / 1.055)^2.4` before applying the 0.11e lighting.
+- `scripts/v011-weather/make_decal_pack.py ORIGINAL_DB OUT` builds the five
+  multiply maps. At the hospital, the original lit wall changed from 0.0961
+  to 0.0502 between lighting and fog. In the port the multiply already
+  appeared in the encoded albedo, giving 0.0259 before fog. Read the factor
+  as UNORM by changing the DDS trailer and its options. Keep every compressed
+  block and mip. Changing the options alone left the GPU sample unchanged.
+  Six materials share those maps. The weather projects also restore
+  `is_cast_shadow` on `bg_trees` and `sosna_bark_lod`.
+  `v011w-materials-1.json` aliases just the affected render models and their
+  material bindings before the mode copies. Collision stays on the originals.
+  The existing Radar day and Chemical Plant still read the shared materials.
 - `scripts/v011-weather/make_fog_pack.py STOCK_DB ORIGINAL_DB OUT` builds the
   atmospheric, probe and post shaders. The scene uses the authored probe intensities.
   Each probe takes eight directional samples of the original cubemap at the alpha
@@ -118,6 +134,19 @@ log precedes projection jitter. The GPU sun pass has projection offsets
 −0.0003906 and +0.0006945, a quarter pixel per axis at 1280×720. The filmic
 scene uses the two opposite offsets and previous input frame, with 0.26g's
 camera cut and motion-vector controls. These are capture settings only.
+
+Use Normal distance detail (`r_distance_detail 0`). Maximum forces LOD0 on
+models and grass. The original factory view uses all three pine meshes.
+The original sun stage reads a 4096×4096 depth atlas, four 2048×2048 tiles.
+On 0.26g, `r_shadow_quality 3` requests that tile size. The two games assign
+different sizes to quality 1. Neither option is changed for players.
+
+For clean original day references, use the same local and remote spawns as
+the evening and rain capture server profiles. Keep the day project and the
+ten camera records. The legacy day profile spawns the player at the yard
+camera's X and Z, so the character's hand fills part of `radar_yard_090`.
+Keep those first captures for historical comparisons.
+
 Use the saved native captures and their pose records. Run these commands from
 `srp-026g` with the local build in `BUILD`, its patch number in `REV`, the original
 captures in `REF` and a new folder in `OUT`.
@@ -133,6 +162,13 @@ square error across RGB channels, then Rec. 709 luma for each view, all in 0–2
 display units. The last row averages the ten views equally. The score includes
 moving clouds, rain, animation and grain. Inspect the tower, distant forest,
 hangar lamps and shadowed interiors before accepting a lighting change.
+
+For a second pair of independent launches append
+`--repeat "$REF2/evening" "$OUT2"`. Both originals must match the camera
+records. The additional columns report the second pair's error, the difference
+between launches of each client and the error between the two clients' mean
+images. This last number helps separate persistent differences from wind,
+random grass and film grain. Both single-frame scores stay visible.
 
 ### Results on 2026-12-13
 
@@ -173,6 +209,71 @@ The mean over all 30 views fell from 8.65 through 7.68 and 7.17 to
 runs at 6 and 20 seconds differ by 13.25 there and by 3.15 at the tower.
 That variation remains in all scores. The separate Poisson shadow sampling
 experiment increased error on 12 day and evening views and was left out.
+
+The weather-only materials reduced the mean from 7.00 to 6.546. Using
+the native transfer curve brought the mean to 6.551 (2.57%). The two changes
+have different effects. The decal correction restores the hospital wall
+and the native curve improves albedo matching before lighting. The curve
+alone had little effect on full-frame error. At spawn 05 the median
+absolute linear albedo error fell from 0.00316 to 0.00168 at matching depths
+and normals. At the evening east hangar lamp the final frame got worse
+(4.68 to 5.88). The table includes every pixel of the 30 unmodified frames.
+
+| Weather | Second 0.11e run vs first | Weather materials | With native decode | RMSE | Luma original / port |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Day | 3.59 | 7.53 | 7.51 | 14.00 | 72.04 / 71.88 |
+| Evening | 4.29 | 7.67 | 7.78 | 13.46 | 79.33 / 78.48 |
+| Rain | 2.53 | 4.44 | 4.36 | 7.94 | 58.19 / 57.54 |
+
+The second 0.11e run averages 3.47 (1.36%). The evening hospital alone
+differs by 12.64 between originals. The score keeps that variation. The
+original grass placement chooses mesh, yaw and scale from clock-seeded
+random streams. The converted mesh positions, indices and packed normals
+match, with the UVs narrowed to half precision. Disabling shadow culling
+and the cache at maximum quality reduced error by 0.13 on twelve outdoor
+cameras. The shipping settings stay under player control.
+
+The composed archive scored 7.47 by day, 7.76 in the evening and 4.33 in
+rain, averaging 6.52/255 (2.56%) at the default Maximum distance detail.
+All 15 projects use the isolated visual bindings. Project collision and
+the existing ports retain their original references.
+
+Projecting the original pine triangles into the factory depth buffers
+showed the effect of Maximum detail. At a relative depth tolerance of
+0.075%, 99,160 pixels matched the middle mesh and 101,040 matched the
+distant mesh in 0.11e. In the port, 204,046 matched the closest mesh.
+These counts can overlap. Changing the tree distances alone had no effect
+because Maximum bypasses the model selector. Normal restored the original
+distance thresholds. With the same archive the day factory error fell from
+11.85 to 7.05 and the tower from 8.50 to 4.44. The 30-view mean fell to
+5.585/255 (2.19%) against the original reference set.
+
+With Normal detail and 2048-pixel shadow tiles the historical 30 frames
+scored 5.475/255 (2.15%). Two independent comparisons using clean yard
+spawns gave the following results. Each includes ten full frames per
+weather at 1280×720. The port used the same composed archive throughout.
+
+| Weather | First pair | Second pair | Between 0.11e runs | Between port runs | Error of two-run means |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Day | 5.84 | 5.72 | 3.90 | 1.63 | 5.24 |
+| Evening | 6.48 | 6.53 | 4.29 | 2.43 | 5.83 |
+| Rain | 3.73 | 3.76 | 2.53 | 1.63 | 3.34 |
+| All | 5.35 | 5.34 | 3.57 | 1.90 | 4.80 |
+
+The two single-frame means are 2.10% and 2.09% of full scale. 20 and 19
+of the 30 views respectively are within 2%. Averaging each pixel over
+the two launches before comparing gives 1.88%. The hospital is still
+the largest difference. In daylight its error is 17.56, with 14.35
+between original launches and 2.24 between port launches.
+
+The 0.26g grass constructor initializes all six random streams to zero
+where 0.11e reads the clock (see `tools/re-kit/v011e/README.txt`). A
+separate diagnostic zeroed both seed reads in a copy of the reference
+client. Its error against the first port capture averaged 5.39. The table
+keeps the normal 0.11e randomization. Another diagnostic switched 57
+materials and the shared wire to their donor reflectance ranges and tried
+the original wire textures. The change from 5.35 to 5.31 included a
+regression in rain. Those shared materials remain unchanged.
 
 The source check reproduced all 48 original shader variants byte for byte,
 including the four AO qualities. The 0.26g adapters have different bindings.
