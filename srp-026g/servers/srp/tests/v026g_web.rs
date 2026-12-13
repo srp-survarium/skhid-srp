@@ -10,6 +10,8 @@
 //! the admin page ends the 0.26g lobby link and refuses the next sign-in.
 
 use std::io::{Read, Write};
+
+use sha1::Digest as _;
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -112,7 +114,7 @@ fn admin(web: SocketAddr, form: &[(&str, &str)]) -> String {
 }
 
 fn sha1_hex(bytes: &[u8]) -> Vec<u8> {
-    openssl::sha::sha1(bytes)
+    sha1::Sha1::digest(bytes)
         .iter()
         .flat_map(|byte| format!("{byte:02x}").into_bytes())
         .collect()

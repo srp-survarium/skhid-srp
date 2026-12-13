@@ -15,7 +15,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write};
@@ -259,6 +259,12 @@ pub fn serve(folders: &Folders, real: Option<Real>) -> Result<(), String> {
         stack.match_addr
     );
     log::logger().flush();
+    // The updater's sign that its child is up: the one line this program writes to its standard output.
+    let mut stdout = io::stdout().lock();
+    writeln!(stdout, "ready")
+        .and_then(|()| stdout.flush())
+        .map_err(|error| format!("standard output: {error}"))?;
+    drop(stdout);
     // The updater holds it open while the game runs.
     let closed = io::copy(&mut io::stdin().lock(), &mut io::sink());
     log::info!("srp_offline: standard input closed ({closed:?}); stopping, saving the accounts");
@@ -315,28 +321,17 @@ pub fn prepare(
     Ok(data)
 }
 
-/// The bots' maps' files (`mapdata-dump`'s) of every map played against bots, but those the updater downloaded from
-/// the real server ([`BOT_DATA_LIST`]) whose SHA-256 and size are the listed ones: the built files downloaded with
-/// them are keyed by those bytes, which the game folder's own files may not give again.
+/// The bots' maps' files (`mapdata-dump`'s) of the maps played against bots whose file the updater's ledger
+/// ([`LEDGER`]) lacks: a path the ledger names is the updater's, never written or deleted here.
 fn dump_maps(folders: &Folders, db: &Path, patches: &[PathBuf]) -> Result<(), String> {
-    let mut projects: Vec<&str> = session::v026g::pvb::MAPS
-        .iter()
-        .filter_map(|&map| survarium::v026g::maps::map_mode(map))
-        .map(|map| map.project)
-        .collect();
-    projects.sort_unstable();
-    projects.dedup();
-    let listed = downloaded(folders);
-    projects.retain(|project| {
-        let name = mapdata::format::file_name(project);
-        let kept = listed.get(&name).is_some_and(|wanted| {
-            sha256_of(&folders.mapdata().join(&name)).is_ok_and(|got| got == *wanted)
-        });
-        if kept {
-            log::info!("srp_offline: {project}'s map file is the real server's (downloaded); kept");
-        }
-        !kept
-    });
+    let ledger_path = folders.mapdata().join(LEDGER);
+    let ledger = match fs::read_to_string(&ledger_path) {
+        Ok(ledger) => ledger,
+        // Nothing downloaded yet.
+        Err(error) if error.kind() == io::ErrorKind::NotFound => String::new(),
+        Err(error) => return Err(format!("{}: {error}", ledger_path.display())),
+    };
+    let projects = to_make(&ledger);
     if projects.is_empty() {
         return Ok(());
     }
@@ -359,43 +354,23 @@ fn dump_maps(folders: &Folders, db: &Path, patches: &[PathBuf]) -> Result<(), St
     Ok(())
 }
 
-/// In `game\offline\mapdata\`: the list of the bots' data files the updater downloaded there, the real server's
-/// `GET /bot-data` as it answered (`docs/notes/offline-mode.md`, "The bots' data").
-pub const BOT_DATA_LIST: &str = "bot-data.txt";
+/// In `game\offline\mapdata\`: the updater's ledger of the bots' data files in place, `<path> <sha256> <size>` a line,
+/// kept as each file lands, a line removed before its file is replaced (`docs/notes/offline-mode.md`, "The bots'
+/// data").
+pub const LEDGER: &str = "bot-data.txt";
 
-/// The listed files ([`BOT_DATA_LIST`]) by their path, with their SHA-256 and size; none without the list. A line that
-/// is not `<path> <64 lowercase hex> <size>` is skipped.
-fn downloaded(folders: &Folders) -> HashMap<String, (String, u64)> {
-    let Ok(list) = fs::read_to_string(folders.mapdata().join(BOT_DATA_LIST)) else {
-        return HashMap::new();
-    };
-    list.lines()
-        .filter_map(|line| {
-            let mut words = line.split(' ');
-            let (path, sha256, size) = (words.next()?, words.next()?, words.next()?.parse().ok()?);
-            let hex = sha256.len() == 64
-                && sha256.bytes().all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
-            (hex && words.next().is_none()).then(|| (path.to_owned(), (sha256.to_owned(), size)))
-        })
-        .collect()
-}
-
-/// The SHA-256 (lowercase hex) and the size of the file at `path`.
-fn sha256_of(path: &Path) -> io::Result<(String, u64)> {
-    use sha2::Digest;
-    let mut file = File::open(path)?;
-    let (mut hash, mut size, mut buffer) = (sha2::Sha256::new(), 0_u64, vec![0_u8; 1 << 20]);
-    loop {
-        match io::Read::read(&mut file, &mut buffer)? {
-            0 => break,
-            read => {
-                hash.update(&buffer[..read]);
-                size += read as u64;
-            }
-        }
-    }
-    let sha256 = hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
-    Ok((sha256, size))
+/// The projects of the maps played against bots whose map file `ledger` ([`LEDGER`]) does not name.
+fn to_make(ledger: &str) -> Vec<&'static str> {
+    let placed: HashSet<&str> = ledger.lines().filter_map(|line| line.split(' ').next()).collect();
+    let mut projects: Vec<&'static str> = session::v026g::pvb::MAPS
+        .iter()
+        .filter_map(|&map| survarium::v026g::maps::map_mode(map))
+        .map(|map| map.project)
+        .filter(|project| !placed.contains(mapdata::format::file_name(project).as_str()))
+        .collect();
+    projects.sort_unstable();
+    projects.dedup();
+    projects
 }
 
 /// A line a file: its name, size and modification time.
@@ -519,4 +494,23 @@ fn utc_stamp(seconds: u64) -> String {
         of_day / 60 % 60,
         of_day % 60
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::to_make;
+
+    /// The map files the updater's ledger names are its own: only the others are made.
+    #[test]
+    fn only_the_map_files_the_ledger_lacks_are_made() {
+        let all = to_make("");
+        assert!(all.len() > 1);
+        let ledger = format!(
+            "built/grid-0123456789abcdef.bin {} 10\n{} {} 9\n",
+            "ab".repeat(32),
+            mapdata::format::file_name(all[0]),
+            "cd".repeat(32)
+        );
+        assert_eq!(to_make(&ledger), all[1..]);
+    }
 }

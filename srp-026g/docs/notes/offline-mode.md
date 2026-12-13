@@ -92,7 +92,9 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
 `game\binaries\x86\` beside the updater, i686-pc-windows-msvc like the other Windows programs.
 
 - `srp_offline.exe serve [--real <host:port>]`: listens on 127.0.0.1 only: login 47234, lobby 47235,
-  match 47236 (no voice). Signs in with the offline key (`sign_in_cipher::OFFLINE_SECRET`).
+  match 47236 (no voice). Signs in with the offline key (`sign_in_cipher::OFFLINE_SECRET`). Once its
+  ports are bound it writes the line `ready` (`ready\n`, flushed) to its standard output, a pipe the
+  updater holds: the only thing it ever writes there (its log goes to its file, errors to stderr).
   Exits, saving everything, when its standard input closes: the updater holds it open while the game
   runs, so the server stops with the game, and with the updater if that dies. Exit code 0 then; 2
   when it could not start (logged).
@@ -111,9 +113,10 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   again when a file's name, size or time changed: `made-of.txt`), and the bots' built grids,
   sight trees and tactics in `mapdata\built\`, which it does not build (hours a map): the updater
   downloads them from the real server (below), and the lobby offers only the maps whose built files
-  are there (each map left out is an ERROR line of the log, with the file it lacks). A `.mapdata`
-  the updater downloaded is kept when its SHA-256 and size are those of `mapdata\bot-data.txt`,
-  never made again from the game's files: the built files' keys are of its bytes. Its log is
+  are there (each map left out is an ERROR line of the log, with the file it lacks). It makes only
+  the `.mapdata` the updater's ledger `mapdata\bot-data.txt` lacks (below), and never writes or
+  deletes a path the ledger names: a downloaded `.mapdata` is never made again from the game's files,
+  so the built files' keys stay those of its bytes. Its log is
   `game\logs\srp_offline.<UTC start>.log`, the newest 100 kept.
 - At a sign-in when the real server answers: sends the account's waiting rewards (the sync above),
   then replaces the local copy with the account the real server answered (and its name, when free
@@ -152,10 +155,11 @@ GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), o
   and `built/{grid,sight,tactics}-<16 hex>.bin` of each offered map whose built files are there,
   then `bot-routes.json`, `bot-foliage.json`, `bot-grass.json` when the bots read them. About
   1.45 GB in all (`release/bot-data.tsv`).
-- The updater puts each file at `game\offline\mapdata\<path>` (`/` as `\`), checks its sha256,
-  and, once every listed file is there, writes the list as it was answered to
-  `game\offline\mapdata\bot-data.txt`. A file it holds with the listed sha256 is not fetched
-  again; one no longer listed may be deleted. `srp_offline` reads them there as they are.
+- The updater puts each file at `game\offline\mapdata\<path>` (`/` as `\`) and checks its sha256.
+- `game\offline\mapdata\bot-data.txt` is the updater's ledger of the files in place: one line a
+  file, `<path> <sha256> <size>` as `/bot-data` lists it, added as each file lands, removed before
+  its file is replaced or deleted. `srp_offline` reads the files there as they are, makes only the
+  `.mapdata` the ledger lacks, and never writes or deletes a path the ledger names.
 
 ### 3. The game (lane: game)
 
