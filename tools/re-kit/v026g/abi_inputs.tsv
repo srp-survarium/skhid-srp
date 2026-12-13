@@ -8055,3 +8055,15 @@ va	name	location	role	basis
 0x00065fd0	vostok::sound::ogg_utils::read_callback	entry ESP+0Ch	maximum element count	observed
 0x00065fd0	vostok::sound::ogg_utils::read_callback	entry ESP+10h	sound source with offset at +4 (callback at 0x64D77)	observed
 0x000660b0	vostok::sound::ogg_utils::tell_callback	entry ESP+4	sound source with offset at +4 (callback at 0x64D99)	observed
+0x002d1100	survarium::game_world_core::insert_impl	EAX	the time, ms; refused (log line 257h, AL 0) when the ring has no item older than it	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+4	the world core; its rollback point (+18FC8h) lowered to the grid point strictly before the time (0x2D1328)	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+8	the place (a byte)	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+12	the kind: the bit in the place's mask (0 entered, 1 left, as process_events 0x2D2180 reads them; 2 and 3 the input kinds) and the index of +194h/+1A4h	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+16	the player is aware of it (a byte)	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+20	the server is aware of it (a byte)	observed
+0x002d1340	survarium::game_world_core::erase_impl	EAX	the time, ms	observed
+0x002d1340	survarium::game_world_core::erase_impl	ECX	the kind (as insert_impl's)	observed
+0x002d1340	survarium::game_world_core::erase_impl	entry ESP+4	the world core	observed
+0x002d1340	survarium::game_world_core::erase_impl	entry ESP+8	the place (a byte)	observed
+0x002d1340	survarium::game_world_core::erase_impl	entry ESP+12	a byte: the server-aware mask (+194h) cleared too	observed
+0x002d21e0	survarium::game_world_core::tick_events	world +18FC8h	the rollback point set to -1 at every step that starts from the ring's newest item (0x2D225A, inside the loop: the loop goes back to 0x2D224E); a rollback ends there	observed
