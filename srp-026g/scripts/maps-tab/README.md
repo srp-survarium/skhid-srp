@@ -31,7 +31,8 @@ that adds a map, moves a spawn or redraws a minimap shows up at the next build.
 
 A live release builds it, so no one has to remember to. When main's
 `built-from.tsv` names other patches than the release offers (a release with
-`--resources` always), `release/release.sh` rebuilds this tab and the
+`--resources` always) or other files left out of them (the base's `leave-out`
+rows: a retired map), `release/release.sh` rebuilds this tab and the
 calculator in its preflight, before the go, with `release/build-site`. That
 takes about 2 minutes and reads the stock db (`$SKHID_STOCK_DB`) and the
 patches (cached in `~/.cache/skhid-release/patches/`). The server's source
@@ -63,7 +64,8 @@ It writes `srp-026g/servers/web-server/maps/`:
 - `files.rs` (what the server includes);
 - `built-from.tsv`.
 
-The patches in `built-from.tsv` are exactly the offered ones on main. The
+The patches in `built-from.tsv` are exactly the ones players have on main (the
+base's and the offered ones), its `leave-out` rows the base's. The
 web-server test `the_site_pages_are_built_from_the_offered_patches`
 fails a PR otherwise. A PR that changes the page's code commits its rebuild
 (`release/build-site --tree .`, or the commands above). FFDec is 26.0.0: it makes the committed

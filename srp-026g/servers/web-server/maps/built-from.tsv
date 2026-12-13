@@ -1,4 +1,4 @@
-# The patches the Maps tab (srp-026g/scripts/maps-tab/build.py) was built from: name, sha256.
+# The patches the Maps tab (srp-026g/scripts/maps-tab/build.py) was built from (name, sha256), then what their base leaves out of them.
 resources.db.patch_12	2b771e4b2040707434bb17aa27b1965aacba2ca355eb38634f504b61d6c8fab3
 resources.db.patch_14	60a69dcc6b661d09c3143fb74d6806f6f1ba6d465af3c29bfa669a58ce9a404c
 resources.db.patch_17	807b0e784c679a41009940d56ee76919d2bb5f14559154b927faf43405624081
@@ -74,3 +74,40 @@ resources.db.patch_92	58338d4a8d32e861bde4d6e31c605f53dcdb083c38199f1d8fec104650
 resources.db.patch_93	672ca74988947eb2220e7538a3e70863f378bb32ec710bb1c831e4d88803f490
 resources.db.patch_94	c27ec6fee2e197feb38ce971a18ada3543c656de2c51f8c362a3d4f6804ad413
 resources.db.patch_95	0338bb616299472d3d09d0e0a8292483b1468bc612477d853bb9a55574117541
+leave-out	projects/v069d_level_01/
+leave-out	models/v069d_rudnya/
+leave-out	textures/v069d_rudnya/
+leave-out	material_instances/v069d_rudnya/
+leave-out	models/srp/water/v069d_level_01.model/
+leave-out	projects/v069d_level_02/
+leave-out	models/v069d_school/
+leave-out	textures/v069d_school/
+leave-out	material_instances/v069d_school/
+leave-out	projects/v069d_level_03/
+leave-out	models/v069d_vostok/
+leave-out	textures/v069d_vostok/
+leave-out	material_instances/v069d_vostok/
+leave-out	projects/v069d_level_08/
+leave-out	models/v069d_cologne/
+leave-out	textures/v069d_cologne/
+leave-out	material_instances/v069d_cologne/
+leave-out	projects/v010b_soc_ug_depository/
+leave-out	projects/v010b_cs_mp_rembasa/
+leave-out	textures/ported/v010b/ported/soc_ug/depository/
+leave-out	textures/ported/v010b/ported/cs/rembasa/
+leave-out	models/ported/v010b/ported/soc_ug/depository/
+leave-out	models/ported/v010b/ported/cs/rembasa/
+leave-out	material_instances/ported/v010b/ported/soc_ug/depository/
+leave-out	material_instances/ported/v010b/ported/cs/rembasa/
+leave-out	models/srp/depository_bushes.model/
+leave-out	models/srp/rembasa_bushes.model/
+leave-out	models/srp/rembasa_bushes_1.model/
+leave-out	textures/environment_probes/ported/v010b/srp/soc_ug_depository_skylight.dds
+leave-out	textures/environment_probes/ported/v010b/srp/soc_ug_depository_skylight.options
+leave-out	textures/environment_probes/ported/v010b/srp/soc_ug_depository_skylight_diffuse.dds
+leave-out	textures/environment_probes/ported/v010b/srp/soc_ug_depository_skylight_diffuse.options
+leave-out	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight.dds
+leave-out	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight.options
+leave-out	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight_diffuse.dds
+leave-out	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight_diffuse.options
+leave-out	projects/level_09/
