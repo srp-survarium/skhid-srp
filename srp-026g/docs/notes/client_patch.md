@@ -5432,16 +5432,20 @@ ebp,esp / and esp,-10h` a jump; nothing branches into them). The same walk:
   fit walks its subtree in a call of the patch itself (the same arguments, that node as the root).
   The stack is LIFO, so in the original too that subtree's leaves are the next ones given, in the
   same order (the node's test is made again: a pure compare);
-- for each axis the offsets of bounds[signs[a]] and bounds[1 - signs[a]] in a node (mi or mx) and
-  their subtrahends (aabbMax or aabbMin) are chosen once a call; the ray's origin and inverse
-  direction are read once a call (const references in Bullet: the callbacks, btSingleRayCallback
-  and btSingleSweepCallback, do not write them);
-- each node: the six bounds (node - aabb, subss), then the x and y slabs ((bound - from) * inverse,
-  subss and mulss), their four compares, the z slabs and their compares, lambda_max > tmin and
-  tmax > 0: the original's operations on the same operands in the same order, comiss and the same
-  jumps (NaNs go where they went), no store and reload;
-- the callback as the original calls it (ECX = [tester], [vtable+4], the proxy pushed); nothing is
-  kept in XMM registers across it.
+- each call expands the two box operands, ray origin, inverse direction and sign masks into
+  pairs on an aligned frame. Each input supplies only three words. Bullet's callbacks leave
+  the inputs alone. After a callback or recursive call the walk reloads the two masks.
+- each node takes two unaligned vector loads. Interleaving the low words yields
+  `mi.x mx.x mi.y mx.y`. Interleaving the high words and clearing the high half with
+  `movq` yields `mi.z mx.z 0 0`. Both padding words disappear before any arithmetic.
+- subtract the cast box from all three endpoint pairs. Evaluate `(bound - from) * inverse`
+  for X and Y in one vector. Each negative direction exchanges the two endpoints of its
+  axis with a bitwise select. The operands and rounding of each lane match the scalar walk.
+  Only after passing the X and Y tests does the walk calculate the Z product. This avoids
+  raising an extra exception on rejected nodes. The same scalar `comiss` instructions and
+  branches handle NaNs, signed zeroes and equal endpoints.
+- on pushing two children, prefetch the first and last word of each 44-byte node. They
+  can occupy two cache lines. The traversal and callback order stay the same.
 
 **What changes:** the time, and gNumAlignedAllocs/Free no longer count these blocks. The same
 leaves reach the same callbacks in the same order with the same floats, so nothing a match
@@ -5459,10 +5463,31 @@ the patch's own call is given the arguments that decide its subtree's leaves). T
 is a stub that records ECX and the proxy and leaves random EAX, ECX, EDX and XMM0..7. 0 cases differ
 (18594, 22973 and 7028 leaves); the patch called itself 27 and 634 times in the two deep sets (the
 check fails if it never does); the original made 6236 allocations, all freed, the patch none;
-instructions 22.5 M -> 11.5 M, 5.0 M -> 3.1 M and 40.5 M -> 21.7 M (the allocator a stub). The check
-fails when the last compare's `jbe` is made a `jb`, and on each of four mutants of the recursive call
-(aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
-passed for the signs).
+instructions 22.5 M → 10.5 M, 5.0 M → 2.9 M and 40.5 M → 19.5 M (the allocator a stub).
+Another 200 cases exercise every sign mask, nonfinite slabs, signalling NaNs in the padding
+and XY rejection before an invalid Z product. The earlier scalar check caught a change from
+`jbe` to `jb` and four mutations of the recursive call.
+
+**Packed walk measurements (#3695, 2026-12-13).** A private revision 87 replay recorded
+arguments and every visited node, including its address and both links. Reconstruct the
+visited portions in batches, preserving page offsets, and start a fresh batch when a
+node changes. A native i386 harness compared six implementations on a Ryzen 9 5900X.
+The scalar and selected bodies matched the linked revision 95 executables byte for byte.
+The callback records proxies. All six matched the recorded visits, each other's ordered
+callbacks and MXCSR, including on 10,000 additional native single-node inputs.
+
+| Recording interval | Queries | Node visits | Callbacks | Warm ticks per walk | Flushed ticks per walk |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 12 players, forced rollback up to 150 ms | 6,144 | 936,518 | 37,673 | 2,289 → 1,875 | 31,702 → 24,152 |
+| 16 players, no forced rollback | 6,144 | 1,003,390 | 50,115 | 2,621 → 2,145 | 35,091 → 26,192 |
+
+Each entry is the median across 12 balanced rounds. The warm run repeats each batch
+24 times. The flushed run evicts the visited nodes' cache lines before each walk, outside
+the timed region. The variants combine scalar or packed arithmetic with no prefetch,
+the first word only or both ends. At 16 players packed arithmetic alone saved 10.7%
+warm and 13.8% flushed. With both ends prefetched the paired savings were 18.09% and
+25.35%. All 12 rounds improved in each case. The totals cover traversal and the stub
+callback. The replay itself supplied inputs only. There is no frame rate estimate.
 
 ### 3.122 A key's tap and its hold are two bindings (written 2026-11-29, README patch 258) — PROVEN in the code and under Unicorn; built, not played
 

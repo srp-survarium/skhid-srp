@@ -8064,16 +8064,16 @@ pointers, allocated, zeroed and freed on every call, and each node's two boxes a
 and read back as 16 bytes (a store-forwarding stall each).
 
 The patch (`dbvt_ray_026g.asm`, a `code` hook of the Rust patch dbvt_ray at the function's start)
-walks the same tree the same way: 256 pointers of its own frame, the per-axis choice of bounds made
-once a call, the boxes in registers; the same float operations on the same operands (SSE floats, as
-the original's), the same compares, so the same leaves reach the callback in the same order. An
-internal node whose children no longer fit walks its subtree in a call of its own: the stack is
-LIFO, so that subtree's leaves come next in the original too.
+keeps 256 pending pointers in its own frame. It computes the X and Y slab endpoints with
+SSE2 before testing Z, preserves the scalar comparison order and prefetches both ends
+of each child as it goes on the stack. A subtree that no longer fits runs in a fresh
+call. The same leaves reach the callback in the same order.
 
-Nothing a match computes changes: no row in `simulation_changes.tsv`. Checked with
-`check_dbvt_ray_026g.py` (Unicorn: btDbvtBroadphase::rayTest whole in both exes on 3000 made-up
-trees and rays and 340 deep ones, where the patch walks subtrees in calls of its own: the same callback
-calls, the same kept registers; the original's 6236 allocations freed, the patch's none). Measured: `../docs/notes/client_patch.md` 3.117.
+`tools/check dbvt-ray` compares the original and the build under Unicorn on 3,000
+generated queries, 340 deep trees and 200 special cases. In a separate native test on
+6,144 queries from the 16-player interval of a replay, the packed walk with prefetch
+took 18.09% less time warm and 25.35% less with flushed nodes than revision 95.
+See [the patch notes](../docs/notes/client_patch.md) §3.117 for the comparison rules.
 
 ## The god rays once a frame (patch 223, unreleased)
 
