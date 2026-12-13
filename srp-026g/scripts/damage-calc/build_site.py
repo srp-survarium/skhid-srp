@@ -55,12 +55,12 @@ def main():
     ap.add_argument("--ffdec", required=True, help="ffdec-cli.jar")
     ap.add_argument("--work", help="keep the extracted files here and reuse them")
     args = ap.parse_args()
-    rows = offered(args.list, args.with_patch)
+    rows, leave = offered(args.list, args.with_patch), leave_out(args.list)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(args.work or tmp)
         raw, json_dir, images, icons = (work / d for d in ("raw", "json", "lobby_images", "icons"))
         if not (args.work and raw.is_dir()):
-            extract(args.dbgrab, args.stock, rows, args.patches, WANTED, raw, leave_out(args.list))
+            extract(args.dbgrab, args.stock, rows, args.patches, WANTED, raw, leave)
         json_dir.mkdir(parents=True, exist_ok=True)
         run(HERE / "dump_json.py", raw, json_dir, SRP / "scripts" / "gen-data-026g")
         run(HERE.parent / "wiki" / "shot_motions.py", raw, json_dir, work / "shot-motions.json")
@@ -75,7 +75,7 @@ def main():
             "--item-icons", icons / "icons", "--swf", raw / "flash_movies__lobby_menu.swf", "--ffdec", args.ffdec,
             "--lobby", SRP / "flash" / "lobby_menu", "--out", SITE.parent / "wiki" / "icons")
         run(HERE.parent / "wiki" / "build.py", "--calculator", SITE / "calc.js", "--out", SITE.parent / "wiki")
-    write_built_from(SITE / "built-from.tsv", rows, "the calculator (srp-026g/scripts/damage-calc/build_site.py)")
+    write_built_from(SITE / "built-from.tsv", rows, leave, "the calculator (srp-026g/scripts/damage-calc/build_site.py)")
     print(f"{SITE}: revision {revision(rows)}")
 
 

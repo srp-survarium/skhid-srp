@@ -54,6 +54,7 @@ cargo:web-server	srp-026g/client-patches/localization/*.tsv	-	the site's words f
 cargo:web-server	srp-026g/scripts/weapon-own-camo/camouflages.tsv srp-026g/scripts/weapon-own-camo/held.tsv	-	the weapons' own camouflages' pictures are held to the paint table (cosmetics tests)
 cargo:web-server	srp-026g/scripts/armour-own-camo/camouflages.tsv	-	the armour pieces' own camouflages' pictures are held to their table (cosmetics tests)
 cargo:web-server	srp-026g/client-patches/rust/patches/src/medical_skills.rs srp-026g/client-patches/rust/patches/src/artefact_skills.rs	-	the wiki's formulas hold their skill steps to the exe patches' sources (formulas::tests::the_patch_numbers_are_the_patches)
+cargo:web-server	release/base.tsv release/patches.tsv	-	the pages built from the game are held to what players have (v026g::tests::the_site_pages_are_built_from_the_offered_patches)
 cargo:survarium	srp-026g/scripts/content-edit/armor.tsv	-	modifications/tests.rs reads it at run time
 cargo:survarium	release/content.tsv srp-026g/scripts/content-edit/*.json	-	modifications/tests.rs reads the live edit lists' added modifications at run time (the lobby's bonus order)
 cargo:survarium	srp-026g/flash/lobby_menu/src/survarium/rooms/RoomsText.as	-	twist.rs holds the lobby modes' name keys to the rooms' (MODES)

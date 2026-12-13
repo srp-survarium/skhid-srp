@@ -494,14 +494,14 @@ def main():
     ap.add_argument("--out", default=str(SRP / "servers" / "web-server" / "skills"))
     ap.add_argument("--work", help="keep the extracted files here and reuse them (while working on the page)")
     args = ap.parse_args()
-    rows = offered(args.list, args.with_patch)
+    rows, leave = offered(args.list, args.with_patch), leave_out(args.list)
     out = Path(args.out)
     with tempfile.TemporaryDirectory() as tmp:
         work = Path(args.work or tmp)
         raw = work / "raw"
         if not (args.work and raw.is_dir()):
             raw.mkdir(parents=True, exist_ok=True)
-            extract(args.dbgrab, args.stock, rows, args.patches, WANTED, raw, leave_out(args.list))
+            extract(args.dbgrab, args.stock, rows, args.patches, WANTED, raw, leave)
         for sub in ("script", "art"):
             shutil.rmtree(work / sub, ignore_errors=True)
         tree = skills_of(raw)
@@ -518,7 +518,7 @@ def main():
     (out / "files.rs").write_text(
         "// Built by srp-026g/scripts/skills-tab/build.py; do not edit. The files the skills page names.\n"
         "files! {\n" + "".join(f'    "{f}" => "{TYPES[f.rsplit(".", 1)[1]]}",\n' for f in served) + "}\n")
-    write_built_from(out / "built-from.tsv", rows, "the skills (srp-026g/scripts/skills-tab/build.py)")
+    write_built_from(out / "built-from.tsv", rows, leave, "the skills (srp-026g/scripts/skills-tab/build.py)")
     print(f"{out}: {len(tree)} skills in {len({s['branch'] for s in tree})} branches")
 
 

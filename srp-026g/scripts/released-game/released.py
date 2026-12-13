@@ -2,13 +2,14 @@
 the calculator): the stock resources.db with exactly the patches of
 release/patches.tsv mounted over it, in their order, each checked by its size
 and sha256; and the record of what a build read (built-from.tsv), which
-release/release.sh and a web-server test compare with the offered patches.
+release/release.sh and a web-server test compare with what players have.
 A players' list over a base (release/lib.sh players_list) also names what the base leaves out
-of those patches (`leave-out <rule>` rows): those files are not the players', and extract drops them.
+of those patches (`leave-out <rule>` rows): those files are not the players', extract drops them,
+and the record names the rules (a base that leaves more out is other game data of the same patches).
 
-    rows = offered(list_path, with_patch)        # [(name, sha256, size, path)]
-    extract(dbgrab, stock, rows, patches_dir, wanted, raw_dir, leave_out(list_path))
-    write_built_from(out_dir / "built-from.tsv", rows, "srp-026g/scripts/...")
+    rows, leave = offered(list_path, with_patch), leave_out(list_path)   # [(name, sha256, size, path)], [rule]
+    extract(dbgrab, stock, rows, patches_dir, wanted, raw_dir, leave)
+    write_built_from(out_dir / "built-from.tsv", rows, leave, "srp-026g/scripts/...")
 """
 import hashlib
 import subprocess
@@ -90,6 +91,7 @@ def extract(dbgrab, stock, rows, patches_dir, wanted, raw, leave=()):
                 file.unlink()
 
 
-def write_built_from(path, rows, tool):
-    Path(path).write_text(f"# The patches {tool} was built from: name, sha256.\n"
-                          + "".join(f"{name}\t{sha}\n" for name, sha, *_ in rows))
+def write_built_from(path, rows, leave, tool):
+    Path(path).write_text(f"# The patches {tool} was built from (name, sha256), then what their base leaves out of them.\n"
+                          + "".join(f"{name}\t{sha}\n" for name, sha, *_ in rows)
+                          + "".join(f"leave-out\t{rule}\n" for rule in leave))

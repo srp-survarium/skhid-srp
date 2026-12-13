@@ -253,9 +253,10 @@ impl<'a> Order<'a> {
     }
 }
 
-/// A map's key in the wiki's Maps page: its project's folder.
-fn map_key(map: &MapMode) -> Option<&'static str> {
-    map.project.split('/').next()
+/// A map's key in the wiki's Maps page: its project's folder. The page lists the maps the server
+/// offers ([`MapMode::is_playable`]); a retired map's matches keep its name and have no key.
+pub(super) fn map_key(map: &MapMode) -> Option<&'static str> {
+    map.project.split('/').next().filter(|_| map.is_playable())
 }
 
 /// The rooms' picture of a map's level and weather.
