@@ -2083,10 +2083,11 @@ perf_click:
 ; ACCOUNT's slots (CREATE ACCOUNT, out of sight too, takes Facebook's unused
 ; two), each cut to the button's size (`offline_made`: PLAY's pictures are
 ; the same in every column between their frames, FRAME_COLUMNS wide). Its
-; caption is painted where draw_button_texts painted CREATE ACCOUNT's
-; (`offline_caption`), centred in PLAY's colour as PLAY's, in the smaller
-; font of its "UPDATING...". Nothing enables or disables it: it is there
-; whatever the updater says, servers down included.
+; caption is the launcher's string that was CREATE ACCOUNT's (0C3h), painted
+; where draw_button_texts painted that (`offline_caption`), centred in
+; PLAY's colour as PLAY's, in the smaller font of its "UPDATING...". Nothing
+; enables or disables it: it is there whatever the updater says, servers
+; down included.
 
 FORM_OFFLINE            equ 0x670       ; Facebook's control
 OFFLINE_RECT            equ 0x458B4     ; its place in the bottom panel: left, top, right, bottom
@@ -2212,9 +2213,13 @@ offline_picture:
         ret
 
 ; In place of draw_button_texts' painting of CREATE ACCOUNT's caption
-; (0x1BA64; its seven cdecl arguments, which the caller takes off, are not
-; used): OFFLINE's, in the launcher's language, into the button's three
-; pictures. edi = the form. Every register kept.
+; (0x1BA64): the text it loaded for it, the first of its seven cdecl
+; arguments (the caller takes them off), into OFFLINE's three pictures. The
+; text is the launcher's string 0C3h, OFFLINE's caption in each of its five
+; string tables (patch_launcher_026g.py CAPTIONS), loaded as PLAY's is: in
+; the language of the launcher's other texts. edi = the form. Every
+; register kept.
+OFFLINE_TEXT            equ 4 + 32 + 4  ; past the font, pushad's and the return address
 offline_caption:
         pushad
         mov     ebp, edi                ; the form
@@ -2226,9 +2231,7 @@ offline_caption:
         push    FONT_BOLD
         push    CAPTION_HEIGHT
         call    MAKE_FONT
-        call    relay_language          ; the launcher's five texts' language
-        mov     edi, [ebx + offline_captions + eax*4]
-        add     edi, ebx
+        mov     edi, [esp + OFFLINE_TEXT]
         lea     esi, [ebp + FORM_OFFLINE]
         mov     eax, esp                ; the font
         push    0                       ; top
@@ -2377,9 +2380,6 @@ download_state:
 
         align   4, db 0
 offline_slots:  dd 0xA4, 0xB0, 0xBC     ; CREATE ACCOUNT's: PLAY's PNGs 315, 316, 317
-offline_captions: dd offline_en, offline_ru, offline_ru, offline_en, offline_en
-offline_en:     dw __utf16__('OFFLINE'), 0
-offline_ru:     dw __utf16__('ОФЛАЙН'), 0      ; Russian and Ukrainian alike
 
 perf_rows:      dd perf_en, perf_ru, perf_uk, perf_de, perf_pl
 perf_en:        dw __utf16__('Measure performance (sent to the server)'), 0

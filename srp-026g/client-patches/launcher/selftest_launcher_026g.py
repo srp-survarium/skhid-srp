@@ -21,7 +21,8 @@ Checks:
     operands point, and the operands are still relocated;
  5. no relocation touches a changed instruction (but the five disabled ones);
  6. no address of the game's old sites is left in the file;
- 7. all original native artwork and localized text resources are unchanged.
+ 7. all original native artwork and localized text resources are unchanged,
+    but string 0xC3 of the five string tables: OFFLINE's caption.
 """
 
 import hashlib
@@ -66,6 +67,8 @@ def ranges_of_the_patch(original, patched, section_size):
     for va, _, _, what in L.RELOCATED_OPERANDS:
         allowed.append((image.offset(va, 1), 4, what))
     allowed.append((headers.table + 40 * L.DATA_SECTION[0] + 8, 4, ".data's VirtualSize"))
+    for langid, (at, size, _) in L.string_block(original, L.CAPTION).items():
+        allowed.append((at, size, f"OFFLINE's caption: the strings of {langid:#06x} from {L.CAPTION:#x}"))
     # Headers: section count, size of code, size of image, checksum, the
     # security directory, the sixth section table entry.
     allowed += [(headers.count_at, 2, "section count"), (headers.size_of_code_at, 4, "size of code"),
@@ -221,9 +224,17 @@ def main():
     resource = next(section for section in old_headers.sections(original)
                     if section[0].rstrip(b"\0") == b".rsrc")
     resource_at, resource_size = resource[3], resource[4]
-    check(7, original[resource_at:resource_at + resource_size]
-          == patched[resource_at:resource_at + resource_size],
-          f"all {resource_size} bytes of the native window's artwork and text resources are unchanged")
+    # But OFFLINE's caption: the five blocks read as before with that one string another.
+    block, new_block = L.string_block(original, L.CAPTION), L.string_block(patched, L.CAPTION)
+    rest = bytearray(patched[resource_at:resource_at + resource_size])
+    for langid, _, caption in L.CAPTIONS:
+        at, size, texts = block[langid]
+        rest[at - resource_at:at - resource_at + size] = original[at:at + size]
+        texts[L.CAPTION % 16] = caption
+    check(7, rest == original[resource_at:resource_at + resource_size] and new_block == block,
+          f"all {resource_size} bytes of the native window's artwork and text resources are unchanged, but "
+          f"string {L.CAPTION:#x} of the {len(new_block)} string tables: "
+          + ", ".join(f"{langid:#06x} {new_block[langid][2][L.CAPTION % 16]}" for langid in sorted(new_block)))
 
     print(f"result: {len(patched)} bytes, sha256 {hashlib.sha256(patched).hexdigest()}")
     if failures:
