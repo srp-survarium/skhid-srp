@@ -197,8 +197,20 @@ The console command `where` (patch 133) prints a place and look to copy from a g
 
 ## Not covered
 
-- Players, weapons or items in the picture: the world is the map's own (its objects, anomalies,
-  lamps, weather), nobody in it. A weapon or kit shot needs a roster place that enters with that
-  kit (an enter record and the kit in the options): the same file with one more event.
+- Players or items in the picture: the world is the map's own (its objects, anomalies, lamps,
+  weather), nobody in it, except one place with a gun (below).
 - The match's own clock runs (a free-for-all shows its waiting countdown in the hud, which the
   picture leaves out).
+
+## First-person captures
+
+Use `capture.py --hold <gun>[:<optic>[:<rounds>]]` with dictionary IDs. The replay starts
+a new game and puts the player in place 0 at one second. The player starts aiming at
+`--aim-ms` (30,000 by default) and holds aim until the end. Use `--turn <yaw>[:<pitch>]`
+for a single turn in degrees one second after entry. With `--move-ms` the player starts
+strafing while aiming. A turn and movement on the same tick share one input.
+
+Set `"follow": 0` in the capture defaults. A pose such as
+`{"name": "aimed", "eyes": true, "settle_ms": 16000}` saves the player's view.
+Both `--env SKHID_<name>=<value>` for diagnostics and `--uncapped` for frame timing
+start a fresh game. See the first-person replay test in [pip-scopes.md](pip-scopes.md).

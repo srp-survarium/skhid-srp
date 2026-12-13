@@ -168,6 +168,8 @@ def script_of(spec, out, aspect, wait_ms=None, live_base=None):
         fail('"settle": "events" (the default: until the view is settled, settle_ms the most) or "time" (settle_ms itself)')
     if base.get('settle') == 'time' and live_base is not None:
         lines.append('settle time')
+    if 'follow' in base:
+        lines.append(f"follow {int(base['follow'])}")
     names, pictures = set(), []
     current = dict(live_base or {})
     for raw in spec['poses']:
@@ -185,6 +187,12 @@ def script_of(spec, out, aspect, wait_ms=None, live_base=None):
         wanted = dict(live_base or {}, **own)
         lines += [f'console {k} {v}' for k, v in sorted(wanted.items()) if current.get(k) != v]
         current = wanted
+        if p.get('eyes'):
+            if raw.get('burst') is not None:
+                fail(f'pose {name}: a moving burst needs a camera pose')
+            lines.append(f"eyes {name} {int(p['settle_ms'])}")
+            pictures.append(name)
+            continue
         # The pose's own direction and field of view win over the defaults' (either form).
         look = raw if 'forward' in raw or 'yaw' in raw else p
         if 'forward' in look:
@@ -284,9 +292,12 @@ class Tools:
         self.map_sur = Path(os.environ['SRP_MAP_SUR']) if 'SRP_MAP_SUR' in os.environ else SRP / 'target/release/srp-map-sur'
         self.game_data = SRP / 'target/release/srp-game-data'
 
-    def build(self):
+    def build(self, need_data):
         bins = [] if 'SRP_MAP_SUR' in os.environ else ['-p', 'match-server', '--bin', 'srp-map-sur']
-        bins += ['-p', 'resources-db', '--bin', 'srp-game-data']
+        if need_data:
+            bins += ['-p', 'resources-db', '--bin', 'srp-game-data']
+        if not bins:
+            return
         if not self.map_sur.exists() or not self.game_data.exists():
             log(f'building srp-map-sur and srp-game-data in {SRP} (once a tree, minutes)')
         # Every run (nothing to do when current): a stale binary never writes the replay.
@@ -333,14 +344,19 @@ def game_data_of(a, tools):
 
 
 def replay(a, tools, game_data):
-    """The map's replay with nobody in it (cached by the map, the game data and the tool)."""
-    digest = hashlib.sha256(game_data.read_bytes() + str(tools.map_sur.stat().st_mtime_ns).encode()).hexdigest()[:16]
+    """Cache each replay by map, game data, tool and optional player inputs."""
+    hold = ['--hold', a.hold, '--aim', str(a.aim_ms)] if a.hold else []
+    if a.hold and a.move_ms:
+        hold += ['--move', str(a.move_ms)]
+    if a.hold and a.turn:
+        hold += ['--turn', a.turn]
+    digest = hashlib.sha256(game_data.read_bytes() + str(tools.map_sur.stat().st_mtime_ns).encode() + json.dumps(hold).encode()).hexdigest()[:16]
     sur = CACHE / 'replays' / f'{a.map}-{digest}.sur'
     if sur.exists():
         return sur
     sur.parent.mkdir(parents=True, exist_ok=True)
     temp = sur.with_suffix(f'.{os.getpid()}.tmp')
-    done = subprocess.run([str(tools.map_sur), str(a.map), str(temp), '--minutes', str(REPLAY_MINUTES)],
+    done = subprocess.run([str(tools.map_sur), str(a.map), str(temp), '--minutes', str(REPLAY_MINUTES), *hold],
                           env=dict(os.environ, SRP_GAME_DATA=str(game_data)), capture_output=True, text=True)
     if done.returncode:
         hint = '' if a.game_data is None else ' (without --game-data, game data is built from the game folder by this tree)'
@@ -382,7 +398,7 @@ class Plan:
         # the script once now, so a bad pose stops the run here
         script_of(self.spec, a.out, self.size[0] / self.size[1], live_base=dict(self.live) if self.sessions else None)
         tools = Tools()
-        tools.build()
+        tools.build(need_data=a.game_data is None)
         self.game_data = game_data_of(a, tools)
         self.sur = replay(a, tools, self.game_data)
         content = [[str(c.resolve()), c.stat().st_size, c.stat().st_mtime_ns] for c in a.content]
@@ -497,11 +513,13 @@ EndSection
         self.spawn('openbox', [f'{openbox}/bin/openbox'], self.env)
         log('display', self.env['DISPLAY'])
 
-    def client(self, script):
+    def client(self, script, *, uncapped=False):
         self.wine_env = dict(self.env, WINEPREFIX=str(self.wineprefix), WINEDEBUG='-all', DXVK_FRAME_RATE='60',
                              WINEDLLOVERRIDES='mscoree,mshtml,qwave=;winemenubuilder.exe=d;d3d11,dxgi=n,b;'
                                               'winepulse.drv,winealsa.drv,wineoss.drv=d', **SILENT,
                              SKHID_CAPTURE=windows(script))
+        if uncapped:
+            del self.wine_env['DXVK_FRAME_RATE']
         self.started = time.time()
         return self.spawn('client', [str(self.plan.wine), 'survarium_skhid.capture.exe',
                                      f'-match_replay={windows(self.plan.sur)}',
@@ -563,7 +581,10 @@ def run_fresh(plan, runtime):
         game.folder()
         game.prefix(dict(plan.restart, **plan.live))
         game.display()
-        client = game.client(script)
+        for pair in a.env:
+            key, _, value = pair.partition('=')
+            game.env[key] = value
+        client = game.client(script, uncapped=a.uncapped)
         log(f'game started: {plan.describe()}, {len(pictures)} pictures')
         try:
             code = client.wait(timeout=a.timeout)
@@ -575,6 +596,7 @@ def run_fresh(plan, runtime):
     lines = patches.read_text(errors='replace').splitlines() if patches else []
     finish(plan, lines, pictures, 'done' if code == 0 else f'game exit {code}',
            f'{game.work}, {patches or game.game_dir / "logs"}')
+    return lines
 
 
 # ---------------------------------------------------------------------------------------------
@@ -881,7 +903,22 @@ def main():
     ap.add_argument('--sessions', action='store_true', help='the session games up now')
     ap.add_argument('--stop', action='store_true', help='stops every session game')
     ap.add_argument('--supervise', type=Path, help=argparse.SUPPRESS)
+    ap.add_argument('--hold', help='<gun dict id>[:<optic>[:<rounds>]]: the replay\'s place enters with that gun and '
+                                   'aims it from --aim-ms (srp-map-sur --hold); poses "eyes": true and the defaults\' '
+                                   '"follow": 0 show its eyes')
+    ap.add_argument('--aim-ms', type=int, default=30000)
+    ap.add_argument('--move-ms', type=int, help='with --hold: from then on the place strafes left and right while aiming')
+    ap.add_argument('--turn', help='with --hold: <yaw degrees>[:<pitch degrees>], one turn a second after it enters '
+                                   '(right and up positive): its view across the map')
+    ap.add_argument('--env', action='append', default=[], help='SKHID_<name>=<value> for the game (diagnostics)')
+    ap.add_argument('--uncapped', action='store_true', help='no frame limit (frame times)')
     a = ap.parse_args()
+    for pair in a.env:
+        if not re.fullmatch(r'SKHID_[A-Z0-9_]+=.*', pair) or pair.startswith('SKHID_CAPTURE='):
+            ap.error(f'--env {pair}: expected a diagnostic SKHID_<name>=<value>')
+    # A held player's replay starts at a specific time. Diagnostic switches apply at process start.
+    if a.hold or a.uncapped or a.env:
+        a.fresh = True
     if a.supervise:
         return supervise(a.supervise)
     if a.sessions:

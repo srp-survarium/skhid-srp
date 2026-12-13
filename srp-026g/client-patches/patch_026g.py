@@ -3436,6 +3436,8 @@ INSTALLS[0x32C950] = (ENTRY, "bullet::compute_parabolic_velocity: packed XYZ, re
                       None, None)
 INSTALLS[0x3B31A0] = (JUMP, "evaluate_frame: select interval zero for a two-knot channel, then its cubic at "
                             "0x3B31BE, otherwise the domain search at 0x3B31A6", None, None)
+INSTALLS[0x13DB3D] = (CALLEE, "renderer::render's render_flash_ui 0x13CED0 (stdcall, the renderer, the output window; `ret 8`): "
+                              "pip_scopes (Rust `call` hook), none in the second view's draw", None, None)
 INSTALLS[0x3B3340] = (ENTRY, "time_channel::domain: animation_math_domain, the same search without a division "
                              "per step", None, None)
 
@@ -3817,7 +3819,7 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # What a larger arena costs is its own bytes of the game's address space, at
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
-ARENA_LIMIT = 0x390000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307, 0x340000 until patch 300's looks made ahead, 0x360000 until the lobby stack of revision 88 (99.7 % of it), 0x370000 until the merges of 2026-12-10 (99.9 % of it, 4,388 bytes left), 0x380000 until Sponge and Rattle
+ARENA_LIMIT = 0x3A0000                          # 0x100000 until patch 121, 0x180000 until patch 161, 0x310000 until patch 270, 0x320000 until patches 286 to 307, 0x340000 until patch 300's looks made ahead, 0x360000 until the lobby stack of revision 88 (99.7 % of it), 0x370000 until the merges of 2026-12-10 (99.9 % of it, 4,388 bytes left), 0x380000 until Sponge and Rattle, 0x390000 until PiP scopes
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (

@@ -238,16 +238,16 @@ pub(crate) fn bare_camera(ctx: &Context<'_>) -> Option<ViewId> {
     scene_view(unsafe { raw::site::weapon_view_no_gun::player(ctx) }?)
 }
 
-/// `weapon_view.submit`: the lens `sample` gives the command's own view, in
+/// `weapon_view.submit`: the lens `lens` gives the view the command draws, in
 /// the command; 0 for none.
-pub(crate) fn submit(ctx: &Context<'_>, sample: Option<(ViewId, Focal)>) {
+pub(crate) fn submit(ctx: &Context<'_>, lens: impl FnOnce(Option<ViewId>) -> Option<Focal>) {
     // SAFETY: the site's EAX, the command draw_scene just made (0x1F8EE), or
     // 0 when its allocation failed.
     let Some(command) = (unsafe { raw::site::weapon_view_submit::command(ctx) }) else { return };
     // SAFETY: the command is the producer's until the push right after the
     // site (0x1F8FF); its params' second reference at +9Ch (0x20500).
     let view = unsafe { command.view() }.map(|view| ViewId(view.address()));
-    let focal = sample.filter(|(id, _)| Some(*id) == view).map_or(0.0, |(_, focal)| focal.value());
+    let focal = lens(view).map_or(0.0, Focal::value);
     // SAFETY: +14h, which the constructor leaves (0x20310 writes +0, +4,
     // +10h, +11h, +54h and from +58h on): every draw_scene command is made at
     // 0x1F8EE, its one caller, so this write is before its publication, and

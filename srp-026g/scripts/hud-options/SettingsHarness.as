@@ -919,6 +919,8 @@ package
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale"];
         private static const GRAPHICS_HINT:int = 76;
+        private static const PIP:String = "srp_pip_scopes";
+        private static const PIP_LABEL:int = 93;
 
         // "Reduce input lag" (exe patch 349, docs/notes/low-latency.md): its label's and hint's places in `texts`.
         private static const LOW_LATENCY:String = "srp_dxvk_low_latency";
@@ -954,7 +956,31 @@ package
                     "Reduce input lag: under Performance readout at its x, a checkbox row's step (" + box.x + "," + box.y
                     + ", the readout " + perf.x + "," + perf.y + ")");
                 var bottom:Number = c.bottomContainer.getBounds(c).bottom;
-                var column:Array = [c._distance_detail, c.getChildByName("_srp_render_scale"), perf, box];
+                var pip:* = c.getChildByName("_" + PIP);
+                require(pip != null && pip.visible && pip.enabled && !pip.selected && pip.label == texts[0][PIP_LABEL]
+                    && near(pip.x, box.x) && near(pip.y - box.y, c._vsync.y - c._fullscreen.y),
+                    "PiP scopes under Reduce input lag with " + api);
+                for each (var language:Array in texts)
+                {
+                    root.srp_check_option(PIP, language[PIP_LABEL], "0");
+                    pip.validateNow();
+                    require(pip.textField.numLines == 1 && pip.x + pip.textField.x + pip.textField.textWidth
+                        <= c._motion_blur.x + c._motion_blur.width, "PiP label fits " + language[PIP_LABEL]);
+                }
+                root.srp_check_option(PIP, texts[0][PIP_LABEL], "0");
+                pip.selected = true;
+                pip.dispatchEvent(new Event(Event.SELECT));
+                require(settings.btn_accept.enabled, "PiP scopes toggle enables Apply");
+                click(settings.btn_cancel);
+                require(!pip.selected && !settings.btn_accept.enabled, "Cancel restores PiP scopes");
+                pip.selected = true;
+                click(settings.btn_accept);
+                require(pip.selected && !settings.btn_accept.enabled, "Apply keeps PiP scopes on");
+                root.srp_check_option(PIP, texts[0][PIP_LABEL], "1");
+                require(pip.selected && !settings.btn_accept.enabled, "PiP agrees with the saved value");
+                root.srp_check_option(PIP, texts[0][PIP_LABEL], "0");
+                trace("DISPLAY HINTS PiP scopes pass with " + api);
+                var column:Array = [c._distance_detail, c.getChildByName("_srp_render_scale"), perf, box, pip];
                 for (var i:int = 0; i < column.length; ++i)
                 {
                     var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
@@ -1136,6 +1162,7 @@ package
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
             root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
+            root.srp_check_option(PIP, texts[0][PIP_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
                 vulkanAnswer(o, (options || VULKAN_DEFAULTS)[o], (runningOptions || options || VULKAN_DEFAULTS)[o]);

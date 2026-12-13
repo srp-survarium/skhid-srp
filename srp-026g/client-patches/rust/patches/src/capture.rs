@@ -13,11 +13,17 @@
 //! wait 15000                       # ms from the script's start to pose 1
 //! console r_motion_blur_quality 0  # a console line, run as pose 1 begins
 //! pose <name> <x> <y> <z> <fx> <fy> <fz> <fov> <near> <far> <settle ms>
+//! eyes <name> <settle ms>          # the game's own camera
+//! follow <place>                   # a replay's camera on that place's eyes
 //! burst <frames> <walk m/s> <strafe m/s> <turn deg/s> <frame ms>
 //! png stored                       # pictures not compressed
 //! settle time                      # rests are their times (default: events)
 //! next <idle ms> Z:\path\to\next.txt
 //! ```
+//!
+//! `eyes` and `follow` are diagnostics for a replay whose place enters with
+//! a kit (`srp-map-sur --hold`): the picture is what its eyes see, first
+//! person, as the game draws it.
 //!
 //! A pose is the eye's place, the direction it looks (any length, not
 //! straight up or down), the vertical field of view in degrees and the
@@ -88,6 +94,7 @@ use crate::vostok::streaming::{self, Turn};
 use crate::vostok::renderer;
 use crate::vostok::system;
 use crate::vostok::trig;
+use crate::vostok::world::GameWorld;
 use crate::vostok::{Context, Flow, Lock, NoExit, Thread};
 
 /// What capture.py looks for in an exe to know it reads `console`, `png`
@@ -133,11 +140,21 @@ pub enum Shot {
     Burst(Burst),
 }
 
-/// One pose.
+/// One pose: a camera of its own, or (None) the game's.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Pose {
     name: [u8; NAME],
     name_len: usize,
+    camera: Option<Camera>,
+    settle_ms: u32,
+    shot: Shot,
+    /// Byte range of this pose's commands in [`Script::console`].
+    console: (u16, u16),
+}
+
+/// A pose's camera.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
     eye: [f32; 3],
     forward: [f32; 3],
     /// Vertical, degrees.
@@ -146,23 +163,13 @@ pub struct Pose {
     cotangent: f32,
     near: f32,
     far: f32,
-    settle_ms: u32,
-    shot: Shot,
-    /// Its console lines (the script's, from the end of the pose before's):
-    /// where they start and end in [`Script::console`].
-    console: (u16, u16),
 }
 
 impl Pose {
     const NONE: Pose = Pose {
         name: [0; NAME],
         name_len: 0,
-        eye: [0.0; 3],
-        forward: [0.0, 0.0, 1.0],
-        fov: 60.0,
-        cotangent: 1.0,
-        near: 0.1,
-        far: 1000.0,
+        camera: None,
         settle_ms: 0,
         shot: Shot::Still,
         console: (0, 0),
@@ -171,12 +178,14 @@ impl Pose {
     fn name(&self) -> &[u8] {
         &self.name[..self.name_len]
     }
+}
 
+impl Camera {
     /// The camera at a burst's `step` (the pose itself at 0 and for a
     /// still): moved `step` times along the path from the pose's eye, turned
     /// about the vertical from its forward.
-    fn at(&self, step: u32) -> Pose {
-        let Shot::Burst(burst) = self.shot else { return *self };
+    fn at(&self, step: u32, shot: Shot) -> Self {
+        let Shot::Burst(burst) = shot else { return *self };
         let t = step as f32 * burst.step_s;
         let [x, y, z] = self.forward;
         let level = sqrt(x * x + z * z);
@@ -193,7 +202,7 @@ impl Pose {
             y,
             level * (ahead[1] * cos + right[1] * sin),
         ];
-        Pose { eye, forward, ..*self }
+        Self { eye, forward, ..*self }
     }
 
     /// The camera's transform (rows right, up, forward, place) and the
@@ -254,6 +263,8 @@ pub struct Script {
     wait_ms: u32,
     poses: [Pose; MOST],
     count: usize,
+    /// A replay's place whose eyes the camera follows.
+    follow: Option<u8>,
     /// The console lines, each with its NUL, in the script's order.
     console: [u8; CONSOLE],
     console_len: usize,
@@ -277,6 +288,7 @@ impl Script {
         wait_ms: 0,
         poses: [Pose::NONE; MOST],
         count: 0,
+        follow: None,
         console: [0; CONSOLE],
         console_len: 0,
         png: Png::Deflate,
@@ -371,18 +383,28 @@ impl Script {
                     let at = at("burst <frames 1..999> <walk m/s> <strafe m/s> <turn deg/s> <frame ms> after a pose");
                     let last = script.count.checked_sub(1).ok_or(at)?;
                     let pose = &mut script.poses[last];
-                    if pose.shot != Shot::Still {
+                    if pose.camera.is_none() || pose.shot != Shot::Still {
                         return Err(at);
                     }
                     pose.shot = Shot::Burst(burst(&mut words).ok_or(at)?);
                 }
-                Some(b"pose") => {
+                Some(b"follow") => {
+                    let place = words.next().and_then(whole).filter(|&p| p < 20).ok_or(at("follow <place 0..19>"))?;
+                    if words.next().is_some() {
+                        return Err(at("follow <place 0..19>"));
+                    }
+                    script.follow = Some(place as u8);
+                }
+                Some(kind @ (b"pose" | b"eyes")) => {
                     if script.count == MOST {
                         return Err(at("more than 64 poses"));
                     }
-                    let mut pose = pose(&mut words).ok_or(at(
-                        "pose <name> <x> <y> <z> <fx> <fy> <fz> <fov 1..170> <near> <far> <settle ms>",
-                    ))?;
+                    let mut pose = match kind {
+                        b"pose" => pose(&mut words).ok_or(at(
+                            "pose <name> <x> <y> <z> <fx> <fy> <fz> <fov 1..170> <near> <far> <settle ms>",
+                        ))?,
+                        _ => eyes(&mut words).ok_or(at("eyes <name> <settle ms>"))?,
+                    };
                     if script.poses().iter().any(|p| p.name() == pose.name()) {
                         return Err(at("a pose name twice"));
                     }
@@ -392,7 +414,7 @@ impl Script {
                     script.poses[script.count] = pose;
                     script.count += 1;
                 }
-                Some(_) => return Err(at("a line is folder, wait, console, pose, burst, png, settle or next")),
+                Some(_) => return Err(at("a line is folder, wait, console, pose, eyes, follow, burst, png, settle or next")),
             }
         }
         if script.folder_len == 0 {
@@ -408,12 +430,28 @@ impl Script {
     }
 }
 
-fn pose<'a>(words: &mut impl Iterator<Item = &'a [u8]>) -> Option<Pose> {
-    let name = words.next()?;
-    let named = |c: &u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.');
-    if name.is_empty() || name.len() > NAME || name[0] == b'.' || !name.iter().all(named) {
+fn named(name: &[u8], camera: Option<Camera>, settle_ms: u32) -> Option<Pose> {
+    let allowed = |c: &u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-' | b'.');
+    if name.is_empty() || name.len() > NAME || name[0] == b'.' || !name.iter().all(allowed) {
         return None;
     }
+    let mut pose = Pose { camera, settle_ms, ..Pose::NONE };
+    pose.name[..name.len()].copy_from_slice(name);
+    pose.name_len = name.len();
+    Some(pose)
+}
+
+fn eyes<'a>(words: &mut impl Iterator<Item = &'a [u8]>) -> Option<Pose> {
+    let name = words.next()?;
+    let settle_ms = whole(words.next()?)?;
+    if words.next().is_some() {
+        return None;
+    }
+    named(name, None, settle_ms)
+}
+
+fn pose<'a>(words: &mut impl Iterator<Item = &'a [u8]>) -> Option<Pose> {
+    let name = words.next()?;
     let mut values = [0.0f32; 9];
     for value in &mut values {
         *value = number(words.next()?)?;
@@ -430,10 +468,7 @@ fn pose<'a>(words: &mut impl Iterator<Item = &'a [u8]>) -> Option<Pose> {
     }
     let half = fov * (core::f32::consts::PI / 360.0);
     let cotangent = trig::cos(half)? / trig::sin(half)?;
-    let mut pose = Pose { eye: [x, y, z], forward: [fx, fy, fz], fov, cotangent, near, far, settle_ms, ..Pose::NONE };
-    pose.name[..name.len()].copy_from_slice(name);
-    pose.name_len = name.len();
-    Some(pose)
+    named(name, Some(Camera { eye: [x, y, z], forward: [fx, fy, fz], fov, cotangent, near, far }), settle_ms)
 }
 
 fn burst<'a>(words: &mut impl Iterator<Item = &'a [u8]>) -> Option<Burst> {
@@ -722,6 +757,8 @@ const UNREAD: u8 = 0;
 const OFF: u8 = 1;
 const ON: u8 = 2;
 
+/// When the replay was last asked to follow the script's place (ms).
+static FOLLOW_TRIED: AtomicU32 = AtomicU32::new(0);
 /// Frames the drawing thread drew since the run began (`render.flash_ui`), and texture
 /// streaming's latest launches in a row with nothing in flight or loaded (`streaming.update`):
 /// written by the drawing thread alone, read by the game's at its ticks.
@@ -910,11 +947,19 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
         _ => {}
     }
     let seen = Seen { frames: FRAMES_DRAWN.load(Ordering::Acquire), quiet: STREAMING_QUIET.load(Ordering::Acquire) };
-    let action = RUN.with(thread, |run| {
+    let (action, follow) = RUN.with(thread, |run| {
         let (next, action) = run.capture.step(&run.script, Event::Tick { now, seen });
         run.capture = next;
-        action
+        (action, run.script.follow)
     });
+    // a place enters some ticks after the start: asked once a second until followed
+    if let Some(place) = follow
+        && now.wrapping_sub(FOLLOW_TRIED.load(Ordering::Relaxed)) >= 1000
+        && let Some(world) = GameWorld::at_after_move(ctx)
+        && !world.follow_first_person(place)
+    {
+        FOLLOW_TRIED.store(now, Ordering::Relaxed);
+    }
     match action {
         Action::Nothing => {}
         Action::Console(pose) => run_console(thread, pose),
@@ -942,14 +987,15 @@ pub fn on_camera(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let Some(mut director) = Director::at_apply(ctx) else { return Flow::Continue };
     let placed = RUN.with(ctx.thread(), |run| {
         let (pose, step) = run.capture.pose(&run.script)?;
-        let camera = run.script.poses[pose].at(step);
+        let pose = run.script.poses[pose];
+        let camera = pose.camera?.at(step, pose.shot);
         run.capture = run.capture.step(&run.script, Event::Placed).0;
         Some(camera)
     });
-    let Some(pose) = placed else { return Flow::Continue };
+    let Some(camera) = placed else { return Flow::Continue };
     let native = director.projection();
     let aspect = if native[0] > 0.0 && native[5] > 0.0 { native[5] / native[0] } else { 16.0 / 9.0 };
-    let (view, projection) = pose.matrices(aspect);
+    let (view, projection) = camera.matrices(aspect);
     director.look(view, projection);
     Flow::Continue
 }
@@ -1081,12 +1127,22 @@ mod tests {
         assert_eq!((script.count, script.wait_ms), (2, 15000));
         let first = script.poses[0];
         assert_eq!(first.name(), b"nw-high");
-        assert_eq!((first.eye, first.fov, first.settle_ms), ([-72.0, 26.0, 66.0], 73.7, 6000));
-        assert_eq!((script.poses[1].eye, script.poses[1].near), ([1.5, -2.25, 3.0], 0.1));
+        assert_eq!((first.camera.unwrap().eye, first.camera.unwrap().fov, first.settle_ms), ([-72.0, 26.0, 66.0], 73.7, 6000));
+        assert_eq!((script.poses[1].camera.unwrap().eye, script.poses[1].camera.unwrap().near), ([1.5, -2.25, 3.0], 0.1));
         let path = script.path(&script.poses[1], None);
         assert!(path.starts_with(b"Z:\\tmp\\out dir\\s.2.png\0"));
         let path = script.path(&script.poses[0], Some(7));
         assert!(path.starts_with(b"Z:\\tmp\\out dir\\nw-high-007.png\0"));
+    }
+
+    #[test]
+    fn replay_eyes_follow_a_place_without_overriding_the_camera() {
+        let script = Script::parse(b"folder x\nfollow 0\nconsole srp_pip_scopes on\neyes scope 100\n").unwrap();
+        assert_eq!(script.follow, Some(0));
+        assert!(script.poses[0].camera.is_none());
+        assert_eq!(script.poses[0].console, (0, script.console_len as u16));
+        assert!(Script::parse(b"folder x\nfollow 20\neyes scope 100\n").is_err());
+        assert!(Script::parse(b"folder x\neyes scope 100\nburst 3 0 0 0 20\n").is_err());
     }
 
     #[test]
@@ -1106,13 +1162,14 @@ mod tests {
     fn a_burst_walks_and_turns_one_step_a_frame() {
         let script = Script::parse(b"folder x\npose a 1 2 3 0 -1 1 60 0.1 100 0\nburst 30 3 1 90 500\n").unwrap();
         let pose = script.poses[0];
-        assert_eq!(pose.at(0).eye, pose.eye);
-        let one = pose.at(1);
+        let camera = pose.camera.unwrap();
+        assert_eq!(camera.at(0, pose.shot).eye, camera.eye);
+        let one = camera.at(1, pose.shot);
         // half a second: 1.5 m ahead (+z), 0.5 m right (+x), turned 45 degrees right
         assert!((one.eye[0] - 1.5).abs() < 1e-5 && one.eye[1] == 2.0 && (one.eye[2] - 4.5).abs() < 1e-5);
         assert!((one.forward[0] - one.forward[2]).abs() < 1e-5 && one.forward[0] > 0.0 && one.forward[1] == -1.0);
         let level = |f: [f32; 3]| f[0] * f[0] + f[2] * f[2];
-        assert!((level(one.forward) - level(pose.forward)).abs() < 1e-5, "the pitch kept");
+        assert!((level(one.forward) - level(camera.forward)).abs() < 1e-5, "the pitch kept");
     }
 
     #[test]
@@ -1265,7 +1322,7 @@ mod tests {
     #[test]
     fn the_view_looks_along_the_pose_with_its_fov() {
         let script = Script::parse(b"folder x\npose a 1 2 3 0 0 2 90 0.5 100.5 0\n").unwrap();
-        let (view, projection) = script.poses[0].matrices(2.0);
+        let (view, projection) = script.poses[0].camera.unwrap().matrices(2.0);
         assert_eq!(&view[..12], &[1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]);
         assert_eq!(&view[12..], &[1.0, 2.0, 3.0, 1.0]);
         assert!((projection[5] - 1.0).abs() < 1e-6 && (projection[0] - 0.5).abs() < 1e-6);

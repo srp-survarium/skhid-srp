@@ -17,6 +17,7 @@ order = 5
 [[hook]]
 site = "renderer.presented"
 handler = "on_presented"
+order = 0
 
 # renderer::render after its wait for the GPU: the wait's time
 [[hook]]

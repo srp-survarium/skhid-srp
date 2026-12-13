@@ -153,6 +153,15 @@ pub static PERF_READOUT: Setting = Setting::new(c"srp_perf_readout", c"st_srp_pe
 /// to a file in `game\logs` and its summary to the server (patch 286, perf_collect.rs). No Settings row.
 pub static PERF_COLLECT: Setting = Setting::new(c"srp_perf_collect", c"st_srp_perf_collect_option");
 
+/// The Graphics tab's "Picture-in-picture scopes" (patch 198, docs/notes/pip-scopes.md):
+/// a magnified optic's lens shows the scope's view, the frame its own field of view.
+pub static PIP_SCOPES: Setting = Setting::new(c"srp_pip_scopes", c"st_srp_pip_scopes_option");
+
+/// Whether "Picture-in-picture scopes" is on (the console variable, user.cfg's).
+pub fn pip_scopes_on(thread: &Thread) -> bool {
+    PIP_SCOPES.on(thread)
+}
+
 /// The Graphics tab's Renderer list, on Vulkan/DXVK: the next process start
 /// reads it from user.cfg itself (before the console exists), and turns it
 /// off after a failed DXVK start ([`step`]).
@@ -1119,9 +1128,9 @@ fn load_dxvk(thread: &Thread) -> Result<(), Stopped> {
 }
 
 /// Every setting of this patch, as the Settings call them.
-pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
+pub static SETTINGS: [&Setting; 13] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES, &HIDE_CROSSHAIR, &DXVK, &LOW_LATENCY,
                                        &TEAR_FREE, &DEDICATED_GPU, &TANK_AUTOSTART, &BORDERLESS, &PERF_READOUT,
-                                       &PERF_COLLECT];
+                                       &PERF_COLLECT, &PIP_SCOPES];
 
 /// The Settings' "HUD:" group's own texts (dictionary keys), in the order
 /// `root.srp_hud_texts` gives them: the heading, the stock quest progress

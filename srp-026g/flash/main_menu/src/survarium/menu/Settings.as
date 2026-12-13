@@ -95,6 +95,7 @@ package survarium.menu
       // column under its last quality row (placePerfReadout): kept in user.cfg as the HUD group's checkboxes are
       // (patch 83), a toggle a change of the tab saved by Apply; the exe shows it at once.
       protected var _perfReadout:SrpCheckOption;
+      protected var _pipScopes:SrpCheckOption;
 
       // The HUD group's options that go with the map's controls, in order over Static minimap (layoutGameplay).
       private static const MAP_OPTIONS:Array = ["srp_map_names","srp_minimap_names"];
@@ -344,6 +345,10 @@ package survarium.menu
          if(values.length > 0 && values[0] == this._perfReadout.name)
          {
             this._perfReadout.answer(values.slice(1,3));
+         }
+         if(values.length > 0 && values[0] == this._pipScopes.name)
+         {
+            this._pipScopes.answer(values.slice(1,3));
          }
          var option:SrpCheckOption = values.length > 0 ? this.checkNamed(values[0]) : null;
          if(option != null)
@@ -770,6 +775,7 @@ package survarium.menu
          this._hudGroup = new SrpCheckGroup(this.settings_content,this.settings_content.s_friends,HUD_OPTIONS);
          this._tankAutostart = new SrpCheckOption(this.settings_content,"srp_tank_autostart",0,0);
          this._perfReadout = new SrpCheckOption(this.settings_content,"srp_perf_readout",0,0,SrpVideoTab.VIDEO_FRAME);
+         this._pipScopes = new SrpCheckOption(this.settings_content,"srp_pip_scopes",0,0,SrpVideoTab.VIDEO_FRAME);
          for each(var option:SrpCheckOption in this.checkOptions())
          {
             this._changed[option.box] = 0;
@@ -840,6 +846,7 @@ package survarium.menu
          this._hudGroup.place();
          this._tankAutostart.place();
          this._perfReadout.place();
+         this._pipScopes.place();
          this._mouse.place();
          this._fov.place();
          this._holdTime.place();
@@ -1398,10 +1405,10 @@ package survarium.menu
       }
       
       // The exe-kept checkboxes: the gameplay tab's HUD group's and the tank's, the Graphics tab's
-      // performance readout.
+      // performance readout and picture-in-picture scopes.
       protected function checkOptions() : Array
       {
-         return this._hudGroup.options.concat([this._tankAutostart,this._perfReadout]);
+         return this._hudGroup.options.concat([this._tankAutostart,this._perfReadout,this._pipScopes]);
       }
 
       // The checkbox of the exe's setting `name`, or null.
@@ -1433,7 +1440,10 @@ package survarium.menu
          this._renderer.renderScale.layout(last, last.y + SrpDistanceDetail.ROW_STEP);
          this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
          this._renderer.lowLatency.box.x = last.x;
-         this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
+         var step:Number = c._vsync.y - c._fullscreen.y;
+         this._renderer.lowLatency.box.y = this._perfReadout.box.y + step;
+         this._pipScopes.box.x = last.x;
+         this._pipScopes.box.y = this._renderer.lowLatency.box.y + step;
       }
 
       // The option of the gameplay tab whose checkbox `control` is, or null.

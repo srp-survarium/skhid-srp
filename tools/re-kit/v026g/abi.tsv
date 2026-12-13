@@ -578,7 +578,7 @@ va	name	source	ret_cleanup	result
 0x0015c290	vostok::render::statistics_cpu_gpu::print_max_value	manual	4	
 0x0015c2b0	vostok::render::statistics_cpu_gpu::start	manual		
 0x0015d680	vostok::render::lpv_statistics_group::~lpv_statistics_group	manual	0	
-0x0015df00	vostok::render::scene_view::scene_view	manual	0	
+0x0015df00	vostok::render::scene_view::scene_view	manual	0	EAX: the view constructed (mov eax,edi at 0x15E215)
 0x0015e220	vostok::render::scene_view::`scalar deleting destructor'	manual	4	
 0x0015e240	vostok::render::scene_view::~scene_view	manual		
 0x0015e350	vostok::render::scene_view::need_recalc_atmosphere	manual	0	AL=1 when byte +0x3A9 is set or one of the scene view's atmosphere inputs (+0x158, +0x15C, +0x160, +0x1D0..+0x1DC, byte +0x1E0: post_process_parameters +0x40.. as stage_atmosphere::execute reads them) differs from its copy (+0x3A0, +0x3A4, +0x390, +0x38C..+0x39C, +0x3A8), which it then takes; prepare_scene_to_render stores AL in renderer+0x19, execute's parameters_changed (log line at 0x1A43D3).
@@ -3600,3 +3600,4 @@ va	name	source	ret_cleanup	result
 0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	manual	16	EAX: the initialized bone computer, matching each animated object with its interval's resource
 0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	manual	8	EAX: the output resource_ptr, retained from the bound resolver
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	manual	16	EAX: the output tree handle after retaining the constructed tree at 0x39A242
+0x0015e470	vostok::render::environment_properties::operator=	manual	0
