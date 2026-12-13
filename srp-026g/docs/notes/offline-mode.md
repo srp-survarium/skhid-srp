@@ -1,6 +1,6 @@
 # Offline mode: playing against bots without the server
 
-Status: being built (2026-12-13). Nothing below has shipped.
+Status: merged 2026-12-13, not yet played or released.
 
 The owner's design, 2026-12-13:
 
@@ -38,7 +38,7 @@ The owner's design, 2026-12-13:
  srp_offline --sync (sealed, real key)--> real login server: checks, applies, answers with the account
 ```
 
-### 1. The real server: the sync request (lane: server)
+### 1. The real server: the sync request
 
 On the login server's TCP port, beside the game's sign-in and the route probe: a request of its own,
 told apart by its first byte, then the sign-in cipher (`docs/notes/sign-in-cipher.md`) with the real
@@ -91,7 +91,7 @@ sealed, real      0 | u16 count | a verdict byte a record (0 taken, 1 before the
   schema and refuses a newer one.
 - The cutoff is `g26_offline_cutoffs` (migration 35), written in the same transaction as the account.
 
-### 2. `srp_offline.exe` (lane: server)
+### 2. `srp_offline.exe`
 
 The same server code (`srp`'s login, lobby and match servers) in an offline profile. One program in
 `game\binaries\x86\` beside the updater, i686-pc-windows-msvc like the other Windows programs.
@@ -139,7 +139,7 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   room and says in the chat "Offline: only bot and private rooms are playable." (in the player's
   language), and the lobby keeps no permanent room (FFA-only, the level rooms), so there is no public
   room to join or queue for.
-- The lobby must say it is offline (lane: game).
+- The lobby must say it is offline.
 
 #### The bots' data (the real server's web page)
 
@@ -166,7 +166,7 @@ GET /bot-data/<path>  200 the file (application/octet-stream, Content-Length), o
   its file is replaced or deleted. `srp_offline` reads the files there as they are, makes only the
   `.mapdata` the ledger lacks, and never writes or deletes a path the ledger names.
 
-### 3. The game (lane: game)
+### 3. The game
 
 - `-skhid_offline` on the game's command line: patch 139 signs in with `sign_in_cipher::OFFLINE`
   in the place of `SKHID`.
@@ -202,17 +202,23 @@ Built (exe patch 389, `client-patches/rust/patches/src/offline.rs`; not played):
   in Ruffle (online, offline, offline with the match search, with the server's notices, Russian and
   Portuguese). Not run: the game.
 
-### 4. The launcher and the updater (lane: launcher)
+### 4. The launcher and the updater
 
 - The OFFLINE button: a control of the patched launcher, left of PLAY, smaller than or the same as
   PLAY, in PLAY's style. Always enabled, also while the updater shows an error or "Server
   maintenance". A click starts `updater_skhid.exe offline` and closes the launcher, as PLAY does.
-- `updater_skhid.exe offline`: never downloads, never takes the install lock, and refuses only a game
-  folder that cannot run (no exe, no `resources.db`), with a box. Runs `srp_offline.exe sync`, then
-  `serve`, waits until 127.0.0.1:47234 accepts (the first start builds the game data and maps: allow
-  minutes, and say so), starts the game with PLAY's arguments and
-  `-server=127.0.0.1:47234 -skhid_offline`, waits for it to exit, then closes the server's input and
-  waits for it to exit.
+- Launcher patches 19 (the button: Facebook's old control with PLAY's pictures cut to 136 px) and
+  20 (the bar of the updater's downloads after PLAY is on).
+- `updater_skhid.exe offline`: never downloads, never takes the install lock, and refuses the folders
+  PLAY refuses (`patches::ready`), with PLAY's box, or one without `srp_offline.exe`. Runs
+  `srp_offline.exe sync` when the real address is known, then `serve` with its stdin and stdout as
+  pipes, waits (a box with the time spent and Cancel) for the line `ready` on its stdout, starts the
+  game with PLAY's arguments and `-server=127.0.0.1:47234 -skhid_offline`, waits for it to exit,
+  then closes the server's input and waits for it to exit. The sequence is one state machine,
+  `updater_logic::offline`.
+- The bots' data: in the launcher's 10 s watch, while the server answers, the updater brings
+  `game\offline\mapdata\` in line with `GET /bot-data` and keeps `bot-data.txt` as the ledger of the
+  files in place (above). It never keeps PLAY off.
 - PLAY: before the game starts, `srp_offline.exe sync` runs in the background (no window); PLAY is
   never held up by it.
 - The players' ZIP carries `srp_offline.exe` (`make_client_026g.py`).
