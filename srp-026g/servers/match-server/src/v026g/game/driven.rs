@@ -175,6 +175,9 @@ pub(super) struct Walkers {
     /// Timed batteries: what the game's draw of the stations in play reads (`mapdata::stations::draw`): the match id the
     /// games are given (`registry::static_id`), the stations in play and the batteries; drawn once the map is loaded.
     station_draw: Option<StationDrawInputs>,
+    /// Timed batteries: all the batteries the mode has (the map's `victory_items_count`), for the bots' battery clock
+    /// ([`world_facts`]); none in other modes.
+    timed_batteries: Option<u32>,
     /// Held once built, so the store may drop it while the match runs.
     world: Option<Arc<World>>,
     /// The bots' tactics being built on a thread of their own (0.4-0.8 s
@@ -350,6 +353,10 @@ impl Walkers {
                     count: stations,
                     batteries: formed.played.map().victory_items_count as usize,
                 }),
+                crate::v026g::bots::objective::Spawns::AtStart => None,
+            }),
+            timed_batteries: rules.items.and_then(|items| match items {
+                crate::v026g::bots::objective::Spawns::Clock { .. } => Some(formed.played.map().victory_items_count),
                 crate::v026g::bots::objective::Spawns::AtStart => None,
             }),
             world: None,
@@ -731,7 +738,7 @@ fn log_notes(id: u32, notes: Vec<Note>) {
 }
 
 /// A world's statistics and batteries for the bots, and by place who carries a battery (`checked`: the world's typed views).
-fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked) -> WorldFacts {
+fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked, timed_batteries: Option<u32>) -> WorldFacts {
     use survarium::v026g::match_msgs::snapshot::event;
     let stats = decoded
         .statistics
@@ -818,19 +825,12 @@ fn world_facts(time: u32, decoded: &Decoded, checked: &world_validation::Checked
         container_counts,
         can_respawn: rules.map(|rules| rules.team_respawn),
         // Timed batteries: what a player sees of the rule (the clock, the config, a message at each battery), never its
-        // due time (`m_next_spawn_time_ms`, on no HUD). All the mode has: the statistics' battery records (one for each,
-        // placed or not: `snapshot_rules.md` §3.2).
+        // due time (`m_next_spawn_time_ms`, on no HUD). All the mode has: the map's count (`Walkers::timed_batteries`), so
+        // a world with no statistics section still gives the clock.
         battery_clock: gather
             .and_then(|gather| gather.timed.as_ref())
-            .filter(|timed| timed.started)
-            .zip(decoded.statistics.as_ref().map(|statistics| statistics.victory_items.len() as u32))
-            .map(|(timed, total)| crate::v026g::bots::view::BatteryClock {
-                start: timed.match_start,
-                every_ms: timed.spawn_time,
-                give_ms: timed.spawn_variation,
-                placed: timed.available,
-                total,
-            }),
+            .zip(timed_batteries)
+            .and_then(|(timed, total)| crate::v026g::bots::view::BatteryClock::of_rule(timed, total)),
         // [Gap 2] Each place's carried battery (`m_carried_item`), where its state was read.
         holders: checked
             .places
@@ -1229,7 +1229,7 @@ impl Game {
                 snapshot.time
             );
         }
-        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked));
+        let notes = walkers.bots.facts(world_facts(snapshot.time, decoded, checked, walkers.timed_batteries));
         log_notes(id, notes);
         walkers
             .bots

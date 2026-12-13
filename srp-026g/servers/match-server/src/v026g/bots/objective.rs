@@ -385,7 +385,8 @@ impl ModeRules {
 /// What the HUD shows of the objective's clock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ObjectiveClock {
-    /// The objective does not run on a clock.
+    /// No battery is to come on a clock: a mode whose objective runs on none, or timed batteries once every battery the
+    /// mode has came (`BatteryClock::next_mark` none).
     Never,
     /// It does (timed batteries), and the rule has not started.
     Awaited,

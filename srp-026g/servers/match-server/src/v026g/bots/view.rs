@@ -303,6 +303,19 @@ pub struct BatteryClock {
 }
 
 impl BatteryClock {
+    /// The clock a player reads off the Timed rule's fields (`timed`) once the rule started, `total` the batteries the
+    /// mode has: the map's `victory_items_count` (the server's map data), so a world with no statistics section still
+    /// gives the clock.
+    pub fn of_rule(timed: &survarium::v026g::match_msgs::snapshot::Timed, total: u32) -> Option<Self> {
+        timed.started.then_some(Self {
+            start: timed.match_start,
+            every_ms: timed.spawn_time,
+            give_ms: timed.spawn_variation,
+            placed: timed.available,
+            total,
+        })
+    }
+
     /// The next battery's mark: it comes within `give_ms` of `placed + 1` periods after the start (the rule's tick:
     /// `docs/notes/rules_and_score.md`, the stations); `None` once all came.
     pub fn next_mark(self) -> Option<u32> {
@@ -318,6 +331,7 @@ pub struct StationsInPlay(u8);
 impl StationsInPlay {
     /// `in_play` by station; a station past the eighth is never in play (no map has more than 5).
     pub fn of(in_play: &[bool]) -> Self {
+        debug_assert!(in_play.len() <= 8, "more stations than the mask holds: {}", in_play.len());
         Self(in_play.iter().take(8).enumerate().filter(|&(_, &on)| on).fold(0, |mask, (i, _)| mask | 1 << i))
     }
 
@@ -3818,5 +3832,19 @@ mod tests {
             let expected = (0.986 + term).max(0.0);
             assert!((tracker.body(0).unwrap().level() - expected).abs() < 1e-6);
         }
+    }
+
+    /// [Timed clock] The clock a player reads off the rule's fields: its start, period, give and the batteries announced, with
+    /// the batteries the mode has from the map; none before the rule started. The marks follow: battery `placed + 1` at
+    /// `start + every × (placed + 1)`, none once all came.
+    #[test]
+    fn the_battery_clock_is_read_off_the_rule_with_the_maps_battery_count() {
+        use survarium::v026g::match_msgs::snapshot::Timed;
+        let timed = Timed { available: 2, match_start: 5_000, next_spawn: 0, spawn_time: 60_000, spawn_variation: 10_000, started: true };
+        let clock = BatteryClock::of_rule(&timed, 10).expect("started");
+        assert_eq!(clock, BatteryClock { start: 5_000, every_ms: 60_000, give_ms: 10_000, placed: 2, total: 10 });
+        assert_eq!(clock.next_mark(), Some(185_000));
+        assert_eq!(BatteryClock::of_rule(&Timed { available: 10, ..timed }, 10).and_then(BatteryClock::next_mark), None);
+        assert_eq!(BatteryClock::of_rule(&Timed { started: false, ..timed }, 10), None);
     }
 }
