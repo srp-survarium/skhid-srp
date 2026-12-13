@@ -14,10 +14,10 @@ package survarium.controls
    import survarium.data.LocalizationData;
 
    // The lobby plays offline (exe patch 389, docs/notes/offline-mode.md): the game signed in to
-   // the server on the player's own computer, whose bot matches' rewards go to the account at the
-   // next online play. Said in the top bar's notices under the player panel, first of them (the
+   // the server on the player's own computer, where only bot matches and private rooms are played.
+   // Said in the top bar's notices under the player panel, first of them (the
    // server's maintenance and admin notices follow it), in their own plate (the admin notice's
-   // symbol): OFFLINE in red by a red light and a red edge, the rewards' line under it. It stays for
+   // symbol): OFFLINE in red by a red light and a red edge, that line under it. It stays for
    // as long as the lobby lives; it takes no press. Its height changes with its texts: CHANGE.
    public class OfflineNotice extends Sprite
    {
@@ -65,7 +65,7 @@ package survarium.controls
          title.text = LocalizationData.getName("st_srp_offline_badge");
          var line:TextField = this._plate.textField;
          line.autoSize = TextFieldAutoSize.LEFT;
-         line.text = LocalizationData.getName("st_srp_offline_rewards");
+         line.text = LocalizationData.getName("st_srp_offline_note");
          this._plate.background.height = line.y + line.textHeight + 22;
          this.drawLight(Math.round(title.y + 2 + title.textHeight / 2));
          this._edge.graphics.clear();

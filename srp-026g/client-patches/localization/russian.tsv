@@ -4512,7 +4512,7 @@ st_srp_mouse_vertical_option	Вертикальная чувствительно
 st_srp_muzzle_slot	Дульная насадка
 st_srp_no_muzzle_flash	Без вспышки
 st_srp_offline_badge	ОФЛАЙН
-st_srp_offline_rewards	Награды за матчи с ботами придут на аккаунт, когда вы снова сыграете онлайн.
+st_srp_offline_note	Доступны только матчи с ботами и приватные комнаты.
 st_srp_optics	Оптика
 st_srp_options_hud	Интерфейс боя:
 st_srp_particles_quality_hint	Как свет падает на дым и искры.\n+ Чем выше качество, тем больше источников света освещают дым.\n- Густой дым требует больше ресурсов видеокарты.

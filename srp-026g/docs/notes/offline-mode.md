@@ -88,8 +88,8 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
 - `-skhid_offline` on the game's command line: patch 139 signs in with `sign_in_cipher::OFFLINE`
   in the place of `SKHID`.
 - The lobby shows, at all times, that the game is offline: a strong OFFLINE badge in the top bar and
-  a line saying that bot rewards go to the account at the next online play. Every language the
-  launcher has.
+  a line saying that only bot matches and private rooms can be played (the owner, 2026-12-13: not
+  the rewards' sync). Every language the launcher has.
 
 Built (exe patch 389, `client-patches/rust/patches/src/offline.rs`; not played):
 
@@ -108,8 +108,8 @@ Built (exe patch 389, `client-patches/rust/patches/src/offline.rs`; not played):
   a notice in the top bar's notices under the player panel, first of them (the replay link and the
   server's maintenance and admin notices move down under it): the admin notice's own plate with a
   red edge, a red light in the place of its warning sign, **OFFLINE** in red (`st_srp_offline_badge`)
-  and the line `st_srp_offline_rewards` ("Bot rewards go to your account next time you play
-  online."), in the twelve dictionaries. Told before the top bar exists, the movie shows it when the
+  and the line `st_srp_offline_note` ("Only bot matches and private rooms can be played."), in the
+  twelve dictionaries. Told before the top bar exists, the movie shows it when the
   bar is made. Nothing changes online.
 - **Checked.** `cargo test offline` (the parse) in `client-patches/rust`;
   `check_sign_in_cipher_026g.py` (Unicorn: a fresh game with `-skhid_offline` in the engine's buffer
