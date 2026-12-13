@@ -539,8 +539,6 @@ impl Core<'_> {
         }
     }
 
-    /// Sends a personal System chat line on `channel::GENERAL` explaining the
-    /// remaining PvB AFK cooldown.
     /// Offline (`Profile::Offline`): Play pressed, which enters no public room there.
     pub(super) fn offline_send_notice(&mut self, addr: Peer) {
         let Some(language) = self.player(addr).map(|player| player.language) else {
@@ -550,6 +548,8 @@ impl Core<'_> {
         self.send(addr, line);
     }
 
+    /// Sends a personal System chat line on `channel::GENERAL` explaining the
+    /// remaining PvB AFK cooldown.
     pub(super) fn pvb_send_cooldown_notice(&mut self, addr: Peer, remaining: Duration) {
         let Some(language) = self.player(addr).map(|player| player.language) else {
             return;

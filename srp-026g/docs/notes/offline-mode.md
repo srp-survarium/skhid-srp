@@ -47,13 +47,15 @@ alone is the account's secret), then the offline matches' rewards in records of 
 
 The server:
 
-1. Signs the name in as a sign-in would. A wrong digest is refused. A name no account has is
-   registered when sign-ups are open (refused when closed: the rewards wait).
+1. Signs the name in with the account's own password, or registers a name no account has when
+   sign-ups are open (refused when closed: the rewards wait). A wrong digest is refused, and so is
+   an account with no password (reset, or not claimed yet): only the game's own sign-in claims one.
 2. Takes each match that ended after the account's cutoff, in order. It refuses one that overlaps
    another or the one before, that is shorter than a minimum, or that pays more than one bot match
-   can (silver, experience) or drops more than one item, or an item no drop can give. What it takes
-   it adds to the account and moves the cutoff to its end. A refused match is logged with its reason
-   and skipped. Nothing else is touched.
+   can (silver, experience) or drops more than one item. What it takes it adds to the account and
+   moves the cutoff to its end. The drop is judged on its own: an item no drop can give (as the real
+   server's tables have it now) is not given, and the rest of the match is still taken. A refused
+   match is logged with its reason and skipped. Nothing else is touched.
 3. Answers with what it took and refused, then the account as it now is, for the offline copy.
 
 The cutoff is kept with the account (a migration of `g26_*`).
@@ -62,25 +64,28 @@ As built (`servers/login-server/src/offline_sync.rs`, `crates/session/src/v026g/
 
 ```text
 offline -> real   0x10 (the request), 0x01 (its version), then the cipher's hellos
-sealed, offline   user name (u8 length) | digest (40) | records: u16 count (500 at most), each
-                  u8 length | record
+sealed, offline   user name (u8 length) | digest (40) | u64 its clock now (Unix seconds) |
+                  records: u16 count (500 at most), each u8 length | record (on that clock)
 record            u64 start | u64 end (Unix seconds) | u16 map | u32 silver | u32 experience |
                   u8 faction (0: none) | u32 reputation | u8 drops (0 or 1) | u16 dict id |
                   u32 count | u8 rarity as rolled            (little-endian; the map names the mode)
-sealed, real      0 | u16 count | a verdict byte a record (0 taken, 1 before the cutoff, 2.. a
-                  refusal) | u32 length | the account's copy; or one byte: 1 wrong digest, 2
-                  sign-ups closed, 3 banned, 4 too many attempts. Then it closes.
+sealed, real      0 | u16 count | a verdict byte a record (0 taken, 1 before the cutoff, 2 taken
+                  but its drop, 3.. a refusal) | u32 length | the account's copy; or one byte:
+                  1 wrong digest or no password, 2 sign-ups closed, 3 banned, 4 too many
+                  attempts. Then it closes.
 ```
 
 - The silver is the match's own (rows, the flat silver for staying, the items' bonus), the
   experience too; the real server pays what the levels reached pay itself.
-- Checks: a map of `pvb::MAPS`; at least 60 s long; ending no later than the real server's clock
-  plus 10 minutes (a clock set ahead never moves the cutoff past matches to come); not starting
-  before the cutoff nor overlapping another record; silver, experience and reputation within
+- One clock: the real server shifts each record by its own clock less the offline server's (both
+  read at the request), so a player's clock set wrong neither loses a match nor moves the cutoff
+  past matches to come.
+- Checks: a map of `pvb::MAPS`; at least 60 s long; not starting before the cutoff nor overlapping
+  another record; silver, experience and reputation within
   `offline::Ceiling` (the server's own PvB terms: its share, its levels' cap and rates, the flat
-  silver, as if every enemy a match holds were killed at each respawn for the map's whole time);
-  a drop the PvB drop table can give at its levels (`DropTable::could_give`), given anew with its
-  rolled rarity. No session is made.
+  silver, as if every enemy a match holds were killed at each respawn for the map's whole time).
+  Then the drop apart: one the PvB drop table can give at its levels (`DropTable::could_give`) is
+  given anew with its rolled rarity; another is not given (verdict 2). No session is made.
 - The account's copy is its `g26_*` rows written by the repository into a database of their own,
   serialized and deflated (`persist::offline::account_copy`); the offline server brings it to its own
   schema and refuses a newer one.

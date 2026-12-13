@@ -1319,11 +1319,8 @@ impl Core<'_> {
     /// A squad goes together: into the mate's room when it is in one (its
     /// queue when that is full), else the mate free in the lobby comes along
     /// (`play_party`): a room with places for both, by the higher gear of
-    /// the two, or the queue together, or a new room. Offline: nothing.
+    /// the two, or the queue together, or a new room.
     fn room_quick(&mut self, who: &Who, now: Instant) {
-        if self.settings.profile == Profile::Offline {
-            return;
-        }
         self.room_stand();
         if self.rooms.of(who.account_id).is_some() {
             return;

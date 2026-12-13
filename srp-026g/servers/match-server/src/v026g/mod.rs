@@ -386,23 +386,59 @@ const DEFAULT_CAPTURE_MAX_MB: u64 = 200;
 /// otherwise: the 0.21d server's place.
 const SNAPSHOT_DIR: &str = "logs/snapshots";
 
+/// The folders the match server reads its bots' maps from and writes its snapshots and recordings in: read once,
+/// by whoever starts it ([`Folders::from_env`]; `srp_offline` gives its own).
+#[derive(Clone, Debug)]
+pub struct Folders {
+    /// `SRP_MAPDATA_DIR`, `SRP_MAPDATA_BUILT` ([`mapdata_folders`]).
+    pub mapdata: Option<Mapdata>,
+    /// `SRP_SNAPSHOT_DIR` (default `logs/snapshots`; empty or `off`: none).
+    pub snapshots: Option<PathBuf>,
+    /// `SRP_RECORD_DIR` and its settings (unset, empty or `off`: none).
+    pub record: Option<record::RecordSettings>,
+}
+
+/// The bots' maps folder and their built folder (none: no map is built ahead).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Mapdata {
+    pub dir: PathBuf,
+    pub built: Option<PathBuf>,
+}
+
+impl Folders {
+    pub fn from_env() -> Self {
+        let var = |name: &str| std::env::var(name).ok();
+        Self {
+            mapdata: mapdata_folders(var("SRP_MAPDATA_DIR").as_deref(), var("SRP_MAPDATA_BUILT").as_deref())
+                .map(|(dir, built)| Mapdata { dir: dir.into(), built }),
+            snapshots: parse_snapshot_dir(var("SRP_SNAPSHOT_DIR").as_deref()),
+            record: record::RecordSettings::from_env(),
+        }
+    }
+}
+
 impl Settings {
     /// The environment's settings, with the bots' tuning parsed by the caller at the start
     /// ([`bots::tuning::LiveTuning::from_env`]).
     pub fn from_env(bot_tuning: Arc<bots::tuning::LiveTuning>) -> Self {
+        Self::with_folders(bot_tuning, Folders::from_env())
+    }
+
+    /// [`Self::from_env`] in `folders`.
+    pub fn with_folders(bot_tuning: Arc<bots::tuning::LiveTuning>, folders: Folders) -> Self {
         let var = |name: &str| std::env::var(name).ok();
         Self {
             late_inputs: parse_late_inputs(var("SRP_LATE_INPUTS").as_deref()),
             clock_correction: session::switch("SRP_CLOCK_CORRECTION", true),
             check_initial_world: session::switch("SRP_CHECK_INITIAL_WORLD", true),
             compress_state: session::switch("SRP_COMPRESS_STATE", true),
-            snapshot_dir: parse_snapshot_dir(var("SRP_SNAPSHOT_DIR").as_deref()),
+            snapshot_dir: folders.snapshots,
             capture_max_bytes: u64::from(parse_number(
                 "SRP_CAPTURE_MAX_MB",
                 var("SRP_CAPTURE_MAX_MB").as_deref(),
                 DEFAULT_CAPTURE_MAX_MB as u32,
             )) << 20,
-            record: record::RecordSettings::from_env(),
+            record: folders.record,
             pack: match var("SRP_RELAY_PACK_MS") {
                 Some(value) => Duration::from_millis(u64::from(
                     parse_number("SRP_RELAY_PACK_MS", Some(&value), 15).min(50),
@@ -410,7 +446,7 @@ impl Settings {
                 None => Config::for_table(Table::Match).gather,
             },
             maps: parse_mapdata_dir(
-                var("SRP_MAPDATA_DIR").as_deref(),
+                folders.mapdata,
                 parse_number(
                     "SRP_MAPDATA_KEEP",
                     var("SRP_MAPDATA_KEEP").as_deref(),
@@ -427,7 +463,6 @@ impl Settings {
                     session::v026g::pvb::enabled(),
                     session::v026g::pvb::max_matches(),
                 ) as u32,
-                var("SRP_MAPDATA_BUILT").as_deref(),
                 bot_tuning.at_start(),
                 // [A197] A map with no built file is built at load only when asked (a local server); the server's default
                 // builds nothing at load.
@@ -558,21 +593,17 @@ fn parse_snapshot_dir(value: Option<&str>) -> Option<PathBuf> {
     }
 }
 
-/// `SRP_MAPDATA_DIR`: unset, empty or `off` for none; `keep` built worlds
-/// kept (`SRP_MAPDATA_KEEP`), `at_once` in memory at most
-/// (`SRP_MAPDATA_AT_ONCE`); the built files in `built`
-/// (`SRP_MAPDATA_BUILT`: unset or empty for `<dir>/built`, `off` for none); the grids as the server's `tuning` says
-/// ([`bot_maps`]).
+/// The bots' maps of `mapdata` ([`Folders::mapdata`]; none: none); `keep` built worlds kept (`SRP_MAPDATA_KEEP`),
+/// `at_once` in memory at most (`SRP_MAPDATA_AT_ONCE`); the grids as the server's `tuning` says ([`bot_maps`]).
 pub(crate) fn parse_mapdata_dir(
-    value: Option<&str>,
+    mapdata: Option<Mapdata>,
     keep: u32,
     at_once: u32,
-    built: Option<&str>,
     tuning: &bots::tuning::Tuning,
     at_load: bots::maps::AtLoad,
 ) -> Option<Arc<bots::maps::Maps>> {
-    let (dir, built) = mapdata_folders(value, built)?;
-    if std::path::Path::new(dir).is_dir() {
+    let Mapdata { dir, built } = mapdata?;
+    if dir.is_dir() {
         let files = match (&built, at_load) {
             (Some(built), _) => built.display().to_string(),
             (None, bots::maps::AtLoad::Build) => "none (built at each load)".into(),
@@ -583,21 +614,22 @@ pub(crate) fn parse_mapdata_dir(
             bots::maps::AtLoad::Refuse => "a map with no built file is not built: its bots run the stage 0 script",
         };
         log::info!(
-            "Bot maps from {dir}, {} kept built, {} in memory at most; built files in {files}; {at_load_word} ({}={})",
+            "Bot maps from {}, {} kept built, {} in memory at most; built files in {files}; {at_load_word} ({}={})",
+            dir.display(),
             keep.max(1),
             at_once.max(1),
             bots::maps::AtLoad::ENV,
             if at_load == bots::maps::AtLoad::Build { "on" } else { "off" }
         );
     } else {
-        log::warn!("SRP_MAPDATA_DIR is `{dir}`, which is no directory; bots will have no maps");
+        log::warn!("The mapdata folder {} is no directory; bots will have no maps", dir.display());
     }
-    Some(bot_maps(dir.into(), keep as usize, at_once as usize, built, tuning, at_load))
+    Some(bot_maps(dir, keep as usize, at_once as usize, built, tuning, at_load))
 }
 
 /// The bots' maps folder (`SRP_MAPDATA_DIR`: none when unset, empty or `off`) and their built folder
 /// (`SRP_MAPDATA_BUILT`: unset or empty for `<dir>/built`, `off` for none).
-pub fn mapdata_folders<'a>(value: Option<&'a str>, built: Option<&str>) -> Option<(&'a str, Option<std::path::PathBuf>)> {
+fn mapdata_folders<'a>(value: Option<&'a str>, built: Option<&str>) -> Option<(&'a str, Option<std::path::PathBuf>)> {
     let dir = value
         .map(str::trim)
         .filter(|value| !value.is_empty() && !value.eq_ignore_ascii_case("off"))?;
@@ -613,16 +645,18 @@ pub fn mapdata_folders<'a>(value: Option<&'a str>, built: Option<&str>) -> Optio
 pub type MapFileNames = Vec<(String, Result<[String; 3], String>)>;
 
 /// [A197] The built folder and, for each of `projects`, the names of its grid, sight tree and tactics files at the keys
-/// this server's store computes (its tuning at the start, `tuning`; the folders of `SRP_MAPDATA_DIR`, `SRP_MAPDATA_BUILT`),
+/// this server's store computes (its tuning at the start, `tuning`; the folders `mapdata`, [`Folders::mapdata`]),
 /// or why they could not be named (no map file). Reads each map file once and builds nothing: what the lobby offers
 /// against bots by (`lobby_server::v026g::pvb::BuiltMaps`), as `srp-build-maps --files` names them for a release.
-pub fn bot_map_files(projects: &[&str], tuning: &bots::tuning::Tuning) -> (Option<std::path::PathBuf>, MapFileNames) {
-    let var = |name: &str| std::env::var(name).ok();
-    let (dir_var, built_var) = (var("SRP_MAPDATA_DIR"), var("SRP_MAPDATA_BUILT"));
-    let Some((dir, built)) = mapdata_folders(dir_var.as_deref(), built_var.as_deref()) else {
-        return (None, projects.iter().map(|&p| (p.to_owned(), Err("SRP_MAPDATA_DIR is not set".to_owned()))).collect());
+pub fn bot_map_files(
+    mapdata: Option<&Mapdata>,
+    projects: &[&str],
+    tuning: &bots::tuning::Tuning,
+) -> (Option<std::path::PathBuf>, MapFileNames) {
+    let Some(Mapdata { dir, built }) = mapdata else {
+        return (None, projects.iter().map(|&p| (p.to_owned(), Err("no mapdata folder (SRP_MAPDATA_DIR)".to_owned()))).collect());
     };
-    bot_map_files_in(dir.into(), built, projects, tuning)
+    bot_map_files_in(dir.clone(), built.clone(), projects, tuning)
 }
 
 /// [`bot_map_files`] in the folders given.

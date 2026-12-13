@@ -88,11 +88,6 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    for (name, value) in folders.environment() {
-        // SAFETY: the first thing the program does: no other thread runs
-        // yet, so nothing reads or writes the environment meanwhile.
-        unsafe { std::env::set_var(name, value) };
-    }
     if let Err(error) = offline::start_log(&folders) {
         eprintln!(
             "srp_offline: no log in {}: {error}",

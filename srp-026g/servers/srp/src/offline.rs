@@ -16,7 +16,6 @@
 #![forbid(unsafe_code)]
 
 use std::collections::HashSet;
-use std::ffi::OsString;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -89,19 +88,17 @@ impl Folders {
         self.game.join("logs")
     }
 
-    /// The settings srp's servers read from the environment that the
-    /// profile sets: the bots' maps here, no world kept of a match.
-    /// `srp_offline` sets them before anything else runs.
-    pub fn environment(&self) -> Vec<(&'static str, OsString)> {
-        vec![
-            ("SRP_MAPDATA_DIR", self.mapdata().into_os_string()),
-            (
-                "SRP_MAPDATA_BUILT",
-                self.mapdata().join("built").into_os_string(),
-            ),
-            ("SRP_SNAPSHOT_DIR", "off".into()),
-            ("SRP_RECORD_DIR", "off".into()),
-        ]
+    /// The match server's folders here: the bots' maps in `mapdata\` and their built files in
+    /// `mapdata\built\`; no snapshot and no recording kept of a match.
+    fn match_folders(&self) -> match_server::v026g::Folders {
+        match_server::v026g::Folders {
+            mapdata: Some(match_server::v026g::Mapdata {
+                dir: self.mapdata(),
+                built: Some(self.mapdata().join("built")),
+            }),
+            snapshots: None,
+            record: None,
+        }
     }
 }
 
@@ -247,6 +244,7 @@ pub fn serve(folders: &Folders, real: Option<Real>) -> Result<(), String> {
     options.replays = None;
     options.voice = false;
     options.relays = Ok(udp_transport::relay::Relays::default());
+    options.match_folders = folders.match_folders();
     options.profile = Arc::new(Profile::Offline(Offline { journal, real }));
     log::info!("srp_offline: {:?}", options.profile);
     let stack = Stack::start(store.clone(), accounts.clone(), options).map_err(|error| {
@@ -361,7 +359,10 @@ pub const LEDGER: &str = "bot-data.txt";
 
 /// The projects of the maps played against bots whose map file `ledger` ([`LEDGER`]) does not name.
 fn to_make(ledger: &str) -> Vec<&'static str> {
-    let placed: HashSet<&str> = ledger.lines().filter_map(|line| line.split(' ').next()).collect();
+    let placed: HashSet<&str> = ledger
+        .lines()
+        .filter_map(|line| line.split(' ').next())
+        .collect();
     let mut projects: Vec<&'static str> = session::v026g::pvb::MAPS
         .iter()
         .filter_map(|&map| survarium::v026g::maps::map_mode(map))

@@ -5,8 +5,9 @@
 //! ```text
 //! offline -> real   REQUEST, VERSION, then the sign-in cipher's hellos
 //!                   (sealed.rs; the real server's key)
-//! sealed, offline   user name (u8 length), digest (40 bytes), records (u16
-//!                   count, then each: u8 length, `offline::BotMatch` record)
+//! sealed, offline   user name (u8 length), digest (40 bytes), its clock now (u64
+//!                   Unix seconds), records (u16 count, then each: u8 length,
+//!                   `offline::BotMatch` record, on that clock)
 //! sealed, real      ANSWERED, verdicts (u16 count, a byte each:
 //!                   `offline::Verdict::code`), the account's copy (u32
 //!                   length, `offline::account_copy`); or one byte of
@@ -14,7 +15,9 @@
 //! ```
 //!
 //! The real server signs the name in as a sign-in would (a name no account
-//! has is registered when sign-ups are open), takes what passes its checks
+//! has is registered when sign-ups are open; an account with no password is
+//! refused: the game's own sign-in claims it), reads the records on its own
+//! clock (each shifted by how far the two clocks are apart), takes what passes its checks
 //! (`session::v026g::offline::take`) and makes no session. An offline
 //! server signs a game in through it first ([`Real::sign_in`]).
 
@@ -23,7 +26,7 @@ use std::net::{IpAddr, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use session::v026g::offline::{self, BotMatch, Digest, Journal, Refusal, Verdict};
+use session::v026g::offline::{self, BotMatch, Digest, Journal, Refusal, UnixTime, Verdict};
 use session::v026g::{GameAccounts, known, names, quests, rewards};
 use session::{LockExt, SessionStore, SignInError, SignedIn, UserName};
 use survarium::v026g::drops::Rng;
@@ -128,6 +131,7 @@ pub fn sync(
     key: ServerPublicKey,
     user_name: &UserName,
     digest: &Digest,
+    now: UnixTime,
     records: &[&[u8]],
 ) -> Result<Synced, SyncError> {
     let broken = |why: String| SyncError::Broken(why);
@@ -142,6 +146,7 @@ pub fn sync(
         .push(u8::try_from(name.len()).map_err(|_| broken("a user name over 255 bytes".into()))?);
     request.extend(name);
     request.extend(digest.as_bytes());
+    request.extend(now.0.to_le_bytes());
     request.extend(count.to_le_bytes());
     for record in records {
         request.push(
@@ -211,14 +216,15 @@ fn read_answer(answer: &[u8], sent: usize) -> Result<Synced, Answer> {
     })
 }
 
-/// A request read: who signs in and what its matches paid.
+/// A request read: who signs in and what its matches paid, on the real server's clock.
 struct Request {
     user_name: UserName,
     digest: Digest,
     records: Vec<Result<BotMatch, Refusal>>,
 }
 
-fn read_request(sealed: &mut impl Read) -> io::Result<Request> {
+/// The request, its records shifted from the offline server's clock to `now`, the real server's.
+fn read_request(sealed: &mut impl Read, now: UnixTime) -> io::Result<Request> {
     let invalid = |what: &str| io::Error::new(io::ErrorKind::InvalidData, what.to_owned());
     let mut byte = [0];
     sealed.read_exact(&mut byte)?;
@@ -228,6 +234,13 @@ fn read_request(sealed: &mut impl Read) -> io::Result<Request> {
     let mut digest = [0; 40];
     sealed.read_exact(&mut digest)?;
     let digest = Digest::parse(&digest).ok_or_else(|| invalid("no digest"))?;
+    let mut offline_now = [0; 8];
+    sealed.read_exact(&mut offline_now)?;
+    let shift = i64::try_from(now.0)
+        .ok()
+        .zip(i64::try_from(u64::from_le_bytes(offline_now)).ok())
+        .map(|(real, offline)| real - offline)
+        .ok_or_else(|| invalid("a clock past i64"))?;
     let mut count = [0; 2];
     sealed.read_exact(&mut count)?;
     let count = usize::from(u16::from_le_bytes(count));
@@ -239,7 +252,7 @@ fn read_request(sealed: &mut impl Read) -> io::Result<Request> {
         sealed.read_exact(&mut byte)?;
         let mut record = vec![0; usize::from(byte[0])];
         sealed.read_exact(&mut record)?;
-        records.push(BotMatch::parse(&record));
+        records.push(BotMatch::parse(&record).map(|played| played.shifted(shift)));
     }
     Ok(Request {
         user_name,
@@ -276,7 +289,8 @@ pub(crate) fn handle(
             return;
         }
     };
-    let request = match read_request(&mut sealed) {
+    let now = UnixTime(quests::now());
+    let request = match read_request(&mut sealed, now) {
         Ok(request) => request,
         Err(error) => {
             log::warn!("Offline sync from {peer}: unreadable: {error}");
@@ -286,7 +300,7 @@ pub(crate) fn handle(
     let user_name = &request.user_name;
     let signed_in = match store.ip_ban(peer.ip()) {
         Some(_) => Err(SignInError::Banned),
-        None => store.sign_in_with_digest_from(
+        None => store.sign_in_to_sync_from(
             user_name,
             request.digest.as_bytes(),
             peer.ip(),
@@ -302,11 +316,10 @@ pub(crate) fn handle(
         }
     };
     // Its 0.26g account as a first sign-in makes it.
-    let Some((account, _)) = store.sign_up_026g(accounts, account_id) else {
-        log::error!("Offline sync of {user_name}: account {account_id:#x} is gone");
-        return;
-    };
-    let terms = rewards::Terms::at(quests::now());
+    let (account, _) = store
+        .sign_up_026g(accounts, account_id)
+        .expect("the account just signed in");
+    let terms = rewards::Terms::at(now.0);
     let (verdicts, copy) = {
         let mut account = account.locked();
         let verdicts = offline::take(
@@ -329,13 +342,7 @@ pub(crate) fn handle(
             log::info!("Offline sync of {user_name}: refused ({refusal:?}): {record:?}");
         }
     }
-    let copy = match offline::account_copy(&copy) {
-        Ok(copy) => copy,
-        Err(error) => {
-            log::error!("Offline sync of {user_name}: no copy of the account: {error}");
-            return;
-        }
-    };
+    let copy = offline::account_copy(&copy).expect("an account's copy");
     let mut answer = vec![ANSWERED];
     // At most MOST_RECORDS: a u16.
     answer.extend((verdicts.len() as u16).to_le_bytes());
@@ -352,8 +359,9 @@ fn told(verdicts: &[Verdict]) -> String {
     let count =
         |kind: fn(&Verdict) -> bool| verdicts.iter().filter(|verdict| kind(verdict)).count();
     format!(
-        "{} taken, {} before the cutoff, {} refused",
-        count(|verdict| *verdict == Verdict::Taken),
+        "{} taken ({} without its drop), {} before the cutoff, {} refused",
+        count(|verdict| matches!(verdict, Verdict::Taken | Verdict::TakenWithoutItsDrop)),
+        count(|verdict| *verdict == Verdict::TakenWithoutItsDrop),
         count(|verdict| *verdict == Verdict::Before),
         count(|verdict| matches!(verdict, Verdict::Refused(_)))
     )
@@ -436,14 +444,9 @@ impl Offline {
                 }
             },
         };
-        if let Err(error) = self
-            .journal
+        self.journal
             .signed_in(signed_in.account_id(), user_name, &digest)
-        {
-            log::error!(
-                "Offline: the sign-in of {user_name} is not kept for the next sync: {error}"
-            );
-        }
+            .expect("the journal keeps the sign-in");
         Ok(signed_in)
     }
 }
@@ -469,10 +472,7 @@ impl Real {
         digest: &Digest,
     ) -> Result<Vec<u8>, SyncError> {
         let waiting = match account_id {
-            Some(account_id) => journal.waiting(account_id).unwrap_or_else(|error| {
-                log::error!("Offline: the journal of account {account_id:#x} is not read: {error}");
-                Vec::new()
-            }),
+            Some(account_id) => journal.waiting(account_id).expect("the journal is read"),
             None => Vec::new(),
         };
         let waiting = &waiting[..waiting.len().min(MOST_RECORDS)];
@@ -480,7 +480,14 @@ impl Real {
             .iter()
             .map(|waiting| waiting.record.as_slice())
             .collect();
-        let synced = sync(&self.address, self.key, user_name, digest, &records)?;
+        let synced = sync(
+            &self.address,
+            self.key,
+            user_name,
+            digest,
+            UnixTime(quests::now()),
+            &records,
+        )?;
         log::info!(
             "Offline: {user_name} synced with the real server: {}",
             told(&synced.verdicts)
@@ -494,9 +501,9 @@ impl Real {
             }
         }
         let ids: Vec<_> = waiting.iter().map(|waiting| waiting.id).collect();
-        if let Err(error) = journal.answered(&ids) {
-            log::error!("Offline: the records sent for {user_name} stay in the journal: {error}");
-        }
+        journal
+            .answered(&ids)
+            .expect("the journal forgets what was answered");
         Ok(synced.copy)
     }
 
@@ -504,22 +511,15 @@ impl Real {
     /// account, as each last signed in. Stops at the first account the real
     /// server cannot be reached for (`Err`).
     pub fn send_journal(&self, journal: &Journal) -> Result<Sent, SyncError> {
-        let logins = journal
-            .logins()
-            .map_err(|error| SyncError::Broken(error.to_string()))?;
+        let logins = journal.logins().expect("the journal is read");
         let mut sent = Sent::default();
         for login in logins {
-            match journal.waiting(login.account_id) {
-                Ok(waiting) if waiting.is_empty() => continue,
-                Ok(_) => {}
-                Err(error) => {
-                    log::error!(
-                        "Offline: the journal of account {:#x} is not read: {error}",
-                        login.account_id
-                    );
-                    sent.failed += 1;
-                    continue;
-                }
+            if journal
+                .waiting(login.account_id)
+                .expect("the journal is read")
+                .is_empty()
+            {
+                continue;
             }
             match self.send(
                 journal,

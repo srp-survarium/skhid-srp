@@ -378,18 +378,14 @@ impl Settler {
             {
                 continue;
             }
-            match journal.record(player.account_id, &played.record()) {
-                Ok(()) => log::info!(
-                    "Offline: match {:#x}'s rewards of account {:#x} wait for the real server: {played:?}",
-                    result.match_id,
-                    player.account_id
-                ),
-                Err(error) => log::error!(
-                    "Offline: match {:#x}'s rewards of account {:#x} are not in the journal: {error}",
-                    result.match_id,
-                    player.account_id
-                ),
-            }
+            journal
+                .record(player.account_id, &played.record())
+                .expect("the journal keeps the match's rewards");
+            log::info!(
+                "Offline: match {:#x}'s rewards of account {:#x} wait for the real server: {played:?}",
+                result.match_id,
+                player.account_id
+            );
         }
     }
 }
@@ -503,6 +499,9 @@ pub struct Options {
     /// clients are told.
     pub match_bind: String,
     pub match_public_host: String,
+    /// The folders the match server reads its bots' maps from and writes its snapshots and recordings in
+    /// (`SRP_MAPDATA_DIR`, `SRP_MAPDATA_BUILT`, `SRP_SNAPSHOT_DIR`, `SRP_RECORD_DIR`).
+    pub match_folders: matches::Folders,
     /// The login server's key of the sign-in cipher, or why there is none
     /// (`SRP_SIGN_IN_KEY`): without one the servers do not start.
     pub sign_in_key: Result<ServerKey, String>,
@@ -538,6 +537,7 @@ impl Options {
             lobby: lobby::Settings::from_env(),
             match_bind: config.match_server.bind_addr(),
             match_public_host: config.match_server.public_host.clone(),
+            match_folders: matches::Folders::from_env(),
             sign_in_key: login_server::sealed::key_from_env(),
             bots: session::v026g::bots::from_env(),
             replays: ReplaySettings::from_env(),
@@ -556,6 +556,7 @@ impl Options {
             lobby: lobby::Settings::local("127.0.0.1:0"),
             match_bind: "127.0.0.1:0".to_owned(),
             match_public_host: "127.0.0.1".to_owned(),
+            match_folders: matches::Folders::from_env(),
             sign_in_key: Ok(login_server::sealed::test_key()),
             bots: Vec::new(),
             replays: None,
@@ -617,12 +618,14 @@ impl Stack {
             projects.sort_unstable();
             projects.dedup();
             let started = std::time::Instant::now();
-            let (dir, files) = matches::bot_map_files(&projects, bot_tuning.at_start());
+            let (dir, files) = matches::bot_map_files(options.match_folders.mapdata.as_ref(), &projects, bot_tuning.at_start());
             log::info!("srp: the bots' maps' built files of {} maps named in {:.1} s", projects.len(), started.elapsed().as_secs_f32());
             options.lobby.pvb = options.lobby.pvb.clone().with_built(lobby::pvb::BuiltMaps { dir, files });
         }
         let bot_data = Arc::new(web_server::BotData::new(match &options.lobby.pvb.map_files {
-            lobby::pvb::MapFiles::Checked(built) if options.lobby.pvb.enabled => bot_data_files(built),
+            lobby::pvb::MapFiles::Checked(built) if options.lobby.pvb.enabled => {
+                bot_data_files(built, options.match_folders.mapdata.as_ref())
+            }
             _ => Vec::new(),
         }));
         // Kept in the accounts' repository: a restart forgets neither a
@@ -779,6 +782,7 @@ impl Stack {
                 relays.clone(),
                 bot_tuning.clone(),
             );
+            let folders = options.match_folders.clone();
             let mut socket = Some(match_socket);
             let flag = stop.clone();
             threads.push(supervise("match", stop, move || {
@@ -802,6 +806,7 @@ impl Stack {
                     &flag,
                     Some(replays.clone()),
                     bot_tuning.clone(),
+                    folders.clone(),
                 )
             }));
         }
@@ -957,14 +962,14 @@ fn supervise(
 /// `GET /bot-data`'s files (`web_server::BotData`), each under its path in the mapdata folder, where `srp_offline` reads
 /// it: of each map offered against bots whose built files are there, its map file and its three built files
 /// (`built/<name>`), then the routes, foliage and grass files the bots read (under their default names).
-fn bot_data_files(built: &lobby::pvb::BuiltMaps) -> Vec<(String, std::path::PathBuf)> {
+fn bot_data_files(
+    built: &lobby::pvb::BuiltMaps,
+    mapdata: Option<&matches::Mapdata>,
+) -> Vec<(String, std::path::PathBuf)> {
     use matches::bots::{foliage, grass, routes};
-    let var = |name: &str| std::env::var(name).ok();
-    let mapdata_dir = var("SRP_MAPDATA_DIR");
-    let Some((dir, _)) = matches::mapdata_folders(mapdata_dir.as_deref(), None) else {
+    let Some(matches::Mapdata { dir, .. }) = mapdata else {
         return Vec::new();
     };
-    let dir = std::path::PathBuf::from(dir);
     let mut files = Vec::new();
     for map in lobby::pvb::offered_maps().filter(|map| map.is_playable() && built.ready(map.project).is_ok()) {
         let name = mapdata::format::file_name(map.project);
@@ -977,13 +982,13 @@ fn bot_data_files(built: &lobby::pvb::BuiltMaps) -> Vec<(String, std::path::Path
     }
     let var_os = |name: &str| std::env::var_os(name);
     if let routes::Source::Set(path) | routes::Source::Default(path) =
-        routes::Source::choose(var_os("SRP_BOT_ROUTES").as_deref(), Some(&dir))
+        routes::Source::choose(var_os("SRP_BOT_ROUTES").as_deref(), Some(dir))
     {
         files.push((routes::DEFAULT_FILE.to_owned(), path));
     }
     for (variable, name) in [("SRP_BOT_FOLIAGE", foliage::DEFAULT_FILE), ("SRP_BOT_GRASS", grass::DEFAULT_FILE)] {
         if let foliage::Source::Set(path) | foliage::Source::Default(path) =
-            foliage::Source::choose_file(var_os(variable).as_deref(), Some(&dir), name)
+            foliage::Source::choose_file(var_os(variable).as_deref(), Some(dir), name)
         {
             files.push((name.to_owned(), path));
         }

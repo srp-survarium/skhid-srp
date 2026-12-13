@@ -27,6 +27,13 @@ pub use super::persist::offline::{
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct UnixTime(pub u64);
 
+impl UnixTime {
+    /// `seconds` later (earlier when negative).
+    pub fn shifted(self, seconds: i64) -> Self {
+        Self(self.0.saturating_add_signed(seconds))
+    }
+}
+
 /// A password's digest as the game sends it (40 lower-case hex characters,
 /// `crate::password::is_sha1_digest`): the account's secret.
 #[derive(Clone, PartialEq, Eq)]
@@ -44,8 +51,7 @@ impl Digest {
     }
 
     pub fn as_str(&self) -> &str {
-        // Hex digits only: `parse`.
-        std::str::from_utf8(&self.0).unwrap_or_default()
+        std::str::from_utf8(&self.0).expect("hex digits only: `parse`")
     }
 }
 
@@ -132,21 +138,13 @@ impl BotMatch {
     /// A record read; what no record of [`Self::record`] is, refused.
     pub fn parse(record: &[u8]) -> Result<Self, Refusal> {
         let mut rest = record;
-        let mut take = |n: usize| -> Result<&[u8], Refusal> {
-            let (taken, after) = rest.split_at_checked(n).ok_or(Refusal::Unreadable)?;
-            rest = after;
-            Ok(taken)
-        };
-        let u64_ = |bytes: &[u8]| u64::from_le_bytes(bytes.try_into().unwrap_or_default());
-        let u32_ = |bytes: &[u8]| u32::from_le_bytes(bytes.try_into().unwrap_or_default());
-        let u16_ = |bytes: &[u8]| u16::from_le_bytes(bytes.try_into().unwrap_or_default());
-        let start = UnixTime(u64_(take(8)?));
-        let end = UnixTime(u64_(take(8)?));
-        let map = MapId::new(u16_(take(2)?));
-        let silver = u32_(take(4)?);
-        let experience = u32_(take(4)?);
-        let faction = take(1)?[0];
-        let points = u32_(take(4)?);
+        let start = UnixTime(u64::from_le_bytes(first(&mut rest)?));
+        let end = UnixTime(u64::from_le_bytes(first(&mut rest)?));
+        let map = MapId::new(u16::from_le_bytes(first(&mut rest)?));
+        let silver = u32::from_le_bytes(first(&mut rest)?);
+        let experience = u32::from_le_bytes(first(&mut rest)?);
+        let [faction] = first(&mut rest)?;
+        let points = u32::from_le_bytes(first(&mut rest)?);
         let reputation = match (faction, points) {
             (0, 0) => None,
             (faction, points) => Some(Reputation {
@@ -154,12 +152,12 @@ impl BotMatch {
                 points,
             }),
         };
-        let drop = match take(1)?[0] {
-            0 => None,
-            1 => Some(drops::Drop {
-                dict_id: u16_(take(2)?),
-                count: u32_(take(4)?),
-                rarity: take(1)?[0],
+        let drop = match first(&mut rest)? {
+            [0] => None,
+            [1] => Some(drops::Drop {
+                dict_id: u16::from_le_bytes(first(&mut rest)?),
+                count: u32::from_le_bytes(first(&mut rest)?),
+                rarity: first::<1>(&mut rest)?[0],
             }),
             _ => return Err(Refusal::MoreThanOneDrop),
         };
@@ -176,13 +174,32 @@ impl BotMatch {
             drop,
         })
     }
+
+    /// The same match, its times `seconds` later (earlier when negative): read on another clock.
+    pub fn shifted(self, seconds: i64) -> Self {
+        Self {
+            start: self.start.shifted(seconds),
+            end: self.end.shifted(seconds),
+            ..self
+        }
+    }
+}
+
+/// The first `N` bytes of `rest`, which then starts after them.
+fn first<const N: usize>(rest: &mut &[u8]) -> Result<[u8; N], Refusal> {
+    let (taken, after) = rest.split_first_chunk::<N>().ok_or(Refusal::Unreadable)?;
+    *rest = after;
+    Ok(*taken)
 }
 
 /// What the real server did with one record.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Verdict {
-    /// Added to the account; the cutoff is its end now.
+    /// Added to the account, its drop with it; the cutoff is its end now.
     Taken,
+    /// Added to the account but its drop, an item no drop against bots gives (or not as it is, as
+    /// the real server's tables have it now); the cutoff is its end now.
+    TakenWithoutItsDrop,
     /// It ended at the account's cutoff or before: taken already, or older.
     Before,
     Refused(Refusal),
@@ -198,8 +215,6 @@ pub enum Refusal {
     NotABotMap,
     /// Shorter than [`SHORTEST`].
     TooShort,
-    /// It ends later than the real server's clock (and [`CLOCKS_APART`]).
-    InTheFuture,
     /// It overlaps another record, or the last match taken (it starts
     /// before the cutoff).
     Overlaps,
@@ -208,9 +223,19 @@ pub enum Refusal {
     Silver,
     Experience,
     Reputation,
-    /// An item no drop against bots gives, or not as it is.
-    Drop,
 }
+
+/// Each refusal, by its place in the sync's answer (`Verdict::code`).
+const REFUSALS: [Refusal; 8] = [
+    Refusal::Unreadable,
+    Refusal::MoreThanOneDrop,
+    Refusal::NotABotMap,
+    Refusal::TooShort,
+    Refusal::Overlaps,
+    Refusal::Silver,
+    Refusal::Experience,
+    Refusal::Reputation,
+];
 
 impl Verdict {
     /// Its byte in the sync's answer.
@@ -218,29 +243,18 @@ impl Verdict {
         match self {
             Self::Taken => 0,
             Self::Before => 1,
-            Self::Refused(refusal) => 2 + refusal as u8,
+            Self::TakenWithoutItsDrop => 2,
+            Self::Refused(refusal) => 3 + refusal as u8,
         }
     }
 
     pub fn of_code(code: u8) -> Option<Self> {
-        use Refusal::*;
-        const REFUSALS: [Refusal; 10] = [
-            Unreadable,
-            MoreThanOneDrop,
-            NotABotMap,
-            TooShort,
-            InTheFuture,
-            Overlaps,
-            Silver,
-            Experience,
-            Reputation,
-            Drop,
-        ];
         match code {
             0 => Some(Self::Taken),
             1 => Some(Self::Before),
+            2 => Some(Self::TakenWithoutItsDrop),
             code => REFUSALS
-                .get(usize::from(code - 2))
+                .get(usize::from(code - 3))
                 .map(|&refusal| Self::Refused(refusal)),
         }
     }
@@ -249,11 +263,6 @@ impl Verdict {
 /// The shortest match taken: a match against bots pays only at its own end
 /// (`rewards::MatchEnd::is_own_end`), and no mode ends sooner.
 pub const SHORTEST: u64 = 60;
-
-/// How far ahead of the real server's clock a player's clock may be: a
-/// match that ends later than that is refused, so a clock set ahead never
-/// moves the cutoff past matches still to come.
-pub const CLOCKS_APART: u64 = 10 * 60;
 
 /// The most one match against bots on a map pays, by the rules the real
 /// server pays its own by ([`Terms`]: the share of a match against bots,
@@ -311,15 +320,16 @@ impl Ceiling {
 /// record that ended after the account's cutoff, in the order of their
 /// ends, unless it is refused ([`Refusal`]); what it takes it adds (the
 /// silver, the experience and what the levels reached pay, the reputation,
-/// the dropped item) and the cutoff moves to its end. Nothing else of the
-/// account is touched. The verdicts are in the order of `records`.
+/// and the dropped item unless no drop against bots gives it) and the cutoff
+/// moves to its end. Nothing else of the account is touched. The records'
+/// times are the real server's clock (the sync's request shifts them). The
+/// verdicts are in the order of `records`.
 pub fn take(
     account: &mut Account,
     records: &[Result<BotMatch, Refusal>],
     terms: &Terms,
     rng: &mut Rng,
 ) -> Vec<Verdict> {
-    let now = UnixTime(terms.now);
     let readable: Vec<(usize, &BotMatch)> = records
         .iter()
         .enumerate()
@@ -334,6 +344,8 @@ pub fn take(
         .collect();
     let mut by_end = readable.clone();
     by_end.sort_by_key(|&(index, record)| (record.end, index));
+    let table = &Drops::shared().drop_card;
+    let levels = ItemLevels::AtMost(terms.pvb_drop_levels.weights());
     for (index, record) in by_end {
         let cutoff = account.offline_cutoff;
         if cutoff.is_some_and(|cutoff| record.end <= cutoff) {
@@ -343,21 +355,26 @@ pub fn take(
             || readable.iter().any(|&(other, played)| {
                 other != index && played.start < record.end && record.start < played.end
             });
-        let refusal = refuses(record, overlaps, now, terms);
-        verdicts[index] = match refusal {
+        verdicts[index] = match refuses(record, overlaps, terms) {
             Some(refusal) => Verdict::Refused(refusal),
             None => {
-                give(account, record, rng);
+                let drop = record
+                    .drop
+                    .filter(|drop| table.could_give(Dictionary::shared(), drop, levels));
+                give(account, record, drop.as_ref(), rng);
                 account.offline_cutoff = Some(record.end);
-                Verdict::Taken
+                match (record.drop, drop) {
+                    (Some(_), None) => Verdict::TakenWithoutItsDrop,
+                    _ => Verdict::Taken,
+                }
             }
         };
     }
     verdicts
 }
 
-/// Why `record` is refused, if it is.
-fn refuses(record: &BotMatch, overlaps: bool, now: UnixTime, terms: &Terms) -> Option<Refusal> {
+/// Why `record` is refused, if it is (its drop is judged apart, [`take`]).
+fn refuses(record: &BotMatch, overlaps: bool, terms: &Terms) -> Option<Refusal> {
     let Some(map) = super::pvb::MAPS
         .contains(&record.map)
         .then(|| maps::map_mode(record.map))
@@ -367,9 +384,6 @@ fn refuses(record: &BotMatch, overlaps: bool, now: UnixTime, terms: &Terms) -> O
     };
     if record.end.0.saturating_sub(record.start.0) < SHORTEST {
         return Some(Refusal::TooShort);
-    }
-    if record.end.0 > now.0.saturating_add(CLOCKS_APART) {
-        return Some(Refusal::InTheFuture);
     }
     if overlaps {
         return Some(Refusal::Overlaps);
@@ -387,25 +401,17 @@ fn refuses(record: &BotMatch, overlaps: bool, now: UnixTime, terms: &Terms) -> O
     {
         return Some(Refusal::Reputation);
     }
-    let table = &Drops::shared().drop_card;
-    let levels = ItemLevels::AtMost(terms.pvb_drop_levels.weights());
-    if record
-        .drop
-        .is_some_and(|drop| !table.could_give(Dictionary::shared(), &drop, levels))
-    {
-        return Some(Refusal::Drop);
-    }
     None
 }
 
-/// What `record` paid, added to `account`.
-fn give(account: &mut Account, record: &BotMatch, rng: &mut Rng) {
+/// What `record` paid, added to `account`, with `drop`, its drop if it is given.
+fn give(account: &mut Account, record: &BotMatch, drop: Option<&drops::Drop>, rng: &mut Rng) {
     account.generic_money = account.generic_money.saturating_add(record.silver);
     rewards::pay_levels(account, record.experience);
     if let Some(reputation) = record.reputation {
         account.add_reputation(reputation.faction.get(), reputation.points);
     }
-    if let Some(drop) = &record.drop {
+    if let Some(drop) = drop {
         rewards::give_drop(account, drop, rng);
     }
     account.sync_kits();

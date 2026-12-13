@@ -3,7 +3,9 @@
 //! database of its own, and what `srp_offline sync` does between them. The
 //! journal's matches are taken into the real account; the same matches sent
 //! again are before its cutoff and give nothing; a match that overlaps the
-//! last one taken is refused.
+//! last one taken is refused. A clock far ahead loses nothing, a drop the
+//! tables cannot give costs the match only its drop, and a sync never claims
+//! an account whose password was reset.
 
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
@@ -74,6 +76,26 @@ fn played(start: u64, end: u64, drop: Option<survarium::v026g::drops::Drop>) -> 
     }
 }
 
+/// `records` sent for `user_name` and `digest` by an offline server whose clock says `offline_now`.
+fn sync(
+    real: &Real,
+    user_name: &UserName,
+    digest: &Digest,
+    offline_now: u64,
+    records: &[&BotMatch],
+) -> Result<offline_sync::Synced, SyncError> {
+    let records: Vec<Vec<u8>> = records.iter().map(|record| record.record()).collect();
+    let records: Vec<&[u8]> = records.iter().map(Vec::as_slice).collect();
+    offline_sync::sync(
+        &real.address,
+        real.key,
+        user_name,
+        digest,
+        UnixTime(offline_now),
+        &records,
+    )
+}
+
 fn account(store: &SessionStore, accounts: &GameAccounts, user_name: &UserName) -> Account {
     let account_id = store.account_id_of(user_name).unwrap();
     accounts.get(account_id).unwrap().locked().clone()
@@ -86,11 +108,7 @@ fn the_journal_is_taken_once_and_an_overlapping_match_is_refused() {
     let real = real_server(store.clone(), accounts.clone());
     let user_name: UserName = "offline-player".parse().unwrap();
     let digest = Digest::parse(b"f5358b98af5ac658c4a219f518bd0fa5ed2ffd65").unwrap();
-    let sync = |records: &[&BotMatch]| {
-        let records: Vec<Vec<u8>> = records.iter().map(|record| record.record()).collect();
-        let records: Vec<&[u8]> = records.iter().map(Vec::as_slice).collect();
-        offline_sync::sync(&real.address, real.key, &user_name, &digest, &records)
-    };
+    let sync = |records: &[&BotMatch]| sync(&real, &user_name, &digest, now(), records);
 
     // A name the real server does not know is registered (sign-ups are
     // open), and its account comes back as a copy.
@@ -164,10 +182,85 @@ fn the_journal_is_taken_once_and_an_overlapping_match_is_refused() {
 
     // Another digest is refused, and nothing is taken.
     let wrong = Digest::parse(b"0000000000000000000000000000000000000000").unwrap();
-    let refused = offline_sync::sync(&real.address, real.key, &user_name, &wrong, &[]);
+    let refused = self::sync(&real, &user_name, &wrong, now(), &[]);
     assert!(
         matches!(refused, Err(SyncError::Refused(Refused::Password))),
         "{refused:?}"
     );
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A player's clock a day fast: its matches are read on the real server's clock, and taken.
+#[test]
+fn a_fast_clock_loses_no_match() {
+    let (store, accounts) = (Arc::new(SessionStore::new()), Arc::new(GameAccounts::new()));
+    let real = real_server(store.clone(), accounts.clone());
+    let user_name: UserName = "fast-clock".parse().unwrap();
+    let digest = Digest::parse(b"f5358b98af5ac658c4a219f518bd0fa5ed2ffd65").unwrap();
+    const DAY: u64 = 24 * 60 * 60;
+    let offline_now = now() + DAY;
+    let fast = played(3000, 2400, None).shifted(DAY as i64);
+    let synced = sync(&real, &user_name, &digest, offline_now, &[&fast]).unwrap();
+    assert_eq!(synced.verdicts, [Verdict::Taken]);
+    let cutoff = account(&store, &accounts, &user_name)
+        .offline_cutoff
+        .unwrap();
+    assert!(
+        cutoff.0 <= now() - 2400 + 5 && now() - 2400 <= cutoff.0 + 5,
+        "{cutoff:?}"
+    );
+}
+
+/// A drop the real server's tables cannot give: the match's silver and experience are taken, not the drop.
+#[test]
+fn a_drop_that_cannot_be_given_costs_the_match_only_its_drop() {
+    let (store, accounts) = (Arc::new(SessionStore::new()), Arc::new(GameAccounts::new()));
+    let real = real_server(store.clone(), accounts.clone());
+    let user_name: UserName = "lost-drop".parse().unwrap();
+    let digest = Digest::parse(b"f5358b98af5ac658c4a219f518bd0fa5ed2ffd65").unwrap();
+    let before = offline_rules::read_account_copy(
+        &sync(&real, &user_name, &digest, now(), &[]).unwrap().copy,
+    )
+    .unwrap();
+    let no_such_item = survarium::v026g::drops::Drop {
+        dict_id: 0,
+        count: 1,
+        rarity: 0,
+    };
+    let played = played(3000, 2400, Some(no_such_item));
+    let synced = sync(&real, &user_name, &digest, now(), &[&played]).unwrap();
+    assert_eq!(synced.verdicts, [Verdict::TakenWithoutItsDrop]);
+    let after = account(&store, &accounts, &user_name);
+    assert_eq!(after.exp_total, before.exp_total + 300);
+    assert_eq!(after.inventory, before.inventory);
+    assert_eq!(after.offline_cutoff, Some(played.end));
+}
+
+/// An account whose password was reset is claimed by the game's own sign-in alone: a sync with any digest is refused,
+/// and the game's sign-in after it still claims it.
+#[test]
+fn a_sync_never_claims_a_reset_password() {
+    let (store, accounts) = (Arc::new(SessionStore::new()), Arc::new(GameAccounts::new()));
+    let real = real_server(store.clone(), accounts.clone());
+    let user_name: UserName = "reset-password".parse().unwrap();
+    let digest = Digest::parse(b"f5358b98af5ac658c4a219f518bd0fa5ed2ffd65").unwrap();
+    sync(&real, &user_name, &digest, now(), &[]).unwrap();
+    let account_id = store.account_id_of(&user_name).unwrap();
+    store.reset_password(account_id);
+    let other = Digest::parse(b"1111111111111111111111111111111111111111").unwrap();
+    let refused = sync(&real, &user_name, &other, now(), &[]);
+    assert!(
+        matches!(refused, Err(SyncError::Refused(Refused::Password))),
+        "{refused:?}"
+    );
+    let claimed = store.sign_in_with_digest_from(
+        &user_name,
+        digest.as_bytes(),
+        "127.0.0.1".parse().unwrap(),
+        std::time::Instant::now(),
+    );
+    assert_eq!(
+        claimed.map(|signed_in| signed_in.account_id()),
+        Ok(account_id)
+    );
 }
