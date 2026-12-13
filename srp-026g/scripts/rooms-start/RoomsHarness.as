@@ -142,6 +142,9 @@ package
             "Press Start when everyone is in.", false, 0, 0, ["B"]);
          check("bots with a PIN, owner, waiting", 1007, true, true, 0, "01010", true, 5,
             "Press Start when everyone is in.", false, 0, 1, ["B"]);
+         checkStandingBots(1, 9);
+         checkStandingBots(7, 9);
+         checkStandingBots(11, 5);
          // Out of the room: the list. A private room of max level 0 (the server's for it) and an
          // open room of max level 5; the private one chosen (the first). Then an open room alone
          // under the same key, chosen too.
@@ -470,6 +473,9 @@ package
             // queue), Enter anyway, Exit (a full room's Queue, gear over its max).
             var offers:Array = [["st_srp_rooms_queue", "S1;O;1002;2;2;10;15;10;1", null],
                ["st_srp_rooms_enter_anyway", "S1;O;1002;1;2;8;5;10;0", null],
+               ["st_srp_rooms_enter_empty", "S1;O;1002;2;2;10;15;10;2;7", null],
+               ["st_srp_rooms_enter_empty", "S1;O;1003;1;2;14;5;15;3;16", null],
+               ["st_srp_rooms_enter_empty", "S1;O;1002;4;0;0;15;5;3;16", null],
                ["st_srp_rooms_exit", "S1;O;1001;2;2;10;15;10;0", "1001;2;10;8;16;0;0;0;0;Bob"]];
             for each(var offer:Array in offers)
             {
@@ -873,6 +879,62 @@ package
          return misses;
       }
 
+      private function checkStandingBots(humans:int, bots:int):void
+      {
+         var voting:Boolean = humans == 1;
+         var names:Array = [["S1","R",1008,2,15,8,30,voting ? 3 : 2,124,0,8,humans,1008,0,0,1,0,bots,4].join(";")];
+         if(voting)
+         {
+            var maps:Array = [61,67,73,79,86,92,98,104];
+            var pool:Array = ["S1;M;8;0"];
+            for(var c:int = 0; c < maps.length; c++)
+            {
+               pool.push([c,maps[c],c + 1,1,2,0,c < 4 ? 1 : 0].join(";"));
+               names.push(["C",c,maps[c],0,0,2].join(";"));
+            }
+            tell(pool);
+         }
+         for(var i:int = 0; i < humans; i++)
+            names.push(["P",i,2,i == 0 ? 1 : 0,i == 0 ? 1 : 0,voting ? 0 : 1,0,0,"Player" + i].join(";"));
+         names.push(voting ? "L;0" : "L;61");
+         tell(names);
+         if(voting)
+         {
+            var cards:Array = [];
+            voteCards(win,cards);
+            trace("ROOMS standing BOT vote cards " + cards.length);
+            if(cards.length != 8)
+               failures.push("standing BOT vote showed " + cards.length + " of 8 cards");
+            for each(var tile:Sprite in cards)
+            {
+               var labels:Array = [];
+               walk(tile, [], labels, 0);
+               var expected:String = int(tile.name) < 4 ? "WITH BOTS" : "PvP";
+               if(!labels.some(function(t:*, ... rest):Boolean { return t.text == expected; }))
+                  failures.push("mixed vote card " + tile.name + " missing " + expected);
+            }
+            if(cards.length == 8 && cards[0].y >= cards[4].y)
+               failures.push("mixed vote must put bot maps above PvP");
+            var waiting:Array = names.concat();
+            waiting[0] = "S1;R;1008;2;15;8;30;0;0;0;8;1;1009;0;0;1;0;0;4";
+            tell(waiting);
+            var hints:Array = [];
+            walk(win, [], hints, 0);
+            if(!hints.some(function(t:*, ... rest):Boolean { return t.text == HarnessText.DATA.english.st_srp_rooms_vote_bots; }))
+               failures.push("mixed vote missing the solo hint");
+            tell(names);
+         }
+         var texts:Array = [];
+         walk(win,[],texts,0);
+         var shown:int = 0;
+         for each(var field:Object in texts)
+            if(field.text == "BOT")
+               shown++;
+         trace("ROOMS standing BOT " + humans + " humans, " + shown + " bots");
+         if(shown != bots)
+            failures.push("standing BOT with " + humans + " humans showed " + shown + " of " + bots + " bots");
+      }
+
       // The selected room's footer owns its queue action; there is no
       // duplicate cancellation button above the list.
       private function checkQueueButton():void
@@ -888,6 +950,11 @@ package
          tell(["S1;L;1;0", "1001;2;15;8;16;0;0;0;0;QueueDemo01"]);
          tell(["S1;N;0;0;0"]);
          queueButton("queue cancelled", "Queue", false);
+         // Same 8 v 8. Four more roster indices are available in the first case.
+         tell(["S1;L;1;0", "1001;2;15;8;7;2;124;61;0;BOT;9;0"]);
+         queueButton("standing BOT with replacements", "Join", false);
+         tell(["S1;L;1;0", "1001;2;15;8;11;2;124;61;0;BOT;5;1"]);
+         queueButton("standing BOT at roster limit", "Queue", false);
       }
 
       // Play's preset offer (presets.md, the owner's of 2026-10-30): Play that would queue is
@@ -900,6 +967,12 @@ package
             "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.");
          playOffer("Play would queue, a higher room", "S1;O;1003;1;2;14;5;15;1", "Queue",
             "Room max level 15, your gear 5. Loadout 2 is level 14.");
+         playOffer("Play would enter an empty room, lower gear", "S1;O;1002;2;2;10;15;10;2;7", "Enter empty room",
+            "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.");
+         playOffer("Play would enter an empty room, full higher room", "S1;O;1003;1;2;14;5;15;3;16", "Enter empty room",
+            "Room max level 15, your gear 5. Loadout 2 is level 14.", null, "Switch and queue");
+         playOffer("No saved loadout fits", "S1;O;1002;4;0;0;15;5;3;16", "Enter empty room",
+            "Your gear is level 15. You can change it in the lobby for a room capped at level 5.", null, "Lobby");
          playOffer("Play into its room", "S1;O;1002;1;2;8;5;10;0", "Enter anyway",
             "Room max level 10, your gear 5. Loadout 2 is level 8.");
          // A full room's Queue (the owner's of 2026-11-01): Join's offer, its first button "Queue"
@@ -912,7 +985,7 @@ package
 
       // Play pressed, or (`full`, a full room's list row) that room's Queue in the list; then the
       // server's offer `row`.
-      private function playOffer(what:String, row:String, first:String, why:String, full:String = null):void
+      private function playOffer(what:String, row:String, first:String, why:String, full:String = null, accept:String = "Switch and enter"):void
       {
          tell(["S1;N;0;0;0"]);
          try
@@ -934,7 +1007,7 @@ package
          var sw:* = null;
          var left:* = null;
          for each(var b:* in buttons)
-            if(b.label == "Switch and enter")
+            if(b.label == accept)
                sw = b;
          for each(b in buttons)
             if(sw != null && b.label == first && b.y == sw.y && b.x < sw.x)
@@ -957,7 +1030,7 @@ package
          buttons = [];
          walk(win,[],[],0,0,buttons);
          for each(b in buttons)
-            if(b.label == "Switch and enter")
+            if(b.label == accept)
                failures.push(what + ": the popup stays after " + first);
       }
 

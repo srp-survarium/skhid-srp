@@ -4621,6 +4621,7 @@ st_srp_rooms_code_label	kod
 st_srp_rooms_countdown	Početak
 st_srp_rooms_create	Napravi
 st_srp_rooms_enter_anyway	Ipak uđi
+st_srp_rooms_enter_empty	Uđi u praznu sobu
 st_srp_rooms_exit	Izađi
 st_srp_rooms_experimental	eksp.
 st_srp_rooms_in_match	U igri
@@ -4656,6 +4657,7 @@ st_srp_rooms_none_quiet	Još nema soba.
 st_srp_rooms_nothing	Nijedna
 st_srp_rooms_offer_fits	Tvoja oprema %2$s prelazi najviši nivo sobe %1$s. %3$s: nivo %4$s.
 st_srp_rooms_offer_higher	Najviši nivo sobe %1$s, tvoja oprema %2$s. %3$s: nivo %4$s.
+st_srp_rooms_offer_manual	Tvoja oprema je nivoa %2$s. U predvorju je možeš promeniti za sobu do nivoa %1$s.
 st_srp_rooms_offer_unfit	Tvoj komplet nije spreman. %1$s: nivo %2$s.
 st_srp_rooms_open	slobodno
 st_srp_rooms_open_slots	Slobodno: %1$s
@@ -4679,6 +4681,7 @@ st_srp_rooms_start_match	Pokreni
 st_srp_rooms_starts	Meč počinje za
 st_srp_rooms_state	Stanje
 st_srp_rooms_switch_enter	Promeni i uđi
+st_srp_rooms_switch_queue	Promeni i stani u red
 st_srp_rooms_switch_to	Promeni sobu
 st_srp_rooms_switch_who	Soba igrača %1$s · %2$s igrača
 st_srp_rooms_switch_why	Ravnopravniji meč: oprema protivnika do nivoa %1$s
@@ -4691,6 +4694,7 @@ st_srp_rooms_teams_owner	Premesti igrače između timova pomoću « i ».
 st_srp_rooms_unfit_gear	Tvoja oprema prelazi najviši nivo: smanji ga ili ćeš napustiti sobu na početku meča.
 st_srp_rooms_unfit_kit	Komplet nije spreman (nema oružja ili dovoljno municije): popravi ga ili ćeš napustiti sobu na početku meča.
 st_srp_rooms_vote	Glasaj za sledeću mapu
+st_srp_rooms_vote_bots	Izaberi mapu sa botovima ili sačekaj protivnike.
 st_srp_rooms_voting	Glasanje
 st_srp_rooms_waiting	Čekanje igrača
 st_srp_rooms_waiting_owner	Čekanje da kreator pokrene meč.

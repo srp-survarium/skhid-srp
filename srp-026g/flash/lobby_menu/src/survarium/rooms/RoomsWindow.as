@@ -897,13 +897,13 @@ package survarium.rooms
                     var f:Array = RoomsWire.fields(rows[i]);
                     _rooms.push({"key": int(f[0]), "level": int(f[1]), "max": int(f[2]), "size": int(f[3]),
                         "players": int(f[4]), "phase": int(f[5]), "secs": int(f[6]), "map": int(f[7]),
-                        "kind": RoomsWire.listKind(f[8]), "name": f.slice(9).join(";")});
+                        "kind": RoomsWire.listKind(f[8]), "name": f[9], "standingBots": int(f[10]), "rosterFull": f[11] == "1"});
                 }
                 var sig:String = "";
                 for (var q:int = 0; q < _rooms.length; q++)
                 {
                     var r0:Object = _rooms[q];
-                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name].join(",") + "|";
+                    sig += [r0.key, r0.level, r0.max, r0.size, r0.players, r0.phase, r0.map, r0.kind, r0.name, r0.standingBots, r0.rosterFull].join(",") + "|";
                 }
                 sig += _total;
                 // A squad's soldier has Join and New room greyed: drawn
@@ -1043,6 +1043,7 @@ package survarium.rooms
                 _room = {"key": int(head[2]), "level": int(head[3]), "max": int(head[4]), "size": int(head[5]),
                     "wait": int(head[6]), "phase": int(head[7]), "secs": int(head[8]), "owner": head[9] == "1",
                     "pool": int(head[10]), "serial": int(head[12]), "kind": RoomsWire.stateKind(head[13], rows), "next": int(head[14]), "min": int(head[15]),
+                    "standingBots": int(head[17]), "mixed": head.length > 18, "botCards": int(head[18]),
                     "cards": [], "members": [], "last": 0, "lastMode": 0, "switchTo": null, "joinIn": -1, "joinWhy": JoinHold.NONE, "teams": null};
                 var squads:String = "";
                 _roomAt = getTimer();
@@ -1381,13 +1382,15 @@ package survarium.rooms
                 return;
             _offerAsk = null;
             var kind:int = int(head[3]);
-            if (kind != 1 && kind != 2 && kind != 3)
+            if (kind != 1 && kind != 2 && kind != 3 && kind != 4)
             {
                 goOn(asked, 0);
                 return;
             }
-            var full:Boolean = asked.room != null && asked.room.players >= asked.room.size * 2;
-            _offer = {"kind": kind, "preset": int(head[4]), "level": int(head[5]), "gear": int(head[6]),
+            var full:Boolean = asked.room != null && (asked.room.rosterFull || asked.room.players >= asked.room.size * 2);
+            var alternate:Boolean = asked.play && (head[8] == "2" || head[8] == "3");
+            _offer = {"target": alternate ? int(head[2]) : 0, "players": int(head[9]),
+                "waitForSeat": alternate && head[8] == "3", "kind": kind, "preset": int(head[4]), "level": int(head[5]), "gear": int(head[6]),
                 "max": int(head[7]), "room": asked.room, "play": asked.play,
                 "queue": (asked.play && head.length > 8 && head[8] == "1") || (full && kind == 1)};
             _busyAt = 0;
@@ -1411,7 +1414,9 @@ package survarium.rooms
             _fastUntil = getTimer() + 10000;
             _playAskedAt = getTimer();
             applyPlay();
-            ask(preset > 0 ? RoomsWire.PRESET + (preset - 1) * RoomsWire.PRESET_STEP : RoomsWire.PLAY, 1);
+            // The alternate room may still be full. Accepting names it
+            // explicitly, while declining runs ordinary PLAY.
+            ask(preset > 0 ? RoomsWire.PRESET + (preset - 1) * RoomsWire.PRESET_STEP + int(asked.target) : RoomsWire.PLAY, 1);
         }
 
         // The popup over the view: why, then "Enter anyway" (or "Exit") and
@@ -1425,7 +1430,7 @@ package survarium.rooms
             cover.graphics.endFill();
             look._content.addChild(cover);
             var w:Number = 560;
-            var h:Number = 150;
+            var h:Number = _offer.target ? 178 : 150;
             var x:Number = int((look._w - w) / 2);
             var y:Number = int((look._h - h) / 2);
             var box:Shape = new Shape();
@@ -1436,7 +1441,8 @@ package survarium.rooms
             box.graphics.drawRect(x + 1, y + 1, w - 2, h - 2);
             box.graphics.endFill();
             look._content.addChild(box);
-            var text:String = _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", LocalPlayerProfile.loadoutName(_offer.preset), _offer.level)
+            var text:String = _offer.kind == 4 ? LocalizationData.format("st_srp_rooms_offer_manual", _offer.max, _offer.gear)
+                : _offer.kind == 3 ? LocalizationData.format("st_srp_rooms_offer_unfit", LocalPlayerProfile.loadoutName(_offer.preset), _offer.level)
                 : LocalizationData.format(_offer.kind == 1 ? "st_srp_rooms_offer_higher" : "st_srp_rooms_offer_fits",
                     _offer.max, _offer.gear, LocalPlayerProfile.loadoutName(_offer.preset), _offer.level);
             var tf:TextField = look.text(look._content, "", x + 20, y + 18, w - 40, 15, RoomsLook.LIGHT, "center");
@@ -1444,16 +1450,26 @@ package survarium.rooms
             tf.wordWrap = true;
             tf.height = 48;
             tf.text = text;
-            var bw:Number = 200;
+            if (_offer.target)
+            {
+                var players:String = say("st_srp_rooms_players");
+                var choice:String = say("st_srp_rooms_level") + " " + _offer.max + "  ·  " + players + " " + _offer.players;
+                if (_offer.waitForSeat)
+                    choice += "  ·  " + say("st_srp_rooms_queue");
+                RoomsLook.fitSize(look.text(look._content, choice, x + 20, y + 80, w - 40, 16, RoomsLook.GOLD, "center"), 12);
+            }
+            var bw:Number = _offer.target ? 250 : 200;
             var by:Number = y + h - 50;
             // Play that would queue, or a full room's queue: "Queue" goes on
             // as it is; else "Enter anyway" (the kits as they are) or "Exit"
             // (nothing).
-            var asIs:Boolean = _offer.queue || _offer.kind == 1;
-            var first:String = _offer.queue ? "st_srp_rooms_queue" : _offer.kind == 1 ? "st_srp_rooms_enter_anyway" : "st_srp_rooms_exit";
+            var asIs:Boolean = _offer.target || _offer.queue || _offer.kind == 1;
+            var first:String = _offer.target ? "st_srp_rooms_enter_empty" : _offer.queue ? "st_srp_rooms_queue" : _offer.kind == 1 ? "st_srp_rooms_enter_anyway" : "st_srp_rooms_exit";
             look.button(look._content, say(first), x + w / 2 - bw - 8, by, bw,
                 asIs ? onOfferAsIs : onOfferExit, null, 32);
-            look.button(look._content, say("st_srp_rooms_switch_enter"), x + w / 2 + 8, by, bw, onOfferSwitch, null, 32, true);
+            var accept:String = say(_offer.kind == 4 ? "st_srp_lobby_title"
+                : _offer.waitForSeat ? "st_srp_rooms_switch_queue" : "st_srp_rooms_switch_enter");
+            look.button(look._content, accept, x + w / 2 + 8, by, bw, onOfferSwitch, null, 32, true);
         }
 
         private function onOfferAsIs(e:Event):void
@@ -1469,6 +1485,11 @@ package survarium.rooms
         {
             var offer:Object = _offer;
             _offer = null;
+            if (offer != null && offer.kind == 4)
+            {
+                show(false);
+                return;
+            }
             if (offer != null)
                 goOn(offer, int(offer.preset));
             render();

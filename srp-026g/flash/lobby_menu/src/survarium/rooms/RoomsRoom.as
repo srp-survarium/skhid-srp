@@ -104,7 +104,7 @@ package survarium.rooms
             // A private room: its owner's two teams (the owner's of
             // 2026-10-26); an open room: one list, the sides drawn at the start.
             var arranged:Boolean = RoomKind.isPrivate(room.kind) && room.teams != null;
-            var roster:String = room.members.length + " / " + room.size * 2;
+            var roster:String = RoomsLook.occupied(room, room.members.length) + " / " + room.size * 2;
             if (arranged)
             {
                 var hint:String = !room.owner ? "st_srp_rooms_teams_member"
@@ -165,7 +165,7 @@ package survarium.rooms
                 colW = (look._w - 32 - 24) / 4;
                 rowH = Math.min(34, int((look._h - RoomsLook.FOOT_H - y - 8 - 46) / Math.ceil(slots / 4)));
                 for (m = 0; m < slots; m++)
-                    memberRow(inner, room, m < room.members.length ? m : -1, (m % 4) * colW, int(m / 4) * rowH, colW, rowH, null);
+                    memberRow(inner, room, m, (m % 4) * colW, int(m / 4) * rowH, colW, rowH, null);
             }
             // A room of a lower max level that takes us: one click there
             // (the server offers it only while we play no match).
@@ -198,13 +198,13 @@ package survarium.rooms
         }
 
         // A place of the room's list at (mx, my): the member at `m` of the
-        // state (-1: a free place), its gear, red mark and name; for the
+        // state (indices after the members are bots or free), its gear, red mark and name; for the
         // owner of a private room its kick and, with `move`, its move to the
         // other team.
         private function memberRow(inner:Sprite, room:Object, m:int, mx:Number, my:Number, colW:Number, rowH:int,
             move:String):void
         {
-            var member:Object = m >= 0 ? room.members[m] : null;
+            var member:Object = m < room.members.length ? room.members[m] : null;
             var mid:int = int((rowH - 20) / 2);
             var under:Shape = new Shape();
             under.graphics.beginFill(0x1A232B, 1);
@@ -213,7 +213,10 @@ package survarium.rooms
             inner.addChild(under);
             if (member == null)
             {
-                look.text(inner, win.say("st_srp_rooms_open"), mx + 34, my + mid, colW - 50, 15, 0x4D5C67);
+                if (m < RoomsLook.occupied(room, room.members.length))
+                    look.botSlot(inner, mx + 34, my + mid, colW - 50, 16, room.phase == RoomPhase.IN_MATCH);
+                else
+                    look.text(inner, win.say("st_srp_rooms_open"), mx + 34, my + mid, colW - 50, 15, 0x4D5C67);
                 return;
             }
             // A right-click on it: its equipment, by its place and the
@@ -403,8 +406,9 @@ package survarium.rooms
             else
             {
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
-                _banner.text = win._room.members.length + " / " + win._room.min;
-                _bannerHint.text = win.say("st_srp_rooms_waiting");
+                _banner.text = win._room.members.length + " / " + (win._room.mixed ? win._room.size * 2 : win._room.min);
+                _bannerHint.text = win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting");
+                RoomsLook.fitSize(_bannerHint, 11);
             }
         }
 
@@ -453,7 +457,7 @@ package survarium.rooms
         private function ballot(room:Object):int
         {
             var count:int = room.cards.length;
-            var grid:Boolean = count > CARD_COLUMNS;
+            var grid:Boolean = room.mixed ? count > room.botCards : count > CARD_COLUMNS;
             var title:String = win.say("st_srp_rooms_vote").toUpperCase();
             if (grid)
                 look.text(look._content, title, look._w - 416, 50, 400, 15, RoomsLook.LIGHT, "right");
@@ -468,9 +472,12 @@ package survarium.rooms
             var height:int = grid ? int((bottom - top - CARD_ROW_GAP) / 2) : area;
             for (var i:int = 0; i < count; i++)
             {
-                var cell:Sprite = voteCard(room, room.cards[i], width, height, grid);
-                cell.x = 16 + (i % CARD_COLUMNS) * (width + CARD_GAP);
-                cell.y = top + int(i / CARD_COLUMNS) * (height + CARD_ROW_GAP);
+                // Keep the PvP row separate even with fewer than four bot maps.
+                // The click still sends the actual card index.
+                var slot:int = room.mixed && i >= room.botCards ? CARD_COLUMNS + i - room.botCards : i;
+                var cell:Sprite = voteCard(room, room.cards[i], width, height, grid, i);
+                cell.x = 16 + (slot % CARD_COLUMNS) * (width + CARD_GAP);
+                cell.y = top + int(slot / CARD_COLUMNS) * (height + CARD_ROW_GAP);
                 cell.name = String(i);
                 cell.buttonMode = true;
                 cell.mouseChildren = false;
@@ -481,7 +488,7 @@ package survarium.rooms
             return bottom + 16;
         }
 
-        private function voteCard(room:Object, card:Object, w:int, h:int, grid:Boolean):Sprite
+        private function voteCard(room:Object, card:Object, w:int, h:int, grid:Boolean, index:int):Sprite
         {
             var cell:Sprite = new Sprite();
             var entry:Object = win.entry(card.map);
@@ -536,6 +543,17 @@ package survarium.rooms
             if (chosen)
                 RoomsLook.fitSize(look.text(cell, win.say("st_srp_rooms_next_map").toUpperCase(), 12,
                     grid ? 32 : NEXT_MAP_Y, w - 24, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
+            if (room.mixed)
+            {
+                var bots:Boolean = index < room.botCards;
+                var badge:Shape = new Shape();
+                badge.graphics.beginFill(bots ? RoomsLook.GOLD : 0x94D5FF);
+                badge.graphics.drawRect(w - 106, h - 28, 94, 18);
+                badge.graphics.endFill();
+                cell.addChild(badge);
+                RoomsLook.fitSize(look.text(cell, bots ? win.say("st_srp_rooms_bots").toUpperCase() : "PvP",
+                    w - 104, h - 28, 90, 12, 0x0A0E12, "center"), CARD_MODE_SMALLEST);
+            }
             if (entry == null)
                 return cell;
 
@@ -564,7 +582,7 @@ package survarium.rooms
                 nameWidth, grid ? 19 : 21, 0xFFFFFF);
             mapName.y += RoomsLook.fitSize(mapName, grid ? 12 : CARD_NAME_SMALLEST) / 2;
             RoomsLook.fitSize(look.text(cell, win.weatherName(entry.weather).toUpperCase(), 12, h - (grid ? 28 : 30),
-                w - 80, grid ? 12 : 13, 0xCDD8E0), CARD_MODE_SMALLEST);
+                w - (room.mixed ? 122 : 80), grid ? 12 : 13, 0xCDD8E0), CARD_MODE_SMALLEST);
             return cell;
         }
 
