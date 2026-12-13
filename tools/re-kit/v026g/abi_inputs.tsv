@@ -6814,6 +6814,7 @@ va	name	location	role	basis
 0x002ee7c0	survarium::artefact_core_cook::on_effect_loaded	stack+4	the query result (the game effect emitter)	observed
 0x002e5040	survarium::damage_model::tick	stack+4	the damage model ([player+2E0h], from base_player::tick 0x2DAAF3 while [player+33Ch] is set); every pool of its list at +110h, the "pain" pool included, goes to body_part::regenerate 0x32A4B0	observed
 0x002e5040	survarium::damage_model::tick	stack+8	elapsed ms, passed on as 0x32A4B0 stack+4	observed
+0x002e5040	survarium::damage_model::update	EAX at 0x2E504E	the model from stack+4 before loading its first pool. The sole direct call of body_part::regenerate at 0x2E505A repeats from 0x2E5058. Both paths join at 0x2E5068 to store the time.	observed
 0x002e5040	survarium::damage_model::tick	ESI	now ms, passed on as 0x32A4B0 stack+8 and stored at +328h	observed
 0x00243a30	survarium::weapon::load_weapon	ECX	address of the scope pointer (read at 0x243A30, kept at weapon+1808h with a reference; 0 for none)	observed
 0x00243a30	survarium::weapon::load_weapon	entry ESP+4	the weapon (0x243A35); its records +6E0h barrel_point, +744h scope_point (the barrel's copy when missing, 0x243AFC), +7A8h aim (the scope's copy when missing, 0x243B28) are read here by the model instance's vtable+24h	observed

@@ -1369,6 +1369,7 @@ va	status	ref_021d	name
 0x00329a20	reviewed	0x001fff38	survarium::player_stamina::spend
 0x00329a70	reviewed	0x001fff8f	survarium::player_stamina::sprint
 0x00329c60	reviewed	0x001fffe4	survarium::player_stamina::is_overburdened
+0x0032a4b0	observed		survarium::body_part::regenerate
 0x0032ae00	reviewed	0x00200a55	survarium::body_part_parameters::serialize
 0x0032afe0	reviewed	0x00200b03	survarium::body_part_parameters::deserialize
 0x0032b9f0	reviewed	0x002010c1	survarium::hit_info::hit_info
