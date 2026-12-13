@@ -2799,7 +2799,6 @@ va	status	ref_021d	name
 0x00395460	inferred-high	0x0024ce2f	vostok::animation::linear_interpolator::visit
 0x00395480	inferred-medium	0x0024ce85	vostok::animation::animation_player::set_resolvers
 0x00395690	inferred-medium	0x0024cf99	vostok::animation::animation_player::resolve_links
-0x00395a90	inferred-medium	0x0024d184	vostok::animation::animation_player::serialize_state
 0x00395b50	inferred-medium	0x0024d1f9	vostok::animation::animation_player::deserialize_state
 0x00395ca0	inferred-medium	0x0024d2bb	vostok::animation::animation_player::serialize_state_and_compress
 0x00395d00	inferred-medium	0x0024d316	vostok::animation::animation_player::deserialize_compressed_state
@@ -3250,7 +3249,6 @@ va	status	ref_021d	name
 0x0033aa40	inferred-medium		survarium::weapon_core_fire_state_base::finalize
 0x00391c40	inferred-medium		vostok::animation::animation_player::subscribe_event_channel
 0x003921a0	inferred-medium		vostok::animation::animation_player::unsubscribe_event_channel
-0x00392420	inferred-medium		vostok::animation::animation_player::clone_tree
 0x001f18b0	inferred-medium		survarium::game_world::animation_resolver
 0x002d6590	inferred-medium		survarium::animations_registry::animation_id
 0x002ef130	inferred-medium		survarium::animations_registry::register_animation

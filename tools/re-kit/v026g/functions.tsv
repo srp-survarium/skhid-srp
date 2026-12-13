@@ -2869,6 +2869,9 @@ va	status	ref_021d	name
 0x0023da80	reviewed		survarium::base_game_scene::exclusive_mouse [descriptive]
 0x0023dcb0	reviewed		survarium::base_game_scene::tick [descriptive]
 0x003a6cb0	observed		vostok::animation::mixing::shift_animation_node_time
+0x00395a90	observed	0x0024d184	vostok::animation::animation_player::serialize_state
+0x00392420	observed		vostok::animation::animation_player::clone_tree
+0x003a6d20	observed		vostok::animation::mixing::n_ary_tree::clone_into_buffer
 0x0027c980	verified		survarium::network_client::receive_profile_input
 0x00229a40	observed		survarium::lobby_menu::build_modifier_object
 0x002e25c0	reviewed	0x001e395c	survarium::weapon_core::on_sprint_animation_ended
