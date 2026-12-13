@@ -2935,6 +2935,19 @@ POSITION_PRECISION = (
     (0x163561, bytes.fromhex("6a36"), bytes.fromhex("6a29")),
     (0x162952 + 41, b"\x05", b"\x02"),
 )
+
+# create_targets passes its HDR colour format to new_rt for target 18,
+# $user$object_motion_vectors. R11G11B10_FLOAT loses negative velocities.
+# Use the engine's signed RGBA16_FLOAT format (10) on both feature paths.
+# push 10 / push 18 / pop edx / nop keeps the flags, the stack at the call
+# and EBP (the HDR format for the other targets) intact.
+SIGNED_OBJECT_MOTION = (0x163432, bytes.fromhex("55 ba12000000"), bytes.fromhex("6a0a 6a12 5a 90"))
+
+# effect_temporal_antialiasing::compile sets the colour write mask. Patch 347
+# copies this RGBA8 result to history before any later pass. temporal-aa@14
+# uses the alpha byte for depth, object coverage and its outline.
+TAA_HISTORY_RGBA = (0x1D6A71, bytes.fromhex("b007"), bytes.fromhex("b00f"))
+
 # Streamed textures one mip ahead (patch 327, README "Streamed textures one mip
 # ahead"; client_patch.md 3.141). The wanted mips of a streamed texture's
 # instance (0x1C8640, from update_wanted_mips 0x1C22CC) are
@@ -5026,6 +5039,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *GRASS_SORT_ORDER)
                 for change in POSITION_PRECISION:
                     patch(data, *change)
+                patch(data, *SIGNED_OBJECT_MOTION)
+                patch(data, *TAA_HISTORY_RGBA)
                 patch(data, *STREAMING_MIP_AHEAD)
                 for change in AMP_SERVER_NOT_MADE:
                     patch(data, *change)

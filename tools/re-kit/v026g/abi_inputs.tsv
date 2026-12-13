@@ -1556,6 +1556,7 @@ va	name	location	role	basis
 0x00162da0	vostok::render::renderer_context_targets::create_targets	entry ESP+4 low byte	force	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	entry ESP+8	width	observed
 0x00162da0	vostok::render::renderer_context_targets::create_targets	entry ESP+12	height	observed
+0x00162da0	vostok::render::renderer_context_targets::create_targets	EBP at 0x163432	DXGI format pushed for new_rt target 18 ($user$object_motion_vectors) at 0x16343A. Shares the HDR colour choice, 26 (R11G11B10_FLOAT) or 10 (R16G16B16A16_FLOAT).	observed
 0x00164120	vostok::render::render_particle_emitter_instance::parent_ptr	ECX	particle instance receiver	observed
 0x00164130	vostok::render::render_particle_emitter_instance::user_priority	ECX	particle instance receiver	observed
 0x001642d0	vostok::render::render_particle_emitter_instance::render_particle_emitter_instance	entry ESP+4	particle instance receiver copiedEBX	observed
@@ -1917,6 +1918,7 @@ va	name	location	role	basis
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+4	postprocess receiver	inferred
 0x001b1f80	vostok::render::stage_postprocess::process_color_grading_texture	stack+8	environment postprocess parameters	inferred
 0x001b2270	vostok::render::stage_postprocess::execute	ECX	postprocess receiver, copied to EBP at 0x1B2280; renderer context at +4 (0x1B22CF)	observed
+0x001b2270	vostok::render::stage_postprocess::execute	EBP at 0x1B2F19	stage +4 -> context +4170h -> scene view +1DE08h, frame counter incremented at 0x13D2E4 and masked to parity at 0x1B2F05..0x1B2F11. Same context's target table +225Ch is the history texture (get_t index 36h at 0x1B2F64)	observed
 0x001b6850	vostok::render::stage_visibility::stage_visibility	entry ESP+4	receiver copied to EBX	observed
 0x001b6850	vostok::render::stage_visibility::stage_visibility	EAX	base-context value stored receiver+4 before AL overwritten	observed
 0x001b6850	vostok::render::stage_visibility::stage_visibility	ECX	secondary context stored receiver+8	observed
@@ -2179,6 +2181,7 @@ va	name	location	role	basis
 0x001d6590	vostok::render::effect_radial_motion_blur::compile	entry ESP+4	effect compiler object	observed
 0x001d6780	vostok::render::effect_channel_blur::compile	entry ESP+4	effect compiler object	observed
 0x001d6960	vostok::render::effect_temporal_antialiasing::compile	entry ESP+4	effect compiler passed to state and pass methods	observed
+0x001d6960	vostok::render::effect_temporal_antialiasing::compile	AL at 0x1D6A71..0x1D6A82	colour write mask for the TAA pass, 7 (RGB) in stock. Sets the dirty byte at ESI+504A6h on change and stores at ESI+503BCh.	observed
 0x001d6aa0	vostok::render::hw_hiz_occlusion_manager::hw_hiz_occlusion_manager	entry ESP+4	owner storage	observed
 0x001d6aa0	vostok::render::hw_hiz_occlusion_manager::hw_hiz_occlusion_manager	entry ESP+8	width	observed
 0x001d6aa0	vostok::render::hw_hiz_occlusion_manager::hw_hiz_occlusion_manager	entry ESP+12	height	observed
