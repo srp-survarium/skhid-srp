@@ -120,6 +120,10 @@ pub fn god_rays_stage(ctx: &Context<'_>) -> Option<AtmosphereStage> {
 pub struct SceneViewId(NonZeroU32);
 
 impl SceneViewId {
+    fn of(view: raw::SceneView) -> SceneViewId {
+        SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))
+    }
+
     #[cfg(test)]
     pub fn test(id: u32) -> SceneViewId {
         SceneViewId(NonZeroU32::new(id).expect("a test id is not 0"))
@@ -143,7 +147,7 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
         1 => AtmosphereStage::Geometry,
         _ => return None,
     };
-    Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
+    Some((stage, SceneViewId::of(view)))
 }
 
 /// The material name only in the two early first-person calls. The late
@@ -621,6 +625,37 @@ pub enum MotionSource {
     CameraAndObjects,
 }
 
+/// A scene view's frame: the view and its counter (+1DE08h, which
+/// renderer::render advances at 0x13D2E4 before the stages run).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct ViewFrame {
+    view: SceneViewId,
+    number: u32,
+}
+
+/// The stage's renderer context, its scene view and the frame it draws.
+///
+/// # Safety
+/// `stage` is the stage_postprocess executing on this thread, whose context
+/// and scene view stay alive through its execute.
+unsafe fn view_frame(stage: raw::StagePostprocess) -> (raw::RendererContext, raw::SceneView, ViewFrame) {
+    // SAFETY: as the caller says.
+    unsafe {
+        let context = stage.context().expect("the post-process stage's renderer context");
+        let view = context.scene_view().expect("the renderer context's scene view");
+        (context, view, ViewFrame { view: SceneViewId::of(view), number: view.render_frame().read() })
+    }
+}
+
+/// `motion_vectors.accumulate`: the frame whose objects' motion
+/// accumulate_motion_vectors draws, as stage_postprocess::execute decided
+/// (0x1B2334..0x1B236F).
+pub fn object_motion_frame(ctx: &Context<'_>) -> ViewFrame {
+    // SAFETY: EBP is still the caller's, stage_postprocess::execute's stage
+    // (push ebp / call at 0x1B236E), on the render thread.
+    unsafe { view_frame(raw::site::motion_vectors_accumulate::stage(ctx).expect("accumulate_motion_vectors' stage")).2 }
+}
+
 #[derive(Clone, Copy)]
 pub struct TaaFrame {
     pub scene: RenderSceneId,
@@ -635,40 +670,42 @@ pub struct TaaFrame {
 }
 
 /// Read what identifies the frame at the resolve, before the history copy.
-pub fn taa_frame(ctx: &Context<'_>) -> Option<TaaFrame> {
+/// The objects' motion is in it when the stage drew it for this very frame
+/// (`objects`, the last [`object_motion_frame`]).
+pub fn taa_frame(ctx: &Context<'_>, objects: Option<ViewFrame>) -> TaaFrame {
     use super::world::floats;
 
     // SAFETY: EBP still holds stage_postprocess. The stage uses this context,
     // scene view and target table through the draw and CopyResource below
-    // (0x1B2EFC..0x1B2F85). Only copy identities out of their owning handles.
-    let (context, scene, view, resource) = unsafe {
-        let context = raw::site::postprocess_taa_frame_index::stage(ctx)?.context()?;
-        (context, context.scene()?, context.scene_view()?, context.targets()?.taa_history()?.hw_resource()?)
+    // (0x1B2EFC..0x1B2F85), CopyResource the history's texture as it is.
+    // Only copy identities out of their owning handles.
+    let (context, view, frame, scene, resource) = unsafe {
+        let stage = raw::site::postprocess_taa_frame_index::stage(ctx).expect("the post-process stage");
+        let (context, view, frame) = view_frame(stage);
+        let resource = context.targets().expect("the renderer context's targets")
+            .taa_history().expect("the TAA's history target")
+            .hw_resource().expect("the TAA history's texture");
+        (context, view, frame, context.scene().expect("the renderer context's scene"), resource)
     };
     // SAFETY: the render thread has set the eye, view and projection (3,
-    // 16 and 16 floats) and advanced the scene view's counter for this draw.
-    let (eye, matrix, projection, number): (_, [f32; 16], [f32; 16], _) = unsafe {
-        (floats(context.eye()), floats(context.view()), floats(context.projection()), view.render_frame().read())
-    };
+    // 16 and 16 floats) for this draw.
+    let (eye, matrix, projection): (_, [f32; 16], [f32; 16]) =
+        unsafe { (floats(context.eye()), floats(context.view()), floats(context.projection())) };
     // SAFETY: the engine owns these options for the renderer's lifetime.
-    // The test for drawing object motion is the stage's at 0x1B2353..0x1B236F.
-    let (resolution, motion) = unsafe {
-        let options = raw::image::render_options_global().options()?;
-        let motion = if options.motion_vectors_in_taa().read() != 0 && options.post_process_quality().read() != 0 {
-            MotionSource::CameraAndObjects
-        } else {
-            MotionSource::Camera
-        };
-        ([options.resolution_x().read(), options.resolution_y().read()], motion)
+    let resolution = unsafe {
+        let options = raw::image::render_options_global().options().expect("the render options");
+        [options.resolution_x().read(), options.resolution_y().read()]
     };
-    Some(TaaFrame {
+    TaaFrame {
         scene: RenderSceneId::of(scene),
-        view: SceneViewId(NonZeroU32::new(view.address())?),
-        texture: HistoryTexture(NonZeroU32::new(resource.address())?),
-        resolution, number, eye, motion,
+        view: SceneViewId::of(view),
+        texture: HistoryTexture(NonZeroU32::new(resource.address()).expect("a handle is never 0")),
+        resolution, eye,
+        number: frame.number,
+        motion: if objects == Some(frame) { MotionSource::CameraAndObjects } else { MotionSource::Camera },
         focal: [projection[0], projection[5]],
         forward: [matrix[2], matrix[6], matrix[10]],
-    })
+    }
 }
 
 /// `postprocess.taa_frame_index`: the TAA's `frame_index` constant (stock:

@@ -8,14 +8,15 @@
 //! places of the Halton (2, 3) sequence, one a frame, its number handed to the
 //! resolve as `frame_index`. The resolve (`temporal-aa@14`) blends a share of
 //! each frame into the reprojected history. Nothing a match computes: the
-//! picture only, and only with temporal anti-aliasing on (every site is on
-//! its path alone).
+//! picture only, and only with temporal anti-aliasing on (every site but
+//! `motion_vectors.accumulate`, which only notes the frame, is on its path
+//! alone).
 
 #![forbid(unsafe_code)]
 
 use core::sync::atomic::{AtomicU32, Ordering};
 
-use crate::vostok::render_stage::{self, MotionSource, TaaFrame};
+use crate::vostok::render_stage::{self, MotionSource, TaaFrame, ViewFrame};
 use crate::vostok::{Context, Flow, Lock, NoExit, TaaAccumulateOnHistorySourceExit};
 
 /// The jitter's places in pixels, the Halton (2, 3) sequence's first eight
@@ -50,8 +51,8 @@ pub fn on_jitter(ctx: &mut Context<'_>) -> Flow<NoExit> {
 const RESET: u32 = 1 << 16;
 const CAMERA_ONLY: u32 = 1 << 17;
 
-// The renderer has one history per target. Only accept the most recent
-// resolve, and only after the stage reached its CopyResource path.
+// The renderer has one history per target: the last resolve's, once the
+// stage copied it (CopyResource right after the resolve, 0x1B2F4A..0x1B2F85).
 enum History {
     Empty,
     Resolving(TaaFrame),
@@ -59,7 +60,7 @@ enum History {
 }
 
 enum Event {
-    Resolve(Option<TaaFrame>),
+    Resolve(TaaFrame),
     Copy,
 }
 
@@ -80,8 +81,9 @@ fn continuous(old: &TaaFrame, now: &TaaFrame) -> bool {
 
 impl History {
     fn transition(&mut self, event: Event) -> u32 {
-        let (next, flags) = match event {
-            Event::Resolve(Some(now)) => {
+        let (next, flags) = match (event, &*self) {
+            (Event::Resolve(_), Self::Resolving(_)) => panic!("a TAA resolve before the last one's history copy"),
+            (Event::Resolve(now), Self::Empty | Self::Ready(_)) => {
                 let reuse = matches!(self, Self::Ready(old) if continuous(old, &now));
                 let vectors = match now.motion {
                     MotionSource::Camera => CAMERA_ONLY,
@@ -89,11 +91,8 @@ impl History {
                 };
                 (Self::Resolving(now), vectors | if reuse { 0 } else { RESET })
             }
-            Event::Resolve(None) => (Self::Empty, RESET | CAMERA_ONLY),
-            Event::Copy => match self {
-                Self::Resolving(frame) => (Self::Ready(*frame), 0),
-                _ => (Self::Empty, 0),
-            },
+            (Event::Copy, Self::Resolving(frame)) => (Self::Ready(*frame), 0),
+            (Event::Copy, Self::Empty | Self::Ready(_)) => panic!("a TAA history copy without its resolve"),
         };
         *self = next;
         flags
@@ -102,9 +101,21 @@ impl History {
 
 static HISTORY: Lock<History> = Lock::new(History::Empty);
 
+/// The last frame whose objects' motion the stage drew (with temporal
+/// anti-aliasing or the motion blur).
+static OBJECT_MOTION: Lock<Option<ViewFrame>> = Lock::new(None);
+
+/// `motion_vectors.accumulate`: the stage draws this frame's object motion.
+pub fn on_object_motion(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let frame = render_stage::object_motion_frame(ctx);
+    OBJECT_MOTION.with(ctx.thread(), |drawn| *drawn = Some(frame));
+    Flow::Continue
+}
+
 /// `postprocess.taa_frame_index`: the jitter place and the inputs safe to use.
 pub fn on_frame_index(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let frame = render_stage::taa_frame(ctx);
+    let objects = OBJECT_MOTION.with(ctx.thread(), |drawn| *drawn);
+    let frame = render_stage::taa_frame(ctx, objects);
     let flags = HISTORY.with(ctx.thread(), |history| history.transition(Event::Resolve(frame)));
     render_stage::set_taa_frame_index(ctx, PLACE.load(Ordering::Relaxed) | flags);
     Flow::Continue
@@ -138,17 +149,12 @@ mod tests {
     #[test]
     fn only_a_completed_consecutive_resolve_can_supply_history() {
         let mut history = History::Empty;
-        let draw = |n| Event::Resolve(Some(frame(n)));
+        let draw = |n| Event::Resolve(frame(n));
         assert_eq!(history.transition(draw(u32::MAX)), RESET);
         history.transition(Event::Copy);
         assert_eq!(history.transition(draw(0)), 0);
-        assert_eq!(history.transition(draw(1)), RESET); // skipped copy
         history.transition(Event::Copy);
-        assert_eq!(history.transition(draw(3)), RESET); // TAA off for a frame
-        history.transition(Event::Copy);
-        assert_eq!(history.transition(Event::Resolve(None)), RESET | CAMERA_ONLY);
-        history.transition(Event::Copy);
-        assert_eq!(history.transition(draw(4)), RESET);
+        assert_eq!(history.transition(draw(2)), RESET); // TAA off for a frame
     }
 
     #[test]
@@ -172,12 +178,12 @@ mod tests {
     #[test]
     fn switching_motion_source_resets_once_and_never_uses_stale_vectors() {
         let mut history = History::Ready(frame(1));
-        let camera = |n| Event::Resolve(Some(TaaFrame { motion: MotionSource::Camera, ..frame(n) }));
+        let camera = |n| Event::Resolve(TaaFrame { motion: MotionSource::Camera, ..frame(n) });
         assert_eq!(history.transition(camera(2)), RESET | CAMERA_ONLY);
         history.transition(Event::Copy);
         assert_eq!(history.transition(camera(3)), CAMERA_ONLY);
         history.transition(Event::Copy);
-        assert_eq!(history.transition(Event::Resolve(Some(frame(4)))), RESET);
+        assert_eq!(history.transition(Event::Resolve(frame(4))), RESET);
     }
 
     #[test]

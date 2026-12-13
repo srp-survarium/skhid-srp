@@ -1272,8 +1272,10 @@ glass_det_test, glass_tile, window, window_tiles, windows_broken, windows_factor
 Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
 
 ```
-1 accumulate_motion_vectors (0x1B1B50)  if r_use_motion_vectors_in_taa (opt+133h) and
-                                        r_post_process_quality (opt+DCh) != 0
+1 accumulate_motion_vectors (0x1B1B50)  if r_post_process_quality (opt+DCh) != 0 and
+                                        either r_motion_blur_quality (opt+E4h) != 0 with
+                                        the game not paused, or r_use_motion_vectors_in_taa
+                                        (opt+133h) with TAA (opt+F0h 2) (0x1B2334..0x1B236F)
 2 compute_luminance_parameters (0x1B1650):
    measure_per_pixel_luminance (0x1B1210): gather_log_luminance.ps (add3c268...b72a1e)
      L = dot(clamp(c,0,1e6), (0.2125, 0.7154, 0.0721)) + 0.001, then 2x2 reductions
@@ -1629,8 +1631,11 @@ resolution and motion source, and matching projection scales within 0.1%.
 Both reprojections use the current projection, so zoom can invalidate them.
 Jumps over two metres or turns over 30 degrees in one frame count as cuts.
 Bits 0–2 of `frame_index` still select the jitter. Bit 16 skips all history
-reads and bit 17 ignores an object motion target the stage may have left
-untouched (post-process quality zero or object vectors disabled).
+reads and bit 17 ignores an object motion target the stage did not draw for
+this frame: `motion_vectors.accumulate` (0x1B1B50, accumulate_motion_vectors'
+start, its one caller 0x1B236F) notes the scene view and frame the stage drew
+the vectors for, so the resolve uses them exactly when the stage's own test
+(table above, step 1) drew them, the motion blur's case included.
 
 The history alpha byte now holds the object flag in bit 7, edge evidence in
 bit 6 and a logarithmic depth code in bits 0–5. Depth is
