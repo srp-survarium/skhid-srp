@@ -81,8 +81,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     member on it sits that round out and is told why. A late join into a
     round with bots is refused while it lasts.
   - Play fills the level rooms where the server's bots may play a public
-    round (online, Player vs Bots on with bot maps, a match at once, eight a
-    side), else the brackets: decided by the settings alone, never by which
+    round (online, Player vs Bots on, a match at once, eight a side, a map of
+    the pool whose bots' files are ready), else the brackets: never by which
     rooms are there. The room tick alone makes the permanent rooms.
   - At match start bots fill each side up to five. With one human, the first
     six newcomers grow the teams from 5 v 5 to 8 v 8. The next four take

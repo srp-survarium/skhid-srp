@@ -1415,9 +1415,10 @@ impl Core<'_> {
     }
 
     /// Only the commander changes gear. Keep both places together and
-    /// skip any room whose cap would still exclude the mate. A room Play
-    /// would not take the party into as it is: its gear over the cap, or
-    /// the room without its places (its queue).
+    /// skip any room whose cap would still exclude the mate. Only a switch
+    /// of gear the popup can take: a room whose cap the gear is over, or
+    /// one it is let into with a higher preset to switch to (never a popup
+    /// of no preset to a room it may already enter or queue for).
     fn room_instead_of_empty(
         &self,
         account: u32,
@@ -1433,7 +1434,7 @@ impl Core<'_> {
             .filter(|room| mate.is_none_or(|(id, level)| {
                 room.lets_in(level) && !room.kicked.contains(&id)
             }))
-            .filter(|room| !room.lets_in(gear) || room.free_places() < places)
+            .filter(|room| !room.lets_in(gear) || offer(room.max_level()) != Offer::None)
             // Prefer a switch the player can accept immediately. If none
             // fits, the popup still explains how to change gear manually.
             .min_by_key(|room| (
@@ -2029,15 +2030,15 @@ impl Core<'_> {
     }
 
     /// The public rooms Play fills: the level rooms where the server's bots may play a public
-    /// round (online, Player vs Bots on with bot maps, a match at once, eight a side), else the
-    /// brackets.
+    /// round (online, Player vs Bots on, a match at once, eight a side, a map of the pool whose
+    /// bots' files are ready), else the brackets.
     fn public_rooms(&self) -> PublicRooms {
         let pvb = &self.settings.pvb;
         if self.settings.profile == Profile::Online
             && pvb.enabled
-            && !pvb.bot_maps.is_empty()
             && pvb.max_matches > 0
             && usize::from(pvb.max_team_size) >= model::BOT_SIDE
+            && self.room_entries().iter().any(|entry| entry.bots && !entry.extra)
         {
             PublicRooms::Levels
         } else {
@@ -2052,8 +2053,8 @@ impl Core<'_> {
             return;
         }
         self.stand_ffa();
-        if self.public_rooms() == PublicRooms::Brackets
-            || PublicBracket::ALL.iter().all(|b| self.rooms.level_room(b.max_level()).is_some())
+        if PublicBracket::ALL.iter().all(|b| self.rooms.level_room(b.max_level()).is_some())
+            || self.public_rooms() == PublicRooms::Brackets
         {
             return;
         }
@@ -2061,9 +2062,6 @@ impl Core<'_> {
         // on either row (the owner's of 2026-12-13: "Let the day maps be both").
         let entries: Vec<PoolEntry> = self.room_entries().into_iter().filter(|entry| !entry.extra).collect();
         let bot_pool: Vec<_> = entries.iter().filter(|entry| entry.bots).map(|entry| entry.map_id).collect();
-        if bot_pool.is_empty() {
-            return;
-        }
         let pool: Vec<_> = entries.iter().map(|entry| entry.map_id).collect();
         let rng = &mut self.rng;
         for bracket in PublicBracket::ALL {

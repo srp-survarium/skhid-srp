@@ -439,23 +439,34 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     assert!(matches!(room.stage, Stage::Vote { .. }));
 }
 
-/// Play of a level 10 player would take the empty Level 15 while the full Level 10 has its
-/// queue: it offers that queue instead (a room of the player's own cap too).
+/// Play that would take an empty room offers instead a room with players only as a switch of gear
+/// its popup can take: never a full room of its own cap with no higher preset (a popup to change
+/// gear that cannot queue); a room whose cap the gear is over, yes.
 #[test]
-fn play_offers_the_queue_of_a_full_room_of_its_own_cap_instead_of_an_empty_room() {
+fn play_offers_instead_of_an_empty_room_only_a_switch_its_popup_can_take() {
     use survarium::v026g::lobby::rooms::ROOM_OFFER_BASE;
     let mut world = with_maps();
     world.advance(Duration::from_secs(2));
     let ten = world.core.rooms.level_room(10).unwrap().key;
-    for n in 0..16 {
-        let member = world.connect(&format!("Member{n}"));
-        rows(&mut world, member, ROOM_JOIN_BASE + ten, 1);
-    }
+    let members: Vec<_> = (0..16)
+        .map(|n| {
+            let member = world.connect(&format!("Member{n}"));
+            rows(&mut world, member, ROOM_JOIN_BASE + ten, 1);
+            member
+        })
+        .collect();
     assert!(world.core.rooms.get(ten).unwrap().is_full());
     let erin = world.connect("Erin");
     with_gear(&mut world, erin, 10);
     let offer = rows(&mut world, erin, ROOM_OFFER_BASE, 1);
-    assert!(offer[0].starts_with(&format!("S1;O;{ten};")) && offer[0].ends_with(";3;16"), "{offer:?}");
+    assert!(!offer[0].starts_with(&format!("S1;O;{ten};")), "{offer:?}");
+    for &member in &members[2..] {
+        rows(&mut world, member, ROOM_LEAVE, 1);
+    }
+    let frank = world.connect("Frank");
+    with_gear(&mut world, frank, 15);
+    let offer = rows(&mut world, frank, ROOM_OFFER_BASE, 1);
+    assert!(offer[0].starts_with(&format!("S1;O;{ten};")) && offer[0].ends_with(";2;2"), "{offer:?}");
 }
 
 /// The PvB cooldown is checked once, at the start, by the card that starts: a member on it is
