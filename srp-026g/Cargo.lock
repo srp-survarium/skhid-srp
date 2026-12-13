@@ -481,6 +481,7 @@ dependencies = [
  "openssl",
  "session",
  "sign-in-cipher",
+ "survarium",
  "udp-transport",
  "vostok",
 ]
@@ -799,6 +800,7 @@ version = "0.1.0"
 dependencies = [
  "argon2",
  "ban-reason",
+ "flate2",
  "log",
  "password-hash",
  "quick-order",
@@ -874,9 +876,12 @@ dependencies = [
  "lobby-server",
  "log",
  "login-server",
+ "mapdata",
  "match-server",
  "openssl",
+ "resources-db",
  "session",
+ "sign-in-cipher",
  "socket2",
  "survarium",
  "udp-transport",

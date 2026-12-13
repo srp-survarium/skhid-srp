@@ -14,7 +14,9 @@ quick-order = { path = "../quick-order" }
 argon2 = { workspace = true }
 log = { workspace = true }
 password-hash = { workspace = true }
-rusqlite = { workspace = true, features = ["collation"] }
+rusqlite = { workspace = true, features = ["collation", "serialize"] }
+# An account's copy, deflated (`v026g::persist::offline`).
+flate2 = { workspace = true }
 # The finished matches' reports are kept as JSON (`v026g::rewards`).
 serde = { workspace = true }
 serde_json = { workspace = true }
