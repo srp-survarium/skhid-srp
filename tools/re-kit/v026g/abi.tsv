@@ -3515,3 +3515,5 @@ va	name	source	ret_cleanup	result
 0x00065f40	vostok::sound::ogg_utils::seek_callback	manual	0	EAX: zero
 0x00065fd0	vostok::sound::ogg_utils::read_callback	manual	0	EAX: elements copied (0x6609C)
 0x000660b0	vostok::sound::ogg_utils::tell_callback	manual	0	EAX: offset (0x660B4)
+0x001125d0	vostok::logging::log_file::append	manual	4	none; EDI the log_file, EAX the length, entry ESP+4 the text: under its lock (+4418h) seeks the file's end, writes, adds the bytes to its own count (+4450h) and each line to its line count (+4438h), every 256th line's offset to its index (+40Ch)
+0x001129a0	vostok::logging::log_file::process_next_line<vostok::logging::processor>	manual	0	AL 1 a line read from the read position (+4440h), 0 at its end: the bytes this log_file wrote (+4450h), not the file's size; a line read past that end is empty (console_impl::tick 0x1D482)
