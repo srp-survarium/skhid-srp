@@ -72,7 +72,12 @@ cache_base
 db=$(players_db)
 if [[ -n $BASE_ROW ]]; then
     read -r name sha size urls <<<"$BASE_ROW"
-    check_file_urls "$name" "$sha" "$size" "$urls" "$work" '' "$PATCHES_URL/$name" ||
+    # With no patch over it, the base is this release's own (release.sh refuses an
+    # earlier one without a patch over it): on Dropbox alone until
+    # release/retire-patches (step 9) puts it on the patches server.
+    needed=$PATCHES_URL/$name
+    [[ -n $LIST ]] || needed=''
+    check_file_urls "$name" "$sha" "$size" "$urls" "$work" '' "$needed" ||
         die "$name: $URL_PROBLEM (in $BASE_LIST)"
     say "$name: the base (revision $BASE_REV), cached $size bytes, sha256 $sha; $URLS_GOOD URL(s) giving it"
 fi

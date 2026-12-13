@@ -3,12 +3,14 @@
 //! makes of the same archives.
 //!
 //! ```text
-//! skhid-compact <resources.db> [<resources.db.patch_<n>>...] [--out <new file>]
+//! skhid-compact <resources.db> [<resources.db.patch_<n>>...] [--leave-out <file>] [--out <new file>]
 //! ```
 //!
 //! The patches are laid over the db by their number, whatever their order
-//! here. Without `--out` only the tables are read and the archive's size
-//! is printed. With it the archive is written to `<file>.part`, renamed
+//! here. `--leave-out`: a file of rules, one a line (`compact::LeaveOut`:
+//! a path, or a folder with its `/`), whose paths the archive leaves out.
+//! Without `--out` only the tables are read and the archive's size is
+//! printed. With it the archive is written to `<file>.part`, renamed
 //! when it is whole, and its SHA-256 printed; an existing file is never
 //! written over. `release/build-base` runs it and checks the result.
 
@@ -17,7 +19,7 @@ use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use updater_logic::compact::{self, Error, Read, Write};
+use updater_logic::compact::{self, Error, LeaveOut, Read, Write};
 use updater_logic::patches::file_number;
 use updater_logic::sha256::{Sha256, to_hex};
 
@@ -48,12 +50,19 @@ impl Write<io::Error> for Out {
 
 fn run(arguments: &[String]) -> Result<(), String> {
     let mut out = None;
+    let mut leave_out = LeaveOut::default();
     let mut db = None;
     let mut patches: Vec<(u8, PathBuf)> = Vec::new();
     let mut arguments = arguments.iter();
     while let Some(argument) = arguments.next() {
         if argument == "--out" {
             out = Some(PathBuf::from(arguments.next().ok_or("--out needs a file")?));
+            continue;
+        }
+        if argument == "--leave-out" {
+            let file = arguments.next().ok_or("--leave-out needs a file")?;
+            let text = std::fs::read_to_string(file).map_err(|error| format!("{file}: {error}"))?;
+            leave_out = LeaveOut::new(text.lines().map(String::from).collect()).map_err(|why| format!("{file}: {why}"))?;
             continue;
         }
         let path = PathBuf::from(argument);
@@ -67,7 +76,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
             None => return Err(format!("{argument}: not a resources.db.patch_<n> (the db is given already)")),
         }
     }
-    let db = db.ok_or("usage: skhid-compact <resources.db> [<resources.db.patch_<n>>...] [--out <new file>]")?;
+    let db = db.ok_or("usage: skhid-compact <resources.db> [<resources.db.patch_<n>>...] [--leave-out <file>] [--out <new file>]")?;
     patches.sort();
     let paths: Vec<PathBuf> = std::iter::once(db).chain(patches.into_iter().map(|(_, path)| path)).collect();
     let name = |index: usize| paths[index].display();
@@ -86,7 +95,7 @@ fn run(arguments: &[String]) -> Result<(), String> {
     for (index, source) in sources.iter_mut().enumerate() {
         listings.push(compact::list(index, source).map_err(explain)?);
     }
-    let plan = compact::plan(listings)?;
+    let plan = compact::plan(listings, &leave_out)?;
     println!("sources {}", paths.len());
     println!("files {}", plan.files);
     println!("stored {}", plan.stored);

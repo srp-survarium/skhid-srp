@@ -22,9 +22,16 @@ package survarium.item
       private var base:Object = null;
       // The rounds it fires (the dictionary's pairs), by dict id: {damage and arp (the round's card
       // lines 21 and 22 / 100: k_damage x pellets, k_arp), speed (163, ammo-cards-1), pellets (165),
-      // each NaN without its line; pierce (PierceLine.forWeapon, null without one)}.
+      // each NaN without its line; pierce (PierceLine.of with the weapon's own wall penetration,
+      // null without one)}. In a match's view, the one round the kit loads it with
+      // (MatchEffects.roundOf), when it carries one.
       private var rounds:Array = [];
+      // In a match's view with the kit's round: the weapon's own rounds, whose best the card shows
+      // ("best -> the kit's"); null otherwise.
+      private var ownRounds:Array = null;
       private static const DAMAGE:int = 1, ARP:int = 3, ROUND_DAMAGE:int = 21, ROUND_ARP:int = 22, SPEED:int = 163, PELLETS:int = 165;
+      // The wall penetration rolls' line (2112-2114, parameters/srp_wall_pierce, exe patch 317).
+      private static const WALL:int = 192;
       // Its own card lines 1 (damage x100) and 3 (armour piercing x100), NaN without them.
       private var damage:Number = NaN, arp:Number = NaN;
       public function WeaponDetails(data:Object) { values = data; }
@@ -35,12 +42,20 @@ package survarium.item
          if(item == null || !item.isWeapon) return null;
          var details:WeaponDetails = fromProperties(item.properties);
          if(details == null) return null;
-         details.rounds = roundsOf(item.dictId);
+         // held Alt, the fitted device and grip count as the weapon's rolls (UpgradeWindow.withFitted)
+         var modifiers:Array = effects == null ? item.modifiers : UpgradeWindow.withFitted(item);
+         var wall:Number = sumsOf(modifiers,[WALL])[WALL];
+         details.rounds = roundsOf(item.dictId,wall);
+         var loaded:Object = effects == null ? null : effects.roundOf(item.dictId);
+         if(loaded != null)
+         {
+            details.ownRounds = details.rounds;
+            details.rounds = [roundOf(loaded.properties,item.dictId,loaded.id,wall)];
+         }
          details.damage = line(item.properties,DAMAGE);
          details.arp = line(item.properties,ARP);
          if(effects != null) details.base = copy(details.values);
-         // held Alt, the fitted device and grip count as the weapon's rolls (UpgradeWindow.withFitted)
-         details.applyWeaponModifiers(effects == null ? item.modifiers : UpgradeWindow.withFitted(item));
+         details.applyWeaponModifiers(modifiers);
          if(effects != null) for(var id:String in details.values) details.values[id] = effects.stat(item,int(id),details.values[id]);
          return details;
       }
@@ -55,18 +70,23 @@ package survarium.item
          }
          return NaN;
       }
-      private static function roundsOf(weapon:int) : Array
+      // The rounds `weapon` fires (rounds), `wall` the wall penetration its modifications add.
+      private static function roundsOf(weapon:int, wall:Number) : Array
       {
          var items:ItemDescriptor = ItemDescriptor.getItemDescriptor("InventoryItems");
          var out:Array = [];
          for each(var id:int in ItemFactory.getList(weapon))
          {
-            var props:Array = items.getItemDescription(id).item_properties;
-            var round:Object = {damage:line(props,ROUND_DAMAGE) / 100,arp:line(props,ROUND_ARP) / 100,
-               speed:line(props,SPEED),pellets:line(props,PELLETS),pierce:PierceLine.forWeapon(props,weapon)};
+            var round:Object = roundOf(items.getItemDescription(id).item_properties,weapon,id,wall);
             if(!isNaN(round.damage) || !isNaN(round.arp) || !isNaN(round.speed) || round.pierce != null) out.push(round);
          }
          return out;
+      }
+      // The round `id` of `weapon`, by its card lines `props` (rounds).
+      private static function roundOf(props:Array, weapon:int, id:int, wall:Number) : Object
+      {
+         return {damage:line(props,ROUND_DAMAGE) / 100,arp:line(props,ROUND_ARP) / 100,
+            speed:line(props,SPEED),pellets:line(props,PELLETS),pierce:PierceLine.of(weapon,id,wall)};
       }
       // The native bars of damage (card line 1) and armour piercing (3) take the weapon's best round:
       // its value times the highest of its rounds' k_damage x pellets (21) or k_arp (22), as a match
@@ -76,7 +96,7 @@ package survarium.item
       public static function bestRoundFactor(item:Object, id:int) : Number
       {
          if(item == null || !item.isWeapon || id != DAMAGE && id != ARP) return 1;
-         var rounds:Array = roundsOf(item.dictId), kinds:Object = kindsOf(rounds);
+         var rounds:Array = roundsOf(item.dictId,sumsOf(item.modifiers,[WALL])[WALL]), kinds:Object = kindsOf(rounds);
          if(kinds != null) rounds = kinds.slug;
          var best:Number = NaN;
          for each(var round:Object in rounds)
@@ -85,6 +105,16 @@ package survarium.item
             if(!isNaN(k) && (isNaN(best) || k > best)) best = k;
          }
          return isNaN(best) ? 1 : best;
+      }
+      // In a match's view (`effects`, held Alt), the factor of the round the kit loads the weapon
+      // with (MatchEffects.roundOf) on those bars, as bullet::bullet multiplies it; without such a
+      // round, or out of it, the best round's (bestRoundFactor).
+      public static function roundFactor(item:Object, id:int, effects:MatchEffects) : Number
+      {
+         var loaded:Object = effects == null || item == null || !item.isWeapon || id != DAMAGE && id != ARP ? null : effects.roundOf(item.dictId);
+         if(loaded == null) return bestRoundFactor(item,id);
+         var k:Number = line(loaded.properties,id == DAMAGE ? ROUND_DAMAGE : ROUND_ARP) / 100;
+         return isNaN(k) ? 1 : k;
       }
       private static function copy(from:Object) : Object
       {
@@ -117,12 +147,13 @@ package survarium.item
          else delete data[TACTICAL];
          return new WeaponDetails(data);
       }
-      private function applyWeaponModifiers(modifiers:Array) : void
+      // The sums of a weapon's `modifiers` by the property of their lines, for the properties `ids`
+      // (0 for one without a line). Only this weapon's list, which already includes its defaults:
+      // never the profile's equipment or skills, nor modifiersDefault a second time.
+      private static function sumsOf(modifiers:Array, ids:Array) : Object
       {
-         // Only this weapon's list, which already includes its defaults. Never
-         // read the profile's equipment/skills or add modifiersDefault twice.
-         // By property: 24 damage distance, 114 reload, 115 recoil, 119 chambering.
-         var sums:Object = {24:0,114:0,115:0,119:0};
+         var sums:Object = {};
+         for each(var id:int in ids) sums[id] = 0;
          for each(var modifier:Object in modifiers)
          {
             if(modifier == null || !(modifier.props is Array)) continue;
@@ -133,6 +164,12 @@ package survarium.item
                if(isFinite(amount)) sums[prop.prop_id] += amount;
             }
          }
+         return sums;
+      }
+      private function applyWeaponModifiers(modifiers:Array) : void
+      {
+         // By property: 24 damage distance, 114 reload, 115 recoil, 119 chambering.
+         var sums:Object = sumsOf(modifiers,[24,114,115,119]);
          // item_config_cook's type-2 operator sums modifiers before applying
          // base * max(0, 1 + sum). Weapon reload UI uses the opposite sign.
          values[139] *= Math.max(0,1 + sums[24]);
@@ -229,12 +266,20 @@ package survarium.item
       }
       // A row of `round`'s value of `stat`, compared with the score `against` (NaN: nothing to compare
       // with, neutral); a dash, neutral, without a round.
+      // `before`: in a match's view, the card's own round of the stat, shown "its -> the kit's" where
+      // they read otherwise.
       private static function statRow(result:Array, id:String, label:String, stat:Array, round:Object, against:Number,
-         child:Boolean = false) : void
+         child:Boolean = false, before:Object = null) : void
       {
-         result.push(round == null ? {kind:"stat",id:id,label:label,value:"–",child:child,comparison:{kind:"neutral"}}
-            : {kind:"stat",id:id,label:label,value:stat[3](round),child:child,
-               comparison:isNaN(against) ? {kind:"neutral"} : {kind:"higher",value:stat[4](round),against:against}});
+         if(round == null)
+         {
+            result.push({kind:"stat",id:id,label:label,value:"–",child:child,comparison:{kind:"neutral"}});
+            return;
+         }
+         var changed:Boolean = before != null && stat[2](before) && stat[3](before) != stat[3](round);
+         result.push({kind:"stat",id:id,label:label,value:changed ? stat[3](before) + MatchEffects.ARROW + stat[3](round) : stat[3](round),
+            verdict:changed ? MatchEffects.verdict(stat[4](before),stat[4](round),true) : null,child:child,
+            comparison:isNaN(against) ? {kind:"neutral"} : {kind:"higher",value:stat[4](round),against:against}});
       }
       // The card's row of a stat a round changes (roundStats): its best round's, against the other
       // card's best (a shotgun's slug); none when neither card has it. A shotgun of both kinds of
@@ -248,13 +293,21 @@ package survarium.item
          if(!split)
          {
             var own:Object = bestOf(mine == null ? rounds : mine.slug,stat);
-            if(own != null || !isNaN(best)) statRow(result,String(stat[0]),stat[1],stat,own,best);
+            var card:Object = ownRounds == null ? null : bestOf(sameKind(ownRounds,rounds[0]),stat);
+            if(own != null || !isNaN(best)) statRow(result,String(stat[0]),stat[1],stat,own,best,false,card);
             return;
          }
          result.push({kind:"stat",id:String(stat[0]),label:stat[1],value:"",comparison:{kind:"neutral"}});
          statRow(result,stat[0] + "/buckshot","• " + LocalizationData.getName("st_srp_ammo_buckshot"),stat,bestOf(mine.buckshot,stat),
             theirs == null ? NaN : scoreOf(theirs.buckshot,stat),true);
          statRow(result,stat[0] + "/slug","• " + LocalizationData.getName("st_srp_ammo_slug"),stat,bestOf(mine.slug,stat),best,true);
+      }
+      // Of a weapon's `rounds`, those of `round`'s kind where it has both (kindsOf), else all: the
+      // card's own row a shotgun's kit round is set against.
+      private static function sameKind(rounds:Array, round:Object) : Array
+      {
+         var both:Object = kindsOf(rounds);
+         return both == null ? rounds : round.pellets > 1 ? both.buckshot : both.slug;
       }
       // A shotgun's rounds by kind, {buckshot: its rounds of more than one pellet (card line 165),
       // slug: the others}, when it has both kinds; null for every other weapon.

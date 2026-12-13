@@ -57,6 +57,7 @@ order = 1
 [[hook]]
 site = "carry.weapon"
 handler = "on_weapon"
+order = 1                           # before patch 45's parked parts (weapon_bench.toml)
 
 [[hook]]
 site = "carry.spring"

@@ -600,6 +600,7 @@ rpm	Schuss/min	unit
 Fire rate	Feuerrate
 Magazine capacity	Magazinkapazität
 Reload time	Nachladezeit
+Chambering time	Repetierzeit
 Aim time	Zielzeit
 Draw time	Ziehzeit
 Holster time	Wegsteckzeit
@@ -1150,7 +1151,9 @@ Reroll {reroll}, upgrade {upgrade} silver	Neu würfeln {reroll}, Aufwerten {upgr
 Respawn	Respawn
 Rolls	Zufallsmodifikatoren
 Selling pays {share} of the price	Verkaufen bringt {share} des Preises
-Slow = stopping power of the hits in the last {window}, added; at most {cap}	Verlangsamung = Stoppwirkung der Treffer der letzten {window}, addiert; höchstens {cap}
+Each hit that hurts through armour adds the weapon's stopping power × the round's factor; the hits of the last {window} add up, at most {cap}	Jeder Treffer, der durch die Rüstung Schaden macht, addiert die Stoppwirkung der Waffe × den Faktor der Munition; die Treffer der letzten {window} summieren sich, höchstens {cap}
+Any slow ends a sprint; running forward slows at once, strafing, backwards, aimed or crouched over {ramp}	Jede Verlangsamung beendet den Sprint; Vorwärtslaufen wird sofort langsamer, Seitwärts, Rückwärts, Zielen oder Hocken über {ramp}
+Measured: running forward drops to {forward} of its speed at once; the other gaits slide to {under} by +{slide}; all back to full by +{back}	Gemessen: Vorwärtslaufen fällt sofort auf {forward} seines Tempos; die anderen Gangarten gleiten bis +{slide} auf {under}; alle sind bis +{back} wieder voll
 Spread = the weapon's + your stance's + the shots' bloom; fully aimed, the weapon's only	Streuung = die der Waffe + der Haltung + der Schüsse; voll gezielt nur die der Waffe
 Spread and recoil	Streuung und Rückstoß
 Sprint −{sprint} a second, jump −{jump}; back +{regen} a second, {pause} after the last use	Sprint −{sprint} pro Sekunde, Sprung −{jump}; zurück +{regen} pro Sekunde, {pause} nach dem letzten Verbrauch
@@ -1182,7 +1185,15 @@ Chambering × the round's factor	Repetieren × Faktor der Munition
 Reload {time}, chambering {chamber}	Nachladen {time}, Repetieren {chamber}
 Stopped when penetration is not above the wall's armour ÷ (1 + the weapon's and the round's wall penetration)	Bleibt stecken, wenn der Durchschlag nicht über der Wandrüstung ÷ (1 + Wanddurchschlag von Waffe und Munition) liegt
 +{rate} HP/s × (1 + the sum below), from {delay} after the last hit	+{rate} LP/s × (1 + Summe unten), ab {delay} nach dem letzten Treffer
-A hit {each} × {k}; the most {most}	Pro Treffer {each} × {k}; höchstens {most}
+No slow	Keine Verlangsamung
+Slow, %	Verlangsamung, %
+Forward, cm	Vorwärts, cm
+Strafe, cm	Seitwärts, cm
+No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ohne Modifikation → {roll}; das Ziel läuft {run} vorwärts, {strafe} seitwärts; eine Kugel alle {gap} ({rpm})
+One hit reaches the cap: the roll does nothing for this gun	Ein Treffer erreicht das Maximum: die Modifikation bringt dieser Waffe nichts
+Never at the cap at its rate of fire	Bei ihrer Feuerrate nie am Maximum
+Hits to the cap: {without}, with {roll}: {with}	Treffer bis zum Maximum: {without}, mit {roll}: {with}
+At {rpm}, hits within {window}: at most {n}	Bei {rpm} Treffer innerhalb {window}: höchstens {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Ein Treffer: Schaden nach Rüstung × Anteil des Körperteils geht in seinen Pool, × sein Schmerzanteil in den Schmerz; Schmerzmittel senken den Schmerzanteil
 A hit: stamina −{base} × {k} = −{drain}	Ein Treffer: Ausdauer −{base} × {k} = −{drain}
 Aim time = the weapon's × (1 + its roll) × (1 + the sum below)	Zielzeit = die der Waffe × (1 + ihr Modifikator) × (1 + Summe unten)

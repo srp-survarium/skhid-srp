@@ -1,5 +1,5 @@
 //! [nav-pocket] The census of `mapdata::grid::narrow`'s two rules on grids already built (read back, nothing rebuilt): per grid,
-//! the pocket exits no usable client press lands and the pockets that leaves shut (rule (a), `Body::exits_flown`), and the
+//! the pocket exits no usable client press lands and the pockets that leaves shut (rule (a), every grid's since S10c step 3), and the
 //! narrow jump links taught a usable press or cut (rule (b), `Body::jump_window_cut`), each with its places, for the exe's check.
 //!
 //! ```text

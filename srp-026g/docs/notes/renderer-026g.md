@@ -122,7 +122,7 @@ index  name                          format
   39   $user$bloom_combine; 40..51 bloom levels, RGBA16_FLOAT
   52   $user$present                 RGBA8
   55   $user$generic0                HDR   composed scene colour
-  56   $user$generic1                HDR   copy of generic0 for water/SSR/emission
+  56   $user$generic1                HDR   copy of generic0 for water; scratch of SSR, OLTA, post
   71   $user$mie_scattering          10 RGBA16_FLOAT, 256x128
   72   $user$rayleigh_scattering     10 RGBA16_FLOAT, 256x128
 ```
@@ -221,7 +221,7 @@ Terrain draws with the static `vertex_base` VS and layout; only its pixel shader
 `render_surface::get_material_effects` (0x158870, surface in EAX): the material instance at
 surface+1Ch and the variant key surface+48h select a record (+21Ch array, +220h count, 94h bytes
 each, key at +24h; an unknown key gives the first) through 0x16B070. With no instance, or the
-default-material switch (byte 0x1F1D991) on, the key maps through 0x34D7D0 into the table at
+default-material switch (byte 0x1F1D991, the console's use_one_material) on, the key maps through 0x34D7D0 into the table at
 0x1E1B7BC. The material effects' G-buffer effect is +2Ch; its techniques are a pointer vector at
 effect +5624h/+5628h, a technique's passes at +8/+0Ch, a pass's VS +8, GS +0Ch, PS +10h;
 `res_effect::apply_pass` always takes the first pass (0x3D724E). The G-buffer draw uses technique
@@ -549,7 +549,11 @@ B drawn into map (stage_shadow_direct_dynamic); D = C; O(last kept) = O
 The split of C (0x173250..0x1732D9) searches D for each static caster with `find` (0x1762E0), a walk
 from D's start to the first caster of the same surface: the cached casters times D's length a frame.
 Patch 326 (`shadow_caster_find`) does the split with a table of D's first caster by surface, which
-gives the same answer for every caster (client_patch.md 3.142).
+gives the same answer for every caster (client_patch.md 3.142). It also keeps the material's part
+of 0x172BF0's answer (wind_motion, a skinned vertex type) in the caster's byte +5 at the push into
+C (0x17556B) and reads only the model's movable byte and use_one_material at the split: a
+material's records are not written after the model is made; those two are, by game code and the
+console, at any moment.
 
 Between the scroll and A each cache is cleared (ClearDepthStencilView 0x173733, when byte 0xA6F845
 is set), which the CopyResource copy-back then overwrites whole. The scroll is a draw writing
@@ -863,6 +867,12 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
 
+rt 1 is bound by 0.26g's two SSAO techniques and the SSDO pass alone (`t_frame_position_downsampled`,
+by name: 0x1CE6F3, 0x1CE88C, 0x1CEA3A), to a program that declares it: ssdo.ps does, the two stock SSAO
+programs do not (the resource names in the stock blobs). Patch 240's contact programs do not
+either, and without SSDO the first pass is not drawn, on any map (`ssao.decode_position` 0x17D92B,
+client-patches README "The ambient occlusion's contact program").
+
 PROVEN (targets 0x17DB99..0x17DD88, formats 0x163460..0x16373D). SSAO multiplies: the ambient
 diffuse (5.5) and the probe specular (5.3); nothing else. `t_ssdo_result` (rt 29, full resolution
 RGBA8, a direction in rgb (x2-1) and occlusion in a) is read by the composition sun term (6.1)
@@ -1022,6 +1032,19 @@ lerp SRC_ALPHA / INV_SRC_ALPHA toward the fog colour, 0x1D44EA, local fog volume
 the post-process (section 10: bloom, eye adaptation, tone curve, LUT). PROVEN. Nothing multiplies emission
 by albedo or by light.
 
+**The first person.** The surfaces are the G-buffer's list (scene view +84ACh, the first person's
+with the world's), drawn by `render_opaque_models` (0x1AB5A0, its one caller 0x1ABD78) before the
+stage's `foreground_begin` (0x1ABD91): a first-person surface's emission at the world's projection
+and depth range, where its G-buffer (0x177C9E..0x177CB6) and its forward models (0x1ABD91..0x1ABDA8)
+are drawn at the first person's own (the weapon view's angle, the depth 0 to renderer +0A8h). Nothing
+in the loop tests the foreground byte (+3Ch's +114h, +63h), which the forward models' does
+(0x1AB412). So a held gun's glow came out where the world's projection puts the gun, under its own
+pixels (their depth is the front of the range) and over the world beside them; with the weapon
+angle equal to the world's (an optic of its own, or `uro_fov` 65) it lay under the gun whole and
+nothing showed. PROVEN (instructions read; seen in a game, `client_patch.md` 3.147). Patch 385
+draws the world's surfaces in the stage's call and the first person's after its
+`foreground_begin`.
+
 ## 7. Water
 
 A material whose effect id is exactly `forward_default_simpe_water` gets material-effects byte +7
@@ -1114,10 +1137,38 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
 - Forward sky (slot 13, forward mode 1, opt+117h): `forward_sky.ps` multiplies the background
   (section 8). Atmosphere slot 10: tables + dome (section 8); slot 12 in 6.2.
 - The scene copies: `stage_forward::execute` (0x1AB900) copies generic0 into generic1
-  (CopyResource 0x1ABAAD) for both forward stages, slot 13 and 15, whether or not they list a
-  model; the SSR stage copies (0x1AD574) only when it has water to draw (its empty list jumps to
-  0x1AD660 first). So slot 13's copy with no model is read by nothing: patch 224 skips it. PROVEN
-  (code).
+  (CopyResource 0x1ABAAD) for both forward stages, slot 13 and 15, whatever they draw; the SSR
+  stage copies (0x1AD574) only when it has water to draw (its empty list jumps to 0x1AD660 first).
+  Who reads generic1 (every reference of its name 0x9F2284, of its table slot +2398h/+239Ch and of
+  index 38h at `get_rt` 0x11C1D0 and `get_t` 0x1392E0):
+  - the water, `effect_fstage_simpe_water_materials` (0x1E60D0), the one material effect that
+    names it. Both forward stages take water out of their list (0x1ABA1E..0x1ABA39: `remove_if`
+    with 0.21d's `remove_models_with_local_reflections_predicate`, material effects byte +7,
+    section 7; `__find_if` 0x1AC6A0, the copying loop 0x1AC640), and the SSR stage draws it after
+    its own copy. The stock db and patches 12 to 93 name the effect in 29 materials, all
+    `*/water/*`; no material and no particle names a `$user$` texture;
+  - `effect_rain`'s technique 0 (0x1D3CDC; `rain.ps` samples `t_frame_color`), which nothing
+    applies: `stage_rain::execute` (slot 17) draws only technique 1, the sprite drops
+    (0x1ADFA4; `rain_sprite_drops.ps` reads `t_rain_drop` and `t_rain_shadow_map`), and the
+    stage's effect (+34h) has no other user. The stage makes no copy, so an applied technique 0
+    would read slot 15's. It draws nothing unless the scene view's `use_rain` (+2C8h) is set
+    (0x1ADB5B, the first of its gates);
+  - `effect_apply_distortion` (slot 19), after `olta_blend` filled the whole of generic1 in the
+    same branch (0x1AE451: no blend, depth or stencil; the program has no discard); the
+    post-process's FXAA, MLAA, SRAA and sharpen, after `complex_blend` filled it (0x1B2C74);
+    `effect_ssr`, the composition's (slot 11, which also draws into generic1 as its second
+    target), and `effect_wet_surface`, the pre-rain's (slot 4), both before slot 15;
+    `effect_editor_view_mode`, which the renderer makes (+2B0h) and never applies.
+  `renderer::render` clears generic0 and generic1 before the stages (`perform_surfaces_clearing`
+  0x13C660 at 0x13D468; the backend's clears have a console switch, byte 0xA6F846, on by
+  default), so a copy does not last into the next frame. The opaque stage's own draws after the
+  copy bind none of it: its emissive models (`render_opaque_models` 0x1AB5A0), its forward models
+  twice (the list without water), forward decals (stage +14h) and the bullet tracers (scene
+  +97C518h, each with its material's forward effect; the water materials are the maps'
+  surfaces). So slot 13's copy with no model is read by nothing, and neither is slot 15's, in
+  rain or out of it: patch 224 skips the first, and the second always. PROVEN (code, the
+  programs' bytecode, the materials); a traced dry frame has the copy with no reader (the d3d11
+  proxy's op trace, match 4424, 2026-12-04). OBSERVED.
 - SSR (slot 14): `ssr_*` shaders, also draws water (section 7); local reflections only for
   water materials.
 - Rain (slot 17, opt+118h; pre_rain slot 4 modifies normals/wetness before lighting): `rain.ps`,
@@ -1130,8 +1181,33 @@ builds (`rt_index_to_name`: 0.26g table 0x16272C, 0.31a2 0x771ED4).
   generic0 lookup by distortion * mask. PROVEN (shader).
 - Volume fog (slot 21): exponential fog volumes, alpha = (1 - exp(-d * k)) * density, colour
   constant; lerp. PROVEN (shader tail).
-- Foreground (slot 22): first-person models via `stage_forward::execute_foreground` and
-  `stage_lights::execute_foreground` (vtable slot +8). LIKELY.
+- Foreground (slot 22). `stage_foreground::execute` (0x1AF360, vtable 0x9F52CC +4)
+  calls slots 15 and 16 through vtable +8 at 0x1AF38B and 0x1AF3A7. PROVEN.
+
+**First-person reticles (patch 386).** Slots 13 and 15 copy the view's forward list
+(+C4B8h, 0x1AB9BC) and drop water. Each draws the world and then the first person,
+selected in `render_forward_models` by the model's +114h or the surface's +63h
+(0x1AB410..0x1AB43B). The other argument selects one of two groups by the material's
++0Ch (0x1AB47E..0x1AB49A). The calls at 0x1ABB27 and 0x1ABDA0 each draw one
+first-person group. Slot 22 calls `stage_forward::execute_foreground` (0x1AB750)
+over the same list (0x1AB82C), this time drawing both first-person groups at
+0x1AB88A and 0x1AB898. PROVEN. A forward reticle has a draw before distortion
+and one after. A displacement at its screen position can separate them.
+
+`forward.reticle` at 0x1AB433 runs on the foreground branch only. Only the two
+early first-person callers (returns 0x1ABB2C and 0x1ABDA5) skip a reticle,
+joining the pass mismatch at 0x1AB570 with ESI still the current list slot.
+The late pass uses the same stage as slot 15, so testing the stage alone
+would also remove its dot. Glass, paint, lighting and the emission draw
+(6.2) retain their original paths.
+
+The material cook formats `resources/material_instances/%s.material`
+(0x1354E4, 0x9EE870) and copies the query key into the material name
+(0x135636..0x135654). `on_effect_ready` copies that key to the effects
+instance's inline string (0x136428..0x13643E, buffer +114h, 260 bytes).
+The aimed models of `weapon-modules@50` use three keys for the dot or
+ring, grid and red centre. `scope_reticle.rs` also recognises the older
+loc2 dot. An unknown or missing material keeps the original draw.
 
 ### 9.3 One-layer transparency (OLTA, `use_olta`)
 
@@ -1260,15 +1336,22 @@ the lists every frame: a weapon's draw moves them. PROVEN (code; counted in a ca
 with an ACOG and a side sight: 10 first-person surfaces, 6 static, in every frame's list). The
 model's `movable` byte (+115h) is read only by the shadow cache (0x172C4B), not here.
 
-**What each writes** (`motion_vectors_accumulation.ps`, the 0.26g blobs): a skinned surface's
-permutation writes (0, 0, 1, 0): no motion, the object flag. A static one's projects its
+**What each writes** (`motion_vectors_accumulation.ps`, the 0.26g blobs). One permutation
+writes (0, 0, 1, 0). A skinned surface can also write nonzero motion. The permutation
+with DXBC checksum `58638292a120d78e1f3f383f33a34d0f` projects the position from
+input v5 into the previous view. The skinning vertex shader supplies that position
+from the previous bone matrices (cb3), alongside the pose from cb2. In a local
+lobby capture, cb3 matched the preceding cb2 on all 221 successive pairs of
+draws for each of six animated surfaces, including while the pose changed.
+This establishes previous pose input for those draws. It says nothing about
+visibility or other shader permutations. A static surface projects its
 model-space position through the previous transform (cb0, the constant [view+138h]: its world
 matrix of the frame before, kept in the scene view's map +25374h by surface, times the view matrix
 of the frame before, stage +10h, copied from context +4E18h at the end of each post-process,
 0x1B34ED) with this frame's projection, and writes the pixel's position less that, with the object
 flag. PROVEN (bytecode, code).
 
-**TAA** (`temporal_antialiasing.ps`): the camera's motion from the linear depth and the view of the
+**Stock TAA** (`temporal_antialiasing.ps`): the camera's motion from the linear depth and the view of the
 frame before, or, where the object flag is set, minus the object's motion (and the object's where
 the reprojected pixel lands on one); then half of the history there while the motion is under 1 %
 of the screen (weight 0.5 x (1 - 100 |motion|), 0 off the screen), nothing past it. There is no
@@ -1278,7 +1361,7 @@ clamp of the history to the pixel's neighbours. PROVEN (bytecode).
 moves the frame between three 1920 x 1080 R8G8B8A8 targets: the copy_rewrite pass draws generic0
 gamma-encoded into `$user$present` (52; copy_image.ps, alpha 1), CopyResource copies it into
 `$user$albedo` (13, free after the G-buffer; 0x1B2EAE), the TAA reads 13 and the history
-(`$user$...` 54) and writes 52's RGB only, CopyResource copies 13 into 54 for the next frame
+(`$user$...` 54) and writes 52's RGB only in stock, CopyResource copies 13 into 54 for the next frame
 (0x1B2F85); then the motion blur (downsample 52 into 53, two blur passes, the apply over 52), and
 the last pass, when the environment asks for it: the aberration (`aberration.ps`, RGB only) from
 52 into 13 and CopyResource of 13 back into 52 (0x1B34CF), which `present.ps` copies into the back
@@ -1297,8 +1380,8 @@ every frame: OBSERVED (the capture rig's bursts log each frame's projection at t
 end, map 500, 2026-12-09: (0.25, -0.25) and (-0.25, 0.25) px in turn). Patch 347 replaces the pair
 by eight places (below, "Accumulating resolve").
 
-**First person** (patch 215, `first_person_motion`). The gun and the hands are skinned: no motion,
-their own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
+**First person** (patch 215, `first_person_motion`). The gun and the hands keep their
+own pixel's history. 0.69d0's modules (patch 161's optics and parts) are static models, and
 their written motion was a share of the view's: in turns, steps and the gun's sway TAA took half
 of their pixels from the world beside them (the optic half see-through, the motion blur smearing it
 the same way). OBSERVED (headless captures of an AK-12 with an ACOG TA01 and a DeltaPoint second
@@ -1315,7 +1398,7 @@ parts of the first person without the flag; 10.2 has that and its fix.
 `shaders/taa_pack.py` from `shaders/sm_4_0/temporal_antialiasing.ps`). The stock resolve above is
 the only blob the pack replaces. The pass already supplies the previous raw colour frame: for a
 pixel nothing moved in, its other jitter sample. The shader projects into that frame with the
-camera or the mesh vector (a skinned or held mesh writes the zero vector: the same pixel), checks
+camera or the mesh vector (the same pixel for a flagged zero vector), checks
 that the sample is on screen, and clips its colour towards the current pixel with the colours of
 the eight neighbours. Where the clip passes, the two samples get equal weight, at any camera
 speed; where it does not, the pixel is the current frame's, two bilinear samples along its
@@ -1414,7 +1497,7 @@ game. `@2` was (Fire Station, AK-12 with ACOG TA01, 1920 × 1080, motion blur of
 standing, strafing and turning, `private/taa-history-check/review`): single pictures, which
 cannot show a change from one frame to the next.
 
-**Accumulating resolve** (`temporal-aa@8` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
+**Accumulating resolve** (`temporal-aa@10` with exe patch 347, 2026-12-09; the owner of the 2xTAA:
 "the antialiasing we made made the picture very unstable"). What a 2xTAA resolve can do is bounded by
 its input: two samples of a pixel, the raw frame before as the history. `@3`/`@4` are steady in a
 still view; in motion they decide per pixel and per frame whether the other sample may count, and
@@ -1424,7 +1507,7 @@ from the resolve's picture ($user$present, before the motion blur; `client-patch
 moves the jitter through the Halton (2, 3) sequence's first eight places; the resolve:
 
 - reprojects the pixel's surface into the history as `@4` does (camera motion from the depth, a
-  flagged mesh's vector, a skinned or held mesh at the same pixel) and reads the history there
+  flagged mesh's vector, a flagged zero vector at the same pixel) and reads the history there
   through a Catmull-Rom filter (five bilinear reads), so that following motion does not soften it
   frame after frame;
 - bounds it by the 3 x 3 neighbourhood of the current frame (YCoCg, mean +- 1.25 deviations within
@@ -1434,7 +1517,7 @@ moves the jitter through the Halton (2, 3) sequence's first eight places; the re
   test), in motion too;
 - adds a share of this frame: 0.1, up to 0.5 for a surface that moves 8 px a frame or more (each
   frame of motion resamples the history; `@5` had 0.2 from 4 px, and a wall walked past was smeared);
-  a skinned or held mesh (the hands, the gun, a character: flagged, no motion) and every pixel within
+  a flagged zero vector and every sampled pixel within
   14 of one take the history only while the camera has not moved the world at 0.5 m by a pixel and the
   history is among the colours of the 3 x 3 around the pixel, else this frame alone (`@6`; `@5` gave
   them half of the history at most, and with a history that accumulates the hands were drawn twice as
@@ -1483,6 +1566,221 @@ and the projection's offset the resolve reads were shown by a debug build drawin
 corner (each the place the rig's log has for that frame). Not seen: a moving character or the gun
 (no player in a capture), Windows, other GPUs, the pass's GPU time (it reads 32 texels a pixel, 40
 where the sub-pixel test runs; `@4` 30 and 38).
+
+**Idle animation** (`temporal-aa@10`, 2026-12-12). The owner saw intermittent blur as the lobby
+character idled. With a fixed camera the object flag can accompany a zero vector even
+as the pose changes. In that case `@8` could keep about nine tenths of the last pose at the same
+pixel whenever its colour still fit the new 3 × 3 neighbourhood.
+
+On those pixels the history lookup lands exactly on the texel. One load gives its colour.
+The other four reads sample the quadrants of a 3 × 3 tent shifted by the inverse screen jitter
+to line up with the current frame's tent. A change in the tent's Y raises the minimum share of
+the current frame up to 0.8. The tolerance accounts for quantization, local contrast and how
+much the centre's change differs from the tent's. The last term keeps a thin stitch hit by
+only some jitter samples from flashing. This also applies to held meshes in matches. The
+surrounding rings still guard against camera movement alone. Both history paths take five
+reads per pixel before the thin-detail test.
+
+Measured the two packs' DXBC under Wine D3D11 on the CPU, feeding the 8-bit result back over
+96 synthetic frames with all eight jitter positions (`private/taa-history-check/idle/`).
+Mean absolute error against the supersampled current pose fell from 12.15 to 8.03 levels for
+a swaying textured surface and from 5.68 to 4.48 for slower, lower-contrast motion. Mean
+frame-to-frame change at rest rose from 0.440 to 0.449 and 0.263 to 0.269 levels respectively.
+The largest steps at rest rose from 11 to 15 and 10 to 13. With identical history, the RGB
+control changed only flagged zero-vector pixels. With feedback, the thin-detail test also saw
+changes up to three pixels outside the mark in that sequence. Live lobby appearance and GPU
+cost remain unmeasured.
+
+**Turning the lobby camera** (intermediate test pack `temporal-aa@11`, 2026-12-13). The motion target is
+shared with motion blur. At 0x163432 the stock renderer reused its HDR colour format
+for target 18. In the lobby this was DXGI 26 (R11G11B10_FLOAT), so negative UV
+displacements became zero before the resolve saw them. `SIGNED_OBJECT_MOTION` selects
+the engine's DXGI 10 (RGBA16_FLOAT) path just for this target. It costs four extra
+bytes per pixel on the former 26 path, about 7.9 MiB at 1080p. Captures of opposite
+turns showed both signs on the character, in agreement with camera reprojection.
+
+The resolve now compares the pose on every flagged pixel at its reprojected position.
+The old 16 samples in rings could miss an object entirely after it left. Instead,
+`TAA_HISTORY_RGBA` enables the alpha write at 0x1D6A71. Patch 347's existing copy
+carries four codes into the next frame. In order, 252 through 255 mean object
+interior, object edge, world edge and world interior. Edges have a neighbour of
+the other kind in the 3 × 3. The nearest history texel supplies the code before
+colour filtering. Invalid codes and jumps of two or more use only this frame.
+Alternating between the two edge codes keeps subpixel coverage on a still silhouette.
+The method cannot distinguish two surfaces with the same mark by that mark alone.
+
+In a 64-frame local DXVK lobby turn, history matched the previous output byte for
+byte on all 63 transitions. Replayed the same 768 × 576 centre region with signed
+motion through both pixel shaders on Wine D3D11. For frames 5–35, excluding a
+20-pixel margin at the history lookup, 367,606 world samples landed on a previous
+object pixel. Of those, 2,222 with `@10` and 178 with `@11` differed from the current
+sample by more than 32 levels in any RGB channel. This measures stale-colour risk,
+not perceptual quality. The 96-frame idle tests above gave motion errors of 8.02
+and 4.48 and resting changes of 0.451 and 0.270. A separate one-pixel strip moving
+four pixels a frame across a flat background left 85.62 levels of mean error at
+the vacated pixels with `@10` and zero with `@11`. `tools/check temporal-aa` draws
+the packaged shader in both directions and checks that a stationary jittered edge
+still accumulates. No GPU timing or in-match visual comparison was made.
+
+**History validity** (intermediate test pack `temporal-aa@12`, 2026-12-13). Patch 347 tracks the
+resolve and its subsequent copy separately. The next resolve needs a copy
+from the preceding scene-view frame, the same scene, view, history texture,
+resolution and motion source, and matching projection scales within 0.1%.
+Both reprojections use the current projection, so zoom can invalidate them.
+Jumps over two metres or turns over 30 degrees in one frame count as cuts.
+Bits 0–2 of `frame_index` still select the jitter. Bit 16 skips all history
+reads and bit 17 ignores an object motion target the stage may have left
+untouched (post-process quality zero or object vectors disabled).
+
+The history alpha byte now holds the object flag in bit 7, edge evidence in
+bit 6 and a logarithmic depth code in bits 0–5. Depth is
+`clamp(round(14 + 6 log2(z)), 1, 62)` for view depth in metres. Codes 0 and
+63 fail closed. Load the nearest texel before filtering colour. Compare its
+code to the unrounded depth expected in the previous view, within 0.8 of a
+step. This allows for rounding and a small slope. A change of flag or a
+depth mismatch normally uses just the current reconstructed sample.
+
+Jitter can switch sides at a stationary edge. A flag change needs edge
+evidence in both frames. For the same flag, allow a current depth step or
+a previous nearer world edge missed at rest. A thin sample with farther
+neighbours on opposite sides sets the edge bit while still. Without that
+exception a 0.4 pixel wire's mean step rose from 6.30 to 13.48 levels.
+With it the step stayed 6.30. In motion, reduce the thin-detail exception
+where the current neighbourhood has almost no contrast. After the history
+copy, `render-scale@2` presents alpha 1 to the HUD at every scale.
+
+**Measurements.** A second 64-frame lobby turn supplied identical signed
+motion, depth, camera and colour inputs to the three packaged shaders on
+Wine D3D11. The table counts pixels with a difference over 32 in any RGB
+channel between the resolve and the current jittered input, frames 5–35,
+excluding the outer 20 pixels at the history lookup. The depth groups use
+the original floating point depth, differing from the expected depth by
+more than 0.15 octaves. These counts locate possible trails. The jittered
+input itself aliases, so small differences alone cannot establish quality.
+
+| Reprojected region | Samples | @10 | @11 | @12 |
+|---|---:|---:|---:|---:|
+| World uncovered by object | 280,013 | 1,841 | 81 | 34 |
+| Object covering world | 14,083 | 1,935 | 1,969 | 200 |
+| Different world depths | 146,795 | 10,175 | 10,200 | 1,708 |
+| Different object depths | 30,648 | 2,604 | 1,023 | 151 |
+
+The 96-frame moving pose errors remained 8.02 and 4.48, with resting
+steps of 0.451 and 0.270. After the lobby turn, the mean object step was
+0.573, 0.609 and 0.608 respectively. Only two of @12's 345 steps over
+32 occurred over stable marked inputs (raw change under 8 and depth change
+under 0.02 octaves). A moving one-pixel strip on another marked surface
+left 15.38 levels of mean error with @11 and zero with @12. The same strip
+with no mark, depth change or camera motion still left 12.33. An untracked
+effect can be indistinguishable from a subpixel detail. Quantized depth
+also cannot separate close surfaces, and object motion has no Z component.
+
+The built @12 client under DXVK resolved 64 lobby frames with the jitter in
+sequence. In the 768 × 576 centre region, all 63 history copies matched the
+previous output byte for byte. All 28,311,552 object flags and depth codes
+matched the inputs. See `private/taa-history-check/visibility/audit/`.
+`tools/check temporal-aa` covers the feedback loop, stationary detail,
+camera motion, reset, disabled vectors and presentation.
+
+**Surface filtering and thin detail** (`temporal-aa@14`, 2026-12-13).
+History must belong to the same visible surface. At a silhouette a bilinear
+lookup may mix two surfaces even when its nearest texel passed the depth test.
+At current or previous edges, test each of the four central cubic taps for
+depth and motion class before normalizing the surviving weights. Negative
+lobes are omitted there. Inside a surface retain the five-read Catmull-Rom
+filter. Applying the shorter filter everywhere reduced moving texture
+contrast from 91.8% of the supersampled reference to 65.4%. Keeping it
+at edges preserved 91.8%. Adjacent object velocities that diverge by one
+pixel force a new sample even at equal depth.
+
+The alpha layout above still applies to ordinary samples. Bit 6 now also
+marks depth steps. At unmarked edges scale the depth code by 39/62 before
+rounding. This preserves the range and reserves 24 byte values for thin geometry.
+On the first miss of a nearer world edge the resolve discards its colour
+and remembers the jitter phase (104–111). A nearer sample bracketed by
+farther neighbours on opposite sides must return twice at the same still
+pixel. One return (112–119) can be a reversal, as the moving strip test
+showed with @13. The second (120–127) allows blending across misses.
+Each observation renews the phase. A miss at that phase expires it.
+Movement and coverage changes invalidate this state.
+The ordinary flat-background case drops an unsupported isolated colour.
+For effects without motion or depth, compare a newly arrived sample to
+the previous neighbourhood to avoid fading it in over several frames.
+Such effects over textured backgrounds remain ambiguous.
+
+On the same synthetic moving strip, mean error on vacated pixels was
+zero both without depth and with a depth step but no object flag (@12
+gave 12.33 in each case). Overlapping marked surfaces at equal depth
+went from 6.81 to 0.53. A stationary 0.4 pixel wire's mean step was
+6.30 levels. The moving pose errors were 8.01 and 4.47. The D3D11 test
+checks the arriving colour as well as the trail, wire expiry, fractional
+reprojection, and opaque presentation at 100%, 125% and 150%.
+
+Another lobby turn supplied 60 frames. With the same crop, frame range,
+threshold and signed inputs as above, the three shaders produced these counts.
+
+| Reprojected region | Samples | @10 | @12 | @14 |
+|---|---:|---:|---:|---:|
+| World uncovered by object | 430,724 | 3,318 | 146 | 145 |
+| Object covering world | 19,651 | 2,528 | 253 | 253 |
+| Different world depths | 101,939 | 7,924 | 1,672 | 961 |
+| Different object depths | 11,515 | 492 | 39 | 23 |
+
+During frames 49–59 the mean frame-to-frame change on unmarked pixels
+rose from 0.184 levels with @12 to 0.204 with @14. The more responsive
+resolve can show more jitter. Post-process motion blur runs separately
+after the history copy.
+
+In a separate live lobby turn with the packaged @14 shader at 1920 × 1080,
+the 64 captured frames had continuous jitter and motion of both signs.
+All 63 history copies matched byte for byte in the 768 × 576 crop. The
+28,311,552 samples had no mismatched object flags or ordinary depth codes.
+56 samples used the thin geometry states. In a static map replay without
+players the resolve took a median 0.995 ms over 471 GPU timestamps on an
+RTX 3060 Ti under DXVK (10th–90th percentile 0.566–1.669 ms). This measures
+one draw under variable load. Multiplayer performance remains unmeasured.
+See `private/taa-history-check/visibility/audit/final/`.
+
+**Character contours** (`temporal-aa@15`, 2026-12-13). On a diagonal
+silhouette the eight jitter phases can alternate between cloth and the
+surface behind it. The closest samples used to have both extra weight
+and local sharpening. A Sobel gradient over the existing 3×3 taps now
+finds a coherent brightness step. Require an object boundary or evidence
+from depth on a marked mesh. The second depth difference picks up small
+steps between layers of clothing while cancelling a linear slope.
+It only affects reconstruction. The history test keeps its depth tolerance.
+
+At those edges, align the current colour to the pixel centre with a
+bilinear sample, weight phases equally and suppress sharpening. The
+correction fades as motions diverge and skips thin foreground ridges.
+Where a depth or object boundary restricts the available history taps,
+give the aligned sample more weight as the contour moves. Close surfaces
+that move together keep the usual motion weight.
+
+The D3D11 test used a diagonal band with a slope of 0.223 pixels per row
+and values 154 and 46. After 16 warm-up frames, the largest change over
+24 stationary frames at partially covered pixels was 11 levels for @10,
+13 for @14 and 5 for @15. For the next 24 frames the band advanced 0.375
+pixels per frame. The moving columns give mean absolute error against
+32 horizontal subpixel samples at the moving boundary.
+
+| Surface behind the band at depth 2 | Mean stationary step @14 → @15 | Moving error @14 → @15 |
+|---|---:|---:|
+| World at 5 | 3.12 → 2.03 | 38.20 → 25.09 |
+| Marked at 2.4 | 2.75 → 1.97 | 33.45 → 22.43 |
+| Marked at 2.01 | 2.67 → 1.94 | 23.96 → 21.84 |
+
+With the two marked surfaces moving together the errors went from
+32.95 to 17.64 and 12.95 to 12.08. The separate pose tests gave 7.96
+and 4.46 during motion. At rest the mean frame changes rose slightly
+from 0.451 to 0.453 and 0.270 to 0.274. The test band models a strap.
+It cannot establish how the new backpack writes its depth or motion.
+
+A separate local Basement lobby run used a 2400×1350 scene in a
+1920×1080 window. All 454 measured frames drew both `temporal-aa@15`
+and `render-scale@3` through several idle animations. The fixture
+predates the backpack. See `private/taa-history-check/render-detail/`
+and the paired AA-off measurements in [high-end-rendering.md](high-end-rendering.md).
 
 ### 10.2 Motion blur
 

@@ -3,7 +3,7 @@
 //! (`traps::think`, with the job's own gate). It never aims or shoots: the reflex fires on sight. The team ends it (the trap
 //! down, the point's time over, the bot let go), not the play.
 
-use super::*;
+use super::{Candidate, Ctx, Intent, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
 
 /// The slot keys of the camper trap jobs start here: one a held spot.
 pub const JOB_KEY: u32 = 4_000_000;

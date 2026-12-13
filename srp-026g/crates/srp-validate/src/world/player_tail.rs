@@ -782,6 +782,18 @@ impl<'a> ArtefactSlots<'a> {
         self.ids.iter().map(|&id| (id != 0xFF).then_some(id))
     }
 
+    /// The byte in this slot indexes the world's registered artefacts in anomaly order.
+    fn holds_sponge(&self, slot: SlotId, context: &Context) -> bool {
+        let Some(index) = slot.get().checked_sub(self.begin.get()) else { return false };
+        let Some(Some(id)) = self.ids().nth(usize::from(index)) else { return false };
+        let Some(objects) = context.objects else { return false };
+        objects.map.anomalies.iter()
+            .filter_map(|anomaly| anomaly.artefacts)
+            .flat_map(|pool| pool.artefacts)
+            .nth(usize::from(id))
+            .is_some_and(|item| item.core == super::Artefact::Sponge)
+    }
+
     /// The slots they take.
     pub fn slots(&self) -> core::ops::Range<u8> {
         let begin = self.begin.get();
@@ -1155,22 +1167,25 @@ impl<'a> PlayerState<'a> {
         let items =
             inventory::items_and_rest(&self.items, &slots, self.head.alive, inventory, &owner)?;
         self.held_object(in_hands, &items)?;
-        // The selected grenade (`m_grenade_slot`) is a grenade set: can-throw
-        // 0x2E40BF calls its item's vtable +64h and the throw's initialize
-        // (attach_grenade 0x33A7F5) takes it as the throw's set.
+        // Patch 59 also selects the Sponge in its artefact slot. Resolve the
+        // actual registry id through the map, never accept a slot by range alone.
+        let throwable = |slot: SlotId| {
+            holds_grenade_set(&slots, slot)
+                || self.inventory.artefact_slots().is_some_and(|arts| arts.holds_sponge(slot, context))
+        };
         if let Some(slot) = self.inventory.grenade_slot()
-            && !holds_grenade_set(&slots, slot)
+            && !throwable(slot)
         {
             let at = self.items.at().saturating_sub(1);
             return Err((at, Reason::TailSelectedGrenade { slot: slot.get() }));
         }
         // A throw takes its set from the slot it names, with no type test
-        // (deserialize 0x33A5AB): the item there must be a grenade set.
+        // (deserialize 0x33A5AB): it must be the selected type or the no-item slot.
         for item in items.items() {
             if let ItemBody::Weapon(weapon) = item.body()
                 && let Some(hand) = weapon.in_hand()
-                && let StateData::ThrowGrenade { grenade_slot, .. } = hand.state()
-                && !holds_grenade_set(&slots, grenade_slot)
+                && let StateData::ThrowGrenade { grenade_slot: Some(grenade_slot), .. } = hand.state()
+                && !throwable(grenade_slot)
             {
                 let slot = grenade_slot.get();
                 return Err((item.at(), Reason::TailGrenadeSet { slot }));
@@ -2394,9 +2409,50 @@ mod tests {
             at(2, 1, &[0x00]).map_err(|refusal| refusal.reason),
             Err(Reason::TailWeaponAmmo { ammo: 2, count: 2 })
         ));
-        // A state past the gun's three, a throw of the grenade of slot 23.
+        // A throw with no grenade held (slot 23, exe patch 59's: a Sponge
+        // let go) reads.
+        assert_eq!(at(0, 2, &[0x00, 0, 0, 0, 23, 0]), Ok(()));
+        // A state past the gun's three, a throw of the grenade of slot 24:
+        // no shape reads them (the refusal is the shape that read furthest).
         assert!(at(0, 3, &[0x00]).is_err());
-        assert!(at(0, 2, &[0x00, 0, 0, 0, 23, 0]).is_err());
+        assert!(at(0, 2, &[0x00, 0, 0, 0, 24, 0]).is_err());
+        assert!(at(0, 2, &[0x00, 0, 0, 0, 0xFF, 0]).is_err());
+    }
+
+    #[test]
+    fn only_a_registered_sponge_is_throwable_from_an_artefact_slot() {
+        use crate::world::{Anomaly, Artefact, ArtefactItem, Artefacts, Map, Objects, Uses};
+        let items = [Artefact::Onyx, Artefact::Rattle, Artefact::Sponge]
+            .map(|core| ArtefactItem { core, uses: Uses::of_amount(1) });
+        let anomalies = [
+            Anomaly { artefacts: Some(Artefacts { containers: 1, artefacts: &items[..1] }), states: &[] },
+            Anomaly { artefacts: Some(Artefacts { containers: 0, artefacts: &items[1..] }), states: &[] },
+        ];
+        let map = Map { damage_zones: 0, resupply_zones: 0, anomalies: &anomalies };
+        let objects = Objects { held: &[], map: &map };
+        let profiles = [profile()];
+        let kit = [item(7, gun(2))];
+        let kits: [[&[Item]; crate::KITS]; 1] = [[&kit, &[], &[]]];
+        let inventory = Inventory { kits: &kits, ladder: &[], body_parts: BODY_PARTS };
+        let context = Context {
+            inventory: Some(&inventory),
+            objects: Some(&objects),
+            artefacts: Some(map.artefacts()),
+            ..context(Some(&profiles))
+        };
+        let check = |selected, thrown| {
+            let mut s = holding(0);
+            s.truncate(s.len() - 3);
+            s.extend([3, 16, 1, 2, 0xff, 7, selected]);
+            s.extend(weapon_in_hand(7, 0, 2, &[0, 0, 0, 0, thrown, 0]));
+            s.extend(rest());
+            player_tail(&block(&s), &context).map_err(|refusal| refusal.reason)
+        };
+        assert_eq!(check(17, 17), Ok(()));
+        for slot in [15, 16, 18] {
+            assert_eq!(check(slot, 17), Err(Reason::TailSelectedGrenade { slot }));
+            assert_eq!(check(17, slot), Err(Reason::TailGrenadeSet { slot }));
+        }
     }
 
     #[test]
@@ -2411,6 +2467,8 @@ mod tests {
             with_inventory(&s, &[item(7, gun(2)), item(14, Body::GrenadeSet)])
         };
         assert_eq!(throw(14), Ok(()));
+        assert_eq!(throw(23), Ok(()));
+        assert!(throw(24).is_err());
         // The gun's own slot, an empty one: no grenade set there.
         for slot in [7, 13] {
             assert!(matches!(

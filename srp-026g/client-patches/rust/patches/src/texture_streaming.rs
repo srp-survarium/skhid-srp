@@ -11,6 +11,13 @@
 //!   statistics, the video memory of every registered texture whose name lacks "$user$",
 //!   found with the CRT's byte-at-a-time strstr. Here the same sum, the names searched 16
 //!   bytes at a time.
+//! - renderer::render's "texture pool used" and "texture pool total" (0x13D8AF, 0x13D8EE): each
+//!   frame, for the same statistics, two walks of every slot of every texture pool. Here only
+//!   while the statistics are drawn.
+//! - scene::clear_streaming (0x153EF0), at every match's end: it drops the streaming records
+//!   still listed and their proxies without freeing either. Here both are freed first, so
+//!   every taken slot of the records' pool is a listed record, and a scene with many records
+//!   finds them in the pool's order instead of by each texture's list.
 //!
 //! Every value written is the native's, bit for bit, NaNs included: the x87's rules are
 //! [`x87`]'s. check_texture_streaming_026g.py runs both in the original and the build.
@@ -18,7 +25,8 @@
 
 use crate::vostok::streaming::{self, Aabb, Needle, Proxy, Record, Surface};
 use crate::vostok::{
-    Context, Flow, TextureStreamingOnPendingRemoveExit, TextureStreamingOnTextureMemoryExit, TextureStreamingOnUpdateExit,
+    Context, Flow, NoExit, TextureStreamingOnPendingRemoveExit, TextureStreamingOnTextureMemoryExit,
+    TextureStreamingOnUpdateExit,
 };
 
 /// update_streaming_data's start: the whole function on a frame that launches the streaming
@@ -54,6 +62,22 @@ pub fn on_texture_memory(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnTextur
     };
     streaming::texture_memory_result(ctx, bytes);
     Flow::Exit(TextureStreamingOnTextureMemoryExit::Returned)
+}
+
+/// renderer::render's statistics before the texture pools' two sums: while the render statistics
+/// are not drawn, no pools to sum (their one reader; the lines keep the 0 of the frame's start).
+pub fn on_pool_statistics(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if !streaming::statistics_shown() {
+        streaming::no_pools_to_sum(ctx);
+    }
+    Flow::Continue
+}
+
+/// clear_streaming before it empties its vectors: the records still listed back to their pool,
+/// the proxies back to the render's allocator (the game leaves both taken for good).
+pub fn on_clear(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    streaming::release_at_clear(ctx);
+    Flow::Continue
 }
 
 /// A grass patch's bound sphere radius (the image's 3000.0 at 0xA2D8A0, read-only).

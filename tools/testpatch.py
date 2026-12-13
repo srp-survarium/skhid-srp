@@ -221,7 +221,8 @@ def lobby_tables_bin():
 
 def derived(tree, setup, files, work):
     """The folder of a movie tree's derived tables (movie.json `derived`, flash_tree.derived_tables), made
-    of the game the setup mounts with the inputs' gameplay/ and localization/ files over it (the armour
+    of the game the setup mounts with the inputs' gameplay/, localization/ and game_materials/ files over it, and the
+    names of the projects they make (the maps the rooms show; the armour
     sets go by the pieces' names and a set's own name is a text), as release/build-content makes them of
     what it builds (srp-lobby-tables); None for a tree that has none."""
     import flash_tree
@@ -230,12 +231,16 @@ def derived(tree, setup, files, work):
     over, out = work / f'derived-files-{tree.name}', work / f'derived-{tree.name}'
     over.mkdir()
     for path, data in files.items():
-        if path.startswith(('gameplay/', 'localization/')):
+        if path.startswith(('gameplay/', 'localization/', 'game_materials/')):
             (over / path).parent.mkdir(parents=True, exist_ok=True)
             if isinstance(data, Path):
                 shutil.copyfile(data, over / path)
             else:
                 (over / path).write_bytes(data)
+        elif path.startswith('projects/') and path.endswith('/client_project'):
+            # a project the inputs make: srp-lobby-tables reads its name only (the maps the game has)
+            (over / path).parent.mkdir(parents=True, exist_ok=True)
+            (over / path).write_bytes(b'')
     run([lobby_tables_bin(), *setup.layers, '--dir', over, '--out', out])
     return out
 

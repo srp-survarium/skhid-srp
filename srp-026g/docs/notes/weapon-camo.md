@@ -160,6 +160,13 @@ generic ones are shown)".
     four from the atlas; the emission pass binds `texture_emissive` from the material and reads it
     at the model's own UVs. A paint is never baked with a camouflage (no `data/camouflage`).
   - The lamp glass's new meshes are in weapon-decal-uv@16 (every body surface must be).
+  - **In first person** (the owner, 2026-12-12, revision 94: the Firebird's glow not seen at
+    all, a TOZ-34 paint's not "where weapon is"): up to revision 94 the game drew every
+    emission before the first person's pass, at the world's projection, so a held gun's glow
+    lay under the gun's own pixels or beside them, never on them (an optic of its own, as the
+    VSS's: nothing at all). Patch 385 draws it in the first person's pass (`client_patch.md`
+    3.147); third person and the lobby were right. Every glowing paint had it, the 0.69d0 ones
+    of weapon-modules@32 too.
   - Strengths are a start: the captures before the merge decide.
 - **The plain gun's parts, painted, or with a decoration** (the owner, 2026-12-06: "we can just not
   ship those for now", then of the decorated ones "those we can bring in"). All 86 ship, each body
@@ -516,3 +523,419 @@ three upgrades an item: "let's remove one decal instead for now". Two again sinc
   not seen in a game.
 - If the 4.0 tiling looks too big on a weapon, give it its own `data/camo_scale`.
 - A second decal on scoped guns: done by the weapon kit (patch 68, [weapon-kit.md](weapon-kit.md)).
+
+### Ariadne
+
+Ariadne (3363) is a drop camouflage for the ASh-12 (364). The thread leaves
+Ariadne’s hair on top, turns through the maze on both sides, passes through
+the ring and becomes the wake of a black sail. The Minotaur’s face spans the
+body and the magazine. Its eyes are painted. The seven stars face the holder.
+
+The editable plates in `scripts/weapon-own-camo/ariadne` are drawn for the
+plain model. The baker projects them onto its material UVs, retaining the
+game’s worn edges and adding slight relief and gloss to the thread. The two
+new bodies share the original geometry, skeleton and decal charts. Their
+material uses separate maps so the New Year version keeps its own finish.
+The appearance record aliases the original spans in the modules table. The
+server and client use the normal item compatibility and appearance paths.
+
+To reproduce the three packs, use a packs directory containing the input
+packs weapon-modules@32 (including its adjacent build record),
+weapon-decal-uv@16 and weapon-own-camo@12. The script writes fresh versions
+33, 17 and 13, the compatibility list and the wiki icon. Run it at the repo
+root with Python 3, NumPy, SciPy, Pillow 13, resvg 0.51 and srp-game-data.
+
+```sh
+python3 srp-026g/scripts/weapon-own-camo/ariadne/build.py \
+    --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The donor port and sidecar skip this row. When replacing the entire donor
+pack in future, carry the hand-painted layer forward over the new donor
+versions before updating the manifest. Run the weapon-modules-table,
+weapon-decal-uv and weapon-iron-sights checks on the combined packs.
+
+### Hand-painted paints, and the TOZ-34 "Lefty"
+
+A hand-painted paint is its weapon's own body in other maps: a row of `camouflages.tsv` whose body
+has a folder of that name in `scripts/weapon-own-camo` (what makes its four maps). The donor port
+and the sidecar skip such a row (a folder, no list in code), and `scripts/weapon-own-camo/painted.py`
+lays it over the port's packs, each a new version with every other file the source's: the weapon's
+two bodies again under the paint's name, drawing a material of its own (the weapon's, its four maps
+renamed to a name as long: a binary config's strings stay in place); a record of the modules table
+for the camouflage (its weapon's, with the paint's bare body and the weapon's fits: the same spans);
+the weapon's decal coordinates for the new bodies; the item, its lobby icons and its picture for
+the site (`make_pack.py`, `scripts/wiki/render_paints.py`). The ASh-12's Ariadne came first, with a
+script of its own; `painted.py` is the same steps for any weapon.
+
+**The frame a paint is drawn in.** A model's own frame is the engine's: left-handed, +y up, +z the
+muzzle's way, +x the weapon's right (`docs/notes/player_bots_mapdata.md`, "Frame"; the stock SCAR-H's
+"MK 17 MOD 0" reads right only so). The paints' tools and `scripts/weapon-icons/renderer.py` took it
+as right-handed, +x on the weapon's left. A paint whose sides are drawn apart (one print per side,
+or by the side a point is on) then shows in the game as the mirror image of what its tools drew and
+its previews showed: up to weapon-modules@44 every letter and number read backwards on both sides
+(Route Zero's ПІВНІЧ and ДОДОМУ, On Hold's ГОТЕЛЬ, 24h and dial, One Short's tin ends, Lefty's rib),
+and each side's picture was on the other side (Palesse, Small Change, After Hours, One Short). A
+paint projected across the gun (Ravens, The Ferryman's Toll, Ariadne's and Firebird's sides) draws
+the same on either frame; one side of it shows the drawing mirrored, so no lettering goes there.
+The paints' tools now take the model through `renderer.right_handed()` (`right_handed_mesh()`): x
+mirrored with the tangent frame, so the normal maps' values stay; a place across the gun a script
+names (One Short's mid-plane, After Hours' centre lines, Firebird's spare magazine, Lefty's texels
+two sides share) is the mirrored one. `renderer.render()` draws the model's own frame: RIGHT is the
+weapon's right side. Lobby icons and site pictures drawn before 2026-12-12 are mirror images of the
+gun's left side; the hand-painted paints' were drawn again with @45.
+
+**Retuning laid paints.** A paint's build with `--retune <n> <bundle>` writes its maps, made again,
+at their places in weapon-modules@<n> under `<bundle>/overlay` and makes no pack; `retune.py` then
+lays the bundle as one version of weapon-modules (`../weapon-modules/pack_over.py`) and draws every
+hand-painted paint's icons and site picture anew in one weapon-own-camo version (its `VERSION`). The
+bodies, materials, table and decal coordinates stay. weapon-modules@45 and weapon-own-camo@25 are the
+27 paints of @44 and @24 made again in the engine's frame: each paint's maps step as in its section
+below (over weapon-modules@44 and weapon-decal-uv@28), its build with `--retune 44 <bundle>`, then
+
+```sh
+python3 srp-026g/scripts/weapon-own-camo/retune.py --bundle <bundle> --packs "$SKHID_PACKS_DIR" \
+    --modules 44 45 --own-camo 24 --stock "$SKHID_STOCK_DB" --base-19 <resources.db.patch_19> \
+    --game-data srp-026g/target/release/srp-game-data --note "<what changed>"
+```
+
+"Lefty" (3364, the TOZ-34; weapon-modules@34, weapon-decal-uv@18, weapon-own-camo@14) is Leskov's
+tale of the Tula gunsmiths (1881) on Tula's gun: the English flea shod by Tula's masters, the
+left-hander who forged the nails, and his dying message that muskets are not to be cleaned with
+crushed brick. One line runs the gun at mid-height and is the tale in order: the flea's hops as a
+row of gouge cuts along the stock, the oval on the receiver where it stands shod in brass, then a
+straight groove set with brass tacks out to the muzzle, where the line's brick red is the dust of a
+muzzle scoured bare. Along the rib, in the tale's own spelling: "У НАСЪ ТАКЪ ГЛАЗЪ ПРИСТРѢЛЯВШИ"
+at the breech and "КИРПИЧОМЪ НЕ ЧИСТИТЬ" by the muzzle. The receiver's two sides share texels, so
+the oval is the same on both, the flea facing the muzzle on each. The maps are painted by each
+texel's place on the gun (`toz_34_lefty/`: `texmap.py`, `paint.py`, `dds.py`), over the plain gun's
+own; the same tools give the same bytes.
+
+```sh
+srp-026g/scripts/weapon-own-camo/toz_34_lefty/make_maps.sh "$SKHID_PACKS_DIR/weapon-modules-33/files" <work> <OldStandard-Bold.otf>
+python3 srp-026g/scripts/weapon-own-camo/painted.py toz_34_lefty --material weapons/shotguns/toz_34/toz_34 --as levsha \
+    --maps <work>/maps --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" --game-data srp-026g/target/release/srp-game-data \
+    --modules 33 34 --decal-uv 17 18 --own-camo 13
+```
+
+Not seen in a game: its gloss and Fresnel values follow the TOZ-34 "Victory" paint's ranges.
+
+### Палессе · Across the water
+
+The river rises between two sisters' houses. In winter two sets of tracks cross the ice.
+When the water opens up again, the sisters see each other's lights. Each design keeps
+the two animals together on one side and sets them on opposite banks on the other.
+
+| Appearance | SOCOM 16 | Ash-12 | FN SCAR-H | VSSK |
+| --- | --- | --- | --- | --- |
+| High Water · beavers | 3365 | 3368 | 3371 | 3374 |
+| First Snow · wolves | 3366 | 3369 | 3372 | 3375 |
+| Homeward · lynxes | 3367 | 3370 | 3373 | 3376 |
+
+Each is a separate drop appearance for its own model. The same geometry, normal maps,
+decal charts and equipment compatibility carry over from the four standard looks.
+The three painted channels are color, gloss and Fresnel. Both model variants refer to
+the new materials. The standard models and previously available appearances keep theirs.
+
+The developer inputs for the animal drawings are the original 1992 Belarusian scans on
+Wikimedia Commons. Put the original JPEGs for the [beavers](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-3-Obverse.jpg),
+[wolves](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-5-Obverse.jpg) and
+[lynxes](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-10-Obverse.jpg) in
+`$SCANS` under their original filenames. The baker checks the three SHA-256 values.
+`notes.js` outlines just the animals. `engrave.js` clips their original hatching into
+the new landscapes. Only the baked textures go into the packs.
+
+Use a packs folder containing weapon-modules@34 and its adjacent build record,
+weapon-decal-uv@18, weapon-own-camo@14 and weapons-031@13. The last supplies the
+SCAR-H's lobby pose. Start with empty output paths for versions 35, 19 and 15.
+The tools used for this set were Python 3.13 with NumPy, SciPy and Pillow 13, Node 24,
+librsvg 2.63, a C++20 compiler with OpenMP, libpng and srp-game-data.
+
+```sh
+src=srp-026g/scripts/weapon-own-camo/palesse
+work=$(mktemp -d)
+OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=5 python3 "$src/collection.py" \
+    --packs "$SKHID_PACKS_DIR" --scans "$SCANS" --out "$work/maps"
+python3 "$src/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --game-data srp-026g/target/release/srp-game-data
+```
+
+The collection shares a source folder. The donor port and the sidecar use
+`hand_painted.py` to skip bodies whose prefix names a folder containing
+`collection.py`. The builder adds all twelve rows in one pass, writes the
+compatibility list, renders both lobby sizes and the wiki pictures, and checks
+the materials on both model variants before moving the packs into place.
+The art was reviewed on offline renders. In-game lighting and hand occlusion
+still need a play test.
+
+### One Short
+
+The night shift at an Odesa cannery is missing a sprat from every tin. The cat
+inspecting the line carries a fish on one side of the PKP. The other side has
+the bones. Look down on the cover for her eyes, and under the tin for her tracks.
+The two wide faces of the tin share UVs, so the lettering sits on the ends.
+
+Appearance 3377 uses both standard PKP models, the standard decal charts and two
+private materials. The eight maps keep the plain maps' compression, mip counts
+and unpainted blocks. Wear follows the original finish. The colour, gloss, Fresnel
+and relief share one ink mask. Base patch 19 supplies the PKP dictionary row,
+config and pose for the icon renderer.
+
+From `srp-026g/scripts/weapon-own-camo` with NumPy, SciPy, Pillow (DDS encoding),
+Node, resvg and srp-game-data on PATH, use a pack store with the three input
+versions and no output versions yet.
+
+```sh
+python3 pkp_pecheneg_one_short/make_maps.py \
+    "$packs/weapon-modules-35" "$packs/weapon-decal-uv-19" "$maps"
+python3 pkp_pecheneg_one_short/build.py --maps "$maps" --packs "$packs" \
+    --stock "$game/resources.db" --base-19 "$game/resources.db.patch_19"
+```
+
+This produces weapon-modules@36, weapon-decal-uv@20 and weapon-own-camo@16.
+
+### Ravens and First Tide
+
+Six separate appearance items use the ordinary compatibility and drop rules.
+
+| Item | Model | Finish | Drawing |
+| --- | --- | --- | --- |
+| 3378 | AK-12 | At the Well | A gold drop and a root beneath the ash |
+| 3379 | FN SCAR-H | Two Returns | Two ravens bringing back the ends of one cord |
+| 3380 | SVD | The Towel | Birds in red cross-stitch over the original wood |
+| 3381 | SVU-A | Sun Eater | A flock scattering from an eclipse |
+| 3382 | PKP Pecheneg | Last Crossing | A bone raven, a boat and a star |
+| 3383 | VSSK | First Tide | A fictional interwar print with cranes, sun rays and surf |
+
+The sources in `scripts/weapon-own-camo/ravens` draw in one coordinate system per
+model. Both sides and all its material islands sample that drawing. The baker keeps
+the donor's wear in the diffuse and gloss maps. Normal and Fresnel maps remain
+shared. A material that also occurs on another item gets a private copy for this
+paint. The SVU-A's material and texture stems differ, and its original gloss suffix
+precedes the donor version. The packer reads each original channel from the material.
+
+The inputs are weapon-modules@36 with its build record, weapon-decal-uv@20,
+weapon-own-camo@16, weapons-031@13, weapons-046@13, the original game database and
+the published base patch 19. Use Python 3, NumPy, SciPy, Pillow 13, resvg 0.51 and
+srp-game-data. In a packs directory containing the inputs, the second command
+writes weapon-modules@37, weapon-decal-uv@21 and weapon-own-camo@17. It also
+regenerates the compatibility list and the web icons.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/ravens
+python3 "$art/bake.py" "$SKHID_PACKS_DIR/weapon-modules-36/files" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+### Рэшта · Small Change
+
+> At Mum’s kiosk I could change a hare for two squirrels all afternoon. I’d walk
+> round the kiosk, come back to the window and trade them in again. She always
+> called “Next, please!” even when I was the only one there.
+>
+> Years later I went back. All three notes were still in the till. A rowan had
+> grown through the coin tray.
+
+A hare on the green face is worth the two squirrels sharing a berry on the
+russet face. Look down at the top to see the hare again where the two colours
+weave together. The plates carry no lettering or numerals.
+
+Small Change (3384) goes on the standard NeoStead 2000 (2230). The M2 (3356)
+remains a separate appearance. Both use the same mesh. The baker takes the
+surface wear from the M2. The new material has its own colour and gloss maps
+and shares the standard normal and Fresnel maps. The standard body already
+shares its equipment compatibility with another record, so `painted.py`
+preserves that direct reference in the new record.
+
+Put the original 1992 Belarusian [one ruble](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-1-Obverse.jpg)
+and [fifty kopecks](https://commons.wikimedia.org/wiki/File:Belarus-1992-Bill-0.5-Obverse.jpg)
+JPEGs in `$SCANS` under their original names. `printwork.py` checks both hashes
+before clipping the original engravings. The scans stay outside the packs.
+
+Use Python 3.13, NumPy 2.4, SciPy 1.17, Pillow 13, resvg 0.51 and srp-game-data.
+The inputs are weapon-modules@37 with its build record, weapon-decal-uv@21,
+weapon-own-camo@17, the stock database and base patch 19. Start with empty
+output paths for weapon-modules@38, weapon-decal-uv@22 and weapon-own-camo@18.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/neostead_reshta
+work=$(mktemp -d)
+OPENBLAS_NUM_THREADS=1 python3 "$art/bake.py" \
+    --files "$SKHID_PACKS_DIR/weapon-modules-37/files" --scans "$SCANS" --out "$work/maps"
+python3 "$art/build.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+### After Hours
+
+These three stories use the standard whole and bare bodies, including their
+existing decal coordinates and fits. Each has a separate appearance and icons.
+
+| ID | Appearance | Where to look |
+| --- | --- | --- |
+| 3385 | RPK-74M “The Last Bar” | A note goes missing every autumn. Turn the model over to find a swallow in its place in the brass cage. |
+| 3386 | Pancor Jackhammer “Route Zero” | The midnight tram carries an extra passenger on the way home. Both sides share the ticket, so its lucky number 808808 reads the same in a mirror. |
+| 3387 | KRISS Vector “On Hold” | The hotel lobster takes a call from room 000. On the other side the dial replaces the operator and the cord becomes a key tag. |
+
+The art in `scripts/weapon-own-camo/afterhours` consists of original vector
+plates for each side and the view from above. Each plate fits the bounds of
+the complete model before the surfaces are grouped by material. The order of
+the materials in `collection.py` selects the corresponding masks in `bake.py`.
+All seven materials have their own diffuse, gloss, Fresnel and normal maps.
+`paint_maps.py` handles UV projection and DDS encoding for this set and One Short.
+
+Rebuild from the repository root with Python 3, NumPy, SciPy, Pillow with DDS
+encoding, Node, resvg and DejaVu Sans. Use weapon-modules@38 with its build
+record, weapon-decal-uv@22 and weapon-own-camo@18. The icon renderer also
+reads the stock database, base patch 19 and weapons-046@13. The output pack
+paths for weapon-modules@39, weapon-decal-uv@23 and weapon-own-camo@19 must be free.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/afterhours
+work=$(mktemp -d)
+OPENBLAS_NUM_THREADS=1 python3 "$art/bake.py" \
+    "$SKHID_PACKS_DIR/weapon-modules-38" "$SKHID_PACKS_DIR/weapon-decal-uv-22" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$base19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+### The VSS "Firebird"
+
+"Firebird" (3390, the VSS; weapon-modules@43, weapon-decal-uv@27, weapon-own-camo@23, over
+@39/@23/@19) is the Slavic tale of the firebird as one abstract painting in brush strokes. The strokes
+follow one flow from the muzzle to the butt and cover the gun's large surfaces, their top and bottom
+faces too. The colour tells the tale in order. The suppressor is dark coals, where the golden firebird
+flies. Embers cover the forend, where the grey wolf carries Ivan in silver. Smoke and night cover the
+receiver and the magazine, where the raven is. The stock is indigo, and the butt holds the dark-gold
+orchard of golden apples. Thin ember threads leave the bird and run back through the whole painting.
+They are dark by day and glow at night: each of the three materials has an emission map at
+strength 0.5 that flickers like the Rem 700 "Soot"'s (0.1 Hz, depth 0.7; `painted.Glow`, see "Glow").
+The paint is worn and dusty like 0.69d0's paints. The normals are the plain VSS's.
+
+The maps are painted by each texel's place on the gun (`vss_firebird/`). The side of the gun is one
+canvas in millimetres, and the suppressor is its own strip unrolled around the barrel's axis. The
+stock's sides and the magazine share mirrored texels, so nothing on them reads one way only. The same
+tools give the same bytes.
+
+```sh
+src=srp-026g/scripts/weapon-own-camo/vss_firebird
+$src/make_maps.sh "$SKHID_PACKS_DIR/weapon-modules-39/files" <work>
+python3 $src/build.py --maps <work>/maps --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The art was reviewed on offline renders, by day and at night. Its look in the game's light has not
+been seen yet.
+
+### The Ferryman's Toll
+
+The raven asked for the moon. The ferryman paid with the one in the water.
+By morning his boat had come back alone.
+
+The TOZ-34 appearance (3388) has one river. Follow the crescent into the long
+feathers, past the empty boat and along the two gold banks visible from above.
+`toz_34_moonwake/bake.py` projects `river.svg` across the original surface,
+keeps the grain and worn edges, and uses the original normal map. Both models
+use the `obolus` material. Its emission map gives the moon and the raven's eye
+a warm glow and the water a cooler one. The native shader pulses once every
+four seconds (see [emission](renderer-026g.md#33-emission-gbuffer_emissive_passps)).
+
+Rebuild with Python 3.13, NumPy 2.4.4, SciPy 1.17.1, Pillow 12.2 and resvg 0.50.
+Keep weapon-modules@43 and its build record, weapon-decal-uv@27 and
+weapon-own-camo@23 in the packs directory. The script creates weapon-modules@44,
+weapon-decal-uv@28 and weapon-own-camo@24, including both lobby icons, and
+writes the wiki image and the compatibility list.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/toz_34_moonwake
+OPENBLAS_NUM_THREADS=1 python3 "$art/build.py" \
+    --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+### Rising Sun
+
+One Last Bun (3391), Save Room (3392), Cut Here (3393), Five More Minutes
+(3394) and Soft Reset (3395) each have one side view in
+`scripts/weapon-own-camo/risingsun`. Five More Minutes uses the second
+illustration with the sleeper and the crabs. Soft Reset uses the original
+red bubble and headphones on the pink background. Each
+composition spans the complete model. All surfaces use the same projection
+bounds, including the fourth surface that Save Room has only when assembled.
+
+Use Python 3.13 with Pillow, NumPy and SciPy, and resvg 0.51. Start with
+weapon-modules@45 and its build record, weapon-decal-uv@28, weapon-own-camo@25
+and weapons-031@13, weapons-046@13 and weapons-069@19. This first step writes
+weapon-modules@49, weapon-decal-uv@32 and weapon-own-camo@27.
+
+```sh
+art=srp-026g/scripts/weapon-own-camo/risingsun
+export OPENBLAS_NUM_THREADS=1
+python3 "$art/project.py" "$SKHID_PACKS_DIR/weapon-modules-45" "$work/maps"
+python3 "$art/collection.py" --maps "$work/maps" --packs "$SKHID_PACKS_DIR" \
+    --stock "$SKHID_STOCK_DB" --base-19 "$SKHID_STOCK_DB.patch_19" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+#### The crab dance
+
+In first person the eleven crabs on Five More Minutes lean in opposite
+directions on the third, sixth and every subsequent third headshot kill
+in one life. Two full swings and one small swing take about two seconds.
+The little crab on the sleeper stays with the drawing.
+
+The HUD contributes one confirmed line per death. Only the local player's
+headshot icon counts, including a headshot with extra icons. Other kills
+leave the count alone. The count can advance during the dance. Each new
+group of three starts the motion again. Death or match start clears both
+the count and the motion. The player's spawn time separates lives, so a
+line from before a respawn cannot count in the new life. All of this
+runs on the client. No extra match data is saved or transmitted.
+
+Run the last step after building the five illustrations. It needs london-v042@7
+and produces weapon-modules@50 and weapon-decal-uv@33.
+
+```sh
+python3 "$art/dance.py" --packs "$SKHID_PACKS_DIR" --stock "$SKHID_STOCK_DB" \
+    --game-data srp-026g/target/release/srp-game-data
+```
+
+The diffuse texture stays in place. The four poses share a 2048² BC3
+sheet in the Fresnel slot. Alpha holds the original Fresnel field.
+Only this material has the exact Fresnel floor 2⁻¹⁷ that selects this
+layout. Each quadrant stores only the 24 × 24 regions that differ in
+at least one pose, with a four-pixel border for filtering. A central
+directory maps the original coordinates to each region. Empty entries
+keep the diffuse sample. All smaller mips leave the directory blank, so
+a client waiting for the full texture still displays the original drawing.
+
+On an unbaked foreground draw the first two
+channel values give a tile centre, each 0.25 or 0.75. Only 1 selects the
+decal coordinates. A surface with an existing bake keeps its decals and
+the neutral pose. The linked-client fixture in
+`check_weapon_bake_coordinates_026g.py` drives synthetic feed lines through
+the HUD and checks the third and sixth headshots, a respawn, repeated
+lines, normal kills, intervening world draws and existing bakes.
+
+### The per-draw channel binding
+
+At `gbuffer.bake_coordinates`, the native filter in `bake_bound_026g.asm`
+leaves every bound draw to the Rust handler. Two consecutive surfaces with
+the same mask can use different program buffers. Each buffer still needs
+the value, even when both masks are zero.
+
+The filter follows `set_ps_constant` at 0x132A90. It compares the host
+stamp with the global backend stamp and checks for a missing slot. For an
+unbound world draw the only effect is the backend's call counter. The
+first-person case still enters Rust because the pose clock can settle
+during that draw. The generated hook saves flags across the filter and
+replays the original instructions on both paths.
+
+The revision 95 archives have 9,058 SM4 `gbuffer_pass.ps` files. All 184
+with the channel host declare it at byte 32. The filter uses the current
+binding, independent of the program name or the archive revision.

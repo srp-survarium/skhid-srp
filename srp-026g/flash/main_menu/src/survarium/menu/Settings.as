@@ -305,9 +305,9 @@ package survarium.menu
       // its name, label and saved state (shown, so no change is pending).
       public function setCheckOption(values:Array) : void
       {
-         if(values.length > 0 && values[0] == SrpWeaponView.WORLD)
+         if(values.length > 0 && (values[0] == SrpWeaponView.WORLD || values[0] == SrpWeaponView.HANDLING))
          {
-            this._weaponView.answerCheck(values.slice(1));
+            this._weaponView.answerCheck(values[0],values.slice(1));
             this.weaponViewChanged(null);
             return;
          }
@@ -425,7 +425,7 @@ package survarium.menu
          {
             SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
             SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
-            SrpVideoTab.hints(this.settings_content,this._renderer.menu,this._perfReadout.box,values.slice(23));
+            SrpVideoTab.hints(this.settings_content,this._renderer,this._perfReadout.box,values.slice(23));
          }
       }
       
@@ -814,7 +814,7 @@ package survarium.menu
          for each(var weaponControl:Object in this._weaponView.controls)
          {
             this._changed[weaponControl] = 0;
-            weaponControl.addEventListener(weaponControl == this._weaponView.box ? Event.SELECT : IndexEvent.INDEX_CHANGE,
+            weaponControl.addEventListener(weaponControl is CheckBoxSkinned ? Event.SELECT : IndexEvent.INDEX_CHANGE,
                this.weaponViewChanged);
          }
          this._micTest = new SrpMicTest(this.settings_content);
@@ -853,8 +853,10 @@ package survarium.menu
          this._micTest.place();
          this._keysWindow.place();
          this._microphone.place();
-         this._renderer.place();
+         // The renderer requests the translated tips synchronously. Create
+         // the distance picker before the first reply reaches setHudTexts.
          SrpDistanceDetail.apply(this);
+         this._renderer.place();
          this._language.place();
          var key:Object;
          var tabIndex:uint;
@@ -1049,11 +1051,25 @@ package survarium.menu
       protected function someOneChangedIndex(event:Event) : void
       {
          var elementIndex:int;
+         // A stepper can report its initial index after endRender. Sending that
+         // back as a preset click overwrites saved rows on opening Graphics.
+         // Returning to the original value after an edit still needs its setter.
+         if(this.settings_content.currentFrame == SrpVideoTab.VIDEO_FRAME && event.target is OptionStepper
+               && this._changed[event.target] == 0 && event.target.selectedIndex == this._elements[event.target])
+         {
+            return;
+         }
          if(this._setters[event.target] && !this._ignoreChange)
          {
             event.target.selectedIndex = this._setters[event.target](event.target.selectedIndex);
             elementIndex = (this._element_map[this.tabs.selectedIndex].indexOf(event.target.name));
             this._content_values[this.tabs.selectedIndex][elementIndex] = event.target.selectedIndex;
+            // The native preset callback queues the distance picker last.
+            // Finish its label and pending value in the same frame as the preset.
+            if(event.target == this.settings_content["_overall_graphics"] && this.settings_content["_distance_detail"])
+            {
+               this.settings_content["_distance_detail"].validateNow();
+            }
          }
          if(event.target.selectedIndex != this._elements[event.target])
          {
@@ -1414,7 +1430,8 @@ package survarium.menu
             return;
          }
          this._perfReadout.box.x = last.x;
-         this._perfReadout.box.y = last.y + SrpDistanceDetail.ROW_STEP;
+         this._renderer.renderScale.layout(last, last.y + SrpDistanceDetail.ROW_STEP);
+         this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
          this._renderer.lowLatency.box.x = last.x;
          this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
       }

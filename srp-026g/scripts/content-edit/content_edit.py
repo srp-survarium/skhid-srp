@@ -55,12 +55,6 @@ Edits (edits.json):
   "_inputs":        [{"files" (glob)}]               read-only dependencies supplied by build-content.
                     add_entry with reload_clip_ratio:true copies the empty/tactical hands-clip
                     duration ratio into prop_value, only for state 314. Declare its clips here.
-                    add_entry with "pierce_line": {"tiers": [[material, text], ...]} puts in a
-                    round's prop_value, for each weapon the dictionary pairs it with, the hardest
-                    material their bullet gets through and the damage it keeps there (pierce_lines:
-                    "<weapon dict_id>:<rank>:<text>:<percent> ..."), only on the rounds of its
-                    `files`. Declare the weapons, game_materials/game.materials and
-                    gameplay/db_static_dictionaries here.
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
                     weapon-stats.tsv. Private hands/item clips and event times follow the pair;
                     declare source .b-spline and .bones_names dependencies in _inputs.
@@ -72,9 +66,11 @@ Edits (edits.json):
                     stops it. After retime_reload (it reads the clips as they are); declare the
                     clips in _inputs (docs/notes/reload-commit.md).
   "append_entry":  [{"file", "list", "expected_count", "unique_key", "value"}]
-                    append a new indexed record, refusing stale counts and duplicate identities;
-                    "unique_key": null for a list whose entries are known by their index (the
-                    game reads them by it: a battery's `states`), the count check alone;
+                    append a new indexed record, refusing duplicate identities and stale counts;
+                    a keyed list may leave the count out (`maps_dict`: the identity is the guard,
+                    and a list adding rows before it shifts no count); "unique_key": null for a
+                    list whose entries are known by their index (the game reads them by it: a
+                    battery's `states`), the count check alone, required;
                     arrays in the new value are indexed tables, leaving existing records intact;
                     "files" and "expected_counts" (two lists, a count a file) in place of
                     "file" and "expected_count" append the same record to each file; with
@@ -116,7 +112,8 @@ Edits (edits.json):
                     (localization_026g.VALUE);
                     map each of srp's own texts (st_srp_*) to itself in the UI mapping of the
                     movies that read them (localization_026g.FLASH_MOVIES: each movie its
-                    prefix's), after their rows.
+                    prefix's), after their rows, and in the lobby's the keys the game mode
+                    configs name their maps by (MAP_NAMES_MOVIE).
   "scale":          [{"files", "path", "by"}]          the number at `path` of every matching file times
                                                        `by`, as a float (a matching file without it is
                                                        refused)
@@ -172,6 +169,13 @@ Edits (edits.json):
                                                        byte for byte; a clip that is not in the live
                                                        folder or has no such bone stops it with its
                                                        name. Declare the clips in _inputs
+  "clips_follow": [{"files", "at", "count", "bones", "placed"}]   a check, nothing is written: in every `user_animations`
+                                                       config of the glob `files`, a first-person entry
+                                                       (`<group>_hud[i]`) under `at` must be the body clip
+                                                       of its slot (`<group>[i]`) but for the turns of
+                                                       `bones` and the place of the bone `placed`
+                                                       (clip_follows). Expect `count` pairs. Declare the
+                                                       sets and both clips in _inputs
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -675,7 +679,8 @@ def as_table(value, vectors=False):
 
 
 def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
-    """Append a new record, refusing stale counts and duplicate identities.
+    """Append a new record, refusing duplicate identities and stale counts (`expected_count` None:
+    any count, only with a `unique_key`).
 
     New JSON lists are indexed tables; with `vectors`, a list of 2 to 4 numbers is a native vector
     and an empty list an empty indexed table. This operation never replaces an existing value, so
@@ -683,7 +688,9 @@ def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
     """
     off = find(buf, path)
     _, name, crc, kind, count = rec(buf, off)
-    if kind != T_INDEXED or count != expected_count:
+    if expected_count is None and unique_key is None:
+        raise ValueError(f'{path}: a list known by index needs its expected_count')
+    if kind != T_INDEXED or expected_count not in (None, count):
         raise ValueError(f'{path}: expected indexed table of {expected_count}, got {kind}/{count}')
     entries = children(buf, off)
     if unique_key is not None:
@@ -810,90 +817,6 @@ def promoted_defaults(read, categories, from_top):
     return edits
 
 
-GAME_MATERIALS = 'game_materials/game.materials'
-
-
-def single(v):
-    """`v` in single precision, as the game computes."""
-    return struct.unpack('<f', struct.pack('<f', v))[0]
-
-
-def pierce_kept(pierce, armor):
-    """What a wall of material `armor` leaves of a bullet of piercing `pierce` (its damage, speed and
-    piercing are all multiplied by it; 0 or less stops it), as survarium::bullet::try_pierce 0x32D960
-    computes it with exe patch 175, in single precision: 1 - q^3 (2 - q), q = A / P, 1 when A is 0. No thickness
-    and no angle: every wall of the material alike. Asked only of a bullet the wall lets through."""
-    if armor == 0:
-        return 1.0
-    q = single(armor / pierce)
-    if q >= 1:
-        return single(1 - q)
-    t = single(single(1 - q) + 1)
-    return single(1 - single(single(single(t * q) * q) * q))
-
-
-def pierce_lines(read, paths, spec):
-    """{round config: its pierce line} (add_entry's `pierce_line`), for each round config of `paths`
-    the item dictionary pairs (items_compatibility) with a weapon config of `paths`: for each such
-    weapon, by its dictionary id ascending, "<dict_id>:<rank>:<text>:<percent>", space-separated.
-    The text is the hardest tier the pair's bullet gets through, as try_pierce has it: piercing P
-    above the material's armor A (it stops at P <= A; A = 0 lets every bullet through); the rank the
-    tier's place, 0 the softest (the lobby compares cards by it); the percent what of its damage it
-    keeps there, round(100 x pierce_kept). P is the weapon's parameters/bullet_pierce x the round's
-    data/k_arp (bullet::bullet 0x32BA60: +74h = ammo +24h x weapon +520h); a wall's A is weighed as
-    A / (1 + w + r), w the weapon's parameters/srp_wall_pierce (exe patch 317; 0 without the key, and
-    its rolls are an item's own, not the config's), r the round's data/srp_wall_pierce (exe patch
-    342; 0 without the key). spec["tiers"]:
-    [material, text], softest first, their game_materials/game.materials `armor` rising from 0.
-    The round carries its weapons' texts, the weapon none: no weapon config grows (several are
-    within 3 entries of the client's arena, tables.rs MAX_CONFIG_ENTRIES); the lobby takes a
-    weapon's from its rounds."""
-    mats = read(GAME_MATERIALS)
-    armor = {}
-    for i, _ in enumerate(children(mats, find(mats, 'materials'))):
-        at = 'materials[%d]' % i
-        armor[value_of(mats, find(mats, at + '/name'))] = value_of(mats, find(mats, at + '/physic/armor'))
-    missing = [m for m, _ in spec['tiers'] if m not in armor]
-    if missing:
-        raise ValueError('pierce_line: no material %s in %s' % (missing[0], GAME_MATERIALS))
-    tiers = [(armor[m], text) for m, text in spec['tiers']]
-    if tiers[0][0] != 0 or any(a >= b for (a, _), (b, _) in zip(tiers, tiers[1:])):
-        raise ValueError('pierce_line: the tiers\' armor is not 0 and rising: %s' %
-                         ', '.join('%s %g' % (m, armor[m]) for m, _ in spec['tiers']))
-    cache = {}
-
-    def number(cfg, path):
-        if cfg not in paths:
-            return None
-        if cfg not in cache:
-            cache[cfg] = read(cfg)
-        try:
-            return value_of(cache[cfg], find(cache[cfg], path))
-        except KeyError:
-            return None
-    dictionary = read(DICTIONARY)
-    cfg_of = {}
-    for i, _ in enumerate(children(dictionary, find(dictionary, 'items_dict'))):
-        at = 'items_dict[%d]' % i
-        cfg_of[value_of(dictionary, find(dictionary, at + '/dict_id'))] = value_of(dictionary, find(dictionary, at + '/cfg_name'))
-    lines = {}  # round config -> {weapon dict id: "<rank>:<text>:<percent>"}
-    for pair in children(dictionary, find(dictionary, 'items_compatibility')):
-        ids = [value_of(dictionary, find(dictionary, k, pair)) for k in ('first_item', 'second_item')]
-        for wid, mid in (ids, ids[::-1]):
-            w, m = cfg_of.get(wid), cfg_of.get(mid)
-            pierce, k_arp = number(w, 'parameters/bullet_pierce'), number(m, 'data/k_arp')
-            if pierce is None or k_arp is None:
-                continue
-            bullet = single(pierce * k_arp)
-            factor = single(single(1 + (number(w, 'parameters/srp_wall_pierce') or 0))
-                            + (number(m, 'data/srp_wall_pierce') or 0))
-            weighed = [(rank, single(a / factor), text) for rank, (a, text) in enumerate(tiers)]
-            rank, wall, text = [(rank, a, text) for rank, a, text in weighed if a == 0 or bullet > a][-1]
-            percent = math.floor(100 * pierce_kept(bullet, wall) + 0.5)
-            lines.setdefault(m, {})[wid] = '%d:%s:%d' % (rank, text, percent)
-    return {m: ' '.join('%d:%s' % (wid, line) for wid, line in sorted(texts.items())) for m, texts in lines.items()}
-
-
 def prop_text(buf, prop_id):
     """The `ui_desc/props_list` text of line `prop_id`, None when the config has no such line."""
     try:
@@ -987,15 +910,45 @@ def weapon_card(buf, read_clip=None):
 
 def ammo_card(buf):
     """{prop_id: text} of an ammo card: 21 damage (every pellet) x100, 22 piercing x100, 16 rounds a clip,
-    15 a clip's weight, 163 the muzzle speed, 164 the range x100, 165 the pellets a shot."""
+    15 a clip's weight, 163 the muzzle speed, 164 the range x100, 165 the pellets a shot, 176 the
+    minimum damage x100; of exe patch 342's keys (round-bonuses.md) 192 the wall penetration share and
+    191 the chambering speed, 1 / k - 1 (the gloves' 191: the time / (1 + it)). The lobby's Alt takes a
+    weapon's stats with the kit's round from these lines (alt-weapon-stats.md), so a factor a round
+    changes needs its line (ammo-cards-1.json): one that differs from none without it, or a line
+    without its key, is refused, as are the factors no line carries (k_power, dispersion,
+    k_stamina_damage) other than 1 and a range whose two distances differ."""
     def number(path):
         return value_of(buf, find(buf, path))
-    return {21: number_text(number('data/k_damage') * number('data/buck_shot') * 100),
-            22: number_text(number('data/k_arp') * 100), 16: number_text(number('parameters/clip_size')),
-            15: weight_text(number('parameters/clip_weight')),
-            163: number_text(number('data/muzzle_speed')),
-            164: number_text(round(number('data/k_max_damage_distance') * 100, 4)),
-            165: number_text(number('data/buck_shot'))}
+
+    def optional(path):
+        try:
+            return number(path)
+        except KeyError:
+            return None
+    lines = {21: number_text(number('data/k_damage') * number('data/buck_shot') * 100),
+             22: number_text(number('data/k_arp') * 100), 16: number_text(number('parameters/clip_size')),
+             15: weight_text(number('parameters/clip_weight')),
+             163: number_text(number('data/muzzle_speed')),
+             164: number_text(round(number('data/k_max_damage_distance') * 100, 4)),
+             165: number_text(number('data/buck_shot')),
+             176: number_text(round(number('data/k_min_damage_amount') * 100, 4))}
+    wall, chamber = optional('data/srp_wall_pierce'), optional('data/srp_chamber_time_k')
+    if wall is not None:
+        lines[192] = number_text(round(wall, 6))
+    if chamber is not None:
+        lines[191] = number_text(round(1 / chamber - 1, 6))
+    if number('data/k_min_damage_distance') != number('data/k_max_damage_distance'):
+        raise ValueError('the range line 164 is both distances: k_min_damage_distance %g, k_max_damage_distance %g'
+                         % (number('data/k_min_damage_distance'), number('data/k_max_damage_distance')))
+    for path in ('data/k_power', 'data/dispersion', 'data/k_stamina_damage'):
+        if optional(path) not in (None, 1):
+            raise ValueError('%s %g: no card line carries it to the lobby' % (path, optional(path)))
+    for prop_id, none in ((164, '100'), (176, '100'), (191, None), (192, None)):
+        if prop_text(buf, prop_id) is None and lines.get(prop_id) not in (None, none):
+            raise ValueError('card line %d (%s) missing: ammo-cards-1.json gives it' % (prop_id, lines[prop_id]))
+        if prop_text(buf, prop_id) is not None and prop_id not in lines:
+            raise ValueError('card line %d without its key' % prop_id)
+    return lines
 
 
 def throwable_card(buf):
@@ -2723,6 +2676,28 @@ def scale_bone_motion(source, names, bone, by):
     return out
 
 
+def clip_follows(made, body, names, bones, placed):
+    """Raises unless the clip `made` is its body clip but for the turns of `bones` and the place of the
+    bone `placed`: the same bones, type and event channels, and every other track the body's own,
+    point for point. The tick and the chosen view must agree on duration, root, events and eye
+    (docs/notes/weapon-handling-021.md)."""
+    a, b = clip_parse(made), clip_parse(body)
+    if a[0][:CLIP_HEAD.size] != b[0][:CLIP_HEAD.size] or len(names) != CLIP_HEAD.unpack_from(body, 0)[0]:
+        raise ValueError('another header than its body clip')
+    if clip_end(a[2]) != clip_end(b[2]):
+        raise ValueError('another duration than its body clip')
+    for x, y in zip(a[3], b[3]):
+        if x != y:
+            raise ValueError('the event channel %s is not its body clip\'s' % y['name'])
+    free = set()
+    for bone in bones:
+        i = names.index(bone)
+        free.update(range(9 * i + (0 if bone == placed else 3), 9 * i + 6))
+    for i, ((k, p), (k0, p0)) in enumerate(zip(_spline_tracks(a[2]), _spline_tracks(b[2]))):
+        if i not in free and (p != p0 or k != k0):
+            raise ValueError('track %d of %s is not its body clip\'s' % (i % 9, names[i // 9]))
+
+
 def game_path(name):
     return name.replace('__', '/')
 
@@ -2932,6 +2907,25 @@ def require_headwear_bind(config, paths):
         raise ValueError('character bind is not extended by append_headwear_bind: ' + reference)
 
 
+# The movie that names a map by its configs' own text (`ui.map_name`: the rooms, the Matches window,
+# Player vs Bots; its table Maps, srp-lobby-tables): those keys are mapped to themselves in its UI mapping.
+MAP_NAMES_MOVIE = 'lobby_menu'
+
+
+def map_names(files):
+    """The keys the game mode configs of `files` name their maps by (`mode/ui/map_name`)."""
+    names = set()
+    for p, f in files.items():
+        if p.startswith('gameplay/game_modes/') and p.endswith('.options'):
+            b = bytearray(open(f, 'rb').read())
+            try:
+                off = find(b, 'mode/ui/map_name')
+            except (KeyError, AssertionError):
+                continue
+            names.add(value_of(b, off))
+    return names
+
+
 def config_numbers(files):
     """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
     its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
@@ -3131,12 +3125,15 @@ def main():
             if errors:
                 raise ValueError('UI mapping contains invalid UTF-8')
             keys = read_translations(directory / 'english.tsv').keys()
+            # (the test maps' configs name theirs by a path no dictionary has)
+            names = map_names(files) & set(keys)
             for movie, prefix in FLASH_MOVIES.items():
                 table = movie + '_strings'
                 have = {row[0]: row[1] for row in config[table]}
-                if any(have.get(key, ui) != ui for ui, key in flash_rows(keys, prefix)):
+                own = flash_rows(keys, prefix) + ([[key, key] for key in sorted(names)] if movie == MAP_NAMES_MOVIE else [])
+                if any(have.get(key, ui) != ui for ui, key in own):
                     raise ValueError(f'{table}: an srp text key mapped to another text')
-                rows = [row for row in flash_rows(keys, prefix) if row[0] not in have]
+                rows = [row for row in own if row[0] not in have]
                 if rows:
                     at = append_rows(buf(mapping), table, rows)
                     for k in range(at, at + len(rows)):
@@ -3145,7 +3142,7 @@ def main():
                     grown.setdefault(mapping, {}).setdefault('/' + table, 0)
                     grown[mapping]['/' + table] += len(rows)
                     config[table] += rows
-                print('UI mapping %s: %d texts of srp mapped to themselves' % (table, len(rows)))
+                print('UI mapping %s: %d texts of srp (and the maps\' names) mapped to themselves' % (table, len(rows)))
             referenced = {row[1] for rows in config.values() for row in rows}
             missing = referenced - keys
             if missing:
@@ -3163,10 +3160,6 @@ def main():
     for e in edits.get('add_entry', []):
         n = 0
         paths = sorted(fnmatch.filter(list(files) + list(copies), e['files']))
-        # Computed from the live files (the weapons, materials and dictionary declared in _inputs):
-        # each round's pierce line.
-        pierced = pierce_lines(lambda path: bufs[path] if path in bufs else bytearray(open(files[path], 'rb').read()),
-                               set(files) | set(copies), e['pierce_line']) if e.get('pierce_line') else None
         for p in paths:
             b = bytearray(open(files[p], 'rb').read()) if p not in bufs else bufs[p]
             if e.get('only_if'):
@@ -3182,10 +3175,6 @@ def main():
                 if ratio is None:
                     continue
                 values = dict(values, prop_value=format(ratio, '.9g'))
-            if pierced is not None:
-                if p not in pierced:
-                    continue
-                values = dict(values, prop_value=pierced[p])
             if ('after' in e) == bool(e.get('at_end')):
                 raise ValueError('add_entry %s of %s: "after" or "at_end", one of them' % (e['list'], e['files']))
             at = add_entry(b, e['list'], None if e.get('at_end') else e['after'], e['like'], values)
@@ -3206,11 +3195,12 @@ def main():
         print('entry %s after %s: %d files' % (e['list'], e.get('after', 'its end'), n))
     for e in edits.get('append_entry', []):
         if 'files' in e:
-            if len(e['files']) != len(e['expected_counts']):
-                raise ValueError('append_entry: %d files, %d expected counts' % (len(e['files']), len(e['expected_counts'])))
-            targets = list(zip(e['files'], e['expected_counts']))
+            counts = e.get('expected_counts', [None] * len(e['files']))
+            if len(e['files']) != len(counts):
+                raise ValueError('append_entry: %d files, %d expected counts' % (len(e['files']), len(counts)))
+            targets = list(zip(e['files'], counts))
         else:
-            targets = [(e['file'], e['expected_count'])]
+            targets = [(e['file'], e.get('expected_count'))]
         for p, expected in targets:
             at = append_entry(buf(p), e['list'], expected, e['unique_key'], e['value'], e.get('vectors', False))
             table = '/' + e['list']
@@ -3438,6 +3428,37 @@ def main():
             print('scale %s of %s by %g (%s)' % (entry['bone'], path, entry['by'],
                                                  ', '.join(os.path.basename(c) for c in configs)))
         print('scale_bone_motion: %d clips of %d configs' % (len(users), len({c for v in users.values() for c in v})))
+
+    for entry in edits.get('clips_follow', []):
+        pairs = set()
+        for p in sorted(fnmatch.filter(files, entry['files'])):
+            config = bufs[p] if p in bufs else open(files[p], 'rb').read()
+            for path, kind, value in walk(config):
+                group, _, index = path.strip('/').partition('[')
+                if kind == T_STR and group.endswith('_hud') and value.decode().startswith('resources/' + entry['at']):
+                    body = value_of(config, find(config, group.removesuffix('_hud') + '[' + index))
+                    pairs.add((value.decode().removeprefix('resources/'), body.removeprefix('resources/')))
+        if not pairs:
+            sys.exit('clips_follow: no first-person entry of %s is under %s' % (entry['files'], entry['at']))
+        if len(pairs) != entry['count']:
+            sys.exit('clips_follow: expected %d clip pairs, found %d' % (entry['count'], len(pairs)))
+        for made, body in sorted(pairs):
+            read = {}
+            for stem in (made, body):
+                for ext in ('.b-spline', '.bones_names'):
+                    if stem + ext not in files and stem + ext not in clips:
+                        sys.exit('clips_follow: %s is not in the live folder: declare it in _inputs' % (stem + ext))
+                    read[stem + ext] = bytes(clips[stem + ext]) if stem + ext in clips else Path(files[stem + ext]).read_bytes()
+            names = read[body + '.bones_names']
+            if read[made + '.bones_names'] != names:
+                sys.exit('clips_follow: %s and %s name other bones' % (made, body))
+            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
+            try:
+                clip_follows(read[made + '.b-spline'], read[body + '.b-spline'], names, entry['bones'], entry['placed'])
+            except ValueError as why:
+                sys.exit('clips_follow: %s, the first-person clip of %s: %s. Make it again from the body clip '
+                         'as it is now (scripts/weapon-handling/make_pack.py, a new pack version)' % (made, body, why))
+        print('clips_follow: %d first-person clips are their body clips but for %d bones' % (len(pairs), len(entry['bones'])))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

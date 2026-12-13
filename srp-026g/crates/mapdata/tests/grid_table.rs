@@ -268,7 +268,7 @@ fn table_row(map: &MapData, grid: &WalkGrid) -> Row {
         .iter()
         .map(|b| ("battery", b.item))
         .chain(map.containers.iter().map(|c| ("container", c.position)))
-        .chain(map.stations.iter().map(|&s| ("station", s)))
+        .chain(map.stations.iter().map(|s| ("station", s.position)))
         .collect();
     row.objectives = objectives.len();
     for (kind, at) in objectives {
@@ -452,7 +452,7 @@ fn the_jump_cap_per_map() {
             .flat_map(|level| [2, 4].map(|mode| format!("level_{level:02}_day_{mode}")))
             .collect(),
     };
-    let header = "project\tcap\tfloors\tjump_standing\tjump_capped\tjump_sprint\tcapped_no_run_up\tsprint_cut\tjump_06_08\treached\tpockets\tobj_unreached\tlips\tlips_without_walk_off_lips\tovershot_cut\tovershot_kept\tovershot_lost";
+    let header = "project\tcap\tfloors\tjump_standing\tjump_capped\tjump_sprint\tcapped_no_run_up\tsprint_cut\tjump_06_08\treached\tpockets\tobj_unreached\tlips\tovershot_cut\tovershot_kept\tovershot_lost";
     eprintln!("{header}");
     let mut lines = vec![header.to_owned()];
     for project in &projects {
@@ -464,21 +464,15 @@ fn the_jump_cap_per_map() {
         for cap in [mapdata::grid::STANDING_JUMP_M, 1.05] {
             let body = Body {
                 max_jump: cap,
-                erosion: mapdata::Erosion::Exact,
-                drop_flight_mps: 3.71,
-                walk_off_lips: true,
-                // `SRP_GRID_CARRY=1`: the tops the jumps carry the body off are cut (`Body::landing_carry`).
-                landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
                 ..Body::client()
             };
-            let (grid, stats) = WalkGrid::build_kept_with_links(
+            let (grid, stats) = WalkGrid::build_kept_with_stats(
                 &map.walker_triangles(),
                 map.play_area(mapdata::AREA_MARGIN),
                 mapdata::CELL,
                 body,
                 &map.grid_seeds(),
                 &spawns,
-                mapdata::OffMeshLinks::Gaps,
             );
             let row = table_row(&map, &grid);
             // `SRP_GRID_COST_OUT=<file>`: the grid's cost (metres of walk and link penalties) from every spawn to every seed
@@ -526,22 +520,8 @@ fn the_jump_cap_per_map() {
                     }
                 }
             }
-            // The lips with and without the walk-off lips (`Body::walk_off_lips`), on the first cap's grid only.
-            let lips = |grid: &WalkGrid| (0..grid.len() as NodeId).filter(|&n| grid.is_lip(n)).count();
-            let lips_column = if cap == mapdata::grid::STANDING_JUMP_M {
-                let (without, _) = WalkGrid::build_kept_with_links(
-                    &map.walker_triangles(),
-                    map.play_area(mapdata::AREA_MARGIN),
-                    mapdata::CELL,
-                    Body { walk_off_lips: false, ..body },
-                    &map.grid_seeds(),
-                    &spawns,
-                    mapdata::OffMeshLinks::Gaps,
-                );
-                format!("{}\t{}", lips(&grid), lips(&without))
-            } else {
-                String::from("-\t-")
-            };
+            // The lips, the walk-offs' included (#710).
+            let lips_column = (0..grid.len() as NodeId).filter(|&n| grid.is_lip(n)).count();
             let line = format!(
                 "{project}\t{cap}\t{}\t{standing}\t{capped}\t{sprint}\t{}\t{}\t{below_step}\t{}\t{}\t{}\t{lips_column}\t{}\t{}",
                 row.floors, stats.capped_no_run_up, stats.sprint_cut, row.reached, row.pockets, row.objectives_unreached, stats.overshot_cut, stats.overshot_kept
@@ -572,14 +552,13 @@ fn the_vector_laboratory_step_of_0_62_m_is_a_jump_with_the_exes_step_and_a_walk_
     let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
     // The Jump links of a rise over the exe's step and within the clients' (0.6-0.8 m) that end on the floor at the spot.
     let jumps_to_the_step = |body: Body| {
-        let (grid, _) = WalkGrid::build_kept_with_links(
+        let (grid, _) = WalkGrid::build_kept_with_stats(
             &map.walker_triangles(),
             map.play_area(mapdata::AREA_MARGIN),
             mapdata::CELL,
             body,
             &map.grid_seeds(),
             &spawns,
-            mapdata::OffMeshLinks::Gaps,
         );
         let spot = Vec3::new(26.8, 21.3, -3.8);
         let near = |p: Vec3| p.distance_xz(spot) <= 1.5 && (p.y - spot.y).abs() < 1.0;
@@ -599,7 +578,7 @@ fn the_vector_laboratory_step_of_0_62_m_is_a_jump_with_the_exes_step_and_a_walk_
         jumps
     };
     let exe = jumps_to_the_step(Body::default());
-    let client = jumps_to_the_step(Body { erosion: mapdata::Erosion::Exact, drop_flight_mps: 3.71, walk_off_lips: true, ..Body::client() });
+    let client = jumps_to_the_step(Body::client());
     assert!(exe > 0, "the exe's step makes the rise a jump");
     assert_eq!(client, 0, "the clients' step walks it");
 }
@@ -627,21 +606,15 @@ fn the_leaping_links_near_a_spot() {
     let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
     let body = Body {
         max_jump: mapdata::grid::STANDING_JUMP_M,
-        erosion: mapdata::Erosion::Exact,
-        drop_flight_mps: 3.71,
-        walk_off_lips: true,
-        // `SRP_GRID_CARRY=1`: the grid with the carried landings (`Body::landing_carry`).
-        landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
         ..Body::client()
     };
-    let (grid, _) = WalkGrid::build_kept_with_links(
+    let (grid, _) = WalkGrid::build_kept_with_stats(
         &map.walker_triangles(),
         map.play_area(mapdata::AREA_MARGIN),
         mapdata::CELL,
         body,
         &map.grid_seeds(),
         &spawns,
-        mapdata::OffMeshLinks::Gaps,
     );
     eprintln!("{project}: {} floors, spot {spot:?} within {radius} m", grid.len());
     for a in 0..grid.len() as NodeId {
@@ -686,19 +659,15 @@ fn the_floors_around_a_spot() {
     let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
     let body = Body {
         max_jump: mapdata::grid::STANDING_JUMP_M,
-        erosion: mapdata::Erosion::Exact,
-        drop_flight_mps: 3.71,
-        walk_off_lips: true,
         ..Body::client()
     };
-    let (grid, _) = WalkGrid::build_kept_with_links(
+    let (grid, _) = WalkGrid::build_kept_with_stats(
         &map.walker_triangles(),
         map.play_area(mapdata::AREA_MARGIN),
         mapdata::CELL,
         body,
         &map.grid_seeds(),
         &spawns,
-        mapdata::OffMeshLinks::Gaps,
     );
     let n = (2.0 * radius / 0.5) as usize + 1;
     let mut cells = vec![vec![f32::INFINITY; n]; n];
@@ -747,21 +716,15 @@ fn the_jump_links_top_depth() {
         let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
         let body = Body {
             max_jump: mapdata::grid::STANDING_JUMP_M,
-            erosion: mapdata::Erosion::Exact,
-            drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            // `SRP_GRID_CARRY=1`: the grid with the carried landings (`Body::landing_carry`), a press lead a column.
-            landing_carry: std::env::var_os("SRP_GRID_CARRY").is_some(),
             ..Body::client()
         };
-        let (grid, _) = WalkGrid::build_kept_with_links(
+        let (grid, _) = WalkGrid::build_kept_with_stats(
             &map.walker_triangles(),
             map.play_area(mapdata::AREA_MARGIN),
             mapdata::CELL,
             body,
             &map.grid_seeds(),
             &spawns,
-            mapdata::OffMeshLinks::Gaps,
         );
         // Whether a floor within 0.35 m of this height is at the point.
         let floor_at = |x: f32, z: f32, y: f32| {
@@ -802,64 +765,6 @@ fn the_jump_links_top_depth() {
     }
 }
 
-/// A neck of the exact erosion: the floors of the cells grid within `SRP_GRID_NECK_R` (default 1.2) m of `SRP_GRID_NECK=x,y,z` (the
-/// server's body otherwise), with whether the exact grid kept each, its nearest wall (distance and triangle) and the clearance the exact
-/// pass asks. `SRP_GRID_TABLE_MAPS` picks the project (default `level_06_day_4`).
-#[test]
-#[ignore = "needs SRP_MAPDATA_DIR"]
-fn a_neck_of_the_exact_erosion() {
-    let Some(dir) = std::env::var_os("SRP_MAPDATA_DIR").map(std::path::PathBuf::from) else {
-        eprintln!("skipping: SRP_MAPDATA_DIR is not set");
-        return;
-    };
-    let project = std::env::var("SRP_GRID_TABLE_MAPS").unwrap_or_else(|_| "level_06_day_4".to_owned());
-    let project = project.split(',').next().unwrap().to_owned();
-    let Some(neck) = std::env::var("SRP_GRID_NECK").ok().and_then(|v| {
-        let mut it = v.split(',').filter_map(|x| x.parse::<f32>().ok());
-        Some(Vec3::new(it.next()?, it.next()?, it.next()?))
-    }) else {
-        eprintln!("skipping: SRP_GRID_NECK=x,y,z is not set");
-        return;
-    };
-    let radius: f32 = std::env::var("SRP_GRID_NECK_R").ok().and_then(|v| v.parse().ok()).unwrap_or(1.2);
-    let map = MapData::read(&dir.join(format!("{project}.mapdata"))).unwrap();
-    let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
-    let triangles = map.walker_triangles();
-    let (x0, y0, z0) = (neck.x, neck.y, neck.z);
-    let build = |erosion| {
-        let body = Body {
-            max_jump: mapdata::grid::STANDING_JUMP_M,
-            erosion,
-            drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            landing_carry: true,
-            ..Body::client()
-        };
-        WalkGrid::build_kept_with_links(&triangles, map.play_area(mapdata::AREA_MARGIN), mapdata::CELL, body, &map.grid_seeds(), &spawns, mapdata::OffMeshLinks::Gaps).0
-    };
-    let (cells, exact) = (build(mapdata::Erosion::Cells), build(mapdata::Erosion::Exact));
-    eprintln!("{project}: neck ({x0}, {y0}, {z0}); the exact clearance is {:.4} m, the cell {} m", exact.exact_clearance(), mapdata::CELL);
-    for n in cells.floors_in([x0 - radius, z0 - radius, x0 + radius, z0 + radius]) {
-        let p = cells.position(n);
-        if (p.y - y0).abs() > 0.6 || p.distance_xz(Vec3::new(x0, 0.0, z0)) > radius {
-            continue;
-        }
-        let kept = exact.locate(p, 0.05).is_some_and(|m| exact.position(m).distance_xz(p) < 0.05 && (exact.position(m).y - p.y).abs() < 0.05);
-        let wall = cells.nearest_wall(&triangles, p.x, p.z, p.y, 1.0);
-        let walk_links = cells.links(n).filter(|l| l.1 == mapdata::LinkKind::Walk).count();
-        eprintln!(
-            "({:.2}, {:.2}, {:.2}) exact_kept={kept} walk_links_on_cells={walk_links} wall={}",
-            p.x,
-            p.y,
-            p.z,
-            wall.map_or("none within 1 m".to_owned(), |(d, v)| format!(
-                "{d:.3} m  tri[({:.2},{:.2},{:.2}) ({:.2},{:.2},{:.2}) ({:.2},{:.2},{:.2})]",
-                v[0].x, v[0].y, v[0].z, v[1].x, v[1].y, v[1].z, v[2].x, v[2].y, v[2].z
-            ))
-        );
-    }
-}
-
 /// Every floor of the grid the server builds (`FLOOR` lines, tab-separated: project, x, y, z, 1 when a standing body fits) for the maps
 /// in `SRP_GRID_TABLE_MAPS`: two builds of the code are told apart by their floors.
 #[test]
@@ -882,20 +787,15 @@ fn the_floor_list() {
         let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
         let body = Body {
             max_jump: mapdata::grid::STANDING_JUMP_M,
-            erosion: mapdata::Erosion::Exact,
-            drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            landing_carry: true,
             ..Body::client()
         };
-        let (grid, _) = WalkGrid::build_kept_with_links(
+        let (grid, _) = WalkGrid::build_kept_with_stats(
             &map.walker_triangles(),
             map.play_area(mapdata::AREA_MARGIN),
             mapdata::CELL,
             body,
             &map.grid_seeds(),
             &spawns,
-            mapdata::OffMeshLinks::Gaps,
         );
         for n in 0..grid.len() as NodeId {
             let p = grid.position(n);
@@ -932,21 +832,16 @@ fn the_last_resort_links() {
         let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
         let body = Body {
             max_jump: STANDING_JUMP_M,
-            erosion: mapdata::Erosion::Exact,
-            drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            landing_carry: true,
             ..Body::client()
         };
         let seeds = map.grid_seeds();
-        let (grid, _) = WalkGrid::build_kept_with_links(
+        let (grid, _) = WalkGrid::build_kept_with_stats(
             &map.walker_triangles(),
             map.play_area(mapdata::AREA_MARGIN),
             mapdata::CELL,
             body,
             &seeds,
             &spawns,
-            mapdata::OffMeshLinks::Gaps,
         );
         // The floors walked on past a landing along the jump (the carried landing's top), as the grid's own `top_run`.
         let top_run = |from: Vec3, b: NodeId, want: f32| {
@@ -1194,20 +1089,15 @@ fn the_reach_of_points() {
         let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
         let body = Body {
             max_jump: mapdata::grid::STANDING_JUMP_M,
-            erosion: mapdata::Erosion::Exact,
-            drop_flight_mps: 3.71,
-            walk_off_lips: true,
-            landing_carry: true,
             ..Body::client()
         };
-        let (grid, _) = WalkGrid::build_kept_with_links(
+        let (grid, _) = WalkGrid::build_kept_with_stats(
             &map.walker_triangles(),
             map.play_area(mapdata::AREA_MARGIN),
             mapdata::CELL,
             body,
             &map.grid_seeds(),
             &spawns,
-            mapdata::OffMeshLinks::Gaps,
         );
         let mut seen = vec![false; grid.len()];
         let mut queue = VecDeque::new();
@@ -1296,16 +1186,15 @@ fn the_floors_by_distance_to_a_wall() {
             continue;
         };
         let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
-        let body = Body { erosion: mapdata::Erosion::Exact, ..Body::client() };
+        let body = Body::client();
         let triangles = map.walker_triangles();
-        let (grid, _) = WalkGrid::build_kept_with_links(
+        let (grid, _) = WalkGrid::build_kept_with_stats(
             &triangles,
             map.play_area(mapdata::AREA_MARGIN),
             mapdata::CELL,
             body,
             &map.grid_seeds(),
             &spawns,
-            mapdata::OffMeshLinks::Gaps,
         );
         let started = std::time::Instant::now();
         let under: Vec<usize> = [grid.exact_clearance() - 1e-3, 0.38, 0.41].map(|r| grid.floors_near_walls(&triangles, r).0).to_vec();

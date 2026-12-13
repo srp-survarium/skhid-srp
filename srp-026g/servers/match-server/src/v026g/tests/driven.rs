@@ -474,7 +474,7 @@ fn walking_map() -> std::sync::Arc<crate::v026g::bots::maps::Maps> {
         project: project.into(),
         levelmap_min: Vec3::new(-30.0, 0.0, -30.0),
         levelmap_max: Vec3::new(30.0, 1.0, 30.0),
-        stations: vec![Vec3::new(20.0, 0.0, 20.0), Vec3::new(20.0, 0.0, -20.0)],
+        stations: vec![mapdata::project::Station::at(Vec3::new(20.0, 0.0, 20.0)), mapdata::project::Station::at(Vec3::new(20.0, 0.0, -20.0))],
         libraries: vec![floor],
         placements: vec![Placement {
             library: 0,

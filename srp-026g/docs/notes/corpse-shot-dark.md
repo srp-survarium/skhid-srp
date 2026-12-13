@@ -43,11 +43,15 @@ Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the st
   0.69d's Black Market voice `vo/npc_ru/black_market/bm_01/death/death_05` (`resources.02.db`,
   2.69 s, byte for byte), "...колбаску не наел!" (no subtitle of it in 0.69d's texts; told by
   Whisper's transcript of it, the only one of 0.69d's 50 Russian NPC death takes with the word).
-  The collection draws each of its items alike (0.10b's `sound_collection::get_sound`), so each
-  scream fills 97 of its 400 items and the line 12; the line plays with the screams' options
-  (the 9 m preset). Each game draws its own, as it draws one of the four screams: a sound,
-  nothing a match computes (no `simulation_changes.tsv` row). `@3` to `@6` were tests of a wider
-  mix (branch `content/rare-pve-corpse-voices`), never live.
+  The line uses the screams' 9 m preset. Versions `@3` to `@6` tested a wider mix on
+  `content/rare-pve-corpse-voices` and never went live.
+- **The same recording for every listener** (2026-12-13). The composite in `death-sound-021d@7`
+  picked a random item independently on each machine. The client now queries its five single
+  sounds at the first match step. Each has a separate callback tag so they can load in any order.
+  `death_take` mixes the match ID, victim's place and life start time (`DeathKey`) using wrapping
+  32-bit arithmetic. Of 400 possible draws, each scream gets 97 and the line gets 12. Neither the
+  local ragdoll pose nor the order of notices affects the choice. A listener missing the selected
+  recording stays silent for that event. The input, playback timing and local positioning are unchanged.
 - **The dead player's own game:** the screen black at once (the hud movie's black view, under the
   hud: the respawn countdown and the kill feed stay); the game's sounds cut once 0.21's sound has
   played (3 s, its longest take; the 3% line is 2.69 s), so he hears it (my reading: it plays before the cut).
@@ -86,7 +90,9 @@ Code: `client-patches/rust/patches/src/corpse_shot_dark.rs`; the shot and the st
   every input before the game's handling, as for a pickup, and nothing is written to the world;
   replays of older games carry no such pattern.
 
-## Not run
+## Verification
 
-- Nothing has run in a game: the shot's age, the input, the sound and its reach, the black view and
-  the cut are read, not seen. Checked: the transition's test (`cargo test -p patches corpse_shot_dark`).
+- The Rust tests cover all 400 draws, fixed choices across matches, places and lives, and the
+  once-per-death and blackout transitions. `tools/check ragdoll-native` exercises the input filter,
+  resource callbacks and point sound calls in the linked client. The fixture supplies the emitters
+  and intercepts playback. It cannot verify audible range or timing in a live match.

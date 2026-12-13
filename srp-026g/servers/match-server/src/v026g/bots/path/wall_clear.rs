@@ -14,7 +14,7 @@
 //! keyed by stay where they are; a leg of those is left as it is. So does a jump's or a drop's run-up: the corner before its
 //! take-off and the leg into it (the press is aimed along that line; a turned run-up made Rudnya's 0.94 m step jump fail). A grid without the clearance table changes nothing.
 
-use super::*;
+use super::{DROP_LINK_MIN_M, NodeId, Route, Vec3, WalkGrid, Waypoint, straight};
 
 /// The distance to a wall the controller holds a body at, and the radius of the capsule: the clearances of [`WalkGrid::wall_clearance`].
 pub const WALL_HOLD_M: f32 = 0.41;
@@ -341,8 +341,9 @@ impl Route {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{DropLine, Leap, LetGo, RiserPress, RiserUp, WalkOffRelease};
     use super::*;
-    use mapdata::{Body, Erosion, Triangle, WalkerBehaviour};
+    use mapdata::{Body, Triangle, WalkerBehaviour};
 
     const AREA: [f32; 4] = [0.0, 0.0, 10.0, 10.0];
 
@@ -367,7 +368,7 @@ mod tests {
     }
 
     fn grid_of(tris: &[Triangle]) -> WalkGrid {
-        WalkGrid::build(tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() }).with_wall_clearance(tris)
+        WalkGrid::build(tris, AREA, 0.25, Body::default()).with_wall_clearance(tris)
     }
 
     fn waypoint(grid: &WalkGrid, x: f32, z: f32) -> Waypoint {
@@ -410,7 +411,7 @@ mod tests {
         let cleared = route.clone().wall_cleared(&grid);
         assert_eq!(cleared.points().len(), 3, "a corner put in the leg");
         assert!(least(&cleared, &grid) >= CAPSULE_FIT_M, "{}", least(&cleared, &grid));
-        let plain = WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() });
+        let plain = WalkGrid::build(&tris, AREA, 0.25, Body::default());
         let same = Route::new(route.points().to_vec()).wall_cleared(&plain);
         assert_eq!(same.points().len(), 2, "no table, no change");
         let open = Route::new(vec![waypoint(&grid, 1.125, 1.125), waypoint(&grid, 8.125, 1.125)]);
@@ -431,7 +432,7 @@ mod tests {
         assert!(held.pull_tight(node(&held, 4.625, 5.125)), "0.375 m off the wall");
         assert!(!held.pull_tight(node(&held, 3.875, 5.125)), "1.125 m off");
         assert!(!plain.pull_tight(node(&plain, 4.625, 5.125)), "no hold");
-        let bare = WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() }).with_pull_hold(hold);
+        let bare = WalkGrid::build(&tris, AREA, 0.25, Body::default()).with_pull_hold(hold);
         assert!(!bare.pull_tight(node(&bare, 4.625, 5.125)), "no table");
         let ends = |g: &WalkGrid| (node(g, 1.125, 1.125), node(g, 1.125, 8.125));
         let at = |r: &Route| r.points().iter().map(|p| (p.at.x, p.at.z)).collect::<Vec<_>>();

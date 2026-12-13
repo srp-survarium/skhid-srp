@@ -84,7 +84,7 @@
 //!
 //! | variable | default | meaning |
 //! |---|---|---|
-//! | `SRP_ROOMS_EXTRA_MAPS` | (none) | playable `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps |
+//! | `SRP_ROOMS_EXTRA_MAPS` | (none) | `maps_dict` ids a creator may add to a pool besides the match pool (`SRP_MATCH_MAPS`): the experimental maps (one the game data cannot play is left out, with a warning) |
 
 use std::collections::{HashMap, HashSet};
 use udp_transport::relay::Peer;
@@ -223,7 +223,7 @@ impl Config {
         let extra_maps = match var("SRP_ROOMS_EXTRA_MAPS") {
             Some(value) => parse_extra(&value).unwrap_or_else(|| {
                 log::error!(
-                    "SRP_ROOMS_EXTRA_MAPS is `{value}`; it must list playable maps_dict ids. Using \
+                    "SRP_ROOMS_EXTRA_MAPS is `{value}`; it must list maps_dict ids. Using \
                      none"
                 );
                 Vec::new()
@@ -241,19 +241,27 @@ impl Config {
     }
 }
 
-/// `SRP_ROOMS_EXTRA_MAPS`: playable ids, comma-separated; empty is none.
+/// `SRP_ROOMS_EXTRA_MAPS`: ids, comma-separated; empty is none. An id the game data cannot play
+/// (a retired map, whose files the base leaves out, or no map) is left out with a warning, as
+/// `SRP_MATCH_MAPS` leaves it out; a word that is no id refuses the whole value.
 fn parse_extra(value: &str) -> Option<Vec<maps::MapId>> {
-    value
+    let ids: Vec<maps::MapId> = value
         .split(',')
         .map(str::trim)
         .filter(|id| !id.is_empty())
-        .map(|id| {
-            let id: maps::MapId = id.parse().ok()?;
-            maps::map_mode(id)
-                .filter(|map| map.is_playable())
-                .map(|_| id)
-        })
-        .collect()
+        .map(|id| id.parse().ok())
+        .collect::<Option<_>>()?;
+    Some(
+        ids.into_iter()
+            .filter(|&id| {
+                let playable = maps::map_mode(id).is_some_and(|map| map.is_playable());
+                if !playable {
+                    log::warn!("SRP_ROOMS_EXTRA_MAPS: map {id} cannot be played with this game data: left out");
+                }
+                playable
+            })
+            .collect(),
+    )
 }
 
 /// Where a new room's PIN and pool come from.
@@ -3027,8 +3035,9 @@ mod tests {
         assert_eq!(config.max_rooms, wire::rules().rooms_most);
         assert_eq!(parse_extra(""), Some(vec![]));
         assert_eq!(parse_extra("61, 117"), Some(vec![maps::MapId::new(61), maps::MapId::new(117)]));
-        // 107: level_08 night, which has no project.
-        assert_eq!(parse_extra("107"), None);
+        // 107: level_08 night, which has no project (as a retired map has none): left out alone.
+        assert_eq!(parse_extra("107"), Some(vec![]));
+        assert_eq!(parse_extra("61, 107, 117"), Some(vec![maps::MapId::new(61), maps::MapId::new(117)]));
         assert_eq!(parse_extra("x"), None);
     }
 }

@@ -102,6 +102,7 @@ import patch_026g as base
 import check_hide_ui_026g as hide
 import check_blackout_026g as blackout
 import check_language_026g as language
+from localization_026g import CATALOG, read_translations
 
 EXECUTE_BOOL, CC_BOOL_VTABLE = 0xECA30, 0x9E7C4C
 SETTINGS = {"srp_hide_scores": "Hide player scores",
@@ -119,39 +120,26 @@ LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", 
                                   ("Off", "60", "120", "144", "165", "240")),
          "srp_dxvk_overlay": ("Performance overlay", ("off", "fps", "frametimes", "full"),
                               ("Off", "FPS", "FPS+graph", "Full")),
+         "srp_render_scale": ("3D render scale", ("100", "125", "150"), ("100%", "125%", "150%")),
          "srp_hide_hit_markers": ("", ("off", "hits", "on"), ("All hit markers", "Kill marker only", "Hidden hit markers"))}
-# the group's own texts, in root.srp_hud_texts' order
-TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests", "st_srp_crosshair_dynamic": "Dynamic crosshair",
-         "st_srp_crosshair_static": "Static crosshair", "st_srp_crosshair_hidden": "Hidden crosshair",
-         "st_srp_static_minimap_option": "Static minimap", "st_srp_renderer_dx11": "DirectX 11",
-         "st_srp_renderer_dxvk": "Vulkan/DXVK", "st_srp_language_restart": "Applies after restart.",
-         "st_srp_vulkan_options": "Vulkan options",
-         "st_srp_vulkan_frame_limit_hint": "Caps how many frames per second the game draws.",
-         "st_srp_vulkan_overlay_hint": "Shows the game's speed on screen.",
-         "st_srp_vulkan_low_latency_hint": "Makes the game react sooner to your mouse.\n+ Aim reacts faster\n- May feel less smooth on some PCs",
-         "st_srp_vulkan_tear_free_hint": "Keeps the picture whole when vertical sync is off.\n+ No torn lines when turning fast\n- A bit more input delay than plain vsync off",
-         "st_srp_vulkan_dedicated_gpu_hint": "Picks the stronger graphics card on laptops.\n+ Better performance on laptops\n- Uses more battery",
-         "st_srp_key_bindings": "Bindings", "st_srp_keys_movement": "Movement", "st_srp_keys_combat": "Combat",
-         "st_srp_keys_items": "Items", "st_srp_keys_talk": "Communication", "st_srp_keys_interface": "Interface",
-         "st_srp_borderless_hint": "Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it",
-         "st_srp_vsync_hint": "Shows each new frame when your screen refreshes.\n+ Stops the picture from splitting when you turn\n- Your aim may follow the mouse a little later",
-         "st_srp_resolution_hint": "How many pixels the game draws.\n+ Higher: a sharper picture\n- Higher: lower frame rate",
-         "st_srp_fullscreen_hint": "The game takes over the whole screen.\n+ Often steadier frames and less input delay\n- Alt+Tab to other programs is slower",
-         "st_srp_antialiasing_hint": "Smooths jagged edges.\n+ TAA: a steady picture as you move, sharp standing still; FXAA: almost free\n- TAA: a little softer while moving, a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move",
-         "st_srp_graphics_preset_hint": "Sets all the quality settings below at once.\n+ Higher: more detail, softer shadows, richer light\n- Higher: lower frame rate\nAntialiasing and resolution stay as they are.",
-         "st_srp_shadow_quality_hint": "How sharp shadows are and how far they reach.\n+ Higher: soft, steady edges; Ultra is sharpest far away\n- Higher: lower frame rate; Ultra uses more video memory\n- Low: short, jagged shadows that flicker, no grass shadows",
-         "st_srp_lighting_quality_hint": "Sunlight and reflections.\n+ High: reflections in water and wet floors\n- High: lower frame rate",
-         "st_srp_shading_quality_hint": "How detailed surfaces and water are.\n+ High: full surface relief, water with shadows, small things kept\n- High: fewer frames per second than Low\nLow: flat surfaces, simple water, small things cut earlier.",
-         "st_srp_post_process_quality_hint": "Sun rays, motion blur and smooth shading.\n+ High: the finest sun rays, ambient occlusion without crawling\n- A small frame rate cost\n- Minimal: no motion blur, TAA smears moving things",
-         "st_srp_ao_quality_hint": "Soft shadows in corners and where objects touch.\n+ HDAO is steadier than SSAO; SSDO also dims lamp and sun light\n- Each step costs frame rate, SSDO the most\n- SSAO can show faint stripes on slanted walls",
-         "st_srp_particles_quality_hint": "Lighting of smoke, fire and sparks.\n+ Higher: more lamps light the smoke\n- Almost no frame rate cost",
-         "st_srp_motion_blur_quality_hint": "Blurs the picture while you turn.\n+ Motion looks smoother at a low frame rate\n- Harder to see while turning; every level costs the same\nNeeds Postprocessing above Minimal.",
-         "st_srp_distance_detail_hint": "How far objects, grass and shadows keep full detail.\n+ Maximum: nothing changes shape as you walk\n- Higher: lower frame rate, more processor load",
-         "st_srp_texture_filtering_hint": "How sharp floors and walls stay when seen at a shallow angle.\n+ 16x: floors, roads and walls a little sharper along your view\n- 16x: a little more work for the graphics card",
-         "st_srp_renderer_hint": "How the game drives your graphics card. Applies after restart.\n+ Vulkan: smoother on some PCs\n- Vulkan uses more memory and may crash on some AMD graphics",
-         "st_srp_perf_readout_hint": "Shows the frame rate and what limits it during a match.\n+ Tells you which setting to lower\n- Takes a little room on the screen"}
-language.ENGLISH.update({key: text.encode() for key, text in TEXTS.items()})
-language.ENGLISH.update({"st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
+# Keep the expected callback order independent of the client. Use the actual
+# English dictionary so the test exercises the same strings as the movie.
+HUD_KEYS = (
+    "st_srp_options_hud", "st_srp_hide_quests_option", "st_srp_crosshair_dynamic",
+    "st_srp_crosshair_static", "st_srp_crosshair_hidden", "st_srp_static_minimap_option",
+    "st_srp_renderer_dx11", "st_srp_renderer_dxvk", "st_srp_language_restart",
+    "st_srp_vulkan_options", "st_srp_vulkan_frame_limit_hint", "st_srp_vulkan_overlay_hint",
+    "st_srp_vulkan_low_latency_hint", "st_srp_vulkan_tear_free_hint", "st_srp_vulkan_dedicated_gpu_hint",
+    "st_srp_key_bindings", "st_srp_keys_movement", "st_srp_keys_combat",
+    "st_srp_keys_items", "st_srp_keys_talk", "st_srp_keys_interface",
+    "st_srp_borderless_hint", "st_srp_vsync_hint", "st_srp_resolution_hint",
+    "st_srp_fullscreen_hint", "st_srp_antialiasing_hint", "st_srp_graphics_preset_hint",
+    "st_srp_shadow_quality_hint", "st_srp_lighting_quality_hint", "st_srp_shading_quality_hint",
+    "st_srp_post_process_quality_hint", "st_srp_ao_quality_hint", "st_srp_particles_quality_hint",
+    "st_srp_motion_blur_quality_hint", "st_srp_distance_detail_hint", "st_srp_texture_filtering_hint",
+    "st_srp_renderer_hint", "st_srp_perf_readout_hint", "st_srp_render_scale_hint",
+)
+language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_hit_markers_hidden": b"Hidden hit markers", "st_srp_hide_scores_option": b"Hide player scores",
                          "st_srp_map_names_option": b"Names on map", "st_srp_minimap_names_option": b"Names on minimap",
                          "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
@@ -774,6 +762,9 @@ def key_bindings(stock, ours, expect):
 
 
 def main():
+    english = read_translations(CATALOG / "english.tsv")
+    texts = {key: english[key] for key in HUD_KEYS}
+    language.ENGLISH.update({key: text.encode() for key, text in texts.items()})
     original = open(sys.argv[1], "rb").read()
     patched, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
                             open(base.late_join_bin(), "rb").read())
@@ -791,10 +782,10 @@ def main():
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}
     expect(a_regs == b_regs and a_sp == b_sp and a_head == head_before
-           and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
+           and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_handling_021", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
                          "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_hide_hit_markers", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
                          "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
@@ -863,7 +854,8 @@ def main():
             before_others = others(name)
             invokes, count = ours.callback(name, argument)
             saved = ours.text(buffers[name][0]).decode()
-            answer = (name, label, str(index), str(index)) + choices
+            running_index = 0 if name == "srp_render_scale" else index
+            answer = (name, label, str(index), str(running_index)) + choices
             expect(invokes == [(language.MOVIE, "root.srp_check_option", answer)] and count == saves
                    and saved == words[index] and others(name) == before_others,
                    f"{name} with {case}: user.cfg's word {words[index]!r} (the other lists unchanged), user.cfg written "
@@ -872,13 +864,15 @@ def main():
             stock_invokes, stock_saves = stock.callback(name, argument)
             expect(stock_invokes == [] and stock_saves == 0, f"the original ignores {name} ({case})")
     before = state()
+    # Read the full translation buffer here. The harness's ordinary 64-byte
+    # read misses the benefit and cost at the end of a hint.
+    ours.text = lambda at: ours.read(at, 0x200).split(b"\0", 1)[0]
     invokes, count = ours.callback("srp_hud_texts")
-    # (the harness reads a string's first 64 bytes: a hint's first line and some)
-    expect(invokes == [(language.MOVIE, "root.srp_hud_texts", tuple(t[:64] for t in TEXTS.values()))] and count == 0
+    del ours.text
+    expect(invokes == [(language.MOVIE, "root.srp_hud_texts", tuple(texts.values()))] and count == 0
            and state() == before,
            "srp_hud_texts: the group's texts (heading, Hide quests, the crosshair list's three choices, Static minimap) "
-           "and the Renderer list's two, its note, the Vulkan options' button and its five hints, "
-           "nothing set or saved")
+           "and all settings labels and hints through 3D render scale, nothing set or saved")
     stock_invokes, _ = stock.callback("srp_hud_texts")
     expect(stock_invokes == [], "the original ignores srp_hud_texts")
     key_bindings(stock, ours, expect)

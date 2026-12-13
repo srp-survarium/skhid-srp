@@ -559,6 +559,13 @@ package survarium.player
       // A guessed request went out: its mark after it, its panel unlocked, the guess shown.
       private function asked(made:Object) : void
       {
+         this.marked(made);
+         this.drawParts(Guesses.parts(made),false);
+      }
+
+      // A guessed request went out: its mark after it, its panel unlocked.
+      private function marked(made:Object) : void
+      {
          this.askServer(ACTION_MARK);
          if(this.unlockElement != null)
          {
@@ -575,7 +582,6 @@ package survarium.player
                this.unlockElement(LobbyMenu.PAPERDOLL_ELEMNENT_ID);
             }
          }
-         this.drawParts(Guesses.parts(made),false);
       }
 
       // A guess held for its ids, sent now with the server's (Guesses.answer).
@@ -636,29 +642,52 @@ package survarium.player
       // `price` a step's pay. Shown at once; an item bought by guess is sold at its buy's answer.
       public static function sell(id:uint, steps:uint, price:Number, isStack:Boolean, clip:uint) : void
       {
-         if(me == null)
-         {
-            exe("sell_ok_clicked",id,steps);
-            return;
-         }
-         var made:Object = {
+         sellAll([sale(id,steps,price,isStack,clip)]);
+      }
+
+      // A sale as `sell` takes it.
+      public static function sale(id:uint, steps:uint, price:Number, isStack:Boolean, clip:uint) : Object
+      {
+         return {
             kind:Guesses.SELL,
             id:id,
             steps:steps,
             units:(isStack ? steps * Math.max(1,clip) : 0),
             pay:uint(Math.ceil(steps * price))
          };
-         var step:int = me._guesses.guess(made);
-         if(step == Guesses.HOLD)
+      }
+
+      // Sales made at once (`sale`s; Sell duplicates): each sent as `sell` sends one, drawn once
+      // after the last. One draw per sale rebuilt the whole inventory list each time.
+      public static function sellAll(sales:Array) : void
+      {
+         var made:Object;
+         if(me == null)
          {
-            me.drawParts(Guesses.parts(made),false);
-         }
-         if(step != Guesses.ASK)
-         {
+            for each(made in sales)
+            {
+               exe("sell_ok_clicked",made.id,made.steps);
+            }
             return;
          }
-         exe("sell_ok_clicked",made.id,steps);
-         me.asked(made);
+         var drawn:int = 0;
+         for each(made in sales)
+         {
+            var step:int = me._guesses.guess(made);
+            if(step == Guesses.ASK)
+            {
+               exe("sell_ok_clicked",made.id,made.steps);
+               me.marked(made);
+            }
+            if(step != Guesses.DROP)
+            {
+               drawn |= Guesses.parts(made);
+            }
+         }
+         if(drawn != 0)
+         {
+            me.drawParts(drawn,false);
+         }
       }
 
       // The server's last inventory entry of `id` (null: none), whatever is shown.

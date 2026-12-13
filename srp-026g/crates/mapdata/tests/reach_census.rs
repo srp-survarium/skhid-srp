@@ -7,8 +7,7 @@
 //!   cargo test -p mapdata --release --test reach_census -- --ignored --nocapture
 //! ```
 //!
-//! The grids are built with the gap links ([`OffMeshLinks::Gaps`]);
-//! `SRP_REACH_NO_GAPS` set, without (the switch's default).
+//! The grids are built with the gap links, as every grid since S10c step 3.
 //!
 //! `<project>.tsv` (one per map variant, the mapdata file's stem): a header
 //! line, then per sample `match place t_ms x feet z crouch sprint jumping
@@ -23,7 +22,7 @@
 //! near; then Chemical Plant's area C (x 38.4-55.9, z 63.9-69.4, feet
 //! 8.5-11): its samples and whether each team reaches them.
 
-use mapdata::{Body, MapData, NodeId, OffMeshLinks, Vec3, WalkGrid};
+use mapdata::{Body, MapData, NodeId, Vec3, WalkGrid};
 
 fn reached_from(grid: &WalkGrid, starts: &[NodeId]) -> Vec<bool> {
     let mut seen = vec![false; grid.len()];
@@ -76,15 +75,13 @@ fn reach_census() {
         }
         let map = MapData::read(&path).expect("map");
         let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
-        let links = if std::env::var_os("SRP_REACH_NO_GAPS").is_some() { OffMeshLinks::None } else { OffMeshLinks::Gaps };
-        let (grid, _) = WalkGrid::build_kept_with_links(
+        let (grid, _) = WalkGrid::build_kept_with_stats(
             &map.walker_triangles(),
             map.play_area(mapdata::AREA_MARGIN),
             mapdata::CELL,
             Body::default(),
             &map.grid_seeds(),
             &spawns,
-            links,
         );
         let teams: Vec<Vec<bool>> = (0..2)
             .map(|team| {

@@ -75,12 +75,20 @@ the lobby card shows all three (`flash/lobby_menu`, `WeaponDetails.as`, `ItemCom
 ## Stopping power in place of damage (2026-12-09)
 
 The owner: "damage should be replaced w/stopping force 6/7/8". `stopping-power-rolls-1.json`
-edits 2002-2004 in place: `parameters/stopping_power`, type 2, +6/+7/+8 % (the values are
-`modifications.tsv`'s), card property 132 (`st_inv_stopingpower`, the weapon card's own row,
+edits 2002-2004 in place: `parameters/stopping_power`, type 2, +12/+15/+18 % (the values are
+`modifications.tsv`'s; +6/+7/+8 % until 2026-12-11, the owner: "sure we can go for 12/15/18"),
+card property 132 (`st_inv_stopingpower`, the weapon card's own row,
 which scales with it), icon 22, `lobby_info/stopping_power`. Same ids, type 1 and drop weights:
 an owned damage roll is the stopping power roll of its grade. Every weapon has the key;
 `weapon_damage_params` 0x332330 reads it from the cooked config, and `base_player::hit_impl`
 queues stopping_power x k_power per bullet for patch 54's stagger. A simulation change.
+
+What it buys is hits to the slow's cap (0.5 within 0.5 s, `stagger_and_legs.md`): a 0.15 gun
+caps on the 4th hit, with +12 % or more on the 3rd (16.8 / 33.6 / 50 %); a 0.2 gun on the 3rd
+either way (the 2nd from +25 %), the 0.3 to 0.4 guns on the 2nd, a gun of 0.5 and more on the
+1st, where the roll does nothing; a 0.1 gun on the 5th either way. A slow-firing gun may never
+get two hits into the window (one every 0.5 s or slower: the Magnum's 120 a minute). The wiki's
+formulas page, "Slowdown from hits", shows it for each gun and grade.
 
 ## Wall penetration in place of armour penetration (2026-12-09)
 
@@ -99,9 +107,9 @@ weights: an owned armour penetration roll is the wall penetration roll of its gr
   A / (1 + w), w its cooked key: they get through when P > A / (1 + w), and keep patch 175's k of that
   A. The bullet's piercing (armour on a body) is its own: the roll no longer raises it.
 - **The card:** the roll's own line, "Wall penetration: +8%". The armour penetration bar no longer
-  takes it (its property is no longer 3). The Pierces row is computed from the weapon's config
-  (`content_edit.py` `pierce_lines` weighs A / (1 + the config's key), 0 today), not from an item's
-  rolls: it shows the weapon without its roll, as it did before.
+  takes it (its property is no longer 3). The Pierces row counts it (since 2026-12-11: the lobby's
+  `PierceLine` weighs A / (1 + the config's key + the item's rolls), `pierce_line.md`), with Alt and
+  without; a weapon without the roll reads as before.
 - **The damage calculator** (`scripts/damage-calc`, the site's `calc.js`): a wall's A / (1 + the
   weapon's srp_wall_pierce, after its chosen rolls); the site's data takes the key at its next build.
 - A simulation change (`next` row). The match server's bots decide a shot through cover from the

@@ -52,15 +52,19 @@ def srp_section(data):
 class Machine:
     def __init__(self, data):
         self.uc = Uc(UC_ARCH_X86, UC_MODE_32)
-        # Map only executable sections; unrelated runtime globals are not used.
+        # The profile hooks need the arena data as well as late-join state.
         for name, rva, size, raw, raw_size, flags in patch.base.Headers(data).sections(data):
-            if flags & 0x20000000 or name.startswith(b".srpd"):
+            if flags & 0x20000000 or name.startswith((b".srpd", b".srpxd")):
                 self.uc.mem_map(patch.base.IMAGE_BASE + rva, (max(size, raw_size) + 4095) & ~4095)
                 if raw_size:
                     self.uc.mem_write(patch.base.IMAGE_BASE + rva, bytes(data[raw:raw + raw_size]))
         self.uc.mem_map(BASE, 0x40000)
         self.uc.mem_map(0x2000000, 0x10000)
         self.uc.mem_map(STOP, 4096)
+        # Rust hooks on the profile path ask for the simulation thread.
+        self.uc.mem_map(0x870000, 4096)
+        self.write(0x870118, STOP + 0xF00)  # GetCurrentThreadId
+        self.uc.mem_write(STOP + 0xF00, bytes.fromhex("b801000000c3"))
 
     def read(self, address):
         return struct.unpack("<I", self.uc.mem_read(address, 4))[0]
@@ -421,22 +425,21 @@ def untouched_objects(data):
 
 def native_histories(data):
     """Construct all four vectors through the original engine functions."""
-    machine = Machine(data)
-    uc = machine.uc
-    # Native pool constructors inspect their initially-zero diagnostic flags.
-    uc.mem_map(0x2260000, 4096)
+    # The input-list hooks allocate the larger banks from the process heap.
+    from check_input_list_room_026g import Game, STACK as INPUT_STACK
+    machine = Game(data)
+    core = machine.block(0x20000)
     vectors = []
     for offset, stride, constructor in ((0x2FCC, 0x5A0C, 0x2D41B0),
                                         (0xE3E4, 0x1F4C, 0x2D4330)):
         for bank in range(2):
-            vector = BASE + offset + bank * stride
-            uc.reg_write(UC_X86_REG_ECX, vector)
-            machine.start(constructor)
+            vector = core + offset + bank * stride
+            machine.call(constructor, (), 0, ecx=vector)
             assert machine.read(vector) == vector + 12
             assert machine.read(vector + 8) == vector + stride
             vectors.append(vector)
-    uc.reg_write(UC_X86_REG_EBP, BASE)
-    machine.start(0x2D3906, end=0x2D395F, count=100000)
+    machine.emu.hook_add(UC_HOOK_CODE, machine.on_stop, begin=0x2D395F, end=0x2D395F)
+    machine.run(0x2D3906, INPUT_STACK + 0x8000, ebp=core)
     for vector in vectors:
         assert machine.read(vector + 4) == machine.read(vector + 8)
 

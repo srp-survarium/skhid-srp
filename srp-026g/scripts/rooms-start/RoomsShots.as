@@ -17,8 +17,8 @@ package
    // Parameters: movie, members (1 to 20), owner (1: the asker owns the room), teams (a digit a
    // member, its team), phase (0 waiting, 2 in match, 3 the vote), squads, pool (the match pool's
    // `S1;M` rows, "|" between them: what the cards and the create window name), view ("create": the
-   // create window over the list instead of a room; "open": an open room of 8 v 8, max level 15)|" between them: what the cards and the create window name), view ("create": the
-   // create window over the list instead of a room), cards (the room's `C` rows, "|" between them;
+   // create window over the list instead of a room; "open": an open room of 8 v 8, max level 15),
+   // cards (the room's `C` rows, "|" between them;
    // none: four on maps 61, 63, 117 and 65). Traces "SHOT ready" once drawn.
    public class RoomsShots extends Sprite
    {

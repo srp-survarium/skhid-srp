@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: release/upload-base [--test] [--dry-run] <folder of release/build-base>
+# usage: release/upload-base [--test] [--dry-run] [--dropbox-only] [--keep-patches <n>] <folder of release/build-base>
 #
 # Publishes a base and makes it the players' resources.db from the next
 # release on:
@@ -7,34 +7,50 @@
 #      (size, sha256), made of exactly the offered-patch list as it is now;
 #   2. uploads it to the patches server as release/upload-patch uploads a
 #      patch (<name>.tmp, its sha256 checked there, mv -n: never over a
-#      file), and asks $SKHID_PATCHES_URL/<name> for it whole (200, the
-#      sha256); the file goes into the patch cache, where
+#      file), and asks $SKHID_PATCHES_URL/<name> for its first bytes (the
+#      sha256 was checked there); the file goes into the patch cache, where
 #      release/build-server-db and release/build-torrent take it;
 #   3. release/dropbox-upload puts it on the owner's Dropbox too, its
 #      address before the patches server's in the row (not with --test;
 #      SKHID_DROPBOX=off: without);
-#   4. writes release/base.tsv (the folder's, with the addresses) and takes
-#      every row out of release/patches.tsv: the patches are in the base now,
-#      and the next release's patch is the first over it.
+#   4. writes release/base.tsv (the folder's, with the addresses; each patch
+#      it is made of retired, `-` for its URLs, but the newest <n> of
+#      --keep-patches, 6 by default: the owner, 2026-12-13, "leave past 5-6
+#      patches there, so people who didn't update for a bit didn't have to
+#      redownload everything". The release that ships the base deletes the
+#      retired ones, release/retire-patches; a folder that lacks only kept
+#      ones downloads them and makes the base, one that lacks a retired one
+#      downloads the base; a comment line of base.tsv says the window) and takes every row out of release/patches.tsv:
+#      the patches are in the base now, and the next release's patch is the
+#      first over it. The retired rows' addresses that no script deletes
+#      (Google Drive's) are printed for the owner.
+#   --dropbox-only: steps 2's upload left to release/retire-patches (after
+#      the release: the patches server has no room for the base beside the
+#      old patches until they are deleted); the base is on Dropbox alone
+#      until then, its row naming the patches server's URL after Dropbox's.
 # Commit the two lists by a PR. Nothing changes for players until a release
 # ships them: its ZIP names the base (updater_skhid.base), its server data is
 # made of it, and its patch list is the new one. The patches the base is
-# made of stay on the patches server: a player's updater completes them
-# before it makes the base.
+# made of stay on the patches server until that release retires them
+# (release.sh step 9, release/retire-patches); a player's updater makes the
+# base of them only when it has every one, else downloads it.
 # Each write asks y/N first, showing the command. --dry-run prints them only.
 . "$(dirname "$0")/lib.sh"
 
-folder='' which=live
+folder='' which=live dropbox_only=0 keep=6
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --dry-run) DRY_RUN=1; shift ;;
     --test) which='test'; shift ;;
+    --dropbox-only) dropbox_only=1; shift ;;
+    --keep-patches) (($# >= 2)) || usage 1; keep=$2; shift 2 ;;
     -*) die "unknown option $1 (--help)" ;;
     *) [[ -z $folder ]] || usage 1; folder=$1; shift ;;
     esac
 done
 [[ -n $folder ]] || usage 1
+[[ $keep =~ ^(0|[1-9][0-9]?)$ ]] || die "--keep-patches $keep: a number of patches, 0 to 99"
 [[ -f $folder/base.tsv ]] || die "$folder: no base.tsv (release/build-base makes the folder)"
 need_cmds ssh curl sha256sum
 load_env
@@ -56,11 +72,15 @@ if [[ $which == live ]]; then
     dropbox=$(dropbox_setting)
     [[ -n $dropbox ]] || die "$DROPBOX_FORGOTTEN"
 fi
+((!dropbox_only)) || [[ $dropbox == on ]] || die "--dropbox-only: Dropbox is off, so no address would give the base"
 dir=$(q "$PATCHES_DIR")
 url=$PATCHES_URL/$name
 say "$name: $size bytes, sha256 $sha"
 there=$(on_patches "cd $dir && if test -e $(q "$name"); then sha256sum < $(q "$name"); else echo none; fi")
-if [[ $there != none ]]; then
+if ((dropbox_only)); then
+    [[ $there == none || ${there%% *} == "$sha" ]] || die "$name is already published with OTHER bytes (sha256 ${there%% *}): a base is never replaced"
+    say "$name: not uploaded to $PATCHES_LABEL now (--dropbox-only: release/retire-patches does it after the release)"
+elif [[ $there != none ]]; then
     [[ ${there%% *} == "$sha" ]] || die "$name is already published with OTHER bytes (sha256 ${there%% *}): a base is never replaced"
     say "$name is published already, with these same bytes"
 else
@@ -73,17 +93,30 @@ else
     write_on patches "cd $dir && test ! -e $(q "$name") && chmod 644 $(q "$name.tmp") && mv -n $(q "$name.tmp") $(q "$name") && test ! -e $(q "$name.tmp")"
 fi
 if ((DRY_RUN)); then
-    say "[dry run] then: GET $url must give the $size bytes of sha256 $sha"
+    ((dropbox_only)) || say "[dry run] then: GET $url must give the $size bytes of sha256 $sha"
     [[ $dropbox == off ]] || say "[dry run] then: release/dropbox-upload $file, its address before $url in the row"
     say "[dry run] and: $target written, every row taken out of $PATCH_LIST"
     exit 0
 fi
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
-check_patch_url "$url" "$sha" "$size" "$work" full || die "$URL_PROBLEM; nothing recorded"
-say "published: $url ($CHECKED)"
+if ((!dropbox_only)); then
+    # Its sha256 was checked on the server: the address is asked for its first bytes only.
+    check_patch_url "$url" "$sha" "$size" "$work" quick || die "$URL_PROBLEM; nothing recorded"
+    remember_url "$sha" "$size" "$url"
+    say "published: $url ($CHECKED)"
+fi
 mkdir -p "$PATCH_CACHE"
-[[ -f $PATCH_CACHE/$name ]] || cp --reflink=auto "$file" "$PATCH_CACHE/$name"
+# The base in the patch cache, where build-server-db and build-torrent take it: a copy when that disk
+# keeps 15 GB free beside it, else a link to the folder's file (which must then stay there).
+if [[ ! -e $PATCH_CACHE/$name ]]; then
+    if (($(stat -f -c '%a * %S' "$PATCH_CACHE") > size + (15 << 30))); then
+        cp --reflink=auto "$file" "$PATCH_CACHE/$name"
+    else
+        ln -s "$(realpath "$file")" "$PATCH_CACHE/$name"
+        say "$PATCH_CACHE/$name: a link to $(realpath "$file") (too little room for a copy): keep that file"
+    fi
+fi
 urls=$url
 if [[ $dropbox == on ]]; then
     mirror=$("$(dirname "$0")/dropbox-upload" "$file" | cut -f2) ||
@@ -93,9 +126,20 @@ if [[ $dropbox == on ]]; then
 elif [[ $which == live ]]; then
     say "NOT on Dropbox: SKHID_DROPBOX=off in $RELEASE_ENV"
 fi
-awk -F'\t' -v OFS='\t' -v name="$name" -v urls="$urls" '$1 == name { $4 = urls } { print }' "$folder/base.tsv" >"$work/base.tsv"
+# The patches kept offered: the newest $keep of those the base is made of.
+kept=$(grep -o '^resources\.db\.patch_[0-9]*' "$folder/base.tsv" | sort -t_ -k3n | tail -n "$keep" | tr '\n' ' ')
+awk -F'\t' -v OFS='\t' -v name="$name" -v urls="$urls" -v kept=" $kept" -v keep="$keep" '
+    /^# name/ { print "# the newest " keep " patch(es) kept offered (upload-base --keep-patches " keep "), the others retired (-)" }
+    $1 == name { $4 = urls }
+    $1 ~ /^resources\.db\.patch_/ && index(kept, " " $1 " ") == 0 { $4 = "-" }
+    { print }' "$folder/base.tsv" >"$work/base.tsv"
+others=$(awk -F'\t' -v keep="$PATCHES_URL/" -v kept=" $kept" '$1 ~ /^resources\.db\.patch_/ && index(kept, " " $1 " ") == 0 { n = split($4, u, " "); for (i = 1; i <= n; i++) if (index(u[i], keep) != 1 && u[i] !~ /^https:\/\/dl\.dropboxusercontent\.com\//) print "  " $1 ": " u[i] }' "$folder/base.tsv")
+if [[ -n $others ]]; then
+    say "retired with the base, at addresses no script deletes (the owner's to remove once the release is out):"
+    say "$others"
+fi
 mv "$work/base.tsv" "$target"
 grep '^#' "$PATCH_LIST" >"$work/patches.tsv" || true
 mv "$work/patches.tsv" "$PATCH_LIST"
-say "$target: the base and what it is made of; $PATCH_LIST: no patch (the next release's is the first over the base)"
+say "$target: the base and what it is made of, kept offered: ${kept:-none}; $PATCH_LIST: no patch (the next release's is the first over the base)"
 say "commit both by a PR; the next release ships them"

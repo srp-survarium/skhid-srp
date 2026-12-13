@@ -653,8 +653,8 @@ package survarium.controls
          return sold;
       }
 
-      // The Sell duplicates button: one question, then a sale (`47 01`) of each; the list is
-      // made again on Yes, from the inventory then.
+      // The Sell duplicates button: one question, then a sale (`47 01`) of each, shown at once
+      // and drawn once; the list is made again on Yes, from the inventory then.
       public function sellDuplicates() : void
       {
          var sold:Array = this.duplicates();
@@ -677,10 +677,12 @@ package survarium.controls
 
       private function onSellDuplicatesYes(data:Object = null) : void
       {
+         var sales:Array = [];
          for each(var item:ItemData in this.duplicates())
          {
-            LocalPlayerProfile.itemCall("sell_ok_clicked",item.itemId,1);
+            sales.push(LocalPlayerProfile.sale(item.itemId,1,uint(item.cost / ItemPrice.SELL_DIVISOR),false,0));
          }
+         LocalPlayerProfile.sellAll(sales);
       }
       
       public function ignoreNextAttach(value:int) : void

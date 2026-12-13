@@ -1,5 +1,5 @@
 //! [A389] The floors the erosion took where the client's body comes to rest and no other floor names the place
-//! ([`super::Body::rest_floors`]).
+//! (`rest_floors`).
 //!
 //! A floor is the grid's name for a place a body can be: A385's landings map the feet to the floor within the capsule's radius
 //! across and [`NAME_HEIGHT_M`] in height (`WalkGrid::floor_under`). The erosion takes every floor whose centre is nearer a
@@ -50,7 +50,7 @@ impl WalkGrid {
             .filter(move |&f| self.position(f).distance_xz(at) <= r)
     }
 
-    /// [`super::Body::rest_floors`]: the floors `alive` (the erosion's) leaves out that come back (module documentation).
+    /// `rest_floors`: the floors `alive` (the erosion's) leaves out that come back (module documentation).
     pub(super) fn rest_floors(&self, alive: &[bool], world: &Collision, s: &Settings) -> Vec<usize> {
         let r = self.body.radius;
         let candidates: Vec<usize> = (0..alive.len())
@@ -62,10 +62,12 @@ impl WalkGrid {
             let takes = |_put: Vec3, rest: Vec3| {
                 rest.distance_xz(centre) <= r && (rest.y - centre.y).abs() <= NAME_HEIGHT_M && !self.named(alive, rest)
             };
-            match settle_near(world, s, centre, takes) {
+            // [tie-safe] Settled: a floor a body rests on in one order of a tie's contacts and not in the other does not come back.
+            let rests = || match settle_near(world, s, centre, takes) {
                 Settle::Rests { put, at } => takes(put, at),
                 Settle::Jammed | Settle::Moving => false,
-            }
+            };
+            crate::controller::ties::settled(crate::controller::ties::Site::Rest, 2, rests, |_, _| false)
         });
         candidates.into_iter().zip(back).filter(|&(_, b)| b).map(|(a, _)| a).collect()
     }
@@ -94,20 +96,18 @@ mod tests {
         t
     }
 
-    fn grid(on: bool) -> WalkGrid {
-        WalkGrid::build(&corridor(), AREA, 0.25, Body { rest_floors: on, exe_collision: true, start_witness: true, ..Body::client() })
+    fn grid() -> (WalkGrid, crate::grid::BuildStats) {
+        WalkGrid::build_with_stats(&corridor(), AREA, 0.25, Body::client())
     }
 
     /// The rounds take every floor of the corridor (each is nearer a wall than the radius), and no floor outside the walls is
-    /// within the radius of it; the client's body set there rests in the corridor: with the switch its floors come back, and
-    /// away from the corridor the grid is the same.
+    /// within the radius of it; the client's body fits and rests in the corridor: its floors come back, given back by the narrow
+    /// doors pass (with the exact walls of every build since S10c step 3) before the rest floors pass looks.
     #[test]
     fn a_corridor_the_erosion_empties_gets_its_floors_back_where_the_body_rests() {
         let inside = |g: &WalkGrid| g.floors_in([2.0, 4.55, 8.0, 5.45]).filter(|&f| g.position(f).y.abs() < 0.1).count();
-        let (off, on) = (grid(false), grid(true));
-        assert_eq!(inside(&off), 0, "the rounds take the corridor");
-        assert!(inside(&on) > 0, "the body rests there: its floors come back");
-        let far = |g: &WalkGrid| g.floors_in(AREA).filter(|&f| (g.position(f).z - 5.0).abs() > 1.5).count();
-        assert_eq!(far(&on), far(&off));
+        let (on, stats) = grid();
+        // The narrow doors pass (the exact walls: the body fits the corridor) gives its floors back before the rest floors look.
+        assert!(inside(&on) > 0 && stats.doors_opened > 0, "its floors come back ({} opened)", stats.doors_opened);
     }
 }

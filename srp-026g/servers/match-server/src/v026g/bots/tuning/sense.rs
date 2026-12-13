@@ -1,4 +1,4 @@
-use super::*;
+use super::{Check, Deserialize, Serialize, check};
 
 /// The game's hearing ranges (H1b, `sense.rs`): 3D distance, crouched movement heard within `crouch_step_m`,
 /// and no range past the sound's cull in the data.

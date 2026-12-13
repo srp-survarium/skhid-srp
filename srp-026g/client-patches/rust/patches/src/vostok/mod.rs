@@ -95,8 +95,11 @@ pub mod arms_race;
 pub mod catch_battery;
 pub mod round_countdown;
 pub mod memory;
+pub mod cook_room;
+pub mod file_tables;
 pub mod memory_profile;
 pub mod models_tree;
+pub mod model_sort;
 pub mod grass_tree;
 pub mod particle;
 mod options;
@@ -111,6 +114,7 @@ pub mod perf;
 pub mod ssao;
 pub mod effect_compile;
 pub mod scaleform_staging;
+pub mod scaleform_image;
 pub mod material_effects;
 pub mod names;
 pub mod gun_cook;
@@ -124,12 +128,14 @@ pub mod tasks;
 pub mod texture_pool;
 pub mod occlusion;
 pub mod motion_vectors;
+pub mod emission;
 pub mod sun_cascades;
 pub mod shadow_cache;
 pub mod shadow_casters;
 pub mod sun_shadow_mask;
 pub mod movement;
 pub mod srp_modifiers;
+pub mod sponge;
 pub mod ray_test;
 mod rt;
 pub mod sound;
@@ -189,6 +195,8 @@ mod generated {
     #[allow(unused_imports)]
     use super::models_tree::{OctTree, TreeCallback, TreeCuboid, TreeObject, TreeResults, TreeTransform};
     #[allow(unused_imports)]
+    use super::model_sort::ModelList;
+    #[allow(unused_imports)]
     use super::reload::{AnimationEvent, ReloadEventState};
     #[allow(unused_imports)]
     use super::footstep::MovementEffect;
@@ -203,6 +211,7 @@ pub use cell::GameCell;
 pub use sync::{Lock, ThreadBound, ThreadId, YieldingLock};
 pub use context::{Context, Exit, Flag, Flow, NoExit, Reg, Ret};
 pub use generated::*;
+pub(crate) use hook::GateState;
 pub use hook::{CallbackEntry, Handle, InstallRefused, OnDemand, Out, Regs, Thread};
 pub use input::{Action, ActionMask, ActionState, InputChange, InputHandler, KeyAction, KeyboardAction, Rotation, UnknownActionState};
 pub use keyboard::{Dik, GameWorldButton, GameWorldKey, GameWorldKeys, KeyEvents, KeyKind, KeyMoves, KeyName, TabTest};
@@ -260,6 +269,8 @@ pub mod deserialize;
 pub mod effect_presenter;
 pub mod input_lists;
 pub mod own_input;
+// An input at change_input's test of its age, against the states a world keeps (patch 354).
+pub mod input_age;
 
 pub mod match_message;
 pub mod packet_recovery;
@@ -279,3 +290,5 @@ pub mod item_roll;
 pub mod lobby_inventory;
 pub mod lobby_dress;
 pub mod lobby_idle;
+
+pub mod render_size;

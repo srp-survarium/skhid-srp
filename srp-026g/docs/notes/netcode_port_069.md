@@ -7,9 +7,9 @@ feasibility study and the plan. **Nothing is built yet.** It answers, piece by p
 and in which order to do it, each phase shippable alone.
 
 **Sources.** `netcode_069.md` (PR #468, the 0.69d0 study: 0.69 addresses are from there
-unless marked new here); `sync_core.md` and the `sync-core` crate (PR #452, branch
-`feat/sync-core`); `match.md`, `transport.md`, `static_info.md`, `replay_sur.md`; the
-original 0.26g exe (`identity.json`), read again for this note with capstone and a Ghidra
+unless marked new here), [the sync core design](sync_core.md) and the prototype
+on [PR #452](https://github.com/srp-survarium/skhid-srp/pull/452), `match.md`, `transport.md`,
+`static_info.md`, `replay_sur.md` and the original 0.26g exe (`identity.json`), read again for this note with capstone and a Ghidra
 12 analysis; the 0.69d0 x64 exe and its Ghidra project of #468; srp `main` 54945dcb; the
 local branch `fix/kill-marker-confirmed` (patch 73, not pushed when this was written);
 patch 71's frame traces (section 4).

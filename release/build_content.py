@@ -27,6 +27,9 @@ The manifest's rows, in this order of kinds (each kind's rows in their order):
          srp-026g/scripts/content-edit/<file>.json applied by content_edit.py to the files as the
          rows above (and the edits before it) leave them; or, with a base row's name, a record;
          (a <table>.tsv too: content_edit.py STATS)
+  drop   <path> | <folder>/      -             a path (or every path under a folder) that should no
+         longer be live: what the rows above make there is neither compared nor packed, and the
+         next base (release/build-base) leaves it out of players' resources.db
 Every Flash tree of srp-026g/flash needs a movie row and every edit list of content-edit a row.
 
 Writes into --work: world/ (every file a movie, pack or edit made, at its path, for build-content's
@@ -35,6 +38,8 @@ them players do not have so: what the next patch carries; absent when there is n
 files.tsv (`<status> <path> <why> <live in>`, a line a file; with --delta-over also delta.tsv,
 `<path> <why>` of each file in patch/), digests.tsv (`<sha256> <path>` of each file in patch/) and
 game-data-id (srp-game-data as the cache knows it).
+A `leave-out <rule>` row of --list (lib.sh players_list, from the base's record) is a drop of the
+base players have: they lack those paths, so a file made there is new to them.
 Prints each file and why, and the
 checks; exits 1 on any problem (nothing in patch/ then). A live file of no base row that no row
 makes is a problem, unless an earlier version of a pack row added it (<packs>/<id>-<n>, n below
@@ -58,7 +63,7 @@ import subprocess
 import sys
 import time
 
-KINDS = ('base', 'movie', 'pack', 'edit')
+KINDS = ('base', 'movie', 'pack', 'edit', 'drop')
 PATCH = re.compile(r'^resources\.db\.patch_([1-9][0-9]{0,2})$')
 SHA = re.compile(r'^[0-9a-f]{64}$')
 LOBBY = 'lobby_menu'
@@ -427,11 +432,41 @@ def run(command, what):
     return result.stdout
 
 
+class LeaveOut:
+    """Paths no longer live (`drop` rows, a base's `leave-out` rows): a path, or a folder with its
+    `/` (every path under it), as client/updater/logic/src/compact.rs LeaveOut takes them."""
+
+    def __init__(self, rules):
+        self.rules = list(rules)
+        self.folders = {rule[:-1] for rule in self.rules if rule.endswith('/')}
+        self.paths = {rule for rule in self.rules if not rule.endswith('/')}
+
+    def covers(self, path):
+        parts = path.split('/')
+        return path in self.paths or any('/'.join(parts[:n]) in self.folders for n in range(1, len(parts) + 1))
+
+
+def rule_problem(rule):
+    """Why `rule` is not a drop rule compact.rs takes, or None."""
+    path = rule[:-1] if rule.endswith('/') else rule
+    if not path or len(rule.encode()) > 249 or any(p in ('', '.', '..') for p in path.split('/')) \
+            or any(ord(c) < 32 or 0x7f <= ord(c) <= 0x9f or c == '\\' for c in rule):
+        return 'not a path or folder/ of the archive'
+    return None
+
+
+def read_leave_out(path):
+    """The `leave-out` rows of a players' list: the drops of the base players have."""
+    return LeaveOut(line.split('\t', 1)[1] for line in Path(path).read_text().splitlines()
+                    if line.startswith('leave-out\t'))
+
+
 def read_list(path):
-    """The offered-patch list: [(name, sha256)] in its order (release/lib.sh checked it)."""
+    """The offered-patch list: [(name, sha256)] in its order (release/lib.sh checked it); a
+    players' list's `leave-out` rows are read_leave_out's."""
     rows = []
     for line in Path(path).read_text().splitlines():
-        if line and not line.startswith('#'):
+        if line and not line.startswith('#') and not line.startswith('leave-out\t'):
             name, sha = line.split('\t')[:2]
             rows.append((name, sha))
     return rows
@@ -466,6 +501,8 @@ def read_manifest(path, offered, tree):
             raise Problem(f'{at}: movie {name}: the source is `-` (the tree)')
         elif kind == 'edit' and not (source == '-' or PATCH.match(source)):
             raise Problem(f'{at}: edit {name}: the source is `-` (applied) or the base row that holds it')
+        elif kind == 'drop' and (source != '-' or rule_problem(name)):
+            raise Problem(f'{at}: drop {name}: a path or folder/ of the archive, the source `-`')
         elif kind == 'pack' and not (SHA.match(source) or PATCH.match(source)):
             raise Problem(f'{at}: pack {name}: the source is the sha256 of its pack.json (composed) or the '
                           'base row that holds it')
@@ -576,6 +613,11 @@ class World:
         if data is not None:
             self.held[path] = data
         self.why.setdefault(path, []).append(reason)
+
+    def remove(self, path):
+        del self.digests[path]
+        self.held.pop(path, None)
+        self.why.pop(path, None)
 
     def sha256(self, path):
         return self.digests[path]
@@ -768,8 +810,8 @@ def build_movies(rows, tree, archive_of, sha_of, game, tools, work, world, cache
 def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache, derive_bin):
     """A movie whose movie.json derives tables from the game data (`derived`: the lobby's, what each
     item can roll and the weapons' second sights) built again with them, made by srp-lobby-tables of
-    the base with every gameplay/ and localization/ file built over it (the packs, the edit lists): what players' game
-    will read. Its code then goes into
+    the base with every gameplay/, localization/ and game_materials/ file built over it (the packs, the edit lists), and
+    the names of the projects it makes: what players' game will read. Its code then goes into
     the movie as it is in `world` (with what the packs drew: flash_tree.py recoded). So whatever the
     manifest makes is what the movie shows, and nothing of it is kept by hand. Cached by the movie,
     its tree, the tables' bytes and the programs."""
@@ -792,9 +834,13 @@ def derive_movies(rows, tree, base, archive_of, game, tools, work, world, cache,
         spec = flash_tree.load(movie_dir)
         over, out = work / 'derived' / name / 'files', work / 'derived' / name / 'tables'
         over.mkdir(parents=True)
-        for path in (p for p in world if p.startswith(('gameplay/', 'localization/'))):
+        for path in (p for p in world if p.startswith(('gameplay/', 'localization/', 'game_materials/'))):
             (over / path).parent.mkdir(parents=True, exist_ok=True)
             (over / path).write_bytes(world.data(path))
+        # the projects it makes, by name only (empty): the maps the rooms show are those the game has
+        for path in (p for p in world if p.startswith('projects/') and p.endswith('/client_project')):
+            (over / path).parent.mkdir(parents=True, exist_ok=True)
+            (over / path).write_bytes(b'')
         patches = [arg for archive in base[1:] for arg in ('--patch', archive)]
         run([derive_bin, '--db', base[0], *patches, '--dir', over, '--out', out],
             f'the derived tables of movie {name} (srp-lobby-tables)')
@@ -1663,6 +1709,71 @@ def keeper_check(rows, base, world):
     print(f'keeper: every one of {len(projects)} map project(s) has its pool')
 
 
+# What fill_items_dictionary_impl (0x286410) reads of every dictionary item whose config has ui_desc,
+# at the client's start (the lobby movie's items): each by binary_config_value::operator[]
+# (0xF6B10), which finds a key by its CRC and compares the name it lands on without checking that
+# it landed inside the table. A key the table lacks reads past it: an access violation at 0xF6BC2
+# in every client, fitted or not (a muzzle device item without props_list, 2026-11-21).
+CARD_KEYS = ('ui_desc/text_descriptions/name', 'ui_desc/text_descriptions/description', 'ui_desc/icon',
+             'ui_desc/props_list')
+
+
+def item_card_problems(path, buf):
+    """The CARD_KEYS a dictionary item's config with a ui_desc lacks."""
+    ce = own_content_edit()
+
+    def has(key):
+        try:
+            ce.find(buf, key)
+        except KeyError:
+            return False
+        return True
+
+    if not has('ui_desc'):
+        return []
+    return [f'{path}: has ui_desc and no {key}' for key in CARD_KEYS if not has(key)]
+
+
+def item_card_check(base, world, cache):
+    """Every config the items dictionary names, as players will have it, has each of CARD_KEYS when
+    it has ui_desc (item_card_problems). A config's problems are cached by its path and bytes and
+    the check's source."""
+    ce = own_content_edit()
+    if ce.DICTIONARY not in world and ce.DICTIONARY not in base.of:
+        return  # the release scripts' small fixtures have no dictionary
+    dictionary = bytearray(world.data(ce.DICTIONARY) if ce.DICTIONARY in world
+                           else base.game.get(base.archives, [ce.DICTIONARY])[ce.DICTIONARY])
+    try:
+        entries = ce.children(dictionary, ce.find(dictionary, 'items_dict'))
+    except KeyError:
+        return  # nor always items
+    configs = sorted({ce.value_of(dictionary, ce.find(dictionary, f'items_dict[{i}]/cfg_name'))
+                      for i, _ in enumerate(entries)})
+    missing = [f'{p}: named by the items dictionary and in no file' for p in configs
+               if p not in world and p not in base.of]
+    configs = [p for p in configs if p in world or p in base.of]
+    key = Cache.key('the card keys of items', code_digest(item_card_problems),
+                    files_digest([Path(ce.__file__)]), sys.version)
+    earlier = (cache.get(key) or ({}, {}))[1]
+    digests, files = base.digests([p for p in configs if p not in world])
+    key_of = {p: f'{world.sha256(p) if p in world else digests[p]} {p}' for p in configs}
+    todo = [p for p in configs if key_of[p] not in earlier]
+    files.update(base.game.get(base.archives, [p for p in todo if p not in world and p not in files]))
+    files.update({p: world.data(p) for p in todo if p in world})
+    found = {key_of[p]: item_card_problems(p, bytearray(files[p])) for p in todo}
+    each = {key_of[p]: found.get(key_of[p], earlier.get(key_of[p])) for p in configs}
+    if found:
+        cache.put(key, {}, each)
+    problems = missing + [problem for p in configs for problem in each[key_of[p]]]
+    if problems:
+        print()
+        for problem in problems:
+            print(f'CARD: {problem}')
+        raise Problem(f'{len(problems)} item config(s) without what every client reads of an item at its '
+                      'start (an access violation in every client): no patch made')
+    print(f'item cards: of {len(configs)} item config(s), each with a ui_desc has {", ".join(CARD_KEYS)}')
+
+
 def walker_twin_problems(path, buf):
     """A project's temporary collision objects with same_walker_collision whose `walker_<name>` the
     project does not have: 0.26g's battery rule (0x3153B0) looks the twin up for each one a battery
@@ -1943,64 +2054,6 @@ def memory_check(base, world, cache):
           f'{len(over)} known ({", ".join(over) if len(over) < 6 else f"{over[0]}, ..."})')
 
 
-def pierce_check(rows, tree, base, world, cache):
-    """Every pierce line (an add_entry with `pierce_line`, content_edit.pierce_lines) is what the final
-    files make: a row after the list's that retunes a weapon's or a round's piercing, a material's
-    armour or what fires what, or adds a gun or a round, leaves a line stale or missing (and a
-    weapon the list's _inputs does not declare, a line computed without it), and is a Problem. Its
-    findings are cached by the lines and the bytes of every file it reads."""
-    ce = own_content_edit()
-    lines = [(name, entry) for kind, name, source, _, _ in rows
-             if kind == 'edit' and source == '-' and name.endswith('.json')
-             for entry in json.loads((edits_dir(tree) / name).read_text(encoding='utf-8')).get('add_entry', [])
-             if 'pierce_line' in entry]
-    if not lines:
-        print('pierce lines: none listed')
-        return
-    known = set(base.of) | set(world)
-    # Every item config the dictionary can pair, read once.
-    needed = sorted(p for p in known if p.startswith('gameplay/items/') and p.endswith('.options'))
-    needed += [ce.GAME_MATERIALS, ce.DICTIONARY]
-    digests, _ = base.digests([p for p in needed if p not in world], keep=False)
-    modules = sorted(p for p in Path(ce.__file__).parent.glob('*.py') if not p.name.startswith('test_'))
-    key = Cache.key('pierce lines', code_digest(pierce_check), files_digest(modules), sys.version, lines,
-                    [(p, world.sha256(p) if p in world else digests[p]) for p in needed])
-    found = cache.get(key)
-    if found:
-        problems, checked = found[1]
-        report_pierce(problems, checked)
-        return
-    files = base.game.get(base.archives, [p for p in needed if p not in world])
-    files.update({p: world.data(p) for p in needed if p in world})
-    files = {p: bytearray(b) for p, b in files.items()}
-    problems, checked = [], 0
-    for name, entry in lines:
-        try:
-            want = ce.pierce_lines(files.__getitem__, set(files), entry['pierce_line'])
-        except ValueError as why:
-            raise Problem(f'{name}: {why}') from None
-        prop_id = entry['values']['prop_id']
-        paths = set(fnmatch.filter(files, entry['files']))
-        problems += [f'{path}: a pierce line, but not one of {entry["files"]} ({name})'
-                     for path in sorted(set(want) - paths)]
-        for path in sorted(paths):
-            have = ce.prop_text(files[path], prop_id)
-            if have != want.get(path):
-                problems.append(f'{path}: line {prop_id} says {have!r}, its data makes {want.get(path)!r} '
-                                f'({name}: a row after it changes what it is computed from)')
-        checked += len(want)
-    cache.put(key, {}, [problems, checked])
-    report_pierce(problems, checked)
-
-
-def report_pierce(problems, checked):
-    if problems:
-        for problem in problems:
-            print(f'PIERCE: {problem}')
-        raise Problem(f'{len(problems)} pierce line(s) the final data does not make: no patch made')
-    print(f'pierce lines: each of {checked} round(s) what its final data makes')
-
-
 def clothing_check(base, world):
     """Reject low boot shafts selecting the variants for medium/tall boots.
     Measure the stock classes, then check the final composed meshes/configs,
@@ -2107,8 +2160,10 @@ def main():
     game = Game(args.bin, work)
     cache = Cache(args.cache)
     offered = read_list(args.list)
+    gone = read_leave_out(args.list)
     try:
         rows = read_manifest(args.manifest, offered, args.tree)
+        drops = LeaveOut(name for kind, name, *_ in rows if kind == 'drop')
         base_rows = [name for kind, name, _, _, _ in rows if kind == 'base']
         base_names = ['resources.db'] + sorted(base_rows, key=lambda n: int(PATCH.match(n).group(1)))
         archive_of = {'resources.db': args.stock} | {n: args.patches / n for n in base_rows}
@@ -2155,8 +2210,6 @@ def main():
                 type_check(rows, args.tree, base_layers, world, cache, whole=not args.quick)
             with timed('the lamps'):
                 lamp_check(world, cache)
-            with timed('the pierce lines'):
-                pierce_check(rows, args.tree, base_layers, world, cache)
             with timed('the Keeper pool'):
                 keeper_check(rows, base_layers, world)
             with timed('the grass'):
@@ -2167,15 +2220,23 @@ def main():
                 walker_check(base_layers, world, cache)
             with timed('the project names'):
                 project_name_check(base_layers, world, cache)
+            with timed('the item cards'):
+                item_card_check(base_layers, world, cache)
             with timed('the clothing fit'):
                 clothing_check(base_layers, world)
 
+            # What a drop row covers is no longer live: not written for the check with the patch, and
+            # after the stats checks (which read every config a table row names) neither listed nor
+            # packed (the next base leaves it out of players' files).
+            dropped = sorted(p for p in world if drops.covers(p))
+            gone_too = set(dropped)
             # What the sources make, against what players have (build-content compares world/ again,
             # with the patch, but not with --quick). A file's status is cached by its path and bytes,
             # for the same live files.
             with timed('the made files, written'):
                 for path in [] if args.quick else world:
-                    world.write(path, work / 'world' / path)
+                    if path not in gone_too:
+                        world.write(path, work / 'world' / path)
             with timed('the comparison with players\' files'):
                 compared_key = Cache.key('players\' files', live_id)
                 earlier = (cache.get(compared_key) or ({}, {}))[1]
@@ -2194,17 +2255,23 @@ def main():
                 compared = {p: found[p] if p in found else tuple(earlier[key_of[p]]) for p in world}
                 if found:
                     cache.put(compared_key, {}, {key_of[p]: compared[p] for p in world})
+                # The base players have left these out: a file made there is new to them.
+                compared |= {p: ('new', None) for p in world if gone.covers(p)}
                 players = Layers(game, cache, reader, live,
                                  {'resources.db': args.stock_sha256} | dict(offered))
             with timed('the stats checks'):
                 stats_checks(rows, base_layers, players, world, args.tree, compared, cache)
             players.save()
+            for path in dropped:
+                world.remove(path)
+                del compared[path]
         finally:
             base_layers.save()
         problems = []
         with timed('the live files'):
             live_files = players.of
-            unmade = sorted(p for p, name in live_files.items() if name not in base_names and p not in world)
+            unmade = sorted(p for p, name in live_files.items() if name not in base_names and p not in world
+                            and not gone.covers(p) and not drops.covers(p))
             left = left_by_earlier_packs(rows, args.packs, unmade, base_layers.of, live, game, cache, live_id)
         for path in unmade:
             if path not in left:
@@ -2225,6 +2292,12 @@ def main():
             print(f'  {word:9} {path}: {why}; {where}')
             lines.append(f'{status}\t{path}\t{why}\t{name or "-"}\n')
         (work / 'files.tsv').write_text(''.join(lines))
+        if dropped:
+            print()
+            print(f'dropped ({len(dropped)}): made, but a drop row says they are no longer live; not compared, '
+                  'not packed')
+            for rule in drops.rules:
+                print(f'  drop      {rule}')
         if left:
             print()
             print(f'left from earlier versions of the packs ({len(left)}): live, no longer made, nothing refers '

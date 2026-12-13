@@ -65,7 +65,7 @@ def edits(live):
            'protection and empty ally/enemy collision zones; leaves all original team spawns intact.',
            'copy': [], 'set': [], 'replace_string': [], 'remove_item': [], 'append_entry': [],
            'add_entry': [], 'add_value': [], 'remove_entry': []}
-    for map_index, (name, map_id) in enumerate(MAPS):
+    for name, map_id in MAPS:
         src = f'gameplay/game_modes/{name}_day_4.options'
         dst = f'gameplay/game_modes/ffa/{name}_day_8.options'
         project = name + '/day_4'
@@ -88,8 +88,7 @@ def edits(live):
         out['remove_item'].append({'file': dst, 'path': 'mode/rules', 'value': 90})
         for table, key, value in base.ADDED:
             out['add_value'].append({'files': [dst], 'table': table, 'key': key, 'value': value})
-        out['append_entry'].append({'file': base.DICTIONARY, 'list': 'maps_dict',
-                                   'expected_count': len(dictionary) + map_index, 'unique_key': 'id',
+        out['append_entry'].append({'file': base.DICTIONARY, 'list': 'maps_dict', 'unique_key': 'id',
                                    'value': {'cfg_mode_name': dst[len(base.MODES):], 'id': map_id}})
         path = base.copy_of('projects/' + project + '/client_project')
         buf = read(path)

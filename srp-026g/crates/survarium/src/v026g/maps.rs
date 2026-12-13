@@ -923,6 +923,12 @@ pub fn world_objects(
                         "anomaly {name}: item {dict_id} is no artefact"
                     )));
                 };
+                if matches!(core, srp_validate::world::Artefact::Sponge | srp_validate::world::Artefact::Rattle)
+                    && (anomaly.get("full_name").and_then(ConfigValue::as_str) != Some("srp/artefact_keeper/pool")
+                        || anomaly.get("artefact_containers").is_some_and(|a| !a.children().is_empty()))
+                {
+                    return Err(ConfigError(format!("anomaly {name}: artefact {dict_id} is exclusive to Keeper")));
+                }
                 // Its uses, which bound an artefact's amount (`Uses`): the game
                 // reads `data.amount` as a 32-bit int (0x3130B9). An item without
                 // the key has no defined uses (the config's `operator[]` 0xF6B10
@@ -963,11 +969,15 @@ pub fn world_objects(
     if damage_zones == 0 && anomalies.is_empty() && of("resupply_zone").next().is_none() {
         return Ok(&NO_WORLD_OBJECTS);
     }
-    Ok(Box::leak(Box::new(Map {
+    let map = Map {
         damage_zones,
         resupply_zones: of("resupply_zone").count(),
         anomalies: Box::leak(anomalies.into_boxed_slice()),
-    })))
+    };
+    if map.artefacts() > 128 {
+        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of 128", map.artefacts())));
+    }
+    Ok(Box::leak(Box::new(map)))
 }
 
 /// A world's game objects when nothing in them was touched, as a game
@@ -991,8 +1001,9 @@ pub fn untouched_objects(held: impl IntoIterator<Item = Held>, map: &Map) -> Vec
             for _ in 0..artefacts.containers {
                 bytes.extend([0, 0xFF, 0, 0, 0, 0]);
             }
-            for _ in artefacts.artefacts {
+            for item in artefacts.artefacts {
                 bytes.extend([0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+                bytes.extend(item.core.untouched_own());
             }
         }
     }
@@ -1316,6 +1327,51 @@ pub fn free_for_all_team(place: usize) -> u8 {
 /// The id for a level, weather and mode, if it can be played.
 pub fn find(level: u8, weather: u8, mode: GameMode) -> Option<&'static MapMode> {
     playable().find(|map| (map.level, map.weather, map.mode) == (level, weather, mode))
+}
+
+/// The lobby's table of the maps (`Maps.tsv`, `flash/lobby_menu/movie.json` `derived`): each level and
+/// weather a `maps_dict` config gives whose project the game has, with the map's name (`ui.map_name`)
+/// and its loading screen (`ui.loading_screen_id`, the picture the rooms draw it with). Refused when
+/// a level's configs name it twice, or a level and weather's configs show two pictures.
+pub fn lobby_maps<F: super::game_data::GameFiles + ?Sized>(
+    files: &F,
+) -> Result<(&'static str, String), GameDataError> {
+    let path = super::dictionary::PATH;
+    let dictionary = Dictionary::parse(files.file(path).ok_or_else(|| GameDataError(format!("no {path}")))?)
+        .map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+    let mut names = std::collections::BTreeMap::<u8, String>::new();
+    let mut pictures = std::collections::BTreeMap::<(u8, u8), u8>::new();
+    for entry in &dictionary.maps {
+        let path = format!("{GAME_MODES_DIR}{}", entry.cfg_mode_name);
+        let Some(config) = super::game_data::config(files, &path)? else {
+            continue;
+        };
+        let refused = |cause: ConfigError| GameDataError(format!("{path}: {}", cause.0));
+        let mode = config.req("mode").map_err(refused)?;
+        let (making, ui) = (mode.get("match_making_params"), mode.get("ui"));
+        let project = making.and_then(|making| making.get("map_name")).and_then(ConfigValue::as_str).unwrap_or("");
+        if !files.has_project(project) {
+            continue;
+        }
+        let level: u8 = int(making, "map_id").map_err(refused)?;
+        let weather: u8 = int(making, "map_weather_id").map_err(refused)?;
+        let picture: u8 = int(ui, "loading_screen_id").map_err(refused)?;
+        let name = ui.and_then(|ui| ui.get("map_name")).and_then(ConfigValue::as_str).unwrap_or("");
+        if *names.entry(level).or_insert_with(|| name.to_owned()) != name {
+            return Err(GameDataError(format!("{path}: level {level} is named {name} and {}", names[&level])));
+        }
+        if *pictures.entry((level, weather)).or_insert(picture) != picture {
+            return Err(GameDataError(format!(
+                "{path}: level {level} weather {weather} shows loading screens {picture} and {}",
+                pictures[&(level, weather)]
+            )));
+        }
+    }
+    let mut text = String::from("list\tlevel:int\tweather:int\tname:String\tloading:int\n");
+    for ((level, weather), picture) in pictures {
+        text.push_str(&format!("maps\t{level}\t{weather}\t{}\t{picture}\n", names[&level]));
+    }
+    Ok(("Maps.tsv", text))
 }
 
 #[cfg(test)]

@@ -9,6 +9,130 @@ release that made it what it is now.
 
 ---
 
+## 13 Dec, 06:10 — TODO: the owner's words (update required)
+
+<!-- Revision 96 (026g-rev96), released 2026-12-13 06:10 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3794 Self-test: the screen-extent edit (0x1590AA) is no INSTALLS row
+- TODO: #3778 Release 96: one compact resources.db, old patches retired, unused content left out, lean patches
+- TODO: #3811 build-zip: no required patch over a base of the release's own revision
+- TODO: #3815 release: cached file sizes read through the base's cache link
+- TODO: #3817 build-server-db: the release's own base needs no patches-server copy yet
+- TODO: #3818 release: the swap's check asks /patches?base=<n> over a base
+
+## 13 Dec, 00:42 — TODO: the owner's words (update required)
+
+<!-- Revision 95 (026g-rev95), released 2026-12-13 00:42 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3776 Track the six resource-porter pipelines on v0.10b
+- TODO: #3782 Patch 385: what is held in first person glows where it is drawn
+- TODO: #3781 Hand-painted paints: text reads right in the game (engine's left-handed frame)
+- TODO: #3786 PvB drops: item levels 12, 13 and 14 at 40/40/20
+- TODO: #3780 Index server item parameters once for shop, loadout and reward lookups
+- TODO: #3641 Patch 358: a config key's CRC seed without its bit-by-bit reverse
+- TODO: #3732 Patch 382 hashes archive paths four bytes at a time
+- TODO: #3735 Patch 356: a static surface's UV records two vertices at a time
+- TODO: #3736 Patch 357: the streaming factor's ratio by selection, not a full sort
+- TODO: #3741 Patch 297: the turbulence's three noise axes share each octave's lattice
+- TODO: #3777 Patch 381 builds Vorbis decoder words in one pass
+- TODO: #3779 Reuse the projected surface extent instead of calling pow(x, 1)
+- TODO: #3787 Let TAA follow idle animation with a stationary camera
+- TODO: #3788 Add five Rising Sun appearances and the Five More Minutes crab dance
+- TODO: #3791 Add the Bundeswehr 35 L backpack as a lightweight level 10 item
+- TODO: #3792 Draw first-person scope reticles once after distortion
+- TODO: #3793 Record the Bundeswehr backpack for replay compatibility
+
+## 12 Dec, 07:15 — TODO: the owner's words (update required)
+
+<!-- Revision 94 (026g-rev94), released 2026-12-12 07:15 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3637 bots: the bot refactor's Phase 2, P2.1-P2.10 (tests out of the big files, imports by name; no behaviour change)
+- TODO: #3638 Quick slot: a restoring artefact's power climbs as it comes back
+- TODO: #3112 World check harness: a stack as large as the game's thread has
+- TODO: #2955 vostok-anomalies: the modes generator's maps_dict count as its list has it
+- TODO: #2341 build-content: every item with a ui_desc has the card keys the client reads at its start
+- TODO: #3591 Shorten the engine startup CPU frequency sample
+- TODO: #3710 Sights: every reticle at the screen's centre by the game's own alignment (Kriss Vector's Walther, Remington 700's Leupold)
+- TODO: #3718 Upgrade bench: the reload parts a gun's idle parks are not drawn
+- TODO: #3727 Patch 376: no Scaleform AMP server (no per-frame step on the render thread)
+- TODO: #3728 Patch 137: the statistics' two texture pool sums only while the statistics are drawn
+- TODO: #3716 Patch 372: a world's load without the items dictionary lookup
+- TODO: #3724 The players' overlap check reads the teams and the distance first (patch 371)
+- TODO: #3726 Patch 240: the AO stage's position pass only for a frame that reads it
+- TODO: #3729 Patch 224: the opaque forward stage never copies the scene
+- TODO: #3730 Engine stacks: the task pool's threads 1 MiB, named threads keep 2 MiB (#3617)
+- TODO: #3731 Patch 355: the cook's room keeps 24 MiB; three fixed arenas made in the rest (80 MiB of address space)
+- TODO: #3745 Patch 379: the archives' file tables in the multithreaded arena
+- TODO: #3749 Patch 326: the shadow cache's question answered from the caster
+- TODO: #3751 Patch 137: clear_streaming frees the records and proxies it drops; the update finds the records in their pool
+- TODO: #3753 Add Ariadne to the ASh-12 appearances
+- TODO: #3754 Patch 378: the menus' bitmaps and the hud's minimaps decoded when first drawn
+- TODO: #3757 TOZ-34 "Lefty": a hand-painted paint (3364), and painted.py for any weapon
+- TODO: #3759 Палессе · Three animal finishes across four level 15 models
+- TODO: #3760 PKP “One Short” · An Odesa cannery on the night shift
+- TODO: #3761 Five raven appearances and First Tide for six level 15 models
+- TODO: #3762 Рэшта · Small Change for the NeoStead 2000
+- TODO: #3763 bot-map-keys: re-recorded; #3576 moved tactics.rs's tests out (pure move), which moves SRC_TACTICS, no built tactics change
+- TODO: #3764 After Hours · The Last Bar, Route Zero and On Hold
+- TODO: #3747 re-kit: the login menu's movies and the movie cook's delete
+- TODO: #3767 VSS "Firebird": a hand-painted paint (3390) with a glow
+- TODO: #3639 resources-db: CRC-32 of archive files with crc32fast
+- TODO: #3640 resources-db: index an archive's files with one tree descent each
+- TODO: #3737 Replays: one pass to the clock note, key frame offsets taken while writing
+- TODO: #3738 mapdata: read map geometry straight from its packed records
+- TODO: #3742 bots: build the route index from each table's sorted runs
+- TODO: #3740 Maps and modes: the lobby names and draws them from data, no maps_dict counts
+- TODO: #3739 mapdata: write built arrays in batches, digest whole words
+- TODO: #3743 bots: ordered slab tests for sight rays that cannot meet a NaN
+- TODO: #3765 The Ferryman's Toll · A TOZ-34 appearance with a moonlit river
+- TODO: #3771 Speed up resource listings and cut packing memory by a third
+- TODO: #3733 Patch 360: renderer::sort_models in the same order, its keys read once, no call per compare (#3622)
+- TODO: #3772 Reuse archive index memory during client startup
+- TODO: #3770 Self-test: patch 355's cook room size is a deliberate game write
+
+## 11 Dec, 15:28 — TODO: the owner's words (update required)
+
+<!-- Revision 93 (026g-rev93), released 2026-12-11 15:28 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3543 Patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)
+- TODO: #3544 Quick-key checks: run the game's own bindings and walk (hold-keys, quick-slot-activity)
+- TODO: #3550 Patch 70: a baked texture is never streamed from a file that is not there
+- TODO: #3509 Remove capture_rig.py, a stray copy of capture.py from #3493
+- TODO: #3553 Wiki formulas: no "null" in a card's result (Fall, Overdose, Zones)
+- TODO: #3541 bots: refactor Phase 1, one mode seam (ModeRules, has_homes split, mode keys, HUD ledger; no behaviour change)
+- TODO: #3507 Patch 349: Reduce input lag with either renderer (0.69d0's Minimize input lag)
+- TODO: #3545 Patch 326 notes: stack depth, replay equality and timing
+- TODO: #3555 capture: the test's waiting pose has its burst step (the patches crate's tests compile again)
+- TODO: #3551 A resync's clock margin is its line's own, not 100 ms for every line
+- TODO: #3556 bots: the goal check's crossing test keeps its walk with the zones on all match shut, per start region
+- TODO: #3554 Antialiasing: the "2xTAA" choice is named "TAA"
+- TODO: #3552 Fast captures: session games, rests ended by events, the runner's capture class
+- TODO: #3547 Design note: clocks stay synchronous; a late input is bound by its game's own line
+- TODO: #3546 re-kit: the tracer slot of the bullet manager's engine (0.26g); 0.69's clock steering, controller tick and melee hit
+- TODO: #3558 Late inputs measured against a bound, not acted on
+- TODO: #3563 Settings: Reduce input lag with either renderer, a row of the Graphics tab
+- TODO: #3561 Patch 351: an own input after a long frame goes on the current tick and is sent
+- TODO: #3565 No vignette on match maps: the shade at the top of the picture no longer moves over the walls
+- TODO: #3562 Note: resyncs after line loss, and a history deep enough to put a game right
+- TODO: #3564 Patch 353: a game keeps 21 states of its world, a second, not 11
+- TODO: #3566 Patch 354: a late relay is played at its tick while the game keeps a state before it
+- TODO: #3567 VSSK Vychlop: penetration 0.72, VPS x1.1 (VPS as armour took it before the armour rolls were lowered)
+- TODO: #3578 The PT's bonuses on its card; Alt with the kit's round
+- TODO: #3580 Weapons roll stopping power +12/+15/+18 %; the formulas page shows what it does
+- TODO: #3579 12.7x54 PT: chambering speed +50 %, muzzle speed 540 m/s
+- TODO: #3582 Pierces row with the weapon's wall penetration roll, computed by the lobby
+- TODO: #3430 Bot maps: a query's parts and faces in the order of their content, not the trees'
+- TODO: #3583 bots: a route search's open list comes from a thread-local pool, cleared, and goes back when the search ends
+- TODO: #3584 Add optional 3D supersampling with native-resolution HUD
+- TODO: #3585 mapdata: built-keys.tsv re-recorded (#3521, #3535 and #3556 move SRC_TACTICS with match-time code; no built tactics file changes)
+- TODO: #3586 Read packed animation fields in contiguous windows
+- TODO: #3587 Port Close Combat for Free for All with 50 spawn points
+- TODO: #3588 Supply the Close Combat overhead render for the release website
+- TODO: #3589 M4A1 adds 0.7 dispersion per shot
+- TODO: #3435 Bot maps: memo jobs keyed by what they read (read-set keys)
+- TODO: #3592 simulation_changes: one next row
+- TODO: #3621 Revert #3430 and #3435 for release 93 (re-merged after it)
+
 ## 11 Dec, 06:01 — TODO: the owner's words (update required)
 
 <!-- Revision 92 (026g-rev92), released 2026-12-11 06:01 UTC. To be worded for players; what it shipped: -->

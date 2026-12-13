@@ -123,6 +123,24 @@ fn lint_only() {}"""
         self.assertEqual(c["#[cfg_attr(test, allow(dead_code))]"], T)
         self.assertEqual(c["fn lint_only() {}"], P)
 
+    def test_a_raw_string_ends_at_its_own_quote(self):
+        # Far into a file, a raw string with brackets in it: the module goes on past it (the end was searched from
+        # twice the raw string's offset, so the rest of the file was one string).
+        pad = "\n".join(f"fn pad_{n}() {{}}" for n in range(40))
+        src = pad + """
+#[cfg(test)]
+mod tests {
+    fn parses() {
+        let fire = from_str(r#"{"burst_pause": {}}"#);
+        let bytes = br"a{";
+    }
+    fn after_the_raw_strings() {}
+}
+fn production_after() {}"""
+        c = contexts(src)
+        self.assertEqual(c["fn after_the_raw_strings() {}"], TM)
+        self.assertEqual(c["fn production_after() {}"], P)
+
     def test_a_gated_let_runs_to_its_semicolon(self):
         src = """fn serve() {
     #[cfg(not(test))]

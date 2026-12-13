@@ -3,6 +3,141 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — Keeper gifts, Sponge and Rattle (#369)
+
+Keeper now draws Larkspur, Spring, Sponge
+and Rattle at 24% each and Onyx at 4% once per match. The new kinds have
+20 copies each in the hidden pool. The server rejects them in ordinary
+map anomalies. See [Keeper](notes/artefact-skills.md), [Sponge](notes/sponge.md)
+and [Rattle](notes/rattle.md).
+
+The Rust [Sponge](../crates/sponge/src/machine.rs) from #1280 now waits
+for contact throughout flight. No timer starts in the hand or on launch.
+The client and world validator use the same record parser. The burst
+uses a processed F1 attack and the gas anomaly sound. The cloud retains
+the 15-second duration and fire damage type of #1280. Rattle uses the
+native arena with its original sound rules and separate grey materials.
+
+`tools/check` passed the linked client checks for Keeper (`7692822c61eb`),
+Sponge (`83745e7d390f`) and Rattle (`fd24c3249ac7`). They exercised gift
+eligibility, early and late impacts, interrupted throws, waiting in hand
+and in flight, a pending contact across load, and the listener and carrier
+volumes. The pack checks read sponge@6 and rattle@5. Rebuilding sponge@6
+from the cached v5 produced identical files, including its mono Vorbis audio.
+The localization and content edit checks and the `sponge` and
+`artefact-carry` crates passed. The validator passed 180 tests. Its Clippy
+run stopped at the constant assertion in `hit_report.rs`. The client
+passed 922 tests with five ignored and the 19 existing Clippy errors.
+
+The linked client passed all 1,596 native deserialization guard cases.
+The world round-trip test passed all 60 combinations of startup, resync
+and player state. The late-join test passed with the input-list heap
+fixture and the Rust arena data mapped. The server resync test also
+failed on December 11 (match-server log `180cf2cc864b`), as did the
+golden data test (survarium log `0ac5f2c56f1b`). Five other web tests
+failed on sets, generated pages, weapon kits, bot settings and translations.
+
+Implementation and emulation only. Before merge, play a local match,
+listen to the burst, and check its recorded worlds in the corpus. No
+release or revision change.
+
+## 2026-12-13 — Synchronization design archive
+
+Preserved [the design and original call map](notes/sync_core.md) from #452 at
+`d50c8fcffe`, ten inferred names and missing calling convention notes for
+`insert_impl`, `erase_impl` and `tick_events`. Existing names on main take
+precedence. Compared the archived text and all 23 rows with the original
+branch. `lookup.py` found every new entry. `tools/check executable-report-native`
+passed on the archive branch (`b37aea2037e3`). T5 and T6 remain planned.
+The pacing prototype stayed on #452. No game session or release.
+
+## 2026-12-13 — One ragdoll voice per death across listeners
+
+Patch 196 now selects a single recording using the match ID, place and life
+start time. [Corpse shots](notes/corpse-shot-dark.md) keep the existing
+notice, range and once-per-death rule. The five paths and weights match
+`death-sound-021d@7` on disk, including the 12 Black Market entries out of
+400. No networking or simulation change.
+
+On top of `19cb2e35c7`, `tools/check ragdoll-native` passed (`5f23d850628c`).
+With different callback orders and ragdoll positions the shooter, victim
+and replay each requested the same scream, then the rare line on the next
+life, once apiece despite repeated input. Unicorn intercepted playback.
+`tools/check freeze-native` (`0f0fd251b767`) and `tools/check artefact-hunt-native`
+(`0bef841bd53c`) passed. `tools/check patches-crate` (`46b7966d965a`) had
+922 tests pass and five ignored. Clippy failed with the same 19 diagnostics
+at the same locations as the earlier TAA build (`38f8191f01cb`).
+
+Implemented and emulator-tested. No live match or release. The remaining
+in-game check is to compare nearby players' audio and the logged take
+number on the same death.
+
+## 2026-12-13 — One draw for first-person scope reticles
+
+A firing screenshot from the revision 94 balance client showed a doubled dot
+with motion blur and antialiasing off. The experimental EXE suppressed all
+early first-person forward draws. Patch 386 instead leaves just the reticle
+materials to the late pass. The glass, the first-person emission call in
+patch 385 and all world calls remain in place. [Draw order and material
+keys](notes/renderer-026g.md#92-other-passes-one-line-each).
+
+`tools/check first-person-occlusion` passed in Unicorn. The original and
+patched forward loop selected the expected surfaces in all six calls for
+eight material cases and four combinations of foreground flags. The
+existing seven visibility cases passed too. The asset check found the
+same dot material in ten collimators and the same grid and red centre
+in nine magnified scopes in `weapon-modules@50`.
+
+`tools/check patches-crate` reported 915 passed, five ignored and one
+failure. `artefact_skills.rs:814` got 786250 instead of 820125, also seen
+before this change in the December 12 check log `74a9deeb17ab`. Running
+the skipped Clippy step separately with warnings denied reported existing
+diagnostics, including the test module preceding TAA helpers. None pointed
+to the new code. No in-game verification of this narrower change or release.
+
+## 2026-12-12 — Five More Minutes, moving artwork
+
+Local match 0x6d85b647 on level_08/day_4 reached play with the
+every-third-headshot client and eleven bots. The owner saw the whole
+skin blur on the moving poses. The original 4096² sheet exceeded the
+largest texture pool. The revised packs use 2048², keep the diffuse
+sample outside the moving regions and use it everywhere while the
+sheet streams in. Built with `risingsun/dance.py`. The updated shader
+has not been tried in game. No release.
+
+## 2026-12-12 — Five More Minutes, every third headshot
+
+The HUD now uses the existing cause icon’s low byte and the local
+player’s spawn time. Each third confirmed headshot kill in a life
+starts the dance. Death and match start clear progress and motion.
+This affects presentation only. The local revision 94 preview is in
+`private/five-more-minutes-bots`. No release.
+
+`tools/check kill-feed-once` passed on its own after a concurrent
+archive build failed. In `tools/check patches-crate weapon-bake-coordinates
+kill-feed-once`, the four crab tests passed and the linked renderer
+fixture saw the third and sixth headshots, stale and duplicate events,
+bakes and death. The suites still hit the earlier skill timing failure
+(915 passed, 1 failed, 5 ignored) and the separate camo fixture’s
+unmapped read. Clippy reproduced the existing diagnostics. Live visual
+confirmation of the third headshot remains open.
+
+## 2026-12-12 — Five More Minutes
+
+The [crab dance](notes/weapon-camo.md#the-crab-dance) uses the existing HUD
+line and G-buffer callbacks. Only local presentation changes. The two Rust
+timing tests pass. The linked client passed `kill-feed-once` and the renderer
+fixture in `check_weapon_bake_coordinates_026g.py`. A synthetic local kill
+selected both directions and expired. A repeat, a self kill, another player’s
+kill, world draws and decal overrides left the expected texture in place.
+DXVK created all 184 updated pixel programs. No match or release yet.
+
+The rest of `weapon-bake-coordinates` stops in `check_weapon_camo_026g.py`
+at an unmapped read. The same read, the artefact skill timing assertion,
+the Clippy diagnostics and four web tests also fail on unmodified
+`7f8921edb9`. The two Rust suites had 911 and 913 passes respectively
+before and after this change, one failure each and five ignored each.
+
 ## 2026-12-09 — The oxygen tank has no quick key
 
 Patch 254 now never counts the back slot in the inventory walk, so the tank has

@@ -1017,15 +1017,41 @@ def test_rust_hooks(original, image, before):
     for h in hooks_026g.hooks(exe=hooks_026g.original_reader(original)):
         if h["kind"] == "lohook":
             entry = linked.symbols[h["entry"]]
-            texts = [text for _, _, text in ndisasm(image.read(entry, 0x80), entry)]
+            listing = ndisasm(image.read(entry, 0x80), entry)
+            texts = [text for _, _, text in listing]
+            if h.get("gate"):
+                # The inactive path restores flags and replays the site.
+                # The active path restores flags before the standard save.
+                gate = linked.symbols[hooks_026g.gate_name(h)]
+                head, texts = texts[:6], texts[6:]
+                replay = branch_target(head[4])
+                if (head[:2] != ["pushf", f"cmp byte [{gate:#x}],0x0"]
+                        or not head[2].startswith(("jnz ", "jne ")) or branch_target(head[2]) != listing[5][0]
+                        or head[3] != "popf" or head[5] != "popf" or not head[4].startswith("jmp ")
+                        or not replay or image.read(replay, len(h["original"])) != h["original"]):
+                    bad.append(f"{h['site_name']}: {h['entry']} does not gate the save on {gate:#x}")
             if h.get("only"):
                 # `only`: the register tested against its bit set, nothing saved, before the prologue
-                _, reg, _ = h["only"]
+                reg = h["only"].register
+                if index := h["only"].index:
+                    # Check the scratch save and common restore, then audit the bit test.
+                    end = 1 + len(index.instructions())
+                    if (texts[1:4] != ["push eax", f"mov eax,{index.element}", f"sub eax,{index.base}"]
+                            or texts[end + 3] != "pop eax" or not texts[end + 1].startswith(("jnc ", "jae "))
+                            or branch_target(texts[end + 1]) != listing[end + 3][0]):
+                        bad.append(f"{h['site_name']}: incorrect array index filter")
+                    texts = texts[:1] + texts[end:end + 3] + texts[end + 4:]
                 only = linked.symbols[h["entry"] + "_only"]
                 head, texts = texts[:8], texts[8:]
                 if (head[0] != "pushf" or head[1] != f"cmp {reg},0x100" or head[3] != f"bt [dword {only:#x}],{reg}"
                         or [head[5], head[7]] != ["popf", "popf"] or not head[6].startswith("jmp ")):
                     bad.append(f"{h['site_name']}: {h['entry']} does not test {reg} against {h['entry']}_only first")
+            if h.get("filter"):
+                target = linked.symbols[h["filter"]]
+                head, texts = texts[:6], texts[6:]
+                if (head[:2] != ["pushf", f"call {target:#x}"] or not head[2].startswith("jc ")
+                        or head[3] != "popf" or not head[4].startswith("jmp ") or head[5] != "popf"):
+                    bad.append(f"{h['site_name']}: missing native filter or flags restore")
             if texts[:5] != prologue or f"call {linked.symbols[h['shim']]:#x}" not in texts:
                 bad.append(f"{h['site_name']}: {h['entry']} is no lohook entry calling {h['shim']}")
     on_demand = [h for h in hooks_026g.hooks(exe=hooks_026g.original_reader(original)) if h.get("on_demand")]
@@ -1090,7 +1116,12 @@ def test_rust_code(original, image, before):
         if x["module"] == "image" and x["field"] in ("baker", "baker_ages"):
             game_flags.update({x["offset"] + f["offset"]: f'{x["field"]}.{f["field"]}' for f in engine_026g.fields()
                                if f["kind"] == x["target"] and f["of"] != "size"})
-    inside = lambda a: any(d.va <= a < d.va + d.size for d in data) or a in shared_fields or a in game_flags
+    # patch 355's size of the cook's room, the bytes the cook keeps (cook_room.rs)
+    for x in engine_026g.fields():
+        if x["module"] == "image" and x["field"] == "cook":
+            game_flags.update({x["offset"] + f["offset"]: f'cook.{f["field"]}' for f in engine_026g.fields()
+                               if f["kind"] == x["target"] and f["field"] == "room_bytes"})
+    inside =lambda a: any(d.va <= a < d.va + d.size for d in data) or a in shared_fields or a in game_flags
     check(all(inside(a) for a in absolute),
           f"its stores to absolute addresses ({len(absolute)}) are all in its own data and state ({', '.join(own)}), or fields of "
           f"an older patch's state it shares (`.srpd`: {', '.join(f'{b:#x} {k}' for b, k in shared)}), or a flag "

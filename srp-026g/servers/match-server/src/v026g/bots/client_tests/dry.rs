@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use super::*;
+use super::{At, Body, Frame, Link, Output, Owner, Provenance, Runner, Size, Step, Todo, group_of};
 use crate::v026g::bots::view::Place;
 
 /// A frame with the owner (place 0, team 0) and no bots, batteries or notes: the starting point of a made-up match.

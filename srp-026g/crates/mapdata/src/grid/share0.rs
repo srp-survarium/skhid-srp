@@ -1,4 +1,4 @@
-//! [body physics S5d] The share-0 sprint links no client variant makes ([`super::Body::share0_drop`]).
+//! [body physics S5d] The share-0 sprint links no client variant makes (`share0_drop`).
 //!
 //! A sprint press lands only when each of the client's sprint variants does: the supporting leg (the selector's
 //! `m_right_leg_is_supporting`, +50h, read at 0x3371F3) and the first air frame (the prepare's phase, 0x3375A0). The bot does not
@@ -55,14 +55,19 @@ impl WalkGrid {
             }
             let (a, b) = (self.position(l.from), self.position(l.to));
             let n = Neighbour { lead: 0.0, side: l.aim.side_m(), turn: l.aim.turn_rad(), dy: 0.0, fastest: false };
-            let flights = crate::motion::flights::press_flights(world, s, a, l.press_way(a, b), kind, lead.metres(), n, kits, self.fall_ground());
-            // A press whose run-up does not fit here is not judged (43 in the census): it stays.
-            Some(flights.is_none_or(|flights| {
-                flights.iter().any(|steps| {
-                    jump::landing_and_rest(steps, |f| f.on_ground)
-                        .is_some_and(|(_, rest)| rest.feet.distance_xz(b) <= LAND_FLAT_M && (rest.feet.y - b.y).abs() <= LAND_DY_M)
+            // [tie-safe] Settled: a link a variant rests on the landing of in one order of a tie's contacts and none in the other
+            // has none (it goes).
+            let rests = || {
+                let flights = crate::motion::flights::press_flights(world, s, a, l.press_way(a, b), kind, lead.metres(), n, kits, self.fall_ground());
+                // A press whose run-up does not fit here is not judged (43 in the census): it stays.
+                flights.is_none_or(|flights| {
+                    flights.iter().any(|steps| {
+                        jump::landing_and_rest(steps, |f| f.on_ground)
+                            .is_some_and(|(_, rest)| rest.feet.distance_xz(b) <= LAND_FLAT_M && (rest.feet.y - b.y).abs() <= LAND_DY_M)
+                    })
                 })
-            }))
+            };
+            Some(crate::controller::ties::settled(crate::controller::ties::Site::Share0, 2, rests, |_, _| false))
         });
         let mut stats = Share0Stats::default();
         let kept = links
@@ -83,7 +88,7 @@ impl WalkGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, LinkKind, OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{Body, LinkKind, STANDING_JUMP_M};
     use crate::{Triangle, Vec3, WalkerBehaviour};
 
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
@@ -105,10 +110,10 @@ mod tests {
     /// from where every variant comes to rest goes; a link not at share 0, or not a sprint, is not judged.
     #[test]
     fn a_share0_sprint_link_goes_only_where_no_variant_rests_on_its_landing() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let tris = block();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let (caster, s) = body.controller();
         let world = Collision::build(&tris).with_caster(caster);
         let made = grid

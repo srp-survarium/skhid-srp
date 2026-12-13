@@ -1,0 +1,48 @@
+# The loading screen's picture by `ui.loading_screen_id` (a game mode config's): the lobby's library
+# bitmap pictures/<name> (LobbyMenu.set_loading_level). The rooms draw a map with its configs' picture,
+# its tile bitmaps/<name>Tile (RoomsLook.renderClass, by the game data's table Maps), and the site's match
+# lists cut the same (srp-026g/scripts/wiki/build_icons.py). A number without a row has no picture.
+list	id:int	name:String
+PICTURES	0	Level1_day
+PICTURES	1	Level2_day
+PICTURES	2	Level3_day
+PICTURES	3	Level3_evn
+PICTURES	4	Level3_rain
+PICTURES	5	Level4_day
+PICTURES	6	Level1_rain
+PICTURES	7	Level1_evn
+PICTURES	8	Level2_rain
+PICTURES	9	Level2_evn
+PICTURES	10	Level4_rain
+PICTURES	11	Level4_evn
+PICTURES	12	Level5_day
+PICTURES	13	Level5_rain
+PICTURES	14	Level5_evn
+PICTURES	15	Level6_day
+PICTURES	16	Level6_rain
+PICTURES	17	Level6_evn
+PICTURES	18	Level7_day
+PICTURES	19	Level7_rain
+PICTURES	20	Level7_evn
+PICTURES	21	Level8_day
+PICTURES	22	Level8_rain
+PICTURES	23	Level8_evn
+PICTURES	24	Level8_night
+PICTURES	25	Level8_prerain
+PICTURES	26	Level9_day
+PICTURES	27	Level9_evn
+PICTURES	28	Level9_rain
+PICTURES	29	Level_v011e
+PICTURES	30	Level_v069d_rudnya
+PICTURES	31	Level_cs_mp_bath
+PICTURES	32	Level_cs_mp_military_1
+PICTURES	33	Level_cs_training_camp
+PICTURES	34	Level_cs_mp_rembasa
+PICTURES	35	Level_soc_ug_station
+PICTURES	36	Level_soc_ug_depository
+PICTURES	39	Level_cs_mp_firestation
+PICTURES	40	Level_v011e_chemical
+PICTURES	41	Level9_day
+PICTURES	42	Level9_evn
+PICTURES	43	Level9_rain
+PICTURES	44	Level_cop_close_combat

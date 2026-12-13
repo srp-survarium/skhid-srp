@@ -27,6 +27,8 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / 'remodel-069'))
 import sidecar as remodel  # noqa: E402
+sys.path.insert(0, str(HERE))
+from hand_painted import hand_painted  # noqa: E402
 
 KEPT = ('replaceable_suppressor', 'fixed', 'bone_map', 'aim_069', 'optic')
 # Paints whose bundled parts make another gun of the weapon: the KS-23M "Catbird"'s long barrel and
@@ -83,6 +85,8 @@ def main():
         rows = list(csv.DictReader((line for line in stream if not line.startswith('#')), delimiter='\t'))
     for row in rows:
         paint, host = row['body'], donor_of[row['weapon']]
+        if hand_painted(paint):
+            continue  # hand-painted: no 0.69d0 item; laid over the port's packs (painted.py, ariadne/build.py)
         if paint in spec['guns']:
             if paint in PLAIN:
                 plain[paint] = {'item': host, **PLAIN[paint]}

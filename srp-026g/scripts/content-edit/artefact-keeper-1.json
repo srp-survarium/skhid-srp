@@ -1,5 +1,5 @@
 {
- "_about": "Keeper of the Artifacts' hidden anomaly on every map (docs/notes/artefact-skills.md; scripts/artefact-keeper/make_edit.py made this list): one generic_anomaly_core a project, srp/artefact_keeper/pool, with no container, energy off and one empty state, and a pool of 20 dormant artefacts of each Keeper kind (Larkspur 54, Onyx 76, Spring 74) that only exe patch 109 takes from. Changes the simulation (simulation_changes.tsv).",
+ "_about": "Keeper of the Artifacts' hidden anomaly on every map (docs/notes/artefact-skills.md; scripts/artefact-keeper/make_edit.py made this list): one generic_anomaly_core a project, srp/artefact_keeper/pool, with no container, energy off and one empty state, and a pool of 20 dormant artefacts of each Keeper kind (Larkspur 54, Onyx 76, Spring 74, Sponge 758, Rattle 759) that only exe patch 109 takes from. Changes the simulation (simulation_changes.tsv).",
  "append_entry": [
   {
    "files": [
@@ -164,7 +164,8 @@
     "projects/v010b_cs_training_camp/day_4/client_project",
     "projects/v010b_soc_ug_depository/day_4/client_project",
     "projects/v010b_soc_ug_station/day_4/client_project",
-    "projects/v010b_cs_mp_firestation/day_4/client_project"
+    "projects/v010b_cs_mp_firestation/day_4/client_project",
+    "projects/v010b_cop_close_combat/day_4/client_project"
    ],
    "expected_counts": [
     263,
@@ -328,7 +329,8 @@
     43,
     15,
     15,
-    16
+    16,
+    11
    ],
    "list": "client_objects",
    "unique_key": "full_name",
@@ -393,6 +395,14 @@
      },
      {
       "dict_id": 74,
+      "count": 20
+     },
+     {
+      "dict_id": 758,
+      "count": 20
+     },
+     {
+      "dict_id": 759,
       "count": 20
      }
     ],

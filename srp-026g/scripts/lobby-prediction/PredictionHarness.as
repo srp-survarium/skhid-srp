@@ -835,6 +835,37 @@ package
          answer("K1;1");
          require(rebuilt(confirmed) == 0,"the upgrade's answer, as guessed: nothing drawn again (" + rebuilt(confirmed) + ")");
          require(inventory.itemsTileList.dataProvider == listedCraft,"the upgrade's answer, as guessed: the list not made again");
+
+         // Sell duplicates (InventoryList.onSellDuplicatesYes): five sales sent at once, each with
+         // its mark, the list made again once; each sale's server state and answer draw it no more.
+         var sold:Array = [320,321,322,323,324];
+         var draws:int = 0;
+         profile.inventoryDrawn = function():void
+         {
+            draws++;
+         };
+         calls.length = 0;
+         var listedSale:* = inventory.itemsTileList.dataProvider;
+         Profile.sellAll(sold.map(function(id:int, i:int, a:Array):Object
+         {
+            return Profile.sale(id,1,25,false,0);
+         }));
+         require(calls.length == 2 * sold.length && calls[0] == "sell_ok_clicked,320,1" && calls[1] == "request_players_range," + MARK + ",1","five sales: each sent with its mark (" + calls.join("|") + ")");
+         require(draws == 1 && inventory.itemsTileList.dataProvider != listedSale,"five sales: drawn once (" + draws + ")");
+         require(sold.every(function(id:int, i:int, a:Array):Boolean
+         {
+            return inventory.getInventoryItem(id) == null;
+         }),"five sales: gone at once");
+         listedSale = inventory.itemsTileList.dataProvider;
+         var left:Array = confirmed;
+         for each(var soldId:int in sold)
+         {
+            left = without(left,soldId);
+            profile.fillInventory(deep(left));
+            answer("K1;1");
+         }
+         require(inventory.itemsTileList.dataProvider == listedSale,"five sales' answers: the list not made again");
+         profile.inventoryDrawn = null;
          trace("PREDICTION work per press checked");
       }
 

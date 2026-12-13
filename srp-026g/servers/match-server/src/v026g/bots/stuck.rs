@@ -68,6 +68,7 @@
 use mapdata::Vec3;
 
 use super::dead_links::FailedKind;
+use super::geom::flat_to_segment_sqrt;
 use super::hazards::ZoneSet;
 use super::path::Route;
 use super::tuning::UnstickTuning;
@@ -174,19 +175,11 @@ pub fn walk_crossed(p: Vec3, q: Vec3, before: Vec3, feet: Vec3) -> bool {
             let proj_feet = (feet.x - p.x) * ux + (feet.z - p.z) * uz;
             proj_before <= step_len * 0.5
                 && proj_feet >= step_len - WALK_REACHED_M
-                && (proj_feet >= step_len + WALK_BEYOND_M || flat_to_segment(q, before, feet) <= WALK_LANDING_M)
+                && (proj_feet >= step_len + WALK_BEYOND_M || flat_to_segment_sqrt(q, before, feet) <= WALK_LANDING_M)
         }
         && (before.y - p.y).abs() < WALK_PASSED_UP_M
         && (feet.y - q.y).abs() < WALK_PASSED_UP_M
-        && flat_to_segment(middle, before, feet) < WALK_PASSED_M
-}
-
-/// The flat distance from `point` to the segment `a` -> `b`, m.
-fn flat_to_segment(point: Vec3, a: Vec3, b: Vec3) -> f32 {
-    let (dx, dz) = (b.x - a.x, b.z - a.z);
-    let len2 = dx * dx + dz * dz;
-    let t = if len2 > 0.0 { (((point.x - a.x) * dx + (point.z - a.z) * dz) / len2).clamp(0.0, 1.0) } else { 0.0 };
-    ((a.x + dx * t - point.x).powi(2) + (a.z + dz * t - point.z).powi(2)).sqrt()
+        && flat_to_segment_sqrt(middle, before, feet) < WALK_PASSED_M
 }
 
 /// [held fail-fast] A walk step the body was held at is shut to its searches this long, ms: a jump's landing's time

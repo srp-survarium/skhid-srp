@@ -20,7 +20,10 @@
 //! - One bot per container (its slot); a personality of the sneak family
 //!   takes it most.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Explain, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Score, SlotKey, Step, TargetRef,
+    Vec3, considerations, goals,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::nav_log;
 use crate::v026g::bots::routes::RouteRole;
@@ -608,6 +611,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Go, Place};
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;

@@ -21,7 +21,9 @@
 //! The other side of it, a team that can no longer respawn, plays it safe:
 //! its aggression is held low by the commander (`Bots::commander`).
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, goals,
+};
 use crate::v026g::bots::know::Track;
 use crate::v026g::bots::nav_log;
 
@@ -422,6 +424,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> 
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{CheatKind, Percept, Source};

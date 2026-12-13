@@ -32,7 +32,8 @@ Tags are the notes': **PROVEN** (read in the exe at the address given),
   client can give the first world and every resync world. client_patch.md
   §2.
 - A tick is 50 ms. The client's event horizon is `max_ping_time_in_ms` + 250
-  = 500 ms; it keeps 11 history items.
+  = 500 ms; it keeps 11 history items (21 with client patch 353, the
+  horizon the same).
 - The roster is fixed by the static info (0xE4): always 20 profiles, N of
   them real. Players are put in with 0xE9 and taken out with 0xEA.
 

@@ -12,7 +12,7 @@ kind, Buckshot and Slug (its players switch between them).
   threshold. The VSSK with 12.7x54 VPS (P 0.84) gets through stone.
 - **The value:** the material and the damage kept after it, `Concrete · 44%`: k = 1 - q^3 (2 - q), q = A / P (exe
   patch 175) against that material, 100 % at A = 0, rounded to a whole percent. Computed per
-  weapon and round at the content build (P = bullet_pierce x k_arp, single precision).
+  weapon and round by the lobby (P = bullet_pierce x k_arp, single precision; below).
 - **Weapon card only.** The ammo card keeps its own armour piercing stat, no Pierces row.
 - **The card (normal view):** one row, `Pierces: <material> · <percent>`, of the weapon's best round:
   the harder material, then the higher percent. Compared with the other card's best, in the card's
@@ -68,33 +68,43 @@ with `Concrete · 52%` beside it does not fit the card's line). The value `st_sr
   to the round's `pierce_dispersion_angle` x the material's `k_pierce_dispersion`. No thickness, no
   angle of incidence. PROVEN.
 - With exe patch 317 (client_patch.md 3.137) a weapon's bullets weigh A as A / (1 + w), w its cooked
-  `parameters/srp_wall_pierce` (the wall penetration rolls 2112-2114, weapon-rolls.md); the card's line
-  takes the config's w (0), not an item's rolls.
+  `parameters/srp_wall_pierce` (the wall penetration rolls 2112-2114, weapon-rolls.md); the card
+  takes the item's w, its config's and its rolls' (since 2026-12-11); patch 342 adds the round's r.
 - After a wall the bullet's damage and P are also re-derived from its new speed
   (`update_bullet_position` 0x32EE90, found for the calculator): the damage left can be below k x D.
   The card's percent is k, the try_pierce factor, not that figure.
 
 ## How it reaches the card
 
-- `scripts/content-edit/pierce-line-1.json`, an edit row of `release/content.tsv`: UI property
-  174 (not comparable: no bar) and, on each round the item dictionary pairs with a weapon
-  (`items_compatibility`), a `ui_desc/props_list` line 174 `<weapon dict_id>:<rank>:<key>:<percent>
-  ...`, one entry per weapon (the 12.7x54 VPS: `... <VSSK's id>:6:st_srp_pierce_stone:31 ...`; the
-  rank the tier's place in the list, 0 glass .. 6 stone, so the order is the data's; at most 505
-  bytes, a string the exe hands the movie as it is, 0x28709C). `content_edit.py` (`pierce_lines`)
-  computes it from the files as the rows above leave them (weapon-stats.tsv, ammo.tsv, packs), the
-  tiers' armour read from `game_materials/game.materials` by material name (refused when a material
-  is gone or the tiers' armour no longer rises).
-- **The weapons get no line:** a weapon config cannot grow. The client rebuilds an upgraded item's
-  config in a fixed arena of 565 entries (`tables.rs` `MAX_CONFIG_ENTRIES`, exe 0x358AA0; 566 since every
-  weapon holds `parameters/srp_wall_pierce`, weapon-rolls.md), and the Remington 700s, the SV-98, the KS-23M and the Neosteads are within 3 entries of it (a line is 3);
-  the first build with weapon lines stopped there (SV-98 566).
-- `release/build-content` (`pierce_check`) computes every line again from the final files and stops
-  when one differs, is missing, or is on a round outside the list's files: a row added after it that
-  retunes a gun, a round or a material, or adds one, cannot leave a stale card.
+- **One rule, in the lobby (since 2026-12-11).** `PierceLine.of(weapon, round, roll)` in the lobby
+  movie computes the row for a weapon and a round with the rule above, in single precision as the
+  game: P = single(bullet_pierce x k_arp); each tier's armour weighed single(A / factor), factor =
+  (1 + w) + r, w the weapon's cooked share (its config's `parameters/srp_wall_pierce` plus `roll`,
+  the sum of its modifications' line 192: the wall penetration rolls 2112-2114), r the round's
+  `data/srp_wall_pierce`; the hardest tier with A' = 0 or P > A', and round(100 k). Nothing else
+  computes it: the content build no longer does (`pierce-line-1.json`, its line 174 on every round
+  and build-content's `pierce_check` are gone).
+- **Its inputs** are two tables the lobby is built with (`flash/lobby_menu/movie.json`, `derived`),
+  made by `srp-lobby-tables` (`survarium::v026g::damage::lobby_pierce`) of the final game files at
+  every build of the movie (`release/build-content`, `tools/test-patch`), so a retune of a gun, a
+  round or a material, or a new one, reaches the card with no list to keep:
+  - `WallTiers`: rank (0 glass .. 6 stone), text key and armour of each tier. The tier list
+    (material and text) is `WALL_TIERS` there; the armour is the material's `physic/armor` in
+    `game_materials/game.materials`, and the build stops when a material is gone or the tiers'
+    armour is not 0 and rising.
+  - `BulletPierce`: for every item of the dictionary whose config has `parameters/bullet_pierce`
+    (`weapon`) or `data/k_arp` (`round`), that number and its wall share (`srp_wall_pierce`, 0
+    without the key).
+- **Which roll:** the weapon's own modifications, as the card's other rolls: `item.modifiers`
+  without Alt, `UpgradeWindow.withFitted` held Alt. A shop item has none, so it reads as the config.
+  Held Alt the row is the kit's round's (`MatchEffects.roundOf`, alt-weapon-stats.md) with the
+  weapon's roll.
+- Checked once (2026-12-11) against the content build's line 174 on the players' files (the stock
+  db and patches up to 92): all 173 weapon-round pairs of the dictionary gave the same tier and
+  percent with no roll.
 - The lobby movie: `WeaponDetails` reads the weapon's rounds once (`ItemFactory.getList`, the
-  dictionary's pairs; each round's descriptor lines 21, 22, 163, 165 and its 174 entry for this
-  weapon, `PierceLine.forWeapon`); `roundStats` says what each of the four stats is for a round
+  dictionary's pairs; each round's descriptor lines 21, 22, 163, 165 and its Pierces for this
+  weapon with its roll, `PierceLine.of`); `roundStats` says what each of the four stats is for a round
   (damage and armour piercing the weapon's card number x the round's, whole). Bullet speed and
   Pierces are its detail rows, after Minimum damage: the best round's, compared by value
   (`PierceLine.score` = rank x 1000 + percent). A shotgun of both kinds (`kindsOf`), alone or
@@ -146,9 +156,9 @@ premium, SPAS-12, TOZ-34, TOZ-66, Vepr-12 and its premium); the KS-23M fires buc
   (450 m/s green, Plywood · 19% red against the gun's best), the bars with the slug's numbers
   compared, nothing padded; a shotgun of one kind its best; a harder material over more damage
   kept (VPS Stone · 36%
-  over PT Concrete · 100%), the same material by percent, equal and Ctrl neutral, a missing side a
+  over PT Concrete · 92%), the same material by percent, a wall penetration roll (+10 %: 7N22
+  Concrete · 85% over 81%; added 2026-12-11 with the fixture given as BulletPierce and WallTiers
+  rows, not run yet),
+  equal and Ctrl neutral, a missing side a
   dash, no row without the data, no row on the ammo card, no bar.
-- `content-edit/test_content_edit.py`: the lines by weapon, P = A not through (0.2 x 1.0 at brick's
-  0.2), the VSSK's VPS through stone at 31 % and PT stopped at stone, no weapon or unpaired round
-  touched, tiers out of order refused.
 - Not seen in the game.

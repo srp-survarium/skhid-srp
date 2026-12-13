@@ -70,3 +70,33 @@ order = 2
 site = "replay.options_read"
 handler = "on_replay_options"
 order = 2
+
+[[hook]]
+site = "render_window.targets_size"
+handler = "on_targets_size"
+install = "on_demand"
+
+[[hook]]
+site = "render.output_set"
+handler = "on_output_set"
+install = "on_demand"
+
+[[hook]]
+site = "gbuffer.depth_texture"
+handler = "on_depth_texture"
+install = "on_demand"
+
+[[hook]]
+site = "render.present_stage"
+handler = "on_present_stage"
+install = "on_demand"
+
+[[hook]]
+site = "render.scene_dimensions"
+handler = "on_scene_dimensions"
+install = "on_demand"
+
+[[hook]]
+site = "render.output_setup"
+handler = "on_output_setup"
+install = "on_demand"

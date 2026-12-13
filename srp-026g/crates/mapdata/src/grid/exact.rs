@@ -1,4 +1,6 @@
-//! Exact-distance erosion ([`Erosion::Exact`]).
+//! Exact-distance erosion: after the erosion rounds, every floor a wall comes nearer to than the radius less a quarter of a
+//! cell ([`WalkGrid::exact_clearance`]), measured exactly on the ground (A84 item 13: a floor 0.25 m from a post in a 0.65 m
+//! opening).
 //!
 //! The erosion rounds of [`WalkGrid::erode`] work on cells: a floor goes when a wall is in a cell beside it
 //! along a side, so a wall standing diagonally to a floor's cell (a post's corner) or a face at the far edge
@@ -35,7 +37,7 @@ pub(super) struct Walls {
 pub(super) enum WallFaces {
     /// Not a `walk` face (always ground to the slope test): the exact erosion's walls.
     NotWalk,
-    /// Any walker behaviour ([`Body::drop_room_walk_faces`]).
+    /// Any walker behaviour (`drop_room_walk_faces`).
     AnyWalker,
 }
 
@@ -268,13 +270,13 @@ const EXACT_SLACK_CELLS: f32 = 0.25;
 const CAP_SLABS: usize = 32;
 
 impl WalkGrid {
-    /// How far a floor is kept from a wall by [`Erosion::Exact`], metres: the body's radius less
+    /// How far a floor is kept from a wall by the exact erosion, metres: the body's radius less
     /// [`EXACT_SLACK_CELLS`] of a cell.
     pub fn exact_clearance(&self) -> f32 {
         (self.body.radius - EXACT_SLACK_CELLS * self.cell).max(0.0)
     }
 
-    /// How near a wall may come to a walk-off's way ([`Body::drop_room`]), metres: the radius less half a cell. The way runs between
+    /// How near a wall may come to a walk-off's way (`drop_room`), metres: the radius less half a cell. The way runs between
     /// cell centres; a body walks off anywhere across its take-off's cell, up to half a cell aside of that line. With the radius
     /// less a quarter ([`Self::exact_clearance`]) the live bodies walked off 9 of the cut links (45 times; walls 0.19-0.29 m from
     /// the way at Tarakanovsky Fort); with half a cell 4 (14 times, all at one spot), and the cut take-offs had a live stuck note
@@ -337,7 +339,7 @@ impl WalkGrid {
             if !self.capsule_meets(walls, x, z, feet, self.body.stand_height) {
                 continue;
             }
-            if !self.body.crouch_only_floors || self.capsule_meets(walls, x, z, feet, self.body.crouch_height) {
+            if self.capsule_meets(walls, x, z, feet, self.body.crouch_height) {
                 alive[a] = false;
                 removed += 1;
             } else {
@@ -347,7 +349,7 @@ impl WalkGrid {
         (removed, crouch_only)
     }
 
-    /// Takes away the walk-offs ([`Body::drop_room`]) a wall blocks: a Drop link, or a GapDrop walked off ([`gap::Takeoff::WalkOff`]),
+    /// Takes away the walk-offs (`drop_room`) a wall blocks: a Drop link, or a GapDrop walked off ([`gap::Takeoff::WalkOff`]),
     /// whose way from the take-off's centre to the landing, or [`WALK_OFF_REACH_M`] on where the landing is nearer (the edge holds the
     /// capsule until there), comes nearer than [`Self::walk_off_clearance`] to a wall ahead of the take-off ([`Walls::nearest_ahead`])
     /// between a step over the take-off (stepped over) and the crouched height (a crouched body passes under what is higher). The
@@ -381,14 +383,14 @@ impl WalkGrid {
     }
 
     /// The wall nearest to the floor centre (`x`, `z`) at feet height `y`, among those within `limit` metres on the ground: its distance and
-    /// triangle, for the audit of a neck ([`Erosion::Exact`] takes the floors nearer than [`Self::exact_clearance`]). Builds the walls of
+    /// triangle, for the audit of a neck (the exact erosion takes the floors nearer than [`Self::exact_clearance`]). Builds the walls of
     /// `triangles` for every call: for a few points, not a sweep.
     pub fn nearest_wall(&self, triangles: &[Triangle], x: f32, z: f32, y: f32, limit: f32) -> Option<(f32, [Vec3; 3])> {
         let walls = Walls::new(triangles, self.x0, self.z0, self.cell, self.nx, self.nz);
         walls.nearest_wall(x, z, y + self.body.step, y + self.body.stand_height, limit)
     }
 
-    /// How many floors of the grid have a wall of `triangles` (the walls [`Erosion::Exact`] erodes by) nearer than
+    /// How many floors of the grid have a wall of `triangles` (the walls the exact erosion erodes by) nearer than
     /// `radius` metres: the audit of a grid, built either way. Also the nearest one, metres (`f32::MAX` when none
     /// is within `radius`).
     pub fn floors_near_walls(&self, triangles: &[Triangle], radius: f32) -> (usize, f32) {
@@ -440,32 +442,25 @@ mod tests {
     }
 
     /// A post's corner leaves floors nearer than the radius to the cell rounds (the one diagonal to it 0.18 m
-    /// from the corner); the exact pass takes every floor nearer than its clearance, and no other: the floor
-    /// 0.375 m from a face (the radius less a hair) stays.
+    /// from the corner, `BuildStats::exact_eroded`); the exact pass takes every floor nearer than its clearance, and no other:
+    /// the floor 0.375 m from a face (the radius less a hair) stays.
     #[test]
     fn the_exact_pass_takes_the_floors_nearer_a_post_than_its_clearance() {
         let mut tris = floor(0.0, 0.0, 10.0, 10.0, 0.0).to_vec();
         tris.extend(post(5.0, 5.0, 0.5));
-        let build = |erosion| {
-            let body = Body { erosion, ..Body::default() };
-            WalkGrid::build(&tris, AREA, 0.25, body)
-        };
-        let (cells, exact) = (build(Erosion::Cells), build(Erosion::Exact));
+        let (exact, stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body::default());
         let clearance = exact.exact_clearance();
         assert!((clearance - (0.38 - 0.0625)).abs() < 1e-4, "{clearance}");
-        let (under_cells, _) = cells.floors_near_walls(&tris, clearance);
+        assert!(stats.exact_eroded > 0, "the rounds leave floors under the clearance from the post, the pass takes them");
         let (under_exact, _) = exact.floors_near_walls(&tris, clearance);
-        assert!(under_cells > 0, "the rounds leave floors under the clearance from the post");
         assert_eq!(under_exact, 0);
         // The diagonal floor of the corner is gone, a floor 0.6 m from the post is not.
         let corner = Vec3::new(4.875, 0.0, 4.875);
-        assert!(cells.locate(corner, 0.05).is_some());
         assert!(exact.locate(corner, 0.05).is_none());
         let far = Vec3::new(4.375, 0.0, 5.125);
         assert!(exact.locate(far, 0.05).is_some(), "floors outside the radius stay");
         let at_radius = Vec3::new(4.625, 0.0, 5.125);
         assert!(exact.locate(at_radius, 0.05).is_some(), "a floor 0.375 m from the face stays");
-        assert!(exact.len() < cells.len());
     }
 
     /// A beam hanging at head height (its underside 1.7 m over the floor, a hand's breadth under the standing height) is met by the
@@ -484,7 +479,7 @@ mod tests {
             }
             tris
         };
-        let build = |tris: &[Triangle]| WalkGrid::build(tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() });
+        let build = |tris: &[Triangle]| WalkGrid::build(tris, AREA, 0.25, Body::default());
         let near = Vec3::new(4.875, 0.0, 5.125);
         let beam = build(&box_from(1.7, 2.4));
         assert!(beam.locate(near, 0.05).is_some(), "the floor 0.225 m from a beam at 1.7 m stays");
@@ -541,9 +536,9 @@ mod tests {
         assert!((beside - 0.2).abs() < 1e-4, "{beside}");
     }
 
-    /// `Body::drop_room`: a bracket hanging past a deck's edge, at chest height over the deck and far over the floor below, is in no
-    /// cell the drop down checks (not over the landing, beside the drop's row) and further from the take-off than the exact erosion's
-    /// clearance, yet the capsule walking off passes 0.175 m from it: the drop goes with the switch; one a metre along the edge stays.
+    /// [#1005, A206] A bracket hanging past a deck's edge, at chest height over the deck and far over the floor below, is in no cell
+    /// the drop down checks (not over the landing, beside the drop's row) and further from the take-off than the exact erosion's
+    /// clearance, yet the capsule walking off passes 0.175 m from it: the drop goes; one a metre along the edge stays.
     #[test]
     fn a_wall_beside_the_way_off_an_edge_takes_the_drop_with_drop_room() {
         let mut tris = floor(0.0, 0.0, 5.0, 10.0, 0.0).to_vec();
@@ -552,33 +547,32 @@ mod tests {
         let (a, b, c, d) = (Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 10.0), Vec3::new(5.0, 2.0, 10.0), Vec3::new(5.0, 2.0, 0.0));
         tris.extend([Triangle { v: [a, b, c], walker: WalkerBehaviour::BySlope }, Triangle { v: [a, c, d], walker: WalkerBehaviour::BySlope }]);
         tris.extend(block(4.6, 4.79, 4.8, 4.95, 2.7, 3.0));
-        let build = |drop_room| WalkGrid::build_with_stats(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, drop_room, ..Body::default() });
+        let (room, room_stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body::default());
         let drops = |grid: &WalkGrid, at: Vec3| {
             let node = grid.locate(at, 0.05).expect("the take-off is a floor");
-            grid.links(node).filter(|&(_, kind)| kind == LinkKind::Drop).count()
+            // The ways down off the edge: walked off (S5c: GapDrops).
+            grid.links(node).filter(|&(_, kind)| matches!(kind, LinkKind::Drop | LinkKind::GapDrop)).count()
         };
         // The drop straight off the edge past the bracket's side (the diagonal away from it stays).
         let straight = |grid: &WalkGrid| {
             let node = grid.locate(Vec3::new(5.125, 2.0, 5.125), 0.05).expect("the take-off is a floor");
-            grid.links(node).any(|(to, kind)| kind == LinkKind::Drop && grid.position(to).distance_xz(Vec3::new(4.625, 0.0, 5.125)) < 0.05)
+            // Any way down straight off it (a Drop, or a walk-off GapDrop, S5c, landing on along its row).
+            grid.links(node).any(|(to, kind)| {
+                let q = grid.position(to);
+                matches!(kind, LinkKind::Drop | LinkKind::GapDrop) && q.y < 0.1 && q.x < 5.0 && (q.z - 5.125).abs() < 0.05
+            })
         };
         let along = Vec3::new(5.125, 2.0, 6.125);
-        let (plain, plain_stats) = build(false);
-        let (room, room_stats) = build(true);
-        assert!(straight(&plain), "a drop off the edge by the bracket without the switch");
-        assert!(!straight(&room), "none with it");
-        assert_eq!(drops(&room, along), drops(&plain, along), "the edge away from it keeps its drop");
-        assert!(drops(&room, along) > 0);
-        assert_eq!(plain_stats.drops_blocked, 0);
+        assert!(!straight(&room), "no drop off the edge by the bracket");
+        assert!(drops(&room, along) > 0, "the edge away from it keeps its drop");
         assert!(room_stats.drops_blocked > 0);
-        // The bracket is past the take-off's clearance and within the way's: the switch takes the link, not the floor.
+        // The bracket is past the take-off's clearance and within the way's: the rule takes the link, not the floor (`straight`
+        // finds the take-off floor).
         assert!(room.exact_clearance() < 0.335_f32.hypot(0.175) && room.walk_off_clearance() > 0.175);
-        assert_eq!(room.len(), plain.len());
     }
 
-    /// `Body::drop_room_walk_faces`: the same bracket with `walk` sides (a parapet of `walk` material, as level 7's deck has) is no
-    /// wall to `drop_room` alone, so the drop past it stays; with the switch the drop goes, and the floors (the erosion's walls) are
-    /// as without it.
+    /// [#1304, A304] The same bracket with `walk` sides (a parapet of `walk` material, as level 7's deck has): the walk-offs' walls
+    /// hold the `walk` faces too, so the drop past it goes (the erosion's walls do not: the take-off floor stays).
     #[test]
     fn a_walk_faced_wall_beside_the_way_off_an_edge_takes_the_drop_with_drop_room_walk_faces() {
         let mut tris = floor(0.0, 0.0, 5.0, 10.0, 0.0).to_vec();
@@ -591,20 +585,17 @@ mod tests {
             let up = normal.y.abs() / normal.length();
             Triangle { walker: if up < 0.5 { WalkerBehaviour::Walk } else { t.walker }, ..t }
         }));
-        let build = |drop_room_walk_faces| {
-            let body = Body { erosion: Erosion::Exact, drop_room: true, drop_room_walk_faces, ..Body::default() };
-            WalkGrid::build_with_stats(&tris, AREA, 0.25, body)
-        };
+        let (walk, walk_stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body::default());
         let straight = |grid: &WalkGrid| {
             let node = grid.locate(Vec3::new(5.125, 2.0, 5.125), 0.05).expect("the take-off is a floor");
-            grid.links(node).any(|(to, kind)| kind == LinkKind::Drop && grid.position(to).distance_xz(Vec3::new(4.625, 0.0, 5.125)) < 0.05)
+            // Any way down straight off it (a Drop, or a walk-off GapDrop, S5c, landing on along its row).
+            grid.links(node).any(|(to, kind)| {
+                let q = grid.position(to);
+                matches!(kind, LinkKind::Drop | LinkKind::GapDrop) && q.y < 0.1 && q.x < 5.0 && (q.z - 5.125).abs() < 0.05
+            })
         };
-        let (room, room_stats) = build(false);
-        let (walk, walk_stats) = build(true);
-        assert!(straight(&room), "drop_room alone does not see the walk-faced bracket");
-        assert!(!straight(&walk), "the switch does");
-        assert!(walk_stats.drops_blocked > room_stats.drops_blocked);
-        assert_eq!(walk.len(), room.len(), "the floors are as without it");
+        assert!(!straight(&walk), "the walk-faced bracket blocks the drop");
+        assert!(walk_stats.drops_blocked > 0);
     }
 
     /// Stairs (`walk` faces) and floors are no walls: a staircase beside a floor takes no floors.

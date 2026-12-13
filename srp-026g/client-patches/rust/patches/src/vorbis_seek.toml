@@ -1,0 +1,8 @@
+name = "vorbis_seek"
+patch = 388
+
+[[hook]]
+site = "vorbis.refill"
+source = "vorbis_seek_026g.asm"
+symbol = "vorbis_refill"
+limit = 80

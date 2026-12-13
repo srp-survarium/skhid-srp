@@ -1,0 +1,84 @@
+// Final 3D image, before Scaleform. The post-process has already encoded RGB.
+// At 125% and 150% reconstruct fine detail in linear light before the HUD.
+// History has already been copied. Keep TAA's private depth and coverage
+// byte out of the output the HUD draws on, at every render scale.
+Texture2D<float4> t_base;
+SamplerState s_accumulator;
+
+struct Input {
+    float2 uv : TEXCOORD0;
+    float4 position : SV_Position;
+};
+
+float3 decode(float3 c)
+{
+    return c <= 0.04045 ? c / 12.92 : pow(abs((c + 0.055) / 1.055), 2.4);
+}
+
+float3 encode(float3 c)
+{
+    return c <= 0.0031308 ? c * 12.92 : 1.055 * pow(abs(c), 1.0 / 2.4) - 0.055;
+}
+
+// Keys cubic convolution, widened to the output pixel. The negative lobes
+// restore contrast at texture frequencies still representable on the display.
+float2 cubic(float2 d)
+{
+    const float a = -0.8;
+    float2 inner = 1 + d * d * ((a + 2) * d - (a + 3));
+    float2 outer = a * (d - 1) * (d - 2) * (d - 2);
+    return d < 1 ? inner : (d < 2 ? outer : 0);
+}
+
+float4 main(Input input) : SV_Target
+{
+    uint width, height;
+    t_base.GetDimensions(width, height);
+    float2 source_size = float2(width, height);
+    float2 footprint = float2(ddx(input.uv.x), ddy(input.uv.y)) * source_size;
+    // At large resolutions interpolation can move the estimated width by a
+    // fraction of a texel. The next supported scale is a full 25% larger.
+    if (all(footprint < 1.01))
+        return float4(t_base.SampleLevel(s_accumulator, input.uv, 0).rgb, 1);
+
+    float2 center = input.uv * source_size;
+    int2 middle = int2(floor(center));
+    float2 offset = center - (float2(middle) + 0.5);
+    // Five nearest texels per axis. At 125% this covers the kernel. At
+    // 150% omit the far tail and renormalize so a flat colour stays flat.
+    float2 weights[5];
+    float2 total = 0;
+    [unroll] for (int i = 0; i < 5; ++i) {
+        weights[i] = cubic(abs(i - 2 - offset) / footprint);
+        total += weights[i];
+    }
+
+    float3 sum = 0, box = 0;
+    float3 low = 1, high = 0;
+    [unroll] for (int y = 0; y < 5; ++y) {
+        [unroll] for (int x = 0; x < 5; ++x) {
+            int2 delta = int2(x, y) - 2;
+            int2 texel = clamp(middle + delta, 0, int2(width - 1, height - 1));
+            float3 colour = t_base.Load(int3(texel, 0)).rgb;
+            float3 light = decode(colour);
+            sum += light * (weights[x].x * weights[y].y);
+            // Only the inner nine can overlap the output pixel. Use their
+            // actual coverage for hard edges, including at rounded sizes.
+            if (abs(x - 2) <= 1 && abs(y - 2) <= 1) {
+                float2 overlap = saturate(0.5 * (1 + footprint) - abs(delta - offset));
+                float area = overlap.x * overlap.y;
+                box += light * area;
+                low = area > 0 ? min(low, colour) : low;
+                high = area > 0 ? max(high, colour) : high;
+            }
+        }
+    }
+
+    // Avoid ringing beyond a silhouette. Fade back to area sampling on
+    // high-contrast lines so an isolated strand keeps its brightness.
+    float3 span = high - low;
+    float contrast = max(span.r, max(span.g, span.b));
+    float3 filtered = lerp(sum / (total.x * total.y), box / (footprint.x * footprint.y),
+                           smoothstep(0.30, 0.55, contrast));
+    return float4(clamp(encode(max(filtered, 0)), low, high), 1);
+}

@@ -32,7 +32,7 @@ fn boxed(dir: &std::path::Path, project: &str, at: Vec3, seeds: &[Vec3]) -> (map
     };
     let walker: Vec<mapdata::Triangle> = map.walker_triangles().into_iter().filter(inside).collect();
     let shapes = mapdata::controller::Collision::build_exe(&map);
-    mapdata::WalkGrid::build_kept_with_shapes(&walker, shapes.as_ref(), area, cell, t.grid_body(), seeds, seeds, t.off_mesh_links())
+    mapdata::WalkGrid::build_kept_with_shapes(&walker, shapes.as_ref(), area, cell, t.grid_body(), seeds, seeds)
 }
 
 /// School batteries, human crossing 13314: the walk-off (-3.30, 26.09, 106.97) -> (-5.55, 17.10, 106.72), 8.99 m, is a link

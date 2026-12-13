@@ -37,6 +37,18 @@ class Findings(unittest.TestCase):
         self.assertEqual(sum((now - base).values()), 1)
         self.assertEqual(sum((base - base).values()), 0)
 
+    def test_a_finding_moved_with_its_module_into_its_own_file_is_the_bases(self):
+        lint = "error: field assignment outside of initializer\n  --> servers/match-server/src/v026g/bots/{}:{}:1\n"
+        base, _, _ = cd.findings(lint.format("reflex.rs", 10) * 2)
+        now, _, _ = cd.findings(lint.format("reflex/tests.rs", 3) * 3 + lint.format("motor/tests.rs", 4))
+        moved = cd.moved_from_parent(now - base, base - now)
+        self.assertEqual(sum(moved.values()), 2)
+        # Two of the base's moved; the third in reflex/tests.rs and the one in motor/tests.rs are new.
+        self.assertEqual(sum(((now - base) - moved).values()), 2)
+        # Still in the parent file: the base's own, nothing left over to excuse a child's.
+        now, _, _ = cd.findings(lint.format("reflex.rs", 10) * 2 + lint.format("reflex/tests.rs", 3))
+        self.assertEqual(sum(cd.moved_from_parent(now - base, base - now).values()), 0)
+
 
 class Failures(unittest.TestCase):
     def run_main(self, text, *args):

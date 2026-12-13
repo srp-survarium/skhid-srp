@@ -1,4 +1,4 @@
-//! [A313] Links decided by the client's own controller ([`Body::client_controller`]): the walk tick of the 0.26g exe
+//! [A313] Links decided by the client's own controller (`client_controller`): the walk tick of the 0.26g exe
 //! (`crate::controller::tick`, proven against the exe in Unicorn) walks a standing body from floor to floor over the map's
 //! faces, and the grid keeps what the body does instead of what the fixed rules (step, slope, erosion) guess.
 //!
@@ -115,7 +115,7 @@ pub const BRIDGE_MIN_RUN: usize = 3;
 /// [A364 C2 row 52] The widest level gap a walked bridge is tried over, m: the client walks over a gap between two level floors up
 /// to 1.79 m wide at a 3.5 m/s walk (the feet dip 0.15-0.26 m and the step takes the far side; measured with the exact tick,
 /// exactness rig `grid-rules` S9, `out/gapwalk.tsv`; crouched 1.34, sprinting 2.6). Each bridge is still walked by the controller
-/// before it is kept ([`walk_lines`]); this only bounds the search.
+/// before it is kept; this only bounds the search.
 pub const BRIDGE_GAP_M: f32 = 1.79;
 /// [A364 C2 row 52] The most cells of no floor a bridge is tried across: [`BRIDGE_GAP_M`] over the cell (0.25 m), along a side.
 pub const BRIDGE_MAX_CELLS: usize = 7;
@@ -138,7 +138,7 @@ impl Bridges {
     }
 }
 
-/// The new bridges over a crack the grid crossed by a drop ([`Body::crack_bridges`]), as (from, to).
+/// The new bridges over a crack the grid crossed by a drop (`crack_bridges`), as (from, to).
 type OverDrop = std::collections::HashSet<(u32, u32)>;
 
 /// [later bridges] The side links and off links as the walk check's cut left them: what [`WalkGrid::later_bridges`] tells the
@@ -189,14 +189,17 @@ pub struct ControlledStats {
     pub checks_dropped: usize,
     /// Failed checks kept as a floor's only way in or back (`WalkGrid::cut_keeping_reach`).
     pub checks_kept: usize,
-    /// [2c] Of the checks, those walked crouched ([`Body::walk_every_link`]).
+    /// [2c] Of the checks, those walked crouched (`walk_every_link`).
     pub checks_crouched: usize,
-    /// [2c] Of the failed checks, those the body walks from the floor but not on from the link before ([`Body::walk_every_link`]).
+    /// [2c] Of the failed checks, those the body walks from the floor but not on from the link before (`walk_every_link`).
     pub checks_chain_failed: usize,
     /// [2c] Of the failed checks, those walked crouched.
     pub checks_failed_crouched: usize,
     /// [2c] Risers cut by the walk but kept, marked, for no walking way round them ([`ROUND_HOPS`]).
     pub checks_no_way_round: usize,
+    /// [tie-safe] The walked links (the walk check's and the given-back ones) that pass in both orders of a tie's contacts on
+    /// another line in each: kept, marked, with no lane.
+    pub checks_unsure_line: usize,
     /// [given-back walks] The wall give-back's Walk links the walk check walked ([`WalkGrid::walk_given_back`]).
     pub given_back_checks: usize,
     /// [given-back walks] Of those, the failing ones taken away.
@@ -209,7 +212,7 @@ pub struct ControlledStats {
 
 /// [2c] The risers [`WalkGrid::walk_every_link`] keeps for no walking way round them (floor, floor).
 type Held = Vec<(NodeId, NodeId)>;
-/// [`Body::walk_ceiling_stalls`] The Walk links the walk check passes only crouched, as (from, to).
+/// `walk_ceiling_stalls` The Walk links the walk check passes only crouched, as (from, to).
 type Crouched = Vec<(u32, u32)>;
 /// [walk lane] The Walk links the walk check passed only on a side line, as (from, to, lane).
 type Lanes = Vec<(u32, u32, WalkLane)>;
@@ -218,26 +221,52 @@ type Lanes = Vec<(u32, u32, WalkLane)>;
 type WalkEveryLink = (ControlledStats, Vec<(u32, usize, f32)>, Held, Crouched, Lanes);
 
 /// [2c] One walk check's answer ([`WalkGrid::walk_link`]).
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 struct LinkWalk {
     passes: bool,
     /// The best share of the way the body got from the floor.
     share: f32,
     /// It fails only on from the link before.
     chain_failed: bool,
-    /// [`Body::walk_ceiling_stalls`]: how many of the lines the client's tick refused under a low ceiling (crouched too).
+    /// `walk_ceiling_stalls`: how many of the lines the client's tick refused under a low ceiling (crouched too).
     refused: usize,
-    /// [`Body::walk_ceiling_stalls`]: how many of the passing lines arrived only crouched (the standing body refused under a low
+    /// `walk_ceiling_stalls`: how many of the passing lines arrived only crouched (the standing body refused under a low
     /// ceiling, walked again crouched).
     crouched: usize,
     /// [walk lane] The first side line that arrived when the centre line did not ([`WalkLane`]); None when the centre arrived
     /// or no line did.
     lane: Option<WalkLane>,
+    /// [tie-safe] The link passes in both orders of a tie's contacts, on another line in each ([`Self::unsettled`]): no lane
+    /// is stored for it and it is marked, as a link a body may be held on.
+    unsure: bool,
 }
 
-/// [body physics S6c] The walk check's results as the memo stores them: every field. 02: [walk lane] the lane.
+impl LinkWalk {
+    /// [tie-safe] The answer of two walks of one check that differ by the order of a tie's contacts. The link passes where
+    /// both pass; the share of the way is the lower, the lines refused the more. Where both pass:
+    /// - crossed crouched in either, it is crossed crouched (the more lines that arrived only crouched);
+    /// - on the same line in both (the centre, or one side line), that line stands;
+    /// - on another line in each, no line is the surer: no lane is stored and the link is marked ([`Self::unsure`]). It stays
+    ///   a link: both orders walk it.
+    fn unsettled(self, other: Self) -> Self {
+        let passes = self.passes && other.passes;
+        let lines_part = passes && self.lane != other.lane;
+        LinkWalk {
+            passes,
+            share: self.share.min(other.share),
+            chain_failed: !passes && (self.chain_failed || other.chain_failed),
+            refused: self.refused.max(other.refused),
+            crouched: self.crouched.max(other.crouched),
+            lane: self.lane.filter(|_| passes && !lines_part),
+            unsure: passes && (lines_part || self.unsure || other.unsure),
+        }
+    }
+}
+
+/// [body physics S6c] The walk check's results as the memo stores them: every field. 02: [walk lane] the lane. 03: [tie-safe]
+/// whether the two orders walk it on other lines.
 impl MemoCodec for LinkWalk {
-    const TAG: u32 = 0x574c_4b02;
+    const TAG: u32 = 0x574c_4b03;
     fn encode(&self, out: &mut Codec<'_>) {
         self.passes.encode(out);
         out.put_f32(self.share);
@@ -245,6 +274,7 @@ impl MemoCodec for LinkWalk {
         out.put_u32(u32::try_from(self.refused).expect("a link's lines fit 32 bits"));
         out.put_u32(u32::try_from(self.crouched).expect("a link's lines fit 32 bits"));
         out.put_u32(u32::from(self.lane.map_or(0, WalkLane::byte)));
+        self.unsure.encode(out);
     }
     fn decode(input: &mut Codec<'_>) -> Option<Self> {
         Some(LinkWalk {
@@ -257,6 +287,7 @@ impl MemoCodec for LinkWalk {
                 0 => None,
                 b => Some(WalkLane::from_byte(u8::try_from(b).ok()?)?),
             },
+            unsure: bool::decode(input)?,
         })
     }
 }
@@ -283,9 +314,8 @@ impl super::memo::Placed for WalkLinkItem {
 
 /// [body physics S6c] The cells about the take-off's cell a walk check's window holds: the link's floors are its own and its
 /// neighbours' ([`DIRS`] is one cell over), checked as the items are made. [memo floor] One cell more than they need: a walk's
-/// sweeps reach a few centimetres past its floors' cells and the 1 m margin ([`super::memo::WORLD_MARGIN_M`]), and a job that queries
-/// out of its window is not stored but run by every build (escaped). On level_08/day_4, 89.5 % of walk.link's 43,424 escaped jobs
-/// queried within 0.25 m (a cell) of the one-cell window's box.
+/// sweeps reach a few centimetres past its floors' cells and the 1 m margin ([`super::memo::WORLD_MARGIN_M`]). [read-set keys]
+/// The window is the item's place only: its key holds what the job read (`ReadSet`), wherever it queried.
 const WALK_LINK_WINDOW_CELLS: i64 = 2;
 
 crate::memo_ctx! {
@@ -307,7 +337,6 @@ fn walk_link_key(_: &WalkLinkCtx<'_>, ids: &StableIds, item: &WalkLinkItem) -> u
     ids.id(item.a).feed(&mut d);
     ids.id(item.b).feed(&mut d);
     item.before.map(|q| ids.id(q)).feed(&mut d);
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -355,8 +384,8 @@ impl super::memo::Placed for BridgeItem {
 }
 
 /// [memo floor] The cells about each end of a bridge its window holds: the lines run [`STARTS`]' 0.1 m to each side of the
-/// floors' line and arrive up to 0.9 m past `to` ([`bridge_lines`]), inside a cell and [`super::memo::WORLD_MARGIN_M`]; a walk that
-/// queries past it is escaped (run by every build).
+/// floors' line and arrive up to 0.9 m past `to` ([`bridge_lines`]), inside a cell and [`super::memo::WORLD_MARGIN_M`].
+/// [read-set keys] The window is the item's place only: its key holds what the job read.
 const BRIDGE_WINDOW_CELLS: i64 = 1;
 
 crate::memo_ctx! {
@@ -379,7 +408,6 @@ fn bridge_walk_key(_: &BridgeWalkCtx<'_>, _: &StableIds, item: &BridgeItem) -> u
         d.u32(v.y.to_bits());
         d.u32(v.z.to_bits());
     }
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -388,17 +416,16 @@ fn bridge_walk_job(ctx: &BridgeWalkCtx<'_>, item: &BridgeItem) -> BridgeWalk {
     bridge_lines(ctx.world, ctx.s, ctx.start, item.from, item.to)
 }
 
-/// [2c] A face no body walks on within this of a floor's capsule makes its links walked ([`Body::walk_every_link`]), m: the
+/// [2c] A face no body walks on within this of a floor's capsule makes its links walked (`walk_every_link`), m: the
 /// client's move test holds a body 0.42 m off a wall (the cylinder and its margin, Unicorn), 0.04 m past the capsule's 0.38.
 pub const CHECK_WIDE_REACH_M: f32 = 0.42 - 0.38 + 0.15;
-/// [2c] A Walk link that rises or falls this much or more is walked ([`Body::walk_every_link`]), m.
+/// [2c] A Walk link that rises or falls this much or more is walked (`walk_every_link`), m.
 pub const CHECK_RISE_M: f32 = 0.15;
 
-/// Where a walk starts a standing body on a floor ([`Body::walk_start_clear`]).
+/// Where a walk starts a standing body on a floor (#1426, A329: the clear start; the start out of the faces above the step,
+/// [`out_of_walls`], went with S10c).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum WalkStart {
-    /// [`out_of_walls`]: out of the faces above the step, by at most [`OUT_OF_WALLS_M`].
-    AboveStep,
     /// [`out_of_faces`]: out of every steep face the standing capsule overlaps, by at most the capsule's radius.
     Clear,
 }
@@ -406,24 +433,9 @@ pub enum WalkStart {
 impl WalkStart {
     fn place(self, world: &Collision, feet: Vec3) -> Vec3 {
         match self {
-            WalkStart::AboveStep => out_of_walls(world, feet),
             WalkStart::Clear => out_of_faces(world, feet),
         }
     }
-}
-
-/// [`walk_share`] on each of [`STARTS`]: the best share, and whether every line ended at `to`.
-fn walk_lines(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, to: Vec3) -> (f32, bool) {
-    let flat = Vec3::new(to.x - from.x, 0.0, to.z - from.z);
-    let l = flat.length();
-    let side = if l > 1e-4 { Vec3::new(-flat.z / l, 0.0, flat.x / l) } else { Vec3::ZERO };
-    let (mut best, mut all) = (0.0f32, true);
-    for off in STARTS {
-        let (share, at) = walk_share(world, s, start, from + side * off, to + side * off);
-        best = best.max(share);
-        all &= at;
-    }
-    (best, all)
 }
 
 /// [bridge spare ticks] How a bridge's three lines ([`STARTS`]) walked ([`bridge_lines`]).
@@ -432,7 +444,7 @@ enum BridgeWalk {
     /// A line did not arrive at `to`.
     #[default]
     Not,
-    /// Every line arrived within its leg's own ticks (as [`walk_lines`] walks it).
+    /// Every line arrived within its leg's own ticks.
     InLeg,
     /// Every line arrived, one or more only in the [`SPARE_TICKS`] after its leg's own ticks.
     InSpare,
@@ -446,7 +458,7 @@ impl BridgeWalk {
 
 /// [bridge spare ticks] A bridge's walk check: each of [`STARTS`]' lines walked as [`walk_share`] walks it (the body
 /// [`walking_at`] the line's start, standing, up to [`AT_HEIGHT_M`] over `to`), with [`SPARE_TICKS`] as every other walk check
-/// ([`Body::walk_every_link`]) gives. A bridge down a slope is reached after the flat leg's ticks: level_03 day 2's 50 human
+/// (`walk_every_link`) gives. A bridge down a slope is reached after the flat leg's ticks: level_03 day 2's 50 human
 /// crossings (`never-62`) the bridge pass never linked, 0.5-0.71 m bridges 0.5-0.8 m down, walked by the client's body on the
 /// ground 0.05 m down a 0.175 m step, arrive 1-3 ticks after the leg's 5-7 (the exe on rig_real_v3, 15 lines x 30 steps:
 /// every step equal to the port's, no air step); with the spare ticks 44 of the 50 arrive on all three lines, with none 0.
@@ -456,6 +468,15 @@ impl BridgeWalk {
 /// bridges arrives in the walk's own ticks (up to 0.9 m past `to`, where the body comes down into the at band); the false ones
 /// (b476, b321, b325) were all taken by the walk on, 1.2-1.76 m past `to` or 0.35-0.42 m across its line.
 fn bridge_lines(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, to: Vec3) -> BridgeWalk {
+    use crate::controller::ties;
+    // [tie-safe] Settled: a bridge a line of which arrives in one order of a tie's contacts and not in the other is not walked.
+    ties::settled(ties::Site::Bridge, 2, || bridge_lines_played(world, s, start, from, to), |x, y| {
+        if x == BridgeWalk::Not || y == BridgeWalk::Not { BridgeWalk::Not } else { BridgeWalk::InSpare }
+    })
+}
+
+/// [`bridge_lines`]' walks as walked once, in the thread's order.
+fn bridge_lines_played(world: &Collision, s: &Settings, start: WalkStart, from: Vec3, to: Vec3) -> BridgeWalk {
     let side = link_side(from, to);
     let mut in_spare = false;
     for off in STARTS {
@@ -673,7 +694,6 @@ pub fn body_at(world: &Collision, start: WalkStart, stance: Stance, feet: Vec3) 
         Stance::Standing => Controller::standing_at(start.place(world, feet)),
         Stance::Crouched => {
             let at = match start {
-                WalkStart::AboveStep => out_of_walls(world, feet),
                 WalkStart::Clear => out_of_faces_of(world, feet, CROUCH_HEIGHT_M),
             };
             // The crouch key held, as the game's input has it before every step (`Controller::crouch_key`, A364).
@@ -698,7 +718,7 @@ pub const CUT_SHARE: f32 = 0.5;
 /// batteries in the v5 bench: two risers cut with no walking way round (x -17 z 71, x 66 z 55), searches failed 13 -> 465.
 pub const ROUND_HOPS: usize = 80;
 
-/// [2c] The walk check's spare ticks ([`walk_on`]): [`Body::walk_every_link`] asks for arrival, which a body slowed by a
+/// [2c] The walk check's spare ticks ([`walk_on`]): `walk_every_link` asks for arrival, which a body slowed by a
 /// wall's slide reaches later; [`walk_share`] has none (half the way needs none). A body held where it is ends a walk at
 /// once, so spare ticks cost only a body still moving.
 pub const SPARE_TICKS: usize = 8;
@@ -907,7 +927,13 @@ pub(super) fn walked_bridge(l: OffLink) -> OffLink {
 /// place whatever thread ran it, and whenever).
 #[track_caller]
 pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: impl Fn(&T) -> R + Sync) -> Vec<R> {
+    // [read-set keys] A memo job's reads are recorded on its own thread (`readset`, `query_bound`): its workers' would not be.
+    assert!(!super::readset::recording(), "parallel inside a memo job: its workers' reads of the grid would not be recorded");
     let site = std::panic::Location::caller();
+    // [tie-safe] A worker plays in the content order, unwatched: so must its caller (no play is settled across a call).
+    debug_assert!(crate::controller::ties::play() == (0, false), "a parallel call inside a settled play");
+    #[cfg(test)]
+    let first_order = crate::controller::ties::first_order();
     let timed = super::timing::running();
     let started = std::time::Instant::now();
     // [builder profile] The call's number and its jobs' counts, rows and nanoseconds (`SRP_GRID_PROFILE`; reads clocks only).
@@ -924,6 +950,8 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
         let workers: Vec<_> = (0..workers_used)
             .map(|_| {
                 scope.spawn(|| {
+                    #[cfg(test)]
+                    crate::controller::ties::set_first_order(first_order);
                     let mut taken = Vec::new();
                     let mut times = super::timing::JobTimes::default();
                     if profiled {
@@ -942,7 +970,8 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
                             } else {
                                 super::profile::Counts::default()
                             };
-                            break (taken, times, counts);
+                            // [tie-safe] The worker's counts of plays played again go to the caller's thread (the build's).
+                            break (taken, times, counts, crate::controller::ties::take_counts());
                         }
                         let end = (first + block).min(items.len());
                         let results = if profiled {
@@ -984,9 +1013,10 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
     let mut counts = super::profile::Counts::default();
     let done: Vec<Vec<(usize, Vec<R>)>> = done
         .into_iter()
-        .map(|(taken, worker, c)| {
+        .map(|(taken, worker, c, ties)| {
             times.merge(worker);
             counts.merge(&c);
+            crate::controller::ties::add_counts(ties);
             taken
         })
         .collect();
@@ -1015,7 +1045,7 @@ pub(super) fn parallel<T: Sync, R: Send + Default + Clone>(items: &[T], job: imp
 }
 
 /// A [`parallel`] worker's results (each block's first item and its results) and its jobs' times.
-type WorkerDone<R> = (Vec<(usize, Vec<R>)>, super::timing::JobTimes, super::profile::Counts);
+type WorkerDone<R> = (Vec<(usize, Vec<R>)>, super::timing::JobTimes, super::profile::Counts, crate::controller::ties::Counts);
 
 /// How many blocks a thread's even share of [`parallel`]'s items is cut into: fine enough that the last blocks even the threads
 /// out (a block of the rim jumps' flights is about 15 items, ~3 s on Rudnya), coarse enough that the counter is not contended.
@@ -1153,7 +1183,7 @@ impl WalkGrid {
         (normal.y >= self.body.min_ground_normal_y).then_some(from_y - share * reach)
     }
 
-    /// The controller pass ([`Body::client_controller`], module documentation).
+    /// The controller pass (`client_controller`, module documentation).
     /// The bridges are made here; the walk links that fail their check are returned (a floor, a direction and the share the body
     /// got), for the build to take away with `cut_keeping_reach`.
     /// [row 6] `shapes`: the game's shapes ([`Collision::build_exe`]), the world every other pass flies and walks the client's
@@ -1235,52 +1265,18 @@ impl WalkGrid {
             }
         }
         wide.off.sort_by_key(|l| (l.from, l.to));
-        if body.walk_every_link {
-            let (stats, failing, held, mut crouch, mut lanes) = self.walk_every_link(wide, world, s, start, stats, memo);
-            // The risers with no walking way round stay, marked (the caller marks the cut's kept ones beside them).
-            wide.marked = held;
-            crouch.sort_unstable();
-            wide.crouch = crouch;
-            // [walk lane] The links walked only on a side line, with it (a cut one leaves the table when the grid is made).
-            lanes.sort_unstable();
-            wide.lanes = lanes;
-            return (stats, failing);
-        }
-        // Checks: the floors with a face no body walks on near their capsule.
-        let n = self.height.len();
-        let floors: Vec<usize> = (0..n).collect();
-        let near = parallel(&floors, |&a| {
-            let feet = self.position(a as NodeId);
-            let cap = Capsule::standing(feet, 1.8, 0.38);
-            world
-                .nearest(cap, CHECK_REACH_M, |f| f.walker == WalkerBehaviour::DontWalk || f.normal.y.abs() < body.min_ground_normal_y)
-                .is_some()
-        });
-        let mut checks: Vec<(usize, usize)> = Vec::new();
-        for a in 0..n {
-            for d in 0..8 {
-                let b = wide.links[a][d];
-                let room = |n: usize| self.ceiling[n] - self.height[n] >= STANDING_ROOM_M;
-                if b != NONE && wide.kinds[a][d] == LinkKind::Walk && (near[a] || near[b as usize]) && room(a) && room(b as usize) {
-                    checks.push((a, d));
-                }
-            }
-        }
-        stats.checks = checks.len();
-        let shares = parallel(&checks, |&(a, d)| {
-            let b = wide.links[a][d];
-            walk_lines(world, s, start, self.position(a as NodeId), self.position(b)).0
-        });
-        let failing = checks
-            .iter()
-            .zip(shares)
-            .filter(|&(_, share)| share < CHECK_SHARE)
-            .map(|(&(a, d), share)| (a as u32, d, share))
-            .collect();
+        let (stats, failing, held, mut crouch, mut lanes) = self.walk_every_link(wide, world, s, start, stats, memo);
+        // The risers with no walking way round stay, marked (the caller marks the cut's kept ones beside them).
+        wide.marked = held;
+        crouch.sort_unstable();
+        wide.crouch = crouch;
+        // [walk lane] The links walked only on a side line, with it (a cut one leaves the table when the grid is made).
+        lanes.sort_unstable();
+        wide.lanes = lanes;
         (stats, failing)
     }
 
-    /// [2c] The checks of [`Body::walk_every_link`] (module documentation): the Walk links a body may meet trouble on
+    /// [2c] The walk check of every link (module documentation): the Walk links a body may meet trouble on
     /// ([`Self::walk_checked`]), each walked by [`Self::walk_link`]; the failing ones handed back as the old checks are.
     fn walk_every_link(
         &self,
@@ -1313,19 +1309,14 @@ impl WalkGrid {
         stats.checks = checks.len();
         stats.checks_crouched = checks.iter().filter(|&&(a, d)| self.stance(a, wide.links[a][d] as usize) == Stance::Crouched).count();
         let walked = self.walk_links_memo(wide, world, s, start, &checks, memo);
-        // [`Body::walk_ceiling_stalls`]: the passing links two of whose lines arrived only crouched: a route crosses them crouched.
-        let crouch: Vec<(u32, u32)> = if self.body.walk_ceiling_stalls {
-            checks
-                .iter()
-                .zip(&walked)
-                .filter(|(_, w)| w.passes && w.crouched >= 2)
-                .map(|(&(a, d), _)| (a as u32, wide.links[a][d]))
-                .collect()
-        } else {
-            Vec::new()
-        };
+        // [#1770, A364] The passing links two of whose lines arrived only crouched: a route crosses them crouched.
+        let crouch: Vec<(u32, u32)> =
+            checks.iter().zip(&walked).filter(|(_, w)| w.passes && w.crouched >= 2).map(|(&(a, d), _)| (a as u32, wide.links[a][d])).collect();
         // [walk lane] The links whose centre line the client's tick does not walk and a side line it does.
         let lanes: Lanes = checks.iter().zip(&walked).filter_map(|(&(a, d), w)| Some((a as u32, wide.links[a][d], w.lane?))).collect();
+        // [tie-safe] The links both orders of a tie's contacts walk, each on another line: marked, with the risers kept.
+        let unsure: Vec<(u32, u32)> = checks.iter().zip(&walked).filter(|(_, w)| w.unsure).map(|(&(a, d), _)| (a as u32, wide.links[a][d])).collect();
+        stats.checks_unsure_line = unsure.len();
         stats.checks_chain_failed = walked.iter().filter(|w| w.chain_failed).count();
         stats.checks_failed_crouched = checks
             .iter()
@@ -1340,7 +1331,7 @@ impl WalkGrid {
             // floor's place, not under it, and the split bench put the falls 2c added on those cuts.
             .filter(|(ad, w)| {
                 (self.height[wide.links[ad.0][ad.1] as usize] - self.height[ad.0] > CUT_RISE_M && w.share < CUT_SHARE)
-                    // [`Body::walk_ceiling_stalls`]: two lines refused under a low ceiling: the client stalls there too.
+                    // `walk_ceiling_stalls`: two lines refused under a low ceiling: the client stalls there too.
                     || w.refused >= 2
             })
             .map(|(&(a, d), w)| (a as u32, d, w.share))
@@ -1352,16 +1343,19 @@ impl WalkGrid {
         let other_way = parallel(&failing, |&(a, d, _)| self.walk_way_round(wide, a, wide.links[a as usize][d], &cut));
         let (round, held): (Vec<_>, Vec<_>) = failing.into_iter().zip(other_way).partition(|&(_, round)| round);
         stats.checks_no_way_round = held.len();
-        let held = held.into_iter().map(|((a, d, _), _)| (a, wide.links[a as usize][d])).collect();
+        let mut held: Held = held.into_iter().map(|((a, d, _), _)| (a, wide.links[a as usize][d])).collect();
+        held.extend(unsure);
+        held.sort_unstable();
+        held.dedup();
         (stats, round.into_iter().map(|(f, _)| f).collect(), held, crouch, lanes)
     }
 
-    /// [given-back walks] The Walk links the wall give-back made ([`Body::wall_give_back`]: out of each given-back floor, and
+    /// [given-back walks] The Walk links the wall give-back made (`wall_give_back`: out of each given-back floor, and
     /// into one from a kept floor) walked as [`Self::walk_every_link`] walks every link: the walk check runs before the
     /// give-back, so its links were never walked. Of those [`Self::walk_checked`] selects, each is walked by [`Self::walk_link`];
     /// a failing one, flat or rising, is taken away where a walking way leads round it ([`Self::walk_way_round`]) and the cut
     /// disconnects no floor from the seeds and spawns ([`WalkGrid::cut_keeping_reach`], the last resorts kept, and with
-    /// [`Body::walk_every_link`] the walking ways); the others stay, marked, as the walk check's kept ones do. Vector
+    /// `walk_every_link` the walking ways); the others stay, marked, as the walk check's kept ones do. Vector
     /// Laboratory batteries: the diagonal Walk (-25.99, 16.93, -4.04) -> (-25.74, 16.93, -4.29) is the give-back's (a 30 m box
     /// built with and without it: the floor and the link exist only with it), and the client's body gets 0.066 of the way.
     pub(super) fn walk_given_back(&self, wide: &mut Wide, world: &Collision, seeds: &[Vec3], spawns: &[Vec3], stats: &mut ControlledStats) {
@@ -1405,15 +1399,19 @@ impl WalkGrid {
         // [walk lane] Their side-line walks too, as the walk check's.
         wide.lanes.extend(checks.iter().zip(&walked).filter_map(|(&(a, d), w)| Some((a as u32, wide.links[a][d], w.lane?))));
         wide.lanes.sort_unstable();
+        // [tie-safe] And the ones both orders of a tie's contacts walk on other lines: marked.
+        let unsure: Vec<(u32, u32)> = checks.iter().zip(&walked).filter(|(_, w)| w.unsure).map(|(&(a, d), _)| (a as u32, wide.links[a][d])).collect();
+        stats.checks_unsure_line += unsure.len();
         let failing: Vec<(u32, usize, f32)> = checks.iter().zip(walked).filter(|(_, w)| !w.passes).map(|(&(a, d), w)| (a as u32, d, w.share)).collect();
         let cut: std::collections::HashSet<(u32, u32)> = failing.iter().map(|&(a, d, _)| (a, wide.links[a as usize][d])).collect();
         let other_way = parallel(&failing, |&(a, d, _)| self.walk_way_round(wide, a, wide.links[a as usize][d], &cut));
         let (round, held): (Vec<_>, Vec<_>) = failing.into_iter().zip(other_way).partition(|&(_, round)| round);
         stats.given_back_no_way_round = held.len();
         let mut marked: Vec<(u32, u32)> = held.into_iter().map(|((a, d, _), _)| (a, wide.links[a as usize][d])).collect();
+        marked.extend(unsure);
         let round: Vec<(u32, usize, f32)> = round.into_iter().map(|(f, _)| f).collect();
         let tried: Vec<(u32, u32)> = round.iter().map(|&(a, d, _)| (a, wide.links[a as usize][d])).collect();
-        (stats.given_back_dropped, stats.given_back_kept) = self.cut_keeping_reach(wide, round, seeds, spawns, true, self.body.walk_every_link, true);
+        (stats.given_back_dropped, stats.given_back_kept) = self.cut_keeping_reach(wide, round, seeds, spawns, true, true, true);
         // The kept ones are marked, as the walk check's are: a route may need them, and they are where a body is likely held.
         marked.extend(tried.into_iter().filter(|&(a, b)| (0..DIRS.len()).any(|d| wide.links[a as usize][d] == b && wide.kinds[a as usize][d] == LinkKind::Walk)));
         wide.marked.extend(marked);
@@ -1506,7 +1504,7 @@ impl WalkGrid {
         false
     }
 
-    /// [2c] Whether [`Body::walk_every_link`] walks the Walk link `a` -> `b`: a face no body walks on (a `dont_walk` one, or
+    /// [2c] Whether `walk_every_link` walks the Walk link `a` -> `b`: a face no body walks on (a `dont_walk` one, or
     /// one steeper than the still body's slope, 45 deg) within [`CHECK_WIDE_REACH_M`] of either floor's capsule (`near`), a
     /// rise of [`CHECK_RISE_M`] or more, or a floor with no standing room. A link with none of these is flat open ground,
     /// which the tick walks at once.
@@ -1520,11 +1518,11 @@ impl WalkGrid {
         if room(a) && room(b) { Stance::Standing } else { Stance::Crouched }
     }
 
-    /// [2c] One walk check of [`Body::walk_every_link`]: the link out of `a` along `d` walked by the client's tick in its
+    /// [2c] One walk check of `walk_every_link`: the link out of `a` along `d` walked by the client's tick in its
     /// [`Stance`], on each of [`STARTS`]: from `a` (the body set where it can be), and, where a Walk link leads into `a` along
     /// the same way, on from where walking that link left the body (a body walks a route's links one after another, it is
     /// not set back on each floor's centre). A line passes when the body arrives both ways (a refusal under a low ceiling
-    /// says nothing: it passes, unless [`Body::walk_ceiling_stalls`]: then it is the client's own stall, a failure); the link
+    /// says nothing: it passes, unless `walk_ceiling_stalls`: then it is the client's own stall, a failure); the link
     /// passes on two lines of three. Arriving is being over the far floor up to a step
     /// over its height: the client's tick steps a body up onto a top the cells keep no floor for (a prop, a curb, the cell's
     /// lower floor beside it) and its step down takes it off again (`cc_step_height` 0.80, startup.cfg). Chemical Plant: of
@@ -1550,7 +1548,16 @@ impl WalkGrid {
 
     /// [body physics S6c] [`Self::walk_link`] of the link from `a` to `b`, `before` the chained walk's start: it reads the grid
     /// only through these floors' places and rooms (the memo site `walk.link`'s window).
+    ///
+    /// [tie-safe] The check is settled ([`crate::controller::ties`]): where its walks met a tie that turns on the order it is
+    /// walked again in the order turned round, and two answers that differ make [`LinkWalk::unsettled`].
     fn walk_link_floors(&self, world: &Collision, s: &Settings, start: WalkStart, a: usize, b: usize, before: Option<usize>) -> LinkWalk {
+        use crate::controller::ties;
+        ties::settled(ties::Site::Walk, 2, || self.walk_link_floors_played(world, s, start, a, b, before), LinkWalk::unsettled)
+    }
+
+    /// [`Self::walk_link_floors`]'s check as walked once, in the thread's order.
+    fn walk_link_floors_played(&self, world: &Collision, s: &Settings, start: WalkStart, a: usize, b: usize, before: Option<usize>) -> LinkWalk {
         let stance = match before {
             Some(q) if self.stance(q, a) == Stance::Crouched => Stance::Crouched,
             _ => self.stance(a, b),
@@ -1559,9 +1566,8 @@ impl WalkGrid {
         let side = link_side(pa, pb);
         // [walk lane] Whether the centre line arrived, and the first side line that did.
         let (mut centre_arrived, mut lane) = (false, None);
-        // [`Body::walk_ceiling_stalls`]: a refusal under a low ceiling is the client's own stall, not a pass.
-        let stalls = self.body.walk_ceiling_stalls;
-        let arrives = |w: Walked| matches!(w, Walked::At | Walked::AtEnd(_)) || (w == Walked::Ceiling && !stalls);
+        // [#1770, A364] A refusal under a low ceiling is the client's own stall, not a pass.
+        let arrives = |w: Walked| matches!(w, Walked::At | Walked::AtEnd(_));
         let (mut lines, mut share, mut chain_failed, mut refused, mut crouched) = (0, 0.0f32, false, 0, 0);
         for off in STARTS {
             let (from, to) = (pa + side * off, pb + side * off);
@@ -1569,7 +1575,7 @@ impl WalkGrid {
             let mut c = put_at(world, start, stance, from, yaw);
             let mut centre = walk_on(world, s, &mut c, stance, from, to, SPARE_TICKS, self.body.step);
             let mut only_crouched = false;
-            // A standing body refused under a low ceiling is walked again crouched; and, [`Body::walk_ceiling_stalls`] (whose
+            // A standing body refused under a low ceiling is walked again crouched; and ([#1770] whose
             // crouched walks are recorded, so the route crouches there), one that stops short: a crouched body takes the simple
             // move test (`cc_crouch_move_complex_test` off, 0x7D2A0) and climbs edges a standing body stalls at. On the
             // exe's own tick over captured worlds (exactness S7, `rig_real`), it climbs 11 of 18 live 0.48-0.79 m edges, two of
@@ -1577,7 +1583,7 @@ impl WalkGrid {
             // answer per edge, walked here, not a height rule.
             let retry = match centre {
                 Walked::Ceiling => true,
-                Walked::Short(_) => stalls,
+                Walked::Short(_) => true,
                 Walked::At | Walked::AtEnd(_) => false,
             };
             if retry && stance == Stance::Standing {
@@ -1593,7 +1599,7 @@ impl WalkGrid {
             let line = if only_crouched { Stance::Crouched } else { stance };
             share = share.max(match centre {
                 Walked::Short(x) => x,
-                Walked::Ceiling if stalls => 0.0,
+                Walked::Ceiling => 0.0,
                 _ => 1.0,
             });
             if !arrives(centre) {
@@ -1632,11 +1638,12 @@ impl WalkGrid {
             refused,
             crouched,
             lane: lane.filter(|_| !centre_arrived),
+            unsure: false,
         }
     }
 
     /// The new bridges' candidates out of `floors`: two cells on or more, a floor within a step, the cells between with no floor
-    /// near that height, on a side with no link or (with [`Body::crack_bridges`]) a drop into those cells, and no off link of
+    /// near that height, on a side with no link or (with `crack_bridges`) a drop into those cells, and no off link of
     /// the pair yet (`wide.off` sorted by take-off then landing). With them, those over a crack the grid crossed by a drop: kept
     /// whatever their run's width (the drop they stand beside was as narrow a way).
     fn bridge_candidates(&self, wide: &Wide, floors: &[usize]) -> (Vec<(u32, u32)>, OverDrop) {
@@ -1652,7 +1659,7 @@ impl WalkGrid {
                 // drops there).
                 let link = wide.links[a][d];
                 let drop_at = (link != NONE && wide.kinds[a][d] == LinkKind::Drop).then(|| self.cell_of[link as usize] as usize);
-                if link != NONE && !(body.crack_bridges && drop_at.is_some()) {
+                if link != NONE && drop_at.is_none() {
                     continue;
                 }
                 // [A364 C2 row 52] Across 1 to [`BRIDGE_MAX_CELLS`] cells with no floor within a step of the take-off's (a level
@@ -1837,10 +1844,10 @@ mod tests {
             quad(&mut tris, Vec3::new(5.0, -3.0, 0.0), Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, -3.0, 6.0));
             let x1 = 5.0 + gap;
             quad(&mut tris, Vec3::new(x1, -3.0, 0.0), Vec3::new(x1, -3.0, 6.0), Vec3::new(x1, 0.0, 6.0), Vec3::new(x1, 0.0, 0.0));
-            let body = Body { client_controller: true, walk_start_clear: true, crack_bridges: true, exe_collision: true, start_witness: true, ..Body::client() };
+            let body = Body::client();
             let start = [Vec3::new(1.0, 0.0, 3.0)];
             let (grid, stats) =
-                WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+                WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
             let far = grid.locate(Vec3::new(10.0, 0.0, 3.0), 0.3).is_some_and(|n| grid.reached(n));
             (stats.controlled.bridges_added, far)
         };
@@ -1850,7 +1857,7 @@ mod tests {
     }
 
     /// [memo floor] The 1.0 m level gap's build through the memo is the full build: its bridges walked in the site `walk.bridge`,
-    /// written, used (every job taken but the escaped ones) and verified.
+    /// written, used (every job taken) and verified.
     #[test]
     fn a_bridged_gap_built_through_the_memo_is_the_full_build() {
         use crate::grid::memo::{Memo, Mode, SiteStats};
@@ -1862,11 +1869,11 @@ mod tests {
         quad(&mut tris, Vec3::new(5.0, -3.0, 0.0), Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.0, 6.0), Vec3::new(5.0, -3.0, 6.0));
         let x1 = 5.0 + gap;
         quad(&mut tris, Vec3::new(x1, -3.0, 0.0), Vec3::new(x1, -3.0, 6.0), Vec3::new(x1, 0.0, 6.0), Vec3::new(x1, 0.0, 0.0));
-        let body = Body { client_controller: true, walk_start_clear: true, crack_bridges: true, exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let dir = std::env::temp_dir().join(format!("srp-memo-bridges-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
-        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps, memo);
+        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [0.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, memo);
         let (full, full_stats) = build(&mut Memo::off());
         assert!(full_stats.controlled.bridges_added > 0, "{:?}", full_stats.controlled);
         let check = |memo: &Memo, (grid, stats): (WalkGrid, BuildStats), what: &str, ok: &dyn Fn(&SiteStats) -> bool| {
@@ -1884,7 +1891,7 @@ mod tests {
         check(&written, g, "write-only", &|s| s.hits == 0 && s.written == s.items);
         let mut used = Memo::new(Mode::Use, dir.clone(), 41);
         let g = build(&mut used);
-        check(&used, g, "use", &|s| s.misses == s.escaped && s.hits + s.misses == s.items && s.errors == 0);
+        check(&used, g, "use", &|s| s.misses == 0 && s.hits == s.items && s.errors == 0);
         let mut verified = Memo::new(Mode::Verify { per_million: 1_000_000 }, dir.clone(), 41);
         let g = build(&mut verified);
         check(&verified, g, "verify=1", &|s| s.verified == s.hits && s.errors == 0);
@@ -1892,9 +1899,8 @@ mod tests {
     }
 
     /// [A329] A floor beside a 0.785 m ledge (the level_04 day_4 case): its centre 0.12 m from the ledge's face, the walk up
-    /// to the top's floor centre. The old start leaves the body inside the ledge and the controller pops it on top (as the exe
-    /// does from there); the clear start puts it where a standing body can be, and the walk stays below, as the exe's walk
-    /// from the client's own spot does (Unicorn: blocked; it climbs a vertical face walking up to 0.75 m, not 0.76).
+    /// to the top's floor centre. The clear start puts the body where a standing body can be, and the walk stays below, as the
+    /// exe's walk from the client's own spot does (Unicorn: blocked; it climbs a vertical face walking up to 0.75 m, not 0.76).
     #[test]
     fn a_floor_beside_a_ledge_higher_than_a_walk_climbs_starts_where_a_body_stands() {
         let mut tris = Vec::new();
@@ -1904,9 +1910,7 @@ mod tests {
         let world = Collision::build(&tris);
         let s = Settings::LIVE;
         let (from, to) = (Vec3::new(2.5, 0.0, 1.88), Vec3::new(2.5, 0.785, 2.12));
-        let (_, old) = walk_share(&world, &s, WalkStart::AboveStep, from, to);
         let (share, clear) = walk_share(&world, &s, WalkStart::Clear, from, to);
-        assert!(old, "the old start climbs it from inside the ledge");
         assert!(!clear && share < CHECK_SHARE, "from where a body stands it does not climb: share {share}");
         assert!(out_of_faces(&world, from).z < 2.0 - STAND_RADIUS_M + 0.01, "pushed out to the capsule's radius");
     }
@@ -1973,27 +1977,17 @@ mod tests {
                 quad(&mut tris, Vec3::new(5.0, 0.0, a), Vec3::new(5.0, 0.0, b), Vec3::new(5.0, 0.3, b), Vec3::new(5.0, 0.3, a));
             }
         }
-        let body = Body { client_controller: true, ..Body::client() };
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
-        let walked = grid
-            .off_links()
-            .iter()
-            .filter(|l| {
-                l.kind == LinkKind::GapJump
-                    && l.press == Takeoff::WalkOff
-                    && grid.position(l.from).y.abs() < 0.05
-                    && (grid.position(l.to).y - 0.6).abs() < 0.05
-            })
-            .count();
-        (walked, stats.controlled.bridges_narrow)
+        // The bridges the pass walked and made: the risers' flight (#1791) presses them again afterwards, so a made bridge is
+        // counted by the pass, not by its link's press.
+        let (_, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &[], &[]);
+        (stats.controlled.bridges_added, stats.controlled.bridges_narrow)
     }
 
     /// [A329] The level_06 day_2 dip at (18.4, 102.9): a high floor at 0 meets a one-cell dip 0.81 m down only at its corner
     /// (the dip's sides toward it lead down to ground 3 m below, so erosion keeps the dip), and a floor 0.25 m down lies past
-    /// the dip on the diagonal. The grid crosses by a drop into the dip, which the client never takes. With `crack_bridges` the
-    /// controller walks the body over the dip and the walked bridge is made (a run of one: it stands beside the drop); without,
-    /// none.
-    fn crack_bridges(on: bool) -> usize {
+    /// the dip on the diagonal. The grid crosses by a drop into the dip, which the client never takes: the controller walks the
+    /// body over the dip and the walked bridge is made (a run of one: it stands beside the drop).
+    fn crack_bridges() -> usize {
         let mut tris = Vec::new();
         let (lo, far, deep) = (-0.81, -0.25, -3.0);
         // The high floor (x < 5, z > 3.25), the dip (one cell), the far floor (x > 5, z < 3.25 but the dip), ground below.
@@ -2003,8 +1997,7 @@ mod tests {
         floor(&mut tris, 5.0, 0.0, 5.25, 3.0, far);
         floor(&mut tris, 0.0, 0.0, 5.0, 3.25, deep);
         floor(&mut tris, 5.0, 3.25, 10.0, 6.0, deep);
-        let body = Body { client_controller: true, crack_bridges: on, ..Body::client() };
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &[], &[]);
         grid.off_links()
             .iter()
             .filter(|l| {
@@ -2016,26 +2009,19 @@ mod tests {
 
     #[test]
     fn a_crack_the_grid_crossed_by_a_drop_gets_the_walked_bridge() {
-        assert_eq!(crack_bridges(false), 0, "without the switch the dip has no bridge");
-        assert!(crack_bridges(true) >= 1, "with it: {} bridges", crack_bridges(true));
+        let bridges = crack_bridges();
+        assert!(bridges >= 1, "{bridges} bridges");
     }
 
-    /// [2c] A passage 1.4 m high (a roof plate over x 4-6): its floors have no standing room. Without
-    /// [`Body::walk_every_link`] no link into it is walked (a standing body cannot go there); with it they are walked
+    /// [2c] A passage 1.4 m high (a roof plate over x 4-6): its floors have no standing room. The links into it are walked
     /// crouched, as the route takes them, and kept.
     #[test]
     fn a_low_passage_is_walked_crouched_with_walk_every_link() {
         let mut tris = Vec::new();
         floor(&mut tris, 0.0, 0.0, 10.0, 6.0, 0.0);
         floor(&mut tris, 4.0, 0.0, 6.0, 6.0, 1.4);
-        let build = |walk_every_link: bool| {
-            let body = Body { client_controller: true, walk_start_clear: true, walk_every_link, ..Body::client() };
-            let start = [Vec3::new(1.0, 0.0, 3.0)];
-            WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps)
-        };
-        let (_, off) = build(false);
-        assert_eq!(off.controlled.checks_crouched, 0);
-        let (grid, on) = build(true);
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let (grid, on) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &start, &start);
         assert!(on.controlled.checks_crouched > 0, "{:?}", on.controlled);
         assert_eq!(on.controlled.checks_dropped + on.controlled.checks_kept, 0, "a crouched body walks it: {:?}", on.controlled);
         let under = grid.locate(Vec3::new(5.0, 0.0, 3.0), 0.3).expect("a floor under the roof");
@@ -2074,18 +2060,12 @@ mod tests {
         quad(&mut tris, Vec3::new(1.5, 0.0, 3.0), Vec3::new(1.5, top, 3.0), Vec3::new(wall, top, 3.0), Vec3::new(wall, 0.0, 3.0));
         quad(&mut tris, Vec3::new(wall, 0.0, 0.0), Vec3::new(wall, h, 0.0), Vec3::new(wall, h, 6.0), Vec3::new(wall, 0.0, 6.0));
         let body = Body {
-            erosion: super::super::Erosion::Exact,
-            wall_give_back: true,
             give_back_in_cell: true,
-            client_controller: true,
-            walk_start_clear: true,
-            walk_every_link: true,
-            exe_collision: true,
             ..Body::client()
         };
         let start = [Vec3::new(3.0, 0.0, 1.0)];
         let area = [0.0, 0.0, 6.0, 6.0];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, area, 0.25, body, &start, &start, OffMeshLinks::None);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, area, 0.25, body, &start, &start);
         println!("GBTEST given back {}; {:?}", stats.wall_given_back, stats.controlled);
         let mut up: Vec<(Vec3, Vec3, bool)> = Vec::new();
         for a in grid.floors_in(area) {
@@ -2109,22 +2089,17 @@ mod tests {
     }
 
     /// [2c] A platform whose only way up is a 0.785 m vertical step (a Walk link with the clients' 0.8 m step, which the
-    /// client's tick does not climb: the exe climbs a vertical face up to 0.75 m, Unicorn): with [`Body::walk_every_link`] its
-    /// failing links up are kept as the platform's only way and marked; without, none is marked.
+    /// client's tick does not climb: the exe climbs a vertical face up to 0.75 m, Unicorn): its failing links up are kept as the
+    /// platform's only way and marked. The step runs a metre past the map area's ends (where its face ended at the area's edge
+    /// the capsule stepped up round its end, so one link passed and the rest had that way round).
     #[test]
     fn a_failing_only_way_up_is_marked_with_walk_every_link() {
         let mut tris = Vec::new();
-        floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
-        floor(&mut tris, 5.0, 0.0, 10.0, 6.0, 0.785);
-        quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.785, 0.0), Vec3::new(5.0, 0.785, 6.0), Vec3::new(5.0, 0.0, 6.0));
-        let build = |walk_every_link: bool| {
-            let body = Body { client_controller: true, walk_start_clear: true, walk_every_link, ..Body::client() };
-            let start = [Vec3::new(1.0, 0.0, 3.0)];
-            WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::None)
-        };
-        let (off, _) = build(false);
-        assert_eq!(off.walk_marked_count(), 0);
-        let (on, stats) = build(true);
+        floor(&mut tris, 0.0, -1.0, 5.0, 7.0, 0.0);
+        floor(&mut tris, 5.0, -1.0, 10.0, 7.0, 0.785);
+        quad(&mut tris, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, 0.785, -1.0), Vec3::new(5.0, 0.785, 7.0), Vec3::new(5.0, 0.0, 7.0));
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let (on, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, Body::client(), &start, &start);
         // Kept: no walking way round the riser (the step is the platform's whole edge).
         assert!(stats.controlled.checks_no_way_round > 0 && stats.controlled.checks_dropped == 0, "{:?}", stats.controlled);
         assert!(on.walk_marked_count() > 0, "{:?}", stats.controlled);
@@ -2151,18 +2126,18 @@ mod tests {
     #[test]
     fn the_walks_are_checked_on_the_shapes() {
         let mut walker = Vec::new();
-        floor(&mut walker, 0.0, 0.0, 5.0, 6.0, 0.0);
-        floor(&mut walker, 5.0, 0.0, 10.0, 6.0, 0.5);
-        quad(&mut walker, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.5, 0.0), Vec3::new(5.0, 0.5, 6.0), Vec3::new(5.0, 0.0, 6.0));
+        floor(&mut walker, 0.0, -1.0, 5.0, 7.0, 0.0);
+        floor(&mut walker, 5.0, -1.0, 10.0, 7.0, 0.5);
+        quad(&mut walker, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, 0.5, -1.0), Vec3::new(5.0, 0.5, 7.0), Vec3::new(5.0, 0.0, 7.0));
         let mut shaped = Vec::new();
-        floor(&mut shaped, 0.0, 0.0, 5.0, 6.0, 0.0);
-        floor(&mut shaped, 5.0, 0.0, 10.0, 6.0, 0.785);
-        quad(&mut shaped, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, 0.785, 0.0), Vec3::new(5.0, 0.785, 6.0), Vec3::new(5.0, 0.0, 6.0));
-        let body = Body { client_controller: true, walk_start_clear: true, walk_every_link: true, ..Body::client() };
+        floor(&mut shaped, 0.0, -1.0, 5.0, 7.0, 0.0);
+        floor(&mut shaped, 5.0, -1.0, 10.0, 7.0, 0.785);
+        quad(&mut shaped, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, 0.785, -1.0), Vec3::new(5.0, 0.785, 7.0), Vec3::new(5.0, 0.0, 7.0));
+        let body = Body::client();
         let shapes = Collision::build(&shaped).with_caster(body.controller().0);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let build = |shapes: Option<&Collision>| {
-            WalkGrid::build_kept_with_shapes(&walker, shapes, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::None)
+            WalkGrid::build_kept_with_shapes(&walker, shapes, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start)
         };
         let (walked, stats) = build(None);
         assert_eq!(walked.walk_marked_count(), 0, "on the walker triangles the 0.5 m step is walked: {:?}", stats.controlled);
@@ -2193,8 +2168,8 @@ mod tests {
         floor(&mut tris, 5.25, 0.0, 10.0, 3.0, 0.0);
         floor(&mut tris, 5.25, 3.25, 10.0, 6.0, 0.0);
         floor(&mut tris, 5.5, 3.0, 10.0, 3.25, 0.0);
-        let body = Body { client_controller: true, ..Body::client() };
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
+        let body = Body::client();
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[]);
         let at = |x: f32, z: f32| grid.locate_within(Vec3::new(x, 0.0, z), 0.05, 0.1).expect("a floor");
         let (a, b) = (at(4.875, 3.125), at(5.625, 3.125));
         let link = grid.off_link(a, b);
@@ -2217,8 +2192,8 @@ mod tests {
         let mut tris = Vec::new();
         floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
         floor(&mut tris, 5.25, 0.0, 10.0, 6.0, 0.0);
-        let body = Body { client_controller: true, ..Body::client() };
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[], OffMeshLinks::Gaps);
+        let body = Body::client();
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &[], &[]);
         let at = |x: f32, z: f32| grid.locate_within(Vec3::new(x, 0.0, z), 0.05, 0.1);
         let rows: Vec<(u32, u32)> =
             (2..22).map(|r| 0.125 + 0.25 * r as f32).filter_map(|z| Some((at(4.875, z)?, at(5.375, z)?))).collect();
@@ -2255,7 +2230,7 @@ mod tests {
         assert_eq!(grid.later_bridges(&mut wide, &tris, None, &again), LaterBridges::default());
     }
 
-    /// [S7] The walk check's crouched retry ([`WalkGrid::walk_link`] with [`Body::walk_ceiling_stalls`]) over a 0.785 m vertical
+    /// [S7] The walk check's crouched retry ([`WalkGrid::walk_link`] with `walk_ceiling_stalls`) over a 0.785 m vertical
     /// step: the standing body stops short (the exe climbs a vertical face walking up to 0.75 m), the crouched one too (the
     /// port's crouched body, at 3.5 m/s, climbed a vertical face to 0.70 m, not checked in the exe), so the riser is still failing and marked, and no link is recorded
     /// crouched; a 0.65 m step is walked standing and not recorded crouched.
@@ -2263,13 +2238,13 @@ mod tests {
     fn a_step_a_crouched_body_does_not_climb_either_stays_marked() {
         let build = |h: f32| {
             let mut tris = Vec::new();
-            floor(&mut tris, 0.0, 0.0, 5.0, 6.0, 0.0);
-            floor(&mut tris, 5.0, 0.0, 10.0, 6.0, h);
-            quad(&mut tris, Vec3::new(5.0, 0.0, 0.0), Vec3::new(5.0, h, 0.0), Vec3::new(5.0, h, 6.0), Vec3::new(5.0, 0.0, 6.0));
+            floor(&mut tris, 0.0, -1.0, 5.0, 7.0, 0.0);
+            floor(&mut tris, 5.0, -1.0, 10.0, 7.0, h);
+            quad(&mut tris, Vec3::new(5.0, 0.0, -1.0), Vec3::new(5.0, h, -1.0), Vec3::new(5.0, h, 7.0), Vec3::new(5.0, 0.0, 7.0));
             let body =
-                Body { client_controller: true, walk_start_clear: true, walk_every_link: true, walk_ceiling_stalls: true, ..Body::client() };
+                Body::client();
             let start = [Vec3::new(1.0, 0.0, 3.0)];
-            WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::None)
+            WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 10.0, 6.0], 0.25, body, &start, &start)
         };
         let (high, _) = build(0.785);
         assert!(high.walk_marked_count() > 0);
@@ -2293,7 +2268,7 @@ mod tests {
         let map = crate::MapData::from_bytes(&std::fs::read(dir.join("level_03_day_2.mapdata")).unwrap()).unwrap();
         let world = Collision::build_exe(&map).unwrap();
         // The bench's grid body's walk: the exe's collision (its wall normals by rays, the start witness) and the clear start.
-        let body = Body { exe_collision: true, start_witness: true, walk_start_clear: true, ..Body::client() };
+        let body = Body::client();
         let (_, s) = body.controller();
         let (pa, pb) = (Vec3::new(-38.78, 11.161, -7.295), Vec3::new(-39.03, 11.760, -7.295));
         let walk = |(from, to): (Vec3, Vec3)| {
@@ -2334,12 +2309,12 @@ mod tests {
         let g = WalkGrid::build(&tris, [0.0, 0.0, 4.0, 4.0], 0.25, Body::default());
         let ids = StableIds::of(&g).expect("stable floor names");
         for lane in [None, Some(WalkLane::Minus), Some(WalkLane::Plus)] {
-            let w = LinkWalk { passes: false, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane };
+            let w = LinkWalk { passes: false, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane, unsure: lane.is_some() };
             let mut out = Codec::writer(&ids);
             w.encode(&mut out);
             let bytes = out.into_bytes();
             let mut input = Codec::reader(&ids, &bytes);
-            assert_eq!(LinkWalk::decode(&mut input).expect("decodes").lane, lane);
+            assert_eq!(LinkWalk::decode(&mut input).expect("decodes"), w);
             assert!(input.done());
         }
     }
@@ -2414,5 +2389,85 @@ mod tests {
         assert_eq!(len, 0);
         assert_eq!(cap, 0);
         assert_eq!(pull_walks_bytes(), 0);
+    }
+}
+
+#[cfg(test)]
+mod tie_tests {
+    use super::*;
+    use crate::controller::ties;
+    use crate::grid::tie_fixture::{twin_step, AREA};
+    use crate::grid::Body;
+
+    /// The step's rise and its top's tilt: the client's walk climbs it on the face it walks on and stops short on the one it
+    /// does not (`tie_fixture`'s walks).
+    const RISE: f32 = 0.3;
+    const TILT: f32 = 0.1;
+
+    /// [tie-safe] A walk check up a step whose top is laid twice (`tie_fixture`): the body climbs it in the order that meets
+    /// the face a body walks on first and stops short in the other. Each order alone answers its own way; the settled check
+    /// does not pass, one play played again and decided. On the top laid once it passes and the rule decides nothing (a play
+    /// may still be played again there: two faces of one plane tie at other contact points).
+    #[test]
+    fn a_link_walked_in_one_order_of_a_tie_does_not_pass() {
+        let body = Body::client();
+        let grid = WalkGrid::build(&twin_step(TILT, RISE, false), AREA, 0.25, body);
+        let (caster, s) = body.controller();
+        let start = body.walk_start();
+        let world = Collision::build(&twin_step(TILT, RISE, true)).with_caster(caster);
+        let a = grid.locate(Vec3::new(4.5, 0.0, 3.1), 0.3).expect("a floor under the step") as usize;
+        let b = grid.locate(Vec3::new(5.4, RISE, 3.1), 0.3).expect("a floor on the step") as usize;
+        assert!(grid.position(a as NodeId).y < 0.1 && grid.position(b as NodeId).y > 0.2);
+        let plays = [0u8, 1].map(|order| ties::raw(order, || grid.walk_link_floors(&world, &s, start, a, b, None)));
+        assert_ne!(plays[0].passes, plays[1].passes, "the orders part: {plays:?}");
+        let (walk, again, decided) = ties::counted(ties::Site::Walk, || grid.walk_link_floors(&world, &s, start, a, b, None));
+        assert!(!walk.passes && walk.lane.is_none() && (again, decided) == (1, 1), "{walk:?} {again} {decided}");
+        let once = Collision::build(&twin_step(TILT, RISE, false)).with_caster(caster);
+        let (walk, again, decided) = ties::counted(ties::Site::Walk, || grid.walk_link_floors(&once, &s, start, a, b, None));
+        assert!(walk.passes && decided == 0, "{walk:?} {again} {decided}");
+    }
+
+    /// [tie-safe] A bridge's lines up the same step: walked in one order alone; settled, not walked.
+    #[test]
+    fn a_bridge_walked_in_one_order_of_a_tie_is_not_walked() {
+        let body = Body::client();
+        let (caster, s) = body.controller();
+        let start = body.walk_start();
+        let world = Collision::build(&twin_step(TILT, RISE, true)).with_caster(caster);
+        let (from, to) = (Vec3::new(4.5, 0.0, 3.0), Vec3::new(5.5, RISE, 3.0));
+        let plays = [0u8, 1].map(|order| ties::raw(order, || bridge_lines(&world, &s, start, from, to)));
+        assert!(plays.contains(&BridgeWalk::Not) && plays.iter().any(|p| *p != BridgeWalk::Not), "the orders part: {plays:?}");
+        assert_eq!(ties::counted(ties::Site::Bridge, || bridge_lines(&world, &s, start, from, to)), (BridgeWalk::Not, 1, 1));
+        let once = Collision::build(&twin_step(TILT, RISE, false)).with_caster(caster);
+        let (walked, again, decided) = ties::counted(ties::Site::Bridge, || bridge_lines(&once, &s, start, from, to));
+        assert!(walked != BridgeWalk::Not && decided == 0, "{walked:?} {again} {decided}");
+    }
+
+    /// [tie-safe] Two walks of one check that differ ([`LinkWalk::unsettled`]): the link passes only where both pass the same
+    /// way.
+    #[test]
+    fn two_walks_of_a_link_that_differ_pass_only_the_same_way() {
+        let pass = LinkWalk { passes: true, share: 1.0, chain_failed: false, refused: 0, crouched: 0, lane: None, unsure: false };
+        let fail = LinkWalk { passes: false, share: 0.4, chain_failed: true, refused: 2, crouched: 0, lane: None, unsure: false };
+        for (a, b) in [(pass, fail), (fail, pass)] {
+            let got = a.unsettled(b);
+            assert_eq!(got, LinkWalk { passes: false, share: 0.4, chain_failed: true, refused: 2, crouched: 0, lane: None, unsure: false });
+        }
+        // Both pass, one on the centre line and one on a side line, or on the two side lines: walked, no lane, marked.
+        let (left, right) = (LinkWalk { lane: WalkLane::of_offset(STARTS[1]), ..pass }, LinkWalk { lane: WalkLane::of_offset(STARTS[2]), ..pass });
+        assert!(left.lane.is_some() && right.lane.is_some() && left.lane != right.lane, "the side lines");
+        for (a, b) in [(pass, left), (left, pass), (left, right), (right, left)] {
+            let got = a.unsettled(b);
+            assert_eq!(got, LinkWalk { unsure: true, ..pass }, "{a:?} {b:?}");
+        }
+        // Both on the same side line: that lane, not marked.
+        assert_eq!(left.unsettled(left), left);
+        // Crossed crouched in one alone: crossed crouched, whichever came first; with other lines too, marked as well.
+        let crouched = LinkWalk { crouched: 2, ..pass };
+        assert_eq!(pass.unsettled(crouched), crouched);
+        assert_eq!(crouched.unsettled(pass), crouched);
+        assert_eq!(LinkWalk { crouched: 3, ..left }.unsettled(pass), LinkWalk { crouched: 3, unsure: true, ..pass });
+        // A failing play takes the mark away: the link does not pass.
+        assert!(!LinkWalk { unsure: true, ..pass }.unsettled(fail).unsure);
     }
 }

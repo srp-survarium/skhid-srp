@@ -93,7 +93,7 @@
 //! Not carried over from 0.21d: the diagnostic uploads and the per-input
 //! trail (log aids), the estimate of when a relay reached a client (a relay
 //! now either is acked while the game can still use it or is lost:
-//! [`RELAY_USEFUL_MS`]).
+//! [`RELAY_TAKEN_MS`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use udp_transport::relay;
@@ -269,11 +269,19 @@ const RESYNC_CLOCK_MARGIN_SAMPLES: usize = 8;
 /// The replay of a resync (the others' inputs and the roster changes since
 /// its snapshot) is acked within this, or the sync is done again.
 const REPLAY_ACK_WAIT: Duration = Duration::from_secs(3);
-/// An answer to an own input held while the client loaded its world goes
-/// after the load while the input is this far behind the client's clock at
-/// most: after the load the client refuses 0xF1/0xEF for a tick it has no
-/// state before (its history is 500 ms, match.md section 30).
-const ANSWER_REACH_MS: u32 = 450;
+/// How far back a game keeps the states of its world: 21 of them, a tick
+/// apart (client patch 353; the game's own 11 were 500 ms). It is what a
+/// game can still put right, not what may be put into its past: how late
+/// an input may land at its tick is [`Game::late_relay_reach`]'s, by the
+/// games' event horizon ([`RELAY_USEFUL_MS`]), which stays 500 ms.
+const GAME_HISTORY_MS: u32 = 1_000;
+/// An answer to an own input (0xF1/0xF2, 0xEF/0xF0, 0xF4, 0xF5) is taken
+/// while the input is this far behind the client's clock at most: the
+/// client refuses one for a tick it has no state before (`discard_input`
+/// 0x27D820, `move_input` 0x27D2D0, match.md section 30), and its oldest
+/// state is [`GAME_HISTORY_MS`] back. One held while the client loaded
+/// its world goes after the load within this.
+const ANSWER_REACH_MS: u32 = GAME_HISTORY_MS - TICK_MS;
 /// Answers to a client's own inputs remembered until acked.
 const ANSWERS_KEPT: usize = 64;
 /// Hash reports kept per client while its world is on the way.
@@ -615,24 +623,33 @@ const WAITING_REACH_MS: u32 = 5_500;
 /// 0xE8's own lifetime in the client's table (`udp_transport::Table`).
 const WORLD_LIFETIME: Duration = Duration::from_millis(1750);
 
-/// A relay is of use to a game until its world time is this far past the
-/// relay's tick: its history is 500 ms, and one that comes later is moved
-/// to a tick of the game's own choosing (match.md section 5.1). It is sent
-/// again until its last copy can still arrive by then (`relay_deadline`),
-/// and at least for the table's 250 ms from its first send: a relay that
-/// waited in a stall is lost there, not sent late, and one whose copies
-/// were all lost in 250 ms still had a few hundred ms of use (live,
-/// 2026-10-14).
+/// The games' event horizon: the tick a game hashes and uploads is this
+/// far behind its clock, and a late input is relayed at its tick only while
+/// every other game gets it inside this (`Game::late_relay_reach`). This is
+/// the bound on how far into the others' past an input may land, and the
+/// games' deeper history ([`GAME_HISTORY_MS`]) does not move it.
 const RELAY_USEFUL_MS: u32 = 500;
+/// A relay is of use to a game until its world time is this far past the
+/// relay's tick: the game plays an input from the server at its tick while
+/// it keeps a state from before it (client patch 354; its own code moved
+/// one older than the event horizon to a tick of its own choosing,
+/// match.md section 5.1), and its oldest state is [`GAME_HISTORY_MS`]
+/// back. A relay is sent again until its last copy can still arrive by
+/// then (`relay_deadline`), and at least for the table's 250 ms from its
+/// first send. Live, 2026-12-07 to 12-11: 72 of 250 resyncs were relays
+/// that a line's silence of 400 to 900 ms, or a stretch of heavy loss,
+/// kept from a game until past the 450 ms they went for.
+const RELAY_TAKEN_MS: u32 = GAME_HISTORY_MS - TICK_MS;
 /// A late input is relayed at its tick (`LateInputs::Relay`) only when it
 /// reaches every other game this much before that game's history has
 /// passed its tick: room for a copy lost on the way.
 const LATE_RELAY_MARGIN_MS: u32 = 75;
 /// A drop order (0xF1/0xF2, 0xEF/0xF0) is sent again for this long after
-/// it is queued. Its owner's world time is not known here (its inputs are
-/// late because its clock or its line is), and one that comes after the
-/// owner's history passed the tick is refused quietly (match.md section
-/// 5.2).
+/// it is queued, at least, and until its owner's history has passed the
+/// tick (`drop_order_deadline`). Its owner's world time is not known here
+/// (its inputs are late because its clock or its line is), and one that
+/// comes after the owner's history passed the tick is refused quietly
+/// (match.md section 5.2).
 const DROP_ORDER_LIFE: Duration = Duration::from_millis(450);
 
 /// The last 0xE6 sent.
@@ -3998,7 +4015,7 @@ impl Game {
         let mut sent = 0;
         for answer in held.into_iter().filter(past) {
             sent += 1;
-            answer_owner(peer, answer, now);
+            answer_owner(peer, answer, clock, now);
         }
         log::info!(
             "Match {id:#x}: player {index} is sent {sent} answers to its own inputs held while it \
@@ -4090,6 +4107,7 @@ impl Game {
             answer_owner(
                 peer,
                 Answer::input(ServerMessage::DiscardInput { time: input.time }, time, None),
+                clock,
                 now,
             );
             if let Some(unlogged) = peer.inputs_log.refuse(now) {
@@ -4180,6 +4198,7 @@ impl Game {
                 answer_owner(
                     peer,
                     Answer::input(ServerMessage::DiscardInput { time: input.time }, time, None),
+                    clock,
                     now,
                 );
                 log::debug!(
@@ -4200,7 +4219,7 @@ impl Game {
                     from: input.time,
                     to: relayed.time,
                 };
-                answer_owner(peer, Answer::input(message, time, Some(to)), now);
+                answer_owner(peer, Answer::input(message, time, Some(to)), clock, now);
                 log::debug!(
                     "Match {id:#x}: player {index}'s input at {time} ms came at {clock} ms; moved \
                      to {to} ms"
@@ -4266,6 +4285,7 @@ impl Game {
                 answer_owner(
                     peer,
                     Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None),
+                    clock,
                     now,
                 );
                 return;
@@ -4277,7 +4297,7 @@ impl Game {
                     from_tick: tick,
                     to_tick: relayed_tick,
                 };
-                answer_owner(peer, Answer::profile(message, time, Some(to)), now);
+                answer_owner(peer, Answer::profile(message, time, Some(to)), clock, now);
             }
         }
         peer.placed_profiles.push_back((time, relayed_time));
@@ -4313,8 +4333,8 @@ impl Game {
     /// `send_replay`; what comes since goes as it comes, kept until acked).
     /// How far behind the match clock an input of `index` may be and still
     /// be relayed at its tick (`LateInputs::Relay`): every other game in
-    /// the simulation must have it before its history is
-    /// [`RELAY_USEFUL_MS`] past the tick. A relay takes a way to a game,
+    /// the simulation must have it before its event horizon
+    /// ([`RELAY_USEFUL_MS`]) is past the tick. A relay takes a way to a game,
     /// and a game's clock runs about a way ahead of the match clock (its
     /// inputs reach the server about at their tick), so it is two ways of
     /// its usual round trip, and [`LATE_RELAY_MARGIN_MS`] more. A game
@@ -5735,7 +5755,9 @@ impl Game {
                     (i64::from(clock) - ago + way - lag).min(game)
                 });
                 let moved_for_sure = each.flight == Flight::Relay
-                    && earliest.is_some_and(|earliest| i64::from(each.time) + 500 <= earliest);
+                    && earliest.is_some_and(|earliest| {
+                        i64::from(each.time) + i64::from(RELAY_TAKEN_MS) <= earliest
+                    });
                 if moved_for_sure {
                     let moved = (game - 50).max(0) as u32;
                     peer.resync_floor = peer.resync_floor.max(moved + TICK_MS);
@@ -7244,7 +7266,7 @@ impl Answer {
 /// drop or a move then is not settled; after the load it does. A sent
 /// answer is remembered until acked: if the client's resync begins before
 /// it arrives, it goes again after the load.
-fn answer_owner(peer: &mut Peer, mut answer: Answer, now: Instant) {
+fn answer_owner(peer: &mut Peer, mut answer: Answer, clock: u32, now: Instant) {
     if peer.resync_from.is_some() {
         // Its inputs on its new clock are in time: these are mostly the
         // few it made before, come late.
@@ -7253,7 +7275,7 @@ fn answer_owner(peer: &mut Peer, mut answer: Answer, now: Instant) {
         }
         return;
     }
-    answer.serial = send_drop_order(peer, &answer.message, now);
+    answer.serial = send_drop_order(peer, &answer.message, answer.time, clock, now);
     let Some(serial) = answer.serial else {
         return;
     };
@@ -7408,14 +7430,14 @@ fn input_summary(peer: &Peer) -> String {
 /// When a relay for the match time `time`, queued at match clock `clock`,
 /// stops going to a game whose usual round trip is `round_trip` ms
 /// ([`usual_round_trip`]): its last copy must reach the game before the
-/// game's world is [`RELAY_USEFUL_MS`] past the tick, so half a round trip
+/// game's world is [`RELAY_TAKEN_MS`] past the tick, so half a round trip
 /// (50 ms at the least) before that on the match clock, which a live
 /// game's clock keeps to. One copy goes in any case, and the transport
 /// keeps a relay that went for the table's 250 ms from its first send at
 /// least.
 fn relay_deadline(round_trip: u32, clock: u32, time: u32, now: Instant) -> Instant {
     let way = (round_trip / 2).max(50);
-    let left = (time + RELAY_USEFUL_MS).saturating_sub(clock + way).max(50);
+    let left = (time + RELAY_TAKEN_MS).saturating_sub(clock + way).max(50);
     now + Duration::from_millis(u64::from(left))
 }
 
@@ -7450,9 +7472,26 @@ fn send_until(peer: &mut Peer, message: &ServerMessage, until: Instant) -> Optio
     }
 }
 
-/// A drop order for the player's own input, for [`DROP_ORDER_LIFE`].
-fn send_drop_order(peer: &mut Peer, message: &ServerMessage, now: Instant) -> Option<u64> {
-    send_until(peer, message, now + DROP_ORDER_LIFE)
+/// When a drop order for the own input at `time`, queued at match clock
+/// `clock`, stops going to a game whose usual round trip is `round_trip`
+/// ms: its last copy can still reach the game while it has the state
+/// before the tick ([`ANSWER_REACH_MS`] behind its clock, which a live
+/// game keeps to the match clock), half a round trip (50 ms at the least)
+/// before that; and [`DROP_ORDER_LIFE`] from now in any case. Live,
+/// 2026-12-10: an order for an input that a dead line had made 370 to 520
+/// ms late went for 450 ms, and its copies came 450 to 600 ms after the
+/// tick: past the 11 states the game kept then, inside the 21 it keeps.
+fn drop_order_deadline(round_trip: u32, clock: u32, time: u32, now: Instant) -> Instant {
+    let way = (round_trip / 2).max(50);
+    let left = (time + ANSWER_REACH_MS).saturating_sub(clock + way);
+    now + DROP_ORDER_LIFE.max(Duration::from_millis(u64::from(left)))
+}
+
+/// A drop order for the player's own input at `time`, until
+/// [`drop_order_deadline`].
+fn send_drop_order(peer: &mut Peer, message: &ServerMessage, time: u32, clock: u32, now: Instant) -> Option<u64> {
+    let round_trip = usual_round_trip(&peer.round_trips, peer.round_trip);
+    send_until(peer, message, drop_order_deadline(round_trip, clock, time, now))
 }
 
 /// As [`send`], resent until acked whatever the message's own lifetime.
@@ -8186,10 +8225,10 @@ mod tests {
         latest.push_back(900);
         let usual = usual_round_trip(&latest, 900);
         assert_eq!(usual, 82);
-        // An input on time (its tick 100 ms behind the match clock): 400
-        // ms less 50, not cut to the one copy of 50 ms.
-        assert_eq!(left(relay_deadline(usual, 10_100, 10_000, now)), 350);
-        assert_eq!(left(relay_deadline(900, 10_100, 10_000, now)), 50);
+        // An input on time (its tick 100 ms behind the match clock): 850
+        // ms less 50, not what one long sample would leave.
+        assert_eq!(left(relay_deadline(usual, 10_100, 10_000, now)), 800);
+        assert_eq!(left(relay_deadline(900, 10_100, 10_000, now)), 400);
         // Before any sample, the last round trip; a slow line all along
         // does shorten it.
         assert_eq!(usual_round_trip(&VecDeque::new(), 120), 120);
@@ -8201,8 +8240,28 @@ mod tests {
                 10_000,
                 now
             )),
-            200
+            650
         );
+        // Past what the game keeps: the one copy.
+        assert_eq!(left(relay_deadline(usual, 11_000, 10_000, now)), 50);
+    }
+
+    #[test]
+    fn a_drop_order_goes_until_its_owners_history_has_passed_the_tick() {
+        let now = Instant::now();
+        let left = |until: Instant| until.duration_since(now).as_millis();
+        // The input of 10 000 ms came 400 ms late on a line of 140 ms: the
+        // game has the state before its tick until 10 950, a way of 70 ms
+        // before that on the match clock.
+        assert_eq!(left(drop_order_deadline(140, 10_400, 10_000, now)), 480);
+        // One refused in time (a bad rotation): the whole reach.
+        assert_eq!(left(drop_order_deadline(140, 10_050, 10_000, now)), 830);
+        // 800 ms late: its history is about to pass the tick on the match
+        // clock, but its clock may be behind: the life an order always has.
+        assert_eq!(left(drop_order_deadline(140, 10_800, 10_000, now)), 450);
+        assert_eq!(left(drop_order_deadline(140, 12_000, 10_000, now)), 450);
+        // A short line counts as 50 ms each way.
+        assert_eq!(left(drop_order_deadline(20, 10_400, 10_000, now)), 500);
     }
 
     #[test]

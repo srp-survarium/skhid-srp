@@ -730,11 +730,13 @@ impl Ragdoll {
                 muscle(cause, kind, child, power),
             )
         });
+        // Each capsule is tested against several other parts at this same pose.
+        let ends = bodies.each_ref().map(|b| b.shape.ends(b.pose));
         let mut colliding = 0u64;
         for i in 0..PARTS {
             for k in (i + 1)..PARTS {
                 if !adjacent(Part::ALL[i], Part::ALL[k])
-                    && separation(&bodies[i], &bodies[k]).is_none()
+                    && capsule_overlap(ends[i], ends[k], bodies[i].shape.radius + bodies[k].shape.radius).is_none()
                 {
                     colliding |= pair_bit(i, k);
                 }
@@ -1833,8 +1835,6 @@ fn pair_bit(i: usize, k: usize) -> u64 {
     1 << (i * (2 * PARTS - i - 1) / 2 + (k - i - 1))
 }
 
-/// Where two capsules overlap: their segments' closest points and the
-/// distance between them; `None` when they do not touch.
 /// Whether two capsules are surely too far apart to touch: their centres
 /// farther than both halves and both radii (and a centimetre for the
 /// rounding of their ends), so [`separation`] would find no overlap. Its
@@ -1846,11 +1846,14 @@ fn apart(a: &Body, b: &Body) -> bool {
 }
 
 fn separation(a: &Body, b: &Body) -> Option<(Vec3, Vec3, f32)> {
-    let (a0, a1) = a.shape.ends(a.pose);
-    let (b0, b1) = b.shape.ends(b.pose);
-    let (pa, pb) = closest_points(a0, a1, b0, b1);
+    capsule_overlap(a.shape.ends(a.pose), b.shape.ends(b.pose), a.shape.radius + b.shape.radius)
+}
+
+/// The segments' closest points and their distance when the capsules overlap.
+fn capsule_overlap(a: (Vec3, Vec3), b: (Vec3, Vec3), reach: f32) -> Option<(Vec3, Vec3, f32)> {
+    let (pa, pb) = closest_points(a.0, a.1, b.0, b.1);
     let distance = (pb - pa).length();
-    (distance < a.shape.radius + b.shape.radius).then_some((pa, pb, distance))
+    (distance < reach).then_some((pa, pb, distance))
 }
 
 /// The body's substep start moved as the body just moved from `was`: that

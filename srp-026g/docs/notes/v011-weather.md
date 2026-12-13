@@ -41,7 +41,7 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
   owner's request of 2026-11-04 (`vostok-v011-spawns.md`), not from a fault of 0.11e's, whose 43 points were
   live here until revision 46.
 - **Every mode of the live day** (the owner, 2026-12-11: "we already have all spawns from ported v0.11 radar",
-  "so all comes"): Protective device and Team Deathmatch from the pack (0.11e's own points); Research 250-252,
+  "so all comes"): Protective device and Team Deathmatch from the pack (0.11e's own points); Research 704-706,
   Free for All 512-514 and Blackout 515-517 by `scripts/v011-weather/make_modes.py` (`v011w-modes-config-1.json`
   before modes.tsv, `v011w-modes-1.json` after the live day's mode lists): each version's own Team Deathmatch
   project, copied, with the live day_5's 55 station visuals, 88 collisions and 12 station objects and its config's

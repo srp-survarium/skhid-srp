@@ -3,8 +3,10 @@
 //! roll (`survarium::v026g::modifications::lobby_rolls`: `ItemRolls.tsv`, `RollKinds.tsv`), the
 //! weapons' second sights (`survarium::v026g::weapon_modules::lobby_second_sights`:
 //! `SecondSights.tsv`), the body's regeneration (`survarium::v026g::damage::lobby_regeneration`:
-//! `Regeneration.tsv`) and the armour sets (`survarium::v026g::armour_sets::lobby_armour_sets`:
-//! `ArmourSets.tsv`, `Sets.tsv`, `SetBonusLines.tsv`), of the game's files as the players' game
+//! `Regeneration.tsv`), the walls a weapon's bullet gets through (`survarium::v026g::damage::lobby_pierce`:
+//! `WallTiers.tsv`, `BulletPierce.tsv`) and the armour sets (`survarium::v026g::armour_sets::lobby_armour_sets`:
+//! `ArmourSets.tsv`, `Sets.tsv`, `SetBonusLines.tsv`) and the maps the rooms name and draw
+//! (`survarium::v026g::maps::lobby_maps`: `Maps.tsv`), of the game's files as the players' game
 //! mounts the archives given (the patches in ascending n), with the files of `--dir`
 //! (`<dir>/gameplay/...`, `<dir>/localization/...`: what a content build makes) over them. The lobby's build takes them
 //! (`flash/lobby_menu/movie.json`, `derived`; `release/build-content`, `tools/test-patch`). Exit
@@ -14,8 +16,9 @@ use std::path::PathBuf;
 
 use resources_db::server::patch_number;
 use survarium::v026g::armour_sets::lobby_armour_sets;
-use survarium::v026g::damage::lobby_regeneration;
+use survarium::v026g::damage::{lobby_pierce, lobby_regeneration};
 use survarium::v026g::game_data::LaidFiles;
+use survarium::v026g::maps::lobby_maps;
 use survarium::v026g::modifications::lobby_rolls;
 use survarium::v026g::weapon_modules::lobby_second_sights;
 
@@ -60,8 +63,10 @@ fn main() {
     let rolls = lobby_rolls(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let sights = lobby_second_sights(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let regeneration = lobby_regeneration(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
+    let pierce = lobby_pierce(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
     let sets = lobby_armour_sets(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
-    let tables = rolls.into_iter().chain([sights, regeneration]).chain(sets);
+    let maps = lobby_maps(&files).unwrap_or_else(|error| fail(1, &error.to_string()));
+    let tables = rolls.into_iter().chain([sights, regeneration, maps]).chain(pierce).chain(sets);
     std::fs::create_dir_all(&out).unwrap_or_else(|error| fail(1, &format!("{}: {error}", out.display())));
     for (name, text) in tables {
         let path = out.join(name);

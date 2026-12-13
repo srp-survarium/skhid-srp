@@ -9,11 +9,15 @@ package survarium.item
    // (ammo-cards-1.json, ammo.tsv's cards): labelled by their ui_properties names.
    public final class AmmoDetails
    {
-      // [prop_id, the value's unit (a dictionary format, %1$s the number; null: none), the
-      // better direction], in the card's order. 164 and 165 only some rounds have.
+      // [prop_id, the value's text (a dictionary format, %1$s the number; null: none; BONUS: a
+      // share as the rolls of the same property show it, "+40%"), the better direction], in the
+      // card's order. Only some rounds have 164, 176, 165, 192 and 191: 192 wall penetration and
+      // 191 chambering speed, the round's own bonuses (round-bonuses.md), are the weapons' and the
+      // gloves' roll properties, in the same units.
+      private static const BONUS:String = "bonus";
       private static const ROWS:Array = [[21,"st_srp_unit_percent","higher"],[22,"st_srp_unit_percent","higher"],
-         [163,"st_srp_unit_mps","higher"],[164,"st_srp_unit_percent","higher"],[165,null,"neutral"],
-         [16,null,"higher"],[15,"st_srp_unit_kg","lower"]];
+         [163,"st_srp_unit_mps","higher"],[164,"st_srp_unit_percent","higher"],[176,"st_srp_unit_percent","higher"],
+         [165,null,"neutral"],[192,BONUS,"higher"],[191,BONUS,"higher"],[16,null,"higher"],[15,"st_srp_unit_kg","lower"]];
       private var values:Object;
       public function AmmoDetails(data:Object) { values = data; }
       public static function read(item:Object) : AmmoDetails
@@ -28,6 +32,12 @@ package survarium.item
          return new AmmoDetails(data);
       }
       private function has(id:int) : Boolean { return values[id] !== undefined; }
+      private static function text(n:Number, unit:String) : String
+      {
+         if(unit == BONUS) return Util.signedPercent(n);
+         var number:String = Util.fixed(n,2);
+         return unit == null ? number : LocalizationData.format(unit,number);
+      }
       // `other`: the compared round's details; a row only it has shows a dash here, so the
       // rows stay aligned.
       public function rows(expanded:Boolean, other:AmmoDetails = null) : Array
@@ -44,8 +54,7 @@ package survarium.item
                continue;
             }
             var n:Number = values[id];
-            var text:String = Util.fixed(n,2);
-            result.push({kind:"stat",id:id,label:label,value:row[1] == null ? text : LocalizationData.format(row[1],text),
+            result.push({kind:"stat",id:id,label:label,value:text(n,row[1]),
                comparison:row[2] == "neutral" ? {kind:"neutral"} : {kind:row[2],value:n}});
          }
          return result;

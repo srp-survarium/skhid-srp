@@ -44,7 +44,7 @@ The edit list (applied by release/build-content after the rows above it, as Free
   the project's own points: 0.26g's keys and types) and the two bases' box (its model and its two
   collision objects, made like entries of the project). Nothing else of 0.46c2's project.
 - gameplay/db_static_dictionaries: a maps_dict row a config (FIRST_MAP_ID on), as Blackout's and
-  Free for All's lists add theirs (MAPS_DICT_COUNT).
+  Free for All's lists add theirs.
 
 Texts are rows of the game's dictionaries (client-patches/localization/*.tsv), not of the pack:
 texts.tsv holds them for the 12 languages.
@@ -92,15 +92,6 @@ ICON = 3
 # maps_dict ids: 300 + 3 x (level - 1) + (day 0, evening 1, rain 2). Above every id taken (281)
 # and clear of the ports' block from 256; over a byte, so srp's block carries them (patch 154).
 FIRST_MAP_ID = 300
-# maps_dict's count when the edit list appends its rows (last in release/content.tsv: as the rows
-# above leave it; blackout-mode-1 .. stalker-tdm-hold-1 append and remove theirs): append_entry
-# refuses another, so a list placed elsewhere or a new row before it stops the build. The rows
-# are the edit list's, not the pack's: a pack's rows come before every edit list and would move
-# the counts those lists expect. 241 since London (v0.42)'s nine rows (290-298, pack london-v042) and
-# one more landed before it (2026-11-22; the build said 241 where the list said 231); 243 with
-# Vostok (v0.69)'s two (258, 259, pack vostok-069d); 247 with School (v0.69)'s four (pack school-069d);
-# 251 with Cologne (v0.69)'s four (543-546, pack cologne-069d).
-MAPS_DICT_COUNT = 251
 FOLDER = 'artefact_hunt'
 BOX = 'item/storage_device/box_atlant8c'
 # Its bounding box (render/export_properties): half its width in x and z, its height over its foot.
@@ -958,8 +949,7 @@ def main():
         files[f'gameplay/game_modes/{FOLDER}/{name}.options'] = bcw.dump(config)
         entries.append({'cfg_mode_name': f'{FOLDER}/{name}.options', 'id': FIRST_MAP_ID + number})
         edits['append_entry'].append({'file': 'gameplay/db_static_dictionaries', 'list': 'maps_dict',
-                                      'expected_count': MAPS_DICT_COUNT + number, 'unique_key': 'id',
-                                      'value': entries[-1]})
+                                      'unique_key': 'id', 'value': entries[-1]})
         project_edits(edits, source, where, live, data, where, said)
         projects.append((f'level_{level}', source, data, live))
         if args.built:

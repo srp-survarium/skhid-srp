@@ -33,7 +33,10 @@
 //! 2 or fewer of the team alive and a battery lying loose, no holder (until
 //! the commander's role budget, CG-13, decides it).
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, SlotKey, Step, TargetRef, Vec3,
+    considerations,
+};
 use mapdata::UseStand;
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::tactics::SpotQuery;
@@ -546,6 +549,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Go, Place, default_tuning};
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{Source, Theft};

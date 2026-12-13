@@ -50,7 +50,7 @@ pub const DT: f32 = jump::DT;
 
 /// The client's walk-tick settings: the live console variables (`startup.cfg` of 0.26g, [`Settings::LIVE`]) with the wall normal
 /// by rays (`cc_wall_normal_via_ray`, 0x89B80 read instruction by instruction, A325 P1), as the grid's controller passes use them
-/// with `Body::exe_collision` (`grid.rs` `Body::controller`).
+/// with `exe_collision` (`grid.rs` `Body::controller`).
 pub const SETTINGS: Settings = Settings { wall_normal: WallNormal::Rays, ..Settings::LIVE };
 
 /// The world a body walks in: one walk tick of its controller ([`Controller::tick`], 50 ms, the client's settings) and one step of a

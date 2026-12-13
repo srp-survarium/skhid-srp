@@ -105,6 +105,7 @@ package
                 check();
                 if (loaderInfo.parameters.displayHints) return;
                 trace("SETTINGS RESULT pass");
+                if (loaderInfo.parameters.weaponView) return;
             }
             catch (error:Error)
             {
@@ -342,6 +343,7 @@ package
             var answer:Function = function(t:Array):void {
                 root.srp_weapon_view_texts(t[37], t[43], t[44], t[48], t[45], t[46], t[47], "Default settings", "Close");
                 root.srp_check_option("srp_weapon_fov_world", t[41], "0");
+                root.srp_check_option("srp_handling_021", t[t.length - 1], "0");
                 for (var n:int = 0; n < 4; ++n)
                 {
                     root.srp_slider_option(names[n], t[labels[n]], answers[n][0], answers[n][1], answers[n][2], answers[n][3]);
@@ -362,6 +364,8 @@ package
             require(window.visible, "weapon view: the button opens its window");
             var sliders:Array = names.map(function(name:String, ...rest):* { return window.sliders[name]; });
             var box:* = window.box;
+            var handling:* = window.handling;
+            require(handling.visible && !handling.selected, "0.21 movement starts off");
             var values:Array = [65, 32.5, 32.5, 0];
             for (var i:int = 0; i < 4; ++i)
             {
@@ -395,7 +399,7 @@ package
                     when + ": the window on the screen (" + area + ")");
                 // two columns: the preview's (its tabs, the picture) left of the controls'
                 var columns:Array = [[window.tabs[0], window.preview.frame],
-                    [sliders[0], sliders[1], sliders[2], box, sliders[3], window.note, window.resetButton, window.applyButton]];
+                    [sliders[0], sliders[1], sliders[2], box, handling, sliders[3], window.note, window.resetButton, window.applyButton]];
                 var inner:Rectangle = new Rectangle(area.left + 6, area.top + 39 * panel.scaleY, area.width - 12,
                     area.height - (39 + 6) * panel.scaleY);
                 for each (var rows:Array in columns)
@@ -446,6 +450,10 @@ package
                     require(end < room, row[labels[i]] + " inside the window (" + end + " of " + room + ")");
                 }
                 box.validateNow();
+                handling.validateNow();
+                require(handling.label == row[row.length - 1]
+                    && handling.x + handling.textField.x + handling.textField.textWidth < room,
+                    "the localized animation label fits the window");
                 var boxEnd:Number = box.x + box.textField.x + box.textField.textWidth;
                 require(boxEnd < room, row[41] + " inside the window (" + boxEnd + " of " + room + ")");
                 require(window.note.numLines <= 2 && window.note.text == row[43], row[43] + ": the note in two lines at most");
@@ -482,12 +490,16 @@ package
             var exe:Class = loader.contentLoaderInfo.applicationDomain.getDefinition("SrpExe") as Class;
             exe.standIn = function(name:String, value:String):void { calls.push(name + "=" + value); };
             click(button);
+            handling.selected = true;
+            require(settings.btn_accept.enabled && sliders[0].alpha == 1 && !box.selected,
+                "0.21 is pending independently of the projection");
             sliders[1].slider.value = 52;
             require(settings.btn_accept.enabled, "the sights' angle moved to 52: a change");
             click(settings.btn_cancel);
-            require(close(sliders[1].selectedIndex, 32.5) && !settings.btn_accept.enabled && !window.visible,
+            require(!handling.selected && close(sliders[1].selectedIndex, 32.5) && !settings.btn_accept.enabled && !window.visible,
                 "Cancel: 32.5 back, closed");
             click(button);
+            handling.selected = true;
             sliders[1].slider.value = 52;
             sliders[3].slider.value = -5;
             require(sliders[3].textFieldValue.text == "-5 cm", "the sight distance's value in cm: " + sliders[3].textFieldValue.text);
@@ -497,10 +509,12 @@ package
             require(settings.closePanel() && !window.visible && settings.btn_accept.enabled,
                 "Esc closes the window, its changes still pending");
             click(settings.btn_accept);
-            require(calls.indexOf("srp_weapon_fov_aimed=520") >= 0 && calls.indexOf("srp_sight_distance=25") >= 0
+            require(calls.indexOf("srp_handling_021=1") >= 0 && calls.indexOf("srp_weapon_fov_aimed=520") >= 0 && calls.indexOf("srp_sight_distance=25") >= 0
                 && !settings.btn_accept.enabled && !window.visible,
                 "Apply: the exe given 520 tenths and 25 cm (" + calls + ")");
             exe.standIn = null;
+            root.srp_check_option("srp_handling_021", texts[0][texts[0].length - 1], "1");
+            require(handling.selected && !window.pending(handling), "the saved animation setting is restored");
             root.srp_slider_option(names[1], texts[0][39], "520", "200", "650", "10");
             root.srp_slider_option(names[3], texts[0][42], "25", "-20", "50", "1");
             require(close(sliders[1].selectedIndex, 52) && close(sliders[3].selectedIndex, 25) && !settings.btn_accept.enabled,
@@ -513,7 +527,7 @@ package
             exe.standIn = function(name:String, value:String):void { calls.push(name + "=" + value); };
             click(window.resetButton);
             var held:* = window.preview.drawn[1];
-            require(!box.selected && close(sliders[0].selectedIndex, 65) && close(sliders[1].selectedIndex, 32.5)
+            require(!handling.selected && !box.selected && close(sliders[0].selectedIndex, 65) && close(sliders[1].selectedIndex, 32.5)
                 && close(sliders[2].selectedIndex, 32.5) && close(sliders[3].selectedIndex, 0) && sliders[1].alpha == 1
                 && settings.btn_accept.enabled && calls.length == 0 && window.visible,
                 "Default: 65, 32.5, 32.5, off, 0 cm, pending, nothing sent yet (" + calls + ")");
@@ -528,9 +542,9 @@ package
                 "the window's Apply the Settings' (" + window.applyButton.label + "), enabled");
             click(window.applyButton);
             // the values that differ from the saved ones (52, 25; the checkbox and the scopes' were saved at theirs)
-            require(calls.length == 2 && calls.indexOf("srp_weapon_fov_aimed=325") >= 0 && calls.indexOf("srp_sight_distance=0") >= 0
+            require(calls.length == 3 && calls.indexOf("srp_handling_021=0") >= 0 && calls.indexOf("srp_weapon_fov_aimed=325") >= 0 && calls.indexOf("srp_sight_distance=0") >= 0
                 && window.visible && !window.applyButton.enabled && settings.btn_accept.enabled,
-                "the window's Apply: the exe given 325 tenths and 0 cm only, the window open, the HUD change still pending (" + calls + ")");
+                "the window's Apply: the exe given 325 tenths, 0 cm and 0.21 off, the window open, the HUD change still pending (" + calls + ")");
             hide.selected = !hide.selected;
             require(!settings.btn_accept.enabled, "the HUD change taken back: nothing pending");
             window.close();
@@ -900,10 +914,10 @@ package
         }
 
         // The Graphics rows patch 83 gives a hint after the two checkboxes' (SrpVideoTab.HINTED, then the Renderer
-        // list and the Performance readout), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
+        // list, Performance readout and 3D render scale), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
         private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
-            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout"];
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout", "_srp_render_scale"];
         private static const GRAPHICS_HINT:int = 76;
 
         // "Reduce input lag" (exe patch 349, docs/notes/low-latency.md): its label's and hint's places in `texts`.
@@ -940,7 +954,7 @@ package
                     "Reduce input lag: under Performance readout at its x, a checkbox row's step (" + box.x + "," + box.y
                     + ", the readout " + perf.x + "," + perf.y + ")");
                 var bottom:Number = c.bottomContainer.getBounds(c).bottom;
-                var column:Array = [c._distance_detail, perf, box];
+                var column:Array = [c._distance_detail, c.getChildByName("_srp_render_scale"), perf, box];
                 for (var i:int = 0; i < column.length; ++i)
                 {
                     var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
@@ -1020,6 +1034,14 @@ package
                 if (row == 2) require(box.enabled, box.name + " enabled with " + (language % 2 ? "Vulkan" : "DirectX 11"));
                 if (borderless) require(box.enabled == settings.settings_content._fullscreen.selected, "Fullscreen controls Borderless");
                 require(box.tipData && box.tipData.name == text, box.name + " has its translated text");
+                if (borderless)
+                {
+                    var limit:* = content.getChildByName("_srp_frame_limit");
+                    require(limit.tipData.name == t[30] && t[30].indexOf("\n+ ") > 0 && t[30].indexOf("\n- ") > 0,
+                        "frame rate limit explains benefit and cost");
+                }
+                require(text.indexOf("\n+ ") > 0 && text.indexOf("\n- ") > 0,
+                    box.name + " explains both the benefit and the cost");
                 box.validateNow();
                 box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
                 setTimeout(function():void {
@@ -1077,7 +1099,7 @@ package
             else root.srp_check_option(VULKAN[i], t[20 + i], saved, running);
         }
 
-        // The Graphics tab as the exe makes it: its 19 options (English labels, values as a game's), then
+        // The Graphics tab as the exe makes it: its 20 options (English labels, values as a game's), then
         // the Renderer list's answers (`saved`: "1" Vulkan) and the Vulkan options' (saved and running).
         private function graphicsTab(settings:*, saved:String, running:String = "0", options:Array = null,
             runningOptions:Array = null):void
@@ -1085,7 +1107,7 @@ package
             var root:* = loader.content;
             var labels:Array = ["Monitor", "Resolution", "Fullscreen", "Vertical sync", "Antialiasing", "Texture filtering",
                 "Gamma:", "Field of view", "Overall", "Textures", "Geometry", "Shadows", "Lighting", "Water", "Decorations",
-                "Post process", "Ambient occlusion", "Particles", "Motion blur"];
+                "Post process", "Ambient occlusion", "Particles", "Motion blur", "Distance detail"];
             var list:Array = [], values:Array = [];
             for (var i:int = 0; i < labels.length; ++i)
             {
@@ -1112,6 +1134,7 @@ package
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
+            root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
@@ -1134,7 +1157,11 @@ package
                 require(box != null && box.visible && box.alpha == 1 && box.label == texts[0][PERF_LABEL] && !box.selected,
                     PERF + ": shown on the Graphics tab with the exe's label, off");
                 var step:Number = content._motion_blur.y - content._particples_q.y;
-                require(last != null && near(box.x, last.x) && near(box.y, last.y + step),
+                var scale:* = content.getChildByName("_srp_render_scale");
+                require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 3,
+                    "3D render scale shows the native, 125% and 150% choices");
+                require(last != null && near(scale.x, last.x) && near(scale.y, last.y + step)
+                    && near(box.x, last.x) && near(box.y, scale.y + scale.height),
                     PERF + ": a row's step under the last quality row (" + box.x + "," + box.y + ")");
                 var right:Number = content._motion_blur.x + content._motion_blur.width;
                 var bottom:Number = content.bottomContainer.getBounds(content).bottom;
@@ -1864,7 +1891,20 @@ package
             root.show_settings(true);
             if (loaderInfo.parameters.displayHints)
             {
+                // In the game the answer comes before SrpExe.call returns,
+                // even on the first visit, before the tab has finished binding.
+                var api:Object = domain.getDefinition("SrpExe");
+                var replies:int = 0;
+                var firstReply:Boolean = false;
+                api.standIn = function(name:String, value:String):void {
+                    if (name != "srp_hud_texts" || replies++ > 0) return;
+                    hudTexts(root);
+                    var detail:* = settings.settings_content.getChildByName("_distance_detail");
+                    firstReply = detail != null && detail.tipData != null;
+                };
                 checkLowLatency();
+                api.standIn = null;
+                require(firstReply, "Distance detail needs its hint on the first reply");
                 checkDisplayHint(0);
                 return;
             }
@@ -1942,6 +1982,7 @@ package
                 + "ignored");
             trace("SETTINGS field of view: Gameplay, the stock slider at " + fovSlider.x + "," + fovSlider.y + ", Apply and Cancel");
             checkWeaponView(root, settings, content, texts);
+            if (loaderInfo.parameters.weaponView) return;
             // the restart note shown (a saved language not the running one)
             root.srp_language(texts[0][3], "Applies after restart.", "ukrainian", "english", "english", "English",
                 "ukrainian", "Українська");

@@ -285,8 +285,7 @@ should mix them just as retail does")
   | 10 (10.7 %) | 34 s | 1116 s |
 
   At the Artifact-master's 90 %: 125, 112.5, 101.25, 91, 82 s ... (one spent full in 125 s, three
-  in 339 s, ten in 814 s). Each step is whole: the slot reads 80 % until the 250 s are made up, then
-  100 %.
+  in 339 s, ten in 814 s). Each step is whole in the world; the quick slot shows the line (below).
 - What is stored: nothing new. A copy's level is the time the line takes from no power to its power
   (1 250 000 ms x kept^uses, each step rounded down to the ms, `Restoration::level`); the use from
   `n` to `n - 1` comes back at the instants t of a player's tick time (EDI at `battery.carrier_tick`
@@ -311,8 +310,15 @@ should mix them just as retail does")
 - The Artifact-master: his rate's steps (above), the power 0.9^uses. A copy passed between a holder
   with and one without the booster keeps its count and takes the other's steps. Resonance and
   Cascade read the source copy's count, so a shared copy is restored with its holder's.
-- What the player sees: the quick slot shows the power from the count at each update; a lower count
-  is drawn at once (the "100% -> 80%" switch only follows a use, `QuickSlots.as`). The movement of a
+- What the player sees: the quick slot shows the line at each update (every 40 ms, update_ui
+  0x23B200 calling update_local_player_state 0x23B740): a resting copy of a restoring holder at
+  level(uses - 1) less the ms to that use's instant, never below its level (`Restoration::line`,
+  `vostok::artefact_skills::shown_power`, sent as the fifth argument of `set_quick_slot_activity`
+  in millionths of full), so the percent climbs a point every 12.5 s and reaches the level above as
+  the use comes back; any other copy kept^uses. Until 2026-12-12 it showed kept^uses alone and
+  jumped a whole use at a time, minutes apart (the owner: "ui is updated only like once a minute").
+  The first use after a use or a pause may show part of its step at once (its instant is 0 to P
+  away). A lower count is drawn at once (the "100% -> 80%" switch only follows a use, `QuickSlots.as`). The movement of a
   restored Spring changes at the holder's next selection of animations, which the restoration asks
   for that tick (+33Eh), as Resonance does. Onyx and Lifebone read their power where they apply it.
 - The card: "Artifact power restored: +0.08%/s" (property 190, made like movement speed's 105,

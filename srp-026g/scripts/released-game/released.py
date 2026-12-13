@@ -3,9 +3,11 @@ the calculator): the stock resources.db with exactly the patches of
 release/patches.tsv mounted over it, in their order, each checked by its size
 and sha256; and the record of what a build read (built-from.tsv), which
 release/release.sh and a web-server test compare with the offered patches.
+A players' list over a base (release/lib.sh players_list) also names what the base leaves out
+of those patches (`leave-out <rule>` rows): those files are not the players', and extract drops them.
 
     rows = offered(list_path, with_patch)        # [(name, sha256, size, path)]
-    extract(dbgrab, stock, rows, patches_dir, wanted, raw_dir)
+    extract(dbgrab, stock, rows, patches_dir, wanted, raw_dir, leave_out(list_path))
     write_built_from(out_dir / "built-from.tsv", rows, "srp-026g/scripts/...")
 """
 import hashlib
@@ -33,7 +35,7 @@ def offered(list_path=LIST, with_patch=None):
     with_patch: the next release's own patch file, not listed yet."""
     rows = []
     for line in Path(list_path).read_text().splitlines():
-        if not line.strip() or line.startswith("#"):
+        if not line.strip() or line.startswith("#") or line.startswith("leave-out\t"):
             continue
         name, sha, size, *_ = line.split("\t")
         rows.append((name, sha, int(size), None))
@@ -47,6 +49,12 @@ def offered(list_path=LIST, with_patch=None):
         rows = [row for row in rows if row[0] != extra.name]
         rows.append((extra.name, sha, size, extra))
     return rows
+
+
+def leave_out(list_path=LIST):
+    """The rules of a players' list's `leave-out` rows: a path, or a folder with its `/`."""
+    return [line.split("\t", 1)[1] for line in Path(list_path).read_text().splitlines()
+            if line.startswith("leave-out\t")]
 
 
 def revision(rows):
@@ -67,13 +75,19 @@ def archives(stock, rows, patches_dir):
     return out
 
 
-def extract(dbgrab, stock, rows, patches_dir, wanted, raw):
+def extract(dbgrab, stock, rows, patches_dir, wanted, raw, leave=()):
     """Every file under each of `wanted` (path prefixes) into `raw` ('/' as
-    '__'), the stock db first and each patch over it: the newest wins."""
+    '__'), the stock db first and each patch over it: the newest wins; then
+    none that `leave` (leave_out's rules) covers."""
     Path(raw).mkdir(parents=True, exist_ok=True)
     for archive in archives(stock, rows, patches_dir):
         for what in wanted:
             subprocess.run([dbgrab, str(archive), "get", what, str(raw)], check=True, capture_output=True)
+    if leave:
+        flat = [(rule.replace("/", "__"), rule.endswith("/")) for rule in leave]
+        for file in Path(raw).iterdir():
+            if any(file.name == rule or (folder and file.name.startswith(rule)) for rule, folder in flat):
+                file.unlink()
 
 
 def write_built_from(path, rows, tool):

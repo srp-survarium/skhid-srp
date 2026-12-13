@@ -1,4 +1,4 @@
-//! [bot traps, ledge line-up] The low risers a walking body does not get up ([`super::Body::walk_gait`]).
+//! [bot traps, ledge line-up] The low risers a walking body does not get up (`walk_gait`).
 //!
 //! A Walk link rising less than [`super::Body::walked_step`] is walked at any gait ([`super::WalkGait::Any`]), and the routes, the
 //! motor's look-ahead and the pull walk it. Some do not walk. On level_06 day 4 the bots held forward for 4 s or more at
@@ -239,13 +239,27 @@ fn walk_gait_key(_: &WalkGaitCtx<'_>, ids: &StableIds, item: &WalkGaitItem) -> u
     ids.id(item.a).feed(&mut d);
     ids.id(item.b).feed(&mut d);
     d.u64(item.d as u64);
-    d.u128(item.window.digest);
     d.finish()
 }
 
 /// [body physics S6c] The walk gait site's job (module documentation's three steps): the walk check's test, the exe's walk, the
 /// risers' flight.
 fn walk_gait_job(ctx: &WalkGaitCtx<'_>, item: &WalkGaitItem) -> WalkGaitOut {
+    use crate::controller::ties;
+    // [tie-safe] Settled: a riser walked in one order of a tie's contacts and not in the other is not walked (its press is
+    // flown, as an unwalked riser's); one both orders walk, each by another of the two tests, is walked by the exe's.
+    let walked = |v: GaitVerdict| matches!(v, GaitVerdict::Walks | GaitVerdict::ExeWalks);
+    ties::settled_by(
+        ties::Site::Gait,
+        2,
+        || walk_gait_played(ctx, item),
+        |x, y| x.verdict == y.verdict,
+        |x, y| WalkGaitOut { verdict: if walked(x.verdict) && walked(y.verdict) { GaitVerdict::ExeWalks } else { GaitVerdict::Unwalked }, reach_m: 0.0 },
+    )
+}
+
+/// [`walk_gait_job`]'s walks as walked once, in the thread's order.
+fn walk_gait_played(ctx: &WalkGaitCtx<'_>, item: &WalkGaitItem) -> WalkGaitOut {
     let grid = ctx.grid;
     let (pa, pb) = (grid.position(item.a), grid.position(item.b));
     if walk_share(ctx.world, ctx.s, ctx.start, pa, pb).1 {
@@ -292,7 +306,7 @@ impl MemoCodec for WalkGaitOut {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, OffMeshLinks, WalkGait, STANDING_JUMP_M};
+    use crate::grid::{Body, WalkGait, STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
 
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
@@ -310,7 +324,7 @@ mod tests {
     }
 
     fn body() -> Body {
-        Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, walk_gait: true, ..Body::client() }
+        Body { max_jump: STANDING_JUMP_M, ..Body::client() }
     }
 
     /// The exe's walk gets a standing body up a 0.3 m step from 0.6 m before it, and not up a 2 m wall.
@@ -329,7 +343,7 @@ mod tests {
     fn a_step_a_walk_gets_up_is_left_as_it_is() {
         let tris = step(0.3);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, stats) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
+        let (grid, stats) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start);
         assert!(stats.walk_gait.judged > 0, "{:?}", stats.walk_gait);
         assert_eq!(stats.walk_gait.unwalked, 0, "{:?}", stats.walk_gait);
         let (a, b) = (grid.locate(Vec3::new(4.875, 0.0, 3.125), 0.05).unwrap(), grid.locate(Vec3::new(5.125, 0.3, 3.125), 0.05).unwrap());
@@ -342,13 +356,13 @@ mod tests {
     #[test]
     fn a_walk_memo_build_is_the_full_build() {
         use crate::grid::memo::{Memo, Mode, SiteStats};
-        let body = Body { client_controller: true, walk_start_clear: true, walk_every_link: true, ..body() };
+        let body = body();
         for top in [0.3f32, 0.5] {
             let tris = step(top);
             let start = [Vec3::new(1.0, 0.0, 3.0)];
             let name = format!("walk-memo-{top}");
             let dir = std::env::temp_dir().join(format!("srp-memo-{name}-{}", std::process::id()));
-            let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps, memo).0;
+            let build = |memo: &mut Memo| WalkGrid::build_kept_memo(&tris, None, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, memo).0;
             let full_grid = build(&mut Memo::off());
             let (full, full_off) = (full_grid.digest_full(), full_grid.off_links().to_vec());
             let check = |memo: &Memo, grid: WalkGrid, what: &str, ok: &dyn Fn(&SiteStats) -> bool| {
@@ -383,7 +397,7 @@ mod tests {
         use crate::grid::memo::{Memo, Mode};
         let tris = step(1.2);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start);
         // The pass runs before the build packs the grid: its tables empty, as a memo site sees them.
         let grid = grid.memo_unpacked();
         let (a, b) = (grid.locate(Vec3::new(4.4, 0.0, 3.1), 0.6).expect("a floor before the step"), grid.locate(Vec3::new(5.6, 1.2, 3.1), 0.6).expect("a floor on its top"));
@@ -420,11 +434,46 @@ mod tests {
     fn a_low_riser_in_the_risers_table_is_sprint_or_jump() {
         let tris = step(0.3);
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (mut grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start, OffMeshLinks::Gaps);
+        let (mut grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body(), &start, &start);
         let (a, b) = (grid.locate(Vec3::new(4.875, 0.0, 3.125), 0.05).unwrap(), grid.locate(Vec3::new(5.125, 0.3, 3.125), 0.05).unwrap());
         assert_eq!(grid.link_gait(a, b), Some(WalkGait::Any));
         grid.riser.push((a, b, Riser::NoPress));
         grid.riser.sort_by_key(|&(f, t, _)| (f, t));
         assert_eq!(grid.link_gait(a, b), Some(WalkGait::SprintOrJump));
+    }
+}
+
+#[cfg(test)]
+mod tie_tests {
+    use super::*;
+    use crate::controller::ties;
+    use crate::grid::tie_fixture::{twin_step, AREA};
+    use crate::grid::Body;
+
+    /// [tie-safe] A low riser whose top is laid twice (`tie_fixture`): the walk check's test walks it in the order that meets
+    /// the face a body walks on first; in the other neither it nor the exe's walk gets onto a 0.45 m one, and only the exe's
+    /// walk onto a 0.3 m one. Settled, the first is not walked (its press is flown) and the second is walked by the exe's
+    /// walk; one play played again and decided each.
+    #[test]
+    fn a_riser_walked_in_one_order_of_a_tie_is_not_walked() {
+        for (rise, settled) in [(0.45, GaitVerdict::Unwalked), (0.3, GaitVerdict::ExeWalks)] {
+            riser(rise, settled);
+        }
+    }
+
+    fn riser(rise: f32, settled: GaitVerdict) {
+        let tilt = 0.1;
+        let body = Body::client();
+        let grid = WalkGrid::build(&twin_step(tilt, rise, false), AREA, 0.25, body);
+        let (caster, s) = body.controller();
+        let world = Collision::build(&twin_step(tilt, rise, true)).with_caster(caster);
+        let a = grid.locate(crate::Vec3::new(4.5, 0.0, 3.1), 0.3).expect("a floor under the step");
+        let b = grid.locate(crate::Vec3::new(5.4, rise, 3.1), 0.3).expect("a floor on the step");
+        let ctx = WalkGaitCtx { reach_m: 0.0, window_cells: 0, grid: &grid, world: &world, s: &s, start: body.walk_start() };
+        let item = WalkGaitItem { a, b, d: 0, window: super::super::memo::Window::default() };
+        let plays = [0u8, 1].map(|order| ties::raw(order, || walk_gait_job(&ctx, &item).verdict));
+        assert_ne!(plays[0], plays[1], "the orders part at {rise} m: {plays:?}");
+        let (out, again, decided) = ties::counted(ties::Site::Gait, || walk_gait_job(&ctx, &item).verdict);
+        assert_eq!((out, again, decided), (settled, 1, 1), "at {rise} m: {plays:?}");
     }
 }

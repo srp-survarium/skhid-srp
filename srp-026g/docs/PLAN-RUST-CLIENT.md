@@ -14,6 +14,13 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
+  time to select the same voice on each client and in replays. Playback stays local to the
+  drawn body. The notice and simulation are unchanged.
+
+- First-person reticles use the late foreground draw alone. The [work log](RUST-CLIENT-WORK.md)
+  records the native check and its limits. This is a rendering change only.
+
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the
   December 4 live match are in the [work log](RUST-CLIENT-WORK.md).
@@ -150,6 +157,13 @@ and the startup-memory entry in the work log.
 | T6 | planned | T1, T2, T5 | input/history/rollback decisions | Prove stepping seam, then transfer timeline |
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
+
+### Keeper items (PR #369)
+
+The Sponge lifecycle and world record live in the safe `sponge` crate.
+The Rust client and server share its parser. Rattle uses the native
+arena implementation. See [the work log](RUST-CLIENT-WORK.md) for the
+test status. A local match recording and corpus run are required before merge.
 
 ### T0 Baseline and handoff
 
@@ -354,6 +368,9 @@ Exit: real clients complete matches with the existing server; loss, duplication,
 reorder, sequence wrap, resource exhaustion and teardown checks pass.
 
 ### T5 Match synchronization
+
+[The 0.26g synchronization map](notes/sync_core.md) traces the original client
+and proposes state machines for T5 and T6. Its pacing prototype stayed on #452.
 
 Replace port negotiation, static-info delivery, loading/ready, time correction,
 generations, snapshots, roster events, relays/corrections, hash reports, uploads,

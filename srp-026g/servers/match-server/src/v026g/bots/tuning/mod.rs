@@ -86,7 +86,10 @@ pub struct Tuning {
 pub use survarium::v026g::loadouts::BotTier;
 
 mod aim;
+mod combat;
 mod cover;
+mod fire;
+mod friendly_fire;
 mod grid;
 mod hazard;
 mod heal;
@@ -107,6 +110,7 @@ mod team;
 mod teams;
 mod traps;
 mod unstick;
+mod worth;
 
 pub use aim::AimCalibration;
 pub use aim::AimTuning;
@@ -119,6 +123,7 @@ pub use aim::Tactic;
 pub use aim::TacticRow;
 pub use aim::TierSkill;
 pub use aim::TypeCalibration;
+pub use combat::CombatTuning;
 pub use cover::BulletPierce;
 pub use cover::CoverRule;
 pub use cover::CoverTuning;
@@ -127,6 +132,8 @@ pub use cover::ExposureWeight;
 pub use cover::PierceCover;
 pub use cover::Share;
 pub use cover::SpotCost;
+pub use fire::FireTuning;
+pub use friendly_fire::FriendlyFireTuning;
 pub use grid::FASTEST_LEVEL_BAND;
 pub use grid::GRID_FASTEST_LEVEL;
 pub use grid::GridTuning;
@@ -204,6 +211,7 @@ pub use unstick::DeadLinksTuning;
 pub use unstick::DropShut;
 pub use unstick::SUICIDE_AFTER_OWNER_MS;
 pub use unstick::UnstickTuning;
+pub use worth::WorthTuning;
 
 /// `patch` merged into `target` as RFC 7386 merges, but for its `null`: an object merges key by key, a `null` is
 /// put in as the key's value (the field's none), anything else replaces what is there. RFC 7386 takes a `null`'s
@@ -236,23 +244,18 @@ pub trait Check {
 }
 
 impl Tuning {
-    /// The off-mesh links of the maps' grids ([`GridTuning::gap_links`]).
-    pub fn off_mesh_links(&self) -> mapdata::OffMeshLinks {
-        self.grid.off_mesh_links()
-    }
-
     /// The body of the maps' grids ([`GridTuning::client_numbers`]).
     pub fn grid_body(&self) -> mapdata::Body {
         self.grid.body()
     }
 
-    /// The tuning with every option that the defaults have on put back off (`all_off.json`): the bots as they were
+    /// The tuning with every option that the defaults have on put back off (`all_off/`): the bots as they were
     /// before the owner's set shipped, except where the old value is wrong by the client or the game (the pitch unit, the
     /// use ray, the zones' pools: A223) or a cheat, information no player has (sight through smoke, the true health: A234),
     /// which keeps the default. The switch report is against it
     /// ([`Tuning::switch_report`]), the tests of what an option changes start from it, and its JSON is the bench's OFF arm.
     pub fn all_off() -> Self {
-        Self::parse(include_str!("all_off.json")).expect("all_off.json is a valid patch")
+        Self::parse(&all_off_patch()).expect("all_off/ is a valid patch")
     }
 
     /// The defaults with the changes of the patch in the file (see [`Tuning::patched`]).
@@ -481,45 +484,37 @@ impl LoadedTuning {
     }
 }
 
-/// [A223] JSON pointers of the options the all-off patch never names (`all_off.json`, its test).
+/// The all-off patch's sections, one file each (`all_off/<section>.json`), sorted: a PR that changes one section's OFF
+/// values touches that section's file and its line here, and no other.
+const ALL_OFF: &[(&str, &str)] = &[
+    ("aim", include_str!("all_off/aim.json")),
+    ("cheats", include_str!("all_off/cheats.json")),
+    ("feel", include_str!("all_off/feel.json")),
+    ("grid", include_str!("all_off/grid.json")),
+    ("kit", include_str!("all_off/kit.json")),
+    ("mods", include_str!("all_off/mods.json")),
+    ("pace", include_str!("all_off/pace.json")),
+    ("skill", include_str!("all_off/skill.json")),
+    ("spacing", include_str!("all_off/spacing.json")),
+    ("take", include_str!("all_off/take.json")),
+    ("tdm", include_str!("all_off/tdm.json")),
+    ("threat", include_str!("all_off/threat.json")),
+    ("traps", include_str!("all_off/traps.json")),
+    ("unstick", include_str!("all_off/unstick.json")),
+];
+
+/// The all-off patch (`all_off/`): one JSON object of its sections ([`Tuning::all_off`], the bench's OFF arm).
+fn all_off_patch() -> String {
+    let sections: Vec<String> = ALL_OFF.iter().map(|(name, json)| format!("\"{name}\": {json}")).collect();
+    format!("{{{}}}", sections.join(","))
+}
+
+/// [A223] JSON pointers of the options the all-off patch never names (`all_off/`, its test).
 /// Switches whose old value is wrong by the client or the game, read in the exe or the data or measured (A223, the
 /// owner: "All that is wrong for sure shouldnt be returned even if we testing all-off"): the patch never names them, so
 /// the all-off arm keeps the default. Each field's doc gives its proof. An old value that is only weaker (a habit, a
 /// guard, less information) is no bug and stays in the patch. The switch report shows each with its value ([`Tuning::switch_report`]).
 pub(super) const KEPT_RIGHT: &[&str] = &[
-    "/grid/client_numbers",
-    "/grid/crack_bridges",
-    "/grid/drop_check",
-    "/grid/drop_landings_flown",
-    "/grid/drop_lands",
-    "/grid/drop_room",
-    "/grid/exe_collision",
-    "/grid/exits_flown",
-    "/grid/exits_in_reach",
-    "/grid/fall_stops_on_solids",
-    "/grid/gap_flights",
-    "/grid/gap_no_vaults",
-    "/grid/held_floors",
-    "/grid/jump_air_steps",
-    "/grid/narrow_doors",
-    "/grid/pocket_exits_walled",
-    "/grid/press_window",
-    "/grid/rest_floors",
-    "/grid/rim_jumps",
-    "/grid/rim_walk_on",
-    "/grid/run_ups_after_erosion",
-    "/grid/share0_drop",
-    "/grid/walk_gait",
-    "/grid/slip_landings",
-    "/grid/start_witness",
-    "/grid/steep_walk_base",
-    "/grid/walk_ceiling_stalls",
-    "/grid/walk_every_link",
-    "/grid/walk_face_stands",
-    "/grid/walk_start_clear",
-    "/grid/wall_give_back",
-    "/grid/wall_held_tops",
-    "/grid/window_leads_flown",
     "/sense/use_ray_m",
 ];
 
@@ -685,10 +680,7 @@ mod tests {
     #[test]
     fn the_defaults_are_the_options_the_owner_turned_on() {
         let on = Tuning::default();
-        assert!(on.traps.enabled);
         assert_eq!((on.traps.per_life, on.traps.cap_team), (1, 4));
-        assert!(on.grid.gap_links && on.grid.client_numbers);
-        assert!(on.grid.exact_erosion && on.grid.honest_drops);
         assert_eq!(on.cheats.sight_hold_ms, 450);
         assert_eq!(on.unstick.progress_ms, Some(6_000));
         assert_eq!(on.unstick.suicide_after_ms, Some(SUICIDE_AFTER_OWNER_MS));
@@ -782,13 +774,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// `all_off.json` is the patch that puts every option the defaults have on back off (the bench's OFF arm,
+    /// `all_off/` is the patch that puts every option the defaults have on back off (the bench's OFF arm,
     /// `SRP_BENCH_TUNING`): each of its values differs from the default it patches, so none is stale, the tuning it
     /// makes is a valid one with the options off, and it never brings back a value wrong by the game (`KEPT_RIGHT`) or a
     /// cheat (`NO_CHEATS`).
     #[test]
     fn the_all_off_patch_switches_off_what_the_defaults_have_on() {
-        let patch: serde_json::Value = serde_json::from_str(include_str!("all_off.json")).unwrap();
+        let patch: serde_json::Value = serde_json::from_str(&all_off_patch()).unwrap();
         let defaults = serde_json::to_value(Tuning::default()).unwrap();
         fn leaves<'a>(value: &'a serde_json::Value, at: String, out: &mut Vec<(String, &'a serde_json::Value)>) {
             match value {
@@ -828,11 +820,55 @@ mod tests {
             assert!(on.as_ref().is_some_and(|on| on != off), "{pointer} is {on:?} by default, the patch says {off}");
         }
         let off = Tuning::patched(patch).unwrap();
-        assert!(!off.take.clear_first && !off.grid.gap_links && !off.feel.press_forecast);
+        assert!(!off.take.clear_first && !off.grid.press_rest_centre && !off.feel.press_forecast);
         assert_eq!(off.unstick.progress_ms, None);
         let off = serde_json::to_value(off).unwrap();
         for pointer in KEPT_RIGHT.iter().chain(NO_CHEATS) {
             assert_eq!(off.pointer(pointer), defaults.pointer(pointer), "{pointer}");
+        }
+    }
+
+    /// Every boolean the defaults have on is named by the all-off patch (`all_off/`), or kept by it on purpose: wrong
+    /// by the game (`KEPT_RIGHT`), a cheat (`NO_CHEATS`), or one of `KEPT_ON` below with its reason. A switch added on by
+    /// default and left out of the patch fails here, so the all-off arm cannot keep a new option on unnoticed (as it
+    /// kept `grid.jump_window_taught` and `grid.press_rest_centre` until they were named).
+    #[test]
+    fn the_all_off_patch_names_every_switch_the_defaults_have_on() {
+        const KEPT_ON: &[(&str, &str)] = &[
+            ("/cheats/sight_hold_to_next_think", "off through cheats.sight_hold_ms = 0 in the patch: no hold to carry"),
+            ("/mods/aggression_gap/invert", "a curve's shape, not a switch"),
+            ("/mods/aggression_time/invert", "a curve's shape, not a switch"),
+            ("/mods/urgency_time/invert", "a curve's shape, not a switch"),
+            ("/perch/on", "never in the patch; whether the all-off arm turns it off is the owner's call (S10c)"),
+        ];
+        let patch: serde_json::Value = serde_json::from_str(&all_off_patch()).unwrap();
+        let defaults = serde_json::to_value(Tuning::default()).unwrap();
+        fn on_bools(value: &serde_json::Value, at: String, out: &mut Vec<String>) {
+            match value {
+                serde_json::Value::Object(map) => {
+                    for (key, value) in map {
+                        on_bools(value, format!("{at}/{key}"), out);
+                    }
+                }
+                serde_json::Value::Bool(true) => out.push(at),
+                _ => {}
+            }
+        }
+        let mut on = Vec::new();
+        on_bools(&defaults, String::new(), &mut on);
+        // S10c step 3 left 9 on by default: a switch added or removed changes this number with the all-off patch.
+        assert_eq!(on.len(), 9, "the switches on by default: {on:?}");
+        let kept: Vec<&str> = KEPT_ON.iter().map(|(pointer, _)| *pointer).collect();
+        let missing: Vec<&String> = on
+            .iter()
+            .filter(|p| patch.pointer(p).is_none())
+            .filter(|p| ![KEPT_RIGHT, NO_CHEATS, kept.as_slice()].iter().any(|list| list.contains(&p.as_str())))
+            .collect();
+        assert!(missing.is_empty(), "on by default, not in all_off/ and not kept on purpose: {missing:?}");
+        for pointer in kept {
+            let on_by_default = defaults.pointer(pointer) == Some(&serde_json::Value::Bool(true));
+            assert!(on_by_default, "{pointer} is no switch on by default: take it off KEPT_ON");
+            assert!(patch.pointer(pointer).is_none(), "{pointer} is in the patch now: take it off KEPT_ON");
         }
     }
 

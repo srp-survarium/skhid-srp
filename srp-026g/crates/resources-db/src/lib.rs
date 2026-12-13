@@ -139,33 +139,12 @@ fn format(what: impl Into<String>) -> Error {
 /// output not reflected, no final xor). 0.26g's archive and its patches have
 /// it right for every file.
 pub fn crc32(data: &[u8]) -> u32 {
-    let mut crc: u32 = 0;
-    for &byte in data {
-        crc = (crc >> 8) ^ CRC_TABLE[((crc ^ u32::from(byte)) & 0xFF) as usize];
-    }
-    crc.reverse_bits()
+    // crc32fast complements the initial and final states. The game starts
+    // at zero and stores the uncomplemented state with its bits reversed.
+    let mut crc = crc32fast::Hasher::new_with_initial(u32::MAX);
+    crc.update(data);
+    (!crc.finalize()).reverse_bits()
 }
-
-/// [`crc32`] a byte at a time: the CRC of each byte value, bit by bit.
-const CRC_TABLE: [u32; 256] = {
-    let mut table = [0; 256];
-    let mut value = 0;
-    while value < 256 {
-        let mut crc = value as u32;
-        let mut bit = 0;
-        while bit < 8 {
-            crc = if crc & 1 != 0 {
-                (crc >> 1) ^ 0xEDB8_8320
-            } else {
-                crc >> 1
-            };
-            bit += 1;
-        }
-        table[value] = crc;
-        value += 1;
-    }
-    table
-};
 
 /// A file of the archive: where its bytes are, how many, and the table's
 /// checksum of them ([`crc32`]).
@@ -178,11 +157,15 @@ pub struct Entry {
 
 /// An archive: its file table read; its files read when asked for.
 pub struct Archive<R> {
-    reader: R,
-    /// How many bytes the reader has.
-    len: u64,
+    data: ArchiveData<R>,
     files: BTreeMap<String, Entry>,
     empty_folders: Vec<String>,
+}
+
+/// Backing bytes of an archive, retained after its entries move into an overlay.
+struct ArchiveData<R> {
+    reader: R,
+    len: u64,
 }
 
 impl<R> fmt::Debug for Archive<R> {
@@ -278,7 +261,14 @@ impl<R: Read + Seek> Archive<R> {
             }
         })?;
         let (files, empty_folders) = index(&Table(&table))?;
-        Ok((Self { reader, len, files, empty_folders }, table))
+        Ok((
+            Self {
+                data: ArchiveData { reader, len },
+                files,
+                empty_folders,
+            },
+            table,
+        ))
     }
 
     /// The bytes of the file at `path`; `None` if the archive has none.
@@ -286,6 +276,12 @@ impl<R: Read + Seek> Archive<R> {
         let Some(&entry) = self.files.get(path) else {
             return Ok(None);
         };
+        self.data.read(path, entry).map(Some)
+    }
+}
+
+impl<R: Read + Seek> ArchiveData<R> {
+    fn read(&mut self, path: &str, entry: Entry) -> Result<Vec<u8>, Error> {
         let past_end = || format(format!("{path}: its bytes end past the end of the file"));
         if entry
             .offset
@@ -303,7 +299,7 @@ impl<R: Read + Seek> Archive<R> {
                 Error::Io(cause)
             }
         })?;
-        Ok(Some(bytes))
+        Ok(bytes)
     }
 }
 
@@ -487,10 +483,14 @@ fn index(table: &Table<'_>) -> Result<Index, Error> {
                 }
             } else if flags & ARCHIVE != 0 {
                 let entry = file_entry(table, base, &path)?;
-                if files.contains_key(&path) {
-                    return Err(format(format!("{path} is in the table twice")));
+                match files.entry(path) {
+                    std::collections::btree_map::Entry::Vacant(slot) => {
+                        slot.insert(entry);
+                    }
+                    std::collections::btree_map::Entry::Occupied(slot) => {
+                        return Err(format(format!("{} is in the table twice", slot.key())));
+                    }
                 }
-                files.insert(path, entry);
             } else {
                 return Err(format(format!("{path}: a node of flags {flags:#06x}")));
             }

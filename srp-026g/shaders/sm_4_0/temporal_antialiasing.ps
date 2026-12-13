@@ -2,13 +2,15 @@
 // The projection is jittered through eight places, one a frame, and the history is
 // this program's own last picture: each frame adds a share of its sample to the
 // reprojected history, so a still pixel is the mean of many jitter samples and stays
-// put, and a moving one is carried along by its motion. The motion target tells
-// camera motion (unflagged), a static mesh's (xy, flagged) and a skinned or held
-// mesh (zero, flagged) apart.
+// put, and a moving one is carried along by its motion. On pixels marked in
+// the motion target, signed xy gives the change in UV from the previous frame.
+// For unmarked pixels we reconstruct camera motion from depth.
 row_major float4x4 prev_view_matrix_parameter;
 float3 s_eye_ray_corner;
-// The jitter's place this frame, 0 to 7 (patch 347; stock: the frame's parity).
+// Patch 347 (taa_accumulate.rs) passes the jitter place in bits 0..2.
 int frame_index;
+static const int RESET = 1 << 16;
+static const int CAMERA_ONLY = 1 << 17;
 
 cbuffer static_globals : register(b1)
 {
@@ -43,18 +45,11 @@ static const float RESAMPLED_PIXELS = 0.5;
 // colours around the pixel. Higher is sharper, and shows more of the jitter.
 static const float STILL_SHARPEN = 0.75;
 static const float MOVING_SHARPEN = 1.25;
-// A skinned or held mesh (the hands, the gun, a character) writes no motion: nothing
-// tells where it was a frame ago, and with a history that accumulates, what it was
-// stays for many frames where it is no longer (the hands drawn twice). On it and
-// within reach of it (RINGS: further than it moves in a frame) the
-// history is taken only while nothing can have moved it over these pixels: the camera
-// has not moved the world at an arm's length (HELD_DEPTH, metres), and the history is
-// among the colours around the pixel now. Otherwise the pixel is this frame's.
+// A held mesh can write a zero vector even while the world moves. Check
+// camera motion at arm's length too. Vectors from the previous bone pose
+// locate a point but cannot tell us whether that point was visible.
 static const float HELD_DEPTH = 0.5;
-static const int2 RINGS[16] = {
-    int2(-6, 0), int2(6, 0), int2(0, -6), int2(0, 6), int2(-4, -4), int2(4, 4), int2(4, -4), int2(-4, 4),
-    int2(-14, 0), int2(14, 0), int2(0, -14), int2(0, 14), int2(-10, -10), int2(10, 10), int2(10, -10), int2(-10, 10),
-};
+static const float ANIMATED_CURRENT = 0.8;
 // The history is kept within the colours around the pixel, their mean +- this many
 // deviations (and never past their extremes). Tighter rejects more ghosts and keeps
 // fewer details thinner than a pixel.
@@ -87,8 +82,14 @@ static const int2 NEIGHBOURS[8] = {
     int2(-1, -1), int2(1, 1), int2(1, -1), int2(-1, 1),
 };
 
-// A skinned or held mesh's mark in the motion target: flagged, no motion.
-bool motionless(float3 object)
+// When the stage skips object motion its target may still contain an older draw.
+float3 motion_at(int3 at)
+{
+    return (frame_index & CAMERA_ONLY) != 0 ? 0 : t_object_motion_vectors.Load(at).xyz;
+}
+
+// Zero is ambiguous. A stationary object and a mesh without a vector both write it.
+bool untracked_mesh(float3 object)
 {
     return object.z > 0 && all(object.xy == 0);
 }
@@ -131,8 +132,9 @@ struct Past
     bool known;
     // The same, had it only stood in the world while the camera moved.
     float2 worldUV;
+    float previousDepth;
     bool worldKnown;
-    // A skinned or held mesh writes no motion. It was at the same pixel (the gun) or
+    // A flagged pixel with zero motion may have stayed here (a held mesh) or
     // where the world at its depth was (a character standing there): 0 while the two
     // agree, 1 once nothing tells which.
     float unsure;
@@ -143,12 +145,13 @@ Past past(Ray ray, float depth, float3 object, float2 size)
     Past p;
     float4 clip = depth * ray.slope + ray.origin;
     float4 oldClip = depth * ray.oldSlope + ray.oldOrigin;
+    p.previousDepth = oldClip.w;
     p.worldKnown = min(clip.w, oldClip.w) > 0;
     p.worldUV = ray.uv + float2(0.5, -0.5) * (oldClip.xy / oldClip.w - clip.xy / clip.w);
     bool flagged = object.z > 0;
     p.known = flagged || p.worldKnown;
     p.uv = flagged ? ray.uv - object.xy : p.worldUV;
-    p.unsure = flagged && all(object.xy == 0) ? moved(p.worldUV, ray.uv, p.worldKnown, size) : 0;
+    p.unsure = untracked_mesh(object) ? moved(p.worldUV, ray.uv, p.worldKnown, size) : 0;
     return p;
 }
 
@@ -224,9 +227,95 @@ float3 history_at(float2 uv, float2 size, float2 texel)
     return max(sum / weight, 0);
 }
 
+// Check for changes in shading or coverage even after pose reprojection.
+// Compare the same 3x3 tent in both frames, aligned to the current samples. Each
+// bilinear read covers one quadrant. Shift all four by the inverse jitter.
+float animation_share(float2 uv, float2 texel, float2 jitter, float3 tent, float deviation, float3 centreChange)
+{
+    float3 oldTent = 0;
+    [unroll] for (int corner = 4; corner < 8; ++corner)
+    {
+        float2 offset = (0.5 * NEIGHBOURS[corner] - jitter) * texel;
+        oldTent += t_previous_frame_color.SampleLevel(s_linear, uv + offset, 0).rgb;
+    }
+
+    // Jitter can hit or miss a fine stitch. When the centre changes much
+    // more than its surroundings, require stronger evidence of motion.
+    float change = ycocg(tent - oldTent * 0.25).x;
+    float isolated = abs(ycocg(centreChange).x - change);
+    float tolerance = 2 * COLOUR_SLACK + max(0.25 * deviation, 0.55 * isolated);
+    return ANIMATED_CURRENT * saturate((abs(change) - tolerance) / (4 * COLOUR_SLACK + 0.25 * deviation));
+}
+
 int3 at_of(int2 pixel, int i, int2 last)
 {
     return int3(clamp(pixel + NEIGHBOURS[i], 0, last), 0);
+}
+
+// History is RGBA8. Read alpha at texel centres, never through a colour
+// filter. Bit 7 identifies object motion, bit 6 identifies an edge. Codes
+// 0 and 63 in the depth field of ordinary samples reject clear/opaque data.
+// World edges use 1..39, leaving bytes 104..127 for a thin detail's state.
+static const int CANDIDATE = 104;
+static const int REPEATED = 112;
+static const int CONFIRMED = 120;
+
+float depth_code(float depth)
+{
+    // Six steps per doubling from about 0.22 to 256 metres.
+    return clamp(14.0 + 6.0 * log2(max(depth, 0.125)), 1.0, 62.0);
+}
+
+float encoded_depth(float z, bool marked, bool edge)
+{
+    // Preserve the full range on world edges with 39 available levels.
+    return edge && !marked ? z * (39.0 / 62.0) : z;
+}
+
+float coverage(float depth, bool marked, bool edge)
+{
+    float z = round(encoded_depth(depth_code(depth), marked, edge));
+    return (z + (edge ? 64 : 0) + (marked ? 128 : 0)) / 255.0;
+}
+
+bool wire_stamp(int stamp)
+{
+    return stamp >= CANDIDATE && stamp < 128;
+}
+
+// Compare against the old camera's expected depth. Allow half a step
+// for quantization and 0.3 for sampling at the nearest texel on a slope.
+// Object vectors supply only XY, so motion along Z may lose history.
+bool matches_surface(int stamp, float expected, bool marked)
+{
+    float prior = encoded_depth(expected, marked, (stamp & 64) != 0);
+    int z = stamp & 63;
+    return !wire_stamp(stamp) && (stamp >= 128) == marked &&
+           z > 0 && z < 63 && abs(z - prior) <= 0.8;
+}
+
+// At a silhouette a single bilinear read can already contain another
+// surface. Gate each of its four contributors before normalizing the
+// positive central weights of the cubic filter. Omit negative lobes here.
+float4 history_tap(int2 pixel, int2 last, float expected, bool marked)
+{
+    float4 tap = t_previous_frame_color.Load(int3(clamp(pixel, 0, last), 0));
+    return matches_surface(int(round(tap.a * 255)), expected, marked) ? float4(tap.rgb, 1) : 0;
+}
+
+float3 supported_history(float2 at, int2 last, float expected, bool marked, float3 nearest)
+{
+    int2 base = int2(floor(at - 0.5));
+    float2 f = frac(at - 0.5);
+    float2 w1 = 1 + f * f * (-2.5 + 1.5 * f);
+    float2 w2 = f * (0.5 + f * (2 - 1.5 * f));
+    f = w2 / (w1 + w2);
+    float4 a = history_tap(base, last, expected, marked);
+    float4 b = history_tap(base + int2(1, 0), last, expected, marked);
+    float4 c = history_tap(base + int2(0, 1), last, expected, marked);
+    float4 d = history_tap(base + int2(1, 1), last, expected, marked);
+    float4 sum = lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+    return sum.a > 0 ? sum.rgb / sum.a : nearest;
 }
 
 float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
@@ -253,18 +342,20 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     ray.oldOrigin = mul(m_P, float4(mul(prev_view_matrix_parameter,
         float4(mul(m_V2W, float4(0, 0, 0, 1)), 1)).xyz, 1));
 
-    float3 object = t_object_motion_vectors.Load(int3(pixel, 0)).xyz;
+    float3 object = motion_at(int3(pixel, 0));
     float depth = t_position.Load(int3(pixel, 0)).x;
     Past here = past(ray, depth, object, size);
     float2 previousUV = here.uv;
+    bool marked = object.z > 0;
     float2 slack = texel / 64;
-    [branch] if (!here.known || !all(previousUV >= loUV - slack && previousUV <= hiUV + slack))
+    [branch] if ((frame_index & RESET) != 0 || !here.known ||
+                 !all(previousUV >= loUV - slack && previousUV <= hiUV + slack))
     {
         float3 w = t_current_frame_color.Load(at_of(pixel, 0, last)).rgb;
         float3 e = t_current_frame_color.Load(at_of(pixel, 1, last)).rgb;
         float3 n = t_current_frame_color.Load(at_of(pixel, 2, last)).rgb;
         float3 s = t_current_frame_color.Load(at_of(pixel, 3, last)).rgb;
-        return float4(spatial_of(float2(luma(n - s), luma(e - w)), uv, texel), 0);
+        return float4(spatial_of(float2(luma(n - s), luma(e - w)), uv, texel), coverage(depth, marked, false));
     }
 
     // The jitter moved the world by this many pixels (y down the screen), so this
@@ -272,9 +363,9 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float2 jitter = PLACES[frame_index & 7] * float2(1, -1);
 
     // The colours around the pixel: their mean and spread bound the history; their
-    // sum weighted by distance from the pixel's centre is this frame's sample. A
-    // neighbour across a depth step that moved apart from this pixel makes it fresh:
-    // what the nearer one uncovered or covered is stale.
+    // sum weighted by distance from the pixel's centre is this frame's sample.
+    // On world geometry compare motion across depth steps. Object motion
+    // can diverge even on two surfaces at the same depth.
     float3 c = ycocg(centre);
     float3 low = c, high = c, sum = c, squares = c * c;
     float3 aroundLow = centre, aroundHigh = centre;
@@ -284,20 +375,30 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float weights = centreWeight;
     float nearest = centreWeight;
     float fresh = here.unsure;
-    bool held = motionless(object);
+    bool nearUntracked = untracked_mesh(object);
+    // Sobel gradient and second depth difference over the same nine taps.
+    // A slope alone should not turn texture detail into an outline.
+    float2 gradient = 0;
+    float bend = 0;
+    bool depthEdge = false, outline = false, thin = false;
     [unroll] for (int pair = 0; pair < 8; pair += 2)
     {
         int3 a0 = at_of(pixel, pair, last), a1 = at_of(pixel, pair + 1, last);
         float3 c0 = t_current_frame_color.Load(a0).rgb, c1 = t_current_frame_color.Load(a1).rgb;
         float2 sides = float2(t_position.Load(a0).x, t_position.Load(a1).x);
-        float3 o0 = t_object_motion_vectors.Load(a0).xyz, o1 = t_object_motion_vectors.Load(a1).xyz;
-        held = held || motionless(o0) || motionless(o1);
+        float3 o0 = motion_at(a0), o1 = motion_at(a1);
+        nearUntracked = nearUntracked || untracked_mesh(o0) || untracked_mesh(o1);
+        outline = outline || ((o0.z > 0) != marked) || ((o1.z > 0) != marked);
         float2 steps = depth_steps(depth, sides);
-        fresh = max(fresh, steps.x * apart_of(ray, here, depth, object, sides.x, o0, size));
-        fresh = max(fresh, steps.y * apart_of(ray, here, depth, object, sides.y, o1, size));
+        depthEdge = depthEdge || any(steps > 0);
+        thin = thin || (all(steps > 0) && all(sides > depth));
+        fresh = max(fresh, (marked || o0.z > 0 ? 1 : steps.x) * apart_of(ray, here, depth, object, sides.x, o0, size));
+        fresh = max(fresh, (marked || o1.z > 0 ? 1 : steps.y) * apart_of(ray, here, depth, object, sides.y, o1, size));
         float2 d0 = NEIGHBOURS[pair] - jitter, d1 = NEIGHBOURS[pair + 1] - jitter;
         float w0 = exp(-RECONSTRUCT * dot(d0, d0)), w1 = exp(-RECONSTRUCT * dot(d1, d1));
         current += c0 * w0 + c1 * w1;
+        bend = max(bend, abs(sides.x + sides.y - 2 * depth));
+        gradient += (pair < 4 ? 2 : 1) * NEIGHBOURS[pair + 1] * luma(c1 - c0);
         tent += (pair < 4 ? 2 : 1) * (c0 + c1);
         weights += w0 + w1;
         nearest = max(nearest, max(w0, w1));
@@ -310,18 +411,109 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
         squares += y0 * y0 + y1 * y1;
     }
     current /= weights;
-    [branch] if (!held)
-    {
-        [unroll] for (int ring = 0; ring < 16; ++ring)
-            held = held || motionless(t_object_motion_vectors.Load(int3(clamp(pixel + RINGS[ring], 0, last), 0)).xyz);
-    }
+    tent /= 16;
     float3 mean = sum / 9;
     float3 deviation = sqrt(max(squares / 9 - mean * mean, 0));
     low = max(low, mean - SPREAD * deviation);
     high = min(high, mean + SPREAD * deviation);
 
+    float speed = length((previousUV - uv) * size);
+    // A coherent step contributes up to four times its contrast to the
+    // gradient. Ignore alternating detail and one-pixel ridges. Two parts of
+    // the same mesh can be closer than DEPTH_STEP (a strap against a jacket).
+    // Only use the smaller depth cue for reconstruction, never for visibility.
+    float major = max(abs(gradient.x), abs(gradient.y));
+    float geometry = outline || depthEdge ? 1 : smoothstep(0.001, 0.004, bend / max(abs(depth), 0.125));
+    float coherence = saturate(major / max(high.x - low.x, 0.15) - 2);
+    float contour = (marked || outline) && !thin ? geometry * (1 - fresh) * coherence : 0;
+    // At a contour, bring this sample back to the pixel centre with positive
+    // weights. Give all jitter phases equal weight and skip local sharpening
+    // there: both used to amplify the jump when coverage switched sides.
+    [branch] if (contour > 0)
+    {
+        float3 aligned = t_current_frame_color.SampleLevel(s_linear, clamp(uv + jitter * texel, loUV, hiUV), 0).rgb;
+        current = lerp(current, aligned, contour);
+        nearest = lerp(nearest, MEAN_NEAREST, contour);
+    }
+    bool still = speed < STILL_PIXELS && fresh < 0.5;
+    bool stillWorld = still && !marked && !outline;
+    bool wire = stillWorld && thin;
+    float alpha = coverage(depth, marked, outline || depthEdge);
+    int2 oldPixel = clamp(int2(previousUV * size), 0, last);
+    float4 old = t_previous_frame_color.Load(int3(oldPixel, 0));
+    int stamp = int(round(old.a * 255));
+    bool oldMarked = stamp >= 128;
+    bool oldEdge = (stamp & 64) != 0;
+    float expected = depth_code(here.worldKnown ? here.previousDepth : depth);
+    bool same = matches_surface(stamp, expected, marked);
+    bool missedWire = false;
+    int phase = frame_index & 7;
+
+    // A vanished foreground sample may be a moving object. Discard its
+    // colour on the first miss. A single return can be a reversal, so
+    // require two more narrow hits here before blending across misses.
+    // Every hit renews the evidence for one jitter cycle. Motion, a
+    // coverage change or a miss at the stored phase ends the exception.
+    [branch] if (wire_stamp(stamp))
+    {
+        if (!stillWorld) return float4(current, alpha);
+        if (wire)
+        {
+            if (stamp < REPEATED) return float4(current, (REPEATED + phase) / 255.0);
+            alpha = (CONFIRMED + phase) / 255.0;
+        }
+        else
+        {
+            if ((stamp & 7) == phase || depthEdge) return float4(current, alpha);
+            alpha = old.a;
+            if (stamp < CONFIRMED) return float4(current, alpha);
+            missedWire = true;
+        }
+    }
+    else if (!same)
+    {
+        // Jitter may sample either side of a stationary silhouette.
+        int z = stamp & 63;
+        bool jitterEdge = still && oldEdge && (marked == oldMarked ? depthEdge : outline);
+        if (z == 0 || z == 63 || !jitterEdge)
+        {
+            if (stillWorld && !depthEdge && !oldMarked && oldEdge && z > 0 && z < encoded_depth(expected, false, true))
+                alpha = (CANDIDATE + phase) / 255.0;
+            return float4(current, alpha);
+        }
+    }
+
+    float3 history;
+    [branch] if (!same || speed < 0.001)
+        history = old.rgb;
+    else if (oldEdge || outline || depthEdge)
+        history = supported_history(previousUV * size, last, expected, marked, old.rgb);
+    else
+        history = history_at(previousUV, size, texel);
+
+    float animated = 0;
+    [branch] if (marked)
+        animated = animation_share(previousUV, texel, jitter, tent, deviation.x, centre - history);
+
+    // A layer with no depth or motion can arrive over a still background.
+    // Test whether its colour existed near this pixel in the last frame.
+    // A stationary wire already has its own coverage state.
+    [branch] if (stillWorld && !depthEdge && !oldEdge && !wire_stamp(stamp) &&
+                 any(abs(centre - history) > 2 * COLOUR_SLACK))
+    {
+        float3 spread = 0;
+        [unroll] for (int i = 0; i < 4; ++i)
+        {
+            float3 side = t_previous_frame_color.Load(at_of(oldPixel, i, last)).rgb;
+            spread = max(spread, abs(side - old.rgb));
+        }
+        float3 change = abs(centre - old.rgb);
+        float distance = max(change.r, max(change.g, change.b));
+        float contrast = max(spread.r, max(spread.g, spread.b));
+        animated = saturate((distance - 2 * (contrast + COLOUR_SLACK)) / max(distance, COLOUR_SLACK));
+    }
+
     // The history, clipped towards the bound's centre along the line between them.
-    float3 history = history_at(previousUV, size, texel);
     float3 middle = 0.5 * (high + low);
     float3 offset = ycocg(history) - middle;
     float3 scale = abs(offset) / (0.5 * (high - low) + COLOUR_SLACK);
@@ -342,10 +534,12 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
             float3 b = t_previous_frame_color.SampleLevel(s_linear, previousUV + NEIGHBOURS[axis + 1] * texel, 0).rgb;
             across = max(across, min(reach(centre, a, aroundLow, aroundHigh), reach(centre, b, aroundLow, aroundHigh)));
         }
-        kept = (1 - fresh) * across;
+        // A flat neighbourhood cannot support an isolated colour just
+        // because the pixels on either side match the new background.
+        float support = saturate((high.x - low.x) / (4 * COLOUR_SLACK));
+        kept = (1 - fresh) * across * (missedWire ? 1 : support);
     }
     float3 previous = lerp(clipped, history, kept);
-    float speed = length((previousUV - uv) * size);
     float moving = saturate(speed / RESAMPLED_PIXELS);
     float share = max(lerp(CURRENT, MOVING_CURRENT, saturate(speed / FAST_PIXELS)) * nearest / MEAN_NEAREST,
                       RESAMPLED * moving);
@@ -358,10 +552,14 @@ float4 main(float4 position : SV_Position, float2 uv : TEXCOORD0) : SV_Target
     float camera = max(here.unsure, moved(arm.uv, uv, arm.known, size));
     float fits = max(reach(centre, history, aroundLow, aroundHigh), kept);
     share = max(share, max(1 - fits * fits, camera * saturate(most - 1) * (1 - kept)));
-    if (held)
+    if (nearUntracked)
         share = max(share, camera);
-    share = saturate(share);
-    float sharpen = (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
-    current = clamp(current + sharpen * (current - tent / 16), aroundLow, aroundHigh);
-    return float4(lerp(previous, current, share), 0);
+    share = saturate(max(max(share, animated), fresh));
+    // Only at a coverage or depth boundary does supported_history drop taps
+    // from the other surface. Follow the moving edge with the aligned sample.
+    if (outline || depthEdge)
+        share = max(share, moving * contour);
+    float sharpen = (1 - contour) * (STILL_SHARPEN + MOVING_SHARPEN * moving) * (1 - share);
+    current = clamp(current + sharpen * (current - tent), aroundLow, aroundHigh);
+    return float4(lerp(previous, current, share), alpha);
 }

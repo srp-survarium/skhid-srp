@@ -8,7 +8,7 @@
 //! pop) are asked in the chat (ASK OWNER in the sheet). Every step starts 3 s after it is told, so the note of a cloud thrown after that is
 //! seen by the meters (a note in the poll that starts a try is not).
 
-use super::*;
+use super::{At, Cond, CustomMeter, End, Frame, Group, Measure, Side, Span, Step, TEAM_DEATHMATCH, Test, TryStart};
 use crate::v026g::drive::key;
 use mapdata::Vec3;
 
@@ -300,6 +300,7 @@ pub fn steps() -> Vec<Step> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{BotView, Heard, Mind};
     use super::super::dry;
     use super::*;
     use crate::v026g::bots::reflex::Gates;

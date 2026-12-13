@@ -169,6 +169,40 @@ arguments and cleans up as the function did; it adds no `fxsave`.
 
 **`entry`**: the way from our own NASM into Rust (patch 48's preview apply calls patch 68's). Its generated entry saves the machine and aligns the stack as a lohook's does, so the Context's site ESP is the caller's (the return address, then the arguments), and returns with `ret`; the caller pops its arguments. Never a hand-written `#[no_mangle]` export called from NASM: rustc's i686 code keeps 16-byte locals with movaps and assumes 16 at every call, and the game's stack (our NASM's too) is aligned to 4 only, a #GP on a real CPU that Unicorn does not raise (#893's review). `check_hooks_026g.py` runs the entry from each of the four skews.
 
+**Gated** (`gate = "Draw"` on a lohook). Use this only
+when every gated handler returns Continue without side effects while
+inactive. The patch's `Draw` type implements
+`vostok::GateState`. The generator makes one `<patch>_gate_Draw` for all
+sites with this gate. Its first byte says whether the state is active.
+`transition` and in-place table edits both publish through `update`
+under one lock. No other code sets the byte.
+The entry saves flags, tests the byte and restores flags on both paths.
+When inactive it replays the displaced instructions without a register or
+FPU save. A gate and an `only` filter are mutually exclusive.
+
+At a shared site the entry always saves the machine. The generated Rust
+chain tests each gated member in its own turn, including the first one.
+An inactive member contributes Continue. Other members keep their order
+and the first non-Continue result still ends the chain.
+
+Normally an ungated site activates the group. For a setting read on demand
+set `GateState::FIRST_CALL` to `Some(initial)`. Patch 210 uses `Some(Unread)`
+so any of its six sites can read the environment and handle the first event.
+Publishing Off skips subsequent calls to the log alone.
+
+For a group shared by threads the x86 byte load can observe the last
+published inactive state while another thread starts work. The next tick
+must be sufficient. An active check always takes the ordinary lock in Rust
+before using the current state. Patch 180 uses this for Dense Smoke. Play
+adds a hold, expiry and destruction remove it, and the final removal closes
+the gate. The particle tick and destructor write the pause byte under the
+same lock so a late tick cannot undo the reset.
+
+Patch 203 starts a tier at the ungated probe head. Only tiered probes need
+the technique and loop-end handlers. The final pass changes the state back
+to Native. The probe-tiers check counts the linked entries' FPU saves in a
+tiered scene and again in a native scene using the same state.
+
 **Filtered** (`only = { <held> = "<CONST>" }` on a lohook of its own site): the entry calls its handler only while the site's register `<held>` (a `name=REGISTER:u32` of the site's `holds`) is one of the values of the patch's constant `CONST` (a `[u32; N]`, each below 256). The shim file makes their bit set (`vostok::hook::Only`, exported as `<entry>_only`); the entry tests the register against it (`pushfd`, `cmp`, `bt`, `popfd`) before it saves anything, and for any other value jumps straight to the site's replayed bytes. For a site of a hot function whose handler acts on a few values only: patch 109's modifier getters, where the machine save (`fxsave`/`fxrstor`) of every call was most of their cost. The handler still does nothing for the other values (it is the definition; the filter only spares the call). The self-test's test_rust_hooks checks the test comes first.
 
 **Installed on demand** (`install = "on_demand"` on a `code` hook or a lohook
@@ -192,6 +226,17 @@ earlier Context writes and the first non-`Continue` ends the chain. A partial
 overlap, mismatched site/span/exits, absent order or duplicate order fails the
 build. Lamps and ragdolls share their frame/ray sites this way. `call`/`splice`
 chains remain unsupported.
+A site can instead hold a pointer to an element of an inline array.
+`only = { list = { in = "modifiers.lists", indices = "SPRING_LISTS" } }`
+uses the list's index even if a native call has overwritten the index register.
+Both registers come from the site's holds. The inline field and the element
+size come from `fields_026g.tsv`. The filter saves EAX and the flags, subtracts
+the base and field offset, then undoes the stride by multiplying by the
+modular inverse of its odd factor and rotating right by the remaining power
+of two. For a stride of 20 this is a multiply by 0xCCCCCCCD and a rotate
+by two. Only the original displacements for indices below 256 can land on
+their bits. Both paths restore the scratch register and flags.
+
 **Cross-patch**: a patch names another in `uses` and calls its `pub fn`s.
 State shared between hooks is a `vostok::GameCell<T>`, reachable only inside
 a hook (a `Thread` token), so patch code stays safe and single-threaded.

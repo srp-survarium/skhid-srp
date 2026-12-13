@@ -1,12 +1,12 @@
-//! The switched-off passes of the walk grid, pinned: a small world built with each pass on, its grid digest fixed, and the file key of
-//! the default build fixed. A change that alters what a pass builds fails here until the pin is moved, and moving the pin is the
-//! moment to raise the pass's constant (`GAP_LINKS_ALGO`, `EXACT_EROSION_ALGO`, `HONEST_DROPS_ALGO`, `CLIENT_BODY_ALGO`): the stored
-//! grids are found by the file key, so a pass that changes without its constant raised lets a stale file load. The default build is
-//! pinned by `grid.rs` (`PINNED_TWO_ROOMS`) and by the key here.
+//! The passes of the walk grid that had a switch until S10c step 3, pinned: a small world that makes each of them work (its
+//! build's counts say so), its grid digest fixed, and the file key of the default build fixed. A change that alters what a pass
+//! builds fails here until the pin is moved, and moving the pin is the moment to raise the pass's constant (`GAP_LINKS_ALGO`,
+//! `EXACT_EROSION_ALGO`, `HONEST_DROPS_ALGO`, `CLIENT_BODY_ALGO`): the stored grids are found by the file key, so a pass that
+//! changes without its constant raised lets a stale file load. The default build is pinned by `grid.rs` (`PINNED_TWO_ROOMS`) too.
 
 use mapdata::{
-    Body, CLIENT_BODY_ALGO, EXACT_EROSION_ALGO, Erosion, GAP_LINKS_ALGO, GRID_ALGO, HONEST_DROPS_ALGO, OffMeshLinks, Triangle, Vec3,
-    WalkGrid, WalkerBehaviour, grid_key_with_links,
+    Body, BuildStats, CLIENT_BODY_ALGO, EXACT_EROSION_ALGO, GAP_LINKS_ALGO, GRID_ALGO, HONEST_DROPS_ALGO, Triangle, Vec3, WalkGrid,
+    WalkerBehaviour, grid_key,
 };
 
 fn quad(x0: f32, z0: f32, x1: f32, z1: f32, y: f32) -> Vec<Triangle> {
@@ -31,7 +31,7 @@ fn block(x0: f32, x1: f32, y: f32) -> Vec<Triangle> {
 }
 
 /// Ground, a block 2 m high with a 1 m gap to a second, and a ramp from the second block's side back to the first: a gap jump
-/// with a way back, a 3 m ledge (a drop) and a post in an opening for the erosion.
+/// with a way back, a 3 m ledge (a drop) and a post in an opening for the exact erosion.
 fn world() -> (Vec<Triangle>, [f32; 4]) {
     let mut t = quad(0.0, 0.0, 20.0, 20.0, 0.0);
     t.extend(block(2.0, 8.0, 2.0));
@@ -56,9 +56,11 @@ fn world() -> (Vec<Triangle>, [f32; 4]) {
     (t, [0.0, 0.0, 20.0, 24.0])
 }
 
-fn digest_of(body: Body, links: OffMeshLinks) -> u64 {
+/// The world's grid for `body`: its digest, its build's counts and its off-mesh links.
+fn build(body: Body) -> (u64, BuildStats, usize) {
     let (t, area) = world();
-    WalkGrid::build_with_links(&t, area, 0.25, body, links).digest()
+    let (grid, stats) = WalkGrid::build_with_stats(&t, area, 0.25, body);
+    (grid.digest(), stats, grid.off_links().len())
 }
 
 fn print(name: &str, value: u64) -> u64 {
@@ -66,73 +68,48 @@ fn print(name: &str, value: u64) -> u64 {
     value
 }
 
-/// Gap links: the walking and sprint jumps, the drops walked off, the two-way filter.
+/// The default build, with the passes every grid has (S10c step 3): the gap links (the walking and sprint jumps, the drops
+/// walked off, the two-way filter), the exact erosion (the floors a wall comes nearer to than the radius less a quarter cell)
+/// and the honest drops (a Drop kept only if the body that walks off comes down within the harmless fall). The world makes each
+/// of them work.
 #[test]
-fn the_gap_links_pass_is_pinned() {
+fn the_gap_links_exact_erosion_and_honest_drops_are_pinned() {
     assert_eq!(GAP_LINKS_ALGO, 5, "raise GAP_LINKS_ALGO with the pin");
-    let d = print("gap", digest_of(Body::default(), OffMeshLinks::Gaps));
-    assert_ne!(d, digest_of(Body::default(), OffMeshLinks::None), "the world makes gap links");
-    assert_eq!(d, PIN_GAP);
-}
-
-/// Exact erosion: the floors a wall comes nearer to than the radius less a quarter cell.
-#[test]
-fn the_exact_erosion_pass_is_pinned() {
     assert_eq!(EXACT_EROSION_ALGO, 5, "raise EXACT_EROSION_ALGO with the pin");
-    let body = Body { erosion: Erosion::Exact, ..Body::default() };
-    let d = print("exact", digest_of(body, OffMeshLinks::None));
-    assert_ne!(d, digest_of(Body::default(), OffMeshLinks::None), "the world has an opening exact erosion changes");
-    assert_eq!(d, PIN_EXACT);
-}
-
-/// Honest drops: a Drop is kept only if the body that walks off comes down within the harmless fall.
-#[test]
-fn the_honest_drops_pass_is_pinned() {
     assert_eq!(HONEST_DROPS_ALGO, 1, "raise HONEST_DROPS_ALGO with the pin");
-    let body = Body { drop_flight_mps: 2.45, ..Body::default() };
-    let d = print("honest", digest_of(body, OffMeshLinks::None));
-    assert_ne!(d, digest_of(Body::default(), OffMeshLinks::None), "the world has a ledge in two falls the honest drops take away");
-    assert_eq!(d, PIN_HONEST);
+    let (d, stats, off) = build(Body::default());
+    let d = print("default", d);
+    assert!(off > 0, "the world makes gap links");
+    assert!(stats.exact_eroded > 0, "the world has an opening the exact erosion takes floors of");
+    assert!(stats.drops_deep > 0, "the world has a ledge in two falls the honest drops take away");
+    assert_eq!(d, PIN_DEFAULT);
 }
 
 /// The clients' body (step 0.8, ground up to 55 degrees): the sprint jumps over the standing jump, the steep landings cut.
 #[test]
 fn the_client_body_pass_is_pinned() {
     assert_eq!(CLIENT_BODY_ALGO, 1, "raise CLIENT_BODY_ALGO with the pin");
-    let d = print("client", digest_of(Body::client(), OffMeshLinks::None));
-    assert_ne!(d, digest_of(Body::default(), OffMeshLinks::None), "the world differs on the clients' body");
+    let d = print("client", build(Body::client()).0);
+    assert_ne!(d, build(Body::default()).0, "the world differs on the clients' body");
     assert_eq!(d, PIN_CLIENT);
 }
 
-/// The file key of the default build is the one there was before the passes had constants: a default grid stored earlier is found.
+/// The file key of the default build, and the clients' body in its key.
 #[test]
-fn the_default_file_key_is_the_one_there_was() {
-    assert_eq!(GRID_ALGO, 15);
+fn the_default_file_key_is_pinned() {
+    assert_eq!(GRID_ALGO, 18);
     let (t, area) = world();
     let seeds = [Vec3::new(1.0, 0.0, 1.0)];
-    let key = grid_key_with_links(&t, area, 0.25, Body::default(), &seeds, OffMeshLinks::None);
+    let key = grid_key(&t, area, 0.25, Body::default(), &seeds);
     eprintln!("PIN key = {key}");
     assert_eq!(key, PIN_DEFAULT_KEY);
-    // And each pass is in its key.
-    let k = |body: Body, links| grid_key_with_links(&t, area, 0.25, body, &seeds, links);
-    let keys = [
-        key,
-        k(Body::default(), OffMeshLinks::Gaps),
-        k(Body { erosion: Erosion::Exact, ..Body::default() }, OffMeshLinks::None),
-        k(Body { drop_flight_mps: 2.45, ..Body::default() }, OffMeshLinks::None),
-        k(Body::client(), OffMeshLinks::None),
-    ];
-    for (i, a) in keys.iter().enumerate() {
-        for b in &keys[i + 1..] {
-            assert_ne!(a, b);
-        }
-    }
+    assert_ne!(key, grid_key(&t, area, 0.25, Body::client(), &seeds));
 }
 
-const PIN_GAP: u64 = 1_241_238_972_617_862_007;
-const PIN_EXACT: u64 = 5_559_966_362_604_391_412;
-const PIN_HONEST: u64 = 9_697_411_571_619_617_025;
-const PIN_CLIENT: u64 = 10_680_625_577_665_009_494;
-/// The default build's key (GRID_ALGO 15: a floor's and a walk's room by the cell's centre, A364 C2; 14 was the up sweeps' hit
+const PIN_DEFAULT: u64 = 6_196_468_520_812_197_398;
+const PIN_CLIENT: u64 = 12_268_300_198_920_953_404;
+/// The default build's key (GRID_ALGO 18: [tie-safe] a tie may take away, never promote, and a tied floor is taken only for a
+/// fall; 17 was [tie-safe] an answer that turns on the order of a tie's contacts is the one that claims less; 16 was [content order] a box's walker faces in the order of their content; 15 a floor's
+/// and a walk's room by the cell's centre, A364 C2; 14 was the up sweeps' hit
 /// filter of the walk tick, 0x869D0, which the grid's controlled walks run; 13 the step for walks and walls again).
-const PIN_DEFAULT_KEY: u64 = 4_850_023_494_335_811_156;
+const PIN_DEFAULT_KEY: u64 = 11_041_570_598_913_924_416;

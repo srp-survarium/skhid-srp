@@ -13,8 +13,12 @@
 //! What the bot reads of him is what a teammate knows: his place, his
 //! facing and his stance (the HUD and plain sight of a friend).
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, Pace, Place, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::geom::step_along;
 use crate::v026g::bots::kin;
 
 pub const NUMBERS: &[(&str, f32)] = &[
@@ -341,12 +345,6 @@ pub fn start(target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     follow_state(cx, is_push_escort, rng, Some(until))
 }
 
-/// The ground point `m` from `from` along `yaw`.
-fn along(from: Vec3, yaw: f32, m: f32) -> Vec3 {
-    let f = kin::forward(yaw);
-    Vec3::new(from.x + f[0] * m, from.y, from.z + f[1] * m)
-}
-
 pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> Step {
     let TargetRef::Place(place) = target else {
         return Step::Failed("no human to cover");
@@ -464,7 +462,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
             cx.team.push.target(),
             Some(crate::v026g::bots::push::Target::Container { .. })
         );
-    let look = Look::At(along(
+    let look = Look::At(step_along(
         cx.me.eye(),
         forward_yaw + watch_deg.to_radians(),
         num("look_m"),
@@ -488,9 +486,9 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
             .push
             .escort_index(cx.me.place)
             .map_or(*side_deg, |i| PUSH_ESCORT_ARCS_DEG[i % PUSH_ESCORT_ARCS_DEG.len()]);
-        along(him.feet, forward_yaw + arc.to_radians(), *keep_m)
+        step_along(him.feet, forward_yaw + arc.to_radians(), *keep_m)
     } else {
-        along(
+        step_along(
             him.feet,
             him.yaw + (180.0 + *side_deg).to_radians(),
             *keep_m,
@@ -538,6 +536,7 @@ fn step_follow(state: &mut State, him: &PlaceView, is_push_escort: bool, cx: &Ct
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Go, SlotKey};
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::view::Mode;

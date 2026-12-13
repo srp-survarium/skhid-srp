@@ -276,14 +276,9 @@ package
             failures.push("a 200-entry pool: " + misses.join("; "));
       }
 
-      // The vote's four cards (the owner's of 2026-11-26: "Change the number of vote options to
-      // 4"), and the lobby's own room's eight in two rows of four (the owner's of 2026-12-08), as
-      // the game lays the window out on a stage of the game's size: the movie's MainScene
-      // the harness, the window over the bottom bar at the stage's foot, scaled by
-      // RoomsWindow.layout. In an open room's vote and a private room's (its teams' line under the
-      // cards makes them lower), in every language: every card, each whole inside the window and
-      // the stage, all as wide and as high, none meeting another or the players' panel under
-      // them, every text on them whole (the map names shrink to fit: overlaps).
+      // Real client sizes, all dictionaries, a full public room, the FFA-only
+      // ballot and the one-row private layout. Check every click target as
+      // well as the pictures, labels and clearance above the players.
       private function checkCardsAt() : void
       {
          var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
@@ -318,14 +313,21 @@ package
             // The lobby's own room's eight: every free-for-all version (the owner's of 2026-12-08).
             var eight:Array = ["C;0;61;2;1;8","C;1;62;1;0;20","C;2;63;0;0;19","C;3;117;0;0;9","C;4;184;0;0;14",
                "C;5;12;0;0;18","C;6;300;0;0;10","C;7;43;0;0;11"];
-            for each(var s:Array in [["open, vote", false, false, 3, null, null], ["private, owner", true, true, 0, "01010", null],
+            var normal:Array = ["C;0;61;2;0;2","C;1;62;1;0;3","C;2;63;0;0;6","C;3;117;0;0;4",
+               "C;4;184;0;0;5","C;5;12;0;0;12","C;6;300;0;0;13","C;7;43;13;1;8"];
+            var selectedLongMode:Array = normal.concat();
+            selectedLongMode[1] = "C;1;62;14;1;3";
+            selectedLongMode[7] = "C;7;43;0;0;8";
+            for each(var s:Array in [["public, full", false, false, 3, null, normal],
+               ["public, long mode selected", false, false, 3, null, selectedLongMode],
+               ["private, owner", true, true, 0, "01010", null],
                ["FFA-only, vote of eight", false, false, 3, null, eight]])
             {
                var what:String = size + ", " + language + ", " + s[0];
                // The longest names: Vostok v0.11 (level 13) and the others of checkFit's pool.
-               tell(["S1;M;8;0","0;61;5;5;2;0","1;62;13;5;3;1","2;63;12;3;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
+               tell(["S1;M;8;0","0;61;5;1;2;0","1;62;13;1;3;1","2;63;12;1;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
                   "5;12;7;1;8;0","6;300;1;1;13;0","7;43;16;1;8;0;0;0"]);
-               tellRoom(1003, s[1], s[2], s[3], s[4], 0, [], s[5]);
+               tellRoom(1003, s[1], s[2], s[3], s[4], 0, [], s[5], s[5] == null ? WHO.length : 16);
                var expected:int = s[5] != null ? s[5].length : 4;
                win["layout"]();
                var k:Number = win.scaleX;
@@ -341,8 +343,8 @@ package
                   boxes.push(cell.getBounds(stage));
                   pictures.push(cell.getChildAt(0).getBounds(stage));
                }
-               boxes.sortOn(["y", "x"], Array.NUMERIC);
-               pictures.sortOn(["y", "x"], Array.NUMERIC);
+               // Keep the display order. A selected card's thicker outline
+               // moves its bounds one pixel above its neighbours.
                var players:Rectangle = null;
                var texts:Array = [];
                walk(win,[],texts,0,0,[]);
@@ -357,6 +359,15 @@ package
                for(var i:int = 0; i < boxes.length; i++)
                {
                   var b:Rectangle = boxes[i];
+                  var hit:Sprite = cells[i];
+                  if(hit.name != String(i) || hit.mouseChildren || !hit.hasEventListener(MouseEvent.CLICK)
+                     || !hit.hitTestPoint(b.x + b.width / 2, b.y + b.height / 2, true))
+                     bad.push("wrong click target on card " + i);
+                  if(i % 4 != 0 && b.left <= boxes[i - 1].right)
+                     bad.push("card " + i + " out of order");
+                  if(expected == 8 && (b.height < 98 * k || (i >= 4 &&
+                     (b.top < boxes[i - 4].bottom || Math.abs(b.x - boxes[i - 4].x) > 2 * k))))
+                     bad.push("card " + i + " outside the two-row grid");
                   if(b.left < left + 8 * k || b.right > right - 8 * k || b.top < win.y || b.bottom > stage.stageHeight)
                      bad.push("card " + i + " " + b + " outside the window " + left + ".." + right);
                   for(var j:int = 0; j < i; j++)
@@ -516,15 +527,15 @@ package
       // is the owner, else the second, its kit or gear unfit by `fit`), the teams and `extra` rows.
       // `cards`: its `C` rows (none: four on maps 61, 62, 63 and 184).
       private function tellRoom(key:int, pin:Boolean, owner:Boolean, phase:int, teams:String, fit:int, extra:Array,
-         cards:Array = null) : void
+         cards:Array = null, members:int = 5) : void
       {
-         var size:int = 10;
-         var names:Array = [["S1","R",key,15,pin ? 0 : 15,size,30,phase,754,owner ? 1 : 0,5,5,key,pin ? 1 : 0,63,pin ? 1 : 2,0].join(";")];
+         var size:int = members == 16 ? 8 : 10;
+         var names:Array = [["S1","R",key,15,pin ? 0 : 15,size,30,phase,754,owner ? 1 : 0,cards == null ? 5 : cards.length,members,key,pin ? 1 : 0,63,pin ? 1 : 2,0].join(";")];
          names = names.concat(cards != null ? cards : ["C;0;61;2;1","C;1;62;1;0","C;2;63;0;0","C;3;184;0;0;18"]);
-         for(var i:int = 0; i < WHO.length; i++)
+         for(var i:int = 0; i < members; i++)
          {
             var me:Boolean = owner ? i == 0 : i == 1;
-            names.push(["P",i,15,i == 0 ? 1 : 0,me ? 1 : 0,phase == 2 && !me ? 1 : 0,me ? fit : 0,0,WHO[i]].join(";"));
+            names.push(["P",i,15,i == 0 ? 1 : 0,me ? 1 : 0,phase == 2 && !me ? 1 : 0,me ? fit : 0,0,i < WHO.length ? WHO[i] : "Member" + i].join(";"));
          }
          if(teams != null)
             names.push("A;" + teams);

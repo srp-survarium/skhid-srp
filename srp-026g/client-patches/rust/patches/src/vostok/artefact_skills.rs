@@ -517,6 +517,22 @@ pub(super) fn rate(thread: &Thread, item: raw::Artefact) -> WearRate {
     holder(item).map_or(WearRate::Standard, |player| holder_rate(thread, player))
 }
 
+/// A copy's share of full power as its quick slot shows it: on the restoration's line
+/// ([`Restoration::line`] at its holder's time) for a resting copy whose living holder's kit
+/// restores, as [`restore`] gives the uses back; its wear's power for any other.
+pub(super) fn shown_power(thread: &Thread, item: raw::Artefact) -> f32 {
+    let (wear, rate) = (wear(item), rate(thread, item));
+    // SAFETY: the live copy's own state.
+    let resting = State::parse(unsafe { *item.state() }) == State::Passive;
+    // SAFETY: the holder's alive byte.
+    let restoring = holder(item).filter(|&player| resting && unsafe { *player.alive() } != 0).and_then(|player| {
+        let restoration = Restoration::per_second(super::srp_modifiers::of(thread, player, SrpModifier::ArtefactRestore))?;
+        // SAFETY: the holder's time, set at each of its ticks (0x2DAA7F), as `restore`'s EDI.
+        Some((restoration, GameTime(unsafe { *player.time() })))
+    });
+    restoring.map_or(wear.power(rate), |(restoration, now)| restoration.line(wear, rate, now))
+}
+
 /// A copy's power in `phase`, at its holder's rate.
 pub(super) fn power(thread: &Thread, item: raw::Artefact, phase: Phase) -> f32 {
     phase_wear(item, phase).power(rate(thread, item))
@@ -825,6 +841,26 @@ fn regeneration_values(record: raw::LifeboneRegeneration) -> LifeboneRegeneratio
     }
 }
 
+/// A damage model update loops over one player's pools. Only allies with
+/// Resonance can share a passive Lifebone. Keep just their vector indices
+/// across the loop, never players, inventory references or effect values.
+pub fn resonance_candidates(ctx: &Context<'_>) -> Option<srp_validate::Places> {
+    // SAFETY: EAX at the loop head is the live damage model from the caller.
+    let model = unsafe { raw::site::artefact_begin_pools::model(ctx) }?;
+    // SAFETY: the model is bound to the player for the whole update.
+    let player = unsafe { model.owner() }?;
+    // SAFETY: the player holds its world during the tick.
+    let roster = Roster::of(ctx.thread(), unsafe { player.world_core() });
+    let ally = Player::new(ctx.thread(), player).allies();
+    let mut candidates = srp_validate::Places::EMPTY;
+    for (place, carrier) in roster.indexed() {
+        if ally(carrier) && skills(carrier.get()).reach(Phase::Passive).is_some() {
+            candidates = candidates.with(place);
+        }
+    }
+    Some(candidates)
+}
+
 /// Resonance at a part's regeneration tick (body_part::regenerate 0x32A53F, after its own
 /// modifiers, before patch 94's): each shared Lifebone's record for the part, as its own
 /// regeneration modifier does. EAX the delay, the frame's rate and limit.
@@ -841,6 +877,10 @@ pub fn shared_regeneration(ctx: &mut Context<'_>) {
             return;
         };
         let roster = Roster::of(ctx.thread(), recipient.world_core());
+        let roster = match super::artefact_skills_gate_Pools.read(ctx.thread()) {
+            crate::artefact_skills::Pools::Outside => roster,
+            crate::artefact_skills::Pools::Candidates(places) => roster.restricted(places),
+        };
         let (passives, _) = shared(roster, Player::new(ctx.thread(), recipient), Kind::Lifebone);
         let part = pool.name() as *const u8;
         let mut tick = None;

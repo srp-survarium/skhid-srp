@@ -144,14 +144,13 @@ fn the_nav_spots_are_walked_by_the_client_and_held_by_the_grid_as_their_rows_say
             let map = MapData::read(&path).ok()?;
             let walker = map.walker_triangles();
             let spawns: Vec<Vec3> = map.spawns.iter().map(|s| s.position).collect();
-            let grid = WalkGrid::build_kept_with_links(
+            let grid = WalkGrid::build_kept_with_stats(
                 &walker,
                 map.play_area(mapdata::AREA_MARGIN),
                 mapdata::CELL,
                 tuning.grid_body(),
                 &map.grid_seeds(),
                 &spawns,
-                tuning.off_mesh_links(),
             )
             .0;
             Some((Collision::build(&walker), grid))

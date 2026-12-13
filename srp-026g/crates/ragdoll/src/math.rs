@@ -355,9 +355,16 @@ impl Quat {
     }
 
     pub fn rotate(self, v: Vec3) -> Vec3 {
-        let u = self.vector();
-        let t = u.cross(v) * 2.0;
-        v + t * self.w + u.cross(t)
+        use core::simd::{f32x4, simd_swizzle};
+        let u = f32x4::from_array([self.x, self.y, self.z, self.z]);
+        let v = f32x4::from_array([v.x, v.y, v.z, v.z]);
+        // Cross products use yzx and zxy; the fourth lane repeats z.
+        let uy = simd_swizzle!(u, [1, 2, 0, 0]);
+        let uz = simd_swizzle!(u, [2, 0, 1, 1]);
+        let cross = |a| uy * simd_swizzle!(a, [2, 0, 1, 1]) - uz * simd_swizzle!(a, [1, 2, 0, 0]);
+        let t = cross(v) * f32x4::splat(2.0);
+        let [x, y, z, _] = (v + t * f32x4::splat(self.w) + cross(t)).to_array();
+        Vec3::new(x, y, z)
     }
 
     /// `self` turned by the small rotation vector `omega` (a first-order
@@ -484,6 +491,21 @@ mod tests {
 
     fn close(a: f32, b: f32, eps: f32) -> bool {
         abs(a - b) <= eps
+    }
+
+    #[test]
+    fn packed_rotation_matches_each_scalar_component() {
+        let vectors = [Vec3::new(-0.0, 0.0, -0.0), Vec3::X, Vec3::Y, Vec3::Z, Vec3::new(-2.75, 4.5, 0.125)];
+        for turn in [Quat::IDENTITY, Quat::from_spline_euler([0.3, -1.2, 0.78])] {
+            for v in vectors {
+                let u = turn.vector();
+                let t = u.cross(v) * 2.0;
+                let scalar = v + t * turn.w + u.cross(t);
+                let packed = turn.rotate(v);
+                let bits = |a: Vec3| [a.x.to_bits(), a.y.to_bits(), a.z.to_bits()];
+                assert_eq!(bits(packed), bits(scalar));
+            }
+        }
     }
 
     #[test]

@@ -30,6 +30,8 @@
 #![cfg_attr(not(test), feature(linkage))]
 // `core::f32::math::sqrt` (sqrtss) for the texel factor patch 137 computes as the game does.
 #![feature(core_float_math)]
+// Patch 297 evaluates three independent noise sums in SSE lanes.
+#![feature(portable_simd)]
 
 #[cfg(test)]
 extern crate std;
@@ -47,6 +49,7 @@ pub mod arms_race;
 pub mod catch_battery;
 pub mod round_countdown;
 mod artefact_carry;
+pub mod sponge;
 pub mod suicide_key;
 pub mod camera_walls;
 pub mod item_hotkeys;
@@ -60,6 +63,7 @@ pub mod language;
 
 pub mod lobby_scene;
 pub mod weapon_flight;
+pub mod weapon_bench;
 pub mod camera_sweep;
 pub mod lamps;
 pub mod artefact_score;
@@ -106,6 +110,7 @@ pub mod reload_commit;
 pub mod breath_hit;
 // patch 196: a shot into a corpse, 0.21's death sound and the dead player in the dark
 pub mod corpse_shot_dark;
+mod crab_dance;
 // patch 179: a shot ends the shooter's protection
 pub mod shot_protection;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
@@ -157,6 +162,8 @@ pub mod key_remap;
 pub mod deserialize_guards;
 pub mod effect_presenters;
 pub mod scaleform_staging;
+// patch 378: the menus' bitmaps and the hud's minimaps decoded when first drawn
+pub mod flash_decode;
 pub mod effect_ready;
 pub mod pool_upload;
 pub mod particle_room;
@@ -187,8 +194,6 @@ pub mod texture_streaming;
 pub mod texture_pool;
 // patch 190: the hi-Z occlusion no longer drops probes and ambient lights, nor lights for a frame
 pub mod light_occlusion;
-// patch 213: the hi-Z occlusion never leaves a first-person surface out (a collimator's dot)
-pub mod first_person_occlusion;
 // patch 215: everything held in first person moves with the view in TAA (optics, parts)
 pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
@@ -201,8 +206,12 @@ pub mod sun_shadow_blend;
 pub mod shadow_caster_find;
 // patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
 pub mod god_rays_once;
-// patch 224: the sky's forward stage copies the scene only when it draws something
-pub mod forward_sky_copy;
+// patch 224: a forward stage copies the scene only where a reader is: the sky's for its models, the opaque one never
+pub mod forward_copy;
+// patch 386: first-person reticles drawn only after distortion
+pub mod scope_reticle;
+// patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
+pub mod first_person_emission;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
 // patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
@@ -326,3 +335,13 @@ pub mod input_list_room;
 pub mod v011w_render;
 // patch 351: an own input the frame comes 150 ms or more late for goes on the current tick, not on one nobody is sent
 pub mod own_input;
+// patch 353: a game keeps 21 states of its world, a second, not 11 (the server's word on a late own input lands inside it)
+pub mod history_depth;
+// patch 354: a relayed input past the event horizon is played at its tick while the world keeps a state from before it
+pub mod late_relay;
+// patch 360: renderer::sort_models in the same order, its keys read once, without a call per compare
+pub mod model_sort;
+// patch 355: the cook's room keeps 24 MiB of its 112; three fixed arenas are made in the rest, not reserved
+pub mod cook_room;
+// patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena
+pub mod file_tables;

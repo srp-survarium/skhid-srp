@@ -1,0 +1,36 @@
+{
+  "capture": {
+    "size": "2560x1440",
+    "position": [39.834, 17.318, 155.659],
+    "forward": [0.473121, -0.265527, -0.840031],
+    "fov": 45,
+    "wait_ms": 30000,
+    "settle": "time",
+    "settle_ms": 3800,
+    "png": "stored",
+    "user_cfg": {
+      "r_shadow_quality": "2", "r_ambient_occlusion_quality": "2", "r_ssdo": "on",
+      "r_ssao_screen_ratio": "0.50", "r_ssao_use_filtering": "on", "r_ssao_use_temporal_filtering": "on",
+      "r_distance_detail": "2", "r_texture_quality": "2", "r_lighting_quality": "2", "r_shading_quality": "2",
+      "r_post_process_quality": "3", "r_motion_blur_quality": "0", "r_decorations_quality": "2",
+      "r_geometry_quality": "1", "r_use_shader_lods": "on", "r_use_motion_vectors_in_taa": "on",
+      "r_csm_cull_in_previous_cascade": "on", "r_max_anisotropic": "4", "uro_fov": "80",
+      "r_antialiasing_method": "0", "srp_render_scale": "100", "r_graphics_quality": "5"
+    }
+  },
+  "poses": [
+    {"name": "initial", "settle_ms": 9500},
+    {"name": "far12", "position": [33.954, 17.318, 166.099]},
+    {"name": "back12", "settle_ms": 80},
+    {"name": "rest12"},
+    {"name": "far6", "position": [36.894, 17.318, 160.879]},
+    {"name": "back6", "settle_ms": 80},
+    {"name": "rest6"},
+    {"name": "far3", "position": [38.364, 17.318, 158.269]},
+    {"name": "back3", "settle_ms": 80},
+    {"name": "rest3"},
+    {"name": "far1", "position": [39.344, 17.318, 156.529]},
+    {"name": "back1", "settle_ms": 80},
+    {"name": "rest1"}
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "blind_stop_ms": null,
+  "dead_links": null,
+  "drop_shut": null,
+  "home_gate_max_ms": null,
+  "home_no_way_ms": null,
+  "progress_ms": null,
+  "suicide_after_ms": null,
+  "shut_pocket_kill_ms": null,
+  "suicide_loud": null
+}

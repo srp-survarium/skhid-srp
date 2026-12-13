@@ -220,7 +220,7 @@ pub enum LateInputs {
     /// owner keeps 0.21d's discard, which is live-proven there.
     Move,
     /// The default (since 2026-10-15): relayed at its own tick, as one in
-    /// time, while every other game can still take it into its history
+    /// time, while every other game gets it inside its event horizon
     /// (its tick 500 ms back, `RELAY_USEFUL_MS`) by its way there and back
     /// (`game.rs::late_relay_reach`); else discarded as with `Discard`.
     /// The owner then needs no answer: it keeps the input, as everyone

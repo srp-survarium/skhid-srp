@@ -188,7 +188,16 @@ impl Out {
         to: impl Fn(&T) -> [u8; N],
     ) -> std::io::Result<()> {
         self.u64(items.len() as u64)?;
-        items.iter().try_for_each(|item| self.bytes(&to(item)))
+        // Encode contiguous runs so the writer and digest see one slice per run.
+        let mut buffer = [[0u8; N]; 128];
+        for chunk in items.chunks(buffer.len()) {
+            let encoded = &mut buffer[..chunk.len()];
+            for (dst, item) in encoded.iter_mut().zip(chunk) {
+                *dst = to(item);
+            }
+            self.bytes(encoded.as_flattened())?;
+        }
+        Ok(())
     }
 }
 

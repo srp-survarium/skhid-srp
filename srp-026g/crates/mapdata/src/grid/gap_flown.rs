@@ -1,4 +1,4 @@
-//! [A389] The gap links flown by the client's own jump code ([`super::Body::gap_flights`]).
+//! [A389] The gap links flown by the client's own jump code (`gap_flights`).
 //!
 //! The clip pass ([`WalkGrid::gap_links`]) judges a gap's presses by the jump clip's root carried over the grid's cells
 //! (`SHORT_JUMP_AHEAD`, `fly`): an approximation of the client's flight, which misses ways the client makes. Mamayev Kurgan's
@@ -364,7 +364,6 @@ impl WalkGrid {
                         past: 2,
                         // As the flown groups: the floors `a` has a link to already make no landing.
                         linked: wide.links[l.from as usize].iter().copied().filter(|&f| f != NONE).collect(),
-                        window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[l.from as usize] as usize, window_cells)),
                     })
                     .collect())
             .collect();
@@ -412,7 +411,7 @@ impl WalkGrid {
         out
     }
 
-    /// [`super::Body::gap_flights`]: the gap links of the eroded grid flown by the client's jump on `world` (module
+    /// `gap_flights`: the gap links of the eroded grid flown by the client's jump on `world` (module
     /// documentation), with the walk-offs, kept and thinned as [`Self::gap_links`]'s, sorted by take-off then landing; and [S3]
     /// the cells of the thin tops the gaps over one cross ([`Self::over_thin_top`]), for [`Self::line_tops_of`].
     pub(super) fn gap_links_flown(
@@ -521,7 +520,7 @@ impl WalkGrid {
 
 /// [incremental grids PR 7] One take-off of a flown gap group's job: the gap (take-off `a`, the far floor `b`, way `d`, the
 /// height a landing must be over, the first cell on a landing may be in), the floors `a` has a link to already (its sides: a
-/// landing there makes no link) and the digest of the floors in its window ([`Windows::of_floors`]).
+/// landing there makes no link).
 #[derive(Clone, Debug)]
 pub(super) struct GapEnd {
     a: NodeId,
@@ -530,7 +529,6 @@ pub(super) struct GapEnd {
     over: f32,
     past: i32,
     linked: Vec<NodeId>,
-    window: u128,
 }
 
 impl GapFlownItem {
@@ -617,7 +615,7 @@ impl GapScanCalls<'_> {
     }
 
     fn assumed(&self, s: &PressScan) -> RimPress {
-        finish_press(s, &vec![FastOut { lands: self.assume, flights: 0 }; s.fast.len()])
+        finish_press(s, &vec![FastOut { lands: self.assume, flights: 0, content: self.assume }; s.fast.len()])
     }
 }
 
@@ -775,7 +773,6 @@ pub(super) struct GapFastOut {
 /// and each scan's end, aim and fastest kit's flights (gait, lead, top).
 fn gap_fast_key(_: &GapFastCtx<'_>, ids: &StableIds, item: &GapFastItem) -> u128 {
     let mut d = Digest128::default();
-    d.u128(item.window.digest);
     d.u64(item.ends.len() as u64);
     for end in &item.ends {
         ids.id(end.a).feed(&mut d);
@@ -787,7 +784,6 @@ fn gap_fast_key(_: &GapFastCtx<'_>, ids: &StableIds, item: &GapFastItem) -> u128
         for &n in &end.linked {
             ids.id(n).feed(&mut d);
         }
-        d.u128(end.window);
     }
     d.u64(item.scans.len() as u64);
     for (e, aim, reqs) in &item.scans {
@@ -872,11 +868,7 @@ impl WalkGrid {
             .zip(&scans)
             .zip(fast_wins)
             .map(|((i, o), window)| GapFastItem {
-                ends: i
-                    .ends
-                    .iter()
-                    .map(|e| GapEnd { window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[e.a as usize] as usize, fast_cells)), ..e.clone() })
-                    .collect(),
+                ends: i.ends.to_vec(),
                 scans: gap_fast_scans(o),
                 window,
             })
@@ -958,7 +950,6 @@ pub(super) struct GapFlownOut {
 /// over and the first cell, the floors it has links to, and its window.
 fn gap_flown_key(_: &GapFlownCtx<'_>, ids: &StableIds, item: &GapFlownItem) -> u128 {
     let mut d = Digest128::default();
-    d.u128(item.window.digest);
     d.u64(item.ends.len() as u64);
     for end in &item.ends {
         ids.id(end.a).feed(&mut d);
@@ -970,7 +961,6 @@ fn gap_flown_key(_: &GapFlownCtx<'_>, ids: &StableIds, item: &GapFlownItem) -> u
         for &n in &end.linked {
             ids.id(n).feed(&mut d);
         }
-        d.u128(end.window);
     }
     d.finish()
 }
@@ -987,17 +977,23 @@ fn gap_flown_job(ctx: &GapFlownCtx<'_>, item: &GapFlownItem) -> GapScanOut {
 /// in order over the line's presses until one makes the group in every variant ([`lands_whole`], with its other tops); else the
 /// aimed sweep from the first end a flight came near or, with only partial line presses, the first such end, the better share
 /// kept ([`better`]). The reach is the caller's.
+///
+/// [tie-safe] The flow is the content order's own ([`RimPress::own`]): an end its play makes whole ends the flow, with what
+/// is left of that end's link settled (or none); the partial end and the sweep's end are the ones its play has. A link the
+/// settling took away sends the flow to no end and no sweep the content order's play never came to.
 fn gap_flown_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapFlownOut {
     let mut out = GapFlownOut::default();
     let mut near: Option<u8> = None;
     // [body physics S5a fix] The first end whose line presses landed only partly (no press in every variant), and those presses.
+    // [tie-safe] The first such end of the content order's own play, with what its presses are settled.
     let mut partial: Option<(u8, Vec<Made>)> = None;
+    let mut own_partial: Option<u8> = None;
     // [body physics S5b] L1: each end's links to its other tops ([`super::rim::RimPress::others`]), linked with the end that makes
     // the group, after the whole-press test and [`better`] judged step 2's floors.
     let mut others_of: Vec<Vec<Made>> = Vec::new();
     for i in 0..item.ends.len() {
         out.tried += 1;
-        let RimPress { mut made, others, flights, near: close, .. } = c.line(i);
+        let RimPress { mut made, others, flights, near: close, own, .. } = c.line(i);
         out.flights += flights;
         let i = u8::try_from(i).expect("a group's ends fit a byte");
         if made.iter().any(lands_whole) {
@@ -1005,9 +1001,18 @@ fn gap_flown_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapFlownOut {
             out.made = Some((i, made));
             return out;
         }
+        // [tie-safe] The content order's own play makes the group here: no later end, no sweep.
+        if own.iter().any(lands_whole) {
+            if !made.is_empty() {
+                made.extend(others);
+                out.made = Some((i, made));
+            }
+            return out;
+        }
         others_of.push(others);
-        if !made.is_empty() && partial.is_none() {
-            partial = Some((i, made));
+        if !own.is_empty() && own_partial.is_none() {
+            own_partial = Some(i);
+            partial = (!made.is_empty()).then_some((i, made));
         }
         if close && near.is_none() {
             near = Some(i);
@@ -1015,7 +1020,7 @@ fn gap_flown_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapFlownOut {
     }
     // [R83] The aimed presses from the first end a flight came near; [body physics S5a fix] or, with only partial line presses,
     // from the first such end; the better share kept ([`better`]).
-    if let Some(i) = near.or(partial.as_ref().map(|&(i, _)| i)) {
+    if let Some(i) = near.or(own_partial) {
         let sweep = c.aimed(usize::from(i));
         out.flights += sweep.flights;
         out.aimed = Some(sweep.flights);
@@ -1082,7 +1087,6 @@ impl WalkGrid {
                         past: g.past,
                         // The floors `a` has a link to already (its sides): a landing there makes no link.
                         linked: wide.links[g.a as usize].iter().copied().filter(|&f| f != NONE).collect(),
-                        window: windows.as_ref().map_or(0, |w| w.around(self.cell_of[g.a as usize] as usize, window_cells)),
                     })
                     .collect())
             .collect();
@@ -1153,11 +1157,17 @@ fn gap_clip_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapClipOut {
         // [body physics S5a fix] As the flown gaps ([`gap_flown_flow`]): the line's presses make the end only when one lands in
         // every variant ([`lands_whole`]); else, where a flight came near or a line press landed partly, the aimed presses too,
         // the better share kept ([`better`]).
+        // [tie-safe] The flow is the content order's own ([`RimPress::own`], as [`gap_flown_flow`]): an end its play makes
+        // whole flies no sweep, and an end its play makes at all (on the line or by the sweep) is the last one tried.
+        let mut own_made = !p.own.is_empty();
         let made = if p.made.iter().any(lands_whole) {
             Some((end, p.made))
-        } else if p.near || !p.made.is_empty() {
+        } else if p.own.iter().any(lands_whole) {
+            (!p.made.is_empty()).then_some((end, p.made))
+        } else if p.near || own_made {
             let sweep = c.aimed(i);
             out.flights += sweep.flights;
+            own_made |= sweep.own.is_some();
             better((!p.made.is_empty()).then_some((end, p.made)), sweep.made.map(|m| (end, vec![m])))
         } else {
             None
@@ -1165,6 +1175,9 @@ fn gap_clip_flow(item: &GapFlownItem, c: &mut dyn GapCalls) -> GapClipOut {
         if let Some((end, mut made)) = made {
             made.extend(others);
             out.made = Some((end, made));
+            break;
+        }
+        if own_made {
             break;
         }
     }
@@ -1239,8 +1252,69 @@ impl MemoCodec for GapFlownOut {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [tie-safe] A link the settling took away sends a gap group's flow to no sweep and no end the content order's own play
+    /// never came to ([`gap_flown_flow`], [`gap_clip_flow`], [`RimPress::own`]). The calls are scripted: each end's line
+    /// result and aimed sweep, and the calls asked are recorded.
+    #[test]
+    fn a_link_the_settling_took_away_opens_no_sweep_and_no_later_end() {
+        struct Script {
+            lines: Vec<RimPress>,
+            sweeps: Vec<AimedSweep>,
+            asked: Vec<(char, usize)>,
+        }
+        impl GapCalls for Script {
+            fn line(&mut self, end: usize) -> RimPress {
+                self.asked.push(('l', end));
+                self.lines[end].clone()
+            }
+            fn aimed(&mut self, end: usize) -> AimedSweep {
+                self.asked.push(('a', end));
+                self.sweeps[end]
+            }
+        }
+        let end = GapEnd { a: 0, b: 1, d: 0, over: 0.0, past: 0, linked: Vec::new() };
+        let item = GapFlownItem { ends: vec![end.clone(), end], window: Default::default() };
+        let link = |to: NodeId, share: Share| Made { to, press: Takeoff::Press(PressLead::from_metres(0.6)), share, walk: None, aim: Aim::STRAIGHT, walker_lands: true };
+        let whole = link(1, Share::FULL);
+        let part = link(1, Share::landed(2).with_bits(0b0100_0100).expect("two bits"));
+        assert!(lands_whole(&whole) && !lands_whole(&part));
+        let line = |made: &[Made], own: &[Made], near: bool| RimPress { made: made.to_vec(), own: own.to_vec(), near, ..RimPress::default() };
+        let no_sweep = AimedSweep::default();
+        let run = |lines: Vec<RimPress>, sweeps: Vec<AimedSweep>| {
+            let mut flown = Script { lines: lines.clone(), sweeps: sweeps.clone(), asked: Vec::new() };
+            let f = gap_flown_flow(&item, &mut flown);
+            let mut clip = Script { lines, sweeps, asked: Vec::new() };
+            let c = gap_clip_flow(&item, &mut clip);
+            ((f.made, flown.asked), (c.made, clip.asked))
+        };
+        let tops = |made: &Option<(u8, Vec<Made>)>| made.as_ref().map(|(e, m)| (*e, m.iter().map(|m| m.share).collect::<Vec<_>>()));
+        // The content order's play makes the group whole at the first end; settled, that link is gone, and a flight came near.
+        // The second end would make it whole: never asked, and no sweep.
+        let (flown, clip) = run(vec![line(&[], &[whole], true), line(&[whole], &[whole], false)], vec![no_sweep; 2]);
+        assert_eq!((tops(&flown.0), flown.1), (None, vec![('l', 0)]));
+        assert_eq!((tops(&clip.0), clip.1), (None, vec![('l', 0)]));
+        // The same with the link thinned, not gone: the end keeps what is left of it, with no sweep.
+        let (flown, clip) = run(vec![line(&[part], &[whole], true), line(&[whole], &[whole], false)], vec![no_sweep; 2]);
+        assert_eq!((tops(&flown.0), flown.1), (Some((0, vec![part.share])), vec![('l', 0)]));
+        assert_eq!((tops(&clip.0), clip.1), (Some((0, vec![part.share])), vec![('l', 0)]));
+        // The content order's play has only a partial press at the first end, gone settled; the second end's partial press is
+        // not the group's: the sweep is the first end's, as that play flew it, and it makes nothing.
+        let (flown, clip) = run(vec![line(&[], &[part], false), line(&[part], &[part], false)], vec![no_sweep; 2]);
+        assert_eq!((tops(&flown.0), flown.1), (None, vec![('l', 0), ('l', 1), ('a', 0)]));
+        assert_eq!((tops(&clip.0), clip.1), (None, vec![('l', 0), ('a', 0)]));
+        // The clip's first end makes nothing on the line in either play, a flight came near, and the content order's aimed
+        // sweep makes it (the settled sweep does not): the end is the last one tried.
+        let own_sweep = AimedSweep { own: Some(part), ..AimedSweep::default() };
+        let (_, clip) = run(vec![line(&[], &[], true), line(&[whole], &[whole], false)], vec![own_sweep, no_sweep]);
+        assert_eq!((tops(&clip.0), clip.1), (None, vec![('l', 0), ('a', 0)]));
+        // Nothing in either play at the first end: the flows go on as before.
+        let (flown, clip) = run(vec![line(&[], &[], false), line(&[whole], &[whole], false)], vec![no_sweep; 2]);
+        assert_eq!((tops(&flown.0), flown.1), (Some((1, vec![whole.share])), vec![('l', 0), ('l', 1)]));
+        assert_eq!((tops(&clip.0), clip.1), (Some((1, vec![whole.share])), vec![('l', 0), ('l', 1)]));
+    }
     use crate::grid::gap::Takeoff;
-    use crate::grid::{OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{STANDING_JUMP_M};
     use crate::WalkerBehaviour;
 
     const AREA: [f32; 4] = [0.0, 0.0, 14.0, 10.0];
@@ -1267,9 +1341,9 @@ mod tests {
         t
     }
 
-    fn grid(t: &[Triangle], flights: bool) -> WalkGrid {
-        let body = Body { gap_flights: flights, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
-        WalkGrid::build_with_links(t, AREA, 0.25, body, OffMeshLinks::Gaps)
+    fn grid(t: &[Triangle]) -> WalkGrid {
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
+        WalkGrid::build(t, AREA, 0.25, body)
     }
 
     /// The flown links across x 6 (take-off before it, landing past `past`).
@@ -1282,9 +1356,9 @@ mod tests {
     /// written (`write-only`), taken whole (`use`: every job of every site a hit), and run again and compared (`verify=1`).
     fn memo_build_is_the_full_build(t: &[Triangle], start: &[Vec3], sites: &[&str], name: &str) -> Vec<crate::grid::memo::SiteStats> {
         use crate::grid::memo::{Memo, Mode, SiteStats};
-        let body = Body { gap_flights: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let dir = std::env::temp_dir().join(format!("srp-memo-{name}-{}", std::process::id()));
-        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(t, None, AREA, 0.25, body, start, start, OffMeshLinks::Gaps, memo).0;
+        let build = |memo: &mut Memo| WalkGrid::build_kept_memo(t, None, AREA, 0.25, body, start, start, memo).0;
         let full_grid = build(&mut Memo::off());
         let (full, full_off) = (full_grid.digest_full(), full_grid.off_links().to_vec());
         assert!(!full_off.is_empty(), "{name}: off links to compare");
@@ -1325,15 +1399,12 @@ mod tests {
         use crate::grid::memo::{Memo, Mode};
         let (t, start) = (blocks(2.0, 2.0, 1.0, 0.0), [Vec3::new(3.0, 2.0, 5.0)]);
         let at = |level: f32| Body {
-            gap_flights: true,
-            exe_collision: true,
-            start_witness: true,
             max_jump: STANDING_JUMP_M,
             fastest_walk_cap: jump::WALK_CAP_MS * level,
             ..Body::client()
         };
         let dir = std::env::temp_dir().join(format!("srp-memo-gap-fastest-{}", std::process::id()));
-        let build = |b: Body, memo: &mut Memo| WalkGrid::build_kept_memo(&t, None, AREA, 0.25, b, &start, &start, OffMeshLinks::Gaps, memo).0;
+        let build = |b: Body, memo: &mut Memo| WalkGrid::build_kept_memo(&t, None, AREA, 0.25, b, &start, &start, memo).0;
         let (old, new) = (at(1.166), at(1.164_666_7));
         let full = build(new, &mut Memo::off());
         assert!(!full.off_links().is_empty(), "off links to compare");
@@ -1353,20 +1424,27 @@ mod tests {
 
     /// [incremental grids (a)] The memo's global part is the same for two fastest kits ([`crate::World::memo_global`]): the
     /// sites that read the fastest kit's cap hash it in their own contexts. [incremental grids] The body's fields are the sites'
-    /// keys' (`source::site_body`): a value or a switch no tick reads leaves it alone; the caster and the tick's settings
-    /// ([`Body::controller`]), the walks' start and which world the passes fly on move it.
+    /// keys' (`source::site_body`): a value or a switch no tick reads leaves it alone; which world the passes fly on moves it (the
+    /// caster, the tick's settings and the walks' start are the same for every body since S10c).
     #[test]
     fn the_memo_global_leaves_the_fastest_kit_to_its_sites() {
         let map = crate::MapData::default();
-        let body = Body { gap_flights: true, ..Body::client() };
-        let g = |b: Body| crate::World::memo_global(&map, &[], 7, 0.25, b, OffMeshLinks::Gaps);
+        let body = Body::client();
+        let g = |b: Body| crate::World::memo_global(&map, &[], 7, 0.25, b);
         let cap = |level: f32| Body { fastest_walk_cap: jump::WALK_CAP_MS * level, ..body };
         assert_eq!(g(cap(1.166)), g(cap(1.164_666_7)));
         assert_eq!(g(cap(1.166)), g(body));
         assert_eq!(g(body), g(Body { max_jump: body.max_jump - 0.1, ..body }));
         assert_eq!(g(body), g(Body { keep_last_resorts: !body.keep_last_resorts, ..body }));
-        assert_ne!(g(body), g(Body { exe_collision: !body.exe_collision, ..body }));
-        assert_ne!(g(body), g(Body { walk_start_clear: !body.walk_start_clear, ..body }));
+        // [read-set keys] Not a mode's seeds and spawns: a second mode's build opens the first one's memo.
+        let walled = crate::MapData { levelmap_min: Vec3::new(-100.0, 0.0, -100.0), levelmap_max: Vec3::new(100.0, 10.0, 100.0), ..map.clone() };
+        let spawned = crate::MapData {
+            spawns: vec![crate::Spawn { position: Vec3::new(1.0, 2.0, 3.0), rotation: Vec3::ZERO, team: 0, priority: 0, point_id: 0, layer: String::new() }],
+            ..walled.clone()
+        };
+        let in_map = |m: &crate::MapData| crate::World::memo_global(m, &[], 7, 0.25, body);
+        assert_eq!(walled.play_area(crate::AREA_MARGIN), spawned.play_area(crate::AREA_MARGIN), "one play area");
+        assert_eq!(in_map(&walled), in_map(&spawned), "a spawn (and seed) added");
     }
 
     /// [incremental grids PR 8] The clip presses' proof through the memo builds the full build's grid, over the worlds of
@@ -1391,7 +1469,7 @@ mod tests {
     fn a_clip_press_result_reads_back() {
         use crate::grid::gap::{Aim, PressLead, Share};
         use crate::grid::memo::{Codec, MemoCodec, StableIds};
-        let g = grid(&blocks(2.0, 2.0, 1.0, 0.0), true);
+        let g = grid(&blocks(2.0, 2.0, 1.0, 0.0));
         let ids = StableIds::of(&g).expect("stable floor names");
         let made = |i: usize| Made {
             to: (i * 3 % g.len()) as NodeId,
@@ -1422,7 +1500,7 @@ mod tests {
     fn a_flown_gap_result_reads_back() {
         use crate::grid::gap::{Aim, PressLead, Share};
         use crate::grid::memo::{Codec, MemoCodec, StableIds};
-        let g = grid(&blocks(2.0, 2.0, 1.0, 0.0), true);
+        let g = grid(&blocks(2.0, 2.0, 1.0, 0.0));
         let ids = StableIds::of(&g).expect("stable floor names");
         let lead = PressLead::from_metres(0.6);
         let made = |i: usize, press: Takeoff| Made {
@@ -1451,15 +1529,13 @@ mod tests {
     }
 
     /// A level gap of 1 m between blocks 2 m high: flown, the client's jump gets across, and each link carries its press and the
-    /// share of its neighbourhood that lands (A385-FORMAT §2); the clip pass's links carry none.
+    /// share of its neighbourhood that lands (A385-FORMAT §2).
     #[test]
     fn a_short_gap_is_jumped_with_a_flown_press_and_its_share() {
         let t = blocks(2.0, 2.0, 1.0, 0.0);
-        let flown = across(&grid(&t, true), 7.0);
+        let flown = across(&grid(&t), 7.0);
         assert!(!flown.is_empty(), "a flown link across");
         assert!(flown.iter().all(|l| l.kind == LinkKind::GapJump && l.share.flown().is_some_and(|n| n > 0)), "{flown:?}");
-        let clip = across(&grid(&t, false), 7.0);
-        assert!(clip.iter().all(|l| l.share.flown().is_none()), "{clip:?}");
     }
 
     /// [body physics S5a fix] A gap group is made only by a press that lands in every variant (its own neighbour, bit 0); of a
@@ -1492,7 +1568,7 @@ mod tests {
     #[test]
     fn a_level_landing_a_walk_reaches_is_no_gap_landing_but_one_past_a_wall_or_a_gap_is() {
         let reaches = |t: &[Triangle]| {
-            let g = grid(t, true);
+            let g = grid(t);
             let (a, b) = (g.locate(Vec3::new(5.0, 2.0, 5.0), 0.3).expect("a take-off"), g.locate(Vec3::new(7.5, 2.0, 5.0), 0.3).expect("a landing"));
             g.walk_reaches(a, b)
         };
@@ -1512,8 +1588,8 @@ mod tests {
     #[test]
     fn every_top_the_presses_land_and_stay_on_gets_a_link() {
         let t = quad(0.0, 14.0, 0.0).to_vec();
-        let body = Body { gap_flights: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
-        let g = WalkGrid::build_with_links(&t, AREA, 0.25, body, OffMeshLinks::None);
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
+        let g = WalkGrid::build(&t, AREA, 0.25, body);
         let (caster, s) = body.controller();
         let world = Collision::build(&t).with_caster(caster);
         let at = |x: f32| g.locate(Vec3::new(x, 0.0, 5.0), 0.3).expect("a floor");
@@ -1543,8 +1619,8 @@ mod tests {
         t.extend(quad(0.0, 6.0, 6.0));
         t.extend(face_x(6.0, 0.0, 6.0));
         let fastest = 3.941;
-        let body = Body { gap_flights: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, fastest_walk_cap: fastest, ..Body::client() };
-        let g = WalkGrid::build_with_links(&t, AREA, 0.25, body, OffMeshLinks::Gaps);
+        let body = Body { max_jump: STANDING_JUMP_M, fastest_walk_cap: fastest, ..Body::client() };
+        let g = WalkGrid::build(&t, AREA, 0.25, body);
         let (caster, s) = body.controller();
         let world = Collision::build(&t).with_caster(caster);
         let takeoff = g.position(g.locate(Vec3::new(5.6, 6.0, 5.0), 0.3).expect("a take-off"));
@@ -1573,9 +1649,9 @@ mod tests {
         t.extend(face_x(6.25, 1.0, 3.0));
         t.extend(quad(6.25, 14.0, 1.0));
         t.extend(face_x(6.25, -3.0, 1.0));
-        let body = Body { gap_flights: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(3.0, 2.0, 5.0)];
-        let (g, stats) = WalkGrid::build_kept_with_links(&t, AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (g, stats) = WalkGrid::build_kept_with_stats(&t, AREA, 0.25, body, &start, &start);
         assert!(stats.gaps.over_thin > 0, "{:?}", stats.gaps);
         let over: Vec<OffLink> = g.off_links().iter().copied().filter(|l| g.position(l.from).x < 6.0 && g.position(l.to).x > 6.25).collect();
         println!("over the railing: {} made, {over:?}", stats.gaps.over_thin_made);
@@ -1585,11 +1661,11 @@ mod tests {
     /// their own top or not kept, over gaps of 1, 2.5, 4 and 6 m between level blocks and up and down a step and a half.
     #[test]
     fn no_pressed_link_is_kept_unflown() {
-        let body = Body { gap_flights: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         for (a, b, gap) in [(2.0, 2.0, 1.0), (2.0, 2.0, 2.5), (2.0, 2.0, 4.0), (2.0, 2.0, 6.0), (2.0, 2.9, 1.5), (2.0, 0.8, 2.0)] {
             let t = blocks(a, b, gap, -3.0);
             let start = [Vec3::new(3.0, a, 5.0), Vec3::new(13.0, b, 5.0)];
-            let (g, stats) = WalkGrid::build_kept_with_links(&t, AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+            let (g, stats) = WalkGrid::build_kept_with_stats(&t, AREA, 0.25, body, &start, &start);
             let unflown: Vec<&OffLink> = g
                 .off_links()
                 .iter()
@@ -1616,9 +1692,9 @@ mod tests {
             if let Some(deck) = deck {
                 t.extend(quad(0.0, 14.0, deck));
             }
-            let body = Body { gap_flights: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+            let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
             let start = [Vec3::new(3.0, 2.0, 5.0), Vec3::new(11.0, 2.4, 5.0)];
-            let (g, stats) = WalkGrid::build_kept_with_links(&t, AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+            let (g, stats) = WalkGrid::build_kept_with_stats(&t, AREA, 0.25, body, &start, &start);
             let links: Vec<OffLink> = across(&g, 7.5).into_iter().filter(|l| l.share.flown().is_some()).collect();
             println!("deck {deck:?}: {} flown links across; {:?}", links.len(), stats.gaps);
             links
@@ -1635,7 +1711,7 @@ mod tests {
     /// at x 5.0 lands with the way (-1, 0).
     #[test]
     fn a_flight_coming_down_behind_the_takeoff_lands_on_no_floor_along_its_way() {
-        let g = grid(&blocks(2.0, 2.0, 1.0, -3.0), false);
+        let g = grid(&blocks(2.0, 2.0, 1.0, -3.0));
         let a = g.locate(Vec3::new(7.4, 2.0, 5.0), 0.2).expect("the take-off");
         let flight = |to_x: f32| -> Vec<FlightStep> {
             let from = g.position(a);
@@ -1665,7 +1741,7 @@ mod tests {
     #[test]
     fn a_gap_no_press_crosses_has_no_flown_link() {
         let t = blocks(2.0, 2.0, 6.0, -3.0);
-        assert!(across(&grid(&t, true), 11.0).is_empty());
+        assert!(across(&grid(&t), 11.0).is_empty());
     }
 
     /// [A369] A lower block 1.4 m down across a 2.5 m gully 3 m deep (Mamayev Kurgan's ridge -> plateau), a bridge at z 9-10 and
@@ -1683,7 +1759,7 @@ mod tests {
         flat(8.5, 9.0, 1.65);
         flat(9.0, 9.5, 1.3);
         flat(9.5, 10.0, 0.95);
-        let flown: Vec<OffLink> = across(&grid(&t, true), 8.5).into_iter().filter(|l| l.kind == LinkKind::GapDrop).collect();
+        let flown: Vec<OffLink> = across(&grid(&t), 8.5).into_iter().filter(|l| l.kind == LinkKind::GapDrop).collect();
         assert!(!flown.is_empty(), "a flown link to the lower block");
         assert!(flown.iter().all(|l| l.share.flown().is_some()), "{flown:?}");
     }

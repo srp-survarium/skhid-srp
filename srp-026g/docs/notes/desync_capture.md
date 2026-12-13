@@ -26,8 +26,9 @@ a resync (`wrong`) are seconds past a split.
   at most now less the horizon (`[core+18FC4h] - [core+18FB4h]`), walking back from the newest
   (`[core+2FC0h]`) by +0xC0BA8. There is no message that names a tick.
 - The history holds (max_ping + 250) / 50 + 1 items (11; 128 with `-debug_hash_mismatch`, 0x2CBFDC):
-  the horizon's span. The horizon item is the oldest a game keeps, so the tick a report names has
-  left the game by the time the report reaches the server, and a request could not name it anyway.
+  the horizon's span (21 from patch 353 on, the horizon's item no longer the oldest). Before it the
+  horizon item was the oldest a game kept, so the tick a report names had left the game by the time
+  the report reached the server, and a request could not name it anyway.
 - So a game of an exe before patch 211 cannot give the world of the exact first disagreeing tick.
   The server gets the nearest it can: it asks as soon as it sees the split, and times the two
   requests so that both games upload the same tick, the first both can still give (`aim_tick`, as

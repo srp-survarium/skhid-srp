@@ -28,8 +28,11 @@ in `alignment-sources.json`. Use `--patches`, `--cache`, and `--bin` to override
 those defaults. Both output directories must be new. The input is the stock
 resources archive plus the listed patches, never `server-game-data.db`.
 
-The catalog includes stock sights and every `srp_scope_fit` pair, applying
-the fitted variant's model and configuration modifiers before loading it.
+The catalog is every weapon with its own sights, and a gun's own optic
+(`addons/rifle_scope_dict_id`) on every body the game draws it on: the
+config's whole body, its `_bare` body (a fitted muzzle device or grip), and
+the bodies of the gun's own camouflages. A scope the player fits is a module
+of the modules table, placed and given its eye by the table (`survey` below).
 Unsupported geometry remains visible with its failure reason. `--only cobra`
 limits preview generation; `--time 0.5` samples another point in the weapon's
 item idle animation. The complete extraction includes all item clips.
@@ -56,20 +59,46 @@ factor comes from its own configuration. Change the preview projection when
 comparing a known full-frame capture; do not scale a correction from an
 unknown crop.
 
-## Plan every collimator
+## Survey every sight
 
 ```sh
-python align.py plan --live /tmp/sight-assets --out /tmp/collimators-plan.json
+(cd ../.. && cargo run --release -p weapon-modules --example sight_records -- \
+  /tmp/sight-assets/gameplay/weapon_modules.srpm) > /tmp/sight-records.jsonl
+python align.py survey --live /tmp/sight-assets --records /tmp/sight-records.jsonl
 ```
 
-`plan` makes the viewer's plan for every collimator whose dot (one emitter mesh:
-the glowing dot, the Walther's point) is further than 1.5 px at 720 lines from
-the centre (`TOLERANCE_PX_1080`): one change a model, the eye looking along the
-optic's own axis (the gun's posed frame at `scope_point`, turned back where a
-stock attachment sits on a half-turned `scope_point`) and moved across it onto
-the dot's line, as the reference variants' unturned eyes do. Every pair sharing
-the model must be a collimator with a dot that the change centres, else it
-stops. It prints each pair's error before and after.
+`survey` prints, px at 720 lines from the screen's centre (right, up), the
+reticle of every sight players can look through, by the game's own alignment
+(`calculate_aim_alignment` 0x244D40, `calculate_locator` 0x243BC0, the gun's
+aimed idle pose):
+
+- each gun's own optic on each body of the catalog, as `plan` measures it,
+  drawn with the world's projection (65 degrees times its `fov_factor`);
+- each scope and second sight of the modules table on each gun: the records
+  patch 161 writes (the example `sight_records` resolves the table with the
+  crate the game runs: the eye as `attachments::EYE` anchors it, the frame the
+  aimed model is drawn at, their bones' poses), drawn with the first person's
+  projection (65 degrees times the gun's aimed factor, `srp_weapon_views`).
+  The reticle point is a collimator's dot, else a magnified scope's
+  first-person lens (its optical axis).
+
+## Plan every own optic
+
+```sh
+python align.py plan --live /tmp/sight-assets --out /tmp/sights-plan.json
+```
+
+`plan` makes the viewer's plan for every own optic of the catalog whose
+reticle point (a collimator's emitter: the glowing dot, the Walther's point,
+the EOTech's ring; a magnified scope's aimed lens, at whose middle the PSO-1's
+chevron tip and the Leupold's and 1P69's crosshairs stand) is further than
+1.5 px at 720 lines from the centre (`TOLERANCE_PX_1080`): one change a model,
+the eye looking along the optic's own axis (the gun's posed frame at
+`scope_point`, turned back where a stock attachment sits on a half-turned
+`scope_point`; the eye's own turn kept when it is within 10 microradians of
+it) and moved across it onto the reticle's line. Every pair sharing the model
+must be an optic with a reticle point that the change centres, else it stops.
+It prints each pair's error before and after.
 
 ## Export and accept
 

@@ -15,7 +15,10 @@
 //! preferred, never in a spawn area. Held crouched, looking at the choke,
 //! for a drawn while.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+    goals,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 use crate::v026g::bots::fairness::Basis;
@@ -624,6 +627,7 @@ pub mod bench {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;

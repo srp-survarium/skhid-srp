@@ -1542,6 +1542,102 @@ def check_restore(data):
           "at 0: none; at the Artifact-master's rate its own steps (125 s from 90 %) and power 0.9 ** uses: PASS")
 
 
+def check_modifier_filter(data):
+    """The list address survives either path through the native sort. EAX need not."""
+    m = Match(data)
+    g = m.g
+    site = 0x2D5C46
+    entry = (site + 5 + g.read(site + 1)) & 0xFFFFFFFF
+    save = entry + bytes(g.emu.mem_read(entry, 96)).index(bytes.fromhex("0f ae 04 24"))
+    saves = []
+
+    def saved(emu, *_):
+        saves.append(emu.reg_read(UC_X86_REG_EDI))
+
+    g.emu.hook_add(UC_HOOK_CODE, saved, begin=save, end=save)
+    for kit in range(3):
+        container = KITS + 0xF4 + kit * 0x704
+        for index in range(68):
+            address = container + 0x110 + index * 0x14
+            g.emu.reg_write(UC_X86_REG_XMM3, 0)
+            g.emu.reg_write(UC_X86_REG_EFLAGS, 0xAD7)
+            g.step(site, 6, eax=0x5A5A5A5A, edi=address, ebx=container)
+            assert g.emu.reg_read(UC_X86_REG_EAX) == g.read(address + 4)
+            assert g.emu.reg_read(UC_X86_REG_EFLAGS) == 0xAD7
+            assert g.emu.reg_read(UC_X86_REG_XMM2) == 0
+            assert g.emu.reg_read(UC_X86_REG_ESP) == STACK - 0x100
+            assert g.emu.reg_read(UC_X86_REG_EBX) == container and g.emu.reg_read(UC_X86_REG_EDI) == address
+        # An index outside the bitset must restore the scratch register
+        # and replay normally, even if its low bits match a Spring.
+        g.step(site, 6, eax=0x5A5A5A5A, edi=container + 0x110 + 260 * 0x14, ebx=container)
+        assert g.emu.reg_read(UC_X86_REG_ESP) == STACK - 0x100
+        assert saves == [container + 0x110 + index * 0x14 for index in sorted(SPRING_LISTS)]
+        saves.clear()
+    print("Three kits, 204 lists, 18 FPU saves with an unrelated EAX, flags and replay intact: PASS")
+
+
+def check_pool_walk(data):
+    """Visit the actual native pool loop. Test at a hole in the roster, then change kit in place."""
+    m = Match(data)
+    g = m.g
+    model = g.read(PLAYER + 0x2E0)
+    body = g.pools[PLAYER]["body"]
+    other = m.player(15, 0, (1.0, 0.0, 0.0))
+    lifebone(m, other, 3, {"body": (0.1, 1.0, 0.0, 1.0, 1.0, 1.0)})
+    gate = base.arena().symbols["artefact_skills_gate_Pools"]
+    visits = []
+
+    def visit(emu, *_):
+        visits.append(emu.mem_read(gate, 1)[0])
+
+    g.emu.hook_add(UC_HOOK_CODE, visit, begin=REGENERATE_JOIN, end=REGENERATE_JOIN)
+    now = 200000
+
+    def reset(rate):
+        g.word(body + 0xA0, bits(0.1))
+        g.word(body + 0xA4, bits(rate))
+        g.word(body + 0xA8, bits(0.5))
+        g.word(body + 0xB0, 0)
+
+    def walk(wanted, *, rate=0.0, empty=False, check=True):
+        nonlocal now
+        visits.clear()
+        now += 1
+        reset(rate)
+        g.word(model + 0x110, 0 if empty else body)
+        g.call(0x2E5040, (model, now), esi=now)
+        assert g.emu.reg_read(UC_X86_REG_EIP) == STOP
+        assert g.emu.reg_read(UC_X86_REG_ESP) == STACK - 0x100
+        assert g.read(model + 0x328) == now and g.emu.mem_read(gate, 1)[0] == 1
+        assert visits == ([] if empty else [int(check)] * len(g.pools[PLAYER])), visits
+        close(g.float(body + 0xA0), wanted)
+
+    walk(0.1, check=False)
+    walk(0.5, rate=0.03, check=False)
+    walk(0.1, empty=True)
+    on_kit(m, other, 1, RESONANCE)
+    walk(1.0)     # zero rate is eligible for a Lifebone
+    profile = g.read(other + 0x6B8)
+    g.word(profile + 0x45EC, 1)
+    walk(0.1, check=False)
+    g.word(profile + 0x45EC, 0)
+    g.word(g.core + 0x18FD8, 1)
+    walk(0.1, check=False)
+    g.word(g.core + 0x18FD8, 1 | (1 << 15))
+    g.emu.mem_write(other + 0x33C, bytes([0]))
+    walk(0.1)     # eligibility is only a hint, life is read at the pool
+    g.emu.mem_write(other + 0x33C, bytes([1]))
+    walk(1.0)
+    g.word(profile + 0xF4 + 0x704 + RANKS * 4, bits(CASCADE))
+    walk(0.1, check=False)
+    # A standalone call after a walk with no candidates uses the live roster.
+    g.word(profile + 0xF4 + 0x704 + RANKS * 4, bits(RESONANCE))
+    reset(0.0)
+    g.call(0x32A4B0, (now, now), edi=body)
+    close(g.float(body + 0xA0), 1.0)
+    print("Full damage model, empty walk, kit/team/roster changes, life and standalone regeneration: PASS")
+
+
 def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
@@ -1557,6 +1653,8 @@ def main():
     check_resonance_movement(patched)
     check_resonance_onyx(patched)
     check_resonance_lifebone(patched)
+    check_modifier_filter(patched)
+    check_pool_walk(patched)
     check_share_matrix(patched)
     check_cascade_activation(patched)
     check_cascade_seconds(patched)
