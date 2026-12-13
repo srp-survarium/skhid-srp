@@ -101,8 +101,7 @@ fn school_walk_with_late_inputs() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_02/day_4"))).unwrap();
-    let links = Tuning::default().grid.off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let mut stuck = 0usize;
     for delay in [0, 150, 300, 500] {
         let walk = school_walk(&world, delay, 60_000);

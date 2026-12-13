@@ -11,8 +11,8 @@
 //! tuning is kept in its rule's units (whole milliseconds, a part of the look range): the base and
 //! the new value are taken into them as the rule takes a config's (`Tuning::parse`).
 
-use recoil::{Keys, KickTime, Tuning};
-use weapon_lab::Stat;
+use recoil::{Growth, Growths, Keys, KickTime, Limit, Tuning};
+use weapon_lab::{Stat, Table, WeaponId};
 
 use crate::vostok::weapon_lab::{Built, DOUBLE_MAGAZINE, Idle, Reload as Clips};
 
@@ -105,13 +105,42 @@ fn part(built: f32, change: Option<Change>, in_rule: impl Fn(f32) -> Option<f32>
     }
 }
 
+/// A taper can be switched off and back on. Limits past the clip's range
+/// still affect the slope below it, so keep the full normalized value.
+fn taper(built: Limit, change: Option<Change>, unit: f32) -> Limit {
+    let Some(Change { base, new }) = changing(change) else { return built };
+    if new == 0.0 { return Limit::Off }
+    let units = new / unit;
+    match built {
+        Limit::Tapers(own) if base > 0.0 && base / unit > 0.0 => Limit::Tapers(own / (base / unit) * units),
+        _ => Limit::Tapers(units),
+    }
+}
+
+/// A limit is optional even when the axis has growth. Read both edits
+/// against the built axis, including an explicit removal of its stop.
+fn growths(built: Growths, table: &Table, id: WeaponId) -> Growths {
+    let axis = |own: Option<Growth>, rate, stop| {
+        let per_shot = table.get(id, rate).or_else(|| own.map(|g| g.per_shot))?;
+        let limit = match table.entry_at(id, stop, 0) {
+            Some(entry) => entry.value(),
+            None => own.and_then(|g| g.limit),
+        };
+        (per_shot != 0.0).then_some(Growth { per_shot, limit })
+    };
+    Growths {
+        top: axis(built.top, Stat::TopGrowth, Stat::TopGrowthLimit),
+        left: axis(built.left, Stat::LeftGrowth, Stat::LeftGrowthLimit),
+        right: axis(built.right, Stat::RightGrowth, Stat::RightGrowthLimit),
+    }
+}
+
 /// Patch 274's tuning of a gun built with `built` and a shot interval of `interval_s`. A kick time
 /// the table changes is a fixed one, from the gun's own (its shot interval while it follows the
 /// fire rate); one it does not change stays as built, following the fire rate in force when it did.
 fn tuning(built: Tuning, interval_s: f32, change: impl Fn(Stat) -> Option<Change>) -> Tuning {
     let delay = |s| rule(Keys { compensation_delay: Some(s), ..Keys::default() }).map(|t| t.delay_ms);
     let after = |s| rule(Keys { first_shot_reset_time: Some(s), ..Keys::default() }).map(|t| t.first_shot_after_ms);
-    let limit = |v| rule(Keys { recoil_limit: Some(v), ..Keys::default() }).map(|t| t.top_limit);
     let first = |v| rule(Keys { first_shot_recoil_scale: Some(v), ..Keys::default() }).map(|t| t.first_shot_scale);
     let aimed = |v| rule(Keys { aimed_recoil_scale: Some(v), ..Keys::default() }).map(|t| t.aimed_scale);
     let crouch = |v| rule(Keys { crouch_recoil_scale: Some(v), ..Keys::default() }).map(|t| t.crouch_scale);
@@ -128,8 +157,10 @@ fn tuning(built: Tuning, interval_s: f32, change: impl Fn(Stat) -> Option<Change
     };
     Tuning {
         delay_ms: ms(built.delay_ms, change(Stat::RecoilDelay), delay),
-        // the rule's limit is the whole look range at most (Tuning::parse)
-        top_limit: part(built.top_limit, change(Stat::RecoilLimit), limit).min(1.0),
+        top_limit: taper(built.top_limit, change(Stat::RecoilLimit), recoil::TOP_PER_UNIT),
+        side_limit: taper(built.side_limit, change(Stat::SideLimit), recoil::SIDE_PER_UNIT),
+        shake_limit: taper(built.shake_limit, change(Stat::ShakeLimit), 1.0),
+        growth: built.growth,
         first_shot_after_ms: ms(built.first_shot_after_ms, change(Stat::FirstShotAfter), after),
         first_shot_scale: part(built.first_shot_scale, change(Stat::FirstShot), first),
         aimed_scale: part(built.aimed_scale, change(Stat::AimedRecoil), aimed),
@@ -138,8 +169,14 @@ fn tuning(built: Tuning, interval_s: f32, change: impl Fn(Stat) -> Option<Change
     }
 }
 
-/// The gun's values under a table whose changes for the gun's weapon `change` gives.
-pub fn apply(built: &Values, change: impl Fn(Stat) -> Option<Change>) -> Values {
+/// Only numeric changes use the dictionary base. The growth stops can also be blank.
+pub fn under(built: &Values, table: &Table, id: WeaponId, change: impl Fn(Stat) -> Option<Change>) -> Values {
+    let mut values = apply(built, change);
+    values.tuning.growth = growths(built.tuning.growth, table, id);
+    values
+}
+
+fn apply(built: &Values, change: impl Fn(Stat) -> Option<Change>) -> Values {
     Values { gun: own(&built.gun, &change), tuning: tuning(built.tuning, built.gun.shot_interval, &change) }
 }
 
@@ -253,14 +290,44 @@ mod tests {
         ];
         let new = apply(&values(), table(&changes)).tuning;
         assert_eq!((new.delay_ms, new.first_shot_after_ms), (120, 500));
-        assert!((new.top_limit - 0.5).abs() < 1e-6, "{}", new.top_limit);
+        assert_eq!(new.top_limit, Limit::Tapers(0.5));
         assert_eq!((new.first_shot_scale, new.aimed_scale, new.crouch_scale), (2.0, 0.5, 0.8));
         // the kick time left alone follows the fire rate in force
         assert_eq!(new.kick_time, KickTime::Interval);
-        // a limit over the whole look range is the whole range: half of 100 is 50 of it
-        let wide = Values { tuning: Tuning { top_limit: 1.0, ..Tuning::STOCK }, ..values() };
-        let new = apply(&wide, table(&[(Stat::RecoilLimit, 100.0, 50.0)])).tuning;
-        assert!((new.top_limit - 50.0 / recoil::TOP_PER_UNIT).abs() < 1e-6, "{}", new.top_limit);
+        let edited = [
+            (Stat::RecoilLimit, unsaid(Stat::RecoilLimit), 127.47),
+            (Stat::SideLimit, unsaid(Stat::SideLimit), 0.0),
+            (Stat::ShakeLimit, unsaid(Stat::ShakeLimit), 0.5),
+        ];
+        let new = apply(&values(), table(&edited)).tuning;
+        assert_eq!(new.top_limit, Limit::Tapers(2.0));
+        assert_eq!(new.side_limit, Limit::Off);
+        assert_eq!(new.shake_limit, Limit::Tapers(0.5));
+        assert_eq!(taper(Limit::Off, Some(Change { base: 0.0, new: 21.48 }), recoil::SIDE_PER_UNIT), Limit::Tapers(1.0));
+    }
+
+    #[test]
+    fn v1_growth_matches_the_example_and_preserves_a_zero_stop() {
+        use weapon_lab::Entry;
+        let id = WeaponId::new(1).unwrap();
+        let mut edits = Table::EMPTY;
+        for (stat, value) in [(Stat::TopGrowth, 0.25), (Stat::TopGrowthLimit, 1.5),
+                              (Stat::LeftGrowth, -0.25), (Stat::LeftGrowthLimit, 0.5),
+                              (Stat::RightGrowth, 0.5), (Stat::RightGrowthLimit, 0.0)] {
+            edits.insert(Entry::new(id, stat, value).unwrap()).unwrap();
+        }
+        let t = under(&values(), &edits, id, |_| None).tuning;
+        let run = |g| [0, 1, 2, 3].map(|n| t.run_scale(g, recoil::Streak::saved(n)));
+        assert_eq!(run(t.growth.top), [1.0, 1.25, 1.5, 1.5]);
+        assert_eq!(run(t.growth.left), [1.0, 0.75, 0.5, 0.5]);
+        assert_eq!(run(t.growth.right), [0.0; 4]);
+        let mut clear = Table::EMPTY;
+        clear.insert(Entry::unbounded(id, Stat::TopGrowthLimit).unwrap()).unwrap();
+        clear.insert(Entry::new(id, Stat::LeftGrowth, 0.0).unwrap()).unwrap();
+        let next = growths(t.growth, &clear, id);
+        assert_eq!(run(next.top), [1.0, 1.25, 1.5, 1.75]);
+        assert_eq!(next.left, None);
+        assert_eq!(next.right, t.growth.right);
     }
 
     #[test]

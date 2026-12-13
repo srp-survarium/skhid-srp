@@ -6,8 +6,7 @@
 use survarium::v026g::{game_data, maps};
 use srp_validate::world::{Context, Held, Objects, Section};
 
-/// The pool: Larkspur, Onyx and Spring, 20 each (`artefact_carry::keeper::POOL`).
-const POOL: usize = 60;
+const POOL: usize = artefact_carry::keeper::KINDS.len() * artefact_carry::keeper::POOL as usize;
 /// The core world's artefacts vector, 128 inline entries (+1894Ch).
 const CORE_ARTEFACTS: usize = 128;
 
@@ -24,7 +23,7 @@ fn every_maps_world_with_the_keeper_pool_passes_the_objects_check() {
             .iter()
             .filter(|anomaly| anomaly.artefacts.is_some_and(|a| a.containers == 0 && a.artefacts.len() == POOL))
             .count();
-        assert!(pools >= 1, "{}: no Keeper pool", map.project);
+        assert!(pools == 1, "{}: no Keeper pool", map.project);
         assert!(objects.artefacts() <= CORE_ARTEFACTS, "{}: {} artefacts", map.project, objects.artefacts());
         let held = [Held::Grenade, Held::Trap];
         let bytes = maps::untouched_objects(held, objects);

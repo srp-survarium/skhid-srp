@@ -3,6 +3,7 @@
 //! `technical-skills` crate's (`smoke`), which the match server's bots share.
 #![forbid(unsafe_code)]
 
+pub(crate) use crate::vostok::technical_smoke::Holds;
 use crate::vostok::{
     Context, Flow, NoExit, TechnicalSmokeOnAnomalyZonesExit, TechnicalSmokeOnCookQueryExit, technical_smoke,
 };

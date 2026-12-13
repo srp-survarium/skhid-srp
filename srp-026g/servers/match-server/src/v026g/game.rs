@@ -1237,6 +1237,8 @@ struct Observed {
     standing: Option<Standing>,
     /// By place: what its player has left.
     supplies: Vec<Option<Supplies>>,
+    /// For public replacements, safe bot places in order of preference.
+    retire: [Vec<usize>; 2],
 }
 
 /// Something relayed, kept for clients that start from a snapshot.
@@ -1254,6 +1256,8 @@ pub(crate) struct Game {
     created: Instant,
     peers: Vec<Option<Peer>>,
     admissions: Vec<Option<Admission>>,
+    /// Registry seats at the current admission check, including reconnects.
+    held_places: u32,
     next_proposal: u32,
     /// Set when the first snapshot comes: the match clock runs from there.
     clock_start: Option<(Instant, u32)>,
@@ -1365,6 +1369,7 @@ impl Game {
             created: now,
             peers: (0..players).map(|_| None).collect(),
             admissions: (0..players).map(|_| None).collect(),
+            held_places: 0,
             next_proposal: 0,
             clock_start: None,
             snapshot: None,
@@ -4690,7 +4695,12 @@ impl Game {
 
     /// Read a trusted snapshot's statistics and rules: the standing, the
     /// phase, and whether the mode's rule has its end.
-    fn observe(&mut self, snapshot: &Snapshot, checked: &world_validation::Checked, vouchers: usize) {
+    fn observe(
+        &mut self,
+        snapshot: &Snapshot,
+        checked: &world_validation::Checked,
+        vouchers: usize,
+    ) {
         // FFA's (and every mode of each for himself's) first terminal trusted world owns the
         // results throughout the closing delay. Later uploads still serve synchronization, but
         // cannot replace its standings, statistics or kill streaks.
@@ -4875,6 +4885,7 @@ impl Game {
         self.state = Some(Observed {
             time: snapshot.time,
             vouchers: vouchers.min(usize::from(u8::MAX)) as u8,
+            retire: self.retirement_order(checked, decoded.rules.as_ref()),
             statistics: decoded.statistics,
             rules: decoded.rules,
             standing,

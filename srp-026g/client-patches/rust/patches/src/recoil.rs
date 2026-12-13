@@ -5,18 +5,21 @@
 //! A kick arrives whole whatever the rate of fire, and the way back waits
 //! until the weapon could have fired again and a delay more, so a held
 //! trigger climbs shot by shot. A weapon's `recoil` config may say more
-//! (`compensation_delay`, `recoil_limit`, `first_shot_recoil_scale`,
-//! `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale`,
-//! `kick_time`): read once when the weapon is made, kept until it is
-//! destroyed or the weapon lab (patch 330) tunes it ([`tune`]). What a
-//! world saves of the recoil is what it was.
+//! (`compensation_delay`, `recoil_limit`, `side_recoil_limit`,
+//! `shake_recoil_limit`, `first_shot_recoil_scale`, `first_shot_reset_time`,
+//! `top_`, `left_` and `right_recoil_growth` and their `_limit`,
+//! `aimed_recoil_scale`, `crouch_recoil_scale`, `kick_time`): read once
+//! when the weapon is made, kept until patch 330 retunes it or it is destroyed. A world saves the
+//! recoil's own fields and, after a shot's, the run's streak ([`Streak`],
+//! the weapon's place in its run of shots): kept here for a weapon with its
+//! own values, 0 for another (whose kicks it does not change).
 
 #![forbid(unsafe_code)]
 
-use ::recoil::{Tuning, Weapon};
+use ::recoil::{Streak, Tuning, Weapon};
 
 use crate::vostok::log::{self, Piece};
-use crate::vostok::recoil::{self as game, Shooting, Ticking};
+use crate::vostok::recoil::{self as game, Loading, Saving, Shooting, Ticking};
 use crate::vostok::second_sight::{self, WeaponId};
 use crate::vostok::{Context, Flow, Lock, NoExit, RecoilOnShotExit, RecoilOnTickExit, Thread};
 
@@ -28,8 +31,16 @@ use crate::vostok::{Context, Flow, Lock, NoExit, RecoilOnShotExit, RecoilOnTickE
 /// lab changes every kind; a game's lobby and previews add a few.
 const WEAPONS: usize = 512;
 
+/// A weapon with its own values, and where in its run its last shot was.
+#[derive(Clone, Copy)]
+struct Tuned {
+    weapon: WeaponId,
+    tuning: Tuning,
+    streak: Streak,
+}
+
 struct Table {
-    tuned: [Option<(WeaponId, Tuning)>; WEAPONS],
+    tuned: [Option<Tuned>; WEAPONS],
     /// A tuned weapon had no room (said once in the log).
     full: bool,
 }
@@ -37,8 +48,32 @@ struct Table {
 impl Table {
     const NEW: Table = Table { tuned: [None; WEAPONS], full: false };
 
-    fn tuning(&self, weapon: WeaponId) -> Tuning {
-        self.tuned.iter().flatten().find(|(tuned, _)| *tuned == weapon).map_or(Tuning::STOCK, |(_, tuning)| *tuning)
+    fn row(&mut self, weapon: WeaponId) -> Option<&mut Tuned> {
+        self.tuned.iter_mut().flatten().find(|row| row.weapon == weapon)
+    }
+
+    /// `weapon`'s values and its streak (stock and the first for a weapon with none).
+    fn of(&self, weapon: WeaponId) -> (Tuning, Streak) {
+        let row = self.tuned.iter().flatten().find(|row| row.weapon == weapon);
+        row.map_or((Tuning::STOCK, Streak::FIRST), |row| (row.tuning, row.streak))
+    }
+
+    /// `weapon`'s streak now `streak` (kept for a weapon with its own values only).
+    fn set_streak(&mut self, weapon: WeaponId, streak: Streak) {
+        if let Some(row) = self.row(weapon) {
+            row.streak = streak;
+        }
+    }
+
+    /// A lab edit or a restored table keeps the run already in progress.
+    /// Even stock values can acquire growth on the next save.
+    fn retune(&mut self, weapon: WeaponId, tuning: Tuning) -> bool {
+        if let Some(row) = self.row(weapon) {
+            row.tuning = tuning;
+            true
+        } else {
+            self.add(weapon, tuning)
+        }
     }
 
     /// `weapon`'s tuning from now on, whatever it had (a weapon made anew
@@ -46,12 +81,15 @@ impl Table {
     /// not the stock one and has no room: the weapon has the stock one.
     fn set(&mut self, weapon: WeaponId, tuning: Tuning) -> bool {
         self.gone(weapon);
-        if tuning == Tuning::STOCK {
-            return true;
-        }
+        // The lab needs the streak even when a world loads into a newly
+        // constructed stock weapon before its version is reapplied.
+        (!cfg!(feature = "lab-template") && tuning == Tuning::STOCK) || self.add(weapon, tuning)
+    }
+
+    fn add(&mut self, weapon: WeaponId, tuning: Tuning) -> bool {
         match self.tuned.iter_mut().find(|at| at.is_none()) {
             Some(at) => {
-                *at = Some((weapon, tuning));
+                *at = Some(Tuned { weapon, tuning, streak: Streak::FIRST });
                 true
             }
             None => false,
@@ -59,7 +97,7 @@ impl Table {
     }
 
     fn gone(&mut self, weapon: WeaponId) {
-        for at in self.tuned.iter_mut().filter(|at| at.is_some_and(|(tuned, _)| tuned == weapon)) {
+        for at in self.tuned.iter_mut().filter(|at| at.is_some_and(|row| row.weapon == weapon)) {
             *at = None;
         }
     }
@@ -67,12 +105,14 @@ impl Table {
 
 static TUNED: Lock<Table> = Lock::new(Table::NEW);
 
-/// `weapon` has `tuning` from its next shot and tick until it is destroyed
-/// or tuned again: its config's when it is made, the weapon lab's (patch
-/// 270) at a switch.
+/// Live switches replace the tuning. Only a new weapon starts a fresh run.
 pub fn tune(thread: &Thread, weapon: WeaponId, tuning: Tuning) {
+    update(thread, |table| table.retune(weapon, tuning));
+}
+
+fn update(thread: &Thread, change: impl FnOnce(&mut Table) -> bool) {
     let said = TUNED.with(thread, |table| {
-        let room = table.set(weapon, tuning);
+        let room = change(table);
         let first = !room && !table.full;
         table.full |= !room;
         first
@@ -85,11 +125,13 @@ pub fn tune(thread: &Thread, weapon: WeaponId, tuning: Tuning) {
 /// `weapon`'s tuning now: what its config made it, or what the weapon lab
 /// set since.
 pub fn tuning(thread: &Thread, weapon: WeaponId) -> Tuning {
-    TUNED.with(thread, |table| table.tuning(weapon))
+    TUNED.with(thread, |table| table.of(weapon).0)
 }
 
-fn rule(thread: &Thread, weapon: WeaponId, kick: ::recoil::Kick) -> Weapon {
-    Weapon { kick, tuning: tuning(thread, weapon) }
+/// `weapon`'s rule and its streak.
+fn rule(thread: &Thread, weapon: WeaponId, kick: ::recoil::Kick) -> (Weapon, Streak) {
+    let (tuning, streak) = TUNED.with(thread, |table| table.of(weapon));
+    (Weapon { kick, tuning }, streak)
 }
 
 /// weapon_core::weapon_core, its recoil loaded: the weapon's own values.
@@ -100,7 +142,7 @@ pub fn on_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
             Piece::Text(" is no value; the weapon has none of the recoil's new keys")]);
         Tuning::STOCK
     });
-    tune(ctx.thread(), weapon, tuning);
+    update(ctx.thread(), |table| table.set(weapon, tuning));
     Flow::Continue
 }
 /// ~weapon_core.
@@ -114,22 +156,24 @@ pub fn on_destroyed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The calculator's shot, whole.
 pub fn on_shot(ctx: &mut Context<'_>) -> Flow<RecoilOnShotExit> {
     let Some(mut shooting) = Shooting::at(ctx) else { return Flow::Continue };
+    let weapon = shooting.weapon();
+    let (rule, streak) = rule(ctx.thread(), weapon, shooting.kick());
     let fired = match crate::weapon_lab::pattern(ctx.thread(), shooting.weapon()) {
         Some(pattern) => {
             let shot = shooting.pattern_shot(ctx.thread());
             let (fired, spread) = pattern.shot_with(
-                shooting.before(), shooting.kick().interval_s, shot, &shooting,
+                shooting.before(streak), shooting.kick().interval_s, shot, &shooting,
                 |selected| crate::weapon_lab::edit_step(ctx.thread(), shooting.weapon(), selected),
             );
             shooting.spread(spread);
             fired
         }
         None => {
-            let rule = rule(ctx.thread(), shooting.weapon(), shooting.kick());
             let shot = shooting.shot();
-            ::recoil::shot(shooting.before(), &rule, &shot, &shooting)
+            ::recoil::shot(shooting.before(streak), &rule, &shot, &shooting)
         }
     };
+    TUNED.with(ctx.thread(), |table| table.set_streak(weapon, fired.streak));
     shooting.finish(fired);
     Flow::Exit(RecoilOnShotExit::Returned)
 }
@@ -137,19 +181,39 @@ pub fn on_shot(ctx: &mut Context<'_>) -> Flow<RecoilOnShotExit> {
 /// The calculator's tick, whole: nothing for a weapon not fired since its reset.
 pub fn on_tick(ctx: &mut Context<'_>) -> Flow<RecoilOnTickExit> {
     let Some(ticking) = Ticking::at(ctx) else { return Flow::Continue };
-    if let Some(mut fired) = ticking.fired() {
+    let (rule, streak) = rule(ctx.thread(), ticking.weapon(), ticking.kick());
+    if let Some(mut fired) = ticking.fired(streak) {
         match crate::weapon_lab::pattern(ctx.thread(), ticking.weapon()) {
             Some(pattern) => pattern.tick(
                 &mut fired, ticking.kick().interval_s, ticking.aim(ctx.thread()), ticking.from, ticking.now,
             ),
             None => {
-                let rule = rule(ctx.thread(), ticking.weapon(), ticking.kick());
                 fired.tick(&rule, ticking.from, ticking.now);
             }
         }
         ticking.finish(fired);
     }
     Flow::Exit(RecoilOnTickExit::Returned)
+}
+
+/// recoil_calculator::serialize's end: the streak after a shot's fields.
+pub fn on_saved(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(saving) = Saving::at(ctx) {
+        let (_, streak) = TUNED.with(ctx.thread(), |table| table.of(saving.weapon()));
+        saving.finish(streak);
+    }
+    Flow::Continue
+}
+
+/// recoil_calculator::deserialize after a shot's fields: the streak the
+/// saving game had (a late join, a resync, a rollback).
+pub fn on_world_loaded(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if let Some(loading) = Loading::at(ctx) {
+        let weapon = loading.weapon();
+        let streak = loading.streak().unwrap_or(Streak::FIRST);
+        TUNED.with(ctx.thread(), |table| table.set_streak(weapon, streak));
+    }
+    Flow::Continue
 }
 
 #[cfg(test)]
@@ -163,12 +227,18 @@ mod tests {
         let tuned = Tuning { delay_ms: 120, ..Tuning::STOCK };
         assert!(table.set(first, tuned));
         assert!(table.set(second, Tuning::STOCK));
-        assert_eq!((table.tuning(first), table.tuning(second)), (tuned, Tuning::STOCK));
+        assert_eq!((table.of(first), table.of(second)), ((tuned, Streak::FIRST), (Tuning::STOCK, Streak::FIRST)));
+        table.set_streak(first, Streak::saved(3));
+        assert!(table.retune(first, Tuning::STOCK));
+        assert!(table.retune(first, tuned));
+        assert_eq!(table.of(first), (tuned, Streak::saved(3)));
+        table.set_streak(second, Streak::saved(3));
+        assert_eq!(table.of(second).1, if cfg!(feature = "lab-template") { Streak::saved(3) } else { Streak::FIRST });
         // made anew at the same address with a stock config
         assert!(table.set(first, Tuning::STOCK));
-        assert_eq!(table.tuning(first), Tuning::STOCK);
+        assert_eq!(table.of(first), (Tuning::STOCK, Streak::FIRST));
         assert!(table.set(second, tuned));
         table.gone(second);
-        assert_eq!(table.tuning(second), Tuning::STOCK);
+        assert_eq!(table.of(second).0, Tuning::STOCK);
     }
 }

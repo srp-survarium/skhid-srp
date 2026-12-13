@@ -67,7 +67,8 @@ impl Game {
                     let mode = table.recoil_mode(entry.weapon());
                     log::info!(
                         "Match {:#x}: lab item {} {:?} {} index {} = {}{}",
-                        self.id, entry.weapon().get(), mode, entry.stat().name(), entry.index(), entry.value(),
+                        self.id, entry.weapon().get(), mode, entry.stat().name(), entry.index(),
+                        entry.value().map_or_else(|| "unbounded".to_owned(), |v| v.to_string()),
                         if mode.inactive(entry.stat()).is_some() { " (inactive in this mode)" } else { "" },
                     );
                 }

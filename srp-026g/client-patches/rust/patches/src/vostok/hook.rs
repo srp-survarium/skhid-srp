@@ -23,6 +23,7 @@
 
 use core::ffi::c_void;
 use core::marker::PhantomData;
+use core::sync::atomic::{AtomicBool, Ordering};
 
 /// The registers at a `lohook` entry, as `pushfd` then `pushad` left them;
 /// [`Context`](super::Context) reads and writes through this.
@@ -142,29 +143,55 @@ pub trait Handle<'t>: Sized {
     unsafe fn from_raw(thread: &'t Thread, raw: Option<Self::Raw>) -> Option<Self>;
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+/// An inactive handler would return Continue with no side effects.
+pub(crate) trait GateState: Copy + PartialEq {
+    const INACTIVE: Self;
+    /// Start idle unless the first call must resolve a lazy setting.
+    const FIRST_CALL: Option<Self> = None;
+}
 
-    #[test]
-    fn out_reads_and_writes() {
-        let mut slot = 7u32;
-        // SAFETY: the test owns `slot` and the stand-in thread.
-        let thread = unsafe { Thread::new() };
-        let mut out = unsafe { Out::new(&thread, &mut slot) };
-        assert_eq!(out.get(), 7);
-        out.set(2);
-        assert_eq!(slot, 2);
+/// The x86 entry tests the first byte with a naturally atomic load. A zero
+/// can skip the handler. A one is only a hint to enter Rust and check the
+/// current state under the lock, since another thread may have finished it.
+#[repr(C)]
+pub(crate) struct Gated<T> {
+    active: AtomicBool,
+    state: super::Lock<T>,
+}
+
+impl<T: GateState> Gated<T> {
+    pub(super) const fn new() -> Self {
+        let (active, initial) = match T::FIRST_CALL {
+            Some(state) => (true, state),
+            None => (false, T::INACTIVE),
+        };
+        Self { active: AtomicBool::new(active), state: super::Lock::new(initial) }
     }
 
-    #[test]
-    fn only_holds_its_values_and_none_past_the_limit() {
-        let only = Only::of(&[0, 4, 31, 32, 49, 255]);
-        let held: [u32; 6] = core::array::from_fn(|i| [0, 4, 31, 32, 49, 255][i]);
-        for value in 0..300 {
-            assert_eq!(only.holds(value), held.contains(&value), "{value}");
-        }
-        assert!(!Only::of(&[]).holds(0));
+    /// The generated Rust chain tests the same byte as a dedicated NASM entry.
+    pub(super) fn active(&self) -> bool {
+        self.active.load(Ordering::Acquire)
+    }
+
+    pub(crate) fn read(&self, thread: &Thread) -> T {
+        self.state.with(thread, |state| *state)
+    }
+
+    pub(crate) fn transition<R>(&self, thread: &Thread, step: impl FnOnce(T) -> (T, R)) -> R {
+        self.update(thread, |state| {
+            let (next, action) = step(*state);
+            *state = next;
+            action
+        })
+    }
+
+    /// Edit a table in place and publish its new activity before unlocking.
+    pub(crate) fn update<R>(&self, thread: &Thread, edit: impl FnOnce(&mut T) -> R) -> R {
+        self.state.with(thread, |state| {
+            let result = edit(state);
+            self.active.store(*state != T::INACTIVE, Ordering::Release);
+            result
+        })
     }
 }
 
@@ -388,4 +415,56 @@ pub(in crate::vostok) unsafe fn unlock_on_demand<'s>(_: &Thread, sites: &'s [OnD
         unlocked.made = index + 1;
     }
     Ok(unlocked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn out_reads_and_writes() {
+        let mut slot = 7u32;
+        // SAFETY: the test owns `slot` and the stand-in thread.
+        let thread = unsafe { Thread::new() };
+        let mut out = unsafe { Out::new(&thread, &mut slot) };
+        assert_eq!(out.get(), 7);
+        out.set(2);
+        assert_eq!(slot, 2);
+    }
+
+    #[test]
+    fn only_holds_its_values_and_none_past_the_limit() {
+        let only = Only::of(&[0, 4, 31, 32, 49, 255]);
+        let held: [u32; 6] = core::array::from_fn(|i| [0, 4, 31, 32, 49, 255][i]);
+        for value in 0..300 {
+            assert_eq!(only.holds(value), held.contains(&value), "{value}");
+        }
+        assert!(!Only::of(&[]).holds(0));
+    }
+
+    #[test]
+    fn gate_tracks_the_state_at_every_transition() {
+        #[derive(Clone, Copy, PartialEq, Eq)]
+        enum Phase {
+            Idle,
+            Running(u32),
+        }
+
+        impl GateState for Phase {
+            const INACTIVE: Self = Self::Idle;
+        }
+
+        // SAFETY: this test owns the stand-in thread and the hook state.
+        let thread = unsafe { Thread::new() };
+        let gate = Gated::<Phase>::new();
+        assert_eq!(core::mem::offset_of!(Gated<Phase>, active), 0);
+        assert!(!gate.active.load(Ordering::Acquire));
+        let mut previous = Phase::Idle;
+        for next in [Phase::Running(1), Phase::Running(2), Phase::Idle, Phase::Idle] {
+            let old = gate.transition(&thread, |state| (next, state));
+            assert!(old == previous && gate.read(&thread) == next);
+            assert_eq!(gate.active.load(Ordering::Acquire), matches!(next, Phase::Running(_)));
+            previous = next;
+        }
+    }
 }

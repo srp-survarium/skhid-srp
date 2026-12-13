@@ -1,7 +1,12 @@
 # Live equipment lab
 
-Copy `survarium_balance.exe` beside `survarium_skhid.exe` in `game\binaries\x86` of a
-revision 96 installation with the compacted `resources.db`. Double-click the balance exe and choose a separate lab account.
+The V1 update in this branch is for the upcoming release. Keep the revision 96
+lab on its matching build. After the update, all players need the same balance
+EXE as the lab server. The game now saves a shot count in each fired weapon's
+state, so mixing builds in a match breaks world loading.
+
+Copy `survarium_balance.exe` beside `survarium_skhid.exe` in `game\binaries\x86` of the
+matching game installation. Double-click the balance exe and choose a separate lab account.
 Start a room with other players or choose Player vs Bots. Once the match loads, edit
 `weapon-lab.txt` beside the exe and save. Anyone in the match can do this.
 
@@ -76,8 +81,12 @@ when the simulator rounds it to the nearest millisecond.
 | Fire rate | `rpm` | Rounds per minute |
 | Up min and max | `top_min`, `top_max` | Vertical range in simulator input units |
 | Left and Right min and max | `left_min`, `left_max`, `right_min`, `right_max` | Horizontal ranges |
-| Taper | `recoil` | How much kick remains as the view climbs |
-| Climb limit | `recoil_limit` | Upper bound on climb |
+| Up, Left and Right growth | `top_growth`, `left_growth`, `right_growth` | Change in each multiplier per shot |
+| Up, Left and Right growth limit | `top_growth_limit`, `left_growth_limit`, `right_growth_limit` | Ceiling for an increasing multiplier or floor for a decreasing one |
+| Side limit | `side_limit` | Distance from centre in Left/Right units where further sideways kick reaches zero |
+| Taper | `recoil` | How much of the next kick remains as each offset builds |
+| Climb limit | `recoil_limit` | Climb in Up units where further upward kick reaches zero |
+| Shake limit | `shake_limit` | Hip shake strength where further shake reaches zero |
 | Kick time | `kick_time` | Seconds to reach full kick |
 | First shot and First shot after | `first_shot`, `first_shot_after` | Multiplier and reset time in seconds |
 | Aimed and Crouched | `aimed_recoil`, `crouch_recoil` | Multipliers |
@@ -87,6 +96,37 @@ when the simulator rounds it to the nearest millisecond.
 | Camera wobble shape | `camera_wobble_profile` | 0 uses the weapon's own shape or the simulator fallback. 1 uses the HK416 shape |
 | Gun kick Back | `gun_kick_back` | Signed peak in millimetres, −100 to 100 |
 | Gun kick Up and Side | `gun_kick_up`, `gun_kick_side` | Signed peaks in degrees, −10 to 10 |
+
+### V1 limits
+
+**Growth limits** apply to the individual multipliers for Up, Left and Right.
+For each direction with nonzero growth, the multiplier starts at `first_shot`
+and changes by `growth` per shot. All three use the same shot count. Reloading,
+drawing the weapon or waiting at least `first_shot_after` seconds resets it.
+The following examples use `first_shot = 1` and show the multipliers before taper.
+
+| Growth | Growth limit | First four multipliers |
+| --- | --- | --- |
+| 0.25 | 1.5 | 1, 1.25, 1.5, 1.5 |
+| 0.25 | blank | 1, 1.25, 1.5, 1.75 |
+| 0.25 | 0 | 0, 0, 0, 0 |
+| −0.25 | 0.5 | 1, 0.75, 0.5, 0.5 |
+
+A blank growth limit removes the stop. The multiplier can never go below
+zero. Growth accepts −100 to 100 and its limit accepts −1000 to 1000.
+With growth set to 0, the first shot uses `first_shot` and later shots use 1,
+regardless of the growth limit. Shake always uses that rule.
+
+**Taper limits** apply to the accumulated offsets. As an offset approaches
+its limit, each new kick contributes less. For example, with `recoil = 1`
+and `recoil_limit = 20`, a climb of 10 leaves half of the next up kick.
+At 20 it contributes nothing. The same calculation uses distance from centre
+for `side_limit` and hip shake strength for `shake_limit`. Each accepts
+0 to 1000. Zero disables taper on that axis. The animation still stops at
+63.735 Up units, 21.48 Left/Right units and 1 full shake. Limits above those
+values let the kick keep more strength as it approaches the animation limit.
+
+### Animation
 
 **Camera wobble** moves the view during the shot, including while aiming.
 **Gun kick** moves the model and its sights relative to the view.
@@ -151,8 +191,9 @@ and the following settings from `weapon-stats.tsv`.
   `aim_spread`, `reload_spread`;
 - recoil: `recoil`, `top_min`, `top_max`, `left_min`, `left_max`, `right_min`, `right_max`,
   `pid_p`, `pid_i`, `pid_d`, `shake_min`, `shake_max`, `shake_time`, and patch 274's (`recoil.md`):
-  `recoil_delay`, `kick_time`, `recoil_limit`, `first_shot`, `first_shot_after`, `aimed_recoil`,
-  `crouch_recoil`;
+  `recoil_delay`, `kick_time`, `recoil_limit`, `side_limit`, `shake_limit`, `first_shot`,
+  `first_shot_after`, `top_growth`, `top_growth_limit`, `left_growth`, `left_growth_limit`,
+  `right_growth`, `right_growth_limit`, `aimed_recoil`, `crouch_recoil`;
 - sway: `sway_h`, `sway_v`, `sway_period`.
 
 Each value has a range (a closed set of names, each a number in its own bounds; `magazine` a
@@ -163,8 +204,8 @@ A value equal to the game data's (to the bit) is no override: the template, read
 game data. Numbers are plain decimals (sign, digits, point, digits); the game writes the
 shortest that reads back to the same bits.
 
-Patch 274's seven recoil values need not be in a weapon's config. A weapon without one has the
-recoil rule's own value (`Stat::unsaid`: delay 0.05 s, limit 63.735, first shot 1 after 0.3 s,
+Patch 274's extra recoil values need not be in a weapon's config. A weapon without one has the
+recoil rule's own value (`Stat::unsaid`: delay 0.05 s, limits 63.735, 21.48 and 1, no growth or growth stops, first shot 1 after 0.3 s,
 aimed and crouched 1), and the template writes that. `kick_time` unsaid is the shot interval: the
 template writes 60 / the game data's `rpm`, and while the file leaves that number as it is the
 kick's time follows the fire rate in force; any other number is the kick's time whatever the rate.
@@ -283,7 +324,7 @@ Only changed columns count toward the limit. `weapon-lab.current.txt`
 writes those columns separately, for example `v2_aim_strength[1] = 2`.
 Use either form for a given column. A save replaces the whole active table.
 
-Both versions use the current fire rate. The V1 ranges, taper, first shot,
+Both versions use the current fire rate. The V1 ranges, taper, growth, limits, first shot,
 kick time, hip shake and return settings apply only to version 1. Switching
 versions resets the active recoil controller. Adjusting the multipliers
 preserves the current burst. A saved world restores its own controller.
@@ -347,7 +388,9 @@ state, switched at one tick:
   before step 3 ends that change.
 - **Numbers travel as bits:** the saver's game is the only one that reads text. The table on
   the wire includes the item ID, field, row index (zero for a scalar) and
-  32-bit float. Every participant checks the same bits.
+  32-bit float. Clearing a configured growth limit uses index `0x80` and a
+  zero payload, distinct from a numeric zero and an unchanged field.
+  Every participant checks the same bits.
 - A table holds up to **768 overrides**. A save goes to the server in up to
   16 carriers of 48 entries. The games receive the table in one message.
 - **A change that ends before its switch** (its saver left) switched nothing: the next change
@@ -384,10 +427,10 @@ state, switched at one tick:
   a base of 0 (most guns' `movement`, `pid_d`) the gun's difference to it is kept (built +
   new). `magazine` is rounded to a whole number, 1..255. A time of 0 (chambering on a gun that
   chambers) leaves that pace as it was.
-- **Patch 274's seven** are kept in its rule's own units (`recoil::Tuning`: whole milliseconds,
-  the limit a part of the look range), the base and the new value taken into them as the rule
-  takes a config's (`Tuning::parse`); built / base x new there, a time rounded to the
-  millisecond, a limit the whole look range at most. A `kick_time` the table changes becomes a
+- **V1 tuning** keeps milliseconds for timing and fractions of each animation
+  range for taper. Fractions above one remain valid. Live growth and limit edits
+  replace the selected axis values while retaining its current shot count.
+  A `kick_time` the table changes becomes a
   fixed time, from the gun's own (its shot interval while it followed the fire rate); one it
   does not change stays as built, so a gun whose config has none follows the fire rate in force.
 - **Derived values follow:** the fire rate's shot interval (which patch 274's rule reads at every
@@ -425,8 +468,8 @@ state, switched at one tick:
   sends another).
 - **The game data's value** of a gun is its items dictionary entry's config with the exe's
   defaults: `reload_start` and `reload_end` the reload's time when absent (0x30B393,
-  0x30B3CB), `aim_time` 0.2, `hip_spread` and `aim_spread` 1, `movement` 0, patch 274's seven
-  `Stat::unsaid`; `chamber` only for a gun whose states chamber (0x30B42B), none for another
+  0x30B3CB), `aim_time` 0.2, `hip_spread` and `aim_spread` 1, `movement` 0, patch 274's defaults
+  from `Stat::unsaid`; `chamber` only for a gun whose states chamber (0x30B42B), none for another
   (the file refuses it there).
 - **A gun's recoil tuning** is patch 274's (`recoil.rs`'s table, by the weapon's address): made
   from its config at its constructor, before the lab first sees the gun. The lab reads it into
@@ -435,8 +478,8 @@ state, switched at one tick:
   first, then the lab's). The table holds 512 tuned weapons (`recoil.md`): every gun of a lab
   match may be tuned, and a gun left without room in one game and not in another would play
   otherwise.
-- **The arena** grows by about 120 KB (each gun's baseline with its tuning, 320 at most; five
-  tables; patch 274's table from 256 weapons to 512): `ARENA_LIMIT` 0x310000 -> 0x340000.
+- **The balance build** reserves up to 5.25 MiB for the arena, including
+  the embedded file, pattern bank, motion samples and runtime tables.
 
 ## Bots
 
@@ -450,8 +493,8 @@ state, switched at one tick:
 - **What follows:** every lab value the bots read: the fire rate, the magazine, the reload and
   its start and end, chambering, the aim, draw and holster times, an iron sight's zoom, the
   damage and its distances, piercing, stopping, the stamina hit, the spread's seven, and the
-  twenty recoil values (the kick's thirteen and patch 274's seven; a `kick_time` the table
-  names is that time whatever the rate, one it does not name follows the rate in force). The
+  28 recoil values (the kick's thirteen and patch 274's fifteen). A `kick_time` the table
+  names stays fixed when the rate changes. A default kick time follows the rate in force. The
   other clip of a two-clip reload keeps its proportion to the first.
 - **What does not:** `melee`, `weight`, `reload_spread`, `shake_time` and the sway's three: the
   bots read nothing of them (the games apply them to a bot's body like anyone's). `movement`
@@ -568,7 +611,9 @@ built (the ctor `weapon_core::weapon_core` 0x2DF0D0 and its loaders, `load_confi
 | magazine | +5E4h (u8); a tube reload's one-round scale | |
 | weight | the weapon's inventory item +218h; its inventory's weight is recomputed when +184h is set | as in the config |
 | movement | the item's modifier 4 (+118h) and the weapon's node value +61Ch, linked into its user's kit list 4 | as in the config |
-| recoil_delay, kick_time, recoil_limit, first_shot, first_shot_after, aimed_recoil, crouch_recoil | not in the weapon: patch 274's table by its address (`recoil::Tuning`) | whole ms; the limit / 63.735, 1 at most; a kick time the shot interval or whole ms |
+| recoil_delay, kick_time, first_shot, first_shot_after, aimed_recoil, crouch_recoil | Patch 274's `recoil::Tuning` | Milliseconds and multipliers, with optional interval-based kick time |
+| recoil_limit, side_limit, shake_limit | `recoil::Limit` | Divided by 63.735, 21.48 and 1 respectively, or off |
+| top_growth, left_growth, right_growth and their _limit fields | `recoil::Growths` | Signed steps with optional stops |
 
 The game's copy of the PID gains at +4B0h..+4B8h (the constructor's, 0x2DF37E) is read only by the
 game's controller 0x3321E0, whose one caller is the tick patch 274 replaces: the lab leaves it.

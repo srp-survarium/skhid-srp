@@ -3,9 +3,9 @@ use mapdata::{MapData, RayTree, Spawn, Triangle, WalkGrid, WalkerBehaviour};
 use super::*;
 use crate::v026g::bots::body::tests::floor;
 
-/// The yard and its pit, `depth` m deep with walls. The grid links no
-/// jump over 0.6 m, so a 0.9 m rim is no link but a standing exit, as
-/// pit A's (0.90 m up, 1.0 m across: too far for a link).
+/// The yard and its pit, `depth` m deep with walls. The grid links no plain jump over 0.6 m; the rim jumps fly the client's press
+/// (every build since S10c step 3, not capped by `max_jump`), so a pit up to 1.6 m is left by a flown GapJump and is no pocket;
+/// 2.0 m deep it is a shut pocket with no exit.
 fn pit(depth: f32) -> Arc<World> {
     let y = -depth;
     let mut tris: Vec<Triangle> = Vec::new();
@@ -14,26 +14,61 @@ fn pit(depth: f32) -> Arc<World> {
     tris.extend(floor(30.0, 0.0, 34.0, 18.0, 0.0));
     tris.extend(floor(30.0, 22.0, 34.0, 40.0, 0.0));
     tris.extend(floor(30.0, 18.0, 34.0, 22.0, y));
-    let walker = WalkerBehaviour::BySlope;
-    let mut wall = |a: (f32, f32), b: (f32, f32)| {
-        let (p, q) = (Vec3::new(a.0, y, a.1), Vec3::new(b.0, y, b.1));
-        let (r, s) = (Vec3::new(b.0, 0.0, b.1), Vec3::new(a.0, 0.0, a.1));
-        tris.push(Triangle {
-            v: [p, q, r],
-            walker,
-        });
-        tris.push(Triangle {
-            v: [p, r, s],
-            walker,
-        });
+    for (a, b) in [((30.0, 18.0), (34.0, 18.0)), ((30.0, 22.0), (34.0, 22.0)), ((30.0, 18.0), (30.0, 22.0)), ((34.0, 18.0), (34.0, 22.0))] {
+        tris.extend(face(a, b, y, 0.0, WalkerBehaviour::BySlope));
+    }
+    world_of(&tris)
+}
+
+/// [S10c step 3] The pit with a rock over its rim, as Mamayev Kurgan day 2's pocket (93.0, 32.3, 144.2): a slab 0.3 m wide jutting
+/// from three of its walls, 1.3 m over the rim (over a crouched body's room at the landing, under a standing body's head), meets the
+/// head of every press flown out of it, so its exits (a standing one from 0.9 m, sprint ones from 1.2 m, none from 1.5 m) stand
+/// but none flies: a shut pocket whose exits a bot tries. Its +x side is a platform 1.0 m up, the way in by a drop.
+///
+/// WARNING: the six tests built on it get out (or try to) only because the stand-in body's flight meets walls and not the slab
+/// overhead, so a bot that tries an exit jumps out. A stand-in that meets ceilings would shut them in: those tests would then
+/// fail for the fixture, not for the escape play.
+fn overhung_pit(depth: f32) -> Arc<World> {
+    let y = -depth;
+    let mut tris: Vec<Triangle> = Vec::new();
+    tris.extend(floor(0.0, 0.0, 30.0, 40.0, 0.0));
+    tris.extend(floor(36.0, 0.0, 80.0, 40.0, 0.0));
+    tris.extend(floor(30.0, 0.0, 36.0, 18.0, 0.0));
+    tris.extend(floor(30.0, 22.0, 36.0, 40.0, 0.0));
+    tris.extend(floor(34.0, 18.0, 36.0, 22.0, 1.0));
+    tris.extend(floor(30.0, 18.0, 34.0, 22.0, y));
+    let by_slope = WalkerBehaviour::BySlope;
+    for (a, b) in [((30.0, 18.0), (34.0, 18.0)), ((30.0, 22.0), (34.0, 22.0)), ((30.0, 18.0), (30.0, 22.0))] {
+        tris.extend(face(a, b, y, 0.0, by_slope));
+    }
+    tris.extend(face((34.0, 18.0), (34.0, 22.0), y, 1.0, by_slope));
+    for (a, b) in [((36.0, 18.0), (36.0, 22.0)), ((34.0, 18.0), (36.0, 18.0)), ((34.0, 22.0), (36.0, 22.0))] {
+        tris.extend(face(a, b, 0.0, 1.0, by_slope));
+    }
+    let (h, jut) = (1.3, 0.3);
+    let slab = |x0: f32, z0: f32, x1: f32, z1: f32| {
+        let walker = WalkerBehaviour::DontWalk;
+        let (a, b, c, d) = (Vec3::new(x0, h, z0), Vec3::new(x1, h, z0), Vec3::new(x1, h, z1), Vec3::new(x0, h, z1));
+        [Triangle { v: [a, b, c], walker }, Triangle { v: [a, c, d], walker }, Triangle { v: [a, c, b], walker }, Triangle { v: [a, d, c], walker }]
     };
-    wall((30.0, 18.0), (34.0, 18.0));
-    wall((30.0, 22.0), (34.0, 22.0));
-    wall((30.0, 18.0), (30.0, 22.0));
-    wall((34.0, 18.0), (34.0, 22.0));
+    tris.extend(slab(30.0, 18.0, 34.0, 18.0 + jut));
+    tris.extend(slab(30.0, 22.0 - jut, 34.0, 22.0));
+    tris.extend(slab(30.0, 18.0, 30.0 + jut, 22.0));
+    world_of(&tris)
+}
+
+/// A vertical face from `a` to `b` (x, z), from `low` to `top`.
+fn face(a: (f32, f32), b: (f32, f32), low: f32, top: f32, walker: WalkerBehaviour) -> [Triangle; 2] {
+    let (p, q) = (Vec3::new(a.0, low, a.1), Vec3::new(b.0, low, b.1));
+    let (r, s) = (Vec3::new(b.0, top, b.1), Vec3::new(a.0, top, a.1));
+    [Triangle { v: [p, q, r], walker }, Triangle { v: [p, r, s], walker }]
+}
+
+/// The world of `tris` as the pits' tests build it: the grid kept from two spawns, for a body that links no plain jump over 0.6 m.
+fn world_of(tris: &[Triangle]) -> Arc<World> {
     let spawns = [Vec3::new(5.0, 0.0, 10.0), Vec3::new(75.0, 0.0, 10.0)];
     let grid = WalkGrid::build_kept(
-        &tris,
+        tris,
         [0.0, 0.0, 80.0, 40.0],
         0.25,
         mapdata::Body {
@@ -55,7 +90,7 @@ fn pit(depth: f32) -> Arc<World> {
         spawns: vec![spawn(0, spawns[0]), spawn(1, spawns[1])],
         ..MapData::default()
     };
-    let sight = RayTree::build(&tris);
+    let sight = RayTree::build(tris);
     Arc::new(World::assemble(map, grid.into(), sight.into()))
 }
 
@@ -155,15 +190,13 @@ fn drive_on(world: Arc<World>, level: u8, start: Vec3, goal: Vec3, until: u32) -
     seen
 }
 
-/// A pit 0.9 m deep (a standing jump out): the bot in it jumps out
-/// onto its rim and walks on to its goal. Before, its searches found no
-/// way and it stood there.
+/// The rock-overhung pit 0.9 m deep (a standing exit no press flies, [`overhung_pit`]): the bot in it tries the exit.
 /// While it may not jump (a broken leg) a try's clock stands still: a
 /// try begun, then 20 s hurt, is not failed; 12 s after the leg mends
 /// it is.
 #[test]
 fn a_hurt_bot_spends_no_try_on_a_pit() {
-    let world = pit(0.9);
+    let world = overhung_pit(0.9);
     let grid = &world.grid;
     let board = escape::Board::default();
     let (feet, goal) = (Vec3::new(32.0, -0.9, 20.0), Vec3::new(55.0, 0.0, 32.0));
@@ -193,11 +226,11 @@ fn a_hurt_bot_spends_no_try_on_a_pit() {
 /// hundreds of times, each handing their slot on).
 #[test]
 fn a_bot_given_up_in_a_pit_gives_up_once_as_its_goal_moves() {
-    let world = pit(1.6);
+    let world = pit(2.0);
     let grid = &world.grid;
     let board = escape::Board::default();
-    let feet = Vec3::new(32.0, -1.6, 20.0);
-    let (outside, inside) = (Vec3::new(55.0, 0.0, 32.0), Vec3::new(31.0, -1.6, 19.0));
+    let feet = Vec3::new(32.0, -2.0, 20.0);
+    let (outside, inside) = (Vec3::new(55.0, 0.0, 32.0), Vec3::new(31.0, -2.0, 19.0));
     let (mut state, mut route) = (None, None);
     let mut gave_up = 0;
     for k in 0..40u32 {
@@ -242,10 +275,10 @@ fn a_bot_given_up_in_a_pit_gives_up_once_as_its_goal_moves() {
 /// `board.trapped` unset; staying >= 1.5 s emits `Event::GaveUp` once.
 #[test]
 fn zero_exit_pocket_is_debounced_for_brief_drop_brushes() {
-    let world = pit(1.6);
+    let world = pit(2.0);
     let grid = &world.grid;
     let board = escape::Board::default();
-    let in_pit = Vec3::new(32.0, -1.6, 20.0);
+    let in_pit = Vec3::new(32.0, -2.0, 20.0);
     let out_of_pit = Vec3::new(55.0, 0.0, 32.0);
     let (mut state, mut route) = (None, None);
     // Brush the pit for 1.0 s then step back out: zero GaveUp events.
@@ -269,7 +302,7 @@ fn zero_exit_pocket_is_debounced_for_brief_drop_brushes() {
 /// at the same depth must NOT snap to a rim or floor above it.
 #[test]
 fn grounded_bot_069m_below_pocket_floor_still_engages_escape() {
-    let world = pit(0.9);
+    let world = overhung_pit(0.9);
     let grid = &world.grid;
     let board = escape::Board::default();
     let under_pit_floor = Vec3::new(32.0, -0.9 - 0.69, 20.0);
@@ -290,12 +323,12 @@ fn grounded_bot_069m_below_pocket_floor_still_engages_escape() {
 }
 
 /// A way out is known once the team got out by one (`Board::learn`):
-/// the 1.2 m pit has only sprint exits (no bot sprints), so none is
+/// the rock-overhung 1.2 m pit has only sprint exits (no bot sprints), so none is
 /// known until a bot of the team gets out by one, and then for that
 /// team only, and not for its carriers.
 #[test]
 fn a_way_out_is_known_once_the_team_got_out_by_it() {
-    let world = pit(1.2);
+    let world = overhung_pit(1.2);
     let grid = &world.grid;
     let board = escape::Board::default();
     let bottom = grid.locate(Vec3::new(32.0, -1.2, 20.0), 0.3).unwrap();
@@ -317,9 +350,9 @@ fn a_way_out_is_known_once_the_team_got_out_by_it() {
 /// exits).
 #[test]
 fn a_steep_exit_is_a_way_out_but_not_a_carriers() {
-    let world = pit(1.6);
+    let world = pit(2.0);
     let grid = &world.grid;
-    let bottom = grid.locate(Vec3::new(32.0, -1.6, 20.0), 0.3).unwrap();
+    let bottom = grid.locate(Vec3::new(32.0, -2.0, 20.0), 0.3).unwrap();
     let pocket = grid.pocket_of(bottom).unwrap();
     let board = escape::Board::default();
     assert!(!escape::way_out(grid, &board, 0, pocket, false));
@@ -329,29 +362,51 @@ fn a_steep_exit_is_a_way_out_but_not_a_carriers() {
     assert!(!escape::way_out(grid, &board, 0, pocket, true));
 }
 
+/// A pit 0.9 m deep is no pocket: the rim jumps fly the client's press out of it (a GapJump onto the rim, S10c step 3), the bot
+/// in it goes up by that press and on to its goal, and no pocket is seen on the way.
 #[test]
-fn a_bot_in_a_pit_with_a_standing_exit_jumps_out_and_goes_on() {
+fn a_bot_in_a_pit_0_9_m_deep_leaves_by_the_flown_press_and_goes_on() {
     let world = pit(0.9);
-    let bottom = world.grid.locate(Vec3::new(32.0, -0.9, 20.0), 0.3).unwrap();
-    assert!(world.grid.in_pocket(bottom));
-    let seen = drive(
-        world,
-        Vec3::new(32.0, -0.9, 20.0),
-        Vec3::new(55.0, 0.0, 32.0),
-        40_000,
+    let grid = &world.grid;
+    let bottom = grid.locate(Vec3::new(32.0, -0.9, 20.0), 0.3).unwrap();
+    let goal = grid.locate(Vec3::new(55.0, 0.0, 32.0), 0.3).unwrap();
+    assert!(!grid.in_pocket(bottom) && grid.returns(bottom), "no pocket");
+    let way = grid.path(bottom, goal).expect("a way out");
+    assert!(
+        way.nodes.windows(2).any(|w| grid.links(w[0]).any(|l| l == (w[1], mapdata::LinkKind::GapJump)) && grid.position(w[1]).y > -0.1),
+        "out by a flown press"
     );
+    let seen = drive(world, Vec3::new(32.0, -0.9, 20.0), Vec3::new(55.0, 0.0, 32.0), 40_000);
     assert!(seen.out_ms.is_some_and(|at| at <= 15_000), "{seen:?}");
     assert!(seen.arrived_ms.is_some(), "{seen:?}");
     assert_eq!(seen.trapped, None, "{seen:?}");
 }
 
-/// A pit 1.6 m deep (no way out within the sprint jump): the bot gives
+/// The rock-overhung pit 0.9 m deep ([`overhung_pit`]): a pocket no press flies out of (the grid's flights meet the slab, as at
+/// Mamayev Kurgan day 2's rock), its standing exits found. The bot in it takes one (the escape's tries, end to end through the
+/// drive and the stand-in body, whose flight meets walls and not the slab overhead), gets out onto the rim and walks on to its
+/// goal. Before, its searches found no way and it stood there.
+#[test]
+fn a_bot_in_a_pit_with_a_standing_exit_jumps_out_and_goes_on() {
+    let world = overhung_pit(0.9);
+    let grid = &world.grid;
+    let bottom = grid.locate(Vec3::new(32.0, -0.9, 20.0), 0.3).unwrap();
+    assert!(grid.in_pocket(bottom) && grid.in_shut_pocket(bottom), "a pocket no press flies out of");
+    let exits = grid.pocket_exits(bottom);
+    assert!(!exits.is_empty() && exits.iter().all(|e| e.jump == mapdata::ExitJump::Standing), "{exits:?}");
+    let seen = drive(world, Vec3::new(32.0, -0.9, 20.0), Vec3::new(55.0, 0.0, 32.0), 40_000);
+    assert!(seen.out_ms.is_some_and(|at| at <= 15_000), "{seen:?}");
+    assert!(seen.arrived_ms.is_some(), "{seen:?}");
+    assert_eq!(seen.trapped, None, "{seen:?}");
+}
+
+/// A pit 2.0 m deep (no way out, no exit within the sprint jump): the bot gives
 /// up at once and the plays see it ([`escape::Trapped::gave_up`]).
 #[test]
 fn a_bot_in_a_pit_with_no_exit_gives_up() {
     let seen = drive(
-        pit(1.6),
-        Vec3::new(32.0, -1.6, 20.0),
+        pit(2.0),
+        Vec3::new(32.0, -2.0, 20.0),
         Vec3::new(55.0, 0.0, 32.0),
         5_000,
     );
@@ -373,11 +428,11 @@ struct PitRun {
     shut_in: bool,
 }
 
-/// The bot of `pit(1.6)`, shut in it with a goal outside, run to `until` ms
+/// The bot of `pit(2.0)`, shut in it with a goal outside, run to `until` ms
 /// on `tuning`: its think (every 100 ms) and ticks, and the stand-in game.
 fn run_pit(tuning: Tuning, until: u32) -> PitRun {
-    let world = pit(1.6);
-    let (start, goal) = (Vec3::new(32.0, -1.6, 20.0), Vec3::new(55.0, 0.0, 32.0));
+    let world = pit(2.0);
+    let (start, goal) = (Vec3::new(32.0, -2.0, 20.0), Vec3::new(55.0, 0.0, 32.0));
     let teams = [0u8];
     let mut bots = Bots::new(
         0xB17,
@@ -538,25 +593,25 @@ fn with_the_setting_at_zero_a_bot_in_a_pit_stays_there() {
 }
 
 /// A pit with no way out is shut: no route is planned into it from the
-/// yard (its rim's drops stay links), while a bot put in it is still in
+/// yard (its rim's drops stay links: walk-offs, GapDrops since S5c), while a bot put in it is still in
 /// its pocket and gives up as before.
 #[test]
 fn no_route_is_planned_into_a_shut_pit_and_a_bot_in_it_still_gives_up() {
-    let world = pit(1.6);
+    let world = pit(2.0);
     let grid = &world.grid;
-    let bottom = grid.locate(Vec3::new(32.0, -1.6, 20.0), 0.3).unwrap();
+    let bottom = grid.locate(Vec3::new(32.0, -2.0, 20.0), 0.3).unwrap();
     let yard = grid.locate(Vec3::new(20.0, 0.0, 20.0), 0.3).unwrap();
     assert!(grid.in_pocket(bottom) && grid.in_shut_pocket(bottom));
     let pocket = grid.pocket_of(bottom).unwrap();
     assert!(
         grid.pocket_entries(pocket)
             .iter()
-            .any(|e| e.kind == mapdata::LinkKind::Drop)
+            .any(|e| e.kind == mapdata::LinkKind::GapDrop)
     );
     assert!(crate::v026g::bots::path::plan(grid, yard, bottom).is_none());
     let seen = drive(
         world.clone(),
-        Vec3::new(32.0, -1.6, 20.0),
+        Vec3::new(32.0, -2.0, 20.0),
         Vec3::new(55.0, 0.0, 32.0),
         5_000,
     );
@@ -687,17 +742,32 @@ fn a_route_point_with_a_height_lands_on_the_walkway_over_an_open_floor() {
     assert!(put(12.0).abs() < 0.1, "{}", put(12.0));
 }
 
-/// A pit 1.5 m deep (above the sprint jump height): tries its rims, then gives up.
+/// The rock-overhung pit 1.2 m deep ([`overhung_pit`]): a pocket no press flies out of, with sprint exits only. The bot in it
+/// takes one of them and gets out (the stand-in's flight meets walls, not the slab overhead).
 #[test]
-fn a_bot_in_a_pit_with_sprint_exits_tries_two_then_gives_up() {
-    let seen = drive(
-        pit(1.5),
-        Vec3::new(32.0, -1.5, 20.0),
-        Vec3::new(55.0, 0.0, 32.0),
-        35_000,
-    );
+fn a_bot_in_a_pit_with_sprint_exits_gets_out_by_one() {
+    let world = overhung_pit(1.2);
+    let grid = &world.grid;
+    let bottom = grid.locate(Vec3::new(32.0, -1.2, 20.0), 0.3).unwrap();
+    assert!(grid.in_pocket(bottom) && grid.in_shut_pocket(bottom), "a pocket no press flies out of");
+    let exits = grid.pocket_exits(bottom);
+    assert!(!exits.is_empty() && exits.iter().all(|e| e.jump == mapdata::ExitJump::Sprint), "{exits:?}");
+    let seen = drive(world, Vec3::new(32.0, -1.2, 20.0), Vec3::new(55.0, 0.0, 32.0), 35_000);
+    assert!(seen.out_ms.is_some(), "{seen:?}");
+    assert_eq!(seen.trapped, None, "{seen:?}");
+}
+
+/// The rock-overhung pit 1.5 m deep ([`overhung_pit`]: above the sprint jump's lowest top, no exit within reach): proven shut,
+/// the bot gives up.
+#[test]
+fn a_bot_in_a_pit_above_the_sprint_jump_gives_up() {
+    let world = overhung_pit(1.5);
+    let grid = &world.grid;
+    let bottom = grid.locate(Vec3::new(32.0, -1.5, 20.0), 0.3).unwrap();
+    assert!(grid.in_shut_pocket(bottom) && grid.pocket_exits(bottom).is_empty());
+    let seen = drive(world, Vec3::new(32.0, -1.5, 20.0), Vec3::new(55.0, 0.0, 32.0), 35_000);
     assert_eq!(seen.out_ms, None, "{seen:?}");
-    assert!(seen.trapped.is_some_and(|t| t.gave_up), "{seen:?}");
+    assert!(seen.trapped.is_some_and(|t| t.gave_up && t.shut.is_some()), "{seen:?}");
 }
 
 /// The fight's side step (`Tactics::clear_step_for`) does not step off
@@ -824,7 +894,7 @@ fn pocket_sweep() {
 fn a_goal_out_of_a_pocket_is_left_to_the_pockets_ways_out() {
     use crate::v026g::bots::plays::tests::Scenario;
     use crate::v026g::bots::view::Mode;
-    let world = pit(0.9);
+    let world = overhung_pit(0.9);
     let grid = &world.grid;
     let mut s = Scenario::field(Mode::Batteries);
     s.tactics = crate::v026g::bots::tactics::Tactics::new(world.clone(), 1.0);

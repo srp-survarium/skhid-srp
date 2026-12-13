@@ -39,6 +39,7 @@ if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
 import patch_026g as base
 import check_research_026g as research
+from check_ragdoll_026g import DEATH_QUERIES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "research-mode"))
@@ -646,10 +647,8 @@ def main():
     run.queries = []
     frame()
     item = [("item/artefacts/artefact_shining_forest", 15), ("a", 61), ("b", 61), ("c", 61), ("g", 61), ("gf", 61)]
-    # patch 196's death sound (corpse_shot_dark.rs) is asked at the first match step, before it
-    death_sound = [("animations/death_animation_021d_m", 257)]
     check("the first frame of a hunt asks the item's model, its idle, spawn and destroy particles and the carrier's "
-          "glow (for the others, and its first-person twin for him) in one query", run.queries == [death_sound, item], str(run.queries))
+          "glow (for the others, and its first-person twin for him) in one query", run.queries == [*DEATH_QUERIES, item], str(run.queries))
     # the query's callback (the game's: cdecl (queries_result, its word)) with
     # the six results 2E0h apart at +12Ch: a model and five particle systems
     answer = run.allocate(0x12C + 6 * 0x2E0)

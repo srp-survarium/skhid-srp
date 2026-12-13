@@ -1048,9 +1048,24 @@ How far each shot tilts the camera to the right, in degrees; the bullets go with
 How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Kuinka kauan laukaukset pitävät täyden potkun, kun näkymä nousee; sivulle samoin. Suurempi: ase nousee edelleen voimakkaasti; pienempi: potku hiipuu aikaisin.
 Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Puolivälissä nousun rajaa: Hiipuminen 1 jättää puolet potkusta, Hiipuminen 2 kolme neljäsosaa, Hiipuminen 0,5 alle kolmanneksen.
 Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Kun näkymä on noussut näin korkealle, laukaukset eivät enää nosta sitä, ja lähellä rajaa ne tuskin potkaisevat (katso Hiipuminen). Pienempi: ase lakkaa nousemasta aiemmin.
+Side limit	Sivuraja
+Shake limit	Tärinän raja
+Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.	Kun näkymä on painunut näin kauas sivulle, laukaukset eivät enää työnnä sitä pidemmälle, ja lähellä rajaa ne tuskin potkaisevat (katso Hiipuminen). Pienempi: ajautuminen loppuu aiemmin.
+The same for the camera shake from the hip: once it is this strong, shots stop adding to it. 1 is the whole shake.	Sama kameran tärinälle lonkalta: kun se on näin voimakas, laukaukset eivät enää lisää sitä. 1 on koko tärinä.
+Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.	Rekyyli kääntää koko näkymää, aseen ja tähtäimen yhdessä: ruudun keskellä on aina se kohta, johon luoti lentää. Rajasta riippumatta, ilman rajaakin, rekyylin oma siirtymä hiiren tähtäämästä kohdasta pysähtyy animaation alueelle: noin 60° ylös (63,735), 2,2° oikealle tai 2,4° vasemmalle (21,48), ja lonkalta tärinä täyteen voimaansa (1). Aluetta suurempi raja vain hiivuttaa potkua myöhemmin.
+You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.	Molempia voi vastustaa hiirellä. Alas vetäminen vie itse nousun pois, joten ylöspäin potkut palaavat täysiksi. Sivulle liikuttaminen vain tähtää ajautumista vastaan: sivusiirtymä jää, sen potkut hiipuvat sitä vasten yhä, ja vain paluu vie sen pois.
+0: no limit, every shot kicks in full.	0: ei rajaa, jokainen laukaus potkaisee täysin.
+no limit	ei rajaa
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Kuinka kauan yksi potku kestää täyteen korkeuteen. 0: välitön nykäys; pidempi: pehmeämpi työntö.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Ensimmäisen laukauksen potku: tauon, latauksen tai aseen esiin ottamisen jälkeen. 2 = tuplapotku, 0,5 = puolet.
 Stop firing this long and the next shot counts as a first shot again.	Lopeta ampuminen näin pitkäksi aikaa, niin seuraava laukaus lasketaan taas ensimmäiseksi.
+{axis} growth	{axis}: kasvu
+{axis} growth limit	{axis}: kasvun raja
+Growth	Kasvu
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Miten laukaussarja muuttaa tätä potkua: ensimmäinen laukaus potkaisee × Ensimmäinen laukaus, jokainen seuraava näin paljon enemmän (negatiivinen: vähemmän). 0 tai tyhjä: tavallinen sääntö, ensimmäinen × Ensimmäinen laukaus ja muut × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: laukauksen paikka sarjassa, ensimmäisellä 0. Sarja on laukauksia, kukin enintään Ensimmäinen laukaus tauon jälkeen edellisestä; pidempi tauko, lataus tai aseen esiin ottaminen aloittaa uuden.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Mihin kasvu pysähtyy: kasvaessa potku ei koskaan ylitä tätä kerrointa, pienentyessä ei alita sitä. Tyhjä: ei pysähdystä (eikä koskaan alle 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Ylös, vasemmalle ja oikealle kasvu alkaa tästä ja kulkee saman sarjan mukaan: laukauksia, kukin enintään Ensimmäinen laukaus tauon jälkeen edellisestä.
 Kick while aiming down the sights. 0.5 = half the kick.	Potku tähtäimien läpi tähdätessä. 0,5 = puolet.
 Kick while crouching, still or moving. 0.5 = half the kick.	Potku kyykyssä, paikallaan tai liikkuen. 0,5 = puolet.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Kuinka kauan näkymä pysyy ylhäällä, kun lopetat ampumisen, ennen kuin se alkaa palata; lasketaan siitä, kun ase voisi jo ampua uudestaan.
@@ -1193,6 +1208,9 @@ No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet e
 One hit reaches the cap: the roll does nothing for this gun	Yksi osuma riittää enimmäismäärään: lisäominaisuus ei auta tätä asetta
 Never at the cap at its rate of fire	Sen tulinopeudella ei koskaan enimmäismäärässä
 Hits to the cap: {without}, with {roll}: {with}	Osumia enimmäismäärään: {without}; kun {roll}: {with}
+One hit reaches the cap	Yksi osuma riittää enimmäismäärään
+Hits to the cap: {n}	Osumia enimmäismäärään: {n}
+The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Kohde juoksee {run} eteenpäin, {strafe} sivuttain; luoti {gap} välein ({rpm})
 At {rpm}, hits within {window}: at most {n}	Tulinopeudella {rpm} osumia {window} aikana: enintään {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Osuma: vahinko panssarin jälkeen × ruumiinosan osuus menee sen varantoon ja × sen kipuosuus kipuun; kipulääkkeet pienentävät kipuosuutta
 A hit: stamina −{base} × {k} = −{drain}	Osuma: energia −{base} × {k} = −{drain}

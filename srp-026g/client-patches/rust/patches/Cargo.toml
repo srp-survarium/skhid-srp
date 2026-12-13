@@ -34,6 +34,8 @@ weapon-kit = { path = "../../../crates/weapon-kit" }
 weapon-modules = { path = "../../../crates/weapon-modules" }
 # patch 66: the voice DLL's C ABI, shared with srp-026g/client-voice
 voice-abi = { path = "../../../crates/voice-abi" }
+# patch 59: the Sponge's rules (its state machine, its record), shared with the world check
+sponge = { path = "../../../crates/sponge" }
 srp-validate = { path = "../../../crates/srp-validate" }
 # patch 180: the technical tree's packed skills, which srp parses too
 technical-skills = { path = "../../../crates/technical-skills" }

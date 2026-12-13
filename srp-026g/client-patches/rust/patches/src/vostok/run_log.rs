@@ -11,7 +11,9 @@
 //!   `Survarium_<user>.2026-11-15_14-03-07.log` and the
 //!   patches' `srp_patches.2026-11-15_14-03-07.log`, both in `game\logs`.
 //! - A name of a stamp is never taken twice: a further file is past the
-//!   highest the stamp has ([`Kind::next_name`]).
+//!   highest the stamp has ([`Kind::next_name`]). A log another program
+//!   opens (the engine's) has its file made when it is named
+//!   ([`Kind::claim_next_name`]), so a game started in the same second sees it.
 //! - Deletion goes by the files' last writes, the least recent first (not
 //!   by the stamps: a clock set back), never a file of the running run's
 //!   stamp, past one Windows does not delete ([`Kind::prune`]).
@@ -27,7 +29,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::clock::{FileTime, LocalTime};
 use super::context::Context;
-use super::files::{self, Find, FindData, Path};
+use super::files::{self, File, Find, FindData, Path};
 use super::hook::Thread;
 use crate::raw;
 
@@ -381,6 +383,22 @@ impl<'a> Kind<'a> {
         self.prune(stamp);
         let name = self.next_name(stamp)?;
         files::File::create_always(name.path()?)
+    }
+
+    /// Reserve an empty log for the engine to reopen. If a second client took
+    /// the name during the directory walk, try the next one. Stop on a failure
+    /// that left the name free, such as a read-only directory.
+    pub fn claim_next_name(&self, stamp: Stamp) -> Option<Name> {
+        for _ in Seq::FIRST.0..=Seq::LAST.0 {
+            let name = self.next_name(stamp)?;
+            if File::create_new(name.path()?).is_some() {
+                return Some(name);
+            }
+            if !exists(&name) {
+                return None;
+            }
+        }
+        None
     }
 
     /// The kind's files deleted, the least recently written first, while

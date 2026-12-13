@@ -759,8 +759,9 @@ mod tests {
     use super::*;
 
     /// The regions' search keeps a body to its jump reach too: a 1.0 m ledge
-    /// is no way for a body that jumps 0.998 m at most, the walker finds
-    /// it, and a ramp round is the reaching body's way in every stage.
+    /// is no plain jump for a body that jumps 0.998 m at most (it goes up by
+    /// the rim jumps' flown press, a GapJump), the walker finds it, and a ramp
+    /// round is the reaching body's way in every stage.
     #[test]
     fn a_route_search_keeps_to_a_bodys_jump_reach() {
         use crate::grid::STANDING_JUMP_M;
@@ -777,7 +778,9 @@ mod tests {
             let walker = regions.route_search(&grid, from, to, |_| true, |_| true, usize::MAX).0;
             (matches!(walker, Search::Found(_)), matches!(found, Search::Found(_)))
         };
-        assert_eq!(reaching(1.0, None), (true, false));
+        // A 1.0 m ledge: the walker and the carrier both go up, the carrier by the rim jumps' flown slow press (a GapJump: the
+        // carrier's `max_rise` caps plain Jump links only).
+        assert_eq!(reaching(1.0, None), (true, true));
         assert_eq!(reaching(0.9, None), (true, true));
         assert_eq!(reaching(1.0, Some(7.0)), (true, true));
     }

@@ -117,7 +117,7 @@ enum Edit {
 fn merge(current: &Table, previous: &Table, file: &Table) -> Option<Box<Table>> {
     let mut result = Box::new(Table::EMPTY);
     let unchanged = |entry: &weapon_lab::Entry| {
-        let read = |table: &Table| table.get_at(entry.weapon(), entry.stat(), entry.index()).map(f32::to_bits);
+        let read = |table: &Table| table.entry_at(entry.weapon(), entry.stat(), entry.index());
         read(previous) == read(file)
     };
     for &entry in current.entries().iter().filter(|e| unchanged(e))

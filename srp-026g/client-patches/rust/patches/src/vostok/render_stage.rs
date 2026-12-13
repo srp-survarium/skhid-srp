@@ -392,7 +392,31 @@ struct BakeCoordinates(raw::ConstantHost);
 // writes its value, after applying the material for the current surface.
 unsafe impl Send for BakeCoordinates {}
 
-static BAKE_COORDINATES: Lock<Option<BakeCoordinates>> = Lock::new(None);
+/// Only the first field is part of the NASM interface. The filter can
+/// inspect the registered host but cannot create or change a Rust handle.
+/// Publication happens under the same lock as replacement. The backend
+/// owns every registered host until rendering stops, including on rebind.
+#[repr(C)]
+struct BakeBinding {
+    published: AtomicU32,
+    host: Lock<Option<BakeCoordinates>>,
+}
+
+impl BakeBinding {
+    fn register(&self, ctx: &Context<'_>, host: Option<BakeCoordinates>) {
+        self.host.with(ctx.thread(), |slot| {
+            *slot = host;
+            self.published.store(slot.as_ref().map_or(0, |h| h.0.address()), Ordering::Release);
+        });
+    }
+
+    fn current(&self, ctx: &Context<'_>) -> Option<raw::ConstantHost> {
+        self.host.with(ctx.thread(), |slot| slot.as_ref().map(|h| h.0))
+    }
+}
+
+#[unsafe(no_mangle)]
+static SRP_BAKE_COORDINATES: BakeBinding = BakeBinding { published: AtomicU32::new(0), host: Lock::new(None) };
 
 /// Registers `srp_weapon_bake_channels` at `gbuffer.bake_host`. With no host,
 /// every surface draws with its material coordinates (a baked weapon's decal
@@ -402,14 +426,14 @@ pub fn register_bake_coordinates(ctx: &Context<'_>) {
     if host.is_none() {
         log::line(&[Text("weapon decals: no host srp_weapon_bake_channels: baked weapons drawn in material UVs")]);
     }
-    BAKE_COORDINATES.with(ctx.thread(), |slot| *slot = host);
+    SRP_BAKE_COORDINATES.register(ctx, host);
 }
 
 /// At `gbuffer.bake_coordinates`: one flag a channel (diffuse, normal,
 /// fresnel, smoothness), 1 where the surface's override slot holds a bake.
 pub fn set_bake_coordinates(ctx: &Context<'_>) {
     use raw::site::gbuffer_bake_coordinates as site;
-    let Some(host) = BAKE_COORDINATES.with(ctx.thread(), |slot| slot.as_ref().map(|h| h.0)) else { return };
+    let Some(host) = SRP_BAKE_COORDINATES.current(ctx) else { return };
     // SAFETY: render_models has a live instance (EDX) and backend (EDI)
     // across this draw. Its four override slots, in D/N/F/S order, are the
     // ones it just used for t_base, t_normal, t_fresnel and t_roughness; the
@@ -577,6 +601,74 @@ pub fn set_jitter(ctx: &mut Context<'_>, offset: [f32; 2]) {
             y.write(offset[1]);
         }
     }
+}
+
+/// Identity only. Recreating the targets can replace the GPU resource even
+/// when the scene view and the output dimensions stay the same.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct HistoryTexture(NonZeroU32);
+
+#[cfg(test)]
+impl HistoryTexture {
+    pub fn test(id: u32) -> Self {
+        Self(NonZeroU32::new(id).unwrap())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MotionSource {
+    Camera,
+    CameraAndObjects,
+}
+
+#[derive(Clone, Copy)]
+pub struct TaaFrame {
+    pub scene: RenderSceneId,
+    pub view: SceneViewId,
+    pub texture: HistoryTexture,
+    pub resolution: [u32; 2],
+    pub number: u32,
+    pub focal: [f32; 2],
+    pub eye: [f32; 3],
+    pub forward: [f32; 3],
+    pub motion: MotionSource,
+}
+
+/// Read what identifies the frame at the resolve, before the history copy.
+pub fn taa_frame(ctx: &Context<'_>) -> Option<TaaFrame> {
+    use super::world::floats;
+
+    // SAFETY: EBP still holds stage_postprocess. The stage uses this context,
+    // scene view and target table through the draw and CopyResource below
+    // (0x1B2EFC..0x1B2F85). Only copy identities out of their owning handles.
+    let (context, scene, view, resource) = unsafe {
+        let context = raw::site::postprocess_taa_frame_index::stage(ctx)?.context()?;
+        (context, context.scene()?, context.scene_view()?, context.targets()?.taa_history()?.hw_resource()?)
+    };
+    // SAFETY: the render thread has set the eye, view and projection (3,
+    // 16 and 16 floats) and advanced the scene view's counter for this draw.
+    let (eye, matrix, projection, number): (_, [f32; 16], [f32; 16], _) = unsafe {
+        (floats(context.eye()), floats(context.view()), floats(context.projection()), view.render_frame().read())
+    };
+    // SAFETY: the engine owns these options for the renderer's lifetime.
+    // The test for drawing object motion is the stage's at 0x1B2353..0x1B236F.
+    let (resolution, motion) = unsafe {
+        let options = raw::image::render_options_global().options()?;
+        let motion = if options.motion_vectors_in_taa().read() != 0 && options.post_process_quality().read() != 0 {
+            MotionSource::CameraAndObjects
+        } else {
+            MotionSource::Camera
+        };
+        ([options.resolution_x().read(), options.resolution_y().read()], motion)
+    };
+    Some(TaaFrame {
+        scene: RenderSceneId::of(scene),
+        view: SceneViewId(NonZeroU32::new(view.address())?),
+        texture: HistoryTexture(NonZeroU32::new(resource.address())?),
+        resolution, number, eye, motion,
+        focal: [projection[0], projection[5]],
+        forward: [matrix[2], matrix[6], matrix[10]],
+    })
 }
 
 /// `postprocess.taa_frame_index`: the TAA's `frame_index` constant (stock:

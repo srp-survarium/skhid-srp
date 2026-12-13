@@ -17,7 +17,7 @@ pub fn select(table: &weapon_lab::Table) {
         if table
             .entries()
             .iter()
-            .any(|e| e.stat() == weapon_lab::Stat::RecoilVersion && e.value() == 2.0)
+            .any(|e| e.stat() == weapon_lab::Stat::RecoilVersion && e.value() == Some(2.0))
         {
             2
         } else {

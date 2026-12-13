@@ -1629,6 +1629,14 @@ A node is {prev, next, index, value}, linked at the tail of the holder's list ho
 
 **Where and how it is installed** (the merge with main's arena and call shapes, 2026-10-23). The code is the arena's block `artefacts.code`, a code page (0xA431000 as the link places it today, §0.3; the hooks jump to its six global entries by name), not `.srpw`+2700h where it was first written: it still fit there and nothing of main used that page, but new code goes on the arena. Its six sites are in `INSTALLS` (§0.4): 0x311BC0, 0x311DA0 and 0x313300 ENTRY, their models the functions at the sites (`ret` 0, 4 and 8, as `abi.tsv`; ours goes on in the function, or for a key-down returns `ret 8` itself), and 0x33AE13, 0x3122AA and 0x2DBD89 JUMP (from inside the game's code, back at the depth they left). It hands the game no pointer (no callback, no vtable). Each hook's arguments, read again against the game's code: the loader's ebx = `data`, eax and edi set by 0x33AE0B..0x33AE10 for the next lookup (kept by pushad), xmm0 the third node's value (kept); the link's eax = the Spring (0x311944, 0x311A4D); the unlink's Spring pushed (0x311973), [esp+24h] after pushad; Lifebone's time [esp+14h] with the function's four pushes on both ways to 0x3122AA (`push ebp` popped at 0x3122A9), [esp+38h] after pushad and the amount; the pool lookup 0x2E58B0's eax = the pools' holder, ecx = the address of the name's pointer, nothing on the stack (as 0x312291); increase_health (esi = the pool; time, amount; `ret 8`) pushed as the medkit pushes them (0x33D9A3..0x33D9C3); action's (pressed, time) as inventory::action pushes them (0x2FCB2D..0x2FCB31), enable_active's (time) and the effect 0x313350's (the artefact, the time) as action pushes them (0x313329, 0x31332C..0x31332E); the getter's (B, k) as enable_active 0x3118D0 passes them (B the value, k 1.0; ecx and edi kept, `ret 8`); the stagger's sum in xmm0 and its argument slot [esp+14h] on both ways to 0x2DBD89 (0x2DBCF9 and the loop's end, the memmove's three pushes taken back at 0x2DBD65). No argument count or order was wrong.
 
+### 3.52 Sponge and Rattle (patch 59)
+
+[Keeper](artefact-skills.md) awards these two types from its hidden pool.
+[Sponge](sponge.md) uses the Rust transition, record and vtable hooks with
+the existing throw state. [Rattle](rattle.md) extends the type 8 object and
+applies its sound settings to steps and shots. The arena limit increases
+by 64 KiB to 0x390000 to fit the combined build.
+
 ### 3.53 The keys 1, 2 and 3 pick a kit; a match chat option (written 2026-10-23, README patch 58, the next release's revision; the rules: `match-hud-options.md`) — PROVEN in the code, the four entries run with Unicorn with the game's own cvar code and input tick; not run in a game
 
 A player's asks (board T29): number keys for the kit choice before a respawn (misclicks), and an option to turn the in-game chat off.
@@ -2133,7 +2141,8 @@ The perf profiles of the owner's live revision-54 game (2026-11-09, the render t
   - *The update by the pool.* From 1024 records in use (+13Ch) update_streaming_data finds the records in the pool's slots in address order, up to the count in use: a slot whose first word is 0 or an address in the buffer is free, another is a record. They are the lists' records (above), and the order changes nothing written: an update reads its record's proxy and the proxy's object, which no update writes but for the surface's mark (cleared by each, read by none), and writes its own record. Below 1024 the lists are walked as before (a lobby's few records may sit high in a pool a match filled: a pool walked for 1050 records below slot 11159 took 26 µs where the lists took 21).
   - *Checked:* `check_texture_streaming_026g.py`, whose scenes' records are now slots of a made-up pool, taken and given back as the allocator does, free slots between them. The update: 20 scenes under both control words and two empty ones, every byte the same in both exes, 14 of the runs by the pool (1500 and 3000 records; exactly 1024; a pool of 2048 slots once full, a link of 0 among its records) and 26 by the lists (to 1023 records); the script sees which by the build's read of the pool's size. After the pending removals: 12 scenes, 4 of them by the pool. clear_streaming on 4 scenes (none to 3000 records; a 0 among the proxies; doug_lea_allocator::free_impl stood in): the original leaves every record taken and frees no proxy; the build leaves no slot taken, the free list every slot in order, each proxy freed once with the render's allocator, and every byte but the pool's and the dropped textures' lists the same; then 2000 records gathered from that pool, and the update on them the same in both exes. Each of two breakages fails it (a free slot of link 0 taken for a record; the clear's records not freed).
   - *Measured* (2026-12-12; a host test of the patch's own update, i686, cargo's release profile, on a made-up scene in the test's memory: 3000 surfaces of 3 textures each over 1000 textures, so 9000 records, a surface's three neighbours in the pool; an AMD Ryzen 9 5900X at load 10 to 17; the median of 300 updates, and of 25 with 96 MB written before each). The objects in the order they were made: 180 µs by the lists, 157 µs by the pool; flushed 217 to 237 µs and 173 to 176 µs. The objects strewn over 24 MB: 188 to 231 µs and 164 to 183 µs; flushed 266 to 305 µs and 260 to 279 µs (the objects' misses decide). The records' slots in a shuffled order over 14000 slots (a pool after a clear, without the new chain): 183 to 187 µs and 165 to 168 µs; flushed 250 to 296 µs and 205 to 217 µs. 18000 records in order: 382 and 322 µs; flushed 494 to 593 µs and 349 to 360 µs. 1050 records: 19 µs both; flushed 33 and 22 µs. So 0.02 to 0.05 ms an update of 9000 records in this fixture, less than the 0.15 ms #3682 expected from the profile's share of the hook's own function. Instructions (Unicorn, 9000 records, a free slot after three in ten): 1 535 688, where the lists' walk of this build runs about 1.4 million: 8 more a record, 10 a free slot passed. **Not run in a game.**
-- **Not changed** (follow-ups). process_pending_remove_texture_instances still walks every record for each removed object (now without the proxy's load, above); an index from owner to records would make a removal cost its own records, a change to gather_streamable_textures, the predicate and the vector's moves too.
+- **Skipping unaffected texture lists during pending removal** (2026-12-13, #3614). After the worker finishes, the hook marks 1,024 possible owner buckets on the stack. For each batch of up to 32 textures it probes four independent lists together, taking the next list whenever one ends or gets a possible hit. These probes only read. Any texture with a queued owner must have a hit because both keys use the same hash. A collision just sends an extra list through the original exact comparisons. Taking the lowest remaining bit first preserves texture order, and processing each such list in queue order preserves the pool free list and the old next links even for adjacent removals. No index survives the call. A persistent index would also need to track gather, the predicate and vector moves.
+  - The added fixtures in `check_texture_streaming_026g.py` compare memory against the stock function with colliding keys, duplicates, opposite queue and list order, bit 31 and a short final batch. On a Ryzen 9 5900X the linked i686 hook took 42% less CPU time for one sparse owner and 67% less for eight in synthetic shuffled lists of 20,000 records across 1,000 textures. A single owner holding half the scene cost 4.7% more. These are isolated timings. The change has no measured frame rate result.
 ### 3.80 The animation's sines, cosines, atan2 and knot search, faster and the same (written 2026-11-09, README patch 136, the next release's revision) — PROVEN in the code (every float of sin and cos, 2.4 billion atan2 pairs, against this CPU's x87; each site run with Unicorn in both exes); not run in a game
 
 A perf profile of the live revision-54 game while shooting (the owner's, 2026-11-09): the simulation thread about 49 % of a core; of its samples `vostok::math::sin` (0x38FF0) 3.9 %, `cos` (0x39000) 1.3 %, `atan2` (0x79C40) 1.1 %, `time_channel::domain` (0x3B3340) 3.2 %. sin, cos and atan2 are `fld` / `fsin` (`fcos`, `fpatan`) / `ret`: about 100 cycles each (25 ns a call on a Ryzen 5900X; a double-precision polynomial 6 ns). Their callers on that thread are the animation's (the caller scan of the profile, E8 calls weighted by the callers' samples): `quaternion::quaternion(float3 angles)` (0xED2E0, from `mix_rotations` 0x3B1C10, the mixer 0x39F860 and `process_event`; a sine and a cosine of each half angle), `quaternion::quaternion(axis, angle)` (0x74290) and `get_axis_and_angle` (0x74300; 2 atan2(|xyz|, w)); Bullet's `integrateTransform` (0x8B2D0) a few.
@@ -3043,7 +3052,7 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x380000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x390000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
@@ -4318,10 +4327,12 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
 `detail_026g.asm` lives in the linked `detail.code` arena block. Graphics item
 19 is an `options_item_int`, type `string_selector` (1), constructed by the
 same `0x261100` constructor as texture/geometry quality. Its localized choices
-are Normal (0), High (1), and Maximum (2). Flash only places the stock arrow picker;
-its value, data provider, setters, Apply/Cancel and preset notifications use
-the ordinary Settings path. There is no Flash value conversion or preset
-synchronization handler.
+are Normal (0), High (1), and Maximum (2). The native settings code supplies
+the picker values and handles preset selection, Apply and Cancel.
+A graphics stepper can report its initial index after `endRender`. Flash ignores
+this event on an unchanged row so opening Graphics preserves saved values.
+Once a preset callback has queued its last row, Flash calls `validateNow` on
+the distance picker so its label and pending value update in the same frame.
 
 The bounded, serialized `r_distance_detail` command owns the state. The whole
 integer-option vtable is now stock, including initialize and Apply. At the old
@@ -4336,8 +4347,10 @@ options+132h (1 for Normal/High, 0 for Maximum), which the game never reads
 (Textures in Maximum, below). Menu Apply, console, and user.cfg thus
 all use the same state transition. The original boolean command is replaced,
 not retained as a second owner. Unreleased two-choice test profiles need their
-old boolean translated to the new integer once; published profiles default
-to Normal. The pending menu choice never changes rendering before Apply.
+old boolean translated to the new integer once. Registration initializes the
+current and previous values to Maximum (2), matching a new profile's Medium
+preset. A saved `user.cfg` value overrides this. The pending menu choice
+never changes rendering before Apply.
 After the native changed-command loop consumes this command, the hook at
 `0x3CF3D5` commits its previous value alongside the native options snapshot,
 preserving the save-flag comparison. Repeated Apply without an edit therefore
@@ -4354,16 +4367,17 @@ hooks are the table's below.
 The native preset selector (`0x2620A0`) and native integer option's Custom
 comparison (`0x261310`) each iterate eleven entries. The first ten retain the
 engine's live, config-populated table at `0x1F1B188`; the extra entry is option
-19, value 2 for Ultra (preset 4), 1 for High (preset 3), 0 for presets 0..2. Custom (5) changes no
-individual values. The native Default graphics loop (`0x1FF460`) also appends
-option 19, Maximum, after its original ten rows. Hooks at `0x261350` and
+19. Both loops use `detail_preset` to select Normal (0) for Minimal (preset 0)
+and Maximum (2) for Low through Ultra (presets 1..4). High (1) remains a manual
+choice. Custom (5) changes no individual values. The native Default graphics
+loop (`0x1FF460`) also appends option 19, Maximum, after its original ten rows. Hooks at `0x261350` and
 `0x2620DA` avoid overwriting the original table-address relocations. The loop
 counts and default-loop continuation are the only other preset changes.
 
 The graphics allocation/count grows 19 -> 20 (`0x262753`); both constructor
 exits append the option. The label array/counts (`0x2007B6`, `0x200B10`) include
 `st_distance_detail_option`. Native integer `fill_data` translates the three
-choice keys. The shared localization dictionaries provide title and choices in all ten
+choice keys. The shared localization dictionaries provide title and choices in all twelve
 languages through the existing catalog entry in the content manifest. Existing option ids stay fixed.
 
 When the command is Maximum (2), the renderer hooks select maximum detail:
@@ -5432,16 +5446,20 @@ ebp,esp / and esp,-10h` a jump; nothing branches into them). The same walk:
   fit walks its subtree in a call of the patch itself (the same arguments, that node as the root).
   The stack is LIFO, so in the original too that subtree's leaves are the next ones given, in the
   same order (the node's test is made again: a pure compare);
-- for each axis the offsets of bounds[signs[a]] and bounds[1 - signs[a]] in a node (mi or mx) and
-  their subtrahends (aabbMax or aabbMin) are chosen once a call; the ray's origin and inverse
-  direction are read once a call (const references in Bullet: the callbacks, btSingleRayCallback
-  and btSingleSweepCallback, do not write them);
-- each node: the six bounds (node - aabb, subss), then the x and y slabs ((bound - from) * inverse,
-  subss and mulss), their four compares, the z slabs and their compares, lambda_max > tmin and
-  tmax > 0: the original's operations on the same operands in the same order, comiss and the same
-  jumps (NaNs go where they went), no store and reload;
-- the callback as the original calls it (ECX = [tester], [vtable+4], the proxy pushed); nothing is
-  kept in XMM registers across it.
+- each call expands the two box operands, ray origin, inverse direction and sign masks into
+  pairs on an aligned frame. Each input supplies only three words. Bullet's callbacks leave
+  the inputs alone. After a callback or recursive call the walk reloads the two masks.
+- each node takes two unaligned vector loads. Interleaving the low words yields
+  `mi.x mx.x mi.y mx.y`. Interleaving the high words and clearing the high half with
+  `movq` yields `mi.z mx.z 0 0`. Both padding words disappear before any arithmetic.
+- subtract the cast box from all three endpoint pairs. Evaluate `(bound - from) * inverse`
+  for X and Y in one vector. Each negative direction exchanges the two endpoints of its
+  axis with a bitwise select. The operands and rounding of each lane match the scalar walk.
+  Only after passing the X and Y tests does the walk calculate the Z product. This avoids
+  raising an extra exception on rejected nodes. The same scalar `comiss` instructions and
+  branches handle NaNs, signed zeroes and equal endpoints.
+- on pushing two children, prefetch the first and last word of each 44-byte node. They
+  can occupy two cache lines. The traversal and callback order stay the same.
 
 **What changes:** the time, and gNumAlignedAllocs/Free no longer count these blocks. The same
 leaves reach the same callbacks in the same order with the same floats, so nothing a match
@@ -5459,10 +5477,31 @@ the patch's own call is given the arguments that decide its subtree's leaves). T
 is a stub that records ECX and the proxy and leaves random EAX, ECX, EDX and XMM0..7. 0 cases differ
 (18594, 22973 and 7028 leaves); the patch called itself 27 and 634 times in the two deep sets (the
 check fails if it never does); the original made 6236 allocations, all freed, the patch none;
-instructions 22.5 M -> 11.5 M, 5.0 M -> 3.1 M and 40.5 M -> 21.7 M (the allocator a stub). The check
-fails when the last compare's `jbe` is made a `jb`, and on each of four mutants of the recursive call
-(aabbMin and aabbMax swapped, lambda_max not passed, the overflow test one off, the inverse direction
-passed for the signs).
+instructions 22.5 M → 10.5 M, 5.0 M → 2.9 M and 40.5 M → 19.5 M (the allocator a stub).
+Another 200 cases exercise every sign mask, nonfinite slabs, signalling NaNs in the padding
+and XY rejection before an invalid Z product. The earlier scalar check caught a change from
+`jbe` to `jb` and four mutations of the recursive call.
+
+**Packed walk measurements (#3695, 2026-12-13).** A private revision 87 replay recorded
+arguments and every visited node, including its address and both links. Reconstruct the
+visited portions in batches, preserving page offsets, and start a fresh batch when a
+node changes. A native i386 harness compared six implementations on a Ryzen 9 5900X.
+The scalar and selected bodies matched the linked revision 95 executables byte for byte.
+The callback records proxies. All six matched the recorded visits, each other's ordered
+callbacks and MXCSR, including on 10,000 additional native single-node inputs.
+
+| Recording interval | Queries | Node visits | Callbacks | Warm ticks per walk | Flushed ticks per walk |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 12 players, forced rollback up to 150 ms | 6,144 | 936,518 | 37,673 | 2,289 → 1,875 | 31,702 → 24,152 |
+| 16 players, no forced rollback | 6,144 | 1,003,390 | 50,115 | 2,621 → 2,145 | 35,091 → 26,192 |
+
+Each entry is the median across 12 balanced rounds. The warm run repeats each batch
+24 times. The flushed run evicts the visited nodes' cache lines before each walk, outside
+the timed region. The variants combine scalar or packed arithmetic with no prefetch,
+the first word only or both ends. At 16 players packed arithmetic alone saved 10.7%
+warm and 13.8% flushed. With both ends prefetched the paired savings were 18.09% and
+25.35%. All 12 rounds improved in each case. The totals cover traversal and the stub
+callback. The replay itself supplied inputs only. There is no frame rate estimate.
 
 ### 3.122 A key's tap and its hold are two bindings (written 2026-11-29, README patch 258) — PROVEN in the code and under Unicorn; built, not played
 
@@ -6270,6 +6309,103 @@ the camera (Distance detail option, "Textures in Maximum").
   same walk rested with r_max_anisotropic 0 and 4: the same pictures (each pose's sharpness equal to
   two decimals, differences only where wind and clouds move).
 
+#### Returning to a surface (2026-12-13, local experiment on 5f9ed76ed6)
+
+Keep patch 327 as it stands. A trial held the previous texture size when the worker
+asked to drop one mip and the pool had spare slots. It reduced resize requests, yet
+the same part of the picture still went soft. The trial hook was removed.
+
+- **Movement.** On map 500 under Wine, with Distance detail Maximum, 2560×1440 at
+  100%, AA and motion blur off, two trips through the doorway and back plus a turn
+  sent 246 resize requests down the ordinary path, 126 with the trial. A narrower
+  view gave 230 and 150. Three trips outside gave 361 and 335. Counts at 0x1541BD
+  depend on when the worker finishes a batch. They measure requests before slot
+  assignment and say nothing directly about disk reads. The number of 32×32 tiles
+  varying in sharpness by a factor above 1.25 between visits to the same pose
+  went from 26 to 26, 7 to 7 and 52 to 47 respectively, excluding changes in mean
+  brightness of 3 or more on the 0–255 scale. After a longer jump between spots
+  the two runs peaked at 454 and 479 MiB in occupied slots. Occupancy includes
+  preallocated memory. The allocated pools peaked at 972 and 965 MiB.
+- **Repeatable case.** Run `scripts/capture/capture.py` with `--map 500` and
+  `--poses scripts/capture/map-500-texture-return.json` from `srp-026g`.
+  The camera cuts back to the same parked car after each excursion. Compare
+  `back12` (80 ms requested) with `rest12` (another 3.8 s) on the grille at
+  the right edge. The numbers in the names are approximate distances in metres.
+  These are cuts. Saving each image adds time and the test cannot establish
+  how many frames a player sees the change while walking.
+- **Measurement.** Use mean absolute four-neighbour Laplacian on 8-bit luma.
+  In three 12 m returns, the same eleven tiles stayed below 80% of settled
+  sharpness in both builds, even after the trial required proof that the
+  occupied slot still held the texture. The zero-based tile coordinates
+  (column, row) are (72,28), (72,29), (71–73,30), (71,31), (73–74,31),
+  (73–74,32) and (74,34). Their mean sharpness was 19.6–19.7 on return
+  and 25.7–25.8 after settling. Three returns through the doorway gave
+  no repeatable drop of that size in either build.
+- **Controls on the unmodified build.** The 6 m and 12 m cuts reproduced
+  the drop on all eleven grille tiles, the 1 m and 3 m cuts on none. The
+  result held with `r_ambient_occlusion_quality 0`, `r_ssdo off` and
+  `r_ssao_use_temporal_filtering off` together. In a separate run with
+  `r_lazy_streaming on` the count was zero at every distance, with mean
+  sharpness 24.9 on return from 12 m and 25.8 after settling. Each control
+  repeated the 12 m cut three times before the shorter cuts. This implicates
+  texture residency at a camera cut. Keeping every full texture after its
+  first upgrade risks exhausting slots needed by other surfaces (3.99).
+  Leave lazy streaming off. These runs used the installed revision 96
+  content in an empty replay. They do not measure pressure in a full match.
+
+#### Texture submission order after a camera cut (patch 182, 2026-12-13)
+
+The grille's two textures, `vehicle/truck/grid` and `grid_nmap`, go from 256 to
+64 pixels wide after the 6 m cut. On returning, they need two mips at once.
+The first trace on 5b5f56b4eb showed both requests at the very end of a
+74-request batch. All 74 were ready by frame 2 (cut frame 0). The game
+applied the grille pair on frame 20. The same trace with the new order put
+them eighth and ninth and the game applied them on frames 3 and 4.
+
+- **Where the delay comes from.** `scene::process_streaming` joins the worker,
+  removes completed transfers and services outstanding work first. While
+  transfers remain it calls `process_ready_streaming_textures` and returns
+  (0x1549DC). The normal path takes the front entry at 0x154AB9, checking
+  for four uploads or over 2 ms before taking another (0x154A9B–0x154AB3).
+  File completion order can differ from submission order.
+- **Which batch.** On an idle turn the render thread consumes the **previous**
+  worker's answers, then launches a worker for this eye at 0x154981. A move
+  of more than 2 m between launches marks that next answer, including when
+  the current list is empty. A second jump supersedes the first. A scene
+  change, clear, invalid displacement or lobby transition discards the old
+  observation. If streaming falls behind, two launches can be several frames
+  apart even during continuous movement.
+- **Which requests.** At `streaming.dispatch` (0x154423) slot selection and
+  cancellation are over. The game has removed unchanged requests by copying
+  each retained 100-byte record whole (0x156352). The load loop reads the
+  records in order at 0x1544B0, before any ready entries exist. With more
+  than four records, the hook trades up to four upgrades of at least two
+  mips with earlier reductions. Only single BC1/BC3 textures qualify. The
+  upgrade's destination mip chain must fit within the byte size of the
+  reduction's destination. Other upgrades retain their positions. The
+  accepted set, slot reservations and upload limits stay intact. A reduction
+  can happen later, so its larger texture can occupy its slot longer.
+- **Uninstrumented comparison.** On map 500, use the first seven poses of
+  `map-500-texture-return.json`. Set `settle_ms` to 10000 on `far12` and
+  `rest12`, 6000 on `far6` and `rest6`. Give each `back` pose zero settle
+  time and `"burst": {"frames": 15, "fps": 60}`. The two builds drew the same
+  camera and jitter for every frame. All eleven grille tiles were below 80%
+  of their own settled sharpness for all 15 frames on 5b5f56b4eb after both
+  cuts. The new build had two such frames after 12 m and four after 6 m.
+  Across the picture, no stable tile had three or more extra soft frames.
+  This comparison uses tiles with sharpness above 2, less than 5% variation
+  in sharpness and less than 3 luma levels of variation between both builds'
+  initial and rested frames. Compare both bursts to the median of those four
+  references, skipping frames for a tile where either run differs in mean
+  luma by at least 3. Image readback slows the game. The frame counts do
+  not establish latency in milliseconds at play speed.
+- **Limits.** The trace also caught an old batch finishing after the next
+  cut. The new order cannot cancel transfers or hide the first low mip.
+  The captures used revision 96 content and an empty replay under Wine.
+  `tools/check texture-streaming` covers the dispatch point in the built
+  executable, including repeated cuts, scene changes, clear and reuse,
+  empty lists and 2048 requests. A live match and Windows remain untested.
+
 ### 3.142 A sun cascade's cached casters found by a table, not a walk of the frame before's list (written 2026-12-10, README patch 326) — PROVEN in the code and under Unicorn; the same lists as the game's in headless replays (0 mismatches); not played
 
 - **The split** (PROVEN, instructions read; `renderer-026g.md` 4.5). With r_use_csm_scrolling on (0xA71ACF, 1 in the image) stage_shadow_direct::execute (0x172E30) splits each cascade's casters after they are culled (the loop 0x17321E..0x1732D9, on the render thread; prepare_visibile_objects runs there too, or on the task pool behind 0x1F1D9A9, off, joined at 0x1731EB before the loop: patch 319's join). For cascade i the loop empties A (+94h + 800Ch x i) and B (+200C4h), then walks C (+400F4h, this frame's casters, sorted by renderer::sort_models 0x13C160) in order: is_cached_caster (0x172BF0, a pure read of the surface's model and material) refuses a moving or skinned caster, which goes to B (push_back 0x176000); a cached one is searched in D (+60124h, C of the frame before: the copy at 0x173D9B..0x173DD8) by `stlp_std::find` (0x1762E0: EAX the first, ESI the end, [esp+4] the surface; a dword compare, 4x unrolled, returning the first match or the end); found with its byte +4 0 (the caster lay inside the cascade's frustum the frame before), it is left out (the scroll of the cache keeps it); else it goes to A, drawn into the map and copied into the cache. Each list is a fixed_vector<caster_model,4096> (begin, end, capacity end, 4096 x 8 bytes; constructor 0x176080). The report's "against the previous cascade's list" (player-scaling) is the same cascade's list of the frame before; `r_csm_cull_in_previous_cascade` (0xA71A36) is another rule, in prepare_visibile_objects (0x17531C).
@@ -6327,3 +6463,45 @@ The owner, 2026-12-12 (revision 94), of the VSS "Firebird" (3390): "on firebird 
 - **The patch** (Rust `first_person_emission.rs`, `vostok/emission.rs`): a lohook at the top of the loop (`emission.surface` 0x1AB685, `mov edi,[edx]` / `mov ebx,[edi+38h]`) reads the entry's surface and, if it is not of the call's pass, exits to the loop's next entry (0x1AB727, EDX the iterator as at the site). The pass is one value of the module's (`Pass`): the world's for the stage's own call; a lohook right after the stage's `foreground_begin` (`emission.first_person` 0x1ABD96, the stage in EBX, opaque stage only) sets it to the first person's, calls `render_opaque_models` with the stage (`engine_render_opaque_models`, stdcall), and puts it back. A surface is the first person's by its model's foreground byte (+3Ch's +114h) or its own (+63h), the test of `render_forward_models` (0x1AB412) and patch 213 (`occlusion::Drawn`). The call binds its own targets and effects, as the forward models' first-person draw after it does (0x1ABD9A).
 - **What changes:** what is drawn in first person: the glow is on the gun, under the hands, at the gun's own angle and depth. A surface's emission is drawn once, in its own pass. Third person and the lobby (no foreground byte) are as before. Nothing a match computes.
 - **Seen** (2026-12-12, headless local games, revision 94 content, Rudnya evening, `uro_fov` 80 and the weapon view's defaults, the same spawn and inputs; `private/renders/lefty-animations/`): The Ferryman's Toll before, its inlay dark at the hip and a blue streak pulsing past the muzzle and, in the reload, beside the open barrels; after, the inlay's lines glow on the forend and barrels. The VSS "Firebird" before, no glow at all; after, its ember threads on the receiver and magazine. The TOZ-34 "Lefty" (no emission) and the plain TOZ-34 draw the same frames. **Not seen:** a third-person view, a night map, the 0.69d0 glowing paints (the Rem 700 "Soot" and the others, the same pass).
+
+### 3.148 The weapon's lens on a frame the world does not tick (written 2026-11-28, README patch 161) — PROVEN in the code and under Unicorn; not run in a game
+
+The owner, 2026-11-28: since revision 74, at a high frame rate the held gun is drawn for single frames
+at another angle and place ("a jumpy weapon"); at a lower frame rate it is not. Revision 74 gave
+everything held a projection of its own (patch 161's lens, `attachments-scopes.md`, "The projection"),
+and the lens was cleared at the start of every frame (`game.tick`, 0x1EC8EC) and set again by the
+camera in the world's tick.
+
+**What game::tick (0x1EC890) does on a frame.** Its clock is integer milliseconds
+(QueryPerformanceCounter x 1000 / frequency, 0x1EEA90). EDI is the step since the last frame
+(`[esp+10h] - [ebx+5854h]`, 0x1ECA40; 2000 at most). The world's tick (`game_world::tick` 0x1F77E0,
+vtable+8, called at 0x1ECBE1) runs only when EDI is not 0 or the game is paused (+52F0h, the pause's
+start, 0x1ED5EE): `0x1ECB69..0x1ECB79` jumps past it to 0x1ECBFF. The scene is drawn on every frame
+(`draw_scene` 0x1F7F0 at 0x1ECD57). The players' draws (player::mt_draw 0x2474A0, from the world's
+tick 0x1F7DCE or its tasks) put the gun into the scene's foreground. Their update_camera (0x1F3480,
+called at 0x247847) is where patch 161 samples the lens. A frame that comes under a millisecond after
+the last therefore draws the scene as the last tick left it, the gun in the same place, and no camera
+runs.
+
+**The fault.** On that frame the lens had already been cleared at `game.tick`, so the scene's draw
+command carried none (`weapon_view.submit`), and the foreground pass drew the gun at the world's
+projection. That is revision 73's angle: `uro_fov`, and the sight's zoom when aimed. Below 1000 frames
+a second such frames come only in bursts. Above it they are every other frame or more.
+
+**The fix.** The lens is the scene's as the last world tick left it. It is cleared at that tick's
+start (new site `weapon_view.world_tick`, 0x1F77EC, after game_world::tick's prologue:
+`mov eax,[ebp+10h]; mov edx,[ebp+8]`, six bytes), before its players are drawn. Every draw until the
+next tick takes it. A world tick without a first-person camera still leaves none, as before. The
+lens is still matched to its scene view: another view's command never takes it, and a new world's
+first tick clears it before any of its players are drawn.
+
+**Checked:** `check_attachments_026g.py` (`tools/check attachments`) runs frames as game::tick runs
+them. Each frame runs the `game.tick` site with every patch's handlers there, then game::tick's own
+code from 0x1ECA2D to 0x1ECBFF at a given clock (QueryPerformanceCounter and its frequency
+answered), then the world tick's site and the camera when the game ticked, then the scene's command.
+The game ticks the world at 1004, 1005 and 1009 ms, and not at a frame that follows within the same
+millisecond. Those frames draw the last tick's lens (32.5 degrees aimed), and a tick without a
+first-person camera leaves the world's. With the hook back at `game.tick` (revision 74), the three
+frames under a millisecond fail: they get the world's projection.
+
+**Not run:** a game.

@@ -2,7 +2,14 @@ use super::pitch::Pitch;
 use super::reflex::{Legs, LegsWhy};
 use super::hazards::ZoneSet;
 use super::tactics::StepOutPick;
-use super::*;
+use super::{
+    Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NO_WAY_KEEP_MS, NO_WAY_RETRY_MS, NodeId, Pace,
+    Pending, PlaceView, PlayKind, Pose, Route, RouteEnd, RouteFilter, RoutePress, Searching, Stuck, Tactics, Tuning,
+    Vec3, Walked, apart, body, carrier_strike, contact, crossing, escape, grenade_threat, jump_carry, key, kin, know,
+    lane_draw, long_kept, motor, pace, path, plays, reflex, stuck, tactics, threat, trap_react, traps, view_schedule,
+};
+#[cfg(test)]
+use super::{UnstickKind, arc, search, smoke, team, view, why};
 
 /// The own eye is led at most this far past its last decided tick
 /// (`CombatTuning::lead_own`): a tick, or two after a skipped one.

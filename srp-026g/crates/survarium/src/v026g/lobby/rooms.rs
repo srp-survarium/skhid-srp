@@ -142,9 +142,8 @@ pub const POOL_PAGES: u32 = POOL_BITS.div_ceil(POOL_PAGE_ROWS) as u32;
 pub const LIST_ROWS: usize = 31;
 /// The most members a room has: two sides of 10.
 pub const MEMBERS_MAX: usize = 20;
-/// The most cards a vote has: the lobby's own room's, every free-for-all
-/// version once (the owner's of 2026-12-08: "8 options for map voting");
-/// a room's pool draws four (the owner's of 2026-11-26), three before.
+/// Maximum ballot size for public matchmaking and the dedicated FFA room.
+/// Private rooms (including those with bots) deal at most four.
 pub const CARDS_MOST: usize = 8;
 /// The most rows of [`friend_rooms`] after its header: all a `91` holds
 /// (a friend list has 200 at most).
@@ -732,6 +731,8 @@ pub enum RoomCode {
 /// A room in [`room_list`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomRow {
+    /// A public bot match can exhaust the roster before all seats are taken.
+    pub bot_slots: Option<BotSlots>,
     pub key: u32,
     /// Its level: worked out from its players (the level its match would
     /// have now).
@@ -748,6 +749,12 @@ pub struct RoomRow {
     pub kind: RoomKind,
     /// The owner's name: the room's.
     pub name: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BotSlots {
+    pub bots: u8,
+    pub full: bool,
 }
 
 /// What a room is, two facts apart (the owner's of 2026-12-07: "allow with bots rooms without
@@ -897,9 +904,18 @@ pub enum Fit {
     Gear = 2,
 }
 
+/// Only mixed public votes need the boundary between the two rows.
+/// A server can have fewer than four ready bot maps.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct MixedBallot {
+    pub bots: u8,
+    pub bot_cards: u8,
+}
+
 /// The asker's room as [`room_state`] tells it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RoomView {
+    pub mixed: Option<MixedBallot>,
     pub key: u32,
     /// Its level: worked out from its players.
     pub level: u8,
@@ -1070,6 +1086,7 @@ fn rows_at(start: u32, names: Vec<String>) -> Result<ServerMessage, WireError> {
 /// - row `i` from 1, `place = ROOMS_LIST + i`, a room: `<key>;<level>;<max level>;
 ///   <size>;<players>;<phase>;<secs>;<map_id>;<pin>;<name>` (`pin`: [`RoomKind::number`]).
 ///
+/// Mixed rooms append `;<bots>;<roster full>`.
 /// At most `count − 1` rooms and [`LIST_ROWS`]; `total` counts them all.
 pub fn room_list(
     rooms: &[RoomRow],
@@ -1080,7 +1097,7 @@ pub fn room_list(
     let most = usize::from(count).saturating_sub(1).min(LIST_ROWS);
     let mut names = vec![format!("{ROOMS_VERSION};L;{total};{my_key}")];
     names.extend(rooms.iter().take(most).map(|room| {
-        format!(
+        let mut line = format!(
             "{};{};{};{};{};{};{};{};{};{}",
             room.key,
             room.level,
@@ -1092,7 +1109,11 @@ pub fn room_list(
             room.map_id.map_or(0, MapId::get),
             room.kind.number(),
             row_name(&room.name)
-        )
+        );
+        if let Some(slots) = room.bot_slots {
+            line.push_str(&format!(";{};{}", slots.bots, u8::from(slots.full)));
+        }
+        line
     }));
     rows_at(ROOMS_LIST, names)
 }
@@ -1154,6 +1175,9 @@ pub fn room_state(
         room.min_players,
         code as u8
     )];
+    if let Some(mixed) = room.mixed {
+        names[0].push_str(&format!(";{};{}", mixed.bots, mixed.bot_cards));
+    }
     names.extend(room.cards.iter().enumerate().map(|(index, card)| {
         format!(
             "C;{index};{};{};{};{}",
@@ -1414,6 +1438,9 @@ pub enum OfferKind {
     /// The kit a match would take can not play, and another preset that
     /// can fits ("Exit" or "Switch and enter").
     Unfit = 3,
+    /// Another room is busy but the player has no suitable saved preset.
+    /// They can change gear in the lobby or enter the empty room.
+    Manual = 4,
 }
 
 /// What the room of an offer is to the request ([`RoomOffer::about`]).
@@ -1427,13 +1454,16 @@ pub enum OfferRoom {
     /// with a place for the preset offered (the owner's of 2026-10-30):
     /// "Queue" (Play as it is) beside "Switch and enter".
     InsteadOfQueue = 1,
+    /// Play would put the party in an empty room. A different preset can
+    /// take the named room directly or wait in its queue.
+    InsteadOfEmpty { players: u8 } = 2,
+    QueueInsteadOfEmpty { players: u8 } = 3,
 }
 
 /// What [`room_offer`] says of a join (or Play).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RoomOffer {
-    /// The room (for Play, the one it would take, or the other bracket's
-    /// offered instead of its queue); 0: none.
+    /// The proposed room, or zero when there is no offer.
     pub key: u32,
     pub kind: OfferKind,
     /// 1 to [`PRESET_COUNT`] and its gear level; 0 and 0 for none.
@@ -1448,8 +1478,8 @@ pub struct RoomOffer {
 
 /// The answer to `3B 00 <ROOM_OFFER_BASE + asked>`, one row at that start:
 /// `S1;O;<key>;<kind>;<preset>;<level>;<gear>;<max level>;<about>` (the
-/// fields of [`RoomOffer`]; `about` since 2026-10-30, a movie before it
-/// reads only the first eight).
+/// fields of [`RoomOffer`]). Alternatives to an empty room append the
+/// proposed room's human count after `about` (2 to join, 3 to queue).
 pub fn room_offer(asked: u32, offer: &RoomOffer) -> Result<ServerMessage, WireError> {
     rows_at(
         ROOM_OFFER_BASE + asked.min(ROOM_KEY_MAX),
@@ -1458,6 +1488,12 @@ pub fn room_offer(asked: u32, offer: &RoomOffer) -> Result<ServerMessage, WireEr
 }
 
 fn offer_name(offer: &RoomOffer) -> String {
+    let about = match offer.about {
+        OfferRoom::Entered => "0".to_owned(),
+        OfferRoom::InsteadOfQueue => "1".to_owned(),
+        OfferRoom::InsteadOfEmpty { players } => format!("2;{players}"),
+        OfferRoom::QueueInsteadOfEmpty { players } => format!("3;{players}"),
+    };
     format!(
         "{ROOMS_VERSION};O;{};{};{};{};{};{};{}",
         offer.key,
@@ -1466,7 +1502,7 @@ fn offer_name(offer: &RoomOffer) -> String {
         offer.level,
         offer.gear,
         offer.max_level,
-        offer.about as u8
+        about
     )
 }
 

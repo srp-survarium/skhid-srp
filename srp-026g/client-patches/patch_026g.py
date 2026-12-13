@@ -2639,6 +2639,46 @@ ARTEFACTS_SIZES = (
 # first tick and picks nothing, nor does one pressed in their first second
 # (the owner, 2026-10-25: "I press 3 mid-fight to heal with the medkit, I
 # die, and I swap to my 3rd kit"; then: ignore them for 300 ms; 1 s since 2026-11-18).
+# The Rattle, artefact type 8 (patch 59 with the Sponge, README; client_patch.md
+# section 3.53; docs/notes/rattle.md): rattle_026g.asm's nine entries and
+# stubs, then the C code of rattle_026g.c and its constant data, in the
+# arena's block rattle.code; the C code's state (rt_g: the steps' pending
+# quiet) in rattle.state, zeroed. 0.20e left artefact_rattle_core's effect
+# as stubs (0.26g's vtable 0xA06124 too): the Rattle gets a vtable of its own
+# with an active of a duration, and quiets the sounds its carrier makes, for
+# others and for himself alike. Nine hooks, `call` or `jmp` to an entry:
+# - the artefact cook's case for type 8, `call 0x25FA10` at 0x25E72C:
+#   Rattle's constructor, then the Rattle's vtable and its config's numbers;
+# - on_player_sound_event 0x2A6470 (its entry, `mov eax,ecx / mov
+#   edx,[eax+3Ch]`; the feet, a jump's included, and the rustles) and
+#   on_landing's step (`call 0x23FBE0` at 0x1F3BB6): run with the player's
+#   steps' quiet pending;
+# - 0x657C0's point proxy (`call 0x64F80` at 0x65874): marked with that
+#   quiet (u16 at proxy+3Ah);
+# - play_sound_callback's point proxy (`call 0x65670` at 0x297F79): a fire
+#   state's marked with its weapon user's shot quiet;
+# - calculate_hdr_audio_frame (sound thread), its stores of a propagator's
+#   amplitude (`movss [esi+4Ch],xmm0` at 0x5CA37) and HDR loudness (`movss
+#   [esi+40h],xmm0` at 0x5C8BA): x the proxy's gain, + 20 log10 of it;
+# - the hud proxies of the same two (`call 0x65100` at 0x65803 and
+#   0x297F5E: one's own steps and shots in first person): marked as the
+#   point proxies.
+# The object grows from Rattle's 360h to RATTLE_OBJECT_SIZE (the cook's size
+# 0x25E7C9). No base relocation is under a site and no branch aims inside one.
+RATTLE_HOOKS = (
+    (0x25E72C, bytes.fromhex("e8df120000"), "rattle_construct", 0xE8),       # the cook's case for type 8
+    (0x2A6470, bytes.fromhex("8bc18b503c"), "rattle_steps", 0xE9),           # on_player_sound_event's entry
+    (0x1F3BB6, bytes.fromhex("e825c00400"), "rattle_landing", 0xE8),         # on_landing's step
+    (0x065874, bytes.fromhex("e807f7ffff"), "rattle_point", 0xE8),           # 0x657C0's point proxy
+    (0x297F79, bytes.fromhex("e8f2d6dcff"), "rattle_shot", 0xE8),            # play_sound_callback's point proxy
+    (0x05CA37, bytes.fromhex("f30f11464c"), "rattle_amplitude", 0xE9),       # a propagator's amplitude
+    (0x05C8BA, bytes.fromhex("f30f114640"), "rattle_loudness", 0xE9),        # its HDR loudness
+    (0x065803, bytes.fromhex("e8f8f8ffff"), "rattle_hud", 0xE8),             # 0x657C0's hud proxy
+    (0x297F5E, bytes.fromhex("e89dd1dcff"), "rattle_shot_hud", 0xE8),        # play_sound_callback's hud proxy
+)
+RATTLE_OBJECT_SIZE = 0x378                                                    # struct rattle (rattle_026g.c)
+RATTLE_SIZES = ((0x25E7C9, bytes.fromhex("b860030000"), b"\xB8" + struct.pack("<I", RATTLE_OBJECT_SIZE)),)
+
 MATCH_KEYS_HOOKS = (
     (0x25CD41, bytes.fromhex("837d1001" "0f85c2010000"), "match_keys_keyboard", 0xE9),   # on_keyboard_action: the kind
     (0x1F6845, bytes.fromhex("e8c6cf0300"), "match_keys_hud", 0xE8),          # the hud's constructor call
@@ -2946,6 +2986,19 @@ POSITION_PRECISION = (
     (0x163561, bytes.fromhex("6a36"), bytes.fromhex("6a29")),
     (0x162952 + 41, b"\x05", b"\x02"),
 )
+
+# create_targets passes its HDR colour format to new_rt for target 18,
+# $user$object_motion_vectors. R11G11B10_FLOAT loses negative velocities.
+# Use the engine's signed RGBA16_FLOAT format (10) on both feature paths.
+# push 10 / push 18 / pop edx / nop keeps the flags, the stack at the call
+# and EBP (the HDR format for the other targets) intact.
+SIGNED_OBJECT_MOTION = (0x163432, bytes.fromhex("55 ba12000000"), bytes.fromhex("6a0a 6a12 5a 90"))
+
+# effect_temporal_antialiasing::compile sets the colour write mask. Patch 347
+# copies this RGBA8 result to history before any later pass. temporal-aa@14
+# uses the alpha byte for depth, object coverage and its outline.
+TAA_HISTORY_RGBA = (0x1D6A71, bytes.fromhex("b007"), bytes.fromhex("b00f"))
+
 # Streamed textures one mip ahead (patch 327, README "Streamed textures one mip
 # ahead"; client_patch.md 3.141). The wanted mips of a streamed texture's
 # instance (0x1C8640, from update_wanted_mips 0x1C22CC) are
@@ -3080,6 +3133,25 @@ def weapon_camo_va(late_join):
 # {site VA: (kind, what, pops, why)}; pops and why for ABI only.
 SLOT, ENTRY, CALLEE, INLINE, ABI, JUMP = "slot", "entry", "callee", "inline", "abi", "jump"
 INSTALLS = {
+    # the Rattle, patch 59 (in `.srpx`)
+    0x25E72C: (CALLEE, "the artefact cook's construct, type 8's `call 0x25FA10` (Rattle's constructor, stdcall "
+                       "(memory, scene)): rattle_construct, the Rattle's vtable and numbers after it", None, None),
+    0x2A6470: (ENTRY, "player_equipment_sound_effect::on_player_sound_event (thiscall, the event; `ret 4`): "
+                      "rattle_steps, run with the player's steps' quiet pending", None, None),
+    0x1F3BB6: (CALLEE, "player::on_landing's step `call 0x23FBE0` (cl, edx, xmm0, four stack arguments; `ret "
+                       "10h`): rattle_landing, run with the steps' quiet pending", None, None),
+    0x065874: (CALLEE, "0x657C0's `call 0x64F80` (new_point_sound_instance_proxy, `ret 10h`): rattle_point, the "
+                       "new proxy marked with the pending quiet", None, None),
+    0x297F79: (CALLEE, "play_sound_callback's `call 0x65670` (emit_point_sound, `ret 8`): rattle_shot, a fire "
+                       "state's proxy marked with its user's shot quiet", None, None),
+    0x065803: (CALLEE, "0x657C0's `call 0x65100` (new_hud_sound_instance_proxy, eax the scene, `ret 10h`): "
+                       "rattle_hud, the new hud proxy marked with the pending quiet", None, None),
+    0x297F5E: (CALLEE, "play_sound_callback's `call 0x65100` (the user in first person, `ret 10h`): "
+                       "rattle_shot_hud, a fire state's hud proxy marked with its user's shot quiet", None, None),
+    0x05CA37: (JUMP, "calculate_hdr_audio_frame's `movss [esi+4Ch],xmm0` (a propagator's amplitude, sound "
+                     "thread): rattle_amplitude, x the proxy's gain", None, None),
+    0x05C8BA: (JUMP, "calculate_hdr_audio_frame's `movss [esi+40h],xmm0` (its HDR loudness): rattle_loudness, + "
+                     "20 log10(gain)", None, None),
     0x23B207: (CALLEE, "update_ui's update_player_icons, then the units' markers: icons", None, None),
     # the weapon kit, patch 68 (the Rust patch weapon_kit's one code hook)
     0x2F1771: (JUMP, "item_config_cook::translate_query 0x2F1750, its `call 0x2F2060` (esi the query's holder, edi "
@@ -3401,15 +3473,21 @@ INSTALLS[0x36015A] = (JUMP, "particle_emitter_instance::tick's box growth: parti
 # Patch 382 (the Rust patch vfs_path_crc's code hook, vfs_path_crc_026g.asm)
 INSTALLS[0x41FB0] = (ENTRY, "fs_new::path_crc32: vfs_path_crc skips separators and hashes the other bytes in one pass",
                     None, None)
+# Patch 383 (ogg_page_crc's code hook, ogg_page_crc_026g.asm)
+INSTALLS[0x3453F0] = (ENTRY, "ogg_page_checksum_set: eight bytes at a time, same page checksum", None, None)
 # Patch 220 (the Rust patch frustum_test's code hook, frustum_test_026g.asm)
 INSTALLS[0xF2BC0] = (ENTRY, "cuboid::test_inexact: frustum_test_inexact, four planes at a time, the same verdicts",
                      None, None)
 # Patch 356 (the Rust patch static_mesh_uv's code hook, static_mesh_uv_026g.asm)
 INSTALLS[0x16EC08] = (JUMP, "static_render_surface::load's XYZ/UV records: static_mesh_uv, two vertices at a time, "
                             "then the streaming factor at 0x16EC5F with the buffer in EAX", None, None)
+# Patch 388, the shared Vorbis cursor before a sound buffer refill.
+INSTALLS[0x660D8] = (JUMP, "ogg_utils::decompress: continue from a matching initialized cursor", None, None)
 # Patch 226 (the Rust patch locator_names, client_patch.md section 3.118): the IK solver's locator names
 INSTALLS[0x20B410] = (ENTRY, "fixed_string<32>::createf: locator_names_createf, \"%s\" and text without vsnprintf, "
                              "any other format the original's", None, None)
+# Patch 387, the signed output loop in ov_read_filter.
+INSTALLS[0x403BD2] = (JUMP, "ov_read_filter: pack signed 16-bit mono and stereo samples with SSE2", None, None)
 # Compound ray traversal (patch 264). The expanded frame is restored by the game's EBP epilogue.
 INSTALLS[0xA54A0] = (ENTRY, "btDbvt compound ray walk: reserve room for 128 pending node pointers", None, None)
 INSTALLS[0xA55EE] = (JUMP, "compound ray: initialize the local pointer array, then stock root push", None, None)
@@ -3419,6 +3497,11 @@ INSTALLS[0xA58F0] = (ENTRY, "compound convex sweep: start with 64 pending nodes 
 INSTALLS[0xA5A9A] = (JUMP, "compound convex sweep: release a replaced heap array after growth", None, None)
 INSTALLS[0xA5AEA] = (JUMP, "compound convex sweep: release a final heap array", None, None)
 INSTALLS[0x1FDF6] = (JUMP, "Scaleform command binding: retain the queued command before publication", None, None)
+
+# Stateless hi-Z stores in hiz_answers_026g.asm (patches 190 and 213).
+INSTALLS[0x1B7AB7] = (JUMP, "hi-Z: store the model answer, always visible in the foreground, then load the index", None, None)
+INSTALLS[0x1B8043] = (JUMP, "hi-Z: store the ambient light as visible", None, None)
+INSTALLS[0x1B81E3] = (JUMP, "hi-Z: store the environment probe as visible", None, None)
 
 # Patch 262 expands the triangle mesh node's two quantized bounds.
 INSTALLS[0xC3510] = (JUMP, "btQuantizedBvh::walkStacklessQuantizedTreeAgainstRay: expand the accepted node with SSE2, "
@@ -3546,7 +3629,21 @@ BODIES = {READ_ORDER_VA: READ_ORDER_SIZE}
 # review). The self-test fails a slot of ours with no such case, or a case
 # its script does not have (test_call_shapes).
 RESEARCH_CHECK = "check_research_026g.py"
+RATTLE_CHECK = "check_rattle_026g.py"
 INSTALLED_VTABLES = (
+    # The Rattle (patch 59): Rattle's artefact vtable with the active's seven
+    # slots of ours, as Spring's has them.
+    ("the Rattle's artefact", "rattle.code", "rt_vtable", 0xA06124, 36, 7, {
+        18: (RATTLE_CHECK, "driven: slot 18, fill_ui_info(info), through the hud's quick slot 0x23A25B"),
+        26: (RATTLE_CHECK, "driven: slot 26, serialize(writer, dumper), through generic_anomaly_core::serialize's "
+                           "loop 0x31B074"),
+        27: (RATTLE_CHECK, "driven: slot 27, deserialize(reader, a, b), through generic_anomaly_core::deserialize's "
+                           "loop 0x31B1A0"),
+        30: (RATTLE_CHECK, "driven: slot 30, tick_impl(dt, time), through artefact_base::tick 0x313200"),
+        32: (RATTLE_CHECK, "driven: slot 32, enable_active(time), through artefact_base::action 0x313300"),
+        34: (RATTLE_CHECK, "driven: slot 34, disable_active, through artefact_base::decrement_amount 0x313530"),
+        35: (RATTLE_CHECK, "driven: slot 35, active_effect_ended, through artefact_base::tick 0x313200"),
+    }),
     ("Distance detail's command", "detail.code", "detail_command_vtable", 0xA28658, 7, 1, {
         1: ("check_detail_026g.py", "driven: command execute through native integer Apply at 0x2612ef"),
     }),
@@ -3732,10 +3829,13 @@ ARENA_VA = 0xA42D000                            # weapon_camo_va + .srpw's three
 # the image's end, where the engine's arenas and the video driver take theirs
 # from what is free (memory-report.md).
 # The balance build also embeds the text, shot bank and joint curves.
-ARENA_LIMIT = 0x500000 if os.environ.get("SRP_LAB_TEMPLATE") else 0x400000
+ARENA_LIMIT = 0x540000 if os.environ.get("SRP_LAB_TEMPLATE") else 0x400000
 ArenaBlock = linker.ArenaBlock
 
 ARENA = (
+    # the Rattle, patch 59: the asm's nine entries and stubs, then the C code
+    ArenaBlock("rattle.code", "code", 0x1000, ("rattle_026g.asm", "rattle_026g.c")),
+    ArenaBlock("rattle.state", "state", 0x10, ("rattle_026g.c",)),                  # rt_g: the steps' quiet
     ArenaBlock("bullet_bounds.code", "code", 0x1000, ("bullet_bounds_026g.asm",)),
     ArenaBlock("match_stat_map.code", "code", 0x10, ("match_stat_map_026g.asm",)),
     ArenaBlock("startup_clock.code", "code", 0x10, ("startup_clock_026g.asm",)),
@@ -4586,7 +4686,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             sites.append((site[0], site[0] + len(site[1])))
         # A jump table's address for another: its relocation stays.
         patch(data, *KICK_TO_LOBBY)
-        for site in ARTEFACTS_SIZES:
+        for site in ARTEFACTS_SIZES + RATTLE_SIZES:
             patch(data, *site)
             sites.append((site[0], site[0] + len(site[1])))
         patch(data, *REPLAY_REATTACH_THUNK)
@@ -4996,7 +5096,7 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
             # hook's target taken from the link by its symbol.
             if linked is not None:
                 patch(data, *REPLAY_OPEN_RESULT)
-                for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
+                for va, expected, symbol, opcode in RESEARCH_HOOKS + ARTEFACTS_HOOKS + RATTLE_HOOKS + MATCH_KEYS_HOOKS + HIDE_UI_HOOKS \
                         + KILL_FEED_HOOKS + WEIGHT_UI_HOOKS + AMBIENT_021_HOOKS + BULLET_BOUNDS_HOOKS \
                         + STARTUP_CLOCK_HOOKS + OVERLAP_PAIRS_HOOKS + MATCH_STAT_MAP_HOOKS + AUDIO_DEVICE_HOOKS + WORLD_SECTIONS_HOOKS + DETAIL_HOOKS \
                         + ANISOTROPY_HOOKS + THREAD_STACK_HOOKS + STREAMING_FACTOR_RANK_HOOKS + VORBIS_WORD_HOOKS + rust_hooks(original):
@@ -5027,6 +5127,8 @@ def build_image(original, mode, code=None, server=None, late_join=None, revision
                 patch(data, *GRASS_SORT_ORDER)
                 for change in POSITION_PRECISION:
                     patch(data, *change)
+                patch(data, *SIGNED_OBJECT_MOTION)
+                patch(data, *TAA_HISTORY_RGBA)
                 patch(data, *STREAMING_MIP_AHEAD)
                 for change in AMP_SERVER_NOT_MADE:
                     patch(data, *change)

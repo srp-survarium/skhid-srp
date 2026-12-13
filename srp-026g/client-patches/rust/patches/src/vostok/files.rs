@@ -87,14 +87,15 @@ impl File {
         File::create(path, GENERIC_READ, OPEN_EXISTING)
     }
 
-    /// Create only if absent. Never truncate another editor's file.
-    pub fn create_new(path: Path) -> Option<File> {
-        File::create(path, GENERIC_WRITE, CREATE_NEW)
-    }
-
     /// The file made anew (emptied when it was there), for writing.
     pub fn create_always(path: Path) -> Option<File> {
         File::create(path, GENERIC_WRITE, CREATE_ALWAYS)
+    }
+
+    /// A new, empty file, for writing; none when a file has the name (or it
+    /// cannot be made).
+    pub fn create_new(path: Path) -> Option<File> {
+        File::create(path, GENERIC_WRITE, CREATE_NEW)
     }
 
     fn create(path: Path, access: u32, disposition: u32) -> Option<File> {
@@ -104,7 +105,7 @@ impl File {
             (raw::engine_create_file_a)(path.ptr(), access, FILE_SHARE_READ, null_mut(), disposition,
                                         FILE_ATTRIBUTE_NORMAL, null_mut())
         };
-        (handle as usize != INVALID).then_some(File(handle))
+        (handle as usize != INVALID).then(|| File(handle))
     }
 
     /// Reads up to `into.len()` bytes: how many it read, none when ReadFile
@@ -265,7 +266,7 @@ impl Find {
         // SAFETY: the exe's import, a NUL-ended pattern, `data` the 320
         // bytes of a WIN32_FIND_DATAA.
         let handle = unsafe { (raw::engine_find_first_file_a)(pattern.ptr(), data.0.as_mut_ptr().cast()) };
-        (handle as usize != INVALID).then_some(Find(handle))
+        (handle as usize != INVALID).then(|| Find(handle))
     }
 
     /// The next name, in `data`: whether there was one.

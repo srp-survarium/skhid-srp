@@ -12,7 +12,7 @@
 //! - Every game reads it where an input is applied ([`on_filter`]): the death
 //!   it is for is the one the victim is dead of at that input's tick. Each
 //!   place's [`Mark`] plays it once a death, at the next step ([`after_step`]):
-//!   the sound at the corpse as that game draws it.
+//!   the same take in every game, at the corpse as that game draws it.
 //! - The dead player's own game: its [`View`] black while the sound plays, then
 //!   black with the game's sounds cut (patch 144's general pass gives every
 //!   scene but the music's 0, the voice chat is outside the engine), while
@@ -173,47 +173,91 @@ pub fn on_filter(player: &Player<'_>, thread: &Thread) {
     }
 }
 
-/// 0.21's death sound as others heard it, at the body: its body fall and
-/// male scream at once, each one of its takes at random, gone by 5 m and 9 m
-/// (sounds/composite/<this>.composite_sound, pack death-sound-021d).
-const DEATH_SOUND: &core::ffi::CStr = c"animations/death_animation_021d_m";
+/// The singles in death-sound-021d@7. Its composite would draw again on
+/// each listener's machine. All five singles have the same 9 m preset.
+const TAKES: [&core::ffi::CStr; 5] = [
+    c"animations/death/v021d/scream_01_m",
+    c"animations/death/v021d/scream_02_m",
+    c"animations/death/v021d/scream_03_m",
+    c"animations/death/v021d/scream_04_m",
+    c"animations/death/v069d/bm_01/death/death_05",
+];
 
-/// The death sound: asked for at the first match step, kept for the process.
-enum Load {
-    Unasked,
-    Asked,
-    Ready(Emitter),
-    /// Not in the game's data: no sound this session.
-    Missing,
+/// Keep the collection's weights: 97 of 400 for each scream, the last
+/// 12 (3%) for the Black Market line.
+fn take(draw: u32) -> usize {
+    ((draw % 400) / 97) as usize
 }
 
-static SOUND: Lock<Load> = Lock::new(Load::Unasked);
+/// The match, victim and life are shared even when the shooter, pose,
+/// frame time or order of notices differs. Mix before reducing so regular
+/// respawn intervals don't restrict the choice (as in free_for_all::turn).
+fn death_take(seed: u32, place: Place, death: DeathKey) -> usize {
+    const PLACE_MIX: u32 = 0x9e37 << 16 | 0x79b9;
+    const MIX_A: u32 = 0x7feb << 16 | 0x352d;
+    const MIX_B: u32 = 0x846c << 16 | 0xa68b;
+    let mut x = seed ^ death.0.wrapping_add(u32::from(place.get()).wrapping_mul(PLACE_MIX));
+    x = (x ^ (x >> 16)).wrapping_mul(MIX_A);
+    x = (x ^ (x >> 15)).wrapping_mul(MIX_B);
+    take(x ^ (x >> 16))
+}
+
+/// Ask once at the first match step and keep the emitters for the process.
+/// A pending or missing take stays silent, never substituted locally.
+enum Sounds {
+    Unasked,
+    Requested([Option<Emitter>; TAKES.len()]),
+}
+
+static SOUNDS: Lock<Sounds> = Lock::new(Sounds::Unasked);
+
+/// Each take has its own callback tag. Queries may finish in any order.
+fn requests() -> impl Iterator<Item = (Serial, &'static core::ffi::CStr)> {
+    core::iter::successors(Some(Serial::FIRST), |s| Some(s.next())).zip(TAKES)
+}
+
+fn play(thread: &Thread, world: &GameWorld<'_>, place: Place, death: DeathKey, point: Option<WorldPoint>) {
+    let event = [Text("corpse_shot_dark: place "), Dec(u32::from(place.get())), Text("'s corpse shot (death "),
+                 Dec(death.0), Text("), ")];
+    let (Some(point), Some(id)) = (point, world.match_id()) else {
+        log::parts(&[&event, &[Text("no matching body or match")]]);
+        return;
+    };
+    let index = death_take(id.get(), place, death);
+    let outcome = SOUNDS.with(thread, |sounds| {
+        if let Sounds::Requested(takes) = sounds && let Some(sound) = &takes[index] {
+            world.play_sound_at(sound, point);
+            "played take "
+        } else {
+            "unavailable take "
+        }
+    });
+    log::parts(&[&event, &[Text(outcome), Dec(index as u32)]]);
+}
 
 /// Patch 76's step, after the simulation's move, at its time `now`: each
 /// place told of plays the sound at its corpse's skull as this game draws
 /// it (`skull`; none drawn, none played), and the local player's view.
 pub fn after_step(thread: &Thread, world: &GameWorld<'_>, now: f32, own: Own,
                   skull: impl Fn(Place, DeathKey) -> Option<Vec3>) {
-    let ask = SOUND.with(thread, |load| match load {
-        Load::Unasked => {
-            *load = Load::Asked;
+    let ask = SOUNDS.with(thread, |sounds| match sounds {
+        Sounds::Unasked => {
+            *sounds = Sounds::Requested([const { None }; TAKES.len()]);
             true
         }
-        Load::Asked | Load::Ready(_) | Load::Missing => false,
+        Sounds::Requested(_) => false,
     });
     if ask {
-        resources::query_composite(thread, DEATH_SOUND, Serial::FIRST, crate::vostok::corpse_shot_dark_on_loaded_entry());
+        for (serial, path) in requests() {
+            resources::query_track(thread, path, serial, crate::vostok::corpse_shot_dark_on_loaded_entry());
+        }
     }
     let mut marks = MARKS.get(thread);
     for (place, at) in marks.iter_mut().enumerate() {
         let (next, sound) = mark(*at, Event::Step(now));
         if let (true, Mark::Heard { death, .. }, Some(place)) = (sound, next, Place::new(place as u8)) {
             let point = skull(place, death).and_then(|s| WorldPoint::parse([s.x, s.y, s.z]));
-            log::line(&[Text("corpse_shot_dark: place "), Dec(u32::from(place.get())), Text("'s corpse shot (death "),
-                        Dec(death.0), Text(if point.is_some() { "), its sound played" } else { "), not drawn here" })]);
-            if let Some(point) = point {
-                SOUND.with(thread, |load| if let Load::Ready(sound) = load { world.play_sound_at(sound, point) });
-            }
+            play(thread, world, place, death, point);
         }
         *at = next;
     }
@@ -221,13 +265,16 @@ pub fn after_step(thread: &Thread, world: &GameWorld<'_>, now: f32, own: Own,
     VIEW.set(thread, view(own, &marks, now));
 }
 
-/// The death sound's query came back (on the game's thread, which asked).
+/// A take arrived on the game thread.
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
-    let Arrived::Track(_, sound) = results.arrived(tag) else { return };
+    let Arrived::Track(serial, sound) = results.arrived(tag) else { return };
+    let Some(index) = requests().position(|(s, _)| s == serial) else { return };
     let missing = sound.is_none();
-    SOUND.with(results.thread(), |load| *load = sound.map_or(Load::Missing, Load::Ready));
+    SOUNDS.with(results.thread(), |sounds| {
+        if let Sounds::Requested(takes) = sounds { takes[index] = sound; }
+    });
     if missing {
-        log::line(&[Text("corpse_shot_dark: the death sound did not load; corpse shots are silent this session")]);
+        log::line(&[Text("corpse_shot_dark: failed to load take "), Dec(index as u32)]);
     }
 }
 
@@ -268,6 +315,27 @@ mod tests {
     use super::*;
 
     const K: DeathKey = DeathKey(7);
+
+    #[test]
+    fn four_equal_screams_and_three_percent_for_the_line() {
+        let mut counts = [0; TAKES.len()];
+        for draw in 0..400 {
+            counts[take(draw)] += 1;
+        }
+        assert_eq!(counts, [97, 97, 97, 97, 12]);
+    }
+
+    #[test]
+    fn the_match_place_and_life_choose_the_same_take_in_any_order() {
+        let victim = Place::new(0).unwrap();
+        let life = DeathKey(1000);
+        assert_eq!(death_take(123, victim, life), 2);
+        assert_eq!(death_take(124, victim, life), 0);
+        assert_eq!(death_take(123, Place::new(3).unwrap(), life), 1);
+        assert_eq!(death_take(123, victim, DeathKey(3500)), 3);
+        assert_eq!(death_take(123, victim, DeathKey(16500)), 4);
+        assert_eq!(death_take(123, victim, life), 2);
+    }
 
     #[test]
     fn one_sound_a_death_and_dark_from_its_end_until_one_lives_again() {

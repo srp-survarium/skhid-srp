@@ -65,11 +65,11 @@ pub fn base(weapon: &impl Config, stat: Stat) -> Option<f32> {
 
 impl Stat {
     pub fn for_gun(self) -> bool {
-        self <= Self::CrouchRecoil || self.motion() || self.pattern()
+        self <= Self::CrouchRecoil || self.motion() || self.pattern() || self >= Self::SideLimit
     }
 
     pub fn pattern(self) -> bool {
-        self >= Self::RecoilVersion
+        (Self::RecoilVersion..=Self::V2AimZoomSpread).contains(&self)
     }
 
     pub fn motion(self) -> bool {

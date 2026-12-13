@@ -43,7 +43,16 @@ pub fn modes() -> impl Iterator<Item = (Aim, [Stat; 6], [Stat; 3], [Stat; 2])> {
 
 impl Stat {
     pub fn profile_value(self) -> bool {
-        self >= Self::V2HipP
+        (Self::V2HipP..=Self::V2AimZoomSpread).contains(&self)
+    }
+
+    pub fn growth_for_limit(self) -> Option<Stat> {
+        match self {
+            Self::TopGrowthLimit => Some(Self::TopGrowth),
+            Self::LeftGrowthLimit => Some(Self::LeftGrowth),
+            Self::RightGrowthLimit => Some(Self::RightGrowth),
+            _ => None,
+        }
     }
 
     pub fn index_limit(self) -> u8 {
@@ -95,7 +104,8 @@ impl RecoilMode {
             Self::V2 if matches!(
                 stat,
                 Recoil | TopMin | TopMax | LeftMin | LeftMax | RightMin | RightMax
-                    | PidP | PidI | PidD | RecoilDelay | KickTime | RecoilLimit
+                    | PidP | PidI | PidD | RecoilDelay | KickTime | RecoilLimit | SideLimit | ShakeLimit
+                    | TopGrowth | TopGrowthLimit | LeftGrowth | LeftGrowthLimit | RightGrowth | RightGrowthLimit
                     | FirstShot | FirstShotAfter | AimedRecoil | CrouchRecoil | ShakeMin | ShakeMax
             ) => Some(Self::V1),
             _ => None,

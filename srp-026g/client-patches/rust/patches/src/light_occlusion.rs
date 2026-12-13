@@ -81,18 +81,6 @@ impl Streaks {
 
 static STREAKS: Lock<Streaks> = Lock::new(Streaks::NONE);
 
-/// `hiz.probe_answer`: an environment probe is stored visible.
-pub fn on_probe_answer(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    occlusion::store(ctx, Answer::Visible);
-    Flow::Continue
-}
-
-/// `hiz.ambient_light_answer`: an ambient light is stored visible.
-pub fn on_ambient_light_answer(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    occlusion::store(ctx, Answer::Visible);
-    Flow::Continue
-}
-
 /// `hiz.light_answer`: a light is stored occluded only at the end of its
 /// streak's `OCCLUDED_ANSWERS`.
 pub fn on_light_answer(ctx: &mut Context<'_>) -> Flow<NoExit> {

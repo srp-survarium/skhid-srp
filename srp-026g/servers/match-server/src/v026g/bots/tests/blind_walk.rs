@@ -20,8 +20,7 @@ fn blind_walk_after_a_mid_air_world() {
         return;
     };
     let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name("level_04/day_4"))).unwrap();
-    let links = Tuning::default().off_mesh_links();
-    let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+    let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
     let kin = Kinematics::default();
     let mut track = BodyTrack::default();
     let feet = Vec3::new(-50.24, 4.17, 31.32);

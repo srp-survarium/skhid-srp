@@ -4,7 +4,7 @@
 //! recordings hold a bolt action's first shot a median 0.95 / 1.6 / 2.5 / 3.35 s after the aim went down at 0-20 / 20-40 /
 //! 40-80 / 80+ m (the VSK-94 0.4 / 1.05 / 2.75 / 3.75 s), the longer the farther. The bots' wander is stationary (`wander_deg`
 //! at a tick and at ten seconds), so waiting gains them nothing. Two parts, both on in the game for the guns with a scope ([`Settle`], [`SettleGuns`]; the
-//! switch `combat.settle`, `all_off.json` keeps it off):
+//! switch `combat.settle`, `tuning/all_off/` keeps it off):
 //!
 //! - **the wander settles**: its spread goes from the skill's `wander_deg` at the moment the target is taken to the skill's
 //!   `settled_wander_deg` with the time constant `settle_tau_s` (a pair each, skill 0 to 1: the dial; skill 1 settles to about

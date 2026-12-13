@@ -62,7 +62,7 @@ import struct
 import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE, UC_HOOK_MEM_READ, UC_HOOK_MEM_WRITE
-from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EIP,
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_EDI, UC_X86_REG_EIP,
                                UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_FPCW, UC_X86_REG_FPSW)
 
 import patch_026g as base
@@ -418,6 +418,9 @@ class Machine:
         emu.mem_write(EDGE, bytes(memory.edge))
         emu.mem_map(STACK - 0x10000, 0x20000, UC_PROT_ALL)
         emu.mem_map(STOP, 0x1000, UC_PROT_ALL)
+        # The dispatch history lock uses GetCurrentThreadId here and during clear.
+        emu.mem_write(STOP + 0x10, bytes.fromhex("b8 01 00 00 00 c3"))
+        emu.mem_write(0x870118, struct.pack("<I", STOP + 0x10))
         self.counted = 0
         self.counting = None
 
@@ -520,11 +523,111 @@ def differences(before, after):
     return out
 
 
+def ordered_removals(original, patched):
+    # A surviving owner collides with a in the filter. A queued key repeats
+    # and the matches on one list appear in a different order than the queue.
+    def bucket(owner):
+        return ((owner * 0x9E3779B1) & 0xFFFFFFFF) >> 22
+
+    a, b = 16, 32
+    other = next(x for x in range(48, 1 << 20, 16) if bucket(x) == bucket(a))
+    for queue in ([], [a], [b, a, b], [a, b], [48, 64, 80], [a] * 40 + [b]):
+        memory = Memory(260)
+        # Include the high bit of a full batch, then a short final batch.
+        lists = [(other,) * 6] * 31 + [
+            (other, other, a, b, b, a), (b, a, b, a, b, a), (other,) * 6, (a,) * 6,
+        ]
+        at = scene(memory, textures=len(lists), records=0, special=0.0, share=0.0, each=6)
+        for t, owners in enumerate(lists):
+            for record, owner in zip(reversed(memory.records[6 * t:6 * t + 6]), owners, strict=True):
+                memory.word(memory.get(record) + 4, owner)
+                memory.word(record + 8, owner)
+        keys = memory.alloc(4 * max(1, len(queue)))
+        for n, owner in enumerate(queue):
+            memory.word(keys + 4 * n, owner)
+        memory.word(at + SCENE_REMOVALS, keys)
+        memory.word(at + SCENE_REMOVALS + 4, keys + len(queue) * 4)
+        states = []
+        for exe in (original, patched):
+            machine = Machine(exe, memory)
+            machine.call(REMOVE, 0, argument=at)
+            states.append(machine.memory())
+        assert states[0] == states[1], (queue, differences(states[0][0], states[1][0]))
+    print("Pending owners: empty, duplicates, collisions, retained prefix and adjacent frees in both orders: PASS")
+
+
+def cut_dispatch(patched):
+    """Run the count, dispatch hook and empty branch in process_streaming.
+    Each marker fills the whole request so a partial swap also fails."""
+    memory = Memory(2049)
+    at = scene(memory, 0, 0, False)
+    first, vector = memory.alloc(0x64 * 2048), at + 0x98054C
+    machine = Machine(patched, memory)
+    m = machine.emu
+    for target in (0x154430, 0x1548D3):
+        m.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), begin=target, end=target)
+
+    def row(i, old, new, fmt=0x46, layers=1):
+        block = bytearray([i & 255] * 0x64)
+        struct.pack_into("<III", block, 0, i, old, new)
+        w, r = 2 << new, 2 << old
+        struct.pack_into("<6I", block, 0x14, layers, fmt, w, w, r, r)
+        return bytes(block)
+
+    def run(x, rows=(), swaps=(), key=vector):
+        table = b"".join(rows)
+        m.mem_write(key, struct.pack("<II", first, first + len(table)))
+        m.mem_write(first - 4, b"left" + table + b"tail")
+        m.mem_write(STACK + 0x110, struct.pack("<fff", x, 12.5, 1.0))
+        m.mem_write(at + 0x2AE1B8, b"\x01")
+        registers = {UC_X86_REG_EDI: at, UC_X86_REG_ESI: key, UC_X86_REG_EBP: STACK + 0x100,
+                     UC_X86_REG_ESP: STACK, UC_X86_REG_EBX: len(rows), UC_X86_REG_EDX: 0}
+        for reg, value in registers.items():
+            m.reg_write(reg, value)
+        m.emu_start(0x15441E, STOP, count=3_000_000)
+        assert m.reg_read(UC_X86_REG_EIP) == (0x154430 if rows else 0x1548D3)
+        assert all(m.reg_read(reg) == value for reg, value in registers.items())
+        assert m.mem_read(at + 0x2AE1B8, 1) == b"\0"
+        expected = list(rows)
+        for a, b in swaps:
+            expected[a], expected[b] = expected[b], expected[a]
+        assert m.mem_read(first - 4, len(table) + 8) == b"left" + b"".join(expected) + b"tail", (x, len(rows), swaps)
+
+    batch = [row(0, 9, 8), row(1, 8, 9), row(2, 9, 8), row(3, 5, 6), row(4, 5, 7), row(5, 5, 7, 0x4C)]
+    run(0, batch)                           # first launch
+    run(2, batch)
+    run(2, batch)                           # exactly two metres
+    run(14)                                 # cut detected on an empty dispatch
+    run(14, batch, [(0, 4), (2, 5)])        # answer for the new eye
+    run(14, batch)                          # consumed once
+    run(2, batch)
+    run(14, batch)                          # cut again while the old answer arrives
+    run(14)
+    run(14, batch)                          # an empty answer also consumes the cut
+    run(2)
+    run(2, batch, key=vector + 16)          # another scene
+    run(14)
+    run(2)
+    machine.clear(at, memory.alloc(4))
+    run(2, batch)                           # a new match reuses the address
+    run(14)
+    run(14, batch[:1] + batch[-2:])         # already fits in four uploads
+    run(2)
+    run(2, [row(0, 6, 5)] * 4 + [row(1, 5, 7)])  # more work than the reduction
+    run(14)
+    run(14, [row(0, 9, 8)] * 4 + [row(1, 5, 7, layers=2), row(2, 5, 7, fmt=0)])
+    run(2)
+    full = [row(i, 9, 8) for i in range(2040)] + [row(i, 5, 7) for i in range(2040, 2048)]
+    run(2, full, [(i, 2040 + i) for i in range(4)])
+    print("Streaming dispatch after camera cuts, including empty, stale and full batches: PASS")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
     late_join = open(base.late_join_bin(), "rb").read()
     patched, _ = base.build(original, "section", code, None, late_join)
+    cut_dispatch(patched)
     checks = 0
 
     def updated(memory, at, control=0x27F, what=None):
@@ -580,6 +683,8 @@ def main():
         assert states[0][0] != bytes(memory.data), "the original writes the records"
         assert states[1] == (bytes(memory.data), bytes(memory.edge)), (waiting, "the build writes nothing")
     print("update_streaming_data: 4 scenes with a texture in flight or loaded, the build writes nothing")
+
+    ordered_removals(original, patched)
 
     # The pending removals: every record of the owners to remove leaves every list, onto the pool;
     # then the update over what is left (the last four: enough records for the pool's walk).

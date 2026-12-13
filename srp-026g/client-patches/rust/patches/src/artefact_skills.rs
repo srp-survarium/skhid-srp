@@ -578,6 +578,31 @@ pub fn on_shared_protection(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Only the logic thread visits the pools of a damage model. Kit, team
+/// and place selection stay fixed during this one walk. Any standalone
+/// call, including one after an empty walk, must consult the live roster.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pools {
+    Outside,
+    Candidates(srp_validate::Places),
+}
+
+impl crate::vostok::GateState for Pools {
+    const INACTIVE: Self = Self::Candidates(srp_validate::Places::EMPTY);
+    const FIRST_CALL: Option<Self> = Some(Self::Outside);
+}
+
+pub fn on_begin_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let scope = artefact_skills::resonance_candidates(ctx).map_or(Pools::Outside, Pools::Candidates);
+    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (scope, ()));
+    Flow::Continue
+}
+
+pub fn on_end_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (Pools::Outside, ()));
+    Flow::Continue
+}
+
 /// Resonance at a part's regeneration tick (0x32A53F, before patch 94's): the shared Lifebones.
 pub fn on_shared_regeneration(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::shared_regeneration(ctx);
@@ -810,8 +835,17 @@ mod tests {
         assert_eq!([line(Standard, 3, 0), line(Standard, 3, 49_999)], [750_000.0, 799_999.0]);
         assert_eq!([line(Standard, 2, 50_000), line(Standard, 2, 249_999)], [800_000.0, 999_999.0]);
         assert_eq!([line(Standard, 1, 250_000), line(Standard, 0, 250_000)], [1_000_000.0, 1_250_000.0]);
-        // A first use whose instant is further than its step: its level until the line reaches it.
-        assert_eq!(line(Master, 5, 36_250), 820_125.0);
+        // At 90% the fifth use returns at 820125 mod 125000 = 70125 ms.
+        // At 36250 ms the line is still 33875 ms short of the fourth level.
+        assert_eq!(line(Master, 5, 36_250), 786_250.0);
+        let five = ArtefactWear::new(5);
+        let before = one.restored(five, Master, GameTime(70_124), 33_874);
+        assert_eq!((before.uses(), line(Master, before.uses(), 70_124)), (5, 820_124.0));
+        let after = one.restored(before, Master, GameTime(70_125), 1);
+        assert_eq!((after.uses(), line(Master, after.uses(), 70_125)), (4, 820_125.0));
+        // Spend it again immediately. The next return is a whole period away,
+        // so the display stays at the fifth level until the line catches up.
+        assert_eq!(one.line(five, Master, GameTime(70_125)), 738_112.0 / 1_250_000.0);
         // Ticked and shown together, the line only climbs, and to full.
         let (mut uses, mut shown) = (3, 0.0);
         for now in (50..=500_000).step_by(50) {

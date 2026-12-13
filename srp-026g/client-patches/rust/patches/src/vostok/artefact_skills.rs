@@ -841,6 +841,26 @@ fn regeneration_values(record: raw::LifeboneRegeneration) -> LifeboneRegeneratio
     }
 }
 
+/// A damage model update loops over one player's pools. Only allies with
+/// Resonance can share a passive Lifebone. Keep just their vector indices
+/// across the loop, never players, inventory references or effect values.
+pub fn resonance_candidates(ctx: &Context<'_>) -> Option<srp_validate::Places> {
+    // SAFETY: EAX at the loop head is the live damage model from the caller.
+    let model = unsafe { raw::site::artefact_begin_pools::model(ctx) }?;
+    // SAFETY: the model is bound to the player for the whole update.
+    let player = unsafe { model.owner() }?;
+    // SAFETY: the player holds its world during the tick.
+    let roster = Roster::of(ctx.thread(), unsafe { player.world_core() });
+    let ally = Player::new(ctx.thread(), player).allies();
+    let mut candidates = srp_validate::Places::EMPTY;
+    for (place, carrier) in roster.indexed() {
+        if ally(carrier) && skills(carrier.get()).reach(Phase::Passive).is_some() {
+            candidates = candidates.with(place);
+        }
+    }
+    Some(candidates)
+}
+
 /// Resonance at a part's regeneration tick (body_part::regenerate 0x32A53F, after its own
 /// modifiers, before patch 94's): each shared Lifebone's record for the part, as its own
 /// regeneration modifier does. EAX the delay, the frame's rate and limit.
@@ -857,6 +877,10 @@ pub fn shared_regeneration(ctx: &mut Context<'_>) {
             return;
         };
         let roster = Roster::of(ctx.thread(), recipient.world_core());
+        let roster = match super::artefact_skills_gate_Pools.read(ctx.thread()) {
+            crate::artefact_skills::Pools::Outside => roster,
+            crate::artefact_skills::Pools::Candidates(places) => roster.restricted(places),
+        };
         let (passives, _) = shared(roster, Player::new(ctx.thread(), recipient), Kind::Lifebone);
         let part = pool.name() as *const u8;
         let mut tick = None;

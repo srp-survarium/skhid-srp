@@ -36,7 +36,7 @@ use crate::vostok::technical_dead_man::FrameEnd;
 use crate::vostok::weapon_lab::{self as native, Core, Dictionary, Gun, PlaceTick};
 use crate::vostok::{self, Context, Flow, GameCell, Lock, NoExit, OptionsRead, Thread};
 
-use apply::{Change, Values, apply};
+use apply::{Change, Values};
 use bases::{Data, base};
 use guns::Guns;
 use lab::{Action, Event, Lab, Save};
@@ -192,7 +192,7 @@ fn bring(thread: &Thread, gun: &Gun<'_>, version: Version, table: &Table, fit: b
         // the very controller that belongs to the loaded table.
         let reset = fit && known.pattern.is_some() != pattern.is_some();
         known.pattern = pattern;
-        Some((apply(&known.built, changes(table, &data, weapon)), reset))
+        Some((apply::under(&known.built, table, weapon, changes(table, &data, weapon)), reset))
     });
     if let Some((values, reset)) = written {
         if reset { gun.reset_recoil(); }

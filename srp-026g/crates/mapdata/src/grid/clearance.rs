@@ -124,7 +124,7 @@ mod tests {
     }
 
     fn grid(tris: &[Triangle]) -> WalkGrid {
-        WalkGrid::build(tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() }).with_wall_clearance(tris)
+        WalkGrid::build(tris, AREA, 0.25, Body::default()).with_wall_clearance(tris)
     }
 
     fn at(grid: &WalkGrid, x: f32) -> Option<f32> {
@@ -173,7 +173,7 @@ mod tests {
         let mut tris = floor();
         tris.extend(wall(5.0, 0.0, 2.4));
         let with = grid(&tris);
-        let without = WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, ..Body::default() });
+        let without = WalkGrid::build(&tris, AREA, 0.25, Body::default());
         assert_eq!(with.len(), without.len());
         assert_eq!(with.digest(), without.digest());
     }

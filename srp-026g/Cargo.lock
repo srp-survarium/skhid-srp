@@ -863,6 +863,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sponge"
+version = "0.1.0"
+
+[[package]]
 name = "srp"
 version = "0.1.0"
 dependencies = [
@@ -894,7 +898,9 @@ dependencies = [
  "artefact-hunt-rule",
  "catch-battery-rule",
  "quick-order",
+ "recoil",
  "second-sight",
+ "sponge",
  "survarium",
  "technical-skills",
  "weapon-lab",

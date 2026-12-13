@@ -649,6 +649,7 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
             if let Some(formed) = ctx.registry.formed(game.id) {
                 game.sync_roster(formed, now);
             }
+            game.refresh_held_places(&ctx.registry);
             for account_id in ctx.registry.take_removals(game.id) {
                 game.remove_by_admin(account_id, now);
             }
@@ -1284,6 +1285,7 @@ impl Server {
             if let Some(formed) = self.registry.formed(game.id) {
                 game.sync_roster(formed, now);
             }
+            game.refresh_held_places(&self.registry);
             for account_id in self.registry.take_removals(game.id) {
                 game.remove_by_admin(account_id, now);
             }

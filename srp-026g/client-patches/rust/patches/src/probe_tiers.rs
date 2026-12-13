@@ -45,6 +45,7 @@
 use core::ffi::CStr;
 
 use crate::vostok::effect_compile::CompilerId;
+use crate::vostok::probe_tiers_gate_Draw as DRAW;
 use crate::vostok::probe_tiers::{self, Blend, CompileSite, LoopSite, ProbeEffect, ProbeRadii, Side, Targets};
 use crate::vostok::{self, Context, Flow, Lock, NoExit};
 
@@ -70,7 +71,7 @@ const DETAIL_RADIUS: f32 = -1024.0;
 /// (`compose_local_probe_lighting.ps` scales the local tier by
 /// saturate(1 - W_detail)).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Group {
+pub(crate) enum Group {
     Local,
     Detail,
 }
@@ -177,7 +178,7 @@ const WEIGHTS_TARGET: &CStr = c"$user$accum_ambient_lights";
 
 /// One of the three runs of a scene's local probes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Tier {
+pub(crate) enum Tier {
     Weight,
     Damp,
     Light,
@@ -334,8 +335,8 @@ effect_hooks! {
 // The draw.
 
 /// The probe loop of the frame being drawn.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Draw {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Draw {
     /// The globals, every probe of a scene without local ones.
     Native,
     /// The tier `group`, from the sorted list's probe number `first` to the
@@ -346,8 +347,9 @@ enum Draw {
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 enum DrawEvent {
-    /// The loop is at a probe: its tier, or None for one drawn natively.
-    Probe { index: u32, group: Option<Group>, targets: Targets },
+    /// A native probe has no targets to save.
+    Global { index: u32 },
+    Probe { index: u32, group: Group, targets: Targets },
     /// The loop drew its probe number `index`; `next` the group of the probe
     /// after it, None at the list's last.
     Done { index: u32, next: Option<Group> },
@@ -374,14 +376,14 @@ enum Action {
 impl Draw {
     fn step(self, event: DrawEvent) -> (Draw, Action) {
         match (self, event) {
-            (Draw::Native, DrawEvent::Probe { group: None, .. }) => (Draw::Native, Action::None),
-            (Draw::Native, DrawEvent::Probe { index, group: Some(group), targets }) => {
+            (Draw::Native, DrawEvent::Global { .. }) => (Draw::Native, Action::None),
+            (Draw::Native, DrawEvent::Probe { index, group, targets }) => {
                 (Draw::Tiers { tier: Tier::FIRST, group, first: index, targets }, Action::StartWeights)
             }
-            (Draw::Tiers { .. }, DrawEvent::Probe { group: None, index, .. }) => {
+            (Draw::Tiers { .. }, DrawEvent::Global { index }) => {
                 panic!("probe_tiers: probe {index} of the sorted list is global after a local one")
             }
-            (Draw::Tiers { group, .. }, DrawEvent::Probe { group: Some(other), index, .. }) if other != group => {
+            (Draw::Tiers { group, .. }, DrawEvent::Probe { group: other, index, .. }) if other != group => {
                 panic!("probe_tiers: probe {index} of the sorted list starts the {other:?} tier inside the {group:?} tier's run")
             }
             (tiers @ Draw::Tiers { .. }, DrawEvent::Probe { .. }) => (tiers, Action::None),
@@ -410,17 +412,19 @@ impl Draw {
     }
 }
 
-static DRAW: Lock<Draw> = Lock::new(Draw::Native);
+impl vostok::GateState for Draw {
+    const INACTIVE: Self = Self::Native;
+}
 
 /// env_probes.next: the loop at a probe.
 pub fn on_probe(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let probe = probe_tiers::probe_at_next(ctx);
-    let event = DrawEvent::Probe { index: probe.index, group: Group::of_probe(probe.marker, probe.radius), targets: probe_tiers::bound_targets() };
-    let action = DRAW.with(ctx.thread(), |draw| {
-        let (next, action) = draw.step(event);
-        *draw = next;
-        action
-    });
+    let index = probe.index;
+    let event = match Group::of_probe(probe.marker, probe.radius) {
+        None => DrawEvent::Global { index },
+        Some(group) => DrawEvent::Probe { index, group, targets: probe_tiers::bound_targets() },
+    };
+    let action = DRAW.transition(ctx.thread(), |draw| draw.step(event));
     if action == Action::StartWeights {
         probe_tiers::clear_ambient_surfaces(ctx, LoopSite::Next);
         probe_tiers::bind_targets(probe_tiers::ambient_lights_target(ctx, LoopSite::Next));
@@ -430,7 +434,7 @@ pub fn on_probe(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 /// env_probes.technique: a local probe's pass draws with its run's technique.
 pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let draw = DRAW.with(ctx.thread(), |draw| *draw);
+    let draw = DRAW.read(ctx.thread());
     if let Draw::Tiers { .. } = draw {
         let (probe, index) = probe_tiers::technique_at(ctx);
         if ProbeEffect::of_index(index).is_none() {
@@ -460,16 +464,12 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// env_probes.done: after a probe's passes; at its tier's last probe, the
 /// next run, or the next tier.
 pub fn on_probe_done(ctx: &mut Context<'_>) -> Flow<vostok::ProbeTiersOnProbeDoneExit> {
-    if DRAW.with(ctx.thread(), |draw| *draw) == Draw::Native {
+    if DRAW.read(ctx.thread()) == Draw::Native {
         return Flow::Continue;
     }
     let at = probe_tiers::done_at(ctx);
     let event = DrawEvent::Done { index: at.index, next: at.next_radius.map(Group::of) };
-    let action = DRAW.with(ctx.thread(), |draw| {
-        let (next, action) = draw.step(event);
-        *draw = next;
-        action
-    });
+    let action = DRAW.transition(ctx.thread(), |draw| draw.step(event));
     match action {
         Action::None | Action::StartWeights => Flow::Continue,
         Action::NextGroup => {
@@ -530,7 +530,10 @@ mod tests {
     const DETAIL: Option<Group> = Some(Group::Detail);
 
     fn probe(index: u32, group: Option<Group>, targets: Targets) -> DrawEvent {
-        DrawEvent::Probe { index, group, targets }
+        match group {
+            Some(group) => DrawEvent::Probe { index, group, targets },
+            None => DrawEvent::Global { index },
+        }
     }
 
     fn done(index: u32, next: Option<Group>) -> DrawEvent {

@@ -166,12 +166,25 @@ pub fn parse(text: &[u8], data: &impl GameData) -> Result<Table, ParseError> {
         let mut fields=value.split(|&b|b==b',');
         for &stat in stats {
             if (index==0)!=(stat.index_limit()==0) || index>stat.index_limit() {return Err(at(Reason::NotOfWeapon))}
-            let value=fields.next().and_then(|s|read_number(s.trim_ascii())).ok_or(at(Reason::NotANumber))?;
-            let base=if stat.profile_value() {
-                profile.and_then(|p|stat.profile_base(p,index))
-            } else {data.base(weapon,stat)}.ok_or(at(Reason::NotOfWeapon))?;
-            if value.to_bits()==base.to_bits(){continue}
-            let entry=Entry::indexed(weapon,stat,index,value).ok_or(at(Reason::OutOfRange(stat)))?;
+            let field = fields.next().ok_or(at(Reason::NotANumber))?.trim_ascii();
+            let base = if stat.profile_value() {
+                profile.and_then(|p| stat.profile_base(p, index))
+            } else {
+                data.base(weapon, stat)
+            };
+            // Only guns have growth. A missing limit on one means no stop,
+            // while a missing stat on armour or a set is still an error.
+            if base.is_none() && stat.growth_for_limit().and_then(|s| data.base(weapon, s)).is_none() {
+                return Err(at(Reason::NotOfWeapon));
+            }
+            let entry = if field.is_empty() && stat.growth_for_limit().is_some() {
+                if base.is_none() { continue }
+                Entry::unbounded(weapon, stat).ok_or(at(Reason::NotOfWeapon))?
+            } else {
+                let value = read_number(field).ok_or(at(Reason::NotANumber))?;
+                if Some(value.to_bits()) == base.map(f32::to_bits) { continue }
+                Entry::indexed(weapon, stat, index, value).ok_or(at(Reason::OutOfRange(stat)))?
+            };
             table.insert(entry).map_err(|error|at(match error {
                 InsertError::Full=>Reason::TooMany,
                 InsertError::Twice=>Reason::Twice,
@@ -202,14 +215,23 @@ pub fn write_value(sink: &mut impl Sink, stat: Stat, value: f32) {
     sink.put(b"\r\n");
 }
 
+/// The simulator leaves an unbounded growth limit empty.
+pub fn write_blank_limit(sink: &mut impl Sink, stat: Stat) {
+    sink.put(stat.name().as_bytes());
+    sink.put(b" =\r\n");
+}
+
 /// Write a sparse row without filling in any of its neighbouring values.
 pub fn write_entry(sink: &mut impl Sink, entry:Entry) {
-    if entry.index()==0 {return write_value(sink,entry.stat(),entry.value())}
+    let Some(value) = entry.value() else {
+        return write_blank_limit(sink, entry.stat());
+    };
+    if entry.index() == 0 { return write_value(sink, entry.stat(), value) }
     sink.put(entry.stat().name().as_bytes());
     sink.put(b"[");
     sink.put(number(f32::from(entry.index())).as_bytes());
     sink.put(b"] = ");
-    sink.put(number(entry.value()).as_bytes());
+    sink.put(number(value).as_bytes());
     sink.put(b"\r\n");
 }
 
@@ -500,12 +522,32 @@ mod tests {
         fn base(&self, weapon: WeaponId, stat: Stat) -> Option<f32> {
             match (weapon.get(), stat) {
                 (_, s) if s.profile_value() => None, // This fixture has no donor profiles.
-                (20, Stat::ReloadStart) => None,
+                (20, Stat::ReloadStart) | (10, Stat::TopGrowthLimit) => None,
                 (_, Stat::Damage) => Some(0.5),
                 (_, Stat::Magazine) => Some(30.0),
                 _ => Some(2.6),
             }
         }
+    }
+
+    #[test]
+    fn v1_blank_growth_limit_is_distinct_from_zero_and_from_no_edit() {
+        let id = Data.weapon(b"wpn_ak74m").unwrap();
+        let file = b"[wpn_ak74m]\ntop_growth_limit =\nleft_growth_limit =\nright_growth_limit = 0\nside_limit = 0\nshake_limit = 2\nrecoil_limit = 127.47\ntop_growth = -0.5\n";
+        let table = parse(file, &Data).unwrap();
+        assert_eq!(table.entry_at(id, Stat::TopGrowthLimit, 0), None);
+        assert_eq!(table.entry_at(id, Stat::LeftGrowthLimit, 0), Entry::unbounded(id, Stat::LeftGrowthLimit));
+        assert_eq!(table.get(id, Stat::RightGrowthLimit), Some(0.0));
+        assert_eq!(table.get(id, Stat::TopGrowth), Some(-0.5));
+        assert_eq!(table.get(id, Stat::SideLimit), Some(0.0));
+        let mut current = Text(Vec::new());
+        write_weapon(&mut current, b"wpn_ak74m");
+        for &entry in table.of(id) {
+            assert_eq!(crate::tuning::RecoilMode::V2.inactive(entry.stat()), Some(crate::tuning::RecoilMode::V1));
+            write_entry(&mut current, entry);
+        }
+        assert_eq!(parse(&current.0, &Data), Ok(table));
+        assert!(parse(b"[wpn_ak74m]\nside_limit =", &Data).is_err());
     }
 
     #[test]
@@ -586,7 +628,7 @@ mod tests {
         for (weapon, name) in [(10, &b"wpn_ak74m"[..]), (20, b"wpn_toz")] {
             write_weapon(&mut current, name);
             for entry in table.of(WeaponId::new(weapon).unwrap()) {
-                write_value(&mut current, entry.stat(), entry.value());
+                write_entry(&mut current, *entry);
             }
         }
         assert_eq!(parse(&current.0, &Data), Ok(table));

@@ -92,20 +92,28 @@ const ANIMATION: &[(Stat, &str)] = &[
 
 const RECOIL: &[(Stat, &str)] = &[
     (Stat::Rpm, "Fire rate (rpm)"),
+    (Stat::FirstShot, "First shot (×)"),
+    (Stat::FirstShotAfter, "First shot after (s)"),
     (Stat::TopMin, "Up min"),
     (Stat::TopMax, "Up max"),
+    (Stat::TopGrowth, "Up growth"),
+    (Stat::TopGrowthLimit, "Up growth limit"),
     (Stat::LeftMin, "Left min"),
     (Stat::LeftMax, "Left max"),
+    (Stat::LeftGrowth, "Left growth"),
+    (Stat::LeftGrowthLimit, "Left growth limit"),
     (Stat::RightMin, "Right min"),
     (Stat::RightMax, "Right max"),
+    (Stat::RightGrowth, "Right growth"),
+    (Stat::RightGrowthLimit, "Right growth limit"),
+    (Stat::SideLimit, "Side limit"),
     (
         Stat::Recoil,
         "Taper  |  Higher keeps more kick as the view climbs",
     ),
     (Stat::RecoilLimit, "Climb limit"),
+    (Stat::ShakeLimit, "Shake limit"),
     (Stat::KickTime, "Kick time (s)  |  Time to reach full kick"),
-    (Stat::FirstShot, "First shot (×)"),
-    (Stat::FirstShotAfter, "First shot after (s)"),
     (Stat::AimedRecoil, "Aimed (×)"),
     (Stat::CrouchRecoil, "Crouched (×)"),
 ];
@@ -320,7 +328,10 @@ impl Template {
     ) {
         let mut lines = fields
             .iter()
-            .filter_map(|&(stat, label)| Some((stat, values.remove(&stat)?, label)))
+            .filter_map(|&(stat, label)| {
+                let value = values.remove(&stat);
+                (value.is_some() || stat.growth_for_limit().is_some()).then_some((stat, value, label))
+            })
             .peekable();
         if lines.peek().is_none() {
             return;
@@ -328,10 +339,13 @@ impl Template {
         writeln!(self.0, "# {name}\r").unwrap();
         for (stat, value, label) in lines {
             match view {
-                View::Editable => text::write_value(self, stat, value),
+                View::Editable => match value {
+                    Some(value) => text::write_value(self, stat, value),
+                    None => text::write_blank_limit(self, stat),
+                },
                 View::Example => {
-                    let number = text::number(value);
-                    let number = std::str::from_utf8(number.as_bytes()).unwrap();
+                    let number = value.map(text::number);
+                    let number = number.as_ref().map_or("", |n| std::str::from_utf8(n.as_bytes()).unwrap());
                     let field = format!("{} = {number}", stat.name());
                     writeln!(self.0, "#   {field:<29}# {label}\r").unwrap();
                 }
@@ -380,6 +394,27 @@ impl Template {
             self.put(b"# V2 step columns are strength, direction in degrees (90 = up), spread added after this shot.\r\n");
             self.put(b"#   v2_aim[1] = 1.25, 90, 4\r\n# V2 zoom columns are extra recoil and extra spread. 0.25 adds 25%.\r\n");
             self.put(b"#   v2_aim_zoom[4] = 0.35, 0.2\r\n# Cooldown and recovery per shot are seconds. Higher accuracy reduces variation.\r\n");
+        }
+        if let View::Example = view {
+            self.put(b"#\r\n# V1 | Growth limits control the multiplier for each shot\r\n");
+            self.put(b"# Up, Left and Right grow independently. With nonzero growth, each uses\r\n");
+            self.put(b"# multiplier = first_shot + n * growth. The first shot has n = 0.\r\n");
+            self.put(b"# A reload, switching weapons or a pause of first_shot_after seconds restarts the count.\r\n");
+            self.put(b"# With first_shot = 1, each matching growth limit works like this before taper\r\n");
+            self.put(b"#   top_growth = 0.25 and top_growth_limit = 1.5 give 1, 1.25, 1.5, 1.5 ... (ceiling).\r\n");
+            self.put(b"#   left_growth = -0.25 and left_growth_limit = 0.5 give 1, 0.75, 0.5, 0.5 ... (floor).\r\n");
+            self.put(b"# The same applies to right_growth_limit. Blank means no stop. A multiplier never goes below 0.\r\n");
+            self.put(b"# A growth limit of 0 caps positive growth at 0. Negative growth can fall all the way to 0.\r\n");
+            self.put(b"# Growth 0 ignores its limit and uses first_shot once, then 1. Shake always uses this rule.\r\n");
+            self.put(b"# Growth accepts -100 to 100. Growth limits accept -1000 to 1000 or a blank.\r\n");
+            self.put(b"#\r\n# V1 | Taper limits control how much the next kick adds as recoil builds up\r\n");
+            self.put(b"# recoil_limit measures upward climb in Up units. side_limit measures distance from centre\r\n");
+            self.put(b"# in Left/Right units, in either direction. shake_limit measures hip shake (1 = full strength).\r\n");
+            self.put(b"# As an offset approaches its limit, each new kick on that axis gets smaller. At the limit it adds 0.\r\n");
+            self.put(b"# Example with recoil_limit = 20 and recoil = 1, a climb of 10 leaves half the next upward kick.\r\n");
+            self.put(b"# For these three limits, 0 disables taper and keeps the full kick. Each accepts 0 to 1000.\r\n");
+            self.put(b"# The animation can only reach 63.735 up, 21.48 to either side and 1 shake. Higher limits\r\n");
+            self.put(b"# reduce taper on the way there. You can still aim freely with the mouse.\r\n#\r\n");
         }
         self.group(view, &mut values, "Fire rate and V1 recoil", RECOIL);
         self.group(view, &mut values, "Way back", WAY_BACK);
@@ -590,6 +625,9 @@ mod tests {
                 ("v2_arms = 1", "Hands and arms multiplier (0 to 5)"),
                 ("v2_gun = 1", "Item motion multiplier (0 to 5)"),
                 ("top_min = 1.7", "Up min"),
+                ("top_growth_limit =", "Up growth limit"),
+                ("left_growth_limit =", "Left growth limit"),
+                ("right_growth_limit =", "Right growth limit"),
                 ("recoil = 0.55", "Taper"),
                 ("pid_i = 10", "Build-up"),
                 ("camera_wobble_up = -0.892", "Up (degrees, -10 to 10)"),
@@ -609,7 +647,20 @@ mod tests {
             weapons: BTreeMap::new(),
         };
         let file = String::from_utf8(template(&simulator, &[]).0).unwrap();
-        let (example, _) = file.split_once("# Weapons\r\n").unwrap();
+        let (example, items) = file.split_once("# Weapons\r\n").unwrap();
+        assert!(example.contains("1, 1.25, 1.5, 1.5"));
+        assert!(example.contains("1, 0.75, 0.5, 0.5"));
+        assert!(example.contains("0 disables taper"));
+        assert!(example.contains("Blank means no stop"));
+        let guns = items.split_once("# Armor\r\n").unwrap().0;
+        for gun in guns.split("\n[").skip(1) {
+            for stat in [Stat::TopGrowth, Stat::TopGrowthLimit, Stat::LeftGrowth, Stat::LeftGrowthLimit,
+                         Stat::RightGrowth, Stat::RightGrowthLimit, Stat::SideLimit, Stat::ShakeLimit] {
+                let key = format!("{} =", stat.name());
+                assert_eq!(gun.lines().filter(|s| s.starts_with(&key)).count(), 1, "{stat:?}");
+                assert!(example.contains(&key));
+            }
+        }
         assert!(example.starts_with("# EXAMPLE"));
         assert!(
             example

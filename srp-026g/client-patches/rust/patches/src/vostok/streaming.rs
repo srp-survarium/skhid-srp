@@ -423,9 +423,15 @@ unsafe fn ask_fields(at: raw::StreamingTextureInstance) {
     }
 }
 
+/// A cheap rejection test for aligned owner keys. A hit always needs an exact comparison.
+fn owner_bucket(owner: u32) -> usize {
+    const GOLDEN: u32 = 0x9E37 << 16 | 0x79B1;
+    (owner.wrapping_mul(GOLDEN) >> 22) as usize
+}
+
 /// scene::process_pending_remove_texture_instances's first loop (`streaming.pending_remove`, after
-/// its wait for the worker): for each streamable texture in the vector's order and each owner
-/// to remove in the vector's order, the texture's list walked once, its records of that owner
+/// its wait for the worker): for each affected texture and each owner in the vector's order,
+/// the texture's list walked in full, its records of that owner
 /// pushed on the pool's free list (the pool's count less one each) and the others linked up again
 /// in their order, as the native does; a removed record's own `next` is left as it was. The native
 /// compares the owner through each record's proxy (+4); this compares the record's copy of it
@@ -442,24 +448,60 @@ pub fn remove_pending(ctx: &Context<'_>) {
         let count = end.index_from(first).expect("the streamable textures' vector");
         let (Some(first_removal), Some(removals_end)) = (scene.removals(), scene.removals_end()) else { return };
         let removed = removals_end.index_from(first_removal).expect("the removals' vector");
-        for i in 0..count {
-            let texture = first.at(i);
-            for r in 0..removed {
-                let owner = read(first_removal.at(r).owner());
-                let mut at = texture.instances();
-                let mut previous: Option<raw::StreamingTextureInstance> = None;
-                while let Some(record) = at {
-                    at = record.next();
-                    if read(record.owner()) == owner {
-                        // Only the link into a removed record changes. Its own next
-                        // stays intact, including when several neighbours leave.
-                        match previous {
-                            None => texture.set_instances(at),
-                            Some(before) => before.set_next(at),
+        if removed == 0 {
+            return;
+        }
+        let owner_at = |r| read(first_removal.at(r).owner());
+        let mut pending = [false; 1024];
+        for r in 0..removed {
+            pending[owner_bucket(owner_at(r))] = true;
+        }
+
+        // Probe four independent chains together. Their records can be far
+        // apart in the pool and each next address depends on the last read.
+        // On a possible match, stop that probe and let the ordered pass below
+        // process the texture. A collision can only cause an extra scan.
+        for start in (0..count).step_by(32) {
+            let mut lists = (0..(count - start).min(32)).filter_map(|lane| {
+                first.at(start + lane).instances().map(|record| (1u32 << lane, record))
+            });
+            let mut heads = core::array::from_fn::<_, 4, _>(|_| lists.next());
+            let mut hits = 0u32;
+            let mut step = |at: &mut Option<(u32, raw::StreamingTextureInstance)>| {
+                let Some((bit, record)) = *at else { return false };
+                if pending[owner_bucket(read(record.owner()))] {
+                    hits |= bit;
+                } else if let Some(next) = record.next() {
+                    *at = Some((bit, next));
+                    return true;
+                }
+                *at = lists.next();
+                at.is_some()
+            };
+            // Advance every live chain on each iteration, even if a neighbour
+            // has more work. Start a fresh list whenever one finishes.
+            while step(&mut heads[0]) | step(&mut heads[1]) | step(&mut heads[2]) | step(&mut heads[3]) {}
+            while hits != 0 {
+                let lane = hits.trailing_zeros() as usize;
+                hits &= hits - 1;
+                let texture = first.at(start + lane);
+                for r in 0..removed {
+                    let owner = owner_at(r);
+                    let mut at = texture.instances();
+                    let mut previous: Option<raw::StreamingTextureInstance> = None;
+                    while let Some(record) = at {
+                        at = record.next();
+                        if read(record.owner()) == owner {
+                            // Only the link into a removed record changes. Its own next
+                            // stays intact, including when several neighbours leave.
+                            match previous {
+                                None => texture.set_instances(at),
+                                Some(before) => before.set_next(at),
+                            }
+                            free_record(scene, record);
+                        } else {
+                            previous = Some(record);
                         }
-                        free_record(scene, record);
-                    } else {
-                        previous = Some(record);
                     }
                 }
             }

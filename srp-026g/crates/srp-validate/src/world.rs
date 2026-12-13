@@ -14,7 +14,7 @@ pub use objects::{
     ActiveCore, AnomalyArtefacts, AnomalyState, ArtefactBase, ArtefactBases, ArtefactContainerCore,
     ArtefactContainerCores, ArtefactId, ArtefactSlot, ArtefactState, BoobyTrapCore,
     DamageZoneCore, DamageZoneCores, GameObject, GameObjectIter, GameObjects, GenericAnomalyCore,
-    GrenadeCore, Kit, Motion, ObjectFault, Owner, PlacedTrap, ResupplyZoneCore, Thrown, TrapState,
+    GrenadeCore, Kit, Motion, ObjectFault, Owner, PlacedTrap, ResupplyZoneCore, SpongeArmed, SpongeExploded, Thrown, TrapState,
     UsableObject, User, ZoneGroup, ZoneGroups, ZoneMask,
 };
 pub use objects::{

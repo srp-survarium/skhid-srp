@@ -1,4 +1,4 @@
-//! [A313] Narrow doors ([`Body::narrow_doors`]): the floors the cell erosion took in an opening the body fits, given back.
+//! [A313] Narrow doors (`narrow_doors`): the floors the cell erosion took in an opening the body fits, given back.
 //!
 //! The erosion rounds ([`WalkGrid::erode`]) take a floor when a wall is anywhere in the cell beside it, so up to a cell nearer
 //! than it is. In a doorway 0.8-1.2 m wide every floor is beside a jamb's cell and goes, though the 0.76 m capsule passes: the
@@ -104,9 +104,6 @@ mod tests {
         tris
     }
 
-    /// A diagonal wall across the yard from corner to corner (0.15 m boxes corner to corner) with a doorway 0.85 m wide between
-    /// its two posts at (5.15, 5.15) and (5.75, 5.75): the 0.76 m body fits; the cell rounds close it; the pass opens it and gives
-    /// back no floor away from it.
     /// A wall across the yard from (1, 1) to (9, 9) (0.15 m boxes corner to corner) with no door, and a post standing alone: the
     /// floors the rounds took along them stay taken (no opening 1.2 m or less across a way), so the grid is the one without the
     /// pass.
@@ -122,10 +119,32 @@ mod tests {
             tris.extend(post(1.0 + 0.15 * i as f32, 1.0 + 0.15 * i as f32, 0.15));
         }
         tris.extend(post(7.0, 2.0, 0.3));
-        let build = |narrow_doors| WalkGrid::build(&tris, AREA, 0.25, Body { erosion: Erosion::Exact, narrow_doors, ..Body::default() });
-        let (off, on) = (build(false), build(true));
-        let new: Vec<Vec3> = on.floors_in(AREA).map(|n| on.position(n)).filter(|&p| off.locate(p, 0.05).is_none()).collect();
-        assert!(new.is_empty(), "floors given back: {new:?}");
-        assert_eq!(on.digest(), off.digest());
+        let (_, stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body::default());
+        assert_eq!(stats.doors_opened, 0, "floors given back");
+    }
+
+    /// A wall of 0.15 m boxes along z 4.925-5.075 from x 1 to 9 with a doorway 0.85 m wide (x 4.5-5.35): the 0.76 m body fits;
+    /// the erosion rounds close it (the wall's cells are beside every floor in it), and the pass opens floors in it with the exact
+    /// walls (`BuildStats::doors_opened`): the way from one side to the other goes straight through, not round the wall's end.
+    #[test]
+    fn a_narrow_door_the_rounds_close_is_opened() {
+        let (a, b) = (Vec3::new(0.0, 0.0, 0.0), Vec3::new(10.0, 0.0, 10.0));
+        let (c, d) = (Vec3::new(10.0, 0.0, 0.0), Vec3::new(0.0, 0.0, 10.0));
+        let mut tris = vec![
+            Triangle { v: [a, c, b], walker: WalkerBehaviour::BySlope },
+            Triangle { v: [a, b, d], walker: WalkerBehaviour::BySlope },
+        ];
+        for i in 0..24 {
+            tris.extend(post(4.35 - 0.15 * i as f32, 4.925, 0.15));
+        }
+        for i in 0..24 {
+            tris.extend(post(5.35 + 0.15 * i as f32, 4.925, 0.15));
+        }
+        let (grid, stats) = WalkGrid::build_with_stats(&tris, AREA, 0.25, Body::default());
+        let (p, q) = (grid.locate(Vec3::new(4.925, 0.0, 3.5), 0.3).unwrap(), grid.locate(Vec3::new(4.925, 0.0, 6.5), 0.3).unwrap());
+        let way = grid.path(p, q).expect("a way").nodes.len();
+        assert!(stats.doors_opened > 0, "the pass opens the door");
+        assert!(way < 15, "straight through: {way} floors");
+        assert!(grid.locate(Vec3::new(4.875, 0.0, 5.125), 0.05).is_some(), "a floor in the doorway");
     }
 }

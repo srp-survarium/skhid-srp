@@ -239,8 +239,7 @@ fn door_717_walk() {
     };
     for project in ["level_04/day_2", "level_04/day_4"] {
         let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).unwrap();
-        let links = Tuning::default().grid.off_mesh_links();
-        let world = Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links));
+        let world = Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default()));
         let grid = &world.grid;
         let Some(door_node) = grid.floors_in([24.38, 81.0, 24.38, 81.0]).next() else {
             println!("{project}: no floor at the door");

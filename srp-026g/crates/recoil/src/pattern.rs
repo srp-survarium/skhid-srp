@@ -306,6 +306,7 @@ impl Rule {
         (
             Fired {
                 shot: shot.at,
+                streak: super::Streak::FIRST,
                 at,
                 speed,
                 error: [0.0; 3],

@@ -1,6 +1,7 @@
 //! The lab's messages. All integers little endian; an entry is
 //! `u16 weapon, u8 stat, u8 index, u32 f32 bits` ([`ENTRY`] bytes), entries in a
-//! table's order. Every decode checks every byte and gives typed values.
+//! table's order. Index 0x80 with a zero payload clears a growth limit.
+//! Every decode checks every byte and gives typed values.
 //!
 //! ```text
 //! game -> server: 0xE0 carriers of the impossible prefix SAVE_MAGIC, resent until acked
@@ -110,13 +111,20 @@ fn put(out: &mut [u8], at: usize, bytes: &[u8]) -> Option<()> {
 fn read_entry(bytes: &[u8]) -> Option<Entry> {
     let weapon = WeaponId::new(half(bytes, 0)?)?;
     let stat = Stat::from_byte(*bytes.get(2)?)?;
-    Entry::indexed(weapon, stat, *bytes.get(3)?, f32::from_bits(word(bytes, 4)?))
+    match (*bytes.get(3)?, word(bytes, 4)?) {
+        (0x80, 0) => Entry::unbounded(weapon, stat),
+        (index, bits) => Entry::indexed(weapon, stat, index, f32::from_bits(bits)),
+    }
 }
 
 fn write_entry(out: &mut [u8], entry: Entry) -> Option<()> {
     put(out, 0, &entry.weapon().get().to_le_bytes())?;
-    put(out, 2, &[entry.stat().byte(), entry.index()])?;
-    put(out, 4, &entry.bits().to_le_bytes())
+    let (index, bits) = match entry.value() {
+        Some(value) => (entry.index(), value.to_bits()),
+        None => (0x80, 0),
+    };
+    put(out, 2, &[entry.stat().byte(), index])?;
+    put(out, 4, &bits.to_le_bytes())
 }
 
 /// `count` entries in a table's order (each after the one before), into `table`.
@@ -436,6 +444,23 @@ impl Message {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn clearing_a_growth_limit_has_its_own_checked_encoding() {
+        let id = WeaponId::new(1).unwrap();
+        let empty = Entry::unbounded(id, Stat::TopGrowthLimit).unwrap();
+        let zero = Entry::new(id, Stat::TopGrowthLimit, 0.0).unwrap();
+        let mut buf = [0; ENTRY];
+        for entry in [zero, empty] {
+            write_entry(&mut buf, entry).unwrap();
+            assert_eq!(read_entry(&buf), Some(entry));
+        }
+        buf[4] = 1;
+        assert!(read_entry(&buf).is_none());
+        buf[4] = 0;
+        buf[2] = Stat::SideLimit.byte();
+        assert!(read_entry(&buf).is_none());
+    }
+
     #[test]
     fn only_a_new_reset_clears_a_save() {
         let mut saves = Saves::default();

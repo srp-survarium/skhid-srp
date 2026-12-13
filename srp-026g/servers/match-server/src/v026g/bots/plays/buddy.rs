@@ -36,6 +36,7 @@
 
 use super::{Candidate, Ctx, Intent, Look, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
+use crate::v026g::bots::geom::step_along;
 use crate::v026g::bots::kin;
 
 pub const NUMBERS: &[(&str, f32)] = &[
@@ -189,12 +190,6 @@ pub fn start(_target: TargetRef, cx: &Ctx, rng: &mut Rng) -> State {
     }
 }
 
-/// The ground point `m` from `from` along `yaw`.
-fn along(from: Vec3, yaw: f32, m: f32) -> Vec3 {
-    let f = kin::forward(yaw);
-    Vec3::new(from.x + f[0] * m, from.y, from.z + f[1] * m)
-}
-
 /// The degrees between `him`'s facing and the way from him to `at`.
 fn off_facing(him: &PlaceView, at: Vec3) -> f32 {
     let (dx, dz) = (at.x - him.feet.x, at.z - him.feet.z);
@@ -224,7 +219,7 @@ fn watch(cx: &Ctx, him: &PlaceView, watch_deg: f32) -> Look {
         })
         .map(|t| t.at);
     Look::At(threat.unwrap_or_else(|| {
-        along(cx.me.eye(), him.yaw + watch_deg.to_radians(), num("look_m"))
+        step_along(cx.me.eye(), him.yaw + watch_deg.to_radians(), num("look_m"))
     }))
 }
 
@@ -302,7 +297,7 @@ fn round_him(cx: &Ctx, feet: Vec3) -> Option<Vec3> {
         .flat_map(|&m| {
             (0..8).map(move |k| {
                 let yaw = k as f32 * std::f32::consts::FRAC_PI_4;
-                along(feet, yaw, m)
+                step_along(feet, yaw, m)
             })
         })
         .filter(|&p| cx.can_go(p))

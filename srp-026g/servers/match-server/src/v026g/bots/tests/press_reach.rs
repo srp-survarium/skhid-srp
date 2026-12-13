@@ -30,7 +30,7 @@ fn press_reach() {
             eprintln!("press_reach {project}: no map file");
             continue;
         };
-        let world = mapdata::World::build_with(map, mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), false, None);
+        let world = mapdata::World::build_with(map, mapdata::CELL, tuning.grid_body(), false, None);
         let grid = &world.grid;
         let (mut links, mut held_out, mut reached, mut no_start) = (0usize, 0usize, 0usize, 0usize);
         let mut befores = Vec::new();

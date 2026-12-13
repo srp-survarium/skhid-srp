@@ -1048,9 +1048,24 @@ How far each shot tilts the camera to the right, in degrees; the bullets go with
 How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Wie lange Schüsse ihren vollen Stoß behalten, während die Sicht steigt; seitlich genauso. Höher: die Waffe zieht weiter kräftig hoch; niedriger: der Stoß lässt früh nach.
 Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Auf halbem Weg zur Anstiegsgrenze: Abklingen 1 lässt den halben Stoß, Abklingen 2 drei Viertel, Abklingen 0,5 weniger als ein Drittel.
 Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Ist die Sicht so hoch gestiegen, drücken Schüsse sie nicht weiter hoch, und kurz davor stoßen sie kaum noch (siehe Abklingen). Niedriger: die Waffe hört früher auf zu steigen.
+Side limit	Seitengrenze
+Shake limit	Wackelgrenze
+Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.	Ist die Sicht so weit zur Seite gedrückt, drücken Schüsse sie nicht weiter, und kurz davor stoßen sie kaum noch (siehe Abklingen). Niedriger: das Wandern hört früher auf.
+The same for the camera shake from the hip: once it is this strong, shots stop adding to it. 1 is the whole shake.	Dasselbe für das Kamerawackeln aus der Hüfte: ist es so stark, legen Schüsse nichts mehr drauf. 1 ist das ganze Wackeln.
+Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.	Der Rückstoß dreht die ganze Sicht, Waffe und Fadenkreuz zusammen: Die Bildschirmmitte ist immer dort, wo die Kugel hinfliegt. Egal welche Grenze, auch ohne: Sein eigener Versatz gegenüber dem Punkt, auf den die Maus zielt, stoppt am Bereich der Animation, etwa 60° nach oben (63,735), 2,2° nach rechts oder 2,4° nach links (21,48), das Wackeln aus der Hüfte bei voller Stärke (1). Eine Grenze über diesem Bereich lässt den Stoß nur später abklingen.
+You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.	Beides lässt sich mit der Maus ausgleichen. Nach unten ziehen nimmt den Anstieg selbst weg, sodass die Stöße nach oben wieder voll sind. Zur Seite bewegen zielt nur gegen das Wandern: Der seitliche Versatz bleibt, seine Stöße klingen weiter daran ab, und nur die Rückkehr nimmt ihn weg.
+0: no limit, every shot kicks in full.	0: keine Grenze, jeder Schuss stößt voll.
+no limit	keine Grenze
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Wie lange ein Stoß braucht, bis er ganz oben ist. 0: ein sofortiger Ruck; länger: ein weicherer Stoß.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Stoß eines ersten Schusses: nach einer Pause, nach dem Nachladen oder nach dem Ziehen der Waffe. 2 = doppelt so stark, 0,5 = halb so stark.
 Stop firing this long and the next shot counts as a first shot again.	Hör so lange auf zu schießen, und der nächste Schuss zählt wieder als erster.
+{axis} growth	{axis}: Anstieg
+{axis} growth limit	{axis}: Anstiegsgrenze
+Growth	Anstieg
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Wie eine Schussfolge diesen Stoß verändert: Der erste Schuss stößt × Erster Schuss, jeder weitere um so viel mehr (negativ: weniger). 0 oder leer: die normale Regel, der erste × Erster Schuss, jeder andere × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: die Stelle des Schusses in seiner Folge, 0 für den ersten. Eine Folge sind Schüsse, jeder höchstens Erster Schuss nach nach dem vorigen; eine längere Pause, ein Nachladen oder das Ziehen der Waffe beginnt eine neue.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Wo der Anstieg stoppt: steigend nie über so viel mal, fallend nie darunter. Leer: kein Stopp (und nie unter 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Die Anstiege von Hoch, Links und Rechts beginnen hier und teilen ihre Folge: Schüsse, jeder höchstens Erster Schuss nach nach dem vorigen.
 Kick while aiming down the sights. 0.5 = half the kick.	Stoß beim Zielen über die Visierung. 0,5 = halb so stark.
 Kick while crouching, still or moving. 0.5 = half the kick.	Stoß in der Hocke, stehend oder gehend. 0,5 = halb so stark.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Wie lange die Sicht oben bleibt, nachdem du aufhörst zu schießen, bevor sie zurückkommt; gezählt ab dem Moment, ab dem die Waffe wieder feuern könnte.
@@ -1193,6 +1208,9 @@ No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet e
 One hit reaches the cap: the roll does nothing for this gun	Ein Treffer erreicht das Maximum: die Modifikation bringt dieser Waffe nichts
 Never at the cap at its rate of fire	Bei ihrer Feuerrate nie am Maximum
 Hits to the cap: {without}, with {roll}: {with}	Treffer bis zum Maximum: {without}, mit {roll}: {with}
+One hit reaches the cap	Ein Treffer erreicht das Maximum
+Hits to the cap: {n}	Treffer bis zum Maximum: {n}
+The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Das Ziel läuft {run} vorwärts, {strafe} seitwärts; eine Kugel alle {gap} ({rpm})
 At {rpm}, hits within {window}: at most {n}	Bei {rpm} Treffer innerhalb {window}: höchstens {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Ein Treffer: Schaden nach Rüstung × Anteil des Körperteils geht in seinen Pool, × sein Schmerzanteil in den Schmerz; Schmerzmittel senken den Schmerzanteil
 A hit: stamina −{base} × {k} = −{drain}	Ein Treffer: Ausdauer −{base} × {k} = −{drain}

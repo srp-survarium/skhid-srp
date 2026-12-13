@@ -12,6 +12,7 @@
 
 use mapdata::Vec3;
 
+use super::geom::angle_zx;
 use super::know::{Fighting, Loss};
 use super::tuning::GroupUp;
 use super::view::Place;
@@ -29,11 +30,6 @@ pub fn fighting(targets: &[(Place, Place)], before: &[Fighting], now: u32) -> Ve
             Fighting { mate, enemy, since }
         })
         .collect()
-}
-
-/// The bearing of `to` seen from `from` on the ground, radians.
-fn bearing(from: Vec3, to: Vec3) -> f32 {
-    (to.z - from.z).atan2(to.x - from.x)
 }
 
 /// The angle between two bearings, degrees in `[0, 180]`.
@@ -70,7 +66,7 @@ fn lateral(enemy: Vec3, toward: Vec3, spot: Vec3) -> f32 {
 /// the same test, no farther out than it). The sight line itself is the spot query's.
 pub fn cover_ok(spot: Vec3, mate: Vec3, enemy: Vec3, losses: &[Loss], now: u32, rules: &GroupUp) -> Result<(), NotCover> {
     let on_line = |toward: Vec3| {
-        apart_deg(bearing(enemy, spot), bearing(enemy, toward)) < rules.bearing_min_deg
+        apart_deg(angle_zx(enemy, spot), angle_zx(enemy, toward)) < rules.bearing_min_deg
             && lateral(enemy, toward, spot) < rules.lateral_m.get()
     };
     if on_line(mate) {

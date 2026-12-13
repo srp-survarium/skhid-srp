@@ -64,6 +64,20 @@ the same order, then its whole set's lines from its block (modifier 37, the stat
 kit, reset by the same writers, so a kit's srp value is what its items give wherever and whenever its
 native modifiers are, and nothing of it is in the world (a world load rebuilds both).
 
+### Item and kit indexes
+
+Only items with a nonzero modifier take a row. Its slot stays fixed until that item is destroyed
+or replaced, including a replacement at the same address. Two sets of 64 chains index those
+slots. One finds the item on a link or destruction. The other visits just one bucket to empty a
+kit or sum its linked items. All lookups compare the full key, including collisions.
+
+A kit bucket remembers the last kit queried and its computed sums by kind. A read of a different
+kit in that bucket replaces the cached values. Relinking an item invalidates its old and new
+buckets, and destroying or replacing a linked item invalidates the old one. Emptying a kit also
+invalidates its bucket. Under the existing table lock the next read computes only the requested
+kind in the original order, including repeated values. The whole set's lines are still read
+from the current kit on every call. Nothing is cached outside the table or saved into the world.
+
 ## The hook points, and why they are all (the exact exe, 2026-11-29)
 
 Linking (`srp.armour_linked` 0x33F3B4, `srp.booster_linked` 0x33F9A4): inside armor::add_modifiers

@@ -65,6 +65,7 @@ import struct
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import NamedTuple
 
 import engine_026g
 
@@ -169,6 +170,25 @@ TYPES["Triangle"] = {
     "binding": "let {n} = unsafe {{ Triangle::from_raw(&thread, {a}) }};",
     "orig_type": "&Triangle", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
 }
+# Patch 59's objects (vostok::sponge): a sponge (an artefact with the Sponge's
+# vtable), its drawable and hit inflictor, the world's writer and reader its
+# slots get, its query's results.
+for _view, _raw in (("Sponge", "Artefact"), ("SpongeDrawable", "SceneDrawable"), ("SpongeInflictor", "HitInflictor"),
+                    ("SpongeWriter", "BufferWriter"), ("SpongeReader", "BufferReader"),
+                    ("SpongeResults", "QueriesResult")):
+    TYPES[_view] = {
+        "raw": f"Option<{_raw}>", "fallible": True,
+        "build": f"crate::vostok::sponge::{_view}::from_raw(&thread, {{a}})",
+        "orig_type": f"&mut crate::vostok::sponge::{_view}", "orig_raw": "Some({n}.raw())",
+        "pass": "&mut {n}", "null": "{a}",
+    }
+# ... and as a runtime callback's arguments (bindings: no Original to fall back on).
+for _view, _raw in (("SpongeCallee", "Artefact"), ("SpongeLoad", "QueriesResult")):
+    TYPES[_view] = {
+        "raw": f"Option<{_raw}>", "binding": f"let mut {{n}} = unsafe {{{{ crate::vostok::sponge::{_view}::bind(&thread, {{a}}) }}}};",
+        "orig_type": f"&mut crate::vostok::sponge::{_view}", "orig_raw": "-", "pass": "&mut {n}", "null": "{a}",
+    }
+
 TYPES["u32"] = {
     "raw": "u32", "binding": "let {n} = {a};", "orig_type": "u32", "orig_raw": "{n}", "pass": "{n}", "null": "{a}",
 }
@@ -547,23 +567,71 @@ def lohook_hook(patch, row, sites, exe=None):
             "only": only_of(name, row, site)}
 
 
+class ElementIndex(NamedTuple):
+    element: str
+    base: str
+    offset: int
+    stride: int
+
+    def instructions(self):
+        # stride = odd * 2^shift. Multiplication by the inverse of odd
+        # and a rotate undo both factors for any legal index below 256.
+        # The map is a permutation, so no other displacement can match.
+        shift = (self.stride & -self.stride).bit_length() - 1
+        inverse = pow(self.stride >> shift, -1, 1 << 32)
+        return ["    push eax", f"    mov eax, {self.element}", f"    sub eax, {self.base}",
+                f"    sub eax, {self.offset}", f"    imul eax, eax, {inverse:#x}", f"    ror eax, {shift}"]
+
+
+def element_index(name, site, held, array):
+    """The index of the held element in another argument's inline array."""
+    kinds = engine_026g.kinds(engine_026g.fields())
+    holds = next((h for s, _, _, h in engine_026g.site_holds(kinds) if s == site["site"]), [])
+    registers = {key: (reg.lower(), module) for key, reg, module in holds if reg != "ESP" and module}
+    base, _, field = array.partition(".")
+    if held in registers and base in registers:
+        elem, kind = registers[held]
+        owner, parent = registers[base]
+        size = kinds[kind]["size"]
+        for f in kinds[parent]["fields"]:
+            if f["field"] == field and f["of"] == "obj" and f["target"] == kinds[kind]["kind"] and size:
+                if owner != "eax":
+                    return ElementIndex(elem, owner, f["offset"], size["offset"])
+    raise Bad(f"{name}: {held} must be a sized element of {array} with its owner held outside EAX")
+
+
+class Only(NamedTuple):
+    held: str
+    register: str
+    constant: str
+    index: ElementIndex | None = None
+
+
 def only_of(name, row, site):
-    """A lohook's `only = { <held> = "<CONST>" }`: (the held name, its register, the constant), or
-    None. The held name is a `name=REGISTER:u32` of the site's `holds`; the constant a name of the
-    patch module (the shim file makes the bit set of its values, vostok::hook::Only)."""
+    """Test a held u32 or a held element's index against the patch's constant bit set."""
     only = row.get("only")
     if only is None:
         return None
     if not isinstance(only, dict) or len(only) != 1:
         raise Bad(f"{name}: `only` is one {{ <held> = \"<CONST>\" }}")
     (held, const), = only.items()
+    index = None
+    if isinstance(const, dict) and set(const) == {"in", "indices"} and isinstance(const["in"], str):
+        index = element_index(name, site, held, const["in"])
+        const = const["indices"]
     if not isinstance(const, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", const):
         raise Bad(f"{name}: `only`'s {held} names a constant of the patch module (got {const!r})")
+    if index:
+        return Only(held, "eax", const, index)
     for token in site["holds"].split():
         match = re.fullmatch(r"([a-z][a-z0-9_]*)=(E[A-Z]{2}):u32", token)
         if match and match.group(1) == held and match.group(2) != "ESP":
-            return held, match.group(2).lower(), const
+            return Only(held, match.group(2).lower(), const)
     raise Bad(f"{name}: `only` names {held!r}, no `name=REGISTER:u32` of site {site['site']}'s holds")
+
+
+def gate_name(h):
+    return f"{h['patch']}_gate_{h['gate']}"
 
 
 def lohook_entry(h):
@@ -572,14 +640,32 @@ def lohook_entry(h):
     exit). Reached by a jump from the site; leaves esp as it was."""
     e, past = h["entry"], h["site"] + len(h["original"])
     lines = [f"global {e}", f"extern {h['shim']}", f"{e}:"]
+    if h.get("gate"):
+        # The first byte of Gated<T> is the published state. MOV/LEA in
+        # the replay can leave live flags, so preserve them on both paths.
+        gate = gate_name(h)
+        lines += [f"extern {gate}", "    pushfd", f"    cmp byte [{gate}], 0",
+                  f"    jne {e}_save", "    popfd", f"    jmp {e}_replay",
+                  f"{e}_save:", "    popfd"]
     if h.get("only"):                                   # the handler's values only: a bit test, nothing saved
-        _, reg, _ = h["only"]
-        lines += [f"extern {e}_only",
-                  "    pushfd",
-                  f"    cmp {reg}, 256", f"    jae {e}_pass",
-                  f"    bt dword [{e}_only], {reg}", f"    jc {e}_save",
+        only = h["only"]
+        reg = only.register
+        # For an index, restore EAX once. The out-of-range compare
+        # leaves carry clear and POP preserves the result of either test.
+        setup = only.index.instructions() if only.index else []
+        outside = f"{e}_tested" if only.index else f"{e}_pass"
+        restore = [f"{e}_tested:", "    pop eax"] if only.index else []
+        lines += [f"extern {e}_only", "    pushfd", *setup,
+                  f"    cmp {reg}, 256", f"    jae {outside}",
+                  f"    bt dword [{e}_only], {reg}", *restore, f"    jc {e}_save",
                   f"{e}_pass:", "    popfd", f"    jmp {e}_replay",
                   f"{e}_save:", "    popfd"]
+    if h.get("filter"):
+        # A native filter keeps every register. Carry asks for the handler,
+        # clear means that replaying the span is all that remains.
+        lines += [f"extern {h['filter']}", "    pushfd", f"    call {h['filter']}",
+                  f"    jc {e}_enter", "    popfd", f"    jmp {e}_replay",
+                  f"{e}_enter:", "    popfd"]
     lines += ["    lea esp, [esp - 4]",                  # dispatch slot; keep the game's flags for pushfd
              "    pushfd", "    pushad", "    cld",
              "    mov ebp, esp",                        # ebp -> Regs; [ebp+36] the slot
@@ -692,6 +778,13 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
                 out.append(entry_hook(patch, row, sites))
             else:
                 raise Bad(f"{patch['name']}: site {row['site']} has unknown kind {kind!r}")
+            if "gate" in row:
+                gate = row["gate"]
+                if kind != "lohook" or "only" in row:
+                    raise Bad(f"{patch['name']}: a gate needs an unfiltered lohook")
+                if not isinstance(gate, str) or not re.fullmatch(r"[A-Z][A-Za-z0-9_]*", gate):
+                    raise Bad(f"{patch['name']}: gate names a state type of the patch (got {gate!r})")
+                out[-1]["gate"] = gate
             install = row.get("install", "build")
             if install not in ("build", "on_demand"):
                 raise Bad(f"{patch['name']}: a [[hook]]'s `install` is \"build\" or \"on_demand\"")
@@ -701,6 +794,15 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
                 if out[-1].get("variants"):
                     raise Bad(f"{patch['name']}: a hook installed on demand has no `variants`")
                 out[-1]["on_demand"] = True
+            if "filter" in row:
+                symbol = row["filter"]
+                if kind != "lohook" or "only" in row or "gate" in row:
+                    raise Bad(f"{patch['name']}: a native filter needs an otherwise unfiltered lohook")
+                if not isinstance(symbol, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", symbol):
+                    raise Bad(f"{patch['name']}: invalid native filter symbol")
+                if not re.fullmatch(r"[a-z][a-z0-9_]*[.]asm", str(row.get("source", ""))):
+                    raise Bad(f"{patch['name']}: a native filter needs a NASM source")
+                out[-1]["filter"] = symbol
     entries = [h["entry"] for h in out] + [symbol for h in out for _, symbol in h.get("variants", ())]
     if len(set(entries)) != len(entries):
         raise Bad("two hooks with the same entry symbol")
@@ -721,6 +823,8 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
             out.extend(group)
             continue
         orders = [h.get("order") for h in group]
+        if any(h.get("filter") for h in group):
+            raise Bad("a native filter cannot skip a shared hook site")
         if any(h.get("on_demand") for h in group):
             raise Bad("a hook installed on demand cannot share its site")
         if any(h.get("only") for h in group):
@@ -734,7 +838,11 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
                (first["site_name"], first["original"], first["exits"]) for h in group):
             raise Bad("shared lohooks must name the same site, span and exits")
         chain = sorted(group, key=lambda h: h["order"])
-        out.append({**chain[0], "shim": chain[0]["shim"] + "_chain", "chain": chain})
+        # A chain still needs its one save and replay. A gate belongs to
+        # its individual handler even when that handler comes first.
+        site = {**chain[0], "shim": chain[0]["shim"] + "_chain", "chain": chain}
+        site.pop("gate", None)
+        out.append(site)
     # The overlap audit for the Rust hooks (the whole arena's, across the asm
     # and C installs too, is selftest_026g.py's span check): no two sites'
     # replaced spans overlap. Each hook names its owning patch.
@@ -830,7 +938,14 @@ def rs_text(hs, tables=()):
              "// which the generated NASM entry (hook_entries_026g.asm) calls with the",
              "// site's arguments. The shim builds the typed arguments and calls the",
              "// patch's function (rust_patches.md)."]
-    for h in [member for h in hs for member in h.get("chain", [h])]:
+    # Dedicated entries and members of chains share the same state.
+    members = [member for h in hs for member in h.get("chain", [h])]
+    gates = {gate_name(h): h for h in members if h.get("gate")}
+    for symbol, h in gates.items():
+        state = f"crate::{h['patch']}::{h['gate']}"
+        lines += ["", "#[unsafe(no_mangle)]", "#[allow(non_upper_case_globals)]",
+                  f"pub(crate) static {symbol}: super::hook::Gated<{state}> = super::hook::Gated::new();"]
+    for h in members:
         if h["kind"] == "code":
             continue                                   # raw NASM, no shim or Original
         if h["kind"] in ("lohook", "entry"):
@@ -849,7 +964,9 @@ def rs_text(hs, tables=()):
             whence = (f"from our own code's call ({h['site_name']})" if h["site"] is None
                       else f"from the game's jump at {h['site']:#x}")
             if h.get("only"):
-                held, reg, const = h["only"]
+                held, reg, const, index = h["only"]
+                if index:
+                    held = f"index of {held}"
                 lines += [
                     f"/// The values of `{held}` ({reg.upper()}) the entry `{h['entry']}` calls its handler for",
                     f"/// (`only`): crate::{h['patch']}::{const}; for any other it replays the site's bytes.",
@@ -986,7 +1103,10 @@ def rs_text(hs, tables=()):
         lines += ["", "#[unsafe(no_mangle)]",
                   f'pub extern "C" fn {h["shim"]}(frame: &mut Frame) -> u32 {{']
         for member in h["chain"]:
-            lines += [f"    let flow = {member['shim']}(frame);", "    if flow != 0 { return flow; }"]
+            call = f"{member['shim']}(frame)"
+            if member.get("gate"):
+                call = f"if {gate_name(member)}.active() {{ {call} }} else {{ 0 }}"
+            lines += [f"    let flow = {call};", "    if flow != 0 { return flow; }"]
         lines += ["    0", "}"]
     for h in hs:
         if h["kind"] != "callback":
@@ -1157,7 +1277,8 @@ def arena_sources(tomls=None, functions=None, sites=None, exe=None):
     tomls = read_tomls() if tomls is None else tomls
     sites = read_sites() if sites is None else sites
     code = [row["source"] for patch in tomls for row in patch.get("hook", ())
-            if row.get("site") in sites and sites[row["site"]]["kind"] == "code" and "source" in row]
+            if row.get("site") in sites and "source" in row
+            and (sites[row["site"]]["kind"] == "code" or "filter" in row)]
     return ("rust/patches/Cargo.toml", ASM.name, *dict.fromkeys(code))
 
 

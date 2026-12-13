@@ -59,7 +59,8 @@ pub fn on_fire_animation_sound(ctx: &mut Context<'_>) -> Flow<NoExit> {
 pub fn on_grenade_ready(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnGrenadeReadyExit> {
     match deserialize::grenade_when_ready(ctx) {
         Grenade::None | Grenade::InSet => Flow::Continue,
-        Grenade::Outside => Flow::Exit(DeserializeGuardsOnGrenadeReadyExit::NotReady),
+        Grenade::Sponge { ready: true } => Flow::Exit(DeserializeGuardsOnGrenadeReadyExit::Ready),
+        Grenade::Outside | Grenade::Sponge { ready: false } => Flow::Exit(DeserializeGuardsOnGrenadeReadyExit::NotReady),
     }
 }
 
@@ -67,8 +68,8 @@ pub fn on_grenade_ready(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnGrenad
 /// them or with a set that is not a grenade set, nothing is thrown.
 pub fn on_grenade_throw(ctx: &mut Context<'_>) -> Flow<DeserializeGuardsOnGrenadeThrowExit> {
     match deserialize::grenade_to_throw(ctx) {
-        Grenade::InSet => Flow::Continue,
-        Grenade::None | Grenade::Outside => Flow::Exit(DeserializeGuardsOnGrenadeThrowExit::Done),
+        Grenade::InSet | Grenade::Sponge { ready: false } => Flow::Continue,
+        Grenade::None | Grenade::Outside | Grenade::Sponge { ready: true } => Flow::Exit(DeserializeGuardsOnGrenadeThrowExit::Done),
     }
 }
 

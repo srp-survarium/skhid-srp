@@ -30,6 +30,8 @@
 #![cfg_attr(not(test), feature(linkage))]
 // `core::f32::math::sqrt` (sqrtss) for the texel factor patch 137 computes as the game does.
 #![feature(core_float_math)]
+// Patch 297 evaluates three independent noise sums in SSE lanes.
+#![feature(portable_simd)]
 
 #[cfg(test)]
 extern crate std;
@@ -47,6 +49,7 @@ pub mod arms_race;
 pub mod catch_battery;
 pub mod round_countdown;
 mod artefact_carry;
+pub mod sponge;
 pub mod suicide_key;
 pub mod camera_walls;
 pub mod item_hotkeys;
@@ -192,8 +195,6 @@ pub mod texture_streaming;
 pub mod texture_pool;
 // patch 190: the hi-Z occlusion no longer drops probes and ambient lights, nor lights for a frame
 pub mod light_occlusion;
-// patch 213: the hi-Z occlusion never leaves a first-person surface out (a collimator's dot)
-pub mod first_person_occlusion;
 // patch 215: everything held in first person moves with the view in TAA (optics, parts)
 pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole

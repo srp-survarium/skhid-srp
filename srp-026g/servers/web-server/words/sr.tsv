@@ -1048,9 +1048,24 @@ How far each shot tilts the camera to the right, in degrees; the bullets go with
 How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Koliko dugo hici zadržavaju pun trzaj dok se pogled diže; u stranu isto. Više: oružje se i dalje jako diže; manje: trzaj rano slabi.
 Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	Na pola puta do granice dizanja: Slabljenje 1 ostavlja pola trzaja, Slabljenje 2 tri četvrtine, Slabljenje 0,5 manje od trećine.
 Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Kad se pogled digne ovoliko, hici ga više ne podižu, a blizu te granice jedva trzaju (vidi Slabljenje). Manje: oružje ranije prestaje da se diže.
+Side limit	Granica u stranu
+Shake limit	Granica podrhtavanja
+Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.	Kad se pogled pomeri ovoliko u stranu, hici ga više ne guraju dalje, a blizu te granice jedva trzaju (vidi Slabljenje). Manje: zanošenje prestaje ranije.
+The same for the camera shake from the hip: once it is this strong, shots stop adding to it. 1 is the whole shake.	Isto za podrhtavanje kamere sa boka: kad je ovoliko jako, hici ga više ne pojačavaju. 1 je celo podrhtavanje.
+Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.	Trzaj okreće ceo pogled, oružje i nišan zajedno: središte ekrana je uvek tamo gde ide metak. Bez obzira na granicu, i bez nje, sopstveni pomak trzaja od mesta gde miš cilja staje na rasponu animacije: oko 60° nagore (63,735), 2,2° desno ili 2,4° levo (21,48), a podrhtavanje sa boka na punoj snazi (1). Granica iznad tog raspona samo kasnije slabi trzaj.
+You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.	Oboje možeš da kompenzuješ mišem. Povlačenje nadole skida samo dizanje, pa su trzaji nagore opet puni. Pomeranje u stranu samo cilja protiv zanošenja: bočni pomak ostaje, njegovi trzaji i dalje slabe uz njega, a skida ga samo povratak.
+0: no limit, every shot kicks in full.	0: bez granice, svaki hitac trza punom snagom.
+no limit	bez granice
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Koliko treba da jedan trzaj dođe do pune visine. 0: trenutni trzaj; duže: mekši potisak.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Trzaj prvog hica: posle pauze, punjenja ili vađenja oružja. 2 = dupli trzaj, 0,5 = pola.
 Stop firing this long and the next shot counts as a first shot again.	Prestani da pucaš ovoliko dugo i sledeći hitac se opet računa kao prvi.
+{axis} growth	Rast: {axis}
+{axis} growth limit	Granica rasta: {axis}
+Growth	Rast
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Kako niz hitaca menja ovaj trzaj: prvi hitac trza × Prvi hitac, svaki sledeći toliko više (negativno: manje). 0 ili prazno: uobičajeno pravilo, prvi × Prvi hitac, svi ostali × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: mesto hica u nizu, 0 za prvi. Niz su hici, svaki unutar Prvi hitac posle od prethodnog; duža pauza, punjenje ili vađenje oružja počinje novi.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Gde rast staje: pri rastu trzaj nikad ne prelazi toliko puta, pri padu nikad ispod. Prazno: bez zaustavljanja (i nikad ispod 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Rast nagore, levo i desno kreće od ove vrednosti i deli njen niz: hici, svaki unutar Prvi hitac posle od prethodnog.
 Kick while aiming down the sights. 0.5 = half the kick.	Trzaj kad nišaniš kroz nišan. 0,5 = pola trzaja.
 Kick while crouching, still or moving. 0.5 = half the kick.	Trzaj u čučnju, u mestu ili u hodu. 0,5 = pola trzaja.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Koliko pogled ostaje gore pošto prestaneš da pucaš, pre nego što počne da se vraća; broji se od trenutka kad bi oružje već moglo opet da opali.
@@ -1193,6 +1208,9 @@ No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet e
 One hit reaches the cap: the roll does nothing for this gun	Jedan pogodak dostiže maksimum: modifikacija ovom oružju ništa ne donosi
 Never at the cap at its rate of fire	Uz njegovu brzinu paljbe nikad na maksimumu
 Hits to the cap: {without}, with {roll}: {with}	Pogodaka do maksimuma: {without}, uz {roll}: {with}
+One hit reaches the cap	Jedan pogodak dostiže maksimum
+Hits to the cap: {n}	Pogodaka do maksimuma: {n}
+The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Meta trči {run} napred, {strafe} bočno; metak svakih {gap} ({rpm})
 At {rpm}, hits within {window}: at most {n}	Pri {rpm} pogodaka unutar {window}: najviše {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Pogodak: šteta posle oklopa × udeo dela tela ide u njegovu rezervu, a × njegov udeo bola u bol; analgetici smanjuju udeo bola
 A hit: stamina −{base} × {k} = −{drain}	Pogodak: energija −{base} × {k} = −{drain}

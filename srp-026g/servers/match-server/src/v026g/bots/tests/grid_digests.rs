@@ -38,17 +38,14 @@ fn map_grid_digests() {
         }
     };
     let tuning = Tuning::default();
-    let (body, links) = (tuning.grid_body(), tuning.off_mesh_links());
+    let body = tuning.grid_body();
     let mut lines = vec!["project,floors,grid,seconds".to_owned()];
     for project in &projects {
         let map = MapData::read(&dir.join(mapdata::format::file_name(project))).expect("map");
         let started = Instant::now();
         let walker = map.walker_triangles();
         let spawns: Vec<mapdata::Vec3> = map.spawns.iter().map(|s| s.position).collect();
-        let shapes = body
-            .rim_jumps
-            .then(|| mapdata::controller::Collision::build_exe(&map))
-            .flatten();
+        let shapes = mapdata::controller::Collision::build_exe(&map);
         let area = map.play_area(mapdata::AREA_MARGIN);
         let grid = WalkGrid::build_kept_with_shapes(
             &walker,
@@ -58,7 +55,6 @@ fn map_grid_digests() {
             body,
             &map.grid_seeds(),
             &spawns,
-            links,
         )
         .0;
         let seconds = started.elapsed().as_secs_f32();

@@ -31,6 +31,7 @@ dependencies = [
  "recoil",
  "second-sight",
  "sign-in-cipher",
+ "sponge",
  "srp-modifier-kinds",
  "srp-validate",
  "technical-skills",
@@ -66,6 +67,10 @@ name = "sign-in-cipher"
 version = "0.1.0"
 
 [[package]]
+name = "sponge"
+version = "0.1.0"
+
+[[package]]
 name = "srp-modifier-kinds"
 version = "0.1.0"
 
@@ -77,7 +82,9 @@ dependencies = [
  "artefact-hunt-rule",
  "catch-battery-rule",
  "quick-order",
+ "recoil",
  "second-sight",
+ "sponge",
  "technical-skills",
  "weapon-lab",
  "weapon-pickup",

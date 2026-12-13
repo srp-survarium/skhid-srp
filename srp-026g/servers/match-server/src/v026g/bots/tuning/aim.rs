@@ -1,4 +1,4 @@
-use super::*;
+use super::{BTreeMap, BotTier, Check, Deserialize, Serialize, check};
 use crate::v026g::bots::guns::WeaponClass;
 
 /// The aim at skill 0 (weakest) and 1 (best); `skill` mixes them.
@@ -41,9 +41,9 @@ pub struct AimTuning {
     pub class_aim: ClassAim,
     /// The reflex's other numbers (plays 5, 7, 11, 19, 20, 21, reloads),
     /// the same at every skill.
-    pub combat: super::super::reflex::CombatTuning,
+    pub combat: super::CombatTuning,
     /// No shot through a teammate ([`super::super::friends`]).
-    pub friends: super::super::friends::FriendlyFireTuning,
+    pub friends: super::FriendlyFireTuning,
 }
 
 impl Default for AimTuning {
@@ -75,8 +75,8 @@ impl Default for AimTuning {
             range_m: 80.0,
             reaction_ms: (450.0, 120.0),
             class_aim: ClassAim::default(),
-            combat: super::super::reflex::CombatTuning::default(),
-            friends: super::super::friends::FriendlyFireTuning::default(),
+            combat: super::CombatTuning::default(),
+            friends: super::FriendlyFireTuning::default(),
         }
     }
 }
@@ -120,7 +120,7 @@ pub(crate) fn mix_halves_geometric((low, middle, high): (f32, f32, f32), skill: 
 }
 
 /// [A243] Factors on the aim's angles by the gun's class, at skill 0, 0.5 and
-/// 1 (1.0: the shared numbers, [`ClassAim::same`], `all_off.json`'s), mixed by
+/// 1 (1.0: the shared numbers, [`ClassAim::same`], `all_off/aim.json`'s), mixed by
 /// the skill curve on each half ([`SkillCurve::mix_halves`]). The class is the
 /// bots' own (`CombatTuning::class_of`).
 ///
@@ -590,7 +590,7 @@ pub struct SkillTuning {
     /// from 0.3; 6-10 0.2-0.8 from 0.5; 11-15 0.3-0.9 from 0.6). On A243's
     /// line a skill is a hit rate (automatics 10.2 % at 0 to 18-20 % at 1),
     /// so a ceiling caps how well a tier's bots shoot. Before A244 (and
-    /// `all_off.json`): 4-5 from 0.6, floor 0.3; 9-10 from 0.75, floor 0.5;
+    /// `all_off/skill.json`): 4-5 from 0.6, floor 0.3; 9-10 from 0.75, floor 0.5;
     /// 13-15 from 0.85, floor 0.65; one ceiling, `max`, for every tier.
     pub tiers: BTreeMap<BotTier, TierSkill>,
     /// One step's size before damping (`step / min(steps, 10)`).
@@ -1018,7 +1018,7 @@ mod tests {
         for skill in [0.0, 0.2, 0.4, 0.5] {
             assert_eq!(nineteen.at(skill), shipped.at(skill), "{skill}");
         }
-        // Other factors at skill 0 or 0.5 (`all_off.json`'s), a skill-1 factor outside the sweep: none.
+        // Other factors at skill 0 or 0.5 (`all_off/aim.json`'s), a skill-1 factor outside the sweep: none.
         assert!(automatics.line((1.0, 1.0, 1.0)).is_none());
         assert!(automatics.line((0.40, 0.8, 1.32)).is_none());
         assert!(automatics.line((0.40, 0.77, 2.5)).is_none());

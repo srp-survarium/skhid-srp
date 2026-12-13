@@ -79,34 +79,39 @@ fn floor_bits(x: u32) -> i32 {
     (eax ^ sign) as i32
 }
 
-/// The three fractal sums (0x3679A0 Perlin, 0x367A40 Smooth). All axes sample
-/// noise1 (0x3678F0) at the same coordinate in an octave. Only their seeds differ.
+/// The three fractal sums (0x3679A0 Perlin, 0x367A40 Smooth). Each lane
+/// uses the same coordinate, but a different seed. Repeat the last lane
+/// so the spare lane can raise no new floating-point exceptions.
 fn fractal_sums(noise: &Noise<'_>, kind: NoiseKind, x: f32, mut frequency: f32, seed: u32, octaves: u16) -> [f32; 3] {
-    let mut sums = [0.0; 3];
+    use core::simd::f32x4;
+    let mut sums = f32x4::splat(0.0);
     let mut at = x * frequency;
     for octave in 0..octaves {
         let x = x87_load(at);
         let i0 = floor_bits(x.to_bits());
         let i1 = i0.wrapping_add(1);
-        let t0 = x - i0 as f32;
-        let t1 = x - i1 as f32;
+        let t0 = f32x4::splat(x - i0 as f32);
+        let t1 = f32x4::splat(x - i1 as f32);
         let seed = seed.wrapping_add(u32::from(octave));
-        for (sum, offset) in sums.iter_mut().zip([0, 3, 5]) {
-            let salt = seed.wrapping_add(offset).wrapping_mul(0x751) as i32;
-            let g0 = noise.gradient(Lattice::of(i0.wrapping_mul(0x907).wrapping_add(salt)));
-            let a = g0 * t0 * GRADIENT;
-            let g1 = noise.gradient(Lattice::of(i1.wrapping_mul(0x907).wrapping_add(salt)));
-            let b = t1 * g1 * GRADIENT;
-            let n = (b - a) * t0 + a;
-            *sum += match kind {
-                NoiseKind::Perlin => n / frequency,
-                NoiseKind::Smooth => n,
+        let gradients = |i: i32| {
+            let at = |offset| {
+                let salt = seed.wrapping_add(offset).wrapping_mul(0x751) as i32;
+                noise.gradient(Lattice::of(i.wrapping_mul(0x907).wrapping_add(salt)))
             };
-        }
+            let last = at(5);
+            f32x4::from_array([at(0), at(3), last, last])
+        };
+        let a = gradients(i0) * t0 * f32x4::splat(GRADIENT);
+        let b = t1 * gradients(i1) * f32x4::splat(GRADIENT);
+        let n = (b - a) * t0 + a;
+        sums += match kind {
+            NoiseKind::Perlin => n / f32x4::splat(frequency),
+            NoiseKind::Smooth => n,
+        };
         frequency *= OCTAVE;
         at *= frequency;
     }
-    sums
+    [sums[0], sums[1], sums[2]]
 }
 
 /// get_linear_lifetime 0x1640C0.

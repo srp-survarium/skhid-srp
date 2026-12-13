@@ -218,6 +218,106 @@ fn a_roster_grows_across_both_mask_boundaries_and_stops_at_twenty() {
     );
 }
 
+#[test]
+fn standing_room_grows_then_retires_each_bot_once_after_catchup() {
+    for map in [MAP_BATTERIES, MAP_TDM] {
+        let mut setup = setup(10, map);
+        setup.room_minimum = Some(1);
+        setup.kind = session::v026g::match_kind::MatchKind::WithBots(
+            session::v026g::match_kind::BotsFrom::Standing,
+        );
+        let mut bench = Bench::with_setup(
+            setup,
+            Settings::default(),
+            &[],
+            &[1, 2, 3, 4, 5, 6, 7, 8, 9],
+            true,
+        );
+        bench.join(0);
+        bench.run_long(25_000);
+        assert_eq!(bench.game().rule_state(), state::IN_PROCESS);
+        assert_eq!(bench.game().live_now(bench.now()).players, [5, 5]);
+        let body = survarium::v026g::match_msgs::players::PlayerState {
+            current_index: 0,
+            target_index: 0,
+            pickup: weapon_pickup::Record::EMPTY,
+            items: vec![990_000],
+            alive: false,
+            has_to_die: false,
+            look_pitch: 0.0,
+            rotation_y: 0.0,
+            actions_mask: 0,
+            effects: 0,
+        };
+        // Exercise failed loading on one map and the entire 20-place
+        // roster on the other. A failed reservation consumes a place.
+        let fail = map == MAP_BATTERIES;
+        for humans in 2..=(11 - usize::from(fail)) {
+            assert!(bench.until(3_000, |b| b.game().admitting()));
+            if fail && humans == 8 {
+                let failed = reserve(&mut bench);
+                bench.run_long(21_000);
+                assert!(bench.registry.seat(session_of(failed)).is_none());
+                assert!(bench.clients[0].left().is_empty());
+                assert!(bench.until(2_000, |b| b.game().admitting()));
+            }
+            let place = if fail && humans >= 8 {
+                reserve(&mut bench)
+            } else {
+                reserve_as(&mut bench, |index| {
+                    let mut newcomer = player(index);
+                    newcomer.profile.team = ((index + 1) % 2) as u8;
+                    newcomer
+                })
+            };
+            assert_eq!(place, humans + 8 + usize::from(fail && humans >= 8));
+            if humans >= 8 {
+                for client in &mut bench.clients {
+                    let mut state = body.clone();
+                    state.alive = humans != 9;
+                    client.sim.player_states[1..10].fill(Some(state));
+                    client.sim.team_respawn_from = (humans == 8).then_some((0, [false, false]));
+                }
+            }
+            let before = bench.clients[0].left().len();
+            bench.run(200);
+            assert_eq!(bench.clients[0].left().len(), before);
+            bench.join(place);
+            if humans == 8 {
+                // All nine bots are alive without respawns. Nobody leaves
+                // or enters until a trusted snapshot identifies a dead bot.
+                bench.run(2_000);
+                assert!(!bench.clients[0].entered().contains(&(place as u8)));
+                assert!(bench.clients[0].left().is_empty());
+                for client in &mut bench.clients {
+                    client.sim.player_states[1..10].fill(Some(body.clone()));
+                }
+            }
+            assert!(
+                bench.until(8_000, |b| b.clients[0].entered().contains(&(place as u8))),
+                "place {place} did not enter on {map:?}"
+            );
+            bench.run(400);
+            let live = bench.game().live_now(bench.now());
+            assert_eq!(
+                live.players.iter().sum::<u8>() as usize,
+                (humans + 9).min(16)
+            );
+            assert!(live.players[0].abs_diff(live.players[1]) <= 1);
+            let left = bench.clients[0].left();
+            assert_eq!(left.len(), humans.saturating_sub(7));
+            assert!(left.iter().all(|i| (1..=9).contains(i)));
+        }
+        let mut left = bench.clients[0].left();
+        left.sort_unstable();
+        left.dedup();
+        assert_eq!(left.len(), 4 - usize::from(fail));
+        assert_eq!(bench.clients.len(), 20);
+        assert_eq!(bench.game().resyncs(0), 0);
+        bench.assert_no_faults();
+    }
+}
+
 /// A private room's 1 v 0 (a room minimum of one) takes a late joiner on
 /// its empty side, as any room's match.
 #[test]

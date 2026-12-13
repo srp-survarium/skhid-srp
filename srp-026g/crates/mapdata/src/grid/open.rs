@@ -166,7 +166,7 @@ mod tests {
         let mut tris: Vec<Triangle> = quad(0.0, 12.0, 0.0, 0.0, 10.0).to_vec();
         tris.extend(quad(0.0, 6.0, 6.0, 0.0, 10.0));
         tris.extend(wall(6.0, 0.0, 6.0, 0.0, 10.0));
-        let body = Body { erosion: Erosion::Exact, ..Body::default() };
+        let body = Body::default();
         let grid = WalkGrid::build(&tris, AREA, 0.25, body).with_open_sides(&tris, 0.435);
         assert!(grid.has_open_sides());
         let top = edge(&grid, 6.0);
@@ -194,7 +194,7 @@ mod tests {
     /// though its face erodes the cell at its foot (`a_deep_ledge_with_no_link_is_open_on_its_edge_and_a_parapet_closes_it`).
     #[test]
     fn cells_eroded_by_a_wall_beside_the_way_are_no_open_side() {
-        let body = Body { erosion: Erosion::Exact, ..Body::default() };
+        let body = Body::default();
         let mut tris: Vec<Triangle> = quad(0.0, 12.0, 0.0, 0.0, 10.0).to_vec();
         let p = |x: f32, y: f32| Vec3::new(x, y, 5.4);
         let (a, b, c, d) = (p(6.1, 0.0), p(7.5, 0.0), p(7.5, 3.0), p(6.1, 3.0));

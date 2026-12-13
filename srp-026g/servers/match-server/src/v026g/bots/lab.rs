@@ -87,7 +87,23 @@ pub fn tuned(w: &WeaponParams, table: &Table) -> WeaponParams {
         return tuned;
     };
     for entry in table.of(weapon) {
-        set(&mut tuned, entry.stat(), entry.value());
+        let t = &mut tuned.recoil_tuning;
+        match entry.stat() {
+            Stat::TopGrowthLimit => t.top_recoil_growth_limit = entry.value(),
+            Stat::LeftGrowthLimit => t.left_recoil_growth_limit = entry.value(),
+            Stat::RightGrowthLimit => t.right_recoil_growth_limit = entry.value(),
+            stat => if let Some(value) = entry.value() { set(&mut tuned, stat, value); },
+        }
+    }
+    // A disabled ramp has no stop. Passing a stop alone to Tuning::parse
+    // would discard every other setting on this weapon.
+    let t = &mut tuned.recoil_tuning;
+    for (rate, stop) in [
+        (t.top_recoil_growth, &mut t.top_recoil_growth_limit),
+        (t.left_recoil_growth, &mut t.left_recoil_growth_limit),
+        (t.right_recoil_growth, &mut t.right_recoil_growth_limit),
+    ] {
+        if rate.unwrap_or_default() == 0.0 { *stop = None; }
     }
     tuned
 }
@@ -153,6 +169,13 @@ fn set(w: &mut WeaponParams, stat: Stat, value: f32) {
         Stat::RecoilDelay => w.recoil_tuning.compensation_delay = Some(value),
         Stat::KickTime => w.recoil_tuning.kick_time = Some(value),
         Stat::RecoilLimit => w.recoil_tuning.recoil_limit = Some(value),
+        Stat::SideLimit => w.recoil_tuning.side_recoil_limit = Some(value),
+        Stat::ShakeLimit => w.recoil_tuning.shake_recoil_limit = Some(value),
+        Stat::TopGrowth => w.recoil_tuning.top_recoil_growth = Some(value),
+        Stat::LeftGrowth => w.recoil_tuning.left_recoil_growth = Some(value),
+        Stat::RightGrowth => w.recoil_tuning.right_recoil_growth = Some(value),
+        // Optional numbers handled in tuned, including explicit clears.
+        Stat::TopGrowthLimit | Stat::LeftGrowthLimit | Stat::RightGrowthLimit => {},
         Stat::FirstShot => w.recoil_tuning.first_shot_recoil_scale = Some(value),
         Stat::FirstShotAfter => w.recoil_tuning.first_shot_reset_time = Some(value),
         Stat::AimedRecoil => w.recoil_tuning.aimed_recoil_scale = Some(value),
@@ -217,6 +240,28 @@ mod tests {
         for gun in data.guns.guns.iter().filter(|gun| gun.item != "uzi") {
             assert_eq!(guns::gun_in(lab.guns.guns, gun.item), Some(gun));
             assert_eq!(kick_in(lab.kicks, gun.item), kick_in(data.kicks, gun.item));
+        }
+    }
+
+    #[test]
+    fn v1_growth_on_a_held_gun_uses_the_run_already_in_progress() {
+        use ::recoil::{Aim, Posture};
+        let base = [
+            ("uzi", Stat::Rpm, 600.0), ("uzi", Stat::TopMin, 1.0), ("uzi", Stat::TopMax, 1.0),
+            ("uzi", Stat::FirstShot, 1.0), ("uzi", Stat::FirstShotAfter, 0.3),
+            ("uzi", Stat::RecoilLimit, 0.0), ("uzi", Stat::SideLimit, 0.0), ("uzi", Stat::ShakeLimit, 2.0),
+        ];
+        let before = Weapons::under(&table(&base));
+        let mut edits = base.to_vec();
+        edits.extend([("uzi", Stat::TopGrowth, 0.25), ("uzi", Stat::TopGrowthLimit, 1.5)]);
+        let after = Weapons::under(&table(&edits));
+        let mut held = recoil::Recoil::new(kick_in(before.kicks, "uzi"));
+        held.update(0);
+        for (i, total) in [1.0, 2.25, 3.75, 5.25].into_iter().enumerate() {
+            if i == 1 { held.retune(after.kicks); }
+            held.mean_shot(i as f32 * 100.0, (Aim::Hip, Posture::Standing));
+            held.update((i as u32 + 1) * 100);
+            assert!((held.y() * ::recoil::TOP_PER_UNIT - total).abs() < 1e-4);
         }
     }
 

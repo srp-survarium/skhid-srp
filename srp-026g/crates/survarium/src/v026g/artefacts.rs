@@ -80,6 +80,8 @@ pub struct Reduction {
 /// What a kind does, carried (its passive) and fired (its active).
 #[derive(Clone, Debug, PartialEq)]
 pub enum Effects {
+    Sponge,
+    Rattle,
     Lifebone {
         regeneration: Vec<Regeneration>,
         /// The pools whose injury (`affect`) its active removes; exe patch 54 also fills every
@@ -168,6 +170,8 @@ impl ArtefactConfig {
         let passive = data.req("passive")?;
         let active = data.req("active")?;
         let effects = match kind {
+            Kind::Sponge => Effects::Sponge,
+            Kind::Rattle => Effects::Rattle,
             Kind::Lifebone => Effects::Lifebone {
                 regeneration: passive
                     .req("regeneration_modifiers")?
@@ -223,7 +227,7 @@ impl ArtefactConfig {
             dict_id,
             kind,
             weight: config.req("parameters")?.f32_at("weight")?,
-            active_s: active.f32_at("duration")?,
+            active_s: active.f32_at(if kind == Kind::Sponge { "duration_s" } else { "duration" })?,
             cooldown_s: data.f32_at("cooldown_sec")?,
             pickup_hint: data.str_at("pickup_hint")?.to_owned(),
             effects,
@@ -281,6 +285,7 @@ mod tests {
                 "{row:?}"
             );
             match &row.effects {
+                Effects::Sponge | Effects::Rattle => panic!("missing from the test archive"),
                 Effects::Lifebone {
                     regeneration,
                     cures,

@@ -3,6 +3,171 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — V1 lab text and live retuning
+
+**Implemented in draft #3040.** Integrated #3836 from main at `82242dd2ab`.
+The generator follows the simulator's V1 field order. The example explains
+per-shot growth, positive and negative stops, and the difference between
+a blank growth limit, a zero growth limit and a disabled taper. The client
+and bots preserve the current V1 run on a live edit. A dedicated wire form
+clears a configured growth limit. Existing field numbers are stable.
+
+**Checked locally.** `tools/check cargo:weapon-lab cargo:recoil` passed
+(`46790bb2b9f6`, `b0dd788e9b88`). The client passed 26 focused tests.
+All 12 focused bot, shared edit and match tests and both template tests
+passed. Generator and match-server Clippy completed cleanly. The client
+reported its 19 pre-existing warnings. The native `recoil` check passed
+(`15a9f5e71cef`). The template needs development game data with Sponge
+and Rattle. Revision 96 fails the data check. The local quick build produced
+422 sections and 15,687 settings, with the original 14,863 values intact,
+eight extra keys on 103 weapons, and an identical V2 bank. The lab test
+link exceeded the old 5 MiB cap. The 5.25 MiB lab cap fits the complete
+406,743-byte text and the 109,704-byte bank, verified in the test EXE.
+`check_world_roundtrip_026g.py` passed coverage and all 60 local cases
+on that EXE. The full historical corpus was outside this focused check.
+
+**Pending.** No interactive match, deployment or release. When the matching
+release is available, regenerate from its data, verify the in-hand switch
+with two players and a bot, and check a reconnect. Keep hop and the current
+installation on their existing builds until explicitly authorized.
+
+## 2026-12-13 — Public level rooms and PLAY
+
+Implemented on `feat/standing-bot-room` after `1fe23fe39f`. The three
+permanent level rooms and public overflow rooms split the vote into four
+bot maps and four PvP maps. FFA-only keeps its own ballot. A lone player
+or squad must pick bots to start a countdown. PLAY uses human population,
+party size and gear limits. The alternative to an empty room can switch
+a preset and join or queue. Without a suitable preset the popup offers
+a return to the lobby. Bot rounds reuse the earlier roster implementation.
+
+Host evidence includes 342 lobby library tests and one doctest, 44 session
+room tests and 13 wire tests. The isolated `release_data_has_four_complete_ballots`
+test passed with cached game data SHA-256
+`4b43373709941e4257d8c229c2a38057e293b5060277116645e2fff4be19188f`.
+It checked eight FFA cards and all three 4+4 splits. The older test
+archive only provides six FFA variants.
+
+The localization checks passed for all twelve languages. The standard
+`ffa-ui` build gives the movie empty derived tables and fails on map
+names. Rebuilt with `srp-lobby-tables` over the local base 96 game with
+its mounted patches 97–99, the movie SHA-256 was
+`71d75e842de510d6b3dcc555ded608798b094d630b28b64fde4e22c6b4b4ee7f`.
+Both the FFA and room Ruffle suites passed, including labels, the solo
+hint, alternate gear, queue and manual prompts. Broader Rust checks
+reported one unrelated failure each in session persistence (fixture
+missing modification 1374) and the survarium golden bonus UI parser.
+
+No native match played, deployment or release. Check PLAY with a squad,
+bot replacement, and a switch to PvP on the next map in a native game.
+No change to the client simulation or saved worlds.
+
+## 2026-12-13 — Standing BOT room
+
+Implemented on `feat/standing-bot-room` from `5b5f56b4eb` and integrated
+with #3830 at `3aae261381` and #3831 at `00a465e5f2`. The two standing rooms
+have distinct identities. BOT uses ready PvB maps and tops each side
+up to five at launch. After six solo arrivals a 5 v 5 reaches 8 v 8. Four
+more can replace bots before the 20-place roster is spent. A pair can stay
+together at 8 v 7. The server reserves indices for bots separately from
+account seats and protects reconnects. Regular Play and player-created
+rooms retain their existing rules.
+
+Host testing covered one player, squads, starts with 3, 9, 10, 12 and 16
+humans, six additions, four replacements and the next-map queue. The lobby
+room suite passed 122 tests with one ignored after #3830, including a vote
+for the eighth card that started on its chosen map. All 44 session room
+tests passed. The ballot draws up to eight distinct maps from bot-ready
+lobby entries. Ruffle displayed eight cards for one human and nine bots.
+
+Match-server tests for `late_join`, `driven` and the registry passed 85 with
+one ignored, including
+delayed bot map loading, a failed join and catch-up on Batteries and Team
+Deathmatch. Session tests passed for bot indices, growth and squads. Ruffle
+showed 9, 9 and 5 bots with 1, 7 and 11 humans respectively, and switched
+from Join to Queue at the roster limit.
+
+The replay list fix in #3831 resolved the four lobby failures. The full
+`tools/check cargo:lobby-server` passed (key `42b3243c658f`, 336 library
+tests and one other test passed, three ignored). Library Clippy passed
+for the four affected crates. Broader checks reported game data, map name
+and tile failures and test lints outside the changes. The full match
+suite was stopped during unrelated bot movement tests after the focused
+server tests passed.
+
+No native game was played for this change. It has not been released.
+The next in-game check is a solo launch followed by late joins through
+the first replacement and a map rotation.
+
+## 2026-12-13 — Keeper gifts, Sponge and Rattle (#369)
+
+Keeper now draws Larkspur, Spring, Sponge
+and Rattle at 24% each and Onyx at 4% once per match. The new kinds have
+20 copies each in the hidden pool. The server rejects them in ordinary
+map anomalies. See [Keeper](notes/artefact-skills.md), [Sponge](notes/sponge.md)
+and [Rattle](notes/rattle.md).
+
+The Rust [Sponge](../crates/sponge/src/machine.rs) from #1280 now waits
+for contact throughout flight. No timer starts in the hand or on launch.
+The client and world validator use the same record parser. The burst
+uses a processed F1 attack and the gas anomaly sound. The cloud retains
+the 15-second duration and fire damage type of #1280. Rattle uses the
+native arena with its original sound rules and separate grey materials.
+
+`tools/check` passed the linked client checks for Keeper (`7692822c61eb`),
+Sponge (`83745e7d390f`) and Rattle (`fd24c3249ac7`). They exercised gift
+eligibility, early and late impacts, interrupted throws, waiting in hand
+and in flight, a pending contact across load, and the listener and carrier
+volumes. The pack checks read sponge@6 and rattle@5. Rebuilding sponge@6
+from the cached v5 produced identical files, including its mono Vorbis audio.
+The localization and content edit checks and the `sponge` and
+`artefact-carry` crates passed. The validator passed 180 tests. Its Clippy
+run stopped at the constant assertion in `hit_report.rs`. The client
+passed 922 tests with five ignored and the 19 existing Clippy errors.
+
+The linked client passed all 1,596 native deserialization guard cases.
+The world round-trip test passed all 60 combinations of startup, resync
+and player state. The late-join test passed with the input-list heap
+fixture and the Rust arena data mapped. The server resync test also
+failed on December 11 (match-server log `180cf2cc864b`), as did the
+golden data test (survarium log `0ac5f2c56f1b`). Five other web tests
+failed on sets, generated pages, weapon kits, bot settings and translations.
+
+Implementation and emulation only. Before merge, play a local match,
+listen to the burst, and check its recorded worlds in the corpus. No
+release or revision change.
+
+## 2026-12-13 — Synchronization design archive
+
+Preserved [the design and original call map](notes/sync_core.md) from #452 at
+`d50c8fcffe`, ten inferred names and missing calling convention notes for
+`insert_impl`, `erase_impl` and `tick_events`. Existing names on main take
+precedence. Compared the archived text and all 23 rows with the original
+branch. `lookup.py` found every new entry. `tools/check executable-report-native`
+passed on the archive branch (`b37aea2037e3`). T5 and T6 remain planned.
+The pacing prototype stayed on #452. No game session or release.
+
+## 2026-12-13 — One ragdoll voice per death across listeners
+
+Patch 196 now selects a single recording using the match ID, place and life
+start time. [Corpse shots](notes/corpse-shot-dark.md) keep the existing
+notice, range and once-per-death rule. The five paths and weights match
+`death-sound-021d@7` on disk, including the 12 Black Market entries out of
+400. No networking or simulation change.
+
+On top of `19cb2e35c7`, `tools/check ragdoll-native` passed (`5f23d850628c`).
+With different callback orders and ragdoll positions the shooter, victim
+and replay each requested the same scream, then the rare line on the next
+life, once apiece despite repeated input. Unicorn intercepted playback.
+`tools/check freeze-native` (`0f0fd251b767`) and `tools/check artefact-hunt-native`
+(`0bef841bd53c`) passed. `tools/check patches-crate` (`46b7966d965a`) had
+922 tests pass and five ignored. Clippy failed with the same 19 diagnostics
+at the same locations as the earlier TAA build (`38f8191f01cb`).
+
+Implemented and emulator-tested. No live match or release. The remaining
+in-game check is to compare nearby players' audio and the logged take
+number on the same death.
+
 ## 2026-12-13 — Revision 96 lab and concurrent editor saves
 
 **Implemented.** The balance branch includes the recorded revision 96 client

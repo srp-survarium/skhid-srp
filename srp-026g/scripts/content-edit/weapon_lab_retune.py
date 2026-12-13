@@ -39,6 +39,8 @@ def default(column, row):
         'reload_start': number('reload'), 'reload_end': number('reload'), 'aim_time': f32('0.2'),
         'hip_spread': 1.0, 'aim_spread': 1.0, 'movement': 0.0, 'recoil_delay': f32('0.05'),
         'kick_time': f32(60.0 / number('rpm')) if number('rpm') else None, 'recoil_limit': f32('63.735'),
+        'side_limit': f32('21.48'), 'shake_limit': 1.0,
+        'top_growth': 0.0, 'left_growth': 0.0, 'right_growth': 0.0,
         'first_shot': 1.0, 'first_shot_after': f32('0.3'), 'aimed_recoil': 1.0, 'crouch_recoil': 1.0,
     }.get(column)
 
@@ -54,6 +56,9 @@ def read_lab(path):
             weapon = line[1:-1].strip()
         elif '=' in line and weapon:
             name, number = (part.strip() for part in line.split('=', 1))
+            if not number and name in ('top_growth_limit', 'left_growth_limit', 'right_growth_limit'):
+                values.append((weapon, name, number))
+                continue
             try:
                 float(number)
             except ValueError:
@@ -88,7 +93,7 @@ def main():
         row = dict(zip(header, table[rows[weapon]].split('\t')))
         cell = row.get(column, '')
         was = f32(cell) if cell else default(column, row)
-        if was is not None and was == f32(number):
+        if was == (f32(number) if number else None):
             continue
         changed += 1
         print(f'{weapon}\t{column}\t{cell or ("(" + format(was, "g") + ")" if was is not None else "(none)")} -> {number}')

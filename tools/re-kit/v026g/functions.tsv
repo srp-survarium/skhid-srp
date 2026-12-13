@@ -366,6 +366,7 @@ va	status	ref_021d	name
 0x00126750	reviewed	0x000de1b0	vostok::render::skeleton_model_instance_cook::on_render_model_loaded
 0x00126af0	reviewed	0x000de239	vostok::render::skeleton_model_instance_cook::on_all_subresources_ready
 0x0012a820	reviewed	0x000e04de	vostok::render::grass_cook::on_layers_loaded
+0x00132a90	observed		vostok::render::backend::set_ps_constant
 0x00135440	reviewed	0x000e49b6	vostok::render::material_cook::translate_query
 0x001355e0	reviewed	0x000e4ab7	vostok::render::material_cook::on_material_binary_config_loaded
 0x00135900	reviewed	0x000e4d3b	vostok::render::material_effects_instance_cook::on_material_ready
@@ -424,6 +425,8 @@ va	status	ref_021d	name
 0x0014a6f0	reviewed	0x000eff2e	vostok::render::renderer_context::set_p
 0x0014a960	reviewed	0x000f0146	vostok::render::renderer_context::reset_matrices
 0x0014aa50	reviewed	0x000f021d	vostok::render::renderer_context::update_eye_rays
+0x0014ae40	observed		vostok::render::backend::set_vs_constant
+0x0014ae60	observed		vostok::render::backend::set_vs_constant_body [descriptive]
 0x0014af70	reviewed	0x000f0506	vostok::render::effect_resolve_particles::compile
 0x0014b730	reviewed	0x000f0978	vostok::render::particle_shader_constants::particle_shader_constants
 0x0014ba90	reviewed	0x000f0d30	vostok::render::stage_particles::stage_particles
@@ -1369,6 +1372,7 @@ va	status	ref_021d	name
 0x00329a20	reviewed	0x001fff38	survarium::player_stamina::spend
 0x00329a70	reviewed	0x001fff8f	survarium::player_stamina::sprint
 0x00329c60	reviewed	0x001fffe4	survarium::player_stamina::is_overburdened
+0x0032a4b0	observed		survarium::body_part::regenerate
 0x0032ae00	reviewed	0x00200a55	survarium::body_part_parameters::serialize
 0x0032afe0	reviewed	0x00200b03	survarium::body_part_parameters::deserialize
 0x0032b9f0	reviewed	0x002010c1	survarium::hit_info::hit_info
@@ -2344,6 +2348,7 @@ va	status	ref_021d	name
 0x00301470	observed	0x001e7a74	survarium::victory_item_core::serialize
 0x003402c0	observed		survarium::hit_player_game_effect_presenter::serialize
 0x00331ff0	observed		survarium::recoil_calculator::serialize
+0x003320b0	observed		survarium::recoil_calculator::deserialize
 0x0032b720	reviewed	0x00200d54	stlp_std::for_each<stlp_std::pair<enum survarium::hit_affects_type_enum,unsigned int> const *,survarium::serialize_affect_functor>
 0x00300d30	reviewed	0x001e76d9	survarium::victory_item_core::taken_from_container
 0x00301240	reviewed		survarium::victory_item_core::update_logic
@@ -2824,6 +2829,13 @@ va	status	ref_021d	name
 0x00064ed0	reviewed	0x00047f8d	vostok::sound::ogg_encoded_sound_interface::decompress
 0x00065ea0	reviewed	0x000488a6	ogg_malloc_impl
 0x00065ec0	reviewed	0x000488bf	ogg_calloc_impl
+0x004020c0	observed		ov_pcm_seek_page
+0x00403000	observed		_make_decode_ready
+0x004030c0	observed		_fetch_and_process_packet
+0x004001c0	observed		_get_next_page
+0x0005e940	observed		vostok::sound::sound_buffer_factory::new_sound_buffer
+0x000638b0	observed		vostok::sound::sound_buffer::fill [descriptive]
+0x000199a0	observed		sound_thread_loop [descriptive]
 0x000660c0	reviewed	0x00048a31	vostok::sound::ogg_utils::decompress
 0x00074410	reviewed	0x000559db	bullet_alloc
 0x00074440	reviewed	0x000559fc	bullet_free
@@ -2831,6 +2843,15 @@ va	status	ref_021d	name
 0x00156690	reviewed		vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase
 0x00402b60	reviewed		ov_pcm_seek
 0x004037c0	reviewed		ov_pcm_tell
+0x00404000	observed		ov_read
+0x004039e0	observed		ov_read_filter
+0x00403f90	observed		vorbis_ftoi
+0x00403fb0	observed		vorbis_fpu_setround
+0x00403fc0	observed		vorbis_fpu_restore
+0x0006776c	observed		vorbis_synthesis_read
+0x00067c3c	observed		vorbis_synthesis_halfrate_p
+0x003ffb90	observed		ov_open_callbacks
+0x003ffa20	observed		ov_clear
 0x00156930	observed		vostok::render::find_requested_streamable_texture [descriptive]
 0x00156d10	reviewed		vostok::render::streaming_ready_texture::streaming_ready_texture
 0x0008a130	reviewed		btAlignedAllocDefault
@@ -2869,6 +2890,9 @@ va	status	ref_021d	name
 0x0023da80	reviewed		survarium::base_game_scene::exclusive_mouse [descriptive]
 0x0023dcb0	reviewed		survarium::base_game_scene::tick [descriptive]
 0x003a6cb0	observed		vostok::animation::mixing::shift_animation_node_time
+0x00395a90	observed	0x0024d184	vostok::animation::animation_player::serialize_state
+0x00392420	observed		vostok::animation::animation_player::clone_tree
+0x003a6d20	observed		vostok::animation::mixing::n_ary_tree::clone_into_buffer
 0x0027c980	verified		survarium::network_client::receive_profile_input
 0x00229a40	observed		survarium::lobby_menu::build_modifier_object
 0x002e25c0	reviewed	0x001e395c	survarium::weapon_core::on_sprint_animation_ended
@@ -3064,3 +3088,23 @@ va	status	ref_021d	name
 0x008260f0	observed		_CIpow
 0x00828550	observed		_CIpow_sse2 [descriptive]
 0x00828569	observed		__libm_sse2_pow [descriptive]
+0x003453f0	observed		ogg_page_checksum_set
+0x003455c0	observed		ogg_sync_pageseek
+0x00065f40	observed		vostok::sound::ogg_utils::seek_callback
+0x00065fd0	observed		vostok::sound::ogg_utils::read_callback
+0x000660b0	observed		vostok::sound::ogg_utils::tell_callback
+0x001125d0	reviewed	0x000d17c8	vostok::logging::log_file::append
+0x00112740	reviewed	0x000d1909	vostok::logging::log_file::goto_line
+0x001127d0	reviewed	0x000d198b	vostok::logging::log_file::read_next_char
+0x001129a0	reviewed	0x000d1b5f	vostok::logging::log_file::process_next_line<vostok::logging::processor>
+0x001f2640	observed	0x00156a6b	survarium::player::first_third_person_animations_resolver
+0x002d7c50	observed	0x001d3cee	survarium::base_player::animation_resolver
+0x001f18b0	observed		survarium::game_world::animation_resolver
+0x00296f60	observed		survarium::animations_pair::animations_pair [descriptive]
+0x003b1910	observed		vostok::animation::bone_matrices_computer::bone_matrices_computer
+0x00395d70	observed		vostok::animation::clip_resolver::operator() [descriptive]
+0x00399410	observed		vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]
+0x00156120	reviewed	0x00131adf	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back
+0x001562a0	reviewed		vostok::buffer_vector<vostok::render::potential_request>::erase
+0x00156320	reviewed		stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]
+0x00157140	reviewed		stlp_std::find_if<potential_request, unchanged_mips> [descriptive]

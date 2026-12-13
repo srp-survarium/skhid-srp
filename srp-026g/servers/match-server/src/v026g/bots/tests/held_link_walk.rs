@@ -142,7 +142,7 @@ fn doorway_world() -> Arc<World> {
     triangles.extend(face(p(10.0, 6.4), p(10.0, 10.0)));
     let mut walker = triangles.clone();
     walker.extend(post(9.9, 5.45, 10.1, 5.95));
-    let body = mapdata::Body { exe_collision: true, start_witness: true, ..mapdata::Body::client() };
+    let body = mapdata::Body::client();
     let grid = mapdata::WalkGrid::build(&triangles, [0.0, 0.0, 60.0, 12.0], 0.25, body).with_client_walker(&walker);
     let spawn = |team: i32, x: f32, z: f32| mapdata::Spawn {
         position: Vec3::new(x, 0.0, z),

@@ -15,10 +15,8 @@
 //!   on);
 //! - it is no witness of the world (`Game::is_bot`): no reports, no
 //!   uploads, never counted among the clients that agree;
-//! - it never times out and never leaves; a match with only bots in it is
-//!   over after [`BOTS_ALONE`] (`check_bots_alone`). Its match takes no
-//!   late joiner: its teams are fixed ("Player vs Bots", the lobby's `pvb`;
-//!   no PvP match has the server's bots since the owner's of 2026-10-17).
+//! - it never times out. A late joiner in the standing BOT room may replace it.
+//!   A match with only bots in it is over after [`BOTS_ALONE`] (`check_bots_alone`).
 //!
 //! Where its inputs come from:
 //! - with `SRP_MAPDATA_DIR` ([`Walkers`]): `super::super::bots`, bots that
@@ -29,7 +27,7 @@
 //!   every [`WAITING_REFRESH`] while one waits to see its body (just
 //!   entered, or dead). Until the map's walk grid is built (18 to 47 s on a PC with today's grid rules, a read of its
 //!   pre-built files 1.4 to 2.4 s: `release/build-bot-maps`; on a thread of its own) they do not enter, so the clients'
-//!   countdown waits for them, up to [`MAP_HOLD_CAP`] ([`MapHold`]), and stand if it ends first; if the map has no file they run
+//!   countdown can wait for them ([`MapWait`], [`MapHold`]). If the map has no file they run
 //!   the stage 0 script instead. `SRP_BOT_TUNING` (a JSON merge patch over
 //!   the defaults, read once when the server starts: a file it cannot use stops the server) changes their numbers; `SRP_BOT_TRACE_DIR` keeps
 //!   their decisions (`SRP_BOT_TRACE_MAX_MB` of them); `bot-routes.json` in
@@ -90,6 +88,15 @@ pub(crate) fn world_period(bots: &Bots, every: Duration, playing: Duration) -> D
 /// proposal (GUESS: one countdown and a half; the clients' own wait for missing players is 5 minutes).
 pub(super) const MAP_HOLD_CAP: Duration = Duration::from_secs(60);
 
+/// The standing BOT room can start with one human. Even a slow map must finish loading
+/// before the bots spawn. Dedicated PvB retains its countdown and time limit.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum MapWait {
+    EnterNow,
+    BeforeCountdown,
+    Standing,
+}
+
 /// Whether the bots' entry waits for their map ([`MAP_HOLD_CAP`]): one state a match, one transition ([`MapHold::poll`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum MapHold {
@@ -121,17 +128,18 @@ pub(super) enum HoldStep {
 }
 
 impl MapHold {
-    /// A poll at `now` with a client simulating: `ready`, the bots have their map (or will never get one); `may_hold`, the
-    /// countdown has not begun and the match is not a room's. The new state, and what to log.
-    pub(super) fn poll(self, now: Instant, ready: bool, may_hold: bool) -> (Self, Option<HoldStep>) {
+    /// With a client simulating, release when the map is ready or the load has failed.
+    fn poll(self, now: Instant, ready: bool, wait: MapWait) -> (Self, Option<HoldStep>) {
         let end = |since: Instant, why| (Self::Released, Some(HoldStep::Ended { after: now.saturating_duration_since(since), why }));
         match self {
             Self::Released => (self, None),
-            Self::NotYet if ready || !may_hold => (Self::Released, None),
+            Self::NotYet if ready || wait == MapWait::EnterNow => (Self::Released, None),
             Self::NotYet => (Self::Holding { since: now }, Some(HoldStep::Began)),
             Self::Holding { since } if ready => end(since, HoldEnd::Ready),
-            Self::Holding { since } if !may_hold => end(since, HoldEnd::NotTheirs),
-            Self::Holding { since } if now.saturating_duration_since(since) >= MAP_HOLD_CAP => end(since, HoldEnd::Cap),
+            Self::Holding { since } if wait == MapWait::EnterNow => end(since, HoldEnd::NotTheirs),
+            Self::Holding { since } if wait == MapWait::BeforeCountdown && now.saturating_duration_since(since) >= MAP_HOLD_CAP => {
+                end(since, HoldEnd::Cap)
+            }
             Self::Holding { .. } => (self, None),
         }
     }
@@ -824,6 +832,7 @@ impl Game {
         }
     }
 
+
     /// Whether the place's last roster change was its leave (a stand-in's,
     /// `start`, is none of the place's own).
     pub(super) fn has_left(&self, index: usize) -> bool {
@@ -1311,11 +1320,26 @@ impl Game {
         }
     }
 
+    /// Stand-ins must never borrow places reserved for bots awaiting their map.
+    pub(super) fn waiting_for_bot_map(&self) -> bool {
+        self.walkers
+            .as_ref()
+            .is_some_and(|walkers| !walkers.hold.released())
+    }
+
     /// [owner-14 row 1] With a client simulating: whether the server's bots may enter now, or wait for their map
     /// ([`MapHold`]); logs the hold's start and end. A match with no walkers (the stage 0 script) never waits.
     fn bots_may_enter(&mut self, now: Instant, clock: u32) -> bool {
         let id = self.id;
-        let may_hold = self.rule.state == rules::state::WAITING_FOR_PLAYERS && self.formed.room_minimum.is_none();
+        let wait = if self.replaces_bots() {
+            MapWait::Standing
+        } else if self.rule.state == rules::state::WAITING_FOR_PLAYERS
+            && self.formed.room_minimum.is_none()
+        {
+            MapWait::BeforeCountdown
+        } else {
+            MapWait::EnterNow
+        };
         let Some(walkers) = self.walkers.as_mut() else {
             return true;
         };
@@ -1332,9 +1356,12 @@ impl Game {
             std::thread::sleep(took);
         }
         let ready = walkers.absent || walkers.bots.has_map();
-        let (hold, step) = walkers.hold.poll(now, ready, may_hold);
+        let (hold, step) = walkers.hold.poll(now, ready, wait);
         walkers.hold = hold;
         match step {
+            Some(HoldStep::Began) if wait == MapWait::Standing => log::info!(
+                "Match {id:#x}: BOT room bots wait for their map {} before entering", walkers.project
+            ),
             Some(HoldStep::Began) => log::info!(
                 "Match {id:#x}: the server's bots wait for their map {} before they enter (the countdown waits with them, {} s at most)",
                 walkers.project,
@@ -1455,6 +1482,9 @@ impl Game {
             }
         }
         for (index, time, what) in due {
+            if self.drives[index].is_none() {
+                continue;
+            }
             if matches!(what, Relayed::Profile { .. }) {
                 self.note_kit_choice(index, time);
             }
@@ -1665,17 +1695,44 @@ mod tests {
     fn the_bots_wait_for_their_map_up_to_the_cap() {
         let t0 = Instant::now();
         let at = |s: u64| t0 + Duration::from_secs(s);
-        assert_eq!(MapHold::NotYet.poll(t0, true, true), (MapHold::Released, None));
-        assert_eq!(MapHold::NotYet.poll(t0, false, false), (MapHold::Released, None), "a room's, or the countdown began");
-        let (held, step) = MapHold::NotYet.poll(t0, false, true);
+        assert_eq!(
+            MapHold::NotYet.poll(t0, true, MapWait::BeforeCountdown),
+            (MapHold::Released, None)
+        );
+        assert_eq!(
+            MapHold::NotYet.poll(t0, false, MapWait::EnterNow),
+            (MapHold::Released, None),
+            "a room's, or the countdown began"
+        );
+        let (held, step) = MapHold::NotYet.poll(t0, false, MapWait::BeforeCountdown);
         assert_eq!((held, step), (MapHold::Holding { since: t0 }, Some(HoldStep::Began)));
         assert!(!held.released());
-        assert_eq!(held.poll(at(30), false, true), (held, None));
+        assert_eq!(
+            held.poll(at(30), false, MapWait::BeforeCountdown),
+            (held, None)
+        );
         let ended = |s, why| (MapHold::Released, Some(HoldStep::Ended { after: Duration::from_secs(s), why }));
-        assert_eq!(held.poll(at(33), true, true), ended(33, HoldEnd::Ready));
-        assert_eq!(held.poll(at(20), false, false), ended(20, HoldEnd::NotTheirs));
-        assert_eq!(held.poll(at(MAP_HOLD_CAP.as_secs()), false, true), ended(MAP_HOLD_CAP.as_secs(), HoldEnd::Cap));
-        assert_eq!(MapHold::Released.poll(at(70), false, true), (MapHold::Released, None));
+        assert_eq!(
+            held.poll(at(33), true, MapWait::BeforeCountdown),
+            ended(33, HoldEnd::Ready)
+        );
+        assert_eq!(
+            held.poll(at(20), false, MapWait::EnterNow),
+            ended(20, HoldEnd::NotTheirs)
+        );
+        assert_eq!(
+            held.poll(at(MAP_HOLD_CAP.as_secs()), false, MapWait::BeforeCountdown),
+            ended(MAP_HOLD_CAP.as_secs(), HoldEnd::Cap)
+        );
+        assert_eq!(held.poll(at(100), false, MapWait::Standing), (held, None));
+        assert_eq!(
+            held.poll(at(101), true, MapWait::Standing),
+            ended(101, HoldEnd::Ready)
+        );
+        assert_eq!(
+            MapHold::Released.poll(at(70), false, MapWait::BeforeCountdown),
+            (MapHold::Released, None)
+        );
     }
 
     /// What the other bots believe of a bot's weapon: its role's, but the

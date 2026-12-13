@@ -23,7 +23,7 @@ fn flight_dump() {
     };
     for project in projects.split(';').filter(|s| !s.is_empty()) {
         let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).unwrap();
-        let world = World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), Tuning::default().off_mesh_links());
+        let world = World::build(map, mapdata::CELL, mapdata::Body::default());
         let floors = super::tallies::StairFloors::of(&world).floors(&world.grid);
         let text: String = floors.iter().map(|f| format!("{:.2} {:.2} {:.2}\n", f.x, f.y, f.z)).collect();
         std::fs::write(out.join(format!("{}.tsv", project.replace('/', "_"))), text).unwrap();
@@ -51,8 +51,7 @@ fn flight_look() {
         let (world, walker) = worlds.entry(project.to_owned()).or_insert_with(|| {
             let map = mapdata::MapData::read(&dir.join(mapdata::format::file_name(project))).unwrap();
             let walker = map.walker_triangles();
-            let links = Tuning::default().off_mesh_links();
-            (Arc::new(World::build_with_links(map, mapdata::CELL, mapdata::Body::default(), links)), walker)
+            (Arc::new(World::build(map, mapdata::CELL, mapdata::Body::default())), walker)
         });
         let grid = &world.grid;
         let Some(node) = grid.locate(at, 1.0) else {
