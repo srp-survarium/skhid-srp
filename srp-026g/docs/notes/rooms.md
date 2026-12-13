@@ -76,7 +76,14 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     without clearing any votes. With opponents, all cards can win.
   - A PvP win requires two opposing players and pays normal rewards. A bot
     win uses the PvB limits, cooldown and rewards even if humans fill all
-    the starting places.
+    the starting places. The cooldown is checked once at the start, by the
+    card that starts (a BOTS card, or any card of a room with bots): a
+    member on it sits that round out and is told why. A late join into a
+    round with bots is refused while it lasts.
+  - Play fills the level rooms where the server's bots may play a public
+    round (online, Player vs Bots on with bot maps, a match at once, eight a
+    side), else the brackets: decided by the settings alone, never by which
+    rooms are there. The room tick alone makes the permanent rooms.
   - At match start bots fill each side up to five. With one human, the first
     six newcomers grow the teams from 5 v 5 to 8 v 8. The next four take
     bots’ places. A squad may take a bot’s place at 8 v 7 to stay together.

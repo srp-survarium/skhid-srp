@@ -438,3 +438,51 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     assert!(room.members.contains(&world.ids[waiting].0));
     assert!(matches!(room.stage, Stage::Vote { .. }));
 }
+
+/// Play of a level 10 player would take the empty Level 15 while the full Level 10 has its
+/// queue: it offers that queue instead (a room of the player's own cap too).
+#[test]
+fn play_offers_the_queue_of_a_full_room_of_its_own_cap_instead_of_an_empty_room() {
+    use survarium::v026g::lobby::rooms::ROOM_OFFER_BASE;
+    let mut world = with_maps();
+    world.advance(Duration::from_secs(2));
+    let ten = world.core.rooms.level_room(10).unwrap().key;
+    for n in 0..16 {
+        let member = world.connect(&format!("Member{n}"));
+        rows(&mut world, member, ROOM_JOIN_BASE + ten, 1);
+    }
+    assert!(world.core.rooms.get(ten).unwrap().is_full());
+    let erin = world.connect("Erin");
+    with_gear(&mut world, erin, 10);
+    let offer = rows(&mut world, erin, ROOM_OFFER_BASE, 1);
+    assert!(offer[0].starts_with(&format!("S1;O;{ten};")) && offer[0].ends_with(";3;16"), "{offer:?}");
+}
+
+/// The PvB cooldown is checked once, at the start, by the card that starts: a member on it is
+/// left out of a round of the server's bots and told why; the others play it.
+#[test]
+fn a_member_on_the_pvb_cooldown_sits_a_bot_round_out_and_is_told() {
+    let mut world = with_maps();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let alice_id = world.ids[alice].0;
+    world.inbox.idle_removed(0x42, alice_id, "Alice", true);
+    world.settle();
+    world.advance(Duration::from_secs(2));
+    let key = world.core.rooms.level_room(15).unwrap().key;
+    for player in [alice, bob] {
+        rows(&mut world, player, ROOM_JOIN_BASE + key, 1);
+        rows(&mut world, player, ROOM_VOTE_BASE, 1);
+    }
+    world.take(alice);
+    room_match_starts(&mut world, &[bob], QUICK_START);
+    let told = world.take(alice);
+    assert!(
+        told.iter().any(|m| matches!(m, Decoded::ChatText { body, .. } if body.contains("cooldown"))),
+        "{told:?}"
+    );
+    let made = world.host.made.locked();
+    let setup = &made[0].1;
+    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Standing));
+    assert!(setup.players.iter().all(|p| p.account_id != alice_id));
+}
