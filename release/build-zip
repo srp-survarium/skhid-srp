@@ -21,7 +21,9 @@
 #      skhid_torrent.dll beside the updater (client/updater/build.sh: the nix
 #      build of srp-026g#skhid-torrent-dll, libtorrent, pinned by the flake),
 #      skhid_voice.dll (srp-026g/client-voice/build.sh: Rust voice chat, exe
-#      patch 66), then
+#      patch 66),
+#      srp_offline.exe (srp-026g/servers/srp/build-offline.sh: the offline
+#      server, docs/notes/offline-mode.md), then
 #      make_client_026g.py $SKHID_GAME ... --pack-zip --revision=<n>
 #      --required-patches=<the list's> --downloads=<release/game.tsv>
 #      --downloads=<the list> [--base=<updater_skhid.base>
@@ -186,6 +188,13 @@ if ! (cd "$work/src" && nix develop ./srp-026g -c bash srp-026g/client-voice/bui
     tail -n 30 "$work/voice.log" >&2
     die "the voice DLL's build failed (log: $work/voice.log)"
 fi
+say "building srp_offline.exe (log: $work/offline.log) ..."
+# The offline server (docs/notes/offline-mode.md): the launcher's OFFLINE starts it.
+if ! offline_exe=$(cd "$work/src" && nix develop ./srp-026g -c bash srp-026g/servers/srp/build-offline.sh 2>"$work/offline.log" | tail -n 1) ||
+    [[ ! -f $offline_exe ]]; then
+    tail -n 30 "$work/offline.log" >&2
+    die "srp_offline.exe's build failed (log: $work/offline.log)"
+fi
 for built in client/bugtrap/target/i686-pc-windows-msvc/release/BugTrap.dll \
     client/updater/exe/target/i686-pc-windows-msvc/release/updater_skhid.exe; do
     python - "$work/src/$built" "revision $revision" <<'PY' || die "$built does not say revision $revision in its version resource"
@@ -202,6 +211,7 @@ relay_args=()
 [[ -z $relay ]] || relay_args+=(--relay="$relay")
 { client_patches_python "$work/src" make_client_026g.py "$SKHID_GAME" "$zip" --pack-zip \
     --voice="$work/src/srp-026g/target-voice/i686-pc-windows-msvc/release/skhid_voice.dll" \
+    --offline-server="$offline_exe" \
     --revision="$revision" --required-patches="$required" --downloads="$GAME_LIST" --downloads="$PATCH_LIST" \
     "${base_args[@]}" --server="$server" --site="$site" "${relay_args[@]}" &&
     client_patches_python "$work/src" patch_026g.py "$original" "$work/without-server.exe" \
