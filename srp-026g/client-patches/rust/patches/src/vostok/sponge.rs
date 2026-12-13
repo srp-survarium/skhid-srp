@@ -26,6 +26,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 use ::sponge::machine::{self, Consumed, Effect, Event, Hold, Physics, Rules, State, Step, Thrower};
 use ::sponge::record::{self, Field, Motion, Saved};
 use ::sponge::{GameTime, Place, TICK};
+use artefact_carry::keeper::Kind;
 
 use super::world::read;
 use super::{Context, GameCell, Handle, Reg, Thread};
@@ -1599,10 +1600,9 @@ fn install_vtables(this: raw::Sponge) {
     }
 }
 
-/// Is this artefact a sponge (its vtable the Sponge's copy)?
-pub(super) fn is_sponge(artefact: raw::Item) -> bool {
-    // SAFETY: a live item's vtable, compared only.
-    unsafe { read(artefact.vtable()) == super::sponge_artefact_vtable_handle().address() }
+/// Is this item a sponge (its vtable the Sponge's copy)?
+pub(super) fn is_sponge(item: raw::Item) -> bool {
+    super::artefact::kind(item) == Some(Kind::Sponge)
 }
 
 /// The item a site names, if it is a sponge.

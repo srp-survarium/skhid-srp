@@ -274,8 +274,7 @@ impl<'t> Inventory<'t> {
         // SAFETY: the item came from a native artefact slot, not a drug slot.
         let id = ArtefactId::parse(unsafe { read(item.id()) })?;
         let artefact = Artefact { id, slot };
-        // Only the kinds the carry can present (the Sponge, patch 59, has no
-        // carried model: its key throws it).
+        // Only the kinds the carry can present (ArtefactDraw::of_item).
         self.passive_item(artefact).and_then(super::carry_runtime::ArtefactDraw::of_item).map(|_| artefact)
     }
 

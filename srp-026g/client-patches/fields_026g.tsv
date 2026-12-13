@@ -286,7 +286,6 @@ survarium::carry_lifebone	callback	0x498	obj<survarium::artefact_client>	client 
 survarium::image	spring_vtable	0xA05F44	u32	client artefact vtable, constructor write at 0x25EA5F; callback layout verified
 survarium::image	lifebone_vtable	0xA05FE4	u32	client artefact vtable, constructor write at 0x25EFA3; callback layout verified
 survarium::image	onyx_vtable	0xA06084	u32	client artefact vtable, constructor write at 0x25F4F2; callback layout verified
-survarium::image	rattle_vtable	0xA06124	u32	client artefact vtable, constructor write at 0x25FA32; callback layout verified
 survarium::item	world	0x248	ptr<survarium::core_world>	registered core world, inventory_item::register_in_game_world 0x2FFFD0
 survarium::core_world	artefacts_begin	0x18940	ptr<survarium::inventory_slot>	registered artefact reference vector, inventory::deserialize 0x2FE655
 survarium::core_world	artefacts_end	0x18944	ptr<survarium::inventory_slot>	registered artefact vector end, registration 0x31B935

@@ -58,6 +58,9 @@ class Run(InventoryGame):
                                          (0x870108, 'b801000000 c21400'), (0x870040, 'b801000000 c20400'))):
             self.word(iat, stub + 0x10 * (n + 1))
             self.emu.mem_write(stub + 0x10 * (n + 1), bytes.fromhex(code))
+        # GetEnvironmentVariableA (the diagnostics' switches): unset.
+        self.word(0x8701B4, stub + 0xA0)
+        self.emu.mem_write(stub + 0xA0, bytes.fromhex('31c0 c20c00'))
         # The crash breadcrumbs' clock (vostok/breadcrumbs.rs): QueryPerformanceCounter
         # and -Frequency, each writing 1 to its out-pointer.
         for n, iat in enumerate((0x870158, 0x870150)):
@@ -81,7 +84,9 @@ class Run(InventoryGame):
         self.emu.mem_write(self.item_ptr + 0x27E, bytes([7]))
         self.word(self.item_ptr + 0x28C, 12345)
         self.inventories = [self.slots([self.item_ptr]), self.slots([0])]
-        client_vt = {0x340: 0xA06124, 0x398: 0xA05F44, 0x498: 0xA05FE4, 0xF20: 0xA06084}[offset]
+        # The Rattle's is the arena's copy every Rattle has (rt_construct), not 0xA06124.
+        client_vt = {0x340: base.arena().symbols['rt_vtable'] + 4,
+                     0x398: 0xA05F44, 0x498: 0xA05FE4, 0xF20: 0xA06084}[offset]
         self.word(self.item_ptr, client_vt)
         for n in (0x28, 0x30, 0x34, 0x58): self.word(client_vt + n, self.read(self.vtable + n))
         self.word(client_vt + 0x30, 0x313470)
@@ -175,16 +180,18 @@ class Run(InventoryGame):
         self.site(0x2DAAC1, [0x2DAAC7], ebx=player)
 
     def save(self, player):
+        """The player's record the save site's chain writes: the carry's 32 bytes
+        first (observer_turn writes none here), then the other patches'."""
         self.saved.clear()
         self.site(0x2DB47E, [0x2DB483], ebx=player, edi=self.snapshot, ebp=STACK)
-        assert len(self.saved) == 32
+        assert len(self.saved) >= 32
         return bytes(self.saved)
 
     def load(self, player, snapshot):
         self.emu.mem_write(self.snapshot, snapshot)
         for offset, value in ((0, self.snapshot), (4, self.snapshot), (8, len(snapshot))): self.word(self.reader + offset, value)
         self.site(0x2DBAB5, [0x2DBABC], ebx=player, esi=self.reader)
-        assert self.read(self.reader + 4) == self.snapshot + 32
+        assert self.read(self.reader + 4) == self.snapshot + len(snapshot)
 
     def static_instance(self):
         instance, resource = self.block(0x300), self.block(0x140)
