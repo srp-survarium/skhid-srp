@@ -603,6 +603,74 @@ pub fn set_jitter(ctx: &mut Context<'_>, offset: [f32; 2]) {
     }
 }
 
+/// Identity only. Recreating the targets can replace the GPU resource even
+/// when the scene view and the output dimensions stay the same.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct HistoryTexture(NonZeroU32);
+
+#[cfg(test)]
+impl HistoryTexture {
+    pub fn test(id: u32) -> Self {
+        Self(NonZeroU32::new(id).unwrap())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MotionSource {
+    Camera,
+    CameraAndObjects,
+}
+
+#[derive(Clone, Copy)]
+pub struct TaaFrame {
+    pub scene: RenderSceneId,
+    pub view: SceneViewId,
+    pub texture: HistoryTexture,
+    pub resolution: [u32; 2],
+    pub number: u32,
+    pub focal: [f32; 2],
+    pub eye: [f32; 3],
+    pub forward: [f32; 3],
+    pub motion: MotionSource,
+}
+
+/// Read what identifies the frame at the resolve, before the history copy.
+pub fn taa_frame(ctx: &Context<'_>) -> Option<TaaFrame> {
+    use super::world::floats;
+
+    // SAFETY: EBP still holds stage_postprocess. The stage uses this context,
+    // scene view and target table through the draw and CopyResource below
+    // (0x1B2EFC..0x1B2F85). Only copy identities out of their owning handles.
+    let (context, scene, view, resource) = unsafe {
+        let context = raw::site::postprocess_taa_frame_index::stage(ctx)?.context()?;
+        (context, context.scene()?, context.scene_view()?, context.targets()?.taa_history()?.hw_resource()?)
+    };
+    // SAFETY: the render thread has set the eye, view and projection (3,
+    // 16 and 16 floats) and advanced the scene view's counter for this draw.
+    let (eye, matrix, projection, number): (_, [f32; 16], [f32; 16], _) = unsafe {
+        (floats(context.eye()), floats(context.view()), floats(context.projection()), view.render_frame().read())
+    };
+    // SAFETY: the engine owns these options for the renderer's lifetime.
+    // The test for drawing object motion is the stage's at 0x1B2353..0x1B236F.
+    let (resolution, motion) = unsafe {
+        let options = raw::image::render_options_global().options()?;
+        let motion = if options.motion_vectors_in_taa().read() != 0 && options.post_process_quality().read() != 0 {
+            MotionSource::CameraAndObjects
+        } else {
+            MotionSource::Camera
+        };
+        ([options.resolution_x().read(), options.resolution_y().read()], motion)
+    };
+    Some(TaaFrame {
+        scene: RenderSceneId::of(scene),
+        view: SceneViewId(NonZeroU32::new(view.address())?),
+        texture: HistoryTexture(NonZeroU32::new(resource.address())?),
+        resolution, number, eye, motion,
+        focal: [projection[0], projection[5]],
+        forward: [matrix[2], matrix[6], matrix[10]],
+    })
+}
+
 /// `postprocess.taa_frame_index`: the TAA's `frame_index` constant (stock:
 /// the scene view's frame parity), ECX the int the replayed span stores.
 pub fn set_taa_frame_index(ctx: &mut Context<'_>, index: u32) {
