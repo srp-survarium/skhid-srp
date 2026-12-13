@@ -3,6 +3,27 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — One ragdoll voice per death across listeners
+
+Patch 196 now selects a single recording using the match ID, place and life
+start time. [Corpse shots](notes/corpse-shot-dark.md) keep the existing
+notice, range and once-per-death rule. The five paths and weights match
+`death-sound-021d@7` on disk, including the 12 Black Market entries out of
+400. No networking or simulation change.
+
+On top of `19cb2e35c7`, `tools/check ragdoll-native` passed (`5f23d850628c`).
+With different callback orders and ragdoll positions the shooter, victim
+and replay each requested the same scream, then the rare line on the next
+life, once apiece despite repeated input. Unicorn intercepted playback.
+`tools/check freeze-native` (`0f0fd251b767`) and `tools/check artefact-hunt-native`
+(`0bef841bd53c`) passed. `tools/check patches-crate` (`46b7966d965a`) had
+922 tests pass and five ignored. Clippy failed with the same 19 diagnostics
+at the same locations as the earlier TAA build (`38f8191f01cb`).
+
+Implemented and emulator-tested. No live match or release. The remaining
+in-game check is to compare nearby players' audio and the logged take
+number on the same death.
+
 ## 2026-12-13 — One draw for first-person scope reticles
 
 A firing screenshot from the revision 94 balance client showed a doubled dot
