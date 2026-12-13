@@ -1,5 +1,5 @@
 {
- "_about": "The weapons' damage roll becomes stopping power (the owner, 2026-12-09: \"damage should be replaced w/stopping force 6/7/8\"): 2002-2004 keep their ids, type 1 and drop weights 10, 8, 6.4, so an owned +3/+4/+5 % damage roll is +12/+15/+18 % stopping power (+6/+7/+8 % until the owner, 2026-12-11: \"sure we can go for 12/15/18\"). parameters/stopping_power, type 2: every weapon has the key; weapon_damage_params 0x332330 reads it from the cooked config and base_player::hit_impl queues stopping_power x the round's k_power per bullet (the hit's slow, patch 54's stagger). Card property 132 (st_inv_stopingpower, the weapon card's own stopping power row, mod_type 2), icon 22 (srp's stopping cell). Edited in place (the rows are the list's first three); the values are modifications.tsv's. After the lists that append rows, before modifications.tsv.",
+ "_about": "The weapons' damage roll becomes stopping power (the owner, 2026-12-09: \"damage should be replaced w/stopping force 6/7/8\"): 2002-2004 keep their ids and drop weights 10, 8, 6.4, so an owned damage roll is the stopping power roll of its grade. parameters/stopping_power: every weapon has the key; weapon_damage_params 0x332330 reads it from the cooked config and base_player::hit_impl queues stopping_power x the round's k_power per bullet (the hit's slow, patch 54's stagger). Since 2026-12-13 (the owner: \"sure let's try\") the roll adds to the weapon's stopping power (modifier type 1, modifications.tsv): +4/+6/+8 points, an SVU's 0.6 is 0.68, where it was x1.12/1.15/1.18 (+6/+7/+8 % until 2026-12-11). Card property 132 (st_inv_stopingpower, the weapon card's own stopping power row, x100 with its % postfix) is mod_type 1, added, so the lobby adds the roll's text to the card's 60 and prints it +8 %; the roll's text is in the card's units (x100 of its value: modifications.tsv scales it with the value, 3 -> 4 for 0.03 -> 0.04). Icon 22 (srp's stopping cell). Edited in place (the rows are the list's first three); the values are modifications.tsv's. After the lists that append rows, before modifications.tsv.",
  "set_entry": [
   {
    "file": "gameplay/items/modifications/modifications.options",
@@ -10,7 +10,8 @@
    "from": {
     "ui_desc/name": "st_modify_barrel_quality",
     "ui_desc/icon": 32,
-    "ui_desc/props_list[0]/prop_id": 1
+    "ui_desc/props_list[0]/prop_id": 1,
+    "ui_desc/props_list[0]/prop_value": "0.03"
    },
    "to": {
     "ui_desc/name": "st_inv_stopingpower",
@@ -19,7 +20,8 @@
     "modifiers[0]/path": [
      "parameters",
      "stopping_power"
-    ]
+    ],
+    "ui_desc/props_list[0]/prop_value": "3"
    }
   },
   {
@@ -31,7 +33,8 @@
    "from": {
     "ui_desc/name": "st_modify_barrel_quality",
     "ui_desc/icon": 32,
-    "ui_desc/props_list[0]/prop_id": 1
+    "ui_desc/props_list[0]/prop_id": 1,
+    "ui_desc/props_list[0]/prop_value": "0.04"
    },
    "to": {
     "ui_desc/name": "st_inv_stopingpower",
@@ -40,7 +43,8 @@
     "modifiers[0]/path": [
      "parameters",
      "stopping_power"
-    ]
+    ],
+    "ui_desc/props_list[0]/prop_value": "4"
    }
   },
   {
@@ -52,7 +56,8 @@
    "from": {
     "ui_desc/name": "st_modify_barrel_quality",
     "ui_desc/icon": 32,
-    "ui_desc/props_list[0]/prop_id": 1
+    "ui_desc/props_list[0]/prop_id": 1,
+    "ui_desc/props_list[0]/prop_value": "0.05"
    },
    "to": {
     "ui_desc/name": "st_inv_stopingpower",
@@ -61,7 +66,21 @@
     "modifiers[0]/path": [
      "parameters",
      "stopping_power"
-    ]
+    ],
+    "ui_desc/props_list[0]/prop_value": "5"
+   }
+  },
+  {
+   "file": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "where": {
+    "prop_id": 132
+   },
+   "from": {
+    "mod_type": 2
+   },
+   "to": {
+    "mod_type": 1
    }
   }
  ],
