@@ -2943,6 +2943,12 @@ va	name	source	ret_cleanup	result
 0x001ae110	vostok::render::effect_manager::create_effect<vostok::render::effect_rain>	manual	0	none: the effect lands in *EDI, now (force_sync) or when its async query completes
 0x0015fe20	vostok::render::grass_world::set_wind_parameters	manual	4	none
 0x00070e30	vostok::math::random32::random_f	manual	8	ST0: a float from min to max
+0x002911c0	survarium::object_volume_fog::load	manual	12	void
+0x001af7c0	vostok::render::scene_shader_constants::scene_shader_constants	manual	0	EAX receiver
+0x001afb10	vostok::render::scene_shader_constants::set	manual	20	void
+0x00132a90	vostok::render::backend::set_ps_constant	manual	4	void
+0x001af590	vostok::render::dof_shader_constants::dof_shader_constants	manual	0	EAX=this
+0x001af6d0	vostok::render::dof_shader_constants::set	manual	24	void
 0x0011aa10	vostok::render::resource_pools::allocate_geometry_pool [descriptive]	manual	4	EDX:EAX: the two pools' chunk bytes summed (resource_pools::initialize logs it as "geometry pool size" and takes it from the texture pool's budget)
 0x003d40d0	vostok::render::hw_buffer_pool::hw_buffer_pool [descriptive]	manual	12	EAX: the receiver (EDI)
 0x003d3c70	vostok::render::hw_buffer_pool_chunk::hw_buffer_pool_chunk [descriptive]	manual	4	EAX: the receiver (ESI)
@@ -3606,3 +3612,14 @@ va	name	source	ret_cleanup	result
 0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	manual	0	EAX holds the new end after copying each changed request in order, 19h dwords at 0x156352
 0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	manual	0	EAX holds the first request with equal mip counts (+4 and +8), or the end
 0x000de300	vostok::command_line::initialize	manual	0	
+0x001af500	vostok::render::bloom_shader_constants::set	manual	4	Uploads bloom_parameters and bloom_parameters1 at 0x1af539 and 0x1af574
+0x001b10e0	vostok::render::stage_postprocess::fill_surface2	manual	4	Consumes one target reference and calls fill_surfaces at 0x1b1129
+0x0011b510	vostok::math::color_rgba	manual	0	EAX = packed RGBA8, red in AL. The caller pops the three stack floats at 0x17D860
+0x001997d0	vostok::render::point_light_effect<0,0>::compile	manual	12	Compiles point_light_accumulator passes, vtable 0x9f454c slot 2
+0x0019a650	vostok::render::point_light_effect<0,1>::compile	manual	12	Compiles point_light_accumulator passes, vtable 0x9f455c slot 2
+0x0019b4d0	vostok::render::point_light_effect<1,0>::compile	manual	12	Compiles point_light_accumulator passes, vtable 0x9f456c slot 2
+0x0019c350	vostok::render::point_light_effect<1,1>::compile	manual	12	Compiles point_light_accumulator passes, vtable 0x9f457c slot 2
+0x0019d1d0	vostok::render::spot_light_effect<0,0>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f458c slot 2
+0x0019d610	vostok::render::spot_light_effect<0,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f459c slot 2
+0x0019da50	vostok::render::spot_light_effect<1,0>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45ac slot 2
+0x0019de90	vostok::render::spot_light_effect<1,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45bc slot 2

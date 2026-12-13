@@ -23,9 +23,9 @@ GetCurrentThreadId 1:
   0.26g's programs at its own radius), the rest the original's.
 
 Everything else is the original's in both: the registers, the flags and the stack. The compile's
-three sites (the begin_pass of each technique, the epilogue that runs the techniques once more with
-the contact programs) are checked hooked in the build and as the table says in the original; their
-run is patch 203's mechanism, seen in the game (captures).
+three sites (the begin_pass of each technique, the epilogue that adds the contact and
+0.11e pairs) and the neutral clear are checked against the original. check_v011w_render_026g.py
+runs that compiler and verifies the clear for marked and unmarked scenes.
 """
 import struct
 import sys
@@ -40,7 +40,7 @@ import patch_026g as base
 DECODE, DECODE_PASS, DOWNSAMPLE = 0x17D92B, 0x17D93D, 0x17D987
 TECHNIQUE, TECHNIQUE_AFTER = 0x17DA44, 0x17DA4A
 PARAMETERS, PARAMETERS_AFTER = 0x17DA8B, 0x17DA91
-SITES = {DECODE: "8b7d048b4518", TECHNIQUE: "898820560000", PARAMETERS: "f30f11442438", 0x1CE638: "56660fd6400853",
+SITES = {0x17D860: "83c40c5056", DECODE: "8b7d048b4518", TECHNIQUE: "898820560000", PARAMETERS: "f30f11442438", 0x1CE638: "56660fd6400853",
          0x1CE7B6: "56660fd6400853", 0x1CE920: "5e5b8be55d"}
 OPTIONS_SLOT = 0x2260498                                       # the render options' global
 THREAD_SLOT = 0x870118
@@ -156,7 +156,7 @@ class Run:
         emu.mem_write(SP, bytes(range(0x40)))
         regs = {UC_X86_REG_EAX: EFFECT, UC_X86_REG_EBX: 0x11111111, UC_X86_REG_ECX: chosen,
                 UC_X86_REG_EDX: 0x22222222, UC_X86_REG_ESI: 0x33333333, UC_X86_REG_EDI: VIEW,
-                UC_X86_REG_EBP: 0x44444444}
+                UC_X86_REG_EBP: STAGE}
         out = self.run(TECHNIQUE, TECHNIQUE_AFTER, regs)
         out["technique"] = struct.unpack("<I", bytes(emu.mem_read(EFFECT + 0x5620, 4)))[0]
         out["registers"].pop(UC_X86_REG_ECX)

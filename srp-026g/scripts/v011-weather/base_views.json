@@ -1,0 +1,33 @@
+{
+  "capture": {
+    "size": "1280x720",
+    "wait_ms": 20000,
+    "user_cfg": {
+      "r_distance_detail": "0",
+      "r_shadow_quality": "3",
+      "r_texture_quality": "2",
+      "r_ambient_occlusion_quality": "2",
+      "r_motion_blur_quality": "3",
+      "r_antialiasing_method": "2"
+    },
+    "settle": "time"
+  },
+  "poses": [
+    {"name": "base_spawn_00", "position": [48.593, 2.083, 16.238], "yaw": 82.907, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_spawn_07", "position": [78.073, 2.574, 10.981], "yaw": 82.907, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_spawn_13", "position": [76.723, 2.562, 15.363], "yaw": -6.245, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_spawn_20", "position": [39.197, 2.11, 22.131], "yaw": -11.516, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_spawn_21", "position": [-30.552, 2.155, -80.514], "yaw": 0.0, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_spawn_28", "position": [-35.884, 2.628, -101.305], "yaw": 0.0, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_spawn_35", "position": [-44.24, 2.162, -71.592], "yaw": -94.515, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_spawn_42", "position": [-35.845, 2.162, -70.771], "yaw": -134.908, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_collector_2", "position": [46.247, 2.138, 14.641], "yaw": 90, "pitch": -12.5, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_collector_1", "position": [-45.112, 2.162, -73.253], "yaw": -90, "pitch": -12.5, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_forward_00", "position": [48.593, 2.083, 16.238], "yaw": -82.907, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_forward_07", "position": [78.073, 2.574, 10.981], "yaw": -82.907, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_forward_13", "position": [76.723, 2.562, 15.363], "yaw": 6.245, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_forward_20", "position": [39.197, 2.11, 22.131], "yaw": 11.516, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_forward_35", "position": [-44.24, 2.162, -71.592], "yaw": 94.515, "pitch": -2.9, "hfov": 90, "settle_ms": 6000},
+    {"name": "base_forward_42", "position": [-35.845, 2.162, -70.771], "yaw": 134.908, "pitch": -2.9, "hfov": 90, "settle_ms": 6000}
+  ]
+}

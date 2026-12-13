@@ -1,0 +1,18 @@
+// 0.11e advanced_bloom adds five blurred surfaces with ONE, ONE blending.
+// 0.26g exposes the five levels to a single draw at quarter resolution.
+#include "common.h"
+
+Texture2D t_bloom0;
+Texture2D t_bloom1;
+Texture2D t_bloom2;
+Texture2D t_bloom3;
+Texture2D t_bloom4;
+
+float4 main(float4 position : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
+{
+    return t_bloom0.SampleLevel(s_material1, uv, 0)
+         + t_bloom1.SampleLevel(s_material1, uv, 0)
+         + t_bloom2.SampleLevel(s_material1, uv, 0)
+         + t_bloom3.SampleLevel(s_material1, uv, 0)
+         + t_bloom4.SampleLevel(s_material1, uv, 0);
+}

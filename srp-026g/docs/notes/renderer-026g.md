@@ -843,6 +843,10 @@ out = ssao_accumulator_full_x.r; technique 1 (d0e93b6b...865015): out = ssao *
 lerp(hba_low_color, hba_high_color, pow(sat((worldY - p.x)/(p.y - p.x)), p.z)), with
 hba_parameters = scene_view+29Ch.., low = +2ACh.., high = +2BCh... PROVEN.
 
+For Vostok 0.11e, the skylight and probes supply the 2.5 scale for diffuse. The multiply
+above applies the R8 visibility exactly once. Specular uses `saturate(2.5 * visibility)^5`
+inside each probe. The game still owns the history and its upsample.
+
 ### 5.6 SSAO and SSDO (`stage_ambient_occlusion::execute` 0x17D880)
 
 Runs when the stage is enabled, opt+ECh `r_ambient_occlusion_quality` != 0 and scene_view+284h.
@@ -866,6 +870,13 @@ filter (r_ssao_use_filtering opt+12Eh; temporal with r_ssao_use_temporal_filteri
   or ssao_filter_upsample.ps (e60b078c...b00fc6): RT0 rt 21, RT1 rt 29
 copies for the next frame: 21->23, 24->25, 26->27, (SSDO) 29->30
 ```
+
+On a scene marked for 0.11e, patch 240 selects technique 4 at quality 1 (16 taps) or 5
+at 2 and 3 (32 taps). Both use the full depth and the original rotation sampler.
+At 0x17D70B and 0x17D7C4, offset DB8h is rt 21 (98h + 21 × A0h, see 0x11C1D0).
+Both paths meet at 0x17D860 after packing the clear colour. The 0.11e neutral red is
+102/255, which decodes to exactly 1. This includes the disabled path. No other clear
+changes. The 0.11e profiles use their authored AO radius and saturation.
 
 rt 1 is bound by 0.26g's two SSAO techniques and the SSDO pass alone (`t_frame_position_downsampled`,
 by name: 0x1CE6F3, 0x1CE88C, 0x1CEA3A), to a program that declares it: ssdo.ps does, the two stock SSAO
@@ -1281,11 +1292,11 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
    compute_per_pixel_eye_adaptated_luminance (0x1B1400): eye_adaptation.ps (137f8461...837fa3)
      L = max(lerp(L_prev, L_cur, adaptation_factor), 0); dt = context+413Ch clamped to
      [0, 1/30]; second constant dt / scene_view+1F0h (LIKELY adaptation_factor = dt / T)
-3 bloom ("L:bloom"): gather_bloom.ps (ff13d55d...1597e7) = 4-tap average *
-   (bloom_parameters.x * bloom_parameters1.rgb, bloom_parameters.x) into bright_pixels_2x
-   (no threshold in this shader); then downsample + blur at 4x..128x (bloom_* rt 40..51,
-   RGBA16F); bloom_combine.ps (141eee47...814f08) = 0.5*b0 + 0.3*b1 + 0.2*b2 (variant 1:
-   six levels and lens dirt) into bloom_combine (rt 39)
+3 bloom ("L:bloom"): copy to bright_pixels_2x (rt 38), gather_bloom.ps (ff13d55d...1597e7)
+   = 4-tap average * (bloom_parameters.x * bloom_parameters1.rgb, bloom_parameters.x)
+   into rt 40 at 4x. Optional flare before blur (0x1B2666..0x1B273D), then the blur
+   and downsample chain. bloom_combine.ps (141eee47...814f08) = 0.5*b0 + 0.3*b1 + 0.2*b2
+   (variant 1 uses six levels and lens dirt) into bloom_combine (rt 39)
 4 process_color_grading_texture (0x1B1F80): color_grading_lut_blending (LUT blend)
 5 complex_blend: complex_post_process_blend.ps (744f4b59...7cc399, no DOF):
      c  = lerp(frame, bloom_combine, bloom_parameters.x) + light_scattering_result (god rays)
@@ -1305,6 +1316,11 @@ Enabled by opt+11Eh and scene_view+1DE3Ch. Order (PIX labels in the code):
      pow(c, 1/(2.4 * r_gamma_correction_factor)) * 1.055 - 0.055   (gamma here)
 8 copy_rewrite -> present (rt 52, RGBA8); present.ps is a plain copy
 ```
+
+Patch 350's 0.11e post changes step 3. It gathers from the full HDR frame into rt 40,
+blurs levels 40 through 44, sums them into the free 4x scratch rt 46, then draws the
+masked flare into rt 39. In step 5 the three adapted shaders add it before exposure.
+See `v011-weather.md` for the different order of the original engine's reductions.
 
 PROVEN for the shaders quoted and the label order; which branches run (AA method, sharpen flag
 at 0x1B2D20, motion blur `r_motion_blur_quality` opt+E4h, lens flares, radial blur,
@@ -1791,6 +1807,10 @@ time at `r_post_process_quality` 2 and a third at 3, each over the one before (0
 0x1B31A7), then `motion_blur_apply.ps` over the frame, blended by the blur's alpha (0x1D6495). With
 it on, the object motion vectors are cleared (`clear_surfaces` 0x1B1E70) and drawn (10.1) without
 temporal anti-aliasing too, both only while `r_post_process_quality` is not 0. PROVEN (code).
+
+On Vostok's 0.11e profile, patch 350 replaces the downsample and repeated draws with a
+single full-size gather. The engine's blur gate and scale still apply. The 0.11e gather
+has 13 taps for 12 intervals. See [the Vostok comparison](v011-weather.md).
 
 **The shader** (`motion_blur.ps`, keyed by GLOBAL_POST_PROCESS_QUALITY alone in `shaders/masks`; 0
 to 2 are one program). A pixel's motion is the camera's (its linear depth through the view of the
