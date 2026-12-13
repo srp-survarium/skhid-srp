@@ -33,7 +33,8 @@
     return Object.freeze({range: [raw.min_shake_recoil, raw.max_shake_recoil], timeScale: raw.shake_time_scale});
   }
   // A weapon's own values over the rule (the crate's Tuning): STOCK for a
-  // config with none of the keys, or with one that is no value. A limit is
+  // config with none of the keys; null (no model) with one that is no value,
+  // as the crate refuses it (the game data never has one: a custom gun's). A limit is
   // in units (the clip's range is 1), null for none; a growth {perShot, limit
   // (null: not stopped)} of each drawn kick, null for none.
   const AXES = ['top', 'left', 'right'];
@@ -45,12 +46,12 @@
   function tuning(raw) {
     const given = KEYS.filter(key => raw[key] !== undefined);
     // A growth and its limit any number, every other key 0 or more; a limit without a growth (or 0) is no value.
-    if (!given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) && (GROWTH.includes(key) || raw[key] >= 0))) return STOCK;
+    if (!given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) && (GROWTH.includes(key) || raw[key] >= 0))) return null;
     const growth = Object.fromEntries(AXES.map(axis => {
       const perShot = raw[`${axis}_recoil_growth`] ?? 0, limit = raw[`${axis}_recoil_growth_limit`];
       return [axis, perShot === 0 ? (limit === undefined ? null : undefined) : {perShot, limit: limit ?? null}];
     }));
-    if (Object.values(growth).includes(undefined)) return STOCK;
+    if (Object.values(growth).includes(undefined)) return null;
     const value = (key, stock, of = v => v) => given.includes(key) ? of(raw[key]) : stock;
     const ms = seconds => Math.ceil(seconds * 1000);
     const limit = unit => v => v === 0 ? null : v / unit;
@@ -69,11 +70,13 @@
     if (!raw || required.some(k => typeof raw[k] !== 'number' || !Number.isFinite(raw[k])) ||
         raw.rpm <= 0 || raw.magazine < 1 || raw.recoil_power < 0) return null;
     for (const axis of ['top', 'left', 'right']) if (raw[`min_${axis}_recoil`] > raw[`max_${axis}_recoil`]) return null;
+    const tuned = tuning(raw);
+    if (tuned === null) return null;
     return Object.freeze({interval: 60000 / raw.rpm, magazine: Math.floor(raw.magazine), power: raw.recoil_power,
       top: [raw.min_top_recoil, raw.max_top_recoil], left: [raw.min_left_recoil, raw.max_left_recoil],
       right: [raw.min_right_recoil, raw.max_right_recoil],
       gains: [raw.compensation_proportional_gain, raw.compensation_integral_gain, raw.compensation_derivational_gain],
-      tuning: tuning(raw), shake: parseShake(raw)});
+      tuning: tuned, shake: parseShake(raw)});
   }
   function generator(seed) {
     let state = seed >>> 0 || 1;

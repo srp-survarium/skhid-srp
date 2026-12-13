@@ -272,9 +272,10 @@ impl Loading {
         self.calculator.weapon()
     }
 
-    /// The streak after the shot's fields, `None` past the stream's end
-    /// (the world check refuses such a world before it is loaded).
-    pub fn streak(self) -> Option<Streak> {
-        super::carry_runtime::read_bytes::<1>(self.reader).map(|[byte]| Streak::saved(byte))
+    /// The streak after the shot's fields (the world check refuses a world
+    /// without it before it is loaded).
+    pub fn streak(self) -> Streak {
+        let [byte] = super::carry_runtime::read_bytes::<1>(self.reader).expect("the world check read the streak");
+        Streak::saved(byte)
     }
 }
