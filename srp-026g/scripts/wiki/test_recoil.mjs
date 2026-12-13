@@ -31,7 +31,7 @@ const run = WeaponRecoil.simulate(reference,12);
   assert.ok(Math.abs(second(keys, {aim:'aimed', stance:'crouch_walk'}) - 1.6) < 1e-6, 'aimed and crouched');
   const limited = Math.max(...WeaponRecoil.simulate(tuned({recoil_limit:10}), 30).frames.map(frame => frame.vertical));
   assert.ok(limited > 8 && limited <= 10, `a limit is where the climb stops: ${limited}`);
-  assert.deepEqual(tuned({recoil_limit:-1}).tuning, tuned({}).tuning, 'a key that is no value: none of the new keys');
+  assert.equal(tuned({recoil_limit:-1}), null, 'a key that is no value: no model');
   // A limit on each axis, also over the clip's range or none (0); the clip's range stops the view either way.
   const most = (keys, axis) => Math.max(...WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm:600, min_top_recoil:2,
     max_top_recoil:2, min_left_recoil:0, max_left_recoil:0, min_right_recoil:10, max_right_recoil:10, kick_time:0, ...keys}), 30)
@@ -56,7 +56,7 @@ const run = WeaponRecoil.simulate(reference,12);
   assert.deepEqual(steps({top_recoil_growth:-.25}), [.5, .25, 0, 0, 0, 0], 'shrinking, never below 0');
   const clicked = keys => WeaponRecoil.simulate(tuned({first_shot_recoil_scale:.5, ...keys}), 4, 1, {aim:'hip'}, .5).frames;
   assert.deepEqual(clicked({top_recoil_growth:.5}), clicked({}), 'clicks past the reset time: each a run of its own');
-  assert.deepEqual(tuned({left_recoil_growth_limit:1}).tuning, tuned({}).tuning, 'a limit without a growth is no value');
+  assert.equal(tuned({left_recoil_growth_limit:1}), null, 'a limit without a growth is no value');
   const sideways = keys => WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm:600, min_left_recoil:.5, max_left_recoil:.5,
     min_right_recoil:1, max_right_recoil:1, side_recoil_limit:0, kick_time:0, ...keys}), 3, 1, {aim:'hip'}).frames
     .reduce((most, frame) => Math.max(most, frame.horizontal), 0);

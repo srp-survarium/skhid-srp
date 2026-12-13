@@ -69,7 +69,7 @@
 //!   Its middle is 0 for every bot weapon. `recoil_vert` takes the sway
 //!   only (0x2E3900), no kick. The shake (`camerashake`) is not kept.
 
-use recoil::{Aim, Draws, Fired, Gains, GameTime, Posture, Range, Shot, Tuning, Weapon};
+use recoil::{Aim, Draws, Fired, Gains, GameTime, Posture, Range, Shot, Weapon};
 use survarium::v026g::match_msgs::TICK_MS;
 
 use crate::v026g::drive::key;
@@ -142,26 +142,7 @@ fn weapon_rule(w: &survarium::v026g::weapons::WeaponParams) -> Weapon {
         gains: Gains { proportional, integral, derivative },
         rounds_per_minute: w.rounds_per_minute as f32,
     });
-    let t = w.recoil_tuning;
-    let tuning = Tuning::parse(recoil::Keys {
-        compensation_delay: t.compensation_delay,
-        recoil_limit: t.recoil_limit,
-        side_recoil_limit: t.side_recoil_limit,
-        shake_recoil_limit: t.shake_recoil_limit,
-        top_recoil_growth: t.top_recoil_growth,
-        top_recoil_growth_limit: t.top_recoil_growth_limit,
-        left_recoil_growth: t.left_recoil_growth,
-        left_recoil_growth_limit: t.left_recoil_growth_limit,
-        right_recoil_growth: t.right_recoil_growth,
-        right_recoil_growth_limit: t.right_recoil_growth_limit,
-        first_shot_recoil_scale: t.first_shot_recoil_scale,
-        first_shot_reset_time: t.first_shot_reset_time,
-        aimed_recoil_scale: t.aimed_recoil_scale,
-        crouch_recoil_scale: t.crouch_recoil_scale,
-        kick_time: t.kick_time,
-    })
-    .unwrap_or(Tuning::STOCK);
-    Weapon { kick, tuning }
+    Weapon { kick, tuning: w.recoil_tuning }
 }
 
 /// Every weapon's kick, read from the game data (`survarium::v026g::weapons`,
