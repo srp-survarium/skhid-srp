@@ -169,52 +169,63 @@ In **Settings → Gameplay → Weapon view**, check **0.21 animations** and pres
 The console variable `srp_handling_021` is saved in `user.cfg`. Default settings clears it.
 The static sight preview has no movement. Run in a match to see the change.
 
-The two slots already held identical resources for every converted entry. The pack generator
-checks that fact before it replaces the HUD path. Each pair keeps the original clip at +4 and
-the alternate at +0. The pack is shared by all clients. No selection is sent over the network.
+The two slots of every converted entry held one clip, and the body slot still does: the
+pack changes only the first-person (`_hud`) slot. The pack is shared by all clients. No
+selection is sent over the network.
 
-- New trees and restored trees take separate paths. In a new tree the converter at
-  0x399410 looks up the ID with both resources at 0x3997B0, then copies the first clip
-  directly. At 0x3997F3 we substitute the original just before the engine retains it.
-  For a restored tree, the player resolver at 0x2D7C68 reads the original at +4.
-  Both paths check the first clip's directory, `animations/single/weapons/srp_handling_021/`,
-  and leave unrelated pairs alone. The footstep callback recognizes the family by the
-  original forward sprint (+8F8h), since the HUD path (+468h) now names the alternate.
-- The [end of a sprint](sprint_state.md) must match the body clip that the tree evaluated.
-  In a local match both mouse buttons reached the server but the sprint wait stayed set
-  long after the character stopped. At 0x2E25ED the end callback now compares the event
-  with the original clip for converted pairs in both views. The normal fade and checks
-  for the correct direction and state still apply.
+**The simulation never sees a clip of the pack.** Every pair of a set is made by
+`animations_pair` (0x296F60): the five getters of the states (0x2DEFA0, 0x336AC0, 0x335A2D,
+0x3377ED, 0x330166) and `register_animation` (0x2EF1A6) for the registry. At its start
+(`animations.pair`) a first clip under `animations/single/weapons/srp_handling_021/` is
+replaced by the pair's body clip. So a converted slot's pair is the body clip twice, as on
+revision 96: the states' pairs, the registry's entries and their ids (numbered by the two
+clips' names, the comparator 0x2EF060), the trees' intervals, the clips' events and every
+wait on them are the game's own, with the option off or on. The first-person block has no
+other reader found: the indexed reads of its tables are in those five getters, and the
+registration walks it at 0x3388AB.
+
+Two earlier ways changed a match and are gone. Pairs of (0.21 clip, body clip) with the
+tree, the restored tree and the sprint wait each turned to the body clip (0x3997F3,
+0x2D7C68, 0x2E25ED): a jump's steps still waited for the 0.21 clip, which the tree never
+plays, so in the local match of 2026-12-13 a jump off the ground stayed in its start step
+(the player hung in the air 20 s, `m_jump_animation_ended` clear, until he died) and a
+sprint jump stayed in its run-up with the sprint wait set (40 s and 84 s, no shot). And
+with those waits turned too (0x34178A, 0x3422AE, 0x342A5A), the pairs themselves still
+differed from revision 96's: the aimed and the crouched runs name one body clip for
+moving and for firing, one pair and one id there, two with the pack (24 such in each
+set), and a rifle's and a pistol's run were one pair, two with the pack. 141 pairs of the
+three sets (rifles, pistols, the PKP's copy) became 250, and the ids of all of them moved.
+
+The picture is chosen at the draw alone:
+
 - At the start of a world tick the game thread snapshots the preference for draw workers.
   With the setting enabled, `mt_draw` at 0x247684 passes a distinct empty resolver by
-  reference for living players whose view already used the empty resolver. The normal
+  reference for a living player whose view already used the empty resolver and who holds
+  a gun, and keeps that gun's clip set (`[[weapon+278h]+48h]`) for this draw. The normal
   body resolver and the collision model are unchanged.
 - At 0x3B1985 the bone computer has both the resolver and the animation interval. Only
-  that distinct resolver can select an alternate. Its interval must have a numbered
-  registry, an in-range ID and a converted pair whose original matches the current
-  resource. The engine retains the selected clip at 0x3B19AA. Every other interval keeps
-  its own clip.
-- During the second map load the lobby can still draw after the new match has numbered
-  its registry. In the local crash the lobby item idle had a live resource, ID 0xFFFF
-  and a registry of 196 entries. The old first-person callback discarded that resource
-  and indexed by ID, crashing at 0x1F18C8. Replaying the draw from the dump in Unicorn
-  reproduced the fault and verified that the fixed draw retains the idle.
-- The additional pairs can split formerly shared IDs. Their representation in a world stays
-  the same, but the ID assigned to an animation can change. The release must advance the
-  minimum replay revision even for players who leave the checkbox off.
+  that distinct resolver can select a clip of the pack: the first-person clip of the
+  first slot of the kept set whose body clip is the interval's. The engine retains the
+  selected clip at 0x3B19AA. Every other interval keeps its own clip, the lobby's idle
+  too (it is no slot's body clip; the registry is not read).
+- A body clip two slots name (a run and its fire slot) is drawn as the first slot's: the
+  pack's 48 fire clips of the aimed and crouched runs (hands within 1.6 cm of the run's)
+  are not drawn.
 
 ## Checks
 
 - `tools/check weapon-view-menu localization` exercises the translated controls, layout and
   pending settings in Ruffle, and checks the dictionaries.
-- `tools/check hud-options footsteps` runs the client code in Unicorn with a registered pair
-  and independent resources for both slots. It checks the tick, both draw choices, reference
-  counts, new and restored trees, the lobby idle during a second map load, invalid and stale
-  IDs, an absent name, registry reset, all three sprint end callbacks and footstep timing.
+- `tools/check hud-options footsteps` runs the client code in Unicorn with a gun's clip set
+  whose slots hold independent resources. It checks the pair `animations_pair` makes (the
+  body clip twice for a clip of the pack, by its name with and without `resources/`, any
+  other pair as the game's, the reference counts), the view selection (a dead player, no
+  gun), the drawn clip by the set, the lobby idle during a second map load and footstep timing.
 - The final content edit compares the duration, events, bone names and unchanged tracks of
   all 152 alternate clips against their movement slots after earlier edits.
 - In a local match, compare forward and sideways movement, crouched movement, sprint and
-  landing with the setting off and on. Check the PKP arm through each sprint and the
+  landing with the setting off and on. Jump on the spot, while running each way and out
+  of a sprint, and shoot after each landing. Check the PKP arm through each sprint and the
   transition to idle. Confirm both mouse actions work after the normal fade. Check
   third person, return to the lobby, then load a second map without restarting the
   client. The offline measurements above do not establish how the live blend looks.
