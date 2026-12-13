@@ -226,6 +226,17 @@ earlier Context writes and the first non-`Continue` ends the chain. A partial
 overlap, mismatched site/span/exits, absent order or duplicate order fails the
 build. Lamps and ragdolls share their frame/ray sites this way. `call`/`splice`
 chains remain unsupported.
+A site can instead hold a pointer to an element of an inline array.
+`only = { list = { in = "modifiers.lists", indices = "SPRING_LISTS" } }`
+uses the list's index even if a native call has overwritten the index register.
+Both registers come from the site's holds. The inline field and the element
+size come from `fields_026g.tsv`. The filter saves EAX and the flags, subtracts
+the base and field offset, then undoes the stride by multiplying by the
+modular inverse of its odd factor and rotating right by the remaining power
+of two. For a stride of 20 this is a multiply by 0xCCCCCCCD and a rotate
+by two. Only the original displacements for indices below 256 can land on
+their bits. Both paths restore the scratch register and flags.
+
 **Cross-patch**: a patch names another in `uses` and calls its `pub fn`s.
 State shared between hooks is a `vostok::GameCell<T>`, reachable only inside
 a hook (a `Thread` token), so patch code stays safe and single-threaded.

@@ -37,6 +37,11 @@ impl<'t> Roster<'t> {
     /// the roster asked them one by one): none past the places' vector, for a place not in the
     /// world (its bit clear: a departed one), or without a player of its kit.
     pub(super) fn iter(self) -> impl Iterator<Item = Player<'t>> {
+        self.indexed().map(|(_, player)| player)
+    }
+
+    /// Keep the vector index, including holes, when building a candidate set.
+    pub(super) fn indexed(self) -> impl Iterator<Item = (srp_validate::Place, Player<'t>)> {
         let (first, count, active) = self.places.map_or((None, 0, 0), |places| (Some(places.first), places.count, places.active));
         (0..count.min(Place::COUNT)).filter(move |&place| active & (1 << place) != 0).filter_map(move |place| {
             // SAFETY: a place below the vector's end: its kit and that kit's player, the array
@@ -45,7 +50,15 @@ impl<'t> Roster<'t> {
                 let entry = first?.at(place);
                 entry.kits().at(usize::from(*entry.kit())).player()?
             };
-            Some(Player::new(self.thread, at))
+            Some((srp_validate::Place::new(place as u8)?, Player::new(self.thread, at)))
         })
+    }
+
+    /// Only narrow the live mask. Never infer a live player from an earlier scan.
+    pub(super) fn restricted(mut self, candidates: srp_validate::Places) -> Self {
+        if let Some(places) = self.places.as_mut() {
+            places.active &= candidates.bits();
+        }
+        self
     }
 }

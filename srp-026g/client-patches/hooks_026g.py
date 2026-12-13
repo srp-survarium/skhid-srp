@@ -65,6 +65,7 @@ import struct
 import subprocess
 import tomllib
 from pathlib import Path
+from typing import NamedTuple
 
 import engine_026g
 
@@ -547,22 +548,66 @@ def lohook_hook(patch, row, sites, exe=None):
             "only": only_of(name, row, site)}
 
 
+class ElementIndex(NamedTuple):
+    element: str
+    base: str
+    offset: int
+    stride: int
+
+    def instructions(self):
+        # stride = odd * 2^shift. Multiplication by the inverse of odd
+        # and a rotate undo both factors for any legal index below 256.
+        # The map is a permutation, so no other displacement can match.
+        shift = (self.stride & -self.stride).bit_length() - 1
+        inverse = pow(self.stride >> shift, -1, 1 << 32)
+        return ["    push eax", f"    mov eax, {self.element}", f"    sub eax, {self.base}",
+                f"    sub eax, {self.offset}", f"    imul eax, eax, {inverse:#x}", f"    ror eax, {shift}"]
+
+
+def element_index(name, site, held, array):
+    """The index of the held element in another argument's inline array."""
+    kinds = engine_026g.kinds(engine_026g.fields())
+    holds = next((h for s, _, _, h in engine_026g.site_holds(kinds) if s == site["site"]), [])
+    registers = {key: (reg.lower(), module) for key, reg, module in holds if reg != "ESP" and module}
+    base, _, field = array.partition(".")
+    if held in registers and base in registers:
+        elem, kind = registers[held]
+        owner, parent = registers[base]
+        size = kinds[kind]["size"]
+        for f in kinds[parent]["fields"]:
+            if f["field"] == field and f["of"] == "obj" and f["target"] == kinds[kind]["kind"] and size:
+                if owner != "eax":
+                    return ElementIndex(elem, owner, f["offset"], size["offset"])
+    raise Bad(f"{name}: {held} must be a sized element of {array} with its owner held outside EAX")
+
+
+class Only(NamedTuple):
+    held: str
+    register: str
+    constant: str
+    index: ElementIndex | None = None
+
+
 def only_of(name, row, site):
-    """A lohook's `only = { <held> = "<CONST>" }`: (the held name, its register, the constant), or
-    None. The held name is a `name=REGISTER:u32` of the site's `holds`; the constant a name of the
-    patch module (the shim file makes the bit set of its values, vostok::hook::Only)."""
+    """Test a held u32 or a held element's index against the patch's constant bit set."""
     only = row.get("only")
     if only is None:
         return None
     if not isinstance(only, dict) or len(only) != 1:
         raise Bad(f"{name}: `only` is one {{ <held> = \"<CONST>\" }}")
     (held, const), = only.items()
+    index = None
+    if isinstance(const, dict) and set(const) == {"in", "indices"} and isinstance(const["in"], str):
+        index = element_index(name, site, held, const["in"])
+        const = const["indices"]
     if not isinstance(const, str) or not re.fullmatch(r"[A-Z][A-Z0-9_]*", const):
         raise Bad(f"{name}: `only`'s {held} names a constant of the patch module (got {const!r})")
+    if index:
+        return Only(held, "eax", const, index)
     for token in site["holds"].split():
         match = re.fullmatch(r"([a-z][a-z0-9_]*)=(E[A-Z]{2}):u32", token)
         if match and match.group(1) == held and match.group(2) != "ESP":
-            return held, match.group(2).lower(), const
+            return Only(held, match.group(2).lower(), const)
     raise Bad(f"{name}: `only` names {held!r}, no `name=REGISTER:u32` of site {site['site']}'s holds")
 
 
@@ -584,11 +629,16 @@ def lohook_entry(h):
                   f"    jne {e}_save", "    popfd", f"    jmp {e}_replay",
                   f"{e}_save:", "    popfd"]
     if h.get("only"):                                   # the handler's values only: a bit test, nothing saved
-        _, reg, _ = h["only"]
-        lines += [f"extern {e}_only",
-                  "    pushfd",
-                  f"    cmp {reg}, 256", f"    jae {e}_pass",
-                  f"    bt dword [{e}_only], {reg}", f"    jc {e}_save",
+        only = h["only"]
+        reg = only.register
+        # For an index, restore EAX once. The out-of-range compare
+        # leaves carry clear and POP preserves the result of either test.
+        setup = only.index.instructions() if only.index else []
+        outside = f"{e}_tested" if only.index else f"{e}_pass"
+        restore = [f"{e}_tested:", "    pop eax"] if only.index else []
+        lines += [f"extern {e}_only", "    pushfd", *setup,
+                  f"    cmp {reg}, 256", f"    jae {outside}",
+                  f"    bt dword [{e}_only], {reg}", *restore, f"    jc {e}_save",
                   f"{e}_pass:", "    popfd", f"    jmp {e}_replay",
                   f"{e}_save:", "    popfd"]
     lines += ["    lea esp, [esp - 4]",                  # dispatch slot; keep the game's flags for pushfd
@@ -878,7 +928,9 @@ def rs_text(hs, tables=()):
             whence = (f"from our own code's call ({h['site_name']})" if h["site"] is None
                       else f"from the game's jump at {h['site']:#x}")
             if h.get("only"):
-                held, reg, const = h["only"]
+                held, reg, const, index = h["only"]
+                if index:
+                    held = f"index of {held}"
                 lines += [
                     f"/// The values of `{held}` ({reg.upper()}) the entry `{h['entry']}` calls its handler for",
                     f"/// (`only`): crate::{h['patch']}::{const}; for any other it replays the site's bytes.",

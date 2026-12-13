@@ -1032,7 +1032,15 @@ def test_rust_hooks(original, image, before):
                     bad.append(f"{h['site_name']}: {h['entry']} does not gate the save on {gate:#x}")
             if h.get("only"):
                 # `only`: the register tested against its bit set, nothing saved, before the prologue
-                _, reg, _ = h["only"]
+                reg = h["only"].register
+                if index := h["only"].index:
+                    # Check the scratch save and common restore, then audit the bit test.
+                    end = 1 + len(index.instructions())
+                    if (texts[1:4] != ["push eax", f"mov eax,{index.element}", f"sub eax,{index.base}"]
+                            or texts[end + 3] != "pop eax" or not texts[end + 1].startswith(("jnc ", "jae "))
+                            or branch_target(texts[end + 1]) != listing[end + 3][0]):
+                        bad.append(f"{h['site_name']}: incorrect array index filter")
+                    texts = texts[:1] + texts[end:end + 3] + texts[end + 4:]
                 only = linked.symbols[h["entry"] + "_only"]
                 head, texts = texts[:8], texts[8:]
                 if (head[0] != "pushf" or head[1] != f"cmp {reg},0x100" or head[3] != f"bt [dword {only:#x}],{reg}"

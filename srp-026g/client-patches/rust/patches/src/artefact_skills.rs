@@ -578,6 +578,31 @@ pub fn on_shared_protection(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// Only the logic thread visits the pools of a damage model. Kit, team
+/// and place selection stay fixed during this one walk. Any standalone
+/// call, including one after an empty walk, must consult the live roster.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pools {
+    Outside,
+    Candidates(srp_validate::Places),
+}
+
+impl crate::vostok::GateState for Pools {
+    const INACTIVE: Self = Self::Candidates(srp_validate::Places::EMPTY);
+    const FIRST_CALL: Option<Self> = Some(Self::Outside);
+}
+
+pub fn on_begin_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    let scope = artefact_skills::resonance_candidates(ctx).map_or(Pools::Outside, Pools::Candidates);
+    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (scope, ()));
+    Flow::Continue
+}
+
+pub fn on_end_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (Pools::Outside, ()));
+    Flow::Continue
+}
+
 /// Resonance at a part's regeneration tick (0x32A53F, before patch 94's): the shared Lifebones.
 pub fn on_shared_regeneration(ctx: &mut Context<'_>) -> Flow<NoExit> {
     artefact_skills::shared_regeneration(ctx);

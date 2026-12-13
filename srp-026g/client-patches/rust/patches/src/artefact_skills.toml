@@ -55,9 +55,19 @@ site = "carry.ground_load"
 handler = "on_load"
 order = 2
 
+# Bound the candidate set to one damage model update, including empty lists.
+[[hook]]
+site = "artefact.begin_pools"
+handler = "on_begin_pools"
+
+[[hook]]
+site = "artefact.end_pools"
+handler = "on_end_pools"
+
 [[hook]]
 site = "medical.regenerate"
 handler = "on_shared_regeneration"
+gate = "Pools"
 order = 1
 
 # At most 4 copies of a kind count for a player, own copies included (the owner, 2026-11-07): its
@@ -76,6 +86,8 @@ only = { index = "SPRING_LISTS" }
 [[hook]]
 site = "artefact.own_modifiers"
 handler = "on_own_modifiers"
+# EAX may have been clobbered by the list sort. EDI still names the list.
+only = { list = { in = "modifiers.lists", indices = "SPRING_LISTS" } }
 
 [[hook]]
 site = "artefact.own_onyx"

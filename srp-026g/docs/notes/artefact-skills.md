@@ -1002,3 +1002,27 @@ In the build with the serialized samples, all 15 players had a known zero at
 bytes (and updating each player's length) reproduced the original replay
 world at both ticks. Removing the replay's six extra roster-object bytes at
 25.400 s then reproduced the live majority world, CRC `40854459`.
+
+## Cost of the getter and regeneration hooks
+
+The weighted getter's list sort at 0x2D5C32 can overwrite EAX. At 0x2D5C46
+the list in EDI still belongs to the container in EBX. The generated index
+filter uses those registers on both paths. Only the six Spring lists enter
+the existing handler. The handler still decides how wear and the cap affect
+the sum. A hidden set of leg quarters no longer requests three copy counts.
+
+The logic thread calls damage_model::update at 0x2DAAF3. Between its first
+pool lookup at 0x2E504E and its single exit at 0x2E5068 it walks one player's
+linked list, calling body_part::regenerate at 0x2E505A. Its back edge jumps
+to 0x2E5058. The active kit, team and roster membership stay fixed during
+that walk. The part handlers read modifiers, apply regeneration and update
+health and effects. They do not spawn players, change kits or load worlds.
+
+At the first lookup remember which active roster slots are allies with
+Resonance. An empty set skips only the sharing handler in medical.regenerate.
+The medical handler always runs. For a nonempty set intersect the current
+roster with those indices and recheck the living players, range, inventory,
+power and part records as usual. Even a part with zero initial regeneration
+can gain a rate from a Lifebone. The common exit, including an empty walk,
+restores the full lookup. No native pointer survives a call, and no derived
+set carries over to another tick, kit, rollback or world.
