@@ -3,7 +3,7 @@
 //! again after the match; Play into a room; a PIN, a max level and a kick;
 //! a late joiner; and no room for an older game.
 
-use session::v026g::rooms::{CARDS, Stage};
+use session::v026g::rooms::{PUBLIC_CARDS, Stage};
 use survarium::v026g::maps::MapId;
 use session::v026g::{matchmaking, quests};
 use survarium::v026g::lobby::rooms::{
@@ -159,9 +159,9 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
         )
     );
     // The vote is there from the start, alone too.
-    assert_eq!(cards(&alone).len(), CARDS);
+    assert_eq!(cards(&alone).len(), PUBLIC_CARDS);
     // Equipment level 0, the owner, the asker, not in a match.
-    assert_eq!(alone[1 + CARDS], "P;0;0;1;1;0;0;0;Alice");
+    assert_eq!(alone[1 + PUBLIC_CARDS], "P;0;0;1;1;0;0;0;Alice");
     assert_eq!(alone.last().unwrap(), "L;0");
     // Nothing runs alone.
     world.advance(Duration::from_secs(5));
@@ -181,7 +181,7 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
     assert_eq!(header(&counting)[PHASE], "3", "the vote");
     assert_eq!(header(&counting)[NEXT], "0");
     let voted_cards = cards(&counting);
-    assert_eq!(voted_cards.len(), CARDS);
+    assert_eq!(voted_cards.len(), PUBLIC_CARDS);
     // Alice changes her mind: one vote, the last.
     rows(&mut world, alice, ROOM_VOTE_BASE + 2, 1);
     rows(&mut world, alice, ROOM_VOTE_BASE + 1, 1);
@@ -243,7 +243,7 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
     let playing = state(&mut world, alice);
     assert_eq!(header(&playing)[PHASE], "2");
     // The vote for the next match is there while this one is played.
-    assert_eq!(cards(&playing).len(), CARDS);
+    assert_eq!(cards(&playing).len(), PUBLIC_CARDS);
     assert!(
         playing
             .iter()
@@ -257,7 +257,46 @@ fn a_room_counts_down_from_two_and_plays_the_card_voted_for() {
     assert_eq!(header(&after)[PHASE], "3", "the next vote: {after:?}");
     // Its map and the mode it played.
     assert!(after.last().unwrap().starts_with(&format!("L;{};", voted_cards[2])), "{after:?}");
-    assert_eq!(cards(&after).len(), CARDS);
+    assert_eq!(cards(&after).len(), PUBLIC_CARDS);
+}
+
+/// Exercise the movie's Play and vote requests through the lobby to the match host.
+#[test]
+fn public_vote_eighth_pick_starts_the_match_and_the_next_ballot_is_fresh() {
+    let mut world = World::new();
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let key = play_into_room(&mut world, alice);
+    let initial = cards(&state(&mut world, alice));
+    assert_eq!(initial.len(), 8);
+    assert_eq!(play_into_room(&mut world, bob), key);
+    assert_eq!(cards(&state(&mut world, bob)), initial);
+
+    // Every visible card is reachable. Changing a vote moves it, including across rows.
+    for index in 0..8 {
+        let reply = rows(&mut world, alice, ROOM_VOTE_BASE + index, 1);
+        for (i, map) in initial.iter().enumerate() {
+            let mine = u8::from(i == index as usize);
+            let prefix = format!("C;{i};{map};{mine};{mine};");
+            assert!(reply.iter().any(|row| row.starts_with(&prefix)), "{reply:?}");
+        }
+    }
+    let voted = rows(&mut world, bob, ROOM_VOTE_BASE + 7, 1);
+    let winner = initial[7];
+    assert!(voted.iter().any(|row| row.starts_with(&format!("C;7;{winner};2;1;"))));
+    let ticket = room_match_starts(&mut world, &[alice, bob], QUICK_START);
+    assert_eq!(world.host.made.locked().last().unwrap().1.played.map().id, winner);
+    world.advance(Duration::from_secs(1));
+    let next = state(&mut world, alice);
+    assert_eq!(cards(&next).len(), 8);
+    for row in next.iter().filter(|row| row.starts_with("C;")) {
+        assert!(row.split(';').skip(3).take(2).eq(["0", "0"]), "{row}");
+    }
+    world.end_match(ticket, 0);
+    world.advance(Duration::from_secs(2));
+    let returned = state(&mut world, bob);
+    assert_eq!(cards(&returned), cards(&next));
+    assert!(returned.last().unwrap().starts_with(&format!("L;{winner};")));
 }
 
 /// Play makes a room for the first, and the second goes into it; both are

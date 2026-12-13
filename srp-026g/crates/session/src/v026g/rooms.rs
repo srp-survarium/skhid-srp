@@ -15,11 +15,10 @@
 //!   may still be changing their equipment (the owner's of 2026-10-17). The
 //!   vote stays open until the match starts, and its winner then is the
 //!   match's map (the owner's of 2026-10-19: no time between the vote and
-//!   the start in which the map is fixed). The vote is always there: four
-//!   cards ([`CARDS`]; three until the owner's of 2026-11-26: "Change the
-//!   number of vote options to 4") drawn from the pool when the room is
-//!   made, and the next four as soon as a match starts (its players vote
-//!   during it); a member may change its vote. Each card is a map with its
+//!   the start in which the map is fixed). A public room draws up to eight
+//!   cards and a private room up to four, including rooms with bots. The
+//!   first vote opens when the room is made and the next when its match
+//!   starts. A member can change their vote. Each card is a map with its
 //!   weather and mode (a `maps_dict` id), drawn mode first, then map, then
 //!   weather, from pools without putting back: no mode and no map on two
 //!   cards while the pool has others (the owner's of 2026-11-15, [`Left`]),
@@ -98,12 +97,11 @@ pub const PIN_LIFE: Duration = Duration::from_secs(60);
 /// A private room's team size: the most a match has, 10 v 10 (the owner's
 /// of 2026-10-26: no size to choose).
 pub const PRIVATE_SIZE: u8 = (crate::MAX_PLAYERS_PER_MATCH / 2) as u8;
-/// The cards of a vote drawn from a room's pool (the owner's of 2026-11-26: "Change the number of
-/// vote options to 4"). The lobby's own room deals every free-for-all version instead
-/// ([`twist::deal_each`]), as many as the wire's most.
-pub const CARDS: usize = 4;
+/// Public matchmaking fills the ballot. Owner-started rooms use a single row.
+pub const PUBLIC_CARDS: usize = 8;
+const PRIVATE_CARDS: usize = 4;
 const _: () = assert!(
-    CARDS <= survarium::v026g::lobby::rooms::CARDS_MOST
+    PUBLIC_CARDS <= survarium::v026g::lobby::rooms::CARDS_MOST
         && twist::SHARES.len() <= survarium::v026g::lobby::rooms::CARDS_MOST
 );
 /// The modes a vote shows on one of its cards at the most, while the room's
@@ -1472,7 +1470,7 @@ impl Rooms {
         Some(member)
     }
 
-    /// The account's vote: card 0 to 2 of its room's vote now.
+    /// Set or change the account's vote for a card in the current ballot.
     pub fn vote(&mut self, account_id: u32, card: u8) -> bool {
         let Some(key) = self.of_account.get(&account_id) else {
             return false;
@@ -1544,7 +1542,11 @@ impl Rooms {
             let maps: Vec<maps::MatchMap> = pool.iter().copied().filter_map(maps::MatchMap::of).collect();
             return twist::deal_each(&maps, max_level, below);
         }
-        let maps: Vec<maps::MatchMap> = Self::draw(pool, below)
+        let limit = match door {
+            Door::Open { .. } => PUBLIC_CARDS,
+            Door::Private { .. } => PRIVATE_CARDS,
+        };
+        let maps: Vec<maps::MatchMap> = Self::draw(pool, limit, below)
             .into_iter()
             .filter_map(maps::MatchMap::of)
             .collect();
@@ -1562,20 +1564,21 @@ impl Rooms {
     /// ids; every card of the whole pool, Free for All one mode of it (the
     /// owner's of 2026-11-22: "all columns should draw from a general
     /// pool"). Fewer only when it has fewer ids.
-    fn draw(pool: &[MapId], below: &mut impl FnMut(usize) -> usize) -> Vec<MapId> {
-        Self::draw_of(pool, maps::map_mode, below)
+    fn draw(pool: &[MapId], limit: usize, below: &mut impl FnMut(usize) -> usize) -> Vec<MapId> {
+        Self::draw_of(pool, limit, maps::map_mode, below)
     }
 
     /// [`Self::draw`], each id's map as `map_of` has it (the game data's,
     /// [`maps::map_mode`]; a test's table).
     fn draw_of<'a>(
         pool: &[MapId],
+        limit: usize,
         map_of: impl Fn(MapId) -> Option<&'a maps::MapMode>,
         below: &mut impl FnMut(usize) -> usize,
     ) -> Vec<MapId> {
         let mut left = Left::of(pool.iter().copied(), map_of);
         let mut cards = Vec::new();
-        while cards.len() < CARDS {
+        while cards.len() < limit {
             let Some(id) = left.take(below) else {
                 break;
             };
@@ -1614,7 +1617,7 @@ impl Rooms {
                 .count()
                 >= room.needs();
             // The vote is always there: a match that started took its cards,
-            // and the next four are drawn at once, for the match after it.
+            // and the next ballot is drawn immediately.
             if room.cards.is_empty() {
                 room.cards = Self::deal(room.host, &room.pool, room.spec.door, below);
                 room.votes.clear();
@@ -2173,13 +2176,13 @@ mod tests {
                 until: now + rules().vote + wait
             }
         );
-        assert_eq!(room.cards.len(), CARDS);
+        assert_eq!(room.cards.len(), POOL.len());
         let cards = room.cards.clone();
         assert!(rooms.vote(1, 0));
         // A vote may change.
         assert!(rooms.vote(1, 2));
         assert!(rooms.vote(2, 2));
-        assert!(!rooms.vote(2, CARDS as u8));
+        assert!(!rooms.vote(2, cards.len() as u8));
         // Past its 15 s the vote is still open (the owner's of 2026-10-19):
         // both change to card 0.
         let voted = now + rules().vote;
@@ -2690,14 +2693,16 @@ mod tests {
         let open = spec(1, None);
         assert_eq!(rooms.stand(spec(1, Some(42)), POOL.to_vec(), &mut first), Err(Refused::Bad));
         assert_eq!(rooms.stand(open, Vec::new(), &mut first), Err(Refused::Bad));
-        // Its pool the free-for-alls: a card each version, more than another room's four.
+        // One card for every supported free-for-all version.
         let free_for_alls: Vec<MapId> = maps::playable_in(maps::GameMode::FreeForAll).map(|map| map.id).collect();
         let key = rooms.stand(open, free_for_alls.clone(), &mut first).unwrap();
         assert_eq!(rooms.stand(open, free_for_alls, &mut first), Ok(key), "one, not another");
         assert_eq!(rooms.len(), 1);
         let room = rooms.get(key).unwrap();
         assert_eq!((room.host, room.owner()), (Host::Lobby, None));
-        assert!(room.cards.len() > CARDS, "{:?}", room.cards);
+        // Catch the Battery and Arms Race need matching maps in the data.
+        assert!(room.cards.len() >= 6, "{:?}", room.cards);
+        assert!(room.cards.iter().all(|card| card.version().is_some()));
         assert!(room.is_open() && !room.is_public());
 
         rooms.join(1, 0, key, now).unwrap();
@@ -2867,18 +2872,43 @@ mod tests {
         assert!(want.contains(&MapId::new(size)) && !want.contains(&MapId::new(1)) && want.len() > 333);
     }
 
-    /// A battery map on each of [`CARDS`] different places, by id, their
+    #[test]
+    fn public_vote_uses_eight_distinct_places_but_owner_started_rooms_keep_four() {
+        let pool: Vec<_> = maps::playable().map(|map| map.id).collect();
+        let host = Host::Player(1);
+        let public = Door::Open { max_level: 15 };
+        let mut rng = Rng::new(20_261_213);
+        let mut below = |bound: usize| rng.below(bound as u32) as usize;
+        for _ in 0..100 {
+            let cards = Rooms::deal(host, &pool, public, &mut below);
+            assert_eq!(cards.len(), 8);
+            assert_eq!(distinct(cards.iter().map(|card| location(card.map().id))).len(), 8);
+            for mode in ONE_CARD_AT_MOST {
+                assert!(cards.iter().filter(|card| mode_of(card.map().id) == Some(mode)).count() <= 1);
+            }
+        }
+        let private = Door::Private { pin: Some(42), players: Players::Humans };
+        let bots = Door::Private { pin: None, players: Players::WithBots };
+        for door in [private, bots] {
+            assert_eq!(Rooms::deal(host, &pool, door, &mut first).len(), 4);
+        }
+        // A small server pool can offer fewer cards. A repeated id is still one choice.
+        let small = [pool[0], pool[1], pool[0]];
+        assert_eq!(Rooms::deal(host, &small, public, &mut first).len(), 2);
+    }
+
+    /// A battery map on each of [`PRIVATE_CARDS`] different places, by id, their
     /// Blackout twins, and a free-for-all on each of the places.
-    fn card_places() -> ([MapId; CARDS], [MapId; CARDS], [MapId; CARDS]) {
+    fn card_places() -> ([MapId; PRIVATE_CARDS], [MapId; PRIVATE_CARDS], [MapId; PRIVATE_CARDS]) {
         let mut places = Vec::new();
         let mut plain = Vec::new();
         for map in maps::playable_in(maps::GameMode::Batteries) {
-            if !places.contains(&map.place()) && plain.len() < CARDS {
+            if !places.contains(&map.place()) && plain.len() < PRIVATE_CARDS {
                 places.push(map.place());
                 plain.push(map.id);
             }
         }
-        let plain: [MapId; CARDS] = plain.try_into().expect("a battery map on as many places as cards");
+        let plain: [MapId; PRIVATE_CARDS] = plain.try_into().expect("a battery map on as many places as cards");
         let twin = |id| {
             let map = maps::map_mode(id).unwrap();
             maps::find(map.level, map.weather, maps::GameMode::Blackout).unwrap().id
@@ -2908,17 +2938,17 @@ mod tests {
             let map = maps::map_mode(id).unwrap();
             maps::find(map.level, map.weather, maps::GameMode::TeamDeathmatch).unwrap().id
         });
-        let all_maps = |cards: &[MapId]| distinct(cards.iter().map(|&id| location(id))).len() == CARDS;
-        let count = |cards: &[MapId], of: &[MapId; CARDS]| cards.iter().filter(|id| of.contains(id)).count();
+        let all_maps = |cards: &[MapId]| distinct(cards.iter().map(|&id| location(id))).len() == PRIVATE_CARDS;
+        let count = |cards: &[MapId], of: &[MapId; PRIVATE_CARDS]| cards.iter().filter(|id| of.contains(id)).count();
         let pool: Vec<MapId> =
             plain.iter().chain(&blackout).chain(&free_for_all).chain(&deathmatch).copied().collect();
         let two_modes: Vec<MapId> = plain.iter().chain(&free_for_all).copied().collect();
-        let mut on_card = [[0; CARDS]; 2];
+        let mut on_card = [[0; PRIVATE_CARDS]; 2];
         let mut rng = Rng::new(20_261_122);
         let mut below = |bound: usize| rng.below(bound as u32) as usize;
         for _ in 0..300 {
-            let cards = Rooms::draw(&pool, &mut below);
-            assert_eq!(cards.len(), CARDS);
+            let cards = Rooms::draw(&pool, PRIVATE_CARDS, &mut below);
+            assert_eq!(cards.len(), PRIVATE_CARDS);
             assert!(all_maps(&cards), "{cards:?}");
             assert_eq!(count(&cards, &free_for_all), 1, "{cards:?}");
             assert_eq!(count(&cards, &blackout), 1, "{cards:?}");
@@ -2927,7 +2957,7 @@ mod tests {
                 on_card[1][card] += usize::from(blackout.contains(id));
             }
             // A mode must come again: the other one, not Free for All.
-            let cards = Rooms::draw(&two_modes, &mut below);
+            let cards = Rooms::draw(&two_modes, PRIVATE_CARDS, &mut below);
             assert!(all_maps(&cards), "{cards:?}");
             assert_eq!(count(&cards, &free_for_all), 1, "{cards:?}");
         }
@@ -2942,12 +2972,12 @@ mod tests {
     fn a_pool_without_a_free_for_all_or_of_them_alone_draws_four_of_it() {
         // Two modes on one map (Rudnya): 61's, then 117's, then 61's again
         // in the other weathers.
-        assert_eq!(Rooms::draw(&POOL, &mut first), [61, 117, 63, 65].map(MapId::new).to_vec());
+        assert_eq!(Rooms::draw(&POOL, PRIVATE_CARDS, &mut first), [61, 117, 63, 65].map(MapId::new).to_vec());
         let (plain, _, free_for_all) = card_places();
-        assert_eq!(Rooms::draw(&plain, &mut first), plain.to_vec());
+        assert_eq!(Rooms::draw(&plain, PRIVATE_CARDS, &mut first), plain.to_vec());
         let mut alone = free_for_all.to_vec();
         alone.sort_unstable();
-        assert_eq!(Rooms::draw(&free_for_all, &mut first), alone);
+        assert_eq!(Rooms::draw(&free_for_all, PRIVATE_CARDS, &mut first), alone);
     }
 
     /// The owner's of 2026-11-15 ("make 3 new stalker maps 3 times as
@@ -2980,7 +3010,7 @@ mod tests {
         for ids in [&batteries, &free_for_alls] {
             let mut drawn: HashMap<MapId, usize> = HashMap::new();
             for _ in 0..DRAWS {
-                for id in Rooms::draw(ids, &mut below) {
+                for id in Rooms::draw(ids, PRIVATE_CARDS, &mut below) {
                     *drawn.entry(id).or_default() += 1;
                 }
             }
@@ -2991,7 +3021,7 @@ mod tests {
                     .or_default()
                     .push(drawn.get(&id).copied().unwrap_or(0));
             }
-            let each = DRAWS * CARDS / by_map.len();
+            let each = DRAWS * PRIVATE_CARDS / by_map.len();
             for (map, weathers) in &by_map {
                 let total: usize = weathers.iter().sum();
                 assert!(total.abs_diff(each) * 10 < each, "{map:?}: {total}, not {each}");
@@ -3006,12 +3036,12 @@ mod tests {
         // them, Free for All one of them.
         let pool: Vec<MapId> = maps::playable().map(|map| map.id).collect();
         let modes = distinct(pool.iter().map(|&id| mode_of(id)));
-        assert!(modes.contains(&Some(maps::GameMode::FreeForAll)) && modes.len() > CARDS, "{modes:?}");
+        assert!(modes.contains(&Some(maps::GameMode::FreeForAll)) && modes.len() > PRIVATE_CARDS, "{modes:?}");
         let mut by_mode: HashMap<Option<maps::GameMode>, usize> = HashMap::new();
         for _ in 0..DRAWS {
-            let cards = Rooms::draw(&pool, &mut below);
-            assert_eq!(distinct(cards.iter().map(|&id| location(id))).len(), CARDS, "{cards:?}");
-            assert_eq!(distinct(cards.iter().map(|&id| mode_of(id))).len(), CARDS, "{cards:?}");
+            let cards = Rooms::draw(&pool, PRIVATE_CARDS, &mut below);
+            assert_eq!(distinct(cards.iter().map(|&id| location(id))).len(), PRIVATE_CARDS, "{cards:?}");
+            assert_eq!(distinct(cards.iter().map(|&id| mode_of(id))).len(), PRIVATE_CARDS, "{cards:?}");
             *by_mode.entry(mode_of(cards[0])).or_default() += 1;
         }
         let each = DRAWS / modes.len();
@@ -3082,10 +3112,10 @@ mod tests {
         let mut drawn: HashSet<MapId> = HashSet::new();
         for (pool, of_four) in [(&four, true), (&whole, false)] {
             for _ in 0..3000 {
-                let cards = Rooms::draw_of(pool, map_of, &mut below);
-                assert_eq!(cards.len(), CARDS);
+                let cards = Rooms::draw_of(pool, PRIVATE_CARDS, map_of, &mut below);
+                assert_eq!(cards.len(), PRIVATE_CARDS);
                 let places = distinct(cards.iter().map(|&id| place(id)));
-                assert_eq!(places.len(), CARDS, "{cards:?}: {places:?}");
+                assert_eq!(places.len(), PRIVATE_CARDS, "{cards:?}: {places:?}");
                 if of_four {
                     for each in [rudnya, vostok, chemical, school] {
                         assert!(places.contains(&Some(each)), "{cards:?}: {places:?}");
@@ -3211,7 +3241,7 @@ mod tests {
         rooms.tick(now, &mut first, |_| true);
         let cards = rooms.get(key).unwrap().cards.clone();
         let mut last = |bound: usize| bound - 1;
-        assert_eq!(rooms.get(key).unwrap().winner(&mut last), Some(cards[CARDS - 1]));
+        assert_eq!(rooms.get(key).unwrap().winner(&mut last), cards.last().copied());
         rooms.vote(1, 0);
         rooms.vote(2, 1);
         assert_eq!(rooms.get(key).unwrap().winner(&mut last), Some(cards[1]));

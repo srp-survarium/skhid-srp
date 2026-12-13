@@ -46,10 +46,8 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     Roulette, Pistols, Saloon, Saloon (Winchester)), each on a map of the pool that plays it
     (Military Warehouses a twist only, Station Racket alone, Catch the Battery and Arms Race only
     where the map has its own), drawn map first, then weather, no map on two cards
-    (`twist::deal_each`). A version no map of the pool plays has no card. The lobby movie lays
-    the eight out in two rows of four, each card lower (`RoomsRoom.render`); every other room
-    keeps its four in one row. Until then it had 4 cards, each with its twist drawn by its share,
-    no two the same.
+    (`twist::deal_each`). A version no map of the pool plays has no card. This
+    room shares the two-row layout with normal public rooms.
   - Join only: Play never puts anyone in it, never queues for it and makes its own bracket's
     room as if it were not there. Full, it has its Queue as any room, but its waiters open no
     other room and are never moved to one. One exception, the squads' rule: Play of a player
@@ -176,15 +174,21 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   follows it as they close (`RoomsWindow.resultsClosed`). Live 2026-10-30: one let in from a
   room's queue as that room's match ended (and its results sent) had them closed by the
   window opening (`scripts/results-stay/check.sh`).
-- **Before each match:** once the minimum of players who can play is in, a vote on 4 cards (3
-  until the owner's of 2026-11-26: "Change the number of vote options to 4"; `CARDS`)
-  (map + weather + mode) for the room's time to start: 15 s and the owner's wait together,
-  10 s more after a match (players come back from results first), always whole, a full
-  room too. The vote is open until the match starts (the owner's of 2026-10-19: its time
-  adds to the wait, nothing is fixed before the start); votes may change; the match starts
-  on the card with most votes then, a tie or none drawn at random. Fewer members than the
-  minimum stop it; a member changing kit stops nothing. A match that could not be made
-  gives the room its wait again, the vote open, its votes kept.
+- **Map voting.** Normal public rooms draw up to eight choices (`PUBLIC_CARDS`).
+  Private rooms, including rooms with bots regardless of PIN, draw up to four
+  (`PRIVATE_CARDS`). A smaller pool offers each distinct map ID once. The same
+  rules apply when the next ballot opens during a match.
+  The lobby shows five to eight options in two rows of up to four. Each picture
+  shows the mode and vote count at the top and the map name and weather at the
+  bottom. A gold frame and check mark identify the player's vote. Shorter ballots
+  use one row.
+- **Public match countdown.** Once enough eligible players have joined, the
+  countdown runs for 15 s plus the room's wait. After a match, players get an
+  extra 10 s to return from the results screen. Even a full room waits the entire
+  time. Players can change their vote until the match starts. The card with the
+  most votes wins. Ties and empty votes are resolved at random. Dropping below
+  the minimum stops the countdown. Changing equipment leaves it running. If the
+  match cannot start, the countdown restarts and the room keeps its votes.
   - **Each card is drawn from pools: mode, then map, then weather** (the owner's of 2026-11-15:
     "the mode/map picks should come from pools, that means if research was chosen, it cannot be
     chosen again", "that means no map repeats", "no mode repeats"; earlier that day: "make 3 new
@@ -197,7 +201,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     weather (the STALKER maps, London, the ports) comes as often as a levels 1-8 map of three
     (before 2026-11-15, every id alike: a third as often). A pool with too few (a private room's
     maker ticked one mode or few maps) draws the shown ones again once no other is left (a shown
-    mode on a map no card shows first, below), never a card fewer (`rooms::Left`).
+    mode on a map no card shows first, below), until the ballot is full or all distinct IDs are used (`rooms::Left`).
   - **Every version of a map is one map** (the owner's of 2026-11-26: "Rudnya maps of different
     versions all count like a single Rudnya", "for example stock Rudnya and the ported Rudnya";
     players had been given three Rudnyas to choose from; then of every map). A card's map is its
@@ -286,7 +290,7 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - No countdown: it waits however many are in. Its owner (its maker, or the member who came
     first after it left) has Start beside Leave; the others read "Waiting for the creator to
     start." Start makes the match at once with whoever can play, 1 v 0 too, on the vote's
-    winner then: the 4 cards are there and voted for as in any room, Start ends the vote.
+    winner at that point. Start ends the vote on up to four cards.
   - **Started alone, it plays at once** (the owner's of 2026-12-06: "awaiting match in 1vs0
     should not happen at all if possible"): a match made for one place has no 20 s
     "Awaiting match start" before play (exe patch 310 and the server's copy of the time

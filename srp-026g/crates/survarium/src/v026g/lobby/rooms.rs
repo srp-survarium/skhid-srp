@@ -142,9 +142,8 @@ pub const POOL_PAGES: u32 = POOL_BITS.div_ceil(POOL_PAGE_ROWS) as u32;
 pub const LIST_ROWS: usize = 31;
 /// The most members a room has: two sides of 10.
 pub const MEMBERS_MAX: usize = 20;
-/// The most cards a vote has: the lobby's own room's, every free-for-all
-/// version once (the owner's of 2026-12-08: "8 options for map voting");
-/// a room's pool draws four (the owner's of 2026-11-26), three before.
+/// Maximum ballot size for public matchmaking and the dedicated FFA room.
+/// Private rooms (including those with bots) deal at most four.
 pub const CARDS_MOST: usize = 8;
 /// The most rows of [`friend_rooms`] after its header: all a `91` holds
 /// (a friend list has 200 at most).
