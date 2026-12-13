@@ -41,6 +41,16 @@ Implementation and emulation only. Before merge, play a local match,
 listen to the burst, and check its recorded worlds in the corpus. No
 release or revision change.
 
+## 2026-12-13 — Synchronization design archive
+
+Preserved [the design and original call map](notes/sync_core.md) from #452 at
+`d50c8fcffe`, ten inferred names and missing calling convention notes for
+`insert_impl`, `erase_impl` and `tick_events`. Existing names on main take
+precedence. Compared the archived text and all 23 rows with the original
+branch. `lookup.py` found every new entry. `tools/check executable-report-native`
+passed on the archive branch (`b37aea2037e3`). T5 and T6 remain planned.
+The pacing prototype stayed on #452. No game session or release.
+
 ## 2026-12-13 — One ragdoll voice per death across listeners
 
 Patch 196 now selects a single recording using the match ID, place and life
