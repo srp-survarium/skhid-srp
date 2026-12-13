@@ -48,6 +48,7 @@ package
         public static const SIGHTS:String = "srp_weapon_fov_aimed";
         public static const SCOPES:String = "srp_weapon_fov_scope";
         public static const DISTANCE:String = "srp_sight_distance";
+        public static const HANDLING:String = "srp_handling_021";
         public static const WORLD:String = "srp_weapon_fov_world";
         public static const TEXTS:String = "srp_weapon_view_texts";
         // In the window's order: the three angles, then (after the checkbox) the distance.
@@ -94,6 +95,7 @@ package
         public var button:SetingsButton;
         public var sliders:Object = {};
         public var box:CheckBoxSkinned;
+        public var handling:CheckBoxSkinned;
         public var note:TextField;
         // The preview (SrpWeaponPreview) and its three views' tabs (the Settings window's tabs).
         public var preview:SrpWeaponPreview;
@@ -130,6 +132,7 @@ package
         private var units:Object = {};
         // The checkbox's saved state, "1" or "0"; "" until the exe answers.
         private var savedWorld:String = "";
+        private var savedHandling:String = "";
         // The look of the tab's headings (its "Friends:"), taken at the gameplay tab's layout.
         private var look:TextField = null;
 
@@ -175,15 +178,10 @@ package
                 sliders[key] = slider;
             }
             sliders[DISTANCE].addEventListener(IndexEvent.INDEX_CHANGE, centimetres);
-            box = new CheckBoxSkinned();
-            box.name = "_" + WORLD;
-            box.autoSize = "none";
-            box.enableInitCallback = false;
-            box.focusable = true;
-            box.selected = false;
-            box.alpha = 1;
+            box = makeCheck(WORLD);
             box.addEventListener(Event.SELECT, grey);
-            panel.addChild(box);
+            handling = makeCheck(HANDLING);
+            handling.visible = false; // older clients do not answer this option
             note = new TextField();
             note.name = NAME + "_note";
             note.selectable = note.mouseEnabled = false;
@@ -288,10 +286,23 @@ package
             return SLIDERS.indexOf(name) >= 0;
         }
 
+        private function makeCheck(key:String):CheckBoxSkinned
+        {
+            var check:CheckBoxSkinned = new CheckBoxSkinned();
+            check.name = "_" + key;
+            check.autoSize = "none";
+            check.enableInitCallback = false;
+            check.focusable = true;
+            check.selected = false;
+            check.alpha = 1;
+            panel.addChild(check);
+            return check;
+        }
+
         // The controls Settings counts changes of.
         public function get controls():Array
         {
-            var out:Array = [box];
+            var out:Array = [box, handling];
             for each (var key:String in SLIDERS)
             {
                 out.push(sliders[key]);
@@ -315,6 +326,7 @@ package
             {
                 SrpExe.call(TEXTS, null);
                 SrpExe.call(WORLD, null);
+                SrpExe.call(HANDLING, null);
                 for each (var key:String in SLIDERS)
                 {
                     SrpExe.call(key, null);
@@ -379,10 +391,19 @@ package
 
         // The exe's answer for the checkbox (root.srp_check_option, after the name): its label and
         // saved state.
-        public function answerCheck(values:Array):void
+        public function answerCheck(key:String, values:Array):void
         {
             if (values.length < 2 || (values[1] != "1" && values[1] != "0"))
             {
+                return;
+            }
+            if (key == HANDLING)
+            {
+                handling.label = values[0];
+                savedHandling = values[1];
+                handling.selected = savedHandling == "1";
+                handling.visible = true;
+                if (visible) build();
                 return;
             }
             box.label = values[0];
@@ -412,12 +433,16 @@ package
             }
         }
 
-        // A slider or the checkbox is not its saved value.
+        // A slider or either checkbox has a pending value.
         public function pending(control:Object):Boolean
         {
             if (control == box)
             {
-                return savedWorld != "" && state() != savedWorld;
+                return savedWorld != "" && state(box) != savedWorld;
+            }
+            if (control == handling)
+            {
+                return savedHandling != "" && state(handling) != savedHandling;
             }
             for each (var key:String in SLIDERS)
             {
@@ -442,8 +467,13 @@ package
             var calls:Array = [];
             if (pending(box))
             {
-                savedWorld = state();
+                savedWorld = state(box);
                 calls.push([WORLD, savedWorld]);
+            }
+            if (pending(handling))
+            {
+                savedHandling = state(handling);
+                calls.push([HANDLING, savedHandling]);
             }
             for each (var key:String in SLIDERS)
             {
@@ -463,6 +493,10 @@ package
         // Cancel: the saved values back; closed.
         public function revert():void
         {
+            if (savedHandling != "")
+            {
+                handling.selected = savedHandling == "1";
+            }
             if (savedWorld != "")
             {
                 box.selected = savedWorld == "1";
@@ -507,10 +541,14 @@ package
             build();
         }
 
-        // Default: the checkbox off and every slider at revision 74's value, each a move of its own (pending
+        // Default: both checkboxes off and every slider at revision 74's value, each a move of its own (pending
         // until Apply, as the player's), the preview drawn again.
         private function onDefault(event:ButtonEvent):void
         {
+            if (handling.selected)
+            {
+                handling.selected = false;
+            }
             if (box.selected)
             {
                 box.selected = false;
@@ -613,7 +651,13 @@ package
                 {
                     box.x = left + 6;
                     box.y = at;
-                    at += BOX_ROW;
+                    at += Math.max(BOX_ROW, box.height + 2);
+                    if (handling.visible)
+                    {
+                        handling.x = box.x;
+                        handling.y = at;
+                        at += Math.max(BOX_ROW, handling.height + 2);
+                    }
                 }
                 if (look != null)
                 {
@@ -736,9 +780,9 @@ package
             return field;
         }
 
-        private function state():String
+        private function state(check:CheckBoxSkinned):String
         {
-            return box.selected ? "1" : "0";
+            return check.selected ? "1" : "0";
         }
 
         // A slider's value in its steps.
