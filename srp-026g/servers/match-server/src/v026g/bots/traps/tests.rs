@@ -222,7 +222,7 @@ fn search<'a>(
         own: &[],
         containers: &[],
         spawners: &[],
-        carrier_ways: &[],
+        carrier_ways: None,
         in_spawn,
         wish: None,
         homes: None,
@@ -306,14 +306,28 @@ fn no_trap_is_put_on_a_way_home_the_teams_carriers_keep() {
     // The way out of the pit: from the battery at -x, past the bot and out through the exit at +x.
     let way: Vec<Arc<Vec<Vec3>>> = vec![Arc::new((0..=20).map(|k| Vec3::new(20.0 + k as f32, 0.0, 10.0)).collect())];
     assert!(on_carrier_way(&way[0], free.spot), "the free choice lies on the way: {free:?}");
-    let kept = choose(&Search { carrier_ways: &way, ..search(&s, &tuning, feet, &lanes, &not_spawn) });
+    let ways = CarrierWays::known(way.clone());
+    let kept = choose(&Search { carrier_ways: Some(&ways), ..search(&s, &tuning, feet, &lanes, &not_spawn) });
     assert!(kept.is_none_or(|k| off_route_m(&way[0], k.spot) >= OWN_TRAP_CLEAR_M), "{kept:?}");
     let mut refused = [0; tally::Candidate::ALL.len()];
-    let _ = choose_counted(&Search { carrier_ways: &way, ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
+    let _ = choose_counted(&Search { carrier_ways: Some(&ways), ..search(&s, &tuning, feet, &lanes, &not_spawn) }, &mut refused);
     assert!(refused[tally::Candidate::CarrierWay.index()] >= 2, "{refused:?}");
     // The same way on the floor 4 m over the bot's: no refusal, the free choice again.
     let above: Vec<Arc<Vec<Vec3>>> = vec![Arc::new(way[0].iter().map(|p| *p + Vec3::new(0.0, 4.0, 0.0)).collect())];
-    assert_eq!(choose(&Search { carrier_ways: &above, ..search(&s, &tuning, feet, &lanes, &not_spawn) }), Some(free));
+    let above = CarrierWays::known(above);
+    assert_eq!(choose(&Search { carrier_ways: Some(&above), ..search(&s, &tuning, feet, &lanes, &not_spawn) }), Some(free));
+    // Made only when a candidate reaches the check: with every candidate refused before it (all in a spawn area), never.
+    let made = std::cell::Cell::new(0);
+    let make = || {
+        made.set(made.get() + 1);
+        way.clone()
+    };
+    let later = CarrierWays::later(&make);
+    let in_spawn = |_: Vec3| true;
+    assert!(choose(&Search { carrier_ways: Some(&later), ..search(&s, &tuning, feet, &lanes, &in_spawn) }).is_none());
+    assert_eq!(made.get(), 0, "no candidate reached the check");
+    assert_eq!(choose(&Search { carrier_ways: Some(&later), ..search(&s, &tuning, feet, &lanes, &not_spawn) }), kept);
+    assert_eq!(made.get(), 1, "made once for all the candidates");
 }
 
 /// [A145] A candidate on the spot of a killed holder is taken though no lane runs there, over a spot the lanes like, and not with

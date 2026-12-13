@@ -82,13 +82,20 @@ pub fn on_line(ctx: &mut Context<'_>) -> Flow<KillFeedOnceOnLineExit> {
     let Some(death) = world_event::line_death(ctx) else { return Flow::Continue };
     match step(ctx, Event::Line(death)) {
         Feed::Repeat => Flow::Exit(KillFeedOnceOnLineExit::Quiet),
-        Feed::Show | Feed::Unchanged => Flow::Continue,
+        Feed::Show => {
+            if let Some(line) = world_event::local_line(ctx, death) {
+                crate::crab_dance::on_line(ctx.thread(), line);
+            }
+            Flow::Continue
+        }
+        Feed::Unchanged => Flow::Continue,
     }
 }
 
 /// initialize_match's start (`hud.initialize_match`): a new match's places
 /// and lives.
 pub fn on_initialize_match(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::crab_dance::reset(ctx.thread());
     step(ctx, Event::MatchStart);
     Flow::Continue
 }

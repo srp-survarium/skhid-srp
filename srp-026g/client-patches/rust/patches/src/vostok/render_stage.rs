@@ -146,6 +146,25 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
     Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
 }
 
+/// The material name only in the two early first-person calls. The late
+/// foreground pass uses the same stage and selector, with a different
+/// caller. World calls can visit the foreground branch too.
+pub fn early_foreground_material<'a>(ctx: &'a Context<'_>) -> Option<&'a [u8]> {
+    // SAFETY: render_forward_models keeps its entry frame in EBP
+    // (0x1AB340). The return address is immediately above the saved EBP.
+    let caller = unsafe { raw::site::forward_reticle::frame(ctx)?.return_address().read() };
+    if !matches!(caller, raw::image::FORWARD_SKY_FOREGROUND_RETURN | raw::image::FORWARD_OPAQUE_FOREGROUND_RETURN) {
+        return None;
+    }
+    // SAFETY: EBX is the frame's current surface (0x1AB410). Its render
+    // surface and material are held for this draw on the render thread.
+    let material = unsafe { raw::site::forward_reticle::surface(ctx)?.surface()?.material()? };
+    // SAFETY: the name is the instance's own 260-byte inline buffer
+    // (0x16AFC1..0x16AFE5), populated before publication at 0x13643E.
+    // Read only through its first zero while the hook borrows the frame.
+    unsafe { super::ui::c_string(material.material_name(), 260) }.map(core::ffi::CStr::to_bytes)
+}
+
 /// Which of the renderer's two forward stages runs (stage_forward +94h),
 /// with what decides whether its copy of generic0 into generic1 is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -397,8 +416,13 @@ pub fn set_bake_coordinates(ctx: &Context<'_>) {
     // value is the 16 bytes a host's binding reads.
     unsafe {
         let (Some(surface), Some(backend)) = (site::surface(ctx), site::backend(ctx)) else { return };
-        let channels: [f32; 4] =
+        let mut channels: [f32; 4] =
             core::array::from_fn(|i| if surface.textures().at(i).texture().is_some() { 1.0 } else { 0.0 });
+        // A baked channel always takes precedence over the pose sheet.
+        use super::occlusion::Drawn;
+        if channels == [0.0; 4] && Drawn::of_surface(surface) == Drawn::FirstPerson {
+            channels = crate::crab_dance::draw(ctx.thread()).channels();
+        }
         raw::engine_set_ps_constant(Some(host), Some(backend), channels.as_ptr());
     }
 }

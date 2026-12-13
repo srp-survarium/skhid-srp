@@ -78,6 +78,10 @@ const KNOWN: &[(&str, &str)] = &[
     ("reflex", "signals"),
     ("route_filter", "stuck"),
     ("route_filter", "threat"),
+    // Brought in by main's #3790 with merge-8: `route_filter` holds `trap_know::TrapLinks`, the links a
+    // team's trap discs shut. The one line added since this test came in; S10c step 4 moves what it names
+    // down to the ground layer and drops it.
+    ("route_filter", "trap_know"),
     ("routes", "tactics"),
     ("sense", "aimpoint"),
     ("smoke", "aimpoint"),

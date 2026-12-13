@@ -961,6 +961,11 @@ st_camo_own_ravens_vssk_tide	VSSK "Erste Flut"
 st_camo_own_rem_700_premium	Remington 700 "Henker"
 st_camo_own_rem_700_summer17	Remington 700 "Ruß"
 st_camo_own_rem_870_premium	Remington 870 "Urban"
+st_camo_own_risingsun_bread	Saiga-12S "Ein letztes Brötchen"
+st_camo_own_risingsun_pop	FN P90 "Soft-Reset"
+st_camo_own_risingsun_rush	ASh-12 "Noch fünf Minuten"
+st_camo_own_risingsun_save	KRISS Vector "Speicherraum"
+st_camo_own_risingsun_snip	FN SCAR-H "Hier schneiden"
 st_camo_own_rpd_premium	RPD "Ogonjok"
 st_camo_own_saiga_12_premium	Saiga-12S
 st_camo_own_saiga_12_spring_league_2020	Saiga-12K "Legende"
@@ -4493,6 +4498,8 @@ st_srp_mode_roulette_low	FFA: Roulette
 st_srp_mode_roulette_mid	FFA: Roulette
 st_srp_mode_team_deathmatch	Kommandokampf
 st_srp_motion_blur_quality_hint	Verwischt das Bild beim Drehen.\n+ Bewegung wirkt bei wenig Bildern pro Sekunde flüssiger\n- Beim Drehen schlechter zu sehen; jede Stufe kostet gleich viel\nBraucht Postprozessoren über Minimal.
+st_srp_mountain_rucksack_desc	Ein Gebirgsrucksack aus Segeltuch mit zwei Seitentaschen und verstärktem Boden. Die Schultergurte sind nach Jahren im Einsatz glatt gescheuert.
+st_srp_mountain_rucksack_name	Bundeswehr-Gebirgsrucksack, 35 l
 st_srp_mouse_lock_option	Vertikale Empfindlichkeit koppeln
 st_srp_mouse_vertical_option	Vertikale Empfindlichkeit
 st_srp_muzzle_slot	Mündungsaufsatz

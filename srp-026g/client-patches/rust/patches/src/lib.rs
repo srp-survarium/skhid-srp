@@ -107,6 +107,7 @@ pub mod reload_commit;
 pub mod breath_hit;
 // patch 196: a shot into a corpse, 0.21's death sound and the dead player in the dark
 pub mod corpse_shot_dark;
+mod crab_dance;
 // patch 179: a shot ends the shooter's protection
 pub mod shot_protection;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
@@ -206,6 +207,8 @@ pub mod shadow_caster_find;
 pub mod god_rays_once;
 // patch 224: a forward stage copies the scene only where a reader is: the sky's for its models, the opaque one never
 pub mod forward_copy;
+// patch 386: first-person reticles drawn only after distortion
+pub mod scope_reticle;
 // patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
 pub mod first_person_emission;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
