@@ -62,10 +62,10 @@ SCENE = ("scene_remove", "material_off", "scene_add", "material")
 HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL = 1001, 1002, 1003, 2001, 2002, 2003, 2101
 MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT = 1101, 1201, 1301, 1401, 1501, 1601, 3001, 4001
 TWIN_A = 5001                        # another helmet of HELMET_A's kind (an item's kind here: its id % 1000)
-MUZZLE, GRIP, SCOPE = 6007, 6008, 6009   # the scope has no per-weapon variant
+MUZZLE, GRIP, SCOPE = 6007, 6008, 6009   # three modules of the window's weapon, each by its own dict id
 OWNED = (HELMET_A, HELMET_B, HELMET_C, GUN, GUN_2, GUN_3, PISTOL, MASK, TORSO, BACK, LEGS, GLOVES, BOOTS, AMMO, MEDKIT,
          TWIN_A, MUZZLE, GRIP, SCOPE)
-DICTIONARY = GAME + 0x8000           # the items dictionary (game+53A4h): the modules' entries
+DICTIONARY = GAME + 0x8000           # the items dictionary (game+53A4h)
 UPGRADES, ROOM = 0x60, 0x6C          # an item record's upgrade vector {begin, end, capacity end}, its own room
 KIT_ID = 77
 
@@ -105,12 +105,7 @@ class Lobby:
         word(cpu, MENU + 0x694, CHAR)
         word(cpu, MENU + 0x9C, GAME)
         word(cpu, MENU + 0x6A0, ACCOUNT)
-        word(cpu, GAME + 0x53A4, DICTIONARY)                      # the modules' entries: +0 the dict id, +228h the category
-        word(cpu, DICTIONARY + 0x130, DICTIONARY + 0x200)
-        word(cpu, DICTIONARY + 0x134, 3)
-        for n, module in enumerate((MUZZLE, GRIP, SCOPE)):
-            cpu.mem_write(DICTIONARY + 0x200 + n * 0x3A0, struct.pack("<H", module % 1000))
-            cpu.mem_write(DICTIONARY + 0x200 + n * 0x3A0 + 0x228, b"\x16" if module == SCOPE else b"\x18")
+        word(cpu, GAME + 0x53A4, DICTIONARY)                      # the items dictionary (the player request names it)
         for copy in range(3):                                     # the character's copies, constructed
             self.vectors(CHAR + 0x18 + copy * PROFILE)
         word(cpu, MENU + 0xF0 + 0x5B8 + 0x2A24, MENU)             # the flash handler's logic's menu

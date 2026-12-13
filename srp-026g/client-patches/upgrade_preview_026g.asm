@@ -36,8 +36,8 @@
 ;             again after it, as the original does for another kit
 ; Nothing sent to the server changes. An upgrade's record holds the
 ; upgrade item's own dict id, a scope's too (the modules table places it,
-; attachments-scopes.md; the per-weapon variants of releases 19 to 68 are
-; gone).
+; attachments-scopes.md; since revision 69 no record names a per-weapon
+; variant).
 ;   nasm -f bin -DCAVE=0xA42C000 -DSTATE=0xA428D60 -DPREVIEW=0xA428E00 -DFIND=0xA42A36F upgrade_preview_026g.asm -o upgrade_preview_026g.section.bin
 ; (STATE: its own, UPGRADE_PREVIEW_STATE_OFFSET of `.srpd`; PREVIEW: patch
 ; 32's state; FIND: weapon_stash_026g.asm's find_kit_or_show)

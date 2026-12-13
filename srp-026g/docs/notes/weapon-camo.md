@@ -317,8 +317,8 @@ would have been there", "that would allow you to rotate it", "with weapon in the
   scope, camouflage or decal dropped on the window's weapon, or taken off it, is shown without
   waiting for the server: the lobby builds the weapon from its own copy with the change. The
   request is sent as before; the server's answer is the truth: confirmed, nothing changes on
-  screen; refused, the weapon goes back to what the account says. A scope shows the variant made
-  for that weapon (`srp_scope_fit`); one with none waits for the server. Weapons only.
+  screen; refused, the weapon goes back to what the account says. A scope shows as any upgrade,
+  by its own dict id. Weapons only.
 - **Buttons.** The right (and other) buttons as the lobby's; the left button too at the bench,
   when its press is on the 3D view: not when it is on the window's controls or moves an item
   (a camouflage, a scope dragged from the inventory) — until it is let go.

@@ -183,9 +183,9 @@ pub struct NearModules {
 /// `srp_near_modules(weapon item id, module item id, slot, module item id, slot, ...)`: the
 /// modules the open upgrade window would put on its weapon (the module under the pointer
 /// first, then the list shown), each with the window's slot it goes in. Each becomes the change
-/// patch 48 queues for that click, with the module's own dictionary id even for a scope.
-/// Skip unknown modules and any past [`MODULES`]. Return None for a malformed call or a host
-/// the account does not own.
+/// patch 48 queues for that click: {the module's id, its record's dict id (a scope's too, the
+/// item's own), the slot}. Modules past [`MODULES`] and those the account has no record of are
+/// left out. None: not such a call (an even count, a weapon the account does not have).
 pub fn near_modules(call: &LobbyCall<'_>) -> Option<NearModules> {
     let count = call.argument_count();
     if count % 2 != 1 {
@@ -193,11 +193,10 @@ pub fn near_modules(call: &LobbyCall<'_>) -> Option<NearModules> {
     }
     let menu = call.menu()?;
     let host = call.uint_argument(0)?;
-    // SAFETY: the menu of this call, on its thread: its account profile, its game's dictionary
-    // and their records and entries, live for the call.
+    // SAFETY: the menu of this call, on its thread: its account profile and its records, live
+    // for the call.
     unsafe {
         let account = menu.account_profile()?;
-        let dictionary = menu.game().and_then(|game| game.dictionary());
         record_of(account, host)?;
         let mut modules = [None; MODULES];
         let mut rooms = modules.iter_mut();
@@ -205,25 +204,12 @@ pub fn near_modules(call: &LobbyCall<'_>) -> Option<NearModules> {
             let upgrade = call.uint_argument(1 + 2 * pair)?;
             let slot = u8::try_from(call.uint_argument(2 + 2 * pair)?).ok()?;
             let Some(dict) = record_of(account, upgrade).map(|record| *record.dict()) else { continue };
-            if !dictionary.is_some_and(|dictionary| has_module(dictionary, dict)) {
-                continue;
-            }
             match rooms.next() {
                 Some(room) => *room = Some(PreviewChange::Put { upgrade, dict: u32::from(dict), slot }),
                 None => break,
             }
         }
         Some(NearModules { host, modules })
-    }
-}
-
-/// # Safety
-/// `dictionary` and its entries must be live for this call.
-unsafe fn has_module(dictionary: raw::ItemsDictionary, dict: u16) -> bool {
-    // SAFETY: the caller's dictionary has entry_count entries when the array is present.
-    unsafe {
-        let Some(first) = dictionary.entries() else { return false };
-        (0..*dictionary.entry_count() as usize).any(|i| *first.at(i).dict_id() == dict)
     }
 }
 
