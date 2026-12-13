@@ -162,7 +162,7 @@ q() { printf '%q' "$1"; }
 
 sha256_of() { sha256sum <"$1" | cut -d' ' -f1; }
 
-size_of() { stat -c %s "$1"; }
+size_of() { stat -L -c %s "$1"; }
 
 # `resources.db.patch_<n>`, n from 1 to 255 as the game writes it (no
 # leading zero): the number, or nothing.
@@ -1093,7 +1093,7 @@ check_file_urls() {
 cached_sha256() {
     local cache key stock
     cache=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/file-sha256s
-    key="$(stat -c '%s %.9Y %i' "$1") $(readlink -f "$1")"
+    key="$(stat -L -c '%s %.9Y %i' "$1") $(readlink -f "$1")"
     stock=$(grep -F -- "$key " "$cache" 2>/dev/null | tail -n 1 || true)
     stock=${stock##* }
     if [[ -z $stock ]]; then
