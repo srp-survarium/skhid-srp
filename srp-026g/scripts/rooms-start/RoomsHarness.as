@@ -878,11 +878,31 @@ package
 
       private function checkStandingBots(humans:int, bots:int):void
       {
-         var names:Array = [["S1","R",1008,2,15,8,30,2,124,0,4,humans,1008,0,0,1,0,bots].join(";")];
+         var voting:Boolean = humans == 1;
+         var names:Array = [["S1","R",1008,2,15,8,30,voting ? 3 : 2,124,0,8,humans,1008,0,0,1,0,bots].join(";")];
+         if(voting)
+         {
+            var maps:Array = [61,67,73,79,85,91,97,103];
+            var pool:Array = ["S1;M;8;0"];
+            for(var c:int = 0; c < maps.length; c++)
+            {
+               pool.push([c,maps[c],c + 1,1,2,0].join(";"));
+               names.push(["C",c,maps[c],0,0,2].join(";"));
+            }
+            tell(pool);
+         }
          for(var i:int = 0; i < humans; i++)
-            names.push(["P",i,2,i == 0 ? 1 : 0,i == 0 ? 1 : 0,1,0,0,"Player" + i].join(";"));
-         names.push("L;61");
+            names.push(["P",i,2,i == 0 ? 1 : 0,i == 0 ? 1 : 0,voting ? 0 : 1,0,0,"Player" + i].join(";"));
+         names.push(voting ? "L;0" : "L;61");
          tell(names);
+         if(voting)
+         {
+            var cards:Array = [];
+            voteCards(win,cards);
+            trace("ROOMS standing BOT vote cards " + cards.length);
+            if(cards.length != 8)
+               failures.push("standing BOT vote showed " + cards.length + " of 8 cards");
+         }
          var texts:Array = [];
          walk(win,[],texts,0);
          var shown:int = 0;

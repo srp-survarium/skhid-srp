@@ -38,6 +38,46 @@ fn one_permanent_bot_room_beside_ffa_entered_only_by_choice() {
 }
 
 #[test]
+fn eight_choices_only_from_ready_bot_maps_and_the_eighth_can_win() {
+    let mut world = with_maps();
+    // Even a configuration that lists every room map cannot add non-bot maps.
+    world.core.settings.pvb.bot_maps = world
+        .core
+        .room_entries()
+        .iter()
+        .map(|entry| entry.map_id)
+        .collect();
+    let ready = world.core.settings.pvb.bot_maps_ready();
+    assert!(ready.len() > PUBLIC_CARDS);
+    assert!(ready.len() < world.core.settings.pvb.bot_maps.len());
+    // A built map that the lobby does not list would have a blank card.
+    let hidden = ready[0];
+    world.core.settings.maps.retain(|id| *id != hidden);
+    world.core.settings.rooms.extra_maps.retain(|id| *id != hidden);
+    let alice = world.connect("Alice");
+    world.advance(Duration::from_secs(2));
+    let key = world.core.rooms.bot_room().unwrap().key;
+    let vote = rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    let offered = cards(&vote);
+    assert_eq!(offered.len(), 8);
+    for (i, id) in offered.iter().enumerate() {
+        assert!(ready.contains(id));
+        assert!(!offered[..i].contains(id));
+    }
+    let room = world.core.rooms.get(key).unwrap();
+    assert!(!room.pool.contains(&hidden));
+    assert!(room.cards.iter().all(|card| card.armed().is_none()));
+    let voted = rows(&mut world, alice, ROOM_VOTE_BASE + 7, 1);
+    let winner = offered[7];
+    assert!(voted.iter().any(|row| row.starts_with(&format!("C;7;{winner};1;1;"))));
+    room_match_starts(&mut world, &[alice], QUICK_START);
+    assert_eq!(world.host.made.locked()[0].1.played.map().id, winner);
+    let next = cards(&state(&mut world, alice));
+    assert_eq!(next.len(), 8);
+    assert!(next.iter().all(|id| ready.contains(id)));
+}
+
+#[test]
 fn no_bot_room_without_enabled_and_ready_maps() {
     let mut world = with_maps();
     world.core.settings.pvb.enabled = false;
@@ -101,7 +141,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     let vote = state(&mut world, alice);
     assert_eq!(header(&vote)[17], "9");
     let room = world.core.rooms.get(key).unwrap();
-    assert!(!room.cards.is_empty());
+    assert_eq!(room.cards.len(), 4, "never pad a short bot pool with other maps");
     assert!(
         room.cards
             .iter()

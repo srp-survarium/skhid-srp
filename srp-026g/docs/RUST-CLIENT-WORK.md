@@ -5,8 +5,8 @@ Statuses distinguish implementation, host/native testing, real play and release.
 
 ## 2026-12-13 — Standing BOT room
 
-Implemented on `feat/standing-bot-room` from `5b5f56b4eb`. The two standing
-rooms have distinct identities. BOT uses ready PvB maps and tops each side
+Implemented on `feat/standing-bot-room` from `5b5f56b4eb` and integrated
+with #3830 at `3aae261381`. The two standing rooms have distinct identities. BOT uses ready PvB maps and tops each side
 up to five at launch. After six solo arrivals a 5 v 5 reaches 8 v 8. Four
 more can replace bots before the 20-place roster is spent. A pair can stay
 together at 8 v 7. The server reserves indices for bots separately from
@@ -15,7 +15,12 @@ rooms retain their existing rules.
 
 Host testing covered one player, squads, starts with 3, 9, 10, 12 and 16
 humans, six additions, four replacements and the next-map queue. The lobby
-room suite passed 120 tests with one ignored. Match-server tests for
+room suite passed 122 tests with one ignored after #3830, including a vote
+for the eighth card that started on its chosen map. All 44 session room
+tests passed. The ballot draws up to eight distinct maps from bot-ready
+lobby entries. Ruffle displayed eight cards for one human and nine bots.
+
+Match-server tests for
 `late_join`, `driven` and the registry passed 85 with one ignored, including
 delayed bot map loading, a failed join and catch-up on Batteries and Team
 Deathmatch. Session tests passed for bot indices, growth and squads. Ruffle

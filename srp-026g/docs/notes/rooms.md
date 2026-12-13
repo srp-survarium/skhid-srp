@@ -62,8 +62,9 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
   - One open room beside FFA-only, entered through Join or its queue. It stays empty
     between visits. Normal Play keeps its own rooms. The lobby creates BOT when
     PvB is enabled, eight per team is allowed and a supported map is ready.
-  - One human can start the vote. The cards use ordinary Team Deathmatch and
-    Batteries maps with ready bot files. The usual PvB match limit, cooldown
+  - One human can start the eight-choice vote. Only Team Deathmatch and
+    Batteries maps with ready bot files appear. A smaller pool shows each
+    available map once. The usual PvB match limit, cooldown
     and reward rules apply. A squad can start together against bots.
   - At match start bots fill each side up to five. With one human, the first
     six newcomers grow the teams from 5 v 5 to 8 v 8. The next four take

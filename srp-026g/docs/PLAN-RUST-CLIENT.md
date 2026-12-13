@@ -161,7 +161,8 @@ and the startup-memory entry in the work log.
 ### Standing BOT room (2026-12-13)
 
 The lobby and match servers use the existing growing roster protocol for
-one join-only room. A human takes a new roster index and a bot leaves by
+one join-only room. Its vote offers up to eight bot-ready maps using the
+layout from #3830. A human takes a new roster index and a bot leaves by
 the usual roster event once the newcomer catches up. The client simulation
 and saved worlds are unchanged. Room selection and roster tests passed
 locally. A native multiplayer run and release are outstanding. See the

@@ -1967,13 +1967,22 @@ impl Core<'_> {
         }
         self.stand_ffa();
         if self.rooms.bot_room().is_some()
+            || !self.settings.pvb.enabled
+            || self.settings.pvb.bot_maps.is_empty()
             || self.rooms.len() >= self.settings.rooms.max_rooms
             || self.settings.pvb.max_matches == 0
             || usize::from(self.settings.pvb.max_team_size) < model::BOT_SIDE
         {
             return;
         }
-        let pool = self.settings.pvb.bot_maps_ready();
+        // The movie needs a pool entry for each card's picture and name.
+        // This flag already requires a supported PvB map with ready files.
+        let pool: Vec<_> = self
+            .room_entries()
+            .into_iter()
+            .filter(|entry| entry.bots)
+            .map(|entry| entry.map_id)
+            .collect();
         if pool.is_empty() {
             return;
         }
