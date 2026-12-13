@@ -49,8 +49,9 @@ already uses 250, so the three Research configs use 704–706.
 ### Fixed cameras
 
 `scripts/v011-weather/views.json` gives the same ten 1280×720 views for each weather.
-Use the saved native captures and their pose records. For example, from `srp-026g`
-with the local build in `BUILD`, the original captures in `REF` and a new folder `OUT`:
+Use the saved native captures and their pose records. Run these commands from
+`srp-026g` with the local build in `BUILD`, its patch number in `REV`, the original
+captures in `REF` and a new folder in `OUT`.
 
 ```sh
 python3 scripts/capture/capture.py --map 272 --poses scripts/v011-weather/views.json \
@@ -64,7 +65,47 @@ display units. The last row averages the ten views equally. The score includes
 moving clouds, rain, animation and grain. Inspect the tower, distant forest,
 hangar lamps and shadowed interiors before accepting a lighting change.
 
-## Four versions of Vostok v0.11 (2026-12-11)
+### Results on 2026-12-13
+
+Both runs use the shared, corrected materials. The first uses the 0.26g light
+resolve and the second uses the Vostok technique. Each column compares the same
+ten views with the original 0.11e client, with anti-aliasing off.
+
+| Weather | RGB MAE before → after | RGB RMSE before → after | Original luma | Port luma |
+| --- | ---: | ---: | ---: | ---: |
+| Day | 20.75 → 18.67 | 26.43 → 25.13 | 72.04 | 82.06 |
+| Evening | 21.77 → 19.46 | 27.55 → 25.32 | 79.33 | 67.37 |
+| Rain | 12.21 → 11.21 | 15.99 → 15.05 | 58.19 | 51.49 |
+
+Daytime shade is still too bright. The distant evening forest has less haze
+and rain is darker. On the existing day (208), the before/after RGB MAE was
+0.79 at the tower and 0.54 at the lamp. The native source check reproduced all
+38 original shader variants byte for byte. The adapted programs have different
+bindings. The client harness exercised effect compilation, caching and switching
+between Vostok, London and the lobby.
+
+The capture writer now uses the match ladder for Arms Race. The client rendered
+evening Arms Race (702). This test builds and reads the replay options and
+configuration for every playable map in the local server database (453 here).
+
+```sh
+SRP_GAME_DATA="$BUILD/content/server-game-data.db" cargo test -p match-server \
+  --test map_replays -- --ignored --nocapture --test-threads=2
+```
+
+In all three weathers, 55 of 55 Research props had the same support as the
+live day. The clearance check passed 69 of 72 solo points. The same three
+points are close to walls on the live day. The original static collector
+(`item/quest/container`) has the authored interaction zones but no 0.26g display
+locators for stored batteries. The client logs this on load. A live match still
+needs to verify pickup, deposit and the appearance of the collector after a deposit.
+
+Of the first build's 1,064 seconds applying edits, about 43 were Vostok-specific.
+The item table and lab jars alone took 251 seconds. Keep the matching base on
+fast storage and reuse the composed database across captures. The 17.7 GB base
+can take longer to read from a busy disk than all the Vostok edits combined.
+
+## Earlier work on the four versions of Vostok v0.11 (2026-12-11)
 
 The owner, 2026-12-11: "let's also port v0.11 radar 3 weather variants", "to keep them as close to reality
 as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which is the current v)".
