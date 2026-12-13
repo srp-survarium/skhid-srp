@@ -31,3 +31,5 @@ va	status	size	name
 0x00631f90	reviewed	92	vostok::render::select_model_template
 0x00632990	reviewed	1076	vostok::render::grass_world::grass_world
 0x00632e40	reviewed	1026	vostok::render::grass_world::grass_layer_resources_ready
+0x00623a00	reviewed	943	vostok::render::stage_shadow_direct::prepare_models
+0x00078790	reviewed	149	vostok::render::remove_inappropriate_models::operator()

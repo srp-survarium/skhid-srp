@@ -3614,3 +3614,11 @@ va	name	source	ret_cleanup	result
 0x001af500	vostok::render::bloom_shader_constants::set	manual	4	Uploads bloom_parameters and bloom_parameters1 at 0x1af539 and 0x1af574
 0x001b10e0	vostok::render::stage_postprocess::fill_surface2	manual	4	Consumes one target reference and calls fill_surfaces at 0x1b1129
 0x0011b510	vostok::math::color_rgba	manual	0	EAX = packed RGBA8, red in AL. The caller pops the three stack floats at 0x17D860
+0x001997d0	vostok::render::point_light_effect<0,0>::compile	manual	12	Compiles point_light_accumulator passes, vtable 0x9f454c slot 2
+0x0019a650	vostok::render::point_light_effect<0,1>::compile	manual	12	Compiles point_light_accumulator passes, vtable 0x9f455c slot 2
+0x0019b4d0	vostok::render::point_light_effect<1,0>::compile	manual	12	Compiles point_light_accumulator passes, vtable 0x9f456c slot 2
+0x0019c350	vostok::render::point_light_effect<1,1>::compile	manual	12	Compiles point_light_accumulator passes, vtable 0x9f457c slot 2
+0x0019d1d0	vostok::render::spot_light_effect<0,0>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f458c slot 2
+0x0019d610	vostok::render::spot_light_effect<0,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f459c slot 2
+0x0019da50	vostok::render::spot_light_effect<1,0>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45ac slot 2
+0x0019de90	vostok::render::spot_light_effect<1,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45bc slot 2

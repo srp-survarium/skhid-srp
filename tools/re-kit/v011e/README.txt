@@ -27,3 +27,15 @@ The rain entries support the Vostok evening/rain port investigation. Original
 render_rain_shadow_map is 0x00627bb0, 1863 bytes. Its PDB statement ranges put
 projection/alignment at +0x59..+0x2a8 and caster filtering/draws at +0x490..+0x536.
 These are original-build findings; they are not hooks into the shipped client.
+
+Sun shadow casters (reviewed against stage_shadow_direct.cpp and retail
+code). prepare_models ends with the cleanup block at 0x00623d91..0x00623dae.
+It tests r_test_shadow_culling0 at 0x00623a6f (previous cascade) and
+r_test_shadow_culling1 at 0x00623c60 (opaque caster filter). The two
+switches at 0x009ba82e and 0x009ba82f both default to 1. The remove_if
+at 0x00623cee calls 0x00078830, whose search at 0x000789f0 calls the
+predicate at 0x00078790 with the surface instance in ESI. Retail compares
+its dynamic screen factor (+0x10) against 0.30 at shadow quality zero or
+0.05 otherwise. Do not copy the different thresholds or translucency
+branch from the reconstructed source. With Hi-Z enabled (options +0x115)
+the predicate also rejects an occluded surface (+0x19) at 0x000787c4.

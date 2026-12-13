@@ -8352,3 +8352,11 @@ va	name	location	role	basis
 0x0011b510	vostok::math::color_rgba	stack+8	green float, multiplied by 255 then rounded	observed
 0x0011b510	vostok::math::color_rgba	stack+12	blue float, multiplied by 255 then rounded	observed
 0x0011b510	vostok::math::color_rgba	XMM0	alpha float, multiplied by 255 then rounded	observed
+0x001997d0	vostok::render::point_light_effect<0,0>::compile	entry ESP+4	effect compiler in EBX at 0x1997da, forwarded to begin_pass	observed
+0x0019a650	vostok::render::point_light_effect<0,1>::compile	entry ESP+4	effect compiler in EBX at 0x19a65a, forwarded to begin_pass	observed
+0x0019b4d0	vostok::render::point_light_effect<1,0>::compile	entry ESP+4	effect compiler in EBX at 0x19b4da, forwarded to begin_pass	observed
+0x0019c350	vostok::render::point_light_effect<1,1>::compile	entry ESP+4	effect compiler in EBX at 0x19c35a, forwarded to begin_pass	observed
+0x0019d1d0	vostok::render::spot_light_effect<0,0>::compile	entry ESP+4	effect compiler in EBX at 0x19d1da, forwarded to begin_pass	observed
+0x0019d610	vostok::render::spot_light_effect<0,1>::compile	entry ESP+4	effect compiler in EBX at 0x19d61a, forwarded to begin_pass	observed
+0x0019da50	vostok::render::spot_light_effect<1,0>::compile	entry ESP+4	effect compiler in EBX at 0x19da5a, forwarded to begin_pass	observed
+0x0019de90	vostok::render::spot_light_effect<1,1>::compile	entry ESP+4	effect compiler in EBX at 0x19de9a, forwarded to begin_pass	observed

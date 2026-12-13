@@ -170,6 +170,14 @@ between launches of each client and the error between the two clients' mean
 images. This last number helps separate persistent differences from wind,
 random grass and film grain. Both single-frame scores stay visible.
 
+For the independent team base views, use `scripts/v011-weather/base_views.json`
+as both the capture's `--poses` and the comparison's `--views`. The first
+ten cameras cover eight spawn positions at eye height (1.65 m above the
+point) and both collectors. The first run used the project yaw directly.
+The engine's forward vector gives the opposite sign in the capture tool.
+The last six poses supply those directions for every nonzero yaw. The
+two zero-yaw spawns already face forward. Both sets are kept.
+
 ### Checking every mode in the client
 
 Use the composed dictionary to select the replay IDs. From `srp-026g`, set
@@ -311,6 +319,72 @@ and history targets. Against the first set of references it gave 5.86,
 6.50 and 3.74, averaging 5.364 across the 30 views. The port retains the
 native temporal resolve.
 
+The separate team base comparison uses one frame per camera per client,
+with the same settings, no pixel averaging and no changes after selecting
+the views. The table gives full-frame RGB MAE in display units. The first
+two rows are disjoint. The forward subset uses both collectors and each
+spawn's in-game facing direction.
+
+| Base views | Frames per game | Day | Evening | Rain | Overall | Within 2% |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Initial ten | 30 | 3.16 | 4.54 | 2.51 | 3.40 (1.33%) | 27 |
+| Six additional angles | 18 | 3.17 | 4.01 | 2.56 | 3.25 (1.27%) | 18 |
+| All sixteen | 48 | 3.16 | 4.34 | 2.53 | 3.34 (1.31%) | 45 |
+| Forward subset | 30 | 3.43 | 4.10 | 2.72 | 3.42 (1.34%) | 28 |
+
+The largest difference at a base is the evening garage at
+`base_spawn_42` (10.24). Rays from two wall pixels and three floor pixels
+toward the sun pass through the windows and meet the concrete
+`antenna_pilon` 59–61 m away. The alpha client's shadow depends on the
+path the camera took. To reproduce it, visit the first eight poses in file
+order, look toward the tower from (−30, 7, −54) at yaw 16°, pitch 14°,
+then return to spawn 42. Allow six seconds at each pose. In one launch
+with default settings the two 0.11e frames at spawn 42 differed by 9.53.
+On the same route, the two port frames differed by 1.87. The difference
+between clients was 9.80 on entry and 2.58 on return.
+
+Both controls repeated that route. With `r_use_hiz_occlusion_culling off`,
+the two original frames differed by 1.89. With Hi-Z on and
+`r_test_shadow_culling1 off`, they differed by 1.91. Both controls kept
+the pillar shadow. The 0.11e caster filter discards surfaces marked
+occluded in the camera view (see `tools/re-kit/v011e/README.txt`).
+The port retains the shadow across the camera change. The comparison
+keeps the first sunlit reference. The local gallery's
+`alpha-matched/bases/shadow` directory preserves the sequence and both controls.
+
+### Local lighting experiment
+
+The other garage angle, `base_spawn_21`, shows a separate issue. The port
+adds ambient and local light in linear space before encoding. The alpha
+renderer adds each light in square-root space. A local comparison with
+all 18 spots and the day's one point light disabled raised evening error
+at this camera from 6.39 to 8.15. The corresponding change across the
+original 30 views was 5.35 to 5.45.
+
+A second diagnostic encoded each diffuse contribution before blending.
+It applied `sqrt(ao)` to the encoded ambient term and decoded the sum
+once in composition. Specular retained the native SSR targets. The
+`apply_ssao_and_hba` input signature needs the unused `SV_POSITION`
+in register 0 so the texture coordinates arrive in register 1. The first
+test used the wrong register and is excluded.
+
+| View | Day, port / trial | Evening, port / trial | Rain, port / trial |
+| --- | ---: | ---: | ---: |
+| Garage, spawn 21 | 5.33 / 2.84 | 6.39 / 3.88 | 3.91 / 2.29 |
+| East hangar lamp | 3.74 / 2.58 | 4.88 / 4.70 | 3.50 / 2.81 |
+| Ten original views | 5.84 / 5.69 | 6.48 / 6.46 | 3.73 / 3.71 |
+
+The trial changed the 30-view mean from 5.350 to 5.284. Fifteen views
+scored worse, including the day `radar_yard_270` (2.45 to 2.91).
+The trial replaces the shared light and AO shaders for the tested quality
+settings. It stays outside the content manifest. The local gallery's
+`alpha-matched/lighting` directory holds all 33 comparisons. Any future
+port of this step needs scene selection for the point, spot and AO effects
+and coverage of both SSR paths. The 0.26g compiler identities and their
+virtual slots are in `tools/re-kit/v026g`.
+
+### Runtime checks
+
 The source check reproduced all 48 original shader variants byte for byte,
 including the four AO qualities. The 0.26g adapters have different bindings.
 The Unicorn harness exercised effect compilation, caching, switching between
@@ -345,7 +419,10 @@ SRP_GAME_DATA="$BUILD/content/server-game-data.db" cargo test -p match-server \
 ```
 
 In all three weathers, 55 of 55 Research props had the same support as the
-live day. The clearance check passed 69 of 72 solo points. The same three
+live day. The mounted layout test found support and pickup positions for
+all 45 battery candidates on the existing day map and a reachable capture
+position from both teams at each of its three Research stations. The
+clearance check passed 69 of 72 solo points. The same three
 points are close to walls on the live day. The original static collector
 (`item/quest/container`) has the authored interaction zones but no 0.26g display
 locators for stored batteries. The client logs this on load. A live match still

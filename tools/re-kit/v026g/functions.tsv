@@ -3115,3 +3115,11 @@ va	status	ref_021d	name
 0x001af500	verified	0x00125682	vostok::render::bloom_shader_constants::set
 0x001b10e0	verified	0x00126d22	vostok::render::stage_postprocess::fill_surface2
 0x0011b510	verified	0x000d7841	vostok::math::color_rgba
+0x001997d0	observed		vostok::render::point_light_effect<0,0>::compile
+0x0019a650	observed		vostok::render::point_light_effect<0,1>::compile
+0x0019b4d0	observed		vostok::render::point_light_effect<1,0>::compile
+0x0019c350	observed		vostok::render::point_light_effect<1,1>::compile
+0x0019d1d0	observed		vostok::render::spot_light_effect<0,0>::compile
+0x0019d610	observed		vostok::render::spot_light_effect<0,1>::compile
+0x0019da50	observed		vostok::render::spot_light_effect<1,0>::compile
+0x0019de90	observed		vostok::render::spot_light_effect<1,1>::compile
