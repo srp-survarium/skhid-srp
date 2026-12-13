@@ -759,8 +759,6 @@ impl Default for ThreatTuning {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct PerchTuning {
-    /// A hold's spot pick may take a perch of the routes table; off, none.
-    pub on: bool,
     /// The holds' share of a bot's time, GUESS from the live play mix
     /// (27-63 %): the humans' share of time on perches over this is the
     /// share of the holds' picks that take one.
@@ -777,7 +775,7 @@ pub struct PerchTuning {
 
 impl Default for PerchTuning {
     fn default() -> Self {
-        Self { on: true, hold_share: 0.4, p_scale: 1.0, p_max: 0.5, min_m: 10.0, max_m: 45.0 }
+        Self { hold_share: 0.4, p_scale: 1.0, p_max: 0.5, min_m: 10.0, max_m: 45.0 }
     }
 }
 

@@ -125,11 +125,9 @@ pub struct SightWindow {
     pub grace_ms: u32,
     pub untested_ms: u32,
     /// A sight that is not the target's goes on without a test at most this
-    /// long (`CheatTuning::sight_hold_ms`), and at most `untested_ms`.
+    /// long (`CheatTuning::sight_hold_ms`), and at most `untested_ms`, and
+    /// only until the bot's own next think and a tick, the test that comes next.
     pub hold_ms: u32,
-    /// ... and only until the bot's own next think and a tick
-    /// (`CheatTuning::sight_hold_to_next_think`), the test that comes next.
-    pub hold_to_next_think: bool,
 }
 
 impl Default for SightWindow {
@@ -140,7 +138,6 @@ impl Default for SightWindow {
             grace_ms: SIGHT_GRACE_MS,
             untested_ms: SIGHT_UNTESTED_MS,
             hold_ms: 0,
-            hold_to_next_think: true,
         }
     }
 }
@@ -163,7 +160,6 @@ impl SightWindow {
             grace_ms: sense.sight_grace_ms,
             untested_ms: sense.sight_untested_ms,
             hold_ms: cheats.sight_hold_ms,
-            hold_to_next_think: cheats.sight_hold_to_next_think,
         }
     }
 
@@ -172,9 +168,7 @@ impl SightWindow {
     /// and a tick, or `hold_ms` from the test, whichever is first, and
     /// never past `untested_ms`.
     fn held_until(self, time: u32, next_think: Option<u32>) -> u32 {
-        let by_think = next_think
-            .filter(|_| self.hold_to_next_think)
-            .map_or(u32::MAX, |next| next.saturating_add(TICK_MS));
+        let by_think = next_think.map_or(u32::MAX, |next| next.saturating_add(TICK_MS));
         by_think
             .min(time + self.hold_ms)
             .min(time + self.untested_ms)
@@ -2985,22 +2979,15 @@ mod tests {
             ..SightWindow::refreshed()
         };
         assert!(up_to(&held(short, Some(1_400)), 1_250));
-        // Fixed from the test (the other end of the A/B), and when the bot's
-        // next think is not told.
-        let fixed = SightWindow {
-            hold_ms: 250,
-            hold_to_next_think: false,
-            ..SightWindow::refreshed()
-        };
-        assert!(up_to(&held(fixed, Some(1_400)), 1_250));
+        // When the bot's next think is not told: the hold from the test.
         assert!(up_to(&held(SightWindow::refreshed(), None), 1_450));
         let off = SightWindow {
             hold_ms: 0,
-            ..fixed
+            ..short
         };
         assert!(up_to(&held(off, None), 1_000), "up at the test only");
         // The target's goes to the bound whatever the hold.
-        let mut memory = held(fixed, Some(1_100));
+        let mut memory = held(short, Some(1_100));
         memory.set_sight_target(Some(3));
         assert!(up_to(&memory, 1_450));
         // The place is the last tested one however long it is held.

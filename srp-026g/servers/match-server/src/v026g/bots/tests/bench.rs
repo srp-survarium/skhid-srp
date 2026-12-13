@@ -632,10 +632,7 @@ pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     if let Some(n) = settings.number::<u32>("SRP_BENCH_THREAT_FLOORS") {
         set(&mut tuning, "/threat/search_floors", n.into());
     }
-    // The humans' perches in the hold plays (V-S2b): `0` off, else on; the share's multiplier.
-    if let Ok(v) = settings.var("SRP_BENCH_PERCH") {
-        set(&mut tuning, "/perch/on", (v != "0").into());
-    }
+    // The humans' perches in the hold plays (V-S2b): the share's multiplier.
     if let Some(x) = settings.number::<f32>("SRP_BENCH_PERCH_P") {
         set(&mut tuning, "/perch/p_scale", x.into());
     }
@@ -643,17 +640,13 @@ pub(crate) fn tuning_from(settings: &BenchSettings, side1: bool) -> Tuning {
     if let Ok(v) = settings.var("SRP_BENCH_LIVE_ZONES") {
         set(&mut tuning, "/hazard/live_zones", (v != "0").into());
     }
-    // `SRP_BENCH_SIGHT_HOLD` picks the hold (`CheatTuning::sight_hold_ms`): `think`, `0`, or a fixed number of ms.
+    // `SRP_BENCH_SIGHT_HOLD` picks the hold (`CheatTuning::sight_hold_ms`, to the next think): `think`, `0`, or a number of ms.
     match settings.var("SRP_BENCH_SIGHT_HOLD").as_deref() {
         Err(_) => {}
-        Ok("think") => {
-            set(&mut tuning, "/cheats/sight_hold_ms", super::know::SIGHT_HOLD_MS.into());
-            set(&mut tuning, "/cheats/sight_hold_to_next_think", true.into());
-        }
+        Ok("think") => set(&mut tuning, "/cheats/sight_hold_ms", super::know::SIGHT_HOLD_MS.into()),
         Ok(ms) => {
             let ms: u32 = ms.parse().expect("SRP_BENCH_SIGHT_HOLD: think or ms");
             set(&mut tuning, "/cheats/sight_hold_ms", ms.into());
-            set(&mut tuning, "/cheats/sight_hold_to_next_think", false.into());
         }
     }
     if let Ok(floors) = settings.var("SRP_BENCH_SEARCH_FLOORS") {
@@ -3117,7 +3110,7 @@ pub(crate) fn real_bot_cost() {
                 crate::v026g::bots::motor::press_waits::count(),
                 crate::v026g::bots::motor::press_waits::blocked_count()
             );
-            // [press forecast] The forecast presses' events (`Feel::press_forecast`), slot by slot.
+            // [press forecast] The forecast presses' events (`motor::PressFlyer`), slot by slot.
             {
                 use crate::v026g::bots::motor::press_casts;
                 let slots: Vec<String> = press_casts::SLOTS.iter().map(|&slot| format!("{slot:?} {}", press_casts::get(slot))).collect();
@@ -3574,7 +3567,7 @@ mod tuning_tests {
         assert!(refusal.contains("think.rays_per_poll (team 0 400, team 1 20)"), "{refusal}");
         assert!(refusal.contains("grid.press_rest_centre"), "{refusal}");
         assert!(refusal.contains("2 match-wide key(s)"), "{refusal}");
-        let per_team = settings(&[("SRP_BENCH_ONE_SIDE", "1"), ("SRP_BENCH_SIDE1_TUNING", r#"{"take": {"clear_first": false}}"#)]);
+        let per_team = settings(&[("SRP_BENCH_ONE_SIDE", "1"), ("SRP_BENCH_SIDE1_TUNING", r#"{"perch": {"hold_share": 0.3}}"#)]);
         assert_eq!(one_sided_refusal(&per_team), None);
         let match_only = settings(&[("SRP_BENCH_SIDE1_TUNING", r#"{"think": {"rays_per_poll": 20}}"#)]);
         assert_eq!(one_sided_refusal(&match_only), None, "not one-sided: SIDE1 is not read");
@@ -3594,8 +3587,8 @@ mod tuning_tests {
         let with_hold = |hold: &str| {
             tuning_from(&settings(&[("SRP_BENCH_SIGHT_HOLD", hold)]), false).cheats
         };
-        assert_eq!((with_hold("250").sight_hold_ms, with_hold("250").sight_hold_to_next_think), (250, false));
-        assert_eq!((with_hold("think").sight_hold_ms, with_hold("think").sight_hold_to_next_think), (hold, true));
+        assert_eq!(with_hold("250").sight_hold_ms, 250);
+        assert_eq!(with_hold("think").sight_hold_ms, hold);
         assert_eq!(with_hold("0").sight_hold_ms, 0);
     }
 

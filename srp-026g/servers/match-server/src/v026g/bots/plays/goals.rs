@@ -469,8 +469,8 @@ pub(super) fn camp_high_anchors(cx: &Ctx) -> std::sync::Arc<Vec<Vec3>> {
 /// drawn by their visit rates (Efraimidis and Spirakis' weighted sampling
 /// without replacement: key `u^(1/rate)`), so the play's "one of the best n"
 /// takes a perch by its weight. A perch that proves no way is repicked
-/// by the play (`repick_if_shut`), which asks this again. No table, no perch in range, or the switch
-/// off: `fine` as it was and no draw from `rng` (a bot's stream is unchanged).
+/// by the play (`repick_if_shut`), which asks this again. No table or no perch in range: `fine` as it
+/// was and no draw from `rng` (a bot's stream is unchanged).
 pub fn perch_first(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec<Vec3> {
     #[cfg(test)]
     let ring = fine.clone();
@@ -492,7 +492,7 @@ pub fn perch_first(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Ve
 fn perch_first_of(cx: &Ctx, anchor: Vec3, rng: &mut Rng, fine: Vec<Vec3>) -> Vec<Vec3> {
     let tuning = &cx.tuning.perch;
     perch_count(0);
-    let Some(share) = cx.tactics.perch_share.filter(|_| tuning.on && !cx.tactics.perches.is_empty()) else {
+    let Some(share) = cx.tactics.perch_share.filter(|_| !cx.tactics.perches.is_empty()) else {
         return fine;
     };
     perch_count(1);
@@ -1271,11 +1271,6 @@ mod tests {
             .filter(|&k| perch_first(&s.cx(0), anchor, &mut Rng::new(900 + k), ring.clone()).len() == 2)
             .count();
         assert!((150..250).contains(&taken), "{taken} of 400");
-        // The switch off: the list as it was.
-        s.tuning.perch.on = false;
-        let mut rng = Rng::new(5);
-        assert_eq!(perch_first(&s.cx(0), anchor, &mut rng, ring.clone()), ring);
-        assert_eq!(rng.next_u64(), untouched);
     }
 
     #[test]
