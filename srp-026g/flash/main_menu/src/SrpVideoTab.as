@@ -53,21 +53,21 @@ package
         public static const UNREAD:Array = ["_texture_q", "_geometry_q", "_decorations"];
 
         // The rows whose hints follow the two checkboxes' in root.srp_hud_texts, in its order (patch 83's
-        // TEXTS): the tab's own controls by name, then the Renderer list and the Performance readout box.
+        // TEXTS): the tab's own controls by name, then Renderer, Performance readout and 3D render scale.
         public static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
             "_shadow_q", "_lighting_q", "_water_q", "_post_process",
             "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering"];
 
         // Each row's hint: what it does, "+" what a higher value gives, "-" what it costs (the game's tip,
         // as the Vulkan options': SrpRendererChoice.hint).
-        public static function hints(content:MovieClip, renderer:ToolTip, readout:ToolTip, texts:Array):void
+        public static function hints(content:MovieClip, renderer:SrpRendererChoice, readout:ToolTip, texts:Array):void
         {
             var controls:Array = [];
             for each (var name:String in HINTED)
             {
                 controls.push(content[name]);
             }
-            controls.push(renderer, readout);
+            controls.push(renderer.menu, readout, renderer.renderScale.menu);
             for (var i:int = 0; i < controls.length && i < texts.length; i++)
             {
                 if (controls[i] is ToolTip)

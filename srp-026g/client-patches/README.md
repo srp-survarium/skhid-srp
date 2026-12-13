@@ -6807,8 +6807,9 @@ or **Maximum**. High extends model/material/grass LOD ranges by 1.5× and
 grass distance from 100 to 150 metres. Maximum selects static model LOD0, material
 LOD0 and grass LOD0. Normal preserves the existing adaptive behavior, including
 the FOV correction. Apply, Cancel and persistence use the native integer
-option and bounded `r_distance_detail` command: 0 Normal (default), 1 High,
-2 Maximum. Textures stream the same in all three (next paragraph).
+option and bounded `r_distance_detail` command. It stores 0 for Normal, 1 for High
+and 2 for Maximum. New profiles start at Maximum. A saved value takes precedence.
+Textures stream the same in all three (next paragraph).
 Hardware mip filtering, frustum and occlusion culling remain active. Maximum
 also removes grass's separate 100-metre cutoff and forces the draw-time grass
 model selector to LOD0; changing only the culling cache did not affect that
@@ -6819,11 +6820,11 @@ High lowers the cull thresholds by 2/3 and draws grass shadows to 37.5 m;
 Normal is unchanged (`docs/notes/client_patch.md`, "Sun shadows").
 Model shadows already took the camera's LOD. The cascades' edges were hard; with patch 341 and the pack
 `sun-shadow` a cascade's rim is mixed with the next cascade (`docs/notes/renderer-026g.md` 4.6).
-The Graphics presets include this row: Ultra selects Maximum; High selects High;
-Minimum, Low and Medium select Normal. Changing this row away from the selected
-preset selects Custom through the native integer-option comparison. The
-option uses the same native integer option and preset loops as the other
-quality rows; Flash only places the stock arrow picker.
+The Minimal graphics preset selects Normal. Low, Medium, High and Ultra select
+Maximum. Manually picking a different value, including High, selects Custom
+through the same native comparison as the other quality rows. Opening Graphics
+preserves the saved choices until the player changes them. The 3D render scale
+stays independent of the preset.
 
 Maximum does not turn texture streaming off and does not keep full texture mip
 chains, as this section said before (corrected 2026-11-12; found by reading the
