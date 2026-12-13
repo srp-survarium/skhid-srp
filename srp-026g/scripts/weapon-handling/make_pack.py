@@ -105,7 +105,7 @@ def groups_021(added, donor_added, donor_aimed):
 RUNS_021 = tuple(Slot(g, 6 * d + r, 3 * d + r) for g in ('stand', 'aimed_stand', 'crouch', 'aimed_crouch')
                  for d in range(1, 9) for r in (0, 1))
 V021 = Donor(
-    id='weapon-handling-021', version='3',
+    id='weapon-handling-021', version='4',
     description="0.21d's first-person weapon handling for the rifles' and pistols' runs, aimed and crouched "
                 "runs, and the rifles' sprints and on-site jumps, on 0.26g's movement clips "
                 "(scripts/weapon-handling/make_pack.py 021)",
