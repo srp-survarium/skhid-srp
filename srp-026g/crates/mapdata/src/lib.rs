@@ -160,45 +160,39 @@ pub const GRID_ALGO: u32 = 18;
 /// walking press (16 bytes).
 pub const GAP_LINKS_ALGO: u32 = 5;
 /// The same for the walk-off lips (`walk_off_lips`: a walk-off gap drop's take-off is a lip, so its floors and
-/// those near it carry the near-lip flag the file stores), in [`grid_key`] only for a body that asks for it.
+/// those near it carry the near-lip flag the file stores), in every [`grid_key`].
 pub const WALK_OFF_LIPS_ALGO: u32 = 1;
 /// The same for the Jump links kept only where the top they land on goes on as far as the jump carries the body
-/// (`landing_carry`, `WalkGrid::drop_overshot_landings`), in [`grid_key`] only for a body that asks for it.
+/// (`landing_carry`, `WalkGrid::drop_overshot_landings`), in every [`grid_key`].
 pub const LANDING_CARRY_ALGO: u32 = 3;
 /// The same for the walks up a ledge's edge the capsule rides ([`Body::capsule_steps`]), in [`grid_key`] only for a
 /// body that asks for it.
 pub const CAPSULE_STEPS_ALGO: u32 = 1;
 /// The same for the walk-offs kept only where the capsule has room to walk off the edge (`drop_room`,
-/// `WalkGrid::cut_blocked_walk_offs`), in [`grid_key`] only for a body that asks for it.
+/// `WalkGrid::cut_blocked_walk_offs`), in every [`grid_key`].
 pub const DROP_ROOM_ALGO: u32 = 3;
-/// The same for the floors reached by a slip off a walk-off's take-off (`slip_landings`, `WalkGrid::slip_landings`), in
-/// [`grid_key`] only for a body that asks for it. A value of its own: a key with only this flag is not one with only
+/// The same for the floors reached by a slip off a walk-off's take-off (`slip_landings`, `WalkGrid::slip_landings`), in every [`grid_key`]. A value of its own: a key with only this flag is not one with only
 /// another flag whose value is 1. 2: a slip comes down only on a floor open above the take-off (A247).
 pub const SLIP_LANDINGS_ALGO: u32 = 0x5119_0002;
 /// The same for the sprint jumps' run-ups asked after the erosion (`run_ups_after_erosion`, `WalkGrid::drop_short_run_ups`),
-/// in [`grid_key`] only for a body that asks for it.
+/// in every [`grid_key`].
 pub const RUN_UPS_AFTER_EROSION_ALGO: u32 = 1;
 /// The same for the walks up off steep ground measured from where the climb began (`steep_walk_base`,
-/// `WalkGrid::cut_steep_climbs`), in [`grid_key`] only for a body that asks for it.
+/// `WalkGrid::cut_steep_climbs`), in every [`grid_key`].
 pub const STEEP_WALK_BASE_ALGO: u32 = 1;
-/// The same for the pockets shut by the exits a body can take (`pocket_exits_walled`, `WalkGrid::mark_no_exit`), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the pockets shut by the exits a body can take (`pocket_exits_walled`, `WalkGrid::mark_no_exit`), in every [`grid_key`]. A value of its own.
 pub const POCKET_EXITS_WALLED_ALGO: u32 = 0x5270_0001;
-/// The same for the walking jumps onto short tops kept by their press window (`press_window`, A347a), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the walking jumps onto short tops kept by their press window (`press_window`, A347a), in every [`grid_key`]. A value of its own.
 pub const PRESS_WINDOW_ALGO: u32 = 0x5347_0a02;
 /// The same for the pockets' exits capped at the sprint jump's lowest top and kept only where a body can take them
-/// (`exits_in_reach`, A347), in [`grid_key`] only for a body that asks for it. A value of its own (2: the
+/// (`exits_in_reach`, A347), in every [`grid_key`]. A value of its own (2: the
 /// walled exits).
 pub const EXITS_IN_REACH_ALGO: u32 = 0x5347_0002;
-/// The same for the gap links down a flight made only over a face that held the body (`gap_no_vaults`, A293), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the gap links down a flight made only over a face that held the body (`gap_no_vaults`, A293), in every [`grid_key`]. A value of its own.
 pub const GAP_NO_VAULTS_ALGO: u32 = 0x5293_0001;
-/// The same for the ramp slopes kept by floor (`ramp_faces`, A304), in [`grid_key`] only for a body that asks
-/// for it. A value of its own.
+/// The same for the ramp slopes kept by floor (`ramp_faces`, A304), in every [`grid_key`]. A value of its own.
 pub const RAMP_FACES_ALGO: u32 = 0x5304_0101;
-/// The same for the links the client's walk tick decides (`client_controller`, A313), in [`grid_key`] only for
-/// a body that asks for it. A value of its own. 0003: the side slide keeps its step down's first normal when the slope-acceleration
+/// The same for the links the client's walk tick decides (`client_controller`, A313), in every [`grid_key`]. A value of its own. 0003: the side slide keeps its step down's first normal when the slope-acceleration
 /// retry misses (`step_down_sweep_test_impl` 0x7EA80, `slide_in_impassable_case_impl` 0x7D660). 0004: the down sweep's callback
 /// tests a hit against the floor limit it was made with (0x84479, +90h), not one lowered to the hit's fraction. 0005: the step's
 /// millimetre rounding (0x7B7F0) in the exe's frame, so a z at an exact half rounds as the game's. 0006: the move test's top
@@ -212,14 +206,11 @@ pub const RAMP_FACES_ALGO: u32 = 0x5304_0101;
 /// is not read for this key.
 /// 000b: rev 76+ walk speed (`WALK_MPS = 3.71`).
 pub const CLIENT_CONTROLLER_ALGO: u32 = 0x5313_000b;
-/// The same for the walk-off walls with the steep `walk` faces (`drop_room_walk_faces`, A304), in [`grid_key`]
-/// only for a body that asks for it. A value of its own.
+/// The same for the walk-off walls with the steep `walk` faces (`drop_room_walk_faces`, A304), in every [`grid_key`]. A value of its own.
 pub const DROP_ROOM_WALK_FACES_ALGO: u32 = 0x5304_0201;
-/// The same for the narrow doors' floors given back after the erosion rounds (`narrow_doors`, A313), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the narrow doors' floors given back after the erosion rounds (`narrow_doors`, A313), in every [`grid_key`]. A value of its own.
 pub const NARROW_DOORS_ALGO: u32 = 0x5313_0101;
-/// The same for the Drop links the client's walk tick does not take a body down (`drop_check`, A313), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the Drop links the client's walk tick does not take a body down (`drop_check`, A313), in every [`grid_key`]. A value of its own.
 pub const DROP_CHECK_ALGO: u32 = 0x5313_0201;
 /// The same for the Drop links' walk without `drop_lands` stepped at the client's 50 ms (C2 row 44; it was 1/30 s): in the
 /// key only for a body with the check and without `drop_lands`, so a grid built with `drop_lands` keeps its key. 0203: the tick's
@@ -227,11 +218,10 @@ pub const DROP_CHECK_ALGO: u32 = 0x5313_0201;
 /// rounding as 0005 has it. 0206: and its move test's ends as 0006 has them. 0207: and its top check's start as 0007 has it.
 pub const DROP_CHECK_TICK_ALGO: u32 = 0x5313_0207;
 /// The same for the walk check's refusals under a low ceiling as failures (`walk_ceiling_stalls`), and [S7] its
-/// crouched retry of a standing walk that stops short, in [`grid_key`] only for a body that asks for it. A value of
+/// crouched retry of a standing walk that stops short, in every [`grid_key`]. A value of
 /// its own.
 pub const WALK_CEILING_STALLS_ALGO: u32 = 0x5364_0c03;
-/// The same for the rim jumps flown on the exact tick (`rim_jumps`, A364 C2 rows 11/12), in [`grid_key`] only
-/// for a body that asks for it. A value of its own.
+/// The same for the rim jumps flown on the exact tick (`rim_jumps`, A364 C2 rows 11/12), in every [`grid_key`]. A value of its own.
 /// 0b07: the plain Jump links rising over `MARGINAL_JUMP_M` are flown too, and replaced where a press lands on their top (C2 rows
 /// 11/12, the School crate's +0.99 m). 0b08: [S4] the Jump links the landing carry rule takes away are flown too. 0b09: [R83] the
 /// aims (±6, 0) and the gap links' aimed sweep. 0b0A: a plain Jump link no press lands on the top of is cut (keeping a floor's
@@ -253,11 +243,10 @@ pub const WALK_CEILING_STALLS_ALGO: u32 = 0x5364_0c03;
 /// onto its own landing.
 /// 0b16: rev 76+ speeds (`WALK_CAP_MS = 3.71`, `SPRINT_MS = 5.2562`).
 pub const RIM_JUMPS_ALGO: u32 = 0x5364_0b16;
-/// The same for the jumps onto a narrow top a wall beyond holds the body on (`wall_held_tops`, the routes corpus), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the jumps onto a narrow top a wall beyond holds the body on (`wall_held_tops`, the routes corpus), in every [`grid_key`]. A value of its own.
 pub const WALL_HELD_TOPS_ALGO: u32 = 0x5401_0001;
 /// The same for the Drop links kept only where the client's body stands on their landing, re-aimed where it lands elsewhere
-/// (`drop_lands`, feed 67), in [`grid_key`] only for a body that asks for it. A value of its own. 0002: the
+/// (`drop_lands`, feed 67), in every [`grid_key`]. A value of its own. 0002: the
 /// lips by where the body stops on a landing (A377). 0003: walked on the game's shapes world, and a link no walk line
 /// arrives on re-aimed by the client's other ways down (a walk line's own landing, the crouched walk-off, a jump off the edge)
 /// before any cut (A389). 0004: [A1b] the walk-off at release (`gap::Takeoff::Release`), the walk key let go on the step before
@@ -294,8 +283,7 @@ pub const WALL_HELD_TOPS_ALGO: u32 = 0x5401_0001;
 /// 0012: rev 76+ speeds (`WALK_MPS = 3.71`, `CROUCH_MPS = 2.65`), `on_ground_stance` in `walk_off_rest`/`released_rest`,
 /// full-sweep `walk_line_blocked` (capped at 1.5 m), and `Verdict::Blocked` when all 3 standing lines are `DropWalk::Held`.
 pub const DROP_LANDS_ALGO: u32 = 0x5067_0012;
-/// The same for the gap links flown by the client's jump (`gap_flights`, A389), in [`grid_key`] only for a
-/// body that asks for it. A value of its own. 0007: [S3] the floors on the thin tops the gaps over one cross carry their top's
+/// The same for the gap links flown by the client's jump (`gap_flights`, A389), in every [`grid_key`]. A value of its own. 0007: [S3] the floors on the thin tops the gaps over one cross carry their top's
 /// centre line where a body is held on it (`grid::line_tops`), in the grid file. 0008: [F1] no clip pass press is kept unflown:
 /// each group of them no flown link covers is flown over every client press onto its own landing top and kept with the press
 /// that lands, or not kept (`grid::gap_flown` `prove_clip_presses`); and the own-top share of `RIM_JUMPS_ALGO` 0b0f. 0009: [F1b]
@@ -307,24 +295,22 @@ pub const DROP_LANDS_ALGO: u32 = 0x5067_0012;
 /// 000f: rev 76+ speeds (`WALK_CAP_MS = 3.71`, `SPRINT_MS = 5.2562`).
 pub const GAP_FLIGHTS_ALGO: u32 = 0x5389_000f;
 /// The same for the taken floors given back where the client's body rests and no floor names the place (`rest_floors`,
-/// A389), in [`grid_key`] only for a body that asks for it. A value of its own. 0102: the own-point stand test
+/// A389), in every [`grid_key`]. A value of its own. 0102: the own-point stand test
 /// (`rest_floors::settle_near`: a standing body on the floor's own point, no push out of the walls, and 0.05-0.10 m around it
 /// where it jams there; a body jammed in faces is no rest). 0103: the test body's downward speed given once, at the put (as the
 /// game's, `can_skip_player_step` 0x7C7E0), not before every tick.
 pub const REST_FLOORS_ALGO: u32 = 0x5389_0103;
 /// The same for the floors kept only where the client's capsule is held and the drops from the last held floors
-/// (`held_floors`, A389), in [`grid_key`] only for a body that asks for it. A value of its own. 0202: a floor a
+/// (`held_floors`, A389), in every [`grid_key`]. A value of its own. 0202: a floor a
 /// body come down 0.15 m off its centre rests on is held (the ring, R2 F3).
 /// 0203: the held test's fall is measured from the floor's own height until a step finds ground; no ring under a low roof.
 pub const HELD_FLOORS_ALGO: u32 = 0x5389_0203;
-/// The same for a body named by a `walk` face's floor anywhere down the face in the cell (`walk_face_stands`, A389), in
-/// [`grid_key`] only for a body that asks for it. A value of its own. 0302: [walk-face chain] a floor names a body
+/// The same for a body named by a `walk` face's floor anywhere down the face in the cell (`walk_face_stands`, A389), in every [`grid_key`]. A value of its own. 0302: [walk-face chain] a floor names a body
 /// down only the climbing `walk` pieces chained to its top (`grid` `walk_chain_low`), none steeper than the client walks up
 /// (`WALK_FACE_CLIMB_NORMAL_Y`); before, the lowest `walk` piece anywhere in its merged span (a pillar's top named a body on a box
 /// top 20.6 m under it, Vector Laboratory day_2 (8.01, 11.59, -17.04)).
 pub const WALK_FACE_STANDS_ALGO: u32 = 0x5389_0302;
-/// The same for the floors given back beside walls the body clears (`wall_give_back`, A318), in [`grid_key`]
-/// only for a body that asks for it. A value of its own. 0103: the stand test runs the client's steps (A364 C2 row 45). 0104: the
+/// The same for the floors given back beside walls the body clears (`wall_give_back`, A318), in every [`grid_key`]. A value of its own. 0103: the stand test runs the client's steps (A364 C2 row 45). 0104: the
 /// test body comes down onto the floor from up to 0.6 m over it and must rest there (A389 follow-up (a)). 0105: on the game's
 /// shapes where the build has them (the world the rest and held floors use). 0106: a rest up to `NAME_HEIGHT_M` (0.2 m) over the
 /// floor stands (it was 0.1 m both ways). 0107: used by unmerged pushes of the stand test pushed out of the walls; not this rule.
@@ -336,39 +322,29 @@ pub const WALK_FACE_STANDS_ALGO: u32 = 0x5389_0302;
 /// with the walk check over every link (`walk_every_link`), the give-back's Walk links are walked too, and a failing
 /// one with a walking way round is taken away (`grid::controlled` `walk_given_back`).
 pub const WALL_GIVE_BACK_ALGO: u32 = 0x5318_0111;
-/// The same for the walk-tick passes with the exe's collision rules (`exe_collision`, A325), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the walk-tick passes with the exe's collision rules (`exe_collision`, A325), in every [`grid_key`]. A value of its own.
 pub const EXE_COLLISION_ALGO: u32 = 0x5325_0101;
-/// The same for the client-controller pass's start clear of every face (`walk_start_clear`, A329), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the client-controller pass's start clear of every face (`walk_start_clear`, A329), in every [`grid_key`]. A value of its own.
 pub const WALK_START_ALGO: u32 = 0x5329_0101;
-/// The same for the bridges across cracks the grid crossed by a drop (`crack_bridges`, A329), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the bridges across cracks the grid crossed by a drop (`crack_bridges`, A329), in every [`grid_key`]. A value of its own.
 pub const CRACK_BRIDGE_ALGO: u32 = 0x5329_0201;
-/// The same for the Bullet caster's start-overlap witness on the face (`start_witness`, A329), in
-/// [`grid_key`] only for a body that asks for it with `exe_collision`. A value of its own.
+/// The same for the Bullet caster's start-overlap witness on the face (`start_witness`, A329), in every [`grid_key`]. A value of its own.
 pub const START_WITNESS_ALGO: u32 = 0x5329_0301;
 /// The same for the rounds-taken floors given back where a body stands clear inside the cell ([`Body::give_back_in_cell`],
 /// A331), in [`grid_key`] only for a body that asks for it with `wall_give_back`. A value of its own.
 pub const GIVE_BACK_IN_CELL_ALGO: u32 = 0x5331_0101;
-/// The same for the falls that stop at any ground top under the body (`fall_stops_on_solids`, owner-14 row 2), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the falls that stop at any ground top under the body (`fall_stops_on_solids`, owner-14 row 2), in every [`grid_key`]. A value of its own.
 pub const FALL_STOPS_ON_SOLIDS_ALGO: u32 = 0x5402_0a01;
-/// The same for the walk check over every link a body may meet trouble on (`walk_every_link`, owner-14 row 12), in
-/// [`grid_key`] only for a body that asks for it with `client_controller`. A value of its own. [S7] 05: a
+/// The same for the walk check over every link a body may meet trouble on (`walk_every_link`, owner-14 row 12), in every [`grid_key`]. A value of its own. [S7] 05: a
 /// crouched body is walked at the crouched desired speed (`grid::controlled::stance_mps`).
 pub const WALK_EVERY_LINK_ALGO: u32 = 0x5402_0c05;
-/// The same for the gap links' flights ending at the game's last air step (`jump_air_steps`, A364 P6), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// The same for the gap links' flights ending at the game's last air step (`jump_air_steps`, A364 P6), in every [`grid_key`]. A value of its own.
 pub const JUMP_AIR_STEPS_ALGO: u32 = 0x5364_0603;
-/// [body physics S5d] The same for the share-0 sprint links no variant lands (`share0_drop`), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// [body physics S5d] The same for the share-0 sprint links no variant lands (`share0_drop`), in every [`grid_key`]. A value of its own.
 pub const SHARE0_DROP_ALGO: u32 = 0x55d0_0101;
-/// [body physics S5d] The same for the rim jumps searched from floors back down a slope (`rim_walk_on`, rule A), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// [body physics S5d] The same for the rim jumps searched from floors back down a slope (`rim_walk_on`, rule A), in every [`grid_key`]. A value of its own.
 pub const RIM_WALK_ON_ALGO: u32 = 0x55d0_0201;
-/// [bot traps, ledge line-up] The same for the low risers no walk gets up judged by the risers' flight (`walk_gait`), in
-/// [`grid_key`] only for a body that asks for it. A value of its own.
+/// [bot traps, ledge line-up] The same for the low risers no walk gets up judged by the risers' flight (`walk_gait`), in every [`grid_key`]. A value of its own.
 pub const WALK_GAIT_ALGO: u32 = 0x5b7a_0101;
 /// [nav-pocket (a)] The same for the pocket exits counted only where a usable client press lands them (`WalkGrid::mark_no_exit`),
 /// in [`grid_key`] for every body (S10c step 3). A value of its own.
@@ -485,8 +461,8 @@ impl World {
     /// Builds the grid (cells of `cell` metres over the play area, normally
     /// [`CELL`], keeping the floors a body gets to from the map's
     /// [`MapData::grid_seeds`], its pockets those of the spawns) and the
-    /// sight tree: 0.3-0.8 s for a 0.26g map at 0.25 m (timings in the
-    /// notes).
+    /// sight tree. Every grid has all of the builder's passes (the flown jumps, drops and exits among them), which take
+    /// minutes for a 0.26g map at 0.25 m; the notes' 0.3-0.8 s was the cell model's alone.
     pub fn build(map: MapData, cell: f32, body: Body) -> Self {
         Self::build_with(map, cell, body, false, None)
     }

@@ -856,7 +856,8 @@ mod tests {
         }
         let mut on = Vec::new();
         on_bools(&defaults, String::new(), &mut on);
-        assert!(on.len() > 5, "{}", on.len());
+        // S10c step 3 left 9 on by default: a switch added or removed changes this number with the all-off patch.
+        assert_eq!(on.len(), 9, "the switches on by default: {on:?}");
         let kept: Vec<&str> = KEPT_ON.iter().map(|(pointer, _)| *pointer).collect();
         let missing: Vec<&String> = on
             .iter()
