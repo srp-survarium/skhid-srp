@@ -741,8 +741,6 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
         orders = [h.get("order") for h in group]
         if any(h.get("on_demand") for h in group):
             raise Bad("a hook installed on demand cannot share its site")
-        if any(h.get("gate") for h in group):
-            raise Bad("a gated lohook cannot share its site")
         if any(h.get("only") for h in group):
             raise Bad("a filtered lohook (`only`) cannot share its site")
         if (any(h["kind"] != "lohook" for h in group)
@@ -754,7 +752,11 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
                (first["site_name"], first["original"], first["exits"]) for h in group):
             raise Bad("shared lohooks must name the same site, span and exits")
         chain = sorted(group, key=lambda h: h["order"])
-        out.append({**chain[0], "shim": chain[0]["shim"] + "_chain", "chain": chain})
+        # A chain still needs its one save and replay. A gate belongs to
+        # its individual handler even when that handler comes first.
+        site = {**chain[0], "shim": chain[0]["shim"] + "_chain", "chain": chain}
+        site.pop("gate", None)
+        out.append(site)
     # The overlap audit for the Rust hooks (the whole arena's, across the asm
     # and C installs too, is selftest_026g.py's span check): no two sites'
     # replaced spans overlap. Each hook names its owning patch.
@@ -850,14 +852,14 @@ def rs_text(hs, tables=()):
              "// which the generated NASM entry (hook_entries_026g.asm) calls with the",
              "// site's arguments. The shim builds the typed arguments and calls the",
              "// patch's function (rust_patches.md)."]
-    # All sites in a patch with the same gate use one owner, including
-    # the Rust handler that opens and closes it from an ungated site.
-    gates = {gate_name(h): h for h in hs if h.get("gate")}
+    # Dedicated entries and members of chains share the same state.
+    members = [member for h in hs for member in h.get("chain", [h])]
+    gates = {gate_name(h): h for h in members if h.get("gate")}
     for symbol, h in gates.items():
         state = f"crate::{h['patch']}::{h['gate']}"
         lines += ["", "#[unsafe(no_mangle)]", "#[allow(non_upper_case_globals)]",
                   f"pub(crate) static {symbol}: super::hook::Gated<{state}> = super::hook::Gated::new();"]
-    for h in [member for h in hs for member in h.get("chain", [h])]:
+    for h in members:
         if h["kind"] == "code":
             continue                                   # raw NASM, no shim or Original
         if h["kind"] in ("lohook", "entry"):
@@ -1013,7 +1015,10 @@ def rs_text(hs, tables=()):
         lines += ["", "#[unsafe(no_mangle)]",
                   f'pub extern "C" fn {h["shim"]}(frame: &mut Frame) -> u32 {{']
         for member in h["chain"]:
-            lines += [f"    let flow = {member['shim']}(frame);", "    if flow != 0 { return flow; }"]
+            call = f"{member['shim']}(frame)"
+            if member.get("gate"):
+                call = f"if {gate_name(member)}.active() {{ {call} }} else {{ 0 }}"
+            lines += [f"    let flow = {call};", "    if flow != 0 { return flow; }"]
         lines += ["    0", "}"]
     for h in hs:
         if h["kind"] != "callback":
