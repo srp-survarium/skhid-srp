@@ -820,9 +820,9 @@ impl Core<'_> {
         match self.rooms.start(who.account_id, &mut |bound| {
             rng.below(bound as u32) as usize
         }) {
-            Ok(Due::Start { key, played }) => {
+            Ok(Due::Start { key, card }) => {
                 log::info!("{}: started its room {key}'s match", who.name);
-                self.room_start(key, played, now);
+                self.room_start(key, card, now);
             }
             Err(refused) => log::info!("{}: Start in a room: refused ({refused:?})", who.name),
         }
@@ -1713,7 +1713,7 @@ impl Core<'_> {
         Some(RoomView {
             mixed: self.standing_bots(room, now).map(|bots| wire::MixedBallot {
                 bots,
-                bot_cards: room.cards.iter().take_while(|&&card| room.bot_card(card)).count() as u8,
+                bot_cards: room.cards.iter().filter(|card| card.bots()).count() as u8,
             }),
             key: room.key,
             level: self.room_level(room),
@@ -1730,14 +1730,14 @@ impl Core<'_> {
                 .cards
                 .iter()
                 .enumerate()
-                .map(|(index, &played)| Card {
-                    shown: played.into(),
+                .map(|(index, &card)| Card {
+                    shown: card.played.into(),
                     votes: tally[index],
                     mine: mine == Some(index as u8),
                 })
                 .collect(),
             members,
-            last: room.last.map(Into::into),
+            last: room.last.map(|card| card.played.into()),
             min_players: room.needs() as u8,
             // The vote is open until the match starts: no map is fixed
             // before (the cards show the votes).
@@ -1989,7 +1989,7 @@ impl Core<'_> {
                     Stage::InMatch { .. } => room.last,
                     _ => room.leading(),
                 };
-                let map_id = shown.map(|played| played.map().id);
+                let map_id = shown.map(|card| card.played.map().id);
                 RoomRow {
                     bot_slots: self.standing_bots(room, now).map(|bots| wire::BotSlots {
                         bots,
@@ -2036,14 +2036,14 @@ impl Core<'_> {
         {
             return;
         }
-        let entries = self.room_entries();
-        if !entries.iter().any(|entry| entry.bots && !entry.extra) {
+        // PvP from every map of the pool, BOTS from those whose bots' files are ready: a day map
+        // on either row (the owner's of 2026-12-13: "Let the day maps be both").
+        let entries: Vec<PoolEntry> = self.room_entries().into_iter().filter(|entry| !entry.extra).collect();
+        let bot_pool: Vec<_> = entries.iter().filter(|entry| entry.bots).map(|entry| entry.map_id).collect();
+        if bot_pool.is_empty() {
             return;
         }
-        let pool: Vec<_> = entries.into_iter()
-            .filter(|entry| !entry.extra && (entry.bots || !super::pvb::MAPS.contains(&entry.map_id)))
-            .map(|entry| entry.map_id)
-            .collect();
+        let pool: Vec<_> = entries.iter().map(|entry| entry.map_id).collect();
         let rng = &mut self.rng;
         for bracket in PublicBracket::ALL {
             if self.rooms.len() >= self.settings.rooms.max_rooms {
@@ -2051,7 +2051,7 @@ impl Core<'_> {
             }
             let cap = bracket.max_level();
             if self.rooms.level_room(cap).is_none()
-                && let Ok(key) = self.rooms.stand_level(cap, pool.clone(), &mut |bound| {
+                && let Ok(key) = self.rooms.stand_level(cap, pool.clone(), bot_pool.clone(), &mut |bound| {
                     rng.below(bound as u32) as usize
                 })
             {
@@ -2544,8 +2544,8 @@ impl Core<'_> {
             &mut |bound| rng.below(bound as u32) as usize,
             |member| counted.contains(&member),
         );
-        for Due::Start { key, played } in due {
-            self.room_start(key, played, now);
+        for Due::Start { key, card } in due {
+            self.room_start(key, card, now);
         }
         let waiting: Vec<u32> = self
             .rooms
@@ -2604,13 +2604,15 @@ impl Core<'_> {
         Fit::Yes
     }
 
-    /// Start the room's match, to play `played`.
-    fn room_start(&mut self, key: u32, played: Played, now: Instant) {
+    /// Start the room's match, to play `card`: a public bot round if it is
+    /// a BOTS card.
+    fn room_start(&mut self, key: u32, card: model::Card, now: Instant) {
         let Some(room) = self.rooms.get(key) else {
             return;
         };
+        let played = card.played;
         let size = usize::from(room.spec.size);
-        let public_bots = room.bot_card(played);
+        let public_bots = card.bots();
         let room_minimum = if room.host.mixed() && !public_bots {
             2
         } else {
@@ -2841,7 +2843,7 @@ impl Core<'_> {
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
         let bots = self.rooms.get(key).map_or([0, 0], |room| {
-            room.opening_bots(played, [teams[0].len(), teams[1].len()])
+            room.opening_bots(card, [teams[0].len(), teams[1].len()])
         });
         // A public bot round appends players behind the bots.
         let reserved = if public_bots { bots.iter().sum() } else { 0 };
@@ -2905,7 +2907,7 @@ impl Core<'_> {
         );
         // `launch` made the match (it is in `matches` from here on).
         self.rooms
-            .started_with_bots(key, match_id, played, &seated, reserved, now);
+            .started_with_bots(key, match_id, card, &seated, reserved, now);
         for player in teams.iter().flatten() {
             // The room's state first, its `L` row this match's mode: the movie's loading screen
             // shows a free-for-all twist's own icon from its first frame (`LobbyGameLoad.twist`).
