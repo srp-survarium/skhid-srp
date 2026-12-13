@@ -18,7 +18,6 @@ use crate::artefact_keeper::{Containers, History, Mend, Mended, Registered, Stan
 use crate::artefact_skills::Skills;
 use crate::raw;
 use artefact_carry::ArtefactId;
-use artefact_carry::keeper::Kind;
 
 /// The map's Keeper pool: its world's ids `first .. first + count`.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -45,18 +44,6 @@ pub(super) fn registered(world: raw::CoreWorld) -> impl Iterator<Item = (Artefac
         let item = unsafe { first?.at(n).item()?.artefact() };
         Some((ArtefactId::parse(n as u8)?, item))
     })
-}
-
-/// A registered artefact's kind, by its client class's vtable; none for another kind (the
-/// Rattle).
-fn kind(item: raw::Artefact) -> Option<Kind> {
-    // SAFETY: a registered artefact's primary vtable.
-    match unsafe { read(item.item().vtable()) } {
-        raw::image::LIFEBONE_VTABLE => Some(Kind::Larkspur),
-        raw::image::ONYX_VTABLE => Some(Kind::Onyx),
-        raw::image::SPRING_VTABLE => Some(Kind::Spring),
-        _ => None,
-    }
 }
 
 /// The mark a gift leaves (artefact +2A0h, its activation time): the constructor's u32::MAX
@@ -167,7 +154,9 @@ impl<'t> Recipient<'t> {
         registered(self.world).filter_map(move |(id, item)| {
             let pool = pool?;
             (pool.first..pool.first.saturating_add(pool.count)).contains(&id.get()).then_some(())?;
-            Some(Registered { id, kind: kind(item)?, history: history(item) })
+            // SAFETY: a registered artefact's inventory_item, at its start.
+            let kind = super::artefact::kind(unsafe { item.item() })?;
+            Some(Registered { id, kind, history: history(item) })
         })
     }
 

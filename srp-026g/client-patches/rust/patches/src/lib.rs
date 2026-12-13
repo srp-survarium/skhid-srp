@@ -49,6 +49,7 @@ pub mod arms_race;
 pub mod catch_battery;
 pub mod round_countdown;
 mod artefact_carry;
+pub mod sponge;
 pub mod suicide_key;
 pub mod camera_walls;
 pub mod item_hotkeys;
@@ -180,6 +181,8 @@ pub mod hud_cursor;
 pub mod voice;
 pub mod ban_time;
 pub mod sign_in_cipher;
+// patch 389: offline mode: -skhid_offline signs in to the offline server, the lobby says so
+pub mod offline;
 pub mod controller_position;
 pub mod tick_parts;
 pub mod player_kit;
@@ -330,6 +333,8 @@ pub mod input_timeline;
 pub mod task_join;
 // patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
 pub mod input_list_room;
+// patch 350: the 0.11 weathers fog their geometry the 0.11 way
+pub mod v011w_render;
 // patch 351: an own input the frame comes 150 ms or more late for goes on the current tick, not on one nobody is sent
 pub mod own_input;
 // patch 353: a game keeps 21 states of its world, a second, not 11 (the server's word on a late own input lands inside it)

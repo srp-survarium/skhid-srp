@@ -75,7 +75,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   names it. 42 (`artefact_synergy`) is patch 54's stopping list, 43/45 the medical ranks.
 - Keeper's draw is not a skill rank: srp draws it once per match and writes it into modifier
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
-  1 Larkspur, 2 Onyx, 3 Spring; 4 the Sponge once it is on main; 0 none), so every game knows it
+  1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 0 none), so every game knows it
   from the static info. The parser takes 1..6; a draw past the kinds gives nothing.
 - Bit 15 and above: nothing (a payload with one is refused).
 
@@ -444,7 +444,7 @@ chooses each.
   0x31192B (+394h), Lifebone 0x312300, Onyx 0x31291B (+F14h). Rank 5: Spring 10 -> 12.5 s,
   Onyx and Lifebone 3 -> 3.75 s. Patch 54's +1 s for each extra Onyx fired together is added
   after it, unscaled.
-- The Sponge (#1280, not on main): its active time is checked when it lands.
+- Rattle uses modifier 39 on its 10-second active. Sponge has a fixed 15-second cloud.
 - The active duration alone (the owner, 2026-11-07): the leg quarters it showed from 2026-11-06
   are Artifact Sight's now.
 
@@ -473,11 +473,11 @@ chooses each.
     taken into the match after it has begun (the countdown's end), who could not choose its
     kit; one taken in the countdown chooses as everyone does, and gets it at the start.
 - The table: `crates/artefact-carry/src/keeper.rs` (`KINDS`, `SHARES`, `POOL`), the one table srp
-  draws from and the game takes by: Larkspur (dict 54, artefact_lifebone), Onyx (76), Spring (74).
+  draws from and the game takes by: Larkspur (dict 54, artefact_lifebone), Onyx (76),
+  Spring (74), Sponge (758) and Rattle (759).
   srp refuses game data whose dictionary names them otherwise.
-- The shares (the owner, 2026-11-07: Onyx rare, "they should still happen, but not always";
-  2026-11-09: Onyx 4 %, not 10 %):
-  Spring 48 %, Larkspur 48 %, Onyx 4 % of the matches (`SHARES`).
+- Larkspur, Spring, Sponge and Rattle each have a 24% share. Onyx has 4%.
+  Only this perk supplies [Sponge](sponge.md) and [Rattle](rattle.md).
 - srp (the match server's registry, `survarium::v026g::keeper`): one kind a match, by the shares,
   from the registry's random number (SipHash of the clock under a fresh `RandomState`), drawn
   when the match is made, kept with it and written into every kit of every profile, a late
@@ -501,7 +501,7 @@ chooses each.
   - Its pool is cooked because `artefacts_enabled` is set (translate_query 0x2E9C70 cooks a pool
     only then); position under the map, layer default.
 - Native from there: register_artefacts (0x31B8E0) gives the pool ids in the core world's
-  artefact vector after the map's own (85 of its 128 at most: level_03's 25 + 60); the anomaly
+  artefact vector after the map's own (level_03 uses 25 + 100 of the 128 slots); the anomaly
   ticks its pool (vfn +74h each: cooldowns, state 5 on a dead holder) and its save (0x31AF20)
   writes every pool artefact in every world; the inventory's save names the one a container
   holds. Late join, resync and replay load it as any found artefact.
@@ -565,9 +565,7 @@ chooses each.
   slots and its artefacts' records agree: set_item, remove_item and the eviction write both); a
   replay, which loads no world, computes what it did: no `next` row. Each change is logged
   ("keeper: a world's load empties / restores place p kit k slot s: artefact id n").
-- Costs: every world about 735 bytes more (the 60 dormant artefacts and the core, about +13 % of
-  a 5-6 KB world); 60 more artefact objects a match, the three kinds' models loaded on every
-  map; the edit list pins each project's client_objects count (a map change in between: run
+- The hidden pool adds 100 objects per map. The edit list pins each project's client_objects count (a map change in between: run
   `make_edit.py` again). It names its maps one by one, so `release/build-content` refuses a
   build in which a map project (every client_project but the lobby scenes') lacks
   `srp/artefact_keeper/pool`, naming it: a map added later never silently gives Keepers nothing.
@@ -774,8 +772,8 @@ chooses each.
   the first); each Lifebone links one regeneration modifier into each part it heals (0x3121A0),
   each called at the part's tick (0x32A527). Nothing capped them because at most 4 containers
   could be had before 522 (the owner); the stock code itself has no limit. The
-  Rattle's core is a bare artefact_base (the cook's 0x2EE9F1 calls 0x312FD0, 340h bytes): no
-  passive to cap.
+  Rattle’s stock core is a bare artefact_base (the cook's 0x2EE9F1 calls 0x312FD0, 340h bytes): no
+  passive to cap. Patch 59 supplies its own Rattle core for Keeper.
 - Which count (one definition, `vostok::artefact_skills::own` with `Room::counts_own`): the
   player's own copies of the kind in their passive or active (state 3 or 4), in container
   order; the first 4 count. A copy past them gives nothing: no passive, and no active (the

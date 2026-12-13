@@ -289,8 +289,12 @@ st_artefact_hunt_won_time_out	Voitto! Aika loppui
 st_artefact_hunt_won_wiped	Voitto! Vastustajan joukkue putosi
 st_artefact_hunt_you_picked	Poimit artefaktin
 st_artefact_no_free_slots	Artefaktille ei ole vapaata paikkaa!
+st_artefact_rattle_description	Vaimentaa askelten ääntä 50 %. Hiljentää askeleet ja laukaukset täysin 10 sekunniksi.
+st_artefact_rattle_name	Helistin
 st_artefact_search_failed	Artefaktia ei löytynyt
 st_artefact_search_success	Sait artefaktin! 
+st_artefact_sponge_description	Pitää toksiinitason korkeimmillaan. Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
+st_artefact_sponge_name	Sieni
 st_artefact_take_teammate	Ota artefakti ({USE})
 st_ash12_description	Kuvausta ei vielä ole.
 st_ash12_name	Ash-12
@@ -2946,7 +2950,7 @@ st_level_09_name	Lontoo (v0.32)
 st_level_10_name	Vostokin tutka-asema (v0.21)
 st_level_11_name	Mamajevin kurgaani (v0.21)
 st_level_12_name	Kemiantehdas (v0.11)
-st_level_13_name	Vostokin tutka-asema (v0.11)
+st_level_13_name	Vostokin tutka-asema (v0.11-skhid)
 st_level_14_name	Rudnja (v0.69)
 st_level_25_name	Koulu (v0.21)
 st_level_26_name	Tarakanovin linnoitus (v0.21)
@@ -2956,6 +2960,7 @@ st_level_29_name	Rudnja (v0.21)
 st_level_30_name	Köln (v0.69)
 st_level_31_name	Kemiantehdas (v0.21)
 st_level_32_name	Lontoo (v0.42)
+st_level_33_name	Vostokin tutka-asema (v0.11)
 st_lifebone_activation_hint	Ritarinkannus aktivoitu! Kaikki vakavat vammat parannettu! Terveys palautettu!
 st_lifebone_pickup_hint	Ritarinkannus-artefakti. Nopeuttaa terveyden palautumista. 
 st_lightning_quality_option	Valaistuksen laatu
@@ -3462,8 +3467,8 @@ st_quick_use_action_6	Esine 6
 st_rank_up_to_commander_message	Haluatko varmasti siirtää klaanin komennon tälle pelaajalle?
 st_ranking	Sijoitus
 st_ranking_diff	Ero
-st_rattle_activation_hint	Helistin aktivoitu! Viholliset eivät kuule askeleitasi.
-st_rattle_pickup_hint	Helistin-artefakti. Vaimentaa askeleiden ääntä 50%.
+st_rattle_activation_hint	Hiljentää askeleet ja laukaukset täysin 10 sekunniksi.
+st_rattle_pickup_hint	Vaimentaa askelten ääntä 50 %.
 st_rdgm_descr	Savukäsikranaatti. Levittää sakean savuverhon, joka kätkee liikkeen.
 st_rdgm_name	RDG-M-savukranaatti
 st_reach_level	saavutti <green>tason</green>
@@ -3874,6 +3879,8 @@ st_spas12_name	Franchi SPAS-12
 st_special_offer	Erikoistarjous
 st_speed_booster_description	Energiajuoma, jossa on kofeiinia ja tauriinia. Virkistää ja stimuloi keskushermostoa.
 st_speed_booster_name	Tornado-energiajuoma
+st_sponge_activation_hint	Puhkeaa osuessaan ja muodostaa myrkkypilven 15 sekunniksi.
+st_sponge_pickup_hint	Pitää toksiinitason korkeimmillaan.
 st_spot_action	Vihollinen havaittu
 st_spring_activation_hint	Jousi aktivoitu! Liikut ja tähtäät nopeammin, energia palautuu nopeammin ja luodit hidastavat sinua vähemmän.
 st_spring_pickup_hint	Jousi-artefakti. Lisää liike- ja tähtäysnopeutta {data/passive/movement_speed_mod|data/passive/aim_time_mod %}%.
@@ -3898,8 +3905,8 @@ st_srp_ammo_slug	Täyteisluoti
 st_srp_ammo_socom16_desc	Panssarinläpäiseviä 7.62x51 M59 -patruunoita SOCOM 16:lle.
 st_srp_ammo_socom16_name	7.62x51 M59 SOCOM 16
 st_srp_ammo_stats	Ammustilastot
-st_srp_antialiasing_hint	Tasoittaa sahalaitaiset reunat.\n+ TAA: vakaa kuva liikkuessa, terävä paikallaan; FXAA: lähes ilmainen\n- TAA: hieman pehmeämpi liikkuessa, hieman kuvanopeutta; FXAA pehmentää kuvaa\n- Pois: kaiteet, johdot ja ruoho välkkyvät liikkuessa
-st_srp_ao_quality_hint	Pehmeät varjot nurkissa ja kohteiden kosketuskohdissa.\n+ HDAO on vakaampi kuin SSAO; SSDO himmentää myös lamppujen ja auringon valoa\n- Jokainen porras vie kuvanopeutta, SSDO eniten\n- SSAO voi näyttää himmeitä raitoja vinoissa seinissä
+st_srp_antialiasing_hint	Pehmentää sahalaitaisia reunoja.\n+ TAA vähentää johtojen ja ruohon välkkymistä. FXAA on kevyempi.\n- TAA voi sumentaa liikettä ja FXAA tekstuurien yksityiskohtia.
+st_srp_ao_quality_hint	Tummentaa nurkkia ja pintojen kosketuskohtia.\n+ HDAO vähentää välkkymistä. SSDO huomioi myös suoran valon.\n- SSDO kuormittaa näytönohjainta eniten.
 st_srp_armor_zone_arms	Käsivarret
 st_srp_armor_zone_back	Selkä
 st_srp_armor_zone_chest	Rinta ja kaula
@@ -4025,7 +4032,7 @@ st_srp_crosshair_hidden	Piilotettu tähtäin
 st_srp_crosshair_static	Kiinteä tähtäin
 st_srp_crouch_speed	Kyykkyliikkeen nopeus
 st_srp_deep_pockets_name	Syvät taskut
-st_srp_distance_detail_hint	Kuinka kaukana esineet, ruoho ja varjot pysyvät täysin yksityiskohtaisina.\n+ Maksimi: mikään ei muuta muotoaan kävellessä\n- Korkeampi: vähemmän kuvia, enemmän suoritinkuormaa
+st_srp_distance_detail_hint	Miten kauas esineiden ja ruohon yksityiskohdat näkyvät.\n+ Maksimilla ääriviivat ja varjot muuttuvat harvemmin äkillisesti.\n- Avoimilla alueilla kuvataajuus voi laskea.
 st_srp_equipment029_bm_back_6_desc	Kuvausta ei vielä ole.
 st_srp_equipment029_bm_back_6_name	Vartiomiehen reppu
 st_srp_equipment029_bm_back_8_desc	Kuvausta ei vielä ole.
@@ -4282,9 +4289,10 @@ st_srp_equipment069_snow_20_torso_7_name	Lumi-20-suojaliivi
 st_srp_face	Kasvot
 st_srp_face_card	Kasvot %1$s
 st_srp_fullscreen_hint	Peli käyttää koko näyttöä.\n+ Usein tasaisemmat kuvat ja pienempi ohjausviive\n- Alt+Tab muihin ohjelmiin on hitaampi
-st_srp_graphics_preset_hint	Asettaa kaikki alla olevat laatuasetukset kerralla.\n+ Korkeampi: enemmän yksityiskohtia, pehmeämmät varjot\n- Korkeampi: vähemmän kuvia sekunnissa\nReunanpehmennys ja resoluutio pysyvät ennallaan.
+st_srp_graphics_preset_hint	Muuttaa useita grafiikka-asetuksia kerralla.\n+ Korkeampi laatu parantaa valaistusta ja varjojen tarkkuutta.\n- Kuvataajuus voi laskea. Vain pienin taso vähentää kaukaisia yksityiskohtia.\nTarkkuus, renderöinnin skaala ja reunojen pehmennys säilyvät.
 st_srp_grenade_throw_time	Kranaatin heittoaika
 st_srp_grip_slot	Kahva
+st_srp_handling_021_option	Version 0.21 animaatiot
 st_srp_hide_quests_option	Piilota tehtävät
 st_srp_hide_scores_option	Piilota pelaajien pisteet
 st_srp_hit_markers_all	Kaikki osumamerkit
@@ -4383,7 +4391,7 @@ st_srp_keys_movement	Liikkuminen
 st_srp_keys_talk	Viestintä
 st_srp_language_option	Kieli:
 st_srp_language_restart	Vaatii uudelleenkäynnistyksen.
-st_srp_lighting_quality_hint	Auringonvalo ja heijastukset.\n+ Korkea: heijastukset vedessä ja märillä lattioilla\n- Korkea: vähemmän kuvia sekunnissa
+st_srp_lighting_quality_hint	Valaistus ja heijastukset.\n+ Korkea laatu lisää heijastukset veteen ja märkiin lattioihin.\n- Heijastukset voivat laskea kuvataajuutta.
 st_srp_loadout_block_ammo	Liian vähän ammuksia aseelle
 st_srp_loadout_block_locked	Tämä profiili on lukittu
 st_srp_loadout_block_maintenance	Palvelinhuolto alkaa %1$s min kuluttua
@@ -4497,16 +4505,18 @@ st_srp_mode_roulette_high	FFA: Ruletti
 st_srp_mode_roulette_low	FFA: Ruletti
 st_srp_mode_roulette_mid	FFA: Ruletti
 st_srp_mode_team_deathmatch	Joukkuetaistelu
-st_srp_motion_blur_quality_hint	Sumentaa kuvaa käännyttäessä.\n+ Liike näyttää sulavammalta pienellä kuvanopeudella\n- Kääntyessä näkee huonommin; jokainen taso maksaa saman\nVaatii jälkikäsittelyn Minimiä korkeammalle.
+st_srp_motion_blur_quality_hint	Sumentaa liikkuvia esineitä ja kuvaa käännyttäessä.\n+ Liike näyttää tasaisemmalta pienellä kuvataajuudella.\n- Yksityiskohtia on vaikeampi nähdä käännyttäessä.\nJälkikäsittelyn on oltava pienintä tasoa korkeampi.
 st_srp_mountain_rucksack_desc	Kankainen vuoristoreppu, jossa on kaksi sivutaskua ja vahvistettu pohja. Olkahihnat ovat kuluneet sileiksi vuosien käytössä.
 st_srp_mountain_rucksack_name	Bundeswehrin reppu, 35 l
 st_srp_mouse_lock_option	Lukitse pystyherkkyys
 st_srp_mouse_vertical_option	Pystyherkkyys
 st_srp_muzzle_slot	Piipun suulaite
 st_srp_no_muzzle_flash	Ei suuliekkiä
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Pelattavissa ovat vain bottiottelut ja yksityiset huoneet.
 st_srp_optics	Optiikka
 st_srp_options_hud	HUD:
-st_srp_particles_quality_hint	Savun, tulen ja kipinöiden valaistus.\n+ Korkeampi: useampi lamppu valaisee savua\n- Lähes ilmainen
+st_srp_particles_quality_hint	Savun ja kipinöiden valaistus.\n+ Korkeammalla laadulla useampi valonlähde valaisee savua.\n- Tiheä savu kuormittaa näytönohjainta enemmän.
 st_srp_percent_per_second	%/s
 st_srp_perf_readout_hint	Näyttää ottelussa kuvanopeuden ja mikä sitä rajoittaa.\n+ Kertoo, mitä asetusta laskea\n- Vie hieman tilaa näytöltä
 st_srp_perf_readout_option	Suorituskykynäyttö
@@ -4523,7 +4533,7 @@ st_srp_players_favourite_weapon	Suosikkiase
 st_srp_players_title	Pelaajat
 st_srp_points_spent	Käytetyt pisteet
 st_srp_possible_modifiers	Mahdolliset lisäominaisuudet
-st_srp_post_process_quality_hint	Auringonsäteet, liike-epäterävyys ja tasainen varjostus.\n+ Korkea: hienoimmat säteet, peittovarjostus (AO) ilman välkettä\n- Pieni kuvanopeuden menetys\n- Minimi: ei liike-epäterävyyttä, TAA sotkee liikkuvat kohteet
+st_srp_post_process_quality_hint	Ohjaa auringonsäteitä ja liiketietoja.\n+ Korkea laatu vähentää varjostuksen välkkymistä liikkeessä.\n- Pienin taso poistaa liikesumennuksen. TAA voi jättää jälkikuvia.
 st_srp_pvb_at_limit	Bottiotteluita on jo enimmäismäärä käynnissä, yritä uudelleen minuutin kuluttua
 st_srp_pvb_at_limit_count	Bottiotteluita on jo enimmäismäärä käynnissä (%1$s/%2$s), yritä uudelleen minuutin kuluttua
 st_srp_pvb_busy	%1$s (varattu)
@@ -4558,6 +4568,7 @@ st_srp_regeneration_label	Regen
 st_srp_regeneration_stamina	Kestävyyden palautuminen
 st_srp_regeneration_to	Palautuminen %1$s asti kestää
 st_srp_render_scale	3D-renderöinnin skaala
+st_srp_render_scale_hint	3D-näkymän tarkkuus uudelleenkäynnistyksen jälkeen.\n+ Yli 100 % tasoittaa reunoja. Käyttöliittymän koko säilyy.\n- 150 % piirtää 2,25 kertaa niin monta pikseliä kuin 100 %.
 st_srp_renderer_dx11	DirectX 11
 st_srp_renderer_dxvk	Vulkan/DXVK
 st_srp_renderer_hint	Miten peli ohjaa näytönohjainta. Tulee voimaan uudelleenkäynnistyksen jälkeen.\n+ Vulkan: sulavampi joillain koneilla\n- Vulkan vie enemmän muistia ja voi kaatua joillain AMD-näytönohjaimilla
@@ -4613,6 +4624,7 @@ st_srp_rooms_code_label	koodi
 st_srp_rooms_countdown	Alkaa
 st_srp_rooms_create	Luo
 st_srp_rooms_enter_anyway	Liity silti
+st_srp_rooms_enter_empty	Tyhjään huoneeseen
 st_srp_rooms_exit	Poistu
 st_srp_rooms_experimental	kokeil.
 st_srp_rooms_in_match	Pelissä
@@ -4648,6 +4660,7 @@ st_srp_rooms_none_quiet	Ei vielä huoneita.
 st_srp_rooms_nothing	Ei mitään
 st_srp_rooms_offer_fits	Varusteesi %2$s ylittävät huoneen enimmäistason %1$s. %3$s: taso %4$s.
 st_srp_rooms_offer_higher	Huoneen enimmäistaso %1$s, varusteesi %2$s. %3$s: taso %4$s.
+st_srp_rooms_offer_manual	Varustetasosi on %2$s. Voit vaihtaa varusteita aulassa huonetta varten, jonka enimmäistaso on %1$s.
 st_srp_rooms_offer_unfit	Varustesettisi ei kelpaa peliin. %1$s: taso %2$s.
 st_srp_rooms_open	vapaa
 st_srp_rooms_open_slots	%1$s vapaana
@@ -4671,6 +4684,7 @@ st_srp_rooms_start_match	Aloita
 st_srp_rooms_starts	Ottelu alkaa
 st_srp_rooms_state	Tila
 st_srp_rooms_switch_enter	Vaihda ja liity
+st_srp_rooms_switch_queue	Vaihda ja jonota
 st_srp_rooms_switch_to	Vaihda huonetta
 st_srp_rooms_switch_who	Pelaajan %1$s huone · %2$s pelaajaa
 st_srp_rooms_switch_why	Tasaisempi ottelu: vastustajien varusteet enintään tasoa %1$s
@@ -4683,6 +4697,7 @@ st_srp_rooms_teams_owner	Siirrä pelaajia joukkueesta toiseen painikkeilla « ja
 st_srp_rooms_unfit_gear	Varusteesi ylittävät enimmäistason. Laske tasoa tai poistut huoneesta ottelun alkaessa.
 st_srp_rooms_unfit_kit	Varustesettisi ei kelpaa peliin (ase puuttuu tai ammuksia on liian vähän). Korjaa se tai poistut huoneesta ottelun alkaessa.
 st_srp_rooms_vote	Äänestä seuraavaa karttaa
+st_srp_rooms_vote_bots	Valitse kartta, jossa on botteja, tai odota vastustajia.
 st_srp_rooms_voting	Äänestys
 st_srp_rooms_waiting	Odotetaan pelaajia
 st_srp_rooms_waiting_owner	Odotetaan huoneen luojan aloitusta.
@@ -4739,8 +4754,8 @@ st_srp_set_viper	Kyy
 st_srp_set_warrior	Soturi
 st_srp_set_watchman	Vartiomies
 st_srp_set_zubr_um4	Zubr UM-4
-st_srp_shading_quality_hint	Kuinka yksityiskohtaisia pinnat ja vesi ovat.\n+ Korkea: täysi pintakuviointi, vesi varjoineen, pikkuesineet pysyvät\n- Korkea: vähemmän kuvia kuin Matala\nMatala: litteät pinnat, yksinkertainen vesi, pikkuesineet katoavat aiemmin.
-st_srp_shadow_quality_hint	Kuinka terävät varjot ovat ja kuinka kauas ne ulottuvat.\n+ Korkeampi: pehmeät, vakaat reunat; Ultra terävin kaukana\n- Korkeampi: vähemmän kuvia; Ultra vie enemmän näyttömuistia\n- Matala: lyhyet, rosoiset, välkkyvät varjot, ruoholla ei varjoja
+st_srp_shading_quality_hint	Pintojen kohokuviot ja veden yksityiskohdat.\n+ Korkea laatu tuo pintojen muodot ja veden varjot esiin.\n- Veden ja monimutkaisten pintojen lähellä kuvataajuus voi laskea.
+st_srp_shadow_quality_hint	Varjojen tarkkuus ja piirtoetäisyys.\n+ Ultra näyttää kaukaiset varjot tarkemmin.\n- Ultra vie enemmän näyttömuistia ja voi laskea kuvataajuutta.\nMatalalla laadulla ruoho ei heitä varjoja.
 st_srp_shop_not_owned	Piilota omistetut
 st_srp_shop_not_owned_hint	Näytä vain esineet, joita sinulla ei ole
 st_srp_side_left	Vasen
@@ -4801,7 +4816,7 @@ st_srp_technical_pockets	 taskua
 st_srp_technical_rearm	Aukeaa uudelleen ammuttaessa
 st_srp_technical_smoke_duration	Savun kesto
 st_srp_technical_toxic_damage	Myrkkyvahinko
-st_srp_texture_filtering_hint	Kuinka terävinä lattiat ja seinät pysyvät loivassa kulmassa.\n+ 16x: lattiat, tiet ja seinät hieman terävämpiä kauempana\n- 16x: hieman enemmän työtä näytönohjaimelle
+st_srp_texture_filtering_hint	Pintojen tarkkuus viistosta katsottuna.\n+ 16x näyttää kaukaiset tiet ja lattiat tarkemmin.\n- 16x kuormittaa näytönohjainta hieman enemmän kuin 8x.
 st_srp_unit_cm	%1$s cm
 st_srp_unit_days	%1$s pv
 st_srp_unit_hours	%1$s h
@@ -4818,7 +4833,7 @@ st_srp_vsync_hint	Uusi kuva näytetään, kun näyttö päivittyy.\n+ Kuva ei re
 st_srp_vulkan_dedicated_gpu	Suosi erillistä näytönohjainta
 st_srp_vulkan_dedicated_gpu_hint	Valitsee kannettavissa tehokkaamman näytönohjaimen.\n+ Parempi suorituskyky kannettavissa\n- Kuluttaa enemmän akkua
 st_srp_vulkan_frame_limit	Kuvataajuusraja
-st_srp_vulkan_frame_limit_hint	Rajoittaa, montako kuvaa sekunnissa peli piirtää.
+st_srp_vulkan_frame_limit_hint	Rajoittaa sekunnissa piirrettävien kuvien määrää.\n+ Voi vähentää virrankulutusta ja tasata kuvien välistä aikaa.\n- Liian pieni raja voi hidastaa ohjauksen vastetta.
 st_srp_vulkan_low_latency	Vähennä syöteviivettä
 st_srp_vulkan_low_latency_hint	Jokainen kuva piirretään uusimmasta syötteestäsi.\n+ Tähtäys reagoi jopa kuvan aiemmin\n- Vähemmän kuvia, kun suoritin rajoittaa\nVulkanilla osa toimii vasta uudelleenkäynnistyksen jälkeen.
 st_srp_vulkan_off	Pois
@@ -4827,7 +4842,7 @@ st_srp_vulkan_overlay	Suorituskykynäyttö
 st_srp_vulkan_overlay_fps	FPS
 st_srp_vulkan_overlay_frametimes	FPS+kuvaaja
 st_srp_vulkan_overlay_full	Täysi
-st_srp_vulkan_overlay_hint	Näyttää pelin nopeuden ruudulla.
+st_srp_vulkan_overlay_hint	Näyttää kuvataajuuden ja kuvan piirtoajan.\n+ Kaaviosta on helpompi huomata lyhyet nykäykset.\n- Peittää osan näkymästä.
 st_srp_vulkan_tear_free	Repeilytön ilman V-Synciä
 st_srp_vulkan_tear_free_hint	Pitää kuvan ehjänä, kun pystytahdistus on pois päältä.\n+ Ei repeäviä viivoja nopeissa käännöksissä\n- Hieman enemmän viivettä kuin pelkkä VSync pois
 st_srp_wall_pierce	Seinien läpäisy

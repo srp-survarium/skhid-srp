@@ -261,7 +261,7 @@ impl WalkGrid {
         } else {
             0.0
         };
-        let hurt = if down && self.body.held_floors {
+        let hurt = if down {
             held_floors::fall_cost_m(self.height[from as usize] - self.height[to as usize])
         } else {
             0.0
@@ -933,7 +933,7 @@ mod tests {
         gap_tris.extend(quad(0.0, 0.0, 8.0, 13.0, 0.0));
         gap_tris.extend(quad(9.5, 0.0, 17.5, 13.0, 0.0));
         gap_tris.extend(quad(8.0, 9.0, 9.5, 13.0, 0.0));
-        let grid_gap = WalkGrid::build_with_links(&gap_tris, [0.0, 0.0, 17.5, 13.0], 0.25, Body::client(), OffMeshLinks::Gaps);
+        let grid_gap = WalkGrid::build(&gap_tris, [0.0, 0.0, 17.5, 13.0], 0.25, Body::client());
         let hot_gap = HotIndex::for_grid(&grid_gap);
         let (ga, gb) = grid_gap
             .floors_in([5.0, 1.0, 8.0, 3.0])
@@ -966,7 +966,7 @@ mod tests {
         sprint_gap_tris.extend(quad(0.0, 0.0, 8.0, 8.0, 0.0));
         sprint_gap_tris.extend(quad(10.5, 0.0, 18.5, 8.0, 0.0));
         sprint_gap_tris.extend(quad(8.0, 5.0, 10.5, 8.0, 0.0)); // flat bridge ~6 m round-trip from z = 2.0
-        let grid_sg = WalkGrid::build_with_links(&sprint_gap_tris, [0.0, 0.0, 18.5, 8.0], 0.25, Body::client(), OffMeshLinks::Gaps);
+        let grid_sg = WalkGrid::build(&sprint_gap_tris, [0.0, 0.0, 18.5, 8.0], 0.25, Body::client());
         let hot_sg = HotIndex::for_grid(&grid_sg);
         if let Some((sa, sb)) = grid_sg
             .floors_in([5.0, 1.0, 8.0, 3.0])

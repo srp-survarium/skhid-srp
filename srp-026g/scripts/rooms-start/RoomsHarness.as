@@ -142,6 +142,9 @@ package
             "Press Start when everyone is in.", false, 0, 0, ["B"]);
          check("bots with a PIN, owner, waiting", 1007, true, true, 0, "01010", true, 5,
             "Press Start when everyone is in.", false, 0, 1, ["B"]);
+         checkStandingBots(1, 9);
+         checkStandingBots(7, 9);
+         checkStandingBots(11, 5);
          // Out of the room: the list. A private room of max level 0 (the server's for it) and an
          // open room of max level 5; the private one chosen (the first). Then an open room alone
          // under the same key, chosen too.
@@ -276,14 +279,9 @@ package
             failures.push("a 200-entry pool: " + misses.join("; "));
       }
 
-      // The vote's four cards (the owner's of 2026-11-26: "Change the number of vote options to
-      // 4"), and the lobby's own room's eight in two rows of four (the owner's of 2026-12-08), as
-      // the game lays the window out on a stage of the game's size: the movie's MainScene
-      // the harness, the window over the bottom bar at the stage's foot, scaled by
-      // RoomsWindow.layout. In an open room's vote and a private room's (its teams' line under the
-      // cards makes them lower), in every language: every card, each whole inside the window and
-      // the stage, all as wide and as high, none meeting another or the players' panel under
-      // them, every text on them whole (the map names shrink to fit: overlaps).
+      // Real client sizes, all dictionaries, a full public room, the FFA-only
+      // ballot and the one-row private layout. Check every click target as
+      // well as the pictures, labels and clearance above the players.
       private function checkCardsAt() : void
       {
          var domain:ApplicationDomain = loader.contentLoaderInfo.applicationDomain;
@@ -318,14 +316,21 @@ package
             // The lobby's own room's eight: every free-for-all version (the owner's of 2026-12-08).
             var eight:Array = ["C;0;61;2;1;8","C;1;62;1;0;20","C;2;63;0;0;19","C;3;117;0;0;9","C;4;184;0;0;14",
                "C;5;12;0;0;18","C;6;300;0;0;10","C;7;43;0;0;11"];
-            for each(var s:Array in [["open, vote", false, false, 3, null, null], ["private, owner", true, true, 0, "01010", null],
+            var normal:Array = ["C;0;61;2;0;2","C;1;62;1;0;3","C;2;63;0;0;6","C;3;117;0;0;4",
+               "C;4;184;0;0;5","C;5;12;0;0;12","C;6;300;0;0;13","C;7;43;13;1;8"];
+            var selectedLongMode:Array = normal.concat();
+            selectedLongMode[1] = "C;1;62;14;1;3";
+            selectedLongMode[7] = "C;7;43;0;0;8";
+            for each(var s:Array in [["public, full", false, false, 3, null, normal],
+               ["public, long mode selected", false, false, 3, null, selectedLongMode],
+               ["private, owner", true, true, 0, "01010", null],
                ["FFA-only, vote of eight", false, false, 3, null, eight]])
             {
                var what:String = size + ", " + language + ", " + s[0];
                // The longest names: Vostok v0.11 (level 13) and the others of checkFit's pool.
-               tell(["S1;M;8;0","0;61;5;5;2;0","1;62;13;5;3;1","2;63;12;3;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
+               tell(["S1;M;8;0","0;61;5;1;2;0","1;62;13;1;3;1","2;63;12;1;6;0","3;117;1;1;4;0","4;184;8;1;5;0",
                   "5;12;7;1;8;0","6;300;1;1;13;0","7;43;16;1;8;0;0;0"]);
-               tellRoom(1003, s[1], s[2], s[3], s[4], 0, [], s[5]);
+               tellRoom(1003, s[1], s[2], s[3], s[4], 0, [], s[5], s[5] == null ? WHO.length : 16);
                var expected:int = s[5] != null ? s[5].length : 4;
                win["layout"]();
                var k:Number = win.scaleX;
@@ -341,8 +346,8 @@ package
                   boxes.push(cell.getBounds(stage));
                   pictures.push(cell.getChildAt(0).getBounds(stage));
                }
-               boxes.sortOn(["y", "x"], Array.NUMERIC);
-               pictures.sortOn(["y", "x"], Array.NUMERIC);
+               // Keep the display order. A selected card's thicker outline
+               // moves its bounds one pixel above its neighbours.
                var players:Rectangle = null;
                var texts:Array = [];
                walk(win,[],texts,0,0,[]);
@@ -357,6 +362,15 @@ package
                for(var i:int = 0; i < boxes.length; i++)
                {
                   var b:Rectangle = boxes[i];
+                  var hit:Sprite = cells[i];
+                  if(hit.name != String(i) || hit.mouseChildren || !hit.hasEventListener(MouseEvent.CLICK)
+                     || !hit.hitTestPoint(b.x + b.width / 2, b.y + b.height / 2, true))
+                     bad.push("wrong click target on card " + i);
+                  if(i % 4 != 0 && b.left <= boxes[i - 1].right)
+                     bad.push("card " + i + " out of order");
+                  if(expected == 8 && (b.height < 98 * k || (i >= 4 &&
+                     (b.top < boxes[i - 4].bottom || Math.abs(b.x - boxes[i - 4].x) > 2 * k))))
+                     bad.push("card " + i + " outside the two-row grid");
                   if(b.left < left + 8 * k || b.right > right - 8 * k || b.top < win.y || b.bottom > stage.stageHeight)
                      bad.push("card " + i + " " + b + " outside the window " + left + ".." + right);
                   for(var j:int = 0; j < i; j++)
@@ -459,6 +473,9 @@ package
             // queue), Enter anyway, Exit (a full room's Queue, gear over its max).
             var offers:Array = [["st_srp_rooms_queue", "S1;O;1002;2;2;10;15;10;1", null],
                ["st_srp_rooms_enter_anyway", "S1;O;1002;1;2;8;5;10;0", null],
+               ["st_srp_rooms_enter_empty", "S1;O;1002;2;2;10;15;10;2;7", null],
+               ["st_srp_rooms_enter_empty", "S1;O;1003;1;2;14;5;15;3;16", null],
+               ["st_srp_rooms_enter_empty", "S1;O;1002;4;0;0;15;5;3;16", null],
                ["st_srp_rooms_exit", "S1;O;1001;2;2;10;15;10;0", "1001;2;10;8;16;0;0;0;0;Bob"]];
             for each(var offer:Array in offers)
             {
@@ -516,15 +533,15 @@ package
       // is the owner, else the second, its kit or gear unfit by `fit`), the teams and `extra` rows.
       // `cards`: its `C` rows (none: four on maps 61, 62, 63 and 184).
       private function tellRoom(key:int, pin:Boolean, owner:Boolean, phase:int, teams:String, fit:int, extra:Array,
-         cards:Array = null) : void
+         cards:Array = null, members:int = 5) : void
       {
-         var size:int = 10;
-         var names:Array = [["S1","R",key,15,pin ? 0 : 15,size,30,phase,754,owner ? 1 : 0,5,5,key,pin ? 1 : 0,63,pin ? 1 : 2,0].join(";")];
+         var size:int = members == 16 ? 8 : 10;
+         var names:Array = [["S1","R",key,15,pin ? 0 : 15,size,30,phase,754,owner ? 1 : 0,cards == null ? 5 : cards.length,members,key,pin ? 1 : 0,63,pin ? 1 : 2,0].join(";")];
          names = names.concat(cards != null ? cards : ["C;0;61;2;1","C;1;62;1;0","C;2;63;0;0","C;3;184;0;0;18"]);
-         for(var i:int = 0; i < WHO.length; i++)
+         for(var i:int = 0; i < members; i++)
          {
             var me:Boolean = owner ? i == 0 : i == 1;
-            names.push(["P",i,15,i == 0 ? 1 : 0,me ? 1 : 0,phase == 2 && !me ? 1 : 0,me ? fit : 0,0,WHO[i]].join(";"));
+            names.push(["P",i,15,i == 0 ? 1 : 0,me ? 1 : 0,phase == 2 && !me ? 1 : 0,me ? fit : 0,0,i < WHO.length ? WHO[i] : "Member" + i].join(";"));
          }
          if(teams != null)
             names.push("A;" + teams);
@@ -862,6 +879,62 @@ package
          return misses;
       }
 
+      private function checkStandingBots(humans:int, bots:int):void
+      {
+         var voting:Boolean = humans == 1;
+         var names:Array = [["S1","R",1008,2,15,8,30,voting ? 3 : 2,124,0,8,humans,1008,0,0,1,0,bots,4].join(";")];
+         if(voting)
+         {
+            var maps:Array = [61,67,73,79,86,92,98,104];
+            var pool:Array = ["S1;M;8;0"];
+            for(var c:int = 0; c < maps.length; c++)
+            {
+               pool.push([c,maps[c],c + 1,1,2,0,c < 4 ? 1 : 0].join(";"));
+               names.push(["C",c,maps[c],0,0,2].join(";"));
+            }
+            tell(pool);
+         }
+         for(var i:int = 0; i < humans; i++)
+            names.push(["P",i,2,i == 0 ? 1 : 0,i == 0 ? 1 : 0,voting ? 0 : 1,0,0,"Player" + i].join(";"));
+         names.push(voting ? "L;0" : "L;61");
+         tell(names);
+         if(voting)
+         {
+            var cards:Array = [];
+            voteCards(win,cards);
+            trace("ROOMS standing BOT vote cards " + cards.length);
+            if(cards.length != 8)
+               failures.push("standing BOT vote showed " + cards.length + " of 8 cards");
+            for each(var tile:Sprite in cards)
+            {
+               var labels:Array = [];
+               walk(tile, [], labels, 0);
+               var expected:String = int(tile.name) < 4 ? "WITH BOTS" : "PvP";
+               if(!labels.some(function(t:*, ... rest):Boolean { return t.text == expected; }))
+                  failures.push("mixed vote card " + tile.name + " missing " + expected);
+            }
+            if(cards.length == 8 && cards[0].y >= cards[4].y)
+               failures.push("mixed vote must put bot maps above PvP");
+            var waiting:Array = names.concat();
+            waiting[0] = "S1;R;1008;2;15;8;30;0;0;0;8;1;1009;0;0;1;0;0;4";
+            tell(waiting);
+            var hints:Array = [];
+            walk(win, [], hints, 0);
+            if(!hints.some(function(t:*, ... rest):Boolean { return t.text == HarnessText.DATA.english.st_srp_rooms_vote_bots; }))
+               failures.push("mixed vote missing the solo hint");
+            tell(names);
+         }
+         var texts:Array = [];
+         walk(win,[],texts,0);
+         var shown:int = 0;
+         for each(var field:Object in texts)
+            if(field.text == "BOT")
+               shown++;
+         trace("ROOMS standing BOT " + humans + " humans, " + shown + " bots");
+         if(shown != bots)
+            failures.push("standing BOT with " + humans + " humans showed " + shown + " of " + bots + " bots");
+      }
+
       // The selected room's footer owns its queue action; there is no
       // duplicate cancellation button above the list.
       private function checkQueueButton():void
@@ -877,6 +950,11 @@ package
          tell(["S1;L;1;0", "1001;2;15;8;16;0;0;0;0;QueueDemo01"]);
          tell(["S1;N;0;0;0"]);
          queueButton("queue cancelled", "Queue", false);
+         // Same 8 v 8. Four more roster indices are available in the first case.
+         tell(["S1;L;1;0", "1001;2;15;8;7;2;124;61;0;BOT;9;0"]);
+         queueButton("standing BOT with replacements", "Join", false);
+         tell(["S1;L;1;0", "1001;2;15;8;11;2;124;61;0;BOT;5;1"]);
+         queueButton("standing BOT at roster limit", "Queue", false);
       }
 
       // Play's preset offer (presets.md, the owner's of 2026-10-30): Play that would queue is
@@ -889,6 +967,12 @@ package
             "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.");
          playOffer("Play would queue, a higher room", "S1;O;1003;1;2;14;5;15;1", "Queue",
             "Room max level 15, your gear 5. Loadout 2 is level 14.");
+         playOffer("Play would enter an empty room, lower gear", "S1;O;1002;2;2;10;15;10;2;7", "Enter empty room",
+            "Your gear 15 is over the room's max level 10. Loadout 2 is level 10.");
+         playOffer("Play would enter an empty room, full higher room", "S1;O;1003;1;2;14;5;15;3;16", "Enter empty room",
+            "Room max level 15, your gear 5. Loadout 2 is level 14.", null, "Switch and queue");
+         playOffer("No saved loadout fits", "S1;O;1002;4;0;0;15;5;3;16", "Enter empty room",
+            "Your gear is level 15. You can change it in the lobby for a room capped at level 5.", null, "Lobby");
          playOffer("Play into its room", "S1;O;1002;1;2;8;5;10;0", "Enter anyway",
             "Room max level 10, your gear 5. Loadout 2 is level 8.");
          // A full room's Queue (the owner's of 2026-11-01): Join's offer, its first button "Queue"
@@ -901,7 +985,7 @@ package
 
       // Play pressed, or (`full`, a full room's list row) that room's Queue in the list; then the
       // server's offer `row`.
-      private function playOffer(what:String, row:String, first:String, why:String, full:String = null):void
+      private function playOffer(what:String, row:String, first:String, why:String, full:String = null, accept:String = "Switch and enter"):void
       {
          tell(["S1;N;0;0;0"]);
          try
@@ -923,7 +1007,7 @@ package
          var sw:* = null;
          var left:* = null;
          for each(var b:* in buttons)
-            if(b.label == "Switch and enter")
+            if(b.label == accept)
                sw = b;
          for each(b in buttons)
             if(sw != null && b.label == first && b.y == sw.y && b.x < sw.x)
@@ -946,7 +1030,7 @@ package
          buttons = [];
          walk(win,[],[],0,0,buttons);
          for each(b in buttons)
-            if(b.label == "Switch and enter")
+            if(b.label == accept)
                failures.push(what + ": the popup stays after " + first);
       }
 

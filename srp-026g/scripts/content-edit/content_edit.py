@@ -169,6 +169,13 @@ Edits (edits.json):
                                                        byte for byte; a clip that is not in the live
                                                        folder or has no such bone stops it with its
                                                        name. Declare the clips in _inputs
+  "clips_follow": [{"files", "at", "count", "bones", "placed"}]   a check, nothing is written: in every `user_animations`
+                                                       config of the glob `files`, a first-person entry
+                                                       (`<group>_hud[i]`) under `at` must be the body clip
+                                                       of its slot (`<group>[i]`) but for the turns of
+                                                       `bones` and the place of the bone `placed`
+                                                       (clip_follows). Expect `count` pairs. Declare the
+                                                       sets and both clips in _inputs
   "make_held_flower": [{"files": ["four model resources"], "sha256": {"path": "hash"},
                         "source": "models/...model/", "output": "models/...held.model/", "minimum_y": 0.425}],
   "make_pose_clip": [{"files": ["clip.b-spline", "clip.bones_names"], "source_sha256", "names_sha256",
@@ -1277,10 +1284,16 @@ STATS = {
             'pid_d': 'recoil/compensation_derivational_gain',
             'shake_min': 'recoil/min_shake_recoil', 'shake_max': 'recoil/max_shake_recoil',
             'shake_time': 'recoil/shake_time_scale',
-            # exe patch 274's keys (docs/notes/recoil.md): an empty cell is the rule's own value
+            # exe patch 274's keys (docs/notes/recoil.md): an empty cell is the rule's own value; a limit of 0: none
             'recoil_delay': 'recoil/compensation_delay', 'kick_time': 'recoil/kick_time',
-            'recoil_limit': 'recoil/recoil_limit', 'first_shot': 'recoil/first_shot_recoil_scale',
-            'first_shot_after': 'recoil/first_shot_reset_time', 'aimed_recoil': 'recoil/aimed_recoil_scale',
+            'recoil_limit': 'recoil/recoil_limit', 'side_limit': 'recoil/side_recoil_limit',
+            'shake_limit': 'recoil/shake_recoil_limit', 'first_shot': 'recoil/first_shot_recoil_scale',
+            'first_shot_after': 'recoil/first_shot_reset_time',
+            # a run's growth of each kick from the first shot's scale (0 or empty: none) and where it stops
+            'top_growth': 'recoil/top_recoil_growth', 'top_growth_limit': 'recoil/top_recoil_growth_limit',
+            'left_growth': 'recoil/left_recoil_growth', 'left_growth_limit': 'recoil/left_recoil_growth_limit',
+            'right_growth': 'recoil/right_recoil_growth', 'right_growth_limit': 'recoil/right_recoil_growth_limit',
+            'aimed_recoil': 'recoil/aimed_recoil_scale',
             'crouch_recoil': 'recoil/crouch_recoil_scale',
             'sway_h': 'breath_vibration/base_horizontal_amplitude', 'sway_v': 'breath_vibration/base_vertical_amplitude',
             'sway_period': 'breath_vibration/base_period', 'melee': 'melee/data/k_damage',
@@ -1296,15 +1309,18 @@ STATS = {
         # a bonus cell of a gun with no built-in list makes its default_modifications
         'add': {'reload_empty', 'silver_bonus', 'damage_bonus', 'spread_bonus', 'rpm_bonus', 'reload_bonus',
                 'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus',
-                'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot', 'first_shot_after', 'aimed_recoil',
-                'crouch_recoil', 'hip_spread'},
+                'recoil_delay', 'kick_time', 'recoil_limit', 'side_limit', 'shake_limit', 'first_shot',
+                'first_shot_after', 'top_growth', 'top_growth_limit', 'left_growth', 'left_growth_limit', 'right_growth',
+                'right_growth_limit', 'aimed_recoil', 'crouch_recoil', 'hip_spread'},
         'match': {'damage', 'pierce', 'rpm', 'magazine', 'reload', 'reload_empty', 'reload_start', 'reload_end', 'chamber',
                   'aim_time', 'show_time', 'hide_time', 'weight', 'movement', 'stopping', 'stamina_damage',
                   'near_m', 'far_m', 'far_damage', 'spread', 'shot_spread', 'max_spread', 'spread_growth',
                   'aim_speed', 'hip_spread', 'aim_spread', 'reload_spread', 'recoil', 'top_min', 'top_max',
                   'left_min', 'left_max', 'right_min', 'right_max', 'pid_p', 'pid_i', 'pid_d', 'shake_min',
-                  'shake_max', 'shake_time', 'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot',
-                  'first_shot_after', 'aimed_recoil', 'crouch_recoil', 'sway_h', 'sway_v', 'sway_period', 'melee', 'damage_bonus',
+                  'shake_max', 'shake_time', 'recoil_delay', 'kick_time', 'recoil_limit', 'side_limit', 'shake_limit',
+                  'first_shot', 'first_shot_after', 'top_growth', 'top_growth_limit', 'left_growth', 'left_growth_limit',
+                  'right_growth', 'right_growth_limit', 'aimed_recoil', 'crouch_recoil', 'sway_h', 'sway_v', 'sway_period',
+                  'melee', 'damage_bonus',
                   'spread_bonus', 'rpm_bonus', 'reload_bonus', 'chamber_bonus', 'weight_bonus', 'aim_bonus',
                   'recoil_bonus'},
         'cards': weapon_card,
@@ -2669,6 +2685,28 @@ def scale_bone_motion(source, names, bone, by):
     return out
 
 
+def clip_follows(made, body, names, bones, placed):
+    """Raises unless the clip `made` is its body clip but for the turns of `bones` and the place of the
+    bone `placed`: the same bones, type and event channels, and every other track the body's own,
+    point for point. The tick and the chosen view must agree on duration, root, events and eye
+    (docs/notes/weapon-handling-021.md)."""
+    a, b = clip_parse(made), clip_parse(body)
+    if a[0][:CLIP_HEAD.size] != b[0][:CLIP_HEAD.size] or len(names) != CLIP_HEAD.unpack_from(body, 0)[0]:
+        raise ValueError('another header than its body clip')
+    if clip_end(a[2]) != clip_end(b[2]):
+        raise ValueError('another duration than its body clip')
+    for x, y in zip(a[3], b[3]):
+        if x != y:
+            raise ValueError('the event channel %s is not its body clip\'s' % y['name'])
+    free = set()
+    for bone in bones:
+        i = names.index(bone)
+        free.update(range(9 * i + (0 if bone == placed else 3), 9 * i + 6))
+    for i, ((k, p), (k0, p0)) in enumerate(zip(_spline_tracks(a[2]), _spline_tracks(b[2]))):
+        if i not in free and (p != p0 or k != k0):
+            raise ValueError('track %d of %s is not its body clip\'s' % (i % 9, names[i // 9]))
+
+
 def game_path(name):
     return name.replace('__', '/')
 
@@ -3399,6 +3437,37 @@ def main():
             print('scale %s of %s by %g (%s)' % (entry['bone'], path, entry['by'],
                                                  ', '.join(os.path.basename(c) for c in configs)))
         print('scale_bone_motion: %d clips of %d configs' % (len(users), len({c for v in users.values() for c in v})))
+
+    for entry in edits.get('clips_follow', []):
+        pairs = set()
+        for p in sorted(fnmatch.filter(files, entry['files'])):
+            config = bufs[p] if p in bufs else open(files[p], 'rb').read()
+            for path, kind, value in walk(config):
+                group, _, index = path.strip('/').partition('[')
+                if kind == T_STR and group.endswith('_hud') and value.decode().startswith('resources/' + entry['at']):
+                    body = value_of(config, find(config, group.removesuffix('_hud') + '[' + index))
+                    pairs.add((value.decode().removeprefix('resources/'), body.removeprefix('resources/')))
+        if not pairs:
+            sys.exit('clips_follow: no first-person entry of %s is under %s' % (entry['files'], entry['at']))
+        if len(pairs) != entry['count']:
+            sys.exit('clips_follow: expected %d clip pairs, found %d' % (entry['count'], len(pairs)))
+        for made, body in sorted(pairs):
+            read = {}
+            for stem in (made, body):
+                for ext in ('.b-spline', '.bones_names'):
+                    if stem + ext not in files and stem + ext not in clips:
+                        sys.exit('clips_follow: %s is not in the live folder: declare it in _inputs' % (stem + ext))
+                    read[stem + ext] = bytes(clips[stem + ext]) if stem + ext in clips else Path(files[stem + ext]).read_bytes()
+            names = read[body + '.bones_names']
+            if read[made + '.bones_names'] != names:
+                sys.exit('clips_follow: %s and %s name other bones' % (made, body))
+            names = [name_at(names, rec(names, at)[0]).decode() for at in children(names, find(names, 'bones_names'))]
+            try:
+                clip_follows(read[made + '.b-spline'], read[body + '.b-spline'], names, entry['bones'], entry['placed'])
+            except ValueError as why:
+                sys.exit('clips_follow: %s, the first-person clip of %s: %s. Make it again from the body clip '
+                         'as it is now (scripts/weapon-handling/make_pack.py, a new pack version)' % (made, body, why))
+        print('clips_follow: %d first-person clips are their body clips but for %d bones' % (len(pairs), len(entry['bones'])))
 
     vegetation = {}
     for e in edits.get('runtime_vegetation', []):

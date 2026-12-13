@@ -570,12 +570,11 @@ mod tests {
                 map_file,
                 mapdata::CELL,
                 tuning.grid_body(),
-                tuning.off_mesh_links(),
                 tuning.grid_extras(),
             );
         }
         let map = mapdata::MapData::read(&path).unwrap_or_else(|error| panic!("{error:?}"));
-        mapdata::World::build_with_extras(map, mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras())
+        mapdata::World::build_with_extras(map, mapdata::CELL, tuning.grid_body(), tuning.grid_extras())
     }
 
     #[test]
@@ -1195,7 +1194,7 @@ mod tests {
     /// ([`Verdict`]). With `SRP_ROUTES_WALKED_OUT` a TSV a row a point (`scripts/bot-routes/walked_floors.py` applies it to
     /// the table); else the counts. `SRP_ROUTES_HUMAN_DIR` is the folder of the samples, `level_XX_day_M.tsv` with the
     /// columns `x`, `feet`, `z`, `jumping` (the routes tool's world positions of the live matches of 12 or more
-    /// players). The grid is the default one, with the gap links on `SRP_ROUTES_GAP_LINKS=1` and the clients' numbers on
+    /// players). The grid is the default one (with the gap links, as every grid since S10c), with the clients' numbers on
     /// `SRP_ROUTES_CLIENT_NUMBERS=1`. Run in release.
     #[test]
     #[ignore = "needs the private map files, route table and human samples"]
@@ -1209,7 +1208,6 @@ mod tests {
         };
         let on = |name: &str| std::env::var(name).is_ok_and(|v| v == "1");
         let body = if on("SRP_ROUTES_CLIENT_NUMBERS") { mapdata::Body::client() } else { mapdata::Body::default() };
-        let links = if on("SRP_ROUTES_GAP_LINKS") { mapdata::OffMeshLinks::Gaps } else { mapdata::OffMeshLinks::None };
         let table = RouteTable::load(path.as_ref()).unwrap();
         let mut out = String::from("row\tpoint\tlevel\tmode\tx\tz\theight\tsamples\tverdict\tto_x\tto_y\tto_z\tsupport\n");
         let mut worlds = std::collections::HashMap::new();
@@ -1220,7 +1218,7 @@ mod tests {
             let world = worlds.entry((level, row.mode)).or_insert_with(|| {
                 let path = std::path::Path::new(&dir).join(format!("level_{level:02}_day_{}.mapdata", row.mode));
                 let map = mapdata::MapData::read(&path).unwrap();
-                mapdata::World::build_with_links(map, mapdata::CELL, body, links)
+                mapdata::World::build(map, mapdata::CELL, body)
             });
             let samples = humans.entry((row.level.clone(), row.mode)).or_insert_with(|| {
                 let file = std::path::Path::new(&human).join(format!("{}_day_{}.tsv", row.level, row.mode));

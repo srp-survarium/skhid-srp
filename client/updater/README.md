@@ -137,6 +137,7 @@ one.
 | `updater_skhid.exe check ... torrent` / `direct` | `Skhid-get.bat` (`check torrent`), the tests (`direct`) | `check` takes torrent as the word says, else as the launcher keeps its "Allow torrent": user.cfg's `enable_torrent_seeding on` (`<Documents>\survarium\user.cfg`, as the language), taken only once the launcher's one-time reset is done (`launcher_skhid.torrent_reset` beside user.cfg, launcher patch 15); else off |
 | `updater_skhid.exe ready` (`quiet`: no box) | `play_skhid.bat`, `play_skhid.sh` before they start the game | Reads only: no lock, no server, nothing written but the log. Exit code 1 (and a box that says to start the launcher) when the last patch step did not end `ready` (a new overlay since, too), or the patch files are not now what its list says (one missing, damaged, or one more; looked at with the quick check); else 0 |
 | `updater_skhid.exe play [<game options>]` (`quiet`: no box; `wait`: stays until the game ends, exit code 1 when it ended with an error) | the launcher's PLAY and the play scripts (`wait quiet`), in a download with `updater_skhid.relay` | Starts the game on the player's route ("The route" below): the relay, unprobed; direct, probed; Automatic: the server itself when it answers, else the relay (`srp-026g/deploy/relay/README.md`). A round of a route answers when its login TCP, lobby UDP and match UDP each echo 64 KiB each way within 5 s (`route/src/lib.rs` `PROBE_BYTES`, `ROUND`; "The check" below): some providers cut a flow to foreign hosting after its first tens of KB. A route that does not answer is told apart in a box with Retry (no internet, the server offline, the relay down); blocked here while the relay answers, the launcher's row turns to auto and Retry goes through the relay (`quiet`: at once); a server that restarts is probed every 5 s while its box counts the seconds, and the game starts by itself once it answers. With `-server=` or `-match_replay=` among the options, or no `updater_skhid.relay`, the game is started as given. Exit code 1 when the route does not answer or the patches are not ready |
+| `updater_skhid.exe offline [<game options>]` | the launcher's OFFLINE (its patch 19), with PLAY's game options | Bot matches against `srp_offline.exe` on this computer ("Offline" below). No download, no lock. Exit code 1 when it could not be played |
 | `updater_skhid.exe replay <id> <token> <sha256> <size>` | the patched game (patch revision 14) | "Watch replay": fetches one replay and starts a second game that plays it (below). A problem is a message box |
 | `updater_skhid.exe replay <id> <token> <sha256> <size> quiet` | the tests | The same with no window at all: the problem is in the log and the exit code (1) |
 | `"<exe>" seed \\.\pipe\skhid_seed-<pid>` | the patched game, started by the launcher with "Allow torrent" on: from its login screen on, matches too | Shares the folder's revision torrent until the game closes its pipe (the game's end); answers the game's stats switch. No window, no box, no lock, nothing fetched or installed; its own run logs, in `game\logs\seed\` ("BitTorrent" below). Anything after `seed` but the game's pipe: exit code 1 |
@@ -490,6 +491,69 @@ a player to match. On 2026-11-20 the owner: the VPN advice was given while
 the server was down, the right only sometimes; the boxes now tell the
 server down, restarting, no internet and a block apart, and a block's way out
 is the relay.
+
+## Offline
+
+The launcher's OFFLINE (`srp-026g/client-patches/launcher/README.md`, patch 19;
+`srp-026g/docs/notes/offline-mode.md`) starts `updater_skhid.exe offline` with PLAY's game options and
+closes. The updater (`exe/src/offline.rs`, every choice in `logic/src/offline.rs`'s machine):
+
+1. Refuses what PLAY refuses, with PLAY's box (`patches::ready`: the folder's files not those the
+   last update checked), a relay file that cannot be read included; and, in the game's language, a
+   folder without `srp_offline.exe`. Closes a game of this folder left running, as PLAY does. Never
+   downloads, never takes the install lock.
+2. The real server: the route PLAY would take, without its check (a download with
+   `updater_skhid.relay`: the relay when chosen, or when PLAY last went through it on Automatic, else
+   direct), else the `-server=` of PLAY's options. None known (a build with its server built in and no
+   relay): no sync, and `serve` without `--real` signs in locally only.
+3. `srp_offline.exe sync --real <it>` (no window), until it ends, however; then `srp_offline.exe serve
+   [--real <it>]`, its standard input and output pipes the updater holds, until it says `ready` on its
+   output (once it listens; a second OFFLINE's waits there for the first one's hold of the data). A box
+   says which of the two runs and for how long (the first start prepares the game's data: minutes);
+   its one button, Cancel, stops the server and the updater.
+4. The game, PLAY's options without their `-server=`, then `-server=127.0.0.1:47234 -skhid_offline`, in
+   `game\binaries\x86`. Once it ends the server's input is closed: it saves and stops.
+5. A server that ends before it listens, while the game plays, or with an error when asked to stop:
+   a box (its exit code, its log `game\logs\srp_offline.<date>.log`), exit code 1.
+
+PLAY (`updater_skhid.exe play`, a relay download): just before the game starts,
+`srp_offline.exe sync --real <the address the game gets>` in the background, no window, never waited
+for: the offline bot rewards reach the account. `srp_offline.exe` serialises its runs itself.
+
+Checked: `logic/src/offline.rs`'s tests (the command, the game's options, the real server by the
+route, every transition); `tests/check_offline.py` under Wine (stand-ins for srp_offline.exe and the
+game: sync, serve, the game, the server stopped; no real server; a relay download, and a relay file
+PLAY refuses; a server that cannot start; a folder PLAY refuses; none there).
+
+### The bots' data
+
+Player vs Bots offline needs the bots' map files, `game\offline\mapdata\` (1.45 GB: the 16 maps'
+`.mapdata`, the built grids, sight and tactics, the routes; `srp-026g/docs/notes/offline-mode.md`, "The
+bots' data"). The update brings the folder in line with the server's list (`exe/src/bot_data.rs`, the
+rules in `logic/src/bot_data.rs`), after it said "The latest version of the game is installed", in
+the pauses of the server's watch (`gate.rs`): it never keeps PLAY off, and the watch goes on meanwhile.
+
+- `GET /bot-data`: lines `<path> <sha256> <size>`. A 404: the server offers none, nothing is done. A
+  list that cannot be read changes nothing. Paths are checked before any is joined to the folder.
+- `mapdata\bot-data.txt` is the ledger of the files in place, in the list's form: a file's line is
+  added once it landed checked, and taken out before it is replaced or deleted, or once the file is
+  found not to be the listed one. `srp_offline` reads it, and never writes a path it names.
+- A listed file is hashed only when it changed since the updater put it there (size, last-write time,
+  file ID: the record `updater_skhid.botdata` beside the updater); missing or not the listed file:
+  `GET /bot-data/<path>` into `<file>.skhid-new`, from where an earlier download stopped (`Range`),
+  checked by its SHA-256 and moved into place. A 503 (the server's downloads are taken): again in
+  15 s. A file that fails 4 times, or a disk error, ends the step for this run.
+- A file of the ledger that the list no longer has is deleted; no other file of the folder is
+  touched (`srp_offline` keeps its own there).
+- The launcher's bar shows the download (states 9 and its progress, "(2/40)"), PLAY on (launcher patch
+  20); a click on PLAY closes the launcher, which stops it, and the next start goes on. Not while
+  "Server maintenance..." holds PLAY off.
+
+Checked: `logic/src/bot_data.rs`'s tests (paths, the list, the record, what is done with a file);
+`tests/test_bot_data.py` under Wine (downloaded after "latest" with PLAY on; nothing read again at the
+next start; a file gone from the list deleted, a changed one downloaded, another file of the folder
+kept; a damaged file the ledger named downloaded again, a partial one resumed, a ledger file no longer
+listed deleted; no list).
 
 ## Watch replay
 

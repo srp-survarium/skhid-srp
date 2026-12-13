@@ -23,6 +23,7 @@
 
 use mapdata::Vec3;
 
+use super::geom::flat_to_segment_hypot;
 use super::{Note, NoteKind};
 
 /// Every line begins with this (the bench's decision hash leaves these lines out: they decide nothing).
@@ -201,7 +202,7 @@ impl Fall {
             grid.floors_in(area)
                 .filter(|&node| {
                     let p = grid.position(node);
-                    (p.y - a.y).abs() <= LANDING_HEIGHT_M && flat_to_segment(p, a, b) <= EDGE_M
+                    (p.y - a.y).abs() <= LANDING_HEIGHT_M && flat_to_segment_hypot(p, a, b) <= EDGE_M
                 })
                 .flat_map(|node| grid.links(node))
                 .filter(|&(_, kind)| matches!(kind, mapdata::grid::LinkKind::Drop | mapdata::grid::LinkKind::GapDrop))
@@ -349,14 +350,6 @@ fn next_link(route: &super::path::Route) -> NextLink {
         None => LinkHow::Walk,
     };
     NextLink::Link { from: from.at, to: to.at, how }
-}
-
-/// How far `p` is from the segment `a`-`b`, flat, m.
-fn flat_to_segment(p: Vec3, a: Vec3, b: Vec3) -> f32 {
-    let (dx, dz) = (b.x - a.x, b.z - a.z);
-    let length2 = dx * dx + dz * dz;
-    let t = if length2 < 1e-6 { 0.0 } else { (((p.x - a.x) * dx + (p.z - a.z) * dz) / length2).clamp(0.0, 1.0) };
-    (p.x - (a.x + t * dx)).hypot(p.z - (a.z + t * dz))
 }
 
 pub(crate) fn at(p: Vec3) -> String {

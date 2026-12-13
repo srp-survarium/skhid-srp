@@ -1048,9 +1048,24 @@ How far each shot tilts the camera to the right, in degrees; the bullets go with
 How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Jak dlouho si výstřely drží plné kopnutí, když pohled stoupá; do strany stejně. Víc: zbraň dál silně leze nahoru; míň: kopnutí brzy slábne.
 Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	V půlce cesty k limitu zdvihu: Útlum 1 nechá polovinu kopnutí, Útlum 2 tři čtvrtiny, Útlum 0,5 necelou třetinu.
 Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Když pohled vystoupá takhle vysoko, výstřely ho přestanou nadhazovat a blízko téhle hranice skoro nekopou (viz Útlum). Míň: zbraň přestane stoupat dřív.
+Side limit	Limit do strany
+Shake limit	Limit otřesu
+Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.	Když pohled odjede takhle daleko do strany, výstřely ho přestanou posouvat dál a blízko téhle hranice skoro nekopou (viz Útlum). Míň: posun se zastaví dřív.
+The same for the camera shake from the hip: once it is this strong, shots stop adding to it. 1 is the whole shake.	Totéž pro otřes kamery od boku: když je takhle silný, výstřely ho přestanou přidávat. 1 je celý otřes.
+Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.	Zpětný ráz otáčí celým pohledem, zbraní i zaměřovačem: střed obrazovky je vždy tam, kam letí kulka. Ať je limit jakýkoli, i žádný, vlastní posun rázu od místa, kam míří myš, se zastaví na rozsahu animace: asi 60° nahoru (63,735), 2,2° doprava nebo 2,4° doleva (21,48), otřes od boku na plné síle (1). Limit nad tímto rozsahem jen později tlumí kopnutí.
+You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.	Obojí jde vyrovnávat myší. Tah dolů ubere samotný zdvih, takže kopnutí nahoru jsou zase plná. Pohyb do strany jen míří proti posunu: posun do strany zůstává, jeho kopnutí se o něj dál tlumí a ubere ho jen návrat.
+0: no limit, every shot kicks in full.	0: bez limitu, každý výstřel kopne naplno.
+no limit	bez limitu
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	Jak dlouho jedno kopnutí trvá, než dosáhne plné výšky. 0: okamžité trhnutí; déle: plynulejší.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Kopnutí prvního výstřelu: po pauze, po přebití nebo po vytažení zbraně. 2 = dvakrát silnější, 0,5 = poloviční.
 Stop firing this long and the next shot counts as a first shot again.	Přestaň střílet na takovou dobu a další výstřel se zase počítá jako první.
+{axis} growth	Růst: {axis}
+{axis} growth limit	Limit růstu: {axis}
+Growth	Růst
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Jak série výstřelů mění tohle kopnutí: první výstřel kopne × První výstřel, každý další o tolik víc (záporné: míň). 0 nebo prázdné: běžné pravidlo, první × První výstřel, ostatní × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: pořadí výstřelu v sérii, 0 u prvního. Série jsou výstřely, každý do První výstřel po od předchozího; delší pauza, přebíjení nebo vytažení zbraně začne novou.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Kde se růst zastaví: při růstu kopnutí nikdy nepřekročí tolikrát, při poklesu nikdy neklesne pod. Prázdné: bez zastavení (a nikdy pod 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Růst nahoru, doleva a doprava začíná od této hodnoty a sdílí její sérii: výstřely, každý do První výstřel po od předchozího.
 Kick while aiming down the sights. 0.5 = half the kick.	Kopnutí při míření přes mířidla. 0,5 = poloviční.
 Kick while crouching, still or moving. 0.5 = half the kick.	Kopnutí v přikrčení, na místě i v pohybu. 0,5 = poloviční.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Jak dlouho pohled zůstane nahoře, když přestaneš střílet, než se začne vracet; počítá se od chvíle, kdy by zbraň mohla znovu vystřelit.
@@ -1193,6 +1208,9 @@ No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet e
 One hit reaches the cap: the roll does nothing for this gun	Jeden zásah dosáhne maxima: bonus této zbrani nic nepřidá
 Never at the cap at its rate of fire	Při její kadenci nikdy na maximu
 Hits to the cap: {without}, with {roll}: {with}	Zásahů do maxima: {without}, s {roll}: {with}
+One hit reaches the cap	Jeden zásah dosáhne maxima
+Hits to the cap: {n}	Zásahů do maxima: {n}
+The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Cíl běží {run} vpřed, {strafe} stranou; kulka každých {gap} ({rpm})
 At {rpm}, hits within {window}: at most {n}	Při {rpm} zásahů během {window}: nejvýše {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Zásah: poškození po ochraně × podíl části těla jde do její zásoby a × její podíl bolesti do bolesti; léky proti bolesti snižují podíl bolesti
 A hit: stamina −{base} × {k} = −{drain}	Zásah: energie −{base} × {k} = −{drain}

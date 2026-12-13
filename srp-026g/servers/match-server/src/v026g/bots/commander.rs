@@ -1,4 +1,11 @@
-use super::*;
+use super::{
+    Arc, Asking, Assignment, Bot, BotFacts, Bots, CheatClock, Ctx, Go, MatchSignals, MatchView, Mode, Mods,
+    NO_WAY_KEEP_MS, Note, Place, PlaceView, REPLAN_MOVED_M, Rng, RouteEnd, Skill, TEAM_NO_WAY_KEEP_MS, Tactics,
+    TeamFeatures, TeamKnowledge, Tuning, Vec3, breach, goal_shut, group, know, objective, plays, reflex, tactics, team,
+    threat, traps, tuning, view, walks_crossing,
+};
+#[cfg(test)]
+use super::escape;
 
 /// A team's shared state: knowledge, modifiers, skill, the commander's
 /// clock.
@@ -929,6 +936,23 @@ impl Bots {
             })
             .collect();
         self.teams[usize::from(team)].knowledge.searching = searching;
+        // The bots in a Station play now (timed batteries: they look for a battery just announced, `plays::collect`).
+        let stationed = self
+            .bots
+            .iter()
+            .flatten()
+            .filter(|b| b.team == team)
+            .filter(|b| b.assignment.as_ref().is_some_and(|a| a.kind == plays::PlayKind::Station))
+            .map(|b| b.place)
+            .collect();
+        self.teams[usize::from(team)].knowledge.stationed = stationed;
+        // Timed batteries: when the team first saw the batteries announced so far (a new count is a battery's message).
+        if let Some(placed) = view.battery_clock.map(|clock| clock.placed) {
+            let knowledge = &mut self.teams[usize::from(team)].knowledge;
+            if knowledge.announced.is_none_or(|announced| announced.placed != placed) {
+                knowledge.announced = Some(crate::v026g::bots::know::Announced { placed, at: view.clock });
+            }
+        }
         // [A192] The bots running Crossfire now, and on which choke.
         let crossfiring = self
             .bots
@@ -2558,7 +2582,7 @@ fn token_frag_active(
 }
 
 /// Whether `at` already lies within a teammate's active frag throw claim (`grenade_claim_m`).
-fn zone_frag_claimed(knowledge: &TeamKnowledge, at: Vec3, combat: &super::reflex::CombatTuning, now: u32) -> bool {
+fn zone_frag_claimed(knowledge: &TeamKnowledge, at: Vec3, combat: &super::tuning::CombatTuning, now: u32) -> bool {
     combat.grenade_claim_m > 0.0
         && knowledge
             .throws_of_others(usize::MAX, now, combat.grenade_claim_ms)
@@ -2577,7 +2601,7 @@ fn pick_eligible_squad_thrower(
     defenders: &[Vec3],
     target_at: Vec3,
     prefer_after: Option<Place>,
-    combat: &super::reflex::CombatTuning,
+    combat: &super::tuning::CombatTuning,
 ) -> Option<(Place, f32, Vec3)> {
     bots.iter()
         .flatten()
@@ -2627,7 +2651,7 @@ fn pick_squad_frag_throwers(
     prefer_after: Option<Place>,
     allow_second_high_skill: bool,
     knowledge: &TeamKnowledge,
-    combat: &super::reflex::CombatTuning,
+    combat: &super::tuning::CombatTuning,
     now: u32,
 ) -> Vec<(Place, Vec3)> {
     if token_frag_active(
@@ -2706,7 +2730,7 @@ fn assign_breach_throw_first(
     holders: [Option<Place>; 3],
     spot_at: Vec3,
     knowledge: &TeamKnowledge,
-    combat: &super::reflex::CombatTuning,
+    combat: &super::tuning::CombatTuning,
     now: u32,
     until: u32,
 ) -> Option<Place> {
@@ -2746,7 +2770,7 @@ fn trigger_push_commit_frag(
     escorts: &[Place],
     taker: Option<Place>,
     knowledge: &TeamKnowledge,
-    combat: &super::reflex::CombatTuning,
+    combat: &super::tuning::CombatTuning,
     now: u32,
 ) -> Option<Place> {
     let picked = pick_squad_frag_throwers(
@@ -2786,7 +2810,7 @@ fn trigger_strike_commit_frag(
     target: super::tdm_strike::StrikeTarget,
     members: &[Place],
     knowledge: &TeamKnowledge,
-    combat: &super::reflex::CombatTuning,
+    combat: &super::tuning::CombatTuning,
     now: u32,
 ) -> Option<Place> {
     let picked = pick_squad_frag_throwers(

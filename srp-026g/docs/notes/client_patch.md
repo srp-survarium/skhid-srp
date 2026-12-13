@@ -1629,6 +1629,14 @@ A node is {prev, next, index, value}, linked at the tail of the holder's list ho
 
 **Where and how it is installed** (the merge with main's arena and call shapes, 2026-10-23). The code is the arena's block `artefacts.code`, a code page (0xA431000 as the link places it today, §0.3; the hooks jump to its six global entries by name), not `.srpw`+2700h where it was first written: it still fit there and nothing of main used that page, but new code goes on the arena. Its six sites are in `INSTALLS` (§0.4): 0x311BC0, 0x311DA0 and 0x313300 ENTRY, their models the functions at the sites (`ret` 0, 4 and 8, as `abi.tsv`; ours goes on in the function, or for a key-down returns `ret 8` itself), and 0x33AE13, 0x3122AA and 0x2DBD89 JUMP (from inside the game's code, back at the depth they left). It hands the game no pointer (no callback, no vtable). Each hook's arguments, read again against the game's code: the loader's ebx = `data`, eax and edi set by 0x33AE0B..0x33AE10 for the next lookup (kept by pushad), xmm0 the third node's value (kept); the link's eax = the Spring (0x311944, 0x311A4D); the unlink's Spring pushed (0x311973), [esp+24h] after pushad; Lifebone's time [esp+14h] with the function's four pushes on both ways to 0x3122AA (`push ebp` popped at 0x3122A9), [esp+38h] after pushad and the amount; the pool lookup 0x2E58B0's eax = the pools' holder, ecx = the address of the name's pointer, nothing on the stack (as 0x312291); increase_health (esi = the pool; time, amount; `ret 8`) pushed as the medkit pushes them (0x33D9A3..0x33D9C3); action's (pressed, time) as inventory::action pushes them (0x2FCB2D..0x2FCB31), enable_active's (time) and the effect 0x313350's (the artefact, the time) as action pushes them (0x313329, 0x31332C..0x31332E); the getter's (B, k) as enable_active 0x3118D0 passes them (B the value, k 1.0; ecx and edi kept, `ret 8`); the stagger's sum in xmm0 and its argument slot [esp+14h] on both ways to 0x2DBD89 (0x2DBCF9 and the loop's end, the memmove's three pushes taken back at 0x2DBD65). No argument count or order was wrong.
 
+### 3.52 Sponge and Rattle (patch 59)
+
+[Keeper](artefact-skills.md) awards these two types from its hidden pool.
+[Sponge](sponge.md) uses the Rust transition, record and vtable hooks with
+the existing throw state. [Rattle](rattle.md) extends the type 8 object and
+applies its sound settings to steps and shots. The arena limit increases
+by 64 KiB to 0x390000 to fit the combined build.
+
 ### 3.53 The keys 1, 2 and 3 pick a kit; a match chat option (written 2026-10-23, README patch 58, the next release's revision; the rules: `match-hud-options.md`) — PROVEN in the code, the four entries run with Unicorn with the game's own cvar code and input tick; not run in a game
 
 A player's asks (board T29): number keys for the kit choice before a respawn (misclicks), and an option to turn the in-game chat off.
@@ -2254,6 +2262,26 @@ The owner, 2026-11-16: maps_dict ids wider than one byte (14 of 0..254 were free
 - **The server** (`survarium::v026g::dictionary::MapId`, a u16) writes the low byte and, for an id over a byte only, the tag before the mode's entry; ids of a byte send the same bytes as before. `srp_validate::messages::options` checks the whole id. A client without the patch would load `id & 0xFF`: the release that ships it raises the minimum revision, so no older client plays a map over 255.
 - **Not changed.** The lobby's rows are decimal text (`int()` in the movies); the PvB choice's start (`size × 1000 + map`, the movie's PVB_SIZE_STEP) names ids up to 999, and the server refuses to list a bot map over it. A room's pool holds 256 entries at most (its bitmap, `lobby::rooms::POOL_BITS`), a limit of its own. The crash breadcrumbs' header keeps the id's low byte (version 1; the match entry has it whole).
 
+### 3.143 The 0.11 weathers' atmosphere: geometry fog, scattering tables, sky (written 2026-11-18/19, README patch 350, the next release's revision) — PROVEN in the code with Unicorn in both exes (`check_v011w_render_026g.py`); loaded headless, not played
+
+- **The site.** `stage_atmosphere::execute` (0x1A4200) sets the geometry fog's technique at 0x1A50E4..0x1A50F9 (`res_effect` +5620h := 5) and applies its first pass at 0x1A50FA (`res_effect::apply_pass` 0x3D7230, EAX the effect). `atmosphere.geometry_fog` (lohook, exit `applied` at 0x1A50FA) writes 3 instead on the marked scene; `atmosphere.geometry_fog_applied` (0x1A50FF) then sets inscatter_parameters: `backend::set_ps_constant` (0x132A90, EDI the backend, EAX the constant host, [esp+4] the data) writes only when the host's program (+28h) is the bound one (backend +2A3Ch), so a constant follows its pass's apply.
+- **Stage constants.** The stage owns +6Ch to_sun_direction_parameter, +A4h inscatter_parameters, +A8h s_eye_ray_corner and the effect at +50h. The eye ray comes from renderer context +53A8h..+53B0h. In 0.11e only the sky invocation changes the initial zenith direction to the sun direction. The geometry invocation keeps (0, 1, 0, 1), as seen in the evening and rain additive draws at c5. The weather supplies the inscatter distance. Power is 1 in all three projects (+3E0h, +3E4h at 0x0060E210).
+- **The additive pass** runs at the geometry stage's god-ray entry (`god_rays_pass` 0x1A5520, after patch 130's hook): technique 4, apply_pass, the three constants, `renderer_context::get_rt` target 37h, `stage_atmosphere::fill_surfaces` (0x1A3690) with no secondary target and flag 1, as execute's own pass at 0x1A5111..0x1A512E. Once a frame (`Fog` in `v011w_render.rs`); the sky stage's never.
+- **0.11e** (re-kit v011e): `stage_atmosphere::execute` 0x0060D4F0 draws techniques 6 and 7 (mul, add) of `effect_atmospheric_scattering` (compile 0x007B7A60); 0.26g's 3 and 4 are the same passes (blends ZERO/SRC_COLOR, ONE/ONE). 0.26g's mul program is 0.11e's with its constant layout; its add program is another equation, replaced by the pack `v011e-radar-fog` (0.11e's, compiled from `srp-026g/shaders/v011w/` for 0.26g's layout: its static_globals, near_far_invn_invf there rather than in $Globals, the tables at t1 mie and t2 rayleigh).
+- **The tables and the sky.** 0.26g's `effect_atmospheric_scattering::compile` (0x1D21F0) makes 0 the tables (`make_mie_rayleigh_texture`), 1 the sky (`atmosphere`), 2 sun/moon, 3 mul, 4 add, 5 the temporary fog (0.10b's also had the clouds, an effect of their own in 0.26g). The twins are a second round of the whole compile, as patch 130's (`scattering.compiled` at the epilogue 0x1D2A2A, exits `begin` 0x1D2208 and `cached` 0x1D222B), with techniques 0's and 1's pixel shader named `_v011w` at their begin_pass pushes (`scattering.tables_pass` 0x1D225C, `scattering.sky_pass` 0x1D22F6; ESP the PS name's slot): 6 and 7, then 8..11 as 2..5.
+- **The sky stage** (execute, mode 0): the tables are remade when the scene view's targets id (+1DE38h) is not the context's targets' id or a flag of `[ebp+8]` (+18h, +19h) is set (0x1A4300..0x1A4325); then `res_effect::apply` (0x11C1B0: ECX into +5620h, apply_pass) with technique 0 at 0x1A441D..0x1A4422, the multipliers (kresun, kmesun, kr4pi, km4pi as 0.26g's `atmosphere_rayleigh_mie_parameters`), targets 47h and 48h, fill_surfaces, and the id written back at 0x1A44EB. `atmosphere.tables_due` (0x1A4300) writes the id's complement into +1DE38h when the tables were made with the other look's programs (`Tables` in `v011w_render.rs`), so a frame whose scene is the 0.11 weather's (or no longer is) remakes them; `atmosphere.tables_apply` (exit `apply` at the call) gives ECX 6 on the marked scene and records whose programs made them. The sky's pass writes technique 1 at 0x1A45A0 before apply_pass at 0x1A45AA: `atmosphere.sky_apply` writes 7 on the marked scene.
+- **The twins' programs** are 0.11e's from source (`srp-026g/shaders/v011w`, `v011w.sh build --twin`, byte-identical with 0.11e's for 0.11e's layout); for 0.26g the tables' constant takes 0.26g's name `atmosphere_rayleigh_mie_parameters` and the sky reads eye_position at 0.26g's c20. Their input and output signatures are 0.26g's programs'; the vertex shaders stay 0.26g's (`atmosphere`, `make_mie_rayleigh_texture`). 0.26g fills that constant (host +70h, 0x1A446A..0x1A44A7) with the environment's sun_intensity (+48h), mieSun (+BCh), rayleighPi (+C0h) and miePi (+C4h): its first is the sun's intensity where 0.11e's is the rayleighSun multiplier (+B8h, read by the project reader at 0x34E693). With 0.11e's program that made the Rayleigh table 0.75/1.8 = 0.42 of 0.11e's (measured in the tables the sky draw samples, 256x128 RGBA16F) and the sky and the in-scattering as much darker: `atmosphere.tables_constants` (0x1A44AC, after it) sets 0.11e's four on the marked scene.
+- **The post.** stage_postprocess keeps four blend effects at +A4h, +A8h (never made), +ACh and +B0h (effect_complex_post_process_blend<0,0>, <1,0>, <1,1>, constructor 0x1B00CC..0x1B00F2); execute picks one by index (0x1B2A35: `mov eax,[ebp+eax*4+0A4h]`, then `xor ecx,ecx` and res_effect::apply at 0x1B2A3E). Each compile (0x1B51D0, 0x1B5440, 0x1B56B0, the same shape 0x270 apart) makes one technique, ESI the compiler and EBX its zero throughout; the twin round re-enters after the prologue's pushes (0x1B51E9, 0x1B5459, 0x1B56C9; exit `begin` of `post_blend_<ab>.compiled` at the epilogue 0x1B542E, 0x1B569F, 0x1B590F) and names its PS at `post_blend_<ab>.pass` (0x1B523B, 0x1B54AC, 0x1B571C, ESP the PS name's slot). `postprocess.blend_apply` (exit `apply`) gives ECX 1 on the marked scene. The stage's constant block at +330h (0x1AF7C0) registers frame_mid_tones .. image_grain_parameters, filmic_tonemap_packed_parameters_0/1 at +344h/+348h among them; its upload 0x1AFB10 never sets the filmic pair; `postprocess.blend_constants` (0x1B2C13, right after that upload, the blend's program bound) sets them from the profile. The three compilers select `complex_post_process_blend_v011w_026g`, `_dof` and `_bokeh` respectively. The last two read depth and the third reads the original effect's template binding.
+- **The skylight.** 0.26g never draws it: stage_ambient_lighting::execute calls render_skylight (0x182768) only when the stage's byte +E4h is set (0x18275F, `cmp byte [esi+0E4h],0` / `je 0x18276F`), which the constructor zeroes (0x17F58D) and nothing sets. `ambient.skylight_gate` (the cmp, replayed when it continues) exits to the call on a marked scene with a skylight. render_skylight (0x182440, ESI the stage from EAX) applies technique 1 of its effect_skylight (+58h; 0x18245F writes it, apply_pass 0x182469) and sets only skylight_parameters0 (host +114h, 0x1824A8: its +E0h grey three times). The stage registers all eight (+114h..+130h, constructor 0x17FB9F..0x17FDAC) and s_eye_ray_corner (+F0h). effect_skylight::compile (0x1CF370, EBX the compiler; 0x1CF388 begin, 0x1CF3AB cached, epilogue 0x1CF638) makes two techniques that bind t_position, t_normal, t_parameters and t_ssao_accumulator; the twins (2, 3) name `skylight_v011w` at 0x1CF3DC and 0x1CF540. `ambient.skylight_apply` writes 3 on the marked scene; `ambient.skylight_constants` (0x1824D3, after 0.26g's one set and the fill's last five arguments pushed) uploads the eight as 0.11e's stage_ambient_lighting::execute packs them, 6 also as a vertex constant, and clears the fill's flag (pushed 1 at 0x1824AD: fill_surface 0x11D950 binds the default depth-stencil when it is set). 0.11e draws its skylight with no depth-stencil bound (reset_depth_stencil_target), so its technique's stencil test (NOT_EQUAL 0, 0.26g's set_stencil inlined at 0x1CF5FC..0x1CF625) tests nothing; the patch's fill binds none either (fill_surface then binds the depth target argument's, 0): backend::set_vs_constant (0x14AE40: ESI the backend, EAX the data, the host pushed, ret 4; its callers 0x1A502B..0x1A5038 and 0x192883..0x192892). The skylight replaces the accumulator's colour (no blend), and the stage then adds the ambient volumes, the environment probes and the ambient lights into the same target ([context+119Ch]+13F8h) and multiplies it by the AO (effect_apply_ssao 0x1CFB80: blend ZERO, SRC_COLOR), as 0.11e does. The probes blend SRC_ALPHA, INV_SRC_ALPHA with their attenuation as alpha (effect_environment_probe_lighting 0x18A3E8, as 0.10b's source), so a probe that covers a pixel replaces the skylight there, in both builds: the skylight lights only what no probe covers (measured on Radar: a constant-colour skylight and 0.11e's give the same frame, while a constant-colour AO pass colours it). Both builds' skylight.vs are byte-identical, and both G-buffers pack normals the same way (spheremap, xy·4−2).
+- **The clouds.** stage_atmosphere::execute draws the sky clouds after the sky, when the environment's use_sky_clouds (+C9h, the project reader 0x34E788) is set (0x1A4DE6..): one of its four effect_atmosphere_clouds (the stage's +40h..+4Ch: +40h + 4*(EDI + 2*EDX), 0x1A4E7E..0x1A4E91) applies technique 0 (alpha blended, SRC_ALPHA / INV_SRC_ALPHA) when sky_clouds_blend_mode (+E8h, EBX the scene view's +118h) is set, else 1 (modulating, ZERO / SRC_COLOR) (0x1A4E85..0x1A4E98): 0.11e's two cloud passes, with 0.26g's own program (it fogs the clouds with the scattering tables and writes a third of their alpha). Then sky_clouds_texture by name, sky_clouds_parameters0 (+80h: the colour times the sunlight (+104h), w 0) and 1 (+84h), the VS's 2 (+88h: the rotation (+CCh)'s cos and sin, +D0h, a scale, set_vs_constant 0x1A5038), 3 and 4, and the draw 0x1D18C0 at 0x1A508E. An earlier block (0x1A4BA8, the environment's +D4h) draws another layer the same way; the 0.11 weathers do not use it. Each compile makes three techniques (VS and PS atmosphere_clouds 0x9F4AB8; the third's PS atmosphere_clouds_lighting); the twins (3, 4, 5) name 0.11e's programs at the first two's begin_pass (`clouds_<ab>.pass_0/1`: <0,0> 0x1A57D7, 0x1A5957; <1,0> 0x1A61EE, 0x1A6377; <0,1> 0x1A6667, 0x1A67E7; <1,1> 0x1A6ADE, 0x1A6C67). The compiles' configuration locals straddle the prologue's pushes, so `clouds_<ab>.compiled` sits on the ret 0Ch itself (0x1A5BC8, 0x1A65E8, 0x1A6A58, 0x1A6ED8, with two bytes of the int3 padding after it) and the twins' round exits to the function's entry: a fresh call with the same arguments, the compiler at ESP+4. `atmosphere.clouds_apply` (0x1A4E85, exit to the apply 0x1A4E98) sets the effect and technique 3 + (blend mode 0) on a marked scene whose profile names the clouds; `atmosphere.clouds_constants` (0x1A503D, after 0.26g's parameters 0..2) sets 0.11e's parameters 0 (the linear colour, the u tiling) and 1 (the horizon fade's power and band). 0.11e's cloud programs (vostok's source, byte-identical) read the uv at TEXCOORD2; 0.26g's vertex shader writes it at TEXCOORD3 with v times 0.96 (its horizon at v' 0.5), so the twins are built with `TARGET_026G` reading 0.26g's outputs. The project converts the rotation to 0.26g's sine/cosine order. Both shaders divide the interpolated V by 0.96 to recover the alpha dome coordinates.
+- **Deferred composition.** The eight compilers beginning at 0x1A9330 (stride 0x2A0) now emit one more technique after patch 178's London technique. The Vostok program `composition_v011w` takes the native bindings including `t_sun_shadow_and_scattering`. At 0x1A85B4 the current scene selects 0 for native, 1 for London and 2 for the 0.11e atmosphere profile. The London constants apply only to London. The profile owner releases its selection on project removal or destruction. `check_v011w_render_026g.py` compares the complete compile event streams with stock and switches scenes on a shared effect.
+- **Environment probes.** Vostok's authored sphere and box effects have diffuse enabled, with smart attenuation and blending between cubes off (indices 1 and 9). The compilers at 0x18C3B0 and 0x18C7C0 append one pair each. The sphere takes 2/3 and the box takes 8/9 after patch 203's tiers. The twin reuses the native blend and texture bindings. At 0x180B94 the draw checks the actual scene. At 0x181109 it selects the pair for the effect index in EDX and side in ECX. At 0x181639 the draw returns to native. Other maps retain their own selection and local tier handling.
+- **Bloom and flares.** In both cache and build rounds, `effect_gather_bloom::compile` returns from 0x1D4C7B to 0x1D49B1 once to append techniques 3 (highlight gather), 4 (lens) and 5 (sum). The filmic scene at 0x1B2521 gathers directly from `$user$generic0` and frame luminance into 28h. The scale and colour come from the copied environment at ESP+340h and +348h. Resume at 0x1B2742 for the native blur chain. At 0x1B290C draw the sum into 2Eh, then go to 0x1B267F for the native lens texture and constant upload. At 0x1B2705 the exit to 0x1B29BF writes the flare into 27h, read by all three adapted post shaders. `fill_surface2` at 0x1B10E0 consumes each reference from `get_rt`.
+- **Ambient occlusion.** Patch 240 appends techniques 4 and 5 in a third round of `effect_ssao_accumulation::compile` (0x1CE5D0). The stage at 0x17DA44 selects the pair by EBP's renderer context and its scene, as for the probes. The full-resolution clear at 0x17D860 (EDI the stage) takes red 102 on the same scenes. Both paths use the original weather's AO inputs. The stock R8 upsample, temporal history and final diffuse multiply remain in place.
+- **Motion blur.** At 0x1D6583 the compiler at 0x1D61E0 repeats technique 0 once, substituting `motion_blur_v011w` at 0x1D624C, binding `$user$albedo` to `t_frame_color` at 0x1D6283 and finishing at 0x1D62E0. The marked scene enters at 0x1B2FB9 after the normal blur gate. The optional TAA resolve has already saved its history. CopyResource copies the full-size `$user$present` (34h) to the now free `$user$albedo` (0Dh), the same pair as the TAA input copy at 0x1B2EAE. This skips the downsample into 35h. At 0x1B2FF0 technique 4 takes the existing motion constants. At 0x1B306A the output is 34h. After the draw, 0x1B307F resumes at 0x1B31E5, skipping the native repeats and half-resolution resolve.
+- **The gamma copy.** stage_screen_image::execute (0x1BD320) copies the frame to the screen with technique 0 of its effect_copy_image (+10h; `mov [eax+5620h],ebx` 0x1BD3C4, apply_pass 0x3D7230 at 0x1BD3CA). 0.26g's copy_image.ps writes 1.055·x^(1/(2.4γ)) − 0.055; 0.11e's (vostok's source, `v011w.sh check` byte-identical) x^(1/(2.2γ)): the same γ (gamma_correction_factor), 0.26g's darker in the shade. effect_copy_image::compile (0x1D5130, EBX the compiler, the shape of effect_skylight's) makes copy_image and copy_image_simple; the twins (2, 3) name `copy_image_v011w_026g` (0.11e's program for 0.26g's copy_image.vs, its uv at TEXCOORD0 where 0.11e's VS writes a colour first) at technique 0's begin_pass (`copy.pass_0`, 0x1D519C); `copy.compiled` the epilogue 0x1D535A (begin 0x1D5148, cached 0x1D516B). `screen.copy_apply` writes 2 on a frame whose renderer context's scene is the marked project's and whose profile names 0.11e's post (the filmic curve): 0.11e's post and its copy go together.
+- **The lamp cones.** 0.11e and 0.26g draw the same cone visuals (editor/cone, fx/cone_volume_material, effect forward_volume_cone_base: effect_fstage_volume_cone_base_materials::compile 0x1DD410, compile_begin with vertex_base and forward_volume_cone_base at 0x1DD4D3, both falloffs bound by name after it); the program differs. 0.11e's (vostok 0.10b's source, `v011w.sh check` byte-identical for vertex inputs 1-6, the diffuse texture on) fades the cone by distance (attenuation_scale) and by fx/sphere_falloff; 0.26g's samples the spot falloff only, (f - 0.1) x 0.1, and its own cone material carries constant_transparency 0.05 where 0.11e's carries 1. `material.begin_pass` (order 2, after patch 130's grass): for a pass whose PS family (compile_begin's second argument, pushed at 0x1CD1B5 and on top of the stack at the site, `compile_begin_frame.pixel_shader`) is forward_volume_cone_base, at vertex input 1-6, whose merged config has `srp_cone_v011w`, the pushed name becomes forward_volume_cone_base_v011w_<input> (the pack's builds under the plain key: shaders/masks names no define of those families, so a family per input). Per material, as patch 130's grass: v011-cones-1.json marks the day's (ported/v011e) and the weathers' (ported/v011w) cone materials. The pack ships 0.11e's textures/fx/sphere_falloff, which 0.26g's effect binds by name and its db lacks.
+- **0.26g's post** against 0.11e's (both from their blobs): the same exposure key 1.03 − 2/((log10(avg+1)+2)·20) over avg, but avg floored at 0.001 where 0.11e clamps it to [0.09, 0.4]; 1 − exp(−x^1.2 · 4.5/(min(avg,2)·10+1)) where 0.11e has its authored filmic curve; the grading LUT indexed in sRGB where 0.11e indexes the curve's gamma-space result; the vignette exponent power+1 where 0.11e's is (power+1)·0.1; a bloom blend where 0.11e adds the light scattering. The dark desaturation after the curve is 0.11e's in both.
 ### 3.87 Face choice: each player drawn with srp's face (written 2026-11-09, README patch 123, the next release's revision; the rules: `face-choice.md`) — PROVEN in the code, each site run with Unicorn in the built exe and the head beside the original's; not run in a game
 
 - **How 0.26g draws a character** (PROVEN): profile_skin_visual_cook::on_configs_loaded (0x204560), the cook of a profile's look (its query's profile at EBP+10h, a lobby profile or a match place; its name at +8h), fills a skeleton_combined_cook_data (F328h bytes, [esp+1Ch]): records from 1 a model each of the kit's armour, in the slot table's order (0xA79870: gloves, torso, boots, pants, helmet, mask, back), each tagged 1 + its index (helmet 5, mask 6), an item's `additional_models` records of their own with its tag; then the head, record 0, from `gameplay/bodyparts/default` `body_parts.head.data` (0x205659..0x2056E6: base_model and part_name, tag 0), unless an item's `remove_head_model` took record 0 (the je at 0x205653). The combined skin's name, the resources' cache key, is a `%d_` (dict id) or `0_` a slot with the camouflages (0x2051AC, 0x204A7A), queried at 0x20579F: the head is not in it. First person hides the records tagged 0, 5, 6, 7 (player::set_head_visibility 0x1F37A0).
@@ -3044,11 +3072,16 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x380000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x3a0000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
-it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left), 0x370000 until the merges of 2026-12-10 left 4,388 bytes of it. `.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
+it to 0x3296EC, 0x340000 until patch 300's looks made ahead took it to 0x340654, 0x360000 until revision 88's lobby stack took it to 0x35D654 (two pages left), 0x370000 until the merges of 2026-12-10 left 4,388 bytes of it,
+0x380000 until Sponge and Rattle, and 0x390000 until the Vostok alpha
+port met main at `a832a32152`. The combined link uses 0x185000 bytes
+for code including alignment and 0x20de2c for data and state, 0x392e2c
+in total. The 64 KiB increase leaves 53,716 bytes free.
+`.srpx` and `.srpxd` are the image's last sections, so nothing in the file's
 layout bounds them; the limit itself costs nothing (the sections' virtual sizes,
 and SizeOfImage, are the linked arena's bytes, not the limit), while a larger
 arena costs its own bytes of the address space at the image's end, which the
@@ -4319,10 +4352,12 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
 `detail_026g.asm` lives in the linked `detail.code` arena block. Graphics item
 19 is an `options_item_int`, type `string_selector` (1), constructed by the
 same `0x261100` constructor as texture/geometry quality. Its localized choices
-are Normal (0), High (1), and Maximum (2). Flash only places the stock arrow picker;
-its value, data provider, setters, Apply/Cancel and preset notifications use
-the ordinary Settings path. There is no Flash value conversion or preset
-synchronization handler.
+are Normal (0), High (1), and Maximum (2). The native settings code supplies
+the picker values and handles preset selection, Apply and Cancel.
+A graphics stepper can report its initial index after `endRender`. Flash ignores
+this event on an unchanged row so opening Graphics preserves saved values.
+Once a preset callback has queued its last row, Flash calls `validateNow` on
+the distance picker so its label and pending value update in the same frame.
 
 The bounded, serialized `r_distance_detail` command owns the state. The whole
 integer-option vtable is now stock, including initialize and Apply. At the old
@@ -4337,8 +4372,10 @@ options+132h (1 for Normal/High, 0 for Maximum), which the game never reads
 (Textures in Maximum, below). Menu Apply, console, and user.cfg thus
 all use the same state transition. The original boolean command is replaced,
 not retained as a second owner. Unreleased two-choice test profiles need their
-old boolean translated to the new integer once; published profiles default
-to Normal. The pending menu choice never changes rendering before Apply.
+old boolean translated to the new integer once. Registration initializes the
+current and previous values to Maximum (2), matching a new profile's Medium
+preset. A saved `user.cfg` value overrides this. The pending menu choice
+never changes rendering before Apply.
 After the native changed-command loop consumes this command, the hook at
 `0x3CF3D5` commits its previous value alongside the native options snapshot,
 preserving the save-flag comparison. Repeated Apply without an edit therefore
@@ -4355,16 +4392,17 @@ hooks are the table's below.
 The native preset selector (`0x2620A0`) and native integer option's Custom
 comparison (`0x261310`) each iterate eleven entries. The first ten retain the
 engine's live, config-populated table at `0x1F1B188`; the extra entry is option
-19, value 2 for Ultra (preset 4), 1 for High (preset 3), 0 for presets 0..2. Custom (5) changes no
-individual values. The native Default graphics loop (`0x1FF460`) also appends
-option 19, Maximum, after its original ten rows. Hooks at `0x261350` and
+19. Both loops use `detail_preset` to select Normal (0) for Minimal (preset 0)
+and Maximum (2) for Low through Ultra (presets 1..4). High (1) remains a manual
+choice. Custom (5) changes no individual values. The native Default graphics
+loop (`0x1FF460`) also appends option 19, Maximum, after its original ten rows. Hooks at `0x261350` and
 `0x2620DA` avoid overwriting the original table-address relocations. The loop
 counts and default-loop continuation are the only other preset changes.
 
 The graphics allocation/count grows 19 -> 20 (`0x262753`); both constructor
 exits append the option. The label array/counts (`0x2007B6`, `0x200B10`) include
 `st_distance_detail_option`. Native integer `fill_data` translates the three
-choice keys. The shared localization dictionaries provide title and choices in all ten
+choice keys. The shared localization dictionaries provide title and choices in all twelve
 languages through the existing catalog entry in the content manifest. Existing option ids stay fixed.
 
 When the command is Maximum (2), the renderer hooks select maximum detail:
@@ -6295,6 +6333,103 @@ the camera (Distance detail option, "Textures in Maximum").
   `s_anisotropic` ANISOTROPIC with MaxAnisotropy 8 as a constant; options+CCh has no reader. The
   same walk rested with r_max_anisotropic 0 and 4: the same pictures (each pose's sharpness equal to
   two decimals, differences only where wind and clouds move).
+
+#### Returning to a surface (2026-12-13, local experiment on 5f9ed76ed6)
+
+Keep patch 327 as it stands. A trial held the previous texture size when the worker
+asked to drop one mip and the pool had spare slots. It reduced resize requests, yet
+the same part of the picture still went soft. The trial hook was removed.
+
+- **Movement.** On map 500 under Wine, with Distance detail Maximum, 2560×1440 at
+  100%, AA and motion blur off, two trips through the doorway and back plus a turn
+  sent 246 resize requests down the ordinary path, 126 with the trial. A narrower
+  view gave 230 and 150. Three trips outside gave 361 and 335. Counts at 0x1541BD
+  depend on when the worker finishes a batch. They measure requests before slot
+  assignment and say nothing directly about disk reads. The number of 32×32 tiles
+  varying in sharpness by a factor above 1.25 between visits to the same pose
+  went from 26 to 26, 7 to 7 and 52 to 47 respectively, excluding changes in mean
+  brightness of 3 or more on the 0–255 scale. After a longer jump between spots
+  the two runs peaked at 454 and 479 MiB in occupied slots. Occupancy includes
+  preallocated memory. The allocated pools peaked at 972 and 965 MiB.
+- **Repeatable case.** Run `scripts/capture/capture.py` with `--map 500` and
+  `--poses scripts/capture/map-500-texture-return.json` from `srp-026g`.
+  The camera cuts back to the same parked car after each excursion. Compare
+  `back12` (80 ms requested) with `rest12` (another 3.8 s) on the grille at
+  the right edge. The numbers in the names are approximate distances in metres.
+  These are cuts. Saving each image adds time and the test cannot establish
+  how many frames a player sees the change while walking.
+- **Measurement.** Use mean absolute four-neighbour Laplacian on 8-bit luma.
+  In three 12 m returns, the same eleven tiles stayed below 80% of settled
+  sharpness in both builds, even after the trial required proof that the
+  occupied slot still held the texture. The zero-based tile coordinates
+  (column, row) are (72,28), (72,29), (71–73,30), (71,31), (73–74,31),
+  (73–74,32) and (74,34). Their mean sharpness was 19.6–19.7 on return
+  and 25.7–25.8 after settling. Three returns through the doorway gave
+  no repeatable drop of that size in either build.
+- **Controls on the unmodified build.** The 6 m and 12 m cuts reproduced
+  the drop on all eleven grille tiles, the 1 m and 3 m cuts on none. The
+  result held with `r_ambient_occlusion_quality 0`, `r_ssdo off` and
+  `r_ssao_use_temporal_filtering off` together. In a separate run with
+  `r_lazy_streaming on` the count was zero at every distance, with mean
+  sharpness 24.9 on return from 12 m and 25.8 after settling. Each control
+  repeated the 12 m cut three times before the shorter cuts. This implicates
+  texture residency at a camera cut. Keeping every full texture after its
+  first upgrade risks exhausting slots needed by other surfaces (3.99).
+  Leave lazy streaming off. These runs used the installed revision 96
+  content in an empty replay. They do not measure pressure in a full match.
+
+#### Texture submission order after a camera cut (patch 182, 2026-12-13)
+
+The grille's two textures, `vehicle/truck/grid` and `grid_nmap`, go from 256 to
+64 pixels wide after the 6 m cut. On returning, they need two mips at once.
+The first trace on 5b5f56b4eb showed both requests at the very end of a
+74-request batch. All 74 were ready by frame 2 (cut frame 0). The game
+applied the grille pair on frame 20. The same trace with the new order put
+them eighth and ninth and the game applied them on frames 3 and 4.
+
+- **Where the delay comes from.** `scene::process_streaming` joins the worker,
+  removes completed transfers and services outstanding work first. While
+  transfers remain it calls `process_ready_streaming_textures` and returns
+  (0x1549DC). The normal path takes the front entry at 0x154AB9, checking
+  for four uploads or over 2 ms before taking another (0x154A9B–0x154AB3).
+  File completion order can differ from submission order.
+- **Which batch.** On an idle turn the render thread consumes the **previous**
+  worker's answers, then launches a worker for this eye at 0x154981. A move
+  of more than 2 m between launches marks that next answer, including when
+  the current list is empty. A second jump supersedes the first. A scene
+  change, clear, invalid displacement or lobby transition discards the old
+  observation. If streaming falls behind, two launches can be several frames
+  apart even during continuous movement.
+- **Which requests.** At `streaming.dispatch` (0x154423) slot selection and
+  cancellation are over. The game has removed unchanged requests by copying
+  each retained 100-byte record whole (0x156352). The load loop reads the
+  records in order at 0x1544B0, before any ready entries exist. With more
+  than four records, the hook trades up to four upgrades of at least two
+  mips with earlier reductions. Only single BC1/BC3 textures qualify. The
+  upgrade's destination mip chain must fit within the byte size of the
+  reduction's destination. Other upgrades retain their positions. The
+  accepted set, slot reservations and upload limits stay intact. A reduction
+  can happen later, so its larger texture can occupy its slot longer.
+- **Uninstrumented comparison.** On map 500, use the first seven poses of
+  `map-500-texture-return.json`. Set `settle_ms` to 10000 on `far12` and
+  `rest12`, 6000 on `far6` and `rest6`. Give each `back` pose zero settle
+  time and `"burst": {"frames": 15, "fps": 60}`. The two builds drew the same
+  camera and jitter for every frame. All eleven grille tiles were below 80%
+  of their own settled sharpness for all 15 frames on 5b5f56b4eb after both
+  cuts. The new build had two such frames after 12 m and four after 6 m.
+  Across the picture, no stable tile had three or more extra soft frames.
+  This comparison uses tiles with sharpness above 2, less than 5% variation
+  in sharpness and less than 3 luma levels of variation between both builds'
+  initial and rested frames. Compare both bursts to the median of those four
+  references, skipping frames for a tile where either run differs in mean
+  luma by at least 3. Image readback slows the game. The frame counts do
+  not establish latency in milliseconds at play speed.
+- **Limits.** The trace also caught an old batch finishing after the next
+  cut. The new order cannot cancel transfers or hide the first low mip.
+  The captures used revision 96 content and an empty replay under Wine.
+  `tools/check texture-streaming` covers the dispatch point in the built
+  executable, including repeated cuts, scene changes, clear and reuse,
+  empty lists and 2048 requests. A live match and Windows remain untested.
 
 ### 3.142 A sun cascade's cached casters found by a table, not a walk of the frame before's list (written 2026-12-10, README patch 326) — PROVEN in the code and under Unicorn; the same lists as the game's in headless replays (0 mismatches); not played
 

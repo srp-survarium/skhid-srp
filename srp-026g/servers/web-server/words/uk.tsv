@@ -1048,9 +1048,24 @@ How far each shot tilts the camera to the right, in degrees; the bullets go with
 How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.	Як довго постріли зберігають повний поштовх, поки камера лізе вгору; убік так само. Більше: зброя й далі сильно задирається; менше: поштовх рано слабне.
 Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.	На півдорозі до межі підйому: Згасання 1 лишає половину поштовху, Згасання 2 — три чверті, Згасання 0,5 — менше третини.
 Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.	Коли камера піднялася так високо, постріли перестають її підкидати, а біля цієї межі ледь штовхають (див. Згасання). Менше: зброя раніше перестає задиратися.
+Side limit	Межа вбік
+Shake limit	Межа тремтіння
+Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.	Коли камеру відвело так далеко вбік, постріли перестають відводити її далі, а біля цієї межі ледь штовхають (див. Згасання). Менше: відведення раніше припиняється.
+The same for the camera shake from the hip: once it is this strong, shots stop adding to it. 1 is the whole shake.	Те саме для тремтіння камери від стегна: коли воно таке сильне, постріли перестають його додавати. 1 — усе тремтіння.
+Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.	Віддача повертає весь вигляд, зброю і приціл разом: центр екрана завжди там, куди летить куля. За будь-якої межі, навіть без неї, власний зсув віддачі від точки, куди цілить миша, зупиняється на розмаху анімації: близько 60° угору (63,735), 2,2° праворуч або 2,4° ліворуч (21,48), тремтіння від стегна — на повній силі (1). Межа понад цей розмах лише пізніше гасить поштовх.
+You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.	Обидва можна гасити мишею. Якщо тягнути вниз, знімається сам підйом, і поштовхи вгору знову на повну силу. Рух убік лише цілить проти відведення: зсув убік лишається, його поштовхи й далі згасають від нього, і знімає його лише повернення.
+0: no limit, every shot kicks in full.	0: без межі, кожен постріл штовхає на повну силу.
+no limit	без межі
 How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.	За скільки один поштовх досягає повної висоти. 0: миттєвий ривок; більше: плавніший поштовх.
 Kick of a first shot: after a pause, a reload or taking the gun out. 2 = twice the kick, 0.5 = half.	Поштовх першого пострілу: після паузи, перезаряджання або коли щойно дістав зброю. 2 — удвічі сильніше, 0,5 — удвічі слабше.
 Stop firing this long and the next shot counts as a first shot again.	Не стріляй стільки часу — і наступний постріл знову рахується першим.
+{axis} growth	Зростання: {axis}
+{axis} growth limit	Межа зростання: {axis}
+Growth	Зростання
+How a run of shots changes this kick: its first shot kicks × First shot, each shot after it this much more (negative: less). 0 or empty: the stock rule, the first × First shot and every other × 1.	Як серія пострілів змінює цей поштовх: перший постріл штовхає × Перший постріл, кожен наступний на стільки більше (від'ємне: менше). 0 або порожньо: звичайне правило, перший × Перший постріл, решта × 1.
+n: the shot's place in its run, 0 for the first. A run is shots each within First shot after of the one before; a longer pause, a reload or taking the gun out starts a new one.	n: номер пострілу в серії, 0 у першого. Серія — постріли, кожен не пізніше Перший постріл через після попереднього; довша пауза, перезаряджання чи зміна зброї починають нову.
+Where the growth stops: growing, the kick never goes above this many times; shrinking, never below. Empty: no stop (and never below 0).	Де зростання зупиняється: при зростанні поштовх не стає більшим за стільки разів, при спаді — меншим. Порожньо: без зупинки (і не менше 0).
+The growths of Up, Left and Right start from this and share its run: shots each within First shot after of the one before.	Зростання вгору, ліворуч і праворуч починається з цього значення і йде за однією серією: постріли, кожен не пізніше Перший постріл через після попереднього.
 Kick while aiming down the sights. 0.5 = half the kick.	Поштовх, коли цілишся через приціл. 0,5 — удвічі слабше.
 Kick while crouching, still or moving. 0.5 = half the kick.	Поштовх присівши, на місці чи в русі. 0,5 — удвічі слабше.
 How long the view stays up after you stop firing before it starts to come back, counted from when the gun could have fired again.	Скільки камера тримається вгорі після того, як перестав стріляти, перш ніж почне повертатися; відлік — з моменту, коли зброя вже могла б вистрілити знову.
@@ -1193,6 +1208,9 @@ No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet e
 One hit reaches the cap: the roll does nothing for this gun	Одне влучання дає максимум: модифікатор цій зброї нічого не дає
 Never at the cap at its rate of fire	З таким темпом стрільби максимуму не досягти
 Hits to the cap: {without}, with {roll}: {with}	Влучань до максимуму: {without}, з {roll}: {with}
+One hit reaches the cap	Одне влучання дає максимум
+Hits to the cap: {n}	Влучань до максимуму: {n}
+The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	Ціль біжить {run} уперед, {strafe} убік; куля кожні {gap} ({rpm})
 At {rpm}, hits within {window}: at most {n}	При {rpm} влучань за {window}: не більше {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Влучання: ушкодження після броні × частка частини тіла йде в її пул, а × її частка болю — в біль; знеболювальні зменшують частку болю
 A hit: stamina −{base} × {k} = −{drain}	Влучання: енергія −{base} × {k} = −{drain}

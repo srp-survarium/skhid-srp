@@ -4873,6 +4873,14 @@ package
          }
       }
 
+      // The game plays offline: signed in to the server on the player's own computer (exe patch
+      // 389, docs/notes/offline-mode.md), told once by the exe (the top bar is made in the
+      // constructor, before it can be told); the top bar says so from then on.
+      public function srp_offline() : void
+      {
+         this.statusPanel.showOffline();
+      }
+
       // The lobby button (StatusPanel.LOBBY_WINDOW): the lobby window opened, or closed again; the
       // exe's diagnostics build opens it so too (srp_lobby_window).
       public function srp_lobby_window() : void

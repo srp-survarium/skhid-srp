@@ -694,11 +694,7 @@ va	status	ref_021d	name
 0x001119d0	inferred-medium	0x000d0e6c	vostok::logging::enumerate_filters
 0x00111ed0	inferred-medium		vostok::logging::log_message
 0x001122c0	inferred-medium	0x000d1582	vostok::buffer_vector<enum vostok::logging::format_specifier_enum>::push_back
-0x001125d0	inferred-medium	0x000d17c8	vostok::logging::log_file::append
-0x00112740	inferred-medium	0x000d1909	vostok::logging::log_file::goto_line
-0x001127d0	inferred-medium	0x000d198b	vostok::logging::log_file::read_next_char
 0x00112920	inferred-medium	0x000d1af3	vostok::buffer_vector<int>::push_back
-0x001129a0	inferred-medium	0x000d1b5f	vostok::logging::log_file::process_next_line<vostok::logging::processor>
 0x00112a70	inferred-medium	0x000d1c1f	vostok::logging::log_file::process_next_line<void (__cdecl*)(char)>
 0x00112d60	inferred-medium	0x000d1eb3	compare_parts
 0x00113080	inferred-medium	0x000d20aa	vostok::buffer_vector<char const *>::push_back
@@ -761,7 +757,6 @@ va	status	ref_021d	name
 0x0011a250	inferred-medium		vostok::render::resource_pools::initialize
 0x0011a5c0	inferred-medium		vostok::render::resource_pools::allocate_texture_pool
 0x0011aae0	inferred-medium		vostok::render::resource_pools::allocate_rt_pool
-0x0011b510	inferred-medium	0x000d7841	vostok::math::color_rgba
 0x0011ce40	inferred-medium	0x000d8301	vostok::render::clip_2_screen
 0x0011f280	inferred-medium		vostok::render::gpu_dxt_compressor::block_mip_count
 0x0011f2f0	inferred-medium		vostok::render::gpu_dxt_compressor::data_size
@@ -888,7 +883,6 @@ va	status	ref_021d	name
 0x00153b50	inferred-medium	0x000f5a6d	boost::detail::function::functor_manager<boost::_bi::bind_t<void,boost::_mfi::mf1<void,vostok::render::moved_object_predicate_helper,vostok::collision::object const &>,boost::_bi::list2<boost::_bi::value<vostok::render::moved_object_predicate_helper *>,boost::arg<1> > > >::manager
 0x00153ea0	inferred-medium	0x00130690	vostok::render::remove_texture_predicate::operator()
 0x00155f60	inferred-medium	0x001319cf	vostok::buffer_vector<vostok::render::streamable_texture_info>::push_back
-0x00156120	inferred-medium	0x00131adf	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back
 0x00156220	inferred-medium	0x00131b50	vostok::buffer_vector<void const *>::push_back
 0x00156370	inferred-medium	0x00131c1f	vostok::memory::new_array_helper<vostok::render::texture_query_struct>::call<vostok::memory::doug_lea_allocator>
 0x00156f40	inferred-medium	0x00132378	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::node>::allocate
@@ -957,12 +951,6 @@ va	status	ref_021d	name
 0x001af330	inferred-medium		survarium::weapon::add_modifiers
 0x001af3b0	inferred-medium	0x00125574	vostok::render::create_color_grading_base_lut
 0x001af450	inferred-medium	0x00125607	vostok::render::bloom_shader_constants::bloom_shader_constants
-0x001af500	inferred-medium	0x00125682	vostok::render::bloom_shader_constants::set
-0x001af590	inferred-medium	0x001256f9	vostok::render::dof_shader_constants::dof_shader_constants
-0x001af6d0	inferred-medium	0x001257e3	vostok::render::dof_shader_constants::set
-0x001af7c0	inferred-medium	0x001258b4	vostok::render::scene_shader_constants::scene_shader_constants
-0x001afb10	inferred-medium	0x00125b1f	vostok::render::scene_shader_constants::set
-0x001b10e0	inferred-medium	0x00126d22	vostok::render::stage_postprocess::fill_surface2
 0x001b3530	inferred-medium	0x00128f84	vostok::buffer_vector<vostok::intrusive_ptr<vostok::render::res_texture,vostok::render::resource_intrusive_base,vostok::threading::single_threading_policy> >::resize
 0x001b51d0	inferred-medium	0x0012a050	vostok::render::effect_complex_post_process_blend<0,0>::compile
 0x001b6780	inferred-medium	0x0012b023	vostok::render::aabb_to_occlusion_bound
@@ -1059,7 +1047,6 @@ va	status	ref_021d	name
 0x001f2100	inferred-high	0x001565f2	survarium::player::~player
 0x001f2300	inferred-high	0x0015677a	survarium::player::add_models_to_scene
 0x001f2540	inferred-high	0x0015694b	survarium::player::initialize
-0x001f2640	inferred-high	0x00156a6b	survarium::player::first_third_person_animations_resolver
 0x001f2990	inferred-medium		survarium::player::set_respawn_disabled [descriptive]
 0x001f29d0	inferred-high	0x00156cbf	survarium::player::initialize_player_icon
 0x001f2ad0	inferred-high	0x00156d37	survarium::player::render_name
@@ -1702,7 +1689,6 @@ va	status	ref_021d	name
 0x00290f50	inferred-high	0x001a75a8	survarium::object_lpv_occluder::`scalar deleting destructor'
 0x00290f80	inferred-medium	0x001a75ca	survarium::object_lpv_occluder::load
 0x00291190	inferred-high	0x001a7704	survarium::object_volume_fog::`scalar deleting destructor'
-0x002911c0	inferred-medium	0x001a7726	survarium::object_volume_fog::load
 0x002916f0	inferred-medium	0x001a7b80	survarium::object_light::`scalar deleting destructor'
 0x00291ae0	inferred-medium	0x001a7d2d	survarium::object_skeleton_visual::`scalar deleting destructor'
 0x00292620	inferred-medium	0x001a85c7	survarium::object_skeleton_visual::calculate_animation_bone_matrices_if_needs
@@ -1860,7 +1846,6 @@ va	status	ref_021d	name
 0x002d7920	inferred-medium		survarium::base_player::jump
 0x002d7990	inferred-high		survarium::base_player::get_air_control_vector
 0x002d7b90	inferred-medium	0x001d3ca1	survarium::base_player::animation_id_resolver
-0x002d7c50	inferred-medium	0x001d3cee	survarium::base_player::animation_resolver
 0x002d7ca0	inferred-high	0x001d3d0d	survarium::base_player::time_calculator_id_resolver
 0x002d7d00	inferred-high	0x001d3d30	survarium::base_player::time_calculator_resolver
 0x002d7d80	inferred-medium	0x001d3d64	survarium::base_player::animated_object_id_resolver
@@ -2910,7 +2895,6 @@ va	status	ref_021d	name
 0x003b0e90	inferred-medium	0x0025f458	vostok::animation::mixing::n_ary_tree_weight_calculator::visit
 0x003b0f00	inferred-medium	0x0025f4c4	vostok::animation::mixing::n_ary_tree_weight_calculator::visit
 0x003b1300	inferred-medium	0x0025f7d0	vostok::animation::mixing::n_ary_tree_time_scale_calculator::remove_transition
-0x003b1910	inferred-medium		vostok::animation::bone_matrices_computer::bone_matrices_computer
 0x003b1ab0	inferred-medium		vostok::animation::bone_matrices_computer::~bone_matrices_computer
 0x003b1b60	inferred-high	0x0025fec1	vostok::animation::mix_translations
 0x003b2aa0	inferred-high		vostok::animation::bone_matrices_computer::convert_skeleton_branch
@@ -3248,7 +3232,6 @@ va	status	ref_021d	name
 0x0033aa40	inferred-medium		survarium::weapon_core_fire_state_base::finalize
 0x00391c40	inferred-medium		vostok::animation::animation_player::subscribe_event_channel
 0x003921a0	inferred-medium		vostok::animation::animation_player::unsubscribe_event_channel
-0x001f18b0	inferred-medium		survarium::game_world::animation_resolver
 0x002d6590	inferred-medium		survarium::animations_registry::animation_id
 0x002ef130	inferred-medium		survarium::animations_registry::register_animation
 0x002ef280	inferred-medium		survarium::animations_registry::actualize
@@ -4150,3 +4133,72 @@ va	status	ref_021d	name
 0x001536f0	inferred-high		vostok::buffer_vector<vostok::render::requested_streamable_texture>::destroy(iterator, iterator const&) [descriptive]
 0x00157270	inferred-high		stlp_std::find_if<vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]
 0x001568b0	inferred-high		stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]
+0x0005a840	inferred-medium		vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal
+0x0005b200	inferred-medium		vostok::sound::sound_instance_proxy_internal::set_position
+0x00065670	inferred-medium	0x000484b4	vostok::sound::sound_emitter::emit_point_sound
+0x000657c0	inferred-medium		survarium::play_sound
+0x00125600	inferred-high		vostok::variant<32>::try_get<vostok::configs::binary_config_value>
+0x00125790	inferred-high		vostok::detail::type_to_int<vostok::configs::binary_config_value>::get
+0x001f56b0	inferred-medium		survarium::base_player::game_object_player
+0x00202300	inferred-medium		boost::detail::function::void_function_obj_invoker1<a bound member function>::invoke
+0x0023fbe0	inferred-medium		survarium::player::landing_step
+0x00248300	inferred-medium		survarium::grenade_core::position
+0x0025dd80	inferred-medium		survarium::grenade_set_cook::query_for_derived_resources
+0x0025e660	inferred-high		survarium::artefact_cook::new_derived_resource
+0x0025e770	inferred-high		survarium::artefact_cook::derived_resource_size
+0x0025e960	inferred-high		survarium::artefact_cook::on_derived_resources_loaded
+0x0025ef80	inferred-high		survarium::artefact<survarium::artefact_lifebone_core>::artefact
+0x0025f0b0	inferred-medium		survarium::artefact<survarium::artefact_lifebone_core>::register_in_game_world
+0x0025fb30	inferred-high		survarium::artefact<survarium::artefact_rattle_core>::set_game_world_core
+0x00260270	inferred-high		survarium::artefact<survarium::artefact_lifebone_core>::attach_resources
+0x002605f0	inferred-high		survarium::artefact_cook::on_rattle_resources_loaded
+0x002607d0	inferred-high		survarium::artefact<survarium::artefact_lifebone_core>::`scalar deleting destructor'
+0x00298d80	inferred-high		survarium::damage_zone::play_activated
+0x00298eb0	inferred-medium		survarium::damage_zone::play_deactivated
+0x00298fe0	inferred-high		survarium::damage_zone::start_idle
+0x002990d0	inferred-high		survarium::damage_zone::stop_idle
+0x002991a0	inferred-medium		survarium::damage_zone::start_hitting
+0x00299320	inferred-medium		survarium::damage_zone::stop_hitting
+0x002993f0	inferred-high		survarium::damage_zone::draw
+0x002a6470	inferred-high	0x001b3d18	survarium::player_equipment_sound_effect::on_player_sound_event
+0x002a6580	inferred-medium	0x001b3dde	survarium::player_equipment_sound_effect::on_pants_rustle
+0x002a6630	inferred-medium	0x001b3e57	survarium::player_equipment_sound_effect::on_backpack_rustle
+0x002a66c0	inferred-medium	0x001b3ec0	survarium::player_equipment_sound_effect::on_torso_rustle
+0x002dd730	inferred-high		survarium::grenade_core::`vcall'{32}
+0x002e7ee0	inferred-medium		survarium::grenade_set_core_cook::translate_query
+0x002ee550	inferred-medium		survarium::artefact_cook::translate_query
+0x002ee8d0	inferred-high		survarium::artefact_core_cook::finish_query
+0x002f8bc0	inferred-high		survarium::collision_geometry::`scalar deleting destructor'
+0x002f8be0	inferred-high		survarium::collision_geometry::~collision_geometry
+0x002f8c30	inferred-high		survarium::collision_geometry::load
+0x002f8fe0	inferred-high		survarium::collision_geometry::set_transform
+0x002f9030	inferred-high		survarium::collision_geometry::get_transform
+0x002fe8b0	inferred-high		survarium::inventory::grenade_slot_for_throw_key
+0x00304220	inferred-medium		boost::function<void (vostok::physics::contact_point const &)>::function<grenade_core's bound on_contact>
+0x003042d0	inferred-medium		boost::detail::function::functor_manager<grenade_core's bound on_contact>::manage
+0x00304370	inferred-high		survarium::damage_type_from_string
+0x00311190	inferred-high		survarium::damage_zone_core_cook::translate_query
+0x00311a60	inferred-medium		survarium::artefact_spring_core::fill_ui_info
+0x00312380	inferred-high		survarium::artefact_lifebone_core::disable_passive_effects
+0x00313200	inferred-high		survarium::artefact_base::tick
+0x00313530	inferred-high		survarium::artefact_base::decrement_amount
+0x00313880	inferred-high		survarium::artefact_base::fill_ui_info
+0x00319e30	inferred-high		survarium::damage_zone_core::on_deserialized
+0x0031b9a0	inferred-high		survarium::generic_anomaly_core::activate_damage_zone
+0x0032a4b0	inferred-high		survarium::body_part_parameters::tick
+0x0033ae80	inferred-high		survarium::artefact_lifebone_core::config::config
+0x00356f70	inferred-medium		vostok::physics::bt_dynamic_rigid_body::bullet_object
+0x003577d0	inferred-high		vostok::physics::bullet_rigid_body::get_linear_velocity
+0x00357830	inferred-high		vostok::physics::bullet_rigid_body::get_angular_velocity
+0x00357890	inferred-high		vostok::physics::bullet_rigid_body::get_transform
+0x003578b0	inferred-high		vostok::physics::bullet_rigid_body::set_transform
+0x0027b770	inferred-medium		survarium::network_client::process_ping
+0x0027b7f0	inferred-medium		survarium::network_client::process_clock_offset
+0x0027b830	inferred-medium		survarium::network_client::process_ports
+0x0027c340	inferred-medium		survarium::network_client::process_players_inputs_of_a_tick
+0x0027c7b0	inferred-medium		survarium::network_client::process_move_own_input
+0x0027c8d0	inferred-medium		survarium::network_client::process_discard_own_input
+0x0027ca30	inferred-medium		survarium::network_client::process_move_own_profile_input
+0x0027cb50	inferred-medium		survarium::network_client::process_discard_own_profile_input
+0x002d10d0	inferred-medium		survarium::game_world_core::event_horizon_hash
+0x002d4640	inferred-medium		survarium::game_world_core::link_game_event_history_item

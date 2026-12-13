@@ -221,6 +221,10 @@
           PKG_CONFIG_PATH = "${pkgs.openssl.dev}/lib/pkgconfig:${pkgs.libopus.dev}/lib/pkgconfig";
           # Where client/bugtrap and client/updater link the C runtime from.
           SKHID_MSVC_LIB = "${msvcLibs}/lib/x86";
+          # srp_offline.exe's C (bundled SQLite: servers/srp/build-offline.sh),
+          # compiled to COFF by mingw's GCC and linked as the MSVC target's, as
+          # the voice DLL's libopus is.
+          SKHID_MINGW32_CC = "${mingw32.stdenv.cc}/bin/i686-w64-mingw32-gcc";
           VOICE_OPUS_LIB_DIR = "${voiceOpusMsvc}/lib";
           # `cargo test --target i686-unknown-linux-gnu` in client-patches/rust
           # links its test binaries against 32-bit glibc with this.

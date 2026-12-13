@@ -9,7 +9,8 @@
 //!
 //! One JSON line per mode-3 recording: `file`, `match_id`, `map_id`, `revisions`, `gens` (`[time, generator,
 //! placed]` at each world where the pair changed, the first world's included), `first_seen` (`[battery, time, x, y,
-//! z]` the first world each battery lies free in).
+//! z, spotted mask]` the first world each battery lies free in, with its HUD mark then: bit 0 team 0, bit 1 team 1),
+//! `first_marked` (`[battery, time, mask]` the first world it lies free with a mark).
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -97,7 +98,8 @@ fn main() -> ExitCode {
         let mut uploads: Vec<&world_check::Upload> = recording.uploads.iter().collect();
         uploads.sort_by_key(|upload| upload.time);
         let mut gens: Vec<(u32, u32, u32)> = Vec::new();
-        let mut first_seen: BTreeMap<usize, (u32, [f32; 3])> = BTreeMap::new();
+        let mut first_seen: BTreeMap<usize, (u32, [f32; 3], u32)> = BTreeMap::new();
+        let mut first_marked: BTreeMap<usize, (u32, u32)> = BTreeMap::new();
         let mut last_time = None;
         for upload in uploads {
             if last_time == Some(upload.time) {
@@ -117,8 +119,11 @@ fn main() -> ExitCode {
                 gens.push((upload.time, gather.seed, placed));
             }
             for (index, battery) in gather.batteries.iter().enumerate() {
-                if let Battery::Free { position, .. } = battery {
-                    first_seen.entry(index).or_insert((upload.time, *position));
+                if let Battery::Free { position, spotted_mask, .. } = battery {
+                    first_seen.entry(index).or_insert((upload.time, *position, *spotted_mask));
+                    if *spotted_mask != 0 {
+                        first_marked.entry(index).or_insert((upload.time, *spotted_mask));
+                    }
                 }
             }
         }
@@ -133,7 +138,11 @@ fn main() -> ExitCode {
             "gens": gens,
             "first_seen": first_seen
                 .iter()
-                .map(|(index, (time, [x, y, z]))| serde_json::json!([index, time, x, y, z]))
+                .map(|(index, (time, [x, y, z], mask))| serde_json::json!([index, time, x, y, z, mask]))
+                .collect::<Vec<_>>(),
+            "first_marked": first_marked
+                .iter()
+                .map(|(index, (time, mask))| serde_json::json!([index, time, mask]))
                 .collect::<Vec<_>>(),
         });
         if writeln!(out, "{line}").is_err() {

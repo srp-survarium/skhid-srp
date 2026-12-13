@@ -655,12 +655,12 @@ of 133, Mamayev Kurgan 3). The client test that settles the press (owner, Chemic
 
 ### Grid: the exact erosion at necks, the capsule's round top and crouch-only floors (A170, 2026-10-30)
 
-`grid.exact_erosion` (A84 item 13) removes a floor when a wall triangle (steep or `dont_walk`, not `walk`), clipped to the band from
+The exact erosion (A84 item 13; `grid.exact_erosion` until S10c step 3, every grid since) removes a floor when a wall triangle (steep or `dont_walk`, not `walk`), clipped to the band from
 feet + step (0.8) to feet + stand (1.8), is nearer than radius - 0.25 x cell (0.3175 m). B12 (the route recheck on the grid the server
 builds, `GridTuning::body()`) found it cuts the Walk links at necks of the players' paths on Mamayev Kurgan: 10 team-0 routes with no way
 (rows 108-111, 116, 117, 122-125), 3 team-1 detours of 250 m (112, 118, 128).
 
-**Root cause.** PROVEN (`a_neck_of_the_exact_erosion`, the audit of N1-N7): at the necks the band's top is met by triangles at head height
+**Root cause.** PROVEN (`a_neck_of_the_exact_erosion`, a report in `crates/mapdata/tests/grid_table.rs` that compared the necks with the Cells erosion, deleted with that erosion in S10c step 3; the audit of N1-N7): at the necks the band's top is met by triangles at head height
 (a beam, a ledge's lip 1.1-1.8 m over the floor) that the capsule does not meet: the capsule is 0.76 m wide with its centre 0.9 m over
 the feet, and LIKELY a round top (default.player; the total height is the capsule's, so the top 0.38 m narrows). The band tested the full radius
 all the way up to the stand height, and a crouched body (1.1 m, `default.player`) fits where a standing one does not. Players pass N1 at

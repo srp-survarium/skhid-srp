@@ -158,6 +158,23 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
+### Public room voting (2026-12-13)
+
+The lobby keeps mixed rooms at caps 5, 10 and 15 plus FFA-only. PLAY
+ranks eligible rooms by human count. The movie identifies bot and PvP
+cards and can offer a loadout change before entering an empty room.
+Public bot rounds reuse the growing roster protocol. The simulation
+and saved worlds are unchanged. Host checks and the movie harness cover
+the new flows. A native multiplayer run and release are outstanding.
+See the [work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
+
+### Keeper items (PR #369)
+
+The Sponge lifecycle and world record live in the safe `sponge` crate.
+The Rust client and server share its parser. Rattle uses the native
+arena implementation. See [the work log](RUST-CLIENT-WORK.md) for the
+test status. A local match recording and corpus run are required before merge.
+
 ### T0 Baseline and handoff
 
 Create this plan and work log, link them from agent instructions and the notes
@@ -361,6 +378,9 @@ Exit: real clients complete matches with the existing server; loss, duplication,
 reorder, sequence wrap, resource exhaustion and teardown checks pass.
 
 ### T5 Match synchronization
+
+[The 0.26g synchronization map](notes/sync_core.md) traces the original client
+and proposes state machines for T5 and T6. Its pacing prototype stayed on #452.
 
 Replace port negotiation, static-info delivery, loading/ready, time correction,
 generations, snapshots, roster events, relays/corrections, hash reports, uploads,

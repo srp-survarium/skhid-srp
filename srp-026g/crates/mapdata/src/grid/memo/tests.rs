@@ -241,7 +241,7 @@ fn every_body_field_is_in_a_memo_key() {
     cap.fastest_walk_cap *= 1.1;
     assert_ne!(digest(&base), digest(&cap), "the game data's fastest walk cap");
     let mut steps = base;
-    steps.jump_air_steps = !steps.jump_air_steps;
+    steps.capsule_steps = !steps.capsule_steps;
     assert_ne!(digest(&base), digest(&steps));
     assert_eq!(digest(&base), digest(&crate::Body::default()));
 }
@@ -320,8 +320,11 @@ fn a_read_set_reads_back_and_holds_only_on_its_floors() {
     let states: Vec<u128> = (0..grid.nx * grid.nz).map(|c| cell_state(&grid, c)).collect();
     let cell_of = grid.cell_of.raw().to_vec();
     // Floors of three cells, two of them next to each other, read in any order and more than once.
-    let (a, b) = (0usize, grid.len() - 1);
-    let next = (0..grid.len()).find(|&f| cell_of[f] == cell_of[a] + 1).expect("a floor in the next cell");
+    // The first floor with a floor in the next cell (the exact erosion leaves the very first one none).
+    let (a, next) = (0..grid.len())
+        .find_map(|f| (0..grid.len()).find(|&g| cell_of[g] == cell_of[f] + 1).map(|g| (f, g)))
+        .expect("a floor in the next cell");
+    let b = grid.len() - 1;
     let reads = super::super::readset::Reads { nodes: vec![b as u32, a as u32, next as u32, a as u32], cells: vec![] };
     let read = ReadSet::of(&grid, &states, None, &reads, None);
     assert_eq!(read.runs.len(), 2, "{:?}", read.runs);

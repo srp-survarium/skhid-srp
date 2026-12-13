@@ -1,0 +1,48 @@
+// 0.11e motion_blur_high.ps. The engine supplies the previous view,
+// the view-space depth, and the object vectors before the first pass.
+#include "common.h"
+#include "gbuffer.h"
+
+float4x4 prev_view_matrix_parameter;
+float3 s_eye_ray_corner;
+float frame_delta_parameter;
+float motion_blur_scale_parameter;
+
+Texture2D t_frame_color;
+Texture2D t_object_motion_vectors;
+
+float2 project_uv(float3 position)
+{
+    float4 clip = mul(m_P, float4(position, 1.f));
+    return (clip.xy * float2(1.f, -1.f) + clip.w) * 0.5f / clip.w;
+}
+
+float4 main(float4 hpos : SV_POSITION, float2 uv : TEXCOORD0) : SV_TARGET
+{
+    float depth = gbuffer_read_frame_depth(uv);
+    float3 ray = float3((1.f - uv * 2.f) * s_eye_ray_corner.xy / s_eye_ray_corner.z, 1.f);
+    float3 position = ray * depth;
+    float3 world = mul(m_V2W, float4(position, 1.f));
+    float3 previous = mul(prev_view_matrix_parameter, float4(world, 1.f)).xyz;
+
+    // 0.26g flags a stationary object in z. It must keep its own zero velocity.
+    float3 motion = t_object_motion_vectors.SampleLevel(s_accumulator, uv, 0).xyz;
+    bool object = dot(motion.xy, motion.xy) + motion.z > 0;
+    float2 velocity = 0.04f * (object ? motion.xy : project_uv(position) - project_uv(previous));
+    float speed = length(velocity);
+    velocity *= min(speed, 0.01f) / (speed + 0.000001f) / max(frame_delta_parameter, 0.00001f);
+
+    // The shipped high pass spans -0.13 through +0.11 in steps of 0.02.
+    // It divides by the interval count (12), including both endpoints.
+    float3 sum = 0;
+    [unroll] for (int i = 0; i <= 12; ++i)
+    {
+        float2 tap = uv + velocity * (motion_blur_scale_parameter * (2 * i - 13) * 0.01f);
+        float tap_depth = gbuffer_read_frame_depth(tap);
+        if (!object && tap_depth < 1.f && tap_depth < depth)
+            tap = uv;
+        sum += t_frame_color.SampleLevel(s_accumulator, tap, 0).rgb;
+    }
+    // This pass replaces the full frame in the 0.26g present target.
+    return float4(sum / 12.f, 1.f);
+}

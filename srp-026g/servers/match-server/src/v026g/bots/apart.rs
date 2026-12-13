@@ -4,7 +4,7 @@
 //! teammate within `apart_m` steps aside, away from him; the drive tests the ground that side with the fight's own step test before it presses the key. Reynolds' separation
 //! (*Steering Behaviors For Autonomous Characters*, GDC 1999) is the same rule as a steering force; here it is one strafe key, since the motor steers by keys.
 
-use super::*;
+use super::{MatchView, PlaceView, kin};
 use crate::v026g::drive::key;
 
 /// A body that moves slower than this stands, m/s.
@@ -354,6 +354,7 @@ const LEAD_MAX_S: f32 = 0.3;
 
 #[cfg(test)]
 mod tests {
+    use super::super::Vec3;
     use super::*;
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {

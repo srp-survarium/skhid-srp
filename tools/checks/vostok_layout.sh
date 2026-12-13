@@ -7,12 +7,15 @@ bash tools/checks/build_content.sh >"$CHECK_WORK/build-content.log" 2>&1 || {
     tail -n 20 "$CHECK_WORK/build-content.log"
     exit 1
 }
-cache=${XDG_CACHE_HOME:-$HOME/.cache}/skhid-release/patches
-layers=(--db "$SKHID_STOCK_DB")
+# The candidate is a delta over the mounted base, including all retired patches.
+use_patches live
+read_patch_list
+cache_base
+layers=(--db "$(players_db)")
 while read -r name _; do
-    [[ $name == resources.db.patch_* ]] || continue
-    layers+=(--patch "$cache/$name")
-done <release/patches.tsv
+    [[ -n $name ]] || continue
+    layers+=(--patch "$PATCH_CACHE/$name")
+done <<<"$LIST"
 candidates=("$CHECK_WORK"/content/resources.db.patch_*)
 [[ ${#candidates[@]} == 1 && -f ${candidates[0]} ]]
 candidate=${candidates[0]}

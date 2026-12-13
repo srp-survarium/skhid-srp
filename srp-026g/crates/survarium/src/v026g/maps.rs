@@ -524,6 +524,9 @@ impl Place {
             Some((prefix, rest)) if reads_as_a_build(prefix) => rest,
             _ => folder,
         };
+        // an early build's weather has a folder of its own, `level_MM_evn` or `level_MM_rain`
+        // (0.11e's `level_03_evn`; `v011w_level_03_evn` ported)
+        let level = level.strip_suffix("_evn").or_else(|| level.strip_suffix("_rain")).unwrap_or(level);
         level
             .strip_prefix("level_")
             .filter(|number| number.len() == 2 && number.bytes().all(|b| b.is_ascii_digit()))
@@ -920,6 +923,12 @@ pub fn world_objects(
                         "anomaly {name}: item {dict_id} is no artefact"
                     )));
                 };
+                if matches!(core, srp_validate::world::Artefact::Sponge | srp_validate::world::Artefact::Rattle)
+                    && (anomaly.get("full_name").and_then(ConfigValue::as_str) != Some("srp/artefact_keeper/pool")
+                        || anomaly.get("artefact_containers").is_some_and(|a| !a.children().is_empty()))
+                {
+                    return Err(ConfigError(format!("anomaly {name}: artefact {dict_id} is exclusive to Keeper")));
+                }
                 // Its uses, which bound an artefact's amount (`Uses`): the game
                 // reads `data.amount` as a 32-bit int (0x3130B9). An item without
                 // the key has no defined uses (the config's `operator[]` 0xF6B10
@@ -960,11 +969,15 @@ pub fn world_objects(
     if damage_zones == 0 && anomalies.is_empty() && of("resupply_zone").next().is_none() {
         return Ok(&NO_WORLD_OBJECTS);
     }
-    Ok(Box::leak(Box::new(Map {
+    let map = Map {
         damage_zones,
         resupply_zones: of("resupply_zone").count(),
         anomalies: Box::leak(anomalies.into_boxed_slice()),
-    })))
+    };
+    if map.artefacts() > 128 {
+        return Err(ConfigError(format!("{} artefacts exceed the world's capacity of 128", map.artefacts())));
+    }
+    Ok(Box::leak(Box::new(map)))
 }
 
 /// A world's game objects when nothing in them was touched, as a game
@@ -988,8 +1001,9 @@ pub fn untouched_objects(held: impl IntoIterator<Item = Held>, map: &Map) -> Vec
             for _ in 0..artefacts.containers {
                 bytes.extend([0, 0xFF, 0, 0, 0, 0]);
             }
-            for _ in artefacts.artefacts {
+            for item in artefacts.artefacts {
                 bytes.extend([0, 0, 0xFF, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+                bytes.extend(item.core.untouched_own());
             }
         }
     }
@@ -1611,6 +1625,9 @@ mod tests {
             ("v021d_level_01/evn_2", 29, Place::Level(1)),
             ("level_03/day_2", 3, Place::Level(3)),
             ("v011e_level_03/day_4", 13, Place::Level(3)),
+            ("v011w_level_03/day_2", 33, Place::Level(3)),
+            ("v011w_level_03_evn/evening_4", 33, Place::Level(3)),
+            ("v011w_level_03_rain/rain_2", 33, Place::Level(3)),
             ("v021d_level_03/rain_4", 10, Place::Level(3)),
             ("v011e_level_04/day_2", 12, Place::Level(4)),
             ("v021d_level_04/day_2", 31, Place::Level(4)),

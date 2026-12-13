@@ -640,6 +640,36 @@ fn fair() -> (Scenario, [Vec3; 3]) {
     (s, items)
 }
 
+/// Timed batteries: in the glance after a battery's message (Station's `look_s`, 2 s), while a mate is in a Station play (he
+/// looks for the battery first, `plays::station`), no new spawner search starts; the bot's own Station play does not count,
+/// a search running goes on, and after the glance the search starts with the mate still there.
+#[test]
+fn in_timed_batteries_a_spawner_search_waits_for_the_mates_at_the_stations() {
+    let (mut s, items) = fair();
+    s.view.mode = Mode::TimedBatteries;
+    s.battery(BatteryState::Free(items[1]));
+    s.battery(BatteryState::Free(items[2]));
+    let spawners = (0..3).map(TargetRef::Spawner).collect::<Vec<_>>();
+    assert_eq!(collects(&s), spawners);
+    s.team.stationed = vec![3];
+    assert_eq!(collects(&s), spawners, "no message: a mate at a station holds nothing");
+    s.team.announced = Some(crate::v026g::bots::know::Announced { placed: 2, at: s.view.clock - 1_900 });
+    assert!(collects(&s).is_empty(), "1.9 s after the message a mate at a station looks first");
+    s.team.stationed = vec![0];
+    assert_eq!(collects(&s), spawners, "its own Station play");
+    s.team.stationed = vec![3];
+    s.current = Some((PlayKind::Collect, TargetRef::Spawner(0), s.view.clock));
+    assert!(collects(&s).contains(&TargetRef::Spawner(0)), "{:?}", collects(&s));
+    s.current = None;
+    // The glance over (2 s after the message), the search starts with the mate still at his station.
+    s.view.clock += 100;
+    assert_eq!(collects(&s), spawners, "2.0 s after the message");
+    // The battery mode has no stations: the rule is timed batteries' alone.
+    s.view.clock -= 100;
+    s.view.mode = Mode::Batteries;
+    assert_eq!(collects(&s), spawners);
+}
+
 /// With the battery cheat off a bot goes only for the batteries its
 /// team knows of; while some are missing it looks at the spawners'
 /// spots (no more bots than batteries missing), a known battery first;
@@ -1009,8 +1039,9 @@ fn a_battery_in_a_pocket_ringed_by_toxic_ground_is_left() {
 }
 
 /// The field's floor with a walled pit at x 30-34, z 18-22, `depth` m
-/// deep. The grid links no jump over 0.6 m, so the pit is a pocket; a
-/// 0.9 m rim is a standing jump out (as pit A's), 3 m none.
+/// deep. The grid links no plain jump over 0.6 m; the rim jumps fly the
+/// client's press (S10c step 3), so a 0.9 m pit is left by a GapJump (no
+/// pocket), and 3 m deep it is a pocket with no way out.
 fn pit_world(depth: f32) -> std::sync::Arc<mapdata::World> {
     use mapdata::{MapData, RayTree, Spawn, Triangle, WalkGrid, WalkerBehaviour};
 
@@ -1128,8 +1159,8 @@ fn a_toxic_crossing_is_weighed_against_the_infection_pool_when_routed() {
 }
 
 /// Cologne CG-11: a battery in a pit no carrier gets out of is no
-/// Collect candidate, and says why; one in a pit with a standing jump
-/// out (pit A's 0.9 m rim) still is.
+/// Collect candidate, and says why; one in a pit 0.9 m deep (pit A's rim),
+/// which the rim jumps' flown press leaves (no pocket), still is.
 #[test]
 fn a_battery_in_a_pocket_no_carrier_leaves_is_not_taken() {
     let scene = |depth: f32| {
@@ -1154,7 +1185,11 @@ fn a_battery_in_a_pocket_no_carrier_leaves_is_not_taken() {
     let rim = scene(0.9);
     let at = Vec3::new(32.0, -0.9, 20.0);
     let stand = rim.tactics.stand_to_take(at).expect("a stand");
-    assert!(rim.cx(0).in_pocket(stand));
+    // 0.9 m deep the rim jumps fly the client's press out (a GapJump, S10c step 3): no pocket, a way out for a carrier too.
+    assert!(!rim.cx(0).in_pocket(stand));
+    let grid = &rim.tactics.world.grid;
+    let out = |l: &&mapdata::OffLink| l.kind == mapdata::LinkKind::GapJump && grid.position(l.from).y < -0.8 && grid.position(l.to).y > -0.1;
+    assert!(grid.off_links().iter().any(|l| out(&l)), "a flown press out");
     assert!(rim.cx(0).escape_known(stand, true));
     assert_eq!(rim.cx(0).take_block(at), None);
     assert_eq!(collects(&rim), vec![TargetRef::Battery(0)]);
@@ -1669,11 +1704,10 @@ fn zone_survey_on_the_real_maps() {
             let Ok(map) = mapdata::MapData::read(&path) else {
                 continue;
             };
-            let world = std::sync::Arc::new(mapdata::World::build_with_links(
+            let world = std::sync::Arc::new(mapdata::World::build(
                 map,
                 mapdata::CELL,
                 defaults.grid_body(),
-                defaults.off_mesh_links(),
             ));
             for team in [0u8, 1] {
                 let Some(spawn) = world.map.spawns.iter().find(|p| p.team == i32::from(team)) else {
@@ -1722,11 +1756,10 @@ fn vector_laboratory_band_batteries_are_reached_without_a_crossing() {
     let dir = crate::v026g::bots::tests::real_maps::dir().expect("set SRP_MAPDATA_DIR");
     let defaults = crate::v026g::bots::tuning::Tuning::default();
     let map = mapdata::MapData::read(&std::path::Path::new(&dir).join("level_07_day_2.mapdata")).unwrap();
-    let world = std::sync::Arc::new(mapdata::World::build_with_links(
+    let world = std::sync::Arc::new(mapdata::World::build(
         map,
         mapdata::CELL,
         defaults.grid_body(),
-        defaults.off_mesh_links(),
     ));
     let mut on_band = 0;
     for (index, spawner) in world.map.battery_spawners.iter().enumerate() {
@@ -1784,11 +1817,10 @@ fn spawner_26_walk_in_on_the_real_map() {
     let dir = crate::v026g::bots::tests::real_maps::dir().expect("set SRP_MAPDATA_DIR");
     let defaults = crate::v026g::bots::tuning::Tuning::default();
     let map = mapdata::MapData::read(&std::path::Path::new(&dir).join("level_07_day_2.mapdata")).unwrap();
-    let world = std::sync::Arc::new(mapdata::World::build_with_links(
+    let world = std::sync::Arc::new(mapdata::World::build(
         map,
         mapdata::CELL,
         defaults.grid_body(),
-        defaults.off_mesh_links(),
     ));
     let at = world.map.battery_spawners[26].item;
     for team in [0u8, 1] {
@@ -2485,7 +2517,6 @@ fn school_pit_battery_is_fetched_with_its_carriers_way_home_out_of_the_cloud() {
         map_file,
         mapdata::CELL,
         defaults.grid_body(),
-        defaults.off_mesh_links(),
         extras,
     ));
     let at = Vec3::new(23.1, 14.0, 111.4);

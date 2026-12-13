@@ -13,10 +13,12 @@ frame uses them: [renderer-026g.md](../docs/notes/renderer-026g.md), sections 4,
 | `fxc.sh` | the compiler, fxc under Wine |
 | `fxc.nix` | fetches and unpacks that compiler from Microsoft's installer |
 | `lights.sh` | `check`: rebuild and compare with the shipped blobs; `build`: blobs for a resources patch |
+| `v011w/`, `v011w.sh` | 0.11e's atmosphere programs from source, for the 0.11 weathers (below) |
 | `sm_4_0/ssao_contact.ps` | exe patch 240's ambient occlusion: 0.69d's contact occlusion (ssao_generate.ps) in 0.26g's SSAO pass, `/D SAMPLES=8` or `16`; written new, not rebuilt from a 0.26g blob |
 | `ao.sh` | `pack`: the content pack `ao-contact` (`ssao_contact.ps` and `ssao_contact_hq.ps`, new families) for `release/content.tsv` |
 | `sm_4_0/aberration.ps`, `overdose_pack.py` | the last post-process pass (aberration, sharpen, grain) as 0.26g draws it, and exe patch 94's overdose while `aberration_parameters.w` carries it; `overdose_pack.py <stock resources.db> <new pack folder>` builds the pack `overdose-view` (the four permutations with the aberration). |
 | `sm_4_0/temporal_antialiasing.ps`, `taa_pack.py` | TAA history resolve and spatial fallback. Build with `tools/dev python3 srp-026g/shaders/taa_pack.py <stock resources.db> <new pack folder>`. |
+| `sm_4_0/present.ps`, `present_pack.py` | Present the 3D scene at window resolution before the HUD. Build with `tools/dev python3 srp-026g/shaders/present_pack.py <stock resources.db> <new pack folder>`. |
 | `sm_4_0/sun_shadow.ps`, `sun_pack.py` | the sun's shadow on the screen, all 32 permutations (renderer-026g.md 4.6): a tent filter of whole texels in place of the game's turned Poisson disc, and a cascade's rim mixed with the next cascade (exe patch 341). Written over the game's program; build the pack `sun-shadow` with `tools/dev python3 srp-026g/shaders/sun_pack.py <stock resources.db> <new pack folder>` (`/D SRP_SHOW=1` or `2` after them for a local look at the cascades or the rims). |
 
 ## The compiler
@@ -71,3 +73,31 @@ the new DXBC. That folder is what `release/build-patch` packs into a resources p
 
 The release manifest lists the ambient occlusion, temporal AA and sun shadow packs. The point and spot
 light variants above are local builds.
+
+## 0.11e's atmosphere programs (`v011w/`, `v011w.sh`)
+
+`v011w/composition_v011w.ps` adapts the 0.11e light resolve to the 0.26g G-buffer and shadow texture.
+`../scripts/v011-weather/make_composition_pack.py` emits this family at all stock composition keys.
+The shader mask and files ship together. The 0.26g adapters for composition, environment probes,
+ambient occlusion, bloom, lens flares, motion blur, temporal AA, aberration and the three post variants use the target
+engine's bindings. `ssao_accumulation_low` and `ssao_accumulation_high` select 16 and 32 taps.
+The target gather keeps the eight highlights from the original's two-output draw. A separate
+sum shader replaces the five additive draws. The lens shader includes the local halo and
+six ghosts found in the 0.11e bytecode. The original source
+comparison below covers the donor programs. Use `../scripts/v011-weather/views.json` and `compare.py` to measure the adapted resolve.
+
+The 0.11 weathers' programs (`../docs/notes/v011-weather.md`). `v011w/` is vostok's 0.10b shader
+sources (`resources/sources/shaders/sm_4_0`, vostok commit 2abd75e36, GPL-3.0 as this repository): the
+four atmosphere programs, the post blend and the headers they include, with 0.11e's changes (the additive
+fog's near fade, the scattering tables' atmosphere; the post's exposure key, shoulder add-back, dark
+desaturation after the tone curve, light scattering in the bloom's place, grading at every quality,
+vignette from quality 2, bokeh at quality 3 only) and a switch `TARGET_026G` for 0.26g's constant layout.
+
+```
+v011w.sh check <0.11e resources.db>               # 48 donor variants including 24 post blends, 4 SSAO and 2 translucency qualities
+v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0.26g (pack v011e-radar-fog)
+```
+
+For 0.26g, `TARGET_026G=1` declares 0.26g's `static_globals` (as `sm_4_0/point_light_accumulator.ps`),
+drops the per-program `near_far_invn_invf` (0.26g has it there) and declares the tables in 0.26g's order;
+the engine finds every other constant and texture by name.

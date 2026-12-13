@@ -32,6 +32,9 @@ USAGE
                                      srp-026g/client-voice/build.sh`)
         [--updater=<updater_skhid.exe>]  defaults to the release build in this repo
         [--torrent-dll=<skhid_torrent.dll>]  defaults to the one beside the updater
+        [--offline-server=<srp_offline.exe>]  the local server of the launcher's
+                                     OFFLINE (../docs/notes/offline-mode.md); without
+                                     it the ZIP has none and OFFLINE says so
                                      (client/updater/build.sh puts it there)
         [--extractor=<7zr.exe>]      defaults to the copy in this repo; it must be
                                      the file the updater is built to run
@@ -111,6 +114,10 @@ WHAT IT WRITES (the overlay mirrors the game's layout)
         the updater unpacks the original game with it when that is missing,
         and runs it only when it is the file whose size and sha256 are
         compiled into the updater. This tool refuses another file.
+    <output>/game/binaries/x86/srp_offline.exe
+        with --offline-server only: the local server the launcher's OFFLINE
+        plays against, which the updater starts (`updater_skhid.exe offline`)
+        and PLAY asks to send the offline bot rewards; unchanged.
     <output>/game/binaries/x86/updater_skhid.url
         the server it asks: --site.
     <output>/game/binaries/x86/updater_skhid.base
@@ -212,6 +219,7 @@ UPDATER_EXE = os.path.abspath(os.path.join(
 # built with (EXTRACTOR in client/updater/logic/src/game.rs; a test here
 # reads them from that file and compares).
 EXTRACTOR_NAME = "7zr.exe"
+OFFLINE_SERVER_NAME = "srp_offline.exe"
 TORRENT_DLL_NAME = "skhid_torrent.dll"
 # What the updater asks of it by name (client/updater/exe/src/libtorrent.rs).
 TORRENT_EXPORTS = (b"skt_version", b"skt_session_new", b"skt_add", b"skt_add_magnet", b"skt_poll", b"skt_dht_put")
@@ -335,6 +343,24 @@ def read_updater(path):
     # for an installer and asks for administrator rights at every start.
     if not any(b"requestedExecutionLevel level=" + quote + b"asInvoker" + quote in data for quote in (b"'", b'"')):
         sys.exit(f"{path}: the updater has no asInvoker manifest")
+    return data
+
+
+def read_offline_server(path):
+    """srp_offline.exe: a 32-bit x86 Windows console program."""
+    try:
+        with open(path, "rb") as exe:
+            data = exe.read()
+    except OSError as e:
+        sys.exit(f"{path}: cannot read srp_offline.exe ({e})")
+    pe = int.from_bytes(data[0x3c:0x40], "little")
+    if (len(data) < 64 or data[:2] != b"MZ" or pe + 94 > len(data)
+            or data[pe:pe + 4] != b"PE\0\0"
+            or int.from_bytes(data[pe + 4:pe + 6], "little") != 0x14c
+            or int.from_bytes(data[pe + 24:pe + 26], "little") != 0x10b
+            or int.from_bytes(data[pe + 22:pe + 24], "little") & 0x2000
+            or int.from_bytes(data[pe + 92:pe + 94], "little") != 3):
+        sys.exit(f"{path}: expected a 32-bit x86 Windows console program")
     return data
 
 
@@ -717,6 +743,7 @@ def main():
     launcher, updater_path, site = True, UPDATER_EXE, None
     extractor_path = EXTRACTOR_EXE
     torrent_dll_path = None
+    offline_server_path = None
     dxvk_path = None
     late_join, revision, required = True, None, None
     downloads = []
@@ -757,6 +784,8 @@ def main():
             updater_path = option[len("--updater="):]
         elif option.startswith("--torrent-dll="):
             torrent_dll_path = option[len("--torrent-dll="):]
+        elif option.startswith("--offline-server="):
+            offline_server_path = option[len("--offline-server="):]
         elif option.startswith("--extractor="):
             extractor_path = option[len("--extractor="):]
         elif option.startswith("--dxvk="):
@@ -769,6 +798,8 @@ def main():
             sys.exit(f"unknown option {option}\n\n{__doc__}")
     if len(args) != 2 or server is None:
         sys.exit(__doc__)
+    if offline_server_path and not launcher:
+        sys.exit("--offline-server goes with the launcher and its updater, which start it (not --no-launcher)")
     source, output = game_root(args[0]), os.path.abspath(args[1])
     # Never into the game: not its folder, nor the install that holds it.
     if inside(output, source) or inside(output, os.path.dirname(source)):
@@ -840,6 +871,8 @@ def main():
             (os.path.join("game", EXE_DIR, L.LAUNCHER_NAME), bytes(launcher_exe)),
             (os.path.join("game", EXE_DIR, L.UPDATER_NAME), read_updater(updater_path)),
             (os.path.join("game", EXE_DIR, TORRENT_DLL_NAME), read_torrent_dll(torrent_dll_path)),
+            *([(os.path.join("game", EXE_DIR, OFFLINE_SERVER_NAME), read_offline_server(offline_server_path))]
+              if offline_server_path else []),
             (os.path.join("game", EXE_DIR, EXTRACTOR_NAME), read_extractor(extractor_path)),
             (os.path.join("game", EXE_DIR, "updater_skhid.url"), (site + "\r\n").encode("ascii")),
             *([(os.path.join("game", EXE_DIR, "updater_skhid.base"), base)] if base else []),

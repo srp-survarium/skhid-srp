@@ -143,6 +143,9 @@ pub struct Game {
     /// Where the rooms offer each map (the lobby's pools), for the wiki's
     /// modes ([`crate::modes`]).
     pub pools: crate::Pools,
+    /// The bots' data files of the maps offered against bots (`GET /bot-data`,
+    /// [`crate::BotData`]), for `srp_offline`.
+    pub bot_data: Arc<crate::BotData>,
 }
 
 /// The longest line of the operator's text: the client's buffers are 64

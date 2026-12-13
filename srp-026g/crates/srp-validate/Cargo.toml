@@ -21,6 +21,10 @@ second-sight = { path = "../second-sight" }
 artefact-hunt-rule = { path = "../artefact-hunt-rule" }
 # Catch the Battery's rule (mode 19): the one definition of its bytes (`Rule::read_back`).
 catch-battery-rule = { path = "../catch-battery-rule" }
+# Client patch 274's recoil: the run's streak after a shot's fields (`recoil::Streak`).
+recoil = { path = "../recoil" }
+# Client patch 59's Sponge: its own fields in a world (`sponge::record`).
+sponge = { path = "../sponge" }
 
 [dev-dependencies]
 survarium = { workspace = true }

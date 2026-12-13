@@ -112,7 +112,7 @@ fn cached_world(project: &str) -> Arc<World> {
         pull_walk: true,
         walker_shapes: true,
     };
-    Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras))
+    Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), extras))
 }
 
 #[test]
@@ -166,7 +166,6 @@ fn drift_on_a_real_match() {
                 map,
                 mapdata::CELL,
                 tuning.grid_body(),
-                tuning.off_mesh_links(),
                 tuning.needs_wall_clearance(),
                 tuning.needs_open_sides(),
             ))

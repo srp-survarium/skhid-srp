@@ -226,7 +226,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/scaleform_thread_command.toml`, `scaleform_thread_command_026g.asm`, `check_scaleform_thread_command_026g.py` | Patch 265 holds a reference to each queued Scaleform thread command until its callback is destroyed. |
 | `rust/patches/src/compound_sweep_stack.toml`, `compound_sweep_stack_026g.asm`, `check_compound_sweep_stack_026g.py` | Patch 268 gives compound convex sweeps 64 frame-local pending-node slots and retains heap growth. |
 | `rust/patches/src/sprint_recoil.rs`, `src/sprint_recoil.toml`, `src/vostok/weapon_animations.rs` | Patch 273: the recoil animations (recoil_horiz, recoil_vert, camerashake_v2) stay on in the stand state's sprint and jump. weapon_core::selected_animations (0x2E10B0) left them out there, and with no weight interpolator the mixer dropped and re-added them whole in one tick, so the eye (bone Item, player+44Ch) jumped 0.44 degrees in pitch and 0.11 in yaw in one frame at every sprint press and release. A lohook at its stand-state test (`weapon_animations.recoil_test`, 0x2E113F) takes the recoil path (0x2E114D) for movement ids 3 and 4. Neither state can fire (fire_pred 0x2E3CB0). Simulation change. |
-| `rust/patches/src/recoil.rs`, `src/recoil.toml`, `src/vostok/recoil.rs`, `../crates/recoil`, `check_recoil_026g.py` | Patch 274: the recoil calculator's shot (0x331C50) and tick (0x331A50) are the `recoil` crate's rule, their whole bodies (lohooks at their starts, out by their own `ret` and `ret 4`). A kick arrives whole whatever the rate of fire (the game lost up to a tick of each), and the controller's way back starts once the weapon could have fired again and `compensation_delay` more, not between the shots of a held trigger. A weapon's `recoil` config may say `compensation_delay`, `kick_time`, `recoil_limit`, `first_shot_recoil_scale`, `first_shot_reset_time`, `aimed_recoil_scale` and `crouch_recoil_scale`: read at weapon_core's constructor after the game's recoil loader (`recoil.loaded`, 0x2DF2AF), kept by the weapon until its destructor (`sights.destroyed`, after patch 206's). The world's recoil state is unchanged. The match server's bots run the same crate. Its check runs every tick and shot of made-up weapons in the patched exe against the rule (needs Unicorn; `../docs/notes/recoil.md`). Simulation change. |
+| `rust/patches/src/recoil.rs`, `src/recoil.toml`, `src/vostok/recoil.rs`, `../crates/recoil`, `check_recoil_026g.py` | Patch 274: the recoil calculator's shot (0x331C50) and tick (0x331A50) are the `recoil` crate's rule, their whole bodies (lohooks at their starts, out by their own `ret` and `ret 4`). A kick arrives whole whatever the rate of fire (the game lost up to a tick of each), and the controller's way back starts once the weapon could have fired again and `compensation_delay` more, not between the shots of a held trigger. A weapon's `recoil` config may say `compensation_delay`, `kick_time`, `recoil_limit`, `side_recoil_limit`, `shake_recoil_limit` (a limit of 0: none, every kick whole), `first_shot_recoil_scale`, `first_shot_reset_time`, `top_`, `left_` and `right_recoil_growth` and their `_limit` (a run's ramp of each drawn kick from the first shot's scale), `aimed_recoil_scale` and `crouch_recoil_scale`: read at weapon_core's constructor after the game's recoil loader (`recoil.loaded`, 0x2DF2AF), kept by the weapon until its destructor (`sights.destroyed`, after patch 206's). A world saves, after a shot's recoil fields, a byte more: where in its run the last shot was, written at serialize's end (`recoil.saved`, 0x3320AB) and read after deserialize's shot fields (`recoil.world_loaded`, 0x332135); srp-validate's `Shot` reads it. The match server's bots run the same crate. Its check runs every tick and shot of made-up weapons in the patched exe against the rule, and saves and loads the streak (needs Unicorn; `../docs/notes/recoil.md`). Simulation change. |
 | `rust/patches/src/dbvt_ray.toml`, `dbvt_ray_026g.asm`, `check_dbvt_ray_026g.py` | Patch 225: btDbvt::rayTestInternal (0xB5CA0), the broadphase walk of every ray test and convex sweep, with its stack on the stack (no btAlignedAlloc, zeroing and free a call) and the boxes in registers: the same leaves to the callback in the same order; its check runs btDbvtBroadphase::rayTest whole in both exes on 3000 made-up trees and rays and 340 deep trees, the patch made to recurse (needs Unicorn) |
 | `rust/patches/src/v021d_render.rs`, `src/v021d_render.toml`, `src/vostok/render_stage.rs`, `src/vostok/effect_compile.rs`, `check_rain_v021d_026g.py` | Patch 130: the ported 0.21 maps render the 0.21 way: effect_wet_surface and effect_rain compile 0.21 twins of their techniques after their own (the wet pass with `wet_surface_v021d.ps`, the drops with `ported/v021d/engine/rain_drop`), and on the scene of a project whose config says `srp_renderer_v021d` the wet pass runs at any shading quality with its twin, the drops with theirs and 0.21d's half-float rain_drops_parameters1.zw; a material with `srp_grass_v021d` takes the 0.21 grass vertex shaders, one with `srp_water_v021d` the 0.21 wave normals; the sky stage's god-rays pass is skipped on that scene; fourteen lohooks; its check runs both compiles whole, the map's sites, the god-rays pass's entry, compile_begin and the water's compile in both exes, 0.21d's drop parameters in its own (needs Unicorn; `../docs/notes/client_patch.md` section 3.82) |
 | `rust/patches/src/material_shaders.rs`, `src/material_shaders.toml`, `src/vostok/names.rs`, `src/vostok/effect_compile.rs`, `check_material_shaders_026g.py` | Patch 221: a material draws with the shaders, textures and constants its own config names: `srp_pixel_shader = { from, to }` swaps the PS family at compile_begin's begin_pass (every material effect), `srp_constants` (float4s by name) are sent at compile_begin's end, `srp_textures` (`{ slot, texture_path }`) bound at an effect class's texture site (the forward water's t_normal_map, in a chain with patch 130's); names a config gives are kept in an arena pool; a material without the keys compiles as before. Ported 0.69d water draws with resource-porter's `forward_water_069d.ps` (pack `water-069d`). Three lohooks; its check runs compile_begin whole and the water's compile to its t_normal_map in both exes (needs Unicorn; `../docs/notes/client_patch.md` section 3.116) |
@@ -249,7 +249,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/first_person_emission.rs`, `src/first_person_emission.toml`, `src/vostok/emission.rs` | Patch 385: what is held in first person glows where it is drawn (`../docs/notes/renderer-026g.md` 6.2, `../docs/notes/client_patch.md` 3.147): the opaque forward stage drew every surface's emission (render_opaque_models 0x1AB5A0) before its `foreground_begin`, so a held gun's glow (the paints' emission maps: the VSS "Firebird", The Ferryman's Toll, the Rem 700 "Soot" and the other glowing paints) came out at the world's projection, off the gun or under it; a lohook at the top of its loop (`emission.surface` 0x1AB685) leaves a first-person surface out of the stage's own call (to 0x1AB727), and one after the stage's `foreground_begin` (`emission.first_person` 0x1ABD96) calls it again for the first person's surfaces alone (`engine_render_opaque_models`), at the first person's projection and depth range; third person and the lobby as before; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
-| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve `temporal-aa@14`; rendering only |
+| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve from `../shaders/taa_pack.py`; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
@@ -304,6 +304,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/vorbis_pcm.toml`, `vorbis_pcm_026g.asm`, `check_vorbis_pcm_026g.py` | Patch 387 packs signed 16-bit mono and stereo samples with SSE2 when both rounding modes are nearest and exceptions are masked. Other formats and modes retain their original conversion. |
 | `vorbis_words_026g.asm`, `check_vorbis_words_026g.py` | Patch 381 builds the left-aligned decoder words in one pass. See [measurements and equivalence](../docs/notes/performance-026g.md#vorbis-decode-codewords-on-school). |
 | `rust/patches/src/vorbis_seek.toml`, `vorbis_seek_026g.asm`, `check_vorbis_seek_026g.py` | Patch 388 skips the seek before a sequential sound buffer refill when an initialized, seekable single-stream decoder is already at the requested nonzero sample. Rewinds and position changes still seek. |
+| `rust/patches/src/offline.rs`, `src/offline.toml`, `src/sign_in_cipher.rs`, `src/vostok/command_line.rs`, `src/vostok/lobby_menu.rs` (`DrawnLobby::tell_offline`), `fields_026g.tsv` (`vostok::core::image command_line`), `../flash/lobby_menu/src/LobbyMenu.as` (`srp_offline`), `../flash/lobby_menu/src/survarium/controls/StatusPanel.as` (`showOffline`), `../flash/lobby_menu/src/survarium/controls/OfflineNotice.as`, `localization/*.tsv` (`st_srp_offline_*`), `check_sign_in_cipher_026g.py`, `../scripts/offline-lobby/` | Patch 389: offline mode, the game's side (`../docs/notes/offline-mode.md` section 3): with `-skhid_offline` on its command line (the engine's own copy, 0xA7DDD0, parsed once at the game's start, `configs.start` order 12, as the engine parts its keys) patch 139 seals the sign-in to `sign_in_cipher::OFFLINE`, not `SKHID`, and at the lobby camera's tick (`lobby_camera.view`, order 4) the lobby movie is told `root.srp_offline()` once a movie: an OFFLINE notice first under the player panel, with the line that only bot matches and private rooms can be played. Without the key nothing changes. Nothing a match computes. `cargo test offline`; `check_sign_in_cipher_026g.py` (Unicorn); `../scripts/offline-lobby/shots.sh` (Ruffle renders); not played |
 | `rust/patches/src/pool_upload.rs`, `src/pool_upload.toml`, `src/vostok/memory.rs` (`upload_range`), `engine_026g.tsv` (`engine_context_update_subresource`) | Patch 277: a static vertex or index buffer's bytes go into its range of the geometry pool with one UpdateSubresource of the chunk's D3D11 buffer (`../docs/notes/client_patch.md` 3.128): the game copied the whole chunk (4 or 1 MiB) into the pool's staging buffer, mapped it for writing, which waits for the GPU, and copied it all back, for every buffer. One lohook at hw_buffer_pool_chunk::allocate_range's commit (`pool_upload.commit` 0x3D3E5A, exit past the copy 0x3D3E8B), under the pool's lock as the game's copy; the chunk marked changed as the game marks it. A model's load, a joining player's kit included, no longer waits for the GPU; the same bytes drawn; nothing a match computes |
 | `rust/patches/src/static_mesh_uv.toml`, `static_mesh_uv_026g.asm`, `sites_026g.tsv` (`static_surface.uv_records`), `check_static_mesh_uv_026g.py` | Patch 356: static_render_surface::load's position and UV records for the streaming factor (0x16EC08..0x16EC5A) two vertices at a time in SSE2, the halves widened exactly in the lanes instead of a call each and a checked push a vertex ("A static surface's UV records, two vertices at a time" below); the same bytes; its check runs the loop in both exes (Unicorn; `tools/check static-mesh-uv`) |
 | `patch_026g.py` (`ENGINE_ARENA`) | Patch 260: the "engine" arena is 512 KiB, not 64 (`../docs/notes/client_patch.md` 3.123). vostok::resources::query_mount_archive (0xE7EF0) takes 3E0h bytes from it for every archive mounted, so resources.db and 63 `resources.db.patch_<n>` files filled it and the next mount ended the game at its start (`not enough memory for arena [engine]`; met 2026-11-29 on a local setup with 63 patch files). The size `mov dword [esp+0D8h],10000h` at 0x13A58 in engine_world's constructor becomes 80000h: room for the 255 patches patch 27 mounts at most, twice over. Built; no check run and not played |
@@ -3645,6 +3646,13 @@ found by the game's lookup (0xEB7C0) and set and cleared by the game's execute (
 dropped exactly for 3 and 5 to 10 on, in a match, else given to add_message with the site's
 arguments, the stack and ebx, esi, edi, ebp as before. **Not run in a game.**
 
+### 59. Sponge and Rattle (unreleased)
+
+Keeper can grant [Sponge](../docs/notes/sponge.md) or
+[Rattle](../docs/notes/rattle.md). Both use the pool from patch 109.
+Sponge bursts on contact and releases a cloud. Rattle makes footsteps
+quieter and silences footsteps and shots while active.
+
 ### 62. One key hides the interface, in a match and in the lobby (the next release's revision)
 
 A player's ask through the owner (2026-10-23): a key that hides the whole interface, in the lobby
@@ -6801,8 +6809,9 @@ or **Maximum**. High extends model/material/grass LOD ranges by 1.5× and
 grass distance from 100 to 150 metres. Maximum selects static model LOD0, material
 LOD0 and grass LOD0. Normal preserves the existing adaptive behavior, including
 the FOV correction. Apply, Cancel and persistence use the native integer
-option and bounded `r_distance_detail` command: 0 Normal (default), 1 High,
-2 Maximum. Textures stream the same in all three (next paragraph).
+option and bounded `r_distance_detail` command. It stores 0 for Normal, 1 for High
+and 2 for Maximum. New profiles start at Maximum. A saved value takes precedence.
+Textures stream the same in all three (next paragraph).
 Hardware mip filtering, frustum and occlusion culling remain active. Maximum
 also removes grass's separate 100-metre cutoff and forces the draw-time grass
 model selector to LOD0; changing only the culling cache did not affect that
@@ -6813,11 +6822,11 @@ High lowers the cull thresholds by 2/3 and draws grass shadows to 37.5 m;
 Normal is unchanged (`docs/notes/client_patch.md`, "Sun shadows").
 Model shadows already took the camera's LOD. The cascades' edges were hard; with patch 341 and the pack
 `sun-shadow` a cascade's rim is mixed with the next cascade (`docs/notes/renderer-026g.md` 4.6).
-The Graphics presets include this row: Ultra selects Maximum; High selects High;
-Minimum, Low and Medium select Normal. Changing this row away from the selected
-preset selects Custom through the native integer-option comparison. The
-option uses the same native integer option and preset loops as the other
-quality rows; Flash only places the stock arrow picker.
+The Minimal graphics preset selects Normal. Low, Medium, High and Ultra select
+Maximum. Manually picking a different value, including High, selects Custom
+through the same native comparison as the other quality rows. Opening Graphics
+preserves the saved choices until the player changes them. The 3D render scale
+stays independent of the preset.
 
 Maximum does not turn texture streaming off and does not keep full texture mip
 chains, as this section said before (corrected 2026-11-12; found by reading the
@@ -7077,6 +7086,95 @@ of them on the project sites the lamps share): `wet_surface.compiled`, `wet_surf
 with `check_rain_v021d_026g.py` (with the 0.21d exe, 0.21d's own drop parameters bit for bit) and the
 patch crate's tests. Not run in a game. It needs the content pack's files and keys in the same
 release.
+
+## The 0.11 weathers render their atmosphere the 0.11 way (patch 350, unreleased)
+
+The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered as 0.11e renders them; (2026-12-11)
+"let's also port v0.11 radar 3 weather variants", "to keep them as close to reality as possible": Vostok Radar
+Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@10`), each drawn so,
+compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the
+sky, skylight and post (`../docs/notes/client_patch.md` section 3.143). The project's profile also selects
+the third deferred composition technique (`v011e-radar-composition@4`). It decodes the native 0.26g albedo and combines the sun and the
+other light buffers in 0.11e's square-root space. Thin surfaces use the original transmission
+term with the environment's sun colour and intensity. The native and London techniques keep their indices.
+
+
+- 0.11e fogs the geometry in two passes of `effect_atmospheric_scattering`: it multiplies the frame by
+  1 - min(depth, D) / D / 10 (blend ZERO, SRC_COLOR), then adds the light the air scatters toward the eye,
+  read from the Rayleigh and Mie tables (ONE, ONE); D is the weather's `atmosphere_inscatter_distance`.
+  0.26g still compiles both (techniques 3 and 4) but draws only technique 5, one pass of another equation.
+- On the scene of a project whose config root has the table `srp_renderer_v011w` (its profile: 0.11e's post
+  material values of the weather, `inscatter_distance` and the filmic curve's eight; edit list
+  `v011w-renderer-1.json`: Vostok (v0.11)'s day, 300 m, evening, 200 m, and rain, 300 m) the geometry stage draws 3 in
+  5's place and, at its god rays' entry, 4: the constants 0.11e sets for it (to_sun_direction_parameter as
+  the geometry pass's (0, 1, 0, 1), inscatter_parameters, s_eye_ray_corner), target 37h
+  and fill_surfaces as stage_atmosphere::execute's own pass. Once a frame; the sky stage never.
+- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@17` gives its
+  file 0.11e's program, compiled from source for 0.26g's layout (`../shaders/v011w.sh`,
+  `scripts/v011-weather/make_fog_pack.py`).
+  Nothing else draws technique 4: no other map changes. The lobby's scene, unmarked projects and every
+  native map draw technique 5 as before.
+- The scattering tables (the 256x128 Rayleigh and Mie targets the sky and the fog read) and the sky are
+  another program each in 0.26g (half the tables' samples, another Rayleigh extinction and scale height;
+  another sky equation). effect_atmospheric_scattering compiles twins of its techniques 0 and 1 after its six
+  (6 and 7: the same passes with the pixel shaders `make_mie_rayleigh_texture_v011w` and `atmosphere_v011w`,
+  the pack's builds of 0.11e's sources), on every map, as patch 130's effects do; on the marked scene the sky
+  stage applies 6 for the tables and 7 for the sky, and gives the tables 0.11e's four scattering multipliers
+  (0.26g sends the sun's intensity in place of the first, rayleighSun: its Rayleigh table came out 0.42 of 0.11e's). The tables are made once and kept while nothing changes;
+  a frame whose look (0.11 or native) is not theirs remakes them.
+- The post: 0.26g's blend has another exposure clamp, an exponential tone curve, an sRGB-coded grading and
+  another vignette, and never sets the filmic constants it still registers. Each of its three blend effects
+  compiles technique 1 with the matching plain, DOF or textured bokeh variant of the 0.11e post
+  blend. On the marked scene whose profile names the curve the post stage applies it and
+  sets filmic_tonemap_packed_parameters_0/1 from the profile, packed as 0.11e: all three of Vostok (v0.11)'s
+  profiles name it (each weather's own curve). Its program is the
+  pack's under the family's plain key (`shaders/masks` lists no define of the new family).
+- The clouds: 0.26g draws them with its own program (fogged by its scattering tables). Each of its four cloud
+  effects compiles twins of its two cloud techniques with 0.11e's programs (`atmosphere_clouds_alpha_blend_v011w`,
+  `atmosphere_clouds_modulate_v011w`, from source, reading 0.26g's vertex shader's outputs); on a marked scene
+  whose profile names the clouds the stage applies them and sets 0.11e's sky_clouds_parameters0/1 (the linear
+  colour, the u tiling, the horizon fade's power and band).
+- The skylight: 0.26g never draws one (stage_ambient_lighting's gate +E4h is zeroed by its constructor and
+  never set). On a marked scene whose profile names the skylight the gate draws it, with 0.11e's program
+  (`skylight_v011w`, the twins of effect_skylight's two techniques, from source), 0.11e's eight
+  skylight_parameters (6 to the vertex shader too) and s_eye_ray_corner, and no depth-stencil bound, as 0.11e
+  draws it. As in 0.11e the environment probes then blend over it (alpha their attenuation): it lights what no
+  probe covers.
+- Sphere and box probes read the original cubes with the alpha diffuse gather and specular mip
+  selection. The authored multipliers stay unchanged. Patch 203 shares the box compiler and draw loop.
+- Patch 240 selects 0.11e's 16- or 32-tap ambient occlusion for this scene. The probes and
+  skylight decode its visibility scale. Quality zero clears to the neutral value.
+- The filmic post gathers bright pixels from the full frame, sums five blurred levels,
+  and adds 0.11e's halo and masked lens ghosts before exposure.
+- Motion blur uses one full-resolution 0.11e velocity gather when enabled. The engine's
+  motion scale, object mask, pause and off switches apply. See `../docs/notes/v011-weather.md`.
+
+**The patch** (the Rust patch `v011w_render`, `rust/patches/src/v011w_render.rs`, the stage's side in
+`vostok/render_stage.rs`, the twins' rounds in `vostok/effect_compile.rs`, shared with patch 130;
+65 lohooks): `atmosphere.geometry_fog` (technique 3 in 5's place), `atmosphere.geometry_fog_applied` (its
+constant, set once its program is bound), `atmosphere.god_rays` (the additive pass; after patch 130's),
+`scattering.compiled`, `scattering.tables_pass`, `scattering.sky_pass` (the twins), `atmosphere.tables_due`,
+`atmosphere.tables_apply`, `atmosphere.tables_constants`, `atmosphere.sky_apply` (the tables and the sky), `post_blend_00/10/11.compiled`
+and `.pass` (the post's twins), `postprocess.blend_apply`, `postprocess.blend_constants` (the post),
+`skylight.compiled`, `skylight.pass_0/1`, `ambient.skylight_gate`, `ambient.skylight_apply`,
+`ambient.skylight_constants` (the skylight), `clouds_<ab>.compiled`, `clouds_<ab>.pass_0/1` (ab 00, 10, 01, 11),
+`atmosphere.clouds_apply`, `atmosphere.clouds_constants` (the clouds), `copy.compiled`, `copy.pass_0`, `postprocess.copy_apply` (0.11e's gamma copy with its post), `material.begin_pass` (0.11e's lamp
+cones for a material with `srp_cone_v011w`: Vostok (v0.11)'s ported/v011w one; the live v0.11-skhid day's ported/v011e
+  one has no key and keeps 0.26g's cones: forward_volume_cone_base_v011w_<vertex input 1-6>; after patch 130's grass),
+`probe_lighting_0001.begin_pass0/1` and `.compiled` (the sphere),
+`bloom.gather`, `.gather_inputs`, `.flare`, `.flare_inputs`, `.combine` and `.compiled`,
+`postprocess.bloom_gather`, `.bloom_combine` and `.flare_target`,
+`motion_blur.pass_0`, `.frame`, `.after_first` and `.compiled`, `postprocess.motion_input`,
+`.motion_apply`, `.motion_target` and `.motion_done`,
+`project.insert`, `project.removed`, `project.destroy` (the map).
+Nothing a match computes. Checked with `check_v011w_render_026g.py` (Unicorn, original and patched exe) and
+the patch crate's tests. Both packs and the profile edit ship with the executable. With main's later renderer: the view depth in 32 bits (patch
+343) is read as a float by 0.11e's programs, as R16_FLOAT was; the sun's shadow (341) is no stage of this patch;
+the filmic profile supplies the grain texture to the three post blends and moves grain ahead of grading.
+The last pass applies the weather's radial aberration. The temporal AA option still controls whether
+the stage runs. On a filmic scene, patch 347 leaves the two stock jitter offsets and the original
+history source in place. The second technique of the temporal effect blends the two samples.
+The other scenes keep their eight offsets and accumulated history.
 
 ## Face choice (patch 123, unreleased)
 
@@ -8293,6 +8391,12 @@ contact program does the same (Cologne's shed grass, 14 % of its light). Renderi
 match computes. Checked with `check_ao_contact_026g.py` (Unicorn; `tools/check ao-contact`) and the
 captures. Not run in a game with a player.
 
+For patch 350 the same compiler appends the two 0.11e techniques after the contact pair.
+Only the scene of a marked Vostok project selects 4 or 5. The lobby, native levels and other
+ports retain their existing selection. The stage still skips accumulation at quality 0.
+At `ssao.clear_full` the neutral red for these scenes is 102/255, since the 0.11e programs
+decode visibility as 2.5 times the sample. See `../docs/notes/v011-weather.md`.
+
 The stage's first pass is drawn only for a frame that reads it (#3651). execute starts with
 decode_position.ps (the stage's +18h effect) into `$user$frame_position_downsampled` (render target 1,
 RGBA16F at half resolution; 0x17D92B..0x17D987), whatever runs after. Three techniques bind the
@@ -8949,9 +9053,11 @@ branch, [esp+13h]): with anti-aliasing off or FXAA nothing changes. `@4` and the
 not run with this patch (they would take their own output as the other jitter sample): the patch and
 `temporal-aa@5` ship in one release. Rendering only: nothing a match computes.
 
-### Signed motion and depth history (`temporal-aa@14`, `render-scale@2`)
+### Signed motion and depth history (patch 347)
 
-Ship both packs with patch 347 and both edits in `patch_026g.py`. `SIGNED_OBJECT_MOTION` selects
+Ship `temporal-aa` and `render-scale` together with patch 347 and both edits in
+`patch_026g.py`. The current pair is pinned in `release/content.tsv`.
+`SIGNED_OBJECT_MOTION` selects
 RGBA16_FLOAT for target 18 (0x163432). Its previous HDR colour format could only
 represent positive motion on the R11G11B10_FLOAT path. Motion blur shares the target.
 `TAA_HISTORY_RGBA` enables all four channels at 0x1D6A71. The resolve stores

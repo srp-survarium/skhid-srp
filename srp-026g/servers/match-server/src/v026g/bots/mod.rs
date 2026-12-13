@@ -138,6 +138,7 @@ mod drive;
 mod facts;
 pub mod fairness;
 mod features;
+mod geom;
 #[cfg(test)]
 pub mod hold_trace;
 mod layers;
@@ -168,9 +169,22 @@ use crate::v026g::drive::half_value;
 use crate::v026g::drive::key;
 use body::Fix;
 use cheats::CheatClock;
-use commander::*;
+use commander::TeamState;
+#[cfg(test)]
+use commander::learn_no_way;
 use control::Driver;
-use drive::*;
+#[cfg(test)]
+use drive::JUMP_HOLD_MS;
+use drive::JumpWatch;
+use drive::Landed;
+use drive::REPLAN_ERROR_M;
+use drive::REPLAN_MOVED_M;
+use drive::drive_tick;
+#[cfg(test)]
+use drive::jumping;
+use drive::unstick_step;
+#[cfg(test)]
+use drive::weave;
 use encode::Decision;
 use encode::Encoder;
 use features::BotFeatures;
@@ -209,7 +223,13 @@ use reflex::Reflex;
 use rng::Rng;
 use route_end::RouteEnd;
 use route_filter::RouteFilter;
-use search::*;
+use search::NO_WAY_KEEP_MS;
+use search::NO_WAY_RETRY_MS;
+use search::Pending;
+use search::SearchMemory;
+use search::Searching;
+use search::TEAM_NO_WAY_KEEP_MS;
+use search::long_kept;
 use sense::RayBudget;
 use signals::Duel;
 use signals::MatchSignals;
@@ -2118,6 +2138,12 @@ impl Bots {
     /// [Gap 8] The map's spawn protection by team (its respawn points' time, ms).
     pub fn set_spawn_protection_ms(&mut self, by_team: [Option<u32>; 2]) {
         self.tracker.set_spawn_protection_ms(by_team);
+    }
+
+    /// Timed batteries: the stations in play, as the minimap shows them from the match's start (the game's own draw from
+    /// the match id: `mapdata::stations::draw`).
+    pub fn set_stations_in_play(&mut self, in_play: view::StationsInPlay) {
+        self.tracker.set_stations_in_play(in_play);
     }
 
     /// [Gap 8] Each bot's enemies that cannot be hurt and until when, by its team's rule (`combat.spawn_protection`,

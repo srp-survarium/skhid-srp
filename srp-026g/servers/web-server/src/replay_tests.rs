@@ -127,6 +127,7 @@ pub(crate) fn quiet_game() -> Game {
         bots: None,
         results: Arc::new(session::v026g::rewards::Results::new()),
         pools: crate::Pools::every_playable(),
+        bot_data: Default::default(),
     }
 }
 
@@ -588,4 +589,60 @@ fn no_other_route_reaches_a_private_file() {
         let answer = get(&web, method, &format!("/resources/{blob}"));
         assert!(answer.starts_with(b"HTTP/1.0 404 Not Found\r\n"), "{method}");
     }
+}
+
+/// `/bot-data`: the list of the bots' data files, one of them from a `Range`, and a 404 for any path not listed (a
+/// file beside the listed ones among them).
+#[test]
+fn bot_data_lists_and_hands_out_only_its_files() {
+    let root = std::env::temp_dir().join(format!("srp-web-bot-data-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(root.join("built")).unwrap();
+    std::fs::write(root.join("level_01_day_4.mapdata"), b"MAP BYTES").unwrap();
+    std::fs::write(root.join("built").join("grid-0123456789abcdef.bin"), b"0123456789").unwrap();
+    std::fs::write(root.join("srp.db"), format!("{SECRET} file")).unwrap();
+    let bot_data = Arc::new(crate::BotData::new(vec![
+        ("level_01_day_4.mapdata".into(), root.join("level_01_day_4.mapdata")),
+        ("built/grid-0123456789abcdef.bin".into(), root.join("built").join("grid-0123456789abcdef.bin")),
+        ("../srp.db".into(), root.join("srp.db")),
+    ]));
+    let web = Web {
+        game: Game {
+            bot_data,
+            ..quiet_game()
+        },
+        ..web(None)
+    };
+
+    let list = String::from_utf8(get(&web, "GET", "/bot-data")).unwrap();
+    let body = list.split_once("\r\n\r\n").unwrap().1;
+    assert!(list.starts_with("HTTP/1.0 200 OK\r\n"), "{list}");
+    assert_eq!(
+        body,
+        "level_01_day_4.mapdata 966c1a2a0aa66c64fdb5325fe43effcb04498049221744e54bff99ba9b450c04 9\n\
+         built/grid-0123456789abcdef.bin 84d89877f0d4041efb6bf91a16f0248f2fd573e6af05c19f96bedb9f882f7882 10\n"
+    );
+
+    let part = get_with(&web, "/bot-data/built/grid-0123456789abcdef.bin", "Range: bytes=4-\r\n");
+    assert!(part.starts_with(b"HTTP/1.0 206 Partial Content\r\n"));
+    assert!(holds(&part, b"Content-Range: bytes 4-9/10\r\nContent-Length: 6\r\n"));
+    assert!(part.ends_with(b"\r\n\r\n456789"));
+    let whole = get(&web, "GET", "/bot-data/level_01_day_4.mapdata");
+    assert!(whole.starts_with(b"HTTP/1.0 200 OK\r\n") && whole.ends_with(b"\r\n\r\nMAP BYTES"));
+
+    for unlisted in ["/bot-data/srp.db", "/bot-data/../srp.db", "/bot-data/built", "/bot-data/", "/bot-data/x"] {
+        let answer = get(&web, "GET", unlisted);
+        assert!(answer.starts_with(b"HTTP/1.0 404 Not Found\r\n"), "{unlisted}");
+        assert!(!holds(&answer, SECRET.as_bytes()), "{unlisted}");
+    }
+    let none = self::web(None);
+    assert!(get(&none, "GET", "/bot-data").starts_with(b"HTTP/1.0 404 Not Found\r\n"));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+fn get_with(web: &Web, target: &str, header: &str) -> Vec<u8> {
+    exchange(
+        web,
+        format!("GET {target} HTTP/1.1\r\nHost: skhid.test\r\n{header}\r\n").as_bytes(),
+    )
 }

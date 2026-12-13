@@ -15,6 +15,7 @@
 //! the page to tint (CSS masks); a faction's emblem and a mode's icon are in
 //! their colours.
 
+use sha2::Digest as _;
 use std::collections::HashMap;
 use std::sync::OnceLock;
 
@@ -93,7 +94,7 @@ fn urls() -> &'static HashMap<&'static str, String> {
         FILES
             .iter()
             .map(|&(path, _, bytes)| {
-                let version: String = openssl::sha::sha256(bytes)[..6]
+                let version: String = sha2::Sha256::digest(bytes)[..6]
                     .iter()
                     .map(|byte| format!("{byte:02x}"))
                     .collect();

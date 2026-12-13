@@ -13,7 +13,10 @@
 //! A macro (`macro_rules`, no more) rather than a list of boxed states: a state is read in the hot path by
 //! name, and the macro keeps the fields, the `Default` and the reset in the one list the compiler checks.
 
-use super::*;
+use super::{
+    Place, artefact_know, body, crossing, dead_links, grenade_threat, guns, lane_draw, plays, reflex, search, stock,
+    stuck, threat, trap_know, traps,
+};
 
 /// What a feature may need to know at the start of a bot's new life.
 pub(super) struct Life {

@@ -154,8 +154,10 @@ OWN_CHECKS = {
     (0x2E3504, 6): "deserialize.fire_queue (patch 115): m_fire_queue_type stored as read when under the fire-queue "
                    "array's count (+5E7h), any more as 0; a world a game wrote holds one of its own queue's types; "
                    "check_deserialize_guards_026g.py",
-    (0x33A51B, 12): "deserialize.grenade_serialize (patch 115): the throw state's serialize writes its set's slot as "
-                    "the stock when the set is a grenade set, no slot (17h) for another item or none, a throw the "
+    (0x33A5AB, 6): "sponge.load (patch 59): the throw state restores the held item from its slot or clears it "
+                   "for 17h. check_sponge_026g.py exercises the actual inventory and throw state together.",
+    (0x33A51B, 12): "deserialize.grenade_serialize (patch 115): the throw state's serialize writes "
+                    "the slot for a grenade set or Sponge, no slot (17h) for another item or none, a throw the "
                     "server refuses (TailGrenadeSet); check_deserialize_guards_026g.py",
     (0x2AC8A6, 8): "effect_presenter.particle_read_room (patch 122): particle_game_effect_presenter::deserialize's "
                    "local list given the presenter's room (32 entries, not six), a capacity, no bytes of the world; "
@@ -215,6 +217,10 @@ OWN_CHECKS = {
                    "tank's m_amount_ms, always written (the players section; srp-validate's OxygenTank reads them); "
                    "technical_skills::OxygenRush's and TankUse's tests and srp-validate's parse",
     (0x33E82F, 7): "technical.tank_load: as technical.tank_save, checked against the stream's end",
+    (0x3320AB, 5): "recoil.saved (patch 274): the run's streak, a byte after a weapon's recoil shot fields "
+                   "(none without a shot), the patch's own for a weapon with recoil keys and 0 for another "
+                   "(srp-validate's Shot reads it); check_recoil_026g.py saves and loads it and fires on from it",
+    (0x332135, 5): "recoil.world_loaded: as recoil.saved, checked against the stream's end",
 }
 CODEC = re.compile(r"::(de)?serialize")
 CODEC_ALSO = {0x32BBC0: "survarium::bullet::bullet (the bullet loader)",

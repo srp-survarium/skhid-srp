@@ -153,7 +153,7 @@ fn gear_5_gets_an_8_v_8_with_15_bots_on_the_map_chosen() {
         .values()
         .find(|running| running.ticket.match_id == ticket)
         .unwrap();
-    assert!(running.server_bots && running.fixed_teams);
+    assert!(!running.server_bots.is_empty() && running.fixed_teams);
     assert_eq!(running.map.map().id, MapId::new(61));
     // The play counts towards no map rotation, and no room has the player.
     assert!(world.account(alice).map_plays.is_empty());
@@ -763,4 +763,32 @@ fn pvb_afk_cooldown_blocks_kicked_account_for_solo_and_bot_rooms_until_expiry() 
     // After 301 s, cooldown expires and Alice can queue PvB again.
     world.advance(Duration::from_secs(301));
     assert_eq!(choose(&mut world, alice, 8, MapId::new(61)), "B2;ok;8;61");
+}
+
+/// Offline (`Profile::Offline`, `srp_offline`): Play, the rooms' and the game's own, enters and makes no public room, the
+/// lobby keeps no permanent room, and the chat says why; Player vs Bots plays as online.
+#[test]
+fn offline_play_enters_no_public_room_and_player_vs_bots_plays() {
+    use survarium::v026g::lobby::rooms::ROOM_PLAY;
+    let mut world = world_with(5);
+    world.core.settings.profile = crate::v026g::Profile::Offline;
+    let alice = world.connect("Alice");
+    let alice_id = world.ids[alice].0;
+    let told = |answer: &[Decoded]| {
+        answer.iter().any(|m| {
+            matches!(m, Decoded::ChatText { body, .. } if body == "Offline: only bot and private rooms are playable.")
+        })
+    };
+    for play in [request::ranking(ROOM_PLAY, 1), request::play(1)] {
+        world.take(alice);
+        world.ask(alice, play);
+        world.advance(Duration::from_secs(1));
+        let answer = world.take(alice);
+        assert!(told(&answer), "{answer:?}");
+        assert_eq!(denial(&answer, 0x2F), None);
+        assert!(world.core.rooms.of(alice_id).is_none());
+        assert_eq!(world.core.rooms.len(), 0, "no public or permanent room");
+    }
+    let (ticket, _) = play_vs_bots(&mut world, alice, 8, MapId::new(61));
+    assert!(world.host.made.locked().iter().any(|(id, _)| *id == ticket));
 }

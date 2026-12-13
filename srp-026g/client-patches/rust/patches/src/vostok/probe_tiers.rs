@@ -252,16 +252,20 @@ pub fn probe_at_next(ctx: &Context<'_>) -> LoopProbe {
     }
 }
 
-/// The probe and its pass at `env_probes.technique`, with the effect's index.
-pub fn technique_at(ctx: &Context<'_>) -> (LoopProbe, u32) {
+/// Effect index at `env_probes.technique`, shared by the alpha and tiered draws.
+pub fn effect_index(ctx: &Context<'_>) -> u32 {
+    ctx.reg(Reg::Edx)
+}
+
+/// The current local probe at `env_probes.technique`.
+pub fn probe_at_technique(ctx: &Context<'_>) -> LoopProbe {
     let frame = frame(ctx, LoopSite::Technique);
     // SAFETY: as `probe_at_next`; [esp+10h] the probe the loop draws.
-    let probe = unsafe {
+    unsafe {
         let probe = frame.probe().expect("the probe drawn");
         let marker = frame.scene_view().expect("the frame's scene view").mie_fog_base_height().read_volatile();
         LoopProbe { marker, index: frame.probe_index().read_volatile(), radius: probe.radius().read_volatile(), address: probe.address() }
-    };
-    (probe, ctx.reg(Reg::Edx))
+    }
 }
 
 /// A probe's radii as the render probe holds them: what set_properties made of

@@ -115,7 +115,9 @@ by anyone; its first spotter in its life gets event 19. Traps are not spottable.
 
 - The bots press the spot key only at an enemy, and again only after 15 s: a mark lasts 10 s, so it is off for 5 s
   of every 15; they never spot a battery (event 19).
-- `plays/station.rs` waits at every station of a map; only the drawn ones are active.
+- `plays/station.rs` waits only at the stations in play (the minimap's, by the game's draw; every station on map data
+  before version 9), and times the wait from the rule's next mark (start + period x (batteries so far + 1), give or
+  take the variation), not from the rule's due time, which no HUD shows.
 - `tactics.rs`'s spawn area of 20 m is a guess: protection is the point's 6 s and, in the battery modes, the base
   zone's own shape (in the players' resources.db only).
 - The same as the client: the respawn flags, tickets and points read from the world, the kit choice for the next

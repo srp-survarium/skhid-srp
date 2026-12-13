@@ -833,7 +833,7 @@ pub(crate) mod tests {
         tris.push(Triangle { v: [Vec3::new(20.0, 2.0, 0.0), Vec3::new(24.0, 4.0, 4.0), Vec3::new(20.0, 2.0, 4.0)], walker: WalkerBehaviour::BySlope });
         tris.extend(floor(24.0, 0.0, 26.0, 8.0, 4.0));
         tris.extend(floor(10.0, 6.0, 24.0, 8.0, 4.0));
-        let grid = WalkGrid::build_with_links(&tris, [0.0, -1.0, 27.0, 9.0], 0.25, Body::default(), mapdata::OffMeshLinks::Gaps);
+        let grid = WalkGrid::build(&tris, [0.0, -1.0, 27.0, 9.0], 0.25, Body::default());
         let drop = grid
             .off_links()
             .iter()

@@ -156,7 +156,17 @@ pub fn run_on(
     stop: &AtomicBool,
 ) -> io::Result<()> {
     let relays = udp_transport::relay::Relays::from_env()?;
-    run_on_with_replays(socket, registry, store, results, relays, stop, None, bot_tuning_from_env()?)
+    run_on_with_replays(
+        socket,
+        registry,
+        store,
+        results,
+        relays,
+        stop,
+        None,
+        bot_tuning_from_env()?,
+        super::Folders::from_env(),
+    )
 }
 
 /// `SRP_BOT_TUNING`, parsed, with the admin page's changes (`SRP_BOT_ADMIN_TUNING`, [`LiveTuning`]): a file the server
@@ -200,8 +210,9 @@ pub fn run_on_with_replays(
     stop: &AtomicBool,
     replays: Option<Arc<Replays>>,
     bot_tuning: Arc<LiveTuning>,
+    folders: super::Folders,
 ) -> io::Result<()> {
-    let mut settings = Settings::from_env(bot_tuning);
+    let mut settings = Settings::with_folders(bot_tuning, folders);
     if let Some(record) = settings.record.as_mut() {
         record.replays = replays.map(Desk);
     }
@@ -649,6 +660,7 @@ fn run_bot_worker(ctx: BotWorkerCtx, rx: mpsc::Receiver<BotCmd>) {
             if let Some(formed) = ctx.registry.formed(game.id) {
                 game.sync_roster(formed, now);
             }
+            game.refresh_held_places(&ctx.registry);
             for account_id in ctx.registry.take_removals(game.id) {
                 game.remove_by_admin(account_id, now);
             }
@@ -1282,6 +1294,7 @@ impl Server {
             if let Some(formed) = self.registry.formed(game.id) {
                 game.sync_roster(formed, now);
             }
+            game.refresh_held_places(&self.registry);
             for account_id in self.registry.take_removals(game.id) {
                 game.remove_by_admin(account_id, now);
             }

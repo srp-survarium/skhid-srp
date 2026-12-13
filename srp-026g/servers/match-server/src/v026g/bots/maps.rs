@@ -313,7 +313,7 @@ pub struct Maps {
     /// each load.
     built: Option<PathBuf>,
     keep: usize,
-    /// The grids' body and off-mesh links: the server's tuning (`SRP_BOT_TUNING`, read once at its start), which
+    /// The grids' body: the server's tuning (`SRP_BOT_TUNING`, read once at its start), which
     /// every match of the server runs on. A grid is the map's, shared by every match on it.
     grid: GridTuning,
     /// Whether the grids get their table of wall clearances ([`Tuning::needs_wall_clearance`] of the server's tuning).
@@ -472,8 +472,8 @@ impl Maps {
     pub fn built_file_names_algo2(&self, project: &str, src_grid: u128) -> Result<[String; 3], String> {
         let dir = self.dir.as_ref().ok_or("no mapdata folder")?;
         let (map, map_file) = read_map(&dir.join(mapdata::format::file_name(project)))?;
-        let (body, links) = (self.grid.body(), self.grid.off_mesh_links());
-        let grid_key = World::map_grid_key_algo2(&map, &map.walker_triangles(), map_file, mapdata::CELL, body, links, src_grid);
+        let body = self.grid.body();
+        let grid_key = World::map_grid_key_algo2(&map, &map.walker_triangles(), map_file, mapdata::CELL, body, src_grid);
         let sight_key = map.bullet_mesh().key();
         let tactics_key = TacticsBase::key(map_file, grid_key, Self::marking());
         Ok([
@@ -910,7 +910,7 @@ fn read_map(path: &Path) -> Result<(MapData, u64), String> {
 /// (another project). [grid-key-inputs] `_map_file`, the digest of the whole file's bytes ([`read_map`]), is the tactics' key's
 /// only: the grid's holds what the grid reads of the file (`MapData::grid_inputs_digest`).
 fn grid_key(map: &MapData, walker: &[mapdata::Triangle], _map_file: u64, grid_tuning: &GridTuning) -> u64 {
-    World::map_grid_key(map, walker, mapdata::CELL, grid_tuning.body(), grid_tuning.off_mesh_links())
+    World::map_grid_key(map, walker, mapdata::CELL, grid_tuning.body())
 }
 
 /// Reads one map, takes or builds its grid and tree, and builds its
@@ -979,8 +979,6 @@ fn build(
         stage::set("the grid key");
         let (cell, body) = (mapdata::CELL, grid_tuning.body());
         let walker = map.walker_triangles();
-        // With the gap links when the server's tuning has them (`GridTuning::gap_links`).
-        let links = grid_tuning.off_mesh_links();
         let grid_key = grid_key(&map, &walker, map_file, grid_tuning);
         stage::set("the grid");
         let mut memo_run = None;
@@ -1004,11 +1002,11 @@ fn build(
                         // [incremental grids] With a pre-build's job memo, the build takes the jobs whose keys it has; the grid is
                         // the full build's ([`GridMemo`]).
                         let (grid, stats) = match grid_memo {
-                            None => World::map_grid_with_stats(&map, &walker, cell, body, links),
+                            None => World::map_grid_with_stats(&map, &walker, cell, body),
                             Some(grid_memo) => {
-                                let global = World::memo_global(&map, &walker, map_file, cell, body, links);
+                                let global = World::memo_global(&map, &walker, map_file, cell, body);
                                 let mut memo = grid_memo.memo(global);
-                                let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, links, &mut memo);
+                                let (grid, stats) = World::map_grid_memo(&map, &walker, cell, body, &mut memo);
                                 memo_run = Some(MemoRun::of(&memo, grid_memo.folder(global)));
                                 (grid, stats)
                             }
@@ -2211,11 +2209,11 @@ pub(crate) mod tests {
         let done = prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap();
         assert_eq!(done.len(), 1);
         assert!(done[0].made.grid == Source::Built && done[0].made.sight == Source::Built && done[0].made.tactics == Source::Built);
+        let mapdata = crate::v026g::Mapdata { dir: dir.clone(), built: Some(built.clone()) };
         let server = crate::v026g::parse_mapdata_dir(
-            dir.to_str(),
+            Some(mapdata),
             KEEP as u32,
             AT_ONCE as u32,
-            built.to_str(),
             &tuning,
             AtLoad::Refuse,
         )
@@ -2349,12 +2347,21 @@ pub(crate) mod tests {
         let tuning = crate::v026g::bots::tuning::Tuning::default();
         let store = || crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, Some(built.clone()), &tuning, AtLoad::Build);
         prebuild(store, &[project.to_owned()], Duration::from_secs(10)).unwrap();
+        // The exe's jump cap (1.05 m) for the clients' 0.998: another body, so other keys.
+        let exe_cap = crate::v026g::bots::tuning::Positive::of(mapdata::Body::default().max_jump);
         let other = crate::v026g::bots::tuning::Tuning {
-            grid: GridTuning { client_numbers: false, gap_links: false, ..GridTuning::default() },
+            grid: GridTuning { jump_cap_m: exe_cap, ..GridTuning::default() },
             ..Default::default()
         };
         let server =
-            crate::v026g::parse_mapdata_dir(dir.to_str(), KEEP as u32, AT_ONCE as u32, built.to_str(), &other, AtLoad::Refuse).unwrap();
+            crate::v026g::parse_mapdata_dir(
+                Some(crate::v026g::Mapdata { dir: dir.clone(), built: Some(built.clone()) }),
+                KEEP as u32,
+                AT_ONCE as u32,
+                &other,
+                AtLoad::Refuse,
+            )
+            .unwrap();
         let started = Instant::now();
         let reason = loop {
             match server.get(project) {
@@ -2379,7 +2386,14 @@ pub(crate) mod tests {
             }
         }
         let local =
-            crate::v026g::parse_mapdata_dir(dir.to_str(), KEEP as u32, AT_ONCE as u32, built.to_str(), &other, AtLoad::Build).unwrap();
+            crate::v026g::parse_mapdata_dir(
+                Some(crate::v026g::Mapdata { dir: dir.clone(), built: Some(built.clone()) }),
+                KEEP as u32,
+                AT_ONCE as u32,
+                &other,
+                AtLoad::Build,
+            )
+            .unwrap();
         wait_ready(&local, project, Duration::from_secs(10));
         assert_eq!(local.made(project).map(|made| made.grid), Some(Source::Built));
         let _ = std::fs::remove_dir_all(dir);
@@ -2414,11 +2428,10 @@ pub(crate) mod tests {
         assert!(!Arc::ptr_eq(&day.world.sight, &evening.world.sight));
         // A shared grid is the grid the project builds on its own.
         let defaults = crate::v026g::bots::tuning::Tuning::default();
-        let alone = World::build_with_links(
+        let alone = World::build(
             tiny_map("tiny/rain_4"),
             mapdata::CELL,
             defaults.grid_body(),
-            defaults.off_mesh_links(),
         );
         assert_eq!(rain.world.grid.digest(), alone.grid.digest());
         assert_eq!(rain.world.sight.digest(), alone.sight.digest());
@@ -2431,7 +2444,9 @@ pub(crate) mod tests {
     fn the_grids_are_built_as_the_servers_tuning_says() {
         let dir = temp_dir("tuned-grid");
         tiny_map("tiny/day_4").write(&dir.join(mapdata::format::file_name("tiny/day_4"))).unwrap();
-        let grid_tuning = GridTuning { client_numbers: false, gap_links: false, ..GridTuning::default() };
+        // The exe's jump cap (1.05 m) for the clients' 0.998: another body, so another grid.
+        let exe_cap = crate::v026g::bots::tuning::Positive::of(mapdata::Body::default().max_jump);
+        let grid_tuning = GridTuning { jump_cap_m: exe_cap, ..GridTuning::default() };
         assert_ne!(grid_tuning, GridTuning::default());
         let wait = Duration::from_secs(10);
         let tuned = wait_ready(
@@ -2439,11 +2454,10 @@ pub(crate) mod tests {
             "tiny/day_4",
             wait,
         );
-        let alone = World::build_with_links(
+        let alone = World::build(
             tiny_map("tiny/day_4"),
             mapdata::CELL,
             grid_tuning.body(),
-            grid_tuning.off_mesh_links(),
         );
         assert_eq!(tuned.world.grid.digest(), alone.grid.digest());
         let default = wait_ready(&Maps::configured(Some(dir.clone()), KEEP, AT_ONCE, None, GridTuning::default()), "tiny/day_4", wait);
@@ -2463,7 +2477,7 @@ pub(crate) mod tests {
         let tuning = crate::v026g::bots::tuning::Tuning::default();
         let (wall_clearance, open_sides) = (tuning.needs_wall_clearance(), tuning.needs_open_sides());
         let bench =
-            World::build_with_extras(tiny_map("tiny/day_4"), mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras());
+            World::build_with_extras(tiny_map("tiny/day_4"), mapdata::CELL, tuning.grid_body(), tuning.grid_extras());
         // Built by the store, then read back from its built file by a second store.
         for _ in 0..2 {
             let store = Maps::configured_for(
@@ -2503,7 +2517,7 @@ pub(crate) mod tests {
         for project in projects.split(',').filter(|p| !p.is_empty()) {
             let path = dir.join(mapdata::format::file_name(project));
             let map = MapData::from_bytes(&std::fs::read(&path).expect("map file")).expect("map");
-            let bench = World::build_with_extras(map, mapdata::CELL, tuning.grid_body(), tuning.off_mesh_links(), tuning.grid_extras());
+            let bench = World::build_with_extras(map, mapdata::CELL, tuning.grid_body(), tuning.grid_extras());
             let store = Maps::configured_for(Some(dir.clone()), KEEP, AT_ONCE, None, tuning.grid.clone(), wall_clearance, open_sides, AtLoad::Build);
             let served = wait_ready(&store, project, Duration::from_secs(1800));
             let (a, b) = (bench.grid.digest(), served.world.grid.digest());
@@ -2763,14 +2777,12 @@ pub(crate) mod tests {
     #[test]
     fn a_real_map_loads() {
         let Some(dir) = real_dir() else { return };
-        // [A364 C2 rows 11/12] With the rim jumps off: their flights are the pre-build's (the grids ship built, the 2f package), a
-        // map's live build with them is many minutes; the rim pass has its own tests (`mapdata::grid::rim`).
-        // The store builds the grid here: no prebuilt grid of this body is read (a `built` folder of the shipped grids holds the
-        // rim jumps' body, under another key, and none tracks the builder in use), so the wait covers the full build. Measured at
-        // 1140 s and 1181 s on 2026-11-21 (two clean runs, both passing but for the old 300 s limit); 3600 s keeps a margin
-        // of about 3x for a loaded machine.
+        // The server's own tuning: a `built` folder of the shipped grids holds this body's grid under its key, and the store
+        // reads it; with none there the store builds it, rim jumps and all (the shipped grids' flights, the 2f package), and the
+        // wait covers that full build. Measured without the rim jumps at 1140 s and 1181 s on 2026-11-21 (two clean runs); the
+        // rim pass adds its flights to that.
         let built = dir.join(BUILT_DIR);
-        let maps = Maps::configured(Some(dir), KEEP, AT_ONCE, Some(built), GridTuning { rim_jumps: false, ..GridTuning::default() });
+        let maps = Maps::configured(Some(dir), KEEP, AT_ONCE, Some(built), GridTuning::default());
         let world = wait_ready(&maps, "level_01/day_4", Duration::from_secs(REAL_MAP_BUILD_LIMIT_S))
             .world
             .clone();
@@ -3167,7 +3179,7 @@ pub(crate) mod tests {
         assert!(why.contains("is not this binary's"), "names that match that SRC_GRID are refused too: {why}");
         // Another tuning (a grid switch flipped): refused.
         let mut other = tuning.clone();
-        other.grid.gap_links = !other.grid.gap_links;
+        other.grid.press_rest_centre = !other.grid.press_rest_centre;
         let other_store = crate::v026g::bot_maps(dir.clone(), KEEP, AT_ONCE, None, &other, AtLoad::Refuse);
         assert_ne!(other_store.built_file_names_algo2(project, src_grid).unwrap()[0], then[0], "the switch is in the key");
         let why = relabel_plan(&other_store, &listing, &projects, src_grid).unwrap_err();

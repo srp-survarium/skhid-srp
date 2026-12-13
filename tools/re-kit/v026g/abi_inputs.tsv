@@ -1345,12 +1345,12 @@ va	name	location	role	basis
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	EAX	memory	observed
 0x001539d0	vostok::memory::doug_lea_allocator::free_impl	entry ESP+4	pointer it clears	observed
 0x00153de0	vostok::render::scene::update_streaming_texture_parameters	ECX	scene receiver	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+4	scene receiver	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+8	matrix pointer	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+12	by-value eye float3 start; occupies stack+12,+16,+20	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+24	integer input A	inferred
-0x00154020	vostok::render::scene::process_streaming	stack+28	integer input B	inferred
-0x00154a00	vostok::render::scene::process_ready_streaming_textures	stack+4	scene receiver	inferred
+0x00154020	vostok::render::scene::process_streaming	stack+4	scene (EDI at 0x154033)	observed
+0x00154020	vostok::render::scene::process_streaming	stack+8	matrix pointer passed through to the worker at 0x154974	observed
+0x00154020	vostok::render::scene::process_streaming	stack+12	by-value eye XYZ, passed to the next worker at 0x15497C (measured in captures)	observed
+0x00154020	vostok::render::scene::process_streaming	stack+24	window width (0x13D444 to worker+BC)	observed
+0x00154020	vostok::render::scene::process_streaming	stack+28	window height (0x13D443 to worker+C0)	observed
+0x00154a00	vostok::render::scene::process_ready_streaming_textures	stack+4	scene (EBP at 0x154A05)	observed
 0x00154c30	vostok::render::scene::on_textures_loaded	ECX	scene receiver	inferred
 0x00154c30	vostok::render::scene::on_textures_loaded	stack+4	query result reference	inferred
 0x00154c30	vostok::render::scene::on_textures_loaded	stack+8	owned texture handle	inferred
@@ -1888,10 +1888,10 @@ va	name	location	role	basis
 0x001acf30	vostok::render::stage_screen_space_reflections::accumulate_models_local_reflections	stack+4	reflection stage receiver	inferred
 0x001acf30	vostok::render::stage_screen_space_reflections::accumulate_models_local_reflections	EAX	model list	inferred
 0x001ad3e0	vostok::render::stage_screen_space_reflections::execute	ECX	reflection stage receiver	inferred
-0x001ad830	vostok::render::stage_rain::stage_rain	ESI	rain stage receiver	inferred
-0x001ad830	vostok::render::stage_rain::stage_rain	ECX	renderer	inferred
-0x001ad830	vostok::render::stage_rain::stage_rain	EAX	renderer context	inferred
-0x001adb00	vostok::render::stage_rain::execute	ECX	rain stage receiver	inferred
+0x001ad830	vostok::render::stage_rain::stage_rain	ESI	rain stage receiver	observed
+0x001ad830	vostok::render::stage_rain::stage_rain	ECX	renderer	observed
+0x001ad830	vostok::render::stage_rain::stage_rain	EAX	renderer context	observed
+0x001adb00	vostok::render::stage_rain::execute	ECX	rain stage receiver	observed
 0x001ae200	vostok::render::backend::flush_rt_views	EDI	backend receiver	observed
 0x001ae3b0	vostok::render::stage_apply_distortion::execute	ECX	apply-distortion stage receiver	inferred
 0x001aeb50	vostok::render::stage_volume_fog::execute	ECX	volume-fog stage receiver	inferred
@@ -3126,7 +3126,7 @@ va	name	location	role	basis
 0x002f84c0	survarium::usable_object::deserialize_usable_object	EDI	reader	inferred
 0x002f8510	survarium::usable_object::post_deserialize_resolve	ECX	usable_receiver	inferred
 0x002f8510	survarium::usable_object::post_deserialize_resolve	ESI	world	inferred
-0x002f8c30	survarium::collision_geometry::load	stack+4	config (binary_config_value by value, 8 bytes)	observed
+0x002f8c30	survarium::collision_geometry::load	stack+4	the geometry (24h bytes, vtables 0xA13428/0xA13454; its +1Ch written at 0x2F8D19)	observed
 0x002fc4b0	survarium::inventory::inventory	EAX	inventory_storage	inferred
 0x002fc560	survarium::inventory::`scalar deleting destructor'	ECX	inventory receiver	inferred
 0x002fc560	survarium::inventory::`scalar deleting destructor'	stack+4	deallocation flags bit0	inferred
@@ -4249,7 +4249,7 @@ va	name	location	role	basis
 0x003d6fd0	vostok::render::compare	ECX	left record pointer	observed
 0x003d6fd0	vostok::render::compare	EDX	right record pointer	observed
 0x003d7170	vostok::render::res_effect::~res_effect	ECX	res_effect owner	observed
-0x003d7230	vostok::render::res_effect::apply_pass	EAX	effect receiver; selected technique and its first pass	observed
+0x003d7230	vostok::render::res_effect::apply_pass	EAX	effect receiver; it applies the first pass (the technique record +8, 0x3D724E..0x3D7251) of the technique at +5620h	observed
 0x003d72b0	vostok::render::res_effect::get_max_used_texture_dimension	entry ESP+4	res_effect owner	observed
 0x003d72b0	vostok::render::res_effect::get_max_used_texture_dimension	entry ESP+8	width dword output pointer	observed
 0x003d72b0	vostok::render::res_effect::get_max_used_texture_dimension	entry ESP+12	height dword output pointer	observed
@@ -4366,8 +4366,8 @@ va	name	location	role	basis
 0x003dc790	vostok::render::binary_shader_source::~binary_shader_source	ECX	binary_shader_source receiver	inferred
 0x003dc7f0	vostok::render::binary_shader_source::`scalar deleting destructor'	ECX	binary_shader_source receiver	inferred
 0x003dc7f0	vostok::render::binary_shader_source::`scalar deleting destructor'	stack+4	deletion flags bit0	inferred
-0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	stack+4	continuation payload	inferred
-0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	stack+8	results/query-result record	inferred
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	stack+4	continuation payload	observed
+0x003dc950	vostok::render::shader_binary_source_cook::converted_shader_loaded	stack+8	results/query-result record	observed
 0x003dcb90	vostok::render::shader_binary_source_cook::translate_query	ECX	cook receiver retained in callback binding	inferred
 0x003dcb90	vostok::render::shader_binary_source_cook::translate_query	stack+4	query result object	inferred
 0x003dd0d0	vostok::render::shader_binary_source_cook::delete_resource	stack+4	shader resource to delete	inferred
@@ -5478,7 +5478,7 @@ va	name	location	role	basis
 0x00339630	survarium::bullet_manager::explode	entry ESP+8	the blast's centre (float3*: a grenade's transform +30h, a trap's +1D0h)	observed
 0x00339630	survarium::bullet_manager::explode	entry ESP+12	the hit initiator (the thrower's +324h)	observed
 0x00339630	survarium::bullet_manager::explode	at 0x339853	each bone's hit (vtable+24h, base_player::hit 0x2D9A60): the damage, then the piercing fld1, 1.0 (hit_info +38h, which hit_body_part 0x2E5099 hands hit_by_type as P): a blast passes every armour of 1 or less (D x (1 - clamp(A - 1, 0, 1)))	observed
-0x00339630	survarium::bullet_manager::explode	hit record	hit +20h = [splash] (a hit_inflictor, slot 0 0x300040: no bullet), the hit's initiator = [[splash]+8], hit +40h = [[splash]+0Ch] (the grenade or trap set), piercing 1.0 (0x339853)	observed
+0x00339630	survarium::bullet_manager::explode	hit record at 0x339853	hit +20h = [splash] (a hit_inflictor, slot 0 0x300040: no bullet), the hit's initiator = [[splash]+8], hit +40h = [[splash]+0Ch] (the grenade or trap set), piercing 1.0 (0x339853)	observed
 0x003393f0		EAX	the ray (float3*): from the blast to the point it reaches for, its length the trace's	observed
 0x003393f0		entry ESP+4	the bullet manager (+98h the physics world it traces, +94h the materials)	observed
 0x003393f0		entry ESP+8	the blast's centre (float3*), where the trace starts	observed
@@ -5675,7 +5675,6 @@ va	name	location	role	basis
 0x00157730	vostok::render::register_samplers	0x1577DE..0x157860	s_base: filter 21 MIN_MAG_MIP_LINEAR, wrap U/V/W, mip bias and min LOD 0, max LOD FLT_MAX	observed
 0x00176bd0	vostok::render::stage_gbuffer::stage_gbuffer	receiver+0x64	technique base, 0 (0x176BFD); render_models adds the quality bit (0x1774B9)	observed
 0x001773c0	vostok::render::stage_gbuffer::render_models	stage+0x40	the smoothness_multiplier host (name 0x9F30D8): scene_view+2DCh when options [0x2260498]+E8h is 0, else 1.0 (0x177575..0x1775B7)	observed
-0x003d7230	vostok::render::res_effect::apply_pass	selected technique+8	always the first pass (0x3D724E..0x3D7251)	observed
 0x003d79d0	vostok::render::shader_constant_table::parse_constant_buffer	reflected variable desc+12 bit 1	the USED flag (0x3D7A68); an unused variable gets no record (0x3D7A70)	observed
 0x0034e020	vostok::render::environment_sun_direction	EAX	environment record (callers pass scene_view+118h): azimuth degrees +40h, altitude degrees +44h	observed
 0x0034e020	vostok::render::environment_sun_direction	ESI	output float3, normalized (cos az cos alt, -sin alt, sin az cos alt): the direction light travels; written at 0x34E0CD..0x34E0E5	observed
@@ -5867,7 +5866,7 @@ va	name	location	role	basis
 0x002e5d80	survarium::default_game_effect_time_calculator::calculate	ESP+12	previous simulation milliseconds	verified
 0x002e5d80	survarium::default_game_effect_time_calculator::calculate	ESP+16	current simulation milliseconds	verified
 0x002da790	survarium::base_player::remove	player+33Fh	temporary insertion flag cleared at 0x2DA79D; insert sets it at 0x2DA869. Not in base_player serialize/deserialize (alive +33Ch is); must not gate Medic recipient selection.	observed
-0x00313300	survarium::artefact_base::action	patched entry	patch 54 fire_kind fans a press out to ready same-kind artefacts. Each activation must traverse the original-action bridge to reach hooks at 0x313333; copying the body bypassed Medic in revision 45. Full entrypoint Unicorn regression covers the bridge, ret8 and Onyx behavior.	observed
+0x00313300	survarium::artefact_base::action	patched entry at 0x313300	patch 54 fire_kind fans a press out to ready same-kind artefacts. Each activation must traverse the original-action bridge to reach hooks at 0x313333; copying the body bypassed Medic in revision 45. Full entrypoint Unicorn regression covers the bridge, ret8 and Onyx behavior.	observed
 0x001f2ad0	survarium::player::render_name	at 0x1F2D7E: ESI, EDI	target player and game_world_ui: [player+10Ch]+178h non-null sets carried-battery modifier; compares HUD row +388h and ORs dirty bit 40h at +389h only on change (0x1F2D98..0x1F2DAB); row is player +114h index times 24 bytes	observed
 0x0023aa10	survarium::game_world_ui::update_player_icons	at 0x23B0B7: BL, ESI	dirty bit 40h emits row +10h as modifier_visible (string 0xA03A38, call 0x23B11C); row +11h dirty flags cleared at 0x23B12B before root.set_player_icons_props (0x23B1C4), including updates with visible false; Flash must consume modifier changes while hidden	observed
 0x001f2ad0	survarium::player::render_name	at 0x1F2B7C / 0x1F2BE8	life/visibility failure goes to 0x1F302C; projection failure hides/returns at 0x1F2C0C, before carry check 0x1F2D7E; successful projection first sets row visible at 0x1F2C25. Ordinary off-screen/drop/reveal does not prove a combined hidden+modifier update reaches Flash	observed
@@ -6733,6 +6732,32 @@ va	name	location	role	basis
 0x00070f40	vostok::physics::new_bt_element_joint	EAX	the config node of one element (keys type, position, rotation, scale)	observed
 0x00071080	vostok::physics::new_compound_shape_from_hit_targets_config	EAX	the config node (key hit_targets: per child hit_param, animation_bone, type, position, rotation, scale; 6Ch bytes per child in the body's list)	observed
 0x001cd0b0	vostok::render::effect_material_base::compile_begin	entry ESP+16	byte +6 bits 0..5: the vertex input type, written from the options record's byte 0 (0x1CD0C1..0x1CD0CD) before begin_pass; 0Bh grassmesh_vertex_input	observed
+0x002911c0	survarium::object_volume_fog::load	ECX	volume fog object receiver; density_offset stored as float at +0x178	observed
+0x002911c0	survarium::object_volume_fog::load	stack+4	binary config value; density_offset accepts float type 2 or signed integer	observed
+0x001af7c0	vostok::render::scene_shader_constants::scene_shader_constants	EDI	scene_shader_constants receiver	observed
+0x001afb10	vostok::render::scene_shader_constants::set	ESI	scene_shader_constants receiver	observed
+0x001afb10	vostok::render::scene_shader_constants::set	ECX	height_lights float3 reference; fourth component is fixed to 1	observed
+0x001afb10	vostok::render::scene_shader_constants::set	EAX	fade_color float3 reference; fourth component is fixed to 1	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+4	mid_tones float3 reference	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+8	shadows float3 reference	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+12	gamma_correction_factor float value	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+16	image_grain_parameters float4 reference	observed
+0x001afb10	vostok::render::scene_shader_constants::set	entry ESP+20	environment_properties reference; reads blueshift at +0x1f8 and bloom scale at +0x230	observed
+0x00132a90	vostok::render::backend::set_ps_constant	EDI	backend receiver; must match backend singleton	observed
+0x00132a90	vostok::render::backend::set_ps_constant	EAX	shader_constant_host pointer; reflected slot/size and update marker checked	observed
+0x00132a90	vostok::render::backend::set_ps_constant	entry ESP+4	constant data reference; reflected host determines byte count	observed
+0x001af590	vostok::render::dof_shader_constants::dof_shader_constants	EDI	receiver; four named hosts at +0/+4/+8/+C (Unicorn check_post_constants.py)	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	ESI	receiver; host pointers at +0/+4/+8/+C	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	EAX	DOF highlights float3 reference	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+4	focus distance, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+8	focus region, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+12	near blur amount, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+16	far blur amount, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+20	bokeh radius, float; focus power is fixed to 1.0	observed
+0x001af6d0	vostok::render::dof_shader_constants::set	entry ESP+24	bokeh density, float; focus power is fixed to 1.0	observed
+0x0034e1e0	vostok::render::load_environment_properties_impl<vostok::configs::binary_config_value const >	entry ESP+4	environment destination, kept in EBX; image_grain_intensity float/int config written to +20Ch at 0x34F399; use_image_grain +208h, update_frequency +210h	observed
+0x0034e1e0	vostok::render::load_environment_properties_impl<vostok::configs::binary_config_value const >	entry ESP+8	binary_config_value table, kept in EBP; has_key 0xF6C00 and child 0xF6B10 read named environment fields	observed
+0x001b2270	vostok::render::stage_postprocess::execute	ESI at 0x1B24DA	selected integer rendering option; x87 multiplies it by float 1/1920 at 0xA2DC94 and authored grain at original ESP+31Ch, writes intensity original ESP+70h at 0x1B2518; 30 Unicorn arithmetic cases	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	body ESP+10h	a worn item's config (a binary_config, held +0D0h, taken 0x204ACD..0x204B02): its root +108h is asked for the item's entry at 0x204B3A	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	body ESP+60h	the profile slot of the slot table's entry being made (0xA79870's first column, 0x204A4A/0x204A60): 0 helmet, 1 mask, 2 torso, 4 pants, 5 gloves, 6 boots	observed
 0x00204560	survarium::profile_skin_visual_cook::on_configs_loaded	EDI at 0x204B36	a worn item's entry's key: "data" (0x9FD6C4), the torso's (slot 2) and the pants' (slot 4) data_<model_type> of the gloves' and the boots' entries (ESP+54h, ESP+3Ch); operator[] of the item's root by it at 0x204B40, no test that it is there; patch 123 gives a helmet or a mask data_head_<face>	observed
@@ -8057,3 +8082,281 @@ va	name	location	role	basis
 0x00065fd0	vostok::sound::ogg_utils::read_callback	entry ESP+0Ch	maximum element count	observed
 0x00065fd0	vostok::sound::ogg_utils::read_callback	entry ESP+10h	sound source with offset at +4 (callback at 0x64D77)	observed
 0x000660b0	vostok::sound::ogg_utils::tell_callback	entry ESP+4	sound source with offset at +4 (callback at 0x64D99)	observed
+0x00025f30	vostok::curve::evaluate	ECX	the curve	observed
+0x00025f30	vostok::curve::evaluate	entry ESP+4	float x; then 0f, 1f, 0f, 0f as damage_zone_core passes them	observed
+0x0005a840	vostok::sound::sound_instance_proxy_internal::sound_instance_proxy_internal	ESI	the proxy's memory (a 90h block of the scene's pool)	observed
+0x0005b200	vostok::sound::sound_instance_proxy_internal::set_position	ECX	the proxy	observed
+0x0005b200	vostok::sound::sound_instance_proxy_internal::set_position	stack+4	&the position (three floats)	observed
+0x0005c280	vostok::sound::sound_scene::notify_listener2	stack+4	the sound scene	observed
+0x0005c7a0	vostok::sound::sound_scene::calculate_hdr_audio_frame	stack+8	the propagators (each: +8 the proxy, +0Ch the emitter, +38h the distance)	observed
+0x0005cb00	vostok::sound::new_sound_propagator::new_sound_propagator	EAX	the proxy (+8h)	observed
+0x0005cb00	vostok::sound::new_sound_propagator::new_sound_propagator	ECX	the sound's propagator interface (+0Ch; vt+4 the envelope, vt+8 the description: +4 dB, +8 volume, +12h curve flag)	observed
+0x0005cb00	vostok::sound::new_sound_propagator::new_sound_propagator	ESI	the propagator's memory	observed
+0x0005cea0	vostok::sound::sound_scene::emit_sound_propagators	stack+4	the proxy's +68h	observed
+0x0005cea0	vostok::sound::sound_scene::emit_sound_propagators	stack+8	the proxy	observed
+0x00062a80	vostok::curve::load	entry ESP+4	the curve (damage_zone_core +168h hit_curve, +188h speed_curve)	observed
+0x00062a80	vostok::curve::load	entry ESP+8	the allocator (vtable +10h allocate, +18h free)	observed
+0x00062a80	vostok::curve::load	entry ESP+12	the config value, 24 bytes by value; its keys key%d (appendf 0xE45D0)	observed
+0x000633f0		EAX	the voice	observed
+0x000633f0		stack+4	the volume (float)	observed
+0x00065100	vostok::sound::sound_scene::new_hud_sound_instance_proxy	EAX	the sound scene	observed
+0x00065100	vostok::sound::sound_scene::new_hud_sound_instance_proxy	stack+4	&the new proxy's pointer	observed
+0x00065450	vostok::memory::new_helper<vostok::sound::sound_instance_proxy_internal>::call<vostok::memory::single_size_buffer_allocator<144,vostok::threading::multi_threading_policy> >	ESI	the scene's pool ([scene+188h])	observed
+0x00065670	vostok::sound::sound_emitter::emit_point_sound	stack+4	&the proxy pointer (out)	observed
+0x000657c0	survarium::play_sound	ECX	&the sound scene ([it] the scene)	observed
+0x000657c0	survarium::play_sound	stack+4	the sound (a sound emitter resource: vt+1Ch, its count +0D0h)	observed
+0x000657c0	survarium::play_sound	stack+8	&the position	observed
+0x000657c0	survarium::play_sound	stack+12	the hud flag (byte): 1 the viewer's own player in first person	observed
+0x000750f0	vostok::physics::bullet_physics_world::update_single_aabb	ECX	the physics world (vtable 0x9E2EBC, its slot +20h)	observed
+0x000750f0	vostok::physics::bullet_physics_world::update_single_aabb	entry ESP+4	a Bullet collision object (a body's vt+4, bt_dynamic_rigid_body +14h): its AABB, its broadphase proxy +0C8h	observed
+0x00075a60	vostok::physics::bullet_physics_world::remove	stack+8 low byte	a flag (a byte): nonzero wakes the body's neighbours first (vt+58h 0x75130, activate_all_neighbours, with the body's vt+4 Bullet object); native Unicorn check_bullet_bounds_026g	observed
+0x000760c0	vostok::physics::bullet_physics_world::get_all_objects_in_radius	ECX	the physics world (vtable 0x9E2EBC slot +60h; splash_hit's [hits+98h], 0x339640)	observed
+0x000760c0	vostok::physics::bullet_physics_world::get_all_objects_in_radius	entry ESP+4	&the centre (float3: the sphere's translation, 0x573C0)	observed
+0x000760c0	vostok::physics::bullet_physics_world::get_all_objects_in_radius	entry ESP+8	the radius, a float (movss [ebp+0Ch]; the splash's fstp 0x339660)	observed
+0x000760c0	vostok::physics::bullet_physics_world::get_all_objects_in_radius	entry ESP+12	the collision group of the query's sphere (its btCollisionWorld vt+1Ch add, 0x7618E; the splash's 10h)	observed
+0x000760c0	vostok::physics::bullet_physics_world::get_all_objects_in_radius	entry ESP+16	the collision mask (0x76182; the splash's 40h)	observed
+0x000760c0	vostok::physics::bullet_physics_world::get_all_objects_in_radius	entry ESP+20	&the found objects' vector {begin, end, allocator, capacity end}: each found collision object's +0F8h appended (0x7626A)	observed
+0x00077e50	vostok::physics::bullet_physics_world::notify_about_contact	entry ESP+4	the physics world: each manifold's two collision objects' +F8h (the rigid bodies) looked up in its contact subscriptions (+0Ch, by body), each subscribed function called with the contact point (0x780BB: the function's vtable +4, its buffer)	observed
+0x00078310	vostok::physics::bullet_physics_world::subscribe_on_contact	ECX	the physics world (vtable 0x9E2EBC, its slot +70h)	observed
+0x00078310	vostok::physics::bullet_physics_world::subscribe_on_contact	entry ESP+4	the rigid body	observed
+0x00078310	vostok::physics::bullet_physics_world::subscribe_on_contact	entry ESP+8	&boost::function<void (contact_point const &)>	observed
+0x000783a0	vostok::physics::bullet_physics_world::unsubscribe_from_contact	ECX	the physics world (its slot +74h)	observed
+0x000783a0	vostok::physics::bullet_physics_world::unsubscribe_from_contact	entry ESP+4	the rigid body	observed
+0x000783a0	vostok::physics::bullet_physics_world::unsubscribe_from_contact	entry ESP+8	the function's address subscribed	observed
+0x0007a1b0	vostok::physics::destroy_shape	ESI	the shape (0 for none)	observed
+0x0007a390	vostok::physics::create_collision_shape	stack+4	&scale float3	observed
+0x0007a390	vostok::physics::create_collision_shape	stack+8	the game material (u16, the shape's +110h: data/mtl_idx, 45 "grenade"; grenade_core passes its own at 0x300353)	observed
+0x0007a390	vostok::physics::create_collision_shape	EDX	the type (3 the grenade's sphere)	observed
+0x0007a390	vostok::physics::create_collision_shape	ECX	&dims float3 (0.05, 0.1, 0.1)	observed
+0x00081a70	vostok::network_core::buffer_writer::w<class vostok::math::float3>	EAX	pointer to the value (a float3, 12 bytes)	observed
+0x00081a70	vostok::network_core::buffer_writer::w<class vostok::math::float3>	stack+4	buffer_writer receiver	observed
+0x00081a70	vostok::network_core::buffer_writer::w<class vostok::math::float3>	stack+8	diagnostic source filename	observed
+0x00081a70	vostok::network_core::buffer_writer::w<class vostok::math::float3>	stack+12	diagnostic source line	observed
+0x00081a70	vostok::network_core::buffer_writer::w<class vostok::math::float3>	stack+16	diagnostic caller function name	observed
+0x00081a70	vostok::network_core::buffer_writer::w<class vostok::math::float3>	stack+20	diagnostic value label	observed
+0x000e0210		ECX	the resource whose intrusive refcount at +0D0h fell to 0	observed
+0x000e0210		EAX	&its refcount field (that object+0D0h), passed on to 0xE02A0	observed
+0x000e5b60	vostok::resources::query_resources	stack+4	&the callback (boost::function: vtable|1 in place, buffer at +8; invoker(buffer, queries_result&))	observed
+0x000e5b60	vostok::resources::query_resources	stack+8	the allocator ([0x1F1D9C4])	observed
+0x000e5b60	vostok::resources::query_resources	stack+12	the creation data, a pointer per request (a variant<32> or 0)	observed
+0x000e5b60	vostok::resources::query_resources	stack+16	the parent query	observed
+0x000e5b60	vostok::resources::query_resources	stack+20	1	observed
+0x001af330	an empty member function (a folded `ret`)	ECX	this, unread (Rattle's enable_passive and disable_passive, vtable 0xA06124 slots +7Ch and +84h; weapon states' execute)	observed
+0x001f56b0	survarium::base_player::game_object_player (adjustor)	ECX	an owner: a player's vostok::collision::game_object at +118h (player 0x9FB3DC, base_player 0xA10B24, slot +8)	observed
+0x001f6670		ECX	generic_anomaly_core_cook	observed
+0x001f6680		ECX	generic_anomaly_core_cook	observed
+0x00202300	boost::detail::function::void_function_obj_invoker1<a bound member function>::invoke	entry ESP+4	the function's buffer {the member function, its adjustment, the object}	observed
+0x00202300	boost::detail::function::void_function_obj_invoker1<a bound member function>::invoke	entry ESP+8	the argument	observed
+0x0021f910	survarium::items_dictionary::map_descriptor_by_id	EDX	the items dictionary	observed
+0x0021f910	survarium::items_dictionary::map_descriptor_by_id	EDI	the map id (maps_dict id)	observed
+0x0023fbe0	survarium::player::landing_step	CL	not first view (the third-person foot material)	observed
+0x0023fbe0	survarium::player::landing_step	EDX	the time	observed
+0x0023fbe0	survarium::player::landing_step	XMM0	the landing speed	observed
+0x0023fbe0	survarium::player::landing_step	stack+4	the state: [+0] the foot materials, +4 the speed for a step, +8 for a jump material, +0Ch the last step time	observed
+0x0023fbe0	survarium::player::landing_step	stack+8..+16	the step_manager (player+0F460h), the position, the direction (on_step's)	observed
+0x00245430		ECX	the weapon core	observed
+0x00245430		EAX	the sound event (its time and clip)	observed
+0x00248300	survarium::grenade_core::position	ECX	a hit inflictor: grenade_core's at its +0 (vtable 0xA13FB8 slot +8; grenade's 0xA046A0 slot +8)	observed
+0x00248460	survarium::grenade<survarium::grenade_core>::pull_pin	ECX	the grenade	observed
+0x00248460	survarium::grenade<survarium::grenade_core>::pull_pin	stack+4	the explode time (ms)	observed
+0x00248460	survarium::grenade<survarium::grenade_core>::pull_pin	stack+8	the hits' id (+4)	observed
+0x00248460	survarium::grenade<survarium::grenade_core>::pull_pin	stack+12	the initiator (the holder's +110h, +8)	observed
+0x00248460	survarium::grenade<survarium::grenade_core>::pull_pin	stack+16	bool: from the deserializer (keeps +232h)	observed
+0x0025e660	survarium::artefact_cook::new_derived_resource	ECX	the cook	observed
+0x0025e660	survarium::artefact_cook::new_derived_resource	stack+4	the memory (its size from resource_size)	observed
+0x0025e660	survarium::artefact_cook::new_derived_resource	stack+8	&resource_ptr<binary_config>: [it]+108h the item config's root (data/type picks the class: 3, 6, 7, 8)	observed
+0x0025e660	survarium::artefact_cook::new_derived_resource	stack+12	&the effect resource (data/effect, class 6Dh)	observed
+0x0025e660	survarium::artefact_cook::new_derived_resource	stack+16	the scene (the drawable's +0Ch)	observed
+0x0025e770	survarium::artefact_cook::derived_resource_size	ECX	the cook	observed
+0x0025e770	survarium::artefact_cook::derived_resource_size	stack+4	&resource_ptr<binary_config>	observed
+0x0025e800	survarium::artefact_cook::query_for_derived_resources	ECX	the cook	observed
+0x0025e800	survarium::artefact_cook::query_for_derived_resources	stack+4	the parent query (the artefact's)	observed
+0x0025e800	survarium::artefact_cook::query_for_derived_resources	stack+8	the artefact	observed
+0x0025e800	survarium::artefact_cook::query_for_derived_resources	stack+12	&resource_ptr<binary_config>	observed
+0x0025e960	survarium::artefact_cook::on_derived_resources_loaded	stack+4	the queries_result: resource i at +12Ch + i * 2E0h, the parent at +20h	observed
+0x0025e960	survarium::artefact_cook::on_derived_resources_loaded	stack+8	the artefact	observed
+0x0025ef80	survarium::artefact<survarium::artefact_lifebone_core>::artefact	ECX	the memory (4B8h bytes)	observed
+0x0025ef80	survarium::artefact<survarium::artefact_lifebone_core>::artefact	EAX	the config's root	observed
+0x0025ef80	survarium::artefact<survarium::artefact_lifebone_core>::artefact	stack+8	the render context (+4A4h)	observed
+0x0025fa10	survarium::artefact<survarium::artefact_rattle_core>::artefact<survarium::artefact_rattle_core>	EAX	&the effect resource	observed
+0x0025fa10	survarium::artefact<survarium::artefact_rattle_core>::artefact<survarium::artefact_rattle_core>	ECX	the item config's root	observed
+0x0025fa10	survarium::artefact<survarium::artefact_rattle_core>::artefact<survarium::artefact_rattle_core>	stack+4	the memory	observed
+0x0025fa10	survarium::artefact<survarium::artefact_rattle_core>::artefact<survarium::artefact_rattle_core>	stack+8	the scene, kept at +34Ch (the drawable +340h, its +0Ch)	observed
+0x0025fb30	survarium::artefact<survarium::artefact_rattle_core>::set_game_world_core	ECX	the artefact	observed
+0x0025fb30	survarium::artefact<survarium::artefact_rattle_core>::set_game_world_core	stack+4	game_world_core	observed
+0x0025fb80	survarium::artefact<survarium::artefact_rattle_core>::draw	ECX	the drawable (artefact+340h): +0Ch scene, +10h the state last drawn, +14h model, +18h particle, +1Ch sound	observed
+0x002605f0	survarium::artefact_cook::on_rattle_resources_loaded	EDI	the artefact	observed
+0x002605f0	survarium::artefact_cook::on_rattle_resources_loaded	stack+4	queries_result	observed
+0x00260860	survarium::artefact<survarium::artefact_rattle_core>::`scalar deleting destructor'	ECX	the artefact	observed
+0x00260860	survarium::artefact<survarium::artefact_rattle_core>::`scalar deleting destructor'	stack+4	flags (bit 0: free the memory)	observed
+0x0027aa20	survarium::network_client::on_match_ready	code at 0x27AB84..0x27AC28	journal recording (journal_usage 1, [0xA83948]): writes the sensitivity * 0.1 and h/w * it * invert * 3/pi (0xA2DAC4) to the journal, what playback reads at 0xA9F638 / 0xA9F63C; patch 112 leaves it	observed
+0x00297e20	survarium::weapon_sound_effect::play_sound_callback	stack+4	the sound's index	observed
+0x00298d80	survarium::damage_zone::play_activated	ESI	the client damage_zone (+41Ch/+420h the sound zones' matrices and count, +424h activated sounds, +43Ch/+440h the effect zones', +444h activated particles: data/active/damage_zone activated_particle); each activated sound (+424h[i], data's activated_sound) played once by survarium::play_sound 0x657C0 (0x298DE9: ECX the scene's sound scene +94h, the sound, &its sound point's position (+41Ch + 40h x i, +30h), hud flag 0); 0.46c2's twin is 0x6F37E0 (+590h the sounds, +588h the points, through 0x6F35D0)	observed
+0x00298fe0	survarium::damage_zone::start_idle	ESI	the client damage_zone (+428h looped sounds, +448h idle particles: idle_particle, played while the zone is on)	observed
+0x002990d0	survarium::damage_zone::stop_idle	entry ESP+4	the client damage_zone	observed
+0x002993f0	survarium::damage_zone::draw	ECX	the client damage_zone's drawable (zone+408h): -2E4h the zone on, -237h hitting, +10h the state it last drew; reached every frame through the scene's drawable loop (0x23DD41); plays the activated sounds and particles for any zone that switches on, whoever switched it (no kind or origin read); 0.46c2's twin 0x6F3E00 is the zone's update delegate (its constructor stores it at +5C8h, 0x6F3378)	observed
+0x002a6470	survarium::player_equipment_sound_effect::on_player_sound_event	stack+4	the animation sound event: [+0] the player, +10h its time, +20h the event (0, 1 the feet; 2, 3, 4 the rustles 0x2A6580, 0x2A6630, 0x2A66C0)	observed
+0x002d2db0	survarium::game_world_core::remove_from_tick_list	ECX	the node	observed
+0x002d2db0	survarium::game_world_core::remove_from_tick_list	stack+4	the world	observed
+0x002e4090	survarium::weapon_core::can_start_throw_grenade	ECX	weapon_core: +8 the player, +5ECh its state; weapon_core: at 0x2E40B4 the inventory's grenade slot +17Ch, 17h none (je), else the slot's item (+10Ch[slot]) dereferenced at 0x2E40C6 with no check for an empty cell (weapon_core's tick 0x2E0BEF calls it every tick)	observed
+0x002e58b0	survarium::damage_model::find_pool	EAX	the pools ([damage model]+108h; +8 the first)	observed
+0x002e58b0	survarium::damage_model::find_pool	ECX	&the name's pointer	observed
+0x002e9290	survarium::grenade_core_cook::new_derived_resource	EBX at 0x2E94B9	the grenade_core cooked: +155h = data/explode_on_contact != 0 (0x2E94C7), +150h = data/safe_time (0x2E94DC)	observed
+0x002ea3c0	vostok::buffer_vector<survarium::`anonymous namespace'::artefact>::push_back	ESI	the vector (+0 begin, +4 end, +8 the capacity's end; query_for_artefacts' _alloca list)	observed
+0x002ea3c0	vostok::buffer_vector<survarium::`anonymous namespace'::artefact>::push_back	EDI	the element: +0 the artefact's dict id (u16), +8 its count (query_for_artefacts 0x2E9DD3..0x2E9DE0)	observed
+0x002ee8d0	survarium::artefact_core_cook::finish_query	ECX	the cook	observed
+0x002ee8d0	survarium::artefact_core_cook::finish_query	EDX	&resource_ptr<binary_config>	observed
+0x002ee8d0	survarium::artefact_core_cook::finish_query	ESI	the artefact	observed
+0x002ee8d0	survarium::artefact_core_cook::finish_query	EDI	the artefact's query ([queries_result+20h])	observed
+0x002f8be0	survarium::collision_geometry::~collision_geometry	ECX	the geometry (vtables 0xA13428/0xA13454)	observed
+0x002f8c30	survarium::collision_geometry::load	stack+8	&its config (a collision_geometries entry)	observed
+0x002f8fe0	survarium::collision_geometry::set_transform	ECX	the geometry	observed
+0x002f8fe0	survarium::collision_geometry::set_transform	stack+4	&the matrix	observed
+0x00300040	a folded `xor eax,eax / ret`	ECX	this, unread (any object; as a physics object's owner, vostok::collision::game_object slot +8: an owner that is no player)	observed
+0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	EAX	pointer to the value (a float4x4, 64 bytes)	observed
+0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+4	buffer_writer receiver	observed
+0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+8	diagnostic source filename	observed
+0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+12	diagnostic source line	observed
+0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+16	diagnostic caller function name	observed
+0x00301de0	vostok::network_core::buffer_writer::w<class vostok::math::float4x4>	stack+20	diagnostic value label	observed
+0x00303a60	survarium::grenade_core::tick	ECX	the grenade	observed
+0x00303a60	survarium::grenade_core::tick	stack+8	the time: explode (vtable +28h) when it is +14Ch, else active_tick (+24h)	observed
+0x003041b0	survarium::grenade_core::on_contact	ECX	grenade_core: +0Ch its grenade set (+250h the inventory: the holder's time), +14Ch the explosion time (pull_pin's), +150h safe_time, +155h explode_on_contact, +156h the first contact not yet seen (pull_pin sets it, the first contact clears it when too early), +170h its event, +184h FFh no event queued, +188h the world	observed
+0x003041b0	survarium::grenade_core::on_contact	entry ESP+4	the contact point (not read)	observed
+0x00304220	boost::function<void (vostok::physics::contact_point const &)>::function<grenade_core's bound on_contact>	EAX	the function to make (24 bytes: vtable, ?, a buffer of 16)	observed
+0x00304220	boost::function<void (vostok::physics::contact_point const &)>::function<grenade_core's bound on_contact>	entry ESP+4	the bind by value: the member function, its adjustment, the object, ?	observed
+0x00304370	survarium::damage_type_from_string	ESI	the name	observed
+0x003080b0	survarium::collision_sensor::insert	stack+4	the sensor (a damage zone's +108h)	observed
+0x003080b0	survarium::collision_sensor::insert	stack+8	the physics world ([world+18FA4h])	observed
+0x00309ec0	survarium::grenade_set_core::register_in_game_world	ECX	the set: its +248h the world, its grenades' 0x303820	observed
+0x00309f00	survarium::grenade_set_core::logic_transform	EAX	the item (+250h its inventory -> +174h the holder)	observed
+0x00309f00	survarium::grenade_set_core::logic_transform	stack+4	&out, 64 bytes	observed
+0x0030a090	survarium::grenade_set_core::ready_to_throw	EAX	the grenade set	observed
+0x0030a120	survarium::grenade_set_core::pull_pin	stack+4	the grenade set	observed
+0x0030a120	survarium::grenade_set_core::pull_pin	stack+8	the time	observed
+0x0030a250	survarium::grenade_set_core::throw_grenade	stack+4	the grenade set	observed
+0x0030a250	survarium::grenade_set_core::throw_grenade	stack+8	&the hand's transform	observed
+0x0030a250	survarium::grenade_set_core::throw_grenade	stack+12	&the aim's matrix (player+44Ch)	observed
+0x0030a350	survarium::grenade_set_core::explosive	EAX	the grenade set	observed
+0x0030a350	survarium::grenade_set_core::explosive	stack+4	&out	observed
+0x0030a350	survarium::grenade_set_core::explosive	stack+8	the inflictor (hit_inflictor: +8 the instigator's game object, +0Ch the item)	observed
+0x0030a4a0	survarium::grenade_set_core::on_exploded	EAX	the set (its explosive at +278h..+2B7h)	observed
+0x0030a4a0	survarium::grenade_set_core::on_exploded	stack+4	the grenade (the hits' id +4, initiator +8)	observed
+0x0030a4a0	survarium::grenade_set_core::on_exploded	stack+8	the transform (the position at +30h)	observed
+0x003103a0	survarium::weapon_core_throw_grenade_pull_substate::initialize	ECX	the pull substate: +138h the throw state	observed
+0x00312fd0	survarium::artefact_base::artefact_base	ESI	this	observed
+0x00312fd0	survarium::artefact_base::artefact_base	stack+4	the item config's root	observed
+0x00312fd0	survarium::artefact_base::artefact_base	stack+8	&the effect resource (+290h)	observed
+0x00313300	survarium::artefact_base::action	stack+4 low byte	bool pressed (cmp byte [esp+8],0 at 0x31330C)	verified
+0x00313300	survarium::artefact_base::action	code at 0x313300 (patched entry)	patch 54 fire_kind fans a press out to ready same-kind artefacts. Each activation must traverse the original-action bridge to reach hooks at 0x313333; copying the body bypassed Medic in revision 45. Full entrypoint Unicorn regression covers the bridge, ret8 and Onyx behavior.	observed
+0x00313490	survarium::artefact_base::removed_from_inventory	ECX	the artefact	observed
+0x003134c0	survarium::artefact_base::initialize	EAX	the artefact	observed
+0x003134c0	survarium::artefact_base::initialize	stack+4	an object of the anomaly (its +64h byte kept at +284h)	observed
+0x00313760	survarium::artefact_base::deserialize	stack+12	the third argument, passed on to 0x2FFF10 after the reader and stack+8	observed
+0x00313880	survarium::artefact_base::fill_ui_info	ECX	the artefact	observed
+0x00313880	survarium::artefact_base::fill_ui_info	stack+4	the hud's item info (8 bytes)	observed
+0x00319470	survarium::damage_zone_core::deserialize	entry ESP+12	the third argument: unread, popped (ret 0Ch); artefact_base::deserialize's third	observed
+0x00319a70	survarium::damage_zone_core::tick	ECX	the zone	observed
+0x00319a70	survarium::damage_zone_core::tick	stack+4	dt	observed
+0x00319a70	survarium::damage_zone_core::tick	stack+8	the time	observed
+0x00319a70	survarium::damage_zone_core::tick	stack+12	bool: the time on the 50 ms grid	observed
+0x00319af0	survarium::damage_zone_core::tick	ECX	the zone core: continuous_hit gives each object its sensor touches max_hit x intensity x dt / interval_in_msec through base_player::hit 0x2D9AE0 (receiver +118h, vtable +20h), once per hit_parts_filter name	observed
+0x00319d30	survarium::damage_zone_core::deactivate	stack+4	the zone	observed
+0x00319d30	survarium::damage_zone_core::deactivate	stack+8	a flag (1 from an anomaly's off)	observed
+0x00319e30	survarium::damage_zone_core::on_deserialized	ECX	damage-zone serialization subobject at complete object+130h (vtable 0xA0B900 / 0xA16628 slot +8; ECX-130h the zone)	observed
+0x00319e30	survarium::damage_zone_core::on_deserialized	entry ESP+4	the game world core ([ebp+8], ESI of active_player_ptr 0x2D0AB0 for each hit record)	observed
+0x0031a410	survarium::damage_zone_core::intensity	ECX	the zone core (curves at +168h, +188h)	observed
+0x0031ba00	survarium::generic_anomaly_core::artefact_respawn_delay	ECX	generic_anomaly_core	observed
+0x0032a4b0	survarium::body_part_parameters::tick	EDI	the pool; its modifier nodes at +2ECh adjust {speed, timeout, threshold} through 0x329DF0	observed
+0x00339630	survarium::splash_hit	stack+4	the hit manager ([world+18F58h]; +98h its collision world)	observed
+0x00339630	survarium::splash_hit	stack+8	&the centre (float3)	observed
+0x00339630	survarium::splash_hit	stack+12	the time	observed
+0x00339630	survarium::splash_hit	ESI	the hit parameters: [0] inflictor, +4 int bodies[8] (-1 ends), +24h type, +28h radius, +2Ch min, +30h max, +34h pierce, +38h stamina, +3Ch stopping	observed
+0x0033a730	survarium::weapon_core_throw_grenade_state::is_grenade_slot_held	ECX	the throw state: +120h -> +8 the player (+10Ch the inventory), +17Ch its item	observed
+0x0033a730	survarium::weapon_core_throw_grenade_state::is_grenade_slot_held	entry ESP+4	the answer wanted (u8)	observed
+0x00356f70	vostok::physics::bt_dynamic_rigid_body::bullet_object	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slots +4 and +0Ch)	observed
+0x00357060	vostok::physics::bt_dynamic_rigid_body::`scalar deleting destructor'	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +8)	observed
+0x00357060	vostok::physics::bt_dynamic_rigid_body::`scalar deleting destructor'	entry ESP+4	flags (bit 0: free the memory, 0x420F17; grenade_core's destructor 0x3037BC passes 0 and frees it to the physics allocator, 0x3037D6)	observed
+0x00357100	vostok::physics::create_dynamic_rigid_body	stack+4	&the description (50h bytes)	observed
+0x00357100	vostok::physics::create_dynamic_rigid_body	stack+8	the shape	observed
+0x003576c0	vostok::physics::bullet_rigid_body::set_linear_velocity	ECX	&the velocity (float3)	observed
+0x003576c0	vostok::physics::bullet_rigid_body::set_linear_velocity	stack+4	the body	observed
+0x00357750	vostok::physics::bullet_rigid_body::set_angular_velocity	ECX	&the velocity (float3)	observed
+0x00357750	vostok::physics::bullet_rigid_body::set_angular_velocity	stack+4	the body	observed
+0x003577d0	vostok::physics::bullet_rigid_body::get_linear_velocity	EAX	the body	observed
+0x003577d0	vostok::physics::bullet_rigid_body::get_linear_velocity	EDX	&out float3	observed
+0x00357830	vostok::physics::bullet_rigid_body::get_angular_velocity	EAX	the body	observed
+0x00357830	vostok::physics::bullet_rigid_body::get_angular_velocity	EDX	&out float3	observed
+0x00357890	vostok::physics::bullet_rigid_body::get_transform	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +1Ch; splash_hit calls a found object's at 0x3396CE)	observed
+0x00357890	vostok::physics::bullet_rigid_body::get_transform	entry ESP+4	&the float4x4 out, returned in EAX	observed
+0x003578b0	vostok::physics::bullet_rigid_body::set_transform	ECX	the body (bt_dynamic_rigid_body, vtable 0xA1F2F0 slot +18h)	observed
+0x003578b0	vostok::physics::bullet_rigid_body::set_transform	entry ESP+4	&the float4x4 world transform ([ebp+8])	observed
+0x00364f10	vostok::particle::particle_system::construct_action<vostok::configs::binary_config_value>	entry ESP+10h	the action's config by value (24 bytes: type_index, properties)	observed
+0x0042a390	__RTCastToVoid	stack+4	the object (a polymorphic pointer)	observed
+0x00313200	survarium::artefact_base::tick	stack+4	dt ms	observed
+0x00313200	survarium::artefact_base::tick	stack+8	the time ms	observed
+0x0033a770	survarium::weapon_core_throw_grenade_state::throw_grenade	ESI	the throw state: +17Ch the grenade set (the slot's item, no cast), +180h the grenade's index, +120h -> +8 the player	observed
+0x0030a250	survarium::grenade_set_core::throw_grenade	AL	the grenade's index	observed
+0x0007a1f0	vostok::physics::create_bt_primitive	EDX	the primitive's type (cmp edx,3 / jmp [edx*4+7A374h]): 0 sphere, 1 box, 2 cylinder (scale x the radius, y the half height), 3 capsule	observed
+0x0007a1f0	vostok::physics::create_bt_primitive	ECX	the scale (float3, [ecx] read first)	observed
+0x0007a1f0	vostok::physics::create_bt_primitive	ESI	the allocator (vtable +10h)	observed
+0x000eb5b0	vostok::memory::mt_allocator::call_free	entry ESP+8	the function name string, unread (0x9DC2BC std_allocator<void *>::deallocate, splash_hit 0x3398DB; 0xA1F294 destroy_dynamic_rigid_body, 0x3037CE)	observed
+0x000eb5b0	vostok::memory::mt_allocator::call_free	entry ESP+12	the source file string, unread (0x9DC1E0 std_allocator_inline.h, 0x3398D6; 0xA1F278 dynamic_rigid_body.cpp, 0x3037C9)	observed
+0x000eb5b0	vostok::memory::mt_allocator::call_free	entry ESP+16	the line, unread (67h, 4Eh); popped (ret 10h)	observed
+0x00246380	survarium::inventory_item::cast_artefact	ECX	a hit inflictor: grenade_core's at its +0 (vtable 0xA13FB8 slot +4, is_grenade: the grenade itself)	observed
+0x002d1100	survarium::game_world_core::insert_impl	EAX	the time, ms; refused (log line 257h, AL 0) when the ring has no item older than it	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+4	the world core; its rollback point (+18FC8h) lowered to the grid point strictly before the time (0x2D1328)	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+8	the place (a byte)	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+12	the kind: the bit in the place's mask (0 entered, 1 left, as process_events 0x2D2180 reads them; 2 and 3 the input kinds) and the index of +194h/+1A4h	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+16	the player is aware of it (a byte)	observed
+0x002d1100	survarium::game_world_core::insert_impl	entry ESP+20	the server is aware of it (a byte)	observed
+0x002d1340	survarium::game_world_core::erase_impl	EAX	the time, ms	observed
+0x002d1340	survarium::game_world_core::erase_impl	ECX	the kind (as insert_impl's)	observed
+0x002d1340	survarium::game_world_core::erase_impl	entry ESP+4	the world core	observed
+0x002d1340	survarium::game_world_core::erase_impl	entry ESP+8	the place (a byte)	observed
+0x002d1340	survarium::game_world_core::erase_impl	entry ESP+12	a byte: the server-aware mask (+194h) cleared too	observed
+0x002d21e0	survarium::game_world_core::tick_events	world +18FC8h	the rollback point set to -1 at every step that starts from the ring's newest item (0x2D225A, inside the loop: the loop goes back to 0x2D224E); a rollback ends there	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+4	the out resource_ptr	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+8	the registry (0x2247D00, bound at 0x2D7E6E by set_resolvers 0x2D7DB0 as the player's animation player's clip resolver)	observed
+0x002d7c50	survarium::base_player::animation_resolver	entry ESP+0Ch	the id (u16)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	EAX	pointer to the first resource_ptr (the first-person clip)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	entry ESP+4	pointer to the second resource_ptr (the body clip)	observed
+0x00296f60	survarium::animations_pair::animations_pair [descriptive]	ESI	the pair to make	observed
+0x002defa0	survarium::user_animations::sprint_clip_pair	pair order at 0x2DF01D..0x2DF026	first the set's +468h handle (the first-person block +108h..+598h: sprint_hud), second its +8F8h handle (the body block +598h..+A28h: sprint); each block holds stand, aimed_stand, crouch, aimed_crouch (54 each), sprint (6), jump (60), stand_hit (8) and the death list (+590h, +A20h), queried _hud first by the set's loader (0x2CF11A..0x2CF293)	observed
+0x002da5b0	survarium::base_player::recompute_damage_collision_bones	resolver at 0x2DA6D4..0x2DA6EA	binds game_world::animation_resolver (0x1F18B0, a pair's second resource) on the registry 0x2247D00: the hit model's bones come from the body clips for every player, never from a first-person clip	observed
+0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	ECX / EAX	B0h-byte animation states and their count, from the tree at 0x39F774..0x39F77A	observed
+0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	entry ESP+4 / ESP+8	the bone computer storage and the object key compared at 0x3B195C	observed
+0x003b1910	vostok::animation::bone_matrices_computer::bone_matrices_computer	entry ESP+10h	clip resolver by reference. At 0x3B1985 ECX has this resolver and EAX a 14h-byte interval. Empty uses its clip at +0, bound passes its id at +8 to 0x395D70	observed
+0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	EAX	boost function: tagged manager at +0, bound functor at +8	observed
+0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	entry ESP+4 / ESP+8	out resource_ptr and animation id (low word)	observed
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+4 / ESP+8 / ESP+0Ch	converter with the id resolver at +0, output tree handle, allocation buffer	observed
+0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	0x39979C..0x399830	ESI: source interval with its two resource_ptrs. Calls the id resolver at 0x3997B0, retains the first clip directly and writes the id into the new interval's +8	observed
+0x002e25c0	survarium::weapon_core::on_sprint_animation_ended	0x2E25ED	EAX points to both retained sprint resources on the stack. The first is compared with the event clip in EDI after releasing both temporaries.	observed
+0x001c89c0	vostok::render::potential_request::cancel_request	EAX	request (mov eax,esi at 0x1543B7). Restores wanted mips and dimensions to resident, clears +44h and +61h	observed
+0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	entry ESP+4	ready vector at scene+210170h	observed
+0x00156120	vostok::buffer_vector<vostok::render::streaming_ready_texture>::push_back	EDI	source ready entry (0x154DE8)	observed
+0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	entry ESP+4	worker request vector at scene+98054Ch	observed
+0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	entry ESP+8	pointer to first iterator	observed
+0x001562a0	vostok::buffer_vector<vostok::render::potential_request>::erase	entry ESP+0Ch	pointer to past-last iterator	observed
+0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	ECX	first potential_request	observed
+0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	entry ESP+4	past-last potential_request	observed
+0x00156320	stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]	entry ESP+8	empty predicate, passed on to 0x157140	observed
+0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	ECX	first potential_request	observed
+0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	ESI	past-last potential_request	observed
+0x00157140	stlp_std::find_if<potential_request, unchanged_mips> [descriptive]	entry ESP+4	unused predicate	observed
+0x001af500	vostok::render::bloom_shader_constants::set	XMM0	bloom intensity	observed
+0x001af500	vostok::render::bloom_shader_constants::set	ESI	linear halo RGB	observed
+0x001af500	vostok::render::bloom_shader_constants::set	stack+4	two constant hosts at stage+318h	observed
+0x001b10e0	vostok::render::stage_postprocess::fill_surface2	stack+4	render target reference from renderer_context::get_rt	observed
+0x0011b510	vostok::math::color_rgba	stack+4	red float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	stack+8	green float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	stack+12	blue float, multiplied by 255 then rounded	observed
+0x0011b510	vostok::math::color_rgba	XMM0	alpha float, multiplied by 255 then rounded	observed
+0x001997d0	vostok::render::point_light_effect<0,0>::compile	entry ESP+4	effect compiler in EBX at 0x1997da, forwarded to begin_pass	observed
+0x0019a650	vostok::render::point_light_effect<0,1>::compile	entry ESP+4	effect compiler in EBX at 0x19a65a, forwarded to begin_pass	observed
+0x0019b4d0	vostok::render::point_light_effect<1,0>::compile	entry ESP+4	effect compiler in EBX at 0x19b4da, forwarded to begin_pass	observed
+0x0019c350	vostok::render::point_light_effect<1,1>::compile	entry ESP+4	effect compiler in EBX at 0x19c35a, forwarded to begin_pass	observed
+0x0019d1d0	vostok::render::spot_light_effect<0,0>::compile	entry ESP+4	effect compiler in EBX at 0x19d1da, forwarded to begin_pass	observed
+0x0019d610	vostok::render::spot_light_effect<0,1>::compile	entry ESP+4	effect compiler in EBX at 0x19d61a, forwarded to begin_pass	observed
+0x0019da50	vostok::render::spot_light_effect<1,0>::compile	entry ESP+4	effect compiler in EBX at 0x19da5a, forwarded to begin_pass	observed
+0x0019de90	vostok::render::spot_light_effect<1,1>::compile	entry ESP+4	effect compiler in EBX at 0x19de9a, forwarded to begin_pass	observed

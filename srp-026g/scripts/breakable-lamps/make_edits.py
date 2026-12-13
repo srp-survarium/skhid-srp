@@ -644,10 +644,13 @@ def main():
     parser.add_argument('--projects', type=Path, required=True)
     parser.add_argument('--stock', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--every-mode', action='store_true',
+                        help="every project, each mode's copy too: a list placed after the copies are made "
+                             "(a port added after this list's row, breakable-lamps-v011w-1)")
     args = parser.parse_args()
     projects = []
     for p in sorted((args.projects / 'projects').glob('*/*/client_project')):
-        if p.parts[-3] != 'lobby_scene' and p.parts[-2].endswith(('_2', '_3', '_4', '_5')):
+        if p.parts[-3] != 'lobby_scene' and (args.every_mode or p.parts[-2].endswith(('_2', '_3', '_4', '_5'))):
             projects.append(p)
     used = {named(v).get('visual_name') for p in projects
             for v in tree(p.read_bytes()).get('render_visuals', [])} & PARTS

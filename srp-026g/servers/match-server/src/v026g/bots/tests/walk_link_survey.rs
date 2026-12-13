@@ -86,7 +86,7 @@ fn walk_link_survey() {
             pull_walk: true,
             walker_shapes: true,
         };
-        let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+        let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), extras));
         let grid = &world.grid;
         if let Some(routes) = &routes {
             for route in routes.for_map(level, mode) {

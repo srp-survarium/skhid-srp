@@ -1,5 +1,5 @@
 //! [A389] Floors only where the client's capsule is held, and the way down from the last held floor as one drop, priced by the
-//! client's fall damage ([`super::Body::held_floors`]).
+//! client's fall damage (`held_floors`).
 //!
 //! The rasteriser makes a floor from any piece of a walkable face in a cell, so a broken edge leaves small floors no body stands
 //! on, joined to the ground's last floors by Walk links and leaving by a Drop measured from their own height. Chemical Plant
@@ -446,7 +446,7 @@ impl WalkGrid {
         }
     }
 
-    /// [`super::Body::held_floors`] (module documentation): takes the edge floors no body stays on and returns the drops from
+    /// `held_floors` (module documentation): takes the edge floors no body stays on and returns the drops from
     /// the last held floors as (take-off, landing) positions, to be made off-mesh links once the floors are renumbered.
     pub(super) fn drop_unheld(&mut self, wide: &mut Wide, world: &Collision, s: &Settings) -> (HeldStats, Vec<(Vec3, Vec3, Landings)>, Vec<SteepClosed>) {
         let n = self.len();
@@ -639,7 +639,7 @@ mod tests {
         assert_eq!(fall_cost_m(5.0), 0.0);
     }
 
-    use crate::grid::{OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
 
     fn quad(x0: f32, x1: f32, y: f32) -> [Triangle; 2] {
@@ -663,14 +663,10 @@ mod tests {
         t.extend(quad(0.0, 4.99, 6.0));
         t.extend(face_x(4.99, 0.0, 6.0));
         t.extend(quad(5.0, 5.05, 5.6));
-        let build = |on: bool| {
-            let body = Body { held_floors: on, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
-            WalkGrid::build_with_links(&t, [0.0, 0.0, 10.0, 4.0], 0.25, body, OffMeshLinks::Gaps)
-        };
-        let strip = |g: &WalkGrid| g.floors_in([5.0, 0.5, 5.25, 3.5]).filter(|&f| (g.position(f).y - 5.6).abs() < 0.1).count();
-        let (off, on) = (build(false), build(true));
-        assert!(strip(&off) > 0, "the rasteriser makes the strip a floor");
-        assert_eq!(strip(&on), strip(&off), "held, kept");
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
+        let on = WalkGrid::build(&t, [0.0, 0.0, 10.0, 4.0], 0.25, body);
+        let strip = on.floors_in([5.0, 0.5, 5.25, 3.5]).filter(|&f| (on.position(f).y - 5.6).abs() < 0.1).count();
+        assert!(strip > 0, "held, kept");
         assert!(!on.off_links().iter().any(|l| l.press == Takeoff::WalkOff && on.position(l.to).y.abs() < 0.1 && on.position(l.from).y > 5.0));
     }
 }
@@ -707,7 +703,7 @@ mod tie_tests {
     /// the settled test says not held, and counts one play played again and decided. On the ground laid once nothing ties.
     #[test]
     fn a_floor_held_in_one_order_of_a_tie_is_not_held() {
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let grid = WalkGrid::build(&twin_ground(TILT, 1.0, false), AREA, 0.25, body);
         let (caster, s) = body.controller();
         let world = Collision::build(&twin_ground(TILT, 1.0, true)).with_caster(caster);

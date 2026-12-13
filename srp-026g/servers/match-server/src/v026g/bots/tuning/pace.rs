@@ -4,7 +4,7 @@
 //! handed. With `calm_sprint` the plays hand `Pace::Cruise` and the bot's own gate (`bots/pace.rs`) decides it, along
 //! the path it is about to walk, with a hysteresis on the ring and a bar reserve for the sprint (`reserve`).
 
-use super::*;
+use super::{Deserialize, Metres, PlayKind, Positive, Serialize, Span};
 
 /// The bar a sprint is given up at and taken up again over, drawn for each life: no two bots breathe together, and one
 /// bot's cycle is not one number.

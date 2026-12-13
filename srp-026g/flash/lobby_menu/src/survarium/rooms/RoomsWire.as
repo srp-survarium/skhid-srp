@@ -64,8 +64,7 @@ package survarium.rooms
         public static const POOL_BITS:int = 512;
         // A PIN's digits (PIN_MAX 9999).
         public static const PIN_DIGITS:int = 4;
-        // The most cards a vote has (the server's CARDS_MOST): the lobby's own room's eight, every
-        // free-for-all version (the owner's of 2026-12-08); a room's pool draws four, three before.
+        // Public and FFA-only rooms can fill all eight slots. Private rooms use up to four.
         public static const CARDS_MOST:int = 8;
         // A kick: KICK + place + MEMBERS_MAX * (the room's serial % KICK_CHECKS).
         public static const KICK_CHECKS:int = 495;

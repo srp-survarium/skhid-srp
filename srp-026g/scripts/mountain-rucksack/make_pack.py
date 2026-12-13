@@ -10,6 +10,7 @@ sys.path.insert(0, str(HERE.parent / 'equipment-069'))
 from common import bcw, equipment046, sha  # noqa: E402
 
 NAME = 'srp_mountain_rucksack'
+VERSION = '4'
 ITEM = 1877
 CELL = (17, 9)
 MODEL = 'ported/bw_35l/gebirgsrucksack'
@@ -62,7 +63,7 @@ def write_pack(preview, novice, out):
         operations.append({'op': 'localization_add', 'languages': [lang], 'strings': strings})
     icon = f'icons/{ITEM}.png'
     operations.append({'op': 'atlas_icons_add', 'icons': [{'row': CELL[0], 'col': CELL[1], 'source': icon}]})
-    manifest = {'format_version': 1, 'id': 'mountain-rucksack', 'version': '3',
+    manifest = {'format_version': 1, 'id': 'mountain-rucksack', 'version': VERSION,
                 'target_build': '0.26g', 'operations': operations,
                 'notes': ['Bundeswehr 35 L backpack, fitted mesh v7. See scripts/mountain-rucksack.']}
     raw = (json.dumps(manifest, ensure_ascii=False, indent=2) + '\n').encode()
@@ -74,7 +75,7 @@ def write_pack(preview, novice, out):
     (out / 'icons').mkdir()
     (out / icon).write_bytes((HERE / f'{ITEM}.png').read_bytes())
     (out / 'pack.json').write_bytes(raw)
-    print(f'mountain-rucksack@3: {len(files)} new files, pack.json {sha(raw)}')
+    print(f'mountain-rucksack@{VERSION}: {len(files)} new files, pack.json {sha(raw)}')
 
 
 if __name__ == '__main__':

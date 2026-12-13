@@ -612,6 +612,18 @@ package survarium.rooms
             field.text = value.substr(0, low) + DOTS + tail;
         }
 
+        // A server bot fills a visible slot only. The server's member indices
+        // still address humans for votes, profiles, squads and joining.
+        internal static function occupied(room:Object, humans:int):int
+        {
+            return Math.min(room.size * 2, humans + int(room.standingBots));
+        }
+
+        internal function botSlot(box:Sprite, x:Number, y:Number, w:Number, size:int, playing:Boolean):void
+        {
+            text(box, "BOT", x, y, w, size, playing ? GOLD : LIGHT);
+        }
+
         // A member's name: grey while its game is gone (`away`), red when its
         // kit cannot play, white for the player itself, gold in the room's
         // match. The original game marks no friend or clan member in any of

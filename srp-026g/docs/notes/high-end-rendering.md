@@ -92,3 +92,45 @@ The cultural-centre wall also differs from a simple bilinear enlargement
 of its old diffuse texture by 6.52 luma levels on average (0–255).
 The higher-resolution image warrants a material test, including the
 normal and gloss maps.
+
+## Preserving moving detail at higher render scales
+
+`render-scale@3` keeps native presentation at one sample. At 125% and
+150% it samples the nearest five texels on each axis in linear light.
+The cubic kernel (Keys, a = −0.8) widens with the projected pixel footprint
+and is normalized after truncation. For each channel, the result stays
+within the range of texels that actually overlap the output pixel. As
+the largest channel range rises from 0.30 to 0.55 in encoded colour, the
+shader fades back to the area average to protect high-contrast lines.
+Presentation always writes opaque alpha after the TAA history copy.
+
+In a D3D11 test, a grey sinusoid of amplitude 48 on a background of 128
+moved by one eighth of a display pixel per frame for 64 frames. The table
+gives output RMS contrast divided by input RMS contrast for a period of
+four display pixels. The last two columns measure a period of two **scene**
+pixels. At increased scale this second pattern exceeds the display's Nyquist
+frequency, so a lower response means less aliasing.
+
+| Scale | Four pixels @2 | Four pixels @3 | Two scene pixels @2 | Two scene pixels @3 |
+|---|---:|---:|---:|---:|
+| 100% | 0.998 | 0.998 | 0.996 | 0.996 |
+| 125% | 0.847 | 0.975 | 0.456 | 0.308 |
+| 150% | 0.878 | 0.964 | 0.359 | 0.199 |
+
+These are filter responses on test patterns. Texture contrast in the
+game also depends on the material, lighting, pose and anti-aliasing.
+`tools/check render-scale` rebuilds the pack. `tools/check temporal-aa`
+draws it at all three scales with a moving pattern and the TAA output.
+
+In the local Basement lobby at 125%, we drew @2 and @3 from the same
+2400×1350 input into a 1920×1080 window. AA, motion blur and AO were off.
+Across 139 paired samples, the mean absolute green-channel difference
+between neighbours in a 192×192 area over the character rose from 9.31
+to 10.67 levels (+14.6%). In the most active quarter it rose from 9.34
+to 10.67 (+14.2%). In a quiet control tile the mean change between
+samples rose from 0.99 to 1.11 levels. The extra contrast can also bring
+out noise. Samples were three frames apart. The measurements cover
+several idle poses, without isolating an individual item or animation.
+The larger scales now use 25 texel loads per pixel in place of nine.
+Synchronous readbacks prevent a useful frame-rate comparison here.
+See `private/taa-history-check/render-detail/paired.log`.
