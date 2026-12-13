@@ -45,7 +45,9 @@ TOP, SIDE, STEP = 63.735, 21.48, 50
 # min/max left, right (config numbers over 21.48), top (over 63.735), shake; shake_time_scale, power, P, I, D
 RANGES = (1.4 / SIDE, 1.8 / SIDE, 1.2 / SIDE, 2.0 / SIDE, 1.8 / TOP, 2.2 / TOP, 0.8, 1.0)
 POWER, GAINS = 0.8, (5.0, 10.0, 0.0)
-STOCK = dict(delay=50, limit=1.0, first_after=300, first=1.0, aimed=1.0, crouch=1.0, kick=None)
+# a limit in units, None for none (every kick whole)
+STOCK = dict(delay=50, limit=1.0, side_limit=1.0, shake_limit=1.0, first_after=300, first=1.0, aimed=1.0, crouch=1.0,
+             kick=None)
 
 
 def f32(value):
@@ -77,10 +79,12 @@ class Model:
         now = [0.0] * 3 if before is None else before["at"]
         ahead = 0.0 if before is None else max(0, before["shot"] + self.kick - ticked) / 1000.0
         heading = now if before is None else [now[i] + before["speed"][i] * ahead for i in range(3)]
-        so_far = (abs(heading[0]), min(max(heading[1], 0.0) / tuning["limit"], 1.0), heading[2])
+        so_far = (abs(heading[0]), max(heading[1], 0.0), heading[2])
+        limits = (tuning["side_limit"], tuning["limit"], tuning["shake_limit"])
+        kept = [1.0 if limits[i] is None else 1.0 - min(so_far[i] / limits[i], 1.0) ** POWER for i in range(3)]
         drawn = (right - left, top, shake)
         low = (-1.0, -1.0, 0.0)
-        target = [min(1.0, max(low[i], heading[i] + drawn[i] * (1.0 - so_far[i] ** POWER) * scale)) for i in range(3)]
+        target = [min(1.0, max(low[i], heading[i] + drawn[i] * kept[i] * scale)) for i in range(3)]
         left_ms = at + self.kick - ticked
         if left_ms > 0:
             speed = [(target[i] - now[i]) / (left_ms / 1000.0) for i in range(3)]
@@ -204,9 +208,11 @@ def main():
     print(f"ok a stock weapon at 650 a minute: 12 shots and the way back as the rule has them, each "
           f"tick and shot; {climb:.1f} of the config's degrees up with the trigger held")
 
-    keys = dict(compensation_delay=0.2, recoil_limit=10.0, first_shot_recoil_scale=2.0, first_shot_reset_time=0.2,
-                aimed_recoil_scale=0.5, crouch_recoil_scale=0.8, kick_time=0.03)
-    tuned = dict(delay=200, limit=10.0 / TOP, first_after=200, first=2.0, aimed=0.5, crouch=0.8, kick=30)
+    keys = dict(compensation_delay=0.2, recoil_limit=10.0, side_recoil_limit=3.0, shake_recoil_limit=0.0,
+                first_shot_recoil_scale=2.0, first_shot_reset_time=0.2, aimed_recoil_scale=0.5, crouch_recoil_scale=0.8,
+                kick_time=0.03)
+    tuned = dict(delay=200, limit=10.0 / TOP, side_limit=3.0 / SIDE, shake_limit=None, first_after=200, first=2.0,
+                 aimed=0.5, crouch=0.8, kick=30)
     for aimed, crouched in ((False, False), (True, False), (True, True)):
         r.weapon(600, seed=7, aimed=aimed, crouched=crouched)
         r.loaded(keys)

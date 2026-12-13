@@ -146,6 +146,8 @@ fn weapon_rule(w: &survarium::v026g::weapons::WeaponParams) -> Weapon {
     let tuning = Tuning::parse(recoil::Keys {
         compensation_delay: t.compensation_delay,
         recoil_limit: t.recoil_limit,
+        side_recoil_limit: t.side_recoil_limit,
+        shake_recoil_limit: t.shake_recoil_limit,
         first_shot_recoil_scale: t.first_shot_recoil_scale,
         first_shot_reset_time: t.first_shot_reset_time,
         aimed_recoil_scale: t.aimed_recoil_scale,

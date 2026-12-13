@@ -3,8 +3,10 @@
 // recovery 0x3321E0 with two changes): a shot's kick arrives whole by the
 // shot's time plus its kick time, whenever in a 50 ms tick the shot falls,
 // and the recovery starts `compensation_delay` after the weapon could have
-// fired again. A weapon's `recoil` block may also say `recoil_limit` (the
-// climb at which the top kick is nothing), `first_shot_recoil_scale` and
+// fired again. A weapon's `recoil` block may also say `recoil_limit`,
+// `side_recoil_limit` and `shake_recoil_limit` (how far along its axis a
+// kick is nothing; 0: no taper, every kick whole; either way the axis stops
+// at its clip's range), `first_shot_recoil_scale` and
 // `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale` and
 // `kick_time`. With it, from the exe (re-kit rows of those addresses):
 // - the camera shake, a third recoil axis `z` run like the climb (a draw in
@@ -28,19 +30,21 @@
     return Object.freeze({range: [raw.min_shake_recoil, raw.max_shake_recoil], timeScale: raw.shake_time_scale});
   }
   // A weapon's own values over the rule (the crate's Tuning): STOCK for a
-  // config with none of the keys, or with one that is no value.
-  const STOCK = Object.freeze({delayMs: 50, limit: 1, firstAfterMs: 300, firstScale: 1, aimedScale: 1, crouchScale: 1, kickMs: null});
-  const KEYS = ['compensation_delay', 'recoil_limit', 'first_shot_recoil_scale', 'first_shot_reset_time',
-    'aimed_recoil_scale', 'crouch_recoil_scale', 'kick_time'];
+  // config with none of the keys, or with one that is no value. A limit is
+  // in units (the clip's range is 1), null for none.
+  const STOCK = Object.freeze({delayMs: 50, limit: 1, sideLimit: 1, shakeLimit: 1, firstAfterMs: 300, firstScale: 1,
+    aimedScale: 1, crouchScale: 1, kickMs: null});
+  const KEYS = ['compensation_delay', 'recoil_limit', 'side_recoil_limit', 'shake_recoil_limit', 'first_shot_recoil_scale',
+    'first_shot_reset_time', 'aimed_recoil_scale', 'crouch_recoil_scale', 'kick_time'];
   function tuning(raw) {
     const given = KEYS.filter(key => raw[key] !== undefined);
-    const valid = given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) &&
-      (key === 'recoil_limit' ? raw[key] > 0 : raw[key] >= 0));
-    if (!valid) return STOCK;
+    if (!given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) && raw[key] >= 0)) return STOCK;
     const value = (key, stock, of = v => v) => given.includes(key) ? of(raw[key]) : stock;
     const ms = seconds => Math.ceil(seconds * 1000);
+    const limit = unit => v => v === 0 ? null : v / unit;
     return Object.freeze({delayMs: value('compensation_delay', STOCK.delayMs, ms),
-      limit: value('recoil_limit', STOCK.limit, v => Math.min(1, v / TOP)),
+      limit: value('recoil_limit', STOCK.limit, limit(TOP)), sideLimit: value('side_recoil_limit', STOCK.sideLimit, limit(SIDE)),
+      shakeLimit: value('shake_recoil_limit', STOCK.shakeLimit, limit(1)),
       firstAfterMs: value('first_shot_reset_time', STOCK.firstAfterMs, ms),
       firstScale: value('first_shot_recoil_scale', STOCK.firstScale),
       aimedScale: value('aimed_recoil_scale', STOCK.aimedScale), crouchScale: value('crouch_recoil_scale', STOCK.crouchScale),
@@ -131,9 +135,11 @@
         const to = at.map((value, axis) => value + speed[axis] * before);
         const first = state.kind !== 'shot' || time - state.time >= tuned.firstAfterMs;
         const scale = held * (first ? tuned.firstScale : 1);
-        const target = [clamp(to[0] + scale * side * (1 - Math.abs(to[0]) ** model.power), -1, 1),
-          clamp(to[1] + scale * top * (1 - clamp(Math.max(to[1], 0) / tuned.limit, 0, 1) ** model.power), -1, 1),
-          clamp(to[2] + scale * shake * (1 - to[2] ** model.power), 0, 1)];
+        // What is left of a kick with its axis `soFar` along: 1 - (soFar / limit)^power, all of it with none.
+        const kept = (soFar, limit) => limit === null ? 1 : 1 - Math.min(1, soFar / limit) ** model.power;
+        const target = [clamp(to[0] + scale * side * kept(Math.abs(to[0]), tuned.sideLimit), -1, 1),
+          clamp(to[1] + scale * top * kept(Math.max(to[1], 0), tuned.limit), -1, 1),
+          clamp(to[2] + scale * shake * kept(to[2], tuned.shakeLimit), 0, 1)];
         const remaining = (time + kickMs - now) / 1000;
         for (let axis = 0; axis < 3; axis++) {
           if (remaining > 0) speed[axis] = (target[axis] - at[axis]) / remaining;
@@ -156,7 +162,8 @@
     return {frames, events, shots, shake, duration: end / 1000};
   }
   // What the new keys are for a weapon whose config has none (a custom gun's fields start there).
-  const stock = raw => ({compensation_delay: STOCK.delayMs / 1000, recoil_limit: TOP, first_shot_recoil_scale: STOCK.firstScale,
+  const stock = raw => ({compensation_delay: STOCK.delayMs / 1000, recoil_limit: TOP, side_recoil_limit: SIDE,
+    shake_recoil_limit: STOCK.shakeLimit, first_shot_recoil_scale: STOCK.firstScale,
     first_shot_reset_time: STOCK.firstAfterMs / 1000, aimed_recoil_scale: STOCK.aimedScale, crouch_recoil_scale: STOCK.crouchScale,
     kick_time: +(60 / raw.rpm).toFixed(3)});
   globalThis.WeaponRecoil = Object.freeze({parse, simulate, shakeAt, stock});

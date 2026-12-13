@@ -98,7 +98,8 @@ pub struct Kick {
     pub right: Range,
     pub top: Range,
     pub shake: Range,
-    /// `recoil_power`: a kick is times `1 - x^power`, x the kick so far.
+    /// `recoil_power`: a kick is times `1 - x^power`, x the kick so far
+    /// over its axis's [`Limit`].
     pub power: f32,
     pub gains: Gains,
     /// 60 / `rounds_per_minute`, seconds.
@@ -142,6 +143,10 @@ pub struct Keys {
     pub compensation_delay: Option<f32>,
     /// `recoil_limit`, in the top kick's numbers.
     pub recoil_limit: Option<f32>,
+    /// `side_recoil_limit`, in the side kick's numbers.
+    pub side_recoil_limit: Option<f32>,
+    /// `shake_recoil_limit`, in the shake's numbers.
+    pub shake_recoil_limit: Option<f32>,
     /// `first_shot_recoil_scale`.
     pub first_shot_recoil_scale: Option<f32>,
     /// `first_shot_reset_time`, seconds.
@@ -159,6 +164,8 @@ pub struct Keys {
 pub enum InvalidKey {
     CompensationDelay,
     RecoilLimit,
+    SideRecoilLimit,
+    ShakeRecoilLimit,
     FirstShotRecoilScale,
     FirstShotResetTime,
     AimedRecoilScale,
@@ -171,11 +178,35 @@ impl InvalidKey {
         match self {
             InvalidKey::CompensationDelay => "compensation_delay",
             InvalidKey::RecoilLimit => "recoil_limit",
+            InvalidKey::SideRecoilLimit => "side_recoil_limit",
+            InvalidKey::ShakeRecoilLimit => "shake_recoil_limit",
             InvalidKey::FirstShotRecoilScale => "first_shot_recoil_scale",
             InvalidKey::FirstShotResetTime => "first_shot_reset_time",
             InvalidKey::AimedRecoilScale => "aimed_recoil_scale",
             InvalidKey::CrouchRecoilScale => "crouch_recoil_scale",
             InvalidKey::KickTime => "kick_time",
+        }
+    }
+}
+
+/// An axis's taper: how far along it a kick has shrunk to nothing. Either
+/// way the axis stops at its clip's range ([`Axis::clamp`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Limit {
+    /// A kick is times `1 - x^power`, x how far the axis is over this many
+    /// units (more than 0), at most 1. Above 1 (the clip's range) a kick
+    /// shrinks less, and never to nothing.
+    Tapers(f32),
+    /// Every kick whole (a config's 0).
+    Off,
+}
+
+impl Limit {
+    /// What is left of a kick with the axis `so_far` along.
+    fn left_of_kick(self, so_far: f32, power: f32, game: &impl Game) -> f32 {
+        match self {
+            Limit::Tapers(units) => 1.0 - game.pow((so_far / units).min(1.0), power),
+            Limit::Off => 1.0,
         }
     }
 }
@@ -195,9 +226,14 @@ pub struct Tuning {
     /// From the moment the weapon could have fired again to the start of
     /// the way back.
     pub delay_ms: u32,
-    /// The climb, in units, at which a shot's top kick has shrunk to
-    /// nothing (the game's own: 1, the whole look range).
-    pub top_limit: f32,
+    /// The top kick's against the climb (the game's own: 1 unit, the whole
+    /// look range).
+    pub top_limit: Limit,
+    /// The side kick's against how far across the view is (the game's own:
+    /// 1 unit).
+    pub side_limit: Limit,
+    /// The shake's against the shake so far (the game's own: 1).
+    pub shake_limit: Limit,
     /// A shot this long after the one before it (or the first since the
     /// weapon was reset) kicks times `first_shot_scale`.
     pub first_shot_after_ms: u32,
@@ -216,7 +252,9 @@ fn ms_of(seconds: f32) -> u32 {
 impl Tuning {
     pub const STOCK: Tuning = Tuning {
         delay_ms: 50,
-        top_limit: 1.0,
+        top_limit: Limit::Tapers(1.0),
+        side_limit: Limit::Tapers(1.0),
+        shake_limit: Limit::Tapers(1.0),
         first_shot_after_ms: 300,
         first_shot_scale: 1.0,
         aimed_scale: 1.0,
@@ -226,21 +264,24 @@ impl Tuning {
 
     /// The tuning `keys` say, each key not there as [`Tuning::STOCK`] has it.
     pub fn parse(keys: Keys) -> Result<Tuning, InvalidKey> {
-        // seconds and scales: zero or more; a limit: more than zero
+        // seconds and scales: zero or more; a limit: more than zero, or 0 for none
         let amount = |value: Option<f32>, key| match value {
             Some(value) if value.is_finite() && value >= 0.0 => Ok(Some(value)),
             Some(_) => Err(key),
             None => Ok(None),
         };
         let stock = Tuning::STOCK;
-        let limit = match amount(keys.recoil_limit, InvalidKey::RecoilLimit)? {
-            Some(limit) if limit > 0.0 => (limit / TOP_PER_UNIT).min(1.0),
-            Some(_) => return Err(InvalidKey::RecoilLimit),
-            None => stock.top_limit,
+        let limit = |value, key, unit: f32, stock| match amount(value, key)? {
+            Some(0.0) => Ok(Limit::Off),
+            Some(limit) if limit / unit > 0.0 => Ok(Limit::Tapers(limit / unit)),
+            Some(_) => Err(key),
+            None => Ok(stock),
         };
         Ok(Tuning {
             delay_ms: amount(keys.compensation_delay, InvalidKey::CompensationDelay)?.map_or(stock.delay_ms, ms_of),
-            top_limit: limit,
+            top_limit: limit(keys.recoil_limit, InvalidKey::RecoilLimit, TOP_PER_UNIT, stock.top_limit)?,
+            side_limit: limit(keys.side_recoil_limit, InvalidKey::SideRecoilLimit, SIDE_PER_UNIT, stock.side_limit)?,
+            shake_limit: limit(keys.shake_recoil_limit, InvalidKey::ShakeRecoilLimit, 1.0, stock.shake_limit)?,
             first_shot_after_ms: amount(keys.first_shot_reset_time, InvalidKey::FirstShotResetTime)?
                 .map_or(stock.first_shot_after_ms, ms_of),
             first_shot_scale: amount(keys.first_shot_recoil_scale, InvalidKey::FirstShotRecoilScale)?
@@ -411,12 +452,12 @@ pub fn shot(before: Option<Fired>, weapon: &Weapon, shot: &Shot, game: &impl Gam
     let kick = &weapon.kick;
     let target: Axes = core::array::from_fn(|i| {
         let axis = Axis::ALL[i];
-        let (drawn, so_far) = match axis {
-            Axis::Side => (kick.right.at(shot.draws.right) - kick.left.at(shot.draws.left), heading[i].abs()),
-            Axis::Top => (kick.top.at(shot.draws.top), (heading[i].max(0.0) / tuning.top_limit).min(1.0)),
-            Axis::Shake => (kick.shake.at(shot.draws.shake), heading[i]),
+        let (drawn, so_far, limit) = match axis {
+            Axis::Side => (kick.right.at(shot.draws.right) - kick.left.at(shot.draws.left), heading[i].abs(), tuning.side_limit),
+            Axis::Top => (kick.top.at(shot.draws.top), heading[i].max(0.0), tuning.top_limit),
+            Axis::Shake => (kick.shake.at(shot.draws.shake), heading[i], tuning.shake_limit),
         };
-        let shrunk = drawn * (1.0 - game.pow(so_far, kick.power));
+        let shrunk = drawn * limit.left_of_kick(so_far, kick.power, game);
         axis.clamp(heading[i] + game.modified(shrunk * scale))
     });
     let left = shot.at.after(weapon.kick_ms()).since(ticked);
@@ -523,6 +564,31 @@ mod tests {
     }
 
     #[test]
+    fn a_limit_on_either_axis_is_where_its_kick_has_shrunk_to_nothing() {
+        // 10 a shot to the right, 2 up, each kick in at once: where the 30th leaves the view
+        let drift = |keys: Keys| {
+            let mut weapon = weapon(650.0, Tuning::parse(Keys { kick_time: Some(0.0), ..keys }).unwrap());
+            weapon.kick.right = Range { min: 10.0 / SIDE_PER_UNIT, max: 10.0 / SIDE_PER_UNIT };
+            weapon.kick.left = Range { min: 0.0, max: 0.0 };
+            let at = burst(&weapon, 30, 0, HIP).1.unwrap().at;
+            (at[0] * SIDE_PER_UNIT, at[1] * TOP_PER_UNIT)
+        };
+        let (side, top) = drift(Keys::default());
+        assert!(side > 15.0 && side < SIDE_PER_UNIT, "{side}");
+        // a side limit under the clip's range: the side stops there
+        let (short, _) = drift(Keys { side_recoil_limit: Some(15.0), ..Keys::default() });
+        assert!(short > 0.8 * 15.0 && short <= 15.0, "{short}");
+        // limits over the clip's range: each kick shrinks less, and the clip's range still stops the view
+        let over = Keys { side_recoil_limit: Some(4.0 * SIDE_PER_UNIT), recoil_limit: Some(4.0 * TOP_PER_UNIT), ..Keys::default() };
+        let (wide, high) = drift(over);
+        assert_eq!(wide, SIDE_PER_UNIT);
+        assert!(high > top && high <= TOP_PER_UNIT, "{high} and {top}");
+        // none: every kick whole, 2 a shot up to the clip's range
+        let (_, unlimited) = drift(Keys { recoil_limit: Some(0.0), ..Keys::default() });
+        assert!((unlimited - 60.0).abs() < 1e-3, "{unlimited}");
+    }
+
+    #[test]
     fn the_first_shot_the_aim_and_the_crouch_scale_the_kick() {
         let keys = Keys {
             first_shot_recoil_scale: Some(2.0),
@@ -592,7 +658,13 @@ mod tests {
     #[test]
     fn a_key_that_cannot_be_a_value_is_refused() {
         assert_eq!(Tuning::parse(Keys::default()), Ok(Tuning::STOCK));
-        assert_eq!(Tuning::parse(Keys { recoil_limit: Some(0.0), ..Keys::default() }), Err(InvalidKey::RecoilLimit));
+        assert_eq!(Tuning::parse(Keys { recoil_limit: Some(-1.0), ..Keys::default() }), Err(InvalidKey::RecoilLimit));
+        let none = Tuning::parse(Keys { shake_recoil_limit: Some(0.0), ..Keys::default() });
+        assert_eq!(none, Ok(Tuning { shake_limit: Limit::Off, ..Tuning::STOCK }));
+        assert_eq!(
+            Tuning::parse(Keys { side_recoil_limit: Some(-1.0), ..Keys::default() }),
+            Err(InvalidKey::SideRecoilLimit)
+        );
         assert_eq!(Tuning::parse(Keys { kick_time: Some(-1.0), ..Keys::default() }), Err(InvalidKey::KickTime));
         assert_eq!(
             Tuning::parse(Keys { aimed_recoil_scale: Some(f32::NAN), ..Keys::default() }),

@@ -153,6 +153,8 @@ pub struct WeaponParams {
 pub struct RecoilTuningKeys {
     pub compensation_delay: Option<f32>,
     pub recoil_limit: Option<f32>,
+    pub side_recoil_limit: Option<f32>,
+    pub shake_recoil_limit: Option<f32>,
     pub first_shot_recoil_scale: Option<f32>,
     pub first_shot_reset_time: Option<f32>,
     pub aimed_recoil_scale: Option<f32>,
@@ -481,6 +483,8 @@ impl WeaponParams {
                 RecoilTuningKeys {
                     compensation_delay: key("compensation_delay"),
                     recoil_limit: key("recoil_limit"),
+                    side_recoil_limit: key("side_recoil_limit"),
+                    shake_recoil_limit: key("shake_recoil_limit"),
                     first_shot_recoil_scale: key("first_shot_recoil_scale"),
                     first_shot_reset_time: key("first_shot_reset_time"),
                     aimed_recoil_scale: key("aimed_recoil_scale"),

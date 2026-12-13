@@ -16,8 +16,10 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
 // recovery 0x3321E0 with two changes): a shot's kick arrives whole by the
 // shot's time plus its kick time, whenever in a 50 ms tick the shot falls,
 // and the recovery starts `compensation_delay` after the weapon could have
-// fired again. A weapon's `recoil` block may also say `recoil_limit` (the
-// climb at which the top kick is nothing), `first_shot_recoil_scale` and
+// fired again. A weapon's `recoil` block may also say `recoil_limit`,
+// `side_recoil_limit` and `shake_recoil_limit` (how far along its axis a
+// kick is nothing; 0: no taper, every kick whole; either way the axis stops
+// at its clip's range), `first_shot_recoil_scale` and
 // `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale` and
 // `kick_time`. With it, from the exe (re-kit rows of those addresses):
 // - the camera shake, a third recoil axis `z` run like the climb (a draw in
@@ -41,19 +43,21 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
     return Object.freeze({range: [raw.min_shake_recoil, raw.max_shake_recoil], timeScale: raw.shake_time_scale});
   }
   // A weapon's own values over the rule (the crate's Tuning): STOCK for a
-  // config with none of the keys, or with one that is no value.
-  const STOCK = Object.freeze({delayMs: 50, limit: 1, firstAfterMs: 300, firstScale: 1, aimedScale: 1, crouchScale: 1, kickMs: null});
-  const KEYS = ['compensation_delay', 'recoil_limit', 'first_shot_recoil_scale', 'first_shot_reset_time',
-    'aimed_recoil_scale', 'crouch_recoil_scale', 'kick_time'];
+  // config with none of the keys, or with one that is no value. A limit is
+  // in units (the clip's range is 1), null for none.
+  const STOCK = Object.freeze({delayMs: 50, limit: 1, sideLimit: 1, shakeLimit: 1, firstAfterMs: 300, firstScale: 1,
+    aimedScale: 1, crouchScale: 1, kickMs: null});
+  const KEYS = ['compensation_delay', 'recoil_limit', 'side_recoil_limit', 'shake_recoil_limit', 'first_shot_recoil_scale',
+    'first_shot_reset_time', 'aimed_recoil_scale', 'crouch_recoil_scale', 'kick_time'];
   function tuning(raw) {
     const given = KEYS.filter(key => raw[key] !== undefined);
-    const valid = given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) &&
-      (key === 'recoil_limit' ? raw[key] > 0 : raw[key] >= 0));
-    if (!valid) return STOCK;
+    if (!given.every(key => typeof raw[key] === 'number' && Number.isFinite(raw[key]) && raw[key] >= 0)) return STOCK;
     const value = (key, stock, of = v => v) => given.includes(key) ? of(raw[key]) : stock;
     const ms = seconds => Math.ceil(seconds * 1000);
+    const limit = unit => v => v === 0 ? null : v / unit;
     return Object.freeze({delayMs: value('compensation_delay', STOCK.delayMs, ms),
-      limit: value('recoil_limit', STOCK.limit, v => Math.min(1, v / TOP)),
+      limit: value('recoil_limit', STOCK.limit, limit(TOP)), sideLimit: value('side_recoil_limit', STOCK.sideLimit, limit(SIDE)),
+      shakeLimit: value('shake_recoil_limit', STOCK.shakeLimit, limit(1)),
       firstAfterMs: value('first_shot_reset_time', STOCK.firstAfterMs, ms),
       firstScale: value('first_shot_recoil_scale', STOCK.firstScale),
       aimedScale: value('aimed_recoil_scale', STOCK.aimedScale), crouchScale: value('crouch_recoil_scale', STOCK.crouchScale),
@@ -144,9 +148,11 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
         const to = at.map((value, axis) => value + speed[axis] * before);
         const first = state.kind !== 'shot' || time - state.time >= tuned.firstAfterMs;
         const scale = held * (first ? tuned.firstScale : 1);
-        const target = [clamp(to[0] + scale * side * (1 - Math.abs(to[0]) ** model.power), -1, 1),
-          clamp(to[1] + scale * top * (1 - clamp(Math.max(to[1], 0) / tuned.limit, 0, 1) ** model.power), -1, 1),
-          clamp(to[2] + scale * shake * (1 - to[2] ** model.power), 0, 1)];
+        // What is left of a kick with its axis `soFar` along: 1 - (soFar / limit)^power, all of it with none.
+        const kept = (soFar, limit) => limit === null ? 1 : 1 - Math.min(1, soFar / limit) ** model.power;
+        const target = [clamp(to[0] + scale * side * kept(Math.abs(to[0]), tuned.sideLimit), -1, 1),
+          clamp(to[1] + scale * top * kept(Math.max(to[1], 0), tuned.limit), -1, 1),
+          clamp(to[2] + scale * shake * kept(to[2], tuned.shakeLimit), 0, 1)];
         const remaining = (time + kickMs - now) / 1000;
         for (let axis = 0; axis < 3; axis++) {
           if (remaining > 0) speed[axis] = (target[axis] - at[axis]) / remaining;
@@ -169,7 +175,8 @@ globalThis.CAMERA_SHAKE = {"period_frames":225,"pitch":[-0.252,-0.238,-0.189,-0.
     return {frames, events, shots, shake, duration: end / 1000};
   }
   // What the new keys are for a weapon whose config has none (a custom gun's fields start there).
-  const stock = raw => ({compensation_delay: STOCK.delayMs / 1000, recoil_limit: TOP, first_shot_recoil_scale: STOCK.firstScale,
+  const stock = raw => ({compensation_delay: STOCK.delayMs / 1000, recoil_limit: TOP, side_recoil_limit: SIDE,
+    shake_recoil_limit: STOCK.shakeLimit, first_shot_recoil_scale: STOCK.firstScale,
     first_shot_reset_time: STOCK.firstAfterMs / 1000, aimed_recoil_scale: STOCK.aimedScale, crouch_recoil_scale: STOCK.crouchScale,
     kick_time: +(60 / raw.rpm).toFixed(3)});
   globalThis.WeaponRecoil = Object.freeze({parse, simulate, shakeAt, stock});
@@ -631,12 +638,12 @@ const HUD = (() => {
   // (servers/match-server/src/v026g/bots/recoil.rs, "the pitch's unit"): a
   // pitch unit turns the view 60° up and 67.5° down, and the configs' kick is
   // 63.735 to a pitch unit (PROVEN): 63.735 is the vertical clip's half range,
-  // so the configs' kick is in degrees. The side's 21.48 taken the same way:
-  // a degree a unit. LIKELY, against the clip decode's ±2.3° (which made it
-  // 0.108°, so small the H&K 416A5's random side kick and the KRISS Vector's
-  // none looked alike; the owner's play: the 416 jerky, the Vector smooth).
-  const UP_DEG = 60 / 63.735, DOWN_DEG = 67.5 / 63.735, SIDE_DEG = 1;
-  const viewUp = v => v * (v >= 0 ? UP_DEG : DOWN_DEG), viewSide = h => h * SIDE_DEG;
+  // so the configs' kick is in degrees. A side unit (21.48 of the configs')
+  // plays recoil_horiz to its end: 2.22° right at +1, 2.44° left at -1
+  // (docs/notes/weapon_fire.md, "What the kick turns"; 0x2E1210), about
+  // 0.1° a config number.
+  const UP_DEG = 60 / 63.735, DOWN_DEG = 67.5 / 63.735, RIGHT_DEG = 2.22 / 21.48, LEFT_DEG = 2.44 / 21.48;
+  const viewUp = v => v * (v >= 0 ? UP_DEG : DOWN_DEG), viewSide = h => h * (h >= 0 ? RIGHT_DEG : LEFT_DEG);
   // A target's figure: the game's HUD doll, 1.8 m tall, aimed at the chest
   // (a quarter of its height below the top of the head).
   const BODY_HEIGHT = 1.8, CHEST = .25;
@@ -929,12 +936,14 @@ const HUD = (() => {
   const titleOf = (side, id) => isCustom(side) ? `${name(id)} · ${T('custom')}` : name(id);
   // Its fields in rows of a kind, each under a heading or none (the one above
   // goes on, a new row), `group` the motion they change (named as
-  // its layer): [key, label, unit, step, help, deg]. A help is its card's
+  // its layer): [key, label, unit, step, help, shown]. A help is its card's
   // lines: what the player sees, and where the value enters the rule
   // (recoil.js, the recoil crate; motions.js) its formula, its names the
-  // fields' own. `deg` fields show their degrees of view (UP_DEG).
+  // fields' own. [6], if any, shows beside the field what its value is
+  // (`degreesOf` the top's degrees of view; `limitOf` a limit's none).
   const up = T('Up'), sideways = T('Side'), sec = Tc('unit', 's'), left = Tc('direction', 'Left'), right = Tc('direction', 'Right');
   const rate = T('Fire rate'), taper = T('Taper'), limit = T('Climb limit'), kickTime = T('Kick time');
+  const sideLimit = T('Side limit'), shakeLimit = T('Shake limit');
   const pull = T('Pull'), buildUp = T('Build-up'), brake = T('Brake');
   const interval = T('shot interval'), offset = T('offset');
   // A formula: a <math> a piece, so that a narrow card breaks the line
@@ -958,9 +967,23 @@ const HUD = (() => {
   const wayBack = own => formula(() => [[mi(T('speed back')), mo('=')], [mi(pull), mo('×'), mi(offset)],
     [mo('+'), mi(buildUp), mo('×'), mo('∑'), mi(offset), mo('·'), upright('Δ'), mi('t')],
     [mo('+'), mi(brake), mo('×'), mm('mfrac', mm('mrow', upright('Δ'), mi(offset)), mm('mrow', upright('Δ'), mi('t')))]], own);
+  // A field's value in degrees of view, beside it; a limit's 0 is none.
+  const degreesOf = value => value === '' || !Number.isFinite(Number(value)) ? '' : `≈ ${+viewUp(Number(value)).toFixed(2)}°`;
+  const limitOf = shown => value => value !== '' && Number(value) === 0 ? T('no limit') : shown(value);
   const helpUp = [T('How far one shot pushes your view up. Each shot picks a random amount between min and max.')];
   const helpSide = [T('Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.'),
     formula(() => [[mi(sideways), mo('='), mi(right)], [mo('−'), mi(left)]])];
+  // Each kick times 1 − (x / its limit)^recoil_power (x how far its axis is, at most the limit), all of
+  // it with no limit; the clip's range stops the axis either way (recoil.js, the recoil crate's Limit).
+  const tapered = (kick, along, by) => [[mi(T('kick')), mo('=')], [kick, mo('×')], [mo('('), mn('1'), mo('−'),
+    mm('msup', mm('mrow', mo('('), mm('mfrac', along, mi(by)), mo(')')), mi(taper)), mo(')')]];
+  const upTaper = () => tapered(mi(up), mi(T('climb')), limit);
+  const sideTaper = () => tapered(mi(sideways), mm('mrow', mo('|'), mi(T('side')), mo('|')), sideLimit);
+  const noLimit = T('0: no limit, every shot kicks in full.');
+  // The clip's range stops the kick's offset over the mouse's aim, never the view (Axis::clamp); a
+  // downward turn takes the climb itself first (0x2E0FB0), a sideways one nothing of the side's.
+  const hardStop = T("Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.");
+  const pullDown = T('You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.');
   const helpCameraUp = [T('How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.')];
   const helpCameraSide = [T('How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.')];
   const FIELDS = [
@@ -968,17 +991,20 @@ const HUD = (() => {
       ['rpm', rate, Tc('unit', 'rpm'), 1, [T('Shots the gun fires in a minute.'),
         formula(() => [[mi(interval), mo('=')], [mm('mfrac', mm('mrow', mn('60'), thin(), mi(sec)), mi(rate))]])]],
     ]], ['recoil', null, [
-      ['min_top_recoil', `${up} min`, '', .01, helpUp, 'deg'], ['max_top_recoil', `${up} max`, '', .01, helpUp, 'deg'],
+      ['min_top_recoil', `${up} min`, '', .01, helpUp, degreesOf], ['max_top_recoil', `${up} max`, '', .01, helpUp, degreesOf],
     ]], ['recoil', null, [
       ['min_left_recoil', `${left} min`, '', .01, helpSide], ['max_left_recoil', `${left} max`, '', .01, helpSide],
       ['min_right_recoil', `${right} min`, '', .01, helpSide], ['max_right_recoil', `${right} max`, '', .01, helpSide],
+      ['side_recoil_limit', sideLimit, '', .5, [T('Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.'),
+        formula(sideTaper), noLimit, hardStop, pullDown], limitOf(() => '')],
     ]], ['recoil', null, [
-      // Each kick times 1 − x^recoil_power, x the climb over the limit (the top's; the side's own).
       ['recoil_power', taper, '', .01, [T('How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.'),
-        formula(() => [[mi(T('kick')), mo('=')], [mi(up), mo('×')], [mo('('), mn('1'), mo('−'),
-          mm('msup', mm('mrow', mo('('), mm('mfrac', mi(T('climb')), mi(limit)), mo(')')), mi(taper)), mo(')')]]),
-        T('Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.')]],
-      ['recoil_limit', limit, '', .5, [T('Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.')], 'deg'],
+        formula(upTaper), formula(sideTaper),
+        T('Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.'), hardStop, pullDown]],
+      ['recoil_limit', limit, '', .5, [T('Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.'),
+        formula(upTaper), noLimit, hardStop, pullDown], limitOf(degreesOf)],
+      ['shake_recoil_limit', shakeLimit, '', .05, [T('The same for the camera shake from the hip: once it is this strong, shots stop adding to it. 1 is the whole shake.'),
+        noLimit, hardStop], limitOf(() => '')],
       ['kick_time', kickTime, sec, .01, [T('How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.'),
         formula(() => [[mtext(T('default')), mo(':')], [mi(kickTime), mo('=')], [mi(interval)]])]],
     ]], ['recoil', null, [
@@ -997,8 +1023,6 @@ const HUD = (() => {
       ['up', up, '°', .01, [T('How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.')]],
       ['side', sideways, '°', .01, [T('How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.')]]]],
   ];
-  // A field's value in degrees of view, beside it.
-  const degreesOf = value => value === '' || !Number.isFinite(Number(value)) ? '' : `≈ ${+viewUp(Number(value)).toFixed(2)}°`;
   // A field's name with its unit (a scale's "×" as it reads: "Aimed ×").
   const named = (text, unit) => !unit ? text : unit === '×' ? `${text} ×` : `${text}, ${unit}`;
   // A field's help card (hud.js's, as a setup row's label has it), kept on
@@ -1083,10 +1107,10 @@ const HUD = (() => {
         panel.querySelector('.sim-setup-name').textContent = `${side ? 'B' : 'A'} · ${titleOf(side, id)}`;
         simulation.refresh();
       });
-      // Its degrees as typed, and as a change or fill() leaves it.
-      if (shown === 'deg') {
+      // What its value is, as typed and as a change or fill() leaves it.
+      if (shown) {
         const degrees = node('output', undefined, 'sim-custom-degrees');
-        const show = () => { degrees.textContent = degreesOf(input.value); };
+        const show = () => { degrees.textContent = shown(input.value); };
         input.addEventListener('input', show); input.addEventListener('change', show);
         field.append(degrees);
       }

@@ -57,12 +57,12 @@
   // (servers/match-server/src/v026g/bots/recoil.rs, "the pitch's unit"): a
   // pitch unit turns the view 60° up and 67.5° down, and the configs' kick is
   // 63.735 to a pitch unit (PROVEN): 63.735 is the vertical clip's half range,
-  // so the configs' kick is in degrees. The side's 21.48 taken the same way:
-  // a degree a unit. LIKELY, against the clip decode's ±2.3° (which made it
-  // 0.108°, so small the H&K 416A5's random side kick and the KRISS Vector's
-  // none looked alike; the owner's play: the 416 jerky, the Vector smooth).
-  const UP_DEG = 60 / 63.735, DOWN_DEG = 67.5 / 63.735, SIDE_DEG = 1;
-  const viewUp = v => v * (v >= 0 ? UP_DEG : DOWN_DEG), viewSide = h => h * SIDE_DEG;
+  // so the configs' kick is in degrees. A side unit (21.48 of the configs')
+  // plays recoil_horiz to its end: 2.22° right at +1, 2.44° left at -1
+  // (docs/notes/weapon_fire.md, "What the kick turns"; 0x2E1210), about
+  // 0.1° a config number.
+  const UP_DEG = 60 / 63.735, DOWN_DEG = 67.5 / 63.735, RIGHT_DEG = 2.22 / 21.48, LEFT_DEG = 2.44 / 21.48;
+  const viewUp = v => v * (v >= 0 ? UP_DEG : DOWN_DEG), viewSide = h => h * (h >= 0 ? RIGHT_DEG : LEFT_DEG);
   // A target's figure: the game's HUD doll, 1.8 m tall, aimed at the chest
   // (a quarter of its height below the top of the head).
   const BODY_HEIGHT = 1.8, CHEST = .25;
@@ -355,12 +355,14 @@
   const titleOf = (side, id) => isCustom(side) ? `${name(id)} · ${T('custom')}` : name(id);
   // Its fields in rows of a kind, each under a heading or none (the one above
   // goes on, a new row), `group` the motion they change (named as
-  // its layer): [key, label, unit, step, help, deg]. A help is its card's
+  // its layer): [key, label, unit, step, help, shown]. A help is its card's
   // lines: what the player sees, and where the value enters the rule
   // (recoil.js, the recoil crate; motions.js) its formula, its names the
-  // fields' own. `deg` fields show their degrees of view (UP_DEG).
+  // fields' own. [6], if any, shows beside the field what its value is
+  // (`degreesOf` the top's degrees of view; `limitOf` a limit's none).
   const up = T('Up'), sideways = T('Side'), sec = Tc('unit', 's'), left = Tc('direction', 'Left'), right = Tc('direction', 'Right');
   const rate = T('Fire rate'), taper = T('Taper'), limit = T('Climb limit'), kickTime = T('Kick time');
+  const sideLimit = T('Side limit'), shakeLimit = T('Shake limit');
   const pull = T('Pull'), buildUp = T('Build-up'), brake = T('Brake');
   const interval = T('shot interval'), offset = T('offset');
   // A formula: a <math> a piece, so that a narrow card breaks the line
@@ -384,9 +386,23 @@
   const wayBack = own => formula(() => [[mi(T('speed back')), mo('=')], [mi(pull), mo('×'), mi(offset)],
     [mo('+'), mi(buildUp), mo('×'), mo('∑'), mi(offset), mo('·'), upright('Δ'), mi('t')],
     [mo('+'), mi(brake), mo('×'), mm('mfrac', mm('mrow', upright('Δ'), mi(offset)), mm('mrow', upright('Δ'), mi('t')))]], own);
+  // A field's value in degrees of view, beside it; a limit's 0 is none.
+  const degreesOf = value => value === '' || !Number.isFinite(Number(value)) ? '' : `≈ ${+viewUp(Number(value)).toFixed(2)}°`;
+  const limitOf = shown => value => value !== '' && Number(value) === 0 ? T('no limit') : shown(value);
   const helpUp = [T('How far one shot pushes your view up. Each shot picks a random amount between min and max.')];
   const helpSide = [T('Each shot also pushes the view left and right by random amounts, and it moves by the difference. Same ranges: it shakes without drifting; bigger right: it drifts right.'),
     formula(() => [[mi(sideways), mo('='), mi(right)], [mo('−'), mi(left)]])];
+  // Each kick times 1 − (x / its limit)^recoil_power (x how far its axis is, at most the limit), all of
+  // it with no limit; the clip's range stops the axis either way (recoil.js, the recoil crate's Limit).
+  const tapered = (kick, along, by) => [[mi(T('kick')), mo('=')], [kick, mo('×')], [mo('('), mn('1'), mo('−'),
+    mm('msup', mm('mrow', mo('('), mm('mfrac', along, mi(by)), mo(')')), mi(taper)), mo(')')]];
+  const upTaper = () => tapered(mi(up), mi(T('climb')), limit);
+  const sideTaper = () => tapered(mi(sideways), mm('mrow', mo('|'), mi(T('side')), mo('|')), sideLimit);
+  const noLimit = T('0: no limit, every shot kicks in full.');
+  // The clip's range stops the kick's offset over the mouse's aim, never the view (Axis::clamp); a
+  // downward turn takes the climb itself first (0x2E0FB0), a sideways one nothing of the side's.
+  const hardStop = T("Recoil turns the whole view, gun and crosshair together: the screen centre is always where the bullet goes. Whatever the limit, even none, recoil's own offset from where your mouse aims stops at the animation's range: about 60° up (63.735), 2.2° right or 2.4° left (21.48), the hip shake at full strength (1). A limit above that range only makes the kick fade later.");
+  const pullDown = T('You can counter both with the mouse. Pulling down takes the climb itself off, so the up kicks come back to full size. Moving sideways only aims against the side push: the side offset stays, its kicks keep shrinking against it, and only the way back removes it.');
   const helpCameraUp = [T('How far each shot tilts the camera up, in degrees; the bullets go with it. Negative: down.')];
   const helpCameraSide = [T('How far each shot tilts the camera to the right, in degrees; the bullets go with it. Negative: left.')];
   const FIELDS = [
@@ -394,17 +410,20 @@
       ['rpm', rate, Tc('unit', 'rpm'), 1, [T('Shots the gun fires in a minute.'),
         formula(() => [[mi(interval), mo('=')], [mm('mfrac', mm('mrow', mn('60'), thin(), mi(sec)), mi(rate))]])]],
     ]], ['recoil', null, [
-      ['min_top_recoil', `${up} min`, '', .01, helpUp, 'deg'], ['max_top_recoil', `${up} max`, '', .01, helpUp, 'deg'],
+      ['min_top_recoil', `${up} min`, '', .01, helpUp, degreesOf], ['max_top_recoil', `${up} max`, '', .01, helpUp, degreesOf],
     ]], ['recoil', null, [
       ['min_left_recoil', `${left} min`, '', .01, helpSide], ['max_left_recoil', `${left} max`, '', .01, helpSide],
       ['min_right_recoil', `${right} min`, '', .01, helpSide], ['max_right_recoil', `${right} max`, '', .01, helpSide],
+      ['side_recoil_limit', sideLimit, '', .5, [T('Once the view has been pushed this far to one side, shots stop pushing it further, and close to it they barely kick (see Taper). Lower: the drift stops sooner.'),
+        formula(sideTaper), noLimit, hardStop, pullDown], limitOf(() => '')],
     ]], ['recoil', null, [
-      // Each kick times 1 − x^recoil_power, x the climb over the limit (the top's; the side's own).
       ['recoil_power', taper, '', .01, [T('How long shots keep their full kick as the view climbs, sideways too. Higher: the gun keeps climbing hard; lower: the kick fades early.'),
-        formula(() => [[mi(T('kick')), mo('=')], [mi(up), mo('×')], [mo('('), mn('1'), mo('−'),
-          mm('msup', mm('mrow', mo('('), mm('mfrac', mi(T('climb')), mi(limit)), mo(')')), mi(taper)), mo(')')]]),
-        T('Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.')]],
-      ['recoil_limit', limit, '', .5, [T('Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.')], 'deg'],
+        formula(upTaper), formula(sideTaper),
+        T('Halfway to the climb limit: Taper 1 leaves half the kick, Taper 2 three quarters, Taper 0.5 under a third.'), hardStop, pullDown]],
+      ['recoil_limit', limit, '', .5, [T('Once the view has climbed this high, shots stop pushing it up, and close to it they barely kick (see Taper). Lower: the gun stops climbing sooner.'),
+        formula(upTaper), noLimit, hardStop, pullDown], limitOf(degreesOf)],
+      ['shake_recoil_limit', shakeLimit, '', .05, [T('The same for the camera shake from the hip: once it is this strong, shots stop adding to it. 1 is the whole shake.'),
+        noLimit, hardStop], limitOf(() => '')],
       ['kick_time', kickTime, sec, .01, [T('How long one kick takes to reach its full height. 0: an instant snap; longer: a smoother push.'),
         formula(() => [[mtext(T('default')), mo(':')], [mi(kickTime), mo('=')], [mi(interval)]])]],
     ]], ['recoil', null, [
@@ -423,8 +442,6 @@
       ['up', up, '°', .01, [T('How far the sight jumps up on a shot while aiming, in degrees (negative: down). Only what you see: the bullets do not move.')]],
       ['side', sideways, '°', .01, [T('How far the sight jumps to the right on a shot while aiming, in degrees (negative: left). Only what you see: the bullets do not move.')]]]],
   ];
-  // A field's value in degrees of view, beside it.
-  const degreesOf = value => value === '' || !Number.isFinite(Number(value)) ? '' : `≈ ${+viewUp(Number(value)).toFixed(2)}°`;
   // A field's name with its unit (a scale's "×" as it reads: "Aimed ×").
   const named = (text, unit) => !unit ? text : unit === '×' ? `${text} ×` : `${text}, ${unit}`;
   // A field's help card (hud.js's, as a setup row's label has it), kept on
@@ -509,10 +526,10 @@
         panel.querySelector('.sim-setup-name').textContent = `${side ? 'B' : 'A'} · ${titleOf(side, id)}`;
         simulation.refresh();
       });
-      // Its degrees as typed, and as a change or fill() leaves it.
-      if (shown === 'deg') {
+      // What its value is, as typed and as a change or fill() leaves it.
+      if (shown) {
         const degrees = node('output', undefined, 'sim-custom-degrees');
-        const show = () => { degrees.textContent = degreesOf(input.value); };
+        const show = () => { degrees.textContent = shown(input.value); };
         input.addEventListener('input', show); input.addEventListener('change', show);
         field.append(degrees);
       }

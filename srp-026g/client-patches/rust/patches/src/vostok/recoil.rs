@@ -29,6 +29,8 @@ pub fn loaded(ctx: &Context<'_>) -> Option<(WeaponId, Keys)> {
     Some((WeaponId(weapon), Keys {
         compensation_delay: number(c"compensation_delay"),
         recoil_limit: number(c"recoil_limit"),
+        side_recoil_limit: number(c"side_recoil_limit"),
+        shake_recoil_limit: number(c"shake_recoil_limit"),
         first_shot_recoil_scale: number(c"first_shot_recoil_scale"),
         first_shot_reset_time: number(c"first_shot_reset_time"),
         aimed_recoil_scale: number(c"aimed_recoil_scale"),

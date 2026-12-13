@@ -5,10 +5,11 @@
 //! A kick arrives whole whatever the rate of fire, and the way back waits
 //! until the weapon could have fired again and a delay more, so a held
 //! trigger climbs shot by shot. A weapon's `recoil` config may say more
-//! (`compensation_delay`, `recoil_limit`, `first_shot_recoil_scale`,
-//! `first_shot_reset_time`, `aimed_recoil_scale`, `crouch_recoil_scale`,
-//! `kick_time`): read once when the weapon is made, kept until it is
-//! destroyed. What a world saves of the recoil is what it was.
+//! (`compensation_delay`, `recoil_limit`, `side_recoil_limit`,
+//! `shake_recoil_limit`, `first_shot_recoil_scale`, `first_shot_reset_time`,
+//! `aimed_recoil_scale`, `crouch_recoil_scale`, `kick_time`): read once when
+//! the weapon is made, kept until it is destroyed. What a world saves of the
+//! recoil is what it was.
 
 #![forbid(unsafe_code)]
 

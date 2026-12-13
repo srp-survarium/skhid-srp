@@ -117,7 +117,11 @@ a standard one (to its peak in the pass's first fifth, back by its end). The
 same weapon in both slots compares it with its custom gun. Each field's name (with its unit) opens a
 card, as a setup row's does: what the player sees change and which way is more, and where the value
 enters the rule its formula (MathML, named by the fields' own labels, set smaller to fit the card); the
-top kick's numbers and the climb limit show their degrees of view (60 / 63.735 a number). Fields of a
+top kick's numbers and the climb limit show their degrees of view (60 / 63.735 a number), and a limit of 0
+shows that it is none. The limits' and the Taper's cards say the hard stop: whatever the limit, the
+recoil's offset from the mouse's aim (never the view, which turns with it) stops at the clip's range (about 60
+degrees up, 2.2 right and 2.4 left, the hip shake's whole), and that pulling the mouse down takes the climb
+itself off, while a sideways turn only aims against the side's offset. Fields of a
 kind start a row of their own (a min and its max one cell); a row's columns are as wide as its longest
 name, which never breaks its line.
 
@@ -125,9 +129,10 @@ name, which never breaks its line.
 `docs/notes/recoil.md`) at 50 ms ticks: every kick whole, the recovery after the
 trigger is let go, and a weapon's own values where its config has them (a custom
 gun has a field for each). Weapon parameters all come from the dataset. The fixed animation normalization factors
-63.735 / 21.48 come from the executable. Random samples use a repeatable xorshift
-seed, not the native generator. This is a recoil model, not a bullet-impact
-prediction: no mouse compensation or confirmed horizontal screen projection. Next shot, reset and timeline
+63.735 / 21.48 come from the executable, and so do the degrees the view turns: 60 up and 67.5 down a
+top unit, 2.22 right and 2.44 left a side unit (`docs/notes/weapon_fire.md`). Random samples use a
+repeatable xorshift seed, not the native generator. This is a recoil model, not a bullet-impact
+prediction: no mouse compensation. Next shot, reset and timeline
 scrubbing update the same simulation position. Changing weapons or the shot
 count resets the position; changing the random seed rebuilds both traces while
 preserving the current position.

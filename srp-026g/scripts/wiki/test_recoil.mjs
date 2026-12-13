@@ -31,7 +31,20 @@ const run = WeaponRecoil.simulate(reference,12);
   assert.ok(Math.abs(second(keys, {aim:'aimed', stance:'crouch_walk'}) - 1.6) < 1e-6, 'aimed and crouched');
   const limited = Math.max(...WeaponRecoil.simulate(tuned({recoil_limit:10}), 30).frames.map(frame => frame.vertical));
   assert.ok(limited > 8 && limited <= 10, `a limit is where the climb stops: ${limited}`);
-  assert.deepEqual(tuned({recoil_limit:0}).tuning, tuned({}).tuning, 'a key that is no value: none of the new keys');
+  assert.deepEqual(tuned({recoil_limit:-1}).tuning, tuned({}).tuning, 'a key that is no value: none of the new keys');
+  // A limit on each axis, also over the clip's range or none (0); the clip's range stops the view either way.
+  const most = (keys, axis) => Math.max(...WeaponRecoil.simulate(WeaponRecoil.parse({...raw, rpm:600, min_top_recoil:2,
+    max_top_recoil:2, min_left_recoil:0, max_left_recoil:0, min_right_recoil:10, max_right_recoil:10, kick_time:0, ...keys}), 30)
+    .frames.map(frame => frame[axis]));
+  assert.ok(Math.abs(most({recoil_limit:0}, 'vertical') - 60) < 1e-6, 'no limit: 30 whole kicks of 2');
+  assert.ok(most({recoil_limit:4 * 63.735}, 'vertical') > most({}, 'vertical'), 'a limit over the range: the kick fades later');
+  const side = most({}, 'horizontal');
+  assert.ok(side > 15 && side < 21.48, `the side tapers against 21.48: ${side}`);
+  const short = most({side_recoil_limit:15}, 'horizontal');
+  assert.ok(short > 12 && short <= 15, `a side limit is where the side stops: ${short}`);
+  assert.equal(most({side_recoil_limit:4 * 21.48}, 'horizontal'), 21.48, 'over the range: stopped at the clip\'s range');
+  assert.equal(most({side_recoil_limit:0}, 'horizontal'), 21.48, 'none: stopped at the clip\'s range');
+  assert.equal(tuned({shake_recoil_limit:0}).tuning.shakeLimit, null);
   assert.equal(tuned({kick_time:0, compensation_delay:.1}).tuning.kickMs, 0);
 }
 const fixed=WeaponRecoil.parse({...raw,min_left_recoil:3,max_left_recoil:3,min_right_recoil:3,max_right_recoil:3});
