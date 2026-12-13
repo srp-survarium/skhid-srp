@@ -612,19 +612,13 @@ pub fn own_modifier(ctx: &mut Context<'_>) -> bool {
 }
 
 /// apply_modifiers' loop before one index's sum (0x2D5C46, EBX the kit's modifiers, EDI the list
-/// of one of their indices): the same, XMM2 the sum. The index is the one whose list EDI is
-/// (EAX is no longer it on the path through the sort 0x2D59C0); a list of no Spring index is left
-/// to the game before anything else is read.
-pub fn own_modifiers(ctx: &mut Context<'_>) -> bool {
+/// of one of their indices): the same, XMM2 the sum. `index` is the Spring index whose list EDI
+/// is, found by the entry (EAX is no longer it on the path through the sort 0x2D59C0), which
+/// leaves a list of no Spring index to the game.
+pub fn own_modifiers(ctx: &mut Context<'_>, index: u32) -> bool {
     use raw::site::artefact_own_modifiers as site;
-    // SAFETY: the getter's own registers: the live kit's modifiers and one of their lists.
-    let (Some(modifiers), Some(list)) = (unsafe { (site::modifiers(ctx), site::list(ctx)) }) else {
-        return false;
-    };
-    // SAFETY: a kit's lists, one for each of its 68 indices (the Spring lists among them).
-    let Some(&index) = SPRING_LISTS.iter().find(|&&index| unsafe { modifiers.lists().at(index as usize) } == list) else {
-        return false;
-    };
+    // SAFETY: the getter's own register: the list of `index` in the live kit's modifiers.
+    let list = unsafe { site::list(ctx) }.expect("the entry found the list among the kit's");
     let Some(sum) = own_springs(ctx.thread(), list, index) else {
         return false;
     };
@@ -844,11 +838,13 @@ fn regeneration_values(record: raw::LifeboneRegeneration) -> LifeboneRegeneratio
 /// A damage model update loops over one player's pools. Only allies with
 /// Resonance can share a passive Lifebone. Keep just their vector indices
 /// across the loop, never players, inventory references or effect values.
-pub fn resonance_candidates(ctx: &Context<'_>) -> Option<srp_validate::Places> {
+/// The model is the player's own (base_player::tick 0x2DAAF3, damage_model::update's only
+/// caller; 0x2E504E reads it unconditionally), its owner bound at the player's making (0x2D7064).
+pub fn resonance_candidates(ctx: &Context<'_>) -> srp_validate::Places {
     // SAFETY: EAX at the loop head is the live damage model from the caller.
-    let model = unsafe { raw::site::artefact_begin_pools::model(ctx) }?;
+    let model = unsafe { raw::site::artefact_begin_pools::model(ctx) }.expect("damage_model::update has its model");
     // SAFETY: the model is bound to the player for the whole update.
-    let player = unsafe { model.owner() }?;
+    let player = unsafe { model.owner() }.expect("a damage model has its player");
     // SAFETY: the player holds its world during the tick.
     let roster = Roster::of(ctx.thread(), unsafe { player.world_core() });
     let ally = Player::new(ctx.thread(), player).allies();
@@ -858,7 +854,7 @@ pub fn resonance_candidates(ctx: &Context<'_>) -> Option<srp_validate::Places> {
             candidates = candidates.with(place);
         }
     }
-    Some(candidates)
+    candidates
 }
 
 /// Resonance at a part's regeneration tick (body_part::regenerate 0x32A53F, after its own

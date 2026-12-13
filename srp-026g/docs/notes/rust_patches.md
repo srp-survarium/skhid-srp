@@ -235,7 +235,10 @@ the base and field offset, then undoes the stride by multiplying by the
 modular inverse of its odd factor and rotating right by the remaining power
 of two. For a stride of 20 this is a multiply by 0xCCCCCCCD and a rotate
 by two. Only the original displacements for indices below 256 can land on
-their bits. Both paths restore the scratch register and flags.
+their bits. Both paths restore the scratch register and flags. The index it
+found is the handler's second argument (`on_own_modifiers(ctx, index)`): the
+entry keeps it in its dispatch slot until the handler returns
+(`Frame::only_index`), so the handler never looks for it again.
 
 **Cross-patch**: a patch names another in `uses` and calls its `pub fn`s.
 State shared between hooks is a `vostok::GameCell<T>`, reachable only inside

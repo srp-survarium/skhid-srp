@@ -593,7 +593,7 @@ impl crate::vostok::GateState for Pools {
 }
 
 pub fn on_begin_pools(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    let scope = artefact_skills::resonance_candidates(ctx).map_or(Pools::Outside, Pools::Candidates);
+    let scope = Pools::Candidates(artefact_skills::resonance_candidates(ctx));
     crate::vostok::artefact_skills_gate_Pools.transition(ctx.thread(), |_| (scope, ()));
     Flow::Continue
 }
@@ -637,8 +637,8 @@ pub fn on_own_modifier(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnModifie
 }
 
 /// The same in apply_modifiers' loop (0x2D5C46), for each of its indices.
-pub fn on_own_modifiers(ctx: &mut Context<'_>) -> Flow<ArtefactSkillsOnOwnModifiersExit> {
-    if artefact_skills::own_modifiers(ctx) { Flow::Exit(ArtefactSkillsOnOwnModifiersExit::Summed) } else { Flow::Continue }
+pub fn on_own_modifiers(ctx: &mut Context<'_>, index: u32) -> Flow<ArtefactSkillsOnOwnModifiersExit> {
+    if artefact_skills::own_modifiers(ctx, index) { Flow::Exit(ArtefactSkillsOnOwnModifiersExit::Summed) } else { Flow::Continue }
 }
 
 /// The own cap at an Onyx's protect (0x312BF0): a passive Onyx past the 4 that count for its
