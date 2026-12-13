@@ -1025,22 +1025,35 @@ def test_rust_hooks(original, image, before):
                 gate = linked.symbols[hooks_026g.gate_name(h)]
                 head, texts = texts[:6], texts[6:]
                 replay = branch_target(head[4])
-                if (head[:2] != ["pushf", f"cmp byte [{gate:#x}],0x0"]
+                if (head[:2] != ["pushf", f"cmp byte [dword {gate:#x}],0x0"]
                         or not head[2].startswith(("jnz ", "jne ")) or branch_target(head[2]) != listing[5][0]
                         or head[3] != "popf" or head[5] != "popf" or not head[4].startswith("jmp ")
                         or not replay or image.read(replay, len(h["original"])) != h["original"]):
                     bad.append(f"{h['site_name']}: {h['entry']} does not gate the save on {gate:#x}")
-            if h.get("only"):
+            save = prologue
+            if h.get("only") and (index := h["only"].index):
+                # `only` of an element's index: the flags and EAX (its scratch) pushed, the index found
+                # in EAX and tested against its bit set; any other replays the site with both popped;
+                # a set one swaps EAX back and the index into the flags' place, the flags under it:
+                # the dispatch slot and the flags where the save's `lea esp,[esp-4]` / `pushfd` puts
+                # them, so the save goes on from `pushad` and the shim reads the index in the slot.
+                only = linked.symbols[h["entry"] + "_only"]
+                at = 1 + len(index.instructions())          # the compare, after pushfd and the index's
+                pass_, found = listing[at + 4][0], listing[at + 7][0]
+                replay = branch_target(texts[at + 6])
+                if (texts[:4] != ["pushf", "push eax", f"mov eax,{index.element}", f"sub eax,{index.base}"]
+                        or texts[at] != "cmp eax,0x100" or not texts[at + 1].startswith(("jnc ", "jae "))
+                        or branch_target(texts[at + 1]) != pass_ or texts[at + 2] != f"bt [dword {only:#x}],eax"
+                        or not texts[at + 3].startswith(("jc ", "jb ")) or branch_target(texts[at + 3]) != found
+                        or texts[at + 4:at + 6] != ["pop eax", "popf"] or not texts[at + 6].startswith("jmp ")
+                        or not replay or image.read(replay, len(h["original"])) != h["original"]
+                        or texts[at + 7:at + 9] != ["xchg [esp+0x4],eax", "xchg [esp],eax"]):
+                    bad.append(f"{h['site_name']}: {h['entry']} does not test the index of {index.element} "
+                               f"against {h['entry']}_only first and keep it in the dispatch slot")
+                texts, save = texts[at + 9:], prologue[2:]
+            elif h.get("only"):
                 # `only`: the register tested against its bit set, nothing saved, before the prologue
                 reg = h["only"].register
-                if index := h["only"].index:
-                    # Check the scratch save and common restore, then audit the bit test.
-                    end = 1 + len(index.instructions())
-                    if (texts[1:4] != ["push eax", f"mov eax,{index.element}", f"sub eax,{index.base}"]
-                            or texts[end + 3] != "pop eax" or not texts[end + 1].startswith(("jnc ", "jae "))
-                            or branch_target(texts[end + 1]) != listing[end + 3][0]):
-                        bad.append(f"{h['site_name']}: incorrect array index filter")
-                    texts = texts[:1] + texts[end:end + 3] + texts[end + 4:]
                 only = linked.symbols[h["entry"] + "_only"]
                 head, texts = texts[:8], texts[8:]
                 if (head[0] != "pushf" or head[1] != f"cmp {reg},0x100" or head[3] != f"bt [dword {only:#x}],{reg}"
@@ -1052,7 +1065,7 @@ def test_rust_hooks(original, image, before):
                 if (head[:2] != ["pushf", f"call {target:#x}"] or not head[2].startswith("jc ")
                         or head[3] != "popf" or not head[4].startswith("jmp ") or head[5] != "popf"):
                     bad.append(f"{h['site_name']}: missing native filter or flags restore")
-            if texts[:5] != prologue or f"call {linked.symbols[h['shim']]:#x}" not in texts:
+            if texts[:len(save)] != save or f"call {linked.symbols[h['shim']]:#x}" not in texts:
                 bad.append(f"{h['site_name']}: {h['entry']} is no lohook entry calling {h['shim']}")
     on_demand = [h for h in hooks_026g.hooks(exe=hooks_026g.original_reader(original)) if h.get("on_demand")]
     for h in on_demand:
@@ -2379,7 +2392,15 @@ def test_required_patches(original, default, server):
             refused = True
         check(refused, f"--required-patches={','.join(map(str, numbers))}"
               f"{'' if late_join else ' without the late join'} is refused")
-    for text in ("14,12", "12,,14", "012", "", "12, 14"):
+    # Empty: none, release/build-zip's list over a base of the release's own revision (the base is the
+    # whole of the content): the default build itself, whose bitmap is zeros.
+    data, description = P.build(original, "section", upload, server, code,
+                                required_patches=P.parse_required_patches(""))
+    check(data == default and description.endswith("it requires no resources.db patch"
+                                                   + ("" if server is None else f", default login server {server}")),
+          "--required-patches= (empty, a base of the release's own revision) builds the default build, byte for "
+          "byte: no patch required")
+    for text in ("14,12", "12,,14", "012", "12, 14"):
         try:
             P.parse_required_patches(text)
             refused = False
