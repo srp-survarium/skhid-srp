@@ -62,7 +62,12 @@ parts in the game's classes (`TopMenu`'s tab, `StatusPanel`'s Play, `LobbyMenu`'
     frees no room's place: with the most rooms there, its only member makes no other.
 - **Public bot and PvP ballots** (`Host::Level` and `Host::Overflow`)
   - Each vote draws up to four ready Team Deathmatch or Batteries bot maps
-    followed by up to four other maps for humans. The top row has gold
+    followed by up to four maps for humans from the whole pool. A card's row
+    is its own, dealt with it (`session::v026g::rooms::Row`), not its map's:
+    a day map may be on either row, or on both of one ballot (the owner's of
+    2026-12-13: "Let the day maps be both"), never twice in one row. On a
+    PvP card it is played humans-only, on a BOTS card with bots; a day map
+    whose bots' files are not ready is still a PvP card. The top row has gold
     “With bots” labels. The lower row has blue “PvP” labels. A short pool
     leaves gaps in its own row. The next ballot uses the same split.
   - A player or lone squad must vote for bots. An empty vote, a human lead
