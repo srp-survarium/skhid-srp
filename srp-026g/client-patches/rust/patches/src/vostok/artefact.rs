@@ -82,7 +82,7 @@ impl<'t> ArtefactPickup<'t> {
 
 /// An item's artefact kind, by its object's vtable: the stock classes' own, the Sponge's and
 /// the Rattle's copies (patch 59: every Sponge and Rattle has its copy, none the stock Rattle
-/// vtable 0xA06124); none for any other item. The one way the patches tell an artefact's kind.
+/// vtable 0xA06124); none for any other item.
 pub(super) fn kind(item: raw::Item) -> Option<Kind> {
     // SAFETY: a live item's vtable, compared only; rattle_vtable_address returns a constant.
     let (vtable, rattle) = unsafe { (read(item.vtable()), raw::rattle_vtable_address()) };
