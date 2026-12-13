@@ -9969,7 +9969,7 @@ class is not known while its tag loads.
 | movie | bitmaps | when decoded |
 |---|---|---|
 | `lobby_menu.swf`, `main_menu.swf`, `login_menu.swf` | all | at the first draw: a match hides the lobby's movie (#2942) and the login's is not shown after the login; the main menu's shows when the player opens it (Esc in a match too: its pictures are then decoded as the menu first shows) |
-| `hud.swf` | a square of 458 pixels or more: the 20 minimaps (458, 512 and 567 pixels; 19.6 MiB decoded, 2.7 MiB as tags) | at the first draw: the Tab map reads the picture's bounds when the exe names the match's map (`set_minimap_props` -> `Minimap.getVisibleRectangle`, `getColorBoundsRect`), which makes its texture then, at the match's load, whether or not the corner map shows |
+| `hud.swf` | a square of 458 pixels or more: the 23 minimaps (458, 512 and 567 pixels; 22.4 MiB decoded, 3.2 MiB as tags) | at the first draw: the Tab map reads the picture's bounds when the exe names the match's map (`set_minimap_props` -> `Minimap.getVisibleRectangle`, `getColorBoundsRect`), which makes its texture then, at the match's load, whether or not the corner map shows |
 | `hud.swf` | every other one (231; 30.9 MiB decoded): the six 1280 x 720 hit, grenade and effect pictures (21.1 MiB), `hudItems` 342 x 2048 (2.7 MiB), a 1244 x 505 picture (2.4 MiB), 223 smaller ones (4.8 MiB; the largest other square is 107 pixels) | at the movie's load, as the game does: any of them may first show in a fight |
 | any other movie (`cursor`, `player_icons`, `replay_player`, `debug_animations`), an image of a file | all | as the game does |
 

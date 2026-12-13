@@ -77,7 +77,17 @@ resource-porter default branch, `v0.10b`.
    - loading-screen id (30) and `st_level_<n>_name` in its configs (`ui`): the lobby names and
      draws the map by them (its table `Maps`, made of the game data at the build), nothing in
      code; a new loading picture is a bitmap of `flash/lobby_menu` and its row in
-     `tables/survarium/rooms/LoadingPictures.tsv`; the minimap;
+     `tables/survarium/rooms/LoadingPictures.tsv`;
+   - the minimap: the HUD picks picture and frame by the project's `project_name` alone
+     (`flash/hud` `survarium.controls.Minimap`: `MAP_CLASSES`, `_minimapProps`). A port that
+     keeps the donor's name (`level_05`) shows native's picture: compare the donor's hud.swf
+     with native's, and where the picture or the frame differs give the projects their own
+     name and the donor's bitmap and frame (v0.21 Vostok, Fort, Mamayev: `v021d-minimaps-1`);
+   - batteries: `spawned_item/position` is the spawner's position plus 0.12 m along its up
+     (the model's origin over its base). A donor without `spawned_item` (0.21d) has the
+     battery at the spawner: written as it is, it lies in the floor (`v021d-battery-lift-1`).
+     `cargo run -p mapdata --example check_places` gives every place's height over the
+     map's own collision;
    - clashes: `feat/stalker-maps` claims levels 14-19 and loading ids 30-35 too; the second
      to land renumbers. Duga's local package used 205.
 7. **Modes** are map ids of their own (216 Protective device, 217 with charging stations,

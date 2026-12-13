@@ -82,6 +82,9 @@ package survarium.controls
          "level_09":Map_09,
          "v032a_level_09":Map_09,
          "v044a_level_09":minimap_v044a_level_09,
+         "v021d_level_03":minimap_v021d_level_03,
+         "v021d_level_05":minimap_v021d_level_05,
+         "v021d_level_06":minimap_v021d_level_06,
          "v011e_level_04":minimap_zv11e,
          "v011e_level_03":minimap_bv11,
          "cs_mp_bath":minimap_cs_mp_bath,
@@ -283,6 +286,16 @@ package survarium.controls
          // London (v0.42), pack london-v042: 0.44a5's own minimap of the reworked map in London's frame (0.44a5's
          // hud has the same frame for level_09).
          this._minimapProps.v044a_level_09 = this._minimapProps.level_09;
+         // Vostok, the Fort and Mamayev Kurgan (v0.21): 0.21d's own minimaps in 0.21d's frames (0.26g redrew the
+         // three pictures; the Fort's it also framed anew, 8.9 m further east). Rudnya, School and Chemical Plant
+         // (v0.21) are level_01, 02 and 04 by name: those pictures and frames are 0.21d's as they are.
+         this._minimapProps.v021d_level_03 = this._minimapProps.level_03;
+         this._minimapProps.v021d_level_05 = {
+            "size":90,
+            "posX":-10,
+            "posY":-14.211
+         };
+         this._minimapProps.v021d_level_06 = this._minimapProps.level_06;
          this._minimapProps.level_03_rain = this._minimapProps.level_03;
          this._minimapProps.level_03_evn = this._minimapProps.level_03;
       }
