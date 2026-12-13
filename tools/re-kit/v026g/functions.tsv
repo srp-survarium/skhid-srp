@@ -3102,3 +3102,7 @@ va	status	ref_021d	name
 0x003b1910	observed		vostok::animation::bone_matrices_computer::bone_matrices_computer
 0x00395d70	observed		vostok::animation::clip_resolver::operator() [descriptive]
 0x00399410	observed		vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]
+0x003b1ab0	reviewed	0x0025fe77	vostok::animation::bone_matrices_computer::~bone_matrices_computer
+0x003b23a0	reviewed	0x002605c2	vostok::animation::bone_matrices_computer::computed_local_bone_matrix
+0x003b28d0	reviewed	0x00260844	vostok::animation::bone_matrices_computer::computed_bone_matrix
+0x003b2050	reviewed	0x0026022f	vostok::animation::bone_matrices_computer::computed_local_bone_transform

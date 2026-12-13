@@ -8185,3 +8185,16 @@ fn frag_pre_pin_brakes_and_capsule_crouch_and_emergency_cancel_work() {
     assert!(r_cancel.cancel_unpressed_throw("unstick"));
     assert!(!r_cancel.throwing_or_smoking());
 }
+
+#[test]
+fn from_the_hip_the_view_is_turned_left_and_up_of_the_aim() {
+    let c = CombatTuning::default();
+    // At 5 m: the line 1.0 degree right and the muzzle 13 cm right of
+    // the eye (1.49 degrees), 0.3 down and 10 cm under it (1.15).
+    let (yaw, pitch) = hip_turn(&c, 5.0);
+    assert!((yaw.to_degrees() - 2.49).abs() < 0.01, "{yaw}");
+    assert!((pitch.to_degrees() - 1.45).abs() < 0.01, "{pitch}");
+    // Far off the muzzle's place is nothing: the line's own turn stays.
+    let (yaw, pitch) = hip_turn(&c, 1000.0);
+    assert!((yaw.to_degrees() - 1.0).abs() < 0.01 && (pitch.to_degrees() - 0.3).abs() < 0.01);
+}

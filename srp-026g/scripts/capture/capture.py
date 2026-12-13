@@ -497,11 +497,12 @@ EndSection
         self.spawn('openbox', [f'{openbox}/bin/openbox'], self.env)
         log('display', self.env['DISPLAY'])
 
-    def client(self, script):
-        self.wine_env = dict(self.env, WINEPREFIX=str(self.wineprefix), WINEDEBUG='-all', DXVK_FRAME_RATE='60',
+    def client(self, script, *, fps=60):
+        self.wine_env = dict(self.env, WINEPREFIX=str(self.wineprefix), WINEDEBUG='-all', DXVK_FRAME_RATE=str(fps),
                              WINEDLLOVERRIDES='mscoree,mshtml,qwave=;winemenubuilder.exe=d;d3d11,dxgi=n,b;'
-                                              'winepulse.drv,winealsa.drv,wineoss.drv=d', **SILENT,
-                             SKHID_CAPTURE=windows(script))
+                                              'winepulse.drv,winealsa.drv,wineoss.drv=d', **SILENT)
+        if script is not None:
+            self.wine_env['SKHID_CAPTURE'] = windows(script)
         self.started = time.time()
         return self.spawn('client', [str(self.plan.wine), 'survarium_skhid.capture.exe',
                                      f'-match_replay={windows(self.plan.sur)}',

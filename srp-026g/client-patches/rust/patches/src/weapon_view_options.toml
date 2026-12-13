@@ -29,6 +29,7 @@ order = 2
 [[hook]]
 site = "hands_ik.aim_aligned"
 handler = "on_eye_aligned"
+order = 0
 
 # The snapshot is for draw workers only. The shared resolver never reads it.
 [[hook]]

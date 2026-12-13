@@ -30,6 +30,8 @@ pub mod weapon_animations;
 pub mod back_buffer;
 pub mod baker;
 pub mod aim;
+pub mod shot;
+pub mod sprint;
 pub mod breadcrumbs;
 pub mod bullet;
 pub mod explosion;

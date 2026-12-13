@@ -2904,7 +2904,6 @@ va	status	ref_021d	name
 0x003b0e90	inferred-medium	0x0025f458	vostok::animation::mixing::n_ary_tree_weight_calculator::visit
 0x003b0f00	inferred-medium	0x0025f4c4	vostok::animation::mixing::n_ary_tree_weight_calculator::visit
 0x003b1300	inferred-medium	0x0025f7d0	vostok::animation::mixing::n_ary_tree_time_scale_calculator::remove_transition
-0x003b1ab0	inferred-medium		vostok::animation::bone_matrices_computer::~bone_matrices_computer
 0x003b1b60	inferred-high	0x0025fec1	vostok::animation::mix_translations
 0x003b2aa0	inferred-high		vostok::animation::bone_matrices_computer::convert_skeleton_branch
 0x003b2b40	inferred-medium		vostok::animation::bone_matrices_computer::compute_bones_matrices
@@ -3537,10 +3536,7 @@ va	status	ref_021d	name
 0x003b17e0	inferred-high		vostok::animation::mixing::n_ary_tree_event_iterator::select_state
 0x003b1c10	inferred-medium	0x0025ff46	mix_rotations
 0x003b1fb0	inferred-medium		vostok::animation::mix_scales
-0x003b2050	inferred-medium	0x0026022f	vostok::animation::bone_matrices_computer::computed_local_bone_transform
-0x003b23a0	inferred-high		vostok::animation::bone_matrices_computer::computed_local_bone_matrix
 0x003b2780	inferred-high		vostok::animation::bone_matrices_computer::compute_skeleton_branch
-0x003b28d0	inferred-high		vostok::animation::bone_matrices_computer::computed_bone_matrix
 0x003b2990	inferred-high		vostok::animation::bone_matrices_computer::compute_skeleton_branch_local
 0x003b2e90	inferred-high		vostok::buffer_vector<stlp_std::pair<vostok::math::float3,float>>::push_back
 0x003b2fa0	inferred-high		vostok::buffer_vector<vostok::animation::bone_transform>::push_back
@@ -4211,3 +4207,4 @@ va	status	ref_021d	name
 0x0027cb50	inferred-medium		survarium::network_client::process_discard_own_profile_input
 0x002d10d0	inferred-medium		survarium::game_world_core::event_horizon_hash
 0x002d4640	inferred-medium		survarium::game_world_core::link_game_event_history_item
+0x002f1220	inferred-high	0x001d2772	survarium::player_input::is_sprinting

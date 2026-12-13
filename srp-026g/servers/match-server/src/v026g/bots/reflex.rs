@@ -445,6 +445,14 @@ pub struct CombatTuning {
     /// always.
     pub ads_near_m: f32,
     pub ads_near_chance: f32,
+    /// [hip] From the hip a shot leaves the gun along its barrel, not the
+    /// view (exe patch 200, `docs/notes/muzzle-shots.md`): the gun's line
+    /// from the view's (degrees right, up) and the muzzle from the eye
+    /// (m right, up), the means over eleven guns held ready in three real
+    /// matches' memory. A bot firing from the hip turns its view by them,
+    /// so that the gun's line is on its aim.
+    pub hip_line_deg: (f32, f32),
+    pub hip_muzzle_m: (f32, f32),
     pub aim_in_margin_ms: u32,
     pub hip_cone_share: f32,
     pub aim_carry_ms: u32,
@@ -1284,6 +1292,8 @@ impl Default for CombatTuning {
             recoil_pull_low: 0.78,
             ads_near_m: 10.0,
             ads_near_chance: 0.85,
+            hip_line_deg: (1.0, -0.3),
+            hip_muzzle_m: (0.13, -0.10),
             aim_in_margin_ms: 50,
             hip_cone_share: 0.58,
             aim_carry_ms: LOST_MS,
@@ -4132,6 +4142,16 @@ fn off_by(me: &PlaceView, point: Vec3, error: (f32, f32)) -> f32 {
     wrap(want_yaw - me.yaw)
         .abs()
         .max((want_pitch - me.pitch).abs())
+}
+
+/// [hip] The turn of the view (yaw, pitch; a yaw grows to the left) that lays
+/// the hip-held gun's line on a point `distance` m ahead: against the line's
+/// own turn from the view and the muzzle's place beside the eye.
+fn hip_turn(c: &CombatTuning, distance: f32) -> (f32, f32) {
+    let distance = distance.max(1.0);
+    let right = c.hip_line_deg.0.to_radians() + (c.hip_muzzle_m.0 / distance).atan();
+    let up = c.hip_line_deg.1.to_radians() + (c.hip_muzzle_m.1 / distance).atan();
+    (right, -up)
 }
 
 /// Play 7: whether a peek from `spot` is another angle on `enemy` than the
@@ -8969,6 +8989,21 @@ impl Reflex {
         };
         let drawn = error;
         let error = (error.0 + sway_deg.to_radians(), error.1);
+        let distance = point.distance_xz(me.feet);
+        let bolt = gun.handling == Handling::Bolt;
+        // Down the sights at him, unless it runs for cover (a bolt action
+        // always, else from `ads_near_m` or as drawn, and with
+        // `aim_in_first` whenever the hip cone would not keep the shots
+        // on him); no shot before the sights are up unless it would.
+        let running = legs.is_some_and(|l| l.run);
+        let hip_fits = hip_cone_fits(me, gun, self.strafe_fire, distance, c);
+        let ads = !running && (bolt || distance >= c.ads_near_m || self.ads_near || !hip_fits);
+        let error = if ads {
+            error
+        } else {
+            let turn = hip_turn(c, distance);
+            (error.0 + turn.0, error.1 + turn.1)
+        };
         // What a player knows of his own hand: the error to expect, not this tick's draw (`aim_settle`).
         let expected_deg = aim_settle::error_rms_deg(aim.angle(aim.error_deg, skill, class), fade, wander_deg, zoom);
         // [recoil] The kick's rise of the view this tick, taken back by the
@@ -8997,17 +9032,8 @@ impl Reflex {
         // other at every cycle of its own (players press again as soon as
         // the weapon takes it); the weapon's trigger turns that into
         // presses and counts the rounds.
-        let distance = point.distance_xz(me.feet);
         let within_deg = aim.fire_within_deg;
         let within = off <= within_deg.to_radians();
-        let bolt = gun.handling == Handling::Bolt;
-        // Down the sights at him, unless it runs for cover (a bolt action
-        // always, else from `ads_near_m` or as drawn, and with
-        // `aim_in_first` whenever the hip cone would not keep the shots
-        // on him); no shot before the sights are up unless it would.
-        let running = legs.is_some_and(|l| l.run);
-        let hip_fits = hip_cone_fits(me, gun, self.strafe_fire, distance, c);
-        let ads = !running && (bolt || distance >= c.ads_near_m || self.ads_near || !hip_fits);
         self.aim_since = ads.then(|| aim_since.unwrap_or(now));
         let aimed_in = self
             .aim_since

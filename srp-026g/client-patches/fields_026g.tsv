@@ -2796,3 +2796,23 @@ survarium::image	animations_registry	0x2247D00	obj<survarium::animations_registr
 vostok::animation::animation_interval	clip_id	0x8	u16	match id (0x3958D9), FFFFh on a direct-only interval such as the lobby idle
 vostok::animation::clip_resolver	manager	0x0	u32	empty when zero, otherwise a tagged boost function table (0x3B1985, 0x395D82)
 vostok::animation::clip_resolver	size	0x20	size	mt_draw holds this boost function between EBP-68h and EBP-48h
+vostok::animation::skeleton_bone	children	0x8	ptr<vostok::animation::skeleton_bone>	its first child's record; the first record's (object_movement's) is the first bone a matrix array holds: a locator's bone index and an array's slot are a record's index less that one's
+survarium::weapon	vtable	0x0	u32	its vtable: WEAPON_VTABLE (0xA04174) for the client's weapon, whose locators and aim offset (+6A0h and on) a bare weapon_core (0xA11094) has not
+survarium::weapon	skeleton	0x590	ptr<vostok::animation::skeleton>	the gun's own skeleton (weapon_core::get_skeleton 0x2435F0, vtable +40h): its bones are mixed over it in its user's tree, the weapon the animated object (weapon_core::compute_bones_matrices 0x2E2F50)
+survarium::weapon	aim_offset	0x6A0	f32	translate(0, 0, aim_offset) or the identity, a row-vector 4x4 (16 f32): written once by weapon_cook::allocate_weapon (0x24A904), read by calculate_aim_alignment (0x244D49) as the matrix before rotation_y(pi) and the aim locator
+survarium::hands_ik_aligned_frame	weapon	0x18	ptr<survarium::weapon>	ESP+18h at hands_ik.aligned (0x295AB2): the weapon of hands_ik_frame, the alignment call's one stack argument popped (ret 4)
+survarium::weapon	kick_top	0x478	f32	the recoil's top kick, in look-pitch units (the recoil calculator's y: the calculator is the weapon's +468h, its x and y at +0Ch; +474h the side kick, computed_backward_recoil_time 0x2E387F): weapon_core::look_pitch 0x2E0F6C adds it to its user's look pitch (+48Ch) and clamps the sum to -1..1
+survarium::posture_state	sprinting	0x2C	u8	the sprint posture's flag (weapon_core::is_sprinting 0x2E30AC: cmp byte [ecx+2Ch],0; 0x2E260E)
+survarium::hands_ik_solve_frame	controller	0x10	ptr<survarium::hands_controller>	ESP+10h at hands_ik.solve (0x295B00): process_hands_ik's this (kept at 0x2959E7)
+survarium::hands_ik_solve_frame	first_view	0x14	u8	ESP+14h: whether the holder is the first person's (0x1F3BD0's answer, kept at 0x295A03)
+survarium::hands_ik_solve_frame	weapon	0x18	ptr<survarium::weapon>	ESP+18h: the held item as a weapon, 0 for none (its vtable +70h, kept at 0x295A09)
+survarium::hands_controller	player	0x1F8	ptr<survarium::player>	the holder (process_hands_ik 0x2959E0: its +128h the held item)
+survarium::hands_ik_arguments	bones	0xC	ptr<vostok::float4x4>	process_hands_ik's second argument (EBP+0Ch): the holder's bones' matrices of this frame, 40h each from the skeleton's first child (the Weapon bone's written at 0x295AFA)
+survarium::hands_ik_arguments	skeleton	0x14	ptr<survarium::skeleton_holder>	its fourth (EBP+14h): what holds the skeleton those matrices are of (0x295A38)
+survarium::skeleton_holder	skeleton	0x0	ptr<vostok::animation::skeleton>	the skeleton (0x295A3B)
+vostok::animation::animation_node	weight_calculator_fn	0x14	u32	its weight delegate's function (called with the tick's time at 0x3B0B35); only the hip shake has one: 0x2E39B0, its this (+10h) the weapon
+vostok::animation::animation_node	layer	0x54	u32	m_additivity_priority, the bone code's layer (0x3B1965, 0x3B20E9): recoil_horiz 2, recoil_vert 3, the hip shake 5
+vostok::animation::bone_matrices_computer	layers	0x10	u32	m_layers_count: the layers computed_local_bone_matrix 0x3B23A0 composes (the constructor's: the highest layer + 1, 0x3B1A9D)
+vostok::animation::bone_matrices_computer	size	0x18	size	18h bytes: object, skeleton, states, count, layers, overweighting (0x3B1910)
+survarium::weapon	shake	0x47C	f32	the recoil calculator's z (+468h's +14h): the hip shake's weight, 0 to 1, read by 0x2E39B0 at each tree tick
+survarium::image	shake_weight	0x2E39B0	u32	weapon_core's weight calculator of the hip shake's lexeme (get_camera_shake_lexeme 0x2E13A0; float thiscall(u32 time), the recoil's z while its user lives): an animation node's +14h equal to it tells the shake

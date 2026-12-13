@@ -315,6 +315,9 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/console_paste.rs`, `src/console_paste.toml`, `src/vostok/text_edit.rs`, `src/vostok/clipboard.rs`, `check_console_paste_026g.py` | Patch 157: Ctrl+V (and Shift+Insert) pastes the clipboard's first line at the caret of the console's line (`../docs/notes/console-paste.md`): a lohook at the engine's stub `ui_text_edit::paste_from_clipboard` (0x3482C0); printable ASCII only, cut to the line's max length; its check makes a text edit with the game's own code and takes every key through its bindings in both exes (needs Unicorn) |
 | `rust/patches/src/head_clearance.rs`, `src/head_clearance.toml`, `src/vostok/camera.rs` (`given_eye`), `check_head_clearance_026g.py` | Patch 158: the first-person eye stays out of the level's surfaces (`../docs/notes/head-clearance.md`): a lohook at update_camera's eye (`camera.eye`, 0x1F3643, after the ragdoll's), for a living player's own eye in modes 0 and 4: one ray from 0.4 m under the eye over the body's axis to 0.12 m past the eye against the level's shot collision; a hit puts the view's eye 0.12 m short of it at once, eased back at 6/s; the view alone, nothing a match computes; its check runs update_camera in both exes (needs Unicorn) |
 | `rust/patches/src/aim_pose.rs`, `src/aim_pose.toml`, `src/vostok/aim.rs`, `check_aim_pose_026g.py` | Patch 172: the aimed view is aligned to the gun's idle pose, as 0.45a6's (`../docs/notes/aim-pose.md`): a lohook in process_hands_ik before its calculate_aim_alignment (`hands_ik.aim_alignment`, 0x295AA5) moves the weapon's aim locator from its bone into the model at the idle pose, the first aimed frame the idle clip alone poses the gun; a fire clip's kick of that bone is then seen in sights and scopes; drawing only, nothing a match computes |
+| `rust/patches/src/camera_trail.rs`, `src/camera_trail.toml` | Patch 197: the view and the gun apart: the view takes 40 % of the lift the weapon's kick gives the eye (`src/vostok/shot.rs` `free_kick_lift`); the gun comes after the mouse's turn (the input's turn, `input_builder.end`, `src/vostok/mouse.rs` `FrameTurn`) and the view is drawn ahead by what is pending; the hip shake drawn on the gun (`hands_ik.solve`, `src/vostok/aim.rs` `DrawnHands`) (`../docs/notes/muzzle-shots.md`) |
+| `rust/patches/src/muzzle_shots.rs`, `src/muzzle_shots.toml`, `src/vostok/shot.rs`, `src/affine.rs`, `check_muzzle_shots_026g.py` | Patch 200: a shot leaves the gun's muzzle, the way the gun looks (`../docs/notes/muzzle-shots.md`): a lohook in instant_fire after its copy of the eye (`weapon.shot_origin`); the HUD's crosshair where the own player's gun looks (`game_world.after_move`, `camera.apply`, `player_icons.update_start`). A simulation change. |
+| `rust/patches/src/sprint_fire.rs`, `src/sprint_fire.toml`, `src/vostok/sprint.rs`, `check_sprint_fire_026g.py` | Patch 201: a shot in a sprint (`../docs/notes/muzzle-shots.md`): five lohooks in the simulation's sprint tests (`sprint.keys_speed` 0x2FC207, `sprint.keys_posture` 0x2FBCAA, `sprint.keys_jump` 0x2F1231: FIRE no longer denies a sprint; `weapon.fire_wait` 0x2E3CD3: the weapon fires in one; `weapon.can_sprint` 0x2E3A43: a fire begun in a sprint keeps it). A simulation change. `tools/check sprint-fire` runs the five in both exes; not played |
 | `rust/patches/src/quiet_log.rs`, `src/quiet_log.toml`, `src/vostok/game_log.rs` | Patch 174: the engine's log (and the console, which shows it) without the engine's lines that tell nothing: a lohook at logging::log_message's start returns at once for seven known formats (README, "The engine's log without the lines that tell nothing") |
 | `audio_device_026g.c`, `audio_device_026g.h`, `audio_device_engine_026g.c`, `test_audio_device_026g.c` | Patch 100: the sound follows the audio output device (XAudio2's engine and voices proxied, made again on the default device after a lost device or a new default); the test runs the core on i686 under the sanitizers against a made-up XAudio2 that keeps its rules (no Unicorn) |
 | `rust/patches/src/sound_voices.rs`, `src/sound_voices.toml`, `src/vostok/voices.rs`, `check_sound_voices_026g.py` | Patch 96: shots no longer go silent under heavy fire (`../docs/notes/sound_voices.md`): the game world's sound scene has 1024 sound instances and propagators (`SOUND_POOLS`, game_world::load 0x1F8DB6/0x1F8DBD), and a sound refused a voice takes the voice of the quietest one playing when that one is less than half as loud (a lohook after create_sound_voice, 0x5CAB0), and the source voice walk is bounded to one pass (`sound_voices_026g.asm`, 0x5E5E7, 0x631D9, 0x59F8E); the check runs the voice loop from that site on made-up scenes with a model of the world's voice pool, and the self-test's `test_sound_pools` (needs Unicorn) |
@@ -7037,6 +7040,83 @@ the idle clip alone poses the gun, and again on each later one; the game's own a
 that, as 0.45a6 reads the idle pose it keeps from a weapon's creation. At rest nothing moves. Drawing only: the recoil, the
 shot and the worlds are the game's. `check_aim_pose_026g.py` (`tools/check aim-pose`) runs the
 site through the game's own alignment in both exes. Not run in a game on Windows.
+
+Right after the alignment's call (`hands_ik.aim_aligned`, 0x295AB2) the weapon's own locator is put
+back in its record, on its bone. The record was otherwise different in the shooter's own game
+(posed, on no bone) and in everyone else's (the model's): nothing read it but the drawing, until
+patch 200's simulation did. The simulation's steps and a frame's drawing never overlap
+(game_world::tick: the move, then mt_draw's tasks and the wait for them).
+
+## A shot leaves the gun's muzzle (patch 200, unreleased)
+
+The owner, 2026-11-23: "Bullets leave the barrel, not the eye. Full simulation of where the weapon
+looks, there shots go" (`../docs/notes/muzzle-shots.md`, `../docs/notes/client_patch.md` section
+3.149). instant_fire (0x2E23A0) copies its user's eyes' transform and takes a shot's direction
+and every pellet's start from the copy. A lohook after the copy (`weapon.shot_origin`, 0x2E2456)
+replaces it with the gun's: the fire point's place on the gun as the simulation poses it at the
+shot's time (the user's Weapon bone half-turned, the aim's alignment by the aim's progress, the
+gun's bones from its user's tree), looking along the barrel always; from the eye when the level
+stands between the eye and the muzzle. Every game computes
+it for every player from the simulation's own state: a row in `simulation_changes.tsv`.
+
+The HUD's crosshair is put where the own player's gun looks (the hud movie's `srp_crosshair_at`).
+
+`check_muzzle_shots_026g.py` (`tools/check muzzle-shots`) runs instant_fire from its copy to its
+call of get_dispersed_bullet_direction in both exes, the bone function and the ray stood in for:
+the hip, full aim, half raised, a wall, and the cases left as the original's bit for bit. Not run
+in a played game: the crosshair on a screen and two games in step are unseen. A recorded match was
+played back headless with it (768 shots, no crash; fully aimed the way a median 0.27 degrees from the
+game's old copy of the eye, from the hip 1.39; `../docs/notes/muzzle-shots.md`). The built
+exe's shot was run under Unicorn on three real matches' full memory (`../docs/notes/muzzle-shots.md`):
+of twenty-five held guns twenty-four leave the muzzle along the barrel (0.05 mm, 0.01 degrees
+from the note's arithmetic, the level's own ray test run) and one, the level between its eye and
+its muzzle, the eye.
+
+The recoil's clips are the gun's: the top and the side kick turn the Weapon bone themselves; the
+hip shake (camerashake_v2, weighted by the recoil's z) turns the eye and not the gun, so the gun
+held from the hip is turned by what the shake adds to the eye, computed with the engine's own bone
+computer cut under the shake's layer (0x3B1910, 0x3B28D0, 0x3B1AB0).
+
+The way is the barrel's own axis always (the owner: "the rule is being closest to bodycam as
+possible, which means full direction gun simulation"): fully aimed it is the models' 0 to 0.6
+degrees off the sights' line, and a gun not brought up (a sprint's pose: 54 degrees and more off the
+view, measured on three real matches' memory, `../docs/notes/muzzle-shots.md`) shoots where it
+points. Held ready from the hip a gun is 0.5 to 2.4 degrees off the view. The server's bots turn
+their view by the measured line when they fire from the hip.
+
+## The kick is the gun's; the gun has weight on a turn (patch 197, unreleased)
+
+The view and the gun apart; the kick's numbers and what a match computes from its inputs are
+untouched (`../docs/notes/muzzle-shots.md`).
+
+- **The weapon's kick is the gun's** (`camera.eye`). The game adds the kick (the weapon's +478h) to
+  the look pitch, which turns the eye, the hands and the gun together (`weapon_core::look_pitch`
+  0x2E0F60). The view takes 40 % of the lift the kick gives the eye; the gun, on the aim, rises
+  over the screen and comes back as the kick is pulled down or returns. Not while the scope's own
+  view is on.
+- **The hip shake is the gun's** (both sites). camerashake_v2 turns the eye and not the gun, and
+  the game's view shook with it; patch 200 puts it on the gun for the shot, and here the view is
+  drawn without it and the gun held from the hip with it (`muzzle_shots::shake_of`: the own
+  player's eye mixed without the shake and with it, kept after each frame's simulation).
+- **The gun has weight on a turn** (`input_builder.end`, process_first_person_mode's end 0x2421B0,
+  and `camera.eye`). The view stays on the mouse, turn for turn (the owner, of a view that followed
+  the gun as Bodycam's camera does: "camera is bobbling", "the camera is being flung w/weapon",
+  "uncomfortably"), and the gun comes after it in the simulation itself (the owner, of a gun only
+  drawn behind: "weapon and cross are not aligned", "the weapon model visible and internal are
+  misaligned"). The mouse's turn of a frame (the input's turn, the handler's +338h: two half
+  floats) is kept as pending, and each frame the input gets a share of what is pending: 7 a second
+  times 1 + (pending / 12 degrees) squared, six times that fully aimed; all of it past 30 degrees,
+  in a frame over 250 ms, for a dead player and in the scope's own view. So the player, its eye,
+  its gun, the HUD's crosshair and its shots are about 5 degrees behind a turn of 40 degrees a
+  second, 10 behind 115, 17 behind 350 (the range of the STALKER bodycam fork's arms), and come up
+  to the view when the turn slows. The view is the eye turned on by what is pending. Every game
+  gets the same inputs as ever: nothing a match computes changes. `SKHID_SWAY_LOG` logs a line a
+  frame.
+
+`check_kick_view_026g.py` (the kick), `check_gun_sway_026g.py` (the turn: the input's turn and the
+view by the file's own arithmetic, a dead player, no player and the scope's view the original's),
+and `check_head_clearance_026g.py`, `check_camera_walls_026g.py` and `check_blackout_026g.py` with
+its hooks in their path.
 
 ## Scrolling the console (patch 159, unreleased)
 
