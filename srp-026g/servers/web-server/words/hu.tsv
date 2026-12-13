@@ -1193,6 +1193,9 @@ No roll → {roll}; the target runs {run} forward, {strafe} sideways; a bullet e
 One hit reaches the cap: the roll does nothing for this gun	Egy találat eléri a felső határt: a bónusz ennél a fegyvernél semmit sem ad
 Never at the cap at its rate of fire	A tűzgyorsaságával sosem éri el a felső határt
 Hits to the cap: {without}, with {roll}: {with}	Találatok a felső határig: {without}, {roll} bónusszal: {with}
+One hit reaches the cap	Egy találat eléri a felső határt
+Hits to the cap: {n}	Találatok a felső határig: {n}
+The target runs {run} forward, {strafe} sideways; a bullet every {gap} ({rpm})	A célpont {run} előre, {strafe} oldalt fut; lövedék {gap}-onként ({rpm})
 At {rpm}, hits within {window}: at most {n}	{rpm} mellett a(z) {window} alatti találatok: legfeljebb {n}
 A hit: damage after armour × the part's share into its pool, and × its pain share into pain; the painkillers cut the pain share	Egy találat: a páncél utáni sebzés × a testrész aránya a készletébe megy, × a fájdalomaránya pedig a fájdalomba; a fájdalomcsillapítók csökkentik a fájdalomarányt
 A hit: stamina −{base} × {k} = −{drain}	Egy találat: energia −{base} × {k} = −{drain}

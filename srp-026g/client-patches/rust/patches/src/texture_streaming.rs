@@ -76,6 +76,7 @@ pub fn on_pool_statistics(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// clear_streaming before it empties its vectors: the records still listed back to their pool,
 /// the proxies back to the render's allocator (the game leaves both taken for good).
 pub fn on_clear(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::texture_pool::clear_view(ctx.thread());
     streaming::release_at_clear(ctx);
     Flow::Continue
 }

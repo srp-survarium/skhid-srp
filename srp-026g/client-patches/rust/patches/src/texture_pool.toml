@@ -12,3 +12,8 @@ handler = "on_no_slot"
 [[hook]]
 site = "streaming.batch"
 handler = "on_batch"
+
+# After slot assignment, immediately before the engine builds its load list.
+[[hook]]
+site = "streaming.dispatch"
+handler = "on_dispatch"
