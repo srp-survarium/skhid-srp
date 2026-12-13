@@ -366,6 +366,8 @@ va	status	ref_021d	name
 0x00126750	reviewed	0x000de1b0	vostok::render::skeleton_model_instance_cook::on_render_model_loaded
 0x00126af0	reviewed	0x000de239	vostok::render::skeleton_model_instance_cook::on_all_subresources_ready
 0x0012a820	reviewed	0x000e04de	vostok::render::grass_cook::on_layers_loaded
+0x00135440	reviewed	0x000e49b6	vostok::render::material_cook::translate_query
+0x001355e0	reviewed	0x000e4ab7	vostok::render::material_cook::on_material_binary_config_loaded
 0x00135900	reviewed	0x000e4d3b	vostok::render::material_effects_instance_cook::on_material_ready
 0x00135af0	reviewed	0x000e4e54	vostok::render::material_effects_instance_cook::translate_query
 0x00135c20	reviewed	0x000e4ef6	vostok::render::material_effects_instance_cook::query_effects
@@ -2391,6 +2393,7 @@ va	status	ref_021d	name
 0x002016d0	reviewed	0x0015f6bb	survarium::game_options::on_mouse_key_action
 0x002017a0	reviewed	0x0015f73e	survarium::game_options::on_mouse_move
 0x0031d6e0	observed		survarium::breath_vibration_calculator::tick
+0x000127c0	reviewed		vostok::buffer_string::assign
 0x00013660	reviewed	0x00012735	vostok::engine::engine_world::engine_world
 0x000141b0	reviewed	0x00012ef0	vostok::command_line::key::is_set_as_number<unsigned int>
 0x000ddf20	reviewed	0x000ac7b6	vostok::command_line::key::is_set_as_number
