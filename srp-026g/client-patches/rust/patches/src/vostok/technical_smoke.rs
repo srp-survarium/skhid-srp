@@ -561,8 +561,11 @@ pub fn particle_tick(ctx: &Context<'_>) {
     let Some(instance) = (unsafe { raw::site::smoke_particle_tick::instance(ctx) }) else { return };
     let address = instance.address();
     HOLDS.update(ctx.thread(), |Holds(holds)| {
-        let Some(slot) = holds.iter_mut().find(|h| h.is_some_and(|h| h.instance == address)) else { return };
-        let Some(hold) = *slot else { return };
+        let held = holds.iter_mut().find_map(|slot| match *slot {
+            Some(hold) if hold.instance == address => Some((slot, hold)),
+            _ => None,
+        });
+        let Some((slot, hold)) = held else { return };
         let (next, paused) = hold.phase.step(dt);
         *slot = next.map(|phase| Hold { phase, ..hold });
         // SAFETY: the tick owns this live instance. Finish the write while

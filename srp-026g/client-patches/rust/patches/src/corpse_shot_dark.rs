@@ -219,18 +219,21 @@ fn requests() -> impl Iterator<Item = (Serial, &'static core::ffi::CStr)> {
 fn play(thread: &Thread, world: &GameWorld<'_>, place: Place, death: DeathKey, point: Option<WorldPoint>) {
     let event = [Text("corpse_shot_dark: place "), Dec(u32::from(place.get())), Text("'s corpse shot (death "),
                  Dec(death.0), Text("), ")];
-    let (Some(point), Some(id)) = (point, world.match_id()) else {
-        log::parts(&[&event, &[Text("no matching body or match")]]);
+    let Some(point) = point else {
+        log::parts(&[&event, &[Text("no matching body")]]);
         return;
     };
+    let id = world.match_id().expect("a corpse shot is told in a match");
     let index = death_take(id.get(), place, death);
-    let outcome = SOUNDS.with(thread, |sounds| {
-        if let Sounds::Requested(takes) = sounds && let Some(sound) = &takes[index] {
-            world.play_sound_at(sound, point);
-            "played take "
-        } else {
-            "unavailable take "
-        }
+    let outcome = SOUNDS.with(thread, |sounds| match sounds {
+        Sounds::Requested(takes) => match &takes[index] {
+            Some(sound) => {
+                world.play_sound_at(sound, point);
+                "played take "
+            }
+            None => "unavailable take ",
+        },
+        Sounds::Unasked => unreachable!("after_step asks before it plays"),
     });
     log::parts(&[&event, &[Text(outcome), Dec(index as u32)]]);
 }
@@ -268,10 +271,11 @@ pub fn after_step(thread: &Thread, world: &GameWorld<'_>, now: f32, own: Own,
 /// A take arrived on the game thread.
 pub fn on_loaded(results: QueryResults<'_>, tag: QueryTag) {
     let Arrived::Track(serial, sound) = results.arrived(tag) else { return };
-    let Some(index) = requests().position(|(s, _)| s == serial) else { return };
+    let index = requests().position(|(s, _)| s == serial).expect("a take's serial is one asked");
     let missing = sound.is_none();
-    SOUNDS.with(results.thread(), |sounds| {
-        if let Sounds::Requested(takes) = sounds { takes[index] = sound; }
+    SOUNDS.with(results.thread(), |sounds| match sounds {
+        Sounds::Requested(takes) => takes[index] = sound,
+        Sounds::Unasked => unreachable!("a take arrives after its request"),
     });
     if missing {
         log::line(&[Text("corpse_shot_dark: failed to load take "), Dec(index as u32)]);

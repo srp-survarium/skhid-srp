@@ -6397,8 +6397,7 @@ them eighth and ninth and the game applied them on frames 3 and 4.
   worker's answers, then launches a worker for this eye at 0x154981. A move
   of more than 2 m between launches marks that next answer, including when
   the current list is empty. A second jump supersedes the first. A scene
-  change, clear, invalid displacement or lobby transition discards the old
-  observation. If streaming falls behind, two launches can be several frames
+  change, clear or lobby transition discards the old observation. If streaming falls behind, two launches can be several frames
   apart even during continuous movement.
 - **Which requests.** At `streaming.dispatch` (0x154423) slot selection and
   cancellation are over. The game has removed unchanged requests by copying
