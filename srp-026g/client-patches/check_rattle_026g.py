@@ -663,6 +663,21 @@ def main():
           and [round(1 - c[1] / 65535, 4) for c in cases[4:7]] == [A] * 3
           and [round(1 - c[3] / 65535, 4) for c in cases[4:7]] == [S] * 3)
 
+    # Worn copies (patch 109 counts a copy's uses at +286h; each keeps 80 % of its power, the holder no
+    # Artifact-master): a factor f is 1 - (1 - f) x the power, the active's the power it fired with.
+    worn = []
+    for state, spent, steps, shots in ((3, 1, 1 - (1 - P) * 0.8, 1.0), (3, 2, 1 - (1 - P) * 0.64, 1.0), (4, 1, A, S),
+                                       (4, 2, 1 - (1 - A) * 0.8, 1 - (1 - S) * 0.8),
+                                       (4, 3, 1 - (1 - A) * 0.64, 1 - (1 - S) * 0.64)):
+        holding((state,))
+        r.emu.mem_write(r.read(game.inventory + 0x10C + 4 * 13) + 0x286, spent.to_bytes(2, "little"))
+        worn.append((steps_quiet(game.player)[0], shot_quiet(handler + 0x168)[0], quiet_of(steps), quiet_of(shots)))
+    check("a worn Rattle takes off its share of full power's part (rt's gains ask patch 109, artefact.rattle_power): "
+          f"carried after one use steps x{1 - (1 - P) * 0.8:g}, after two x{1 - (1 - P) * 0.64:g}; its second "
+          f"activation (the first fired at full power) steps and shots x{1 - (1 - A) * 0.8:g}, its third "
+          f"x{1 - (1 - A) * 0.64:g}",
+          all((a, b) == (c, d) for a, b, c, d in worn), str(worn))
+
     # 5. The hooks in the game's code.
     holding((3,))
     # on_player_sound_event: the steps' quiet pending while it runs, none after
@@ -895,6 +910,10 @@ def main():
           r.read(glowing + STATE_AT) == 4 and len(emitted) == 1 and r.read(emitted[0] + 0x10) == resource
           and played == [(game.player, emitted[0], pressed, 0, 2, calculator)] and r.read(calculator) == 0xA15A68
           and glow_ended() == 0, f"{len(emitted)} emitted, played {played}")
+    check("and spends a use of the copy, as every combat artefact's activation does (patch 109 at 0x31331C, +286h): "
+          "1 after its first press, the two pressed once before 1 each",
+          [r.read(x + 0x286, 2) for x in (glowing, first, second)] == [1, 1, 1],
+          str([r.read(x + 0x286, 2) for x in (glowing, first, second)]))
     ticks, ended_early = 0, 0
     while r.read(glowing + STATE_AT) == 4 and ticks < 1000:
         ended_early |= glow_ended()

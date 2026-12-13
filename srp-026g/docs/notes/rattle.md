@@ -7,8 +7,9 @@ Rattle in any map anomaly with a container.
 Carrying Rattle halves footstep volume. Activating it silences footsteps
 and shots for ten seconds before duration modifiers. The cooldown is
 40 seconds. Its active glow is a greyish yellow mist, which its carrier
-sees too, as Onyx's, Spring's and Larkspur's (below). The active state saves
-the remaining duration in milliseconds after the common artefact record.
+sees too, as Onyx's, Spring's and Larkspur's (below). It wears as they do:
+each activation spends a use (below). The active state saves the remaining
+duration in milliseconds after the common artefact record.
 
 The manifest uses rattle@6 from `scripts/rattle/make_pack.py`. The client
 localization tables provide its twelve translations. The linked client
@@ -244,11 +245,36 @@ Patch number
 - Fixed (pack rattle@6, no exe change for the mist): `scripts/artefact-glow/make_pack.py`'s
   `kind_glow`, which makes each kind's glow of its stock particle effect, makes the Rattle's of
   0.26g's Lifebone effect playing `human_rattle`: the composite with the twin `human_rattle_fp`
-  (Head, Face and Neck off), and the worn tiers `effect_artefact_rattle_wear_<tier>`, as each
-  kind has its own.
+  (Head, Face and Neck off), and the worn tiers `effect_artefact_rattle_wear_<tier>` (below).
   The shape, density and timing are Lifebone's (the stock glow, value for value); only the
   colour differs.
 - The colour: (0.62, 0.57, 0.35), the materials' `constant_emissive` (`up_rattle`,
   `stroke_scroll_rattle`, `rays_rattle`) and the point light: a muted yellow leaning to grey, of
   about the green's brightness (luminance 0.57). It was a 0.5 grey from @3 (2026-10-25).
 - Draw side only: nothing a match computes reads an effect (drugs_zones_artefacts.md).
+
+## Wear (the owner, 2026-12-13: "also rattle doesn't decay"; it should, "like other artis")
+
+- The rule is the other kinds' (artefacts.md, "Wear from activation", "Artifact-master",
+  "Restoration"): each activation spends a use of that copy, each use keeps 80 % of its power
+  (90 % with the Artifact-master), the quick slot shows the power, an anomaly's spawn makes a
+  copy fresh, the Pilgrim container gives uses back to a resting copy, and a worn copy's
+  activation glow is the tier of its power.
+- What the power scales: what the Rattle takes off a sound. A factor f (0.5 carried steps, 0
+  active steps and shots) becomes 1 - (1 - f) x power: a carried copy after one use lets 60 % of
+  a step through, and its second activation (80 %) leaves steps and shots at 20 %. While active
+  a copy keeps the power it fired with; its passive is the next tier's at once.
+- Why it did not wear (PROVEN in the code): patch 109 told a copy's kind by its vtable's
+  enable_active (`artefact_skills::kind_of`: Spring's 0x3118D0, Lifebone's 0x312250, Onyx's
+  0x3128C0), a second kind test beside `vostok::artefact::kind` with no arm for the Rattle, whose
+  enable_active is the arena's. So `wear_use` (0x31331C) spent nothing, the quick slot showed no
+  power, the restoration skipped it and no worn glow was chosen.
+- Fixed: the kind is `vostok::artefact::kind`'s alone (the tree's three kinds are read from it,
+  `Kind::of`); `artefact_skills::wears` says which kinds wear (all but the Sponge, whose key is
+  its own: thrown once), for the use, the quick slot and the restoration; `forest_glow` keeps the
+  Rattle's 23 tiers beside the others'; `rattle_026g.c` asks each carried Rattle's power
+  (`artefact.rattle_power`, an entry of patch 109) where it computes the gains.
+- The world: nothing new. A use count is in artefact_base's record for every kind (the state
+  byte's bits 3..7, or FF and a u16), which srp-validate's parser already reads for a Rattle; a
+  Rattle's was always 0 until now. Older games never count a Rattle's uses, so a match of mixed
+  builds would differ: the `next` row of `simulation_changes.tsv`.

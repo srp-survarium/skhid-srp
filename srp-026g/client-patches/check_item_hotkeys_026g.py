@@ -100,7 +100,7 @@ SCOPE_NEXT = ("scope_next", 0x5A, 0x9FDCC8)
 PTT_ALL = ("ptt_all", 0x5B, 0x9FDD30)                # patch 66's push-to-talk of the radio to all, kind 8, kI
 TANK_DEFAULT = 0x9FDC70                              # use_oxygen_tank's default key, kZ (the exe's name)
 MEDKIT_VTABLE = 0xA1C79C                            # every drug's (medkit's ctor 0x33CAE6)
-ONYX_VT, SPRING_VT = WORLD + 0xA00, WORLD + 0xB00    # made-up artefact vtables: +80h their kind's enable_active
+ONYX_VT, SPRING_VT = 0xA06084, 0xA05F44              # the image's artefact vtables: an artefact's kind (vostok::artefact::kind)
 # Group kits: (slot or "c" for the next container, dict id, vtable, {offset: (struct format, value)}), then
 # the quick ordinal (0-based) each group key must press, None for none. A medicine: +2B0h active, its
 # entry's +22Ah stack, +260h count (medkit::action 0x33D700); an artefact: +280h state (3 passive, 4
@@ -162,9 +162,8 @@ class Game(blackout.Run):
         emu.mem_write(WORLD, bytes(0x10000))
         emu.mem_write(RET0, b"\x31\xc0\xc3")
         self.word(VTABLE + 0x58, RET0)
-        for vtable, enable_active in ((ONYX_VT, 0x3128C0), (SPRING_VT, 0x3118D0)):
+        for vtable in (ONYX_VT, SPRING_VT):
             self.word(vtable + 0x58, RET0)
-            self.word(vtable + 0x80, enable_active)
         self.word(INVENTORY + 0x174, PLAYER + 0x108)   # its holder (base_player's interface, +108h)
         self.word(GW + 0x9C, GAMEOBJ)
         self.word(GAMEOBJ + 0x53AC, CLIENT)

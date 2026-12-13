@@ -85,7 +85,8 @@ def on_query(g, emu):
     emu.reg_write(UC_X86_REG_ESP, esp + 4)
 
 
-NAMES += [f"artefact_{kind}_wear_{tier}" for kind in ("spring", "lifebone", "onyx") for tier in (*range(1, 22), 24, 28)]
+NAMES += [f"artefact_{kind}_wear_{tier}" for kind in ("spring", "lifebone", "onyx", "rattle")
+          for tier in (*range(1, 22), 24, 28)]
 
 def asked_and_kept(g):
     """The one query: the thirteen effects, class 109 each, tag 1, no user data; its callback
@@ -175,10 +176,11 @@ def check(data):
     resources = asked_and_kept(g)
     resource = resources[0]
     # Activation and late-join reconstruction both enter this resource selection.
-    for row, enable in enumerate((0x3118D0, 0x312250, 0x3128C0)):
-        item, vt = g.block(0x1000), g.block(0x100)
+    # Each kind that wears, by its vtable (vostok::artefact::kind): the image's Spring, Lifebone and
+    # Onyx, and the vtable every Rattle has (patch 59's, in the arena).
+    for row, vt in enumerate((0xA05F44, 0xA05FE4, 0xA06084, base.arena().symbols["rt_vtable"] + 4)):
+        item = g.block(0x1000)
         g.word(item, vt)
-        g.word(vt + 0x80, enable)
         g.word(item + 0x290, resource)
         for uses in (*range(1, 36), 256, 65535):
             g.emu.mem_write(item + 0x286, uses.to_bytes(2, "little"))
@@ -238,7 +240,8 @@ def check(data):
     g.word(query + 0xFC, 0)
     for name, initial, expected in (("forest_protection", 1, 20), ("forest_protection", 30, 30),
                                     ("artefact_lifebone", 1, 20), ("artefact_leg_onyx_3", 1, 20), ("forest_protection_x", 1, 1),
-                                    ("forest", 1, 1), ("artefact_onyx", 1, 20), ("artefact_onyx_wear_4", 1, 20), ("artefact_rattle", 1, 1)):
+                                    ("forest", 1, 1), ("artefact_onyx", 1, 20), ("artefact_onyx_wear_4", 1, 20), ("artefact_rattle", 1, 1),
+                                    ("artefact_rattle_wear_28", 1, 20)):
         g.emu.mem_write(fallback, name.encode() + b"\0")
         g.step(CAPACITY, 5, ebx=query, esi=initial)
         assert g.emu.reg_read(UC_X86_REG_ESI) == expected, (name, initial)
