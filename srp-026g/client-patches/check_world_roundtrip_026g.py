@@ -120,6 +120,12 @@ OWN_CHECKS = {
                    "it never writes; check_artefact_keeper_026g.py runs it after the game's own "
                    "inventory::deserialize and asserts a mended current kit keeps its loaded +180h/+184h",
     (0x38CD22, 7): "FSM null-state guard owns no serialized bytes; check_deserialize_guards_026g.py",
+    (0x2DB7F3, 6): "pickup.animation_restored repairs local animation bindings after the tree is read. "
+                   "It owns no record bytes. check_arms_race_026g.py hands_cases exercises a rollback "
+                   "and checks that a network tree is left to resolve_links.",
+    (0x2F7D5B, 17): "Patch 372 skips a redundant dictionary lookup before each dynamic item dword. "
+                    "check_profile_dynamic_026g.py compares the reader cursor and all fixture memory "
+                    "with stock for 0, 1, 7 and 69 items. The reader and record layout are unchanged.",
     (0x2DB753, 7): "srp.load_emptied (patch 229): before base_player::deserialize empties the current kit's "
                    "lists, the srp modifiers' table unlinks its rows from that kit (patch state, never in the "
                    "world); reads the player's profile and kit byte, writes no byte of the game's; "
