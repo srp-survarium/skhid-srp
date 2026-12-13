@@ -361,11 +361,11 @@ pub const DROP_LANDINGS_FLOWN_ALGO: u32 = 0x5c0d_0101;
 /// [landing walk-on] The same for the links' presses flown again with the walk-on where no let-go flight lands
 /// ([`Body::landing_walk_on`]), in [`grid_key`] only for a body that asks for it. A value of its own.
 pub const LANDING_WALK_ON_ALGO: u32 = 0x5c0e_0101;
-/// [nav-pocket (b)] The same for the narrow jump links re-pressed onto their own top with the cut off
-/// ([`Body::jump_window_taught`]), in [`grid_key`] only for a body that asks for it. A value of its own.
+/// [nav-pocket (b)] The same for the narrow jump links re-pressed onto their own top with the cut off (`grid::narrow`), in
+/// [`grid_key`] for every body (S10c step 4). A value of its own.
 pub const JUMP_WINDOW_TAUGHT_ALGO: u32 = 0x5c0f_0101;
 /// [press rest] The same for the presses chosen resting on the take-off's floor and in the middle of their run
-/// ([`Body::press_rest_centre`]), in [`grid_key`] only for a body that asks for it. A value of its own.
+/// (`grid::rim`'s `finish_scored`), in [`grid_key`] for every body (S10c step 4). A value of its own.
 pub const PRESS_REST_CENTRE_ALGO: u32 = 0x5c10_0101;
 /// The same for the exact erosion pass (`grid::exact`), in [`grid_key`] for every body (S10c step 3; the cells' erosion alone
 /// is no longer built). 2: floors keep a quarter cell of
@@ -760,13 +760,9 @@ pub fn grid_key(
     // And the down-gap links landed where their press comes down.
     digest.u32(DROP_LANDINGS_FLOWN_ALGO);
     // And the presses chosen resting on the take-off's floor, in the middle of their run.
-    if body.press_rest_centre {
-        digest.u32(PRESS_REST_CENTRE_ALGO);
-    }
+    digest.u32(PRESS_REST_CENTRE_ALGO);
     // And the narrow jump links taught with the cut off.
-    if body.jump_window_taught {
-        digest.u32(JUMP_WINDOW_TAUGHT_ALGO);
-    }
+    digest.u32(JUMP_WINDOW_TAUGHT_ALGO);
     // And the walk-on pass of the links' presses.
     if body.landing_walk_on {
         digest.u32(LANDING_WALK_ON_ALGO);

@@ -64,6 +64,9 @@ pub(super) const REMOVED_ON: &[&str] = &[
     "/take/clear_first",
     "/perch/on",
     "/feel/press_forecast",
+    // S10c step 4c: the two grid switches.
+    "/grid/jump_window_taught",
+    "/grid/press_rest_centre",
 ];
 
 /// `value` with every removed switch of [`REMOVED_ON`] given as `true` dropped (another value is refused), and every

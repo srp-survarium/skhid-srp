@@ -897,7 +897,7 @@ mod tests {
         let lt = grid_ledge.locate(Vec3::new(11.5, 0.9, 1.0), 0.5).unwrap();
         let biased_ledge = run_hot_search(&grid_ledge, lf, lt, Some(&live)).unwrap();
         assert!(
-            !biased_ledge.kinds.contains(&LinkKind::Jump),
+            !biased_ledge.kinds.iter().any(|&k| matches!(k, LinkKind::Jump | LinkKind::GapJump)),
             "LinkBias must take nearby ramp detour instead of ledge jump: {:?}",
             biased_ledge.kinds
         );
@@ -906,7 +906,8 @@ mod tests {
         let nf = grid_no_ramp.locate(Vec3::new(8.5, 0.0, 1.0), 0.5).unwrap();
         let nt = grid_no_ramp.locate(Vec3::new(11.5, 0.9, 1.0), 0.5).unwrap();
         let forced_jump = run_hot_search(&grid_no_ramp, nf, nt, Some(&live)).expect("must take jump when no detour exists");
-        assert!(forced_jump.kinds.contains(&LinkKind::Jump));
+        // A plain jump or the flown press the press rest and centre rules choose (S10c step 4).
+        assert!(forced_jump.kinds.iter().any(|&k| matches!(k, LinkKind::Jump | LinkKind::GapJump)), "{:?}", forced_jump.kinds);
 
         // 3. Normal multi-step staircase (`Walk` steps with dy ~ 0.40 m) vs 1.15 m high-rise ledge jump:
         //    Ordinary stair steps pay 0 extra while a > max_jump ledge jump pays +12 m, so LinkBias

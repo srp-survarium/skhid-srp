@@ -43,15 +43,12 @@ pub struct GridTuning {
     /// standing presses from 0.1 to 0.3 m, the flyer only at 0.2 m) and no cut link is one humans cross (65 of 13,645 on the
     /// owner's 2026-11-28 grids). Vector Laboratory's 1.57 m ledge:
     /// 1 press of 41 lands in the exe's tick, 5 cm either way none; the bots spent 28 tries on its six links and pressed none.
-    /// A grid is the map's.
+    /// A grid is the map's. With the cut off, a narrow link is still given the best press with a 0.2 m window onto its own
+    /// top where one is found, and every other narrow link is left as it is (every build since S10c step 4). Its presses are
+    /// let go at the landing, as the motor plays them (with `landing_walk_on` OFF). Vector Laboratory's 1.57 m ledge
+    /// (-57.74, 17.80, -4.04) stays as it is: its let-go presses land on knife edges only, and the exe lands it only with the
+    /// slow press of 2 steps 0.9 m out and the forward key held on.
     pub jump_window_cut: bool,
-    /// [nav-pocket (b)] Whether a narrow jump link (`jump_window_cut`'s) is given the best press with a 0.2 m window onto its
-    /// own top where one is found, though the cut is off: every other narrow link is left as it is
-    /// (`mapdata::Body::jump_window_taught`). Its presses are let go at the landing, as the motor plays them (with
-    /// `landing_walk_on` OFF). Vector Laboratory's 1.57 m ledge (-57.74, 17.80, -4.04) stays as it is: its let-go presses land
-    /// on knife edges only, and the exe lands it only with the slow press of 2 steps 0.9 m out and the forward key held on.
-    /// A grid is the map's.
-    pub jump_window_taught: bool,
     /// [landing walk-on] Whether the maps' walk grids fly a link's presses again with the walk-on where no let-go flight of any
     /// press lands (the pocket exits, the drop landings, the narrow jumps): the move keys toward a way on from the landing that
     /// runs on as floor for 1 m (forward, a diagonal, or left or right), held from the touchdown for the stay steps with no turn,
@@ -59,13 +56,6 @@ pub struct GridTuning {
     /// alone. OFF: the motor does not walk on after a landing (#2880's walk-on failed its bench, its presses not up 42 %), so a
     /// link taught a press only the walk-on lands would be pressed let go and missed. A grid is the map's.
     pub landing_walk_on: bool,
-    /// [press rest] Whether the maps' walk grids choose a link's press resting on the take-off's own floor (a slow press whose
-    /// walk-up starts on another floor is passed over while another lands) and, among the presses with a 0.2 m window, the one in
-    /// the middle of the widest run of landing leads of its gait (`mapdata::Body::press_rest_centre`). Off: the most landing
-    /// neighbours first; level_03 day 2's 2.13 m climb (8.41, 1.68, -21.26) then stores slow 4 steps 0.2 m out, the end of its
-    /// run, resting 0.29 m under the take-off, where the bots' rests ended (the exe lands it at 0.0-0.1 m, rig_real_v3). A grid
-    /// is the map's.
-    pub press_rest_centre: bool,
 }
 
 /// [A333] How near a wall the client's body stands, metres: its standing cylinder's radius 0.38 (the stand capsule's 0.76 m
@@ -82,9 +72,7 @@ impl Default for GridTuning {
             capsule_steps: false,
             give_back_in_cell: false,
             jump_window_cut: false,
-            jump_window_taught: true,
             landing_walk_on: false,
-            press_rest_centre: true,
         }
     }
 }
@@ -138,9 +126,7 @@ impl GridTuning {
             fastest_walk_cap: mapdata::controller::jump::WALK_CAP_MS * GRID_FASTEST_LEVEL,
             give_back_in_cell: self.give_back_in_cell,
             jump_window_cut: self.jump_window_cut,
-            jump_window_taught: self.jump_window_taught,
             landing_walk_on: self.landing_walk_on,
-            press_rest_centre: self.press_rest_centre,
             ..body
         }
     }
