@@ -1238,7 +1238,8 @@ mod tests {
     }
 
     /// BAKE_CODE's hash (its bytes but '\r') as BAKE_FORMAT was set.
-    const BAKE_CODE_HASH: u64 = 0x4199_20be_f294_ef1f;
+    // The weapon_camo.toml filter only affects drawing existing bakes. The files remain format 2.
+    const BAKE_CODE_HASH: u64 = 0x9a5e_d192_7099_0af6;
 
     #[test]
     fn the_bake_code_is_this_format() {

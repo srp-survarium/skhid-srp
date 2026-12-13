@@ -1026,6 +1026,12 @@ def test_rust_hooks(original, image, before):
                 if (head[0] != "pushf" or head[1] != f"cmp {reg},0x100" or head[3] != f"bt [dword {only:#x}],{reg}"
                         or [head[5], head[7]] != ["popf", "popf"] or not head[6].startswith("jmp ")):
                     bad.append(f"{h['site_name']}: {h['entry']} does not test {reg} against {h['entry']}_only first")
+            if h.get("filter"):
+                target = linked.symbols[h["filter"]]
+                head, texts = texts[:6], texts[6:]
+                if (head[:2] != ["pushf", f"call {target:#x}"] or not head[2].startswith("jc ")
+                        or head[3] != "popf" or not head[4].startswith("jmp ") or head[5] != "popf"):
+                    bad.append(f"{h['site_name']}: missing native filter or flags restore")
             if texts[:5] != prologue or f"call {linked.symbols[h['shim']]:#x}" not in texts:
                 bad.append(f"{h['site_name']}: {h['entry']} is no lohook entry calling {h['shim']}")
     on_demand = [h for h in hooks_026g.hooks(exe=hooks_026g.original_reader(original)) if h.get("on_demand")]

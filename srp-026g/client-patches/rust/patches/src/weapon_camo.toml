@@ -26,3 +26,5 @@ handler = "on_register_bake_coordinates"
 [[hook]]
 site = "gbuffer.bake_coordinates"
 handler = "on_draw_surface"
+source = "bake_bound_026g.asm"
+filter = "bake_coordinates_needed"
