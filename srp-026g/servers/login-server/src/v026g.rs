@@ -6,6 +6,7 @@
 //! client neither pings the login server nor signs out: a session ends when
 //! its lobby connection does.
 
+use sha1::Digest as _;
 use std::io::{self, Write};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs};
 use std::sync::Arc;
@@ -647,7 +648,7 @@ fn parse_password(message: &[u8]) -> Result<&[u8], PasswordError> {
 fn sha1_hex(bytes: &[u8]) -> [u8; DIGEST_LEN] {
     const HEX: &[u8; 16] = b"0123456789abcdef";
     let mut hex = [0; DIGEST_LEN];
-    for (pair, byte) in hex.chunks_mut(2).zip(openssl::sha::sha1(bytes)) {
+    for (pair, byte) in hex.chunks_mut(2).zip(sha1::Sha1::digest(bytes)) {
         pair[0] = HEX[usize::from(byte >> 4)];
         pair[1] = HEX[usize::from(byte & 0xF)];
     }

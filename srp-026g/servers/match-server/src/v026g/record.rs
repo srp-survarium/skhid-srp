@@ -47,6 +47,7 @@
 //! thread of their own; the match loop only hands the bytes over, and drops
 //! them (counted) if that thread is behind by [`QUEUE`] items.
 
+use sha2::Digest as _;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, Write};
@@ -141,7 +142,7 @@ impl AcceptedWorld {
     pub fn of(time: u32, body: &[u8]) -> Self {
         Self {
             time,
-            sha256: openssl::sha::sha256(body),
+            sha256: sha2::Sha256::digest(body).into(),
         }
     }
 

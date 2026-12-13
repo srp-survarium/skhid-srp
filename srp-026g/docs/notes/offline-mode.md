@@ -106,7 +106,18 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   never held up by it.
 - The players' ZIP carries `srp_offline.exe` (`make_client_026g.py`).
 
-### 5. The Windows build (lane: me)
+### 5. The Windows build
 
-`srp_offline.exe` for i686-pc-windows-msvc: the server crates it links lose OpenSSL (which they use
-for SHA-1, SHA-256 and random bytes only), and SQLite is built for the target.
+`servers/srp/build-offline.sh` (in the dev shell: `tools/dev srp-026g/servers/srp/build-offline.sh`)
+builds `srp_offline.exe` for i686-pc-windows-msvc, as the players' other Windows programs are:
+Microsoft's C runtime linked in (the pinned `SKHID_MSVC_LIB`), rust-lld. It imports only Windows' own
+DLLs (kernel32, ntdll, advapi32, ws2_32, bcrypt, bcryptprimitives, api-ms-win-core-synch).
+
+- The servers use no OpenSSL any more: SHA-1, SHA-256, random bytes and base64 come from the pure
+  Rust `sha1`, `sha2`, `getrandom` and `base64` crates, on Linux too.
+- Its one C library, SQLite, is compiled by mingw's GCC (`SKHID_MINGW32_CC`) to COFF, as the voice
+  DLL's libopus is; GCC's 64-bit division helpers come from its libgcc, and the exe is linked
+  without SafeSEH (GCC's objects carry no table).
+- `bcrypt.lib` is not among the pinned MSVC libraries, and that download can no longer be made
+  again (Microsoft's manifest of today has no x86 SDK libraries for it): the script makes the import
+  library of its one function with `llvm-dlltool`.

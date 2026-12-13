@@ -10,7 +10,8 @@ workspace = true
 default = []
 
 [dependencies]
-openssl = { workspace = true }
+getrandom = { workspace = true }
+sha1 = { workspace = true }
 log = { workspace = true }
 
 ban-reason = { workspace = true }
