@@ -2831,6 +2831,15 @@ va	status	ref_021d	name
 0x00156690	reviewed		vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase
 0x00402b60	reviewed		ov_pcm_seek
 0x004037c0	reviewed		ov_pcm_tell
+0x00404000	observed		ov_read
+0x004039e0	observed		ov_read_filter
+0x00403f90	observed		vorbis_ftoi
+0x00403fb0	observed		vorbis_fpu_setround
+0x00403fc0	observed		vorbis_fpu_restore
+0x0006776c	observed		vorbis_synthesis_read
+0x00067c3c	observed		vorbis_synthesis_halfrate_p
+0x003ffb90	observed		ov_open_callbacks
+0x003ffa20	observed		ov_clear
 0x00156930	observed		vostok::render::find_requested_streamable_texture [descriptive]
 0x00156d10	reviewed		vostok::render::streaming_ready_texture::streaming_ready_texture
 0x0008a130	reviewed		btAlignedAllocDefault

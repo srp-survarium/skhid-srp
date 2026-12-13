@@ -3183,6 +3183,15 @@ va	name	source	ret_cleanup	result
 0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	manual	12	none, moves the tail down in 124h-byte steps then destroys the old tail
 0x00402b60	ov_pcm_seek	manual	0	EAX: seek status
 0x004037c0	ov_pcm_tell	manual	0	EDX:EAX: PCM sample at +50h or OV_EINVAL if state at +58h is below OPENED
+0x00404000	ov_read	manual	0	EAX: decoded bytes, zero at EOF or negative error
+0x004039e0	ov_read_filter	manual	0	EAX: decoded bytes, zero at EOF or negative error
+0x00403f90	vorbis_ftoi	manual	0	EAX: FISTP integer under the current rounding mode
+0x00403fb0	vorbis_fpu_setround	manual	0	void (empty in this build)
+0x00403fc0	vorbis_fpu_restore	manual	0	void (empty in this build)
+0x0006776c	vorbis_synthesis_read	manual	0	EAX: zero or OV_EINVAL
+0x00067c3c	vorbis_synthesis_halfrate_p	manual	0	EAX: half-rate flag from codec_setup_info+0xE48
+0x003ffb90	ov_open_callbacks	manual	0	EAX: zero or negative open error
+0x003ffa20	ov_clear	manual	0	EAX: zero
 0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	manual	0	EAX: first record whose +110h texture matches, or end
 0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	manual	0	EAX: destination after copying the path, retaining the references and copying the remaining fields
 0x0008a130	btAlignedAllocDefault	manual	0	EAX: the block (cdecl: size, alignment); malloc through [0xA7AAE8] of size + alignment + 3 and an aligned pointer inside it. [0xA7AAF0] holds this function's address (Bullet's sAlignedAllocFunc); in an emulator it must be replaced: malloc leads into the engine's start-up code and its imports
