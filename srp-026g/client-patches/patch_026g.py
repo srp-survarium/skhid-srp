@@ -5148,7 +5148,10 @@ def required_patches_of(exe):
 def parse_required_patches(text):
     """--required-patches=<n>,<n>,...: the numbers, each a whole number
     without a sign or a leading zero, increasing (a list in revision order,
-    as release/patches.tsv); build() checks their range."""
+    as release/patches.tsv); build() checks their range. Empty: none (a base
+    of the release's own revision, with no patch over it)."""
+    if text == "":
+        return []
     numbers = text.split(",")
     if not all(re.fullmatch(r"[1-9][0-9]{0,2}", n) for n in numbers) \
             or [int(n) for n in numbers] != sorted(set(int(n) for n in numbers)):
