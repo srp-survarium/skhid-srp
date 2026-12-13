@@ -7092,7 +7092,7 @@ The owner (2026-11-18): Vostok Radar Station v0.11's evening and rain rendered a
 Station (v0.11), level 33, is 0.11e's own day, evening and rain (pack `v011e-radar-weather@10`), each drawn so,
 compared with 0.11e itself (`../docs/notes/v011-weather.md`): the geometry's fog, the scattering tables, the
 sky, skylight and post (`../docs/notes/client_patch.md` section 3.143). The project's profile also selects
-the third deferred composition technique (`v011e-radar-composition@1`). It combines the sun and the
+the third deferred composition technique (`v011e-radar-composition@2`). It combines the sun and the
 other light buffers in 0.11e's square-root space. The native and London techniques keep their indices.
 
 
@@ -7104,9 +7104,9 @@ other light buffers in 0.11e's square-root space. The native and London techniqu
   material values of the weather, `inscatter_distance` and the filmic curve's eight; edit list
   `v011w-renderer-1.json`: Vostok (v0.11)'s day, 300 m, evening, 200 m, and rain, 300 m) the geometry stage draws 3 in
   5's place and, at its god rays' entry, 4: the constants 0.11e sets for it (to_sun_direction_parameter as
-  minus the sun's direction with .w 1, inscatter_parameters, s_eye_ray_corner), target 37h
+  the geometry pass's (0, 1, 0, 1), inscatter_parameters, s_eye_ray_corner), target 37h
   and fill_surfaces as stage_atmosphere::execute's own pass. Once a frame; the sky stage never.
-- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@3` gives its
+- 0.26g's program for technique 4 is another equation, so the content pack `v011e-radar-fog@14` gives its
   file 0.11e's program, compiled from source for 0.26g's layout (`../shaders/v011w.sh`,
   `scripts/v011-weather/make_fog_pack.py`).
   Nothing else draws technique 4: no other map changes. The lobby's scene, unmarked projects and every
@@ -7121,8 +7121,8 @@ other light buffers in 0.11e's square-root space. The native and London techniqu
   a frame whose look (0.11 or native) is not theirs remakes them.
 - The post: 0.26g's blend has another exposure clamp, an exponential tone curve, an sRGB-coded grading and
   another vignette, and never sets the filmic constants it still registers. Each of its three blend effects
-  compiles a twin of its one technique (1: `complex_post_process_blend_v011w_026g`, 0.11e's equations on 0.26g's
-  inputs, from source); on the marked scene whose profile names the curve the post stage applies it and
+  compiles technique 1 with the matching plain, DOF or textured bokeh variant of the 0.11e post
+  blend. On the marked scene whose profile names the curve the post stage applies it and
   sets filmic_tonemap_packed_parameters_0/1 from the profile, packed as 0.11e: all three of Vostok (v0.11)'s
   profiles name it (each weather's own curve). Its program is the
   pack's under the family's plain key (`shaders/masks` lists no define of the new family).
@@ -7137,10 +7137,14 @@ other light buffers in 0.11e's square-root space. The native and London techniqu
   skylight_parameters (6 to the vertex shader too) and s_eye_ray_corner, and no depth-stencil bound, as 0.11e
   draws it. As in 0.11e the environment probes then blend over it (alpha their attenuation): it lights what no
   probe covers.
+- Sphere and box probes read the original cubes with the alpha diffuse gather and specular mip
+  selection. The authored multipliers stay unchanged. Patch 203 shares the box compiler and draw loop.
+- Motion blur uses one full-resolution 0.11e velocity gather when enabled. The engine's
+  motion scale, object mask, pause and off switches apply. See `../docs/notes/v011-weather.md`.
 
 **The patch** (the Rust patch `v011w_render`, `rust/patches/src/v011w_render.rs`, the stage's side in
 `vostok/render_stage.rs`, the twins' rounds in `vostok/effect_compile.rs`, shared with patch 130;
-forty-five lohooks): `atmosphere.geometry_fog` (technique 3 in 5's place), `atmosphere.geometry_fog_applied` (its
+56 lohooks): `atmosphere.geometry_fog` (technique 3 in 5's place), `atmosphere.geometry_fog_applied` (its
 constant, set once its program is bound), `atmosphere.god_rays` (the additive pass; after patch 130's),
 `scattering.compiled`, `scattering.tables_pass`, `scattering.sky_pass` (the twins), `atmosphere.tables_due`,
 `atmosphere.tables_apply`, `atmosphere.tables_constants`, `atmosphere.sky_apply` (the tables and the sky), `post_blend_00/10/11.compiled`
@@ -7150,10 +7154,12 @@ and `.pass` (the post's twins), `postprocess.blend_apply`, `postprocess.blend_co
 `atmosphere.clouds_apply`, `atmosphere.clouds_constants` (the clouds), `copy.compiled`, `copy.pass_0`, `postprocess.copy_apply` (0.11e's gamma copy with its post), `material.begin_pass` (0.11e's lamp
 cones for a material with `srp_cone_v011w`: Vostok (v0.11)'s ported/v011w one; the live v0.11-skhid day's ported/v011e
   one has no key and keeps 0.26g's cones: forward_volume_cone_base_v011w_<vertex input 1-6>; after patch 130's grass),
+`probe_lighting_0001.begin_pass0/1` and `.compiled` (the sphere),
+`motion_blur.pass_0`, `.frame`, `.after_first` and `.compiled`, `postprocess.motion_input`,
+`.motion_apply`, `.motion_target` and `.motion_done`,
 `project.insert`, `project.removed`, `project.destroy` (the map).
 Nothing a match computes. Checked with `check_v011w_render_026g.py` (Unicorn, original and patched exe) and
-the patch crate's tests. Needs the pack and the edit list in the same release. Its code is 12,502 bytes of the arena
-(2026-12-11: 45,220 bytes of 0x380000 left after it). With main's later renderer: the view depth in 32 bits (patch
+the patch crate's tests. Both packs and the profile edit ship with the executable. With main's later renderer: the view depth in 32 bits (patch
 343) is read as a float by 0.11e's programs, as R16_FLOAT was; the sun's shadow (341) is no stage of this patch;
 the temporal anti-aliasing (347): its sites in stage_postprocess::execute (0x1B2F19, 0x1B2F4A) come after the
 blend (0x1B2A35) and the gamma copy (0x1B2DAB), so it works on 0.11e's post's picture (the pairs were shot with it off).

@@ -93,6 +93,13 @@ impl<T: Copy + Eq + core::fmt::Debug> Rounds<T> {
 /// The compile sites whose EBX is the compiler.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CompileSite {
+    MotionEnd,
+    MotionPass,
+    MotionAfterFirst,
+    MotionFrame,
+    SphereEnd,
+    SphereFront,
+    SphereBack,
     /// `wet_surface.compiled`: effect_wet_surface::compile's epilogue.
     WetSurfaceEnd,
     /// `wet_surface.begin_pass`: its technique 0's begin_pass.
@@ -186,6 +193,13 @@ fn compiler(ctx: &Context<'_>, site: CompileSite) -> raw::EffectCompiler {
             CompileSite::ScatteringEnd => raw::site::scattering_compiled::compiler(ctx),
             CompileSite::ScatteringTablesPass => raw::site::scattering_tables_pass::compiler(ctx),
             CompileSite::ScatteringSkyPass => raw::site::scattering_sky_pass::compiler(ctx),
+            CompileSite::MotionFrame => raw::site::motion_blur_frame::compiler(ctx),
+            CompileSite::MotionEnd => raw::site::motion_blur_compiled::compiler(ctx),
+            CompileSite::MotionPass => raw::site::motion_blur_pass_0::compiler(ctx),
+            CompileSite::MotionAfterFirst => raw::site::motion_blur_after_first::compiler(ctx),
+            CompileSite::SphereEnd => raw::site::probe_lighting_0001_compiled::compiler(ctx),
+            CompileSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::compiler(ctx),
+            CompileSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::compiler(ctx),
             CompileSite::PostBlend00End => raw::site::post_blend_00_compiled::compiler(ctx),
             CompileSite::PostBlend10End => raw::site::post_blend_10_compiled::compiler(ctx),
             CompileSite::PostBlend11End => raw::site::post_blend_11_compiled::compiler(ctx),
@@ -310,6 +324,9 @@ pub fn enter_rain_technique(ctx: &mut Context<'_>) {
 /// while the pass's arguments are pushed, ESP the PS name's slot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PassSite {
+    Motion,
+    SphereFront,
+    SphereBack,
     /// `wet_surface.begin_pass`: effect_wet_surface's technique 0.
     WetSurface,
     /// `scattering.tables_pass`: effect_atmospheric_scattering's technique 0.
@@ -340,6 +357,9 @@ pub fn set_pixel_shader(ctx: &Context<'_>, site: PassSite, name: &'static CStr) 
             PassSite::WetSurface => raw::site::wet_surface_begin_pass::frame(ctx),
             PassSite::ScatteringTables => raw::site::scattering_tables_pass::frame(ctx),
             PassSite::ScatteringSky => raw::site::scattering_sky_pass::frame(ctx),
+            PassSite::Motion => raw::site::motion_blur_pass_0::frame(ctx),
+            PassSite::SphereFront => raw::site::probe_lighting_0001_begin_pass0::frame(ctx),
+            PassSite::SphereBack => raw::site::probe_lighting_0001_begin_pass1::frame(ctx),
             PassSite::PostBlend00 => raw::site::post_blend_00_pass::frame(ctx),
             PassSite::PostBlend10 => raw::site::post_blend_10_pass::frame(ctx),
             PassSite::PostBlend11 => raw::site::post_blend_11_pass::frame(ctx),
@@ -399,6 +419,17 @@ pub fn bind_composition_sun_shadow(ctx: &Context<'_>, composition: Composition, 
     // and keeps them by name.
     unsafe {
         raw::engine_set_texture(Some(compiler), slot.as_ptr().cast(), c"$user$sun_shadow_and_scattering".as_ptr().cast(), esi, u32::MAX, esi, 1.0, esi)
+    }
+}
+
+/// Technique 4 reads the full-size copy made at the blur gate. The native
+/// technique keeps t_frame_color bound to $user$present_downsampled.
+pub fn bind_motion_frame(ctx: &Context<'_>) {
+    let compiler = compiler(ctx, CompileSite::MotionFrame);
+    // SAFETY: the live effect compiler on its resource thread, with the
+    // arguments of 0x1D6283..0x1D629E and static names. ESI is zero here.
+    unsafe {
+        raw::engine_set_texture(Some(compiler), c"t_frame_color".as_ptr().cast(), c"$user$albedo".as_ptr().cast(), 0, u32::MAX, 0, 1.0, 0)
     }
 }
 

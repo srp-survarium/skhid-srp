@@ -1792,6 +1792,10 @@ time at `r_post_process_quality` 2 and a third at 3, each over the one before (0
 it on, the object motion vectors are cleared (`clear_surfaces` 0x1B1E70) and drawn (10.1) without
 temporal anti-aliasing too, both only while `r_post_process_quality` is not 0. PROVEN (code).
 
+On Vostok's 0.11e profile, patch 350 replaces the downsample and repeated draws with a
+single full-size gather. The engine's blur gate and scale still apply. The 0.11e gather
+has 13 taps for 12 intervals. See [the Vostok comparison](v011-weather.md).
+
 **The shader** (`motion_blur.ps`, keyed by GLOBAL_POST_PROCESS_QUALITY alone in `shaders/masks`; 0
 to 2 are one program). A pixel's motion is the camera's (its linear depth through the view of the
 frame before, less where it is) or, where the object motion vectors flag it (x² + y² + z above 0),

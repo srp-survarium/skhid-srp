@@ -36,11 +36,38 @@ already uses 250, so the three Research configs use 704–706.
 - The deferred composition has three techniques. The native one stays at 0. London
   uses technique 1 and its own shadow binding. Technique 2 keeps the 0.26g bindings
   and is selected only when the scene owns the 0.11e atmosphere profile.
-  `scripts/v011-weather/make_composition_pack.py STOCK_DB OUT` compiles 16 distinct
+  `scripts/v011-weather/make_composition_pack.py STOCK_DB OUT` compiles eight distinct
   programs for the 64 engine keys. Shadow quality selects an upstream texture.
-  This program encodes sunlight before shadowing and combines it with the encoded
-  ambient and local light buffers before squaring the sum. The local lights still
-  accumulate together in linear space. The original engine encoded each separately.
+  The remaining switches select the lighting quality, sun and separate SSR target.
+  The shader evaluates the 0.11e sun's Fresnel and Beckmann terms. It encodes the
+  sun before shadowing, combines it with the encoded ambient and local light buffers,
+  then squares the sum. The port still accumulates local lights together in linear
+  space. The original engine encoded each separately.
+- `scripts/v011-weather/make_fog_pack.py STOCK_DB ORIGINAL_DB OUT` builds the
+  atmospheric, probe and post shaders. The scene uses the authored probe intensities.
+  Each probe takes eight directional samples of the original cubemap at the alpha
+  diffuse mip, decodes each as `(rgb/a)^2.2`, and averages them. The 0.11e shader
+  also samples the specular mips separately before interpolation. Keep the two
+  sampler bindings distinct. The 0.26g renderer applies diffuse AO after the loop,
+  and still owns the probe masks and blending. Its `light_range` upload at 0x180EEF
+  includes the 0.98 radius scale. A second scale turns the 300 m rain probe's
+  294 m outer edge into 288.12 m, inside its roughly 290.3 m inner edge.
+- The two cloud vertex shaders expect opposite sine and cosine order. Convert
+  each project's rotation to `(90 - degrees) mod 360` before making the modes.
+  Use the interpolated dome UV and undo the 0.26g vertex shader's 0.96 V scale.
+  The 0.11e sky uses the sun direction. The separate geometry invocation of
+  `stage_atmosphere::execute` keeps the initial zenith direction, confirmed by
+  `fog-add-draw` constant c5 = (0, 1, 0, 1) in evening and rain.
+- The three post effects select plain, depth of field, and textured bokeh.
+  Both bokeh variants share the original foreground rule and 12-pixel cap.
+  After gamma and optional AA, the motion blur stage uses the high-quality
+  0.11e gather once with the player's 0.26g motion scale. The normal 0.26g
+  downsample softens fine detail such as the tower cables. Use the full-size
+  albedo target for the input after the history copy and write to present.
+  The original `motion_blur_high.ps` samples both ends of 12 intervals along
+  the velocity vector and divides by 12. This also affects still views. The 0.26g object
+  flag keeps stationary foreground objects out of camera blur. The normal
+  off and pause gates still bypass the entire stage.
 - `shaders/v011w.sh check ORIGINAL_DB` compares the original source variants with
   the 0.11e bytecode. The 0.26g adapters use the target renderer's input layout.
   `client-patches/check_v011w_render_026g.py` runs the actual effect compilers and
@@ -49,6 +76,8 @@ already uses 250, so the three Research configs use 704–706.
 ### Fixed cameras
 
 `scripts/v011-weather/views.json` gives the same ten 1280×720 views for each weather.
+The reference client uses high motion blur. Set `r_motion_blur_quality` to 3
+on 0.26g too. The earlier capture recipe disabled it on the port alone.
 Use the saved native captures and their pose records. Run these commands from
 `srp-026g` with the local build in `BUILD`, its patch number in `REV`, the original
 captures in `REF` and a new folder in `OUT`.
@@ -67,22 +96,35 @@ hangar lamps and shadowed interiors before accepting a lighting change.
 
 ### Results on 2026-12-13
 
-Both runs use the shared, corrected materials. The first uses the 0.26g light
-resolve and the second uses the Vostok technique. Each column compares the same
-ten views with the original 0.11e client, with anti-aliasing off.
+The previous port and this build use the same materials, ten cameras per weather
+and anti-aliasing off. Both are measured against the original 0.11e client.
+The middle column records an intermediate run with the new lighting, clouds,
+fog and post processing but still with motion blur off on the port. The final
+run includes the full-resolution motion pass and matches the reference setting.
 
-| Weather | RGB MAE before → after | RGB RMSE before → after | Original luma | Port luma |
-| --- | ---: | ---: | ---: | ---: |
-| Day | 20.75 → 18.67 | 26.43 → 25.13 | 72.04 | 82.06 |
-| Evening | 21.77 → 19.46 | 27.55 → 25.32 | 79.33 | 67.37 |
-| Rain | 12.21 → 11.21 | 15.99 → 15.05 | 58.19 | 51.49 |
+| Weather | Previous RGB MAE | Before motion pass | Final RGB MAE | RGB RMSE previous → final | Original luma | Port luma previous → final |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Day | 18.67 | 13.90 | 12.46 | 25.13 → 18.85 | 72.04 | 82.07 → 71.40 |
+| Evening | 19.46 | 18.30 | 15.07 | 25.32 → 20.58 | 79.33 | 67.37 → 70.10 |
+| Rain | 11.21 | 8.96 | 7.18 | 15.05 → 10.93 | 58.19 | 51.49 → 57.05 |
 
-Daytime shade is still too bright. The distant evening forest has less haze
-and rain is darker. On the existing day (208), the before/after RGB MAE was
-0.79 at the tower and 0.54 at the lamp. The native source check reproduced all
-38 original shader variants byte for byte. The adapted programs have different
-bindings. The client harness exercised effect compilation, caching and switching
-between Vostok, London and the lobby.
+Mean absolute RGB error across the 30 views went from 16.45 to 13.72 to 11.57.
+The final build improved 27 views. The exceptions were daytime
+`hospital_east_path` and evening `antenna_control_east` and `radar_yard_270`.
+Evening still looks darker, with the largest error at `hospital_east_path`
+(27.42). The distant forest, shadows and some materials still differ. The port
+retains 0.26g ambient occlusion and local light accumulation, uses less grain
+and lacks the original lens flares.
+
+The source check reproduced all 38 original shader variants byte for byte.
+The adapted programs have different bindings. The Unicorn harness exercised
+effect compilation, caching, switching between Vostok, London and the lobby,
+and the single full-resolution blur pass. At the evening factory, three eight-frame
+runs followed the same scripted path at a 60 Hz simulation step, with blur off,
+blur on, and blur with temporal AA. The recorded camera positions and directions
+matched for every frame. Only the temporal AA run had subpixel jitter.
+On the existing day map (208), RGB MAE against the previous port was 0.93
+at the tower and 0.52 at the hangar lamp.
 
 The capture writer now uses the match ladder for Arms Race. The client rendered
 evening Arms Race (702). This test builds and reads the replay options and
@@ -161,7 +203,7 @@ as possible"; then "we will have 4th v0.11 version for now (v0.11-skhid, which i
 - **The picture.** Each of the six projects carries a profile from 0.11e's own post-process material of its
   weather (`v011w-renderer-1.json`), so exe patch 350 draws 0.11e's geometry fog, scattering tables, sky,
   clouds, skylight, post (each weather's filmic curve) and gamma copy, the probes at 0.11e's scale
-  (`v011e-radar-weather-light-1.json`); the lamp cones are the live day's (above).
+  (the earlier fourfold edit was retired on 2026-12-13). The lamp cones are the live day's (above).
 - **Main's renderer since.** The view depth in 32 bits (patch 343): 0.11e's programs sample the depth and
   position targets as floats, which an R32_FLOAT target serves as an R16_FLOAT one did. The sun's shadow
   (patch 341, `sun-shadow@1`): untouched (no stage of patch 350 draws the sun). The temporal anti-aliasing

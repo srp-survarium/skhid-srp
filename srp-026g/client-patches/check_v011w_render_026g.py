@@ -16,7 +16,7 @@ environment_sun_direction):
   constant; on the marked scene the inscatter host first, (the project's distance, 1, 0, 0);
 - the god rays' entry (0x1A5520): the original's body at once; in the geometry stage after a
   multiplicative pass, first the additive pass: apply_pass with technique 4, then
-  to_sun_direction_parameter (minus the environment's sun direction, .w 1 as 0.11e's),
+  to_sun_direction_parameter (the geometry pass keeps 0.11e's zenith vector),
   inscatter_parameters and s_eye_ray_corner (the context's +53A8h), get_rt(37h) and fill_surfaces
   with that target, no secondary and the flag 1 (as execute's 0x1A5111..0x1A512E); once: the next
   god rays without a new multiplicative pass draw nothing more; the sky stage's never; the body
@@ -69,18 +69,11 @@ def stubs(m):
         m.w(m.emu.reg_read(UC_X86_REG_EAX), TARGET)
         return 4, ("get_rt", m.r(esp + 4) == CONTEXT, m.emu.reg_read(UC_X86_REG_ECX))
 
-    def sun(esp):
-        environment, out = m.emu.reg_read(UC_X86_REG_EAX), m.emu.reg_read(UC_X86_REG_ESI)
-        m.emu.mem_write(out, struct.pack("<3f", *SUN_DIRECTION))
-        m.emu.reg_write(UC_X86_REG_EAX, out)
-        return 0, ("sun", environment == VIEW + 0x118)
-
     m.stubs = {
         APPLY_PASS: lambda esp: (0, ("apply_pass", m.emu.reg_read(UC_X86_REG_EAX) == EFFECT, m.r(EFFECT + 0x5620))),
         SET_PS_CONSTANT: constant,
         GET_RT: get_rt,
         FILL: lambda esp: (16, ("fill", m.r(esp + 4) == ATMOSPHERE, m.r(esp + 8) == TARGET, m.r(esp + 12), m.r(esp + 16))),
-        SUN: sun,
     }
 
 
@@ -130,8 +123,8 @@ def profile(distance):
 
 
 def add_pass(distance):
-    to_sun = tuple(round(-x, 5) for x in SUN_DIRECTION) + (1.0,)
-    return [("apply_pass", True, 4), ("sun", True), ("constant", "to_sun", True, to_sun),
+    to_sun = (0.0, 1.0, 0.0, 1.0)
+    return [("apply_pass", True, 4), ("constant", "to_sun", True, to_sun),
             ("constant", "inscatter", True, (distance, 1.0, 0.0, 0.0)), ("constant", "eye_ray", True, EYE_RAY + (0.0,)),
             ("get_rt", True, 0x37), ("fill", True, True, 0, 1)]
 
@@ -177,6 +170,57 @@ def check(stock, patched):
 
 TARGETS_ID = 0x5150
 FLAGS = HEAP + 0x3C0000                     # execute's [ebp+8]: its +18h and +19h the remake flags (0)
+
+
+def check_probes(stock, patched):
+    """Compile both probe shapes and drive the real loop hooks through a scene change."""
+    for m in (stock, patched):
+        compile_stubs(m)
+    for start, shape, first in ((0x18C3B0, "sphere", 2), (0x18C7C0, "box", 8)):
+        shader = f"environment_probe_{shape}_v011w"
+        for caching in (0, 1):
+            native = run_compile(stock, start, caching)
+            assert len(native) == 2
+            for _ in range(2):
+                compiled = run_compile(patched, start, caching)
+                assert len(compiled) == first + 2 and compiled[:2] == native
+                for side in range(2):
+                    expected = [(*e[:4], shader, e[5]) if e[0] == "begin_pass" else e for e in native[side]]
+                    assert compiled[first + side] == expected, (shape, caching, side)
+    for m in (stock, patched):
+        m.stubs = {}
+
+    m = patched
+    draw, slot, probe = HEAP + 0x392000, HEAP + 0x393000, HEAP + 0x394000
+    m.w(draw + 8, ATMOSPHERE)
+    m.w(ATMOSPHERE + 4, CONTEXT)
+    m.w(slot, probe)
+    m.w(GAME_SCENE + 4, RENDER_SCENE)
+    frame = bytearray(0x68)
+    for offset, value in ((0x10, probe), (0x28, slot), (0x44, VIEW), (0x64, slot + 4)):
+        struct.pack_into("<I", frame, offset, value)
+    frame = bytes(frame)
+
+    def verify(scene, sphere, box):
+        m.w(CONTEXT + 0x416C, scene)
+        for index, first in ((1, sphere), (9, box)):
+            m.run(0x180B94, {0x180B9E}, regs={UC_X86_REG_EBP: draw, UC_X86_REG_EAX: slot}, frame=frame)
+            for side in range(2):
+                m.run(0x181109, {0x18110F}, regs={UC_X86_REG_EBP: draw, UC_X86_REG_EAX: EFFECT,
+                                                 UC_X86_REG_ECX: side, UC_X86_REG_EDX: index}, frame=frame)
+                assert m.r(EFFECT + 0x5620) == first + side
+            m.run(0x181639, {0x181641}, regs={UC_X86_REG_EBP: draw}, frame=frame)
+
+    verify(RENDER_SCENE, 0, 0)
+    for gone in (remove, destroy):
+        set_project(m, PROJECT, GAME_SCENE, {"srp_renderer_v011w": profile(200)})
+        insert(m, PROJECT)
+        verify(RENDER_SCENE, 2, 8)
+        verify(LOBBY_SCENE, 0, 0)
+        verify(RENDER_SCENE, 2, 8)
+        gone(m, PROJECT)
+        verify(RENDER_SCENE, 0, 0)
+    print("  ok alpha probe compiles and both passes for spheres and boxes, lobby, removal and destruction")
 
 
 def check_composition(stock, patched):
@@ -310,13 +354,17 @@ def check_sky(stock, patched):
 POST_STAGE = HEAP + 0x3D0000
 BLENDS = {0: HEAP + 0x3D1000, 2: HEAP + 0x3D2000, 3: HEAP + 0x3D3000}
 FILMIC_HOSTS = {"filmic_0": HEAP + 0x3D4000, "filmic_1": HEAP + 0x3D4100}
-POST_COMPILES = {"<0,0>": 0x1B51D0, "<1,0>": 0x1B5440, "<1,1>": 0x1B56B0}
+POST_COMPILES = {
+    "<0,0>": (0x1B51D0, "complex_post_process_blend_v011w_026g"),
+    "<1,0>": (0x1B5440, "complex_post_process_blend_v011w_dof"),
+    "<1,1>": (0x1B56B0, "complex_post_process_blend_v011w_bokeh"),
+}
 
 
 def check_post_compiles(stock, patched):
     for m in (stock, patched):
         compile_stubs(m)
-    for name, start in POST_COMPILES.items():
+    for name, (start, shader) in POST_COMPILES.items():
         for caching in (0, 1):
             native = run_compile(stock, start, caching)
             assert len(native) == 1, len(native)
@@ -324,11 +372,11 @@ def check_post_compiles(stock, patched):
             for _ in range(2):
                 ours = run_compile(patched, start, caching)
                 assert len(ours) == 2 and ours[0] == native[0], (name, len(ours))
-                twin = [("begin_pass", e[1], e[2], e[3], "complex_post_process_blend_v011w_026g", e[5]) if e[0] == "begin_pass"
+                twin = [("begin_pass", e[1], e[2], e[3], shader, e[5]) if e[0] == "begin_pass"
                         else e for e in native[0]]
                 assert ours[1] == twin, (name, "the twin: the same pass with 0.11e's post")
         print(f"  ok effect_complex_post_process_blend{name}::compile (building, caching): its technique, then the"
-              " twin with ps complex_post_process_blend_v011w_026g (every texture and state the same), twice")
+              f" twin with ps {shader} (every texture and state the same), twice")
     for m in (stock, patched):
         m.stubs = {}
 
@@ -662,6 +710,75 @@ def check_tables_constants(stock, patched):
 COPY_EFFECT = HEAP + 0x3F1000
 
 
+def check_motion(stock, patched):
+    """Compile the real four-technique effect, then exercise the full-resolution copy and draw."""
+    for m in (stock, patched):
+        compile_stubs(m)
+    for caching in (0, 1):
+        native = run_compile(stock, 0x1D61E0, caching)
+        assert len(native) == 4
+        expected = []
+        for e in native[0]:
+            if e[0] == "begin_pass":
+                e = (*e[:4], "motion_blur_v011w", e[5])
+            elif e[0] == "set_texture" and e[2] == "t_frame_color":
+                assert e[3] == "$user$present_downsampled"
+                e = (*e[:3], "$user$albedo", e[4])
+            expected.append(e)
+        for _ in range(2):
+            assert run_compile(patched, 0x1D61E0, caching) == native + [expected]
+    for m in (stock, patched):
+        m.stubs = {}
+
+    def draw(m, scene, alpha):
+        post_stage(m, scene)
+        m.w(POST_STAGE + 0xD4, EFFECT)
+        targets, albedo, present = HEAP + 0x420000, HEAP + 0x430000, HEAP + 0x431000
+        device, immediate, vtable = HEAP + 0x440000, HEAP + 0x441000, HEAP + 0x442000
+        m.w(CONTEXT + 0x119C, targets)
+        m.w(targets + 0x8BC, albedo)
+        m.w(targets + 0x211C, present)
+        m.w(albedo + 0x1AC, albedo + 0x400)
+        m.w(present + 0x1AC, present + 0x400)
+        m.w(0x2260478, device)
+        m.w(device + 0x180, immediate)
+        m.w(immediate, vtable)
+        m.w(vtable + 0xBC, RET + 0x100)
+        copies = []
+
+        def copy(esp):
+            copies.append(tuple(m.r(esp + i) for i in (4, 8, 12)))
+            return 12, None
+
+        m.stubs = {RET + 0x100: copy}
+        stop, _ = m.run(0x1B2FB9, {0x1B2FBE, 0x1B2FE6}, regs={UC_X86_REG_EBP: POST_STAGE})
+        assert stop == (0x1B2FE6 if alpha else 0x1B2FBE)
+        assert copies == ([(immediate, albedo + 0x400, present + 0x400)] if alpha else [])
+        m.stubs = {}
+        m.run(0x1B2FF0, {0x1B2FFE}, regs={UC_X86_REG_EBP: POST_STAGE})
+        assert m.emu.reg_read(UC_X86_REG_EAX) == EFFECT
+        assert m.emu.reg_read(UC_X86_REG_ECX) == (4 if alpha else 0)
+        m.run(0x1B306A, {0x1B306F}, regs={UC_X86_REG_EBP: POST_STAGE})
+        assert m.emu.reg_read(UC_X86_REG_ECX) == (0x34 if alpha else 0xE)
+        options = HEAP + 0x392000
+        for quality in (1, 2, 3):
+            m.w(options + 0xDC, quality)
+            stop, _ = m.run(0x1B307F, {0x1B308C, 0x1B3114, 0x1B31E5},
+                            regs={UC_X86_REG_EBP: POST_STAGE, UC_X86_REG_EDX: options})
+            assert stop == (0x1B31E5 if alpha else 0x1B3114 if quality == 1 else 0x1B308C)
+
+    draw(stock, RENDER_SCENE, False)
+    draw(patched, RENDER_SCENE, False)
+    patched.w(GAME_SCENE + 4, RENDER_SCENE)
+    set_project(patched, PROJECT, GAME_SCENE, {"srp_renderer_v011w": profile(300)})
+    insert(patched, PROJECT)
+    draw(patched, RENDER_SCENE, True)
+    draw(patched, LOBBY_SCENE, False)
+    remove(patched, PROJECT)
+    draw(patched, RENDER_SCENE, False)
+    print("  ok full-size motion input, single draw into present at every post quality, stock lobby and removal")
+
+
 def check_copy_compile(stock, patched):
     for m in (stock, patched):
         compile_stubs(m)
@@ -750,6 +867,8 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     check(stock, patched)
     stock, patched = Machine(original), Machine(bytes(built))
+    check_probes(stock, patched)
+    stock, patched = Machine(original), Machine(bytes(built))
     check_composition(stock, patched)
     check_compile(stock, patched)
     check_sky(stock, patched)
@@ -769,6 +888,8 @@ def main():
     stock, patched = Machine(original), Machine(bytes(built))
     check_copy_compile(stock, patched)
     check_copy(stock, patched)
+    stock, patched = Machine(original), Machine(bytes(built))
+    check_motion(stock, patched)
 
 
 if __name__ == "__main__":

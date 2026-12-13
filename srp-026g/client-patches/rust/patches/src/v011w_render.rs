@@ -1,9 +1,6 @@
-//! The ported 0.11 weathers render the 0.11 way what their profile names
-//! (Vostok Radar Station v0.11's evening and rain;
-//! srp-026g/docs/notes/v011-weather.md): the geometry's fog, the scattering
-//! tables and the sky (with the inscatter distance), the clouds, the skylight
-//! and the post. A profile names any of them, so a weather can keep 0.26g's
-//! atmosphere and take only some of 0.11e's.
+//! Vostok Radar Station's day, evening and rain use the project's 0.11e
+//! atmosphere and lighting, clouds, skylight and post-processing profile.
+//! See srp-026g/docs/notes/v011-weather.md for the shader inputs.
 //!
 //! 0.11e draws the geometry's fog in two passes of its scattering effect: it
 //! multiplies the frame by 1 - min(depth, D) / D / 10, then adds the light
@@ -53,6 +50,8 @@ pub const MAP_KEY: &CStr = c"srp_renderer_v011w";
 const TABLES_PS: &CStr = c"make_mie_rayleigh_texture_v011w";
 const SKY_PS: &CStr = c"atmosphere_v011w";
 const POST_PS: &CStr = c"complex_post_process_blend_v011w_026g";
+const POST_DOF_PS: &CStr = c"complex_post_process_blend_v011w_dof";
+const POST_BOKEH_PS: &CStr = c"complex_post_process_blend_v011w_bokeh";
 const SKYLIGHT_PS: &CStr = c"skylight_v011w";
 const CLOUDS_ALPHA_BLEND_PS: &CStr = c"atmosphere_clouds_alpha_blend_v011w";
 const CLOUDS_MODULATE_PS: &CStr = c"atmosphere_clouds_modulate_v011w";
@@ -371,6 +370,8 @@ static TABLES: Lock<Tables> = Lock::new(Tables::Unmade);
 /// The effects this patch compiles twins for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Twins {
+    Motion,
+    Sphere,
     Scattering,
     PostBlend,
     Skylight,
@@ -419,8 +420,8 @@ impl Fog {
 
 static FOG: Lock<Fog> = Lock::new(Fog::Idle);
 
-/// The deferred composition uses the same scene selection as the sky.
-pub(crate) fn uses_composition(ctx: &Context<'_>, scene: Option<RenderSceneId>) -> bool {
+/// The deferred composition and probes use the same scene selection as the sky.
+pub(crate) fn uses_alpha_lighting(ctx: &Context<'_>, scene: Option<RenderSceneId>) -> bool {
     MAP.with(ctx.thread(), |map| map.look(scene).programs() == Programs::V011w)
 }
 
@@ -520,6 +521,26 @@ fn twin_pass(ctx: &Context<'_>, site: CompileSite, pass: PassSite, twins: Twins,
     }
 }
 
+const SPHERE_PS: &CStr = c"environment_probe_sphere_v011w";
+
+pub fn on_sphere_front(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::SphereFront, PassSite::SphereFront, Twins::Sphere, SPHERE_PS);
+    Flow::Continue
+}
+
+pub fn on_sphere_back(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::SphereBack, PassSite::SphereBack, Twins::Sphere, SPHERE_PS);
+    Flow::Continue
+}
+
+pub fn on_sphere_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnSphereCompiledExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::SphereEnd);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Sphere)) {
+        End::Twins => Flow::Exit(vostok::V011WRenderOnSphereCompiledExit::Technique),
+        End::Return => Flow::Continue,
+    }
+}
+
 /// Its technique 0 (the tables) begins its pass: the twin's with 0.11e's
 /// pixel shader.
 pub fn on_scattering_tables_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
@@ -616,12 +637,79 @@ pub fn on_post_blend_00_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
 }
 
 pub fn on_post_blend_10_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::PostBlend10Pass, PassSite::PostBlend10, Twins::PostBlend, POST_PS);
+    twin_pass(ctx, CompileSite::PostBlend10Pass, PassSite::PostBlend10, Twins::PostBlend, POST_DOF_PS);
     Flow::Continue
 }
 
 pub fn on_post_blend_11_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
-    twin_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, Twins::PostBlend, POST_PS);
+    twin_pass(ctx, CompileSite::PostBlend11Pass, PassSite::PostBlend11, Twins::PostBlend, POST_BOKEH_PS);
+    Flow::Continue
+}
+
+/// The first motion pass samples the original frame. The later passes
+/// read intermediate targets which the single alpha gather does not need.
+pub fn on_motion_pass(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    twin_pass(ctx, CompileSite::MotionPass, PassSite::Motion, Twins::Motion, c"motion_blur_v011w");
+    Flow::Continue
+}
+
+pub fn on_motion_after_first(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionAfterFirstExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::MotionAfterFirst);
+    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::Motion) {
+        return Flow::Exit(vostok::V011WRenderOnMotionAfterFirstExit::Finish);
+    }
+    Flow::Continue
+}
+
+pub fn on_motion_compiled(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionCompiledExit> {
+    use vostok::V011WRenderOnMotionCompiledExit as Exit;
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::MotionEnd);
+    match ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.end(compiler, Twins::Motion)) {
+        End::Return => Flow::Continue,
+        End::Twins => Flow::Exit(match effect_compile::pass(ctx, CompileSite::MotionEnd) {
+            Pass::Building => Exit::Begin,
+            Pass::Caching => Exit::Cached,
+        }),
+    }
+}
+
+pub fn on_motion_apply(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionApplyExit> {
+    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::MotionApply) {
+        render_stage::apply_technique(ctx, ApplySite::Motion, render_stage::MOTION_V011W);
+        return Flow::Exit(vostok::V011WRenderOnMotionApplyExit::Apply);
+    }
+    Flow::Continue
+}
+
+pub fn on_motion_frame(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionFrameExit> {
+    let compiler = effect_compile::compiler_id(ctx, CompileSite::MotionFrame);
+    if ROUNDS_NOW.with(ctx.thread(), |rounds| rounds.twins(compiler)) == Some(Twins::Motion) {
+        effect_compile::bind_motion_frame(ctx);
+        return Flow::Exit(vostok::V011WRenderOnMotionFrameExit::Bound);
+    }
+    Flow::Continue
+}
+
+pub fn on_motion_input(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionInputExit> {
+    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::MotionInput) {
+        render_stage::copy_motion_input(ctx);
+        return Flow::Exit(vostok::V011WRenderOnMotionInputExit::Copied);
+    }
+    Flow::Continue
+}
+
+pub fn on_motion_target(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionTargetExit> {
+    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::MotionTarget) {
+        render_stage::motion_into_present(ctx);
+        return Flow::Exit(vostok::V011WRenderOnMotionTargetExit::Chosen);
+    }
+    Flow::Continue
+}
+
+pub fn on_motion_done(ctx: &mut Context<'_>) -> Flow<vostok::V011WRenderOnMotionDoneExit> {
+    if let Look::V011w(Profile { post: Post::Filmic(_), .. }) = look(ctx, StageSite::MotionDone) {
+        return Flow::Exit(vostok::V011WRenderOnMotionDoneExit::Finish);
+    }
     Flow::Continue
 }
 

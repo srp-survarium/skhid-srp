@@ -1677,6 +1677,7 @@ vostok::render::stage_postprocess	blend_00	0xA4	ptr<vostok::render::res_effect>	
 vostok::render::stage_postprocess	blend_01	0xA8	ptr<vostok::render::res_effect>	the blend of index 1 (the constructor makes none)
 vostok::render::stage_postprocess	blend_10	0xAC	ptr<vostok::render::res_effect>	its effect_complex_post_process_blend<1,0> (0x1B00DC; index 2)
 vostok::render::stage_postprocess	blend_11	0xB0	ptr<vostok::render::res_effect>	its effect_complex_post_process_blend<1,1> (0x1B00EC; index 3)
+vostok::render::stage_postprocess	motion_effect	0xD4	ptr<vostok::render::res_effect>	its effect_motion_blur (0x1B2FF0, 0x1B31B2)
 vostok::render::stage_postprocess	copy_effect	0xB4	ptr<vostok::render::res_effect>	its effect_copy_image (the constructor's create_effect 0x1B3E90 at 0x1B0102; execute applies technique 0 at 0x1B2DB5, execute_disabled at 0x1B173C)
 vostok::render::stage_postprocess	filmic_0_constant	0x344	ptr<vostok::render::constant_host>	the host of filmic_tonemap_packed_parameters_0 (0x1AF7C0, the block at +330h: +14h), which 0.26g registers and never sets
 vostok::render::stage_postprocess	filmic_1_constant	0x348	ptr<vostok::render::constant_host>	the host of filmic_tonemap_packed_parameters_1 (+18h of the block), never set by 0.26g
@@ -2202,6 +2203,8 @@ vostok::render::environment_probe	geometry	0x33C	u32	0 sphere, 1 box (any other 
 vostok::render::stage_ambient_lighting	context	0x4	ptr<vostok::render::renderer_context>	the renderer context (render_environment_probes 0x1809AE; clear_surfaces 0x180824)
 vostok::render::renderer_context	targets	0x119C	ptr<vostok::render::render_target_table>	the render targets' table (renderer_context::get_rt 0x11C1D0: index x A0h + 98h)
 vostok::render::render_target_table	accum_ambient_lights	0x1498	ptr<vostok::render::render_target>	$user$accum_ambient_lights, rt 32 (R8G8B8A8_UNORM): stage_ambient_lighting::clear_surfaces binds it and clears it to 1 (0x18082D..0x1808C7), the ambient lights' list A lerps into it after the probes (0x181FB3)
+vostok::render::render_target_table	albedo	0x8BC	ptr<vostok::render::res_texture>	get_t(0Dh), the full-size TAA input at 0x1B2EAE (0Dh * A0h + 9Ch)
+vostok::render::render_target_table	present	0x211C	ptr<vostok::render::res_texture>	get_t(34h), the full-size TAA copy source at 0x1B2EAE (34h * A0h + 9Ch)
 vostok::render::render_target_table	taa_history	0x225C	ptr<vostok::render::res_texture>	get_t(36h) at 0x1B2F64..0x1B2F85, the TAA history copy destination (0x1392E0 indexes the texture at 36h * A0h + 9Ch)
 vostok::render::render_target	view	0x14	u32	the target's render-target view, what the backend's slots hold (0x180848 into +298Ch)
 vostok::render::backend	render_target0	0x298C	u32	the bound render targets' views, slot 0 (+2990h, +2994h, +2998h slots 1 to 3; render_environment_probes binds accum_diffuse and accum_specular there, 0x180AAB..0x180AFE, clear_render_targets 0x3C8800 clears every one not 0)

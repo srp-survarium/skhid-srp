@@ -305,7 +305,7 @@ pub fn on_technique(ctx: &mut Context<'_>) -> Flow<vostok::CompositionV044AOnTec
     let scene = render_stage::drawn_scene(ctx, StageSite::CompositionTechnique);
     let pass = if MAP.with(ctx.thread(), |map| map.drawn(scene)).is_some() {
         Variant::London
-    } else if crate::v011w_render::uses_composition(ctx, scene) {
+    } else if crate::v011w_render::uses_alpha_lighting(ctx, scene) {
         Variant::Vostok
     } else {
         return Flow::Continue;

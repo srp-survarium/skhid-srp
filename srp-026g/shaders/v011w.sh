@@ -9,9 +9,8 @@
 #          v011e-radar-fog) for 0.26g (/D TARGET_026G=1: 0.26g's static_globals and table order) into a
 #          db-ready blob (0.26g's stock blob's include records + the new DXBC) under <out>/shaders/sm_4_0/;
 #          --twin: as the family <program>_v011w (the twins exe patch 350 compiles), not the program's own;
-#          --post-twin: complex_post_process_blend_v011w_026g.ps (0.11e's post on 0.26g's inputs) into the family
-#          complex_post_process_blend_v011w_026g under the plain key (shaders/masks names no define of a family it
-#          does not list, so the engine asks for that one; the program reads none of the post's defines);
+#          --post-twin: build the plain, depth-of-field and textured bokeh families selected by the
+#          corresponding 0.26g effect compilers. Each family uses the plain key.
 #          --twin-of <family>: each program as the new family <program>_v011w under the plain key, with
 #          <family>'s include records (0.26g has no family of that name: atmosphere_clouds for 0.11e's clouds);
 #          --cone: forward_volume_cone_base (the diffuse texture on, no transparency texture) for each vertex input
@@ -77,16 +76,20 @@ check)
 build)
   out=${3:?the out files dir}; shift 3
   if [ "${1:-}" = --post-twin ]; then
-    "$here/fxc.sh" /nologo /Zpr /O3 /T ps_4_0 /E main /D TARGET_026G=1 /Fo "$(winpath "$tmp/post.dxbc")" \
-      "$(winpath "$here/v011w/complex_post_process_blend_v011w_026g.ps")" > "$tmp/log" 2>&1 || { cat "$tmp/log" >&2; exit 1; }
-    rm -rf "$tmp/post"; "$dbgrab" "$db" get complex_post_process_blend.ps/ "$tmp/post" > /dev/null
-    mkdir -p "$out/shaders/sm_4_0/complex_post_process_blend_v011w_026g.ps"
+    "$dbgrab" "$db" get complex_post_process_blend.ps/ "$tmp/post" > /dev/null
     set -- "$tmp/post"/*
     stock=$1; key=${stock##*.ps__}; plain=$(printf '%*s' ${#key} '' | tr ' ' _)
-    dest="$out/shaders/sm_4_0/complex_post_process_blend_v011w_026g.ps/$plain"
-    python3 -c 'import sys,struct; d=open(sys.argv[1],"rb").read(); n=struct.unpack_from("<I",d)[0]; open(sys.argv[3],"wb").write(d[:4+264*n]+open(sys.argv[2],"rb").read())' \
-      "$stock" "$tmp/post.dxbc" "$dest"
-    echo "$dest"
+    for mode in 026g dof bokeh; do
+      defs=(/D TARGET_026G=1)
+      if [ "$mode" != 026g ]; then defs+=(/D CONFIG_USE_BOKEH_DOF=1); fi
+      if [ "$mode" = bokeh ]; then defs+=(/D CONFIG_USE_BOKEH_IMAGE=1); fi
+      compile complex_post_process_blend_v011w_026g "$tmp/post.dxbc" "${defs[@]}"
+      dest="$out/shaders/sm_4_0/complex_post_process_blend_v011w_${mode}.ps/$plain"
+      mkdir -p "$(dirname "$dest")"
+      python3 -c 'import sys,struct; d=open(sys.argv[1],"rb").read(); n=struct.unpack_from("<I",d)[0]; open(sys.argv[3],"wb").write(d[:4+264*n]+open(sys.argv[2],"rb").read())' \
+        "$stock" "$tmp/post.dxbc" "$dest"
+      echo "$dest"
+    done
     exit 0
   fi
   if [ "${1:-}" = --twin-of ]; then

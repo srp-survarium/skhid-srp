@@ -20,7 +20,7 @@ def windows(path):
 
 
 def build(db, tmp):
-    """Shadow quality affects the upstream shadow texture. The four keys use one shader here."""
+    """Use the upstream shadow texture. The alpha sun has no SSDO term."""
     grab = os.environ.get('DBGRAB', SHADERS.parents[1] / 'tools/re-kit/common/dbgrab/target/release/dbgrab')
     subprocess.run([grab, db, 'get', STOCK, tmp / 'stock'], check=True, stdout=subprocess.DEVNULL)
     prefix = STOCK.replace('/', '__')
@@ -29,10 +29,10 @@ def build(db, tmp):
     files = {}
     for stock in sorted((tmp / 'stock').glob(prefix + '*')):
         key = stock.name[len(prefix):]
-        switches = (key[3], key[5], key[6], key[13])
+        switches = (key[3], key[5], key[6])
         if switches not in variants:
             defines = []
-            for name, value in zip(('LIGHTING_QUALITY', 'SUN', 'SSR', 'SSDO'), switches):
+            for name, value in zip(('LIGHTING_QUALITY', 'SUN', 'SSR'), switches):
                 defines.extend(['/D', f'{name}={int(value)}'])
             dxbc = tmp / 'out.dxbc'
             subprocess.run([SHADERS / 'fxc.sh', '/nologo', '/Zpr', '/O3', '/T', 'ps_4_0',
@@ -42,7 +42,7 @@ def build(db, tmp):
         header = 4 + 264 * struct.unpack_from('<I', blob)[0]
         assert blob[header:header + 4] == b'DXBC'
         files[f'shaders/sm_4_0/{FAMILY}.ps/{key}'] = blob[:header] + variants[switches]
-    assert len(variants) == 16 and len(files) == 64
+    assert len(variants) == 8 and len(files) == 64
     return files
 
 
@@ -61,7 +61,7 @@ def main():
     operations = [{'op': 'config_set', 'path': 'shaders/masks', 'values': {FAMILY: {'table': {'ps': MASK}}}}]
     operations.extend({'op': 'add_file', 'path': path} for path in files)
     manifest = {
-        'format_version': 1, 'id': 'v011e-radar-composition', 'version': '1', 'target_build': '0.26g',
+        'format_version': 1, 'id': 'v011e-radar-composition', 'version': '2', 'target_build': '0.26g',
         'description': 'Vostok 0.11e sunlight and light resolve for 0.26g composition.',
         'operations': operations,
     }

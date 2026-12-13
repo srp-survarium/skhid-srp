@@ -75,6 +75,8 @@ pub enum StageSite {
     PostBlendConstants,
     /// `ambient.skylight_gate`.
     SkylightGate,
+    /// The head of the ambient stage's probe loop.
+    ProbeNext,
     /// `ambient.skylight_apply`.
     SkylightApply,
     /// `ambient.skylight_constants`.
@@ -85,6 +87,10 @@ pub enum StageSite {
     CloudsApply,
     /// `postprocess.copy_apply`.
     CopyApply,
+    MotionApply,
+    MotionInput,
+    MotionTarget,
+    MotionDone,
     /// `atmosphere.clouds_constants`.
     CloudsConstants,
     /// `composition.technique`.
@@ -112,11 +118,16 @@ fn context(ctx: &Context<'_>, site: StageSite) -> Option<raw::RendererContext> {
             StageSite::SkyApply => raw::site::atmosphere_sky_apply::stage(ctx)?.context(),
             StageSite::PostBlendApply => raw::site::postprocess_blend_apply::stage(ctx)?.context(),
             StageSite::PostBlendConstants => raw::site::postprocess_blend_constants::stage(ctx)?.context(),
+            StageSite::ProbeNext => raw::site::env_probes_next::stage(ctx)?.stage()?.context(),
             StageSite::SkylightGate => raw::site::ambient_skylight_gate::stage(ctx)?.context(),
             StageSite::SkylightApply => raw::site::ambient_skylight_apply::stage(ctx)?.context(),
             StageSite::SkylightConstants => raw::site::ambient_skylight_constants::stage(ctx)?.context(),
             StageSite::TablesConstants => raw::site::atmosphere_tables_constants::stage(ctx)?.context(),
             StageSite::CloudsApply => raw::site::atmosphere_clouds_apply::stage(ctx)?.context(),
+            StageSite::MotionApply => raw::site::postprocess_motion_apply::stage(ctx)?.context(),
+            StageSite::MotionInput => raw::site::postprocess_motion_input::stage(ctx)?.context(),
+            StageSite::MotionTarget => raw::site::postprocess_motion_target::stage(ctx)?.context(),
+            StageSite::MotionDone => raw::site::postprocess_motion_done::stage(ctx)?.context(),
             StageSite::CopyApply => raw::site::postprocess_copy_apply::stage(ctx)?.context(),
             StageSite::CloudsConstants => raw::site::atmosphere_clouds_constants::stage(ctx)?.context(),
             StageSite::CompositionTechnique => raw::site::composition_technique::stage(ctx)?.context(),
@@ -255,6 +266,7 @@ pub enum ApplySite {
     Tables,
     /// `postprocess.blend_apply` (the post blend of the index in EAX, technique 0).
     PostBlend,
+    Motion,
 }
 
 /// The machine for the site's exit to its res_effect::apply call with
@@ -271,6 +283,9 @@ pub fn apply_technique(ctx: &mut Context<'_>, site: ApplySite, technique: Techni
             ApplySite::Drops => raw::site::rain_drops_apply::stage(ctx).map(|stage| stage.drops_effect().read()),
             ApplySite::Tables => raw::site::atmosphere_tables_apply::stage(ctx)
                 .and_then(|stage| stage.scattering_effect())
+                .map(|effect| effect.address()),
+            ApplySite::Motion => raw::site::postprocess_motion_apply::stage(ctx)
+                .and_then(|stage| stage.motion_effect())
                 .map(|effect| effect.address()),
             ApplySite::PostBlend => raw::site::postprocess_blend_apply::stage(ctx)
                 .and_then(|stage| match ctx.reg(Reg::Eax) {
@@ -395,6 +410,34 @@ pub fn set_filmic(ctx: &Context<'_>, packed_0: [f32; 4], packed_1: [f32; 4]) {
 /// six-face sky colour, wrap light, the sun's colour and AO; 0.26g's writes
 /// skylight_parameters0 flat).
 pub const SKYLIGHT_V011W: Technique = Technique::new(3);
+
+/// One full-resolution gather after the four stock techniques.
+pub const MOTION_V011W: Technique = Technique::new(4);
+
+/// Reuse the full-resolution albedo target after the optional TAA resolve
+/// and its history copy. The motion shader reads it while writing present.
+pub fn copy_motion_input(ctx: &Context<'_>) {
+    // SAFETY: this is the render thread inside stage_postprocess::execute.
+    // The stage holds both RGBA8 targets through this draw. The same pair
+    // is copied at 0x1B2EAE for TAA. No references outlive the stage.
+    let (device, albedo, present) = unsafe {
+        let context = raw::site::postprocess_motion_input::stage(ctx)
+            .and_then(|stage| stage.context())
+            .expect("postprocess context");
+        let targets = context.targets().expect("postprocess targets");
+        let resource = |texture: Option<raw::ResTexture>| texture.and_then(|t| t.hw_resource()).expect("postprocess texture");
+        let device = raw::image::device_global().device().and_then(|d| d.context()).expect("immediate context");
+        (device, resource(targets.albedo()), resource(targets.present()))
+    };
+    // SAFETY: distinct resources of the same dimensions and format on the
+    // immediate context above. The renderer owns both for the whole frame.
+    unsafe { raw::engine_context_copy_resource(Some(device), Some(albedo), Some(present)) }
+}
+
+/// ECX, the target argument of renderer_context::get_rt at 0x1B306F.
+pub fn motion_into_present(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0x34);
+}
 
 /// effect_copy_image's twin of its technique 0 (the gamma copy): 0 copy,
 /// 1 copy_image_simple, then the two again, 2 with 0.11e's program.
@@ -527,14 +570,13 @@ pub fn set_multiply_constants(ctx: &Context<'_>, distance: f32) {
 /// At the god rays' entry in the geometry stage, after the multiplicative
 /// pass: the additive pass, as execute draws a fog pass (0x1A50FA..0x1A512E:
 /// apply_pass, the pass's constants, target 37h, fill_surfaces), with
-/// to_sun_direction_parameter as execute makes it for the lookup tables
-/// (0x1A4276..0x1A42B1: minus the environment's sun direction, .w its sun
-/// intensity), inscatter_parameters and s_eye_ray_corner.
+/// 0.11e stage_atmosphere::execute starts each invocation with (0, 1, 0).
+/// Only atmosphere_on_sky changes it to the sun direction. The geometry
+/// invocation keeps the zenith for both passes (0.11e fog-add draw c5).
 pub fn draw_fog_add(ctx: &Context<'_>, distance: f32) {
     // SAFETY: the site's ESP is the god-rays pass's entry, its argument the
     // stage executing (execute pushes it at 0x1A5133, alive for the call);
-    // the stage's effect, hosts and context are its constructor's; the
-    // context's scene view is the frame's (renderer::render set it); every
+    // the stage's effect, hosts and context are its constructor's; every
     // engine call runs on this, the render thread, as execute's own do, and
     // the target fill_surfaces takes is the reference get_rt made (it
     // releases it, as execute's).
@@ -544,14 +586,9 @@ pub fn draw_fog_add(ctx: &Context<'_>, distance: f32) {
             .expect("the stage the god rays draw for");
         let effect = stage.scattering_effect().expect("the stage's scattering effect");
         let context = stage.context().expect("the stage's renderer context");
-        let view = context.scene_view().expect("the frame's scene view");
         effect.technique().write(FOG_ADD.0);
         raw::engine_apply_effect_pass(Some(effect));
-        let environment = view.environment();
-        let mut direction = [0.0f32; 3];
-        raw::engine_sun_direction(Some(environment), direction.as_mut_ptr());
-        // 0.11e's geometry passes give .w 1 (0x60E1C2), not the sun's intensity (the sky's, 0x60D68D).
-        let to_sun = [-direction[0], -direction[1], -direction[2], 1.0];
+        let to_sun = [0.0f32, 1.0, 0.0, 1.0];
         let backend = backend();
         raw::engine_set_ps_constant(stage.to_sun_constant(), Some(backend), to_sun.as_ptr());
         let scattering = inscatter(distance);

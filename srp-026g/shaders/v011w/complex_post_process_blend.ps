@@ -445,6 +445,10 @@ half3 get_image_space_lighting(half2 uv)
 }
 */
 
+#if CONFIG_USE_BOKEH_DOF && GLOBAL_POST_PROCESS_QUALITY >= 3
+#include "bokeh.h"
+#endif
+
 half4 main( v2p_TL vin) : SV_TARGET
 {
 	half2 uv							= 	vin.Tex0;
@@ -485,42 +489,7 @@ half4 main( v2p_TL vin) : SV_TARGET
 #	endif // #if USE_RADIANCE_DOF
 
 #else // #if !CONFIG_USE_BOKEH_DOF
-	static const int radius 			= clamp(bokeh_dof_radius, 0.0h, 12.0h);	// 0.11e (0.10b: min(r, 24))
-	half  current_radius 				= saturate(get_blurriness(frame_depth)) * radius + 0.5h;
-	half3 avg_blurred_color 			= half3(0.0h, 0.0h, 0.0h);
-	half  total_attenuation			= 0.0h;
-
-	LOOP for(int y = -radius; y <= radius; y++)
-	{
-		LOOP for(int x = -radius; x <= radius; x++)
-		{
-			half image_template		= 1.0h;
-
-#if CONFIG_USE_BOKEH_IMAGE
-			image_template				= t_bokeh_image.Sample(s_linear, 0.5h * half2(x, y) / radius + 0.5h).r;
-#endif // CONFIG_USE_BOKEH_IMAGE
-
-			half2 sample_uv 			= uv + bokeh_dof_density * half2(x, y) * screen_res.zw;
-
-			half3 sample_frame_color	= IN_HDR_COLOR(t_frame_color.SampleLevel(s_material1, sample_uv, 0).rgb);
-			half  sample_depth			= gbuffer_read_frame_depth(sample_uv);
-			half  sample_radius 		= saturate(get_blurriness(sample_depth)) * radius + 0.5h;
-
-			sample_radius 				= lerp(
-				sample_radius,
-				current_radius,
-				sample_depth > frame_depth && current_radius < sample_radius
-				);
-
-			half to_current_center 	= length( half2(x, y) );
-			half attenuation 			= image_template * saturate( sample_radius - to_current_center ) / pow(sample_radius, 2);
-
-			total_attenuation			+= attenuation;
-			avg_blurred_color 			+= attenuation * sample_frame_color.rgb;
-		}
-	}
-
-	frame_color							= avg_blurred_color.rgb / total_attenuation;
+	frame_color = bokeh_color(uv, frame_depth);
 
 	//half inv_blurriness 				= saturate(1.0h - get_blurriness(frame_depth));
 	//half4 blurred_color_and_depth  	= t_blurred_frame_color.Sample(s_base, uv);

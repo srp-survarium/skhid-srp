@@ -1,4 +1,4 @@
-// Vostok 0.11e. Keep the 0.26g G-buffer, shadow, rain and SSR bindings.
+// Vostok 0.11e. Keep the 0.26g G-buffer, shadow and SSR bindings.
 // The engine supplies the local lights and ambient lighting in linear targets.
 // Combine those targets with the sun in the square-root space of 0.11e's
 // sun.ps and resolve_lighting.ps, where the shadow weights the encoded sun.
@@ -46,10 +46,7 @@ cbuffer static_globals
 sampler				s_position;
 sampler				s_normal;
 sampler				s_accumulator;
-#if SSDO
-sampler				s_material1;
-#endif
-SamplerComparisonState	s_shmap;
+
 Texture2D			t_normal;
 Texture2D			t_diffuse;
 Texture2D			t_parameters;
@@ -57,10 +54,6 @@ Texture2D			t_position;
 Texture2D			t_diffuse_accumulation;
 Texture2D			t_specular_accumulation;
 Texture2D			t_sun_shadow_and_scattering;
-#if SSDO
-Texture2D			t_ssdo_result;
-#endif
-Texture2D			t_rain_shadow_map;
 
 struct composition_output
 {
@@ -85,7 +78,8 @@ composition_output main( float4 hpos : SV_POSITION, float2 tc : TEXCOORD0 )
 	float	f			= dot( encoded, encoded );
 	float3	normal		= float3( encoded*sqrt( abs( 1.f - f*0.25f ) ), -(1.f - f*0.5f) );
 	normal				= clamp( normalize( normal ), -1.f, 1.f );
-	float3	albedo		= exp( log( (abs( t_diffuse.SampleLevel( s_accumulator, tc, 0 ).xyz ) + 0.055f)*0.947867f )*2.4f );
+	// resolve_lighting.ps raises the diffuse texel to 2.2 before lighting.
+	float3	albedo		= pow( abs( t_diffuse.SampleLevel( s_accumulator, tc, 0 ).xyz ), 2.2f );
 	float4	parameters	= t_parameters.SampleLevel( s_accumulator, tc, 0 );
 
 	float3	sun_diffuse		= 0.f;
@@ -96,36 +90,30 @@ composition_output main( float4 hpos : SV_POSITION, float2 tc : TEXCOORD0 )
 	float3	to_light	= -light_direction;
 	if ( 0.f < sun_shadow.x )
 	{
-		float3	to_eye		= -position/max( length( position ), 0.00001f );
-		float	alpha		= saturate( parameters.y*roughness_multiplier );
-		float3	halfway		= normalize( to_eye + to_light );
-		float	v_dot_h		= dot( to_eye, halfway );
-		float	n_dot_v		= saturate( dot( normal, to_eye ) );
-		float	n_dot_l		= saturate( dot( to_light, normal ) );
-		float	n_dot_h		= dot( normal, halfway );
-		float	f0			= parameters.x;
-		float	fresnel_h	= f0 + (1.f - f0)*pow5( 1.f - v_dot_h );
-		float	fresnel_l	= f0 + (1.f - f0)*pow5( 1.f - n_dot_l );
-		float	visibility	= min( 1.f/(max( n_dot_v*n_dot_l, 0.000001f )*4.f), 1.f );
-		float	a6			= alpha*alpha*alpha*alpha*alpha*alpha;
-		float	alpha2		= square( a6*0.5f + alpha*0.1f );
-		float	d			= n_dot_h*(n_dot_h*alpha2 - n_dot_h) + 1.f;
-		d					= min( alpha2/(d*d*3.141593f), 1000.f );
-		float	k			= 1.f - alpha*0.5f;
-		float	g			= (n_dot_v/(n_dot_v*k + alpha*0.5f))*(n_dot_l/(n_dot_l*k + alpha*0.5f));
-		g					= min( visibility*g, 1.f );
-		float	diffuse		= saturate( (1.f - fresnel_l)*n_dot_l );
-		float	specular	= n_dot_l*g*fresnel_h*d;
-		float	occlusion	= 1.f;
-#if SSDO
-		float4	ssdo		= t_ssdo_result.SampleLevel( s_material1, tc, 0 )*float4( 2.f, 2.f, 2.f, 1.f ) - float4( 1.f, 1.f, 1.f, 0.f );
-		float	a			= saturate( 1.f - (dot( float4( to_light, 1.f ), ssdo )*0.5f + 0.5f) ) + 0.5f;
-		occlusion			= square( a )*square( square( a ) );
-#endif
-		// 0.11e's sun: each term encoded, then the shadow on the encoded value (sun.ps: result *= shadow)
-		sun_diffuse			= encode( light_color*diffuse*occlusion )*sun_shadow.x;
-		sun_specular		= encode( light_color*specular )*sun_shadow.x;
+		// 0.11e sun.ps uses Schlick at V.H for both lobes, and a Beckmann
+		// distribution. The 0.26g upload has already linearised the sun colour
+		// and multiplied it by intensity. Its shadow pass supplies visibility.
+		float3	view		= normalize( -position );
+		float3	halfway		= normalize( view + to_light );
+		float	vh			= saturate( dot( view, halfway ) );
+		float	nl			= saturate( dot( normal, to_light ) );
+		float	fresnel		= parameters.x + (1.f - parameters.x)*pow5( 1.f - vh );
+		float	diffuse		= nl*(fresnel > 0.99f ? 1.f : 1.f - fresnel);
 
+		// The seven-bit field in the alpha G-buffer is the surface's
+		// roughness. 0.26g carries the same coordinate in a separate target.
+		float	power		= 255.f*(1.f - parameters.y);
+		float	alpha2		= pow( abs( 2.f/(power + 2.f) - 0.00778f ), 0.96f );
+		float	cos2		= saturate( square( dot( normal, halfway ) ) );
+		float	tan2		= (1.f - cos2)/max( cos2, 0.00001f );
+		float	distribution = exp( -tan2/alpha2 )/(3.141593f*alpha2*max( square( cos2 ), 0.00001f ));
+		float	visibility	= 1.f;
+#if LIGHTING_QUALITY == 3
+		visibility			= saturate( 2.f*sqrt( cos2 )*min( nl, dot( normal, view ) )/max( vh, 0.00001f ) );
+#endif
+		float	specular	= fresnel*nl*visibility*distribution/(4.f*max( vh, 0.00001f ));
+		sun_diffuse			= encode( light_color*diffuse )*sun_shadow.x;
+		sun_specular		= encode( light_color*specular )*sun_shadow.x;
 	}
 	if ( 0.001f < parameters.z )
 	{
@@ -142,12 +130,11 @@ composition_output main( float4 hpos : SV_POSITION, float2 tc : TEXCOORD0 )
 	float3	specular_color	= parameters.w;
 #if LIGHTING_QUALITY == 3
 	{
-		float3	to_eye		= normalize( position );
-		float	x			= 1.f - saturate( dot( normal, -to_eye ) );
-		float	edge		= saturate( x*square( square( x ) ) - square( parameters.x )*4.f + 1.04f );
+		float	edge		= pow5( 1.f - saturate( dot( normal, normalize( -position ) ) ) );
 		float3	tint		= albedo*albedo;
-		tint				= sqrt( tint/max( length( tint ), 0.0001f ) )*parameters.w;
-		specular_color		= lerp( tint*1.3f, parameters.w, edge );
+		tint				= sqrt( tint/max( length( tint ), 0.0001f ) );
+		if ( parameters.x > 0.2f )
+			specular_color	*= lerp( tint, 1.f, edge );
 	}
 #endif
 
@@ -161,25 +148,7 @@ composition_output main( float4 hpos : SV_POSITION, float2 tc : TEXCOORD0 )
 	float3	diffuse		= albedo*debug_multipliers.x*diffuse_light;
 	specular_color		*= debug_multipliers.y;
 
-	if ( 0.5f < use_rain )
-	{
-		float4	world		= float4( position + normal*1.3f, 1.f );
-		float4	shadow_tc	= mul( view_to_shadow, world );
-		shadow_tc.xyz		/= shadow_tc.w;
-		float	rain		= 1.f;
-		if ( !any( shadow_tc.xy < 0.f ) && !any( 1.f < shadow_tc.xy ) )
-		{
-			float	offset	= 0.003906f;
-			rain			= ( t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_tc.xy + float2( offset, offset ), shadow_tc.z )
-							+ t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_tc.xy - float2( offset, offset ), shadow_tc.z )
-							+ t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_tc.xy + float2( offset, -offset ), shadow_tc.z )
-							+ t_rain_shadow_map.SampleCmpLevelZero( s_shmap, shadow_tc.xy + float2( -offset, offset ), shadow_tc.z ) )*0.25f;
-		}
-		float	wet		= saturate( parameters.x*330.f - 500.f )*saturate( (parameters.y - 0.5f)*10.f );
-		wet				= (wet*0.9f + 0.1f)*5.f - 0.85f;
-		diffuse			*= rain*wet + 0.85f;
-	}
-
+	// The alpha resolve multiplies by albedo once. Rain has its own stage.
 	composition_output result;
 #if SSR
 	result.color	= float4( diffuse, 0.f );
