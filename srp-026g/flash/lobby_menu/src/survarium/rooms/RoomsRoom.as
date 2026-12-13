@@ -545,14 +545,11 @@ package survarium.rooms
                     grid ? 32 : NEXT_MAP_Y, w - 24, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
             if (room.mixed)
             {
+                // The row's kind as plain text on the weather's line (the owner, 2026-12-13: filled
+                // plates were "too heavy for this ui").
                 var bots:Boolean = index < room.botCards;
-                var badge:Shape = new Shape();
-                badge.graphics.beginFill(bots ? RoomsLook.GOLD : 0x94D5FF);
-                badge.graphics.drawRect(w - 106, h - 28, 94, 18);
-                badge.graphics.endFill();
-                cell.addChild(badge);
                 RoomsLook.fitSize(look.text(cell, bots ? win.say("st_srp_rooms_bots").toUpperCase() : "PvP",
-                    w - 104, h - 28, 90, 12, 0x0A0E12, "center"), CARD_MODE_SMALLEST);
+                    w - 106, h - 28, 94, 12, bots ? RoomsLook.GOLD : 0xCDD8E0, "right"), CARD_MODE_SMALLEST);
             }
             if (entry == null)
                 return cell;
