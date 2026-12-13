@@ -181,7 +181,6 @@ package
             box = makeCheck(WORLD);
             box.addEventListener(Event.SELECT, grey);
             handling = makeCheck(HANDLING);
-            handling.visible = false; // older clients do not answer this option
             note = new TextField();
             note.name = NAME + "_note";
             note.selectable = note.mouseEnabled = false;
@@ -402,7 +401,6 @@ package
                 handling.label = values[0];
                 savedHandling = values[1];
                 handling.selected = savedHandling == "1";
-                handling.visible = true;
                 if (visible) build();
                 return;
             }
@@ -652,12 +650,9 @@ package
                     box.x = left + 6;
                     box.y = at;
                     at += Math.max(BOX_ROW, box.height + 2);
-                    if (handling.visible)
-                    {
-                        handling.x = box.x;
-                        handling.y = at;
-                        at += Math.max(BOX_ROW, handling.height + 2);
-                    }
+                    handling.x = box.x;
+                    handling.y = at;
+                    at += Math.max(BOX_ROW, handling.height + 2);
                 }
                 if (look != null)
                 {
