@@ -3,6 +3,8 @@
 Item 1877 (`srp_mountain_rucksack`) uses the ID reserved for the mountain
 rucksack. Versions 1 and 2 were an unshipped prototype. Version 3 uses the
 35 L model with the worn canvas, shoulder band and reinforced bottom.
+Version 4 changes only the inventory portrait. It shows the pack straight
+on with both straps behind the flap and the soft shadow of the stock icons.
 
 The item and matchmaking levels are both 10. Its 0.5 kg weight and two built-in
 bonuses (+1 item slot and +1 pocket capacity) make it a lightweight option.
@@ -20,7 +22,7 @@ game=private/renders/bundeswehr-pack/game
 packs=private/content-packs
 python3 srp-026g/scripts/mountain-rucksack/make_pack.py \
     --preview "$game/bw35-preview-7" --novice "$packs/stk2-novice-16" \
-    --out "$packs/mountain-rucksack-3"
+    --out "$packs/mountain-rucksack-4"
 ```
 
 `inputs.sha256` pins the mesh, material and maps in the fitting preview and
@@ -37,10 +39,5 @@ To refresh it from the fitted scene, run Blender 5.1.1 and Python with Pillow
 script=srp-026g/scripts/mountain-rucksack
 blender --factory-startup -b "$game/BW35-fitted.blend" --python-exit-code 1 \
     --python "$script/render_icon.py" -- /tmp/bw35-icon.png
-PYTHONPATH=srp-026g/scripts/equipment-069 python3 - <<'PY'
-from pathlib import Path
-from common import equipment046
-icon = equipment046().icon(Path('/tmp/bw35-icon.png').read_bytes())
-Path('srp-026g/scripts/mountain-rucksack/1877.png').write_bytes(icon)
-PY
+python3 "$script/frame_icon.py" /tmp/bw35-icon.png
 ```

@@ -1055,7 +1055,6 @@ va	status	ref_021d	name
 0x001f2100	inferred-high	0x001565f2	survarium::player::~player
 0x001f2300	inferred-high	0x0015677a	survarium::player::add_models_to_scene
 0x001f2540	inferred-high	0x0015694b	survarium::player::initialize
-0x001f2640	inferred-high	0x00156a6b	survarium::player::first_third_person_animations_resolver
 0x001f2990	inferred-medium		survarium::player::set_respawn_disabled [descriptive]
 0x001f29d0	inferred-high	0x00156cbf	survarium::player::initialize_player_icon
 0x001f2ad0	inferred-high	0x00156d37	survarium::player::render_name
@@ -1856,7 +1855,6 @@ va	status	ref_021d	name
 0x002d7920	inferred-medium		survarium::base_player::jump
 0x002d7990	inferred-high		survarium::base_player::get_air_control_vector
 0x002d7b90	inferred-medium	0x001d3ca1	survarium::base_player::animation_id_resolver
-0x002d7c50	inferred-medium	0x001d3cee	survarium::base_player::animation_resolver
 0x002d7ca0	inferred-high	0x001d3d0d	survarium::base_player::time_calculator_id_resolver
 0x002d7d00	inferred-high	0x001d3d30	survarium::base_player::time_calculator_resolver
 0x002d7d80	inferred-medium	0x001d3d64	survarium::base_player::animated_object_id_resolver
@@ -2906,7 +2904,6 @@ va	status	ref_021d	name
 0x003b0e90	inferred-medium	0x0025f458	vostok::animation::mixing::n_ary_tree_weight_calculator::visit
 0x003b0f00	inferred-medium	0x0025f4c4	vostok::animation::mixing::n_ary_tree_weight_calculator::visit
 0x003b1300	inferred-medium	0x0025f7d0	vostok::animation::mixing::n_ary_tree_time_scale_calculator::remove_transition
-0x003b1910	inferred-medium		vostok::animation::bone_matrices_computer::bone_matrices_computer
 0x003b1ab0	inferred-medium		vostok::animation::bone_matrices_computer::~bone_matrices_computer
 0x003b1b60	inferred-high	0x0025fec1	vostok::animation::mix_translations
 0x003b2aa0	inferred-high		vostok::animation::bone_matrices_computer::convert_skeleton_branch
@@ -3244,7 +3241,6 @@ va	status	ref_021d	name
 0x0033aa40	inferred-medium		survarium::weapon_core_fire_state_base::finalize
 0x00391c40	inferred-medium		vostok::animation::animation_player::subscribe_event_channel
 0x003921a0	inferred-medium		vostok::animation::animation_player::unsubscribe_event_channel
-0x001f18b0	inferred-medium		survarium::game_world::animation_resolver
 0x002d6590	inferred-medium		survarium::animations_registry::animation_id
 0x002ef130	inferred-medium		survarium::animations_registry::register_animation
 0x002ef280	inferred-medium		survarium::animations_registry::actualize

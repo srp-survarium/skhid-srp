@@ -110,7 +110,7 @@ fn dead_links_carry_to_the_next_match_on_mamayev() {
         pull_walk: true,
         walker_shapes: true,
     };
-    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), t.off_mesh_links(), extras));
+    let world = Arc::new(super::grid_cache::world(map, map_file, mapdata::CELL, t.grid_body(), extras));
     let grid = &world.grid;
     // The map's list as the store keeps it, and the base of match 1 made with it.
     let store: super::dead_links::MapList = Default::default();

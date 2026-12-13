@@ -104,7 +104,6 @@ fn map_score_on_bodies() {
         map,
         mapdata::CELL,
         tuning.grid_body(),
-        tuning.off_mesh_links(),
         tuning.needs_wall_clearance(),
         tuning.needs_open_sides(),
     ));

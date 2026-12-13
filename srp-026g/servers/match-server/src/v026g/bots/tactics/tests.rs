@@ -444,7 +444,7 @@ fn the_base_and_its_digest_are_fixed() {
     assert_eq!(TACTICS_ALGO, 5);
 }
 
-const PINNED_FIELD: u64 = 13_582_078_593_300_033_124;
+const PINNED_FIELD: u64 = 12_819_751_969_917_451_692;
 
 #[test]
 fn a_written_base_reads_back_the_same_and_a_damaged_one_is_refused() {
@@ -1312,10 +1312,11 @@ fn the_region_tables_are_the_maps_and_serve_its_next_match() {
     assert_eq!(a.kept, b.kept, "one table a goal, the map's");
 }
 
-/// A route for a body that cannot sprint (a battery carrier) takes no jump
-/// link above the standing jump (`RouteFilter::without_sprint`): a
-/// 1.0 m platform is a jump away for the walker and no way for the
-/// carrier, a 0.9 m one is a way for both.
+/// A route for a body that cannot sprint (a battery carrier) takes no plain jump
+/// link above the standing jump (`RouteFilter::without_sprint`); the rim jumps'
+/// flown presses (GapJumps, every grid since S10c step 3) are not capped by it:
+/// a 1.0 m platform is a way for both, the carrier's by a flown slow press, and a
+/// 0.9 m one is a way for both.
 #[test]
 fn a_carriers_route_takes_no_jump_above_the_standing_jump() {
     let route = |rise: f32, filter: &RouteFilter| {
@@ -1329,7 +1330,7 @@ fn a_carriers_route_takes_no_jump_above_the_standing_jump() {
     };
     let carrier = RouteFilter::open().without_sprint(Some(mapdata::grid::STANDING_JUMP_M));
     assert!(route(1.0, &RouteFilter::open()).is_some(), "the walker jumps onto 1.0 m");
-    assert!(route(1.0, &carrier).is_none(), "the carrier has no way onto 1.0 m");
+    assert!(route(1.0, &carrier).is_some(), "the carrier goes onto 1.0 m by the flown press");
     assert!(route(0.9, &carrier).is_some(), "the carrier jumps onto 0.9 m");
 }
 
@@ -1578,8 +1579,8 @@ fn a_short_way_in_behind_two_long_ones_is_found_in_the_first_pass() {
 }
 
 /// [bot traps] A carrier's forecast (`Tactics::carrier_forecast`): refused with no static way when a zone on all match
-/// covers its home's floors, or its home is up a 1.0 m platform (above the carrier's standing jump); open, home after the
-/// way's length at its walk, without them. None before the way is searched; the way kept is read without a search.
+/// covers its home's floors; open, home after the way's length at its walk, without it, and up a 1.0 m platform too (above the
+/// carrier's standing jump, gone up by the rim jumps' flown press, which `max_rise` does not cap). None before the way is searched; the way kept is read without a search.
 #[test]
 fn a_carriers_forecast_needs_a_way_over_the_floors_open_all_match() {
     use crate::v026g::bots::carrier_home::Forecast;
@@ -1602,7 +1603,7 @@ fn a_carriers_forecast_needs_a_way_over_the_floors_open_all_match() {
     let Some(Forecast::Open { home_at, detour: false }) = asked else { panic!("{asked:?}") };
     // About 22 m at 2 m/s: the way's floors, not a line.
     assert!((10_000..14_000).contains(&home_at), "{home_at}");
-    for (rise, refused) in [(1.0, true), (0.9, false)] {
+    for (rise, refused) in [(1.0, false), (0.9, false)] {
         let solids = floor(10.0, 5.0, 14.0, 9.0, rise).to_vec();
         let tactics = Tactics::new(field_with_solids(&solids, |_| {}), 1.0);
         let asked = ask(&tactics, Vec3::new(7.0, 0.0, 7.0), Vec3::new(12.0, rise, 7.0)).1;
@@ -1714,8 +1715,18 @@ fn a_carrier_walks_out_of_the_zone_on_all_match_its_stand_lies_in() {
     // A walled corridor 2 m wide (x 10-12) open to the field past z = 36, the zone filling it to z = 34: few floors, so the
     // walk's bound decides. 20 m in: a way out of its mouth. 32 m in: longer than the crossings' bound, no way.
     let corridor = || {
-        let mut solids = wall_x(10.0, 0.0, 36.0).to_vec();
-        solids.extend(wall_x(12.0, 0.0, 36.0));
+        // Each wall with both its faces, as a map's wall: the flown presses cross a lone face from its back (S10c step 3: every
+        // grid has the rim jumps' flights).
+        let both = |x: f32| {
+            let front = wall_x(x, 0.0, 36.0);
+            let back = front.map(|mut t| {
+                t.v.swap(1, 2);
+                t
+            });
+            front.into_iter().chain(back)
+        };
+        let mut solids: Vec<mapdata::Triangle> = both(10.0).collect();
+        solids.extend(both(12.0));
         Tactics::new(
             field_with_solids(&solids, |map| {
                 map.zones.push(box_zone(
@@ -2355,14 +2366,24 @@ fn spots_kept_cold_cap_returns_uncached_empty_and_populates_next_tick() {
 /// while still returning normal open-ground spots.
 #[test]
 fn spots_excludes_pockets_and_dry_islands() {
-    // 1. Sunken one-way pit at x = 20..26, z = 20..26, y = -1.2 surrounded by main floor at y = 0.0:
-    //    1.2 m is over standing jump (in_pocket == true) yet within sprint-exit height (walkable == true).
+    // 1. Sunken one-way pit at x = 20..26, z = 20..26, y = -2.0 surrounded by main floor at y = 0.0:
+    //    2.0 m deep, no press of the rim jumps flies out: a shut pocket (1.2 m was left by a flown GapJump since S10c step 3; a
+    //    pocket a way is planned into, as 1.2 m was before, no plain pit makes now).
     let mut triangles = Vec::new();
     triangles.extend(floor(0.0, 0.0, 20.0, 40.0, 0.0));
     triangles.extend(floor(26.0, 0.0, 60.0, 40.0, 0.0));
     triangles.extend(floor(20.0, 0.0, 26.0, 20.0, 0.0));
     triangles.extend(floor(20.0, 26.0, 26.0, 40.0, 0.0));
-    triangles.extend(floor(20.0, 20.0, 26.0, 26.0, -1.2));
+    triangles.extend(floor(20.0, 20.0, 26.0, 26.0, -2.0));
+    // Its walls (both faces of each).
+    for (a, b) in [((20.0, 20.0), (26.0, 20.0)), ((20.0, 26.0), (26.0, 26.0)), ((20.0, 20.0), (20.0, 26.0)), ((26.0, 20.0), (26.0, 26.0))] {
+        let walker = mapdata::WalkerBehaviour::BySlope;
+        let (p, q) = (Vec3::new(a.0, -2.0, a.1), Vec3::new(b.0, -2.0, b.1));
+        let (r, s) = (Vec3::new(b.0, 0.0, b.1), Vec3::new(a.0, 0.0, a.1));
+        for v in [[p, q, r], [p, r, s], [p, r, q], [p, s, r]] {
+            triangles.push(mapdata::Triangle { v, walker });
+        }
+    }
     let spawn = |team: i32, x: f32, z: f32| Spawn {
         position: Vec3::new(x, 0.0, z),
         rotation: Vec3::ZERO,
@@ -2373,7 +2394,7 @@ fn spots_excludes_pockets_and_dry_islands() {
     };
     let spawns = vec![spawn(0, 5.0, 10.0), spawn(1, 55.0, 10.0)];
     let spawn_pts: Vec<Vec3> = spawns.iter().map(|s| s.position).collect();
-    let body = mapdata::Body { erosion: mapdata::Erosion::Exact, drop_flight_mps: 3.71, ..mapdata::Body::default() };
+    let body = mapdata::Body::default();
     let grid = WalkGrid::build_kept(&triangles, [0.0, 0.0, 60.0, 40.0], 0.25, body, &[], &spawn_pts);
     let sight = RayTree::build(&triangles);
     let mut map = MapData { spawns, ..MapData::default() };
@@ -2390,9 +2411,10 @@ fn spots_excludes_pockets_and_dry_islands() {
     let tactics = Tactics::new(world.clone(), 1.0);
     let grid = &world.grid;
 
-    let pit_node = grid.locate(Vec3::new(23.0, -1.2, 23.0), 0.5).expect("pit floor");
-    assert!(tactics.walkable(pit_node), "pit is reachable by dropping in");
-    assert!(grid.in_pocket(pit_node), "pit is a one-way pocket");
+    let pit_node = grid.locate(Vec3::new(23.0, -2.0, 23.0), 0.5).expect("pit floor");
+    // Shut (no exit, no press flies out): no way is planned into it, so it is not walkable either.
+    assert!(grid.in_pocket(pit_node) && grid.in_shut_pocket(pit_node), "pit is a shut pocket");
+    assert!(!tactics.walkable(pit_node), "no way is planned into a shut pocket");
 
     let island_node = grid.locate(Vec3::new(41.0, 0.0, 31.0), 0.5).expect("island floor");
     assert!(tactics.walkable(island_node), "island is walkable ignoring zones");
@@ -2401,7 +2423,7 @@ fn spots_excludes_pockets_and_dry_islands() {
 
     let mut rng = Rng::new(7);
     let pit_spots = tactics.spots(
-        &SpotQuery { samples: 80, side: Some(0), ..SpotQuery::ring(Vec3::new(23.0, -1.2, 23.0), 0.0, 2.5) },
+        &SpotQuery { samples: 80, side: Some(0), ..SpotQuery::ring(Vec3::new(23.0, -2.0, 23.0), 0.0, 2.5) },
         0,
         8,
         &mut rng,

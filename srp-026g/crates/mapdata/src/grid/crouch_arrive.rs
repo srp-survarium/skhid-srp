@@ -1,4 +1,4 @@
-//! [crouch arrival] A crouch-only riser ([`super::Body::walk_ceiling_stalls`], [`super::WalkGait::Crouch`]) that no crouched walk
+//! [crouch arrival] A crouch-only riser (`walk_ceiling_stalls`, [`super::WalkGait::Crouch`]) that no crouched walk
 //! climbs in the walk's own ticks is jumped where a press lands on its top, else marked.
 //!
 //! The walk check ([`super::controlled`], `WalkGrid::walk_link_floors`) walks a standing body that stops short again crouched, and
@@ -271,7 +271,7 @@ mod tests {
         let map = crate::MapData::from_bytes(&std::fs::read(dir.join("level_03_day_4.mapdata")).unwrap()).unwrap();
         let world = Collision::build_exe(&map).unwrap();
         // The bench's grid body's walk: the exe's collision (its wall normals by rays, the start witness) and the clear start.
-        let body = Body { exe_collision: true, start_witness: true, walk_start_clear: true, ..Body::client() };
+        let body = Body::client();
         let (_, s) = body.controller();
         let top = Vec3::new(60.16, 1.41, 14.24);
         let from = Vec3::new(60.41, 0.91, 14.49);
@@ -302,7 +302,7 @@ mod tests {
         };
         let map = crate::MapData::from_bytes(&std::fs::read(dir.join("level_02_day_2.mapdata")).unwrap()).unwrap();
         let world = Collision::build_exe(&map).unwrap();
-        let body = Body { exe_collision: true, start_witness: true, walk_start_clear: true, ..Body::client() };
+        let body = Body::client();
         let (_, s) = body.controller();
         let (from, top) = (Vec3::new(27.454, 16.2015, 144.473), Vec3::new(27.204, 16.5279, 144.223));
         assert!(crouch_riser(top.y - from.y));

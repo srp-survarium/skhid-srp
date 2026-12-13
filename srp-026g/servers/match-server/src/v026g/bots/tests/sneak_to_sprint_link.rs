@@ -105,7 +105,8 @@ fn a_bot_sneaking_to_a_goal_up_a_sprint_jump_gets_up() {
     let goal = route
         .points()
         .iter()
-        .find(|p| p.jump == Some(crate::v026g::bots::path::Leap::SprintLedge))
+        // A sprint jump: the rim jumps' flown sprint press (a GapJump, every grid since S10c step 3), or a plain one.
+        .find(|p| matches!(p.jump, Some(crate::v026g::bots::path::Leap::SprintLedge | crate::v026g::bots::path::Leap::SprintGap(_))))
         .map(|p| p.at)
         .unwrap_or_else(|| panic!("the way up is a sprint ledge: {:?}", route.points().iter().map(|p| (p.at, p.jump)).collect::<Vec<_>>()));
     let ran = run(&world, start, goal, Pace::Run, 20_000);

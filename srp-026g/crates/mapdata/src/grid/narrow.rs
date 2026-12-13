@@ -1,4 +1,4 @@
-//! [nav-pocket] Jumps the bots' motor cannot press: the pocket exits no client press lands ([`super::Body::exits_flown`]) and the
+//! [nav-pocket] Jumps the bots' motor cannot press: the pocket exits no client press lands (every build since S10c step 3) and the
 //! jump links whose press lands only at its exact point ([`super::Body::jump_window_cut`]).
 //!
 //! The motor presses a jump only inside a window: from a rest its forecast needs a run of three landing walk-up steps, the press
@@ -207,8 +207,8 @@ pub type ShutPocket = (Vec3, Vec<(Vec3, Vec3, Pressed)>);
 pub struct PocketVerdict {
     /// An exit counts: the pocket is open.
     pub open: bool,
-    /// The exits that got past the walls, with their flights' verdicts (None: not flown, none asked).
-    pub judged: Vec<(PocketExit, Option<Pressed>)>,
+    /// The exits that got past the walls, with their flights' verdicts.
+    pub judged: Vec<(PocketExit, Pressed)>,
 }
 
 /// Every press the rim jumps fly (`rim`'s `presses` over [`gap_leads`]): the short jump at the walk cap and the sprint jump at the
@@ -393,17 +393,17 @@ impl WalkGrid {
     }
 
     /// (a) The exits of `pocket` (all its floors looked at when it has more than [`super::POCKET_EXIT_FLOORS`]), surest first:
-    /// open when one gets past `takes` (the walls) and, with `flown`, flies ([`Self::exit_flight`]); flying stops at the first.
-    pub fn pocket_verdict(&self, pocket: PocketId, floors: usize, takes: &impl Fn(&PocketExit) -> bool, flown: Option<(&Collision, &Settings)>) -> PocketVerdict {
+    /// open when one gets past `takes` (the walls) and flies on `flown` ([`Self::exit_flight`]); flying stops at the first.
+    pub fn pocket_verdict(&self, pocket: PocketId, floors: usize, takes: &impl Fn(&PocketExit) -> bool, (world, s): (&Collision, &Settings)) -> PocketVerdict {
         let limit = if floors <= super::POCKET_EXIT_FLOORS { super::POCKET_EXIT_FLOORS } else { usize::MAX };
         let mut verdict = PocketVerdict::default();
         for exit in self.pocket_exits_within(pocket, limit) {
             if !takes(&exit) {
                 continue;
             }
-            let pressed = flown.map(|(world, s)| self.exit_flight(&exit, world, s));
+            let pressed = self.exit_flight(&exit, world, s);
             verdict.judged.push((exit, pressed));
-            if pressed.is_none_or(|p| matches!(p, Pressed::Usable(_))) {
+            if matches!(pressed, Pressed::Usable(_)) {
                 verdict.open = true;
                 break;
             }
@@ -412,7 +412,7 @@ impl WalkGrid {
     }
 
     /// (a) Every pocket's exits judged ([`Self::pocket_verdict`]): what the flights did, and the pockets with no exit that counts.
-    pub(super) fn exit_pass(&self, takes: &(impl Fn(&PocketExit) -> bool + Sync), flown: Option<(&Collision, &Settings)>) -> (ExitStats, std::collections::HashSet<PocketId>) {
+    pub(super) fn exit_pass(&self, takes: &(impl Fn(&PocketExit) -> bool + Sync), flown: (&Collision, &Settings)) -> (ExitStats, std::collections::HashSet<PocketId>) {
         let mut floors: std::collections::HashMap<PocketId, usize> = Default::default();
         for &(_, p) in &self.pockets {
             *floors.entry(p).or_default() += 1;
@@ -424,12 +424,12 @@ impl WalkGrid {
         let mut shut = std::collections::HashSet::new();
         for (&(p, n), verdict) in pockets.iter().zip(&verdicts) {
             for (_, pressed) in &verdict.judged {
-                stats.flown += usize::from(pressed.is_some());
-                stats.no_press += usize::from(*pressed == Some(Pressed::NoPress));
-                stats.narrow += usize::from(*pressed == Some(Pressed::Narrow));
+                stats.flown += 1;
+                stats.no_press += usize::from(*pressed == Pressed::NoPress);
+                stats.narrow += usize::from(*pressed == Pressed::Narrow);
             }
             for (exit, pressed) in &verdict.judged {
-                if let Some(Pressed::Usable(PressFound { walk_on: Some(keys), .. })) = pressed {
+                if let Pressed::Usable(PressFound { walk_on: Some(keys), .. }) = pressed {
                     stats.walked_on.push((self.position(exit.from), self.position(exit.to), *keys));
                 }
             }
@@ -444,7 +444,7 @@ impl WalkGrid {
             } else {
                 stats.shut_by_flights += 1;
                 stats.shut_floors += n;
-                let exits = verdict.judged.iter().map(|(e, pressed)| (self.position(e.from), self.position(e.to), pressed.unwrap_or_default())).collect();
+                let exits = verdict.judged.iter().map(|(e, pressed)| (self.position(e.from), self.position(e.to), *pressed)).collect();
                 stats.shut.push((self.position(p), exits));
             }
         }
@@ -454,7 +454,7 @@ impl WalkGrid {
     /// [census] (a) on a grid read back: the exits [`super::ExitReach::Takes`] (the file's walled exits are its walls' verdict),
     /// flown. Changes nothing.
     pub fn exit_census(&self, world: &Collision, s: &Settings) -> ExitStats {
-        self.exit_pass(&|e: &PocketExit| e.reach == super::ExitReach::Takes, Some((world, s))).0
+        self.exit_pass(&|e: &PocketExit| e.reach == super::ExitReach::Takes, (world, s)).0
     }
 
     /// [census] The window pass on a grid read back: its off links' trimmed shares ([`Self::trim_window`]), in order. Changes
@@ -491,7 +491,7 @@ impl WalkGrid {
     }
 
     /// [census] A grid read back carries its body's sizes only ([`super::Body::values`]): `body`'s switches with them, for the
-    /// census' flights ([`super::Body::fastest_walk_cap`], [`super::Body::exits_in_reach`]). Panics when the sizes differ.
+    /// census' flights ([`super::Body::fastest_walk_cap`], `exits_in_reach`). Panics when the sizes differ.
     pub fn narrow_census_body(&mut self, body: super::Body) {
         assert_eq!(self.body.values(), body.values(), "the grid's body is another");
         self.body = body;
@@ -533,7 +533,7 @@ impl WalkGrid {
         Some(NarrowSpec { a: l.from, b: l.to, way: l.press_way(a, b), aims })
     }
 
-    /// [drop landings] A down-gap link's own press flown ([`Body::drop_landings_flown`]): None when it is not this pass's (no
+    /// [drop landings] A down-gap link's own press flown (`fly_drop_landings`, every build): None when it is not this pass's (no
     /// GapDrop, no jump press, not flown, no flight from its take-off) or when every flight of its stored press comes to rest on
     /// its own top. Else, in order: a usable press onto its top ([`Self::usable_press`]: the link taught it); the link moved onto
     /// the floor most of its press's flights rest on, when that is within the harmless drop ([`super::Body::max_drop`]) under the
@@ -541,7 +541,6 @@ impl WalkGrid {
     /// of 2026-11-29: on 7 of 7 down-gap links checked the link's own press came down 1.2-4.5 m past its landing and 0.4-5 m off
     /// its height (Mamayev Kurgan (-25.6, 38.6, 139.1) -> (-21.4, 34.4, 139.1): 1.15-1.55 m on, 0.37-0.47 m higher).
     ///
-    /// [`Body::drop_landings_flown`]: super::Body::drop_landings_flown
     pub fn judge_drop(&self, l: &OffLink, world: &Collision, s: &Settings) -> Option<DropVerdict> {
         let (kind, lead) = Self::press_kind(l.press)?;
         l.share.mask()?;
@@ -754,13 +753,12 @@ impl WalkGrid {
         bits
     }
 
-    /// [window leads] The link `l`'s share with its lead window trimmed to the leads that land ([`Body::window_leads_flown`]):
+    /// [window leads] The link `l`'s share with its lead window trimmed to the leads that land (`trim_windows`, every build):
     /// between the press and each landing lead neighbour ([`jump::NEIGHBOUR_LEADS_M`], 0.1 and 0.2 m either way) the leads every
     /// [`WINDOW_SCAN_M`] are flown, and at the first that does not land that neighbour and the ones past it are cleared from the
     /// mask. None when nothing changes (no lead row, no landing lead neighbour, or every lead between lands). The level_03 twins
     /// (8.47, 1.96, -25.29) -> (7.97, 3.81, -25.04): slow=4 stored 0.00..0.20, the exe misses at 0.18 (owner-14, 2026-11-29).
     ///
-    /// [`Body::window_leads_flown`]: super::Body::window_leads_flown
     pub fn trim_window(&self, l: &OffLink, world: &Collision, s: &Settings) -> Option<gap::Share> {
         let (kind, lead) = Self::press_kind(l.press)?;
         let mask = l.share.mask().filter(|m| m.lands(0))?;
@@ -1483,7 +1481,7 @@ impl WalkGrid {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::grid::{Body, OffMeshLinks, Share, STANDING_JUMP_M};
+    use crate::grid::{Body, Share, STANDING_JUMP_M};
     use crate::{Triangle, WalkerBehaviour};
 
     /// A usable press's window is 0.2 m of landing leads through it, on either side or across it; the leads are the
@@ -1536,12 +1534,12 @@ mod tests {
     /// pressed 1.3 m before the take-off lands (1.2 and 1.4 m miss): that link is cut.
     #[test]
     fn a_narrow_jump_link_is_taught_a_usable_press_or_cut() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (caster, s) = body.controller();
         let built = |top: f32| {
             let tris = block(top);
-            let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+            let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
             let made = grid.off_links().iter().find(|l| l.kind == LinkKind::GapJump).copied().expect("a rim link onto the top");
             (grid, Collision::build(&tris).with_caster(caster), made)
         };
@@ -1575,10 +1573,10 @@ mod tests {
     #[test]
     fn the_walk_on_goes_only_where_the_floor_runs_on() {
         use crate::motion::keys::{FORWARD, LEFT, RIGHT};
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, landing_walk_on: true, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, landing_walk_on: true, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let tris = block(1.0);
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let top = |g: NodeId| grid.height[g as usize] > 0.5;
         let middle = grid.locate(Vec3::new(6.0, 1.0, 3.0), 0.3).expect("a floor in the top's middle");
         assert_eq!(grid.walk_on_keys(middle, (1.0, 0.0), &top), vec![FORWARD, FORWARD | LEFT, FORWARD | RIGHT, LEFT, RIGHT]);
@@ -1590,7 +1588,7 @@ mod tests {
         assert_eq!(grid.walk_on_keys(end, (1.0, 0.0), &top), vec![LEFT, RIGHT]);
         let (caster, s) = body.controller();
         let tris = block(1.40);
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let made = grid.off_links().iter().find(|l| l.kind == LinkKind::GapJump).copied().expect("a rim link onto the top");
         let world = Collision::build(&tris).with_caster(caster);
         assert!(matches!(grid.judge_narrow(&made, &world, &s), Some(Pressed::Narrow)), "{made:?}");
@@ -1611,9 +1609,6 @@ mod tests {
         let sum = |stats: &[SiteStats], f: fn(&SiteStats) -> usize| stats.iter().map(f).sum::<usize>();
         for (walk_on, global) in [(false, 11u128), (true, 12)] {
             let at = |level: f32| Body {
-                rim_jumps: true,
-                exe_collision: true,
-                start_witness: true,
                 max_jump: STANDING_JUMP_M,
                 landing_walk_on: walk_on,
                 fastest_walk_cap: jump::WALK_CAP_MS * level,
@@ -1621,7 +1616,7 @@ mod tests {
             };
             let build = |body: Body, top: f32| {
                 let tris = block(top);
-                let (grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+                let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
                 let (caster, s) = body.controller();
                 (grid, Collision::build(&tris).with_caster(caster), s)
             };
@@ -1677,11 +1672,11 @@ mod tests {
     /// (round b: "off link 664: mask 0x1eef against Share(None)"); the build's own check now refuses such a link too.
     #[test]
     fn a_taught_aimed_press_writes_and_reads_back() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
         let (caster, s) = body.controller();
         let tris = block(1.0);
-        let (mut grid, _) = WalkGrid::build_kept_with_links(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (mut grid, _) = WalkGrid::build_kept_with_stats(&tris, [-2.0, 0.0, 12.0, 6.0], 0.25, body, &start, &start);
         let world = Collision::build(&tris).with_caster(caster);
         let i = grid.off.iter().position(|l| l.kind == LinkKind::GapJump).expect("a rim link onto the top");
         let l = grid.off[i];
@@ -1758,7 +1753,7 @@ mod tie_tests {
     use super::*;
     use crate::controller::ties;
     use crate::grid::tie_fixture::{ground_y, twin_ground, AREA};
-    use crate::grid::{Body, OffMeshLinks, STANDING_JUMP_M};
+    use crate::grid::{Body, STANDING_JUMP_M};
 
     const TILT: f32 = 0.1;
 
@@ -1767,9 +1762,9 @@ mod tie_tests {
     /// window is cut there), one play played again and decided; on the ground laid once it lands and the rule decides nothing.
     #[test]
     fn a_lead_that_lands_in_one_order_of_a_tie_does_not_land() {
-        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let body = Body { max_jump: STANDING_JUMP_M, ..Body::client() };
         let start = [Vec3::new(1.0, 0.0, 3.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start);
         // The pass runs before the build packs the grid: its tables empty.
         let grid = grid.memo_unpacked();
         let (caster, s) = body.controller();

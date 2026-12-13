@@ -269,7 +269,7 @@ mod tests {
 
     use super::*;
     use crate::grid::gap::GridWay;
-    use crate::grid::{Body, LinkKind, OffMeshLinks};
+    use crate::grid::{Body, LinkKind};
     use crate::{Triangle, WalkerBehaviour};
 
     fn quad(tris: &mut Vec<Triangle>, a: Vec3, b: Vec3, c: Vec3, d: Vec3) {
@@ -316,9 +316,9 @@ mod tests {
     #[test]
     fn a_press_across_the_gap_is_re_pressed_from_the_take_off() {
         let tris = gap_world();
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let start = [Vec3::new(2.0, 0.0, 4.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 20.0, 8.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 20.0, 8.0], 0.25, body, &start, &start);
         let (caster, s) = body.controller();
         let world = Collision::build(&tris).with_caster(caster);
         let kits = Kits { body: jump::WALK_CAP_MS, fastest: body.fastest_walk_cap };
@@ -352,9 +352,9 @@ mod tests {
     #[test]
     fn a_press_across_a_gap_no_take_off_press_makes_goes() {
         let tris = gap_of(6.0);
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let start = [Vec3::new(2.0, 0.0, 4.0), Vec3::new(18.0, 0.0, 4.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 20.0, 8.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 20.0, 8.0], 0.25, body, &start, &start);
         let (caster, s) = body.controller();
         let world = Collision::build(&tris).with_caster(caster);
         let kits = Kits { body: jump::WALK_CAP_MS, fastest: body.fastest_walk_cap };
@@ -379,9 +379,9 @@ mod tests {
     #[test]
     fn r1_walk_promotion_preserves_link_aim() {
         let tris = gap_world();
-        let body = Body { exe_collision: true, start_witness: true, ..Body::client() };
+        let body = Body::client();
         let start = [Vec3::new(2.0, 0.0, 4.0)];
-        let (grid, _) = WalkGrid::build_kept_with_links(&tris, [0.0, 0.0, 20.0, 8.0], 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        let (grid, _) = WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 20.0, 8.0], 0.25, body, &start, &start);
         let (caster, s) = body.controller();
         let world = Collision::build(&tris).with_caster(caster);
         let kits = Kits { body: jump::WALK_CAP_MS, fastest: body.fastest_walk_cap };

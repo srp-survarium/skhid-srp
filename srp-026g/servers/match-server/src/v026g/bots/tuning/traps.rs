@@ -1,15 +1,11 @@
 //! The bear-trap habit's numbers (`bots/traps.rs`). Each is a GUESS marked so
 //! unless it is the game's (`docs/notes/bear_traps.md`); the bench decides.
 
-use super::*;
+use super::{Check, Deserialize, Serialize, check};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TrapTuning {
-    /// Whether a bot that carries traps places them. A bot carries none
-    /// until its kit does (`traps::Habit::carry`), so this off or the kit
-    /// off gives today's bots bit for bit.
-    pub enabled: bool,
     /// Traps a bot puts down in one life (the owner's, 2026-10-30: one a life).
     pub per_life: u8,
     /// Traps the team's bots keep standing at once, promised or armed (the owner's, 2026-10-30: four a team).
@@ -325,7 +321,6 @@ impl Default for ReactTuning {
 impl Default for TrapTuning {
     fn default() -> Self {
         Self {
-            enabled: true,
             per_life: 1,
             cap_team: 4,
             reach_m: 1.0,
