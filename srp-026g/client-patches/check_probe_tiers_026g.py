@@ -156,6 +156,21 @@ class Frame:
             emu.hook_add(UC_HOOK_CODE, fn, begin=at, end=at)
         self.events = []
 
+    def count_saves(self):
+        """Count actual FXSAVEs in the linked entries, including the native
+        frame immediately after returning from the last tier."""
+        counts = [0, 0]
+        for index, site in enumerate((0x181109, 0x181639)):
+            assert self.emu.mem_read(site, 1) == b"\xe9"
+            entry = (site + 5 + self.u32(site + 1)) & 0xFFFFFFFF
+            save = entry + bytes(self.emu.mem_read(entry, 64)).index(b"\x0f\xae\x04\x24")
+
+            def hit(*_, index=index):
+                counts[index] += 1
+
+            self.emu.hook_add(UC_HOOK_CODE, hit, begin=save, end=save)
+        return counts
+
     def u32(self, at, value=None):
         if value is None:
             return struct.unpack("<I", self.emu.mem_read(at, 4))[0]
@@ -355,7 +370,10 @@ def main():
     code = open(base.default_bin("section"), "rb").read()
     built, _ = base.build(original, "section", code, None, open(base.late_join_bin(), "rb").read())
     ours = Frame(bytes(built))
+    saves = ours.count_saves()
     o_ties, o_events = ours.run(probes, MARKER_069D)
+    check(saves == [6 * len(school), 3 * len(school)],
+          f"only the tiered probe passes enter Rust for technique and done (saves {saves})")
     check(o_ties == ties, "the build's probes the original's, their tie-breakers too")
     got = summary(o_events)
     if show:
@@ -394,7 +412,9 @@ def main():
           "inner_radius, whatever its tie")
 
     s_native = Frame(original).run(probes, MARKER_NATIVE)[1]
+    saves[:] = [0, 0]
     o_native = ours.run(probes, MARKER_NATIVE)[1]
+    check(saves == [0, 0], f"no technique or done saves on the next native frame (saves {saves})")
     check(o_native == s_native, f"a scene without the 0.69d marker: the build's {len(o_native)} draws the "
           "original's, byte for byte")
     sys.exit(1 if failed else 0)

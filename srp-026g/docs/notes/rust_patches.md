@@ -169,6 +169,21 @@ arguments and cleans up as the function did; it adds no `fxsave`.
 
 **`entry`**: the way from our own NASM into Rust (patch 48's preview apply calls patch 68's). Its generated entry saves the machine and aligns the stack as a lohook's does, so the Context's site ESP is the caller's (the return address, then the arguments), and returns with `ret`; the caller pops its arguments. Never a hand-written `#[no_mangle]` export called from NASM: rustc's i686 code keeps 16-byte locals with movaps and assumes 16 at every call, and the game's stack (our NASM's too) is aligned to 4 only, a #GP on a real CPU that Unicorn does not raise (#893's review). `check_hooks_026g.py` runs the entry from each of the four skews.
 
+**Gated** (`gate = "Draw"` on a lohook of its own site). Use this only
+when every handler in a group runs on the same thread and returns Continue
+without side effects while inactive. The patch's `Draw` type implements
+`vostok::GateState`. The generator makes one `<patch>_gate_Draw` for all
+sites with this gate. Its first byte says whether the state is active.
+`transition` updates both under one lock. No other code sets the byte.
+The entry saves flags, tests the byte and restores flags on both paths.
+When inactive it replays the displaced instructions without a register or
+FPU save. A site with a gate cannot also have an `only` filter or a chain.
+
+Patch 203 starts a tier at the ungated probe head. Only tiered probes need
+the technique and loop-end handlers. The final pass changes the state back
+to Native. The probe-tiers check counts the linked entries' FPU saves in a
+tiered scene and again in a native scene using the same state.
+
 **Filtered** (`only = { <held> = "<CONST>" }` on a lohook of its own site): the entry calls its handler only while the site's register `<held>` (a `name=REGISTER:u32` of the site's `holds`) is one of the values of the patch's constant `CONST` (a `[u32; N]`, each below 256). The shim file makes their bit set (`vostok::hook::Only`, exported as `<entry>_only`); the entry tests the register against it (`pushfd`, `cmp`, `bt`, `popfd`) before it saves anything, and for any other value jumps straight to the site's replayed bytes. For a site of a hot function whose handler acts on a few values only: patch 109's modifier getters, where the machine save (`fxsave`/`fxrstor`) of every call was most of their cost. The handler still does nothing for the other values (it is the definition; the filter only spares the call). The self-test's test_rust_hooks checks the test comes first.
 
 **Installed on demand** (`install = "on_demand"` on a `code` hook or a lohook
