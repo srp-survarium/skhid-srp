@@ -10,9 +10,9 @@
 //! knows, instead of the bot pretending:
 //! - the match server takes a bot's place as a player and never as a
 //!   witness of the world (`match_server::v026g`, `game.rs`, "Bots");
-//! - a match with a bot in it moves no rating, a bot is paid no daily
-//!   bonus and starts no run of bonus days, and bots are left out of the
-//!   ranking ([`super::GameAccounts::ranking`]). Everything else of its
+//! - a match with a bot in it moves no balance rating, a bot is paid no
+//!   daily bonus and starts no run of bonus days, and bots are left out of
+//!   the Players page ([`super::GameAccounts::ranking`]). Everything else of its
 //!   results is settled as for any account.
 //!
 //! Do not set it on a public server: in a match of one real client and
@@ -60,16 +60,17 @@ mod tests {
         store.get_or_create(1, "Alice");
         store.get_or_create(2, "Bot-1");
         assert!(!store.is_bot(2) && !store.is_bot_name("bot-1"));
-        assert_eq!(store.ranking().len(), 2);
+        assert_eq!((store.ranking(0).len(), store.ranked()), (2, 2));
 
         store.set_bots(&parse("bot-1,bot-2"));
         assert!(store.is_bot(2) && store.is_bot_name("BOT-1"));
         assert!(!store.is_bot(1) && !store.is_bot(77));
-        let names: Vec<String> = store.ranking().into_iter().map(|row| row.1).collect();
+        let names: Vec<String> = store.ranking(0).into_iter().map(|row| row.name).collect();
         assert_eq!(names, ["Alice"]);
+        assert_eq!(store.ranked(), 1);
 
         store.set_bots(&[]);
         assert!(!store.is_bot(2));
-        assert_eq!(store.ranking().len(), 2);
+        assert_eq!(store.ranking(0).len(), 2);
     }
 }

@@ -1,0 +1,17 @@
+{
+ "_about": "Chemical Plant (v0.21)'s anomaly liquid keeps its colour at a distance in rain (the owner, 2026-12-06: \"blue anomalous goo at a distance starts to look white\"; of the liquid fogged once: \"this one is good\"). The liquid is drawn in three passes (its glow, the probe light, each light) and every one mixes the fog colour in, as 0.21d's own programs do, so by 30 m in rain the three layers left the heap white. Its material names program families of its own for the glow and the probe-light passes (srp_pixel_shader, exe patch 221): the pack v021d-goo-fog's forward_base_goo_v021d and forward_probe_lighting_goo_v021d, the programs those passes ran with the fog colour 0 in Chemical Plant's three scenes. The light pass keeps its fog colour: one layer. No other material names them (docs/notes/chemical-v021.md).",
+ "add_value": [
+  {
+   "files": ["material_instances/ported/v021d/anomaly/new_material.material"],
+   "table": "material/forward/effect",
+   "key": "srp_pixel_shader",
+   "value": {"from": "forward_base", "to": "forward_base_goo_v021d"}
+  },
+  {
+   "files": ["material_instances/ported/v021d/anomaly/new_material.material"],
+   "table": "material/lighting/effect",
+   "key": "srp_pixel_shader",
+   "value": {"from": "forward_probe_lighting", "to": "forward_probe_lighting_goo_v021d"}
+  }
+ ]
+}

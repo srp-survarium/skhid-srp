@@ -25,15 +25,19 @@
 
 pub mod client_model;
 pub mod clock;
+pub mod grenades;
 pub mod late_join;
 pub mod motion;
 pub mod players;
 pub mod rules;
 pub mod snapshot;
 pub mod static_info;
+pub mod traps;
 pub mod upload;
 
 use client_model::COMPRESSED_SNAPSHOT_BUFFER;
+/// What an upload request asks for: the horizon's world or a tick's.
+pub use srp_validate::messages::UploadRequest as UploadWanted;
 use upload::{Chunk, ChunkError};
 
 use super::lzma2;
@@ -255,9 +259,9 @@ impl PlayerInput {
     /// the rotations of two inputs it merges into one node, as halves
     /// (0x2C5B60 → 0x2C6640 → 0xF67B0), and a half ends at 65 504.
     pub fn rotation_is_sane(&self) -> bool {
-        self.rotation
-            .chunks_exact(2)
-            .all(|half| u16::from_le_bytes([half[0], half[1]]) & HALF_EXPONENT < HALF_EXPONENT_1024)
+        self.rotation.as_chunks::<2>().0.iter().all(|&half| {
+            u16::from_le_bytes(half) & HALF_EXPONENT < HALF_EXPONENT_1024
+        })
     }
 }
 
@@ -464,9 +468,10 @@ pub enum ServerMessage {
     MoveProfileInput { from_tick: u8, to_tick: u8 },
     /// 0xF5.
     DiscardProfileInput { tick: u8 },
-    /// 0xF6 with its one payload byte: "upload your event-horizon world".
-    /// Only for patched clients ([`upload`]).
-    UploadRequest,
+    /// 0xF6: "upload your event-horizon world", or the world of a tick
+    /// (`srp_validate::messages::UploadRequest`). Only for patched clients
+    /// ([`upload`]); a tick only for one that said it answers it.
+    UploadRequest(UploadWanted),
 }
 
 impl ServerMessage {
@@ -508,6 +513,37 @@ impl ServerMessage {
         }
     }
 
+    /// A resync's 0xE8 payload whose world carries its replay
+    /// (`srp_validate::carried`, client patch 278): the state is the
+    /// world's time and body, then the tail of `replay`'s messages, always
+    /// packed (the client's unpack buffer is the one bound of it). `None`
+    /// when the state is over [`COMPRESSED_SNAPSHOT_BUFFER`] or a message
+    /// is none a replay is made of: such a replay goes as messages.
+    pub fn carrying_snapshot_payload(
+        generation: u8,
+        time: u32,
+        body: &[u8],
+        replay: &[ServerMessage],
+    ) -> Option<Vec<u8>> {
+        use srp_validate::carried;
+        let count = u16::try_from(replay.len()).ok()?;
+        let mut state = time.to_le_bytes().to_vec();
+        state.extend_from_slice(body);
+        state.extend(carried::MAGIC);
+        state.extend(count.to_le_bytes());
+        for message in replay {
+            let kind = carried::Kind::of(message.id())?;
+            state.push(kind.id());
+            state.extend(message.payload());
+        }
+        if state.len() > COMPRESSED_SNAPSHOT_BUFFER {
+            return None;
+        }
+        let mut out = vec![generation, 1];
+        out.extend(lzma2::packed(&state));
+        Some(out)
+    }
+
     pub fn id(&self) -> u8 {
         match self {
             Self::Ports { .. } => id::PORTS,
@@ -537,7 +573,7 @@ impl ServerMessage {
             Self::ProfileInputRelay { .. } => id::PROFILE_INPUT_RELAY,
             Self::MoveProfileInput { .. } => id::MOVE_PROFILE_INPUT,
             Self::DiscardProfileInput { .. } => id::DISCARD_PROFILE_INPUT,
-            Self::UploadRequest => id::UPLOAD_REQUEST,
+            Self::UploadRequest(_) => id::UPLOAD_REQUEST,
         }
     }
 
@@ -647,8 +683,11 @@ impl ServerMessage {
             Self::MoveProfileInput { from_tick, to_tick } => out.extend([*from_tick, *to_tick]),
             Self::DiscardProfileInput { tick } => out.push(*tick),
             // The client's length getter refuses an empty 0xF6 and drops
-            // the datagram; the patch ignores the byte.
-            Self::UploadRequest => out.push(0),
+            // the datagram.
+            Self::UploadRequest(wanted) => {
+                let (bytes, len) = wanted.encode();
+                out.extend(&bytes[..len]);
+            }
         }
         out
     }
@@ -1382,7 +1421,8 @@ mod tests {
     #[test]
     fn the_upload_request_has_one_byte() {
         // client_patch.md §3.4: `F6 <unique> 00`.
-        assert_eq!(ServerMessage::UploadRequest.id(), 0xF6);
-        assert_eq!(ServerMessage::UploadRequest.payload(), [0x00]);
+        assert_eq!(ServerMessage::UploadRequest(UploadWanted::Horizon).id(), 0xF6);
+        assert_eq!(ServerMessage::UploadRequest(UploadWanted::Horizon).payload(), [0x00]);
+        assert_eq!(ServerMessage::UploadRequest(UploadWanted::Tick(9)).payload(), [0x01, 9]);
     }
 }

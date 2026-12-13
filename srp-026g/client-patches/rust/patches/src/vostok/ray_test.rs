@@ -18,11 +18,11 @@
 //!
 //! Every field is fields_026g.tsv's, every function engine_026g.tsv's.
 
-use core::sync::atomic::{AtomicU32, Ordering};
-
+use super::carry_runtime::Key;
 use super::context::Context;
 use super::hook::Thread;
-use super::types::{GameTime, Place, Tick};
+use super::roster::Roster;
+use super::types::{GameTime, Tick};
 use super::world::{BodyId, floats, read, write_floats};
 use crate::raw;
 
@@ -129,7 +129,35 @@ pub struct Body<'t> {
     _thread: &'t Thread,
 }
 
+/// At base_player::tick's entry for a whole step (`freeze.player_tick`): the native hit pose's
+/// cache (+344h, recompute_damage_collision_bones 0x2DA605) told that no pose is current, so the
+/// first query of the step's bullets poses the player at the step's end even when this game posed
+/// it at that same time before a rollback's load. For the players patch 266 posed at this point
+/// (until it stopped posing them here): living, inserted, with a skeleton, a held item and a hit
+/// model.
+pub fn reset_pose_cache(ctx: &Context<'_>) {
+    use raw::site::freeze_player_tick as site;
+    // SAFETY: this is the live player and target time at base_player::tick entry.
+    let Some((p, end)) = (unsafe { site::player(ctx).zip(site::frame(ctx).map(|f| GameTime(read(f.time())))) }) else { return };
+    if !end.0.is_multiple_of(Tick::MS) { return }
+    let Some(player) = super::world::Player::of(ctx, Some(p)) else { return };
+    if player.carry_key().is_none() || Step::new(GameTime(player.carry_time().0), end).is_none() { return }
+    if !player.alive() || !player.inserted() || player.core_skeleton().is_none() { return }
+    // SAFETY: a living inserted player's held item, hit model and its pose time, at its tick.
+    unsafe {
+        if p.held_item().is_none() || p.hit_model().and_then(|m| m.body()).and_then(|b| b.object()).is_none() { return }
+        p.damage_pose_time().write(read(p.time()).wrapping_sub(1));
+    }
+}
+
 impl Body<'_> {
+    pub fn life(&self) -> Option<Key> {
+        let player = super::world::Player { this: self.player, thread: self._thread };
+        player.alive().then(|| player.carry_key()).flatten()
+    }
+
+    pub fn thread(&self) -> &Thread { self._thread }
+
     pub fn id(&self) -> BodyId {
         BodyId(self.rigid.address())
     }
@@ -245,29 +273,18 @@ impl<'t> RayTest<'t> {
         unsafe { Step::new(GameTime(read(core.time())), GameTime(read(self.bullet.now()))) }
     }
 
-    /// Each place's player whose hit model is in the physics world, in the
-    /// places' order (core_active_player 0x2D0AB0: the world's own, the
-    /// place's current kit; a reference added is given back at once, as
-    /// vostok::world's lookups do).
+    /// The hit models held by the active roster, in place order. This scan reads the
+    /// roster during the bullet job; the world's active places and its kit references
+    /// stay alive until the jobs finish. Body tests run after the scan.
     pub fn bodies(&self, mut each: impl FnMut(Body<'t>)) {
-        let Some(core) = self.core() else { return };
-        for place in Place::all() {
-            let mut out = None;
-            // SAFETY: the core's own lookup; it writes the player, a
-            // reference added, through `out`. The player stays the place's
-            // (the place holds its reference) for the hook; his hit model,
-            // its body and collision object and proxy, alive with him.
+        for player in Roster::of(self.thread, self.core()).iter() {
+            let player = player.get();
+            // SAFETY: the place owns this kit's player; his hit model, collision object,
+            // broadphase proxy and shape remain alive for the bullet job.
             unsafe {
-                raw::engine_core_active_player(Some(core), u32::from(place.get()), &mut out);
-                let Some(player) = out else { continue };
-                let count = player.references();
-                if AtomicU32::from_ptr(count).fetch_sub(1, Ordering::AcqRel) == 1 {
-                    raw::engine_release_object(Some(player), count);
-                    continue;
-                }
                 let Some(rigid) = player.hit_model().and_then(|model| model.body()) else { continue };
                 let Some(object) = rigid.object() else { continue };
-                let (Some(proxy), Some(shape)) = (object.broadphase(), object.shape()) else { continue };
+                let (Some(proxy), Some(shape)) = (object.broadphase(), object.root_shape().or_else(|| object.shape())) else { continue };
                 each(Body { player, rigid, object, proxy, shape, _thread: self.thread });
             }
         }

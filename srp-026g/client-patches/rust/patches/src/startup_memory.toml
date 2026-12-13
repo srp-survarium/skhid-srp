@@ -1,0 +1,6 @@
+name = "startup_memory"
+patch = 267
+
+[[hook]]
+site = "memory.free_region"
+handler = "on_region"

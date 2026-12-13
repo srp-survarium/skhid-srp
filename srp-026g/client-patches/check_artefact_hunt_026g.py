@@ -16,7 +16,8 @@ rules, the tick list's runner, rules_on_event). Intercepted: the allocator
 (0xE4F90), GetCurrentThreadId, a buffer's resize (0x7AB30), the statistics'
 listener (0x2F5D40), and where a hooked function goes on into the game past
 the site (query_base_resources 0x1EC176, apply_new_input 0x2D86E6,
-can_sprint 0x2DBF4B, and the presentation's sites). The presentation's calls
+can_sprint 0x2DBF4B, render_name's and update_minimap_players' spotted tests
+0x1F2B57 / 0x23950B, and the presentation's sites). The presentation's calls
 into the game are answered here and kept: the query (0xE5B60, its callback
 then called with made-up results), the scene's model and particle calls
 (0x21CD0, 0x21F40, 0x22280, 0x22660, 0x229D0, 0x22B30), the hud sound's emit
@@ -38,6 +39,7 @@ if len(sys.argv) > 1:
     os.environ.setdefault("SRP_026G_EXE", sys.argv[1])    # the arena below needs a span hook's bytes
 import patch_026g as base
 import check_research_026g as research
+from check_ragdoll_026g import DEATH_QUERIES
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "scripts", "research-mode"))
@@ -51,6 +53,9 @@ COOKS = research.COOKS
 # where a hooked function goes on into the game after our site's replay
 QUERY_ON, INPUT_ON, SPRINT_ON = 0x1EC176, 0x2D86E6, 0x2DBF4B
 AFTER_MOVE_ON, DEACTIVATE_ON, ICONS_ON, MARK_ON = 0x1F7C41, 0x1F9525, 0x23AA16, 0x1F2D92
+# render_name's and update_minimap_players' spotted tests of an enemy: the game's own compare's
+# jump (each site's replay goes on there), and the minimap's listing (its shown exit)
+NAME_ON, MINIMAP_ON, MINIMAP_SHOWN = 0x1F2B57, 0x23950B, 0x23951B
 # the game's functions the presentation calls: answered here, each call kept
 QUERY_ONE, ADD_MODEL, REMOVE_MODEL, UPDATE_MODEL = 0xE5B60, 0x21CD0, 0x21F40, 0x22280
 PLAY_PARTICLE, REMOVE_PARTICLE, EMIT_HUD, PLAY_VOICE, FREE_VOICE = 0x22660, 0x229D0, 0x65630, 0x5ABA0, 0x5B390
@@ -120,7 +125,7 @@ class Run(research.Run):
             self.word(iat, files + 0x10 * n)
             self.emu.mem_write(files + 0x10 * n, bytes.fromhex(code))
         for address in (QUERY_ON, INPUT_ON, SPRINT_ON, AFTER_MOVE_ON, DEACTIVATE_ON, ICONS_ON,
-                        MARK_ON):
+                        MARK_ON, NAME_ON, MINIMAP_ON):
             self.emu.hook_add(UC_HOOK_CODE, self.past, begin=address, end=address)
         self.drawn, self.queries, self.voices = [], [], []
         self.proxy = None
@@ -150,7 +155,8 @@ class Run(research.Run):
             self.ret(0, CLEANUPS[address])
         elif address == PLAY_PARTICLE:
             at = struct.unpack("<3f", emu.mem_read(arg(4) + 48, 12))
-            self.drawn.append(("particle+", arg(1), arg(2), arg(3), at))
+            # the two attachment slots' values: the animated object and the skeleton model instance
+            self.drawn.append(("particle+", arg(1), arg(2), arg(3), at, self.read(arg(6)), self.read(arg(7))))
             self.ret(0, CLEANUPS[address])
         elif address == REMOVE_PARTICLE:
             self.drawn.append(("particle-", arg(1), arg(2), self.read(arg(3))))
@@ -398,6 +404,9 @@ def main():
     taker = players[10]
     run.word(taker + 0x10C, 0)                              # no inventory
     run.word(taker + 0x350, 0)                              # no physics world: no level ray
+    hit_model, body_model = 0x0BAD0498, 0x0BADF290          # the bones his glow is played on
+    run.word(taker + 0x498, hit_model)
+    run.word(taker + 0xF290, body_model)
 
     def look(player, eye, forward):
         matrix = [1.0, 0, 0, 0, 0, 1.0, 0, 0, *forward, 0, *eye, 1.0]
@@ -426,6 +435,19 @@ def main():
     run.call(0x2DBF40, args=(players[11],), until=STOP)
     check("can_sprint refuses the carrier (its own refusal: xor eax / pop ebx / ret 4); another goes on",
           refused and run.stopped == ("past", SPRINT_ON))
+
+    # 8b. The other team sees the carrier on the minimaps alone (the owner, 2026-11-26: "player with
+    # art is still seen in ui, not only on map"): an unspotted enemy carrier's dot is listed, his
+    # marker over his head is the game's own test (an enemy's only while spotted).
+    run.word(taker + 0x348, 0)                              # not spotted
+    run.span(0x1F2B50, 0x1F2B5D, {UC_X86_REG_ESI: taker}, [0] * 8)
+    check("render_name's spotted test of the unspotted carrier: the game's own compare (no marker over "
+          "his head)", run.stopped == ("past", NAME_ON), str(run.stopped))
+    eip, _ = run.span(0x239505, MINIMAP_SHOWN, {UC_X86_REG_EAX: taker, UC_X86_REG_ESI: 0}, [0] * 8)
+    check("update_minimap_players' spotted test of the unspotted carrier: his dot listed (its shown exit)",
+          eip == MINIMAP_SHOWN and run.stopped is None, f"{eip:#x} {run.stopped}")
+    run.span(0x239505, MINIMAP_SHOWN, {UC_X86_REG_EAX: players[11], UC_X86_REG_ESI: 0}, [0] * 8)
+    check("and another enemy's the game's own compare", run.stopped == ("past", MINIMAP_ON), str(run.stopped))
 
     def modifier(player, index):
         profile = run.read(player + 0x6B8)
@@ -520,7 +542,8 @@ def main():
           "rule's own", stopped == ("past", INPUT_ON) and run.read(CORE + TIME_STATE) == 3
           and camera_state(CORE) == (0x267AEC, 3))
 
-    # 12. A death's delay: the wave after death + 7 s, from the match's start.
+    # 12. A death's delay: the first wave from the match's start after the death's step (its time
+    # the step before's), however near.
     def delay(at_time, native):
         sp = STACK + 0x6000
         run.word(sp + 0x20, at_time)
@@ -530,17 +553,21 @@ def main():
         run.emu.emu_start(0x316B6B, 0x316B71, count=5_000_000)
         return run.emu.reg_read(UC_X86_REG_EAX)
     death = now
-    wave = START + ((death + 7000 - START + 14999) // 15000) * 15000
+    wave = START + ((death + 51 - START + 14999) // 15000) * 15000
     got_delay = delay(death, 15000)
     shifted = delay(death, 12000)
-    check("a death's delay is the wave's: the first 15 s from the start at or after death + 7 s; a -20 % "
-          "modifier 3 s sooner, never under the 7 s", got_delay == wave - death
-          and shifted == max(wave - 3000, death + 7000) - death, f"{got_delay}, {shifted}, wave {wave - death}")
+    near = wave - 4000
+    near_delay = delay(near, 15000)
+    near_shifted = delay(near, 12000)
+    check("a death's delay is the wave's: the first 15 s from the start after the death's step, 4 s before "
+          "it too; a -20 % modifier (the radio) changes nothing",
+          got_delay == wave - death and shifted == got_delay and near_delay == 4000 and near_shifted == 4000,
+          f"{got_delay}, {shifted}, wave {wave - death}, 4 s before {near_delay}, {near_shifted}")
 
     # 13. Slot 17 through the hud's loop: the points, the clock's seconds.
     hud = run.allocate(0x100)
     run.call(0x2D36B0, args=(CORE, hud, now), until=0x2D36E2)
-    seconds = (900000 - (now - START)) // 1000
+    seconds = -(-(900000 - (now - START)) // 1000)  # rounded up, as the wave (Hud::clock_seconds)
     check("driven: slot 17 through fill_match_hud_state's loop: 0 / 1 and the match's seconds left",
           run.read(hud + 0x90, 2) == 0 and run.read(hud + 0x92, 2) == 1 and run.read(hud + 4) == seconds,
           f"{run.read(hud + 4)} against {seconds}")
@@ -621,7 +648,7 @@ def main():
     frame()
     item = [("item/artefacts/artefact_shining_forest", 15), ("a", 61), ("b", 61), ("c", 61), ("g", 61), ("gf", 61)]
     check("the first frame of a hunt asks the item's model, its idle, spawn and destroy particles and the carrier's "
-          "glow (on his body, at his own camera) in one query", run.queries == [item], str(run.queries))
+          "glow (for the others, and its first-person twin for him) in one query", run.queries == [*DEATH_QUERIES, item], str(run.queries))
     # the query's callback (the game's: cdecl (queries_result, its word)) with
     # the six results 2E0h apart at +12Ch: a model and five particle systems
     answer = run.allocate(0x12C + 6 * 0x2E0)
@@ -640,8 +667,9 @@ def main():
     added = [d for d in drawn if d[0] == "model+"]
     played = [d for d in drawn if d[0] == "particle+"]
     check("lying at a spawner: the model added to the world's scene at its point, the idle and the spawn particle "
-          "played there (each its reference given)", added == [("model+", scene_renderer, model + 0x108, scene, at)]
-          and [(p[3], p[4]) for p in played] == [(particles[0], at), (particles[1], at)]
+          "played there on no body (each its reference given)",
+          added == [("model+", scene_renderer, model + 0x108, scene, at)]
+          and [p[3:] for p in played] == [(particles[0], at, 0, 0), (particles[1], at, 0, 0)]
           and run.read(particles[0] + 0xD0) == 2, str(drawn))
     check("an unchanged frame draws nothing again", frame() == [])
     look(taker, (at[0] - 1.5, 1.5, 0.0), (0.738, -0.674, 0.0))
@@ -650,11 +678,13 @@ def main():
     drawn = frame()
     feet = tuple(struct.unpack("<3f", run.emu.mem_read(taker + 0x43C, 12)))
     check("taken: the model out of the scene and the idle particle removed, no destroy particle; the carrier's "
-          "glow played on his body (each game draws it itself, never in the simulation)",
+          "glow played at his transform on his hit model and model, so its body-shaped emitters follow his bones "
+          "(each game draws it itself, never in the simulation)",
           decoded(state(run, rule)).get("carrier") == 10
           and ("model-", scene_renderer, model + 0x108, scene) in drawn
           and ("particle-", scene_renderer, scene, particles[0]) in drawn
-          and [d[3:] for d in drawn if d[0] == "particle+"] == [(particles[3], feet)], str(drawn))
+          and [d[3:] for d in drawn if d[0] == "particle+"] == [(particles[3], feet, hit_model, body_model)],
+          str(drawn))
     check("the next frame moves the glow with him", [d[3] for d in frame() if d[0] == "particle~"] == [particles[3]])
     run.emu.mem_write(taker + 0x43C, struct.pack("<3f", 30.0, 0.0, 0.0))
     press(taker, 0, now)
@@ -756,6 +786,55 @@ def main():
     check("driven: slot 9, left through the world's loop 0x2D2130: place 11 out of team 1's side",
           eip == 0x2D214A and moved == 0 and before[1] & 1 << 11 and sides == (before[0], before[1] & ~(1 << 11)),
           f"esp moved {moved}, sides {before} -> {sides}")
+
+    # 19b. The carrier leaves through the game's own roster loop
+    # (game_world_core 0x2D2180 -> on_player_left_match 0x2D2040 -> the
+    # rules' slot 9), as every game takes a 0xEA. The loop keeps the place in
+    # its second argument's stack slot (mov [esp+1Ch],bl at 0x2D218B) and
+    # pushes the whole dword: its upper bytes are the events pointer's (live,
+    # 2026-11-26: taken whole, no leave reached the rule, and a carrier came
+    # back at his base with the artefact). It lies where he stood, he is out of
+    # his side, and back in he carries nothing.
+    carrier = decoded(state(run, rule)).get("carrier")
+    run.emu.mem_write(taker + 0x43C, struct.pack("<3f", 45.0, 0.0, 0.0))
+    events = run.allocate(0x200)                            # 20 places x 14h: bit 1 a leave; +1BCh the time
+    run.emu.mem_write(events + 0x14 * 10, b"\x02")
+    run.word(events + 0x1BC, now)
+    node = run.allocate(0x10)                               # the events' mask list: one node before now
+    run.word(node + 8, run.read(CORE + research.ACTIVE_PLACES))
+    run.word(node + 0xC, now - 1000)
+    run.word(CORE + 0x12280, 1)
+    run.word(CORE + 0x12284, node)
+    run.word(CORE + 0x12288, node)
+    given = []
+    # its pool's next node (0x2D4350: eax the list, a node back) and the
+    # place dword on_player_left_match is given
+    run.emu.hook_add(UC_HOOK_CODE, lambda emu, a, s, u: run.ret(run.allocate(0x10), 0), begin=0x2D4350, end=0x2D4350)
+    run.emu.hook_add(UC_HOOK_CODE, lambda emu, a, s, u: given.append(run.read(emu.reg_read(UC_X86_REG_ESP) + 8)),
+                     begin=0x2D2040, end=0x2D2040)
+    run.call(0x2D2180, args=(CORE, events), until=0x2D214A)
+    blob = state(run, rule)
+    got = decoded(blob)
+    dropped = struct.unpack_from("<3i", blob, 25) if got.get("round") == 5 else None
+    sides = struct.unpack_from("<II", blob, 10)
+    check("driven: the roster loop 0x2D2180 gives slot 9 the place with the events pointer's upper bytes",
+          carrier == 10 and len(given) == 1 and given[0] & 0xFF == 10 and given[0] >> 8 == events >> 8 != 0,
+          f"carrier {carrier}, given {[hex(g) for g in given]}")
+    check("the carrier who leaves lets go of it where he stood (0.13 m over his feet, no ground ray), out of "
+          "team 1's side", dropped == (45000, 130, 0) and not sides[1] & 1 << 10 and got.get("carrier") is None,
+          f"{got} dropped {dropped}, sides {sides[0]:#x} {sides[1]:#x}")
+    eip, moved = run.span(0x2D1FFF, 0x2D202A, {UC_X86_REG_EDI: CORE}, [0] * 8 + [(events & ~0xFF) | 10, now])
+    got = decoded(state(run, rule))
+    sides = struct.unpack_from("<II", state(run, rule), 10)
+    check("back in through slot 8 with the same upper bytes: on team 1's side again, nothing carried",
+          eip == 0x2D202A and moved == 0 and sides[1] & 1 << 10 and got.get("round") == 5, f"{got}, sides {sides}")
+    score = got["score"]
+    look(taker, (98.8, 1.5, 0.0), (0.8, -0.6, 0.0))                 # case 9's look at his crate
+    press(taker, 0, now)
+    press(taker, 1 << 21, now)
+    check("and the use key at his base delivers nothing: the score as before",
+          decoded(state(run, rule))["score"] == score and decoded(state(run, rule)).get("round") == 5,
+          str(decoded(state(run, rule))))
 
     # 20. The match's scene left (it drops the hunt, #2376: last).
     run.drawn = []

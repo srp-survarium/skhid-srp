@@ -75,7 +75,7 @@ impl SessionStore {
         })
     }
 
-    fn nickname_taken_locked(
+    pub(super) fn nickname_taken_locked(
         &self,
         logins: &HashMap<String, u32>,
         name: &str,

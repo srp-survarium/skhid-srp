@@ -30,8 +30,7 @@ const RULES = (() => {
     return out;
   }
 
-  // Drugs, 0x33db30: on their pool and hit type, D = 0 below the threshold,
-  // else (D - threshold) * hit_coeff (modifier 58 is 0 in retail).
+  // Drugs, 0x33db30: on their pool and hit type, engine.js drugHit.
   function drugCallbacks(active) {
     const out = [];
     for (const [key, drug] of Object.entries(DATA.drugs || {})) {
@@ -40,7 +39,7 @@ const RULES = (() => {
         out.push({
           name: nm(drug), parts: [p.pool], types: [p.hit_type],
           fn(D, P) {
-            const nd = D < p.threshold ? 0 : (D - p.threshold) * p.hit_coeff;
+            const nd = drugHit(D, p.threshold, p.hit_coeff);
             const pool = POOLS[p.pool] || p.pool, total = drug.activation_delay_s + drug.activity_s;
             return { D: nd, P, note: Tf("{drug}: {pool} takes ×{k} for {s} s after use ({delay} s to kick in).", { drug: nm(drug), pool: pool.toLowerCase(), k: p.hit_coeff, s: total, delay: drug.activation_delay_s }) };
           },
@@ -65,10 +64,9 @@ const RULES = (() => {
   // Modifications (item_config_cook 0x2f1750): values on one path are summed,
   // then applied once: "mul" as v*max(0,1+sum), "add" as v+sum.
   const MODS = DATA.mods || {};
-  // Defects are left out: the page only adds bonuses. An item with presets
-  // (premium weapons) has those and nothing else.
-  const idsOf = (item, pick = {}) => item.mod_types.default.length ? [...item.mod_types.default]
-    : Object.values(pick.mod || {}).filter(Boolean);
+  // Defects are left out: the page only adds bonuses. An item's built-in
+  // bonuses always count, with the ones picked of the types they leave free.
+  const idsOf = (item, pick = {}) => [...item.mod_types.default, ...Object.values(pick.mod || {}).filter(Boolean)];
   function sums(ids) {
     const out = {};
     for (const id of ids) for (const e of MODS[id].effects) {
@@ -91,16 +89,22 @@ const RULES = (() => {
     const src = DATA.mod_icons && DATA.mod_icons[m.icon];
     return src ? el("img", { class: "gico", src, alt: "" }) : el("span", { class: "gico" });
   };
-  function modControls(host, item, pick, onChange) {
+  // The built-in bonuses (`fixedNote` under them), then a row a type that
+  // rolls. False when the item has neither.
+  function modControls(host, item, pick, onChange, fixedNote) {
     const kinds = item.mod_types;
-    if (!kinds.mod.length && !kinds.default.length) return false;
-    const panel = el("div", { class: "gamemods" });
-    for (const id of kinds.default) {
-      const m = MODS[id], prop = m.props[0] || {};
-      panel.append(el("div", { class: "gmrow fixed" }, icon(m), el("span", { class: "glabel", text: `${label(prop)}:` }),
-        el("span", { class: good(prop, prop.value) ? "gv good" : "gv bad", text: propText(prop, prop.value) })));
+    if (kinds.default.length) {
+      const fixed = el("div", { class: "gamemods" });
+      for (const id of kinds.default) {
+        const m = MODS[id], prop = m.props[0] || {};
+        fixed.append(el("div", { class: "gmrow fixed" }, icon(m), el("span", { class: "glabel", text: `${label(prop)}:` }),
+          el("span", { class: good(prop, prop.value) ? "gv good" : "gv bad", text: propText(prop, prop.value) })));
+      }
+      host.append(fixed);
+      if (fixedNote) host.append(el("span", { class: "note", text: fixedNote }));
     }
-    if (kinds.default.length) { host.append(panel); return true; }
+    if (!kinds.mod.length) return kinds.default.length > 0;
+    const panel = el("div", { class: "gamemods" });
     for (const t of kinds.mod) {
       const options = Object.keys(MODS).filter(id => MODS[id].kind === "mod" && MODS[id].type === t)
         .sort((a, b) => MODS[a].effects[0].value - MODS[b].effects[0].value);
@@ -181,17 +185,25 @@ const RULES = (() => {
   return {
     card, artefactCard, hinted, stepsRow, skillRow,
     // What the picks add up to: the kit's regeneration bonuses (each slot's
-    // grade and the boosters carried: speed in one sum, seconds on the delay,
-    // a share on the limit) and each skill's ranks times its step.
+    // grade, one a piece there can carry, rolled or built in, and the boosters
+    // carried: speed in one sum, seconds on the delay, a share on the limit)
+    // and each skill's ranks times its step.
     recoveryKit(pick = {}) {
       const kit = { speed: 0, delay_s: 0, limit: 0 };
-      for (const id of Object.values(pick.gear || {})) kit.speed += (((REC.gear || {}).grades || []).find(g => g.id === id) || { value: 0 }).value;
+      const gear = REC.gear || { slots: [], grades: [] };
+      for (const s of gear.slots) {
+        const id = (pick.gear || {})[s.slot];
+        if (s.grades.includes(id)) kit.speed += gear.grades.find(g => g.id === id).value;
+      }
       for (const [key, b] of Object.entries(REC.boosters || {}))
         if ((pick.boosters || {})[key]) for (const k of ["speed", "delay_s", "limit"]) kit[k] += b[k] || 0;
       for (const key of ["metabolism", "strong_bones", "medical_training", "take_cover", "fast_bandaging"]) {
         const s = (DATA.skills || {})[key];
         kit[key] = s ? clamp((pick.skills || {})[key] || 0, 0, s.ranks) * s.step : 0;
       }
+      // A skill with the regeneration modifiers (Full Recovery's limit), a rank's worth each rank.
+      for (const [key, s] of Object.entries(DATA.skills || {}))
+        for (const [k, v] of Object.entries(s.regeneration || {})) kit[k] += clamp((pick.skills || {})[key] || 0, 0, s.ranks) * v;
       return kit;
     },
     // One pool's regeneration, as body_part::regenerate (0x32A4B0) runs it:
@@ -241,10 +253,11 @@ const RULES = (() => {
       state.wmods = state.wmods || {};
       const w = DATA.weapons[state.weapon];
       state.wmods[state.weapon] = state.wmods[state.weapon] || {};
-      if (!modControls(wbox, w, state.wmods[state.weapon], update)) wbox.append(el("span", { class: "note", text: T("This weapon takes no damage bonuses.") }));
-      else if (w.mod_types.default.length) wbox.append(el("span", { class: "note", text: T("Come with the weapon; cannot be changed.") }));
-      else wbox.append(el("span", { class: "note", text: T("An item holds at most 3 modifications. Bonuses on one stat add up before they apply.") }));
+      if (!modControls(wbox, w, state.wmods[state.weapon], update, T("Comes with the weapon; cannot be changed.")))
+        wbox.append(el("span", { class: "note", text: T("This weapon takes no damage bonuses.") }));
+      else if (w.mod_types.mod.length) wbox.append(el("span", { class: "note", text: T("An item holds at most 3 modifications. Bonuses on one stat add up before they apply.") }));
       // The items on the part being hit: their bonuses are the ones that count.
+      // An item with the part's bullet armour at 0 counts too (a backpack's back): its bonuses add to it.
       const abox = document.getElementById("amods"); abox.innerHTML = "";
       state.amods = state.amods || {};
       const part = PARTS[state.part].toLowerCase();
@@ -252,7 +265,7 @@ const RULES = (() => {
       for (const [slot, label] of SLOTS) {
         const key = state.armour[slot]; if (!key) continue;
         const item = DATA.armour[key];
-        if (!((item.hit_params[state.part] || {}).ranged > 0)) continue;
+        if (!("ranged" in (item.hit_params[state.part] || {}))) continue;
         covering++;
         state.amods[key] = state.amods[key] || {};
         // The item and its gunshot armour on each part it covers, after the

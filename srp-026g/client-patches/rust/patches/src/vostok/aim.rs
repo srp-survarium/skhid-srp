@@ -2,7 +2,7 @@
 //! 0x2959D0 in the first person with the aim's progress above 0, about to
 //! call calculate_aim_alignment 0x244D40, which makes the gun's aim locator
 //! (the weapon's +7A8h, on a bone of the gun or on none) the camera; and at
-//! `hands_ik.aligned`, right after that call.
+//! `hands_ik.aim_aligned`, right after that call.
 
 use core::marker::PhantomData;
 
@@ -142,7 +142,7 @@ impl<'c> AimedGun<'c> {
     }
 }
 
-/// The gun whose alignment was just made (`hands_ik.aligned`).
+/// The gun whose alignment was just made (`hands_ik.aim_aligned`).
 pub struct AlignedGun<'c> {
     weapon: raw::Weapon,
     site: PhantomData<&'c ()>,
@@ -153,7 +153,7 @@ impl<'c> AlignedGun<'c> {
         // SAFETY: the context is this site's: process_hands_ik's frame still
         // holds the weapon calculate_aim_alignment was just called for
         // (hands_ik.aim_alignment's, its pushed argument popped).
-        let weapon = unsafe { raw::site::hands_ik_aligned::frame(ctx)?.weapon()? };
+        let weapon = unsafe { raw::site::hands_ik_aim_aligned::frame(ctx)?.weapon()? };
         Some(AlignedGun { weapon, site: PhantomData })
     }
 

@@ -233,7 +233,7 @@ fn a_client_signs_in_over_udp_and_shops() {
         ordered,
         [
             0x8F, 0x90, 0x8B, 0x96, 0x8E, 0x8D, 0x94, 0x8A, 0x8E, 0x95, 0x89, 0x87, 0x8C, 0x92,
-            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0xA3, 0xA3, 0x99
+            0x9C, 0x9D, 0x9B, 0x85, 0x91, 0x91, 0x91, 0x91, 0xA3, 0xA3, 0x99
         ]
     );
     assert_eq!(alice.client.model.inventory().len(), 5);
@@ -333,7 +333,7 @@ fn an_unknown_or_ended_session_is_turned_away_over_udp() {
     assert!(stranger.client.decoded.is_empty());
 
     let (account_id, session_id) = signed_in(&server.store, "Alice");
-    assert!(server.store.end_session(session_id));
+    assert!(server.store.end_session(session_id, session::SessionEnd::SignedOut));
     let mut ended = Peer::with_session(&server, account_id, session_id);
     ended.client.sign_in(session_id, true);
     until(&mut [&mut ended], "the refusal", |peers| {

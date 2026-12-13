@@ -16,7 +16,7 @@ in the original and in the build:
   no more) is the original's at 65 at every setting, and without k (the
   page zeroed) it is the original's own short one;
 - render_surface_instance::calculate_screen_factor (0x158D80) on a made-up
-  surface: the same factor at every setting;
+  surface, including a comparison with the old pow call at each setting;
 - the two sites are a call and nops of the original's length, their
   relocations are disabled and nothing else of the relocation table moved.
 """
@@ -24,9 +24,9 @@ import math
 import struct
 import sys
 
-from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL
+from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_PROT_ALL, UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EIP,
-                               UC_X86_REG_ESI, UC_X86_REG_ESP)
+                               UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_FPCW, UC_X86_REG_MXCSR)
 
 import patch_026g as base
 
@@ -49,6 +49,10 @@ def image(data):
         emu.mem_write(start, bytes(data[raw:raw + min(rsize, vsize or rsize)]))
     for region in (STACK, WORK, RETURN):
         emu.mem_map(region, 0x10000, UC_PROT_ALL)
+    # As at render time. Unicorn starts both control words at zero, even
+    # though the CRT assumes masked exceptions on entry.
+    emu.reg_write(UC_X86_REG_FPCW, 0x007F)
+    emu.reg_write(UC_X86_REG_MXCSR, 0x9FC0)
     # Engine startup initializes the active render options before any LOD
     # selection. Fixtures start in the normal distance-adaptive mode.
     emu.mem_write(0x2260498, struct.pack('<I', WORK + 0xF000))
@@ -156,7 +160,11 @@ def main():
         assert site[0] == 0xE8 and set(site[5:]) == {0x90} and len(site) == len(old), hex(va)
         assert va + 5 + struct.unpack_from("<i", site, 1)[0] == base.LATE_JOIN_VA + offset, hex(va)
         checks += 1
+    at = base.file_offset(0x1590AA)
+    assert original[at:at+5] == without[at:at+5] == bytes.fromhex("e80119eeff")
+    assert patched[at:at+5] == bytes.fromhex("d904249090")  # fld dword [esp], nop, nop
     before, after = relocations(without), relocations(patched)
+    assert not any(before.get(va) for va in range(0x1590AA, 0x1590AF))
     for va in base.FOV_LOD_RELOCS:
         assert before.get(va) == 3 and after.get(va) == 0, hex(va)
     checks += 1
@@ -200,6 +208,34 @@ def main():
         assert original_gone * ratio <= uncompensated <= 1.04 * original_gone * ratio, (setting, uncompensated)
         rows.append(f"{setting:g}: {compensated:.1f} m (without k {uncompensated:.1f} m)")
         checks += 1
+
+    # Same build and projection on both sides. Change only the call, so
+    # comparisons include the second multiplication by the wider FOV's k.
+    reference_build = image(patched)
+    reference_build.mem_write(0x1590AA, original[at:at+5])
+    extents = []
+
+    def at_extent(emu, va, size, data):
+        extent, exponent = struct.unpack("<ff", emu.mem_read(emu.reg_read(UC_X86_REG_ESP), 8))
+        assert exponent == 1.0 and extent >= 0.0
+        extents.append(extent)
+
+    hook = new.hook_add(UC_HOOK_CODE, at_extent, begin=0x1590AA, end=0x1590AA)
+    for sse2 in (0, 1):
+        reference_build.mem_write(0xA2B40B8, struct.pack("<I", sse2))  # CRT pow dispatch
+        for setting in (50.0, 65.0, 80.0, 100.0):
+            for zoom in (0.25, 0.75, 1.0):
+                for emu in (reference_build, new):
+                    projection(emu, setting, zoom)
+                for distance in (2.0, 5.5, 20.0, 60.0, 150.0, 1024.0):
+                    for emu in (reference_build, new):
+                        screen_factor(emu, distance)
+                    assert new.mem_read(SURFACE + 0x58, 4) == reference_build.mem_read(SURFACE + 0x58, 4), (
+                        sse2, setting, zoom, distance)
+                    checks += 1
+
+    new.hook_del(hook)
+    assert len(extents) == 144 and min(extents) < 1.0 < max(extents)
 
     # The screen factor of a 2 m box at 20, 60 and 150 m.
     for distance in (20.0, 60.0, 150.0):

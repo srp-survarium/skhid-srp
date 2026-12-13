@@ -1,0 +1,259 @@
+shot bands (hits/shots by the shooter's team): team 0: 0-10 7/20 35.0 % [across <=.25/.5/1/>1: 2/2/7/7; high <-.45/<0/<.45/>=.45: 5/5/0/8; on him 1 hit 100.0 %] [line -0.07 m up, 0.81 m across] 10-20 11/36 30.6 % [across <=.25/.5/1/>1: 3/5/19/7; high <-.45/<0/<.45/>=.45: 14/11/0/9; on him 1 hit 0.0 %] [line -0.34 m up, 0.74 m across] 20-40 22/70 31.4 % [across <=.25/.5/1/>1: 13/8/23/23; high <-.45/<0/<.45/>=.45: 21/14/8/24; on him 4 hit 50.0 %] [line -0.00 m up, 0.79 m across] 40-65 29/89 32.6 % [across <=.25/.5/1/>1: 16/12/29/29; high <-.45/<0/<.45/>=.45: 31/2/27/26; on him 6 hit 33.3 %] [line +0.13 m up, 0.77 m across] 65+ 42/121 34.7 % [across <=.25/.5/1/>1: 29/14/28/46; high <-.45/<0/<.45/>=.45: 52/11/22/32; on him 8 hit 25.0 %] [line -0.13 m up, 0.77 m across] | team 1:
+{
+  "shot_bands": {
+    "team0": {
+      "0-10": {
+        "hits": 7,
+        "lateral_bins": [
+          2,
+          2,
+          7,
+          7
+        ],
+        "line_lateral_abs_sum": 14.600000023841858,
+        "line_shots": 18.0,
+        "line_vertical_sum": -1.2000010013580322,
+        "on_him_hits": 1,
+        "on_him_shots": 1,
+        "shots": 20,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          5,
+          5,
+          0,
+          8
+        ]
+      },
+      "10-20": {
+        "hits": 11,
+        "lateral_bins": [
+          3,
+          5,
+          19,
+          7
+        ],
+        "line_lateral_abs_sum": 25.19999998807907,
+        "line_shots": 34.0,
+        "line_vertical_sum": -11.600001573562622,
+        "on_him_hits": 0,
+        "on_him_shots": 1,
+        "shots": 36,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          14,
+          11,
+          0,
+          9
+        ]
+      },
+      "20-40": {
+        "hits": 22,
+        "lateral_bins": [
+          13,
+          8,
+          23,
+          23
+        ],
+        "line_lateral_abs_sum": 52.94999998807907,
+        "line_shots": 67.0,
+        "line_vertical_sum": -0.05000317096710205,
+        "on_him_hits": 2,
+        "on_him_shots": 4,
+        "shots": 70,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          21,
+          14,
+          8,
+          24
+        ]
+      },
+      "40-65": {
+        "hits": 29,
+        "lateral_bins": [
+          16,
+          12,
+          29,
+          29
+        ],
+        "line_lateral_abs_sum": 66.49999934434891,
+        "line_shots": 86.0,
+        "line_vertical_sum": 10.999996066093445,
+        "on_him_hits": 2,
+        "on_him_shots": 6,
+        "shots": 89,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          31,
+          2,
+          27,
+          26
+        ]
+      },
+      "65+": {
+        "hits": 42,
+        "lateral_bins": [
+          29,
+          14,
+          28,
+          46
+        ],
+        "line_lateral_abs_sum": 89.64999997615814,
+        "line_shots": 117.0,
+        "line_vertical_sum": -14.950006246566772,
+        "on_him_hits": 2,
+        "on_him_shots": 8,
+        "shots": 121,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          52,
+          11,
+          22,
+          32
+        ]
+      }
+    },
+    "team1": {
+      "0-10": {
+        "hits": 0,
+        "lateral_bins": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "line_lateral_abs_sum": 0.0,
+        "line_shots": 0.0,
+        "line_vertical_sum": 0.0,
+        "on_him_hits": 0,
+        "on_him_shots": 0,
+        "shots": 0,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "10-20": {
+        "hits": 0,
+        "lateral_bins": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "line_lateral_abs_sum": 0.0,
+        "line_shots": 0.0,
+        "line_vertical_sum": 0.0,
+        "on_him_hits": 0,
+        "on_him_shots": 0,
+        "shots": 0,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "20-40": {
+        "hits": 0,
+        "lateral_bins": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "line_lateral_abs_sum": 0.0,
+        "line_shots": 0.0,
+        "line_vertical_sum": 0.0,
+        "on_him_hits": 0,
+        "on_him_shots": 0,
+        "shots": 0,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "40-65": {
+        "hits": 0,
+        "lateral_bins": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "line_lateral_abs_sum": 0.0,
+        "line_shots": 0.0,
+        "line_vertical_sum": 0.0,
+        "on_him_hits": 0,
+        "on_him_shots": 0,
+        "shots": 0,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          0,
+          0,
+          0,
+          0
+        ]
+      },
+      "65+": {
+        "hits": 0,
+        "lateral_bins": [
+          0,
+          0,
+          0,
+          0
+        ],
+        "line_lateral_abs_sum": 0.0,
+        "line_shots": 0.0,
+        "line_vertical_sum": 0.0,
+        "on_him_hits": 0,
+        "on_him_shots": 0,
+        "shots": 0,
+        "strafer_cross_sum": 0.0,
+        "strafer_hits": 0.0,
+        "strafer_lead_sum": 0.0,
+        "strafer_shots": 0.0,
+        "vertical_bins": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  }
+}

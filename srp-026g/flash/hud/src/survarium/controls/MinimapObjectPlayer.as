@@ -24,6 +24,8 @@ package survarium.controls
 
       // The name over the icon (showName), made at its first name and kept with the icon.
       private var _label:TextField;
+      private var _ring:CarryRing;
+      private var _revealedMark:RevealedMark;
 
       // Freeze Tag: the glyph's own colour while the icon is drawn frozen (null: not frozen).
       private var _ownGlyph:ColorTransform = null;
@@ -37,6 +39,10 @@ package survarium.controls
       // A frame of another class has another glyph: a frozen icon stays frozen.
       public function set type(value:int) : void
       {
+         if(value == this._type)
+         {
+            return;
+         }
          var frozen:Boolean = this.frozen;
          this.frozen = false;
          gotoAndStop(value);
@@ -48,8 +54,12 @@ package survarium.controls
       // glyph is green; the own colours back on thaw.
       public function set frozen(value:Boolean) : void
       {
+         if(value == this.frozen)
+         {
+            return;
+         }
          var glyph:DisplayObject = this.glyph;
-         if(value == this.frozen || glyph == null)
+         if(glyph == null)
          {
             return;
          }
@@ -89,12 +99,56 @@ package survarium.controls
       // Artifact Hunt: the carrier's dot in the artefact's light (CarryRing).
       public function set carrying(value:Boolean) : void
       {
-         CarryRing.mark(this,value);
+         this._ring = CarryRing.update(this,this._ring,value);
       }
 
       public function get carrying() : Boolean
       {
-         return CarryRing.marked(this);
+         return this._ring != null && this._ring.parent == this;
+      }
+
+      // Freeze Tag: a revealed enemy's dot (Minimap: a team's last one fighting) marked red
+      // (RevealedMark); his name, if shown, kept over the mark.
+      public function set revealed(value:Boolean) : void
+      {
+         if(value == this.revealed)
+         {
+            return;
+         }
+         if(value)
+         {
+            this._revealedMark = new RevealedMark();
+            addChildAt(this._revealedMark,0);
+         }
+         else
+         {
+            removeChild(this._revealedMark);
+            this._revealedMark = null;
+         }
+         if(this._label && this._label.parent == this)
+         {
+            this.placeLabel();
+         }
+      }
+
+      public function get revealed() : Boolean
+      {
+         return this._revealedMark != null && this._revealedMark.parent == this;
+      }
+
+      // The name centred just over what the icon draws (its name left out).
+      private function placeLabel() : void
+      {
+         var icon:Rectangle = new Rectangle();
+         for(var i:int = 0; i < numChildren; i++)
+         {
+            if(getChildAt(i) != this._label)
+            {
+               icon = icon.union(getChildAt(i).getBounds(this));
+            }
+         }
+         this._label.x = -this._label.width / 2;
+         this._label.y = icon.top - this._label.height + 2;
       }
 
       // The player's name centred over the icon; null shows none. Its text and place change only
@@ -120,10 +174,8 @@ package survarium.controls
             {
                removeChild(this._label);
             }
-            var icon:Rectangle = getBounds(this);
             this._label.text = name;
-            this._label.x = -this._label.width / 2;
-            this._label.y = icon.top - this._label.height + 2;
+            this.placeLabel();
             addChild(this._label);
          }
          this._label.visible = true;

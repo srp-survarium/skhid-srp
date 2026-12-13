@@ -1,0 +1,14 @@
+# Patch 385: what is held in first person glows where it is drawn: its
+# emission with the first person's projection and depth range, as its
+# G-buffer (renderer-026g.md 6.2). The sites are sites_026g.tsv's; the logic
+# is first_person_emission.rs.
+name = "first_person_emission"
+patch = 385
+
+[[hook]]
+site = "emission.surface"
+handler = "on_surface"
+
+[[hook]]
+site = "emission.first_person"
+handler = "on_first_person"

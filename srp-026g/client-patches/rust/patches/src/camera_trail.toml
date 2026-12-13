@@ -11,7 +11,7 @@ uses = ["muzzle_shots"]
 [[hook]]
 site = "input_builder.end"
 handler = "on_turn"
-order = 2
+order = -2
 
 # update_camera's join: EAX the eye transform the view gets
 [[hook]]

@@ -190,8 +190,23 @@ pub struct Frame<'a> {
 }
 
 impl<'a> Frame<'a> {
-    /// `body` (from the mask on) read from the front.
+    /// `body` (from the mask on) read from the front, to its end.
     pub fn parse(body: &'a [u8], places: Places) -> Result<Frame<'a>, Refusal> {
+        let (frame, rest) = Frame::parse_front(body, places)?;
+        match rest.len() {
+            0 => Ok(frame),
+            len => Err(Refusal::Trailing {
+                at: body.len().saturating_sub(len),
+                len,
+            }),
+        }
+    }
+
+    /// The body at the front of `body`, as the game reads it, and the bytes
+    /// after its effects: the game's reader stops there and never looks at
+    /// its end (0x324D80), so a 0xE8 may carry more after the world
+    /// (`srp_validate::carried`).
+    pub fn parse_front(body: &'a [u8], places: Places) -> Result<(Frame<'a>, &'a [u8]), Refusal> {
         if body.len() > MAX_BODY {
             return Err(Refusal::OverBuffer { len: body.len() });
         }
@@ -238,10 +253,7 @@ impl<'a> Frame<'a> {
             let bytes = reader.take(len).ok_or(short(at))?;
             *place = SectionBytes { at, bytes };
         }
-        match reader.rest().len() {
-            0 => Ok(Frame { slots, states, sections }),
-            len => Err(Refusal::Trailing { at: reader.at, len }),
-        }
+        Ok((Frame { slots, states, sections }, reader.rest()))
     }
 
     /// A world as the game's reader has it at the load (0x2D0B70): its time
@@ -445,22 +457,21 @@ impl Bits<'_> {
         if bits > 32 || end > self.bytes.len().checked_mul(8)? {
             return None;
         }
-        // A byte's run of bits at a time, most significant first: at most
-        // five steps for 32 bits (one bit a step made the floats table's
-        // checks the bulk of a world check's instructions).
-        let mut value = 0u64;
-        while self.at < end {
-            let byte = *self.bytes.get(self.at / 8)?;
-            let left = 8usize.checked_sub(self.at % 8)?;
-            let take = left.min(end.checked_sub(self.at)?);
-            let below = u32::try_from(left.checked_sub(take)?).ok()?;
-            let width = u32::try_from(take).ok()?;
-            let mask = u8::MAX.checked_shr(8u32.checked_sub(width)?)?;
-            let run = byte.checked_shr(below)? & mask;
-            value = value.checked_shl(width)? | u64::from(run);
-            self.at = self.at.checked_add(take)?;
-        }
-        Some(value as u32)
+        let tail = self.bytes.get(self.at / 8..)?;
+        // One contiguous window covers even a 32-bit field starting at bit seven.
+        // Only the last few bytes of the slice need padding. The end check above
+        // ensures that no padding bit can become part of the result.
+        let window = match tail.first_chunk::<8>() {
+            Some(bytes) => u64::from_be_bytes(*bytes),
+            None => {
+                let mut padded = [0; 8];
+                padded.get_mut(..tail.len())?.copy_from_slice(tail);
+                u64::from_be_bytes(padded)
+            }
+        };
+        let aligned = window << (self.at % 8);
+        self.at = end;
+        Some(aligned.checked_shr(64u32.checked_sub(bits as u32)?).unwrap_or(0) as u32)
     }
 
     fn skip(&mut self, bits: usize) -> Option<()> {
@@ -568,36 +579,27 @@ pub fn animation_validate(bytes: &[u8]) -> Result<(), AnimFault> {
     // times table holds exactly the modelled pops lets the native read one
     // entry below the buffer.
     let mut pops_times: u64 = 1;
-    let mut pops_floats: u64 = 0;
 
     // Tree header (0x3A99C0): node count, matrix count bit, channel mask.
     let nodes = b.read(6).ok_or(Short)?;
-    b.read(1).ok_or(Short)?; // the matrix count (1 or 2); not needed here
+    b.skip(1).ok_or(Short)?; // the matrix count (1 or 2); not needed here
     let channels = b.read(4).ok_or(Short)?.count_ones();
 
     // Base tracks (anim_read_node_base_tracks 0x3A8C10): two passes over the
     // nodes, not one interleaved pass. First pass: four bits and two popped
     // floats a node.
-    for _ in 0..nodes {
-        for _ in 0..4 {
-            b.read(1).ok_or(Short)?;
-        }
-        pops_floats = pops_floats.saturating_add(2);
-    }
+    b.skip((nodes as usize).checked_mul(4).ok_or(Short)?).ok_or(Short)?;
+    let mut pops_floats = u64::from(nodes).saturating_mul(2);
     // Second pass: a time track (0x3A8AF0) and a flag track (0x3A8BA0) a node.
     for _ in 0..nodes {
         // Time track: a 6-bit count, then a record when it is set.
         if b.read(6).ok_or(Short)? != 0 {
-            b.read(1).ok_or(Short)?;
-            b.read(8).ok_or(Short)?;
-            b.read(4).ok_or(Short)?;
+            b.skip(13).ok_or(Short)?;
             pops_times = pops_times.saturating_add(1);
             pops_floats = pops_floats.saturating_add(1);
         }
         // Flag track: two bits, a time when either is set.
-        let f0 = b.read(1).ok_or(Short)?;
-        let f1 = b.read(1).ok_or(Short)?;
-        if f0 != 0 || f1 != 0 {
+        if b.read(2).ok_or(Short)? != 0 {
             pops_times = pops_times.saturating_add(1);
         }
     }
@@ -608,20 +610,15 @@ pub fn animation_validate(bytes: &[u8]) -> Result<(), AnimFault> {
     // Node records (anim_read_node_record 0x3A8F40); sum the expression roots.
     let mut roots: u64 = 0;
     for _ in 0..nodes {
-        b.read(4).ok_or(Short)?;
-        b.read(1).ok_or(Short)?;
+        b.skip(5).ok_or(Short)?;
         // The M entry count is this bit plus one, so 0..=bit is M entries.
         let m = b.read(1).ok_or(Short)?;
-        for _ in 0..=m {
-            b.read(10).ok_or(Short)?;
-            b.read(1).ok_or(Short)?;
-        }
-        b.read(1).ok_or(Short)?;
+        // Each entry is an 11-bit value, followed by one flag for the whole list.
+        b.skip(if m == 0 { 12 } else { 23 }).ok_or(Short)?;
         channel_pick(&mut b, channels)?;
         channel_pick(&mut b, channels)?;
-        for width in [1usize, 5, 2, 1, 3, 3, 2, 1, 1] {
-            b.read(width).ok_or(Short)?;
-        }
+        // The fixed fields between the channel picks and the root count.
+        b.skip(1 + 5 + 2 + 1 + 3 + 3 + 2 + 1 + 1).ok_or(Short)?;
         roots = roots.saturating_add(u64::from(b.read(2).ok_or(Short)?));
     }
 
@@ -682,14 +679,32 @@ fn channel_pick(b: &mut Bits<'_>, channels: u32) -> Result<(), AnimFault> {
     Ok(())
 }
 
-/// One 32-bit float of the floats table: refuse infinity and NaN with the
-/// same bit test as `srp-validate`'s `finite` (the exponent not all ones), so
-/// a crafted stream cannot put a non-number into a bone transform.
-fn finite_float(b: &mut Bits<'_>) -> Result<(), AnimFault> {
-    if b.read(32).ok_or(AnimFault::Short)? & 0x7F80_0000 != 0x7F80_0000 {
-        Ok(())
-    } else {
+/// Every float starts at the same bit offset in successive four-byte words.
+/// Its exponent fits in the first word even when its mantissa ends in the next.
+/// Scan complete values together so the compiler can compare several per load.
+fn finite_floats(b: &mut Bits<'_>, count: u32) -> Result<(), AnimFault> {
+    let remaining = b.bytes.len().checked_mul(8)
+        .and_then(|len| len.checked_sub(b.at))
+        .ok_or(AnimFault::Short)?;
+    let complete = (count as usize).min(remaining / 32);
+    let offset = b.at % 8;
+    let length = complete.checked_mul(4).ok_or(AnimFault::Short)?;
+    let bytes = b.bytes.get(b.at / 8..)
+        .and_then(|tail| tail.get(..length))
+        .ok_or(AnimFault::Short)?;
+    let exponent = (0x7f80_0000u32 >> offset).to_be();
+    let (words, _) = bytes.as_chunks::<4>();
+    let invalid = words.iter().fold(false, |found, &word| {
+        found | (u32::from_ne_bytes(word) & exponent == exponent)
+    });
+    b.skip(complete.checked_mul(32).ok_or(AnimFault::Short)?).ok_or(AnimFault::Short)?;
+    // A non-finite complete value precedes any truncated final value.
+    if invalid {
         Err(AnimFault::FloatNotNumber)
+    } else if complete < count as usize {
+        Err(AnimFault::Short)
+    } else {
+        Ok(())
     }
 }
 
@@ -715,7 +730,7 @@ fn table_count(b: &mut Bits<'_>, times: bool) -> Result<u64, AnimFault> {
         let count = b.read(10).ok_or(Short)?;
         if count != 0 {
             let indexed = b.read(1).ok_or(Short)? != 0;
-            b.read(32).ok_or(Short)?;
+            b.skip(32).ok_or(Short)?;
             if count > 1 {
                 let each = b.read(5).ok_or(Short)? as usize;
                 if indexed {
@@ -738,18 +753,14 @@ fn table_count(b: &mut Bits<'_>, times: bool) -> Result<u64, AnimFault> {
         let count = b.read(10).ok_or(Short)?;
         if indexed {
             let unique = b.read(width(count)).ok_or(Short)?;
-            for _ in 0..unique {
-                finite_float(b)?;
-            }
+            finite_floats(b, unique)?;
             for _ in 0..count {
                 if b.read(width(unique)).ok_or(Short)? >= unique {
                     return Err(AnimFault::FloatsIndex);
                 }
             }
         } else {
-            for _ in 0..count {
-                finite_float(b)?;
-            }
+            finite_floats(b, count)?;
         }
         Ok(u64::from(count))
     }

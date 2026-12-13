@@ -38,13 +38,14 @@ The owner's rule and what it changes. Data: `gameplay/players/default.player`
 
   - damage starts just above 5 m in both (the formula: any v over 9.9 m/s);
   - lethal from full health: about 6.8 m stock, so about 7.8 m new (a fall kills
-    at the same D, about 0.6, whatever `fatal_damage` is).
+    a whole body at the same D, 0.625, whatever `fatal_damage` is: each foot's blunt hit routes 0.8 of D to the pain
+    pool of 1, and the two hits are not merged).
 - **Bots:** their map data takes a drop of at most `harmless_height` (5 m),
   unchanged.
-- **Release:** the resources.db patch, made by `scripts/content-edit/content_edit.py`
-  from `scripts/content-edit/character.tsv` (with `default.player` from the
-  live server game data) and `release/build-patch`; the server game data built
-  again with that patch (srp reads `default.player` for the carry limits, and the
+- **Release:** the resources.db patch: `scripts/content-edit/character.tsv`, a row of
+  `release/content.tsv`, which `release/build-content` builds with the server game data (first
+  shipped, before build-content, by `content_edit.py` over the live server game data and
+  `release/build-patch`; srp reads `default.player` for the carry limits, so the
   server data must be the one the players' patches make); and a `next` row of
   `crates/session/src/v026g/simulation_changes.tsv` (a match plays out
   otherwise), so recordings from earlier revisions are no longer watchable
@@ -83,19 +84,31 @@ Read from the 0.26g exe (no game run); the labels are in `tools/re-kit/v026g`.
   | 9 m | 13.2 | 0.81 |
   | 10 m and more | 14.2 | 1.0 |
 
-  Lethal from full health (D about 0.6) from about 8.0 m (7.8 m above is the
+  Lethal from full health (D 0.625, v 12.46 m/s) from about 8.0 m (7.8 m above is the
   smooth formula).
 - **What adds to v:**
-  - **a jump off a ledge (LIKELY):** in a jump (base_player::jump 0x2d7920)
+  - **a jump off a ledge (PROVEN):** in a jump (base_player::jump 0x2d7920)
     the height follows the jump animation, with no gravity, and a landing then
     never hurts (step_jump_down 0x7d0f0 has no callback). The jump ends when the
     animation does, not on the ground (jump_logic_state_landing::initialize
-    0x3440e0 -> end_jump 0x7f050), and end_jump keeps the downward speed. Off a
-    ledge the fall so starts with the animation's last speed v0: as a drop
-    v0²/2g higher (2 m/s +0.2 m, 3 m/s +0.46 m, 4 m/s +0.8 m). 5 m: walking 0,
-    jumping with v0 3 m/s 0.11. v0 is the animation's, not measured.
-  - **steep slopes (LIKELY):** a fall onto ground too steep to stand on (up to
-    about 78° for a straight fall) is a landing with the full vertical speed;
+    0x3440e0 -> end_jump 0x7f050), and end_jump keeps the downward speed. So the
+    fall after a jump's end starts at the take-off clip's last vertical speed,
+    5.15-6.24 m/s down (186 of 186 jump ends in three traced replays, median
+    5.545; the world's `m_fall_and_slide_velocity`), and, the contact normal
+    being -up after a miss, each air tick drops (|v| + 0.49) x 0.05 (the slide
+    acceleration of 0x7af00: 91 of 91 traced air steps), one tick's gravity
+    ahead of a walk-off fall. Below where the clip ends (DERIVED from v0 5.5453,
+    the drop rule, harmless 9.8995 and fatal 14.0): a drop over 3.60 m hurts
+    (D 0.01); 5 m: 10.94 m/s, D 0.25 (walking off: 0); lethal from full health
+    (D 0.625) from 7.10 m (walking off: 8.0 m). How high the clip ends above the
+    take-off is not counted here.
+  - **steep slopes (PROVEN):** a fall onto ground too steep to stand on (between
+    55° and 78.5°, acos 0.2 of `cc_already_sliding_on_slope_dp`, for a straight
+    fall) is a landing with the full vertical speed of the tick's start
+    (step_down 0x7e527..0x7e6d1, when -(n·v̂) >= 0.2; under 0.2 the slide 0x7fea0
+    and no callback; a steep hit after the feet rose with no slide taking the
+    body: the same speed and v := 0, 0x7e408..0x7e4f2; 21 of 24 traced steep
+    landings by the first rule, 3 by the slide);
     the velocity keeps its part along the slope, the slide goes on
     (update_slide_velocity 0x7fea0), and walkable ground at its bottom is a
     second landing with the slide's vertical speed. A long steep slide can hurt
@@ -112,8 +125,10 @@ Read from the 0.26g exe (no game run); the labels are in `tools/re-kit/v026g`.
   - stairs and small drops: every landing on walkable ground zeroes the
     velocity, nothing carries over;
   - explosions, pushes: nothing else writes the velocity; the physics tick
-    (0x757f1) zeroes it when two players overlap, so landing on a player's head
-    ends the fall without a hit;
+    (0x757ee..0x7584f) zeroes it and puts the body back to where the tick began
+    when an enemy's feet come within 0.76 m of its own (segments feet ± 0.12 m,
+    `collision_world.md` §3): a fall onto an enemy is held about 1 m above his
+    feet, each tick from rest; onto a teammate it goes through;
   - ladders, moving objects: not read.
 - **0.27 and later:** 0.27d0 and 0.28d0 `fall_params`, `jump_params`,
   `physics_controller`: the same keys and values, `fatal_damage` 1 the only
@@ -131,9 +146,11 @@ Read from the 0.26g exe (no game run); the labels are in `tools/re-kit/v026g`.
     0x7f0a7). A jump off a ledge then counts from where the jump ended, like
     walking off. Risk: the fall restarts at 0.05 m a tick, a short hang after a
     jump;
-  - steep slopes: no callback unless the ground is walkable (step_down
-    0x7e660). Only the bottom of a slide counts. Risk: falls onto steep roofs
-    hurt less;
+  - a slide on steep ground: no callback while the body only slides
+    (`-(n·v̂) < 0.2`, update_slide_velocity 0x7fea0). A head-on hit on steep
+    ground is a landing (the steep slopes rule above, PROVEN, which replaced
+    the earlier reading here that only walkable ground calls back); the grid's
+    held drops count it (DROP 0x5067_0009);
   - by height: keep the highest point since the last landing in the controller
     and pass sqrt(2 · g · drop) instead of v. The plainest rule ("a fall of N
     metres does X"), the biggest change: a cave in step_down and new controller

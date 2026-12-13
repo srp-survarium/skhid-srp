@@ -1,6 +1,6 @@
-//! The hi-Z occlusion's answers for the frame's lights, at the stores of
-//! stage_visibility::occlusion_culling (0x1B79A0; renderer-026g.md 5.7),
-//! for patch 190 (light_occlusion).
+//! Point and spot light answers for patch 190 and the foreground test for
+//! motion vectors. The other hi-Z stores are in hiz_answers_026g.asm
+//! (stage_visibility::occlusion_culling, 0x1B79A0, renderer-026g.md 5.7).
 //!
 //! occlusion_culling runs in a frame whose query results came in
 //! (quary_and_get_results_if_ready 0x1D7E30). Each object in view reads its
@@ -10,6 +10,7 @@
 //! still. The render thread's.
 
 use super::context::{Context, Reg};
+use super::world::read;
 use crate::raw;
 
 /// What the hi-Z query answered for an object.
@@ -69,8 +70,51 @@ impl LightAnswer {
     }
 }
 
-/// At `hiz.light_answer`, `hiz.ambient_light_answer` or `hiz.probe_answer`:
-/// the answer the game stores.
+/// How a model surface in the camera's view is drawn: what
+/// render_forward_models (0x1AB412..0x1AB433) and stage_lights'
+/// first-person pass (0x192DC4) go by.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drawn {
+    /// In the first-person pass, after the world and over it: its model's
+    /// foreground byte (+114h) or its own (+63h) is set.
+    FirstPerson,
+    /// With the world.
+    World,
+}
+
+impl Drawn {
+    fn of(model_foreground: u8, surface_foreground: u8) -> Drawn {
+        if model_foreground != 0 || surface_foreground != 0 { Drawn::FirstPerson } else { Drawn::World }
+    }
+
+    /// How `surface` is drawn.
+    ///
+    /// # Safety
+    /// `surface` is a live surface of a render pass, its model the
+    /// instance it belongs to.
+    pub(crate) unsafe fn of_surface(surface: raw::RenderSurfaceInstance) -> Drawn {
+        // SAFETY: the caller's; both bytes are the surface's and its model's.
+        unsafe {
+            let model = surface.model().map_or(0, |model| read(model.foreground()));
+            Drawn::of(model, read(surface.foreground()))
+        }
+    }
+}
+
+/// At `hiz.light_answer`, set the point or spot light's answer.
 pub fn store(ctx: &mut Context<'_>, answer: Answer) {
     ctx.set_reg8(Reg::Eax, answer.al());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_surface_is_first_person_by_its_models_byte_or_its_own() {
+        assert_eq!(Drawn::of(0, 0), Drawn::World);
+        assert_eq!(Drawn::of(1, 0), Drawn::FirstPerson);
+        assert_eq!(Drawn::of(0, 1), Drawn::FirstPerson);
+        assert_eq!(Drawn::of(0xFF, 0xFF), Drawn::FirstPerson);
+    }
 }

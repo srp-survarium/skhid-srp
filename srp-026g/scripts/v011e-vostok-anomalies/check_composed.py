@@ -164,13 +164,22 @@ def check_research(reference, composed):
         expected_map = replace_child(expected_map, section, new)
     assert removed_visual is not None
     lamps = pack.bcw.to_py(day4)['srp_lamps']['lamps']
+    # A lamp's visuals and loose pieces by their render_visuals index: one less past the crate, and
+    # in Research past its own run of 55 (made below) as many more.
+    research_at = len(pack.child(expected_map, 'render_visuals')[1])
+    research_at = next((i for i, (m, o) in enumerate(zip(pack.child(day5, 'render_visuals')[1],
+                                                          pack.child(expected_map, 'render_visuals')[1]))
+                        if m != o), research_at)
     for name, lamp in lamps.items():
-        for ref, value in lamp['visuals'].items():
-            index = value['index']
-            assert index != removed_visual
-            if index > removed_visual:
-                expected_map = change_path(expected_map, ['srp_lamps', 'lamps', name, 'visuals', ref, 'index'],
-                                           lambda node: (node[0], node[1] - 1, node[2]))
+        for part in ('visuals', 'loose'):
+            for ref, value in lamp.get(part, {}).items():
+                index = value['index']
+                assert index != removed_visual
+                moved = index - (index > removed_visual)
+                moved += 55 if moved >= research_at else 0
+                if moved != index:
+                    expected_map = change_path(expected_map, ['srp_lamps', 'lamps', name, part, ref, 'index'],
+                                               lambda node, by=moved - index: (node[0], node[1] + by, node[2]))
     # The edit list carries pinned native station records. Check their exact
     # values and every existing typed node after normal content composition.
     edit = json.loads((pack.HERE.parent / 'content-edit/v011e-vostok-modes-1.json').read_text())
@@ -179,11 +188,14 @@ def check_research(reference, composed):
         original = pack.child(expected_map, section)
         made = pack.child(day5, section)
         assert len(made[1]) == len(original[1]) + count
-        assert made[1][:-count] == original[1], f'Research changed existing {section}'
+        # Research's entries one run where the edit list put them: the lists after it that both
+        # projects take (the shot-off things of #2751) come after them.
+        at = next((i for i, (m, o) in enumerate(zip(made[1], original[1])) if m != o), len(original[1]))
+        assert made[1][:at] + made[1][at + count:] == original[1], f'Research changed existing {section}'
         operation = 'append_entry' if section == 'client_objects' else 'add_entry'
         value_key = 'value' if section == 'client_objects' else 'values'
         expected = [e[value_key] for e in edit[operation] if e['list'] == section]
-        actual = [pack.bcw.to_py(node) for node in made[1][-count:]]
+        actual = [pack.bcw.to_py(node) for node in made[1][at:at + count]]
         assert json.loads(json.dumps(actual)) == expected
         restored = replace_child(restored, section, original)
     assert restored == expected_map, 'Research changed more than the station C crate and its lamp index shifts'

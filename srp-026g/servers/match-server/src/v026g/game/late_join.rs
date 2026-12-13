@@ -938,8 +938,8 @@ impl Game {
     /// not (two placed one on each side, one of them gone). The sides it
     /// would make when not.
     fn entry_keeps_balance(&self, entering: &[usize]) -> Result<(), [i64; 2]> {
-        // A free-for-all has no sides to keep even: each place is its own.
-        if self.game_mode() == RuleMode::FreeForAll {
+        // A mode of each for himself has no sides to keep even: each place is its own.
+        if self.game_mode().sides() == Sides::Own {
             return Ok(());
         }
         let mut sides = [0usize; 2];
@@ -1163,7 +1163,6 @@ mod artefact_hunt_tests {
             round_countdown_time: 5,
             score: 5,
             respawn_time: 15,
-            time_needed_to_respawn: 7,
             vi_spawn_time: 60,
             vi_spawn_variation: 10,
             vi_not_picked_ttl: 120,

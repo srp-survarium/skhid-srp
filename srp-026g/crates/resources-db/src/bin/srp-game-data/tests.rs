@@ -354,3 +354,19 @@ fn the_server_sees_a_project_change_only_in_its_cut() {
     assert!(server_sees(path, None, &project("warm", 2)));
     assert!(!server_sees("textures/a.dds", None, b"x"));
 }
+
+#[test]
+fn the_disk_check_requires_exact_bytes_even_across_chunks() {
+    let dir = Game::new("disk-check", &[]);
+    let path = dir.0.join("resources.db.part");
+    let bytes = vec![19; 65539];
+    std::fs::write(&path, &bytes).unwrap();
+    check_written(&path, &bytes).unwrap();
+    assert!(check_written(&path, &bytes[..65536]).is_err());
+    std::fs::write(&path, &bytes[..65537]).unwrap();
+    assert!(check_written(&path, &bytes).is_err());
+    let mut damaged = bytes.clone();
+    damaged[65536] ^= 1;
+    std::fs::write(&path, damaged).unwrap();
+    assert!(check_written(&path, &bytes).is_err());
+}

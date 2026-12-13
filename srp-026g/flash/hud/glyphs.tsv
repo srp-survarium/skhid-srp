@@ -1,0 +1,4 @@
+# font	style	from	# glyphs.TEXT a font lacks, from the same font in that tree's original (tools/actionscript/README.md, "Fonts")
+Arial Black	regular	lobby_menu	# the Tab list's rows and team names (ListButton, PlayerListz)
+Arial	bold	lobby_menu	# the match progress' team labels (DefaultLabel12)
+Calibri	regular	hud	# html and TextFormat texts in Calibri

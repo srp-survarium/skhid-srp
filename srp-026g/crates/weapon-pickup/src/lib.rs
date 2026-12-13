@@ -283,14 +283,54 @@ impl Drop {
     }
 }
 
-/// A picked gun's config: the profile kit slot its gun was cooked from.
-/// Read only to cook it anew (a client without it: a late join, a resync),
-/// never to find a gun.
+/// A picked gun's config: what its gun is cooked from. Read only to cook it
+/// anew (a client without it: a late join, a resync), never to find a gun.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Recipe {
+pub enum Recipe {
+    /// A kit's own gun: the profile kit slot it was cooked from (a drop's).
+    Kit(KitGun),
+    /// Arms Race's (mode 20, `arms-race.md`) ladder gun: the rung's gun put in
+    /// its holder's slot 7, cooked from his own profile, whose items hold the
+    /// match's ladder (every profile alike: gun n is item n).
+    Ladder(LadderGun),
+}
+
+/// A kit's own gun: its place, kit and weapon slot.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct KitGun {
     pub place: Place,
     pub kit: Kit,
     pub slot: WeaponSlot,
+}
+
+/// A ladder gun that is a pick: 1..14 of the ladder's 15 (gun 0 is every
+/// kit's own slot-7 gun, never picked).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct LadderGun(u8);
+
+impl LadderGun {
+    /// The ladder's guns.
+    pub const GUNS: u8 = 15;
+
+    pub const fn new(gun: u8) -> Option<LadderGun> {
+        if gun >= 1 && gun < Self::GUNS { Some(LadderGun(gun)) } else { None }
+    }
+
+    /// Its index in the ladder, 1..14.
+    pub const fn get(self) -> u8 {
+        self.0
+    }
+}
+
+impl Recipe {
+    /// The weapon slot its gun is in in its cooked inventory: a kit gun's own,
+    /// a ladder gun's slot 7.
+    pub const fn slot(self) -> WeaponSlot {
+        match self {
+            Recipe::Kit(gun) => gun.slot,
+            Recipe::Ladder(_) => WeaponSlot::First,
+        }
+    }
 }
 
 /// The gun picked into a weapon slot (the slot's own gun hidden meanwhile):
@@ -374,7 +414,8 @@ impl Record {
     /// 0 none, 1 open, 2 taken; the slot its gun was held in << 2; 1 << 3
     /// alone, its body gone), then for slot 7 and
     /// slot 10 a byte (0 none, else the recipe's place + 1, its kit << 5,
-    /// its slot << 7) and the tick (u32); then the pending pickup: its
+    /// its slot << 7; an Arms Race ladder gun's index + 1, 3 << 5, slot 7's
+    /// bit 0) and the tick (u32); then the pending pickup: its
     /// weapon slot (0 none, 1 slot 7, 2 slot 10) with the place it was taken
     /// from << 2, its pick as a slot's, the magazine and a byte (bit 0 the
     /// donor's magazine known, bit 1 its chamber); then for slot 7 and slot
@@ -403,7 +444,7 @@ impl Record {
     /// a player who dies holding a picked gun drops that gun, of the pick's
     /// recipe), else the slot's own gun of `kit`; on its body.
     pub fn death_drop(&self, place: Place, kit: Kit, slot: WeaponSlot) -> Drop {
-        let recipe = self.pick(slot).map_or(Recipe { place, kit, slot }, |pick| pick.recipe);
+        let recipe = self.pick(slot).map_or(Recipe::Kit(KitGun { place, kit, slot }), |pick| pick.recipe);
         Drop::Open(Dropped { recipe, held: slot, lying: Lying::OnBody })
     }
 
@@ -414,18 +455,30 @@ impl Record {
         Record { drop: self.drop.left_alone(), ..Record::EMPTY }
     }
 
-    /// A recipe's byte: its place + 1, its kit << 5, its slot << 7.
+    /// A recipe's byte: a kit gun's place + 1, its kit << 5, its slot << 7;
+    /// a ladder gun's index + 1, 3 << 5 (no kit is 3), slot 7's bit (0).
     fn recipe_byte(r: Recipe) -> u8 {
-        (r.place.0 + 1) | r.kit.0 << 5 | r.slot.bit() << 7
+        match r {
+            Recipe::Kit(g) => (g.place.0 + 1) | g.kit.0 << 5 | g.slot.bit() << 7,
+            Recipe::Ladder(g) => (g.0 + 1) | Self::LADDER_KIT << 5,
+        }
     }
+
+    /// The kit bits of a ladder recipe (kits are 0..2).
+    const LADDER_KIT: u8 = 3;
 
     /// The recipe of a nonzero [`recipe_byte`](Self::recipe_byte).
     fn recipe_of(b: u8) -> Option<Recipe> {
-        Some(Recipe {
-            place: Place::new((b & 0x1F).checked_sub(1)?)?,
-            kit: Kit::new(b >> 5 & 3)?,
-            slot: WeaponSlot::from_bit(b >> 7),
-        })
+        let low = (b & 0x1F).checked_sub(1)?;
+        match b >> 5 & 3 {
+            Self::LADDER_KIT if b >> 7 == 0 => Some(Recipe::Ladder(LadderGun::new(low)?)),
+            Self::LADDER_KIT => None,
+            kit => Some(Recipe::Kit(KitGun {
+                place: Place::new(low)?,
+                kit: Kit::new(kit)?,
+                slot: WeaponSlot::from_bit(b >> 7),
+            })),
+        }
     }
 
     fn encode_pick(out: &mut [u8], pick: Pick) {
@@ -753,7 +806,7 @@ mod tests {
 
     #[test]
     fn a_drop_is_open_until_it_is_taken_and_stays_until_the_next_death() {
-        let recipe = Recipe { place: Place::new(5).unwrap(), kit: Kit::new(1).unwrap(), slot: WeaponSlot::Second };
+        let recipe = Recipe::Kit(KitGun { place: Place::new(5).unwrap(), kit: Kit::new(1).unwrap(), slot: WeaponSlot::Second });
         let gun = Dropped { recipe, held: WeaponSlot::Second, lying: Lying::OnBody };
         let drop = Drop::Open(gun);
         assert_eq!(drop.available(), Some(gun));
@@ -775,14 +828,14 @@ mod tests {
     fn a_dead_players_drop_is_the_gun_in_its_hands() {
         let (me, donor) = (Place::new(3).unwrap(), Place::new(5).unwrap());
         let (own_kit, donor_kit) = (Kit::new(0).unwrap(), Kit::new(1).unwrap());
-        let picked = Recipe { place: donor, kit: donor_kit, slot: WeaponSlot::Second };
+        let picked = Recipe::Kit(KitGun { place: donor, kit: donor_kit, slot: WeaponSlot::Second });
         let pick = Some(Held { pick: Pick { taken: Ms(9), recipe: picked }, own: Wear::of(1.0) });
         let holding = Record { drop: Drop::None, picks: [None, pick], pending: None };
         let open = |recipe, held| Drop::Open(Dropped { recipe, held, lying: Lying::OnBody });
         assert_eq!(holding.death_drop(me, own_kit, WeaponSlot::Second), open(picked, WeaponSlot::Second),
                    "the gun picked into the slot held");
         assert_eq!(holding.death_drop(me, own_kit, WeaponSlot::First),
-                   open(Recipe { place: me, kit: own_kit, slot: WeaponSlot::First }, WeaponSlot::First), "the other slot's own gun");
+                   open(Recipe::Kit(KitGun { place: me, kit: own_kit, slot: WeaponSlot::First }), WeaponSlot::First), "the other slot's own gun");
         let picked_into_7 = Record { picks: [pick, None], ..holding };
         assert_eq!(picked_into_7.death_drop(me, own_kit, WeaponSlot::First), open(picked, WeaponSlot::First),
                    "a slot-10 gun picked into slot 7: cooked in slot 10");
@@ -796,11 +849,11 @@ mod tests {
 
     #[test]
     fn records_round_trip_and_refuse_anything_else() {
-        let recipe = Recipe { place: Place::new(19).unwrap(), kit: Kit::new(2).unwrap(), slot: WeaponSlot::Second };
+        let recipe = Recipe::Kit(KitGun { place: Place::new(19).unwrap(), kit: Kit::new(2).unwrap(), slot: WeaponSlot::Second });
         let pick = Pick { taken: Ms(78_112), recipe };
         let waiting = |slot, magazine| Some(Pending { slot, from: Place::new(7).unwrap(), pick: Pick { taken: Ms(90_001), recipe },
                                                       magazine });
-        let gun = |held, lying| Dropped { recipe: Recipe { place: Place::new(4).unwrap(), kit: Kit::new(1).unwrap(), slot: held },
+        let gun = |held, lying| Dropped { recipe: Recipe::Kit(KitGun { place: Place::new(4).unwrap(), kit: Kit::new(1).unwrap(), slot: held }),
                                           held, lying };
         let cases = [
             Record::EMPTY,
@@ -847,6 +900,31 @@ mod tests {
         }
     }
 
+    /// Arms Race's ladder gun picked into slot 7 and pending: its byte is its index + 1 with the
+    /// kit bits 3 (no kit's), slot 7's bit; gun 0 (the kit's own), 15 and up, and slot 10's bit
+    /// are refused.
+    #[test]
+    fn a_ladder_gun_round_trips_and_refuses_anything_else() {
+        let gun = |n| Recipe::Ladder(LadderGun::new(n).unwrap());
+        assert_eq!((LadderGun::new(0), LadderGun::new(15)), (None, None));
+        assert_eq!(gun(7).slot(), WeaponSlot::First);
+        let held = Held { pick: Pick { taken: Ms(61_250), recipe: gun(3) }, own: Wear::of(1.0) };
+        let switching = Record {
+            drop: Drop::None,
+            picks: [Some(held), None],
+            pending: Some(Pending { slot: WeaponSlot::First, from: Place::new(4).unwrap(),
+                                    pick: Pick { taken: Ms(80_000), recipe: gun(14) }, magazine: None }),
+        };
+        assert_eq!(Record::decode(switching.encode()), Some(switching));
+        let bytes = switching.encode();
+        assert_eq!((bytes[2], bytes[13]), (4 | 3 << 5, 15 | 3 << 5));
+        for (value, why) in [(1 | 3 << 5, "gun 0"), (16 | 3 << 5, "gun 15"), (4 | 3 << 5 | 1 << 7, "slot 10's bit")] {
+            let mut bad = bytes;
+            bad[2] = value;
+            assert_eq!(Record::decode(bad), None, "{why}");
+        }
+    }
+
     #[test]
     fn a_pickup_takes_an_available_drop_once() {
         let me = Place::new(1).unwrap();
@@ -854,13 +932,13 @@ mod tests {
                               rule: CarryRule::OneDoubleHanded };
         let donor = Place::new(4).unwrap();
         let kit = Kit::new(2).unwrap();
-        let drop = Drop::Open(Dropped { recipe: Recipe { place: donor, kit, slot: WeaponSlot::First }, held: WeaponSlot::First,
+        let drop = Drop::Open(Dropped { recipe: Recipe::Kit(KitGun { place: donor, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
                                         lying: Lying::OnBody });
         let rifle = |_| Handedness::Two;
         assert_eq!(decide(picker, drop, rifle), Ok(WeaponSlot::Second), "the slot in hands");
         assert_eq!(decide(picker, drop.taken(), rifle), Err(Refusal::NotAvailable));
         assert_eq!(decide(picker, Drop::None, rifle), Err(Refusal::NotAvailable), "its body gone");
-        let own = Drop::Open(Dropped { recipe: Recipe { place: me, kit, slot: WeaponSlot::First }, held: WeaponSlot::First,
+        let own = Drop::Open(Dropped { recipe: Recipe::Kit(KitGun { place: me, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
                                        lying: Lying::Alone });
         assert_eq!(decide(picker, own, rifle), Ok(WeaponSlot::Second), "its own drop (the owner, 2026-11-05)");
         assert_eq!(decide(Picker { alive: false, ..picker }, drop, rifle), Err(Refusal::Dead));
@@ -873,7 +951,7 @@ mod tests {
         let picker = Picker { place: Place::new(1).unwrap(), alive: true, hands: Hands::Gun(WeaponSlot::Second),
                               other: Some(Handedness::One), rule: CarryRule::OneDoubleHanded };
         let (donor, kit) = (Place::new(4).unwrap(), Kit::new(0).unwrap());
-        let drop = Drop::Open(Dropped { recipe: Recipe { place: donor, kit, slot: WeaponSlot::First }, held: WeaponSlot::First,
+        let drop = Drop::Open(Dropped { recipe: Recipe::Kit(KitGun { place: donor, kit, slot: WeaponSlot::First }), held: WeaponSlot::First,
                                         lying: Lying::OnBody });
         let (rifle, pistol) = (|_| Handedness::Two, |_| Handedness::One);
         // Any gun for any gun: a rifle for the held pistol beside a pistol.

@@ -620,12 +620,17 @@ LOOK_HANDLER = LOOK_WORLD + 0x1F8
 MOUSE, LIST, PLAYER_INPUT, INPUT_WORLD, HANDLERS = (HEAP + 0x38000 + i * 0x400 for i in range(5))
 GVT, CURSOR_POS, PIVT = HEAP + 0x39800, HEAP + 0x39900, HEAP + 0x39A00
 SET_POINTER, GET_CURSOR, PLAYER_MOVE, PUT_CURSOR = STUB + 0x80, STUB + 0x90, STUB + 0xA0, STUB + 0xB0
+LOOK_GAME = HEAP + 0x3A000                         # the world's game (+9Ch), for its main menu's shown byte
+MENU_SHOWN = 0x57F4 + 0x44                         # game: the main menu (game_options) shown
 LEFT, RIGHT = 1, 2
 
 
 class Look(Emu):
-    def __init__(self, data, kits=1, mode=3, cursor=1):
+    def __init__(self, data, kits=1, mode=3, cursor=1, menu=None):
         super().__init__(data)
+        if menu is not None:                       # a game whose main menu is shown or not
+            self.word(LOOK_WORLD + 0x9C, LOOK_GAME)
+            self.byte(LOOK_GAME + MENU_SHOWN, menu)
         self.word(LOOK_WORLD, GVT)
         self.word(GVT + 0x30, SET_POINTER)
         self.word(GVT + 0x3C, PUT_CURSOR)
@@ -742,6 +747,19 @@ def look_cases():
     yield "no player input handler", 1, None, 1, [
         (LEFT, 10, 0, 0, cursor(310, 200), cursor(310, 200)),
         (0, 0, 0, 120, cursor(310, 200), cursor(310, 200))]
+    # the main menu (Esc) over the kits gives its moves to the handler
+    # (game_options::on_mouse_move 0x2017A0): its clicks and drags are its
+    # pointer's, never the camera's, and nothing puts the cursor back
+    yield "the main menu over the kits before play: clicks, drags and the wheel", 1, 3, 1, [
+        (LEFT, 5, 0, 0, cursor(305, 200), cursor(305, 200)),
+        (LEFT, 6, 0, 0, cursor(311, 200), cursor(311, 200)),
+        (LEFT, 10, -4, 0, cursor(321, 196), cursor(321, 196)),
+        (0, 1, 0, 0, cursor(322, 196), cursor(322, 196)),
+        (RIGHT, 3, 0, 0, cursor(325, 196), cursor(325, 196)),
+        (0, 0, 0, 120, cursor(325, 196), cursor(325, 196))], 1
+    yield "the main menu closed again: a right drag is the camera's", 1, 3, 1, [
+        (RIGHT, 3, 0, 0, cursor(303, 200), away + player(3, 0)),
+        (0, 1, 0, 0, cursor(304, 200), [("cursor back", 300, 200)] + cursor(300, 200))], 0
     yield "no cursor, no kits, before play", 0, 3, 0, [
         (0, 5, 0, 0, cursor(305, 200) + player(5, 0), cursor(305, 200) + player(5, 0)),
         (LEFT, 5, 0, 120, cursor(310, 200) + player(5, 0, 120), cursor(310, 200) + player(5, 0, 120))]
@@ -749,8 +767,8 @@ def look_cases():
 
 def check_look(data, patched):
     checks = 0
-    for name, kits, mode, shown, moves in look_cases():
-        look = Look(data, kits, mode, shown)
+    for name, kits, mode, shown, moves, *menu in look_cases():
+        look = Look(data, kits, mode, shown, *menu)
         if shown:                                  # the system's cursor starts where the pointer is
             look.word(LOOK_WORLD + 0x8C, 300)
             look.word(LOOK_WORLD + 0x90, 200)

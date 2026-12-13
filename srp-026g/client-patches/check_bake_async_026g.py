@@ -44,10 +44,10 @@ record, bake.free, finish).
   logged; the game's make_save_descriptor not called);
 - a compressor that does not fit the DDS, and no texture for level 0: the
   query failed, nothing left on the GPU, no stock bake, not tried again;
-- the places: 8 on the GPU; a 9th completes the oldest first, on the spot
+- the places: 16 on the GPU; a 17th completes the oldest first, on the spot
   (its no-wait poll, then its levels read back waiting, its tail, patch
   70's waiter given its texture), then is issued in its place (no Map of
-  its own, its query not finished); a 10th with the oldest done completes it
+  its own, its query not finished); an 18th with the oldest done completes it
   without waiting; then the rest complete at a dispatch, oldest first;
 - another thread's bake while the GPU has this thread's: the stock bake
   (logged with both threads), its dispatches never touch this thread's
@@ -58,11 +58,11 @@ record, bake.free, finish).
   threads); that thread's next dispatch completes every one before it ends,
   waiting for the GPU where it has not done them (logged); before the first
   frame, any thread's dispatch does the same;
-- the saves not written yet: with 64 descriptors never destroyed, the 65th
+- the saves not written yet: with 256 descriptors never destroyed, the 257th
   bake's texture made and used, no save, its DDS freed at once (logged),
   and no record of it listed (as a bake with no memory for its descriptor);
   the game's ~save_descriptor (0x10A050) on one frees its DDS and a place;
-- the budget: done bakes complete while the frame's 6 ms last (one at
+- the budget: done bakes complete while the frame's 1.5 ms last (one at
   least), the rest in the next frames (engine_world::tick's start), oldest
   first; with no tick (a wait loop) a frame counts as ended after 100 ms; a
   done bake behind a busy one waits for it;
@@ -107,6 +107,9 @@ MAIN, OTHER = 0x1D0C, 0x2E1C       # two threads' ids
 FAILED = (1, 1, 0xB)
 SUCCESS = (3, 1, 0)
 NAME = "renesanse_heavy_com_tank_01_torso_s1d"
+# bake_async's IN_FLIGHT and bake_gpu's SAVES
+PLACES = 16
+SAVES = 256
 PATH = cache.PREFIX + NAME + ".dds"
 
 
@@ -696,17 +699,17 @@ def main():
     report(ok and not names(calls, "finish") and not names(calls, "Map"),
            "the next dispatch: nothing of it is left (never tried again)")
 
-    print("the places: 8 on the GPU, the oldest completed for a new bake")
+    print(f"the places: {PLACES} on the GPU, the oldest completed for a new bake")
     game = fresh(built)
     game.qpc_step = 10                       # 10 us a read: every done bake inside the budget
-    bakes = [Bake(game, name=f"{NAME}_{i}") for i in range(10)]
+    bakes = [Bake(game, name=f"{NAME}_{i}") for i in range(PLACES + 2)]
     oldest_path = cache.PREFIX + bakes[0].name + ".dds"
     game.lookup(oldest_path, bakes[0].query, bakes[0].surface, bakes[0].parameters, bakes[0].model)
     w_query, w_surface, w_parameters, w_model = cache.Objects(game).request(0)
     waiting = game.lookup(oldest_path, w_query, w_surface, w_parameters, w_model)
-    staged = [issue(game, b)[2] for b in bakes[:8]]
+    staged = [issue(game, b)[2] for b in bakes[:PLACES]]
     game.log.clear()
-    ok, calls, ninth = issue(game, bakes[8])
+    ok, calls, ninth = issue(game, bakes[PLACES])
     staged.append(ninth)
     maps = names(calls, "Map")
     made = names(calls, "from memory")
@@ -718,29 +721,30 @@ def main():
            and bakes[0].query in finishes(calls, SUCCESS) and w_query in finishes(calls, SUCCESS)
            and game.read(bakes[0].surface) == texture and game.read(w_surface) == texture
            and game.read(bakes[0].model + 0xD0) == 5 and any("read back waiting" in line for line in game.log),
-           "a 9th, every place taken: the oldest completed first, on the spot (its no-wait poll busy, then its "
+           "a 17th, every place taken: the oldest completed first, on the spot (its no-wait poll busy, then its "
            "levels read back waiting, its texture in its slot and patch 70's waiter's, both finished, its model "
            "let go), logged: " + "; ".join(game.log))
-    report(ok and len(ninth) == bakes[8].levels and not any(m[1] in ninth for m in maps)
-           and bakes[8].query not in [c[1] for c in names(calls, "finish")] and game.read(bakes[8].model + 0xD0) == 6,
-           "then the 9th issued in its place: its levels copied to stagings, none mapped, its query not finished, "
+    report(ok and len(ninth) == bakes[PLACES].levels and not any(m[1] in ninth for m in maps)
+           and bakes[PLACES].query not in [c[1] for c in names(calls, "finish")]
+           and game.read(bakes[PLACES].model + 0xD0) == 6,
+           "then the 17th issued in its place: its levels copied to stagings, none mapped, its query not finished, "
            "its model held")
     game.done.update(staged[1])
     game.log.clear()
-    ok, calls, tenth = issue(game, bakes[9])
+    ok, calls, tenth = issue(game, bakes[PLACES + 1])
     staged.append(tenth)
     maps = names(calls, "Map")
     report(ok and maps and maps[0] == ("Map", staged[1][-1], NO_WAIT) and len(maps) == 1 + bakes[1].levels
            and finishes(calls, SUCCESS) == [bakes[1].query] and not any(m[1] in tenth for m in maps),
-           "a 10th, the oldest done: completed without waiting (its poll maps), then the 10th issued (its line "
-           "within the second the 9th's went out is counted, not written)")
+           "an 18th, the oldest done: completed without waiting (its poll maps), then the 18th issued (its line "
+           "within the second the 17th's went out is counted, not written)")
     for s in staged:
         game.done.update(s)
     tick(game)
     ok, calls = dispatched(game)
-    report(ok and finishes(calls, SUCCESS) == [b.query for b in bakes[2:10]]
+    report(ok and finishes(calls, SUCCESS) == [b.query for b in bakes[2:PLACES + 2]]
            and all(game.read(b.model + 0xD0) == 5 for b in bakes),
-           "the GPU done: the other 8 completed at a dispatch, oldest first (the 9th and 10th last); every model "
+           f"the GPU done: the other {PLACES} completed at a dispatch, oldest first (the 17th and 18th last); every model "
            "let go")
 
     print("another thread's bake")
@@ -808,43 +812,43 @@ def main():
                                                                       if m[2] == 0) == sorted(mine),
            "before the first frame, a dispatch completes its thread's bakes too (read back waiting)")
 
-    print("the saves not written yet: at most 64")
+    print(f"the saves not written yet: at most {SAVES}")
     game = fresh(built)
     game.qpc_step = 10
-    bakes = [Bake(game, name=f"{NAME}_save_{i}") for i in range(66)]
+    bakes = [Bake(game, name=f"{NAME}_save_{i}") for i in range(SAVES + 2)]
     held, last_calls = [], []
-    for b in bakes[:65]:
+    for b in bakes[:SAVES + 1]:
         issue(game, b)
         game.done.update(game.stagings())
         tick(game)
         game.log.clear()
         ok, last_calls = dispatched(game)
         held.append(game.read(b.query + 0xE0))
-    last = bakes[64]
+    last = bakes[SAVES]
     allocs = [c for c in names(last_calls, "mt alloc") if c[1] == last.dds_size]
-    report(all(held[:64]) and held[64] == 0 and game.read(last.surface) != 0
+    report(all(held[:SAVES]) and held[SAVES] == 0 and game.read(last.surface) != 0
            and last.query in finishes(last_calls, SUCCESS) and allocs
            and ("mt free", allocs[0][2]) in names(last_calls, "mt free")
-           and any("used, not saved: 64 saves not written yet" in line for line in game.log),
-           "64 bakes' saves not written yet (their descriptors never destroyed): the 65th's texture made and "
+           and any(f"used, not saved: {SAVES} saves not written yet" in line for line in game.log),
+           f"{SAVES} bakes' saves not written yet (their descriptors never destroyed): the next one's texture made and "
            "used, its query finished, no save (+0E0h 0), its DDS freed at once, logged: " + "; ".join(game.log))
     listed = [r[0] for r in game.records()]
-    report(listed == [cache.PREFIX + b.name + ".dds" for b in bakes[:64]]
-           and game.read(cache.BYTES) == sum(b.dds_size for b in bakes[:64]),
-           "the 64 saved bakes listed, the 65th not (no file of it will be written); the list's bytes the 64's")
+    report(listed == [cache.PREFIX + b.name + ".dds" for b in bakes[:SAVES]]
+           and game.read(cache.BYTES) == sum(b.dds_size for b in bakes[:SAVES]),
+           f"the {SAVES} saved bakes listed, the next not (no file of it will be written); the list's bytes theirs")
     data = game.read(held[0])
     ok, calls = destroy(game, held[0])
     report(ok and ("mt free", data) in names(calls, "mt free"),
            "the game's ~save_descriptor (0x10A050) on the first, as ~query_result runs it once written: its DDS "
            "freed (mt_free)")
-    issue(game, bakes[65])
+    issue(game, bakes[SAVES + 1])
     game.done.update(game.stagings())
     tick(game)
     ok, calls = dispatched(game)
-    report(ok and game.read(bakes[65].query + 0xE0) != 0,
+    report(ok and game.read(bakes[SAVES + 1].query + 0xE0) != 0,
            "that place free: the next bake is saved again (its descriptor owns its DDS)")
 
-    print("the budget: 6 ms a frame, oldest first")
+    print("the budget: 1.5 ms a frame, oldest first")
     game = fresh(built)
     bakes = [Bake(game, name=f"{NAME}_{i}") for i in range(5)]
     for b in bakes:
@@ -861,7 +865,7 @@ def main():
     report(all(ok for ok, _ in rounds)
            and [finishes(calls, SUCCESS) for _, calls in rounds] == [[bakes[0].query], [], [bakes[1].query],
                                                                     [bakes[2].query]],
-           "5 done, each finish past the 6 ms: one a frame (the frame's second dispatch none), oldest first")
+           "5 done, each finish past the 1.5 ms: one a frame (the frame's second dispatch none), oldest first")
     starts, rounds = [], []
     while len(rounds) < 100 and len([q for _, calls in rounds for q in finishes(calls, SUCCESS)]) < 2:
         starts.append(game.qpc)

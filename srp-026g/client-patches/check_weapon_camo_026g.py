@@ -27,7 +27,7 @@ Each case must give, in the build: every register, the flags' carry and
 zero bits, the stack pointer and what the stack holds as the original
 leaves them at 0x24B0D7; with a non-empty `data/camouflage` text, an
 `object/model` text and a model with a render instance, one query a
-surface (at most 8), each of one request {"", 6Ch} with a variant of
+surface (at most 16), each of one request {"", 6Ch} with a variant of
 concrete_type_helper<P*> (the P, a pointer to itself, the type),
 the game's allocator and no parent, its function bind's manager | 1 with
 bake_done and the P; the P from the game's allocator with the allocation
@@ -76,6 +76,7 @@ BIND_MANAGER, VARIANT_HELPER, EMPTY = 0x9ED148, 0x9EBE74, 0x9DB708
 GAME_ALLOCATOR, ALLOCATION_NAME = 0x1F1D9C4, 0xAC1228
 TYPE_ID = 0x7E57
 P_SIZE = 0x8B8
+MAX_SURFACES = 16                       # weapon_camo_026g.asm: the surfaces baked at most
 STUBS = {0xF6C00: ("key_exists", 0), 0xF6B10: ("child", 0), 0x159700: ("get_all_surfaces", 8),
          0xE4F90: ("allocate", 4), 0xE45B0: ("appendf", 0), 0x119590: ("type_id", 0),
          0xE5B60: ("query_resources", 0), 0x1539D0: ("deallocate", 0), 0xE0210: ("destroyed", 0)}
@@ -367,6 +368,9 @@ def own_camouflage(exe, bake_name, layer_name, kind):
     0x12E12B, 0x12E158 and 0x12E25A: where it stopped and the machine there."""
     run = Run(exe)
     emu = run.emu
+    # The character path takes the own-layer cache lock. The mapped PE
+    # has no Windows loader to resolve GetCurrentThreadId.
+    run.word(0x870118, run.alloc(bytes.fromhex("b801000000c3")))
     for at in (BAKE_OWN, BAKE_NAMED, BAKE_NO_LAYER):
         emu.hook_add(UC_HOOK_CODE, lambda e, a, s, u: e.emu_stop(), begin=at, end=at)
     parameters = run.alloc(b"\0" * BAKE_PARAMETERS_SIZE)
@@ -425,7 +429,8 @@ def main():
         ("three surfaces", weapon({"camouflage": CAMO}), 3, 4.0, MODEL, CAMO),
         ("camo_scale 2.5", weapon({"camouflage": CAMO, "camo_scale": 2.5}), 1, 2.5, MODEL, CAMO),
         ("an integer camo_scale is not taken", weapon({"camouflage": CAMO, "camo_scale": 3}), 1, 4.0, MODEL, CAMO),
-        ("twelve surfaces: eight", weapon({"camouflage": CAMO}), 12, 4.0, MODEL, CAMO),
+        ("twelve surfaces: twelve", weapon({"camouflage": CAMO}), 12, 4.0, MODEL, CAMO),
+        ("twenty surfaces: sixteen", weapon({"camouflage": CAMO}), 20, 4.0, MODEL, CAMO),
         ("a model path with \\", weapon({"camouflage": "camo\\x"}, model="weapons\\ak_74n/premium"), 2, 4.0,
          "weapons\\ak_74n/premium", "camo\\x"),
         ("the camouflage and model of a long name", weapon({"camouflage": LONG_CAMO}, model=LONG_MODEL), 1, 4.0,
@@ -460,7 +465,7 @@ def main():
         say(not o_run.calls, f"{title}: the original asks for nothing")
         queries = [c for c in run.calls if c[0] == "query_resources"]
         allocations = [c for c in run.calls if c[0] == "allocate"]
-        want = min(surfaces, 8)
+        want = min(surfaces, MAX_SURFACES)
         say(len(queries) == want and len(allocations) == want,
             f"{title}: {want} queries and allocations (got {len(queries)}, {len(allocations)})")
         say(run.read(render + 0xD0) == 5 + want, f"{title}: the render instance holds {want} references more")
@@ -476,8 +481,8 @@ def main():
             say(allocator == ALLOCATOR and parent == 0 and flag == 1, f"{title} #{i}: the game's allocator, no parent, 1")
             bake_done = fobj[2]
             say(fobj[0] == BIND_MANAGER | 1 and fobj[1] == 0 and fobj[3] == 0 and fobj[4] == p
-                and run.section_name(bake_done) == ".srpw",
-                f"{title} #{i}: the function: bind's manager | 1, bake_done in .srpw, 0, P")
+                and run.section_name(bake_done) == ".srpc" and bake_done >= base.weapon_camo_va(late_join),
+                f"{title} #{i}: the function: bind's manager | 1, bake_done in .srpw (.srpc's last three pages), 0, P")
             say(names == {"diffuse": camo, "normal": "", "fresnel": "", "smoothness": camo + "_smap",
                           "name": baked_name(model_path, i, scale,
                                              [None, None, (IDENTITY, [camo, "", "", camo + "_smap"])])},

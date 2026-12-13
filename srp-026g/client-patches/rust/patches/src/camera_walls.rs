@@ -23,11 +23,28 @@
 //! as before. A new orbit (the warmup's first frame, another player) starts
 //! at the pull it needs.
 //!
+//! The spawn's view is out of the character's body: a new orbit (the
+//! warmup's first frame) whose way has less room than `NEAREST` (0.69d's
+//! third-person camera's, from the same pivot with the same margin) is
+//! turned about the level's up by the least `SIDE_STEP`s to one side or the
+//! other whose way has it (with none, the way with the most room). The
+//! turn goes into the orbit's own yaw (the handler's +34Ch, which the drag
+//! is added to), so from the next frame the game's orbit is there and the
+//! first drag goes on from it: nothing to hand over. After that the view's
+//! turn is always the game's (the drag's yaw and pitch, the wheel's
+//! distance) and the eye has no nearest: by a wall close behind it may come
+//! into the body. Revision 73 kept every view 0.75 m out by holding the view
+//! of the frame before where the way had less room, and the drag no longer
+//! turned the camera there ("the camera now gets stuck"); the owner,
+//! 2026-11-27: the original's movement while the player has the controls,
+//! the walls not passed through, "it is just spawn camera position should
+//! not be inside character", "camera can move a bit to the side".
+//!
 //! The camera alone: nothing a match computes.
 
 #![forbid(unsafe_code)]
 
-use ragdoll::math::{Vec3, clamp, exp_neg};
+use ragdoll::math::{PI, Quat, Vec3, clamp, exp_neg, min};
 
 use crate::vostok::camera::Orbit;
 use crate::vostok::world::PlayerId;
@@ -58,6 +75,12 @@ const NO_TURN: f32 = 0.01;
 const LONGEST_FRAME: f32 = 0.1;
 /// A pull below this (m) with none wanted is none: the game's view as it is.
 const NO_PULL: f32 = 0.001;
+/// The nearest a spawn's eye comes to the pivot (m), out of the body:
+/// 0.69d's third-person camera's (0x2002AE3FF, 0x2002AE813).
+const NEAREST: f32 = 0.75;
+/// The spawn's sideways turn's step (5 degrees) and how many to the far side.
+const SIDE_STEP: f32 = PI / 36.0;
+const SIDE_STEPS: u16 = 36;
 
 /// The pull of the camera's orbit, between frames.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -95,7 +118,17 @@ pub fn on_viewed(ctx: &mut Context<'_>) -> Flow<NoExit> {
         Some((Vec3::new(hit.point[0], hit.point[1], hit.point[2]) - pivot).dot(way))
     };
     let (state, now) = (PULL.get(thread), now(thread));
-    let needed = needed_pull(distance, met(direction));
+    let (mut direction, mut needed) = (direction, needed_pull(distance, met(direction)));
+    if !matches!(state, Pull::On { player: p, .. } if p == player) {
+        // a spawn: out of the body, turned a little if it must be
+        let room = |way: Vec3| distance - needed_pull(distance, met(way));
+        let angle = spawn_turn(min(NEAREST, distance), distance - needed, |angle| room(about_up(angle, direction)));
+        if angle != 0.0 {
+            orbit.turn_about_up(angle);
+            direction = about_up(angle, direction);
+            needed = needed_pull(distance, met(direction));
+        }
+    }
     let ahead = way_ahead(state, player, direction, now).map_or(0.0, |way| needed_pull(distance, met(way)));
     let next = step(state, player, direction, needed, ahead, now);
     PULL.set(thread, next);
@@ -109,6 +142,41 @@ pub fn on_viewed(ctx: &mut Context<'_>) -> Flow<NoExit> {
 
 fn now(thread: &Thread) -> u32 {
     clock::milliseconds(thread)
+}
+
+/// The turn about the level's up (rad) of a spawn's orbit: none when its
+/// way has `nearest` m of room (`free`), else the least
+/// `SIDE_STEP`s to one side or the other, nearest first, to the far side,
+/// whose way has it; with none, the one with the most room.
+fn spawn_turn(nearest: f32, free: f32, mut room: impl FnMut(f32) -> f32) -> f32 {
+    let mut best = (free, 0.0);
+    if best.0 >= nearest {
+        return 0.0;
+    }
+    for angle in side_turns() {
+        let r = room(angle);
+        if r >= nearest {
+            return angle;
+        }
+        if r > best.0 {
+            best = (r, angle);
+        }
+    }
+    best.1
+}
+
+/// The turns tried for a spawn with no room: `SIDE_STEP` to one side and
+/// the other, nearest first, to the far side.
+fn side_turns() -> impl Iterator<Item = f32> {
+    (1..=SIDE_STEPS).flat_map(|k| {
+        let angle = f32::from(k) * SIDE_STEP;
+        [angle, -angle].into_iter().take(if k == SIDE_STEPS { 1 } else { 2 })
+    })
+}
+
+/// `v` turned `angle` rad about the level's up.
+fn about_up(angle: f32, v: Vec3) -> Vec3 {
+    Quat::from_axis_angle(Vec3::Y, angle).rotate(v)
 }
 
 /// How far in from the orbit's `distance` the eye must be to stay `MARGIN`
@@ -159,6 +227,31 @@ fn step(state: Pull, player: PlayerId, way: Vec3, needed: f32, ahead: f32, now: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_spawn_with_room_is_not_turned_one_without_the_least_to_a_side() {
+        assert_eq!(spawn_turn(NEAREST, 1.0, |_| panic!("no ray")), 0.0);
+        // room only from 20 degrees to the right on: 20 degrees (5, -5, ..., 20)
+        let rays = core::cell::Cell::new(0);
+        let angle = spawn_turn(NEAREST, 0.4, |a| {
+            rays.set(rays.get() + 1);
+            if a > 0.34 { 1.0 } else { 0.4 }
+        });
+        assert!((angle.to_degrees() - 20.0).abs() < 1e-3 && rays.get() == 7, "{angle} {}", rays.get());
+        // to the left
+        assert!((spawn_turn(NEAREST, 0.4, |a| if a < -0.6 { 1.0 } else { 0.4 }).to_degrees() + 35.0).abs() < 1e-3);
+        // none with it: the most room (here the far side), or none turned
+        assert!((spawn_turn(NEAREST, 0.4, |a| if a > 3.1 { 0.6 } else { 0.4 }) - PI).abs() < 1e-5);
+        assert_eq!(spawn_turn(NEAREST, 0.4, |_| 0.4), 0.0);
+        let turns: Vec<i32> = side_turns().map(|a| a.to_degrees().round() as i32).collect();
+        assert_eq!((&turns[..4], turns.len(), turns[70]), (&[5, -5, 10, -10][..], 71, 180));
+    }
+
+    #[test]
+    fn about_up_keeps_the_rise() {
+        let v = about_up(PI / 2.0, Vec3::new(0.0, 0.3, 1.0));
+        assert!((v - Vec3::new(1.0, 0.3, 0.0)).length() < 1e-5, "{v:?}");
+    }
 
     const WAY: Vec3 = Vec3::new(0.0, 0.0, 1.0);
 

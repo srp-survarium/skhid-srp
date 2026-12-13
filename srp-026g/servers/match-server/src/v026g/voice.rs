@@ -5,10 +5,11 @@
 //! their talk here as utterances (START, AUDIO, END) and get the match's.
 //! The relay knows a talker by the session of its match connection (the
 //! 0xD8), and takes its datagrams only by the route and from the network that
-//! connection came from ([`VoiceSeat::connection`], [`same_network`]). An utterance is on one of two
+//! connection came from ([`VoiceSeat::connection`], [`same_network`]). An utterance is on one of three
 //! channels, by the key its talker holds (the owner, 2026-11-16: "two voice
 //! buttons one for 10m one for radio", "radio is team only", "or in ffa for
-//! everyone", "10m is the one everyone can hear"; [`Audience`]):
+//! everyone", "10m is the one everyone can hear"; 2026-12-07: "we have team
+//! radio voice button, let's add all radio voice button"; [`Audience`]):
 //!
 //! - the 10 m voice goes to everyone else in the speaker's match, of either
 //!   team: each game plays it only while the speaker is near (patch 66,
@@ -17,7 +18,12 @@
 //!   fine with that risk");
 //! - the radio goes only to the seats of the speaker's radio
 //!   ([`RadioChannel`]: its team; in a free-for-all the match). No game of
-//!   the other team is ever sent it.
+//!   the other team is ever sent it;
+//! - the radio to all goes to everyone else in the speaker's match, of both
+//!   teams, in every mode (no mode keeps the teams' voices apart: the 10 m
+//!   voice already reaches opponents in all of them); each game plays it
+//!   through the radio at any distance. In a free-for-all it is the radio's
+//!   audience, so the two keys do the same.
 //!
 //! It forwards to those who
 //! said HELLO lately and hear (their volume is above 0), and keeps nothing:
@@ -55,8 +61,9 @@
 //! nothing of them either. A game with voice turned off says it does not
 //! hear, and gets nothing.
 //!
-//! The wire (little-endian; every datagram `56 02 <type>`, a type not known
-//! ignored; `ch` is the utterance's channel, 0 the 10 m voice, 1 the radio):
+//! The wire (little-endian; every datagram `56 03 <type>`, a type not known
+//! ignored; `ch` is the utterance's channel, 0 the 10 m voice, 1 the radio,
+//! 2 the radio to all):
 //!
 //! ```text
 //! C->S 01 HELLO  u32 session, u8 flags (bit 0: hears), u32 muted (bit n: slot n)
@@ -87,8 +94,10 @@ use voice_abi::Channel;
 use super::registry::{MatchRegistry, RadioChannel, VoiceSeat};
 
 pub const MAGIC: u8 = 0x56;
-/// 2: an utterance has a channel (1 had none).
-pub const VERSION: u8 = 2;
+/// 3: an utterance's channel may be the radio to all (2 had the 10 m voice
+/// and the radio; 1 had no channel). A game of another version is dropped
+/// as [`Dropped::Version`], and has no voice.
+pub const VERSION: u8 = 3;
 
 /// The datagram types.
 pub mod kind {
@@ -171,6 +180,9 @@ pub enum Audience {
     Match,
     /// The radio: the seats of the speaker's radio.
     Radio(RadioChannel),
+    /// The radio to all: the whole match, both teams (each game plays it
+    /// through the radio wherever the speaker is).
+    All,
 }
 
 impl Audience {
@@ -178,6 +190,7 @@ impl Audience {
         match channel {
             Channel::Near => Audience::Match,
             Channel::Radio => Audience::Radio(speaker.radio),
+            Channel::All => Audience::All,
         }
     }
 
@@ -186,13 +199,14 @@ impl Audience {
         match self {
             Audience::Match => Channel::Near,
             Audience::Radio(_) => Channel::Radio,
+            Audience::All => Channel::All,
         }
     }
 
     /// Whether a seat of the speaker's match is sent it.
     fn has(self, listener: &VoiceSeat) -> bool {
         match self {
-            Audience::Match => true,
+            Audience::Match | Audience::All => true,
             Audience::Radio(radio) => listener.radio == radio,
         }
     }
@@ -409,7 +423,7 @@ pub enum Dropped {
     Kind(u8),
     /// A body not of its type's length.
     Length,
-    /// A channel byte that is neither key's.
+    /// A channel byte that is no key's.
     Channel(u8),
     /// AUDIO not of 1 to [`MAX_FRAMES`] frames that fill it exactly.
     Frames,
@@ -1193,7 +1207,7 @@ impl<S: Seats> Relay<S> {
 
     /// `datagram` to every listener of the utterance's [`Audience`] (the
     /// match, or on the radio the speaker's team) that said HELLO lately and
-    /// hears, but the speaker.
+    /// hears, does not mute the speaker, but the speaker.
     fn to_audience(
         &self,
         utterance: &Utterance,

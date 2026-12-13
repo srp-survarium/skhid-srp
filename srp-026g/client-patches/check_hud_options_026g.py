@@ -13,8 +13,9 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
 
 - on_configs_loaded's start (0x1EA210 to 0x1EA216, the chain: patch 79's
   hook, then this one): the console variables
-  `srp_hide_scores`, `srp_map_names`, `srp_hide_crosshair`, `srp_dxvk` and the Vulkan options'
-  `srp_dxvk_low_latency`, `srp_dxvk_tear_free` and `srp_dxvk_dedicated_gpu` registered once, after patch 79's `localization`, with
+  `srp_hide_scores`, `srp_map_names`, `srp_minimap_names`, `srp_hide_crosshair`, `srp_dxvk` and the Vulkan options'
+  `srp_dxvk_low_latency`, `srp_dxvk_tear_free` and `srp_dxvk_dedicated_gpu`, and patch 252's
+  `srp_tank_autostart` and patch 285's `srp_perf_readout`, registered once, after patch 79's `localization`, with
   the game's own cc_value<bool>::cc_value (a cc_bool, saved, kind 2: user.cfg's
   lines set them), off (`srp_dxvk_dedicated_gpu` on); the game's own cc_bool::execute sets each from a
   user.cfg line's value; then the three lists `srp_dxvk_frame_limit`, `srp_dxvk_overlay` and
@@ -75,11 +76,14 @@ Scaleform's Invoke 0x511600 a stub that records each call; translate_text
   "0" sets that variable alone and writes user.cfg once, with another value
   or none sets nothing, and each answers root.srp_check_option(name, label,
   "1" or "0") and returns as the function does (ret 10h); srp_language still
-  reaches patch 79; the original answers nothing;
+  reaches patch 79; the original answers nothing; the Bindings window's
+  srp_keys answers the binder's keys and the controls' rows, srp_bind_key
+  gives no key while a wait runs, without a scene or for a bad argument
+  (key_bindings);
 - each frame's player icons update (update_ui's `push edi / call 0x23AA10`
   at 0x23B206 to update_player_icons' prologue's end 0x23AA16, through patch
   65's hook): the hud movie told root.srp_hud_options(hit markers 0 all, 1
-  the kill's only, 2 none, hide scores, hide crosshair, map names), after patch 65's root.force_interface_hidden, exactly at a change
+  the kill's only, 2 none, hide scores, hide crosshair, map names, minimap names), after patch 65's root.force_interface_hidden, exactly at a change
   of the hud movie or of a setting, and again at the next frame while the
   movie refuses it (Invoke answering 0), and again after a match's or a
   replay's options read (a new match's hud can be made at the last one's
@@ -101,9 +105,11 @@ import check_language_026g as language
 
 EXECUTE_BOOL, CC_BOOL_VTABLE = 0xECA30, 0x9E7C4C
 SETTINGS = {"srp_hide_scores": "Hide player scores",
-            "srp_map_names": "Names on map", "srp_hide_crosshair": "Hidden crosshair",
+            "srp_map_names": "Names on map", "srp_minimap_names": "Names on minimap", "srp_hide_crosshair": "Hidden crosshair",
             "srp_dxvk": "Renderer", "srp_dxvk_low_latency": "Reduce input lag",
-            "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU"}
+            "srp_dxvk_tear_free": "Tear-free with vsync off", "srp_dxvk_dedicated_gpu": "Prefer the dedicated GPU",
+            "srp_tank_autostart": "Start oxygen tank on respawn", "srp_borderless": "Borderless",
+            "srp_perf_readout": "Performance readout", "srp_perf_collect": "Measure performance"}
 # the checkboxes on until user.cfg says otherwise
 ON_BY_DEFAULT = {"srp_dxvk_dedicated_gpu"}
 # the Renderer and the Vulkan options answer the value this process runs after the saved one
@@ -113,6 +119,7 @@ LISTS = {"srp_dxvk_frame_limit": ("Frame rate limit", ("0", "60", "120", "144", 
                                   ("Off", "60", "120", "144", "165", "240")),
          "srp_dxvk_overlay": ("Performance overlay", ("off", "fps", "frametimes", "full"),
                               ("Off", "FPS", "FPS+graph", "Full")),
+         "srp_render_scale": ("3D render scale", ("100", "125", "150"), ("100%", "125%", "150%")),
          "srp_hide_hit_markers": ("", ("off", "hits", "on"), ("All hit markers", "Kill marker only", "Hidden hit markers"))}
 # the group's own texts, in root.srp_hud_texts' order
 TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests", "st_srp_crosshair_dynamic": "Dynamic crosshair",
@@ -124,18 +131,41 @@ TEXTS = {"st_srp_options_hud": "HUD:", "st_srp_hide_quests_option": "Hide quests
          "st_srp_vulkan_overlay_hint": "Shows the game's speed on screen.",
          "st_srp_vulkan_low_latency_hint": "Makes the game react sooner to your mouse.\n+ Aim reacts faster\n- May feel less smooth on some PCs",
          "st_srp_vulkan_tear_free_hint": "Keeps the picture whole when vertical sync is off.\n+ No torn lines when turning fast\n- A bit more input delay than plain vsync off",
-         "st_srp_vulkan_dedicated_gpu_hint": "Picks the stronger graphics card on laptops.\n+ Better performance on laptops\n- Uses more battery"}
+         "st_srp_vulkan_dedicated_gpu_hint": "Picks the stronger graphics card on laptops.\n+ Better performance on laptops\n- Uses more battery",
+         "st_srp_key_bindings": "Bindings", "st_srp_keys_movement": "Movement", "st_srp_keys_combat": "Combat",
+         "st_srp_keys_items": "Items", "st_srp_keys_talk": "Communication", "st_srp_keys_interface": "Interface",
+         "st_srp_borderless_hint": "Fills the screen with a borderless window.\n+ Alt+Tab switches apps without minimizing the game\n- Turn on Fullscreen and restart the game to use it",
+         "st_srp_vsync_hint": "Shows each new frame when your screen refreshes.\n+ Stops the picture from splitting when you turn\n- Your aim may follow the mouse a little later",
+         "st_srp_resolution_hint": "How many pixels the game draws.\n+ Higher: a sharper picture\n- Higher: lower frame rate",
+         "st_srp_fullscreen_hint": "The game takes over the whole screen.\n+ Often steadier frames and less input delay\n- Alt+Tab to other programs is slower",
+         "st_srp_antialiasing_hint": "Smooths jagged edges.\n+ TAA: a steady picture as you move, sharp standing still; FXAA: almost free\n- TAA: a little softer while moving, a little frame rate; FXAA softens the picture\n- Off: railings, wires and grass flicker as you move",
+         "st_srp_graphics_preset_hint": "Sets all the quality settings below at once.\n+ Higher: more detail, softer shadows, richer light\n- Higher: lower frame rate\nAntialiasing and resolution stay as they are.",
+         "st_srp_shadow_quality_hint": "How sharp shadows are and how far they reach.\n+ Higher: soft, steady edges; Ultra is sharpest far away\n- Higher: lower frame rate; Ultra uses more video memory\n- Low: short, jagged shadows that flicker, no grass shadows",
+         "st_srp_lighting_quality_hint": "Sunlight and reflections.\n+ High: reflections in water and wet floors\n- High: lower frame rate",
+         "st_srp_shading_quality_hint": "How detailed surfaces and water are.\n+ High: full surface relief, water with shadows, small things kept\n- High: fewer frames per second than Low\nLow: flat surfaces, simple water, small things cut earlier.",
+         "st_srp_post_process_quality_hint": "Sun rays, motion blur and smooth shading.\n+ High: the finest sun rays, ambient occlusion without crawling\n- A small frame rate cost\n- Minimal: no motion blur, TAA smears moving things",
+         "st_srp_ao_quality_hint": "Soft shadows in corners and where objects touch.\n+ HDAO is steadier than SSAO; SSDO also dims lamp and sun light\n- Each step costs frame rate, SSDO the most\n- SSAO can show faint stripes on slanted walls",
+         "st_srp_particles_quality_hint": "Lighting of smoke, fire and sparks.\n+ Higher: more lamps light the smoke\n- Almost no frame rate cost",
+         "st_srp_motion_blur_quality_hint": "Blurs the picture while you turn.\n+ Motion looks smoother at a low frame rate\n- Harder to see while turning; every level costs the same\nNeeds Postprocessing above Minimal.",
+         "st_srp_distance_detail_hint": "How far objects, grass and shadows keep full detail.\n+ Maximum: nothing changes shape as you walk\n- Higher: lower frame rate, more processor load",
+         "st_srp_texture_filtering_hint": "How sharp floors and walls stay when seen at a shallow angle.\n+ 16x: floors, roads and walls a little sharper along your view\n- 16x: a little more work for the graphics card",
+         "st_srp_renderer_hint": "How the game drives your graphics card. Applies after restart.\n+ Vulkan: smoother on some PCs\n- Vulkan uses more memory and may crash on some AMD graphics",
+         "st_srp_perf_readout_hint": "Shows the frame rate and what limits it during a match.\n+ Tells you which setting to lower\n- Takes a little room on the screen"}
 language.ENGLISH.update({key: text.encode() for key, text in TEXTS.items()})
-language.ENGLISH.update({"st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
+language.ENGLISH.update({"st_srp_render_scale": b"3D render scale", "st_srp_hit_markers_all": b"All hit markers", "st_srp_hit_markers_kill": b"Kill marker only",
                          "st_srp_hit_markers_hidden": b"Hidden hit markers", "st_srp_hide_scores_option": b"Hide player scores",
-                         "st_srp_map_names_option": b"Names on map",
+                         "st_srp_map_names_option": b"Names on map", "st_srp_minimap_names_option": b"Names on minimap",
+                         "st_srp_tank_autostart_option": b"Start oxygen tank on respawn",
+                         "st_srp_borderless_option": b"Borderless",
+                         "st_srp_perf_readout_option": b"Performance readout",
+                         "st_srp_perf_collect_option": b"Measure performance",
                          "st_srp_renderer_option": b"Renderer", "st_srp_vulkan_low_latency": b"Reduce input lag",
                          "st_srp_vulkan_tear_free": b"Tear-free with vsync off",
                          "st_srp_vulkan_dedicated_gpu": b"Prefer the dedicated GPU",
                          "st_srp_vulkan_frame_limit": b"Frame rate limit", "st_srp_vulkan_overlay": b"Performance overlay",
                          "st_srp_vulkan_off": b"Off", "st_srp_vulkan_overlay_fps": b"FPS",
                          "st_srp_vulkan_overlay_frametimes": b"FPS+graph", "st_srp_vulkan_overlay_full": b"Full",
-                         "st_fov_option": b"FOV"})
+                         "st_srp_world_fov_option": b"World FOV"})
 OTHER_HUD = 0x20076800                  # another hud movie (a new game world's)
 # a match's options and the message they are read from (check_blackout_026g.py's OPTIONS and WORK
 # lie in check_language_026g.py's DATA: these are their own)
@@ -682,6 +712,68 @@ def console_bool(r, node):
     return r.text(r.read(node + 0x10)).decode(), r.read(node + 0x14), r.read(node + 0x1C, 2)[1], r.read(node + 0x40)
 
 
+def key_bindings(stock, ours, expect):
+    """The Bindings window's calls (key_bindings.rs): srp_keys answers the binder's keys (its table at
+    0xA74FA0: name, code, the dictionary's text) and the controls' rows (action, key; `controls` as
+    assign_binding's code points at it); srp_bind_key gives nothing while a key wait runs, without a
+    scene, for a row or code the tables lack or Esc's code, and answers the table again; srp_unbind_key
+    likewise takes nothing while a wait runs or for a code the binder lacks. (A key given runs the game's
+    own process_key_input and finish_binding, as a press does, a key taken its assign_binding: not run
+    here.)"""
+    long_text = lambda r: lambda at: bytes(r.emu.mem_read(at, 0x2000)).split(b"\0")[0]
+    ours.text = long_text(ours)
+    keys, at = [], 0xA74FA0
+    while ours.read(at):
+        name = ours.text(ours.read(at)).decode()
+        keys.append(f"K\t{name}\t{ours.read(at + 4)}\t{name}")
+        at += 0x88
+    table, count = ours.read(0x2013C0), ours.read(0x20140D) & 0xFF
+    rows = [f"A\t{ours.read(table + 0x68 * i)}\t{ours.text(ours.read(table + 0x68 * i + 0x10)).decode()}"
+            for i in range(count)]
+    # patch 258's holds in the same table (key_bindings.rs): the hold rows' three texts (the harness's
+    # dictionary has neither: the keys themselves), then each action a hold may fire, none with a key,
+    # each a press a hold key can have as its own action but use (35h)
+    holds = list(range(0x39, 0x3F)) + list(range(0x4A, 0x5A)) + [0x20, 0x22, 0x1D, 0x1E, 0x27, 0x35]
+    texts = ["T\thold\tst_srp_hold_row", "T\tmove\tst_srp_hold_move", "T\tkey\tst_srp_key_hold"]
+    answer = "\n".join(keys + rows + texts + [f"H\t{action}\t\t{int(action != 0x35)}" for action in holds]) + "\n"
+    menu = language.GAME + 0x57F4
+    waiting = lambda: (ours.read(menu + 0x3C), ours.read(menu + 0x30))
+    invokes, count = ours.callback("srp_keys")
+    # the three voice keys side by side by their reach: Talk nearby (37h), Talk on team radio (47h), Talk to all (5Bh)
+    actions = [int(row.split("\t")[1]) for row in rows]
+    voice = actions.index(0x37) if 0x37 in actions else -1
+    expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and count == 0 and len(keys) == 135
+           and len(rows) == 63 and voice >= 0 and actions[voice:voice + 3] == [0x37, 0x47, 0x5B],
+           f"srp_keys: the binder's {len(keys)} keys (kESCAPE first, the wheel's last) and the controls' "
+           f"{len(rows)} rows (the voice keys together: {[hex(a) for a in actions[voice:voice + 3]]}), their keys "
+           f"none yet, the hold rows' texts and the {len(holds)} holds, none bound, one string")
+    for argument, state, why in (("4 57", (0, 0), "a key wait running (the menu's +3Ch not 48h)"),
+                                 ("4 57", (0x48, 0), "no scene for the menu's cursor movie"),
+                                 ("4 1", (0x48, 0x31313131), "Esc's code"),
+                                 ("999 57", (0x48, 0x31313131), "an action without a row"),
+                                 ("4 9999", (0x48, 0x31313131), "a code the binder lacks"),
+                                 ("4", (0x48, 0x31313131), "no code"), ("x 57", (0x48, 0x31313131), "no number")):
+        ours.word(menu + 0x3C, state[0])
+        ours.word(menu + 0x30, state[1])
+        invokes, count = ours.callback("srp_bind_key", argument)
+        expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and waiting() == state,
+               f"srp_bind_key {argument!r} with {why}: nothing given, the wait and the cursor as they were, "
+               f"the table answered")
+    for argument, state, why in (("57", (0, 0), "a key wait running"), ("9999", (0x48, 0), "a code the binder lacks"),
+                                 ("x", (0x48, 0), "no number")):
+        ours.word(menu + 0x3C, state[0])
+        ours.word(menu + 0x30, state[1])
+        invokes, count = ours.callback("srp_unbind_key", argument)
+        expect(invokes == [(language.MOVIE, "root.srp_keys", (answer,))] and waiting() == state,
+               f"srp_unbind_key {argument!r} with {why}: nothing taken, the table answered")
+    ours.word(menu + 0x3C, 0)
+    ours.word(menu + 0x30, 0)
+    for name, argument in (("srp_keys", None), ("srp_bind_key", "4 57"), ("srp_unbind_key", "57")):
+        stock_invokes, _ = stock.callback(name, argument)
+        expect(stock_invokes == [], f"the original ignores {name}")
+    del ours.text
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     patched, _ = base.build(original, "section", open(base.default_bin("section"), "rb").read(), None,
@@ -695,19 +787,20 @@ def main():
     b_regs, b_sp, b_head = ours.start()
     # patch 81's `srp_lobby`, a later member of the site's chain, registers after these; patch
     # 133's command `where` (order 6), then patch 66's voice variables (order 7), the game volume's and patch 156's
-    # `collision` last, at the head
+    # `collision`, then patch 219's five (order 10), then patch 258's `srp_hold_binds` and `srp_hold_time` (order 11) last, at the head
     nodes = [node for node in registered(ours, b_head, head_before) if ours.text(ours.read(node + 0x10)) != b"srp_lobby"]
     names = [ours.text(ours.read(node + 0x10)).decode() for node in nodes]
     variables = {name: console_bool(ours, node) for name, node in zip(names, nodes) if name in SETTINGS}
     expect(a_regs == b_regs and a_sp == b_sp and a_head == head_before
-           and names == ["collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
+           and names == ["srp_hold_time", "srp_hold_binds", "srp_weapon_fov_world", "srp_sight_distance", "srp_weapon_fov_scope", "srp_weapon_fov_aimed",
+                         "srp_weapon_fov", "collision", "s_ingame_volume", "srp_microphone", "srp_voice_mutes", "g_hide_spam", "s_use_microphone", "s_chat_volume",
                          "where", "srp_mouse_vertical", "srp_mouse_vertical_locked", "s_music_volume",
-                         "srp_hide_hit_markers", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_dxvk_dedicated_gpu",
-                         "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_map_names",
+                         "srp_hide_hit_markers", "srp_render_scale", "srp_dxvk_overlay", "srp_dxvk_frame_limit", "srp_perf_collect", "srp_perf_readout", "srp_borderless", "srp_tank_autostart", "srp_dxvk_dedicated_gpu",
+                         "srp_dxvk_tear_free", "srp_dxvk_low_latency", "srp_dxvk", "srp_hide_crosshair", "srp_minimap_names", "srp_map_names",
                          "srp_hide_scores", "localization"]
            and all((kind, saved) == (2, 1) and ours.read(value, 1) == (b"\x01" if name in ON_BY_DEFAULT else b"\0")
                    for name, (_, kind, saved, value) in variables.items()),
-           "configs.start: registers and stack as the original's; the seven settings, "
+           "configs.start: registers and stack as the original's; the ten settings, "
            "saved bools of kind 2, off (Prefer the dedicated GPU on), registered after patch 79's `localization`, "
            "then the Vulkan options' two lists and the hit marker list (the original registers nothing)")
     lists = {name: language.console_variable(ours, node) for name, node in zip(names, nodes) if name in LISTS}
@@ -743,8 +836,10 @@ def main():
             invokes, count = ours.callback(name, argument)
             after = state()
             # the Renderer's answer says the renderer running too: DirectX here (no DXVK loaded at the start);
-            # a Vulkan option's the value it runs, without DXVK the saved one
-            running = ("0",) if name == "srp_dxvk" else ("1" if on else "0",) if name in RUNNING else ()
+            # Borderless whether the start made this run borderless (no start here); a Vulkan option's the
+            # value it runs, without DXVK the saved one
+            running = ("0",) if name in ("srp_dxvk", "srp_borderless") \
+                else ("1" if on else "0",) if name in RUNNING else ()
             answer = (name, label, "1" if on else "0") + running
             expect(invokes == [(language.MOVIE, "root.srp_check_option", answer)]
                    and count == saves and after[name] == on and all(after[n] == before[n] for n in others),
@@ -769,7 +864,8 @@ def main():
             before_others = others(name)
             invokes, count = ours.callback(name, argument)
             saved = ours.text(buffers[name][0]).decode()
-            answer = (name, label, str(index), str(index)) + choices
+            running_index = 0 if name == "srp_render_scale" else index
+            answer = (name, label, str(index), str(running_index)) + choices
             expect(invokes == [(language.MOVIE, "root.srp_check_option", answer)] and count == saves
                    and saved == words[index] and others(name) == before_others,
                    f"{name} with {case}: user.cfg's word {words[index]!r} (the other lists unchanged), user.cfg written "
@@ -787,6 +883,7 @@ def main():
            "nothing set or saved")
     stock_invokes, _ = stock.callback("srp_hud_texts")
     expect(stock_invokes == [], "the original ignores srp_hud_texts")
+    key_bindings(stock, ours, expect)
     invokes, count = ours.callback("srp_language")
     expect([m for _, m, _ in invokes] == ["root.srp_language"] and count == 0,
            "srp_language still reaches patch 79 (its hook before this one)")
@@ -795,7 +892,7 @@ def main():
         expect(invokes == [] and count == 0, f"{which}: another method returns, nothing invoked or saved")
 
     # each frame: the hud told the settings at a change
-    told = lambda movie, hits, scores, crosshair=0, names=0: [(movie, "root.srp_hud_options", (hits, scores, crosshair, names))]
+    told = lambda movie, hits, scores, crosshair=0, names=0, minimap=0: [(movie, "root.srp_hud_options", (hits, scores, crosshair, names, minimap))]
     frames = [
         # (what, the Settings' calls made first (None: a new match's options read, "replay" a replay's),
         # the hud movie (0 none), it refuses, the hud's Invokes wanted)
@@ -816,6 +913,8 @@ def main():
         ("Static crosshair chosen again", [("srp_hide_crosshair", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0)),
         ("Names on map checked", [("srp_map_names", "1")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 1)),
         ("Names on map unchecked", [("srp_map_names", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0)),
+        ("Names on minimap checked", [("srp_minimap_names", "1")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0, 1)),
+        ("Names on minimap unchecked", [("srp_minimap_names", "0")], OTHER_HUD, False, told(OTHER_HUD, 0, 0, 0, 0, 0)),
         ("the hud back, refusing (no root yet)", [], hide.HUD_MOVIE, True, told(hide.HUD_MOVIE, 0, 0)),
         ("the next frame, the movie taking it", [], hide.HUD_MOVIE, False, told(hide.HUD_MOVIE, 0, 0)),
         ("the frame after", [], hide.HUD_MOVIE, False, []),
@@ -1248,7 +1347,7 @@ def field_of_view(original, patched, expect):
         ("\"80\"", "80", 80.0, 1),
     ]:
         invokes, count = r.callback("uro_fov", argument)
-        answer = ("uro_fov", "FOV", str(int(want)), "50", "100")
+        answer = ("uro_fov", "World FOV", str(int(want)), "50", "100")
         expect(invokes == [(language.MOVIE, "root.srp_slider_option", answer)] and count == saves and value() == want,
                f"uro_fov with {case}: {want:g} degrees, user.cfg written {saves} time(s), the answer its degrees and range"
                + ("" if invokes == [(language.MOVIE, "root.srp_slider_option", answer)] else f": {invokes}"))

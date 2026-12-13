@@ -153,8 +153,8 @@ NH3API's HiHook/LoHook applied at build time:
 
 **`Context` (`lohook`)**: the registers (`reg`/`set_reg`, `set_reg8` for
 `al`/`bl`/..), the flags (`set_flag` for a following `jcc`), xmm0..7
-(`xmm_f32`/`set_xmm_f32`, f64), the x87 top (`set_st0`), the stack and typed
-frame locals. **`Flow`**: `Continue` (apply the context's writes, then replay
+(`xmm_f32`/`set_xmm_f32`, f64), the stack and typed frame locals (no x87
+accessor yet). **`Flow`**: `Continue` (apply the context's writes, then replay
 the overwritten bytes), `Skip`, or `Exit(E)` -- a generated enum of the
 hook's named exits, so a continuation is never return-address arithmetic in
 Rust. An exit is a jump inside the host function or a `host_return { pop,
@@ -169,6 +169,40 @@ arguments and cleans up as the function did; it adds no `fxsave`.
 
 **`entry`**: the way from our own NASM into Rust (patch 48's preview apply calls patch 68's). Its generated entry saves the machine and aligns the stack as a lohook's does, so the Context's site ESP is the caller's (the return address, then the arguments), and returns with `ret`; the caller pops its arguments. Never a hand-written `#[no_mangle]` export called from NASM: rustc's i686 code keeps 16-byte locals with movaps and assumes 16 at every call, and the game's stack (our NASM's too) is aligned to 4 only, a #GP on a real CPU that Unicorn does not raise (#893's review). `check_hooks_026g.py` runs the entry from each of the four skews.
 
+**Gated** (`gate = "Draw"` on a lohook). Use this only
+when every gated handler returns Continue without side effects while
+inactive. The patch's `Draw` type implements
+`vostok::GateState`. The generator makes one `<patch>_gate_Draw` for all
+sites with this gate. Its first byte says whether the state is active.
+`transition` and in-place table edits both publish through `update`
+under one lock. No other code sets the byte.
+The entry saves flags, tests the byte and restores flags on both paths.
+When inactive it replays the displaced instructions without a register or
+FPU save. A gate and an `only` filter are mutually exclusive.
+
+At a shared site the entry always saves the machine. The generated Rust
+chain tests each gated member in its own turn, including the first one.
+An inactive member contributes Continue. Other members keep their order
+and the first non-Continue result still ends the chain.
+
+Normally an ungated site activates the group. For a setting read on demand
+set `GateState::FIRST_CALL` to `Some(initial)`. Patch 210 uses `Some(Unread)`
+so any of its six sites can read the environment and handle the first event.
+Publishing Off skips subsequent calls to the log alone.
+
+For a group shared by threads the x86 byte load can observe the last
+published inactive state while another thread starts work. The next tick
+must be sufficient. An active check always takes the ordinary lock in Rust
+before using the current state. Patch 180 uses this for Dense Smoke. Play
+adds a hold, expiry and destruction remove it, and the final removal closes
+the gate. The particle tick and destructor write the pause byte under the
+same lock so a late tick cannot undo the reset.
+
+Patch 203 starts a tier at the ungated probe head. Only tiered probes need
+the technique and loop-end handlers. The final pass changes the state back
+to Native. The probe-tiers check counts the linked entries' FPU saves in a
+tiered scene and again in a native scene using the same state.
+
 **Filtered** (`only = { <held> = "<CONST>" }` on a lohook of its own site): the entry calls its handler only while the site's register `<held>` (a `name=REGISTER:u32` of the site's `holds`) is one of the values of the patch's constant `CONST` (a `[u32; N]`, each below 256). The shim file makes their bit set (`vostok::hook::Only`, exported as `<entry>_only`); the entry tests the register against it (`pushfd`, `cmp`, `bt`, `popfd`) before it saves anything, and for any other value jumps straight to the site's replayed bytes. For a site of a hot function whose handler acts on a few values only: patch 109's modifier getters, where the machine save (`fxsave`/`fxrstor`) of every call was most of their cost. The handler still does nothing for the other values (it is the definition; the filter only spares the call). The self-test's test_rust_hooks checks the test comes first.
 
 **Installed on demand** (`install = "on_demand"` on a `code` hook or a lohook
@@ -177,8 +211,10 @@ does not write its site, so the exe keeps the game's bytes there. The generated
 `<patch>_on_demand()` lists the patch's such sites (the VA, the game's bytes
 read from the exe, the entry's address). Only `vostok` writes them, in two
 steps (`hook::unlock_on_demand`: every site's bytes checked and every page made
-writable, all or none; then `Unlocked::write`: the jumps, the protections back,
-the instruction cache flushed; dropped unwritten, the pages are restored), from
+writable, all or none; then `Unlocked::write`: the jumps, the protections back
+(the last site first: a page two sites share ends as the game's
+read-and-execute), the instruction cache flushed; dropped unwritten, the pages
+are restored), from
 a safe function of its own that checks when no other thread can run those
 sites' code. Patch 127 (the memory profiler) installs its allocator gates this
 way through `vostok::memory_profile::start`, which checks it runs in
@@ -190,6 +226,17 @@ earlier Context writes and the first non-`Continue` ends the chain. A partial
 overlap, mismatched site/span/exits, absent order or duplicate order fails the
 build. Lamps and ragdolls share their frame/ray sites this way. `call`/`splice`
 chains remain unsupported.
+A site can instead hold a pointer to an element of an inline array.
+`only = { list = { in = "modifiers.lists", indices = "SPRING_LISTS" } }`
+uses the list's index even if a native call has overwritten the index register.
+Both registers come from the site's holds. The inline field and the element
+size come from `fields_026g.tsv`. The filter saves EAX and the flags, subtracts
+the base and field offset, then undoes the stride by multiplying by the
+modular inverse of its odd factor and rotating right by the remaining power
+of two. For a stride of 20 this is a multiply by 0xCCCCCCCD and a rotate
+by two. Only the original displacements for indices below 256 can land on
+their bits. Both paths restore the scratch register and flags.
+
 **Cross-patch**: a patch names another in `uses` and calls its `pub fn`s.
 State shared between hooks is a `vostok::GameCell<T>`, reachable only inside
 a hook (a `Thread` token), so patch code stays safe and single-threaded.
@@ -199,7 +246,14 @@ bullet manager's) is a `vostok::Lock<T>` instead: a spin lock, its value
 thread may hold for long (patch 127's profiler) is a `vostok::YieldingLock<T>`:
 the same, its waiters giving their time slice away after a few spins. A
 static that is not all zeros goes to `patches.data`, a zero one to
-`patches.state` (ARENA).
+`patches.state` (ARENA), both in `.srpxd` (read and write); a constant (a
+`static` without interior mutability, a literal, a vtable, a table) goes with
+the code in `.srpx`, which is read and execute only. So anything the game may
+write (an object it constructs in place, links, counts or caches into) is
+interior-mutable (an `UnsafeCell`: `GameCell`, `Lock`, an atomic, a
+`<Kind>Storage` in one), never a plain `static` or a literal: a write there
+is an access violation in the game, which no Unicorn check shows unless it
+runs under `section_guard_026g.py` (section 5).
 The crash report's breadcrumbs are `vostok::breadcrumbs::record(thread,
 Crumb::...)`: a hook at a notable event (never a frame) records one into a
 ring of 1024 in `patches.state`, which the crash reporter reads after a
@@ -277,6 +331,13 @@ marker type for the convention (no `Original`: the callee only names it, so the
 handler gets the typed arguments alone, each a binding, never a fallible one),
 and `<patch>_<handler>_entry() -> CallbackEntry<Marker>`, which vostok hands the
 game (`vostok::resources::query_track`). Patch 88's query callback is the first.
+
+A `[[windows_callback]]` row names a `handler` in the patch's `vostok`
+module and a Windows `signature` (`ThreadProc` or `LowLevelHookProc`).
+The generator emits a stdcall `RUST_CALL` entry and its private Rust binding.
+Windows may call it on a worker thread, so its shim provides the OS arguments
+alone. The input report uses this for its message-pump thread and its two
+hook procedures. Only the match thread holds the connection.
 
 A runtime vtable declaration names its source in `fields_026g.tsv`:
 
@@ -376,6 +437,7 @@ bit when the key went down.
   test_rust_code, test_call_shapes) plus the engine, hooks-staleness and
   layer checks: a new patch adds no line to it.
 - **The alignment probe** (`align_probe_026g.py`): Unicorn does not fault on a misaligned aligned-SSE operand. A check that imports it and calls `install()` has every Unicorn machine check each aligned-SSE memory operand our code runs (`.srp` to the arena's end) and reports the misaligned ones; `python align_probe_026g.py check_<patch>_026g.py <exe>` runs any check under it unchanged. `check_weapon_kit_026g.py` and `check_upgrade_preview_026g.py` have it built in.
+- **The section guard** (`section_guard_026g.py`): the checks map every section readable, writable and executable, so a write into a constant of the code, or a jump into data, runs clean under Unicorn and faults in the game. `python section_guard_026g.py check_<patch>_026g.py <exe>` runs any check with the built exe's section protections watched and reports each write into a section that is not writable (by the emulated code, or by a stub of the check standing for the game) and each instruction run in `.srpd` or `.srpxd`. What it rightly reports: the writes `vostok/hook.rs` makes into the game's `.text` after VirtualProtect (patch 127's gates, patch 293's variants).
 - **Not run in a game** until the owner plays it.
 
 The generator regressions can also run alone in the dev shell, from
@@ -424,8 +486,9 @@ installs. Void originals have a void Rust result. A lohook covering exactly one
 the displacement. Other relative-control-flow spans are still refused.
 
 The engine generator supports scalar float arguments in XMM registers; voice
-uses this for `cc_value<float>`'s minimum. `Context::reg(Esp)` is the original
-game stack pointer, accounting for the entry's dispatch slot and saved flags.
+uses this for `cc_value<float>`'s minimum. The original game stack pointer is
+`site_esp()` (raw's `Machine`): `Context::reg(Esp)` plus the entry's dispatch
+slot and saved flags.
 
 Voice policy is safe Rust in `voice.rs`; the Vostok boundary owns console storage,
 live game snapshots, Scaleform values and the checked `voice-abi::Api` token.

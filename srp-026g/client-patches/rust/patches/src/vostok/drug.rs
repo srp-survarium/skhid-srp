@@ -18,9 +18,10 @@
 
 use super::context::Context;
 use super::hook::Thread;
-use super::medical::name_equal;
+use super::medical::{self, name_equal};
 use super::sync::Lock;
 use super::world::read;
+use crate::medical_skills::Cut;
 use crate::raw;
 
 /// hit_type_enum: survarium::hit_type (0x304370) gives a name's index in the
@@ -108,6 +109,7 @@ impl<'t> AppliedHit<'t> {
 
 /// A player's drugs in use, one slot after another.
 pub struct DrugsInUse<'h> {
+    holder: raw::Player,
     first: Option<raw::InventorySlot>,
     count: usize,
     next: usize,
@@ -132,7 +134,7 @@ impl<'h> DrugsInUse<'h> {
             Some((first, count)) => (Some(first), count),
             None => (None, 0),
         };
-        DrugsInUse { first, count, next: 0, thread }
+        DrugsInUse { holder: player, first, count, next: 0, thread }
     }
 }
 
@@ -156,7 +158,7 @@ impl<'h> Iterator for DrugsInUse<'h> {
             // SAFETY: as above.
             let in_use = unsafe { read(medkit.active()) != 0 };
             if in_use {
-                return Some(DrugInUse { medkit, thread: self.thread });
+                return Some(DrugInUse { medkit, holder: self.holder, thread: self.thread });
             }
         }
         None
@@ -225,6 +227,7 @@ pub(super) unsafe fn effect(medkit: raw::Medkit) -> Effect {
 /// A drug its holder is using: in its use time or its active time.
 pub struct DrugInUse<'h> {
     medkit: raw::Medkit,
+    holder: raw::Player,
     thread: &'h Thread,
 }
 
@@ -240,31 +243,50 @@ impl DrugInUse<'_> {
         unsafe { effect(self.medkit) }
     }
 
-    /// The drug's item, for reading its records; `stop` is the one way to
-    /// end it.
+    /// The drug's item, for reading its records; `interrupt` is the one way
+    /// to cut it.
     pub(super) fn medkit(&self) -> raw::Medkit {
         self.medkit
     }
 
-    /// Ends it as medkit::tick does once the active time is spent:
-    /// set_active(0). In its use time it never starts healing; in its
-    /// active time it heals no more, and what it healed stays. Its own
-    /// state says how far it got (+2ACh, +2A8h), so set_active undoes only
-    /// what was done (the drug_activity node once the active time began).
-    /// The unit was taken at the press. Once only: set_active(0) twice
-    /// unlinks its tick node and drug_activity node again (the tick lists
-    /// at world+19830h, the kit's modifier list emptied), so the flag
-    /// `DrugsInUse` saw is read again under the lock: a bullet of another
-    /// task that hit the same holder in this tick may have stopped it since.
-    pub fn stop(self, at: HitTime) {
+    /// What a bullet that took health does to it (`Relief::cut`): a drug
+    /// that heals the body ends as medkit::tick ends one whose active time is
+    /// spent, set_active(0) (in its use time it never starts healing; in its
+    /// active time it heals no more, and what it healed stays); a medkit that
+    /// relieves after its heal starts its relief now instead, its course set
+    /// to the relief's length (its drug_activity node linked first, as the
+    /// first active tick would, when its active time had not begun: its
+    /// set_active(0) and deserialize take a course past its start as one with
+    /// the node linked). Its own state says how far it got (+2ACh, +2A8h), so
+    /// set_active undoes only what was done. The unit was taken at the press.
+    /// Once only: set_active(0) twice unlinks its tick node and drug_activity
+    /// node again (the tick lists at world+19830h, the kit's modifier list
+    /// emptied), so the drug is read again under the lock: a bullet of
+    /// another task that hit the same holder in this tick may have cut it
+    /// since (then it is ended, or in its relief, which a bullet keeps).
+    pub fn interrupt(self, at: HitTime) {
+        let heals = self.effect() == Effect::Heals;
         STOPPING.with(self.thread, |_| {
-            // SAFETY: a drug in the victim's slot, on the thread of the hit,
-            // under the lock every stop takes; set_active is what the game's
-            // own tick calls on it in the simulation, and what it touches is
-            // the drug's, its holder's and the world's tick list.
+            // SAFETY: a drug in the victim's slot and the victim, on the
+            // thread of the hit, under the lock every cut takes; set_active
+            // and the node's link are what the game's own tick does to it in
+            // the simulation, and what they touch is the drug's, its holder's
+            // kit's and the world's tick list.
             unsafe {
-                if read(self.medkit.active()) != 0 {
-                    raw::engine_medkit_set_active(Some(self.medkit), 0, at.0);
+                if read(self.medkit.active()) == 0 {
+                    return;
+                }
+                let course = medical::course(self.thread, self.holder, self.medkit);
+                match medical::relief(self.medkit).cut(heals, course) {
+                    Cut::Keep => {}
+                    Cut::Stop => raw::engine_medkit_set_active(Some(self.medkit), 0, at.0),
+                    Cut::Relieve { ms, link } => {
+                        if link {
+                            raw::engine_drug_activity_link(Some(self.medkit.drug_activity()), medical::kit_modifiers(self.holder));
+                        }
+                        *self.medkit.delay_remaining() = 0;
+                        *self.medkit.remaining() = ms;
+                    }
                 }
             }
         });

@@ -279,6 +279,12 @@ impl Known {
 
 static KNOWN: Lock<Known> = Lock::new(Known::new());
 
+/// The account's own face as the lobby last told it (face 0 before): what the lobby's own
+/// character is drawn with, a part of its look (patch 300).
+pub fn own_face(thread: &Thread) -> u8 {
+    KNOWN.with(thread, |known| known.own.map_or(Face::FIRST, |(_, face)| face).0)
+}
+
 /// The faces' entry of srp's block (the bytes after the options' squads):
 /// its magic, then entries; an entry of another tag is stepped over, a cut
 /// one ends the block. None: no entry (every face 0).

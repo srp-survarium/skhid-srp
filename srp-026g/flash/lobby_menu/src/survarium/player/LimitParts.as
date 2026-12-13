@@ -32,7 +32,7 @@ package survarium.player
       }
       public function withItems(items:KitItems) : LimitParts
       {
-         return new LimitParts(_base,_skills,_packrat,items.limit.concat());
+         return new LimitParts(_base,_skills - KitItems.fromBlock(items.limit),_packrat,items.limit.concat());
       }
       // The limit these add up to (the exe's, beside the weight).
       public function get total() : Number
@@ -43,7 +43,7 @@ package survarium.player
       }
       private static function kg(value:Number) : String
       {
-         return (value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_kg",(Math.round(Math.abs(value) * 100) / 100).toString());
+         return Util.signed(value,2,"st_srp_unit_kg");
       }
       // The base limit, then each thing that changes it by its own name (the
       // skill, each item), biggest first; Packrat when the kit has it.
@@ -53,14 +53,13 @@ package survarium.player
          if(_skills != 0) sources.push({name:SpeedParts.skillName(209),value:_skills});
          // Its own section, headed by the weight's own word (the weight label's key).
          var result:Array = [{heading:LocalizationData.getName("equipment_weight")},{icon:12,label:LocalizationData.getName("st_srp_weight_base"),
-            value:Util.styledChar(LocalizationData.format("st_srp_unit_kg",(Math.round(_base * 100) / 100).toString()),"white")}];
+            value:Util.styledChar(LocalizationData.format("st_srp_unit_kg",Util.fixed(_base,2)),"white")}];
          sources.sortOn("value",Array.NUMERIC | Array.DESCENDING);
          result = result.concat(SourceRows.rows(sources,12,kg));
          if(_packrat < 0)
          {
-            var magnitude:Number = Math.round(-_packrat * 1000) / 10;
             result.push({icon:12,label:SpeedParts.skillName(202),
-               value:Util.styledChar(LocalizationData.format("st_srp_weight_penalty","-" + magnitude.toString()),"green")});
+               value:Util.styledChar(LocalizationData.format("st_srp_weight_penalty","-" + Util.fixed(-_packrat * 100,1)),"green")});
          }
          return result;
       }

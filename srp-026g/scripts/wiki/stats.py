@@ -30,10 +30,19 @@ def with_round(weapon, ammo):
     for key, factor in ROUND_FACTORS:
         if key in fired:
             fired[key] = fired[key] * ammo[factor]
+    # A bullet is born at its full damage (bullet::bullet 0x32BB38) and keeps the smaller of it
+    # and the fall (update_bullet_position 0x32F0E0): a floor above 1 retains 100 %.
+    if "min_damage_amount" in fired:
+        fired["min_damage_amount"] = min(1, fired["min_damage_amount"])
     spread = weapon.get("dispersion", {})
     if "base_dispersion" in spread:
         fired["dispersion"] = {**spread, "base_dispersion": spread["base_dispersion"] * ammo["dispersion"]}
     fired["pellets"] = max(1, round(ammo["buck_shot"]))
+    # The round's own bonuses (exe patch 342, round-bonuses.md): a bolt's or pump's chambering
+    # takes k x its time; a wall's armour weighs A / (1 + the weapon's + the round's wall share).
+    if "chamber_a_round_time" in fired:
+        fired["chamber_a_round_time"] = fired["chamber_a_round_time"] * ammo.get("srp_chamber_time_k", 1)
+    fired["wall_pierce"] = weapon.get("srp_wall_pierce", 0) + ammo.get("srp_wall_pierce", 0)
     return fired
 
 
@@ -58,8 +67,11 @@ def sections(weapon, ammo, texts):
         # Compare at displayed precision, so equal visible values stay neutral.
         values = [float(number(v)) for v in values]
         text = " – ".join(number(v) for v in values) if values else "—"
-        return {"id": key, "label": t(label), "values": values,
-                "text": text + (f" {unit}" if values and unit else ""), "direction": direction}
+        # A no-break space: the unit never goes to a line of its own (the server keeps a unit
+        # whole, built.rs).
+        if values and unit:
+            text += "\u00a0" + unit
+        return {"id": key, "label": t(label), "values": values, "text": text, "direction": direction}
 
     def damage():
         # A shot's damage: each pellet's, compared as all of them together.
@@ -93,11 +105,14 @@ def sections(weapon, ammo, texts):
             stat("min_damage_amount", "Minimum damage retained", "higher", "%", 100),
             stat("stopping_power", "Stopping power", "higher", "%", 100),
             stat("stamina_damage", "Stamina damage", "higher"),
+            stat("wall_pierce", "Wall penetration", "higher", "%",
+                 values=[weapon["wall_pierce"] * 100] if weapon["wall_pierce"] else []),
         ]},
         {"id": "handling", "title": t("Firing & handling"), "rows": [
             stat("rounds_per_minute", "Fire rate", "higher", t("rpm", "unit")),
             stat("magazine_capacity", "Magazine capacity", "higher"),
             stat("reload_time", "Reload time", "lower", seconds),
+            stat("chamber_a_round_time", "Chambering time", "lower", seconds),
             stat("aim_time", "Aim time", "lower", seconds),
             stat("show_time", "Draw time", "lower", seconds),
             stat("hide_time", "Holster time", "lower", seconds),
@@ -108,7 +123,7 @@ def sections(weapon, ammo, texts):
              "text": ", ".join(modes) or "—", "direction": "neutral"},
         ]},
         {"id": "spread", "title": t("Accuracy & spread"),
-         "note": t("Spread values use the game's own units. Growth and recovery parameters are shown without a better/worse rating."), "rows": [
+         "note": t("Spread values use the game's own units."), "rows": [
             stat("dispersion.base_dispersion", "Base dispersion", "lower"),
             stat("hip_multiplier", "Hip-fire spread multiplier", "lower", "×", values=[hip]),
             stat("dispersion.one_shoot_dispersion_amount", "Spread added per shot", "lower"),

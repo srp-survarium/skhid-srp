@@ -34,7 +34,7 @@ your own copy, and the patched exe is made from it.
 | `patch_launcher_026g.py` | Builds the patched launcher from the original. Python 3, nothing else |
 | `launcher_values_026g.asm` | The new code (304 bytes and three text slots): the values the launcher used to read from the installer's registry key, worked out from where the launcher is; and Enter pressing PLAY. Assembled by every build (`patch_launcher_026g.py`'s `code()`) |
 | `launcher_pages.py` | The ten small pages the launcher shows from its own folder while the server's page loads and when it cannot be loaded |
-| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17) |
+| `check_*_026g.py` | Run the patched code under Unicorn: the registry reads (patch 4), the language (14), the install status (13), the "Allow torrent" box (15), the "Relay" row (16), the file count of a download (17), the settings gear's "Measure performance" (18) |
 | `selftest_launcher_026g.py` | Builds it in memory and checks it: every changed byte is one named below, the PE is well formed, the hook and its way back, the addresses, the relocations, no old address left, the `.asm` gives the `.bin` |
 | `../make_client_026g.py` | Puts all of it into the players' ZIP (the default; `--no-launcher` leaves it out) |
 | `../../../client/updater/` | The updater: Rust source, its tests |
@@ -179,8 +179,9 @@ The removed obsolete controls described above remain removed. The native
 window, progress bar, and button artwork remain the game's own; the binary
 self-test checks the entire 4,468,736-byte resource section unchanged.
 
-The fixed-layout rankings table truncates long player/clan names with an
-ellipsis, keeping level/rating columns within the panel. Caption strips use
+The fixed-layout players table (the lobby's Players page's first ten) truncates
+long player/clan names and weapon names with an ellipsis, keeping the level and
+favourite weapon columns within the panel. Caption strips use
 the original white, bold, uppercase Arial/Tahoma text, padding, and image.
 Amber remains reserved for the Skhid headings/numbers and maintenance text.
 
@@ -189,8 +190,8 @@ matches being played. Their labels share the panel's heading; the one that
 shows is amber, the other the grey of the column headings (white under the
 pointer). The matches' table is the rankings table's: the same row and
 heading heights, a white name with the mode in grey behind it (cut with an
-ellipsis, whole in the tooltip), and the leader's score in the rating's
-amber. The rules are in the shared `style.css`, so the ten local pages
+ellipsis, whole in the tooltip), and the leader's score in the amber of
+the players' numbers. The rules are in the shared `style.css`, so the ten local pages
 carry them too (they have no tabs, and look as before).
 
 Verification, 2026-10-13: all 24 rendered page states matched the original
@@ -268,13 +269,6 @@ while srp is stopped none of it answers):
   (`resources.db.patch_<n>`, each with its SHA-256 and the addresses of its
   file on the patches server): those the server's game data was made of,
   read at srp's start.
-- `GET /resources/<sha256>` (64 lower-case hex digits, no other name) hands
-  out the file of that name in the folder `resources` beside the download
-  file (`./download/resources/` of the compose file): the stock bytes of
-  the `resources.db` regions earlier updaters rewrote in place, for the
-  updater's one-time restore. Whole or from a `Range`, `HEAD` too, five at
-  a time in slots of their own (they never take `/download`'s), "not found"
-  for a name that is not there.
 - `GET /launcher/v2/<product>/?lang=<en|ru|ua|de|pl>` is the page.
 - `GET /launcher/places/<uk|en>` is what changes on that page (the board,
   the matches, the numbers, the maintenance line), each part behind the
@@ -356,12 +350,12 @@ When the launcher or the updater was among the files, the run ends here
    whose ZIP is older than its setting: a release half put in place), and
    the watch (11) starts the launcher anew once the server offers another
    ZIP. An exe whose revision cannot be read is left to the login server.
-9. The restore, best effort, once: the `resources.db` regions an earlier
-   updater (before the patches) rewrote in place get their stock bytes
-   back, from the copies it kept, else from `/resources/<sha256>`. A failure
-   is logged and tried again at the next start; it never keeps PLAY off.
-   While the game runs it holds `resources.db`, and the step changes
-   nothing ([updater README](../../../client/updater/README.md#restoring-resourcesdb)).
+9. What the updaters of before the patches left beside the updater (their
+   record of the `resources.db` regions they rewrote in place, its journal,
+   the copies and blobs they kept) is deleted, best effort; `resources.db`
+   itself is never changed. A file Windows does not delete is tried again
+   at the next start; it never keeps PLAY off
+   ([updater README](../../../client/updater/README.md#what-earlier-updaters-left)).
 10. The patch step, required: `GET /patches`; every listed patch file in
     the game folder is checked (hashed when it changed since its last hash,
     or that was more than a week ago), a patch file the list has not is
@@ -379,8 +373,8 @@ When the launcher or the updater was among the files, the run ends here
 
 The offline case: when `/api/client-files` does not answer (three tries),
 the original game is present, and the files the updater installed last are
-whole, the box says "No update check: <why>. ..." and the restore and the
-patch step run against the list kept from the last run: PLAY is on only
+whole, the box says "No update check: <why>. ..." and steps 9 and 10 run
+against the list kept from the last run: PLAY is on only
 when that run ended with every patch in place and the folder still is so
 (a first start with the server down, or one after a new overlay, keeps PLAY
 off). The watch then leaves PLAY on while the server stays away, and starts
@@ -425,7 +419,6 @@ ZIP's files go in all or none, and a patch file is a checked file or none.
 | A Skhid file cannot be read for another reason (access denied) | Repaired: the ZIP downloaded and installed again; when that fails too, the install's error naming the file, PLAY off. Never "up to date" |
 | The server lets in a newer game than its ZIP (a release half put in place) | "The server lets in game revision n and up; this game is revision r, and the update to it is not offered yet (the server is being updated). Click OK: the launcher keeps looking and starts anew with the update. PLAY stays off until this is done."; the window starts anew by itself once the server offers the new ZIP (after OK: a launcher with a box open cannot close, and a second one is never started beside it) |
 | A patch cannot be had or put in place (the list cannot be fetched or read, every address of a patch fails, a wrong checksum, the game is running, an antivirus holds the file, the disk is full) | Status "Error", PLAY stays off, a box that says which and what to do, ending "PLAY stays off until this is done." The next start tries again (the cases: [updater README](../../../client/updater/README.md#patches)) |
-| The restore of `resources.db` fails (the game is running, a blob is missing on the server) | Nothing: no box, PLAY as usual. The reason is in the log after `resources:`; it is tried again at the next start |
 | The server goes away while the window is open (a release, a restart) | "Server maintenance...", PLAY off; once it answers, the window starts anew by itself and updates |
 | `updater_skhid.exe` is missing | The launcher's own box: "Cannot start updater_skhid.exe. Copy the files again." |
 | The launcher is closed during an update | The updater stops; nothing was changed, or everything was |
@@ -794,7 +787,9 @@ shows; the launcher only shows it and passes the pick on.
   without `updater_skhid.relay`, or with an older updater, there is no row.
   A tooltip (comctl32's, 30 s) says in a few lines what the relay is, the
   three choices, and what the row is now (in auto, the route the probe
-  picked, or that it is checking).
+  picked, or that it is checking). It says what the relay costs: "On:
+  always through the relay (higher ping)", and for auto on the relay "auto:
+  through the relay (higher ping): direct did not answer."
 - **The views** (message `0A <view>` of the updater, its one byte
   `updater_logic::route::Shown::byte`): 1 auto, probing; 2 auto, direct
   ("auto (off)"); 3 auto, the relay ("auto (on)"); 4 auto, neither answered;
@@ -888,6 +883,27 @@ it; the launcher adds it to its downloading line.
   count or without room; the registers as they were), under Unicorn at two
   bases. The other checks still pass. Not yet seen in a real launcher
   window.
+
+### 18. "Measure performance" in the settings gear's menu
+
+The owner (2026-12-05): a tick in the launcher with which a player collects his performance data (exe
+patch 286, `../../docs/notes/perf-readout.md`, "Collected").
+
+- **What it looks like:** the settings gear is back at its own place in the top bar (rect 0x45814,
+  819, 12: patch 8 had moved it out of sight); a click opens a menu under it, as the relay row's
+  (CreatePopupMenu, TrackPopupMenu), of one row: "Measure performance (sent to the server)" in the
+  launcher's five languages, ticked while user.cfg says `srp_perf_collect on`.
+- **A pick** writes the line the other way (`save_setting`, as the language and the torrent box write
+  theirs: the line replaced or added, user.cfg made when missing, through `user.cfg.new`); no pick writes
+  nothing. Nothing is kept in the launcher: the menu reads the line each time.
+- **Where:** the gear's click callback (0x1B810, the form its argument) jumps to `perf_click`
+  (`PERF_HOOKS`, its entry after the file count's).
+- Checked: `check_perf_menu_026g.py` runs the click under Unicorn at two bases: the gear at its place;
+  the menu's row in each language, ticked for `on` only (none, `off`, `on2`, a longer key: not); a pick
+  writing the line (`on`, or `off` when ticked; the other lines kept; added; the file made), no pick
+  writing nothing, the menu destroyed, the stack as it was. `selftest_launcher_026g.py`,
+  `check_relay_box_026g.py`, `check_torrent_box_026g.py` and `check_language_026g.py` still pass. Not run in
+  a real launcher, not run on Windows.
 
 ## The pipe, in short
 
@@ -1023,8 +1039,4 @@ installation and service.
    starts anew.
 4. Game content is not in the ZIP: it ships as `resources.db.patch_<n>`
    files on a patches server, listed by the game server at `/patches`
-   (`../../../client/updater/README.md`, "Patches"). Keep
-   `download/resources/` with the originals' blobs of the regions earlier
-   releases changed in place: the updater puts the stock bytes back from
-   the player's own copy, or from `/resources/<sha256>` when that copy is
-   gone.
+   (`../../../client/updater/README.md`, "Patches").

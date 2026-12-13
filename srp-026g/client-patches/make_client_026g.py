@@ -19,6 +19,11 @@ USAGE
                                      game's archive, the patches) written into
                                      Skhid-without-updater.bat, which uses them
                                      when the server cannot be reached
+        [--base=<updater_skhid.base>] the release's base (release/base.tsv: one
+                                     archive players' games mount as their
+                                     resources.db) and what it is made of, as
+                                     the updater reads it; the file goes beside
+                                     the updater (release/lib.sh base_file_text)
         [--check]                    every check, nothing written
         [--pack-zip]                 write the output as a ZIP instead of a folder
         [--bugtrap=<BugTrap.dll>]     defaults to the Rust release build in this repo
@@ -108,6 +113,16 @@ WHAT IT WRITES (the overlay mirrors the game's layout)
         compiled into the updater. This tool refuses another file.
     <output>/game/binaries/x86/updater_skhid.url
         the server it asks: --site.
+    <output>/game/binaries/x86/updater_skhid.base
+        with --base: the base the updater makes game\resources.db
+        (../../client/updater/README.md, "The base"). Without it the game's own
+        resources.db with its patches, as a local build has them.
+    <output>/game/binaries/x86/survarium.exe,
+    <output>/game/resources/sources/splash_screens/development_engine.bmp
+        with --base only: the game folder's original exe and splash image, the
+        files a new folder would otherwise take from the 2.9 GB game archive,
+        whose resources.db the base replaces: a new player downloads the base
+        alone.
     <output>/game/binaries/x86/dxvk/d3d8.dll, d3d9.dll, d3d10core.dll, d3d11.dll, dxgi.dll
         DXVK's 32-bit DLLs, unchanged (DXVK_VERSION, pinned): the game loads
         them from there at its start when the Settings' Renderer is Vulkan/DXVK
@@ -160,10 +175,9 @@ CONTENT
     New content reaches the players as patches of resources.db
     (game/resources.db.patch_<n>, which the server lists and the updater
     downloads: ../../client/updater/README.md, "Patches"), never in this
-    overlay. The overlay has no file of resources.db either: an archive that
-    did (updater_skhid.resources, a plan of entries rewritten in place) is
-    of before the patches; the updater gives a db changed by it its stock
-    bytes back, once.
+    overlay. The overlay has no file of resources.db either (an archive that
+    did, updater_skhid.resources, a plan of entries rewritten in place, is
+    of before the patches); the updater never changes the game's resources.db.
 
 A player unpacks the overlay into an empty folder, or into the game's folder
 (the one that holds `game`), and starts Skhid.bat (or play_skhid.bat: the game alone, no
@@ -235,6 +249,7 @@ STARTER = "Skhid.bat"
 # antivirus deletes updater_skhid.exe: it installs and updates by itself.
 WITHOUT_UPDATER = "Skhid-without-updater.bat"
 CERT_REL = os.path.join("resources", "ssl", "survarium_login_server.crt")
+SPLASH_REL = os.path.join("resources", "sources", "splash_screens", "development_engine.bmp")
 LINUX_LAUNCHER = os.path.join("game", EXE_DIR, "play_skhid.sh")
 MAC_LAUNCHER = os.path.join("game", EXE_DIR, "play_skhid_mac.sh")
 # The same for Linux and macOS, run as `bash Skhid.sh` beside the `game` folder.
@@ -705,6 +720,7 @@ def main():
     dxvk_path = None
     late_join, revision, required = True, None, None
     downloads = []
+    base = None
     relay = None
     for option in options:
         if option == "--check":
@@ -717,6 +733,10 @@ def main():
             required = P.parse_required_patches(option[len("--required-patches="):])
         elif option.startswith("--downloads="):
             downloads += read_downloads(option[len("--downloads="):])
+        elif option.startswith("--base="):
+            base = Path(option[len("--base="):]).read_bytes()
+            if not base.startswith(b"skhid-base 2\n") or base.count(b"\n") < 6:
+                sys.exit(f"{option}: not an updater_skhid.base (release/lib.sh base_file_text)")
         elif option == "--pack-zip":
             archive = True
         elif option == "--cert-only":
@@ -822,6 +842,7 @@ def main():
             (os.path.join("game", EXE_DIR, TORRENT_DLL_NAME), read_torrent_dll(torrent_dll_path)),
             (os.path.join("game", EXE_DIR, EXTRACTOR_NAME), read_extractor(extractor_path)),
             (os.path.join("game", EXE_DIR, "updater_skhid.url"), (site + "\r\n").encode("ascii")),
+            *([(os.path.join("game", EXE_DIR, "updater_skhid.base"), base)] if base else []),
             *((os.path.join("game", EXE_DIR, "dxvk", name), dll) for name, dll in read_dxvk(dxvk_path).items()),
             (STARTER, starter()),
             (WITHOUT_UPDATER, without_updater(downloads)),
@@ -835,6 +856,17 @@ def main():
         ]
         files += [(os.path.join("game", EXE_DIR, L.PAGES_DIR, name), data)
                   for name, data in sorted(launcher_pages.pages(site, bool(relay)).items())]
+    if base:
+        # With a base a new folder needs nothing of the 2.9 GB game archive (its resources.db is the
+        # stock db the base replaces): the original files the game still takes from it come here,
+        # so the updater and Skhid-without-updater.bat find the game there and fetch the base alone.
+        splash = Path(source, SPLASH_REL)
+        if not splash.is_file():
+            sys.exit(f"{splash}: the game folder has no splash image")
+        files += [
+            (os.path.join("game", EXE_DIR, "survarium.exe"), original),
+            (os.path.join("game", SPLASH_REL), splash.read_bytes()),
+        ]
     listed = [(name.replace(os.sep, "/"), sha256(data)) for name, data in files]
     files.append(("README.txt", readme(server, description, listed, embedded,
                                        site if launcher else None, bool(relay))))

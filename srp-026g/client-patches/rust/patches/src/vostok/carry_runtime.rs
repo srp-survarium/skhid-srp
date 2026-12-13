@@ -73,7 +73,7 @@ impl Player<'_> {
     }
 }
 
-pub enum PlayerSite { Input, Filter, Tick, Save, Load, Weapon, Death }
+pub enum PlayerSite { Input, Filter, Tick, Save, Load, Weapon, Death, Spawn }
 pub fn player<'t>(ctx: &'t Context<'_>, site: PlayerSite) -> Option<Player<'t>> {
     // SAFETY: each caller names the hook whose live player it borrows.
     let raw = unsafe { match site {
@@ -83,6 +83,7 @@ pub fn player<'t>(ctx: &'t Context<'_>, site: PlayerSite) -> Option<Player<'t>> 
         PlayerSite::Save => raw::site::carry_save::player(ctx),
         PlayerSite::Load => raw::site::carry_load::player(ctx),
         PlayerSite::Weapon => raw::site::carry_weapon::player(ctx),
+        PlayerSite::Spawn => raw::site::srp_spawn_emptied::player(ctx),
         PlayerSite::Death => raw::site::carry_death::player(ctx),
     }};
     Player::of(ctx, raw)

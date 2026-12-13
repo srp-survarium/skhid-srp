@@ -8,9 +8,11 @@ patch = 127
 uses = ["geometry_share"]
 
 # allocate_region after every allocator's heap is made: the switch read once
+# (after patch 293's processor read, order 0)
 [[hook]]
 site = "memory.arenas_ready"
 handler = "on_start"
+order = 1
 
 # dlmalloc's three entries
 [[hook]]

@@ -57,7 +57,7 @@ rewards); the lobby (`GameMode.RESEARCH`, the rooms' and matches' mode names).
   - the earlier flat 200-point cap cut a contested 12/10 player's silver by 46% and a
     9/8 player's by 43% in match `7964b894`. Both now fit within the allowance. Conversely,
     21 captures and 20 neutralisations with zero kills/assists still pay at most 200 points;
-  - score, quests and rating use the ordinary statistics; only the payment copy is reduced.
+  - score and quests use the ordinary statistics; only the payment copy is reduced.
     Kills, help and the fixed payment are not cut by the objective rule;
   - these counters are evidence of repeated objectives, not proof of collusion. Objective-only
     legitimate play can still cross the allowance, while coordinated combat can raise it.
@@ -229,7 +229,7 @@ about arranging things beautifully". The places: his cursor on the minimap, thre
 - **Maps page:** a mode's second layout is a choice of its own, "Research · 2" (`#level_02/5.2`).
 - **Bots, late joiners, replays:** nothing new (Research has no bots; a replay names its map id).
 - **Release impact:** content and the site's pages; no exe, no server code. Three more entries of a
-  room's pool (256 at most, `lobby/rooms.rs` `POOL_BITS`).
+  room's pool (512 at most, `lobby/rooms.rs` `POOL_BITS`).
 - **Another layout:** a file beside `school-b.json` and its list's row in `release/content.tsv`. More
   cover at a unit: a `props` entry of its layout file (a model the map or an `examples` project
   has, its place and yaw), then the list made again.
@@ -280,7 +280,8 @@ about arranging things beautifully". The places: his cursor on the minimap, thre
   where the first section's bytes begin; moving every section's bytes to grow it would change
   every file offset the tools and the released records name). Eleven are taken (the seven of the
   game, `.srp`, `.srpd`, `.srpc`, `.srpw`). The twelfth, `.srpx` (0xA42D000, code, data and
-  writable), is the arena of every later patch (client_patch.md 0.3): blocks declared in
+  writable; since 2026-12 its code alone, read and execute, with its data and state in `.srpxd`
+  and `.srpw` part of `.srpc`), is the arena of every later patch (client_patch.md 0.3): blocks declared in
   `patch_026g.py`'s `ARENA` with their sources, linked by `link_026g.py`. Research's are
   `research.code` (research_026g.asm and research_arena) and `research.state`
   (the cook and UI cache; `python link_026g.py` prints the addresses); its hooks take their targets from

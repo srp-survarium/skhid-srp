@@ -5,12 +5,17 @@
 //!   (type 3, "membership accepted").
 //! - The inviter's client then asks the lobby to add that player (`2A 02 name`).
 //!
-//! The first member is the commander. A squad holds at most two players
-//! (the owner's of 2026-10-31, `srp-026g/docs/notes/squads.md`): a pair.
-//! In the 0.21d lobby each member readies with Play, the commander's Play is
-//! unlocked once the other is ready, and the squad queues once both are.
-//! The 0.26g lobby's rooms keep no ready: its squad info says who is free to
-//! come along with a Play (`lobby-server` `rooms::squad_ready`).
+//! The first member is the commander. A squad is a pair (the owner's of
+//! 2026-10-31, `srp-026g/docs/notes/squads.md`): two at most, and one is
+//! none. The 0.26g lobby's rooms keep no ready: its squad info says who is
+//! free to come along with a Play (`lobby-server` `rooms::squad_ready`).
+//!
+//! The squads change only through [`Squads::apply`], one [`Event`] at a
+//! time; each change names the accounts whose games show the squad
+//! ([`Action::Tell`]), and the lobby sends each its squad as it is now
+//! (`squads.md`, "States"). A member whose game is gone during a match stays
+//! in its squad until that match ends; one gone outside a match ends it (the
+//! owner's of 2026-11-29).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
@@ -21,46 +26,156 @@ use crate::LockExt;
 /// keep up to three (`read_squad_info`, spec R7); the server adds no third.
 pub const MAX_SQUAD_MEMBERS: usize = 2;
 
+/// Where a member's game is, as its squad sees it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Presence {
+    /// Its game is there: in the lobby, or in a match.
+    Here,
+    /// Its game is gone, and its seat in the match being played is kept
+    /// for it: it stays in the squad until that match ends. Gone with no
+    /// such seat, it leaves the squad at once.
+    SeatHeld { match_id: u32 },
+}
+
+/// What a member's own game does to its place in the squad.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum GameEvent {
+    /// Gone; `seat`: the match being played whose seat it keeps.
+    Gone {
+        seat: Option<u32>,
+    },
+    Back,
+    MatchEnded {
+        match_id: u32,
+    },
+}
+
+impl Presence {
+    /// The member's presence after `event`; `None`: it leaves the squad.
+    fn next(self, event: GameEvent) -> Option<Self> {
+        match (self, event) {
+            (
+                Self::Here,
+                GameEvent::Gone {
+                    seat: Some(match_id),
+                },
+            ) => Some(Self::SeatHeld { match_id }),
+            (Self::Here, GameEvent::Gone { seat: None }) => None,
+            // Found gone once; nothing new.
+            (held @ Self::SeatHeld { .. }, GameEvent::Gone { .. }) => Some(held),
+            (_, GameEvent::Back) => Some(Self::Here),
+            (Self::SeatHeld { match_id }, GameEvent::MatchEnded { match_id: ended })
+                if match_id == ended =>
+            {
+                None
+            }
+            (presence, GameEvent::MatchEnded { .. }) => Some(presence),
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Member {
+    pub account_id: u32,
+    pub presence: Presence,
+}
+
+impl Member {
+    fn here(account_id: u32) -> Self {
+        Self {
+            account_id,
+            presence: Presence::Here,
+        }
+    }
+}
+
+/// A squad: its commander and its soldier.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Squad {
     pub id: u32,
-    /// Account ids; the commander first.
-    pub members: Vec<u32>,
-    /// The members that pressed Play and are still waiting.
-    pub ready: Vec<u32>,
-    /// Bumped on every change, so a lobby connection knows when to resend.
+    pub commander: Member,
+    pub soldier: Member,
+    /// Bumped on every change, the squad info's revision.
     pub revision: u32,
 }
 
 impl Squad {
     pub fn commander(&self) -> u32 {
-        self.members[0]
+        self.commander.account_id
     }
 
-    pub fn is_ready(&self, account_id: u32) -> bool {
-        self.ready.contains(&account_id)
+    /// Its two accounts, the commander first.
+    pub fn members(&self) -> [u32; 2] {
+        [self.commander.account_id, self.soldier.account_id]
+    }
+
+    pub fn contains(&self, account_id: u32) -> bool {
+        self.members().contains(&account_id)
     }
 
     /// The other member of `account_id`'s squad.
     pub fn mate_of(&self, account_id: u32) -> Option<u32> {
-        if !self.members.contains(&account_id) {
-            return None;
+        match self.members() {
+            [commander, soldier] if commander == account_id => Some(soldier),
+            [commander, soldier] if soldier == account_id => Some(commander),
+            _ => None,
         }
-        self.members
-            .iter()
-            .copied()
-            .find(|member| *member != account_id)
     }
 
-    /// Everyone pressed Play: the squad waits for a match together.
-    pub fn all_ready(&self) -> bool {
-        self.members
-            .iter()
-            .all(|member| self.ready.contains(member))
+    fn member_mut(&mut self, account_id: u32) -> Option<&mut Member> {
+        [&mut self.commander, &mut self.soldier]
+            .into_iter()
+            .find(|member| member.account_id == account_id)
     }
 }
 
-/// Why a squad change was refused. The client has no answer for 0x2A, so
+/// A change to the squads: everything that can change one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Event {
+    /// `invited` accepted `inviter`'s invite (the chat's type 3): `inviter`
+    /// may add it.
+    InviteAccepted { inviter: u32, invited: u32 },
+    /// `4A 02`: `commander` adds `member`, who accepted its invite. A
+    /// player in no squad starts one and commands it.
+    Add { commander: u32, member: u32 },
+    /// `4A 04`: the player leaves its squad.
+    Leave { account_id: u32 },
+    /// `4A 03`: the commander drops its mate.
+    Drop { commander: u32, member: u32 },
+    /// `4A 01`: the commander disbands its squad.
+    Disband { commander: u32 },
+    /// The account's game signed out by its own word, or an operator ended
+    /// its session (a kick, a ban), and no other game of it is there.
+    SignedOut { account_id: u32 },
+    /// The player left its match by its own word (its game's 0xE0, or
+    /// removed as idle: `Matchmaking::leave_match`): its seat given up, it
+    /// would come back as a new place, so it leaves its squad too (the
+    /// owner's of 2026-11-29).
+    LeftMatch { account_id: u32 },
+    /// Nothing was heard of the account's games for a while
+    /// (`SessionStore::drop_gone_players`); `seat`: the match being played
+    /// whose seat it keeps, if any. With none the squad ends (the owner's of
+    /// 2026-11-29).
+    Gone { account_id: u32, seat: Option<u32> },
+    /// A game of the account is there: a sign-in, a lobby or chat
+    /// connection.
+    Back { account_id: u32 },
+    /// The match is over.
+    MatchEnded { match_id: u32 },
+}
+
+/// What a change asks of the others.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Action {
+    /// The account's squad, as its game shows it, changed: the game is
+    /// sent it as it is now (the lobby's 0xA1).
+    Tell(u32),
+    /// The squad ended: `by` left it, or was taken out (the event says
+    /// why), and its mate with it, a squad of one being none.
+    Ended { squad: u32, by: u32 },
+}
+
+/// Why a squad change was refused. The client has no answer for 0x4A, so
 /// these only go to the log.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SquadError {
@@ -86,6 +201,8 @@ struct Inner {
     squad_of: HashMap<u32, u32>,
     /// Accepted invites not used yet, as (inviter, invited).
     accepted: HashSet<(u32, u32)>,
+    /// The accounts of [`Action::Tell`] not yet taken by the lobby.
+    to_tell: HashSet<u32>,
 }
 
 impl Inner {
@@ -94,129 +211,165 @@ impl Inner {
         self.squads.get_mut(&id)
     }
 
-    /// A membership change: everyone has to ready again.
-    fn changed(squad: &mut Squad) {
-        squad.ready.clear();
-        squad.revision += 1;
+    /// The transition: `event` applied, and what it asks of the others.
+    fn apply(&mut self, event: Event) -> Result<Vec<Action>, SquadError> {
+        match event {
+            Event::InviteAccepted { inviter, invited } => {
+                self.accepted.insert((inviter, invited));
+                Ok(Vec::new())
+            }
+            Event::Add { commander, member } => self.add(commander, member),
+            Event::Leave { account_id }
+            | Event::SignedOut { account_id }
+            | Event::LeftMatch { account_id } => {
+                let id = *self
+                    .squad_of
+                    .get(&account_id)
+                    .ok_or(SquadError::NotInASquad)?;
+                Ok(self.end(id, account_id))
+            }
+            Event::Drop { commander, member } => {
+                let squad = self.commanded(commander)?;
+                if squad.soldier.account_id != member {
+                    return Err(SquadError::NotInASquad);
+                }
+                let id = squad.id;
+                Ok(self.end(id, member))
+            }
+            Event::Disband { commander } => {
+                let id = self.commanded(commander)?.id;
+                Ok(self.end(id, commander))
+            }
+            Event::Gone { account_id, seat } => {
+                self.game_event(account_id, GameEvent::Gone { seat })
+            }
+            Event::Back { account_id } => self.game_event(account_id, GameEvent::Back),
+            Event::MatchEnded { match_id } => {
+                let ended: Vec<(u32, u32)> = self
+                    .squads
+                    .values()
+                    .flat_map(|squad| {
+                        [squad.commander, squad.soldier]
+                            .into_iter()
+                            .filter(|member| {
+                                member
+                                    .presence
+                                    .next(GameEvent::MatchEnded { match_id })
+                                    .is_none()
+                            })
+                            .map(|member| (squad.id, member.account_id))
+                    })
+                    .collect();
+                let mut actions = Vec::new();
+                for (id, by) in ended {
+                    if self.squads.contains_key(&id) {
+                        actions.extend(self.end(id, by));
+                    }
+                }
+                Ok(actions)
+            }
+        }
     }
 
-    fn remove_member(&mut self, account_id: u32) {
-        let Some(id) = self.squad_of.remove(&account_id) else {
-            return;
-        };
-        let Some(squad) = self.squads.get_mut(&id) else {
-            return;
-        };
-        squad.members.retain(|member| *member != account_id);
-        Self::changed(squad);
-        // A squad of one is no squad.
-        if squad.members.len() < 2 {
-            for member in std::mem::take(&mut squad.members) {
-                self.squad_of.remove(&member);
+    /// The squad `commander` commands.
+    fn commanded(&mut self, commander: u32) -> Result<&mut Squad, SquadError> {
+        let squad = self.squad_mut(commander).ok_or(SquadError::NotInASquad)?;
+        if squad.commander() != commander {
+            return Err(SquadError::NotCommander);
+        }
+        Ok(squad)
+    }
+
+    fn add(&mut self, commander: u32, member: u32) -> Result<Vec<Action>, SquadError> {
+        if !self.accepted.contains(&(commander, member)) {
+            return Err(SquadError::NotInvited);
+        }
+        if self.squad_of.contains_key(&member) {
+            return Err(SquadError::InASquad);
+        }
+        if let Some(squad) = self.squad_mut(commander) {
+            let not_commander = squad.commander() != commander;
+            // A squad is a pair, full. Of two invites accepted at once only
+            // the first is added; the other is used up: its place is gone.
+            if not_commander {
+                return Err(SquadError::NotCommander);
             }
-            self.squads.remove(&id);
+            self.accepted.remove(&(commander, member));
+            return Err(SquadError::Full);
+        }
+        self.accepted.remove(&(commander, member));
+        self.next_id += 1;
+        let id = self.next_id;
+        self.squads.insert(
+            id,
+            Squad {
+                id,
+                commander: Member::here(commander),
+                soldier: Member::here(member),
+                revision: 1,
+            },
+        );
+        self.squad_of.insert(commander, id);
+        self.squad_of.insert(member, id);
+        Ok(vec![Action::Tell(commander), Action::Tell(member)])
+    }
+
+    /// The squad ends, `by` leaving it or taken out: both its members are in
+    /// none, and both games are told.
+    fn end(&mut self, id: u32, by: u32) -> Vec<Action> {
+        let Some(squad) = self.squads.remove(&id) else {
+            return Vec::new();
+        };
+        let mut actions = vec![Action::Ended { squad: id, by }];
+        for account_id in squad.members() {
+            self.squad_of.remove(&account_id);
+            actions.push(Action::Tell(account_id));
+        }
+        actions
+    }
+
+    /// A member's own game moved: its presence, or it leaves.
+    fn game_event(&mut self, account_id: u32, event: GameEvent) -> Result<Vec<Action>, SquadError> {
+        let squad = self.squad_mut(account_id).ok_or(SquadError::NotInASquad)?;
+        let id = squad.id;
+        let member = squad
+            .member_mut(account_id)
+            .expect("a squad has the members that point to it");
+        match member.presence.next(event) {
+            None => Ok(self.end(id, account_id)),
+            Some(presence) if presence == member.presence => Ok(Vec::new()),
+            Some(presence) => {
+                member.presence = presence;
+                squad.revision += 1;
+                Ok(squad.members().map(Action::Tell).to_vec())
+            }
         }
     }
 }
 
 impl Squads {
-    /// `invited` accepted `inviter`'s invite: `inviter` may now add it.
-    pub fn invite_accepted(&self, inviter: u32, invited: u32) {
-        self.inner.locked().accepted.insert((inviter, invited));
+    /// The one way the squads change. The accounts it tells are kept until
+    /// the lobby takes them ([`Self::take_to_tell`]).
+    pub(crate) fn apply(&self, event: Event) -> Result<Vec<Action>, SquadError> {
+        let mut inner = self.inner.locked();
+        let actions = inner.apply(event)?;
+        for action in &actions {
+            if let Action::Tell(account_id) = action {
+                inner.to_tell.insert(*account_id);
+            }
+        }
+        Ok(actions)
+    }
+
+    /// The accounts whose squad changed since the last call: each one's
+    /// game, if it is in the lobby, is sent its squad as it is now.
+    pub fn take_to_tell(&self) -> HashSet<u32> {
+        std::mem::take(&mut self.inner.locked().to_tell)
     }
 
     /// Whether `invited` accepted an invite from `inviter` that is not used yet.
     pub fn has_accepted(&self, inviter: u32, invited: u32) -> bool {
         self.inner.locked().accepted.contains(&(inviter, invited))
-    }
-
-    /// `2A 02`: `commander` adds `member`, who accepted its invite. A player
-    /// in no squad starts one and commands it.
-    pub fn add(&self, commander: u32, member: u32) -> Result<Squad, SquadError> {
-        let mut inner = self.inner.locked();
-        if !inner.accepted.contains(&(commander, member)) {
-            return Err(SquadError::NotInvited);
-        }
-        if inner.squad_of.contains_key(&member) {
-            return Err(SquadError::InASquad);
-        }
-        if let Some(squad) = inner.squad_mut(commander) {
-            if squad.commander() != commander {
-                return Err(SquadError::NotCommander);
-            }
-            // Checked under the lock: of two invites accepted at once,
-            // only the first is added. The other is used up: its place is
-            // gone.
-            if squad.members.len() >= MAX_SQUAD_MEMBERS {
-                inner.accepted.remove(&(commander, member));
-                return Err(SquadError::Full);
-            }
-        }
-        inner.accepted.remove(&(commander, member));
-        let id = match inner.squad_of.get(&commander) {
-            Some(id) => *id,
-            None => {
-                inner.next_id += 1;
-                let id = inner.next_id;
-                inner.squads.insert(
-                    id,
-                    Squad {
-                        id,
-                        members: vec![commander],
-                        ready: Vec::new(),
-                        revision: 0,
-                    },
-                );
-                inner.squad_of.insert(commander, id);
-                id
-            }
-        };
-        inner.squad_of.insert(member, id);
-        let squad = inner.squads.get_mut(&id).expect("the squad was just found");
-        squad.members.push(member);
-        Inner::changed(squad);
-        Ok(squad.clone())
-    }
-
-    /// `2A 04`: the player leaves. A commander leaving hands the squad to the
-    /// next member.
-    pub fn leave(&self, account_id: u32) -> Result<(), SquadError> {
-        let mut inner = self.inner.locked();
-        if !inner.squad_of.contains_key(&account_id) {
-            return Err(SquadError::NotInASquad);
-        }
-        inner.remove_member(account_id);
-        Ok(())
-    }
-
-    /// `2A 03`: the commander drops a member.
-    pub fn drop_member(&self, commander: u32, member: u32) -> Result<(), SquadError> {
-        let mut inner = self.inner.locked();
-        let squad = inner.squad_mut(commander).ok_or(SquadError::NotInASquad)?;
-        if squad.commander() != commander {
-            return Err(SquadError::NotCommander);
-        }
-        if member == commander || !squad.members.contains(&member) {
-            return Err(SquadError::NotInASquad);
-        }
-        inner.remove_member(member);
-        Ok(())
-    }
-
-    /// `2A 01`: the commander disbands the squad.
-    pub fn disband(&self, commander: u32) -> Result<(), SquadError> {
-        let mut inner = self.inner.locked();
-        let squad = inner.squad_mut(commander).ok_or(SquadError::NotInASquad)?;
-        if squad.commander() != commander {
-            return Err(SquadError::NotCommander);
-        }
-        let id = squad.id;
-        if let Some(squad) = inner.squads.remove(&id) {
-            for member in squad.members {
-                inner.squad_of.remove(&member);
-            }
-        }
-        Ok(())
     }
 
     /// The player's squad as it is now.
@@ -230,32 +383,15 @@ impl Squads {
         self.of(account_id)?.mate_of(account_id)
     }
 
-    /// Whether the player's squad takes nobody more. A player in no squad
-    /// would start one.
+    /// Whether the player's squad takes nobody more: it is in one (a pair).
+    /// A player in no squad would start one.
     pub fn is_full(&self, account_id: u32) -> bool {
-        self.of(account_id)
-            .is_some_and(|squad| squad.members.len() >= MAX_SQUAD_MEMBERS)
+        self.inner.locked().squad_of.contains_key(&account_id)
     }
 
     /// Whether there is no squad at all.
     pub fn is_empty(&self) -> bool {
         self.inner.locked().squads.is_empty()
-    }
-
-    /// Play (ready) or leaving the queue (not ready). Returns the squad, or
-    /// `None` for a player in no squad.
-    pub fn set_ready(&self, account_id: u32, ready: bool) -> Option<Squad> {
-        let mut inner = self.inner.locked();
-        let squad = inner.squad_mut(account_id)?;
-        if squad.is_ready(account_id) != ready {
-            if ready {
-                squad.ready.push(account_id);
-            } else {
-                squad.ready.retain(|member| *member != account_id);
-            }
-            squad.revision += 1;
-        }
-        Some(squad.clone())
     }
 }
 
@@ -267,26 +403,76 @@ mod tests {
     const B: u32 = 20;
     const C: u32 = 30;
     const D: u32 = 40;
+    const M: u32 = 0x123;
 
-    fn squad_of(squads: &Squads, members: &[u32]) -> Squad {
-        let mut squad = None;
-        for member in &members[1..] {
-            squads.invite_accepted(members[0], *member);
-            squad = Some(squads.add(members[0], *member).unwrap());
+    fn pair(squads: &Squads, commander: u32, member: u32) -> Squad {
+        let invite = Event::InviteAccepted {
+            inviter: commander,
+            invited: member,
+        };
+        squads.apply(invite).unwrap();
+        squads.apply(Event::Add { commander, member }).unwrap();
+        squads.of(commander).unwrap()
+    }
+
+    fn presence(squads: &Squads, account_id: u32) -> Presence {
+        let squad = squads.of(account_id).unwrap();
+        [squad.commander, squad.soldier]
+            .into_iter()
+            .find(|member| member.account_id == account_id)
+            .unwrap()
+            .presence
+    }
+
+    /// Every presence under every game event of its own member.
+    #[test]
+    fn a_members_presence_under_each_event() {
+        use GameEvent::*;
+        use Presence::*;
+        let other = M + 1;
+        let table = [
+            (Here, Gone { seat: Some(M) }, Some(SeatHeld { match_id: M })),
+            (Here, Gone { seat: None }, None),
+            (Here, Back, Some(Here)),
+            (Here, MatchEnded { match_id: M }, Some(Here)),
+            (
+                SeatHeld { match_id: M },
+                Gone { seat: None },
+                Some(SeatHeld { match_id: M }),
+            ),
+            (
+                SeatHeld { match_id: M },
+                Gone { seat: Some(M) },
+                Some(SeatHeld { match_id: M }),
+            ),
+            (SeatHeld { match_id: M }, Back, Some(Here)),
+            (
+                SeatHeld { match_id: M },
+                MatchEnded { match_id: other },
+                Some(SeatHeld { match_id: M }),
+            ),
+            (SeatHeld { match_id: M }, MatchEnded { match_id: M }, None),
+        ];
+        for (from, event, to) in table {
+            assert_eq!(from.next(event), to, "{from:?} on {event:?}");
         }
-        squad.unwrap()
     }
 
     #[test]
     fn only_an_accepted_invite_adds_a_player() {
         let squads = Squads::default();
-        assert_eq!(squads.add(A, B), Err(SquadError::NotInvited));
-        squads.invite_accepted(A, B);
-        let squad = squads.add(A, B).unwrap();
-        assert_eq!(squad.members, vec![A, B]);
+        let add = Event::Add {
+            commander: A,
+            member: B,
+        };
+        assert_eq!(squads.apply(add), Err(SquadError::NotInvited));
+        let squad = pair(&squads, A, B);
+        assert_eq!(squad.members(), [A, B]);
         assert_eq!(squads.of(B).unwrap().commander(), A);
-        // The invite is used up.
+        // The invite is used up, and both games are told.
         assert!(!squads.has_accepted(A, B));
+        assert_eq!(squads.take_to_tell(), HashSet::from([A, B]));
+        assert!(squads.take_to_tell().is_empty());
     }
 
     #[test]
@@ -294,85 +480,243 @@ mod tests {
         let squads = Squads::default();
         assert!(!squads.is_full(A));
         // Two invites accepted at once: the first added gets the place.
-        squads.invite_accepted(A, B);
-        squads.invite_accepted(A, C);
-        assert_eq!(squads.add(A, B).unwrap().members, vec![A, B]);
+        for invited in [B, C] {
+            let invite = Event::InviteAccepted {
+                inviter: A,
+                invited,
+            };
+            squads.apply(invite).unwrap();
+        }
+        let add = |member| {
+            squads.apply(Event::Add {
+                commander: A,
+                member,
+            })
+        };
+        add(B).unwrap();
         assert!(squads.is_full(A) && squads.is_full(B));
         assert_eq!(squads.mate_of(A), Some(B));
         assert_eq!(squads.mate_of(B), Some(A));
-        assert_eq!(squads.add(A, C), Err(SquadError::Full));
+        assert_eq!(add(C), Err(SquadError::Full));
         assert_eq!(squads.of(C), None);
         // That invite is used up: a place freed later does not take C.
         assert!(!squads.has_accepted(A, C));
-        squads.leave(B).unwrap();
-        assert_eq!(squads.add(A, C), Err(SquadError::NotInvited));
-        assert!(!squads.is_full(A));
+        squads.apply(Event::Leave { account_id: B }).unwrap();
+        assert_eq!(add(C), Err(SquadError::NotInvited));
         assert!(squads.is_empty());
     }
 
     #[test]
     fn two_invites_added_from_two_threads_make_one_squad_of_two() {
         let squads = std::sync::Arc::new(Squads::default());
-        squads.invite_accepted(A, B);
-        squads.invite_accepted(A, C);
+        for invited in [B, C] {
+            let invite = Event::InviteAccepted {
+                inviter: A,
+                invited,
+            };
+            squads.apply(invite).unwrap();
+        }
         let adds: Vec<_> = [B, C]
             .into_iter()
             .map(|member| {
                 let squads = squads.clone();
-                std::thread::spawn(move || squads.add(A, member))
+                std::thread::spawn(move || {
+                    squads.apply(Event::Add {
+                        commander: A,
+                        member,
+                    })
+                })
             })
             .collect();
         let results: Vec<_> = adds.into_iter().map(|add| add.join().unwrap()).collect();
         assert_eq!(results.iter().filter(|result| result.is_ok()).count(), 1);
         assert!(results.contains(&Err(SquadError::Full)));
-        assert_eq!(squads.of(A).unwrap().members.len(), 2);
+        assert!(squads.of(A).is_some());
     }
 
     #[test]
-    fn only_the_commander_adds_and_drops() {
+    fn only_the_commander_adds_drops_and_disbands() {
         let squads = Squads::default();
-        squad_of(&squads, &[A, B]);
-        squads.invite_accepted(B, C);
-        assert_eq!(squads.add(B, C), Err(SquadError::NotCommander));
-        assert_eq!(squads.drop_member(B, A), Err(SquadError::NotCommander));
-        squads.invite_accepted(D, B);
-        assert_eq!(squads.add(D, B), Err(SquadError::InASquad));
+        pair(&squads, A, B);
+        let invite = Event::InviteAccepted {
+            inviter: B,
+            invited: C,
+        };
+        squads.apply(invite).unwrap();
+        let refused = [
+            (
+                Event::Add {
+                    commander: B,
+                    member: C,
+                },
+                SquadError::NotCommander,
+            ),
+            (
+                Event::Drop {
+                    commander: B,
+                    member: A,
+                },
+                SquadError::NotCommander,
+            ),
+            (Event::Disband { commander: B }, SquadError::NotCommander),
+            (
+                Event::Drop {
+                    commander: A,
+                    member: A,
+                },
+                SquadError::NotInASquad,
+            ),
+            (
+                Event::Drop {
+                    commander: A,
+                    member: C,
+                },
+                SquadError::NotInASquad,
+            ),
+        ];
+        for (event, error) in refused {
+            assert_eq!(squads.apply(event), Err(error), "{event:?}");
+        }
+        let invite = Event::InviteAccepted {
+            inviter: D,
+            invited: B,
+        };
+        squads.apply(invite).unwrap();
+        let add = Event::Add {
+            commander: D,
+            member: B,
+        };
+        assert_eq!(squads.apply(add), Err(SquadError::InASquad));
+        assert_eq!(squads.of(A).unwrap().members(), [A, B]);
     }
 
+    /// Each way a squad ends ends it for both, and tells both games.
     #[test]
-    fn a_member_leaving_ends_the_pair() {
+    fn a_squad_ends_for_both_and_both_are_told() {
+        let ends = [
+            Event::Leave { account_id: B },
+            Event::Leave { account_id: A },
+            Event::SignedOut { account_id: B },
+            Event::LeftMatch { account_id: B },
+            Event::Drop {
+                commander: A,
+                member: B,
+            },
+            Event::Disband { commander: A },
+            // Gone outside a match (the owner's of 2026-11-29).
+            Event::Gone {
+                account_id: A,
+                seat: None,
+            },
+        ];
+        for event in ends {
+            let squads = Squads::default();
+            let id = pair(&squads, A, B).id;
+            squads.take_to_tell();
+            let actions = squads.apply(event).unwrap();
+            assert!(matches!(actions[0], Action::Ended { squad, .. } if squad == id));
+            assert_eq!(squads.of(A), None, "{event:?}");
+            assert_eq!(squads.of(B), None, "{event:?}");
+            assert_eq!(squads.take_to_tell(), HashSet::from([A, B]), "{event:?}");
+        }
+    }
+
+    /// Events of a player in no squad change nothing.
+    #[test]
+    fn a_player_in_no_squad_is_refused_or_left_alone() {
         let squads = Squads::default();
-        squad_of(&squads, &[A, B]);
-        squads.leave(A).unwrap();
+        pair(&squads, A, B);
+        squads.take_to_tell();
+        let events = [
+            Event::Leave { account_id: C },
+            Event::SignedOut { account_id: C },
+            Event::LeftMatch { account_id: C },
+            Event::Disband { commander: C },
+            Event::Drop {
+                commander: C,
+                member: A,
+            },
+            Event::Gone {
+                account_id: C,
+                seat: None,
+            },
+            Event::Back { account_id: C },
+        ];
+        for event in events {
+            assert_eq!(
+                squads.apply(event),
+                Err(SquadError::NotInASquad),
+                "{event:?}"
+            );
+        }
+        assert_eq!(
+            squads.apply(Event::MatchEnded { match_id: M }),
+            Ok(Vec::new())
+        );
+        assert_eq!(squads.of(A).unwrap().members(), [A, B]);
+        assert!(squads.take_to_tell().is_empty());
+    }
+
+    /// The owner's of 2026-11-29: a game gone from its match stays in its
+    /// squad, and its mate's game is told it is gone; it leaves only when
+    /// that match ends.
+    #[test]
+    fn a_game_gone_stays_until_the_match_it_was_gone_from_ends() {
+        let squads = Squads::default();
+        pair(&squads, A, B);
+        squads.take_to_tell();
+        let gone = Event::Gone {
+            account_id: A,
+            seat: Some(M),
+        };
+        squads.apply(gone).unwrap();
+        assert_eq!(presence(&squads, A), Presence::SeatHeld { match_id: M });
+        assert_eq!(squads.take_to_tell(), HashSet::from([A, B]));
+        // Found gone again: nothing new to tell.
+        assert_eq!(squads.apply(gone), Ok(Vec::new()));
+        // Another match's end is not its.
+        squads.apply(Event::MatchEnded { match_id: M + 1 }).unwrap();
+        assert!(squads.of(B).is_some());
+        let actions = squads.apply(Event::MatchEnded { match_id: M }).unwrap();
+        assert!(actions.contains(&Action::Ended { squad: 1, by: A }));
         assert_eq!(squads.of(B), None);
-        squad_of(&squads, &[B, C]);
-        squads.drop_member(B, C).unwrap();
-        assert_eq!(squads.of(B), None);
-        assert_eq!(squads.of(C), None);
+        assert_eq!(squads.take_to_tell(), HashSet::from([A, B]));
     }
 
     #[test]
-    fn disbanding_frees_everyone() {
+    fn a_game_back_before_the_end_keeps_its_squad() {
         let squads = Squads::default();
-        squad_of(&squads, &[A, B]);
-        assert_eq!(squads.disband(B), Err(SquadError::NotCommander));
-        squads.disband(A).unwrap();
-        assert!([A, B].iter().all(|member| squads.of(*member).is_none()));
+        pair(&squads, A, B);
+        let gone = Event::Gone {
+            account_id: B,
+            seat: Some(M),
+        };
+        squads.apply(gone).unwrap();
+        squads.apply(Event::Back { account_id: B }).unwrap();
+        assert_eq!(presence(&squads, B), Presence::Here);
+        squads.apply(Event::MatchEnded { match_id: M }).unwrap();
+        assert_eq!(squads.of(A).unwrap().members(), [A, B]);
     }
 
+    /// Both gone from one match: the squad ends once, at its end.
     #[test]
-    fn both_ready_and_a_change_unreadies() {
+    fn both_gone_from_one_match_end_it_once() {
         let squads = Squads::default();
-        squad_of(&squads, &[A, B]);
-        squads.set_ready(B, true);
-        assert!(!squads.of(A).unwrap().all_ready());
-        let squad = squads.set_ready(A, true).unwrap();
-        assert!(squad.all_ready());
-        squads.leave(B).unwrap();
-        assert_eq!(squads.of(A), None);
-        squad_of(&squads, &[A, C]);
-        let squad = squads.of(A).unwrap();
-        assert!(squad.ready.is_empty());
-        assert_eq!(squads.set_ready(D, true), None);
+        pair(&squads, A, B);
+        for account_id in [A, B] {
+            squads
+                .apply(Event::Gone {
+                    account_id,
+                    seat: Some(M),
+                })
+                .unwrap();
+        }
+        let actions = squads.apply(Event::MatchEnded { match_id: M }).unwrap();
+        let ended = actions
+            .iter()
+            .filter(|action| matches!(action, Action::Ended { .. }))
+            .count();
+        assert_eq!(ended, 1);
+        assert!(squads.is_empty());
     }
 }

@@ -34,6 +34,15 @@ try {
     await send('browsingContext.navigate', {context, url: base + path, wait: 'complete'});
     await evaluate('document.fonts.ready.then(() => new Promise(resolve => requestAnimationFrame(resolve)))');
   }
+  // Whether the picture at `selector` is drawn within 5 s: a file now, it loads after the chooser
+  // shows it (the chooser may draw its button again meanwhile).
+  function drawn(selector) {
+    return evaluate(`new Promise(resolve => { const end = Date.now() + 5000; (function poll() {
+      const image = document.querySelector(${JSON.stringify(selector)});
+      if (image && image.complete && image.naturalWidth > 0) return resolve(true);
+      if (Date.now() > end) return resolve(false);
+      setTimeout(poll, 50); })(); })`);
+  }
   async function screenshot(name) {
     await evaluate(`Promise.all([...document.querySelectorAll('img[src]')]
       .filter(e => e.getBoundingClientRect().top < innerHeight && e.getBoundingClientRect().bottom > 0)
@@ -49,9 +58,31 @@ try {
   const visible = "[...document.querySelectorAll('.weapon')].filter(e => !e.hidden)";
   await send('browsingContext.setViewport', {context, viewport: {width: 1440, height: 1000}, devicePixelRatio: 1});
   await navigate('/wiki');
-  assert.equal(await evaluate("document.querySelector('.wiki-link').pathname"), '/wiki/weapons');
-  assert.equal(await evaluate("[...document.querySelectorAll('.wiki-link')][1].pathname"), '/wiki/simulators');
+  assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('.wiki-link')].map(a => a.pathname))")), [
+    '/wiki/skills', '/wiki/weapons', '/wiki/equipment', '/wiki/modifiers', '/wiki/supplies', '/wiki/camouflages',
+    '/wiki/decals',
+    '/wiki/modes', '/wiki/maps', '/wiki/artefacts', '/wiki/quests', '/wiki/calculator', '/wiki/simulators']);
+  // Every tile has its picture, drawn under the real CSP (lazy ones once scrolled to), in one box size.
+  assert.deepEqual(JSON.parse(await evaluate(`(async () => {
+    window.scrollTo(0, document.body.scrollHeight);
+    await Promise.all([...document.images].map(i => i.decode().catch(() => {})));
+    window.scrollTo(0, 0);
+    return JSON.stringify([...document.querySelectorAll('.wiki-pic')].flatMap(box => {
+      const img = box.querySelector('img'), drawn = box.querySelector('svg,.glyph');
+      return (img ? img.naturalWidth > 0 : drawn?.getBoundingClientRect().width > 0) ? [] : [box.textContent];
+    }).concat(new Set([...document.querySelectorAll('.wiki-pic')].map(box => box.offsetHeight)).size === 1 ? [] : ['box sizes differ']));
+  })()`)), []);
   await screenshot('wiki');
+  // The Maps tile's picture comes at twice the size for a screen of twice the density.
+  await send('browsingContext.setViewport', {context, viewport: {width: 1440, height: 1000}, devicePixelRatio: 2});
+  await navigate('/wiki');
+  assert.match(await evaluate(`(async () => {
+    const img = document.querySelector('.wiki-link[href^="/wiki/maps"] img');
+    img.scrollIntoView();
+    await img.decode();
+    return img.currentSrc;
+  })()`), /\/tiles\/maps@2x\.webp\?v=/);
+  await send('browsingContext.setViewport', {context, viewport: {width: 1440, height: 1000}, devicePixelRatio: 1});
   await navigate('/wiki/weapons');
   await evaluate("window.pageErrors=[];addEventListener('error',event=>pageErrors.push(event.message))");
   const total = await evaluate("document.querySelectorAll('.weapon').length");
@@ -70,7 +101,7 @@ try {
   await evaluate("document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))");
   assert.equal(await evaluate("document.querySelector('#compare-a').value"), 'wpn_ak_74m');
   assert.equal(await evaluate("document.activeElement.id"), 'compare-a-btn');
-  assert.equal(await evaluate("document.querySelector('#compare-a-btn img').naturalWidth > 0"), true);
+  assert.equal(await drawn('#compare-a-btn img'), true);
   await evaluate("document.querySelector('#compare-b-btn').click();document.activeElement.value='PM';document.activeElement.dispatchEvent(new Event('input'));document.querySelector('#compare-b-wpn_pm').click()");
   assert.ok((await evaluate("document.querySelector('#compare-simulate').search")).includes('a=wpn_ak_74m&b=wpn_pm'), 'the chooser updates the stats and the simulators link');
   assert.equal(await evaluate("new URLSearchParams(location.search).get('b')"), 'wpn_pm');
@@ -114,7 +145,7 @@ try {
   await navigate('/wiki/weapons#wpn_vityaz');
   const vityaz = stat => evaluate(`document.querySelector('#wpn_vityaz .weapon-details [data-stat=${stat}] dd').textContent`);
   assert.equal(await vityaz('bullet_damage'), '40');
-  assert.equal(await evaluate("document.querySelector('#wpn_vityaz-round-btn img').naturalWidth > 0"), true, 'the round chooser shows its icon');
+  assert.equal(await drawn('#wpn_vityaz-round-btn img'), true, 'the round chooser shows its icon');
   await evaluate("document.querySelector('#wpn_vityaz-round-btn').click()");
   assert.equal(await evaluate("[...document.querySelectorAll('#wpn_vityaz-round-list [role=option]')].filter(e => !e.hidden).length"), 3, 'only the weapon\'s rounds');
   await evaluate("document.querySelector('#wpn_vityaz-round-ammo_9x19p_7n31').click()");
@@ -365,17 +396,18 @@ try {
   await setRow(0, 'stance', 'walk');
   assert.equal(await parts(), '0.2° 10° 2° 30.2°', 'walking');
   // Every skill and modification at its strongest: the gloves' and the body
-  // armour's dispersion add up (−10% each), as the pieces' sum does.
+  // armour's dispersion add up (−10% each), as the pieces' sum does, and the
+  // weapon's Dispersion takes 10% off the base (0.2° -> 0.18°).
   for (const key of await rowKeys(0)) if (/^(skill|mod)-/.test(key)) await strongest(0, key);
   await setRow(0, 'arms', '2');
   const hipAll = await parts();
-  assert.equal(hipAll, `0.2° ${+((10 * .76 + 10 * .4) * .8).toFixed(2)}° 1.6° ${+(0.2 + (10 * .76 + 10 * .4) * .8 + 20).toFixed(2)}°`, 'walking from the hip with all of them');
+  assert.equal(hipAll, `0.18° ${+((10 * .76 + 10 * .4) * .8).toFixed(2)}° 1.6° ${+(0.18 + (10 * .76 + 10 * .4) * .8 + 20).toFixed(2)}°`, 'walking from the hip with all of them');
   await setRow(0, 'aim', 'aiming');
-  assert.equal(await parts(), `0.2° ${+((10 * .88 + 10 * .4) * .8).toFixed(2)}° 1.6° ${+(0.2 + (10 * .88 + 10 * .4) * .8 + 20).toFixed(2)}°`, 'aiming in: the aimed values, no Accuracy');
+  assert.equal(await parts(), `0.18° ${+((10 * .88 + 10 * .4) * .8).toFixed(2)}° 1.6° ${+(0.18 + (10 * .88 + 10 * .4) * .8 + 20).toFixed(2)}°`, 'aiming in: the aimed values, no Accuracy');
   await setRow(0, 'aim', 'aimed');
   for (const stance of ['idle', 'walk', 'crouch', 'crouch_walk', 'run', 'jump']) {
     await setRow(0, 'stance', stance);
-    assert.equal(await parts(), '0.2° 0° 0° 0.2°', `fully aimed, ${stance}: the base only, whatever else`);
+    assert.equal(await parts(), '0.18° 0° 0° 0.18°', `fully aimed, ${stance}: the base only, whatever else`);
   }
   await evaluate("document.querySelector('#recoil-sim .sim-last').click()");
   await screenshot('simulators-aimed');
@@ -389,7 +421,7 @@ try {
     };
     const [a0, b0] = await ups();
     assert.equal(a0, b0, 'the same weapon and setup, the same climb');
-    assert.match(await evaluate("[...document.querySelectorAll('.sim-setup[data-side=\"1\"] .gmrow[data-key=\"mod-9-weapon\"] .gstep')].map(b=>b.textContent).join()"), /^−2%,.*,−10%$/, 'the five strengths, no defect');
+    assert.match(await evaluate("[...document.querySelectorAll('.sim-setup[data-side=\"1\"] .gmrow[data-key=\"mod-9-weapon\"] .gstep')].map(b=>b.textContent).join()"), /^(−\d+%,)+−10%$/, 'its strengths, no defect');
     await strongest(1, 'mod-9-weapon');
     const [a1, weapon] = await ups();
     assert.ok(a1 === a0 && weapon < b0, `the weapon's modification lowers B's climb only (${weapon} < ${b0})`);
@@ -404,6 +436,26 @@ try {
     assert.equal(await parts(), '0.2° 0° 0° 0.2° 0.2° 0° 0° 0.2°', 'recoil leaves the spread');
     await setRow(0, 'aim', 'hip');
     assert.equal(await parts(), '0.2° 5° 2° 25.2° 0.2° 0° 0° 0.2°', 'A\'s aim is A\'s');
+    // The weapon's Dispersion (2020..2024, dispersion/base_dispersion x
+    // max(0, 1 + sum)): its own row, its three strengths (2022..2024 since the
+    // three grades of 2026-12-04; a calculator built from earlier data has five),
+    // the base spread alone.
+    const dispersion = 'mod-3-weapon';
+    assert.equal(await evaluate(`document.querySelector('${row(1, dispersion)} .glabel').firstChild.textContent`), 'Dispersion, weapons:', 'the game\'s name, the weapon\'s row');
+    assert.ok((await evaluate(`document.querySelector('${row(1, dispersion)} .glabel').textContent`)).includes('all of the spread fully aimed'), 'its card says what it scales');
+    assert.match(await evaluate(`[...document.querySelectorAll('${row(1, dispersion)} .gstep')].map(b=>b.textContent).join()`), /^(−2%,−4%,)?−6%,−8%,−10%$/, 'its strengths');
+    await strongest(1, dispersion);
+    assert.equal(await parts(), '0.2° 5° 2° 25.2° 0.18° 0° 0° 0.18°', 'fully aimed, B\'s whole spread −10%; A\'s as it was');
+    await setRow(1, 'aim', 'hip');
+    assert.equal(await parts(), '0.2° 5° 2° 25.2° 0.18° 5° 2° 25.18°', 'from the hip, the base alone: the stance\'s and a shot\'s parts as they were');
+    await setRow(1, dispersion, '2022');
+    assert.equal(await parts(), '0.2° 5° 2° 25.2° 0.19° 5° 2° 25.19°', '−6%: 0.188°');
+    const [, climbWith] = await ups();
+    await clearRow(1, dispersion);
+    const [, climb] = await ups();
+    assert.equal(climbWith, climb, 'the base spread leaves the kick');
+    await setRow(1, 'aim', 'aimed');
+    assert.equal(await parts(), '0.2° 5° 2° 25.2° 0.2° 0° 0° 0.2°', 'none chosen, the weapon\'s own');
     await screenshot('simulators-same-weapon');
   }
   // A row's card (what it does): on hover, keyboard focus or a tap.
@@ -435,8 +487,10 @@ try {
   assert.ok((await evaluate("document.querySelector('.sim-setup .gmrow[data-key=\"stance\"] .glabel').textContent")).startsWith('Положення'));
   await evaluate("document.querySelector('.sim-setup').scrollIntoView()");
   await screenshot('simulators-mobile-uk');
-  // At 360 px a tap opens a card inside the screen; a tap elsewhere closes it.
-  const cards = await evaluate("document.querySelectorAll('.sim-setup[data-side=\"0\"] .glabel.fxhint').length");
+  // At 360 px a tap opens a card inside the screen; a tap elsewhere closes it:
+  // the setup's rows and the custom gun's fields.
+  await evaluate("document.querySelector('.sim-setup[data-side=\"0\"] .sim-custom').open = true");
+  const cards =await evaluate("document.querySelectorAll('.sim-setup[data-side=\"0\"] .glabel.fxhint').length");
   assert.ok(cards >= 5, `a card per skill and modification (${cards})`);
   for (let i = 0; i < cards; i++) {
     const label = `document.querySelectorAll('.sim-setup[data-side="0"] .glabel.fxhint')[${i}]`;
@@ -536,8 +590,8 @@ try {
       assert.equal(await evaluate("JSON.stringify(pageErrors)"), '[]', `skills, ${lang}: no script errors`);
     }
   }
-  // The Maps tab in English and Russian: its words the server's (title, layers, views), a map,
-  // a mode, a view and a layer picked, nothing spilling, no script errors.
+  // The Maps tab in English and Russian: its words the server's (title, layers, views), a map's
+  // version, a map, a mode, a view and a layer picked, nothing spilling, no script errors.
   for (const width of [1280, 640]) {
     await send('browsingContext.setViewport', {context, viewport: {width, height: 900}, devicePixelRatio: 1});
     for (const [lang, title] of [['en', 'Maps'], ['ru', 'Карты']]) {
@@ -545,7 +599,11 @@ try {
       await evaluate("window.pageErrors=[];addEventListener('error',event=>pageErrors.push(event.message))");
       assert.equal(await evaluate("document.querySelector('#title').textContent"), title, `maps, ${lang}: its title`);
       const marks = () => evaluate("document.querySelectorAll('#map .mk').length");
-      await evaluate("[...document.querySelectorAll('#maps .chip')].at(-1).click()");
+      // Each map once, its versions inside it: a port's version picked keeps its map the current one.
+      assert.equal(await evaluate("document.querySelectorAll('#maps .place').length"), await evaluate("MAPS.groups.flatMap(g => g.places).length"), `maps, ${lang}: each map once`);
+      await evaluate("[...document.querySelectorAll('#maps .ver')].at(-1).click()");
+      assert.equal(await evaluate("document.querySelector('#maps .place[aria-current=true] .ver[aria-pressed=true]') === [...document.querySelectorAll('#maps .ver')].at(-1)"), true, `maps, ${lang}: a version picked`);
+      await evaluate("[...document.querySelectorAll('#maps .pick')].at(-1).click()");
       await evaluate("[...document.querySelectorAll('#modes .chip')].at(-1).click()");
       await evaluate("[...document.querySelectorAll('#views .chip')].at(-1).click()");
       const shown = await marks();
@@ -567,9 +625,32 @@ try {
       if (heading) assert.equal(await evaluate("document.querySelector('#h-result').textContent"), heading, `calculator, ${lang}: its words`);
       const result = () => evaluate("[...document.querySelectorAll('.big.num')].map(e => e.textContent).join(' | ')");
       const first = await result();
-      await evaluate("{const s=document.querySelector('#weapon');s.value=[...s.options].at(-1).value;s.dispatchEvent(new Event('change'))}");
-      await evaluate("{const d=document.querySelector('#dist');d.value='120';d.dispatchEvent(new Event('input'))}");
+      // Another weapon and distance than the page opened with: it keeps the last
+      // language's pick, so a fixed one would change nothing from the second on.
+      await evaluate("{const s=document.querySelector('#weapon');s.value=s.value==='wpn_svd'?'wpn_pm':'wpn_svd';s.dispatchEvent(new Event('change'))}");
+      await evaluate("{const d=document.querySelector('#dist');d.value=d.value==='120'?'30':'120';d.dispatchEvent(new Event('input'))}");
       assert.notEqual(await result(), first, `calculator, ${lang}: a weapon and a distance change the result`);
+      // The shot sequence: head + body, then "+ Add shot" gives a third row of its own (even
+      // after a shot that kills), its part picked; a row a bullet, one of them the kill.
+      const selects = () => evaluate("document.querySelectorAll('#seq select').length");
+      await evaluate("document.querySelectorAll('#seqpresets .chip')[0].click()");
+      assert.equal(await selects(), 2, `calculator, ${lang}: head + body is two shots`);
+      await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).click()");
+      assert.equal(await selects(), 3, `calculator, ${lang}: + Add shot adds a row`);
+      await evaluate("{const s=document.querySelectorAll('#seq select')[2];s.value='left_forearm';s.dispatchEvent(new Event('change'))}");
+      assert.equal(await evaluate("document.querySelectorAll('#seq select')[2].value"), 'left_forearm', `calculator, ${lang}: the added shot's part`);
+      assert.equal(await evaluate("document.querySelectorAll('#seq tbody tr')[2].cells[0].textContent"), '#3', `calculator, ${lang}: shots numbered`);
+      assert.ok(await evaluate("document.querySelectorAll('#seq tbody tr.kill').length") <= 1, `calculator, ${lang}: one killing shot at most`);
+      assert.ok(await evaluate("document.querySelectorAll('#seq tbody tr').length") <= 5, `calculator, ${lang}: five rows at most`);
+      // Five shots at most: "+ Add shot" stops there, and a longer list saved by an older page starts again at head + body.
+      for (let i = 0; i < 4; i++) await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).click()");
+      assert.equal(await selects(), 5, `calculator, ${lang}: five shots at most`);
+      assert.equal(await evaluate("[...document.querySelectorAll('#seqpresets .chip')].at(-1).disabled"), true, `calculator, ${lang}: + Add shot stops at five`);
+      await evaluate("localStorage.setItem('srp-dmg', JSON.stringify({...JSON.parse(localStorage.getItem('srp-dmg')), seq: Array(10).fill({part: 'front'})}))");
+      await navigate(`/wiki/calculator?lang=${lang}`);
+      await evaluate("window.pageErrors=[];addEventListener('error',event=>pageErrors.push(event.message))");
+      assert.equal(await selects(), 2, `calculator, ${lang}: a saved list of ten shots starts again`);
+      assert.deepEqual(JSON.parse(await evaluate("JSON.stringify([...document.querySelectorAll('#seq select')].map(s => s.value))")), ['brain', 'front'], `calculator, ${lang}: at head + body`);
       const spilled = JSON.parse(await evaluate(`JSON.stringify([...document.querySelectorAll('body *')].filter(e => e.offsetParent && !e.closest('.site, svg')
         && [...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim()) && getComputedStyle(e).overflow === 'visible'
         && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1).map(e => e.textContent.trim().slice(0, 40)))`));
@@ -578,7 +659,56 @@ try {
       assert.equal(await evaluate("JSON.stringify(pageErrors)"), '[]', `calculator, ${lang}: no script errors`);
     }
   }
-  console.log(`PASS: ${total} weapons; image choosers/search/keyboard/mobile, catalogue, full stat comparison, equality/neutral colors, same weapon, simulators: recoil step/scrub/reset, spread by aim, stance, skills, gloves and arms, recoil modifications, help lines (hover, keyboard, tap), EN/UK/RU, the list's columns in RU/DE, the skills' trees in EN/RU/DE/FI, the Maps tab in EN/RU, the calculator in EN/RU/DE, 360 px and CSP.`);
+  // The artefacts' power per activation in English and Ukrainian: the power row, each kind's
+  // table closed under the site's opener (the stats' Maps board's "▾", "▴" once open) until it
+  // opens it, a row an activation 0..10, the page no wider than a phone with every table open.
+  for (const width of [1280, 390]) {
+    await send('browsingContext.setViewport', {context, viewport: {width, height: 900}, devicePixelRatio: 1});
+    for (const [lang, heading] of [['en', 'Power per activation'], ['uk', 'Сила після активацій']]) {
+      await navigate(`/wiki/artefacts?lang=${lang}`);
+      assert.equal(await evaluate("document.querySelector('#wear h2').textContent"), heading, `artefacts, ${lang}: the power section`);
+      // A step an activation: its power at the standard rate, then with the Artifact-master (90%).
+      assert.equal(await evaluate("[...document.querySelectorAll('.wear-steps li:not(.wear-steps-head)')].slice(0, 4).map(li => [...li.querySelectorAll('b')].map(b => b.textContent).join('/')).join()"),
+        '100%/100%,80%/90%,64%/81%,51.2%/72.9%', `artefacts, ${lang}: the power steps, at both rates`);
+      const marks = () => evaluate("[...document.querySelectorAll('.wear-kind > summary.stats-opener')].map(s => getComputedStyle(s, '::after').content).join()");
+      assert.equal(await evaluate("document.querySelectorAll('.wear-kind > summary.stats-opener').length"), 3, `artefacts, ${lang}: a table a kind, each under an opener`);
+      assert.equal(await evaluate("document.querySelectorAll('.wear-kind[open]').length"), 0, `artefacts, ${lang}: closed`);
+      assert.equal(await marks(), '" ▾"," ▾"," ▾"', `artefacts, ${lang}: the openers' ▾`);
+      assert.equal(await evaluate("[...document.querySelectorAll('.wear-kind table')].every(t => !t.checkVisibility())"), true, `artefacts, ${lang}: the tables hidden`);
+      await evaluate("document.querySelectorAll('.wear-kind > summary').forEach(s => s.click())");
+      assert.equal(await marks(), '" ▴"," ▴"," ▴"', `artefacts, ${lang}: the openers' ▴ once open`);
+      assert.equal(await evaluate("[...document.querySelectorAll('.wear-kind[open] tbody')].every(b => b.rows.length === 11)"), true, `artefacts, ${lang}: 0..10 activations`);
+      assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"), true, `artefacts, ${lang} at ${width}: no sideways scroll`);
+      assert.equal(await evaluate("document.documentElement.innerHTML.includes('⟦')"), false, `artefacts, ${lang}: no place left`);
+      if (lang === 'en') await screenshot(`artefacts-${width}`);
+    }
+  }
+  // The camouflages and decals in English and Ukrainian: a card an item, each with its lobby icon
+  // drawn (every one, under the real CSP), a name and how it is got; the page no wider than a phone.
+  for (const width of [1280, 390]) {
+    await send('browsingContext.setViewport', {context, viewport: {width, height: 900}, devicePixelRatio: 1});
+    for (const page of ['camouflages', 'decals']) {
+      for (const lang of ['en', 'uk']) {
+        await navigate(`/wiki/${page}?lang=${lang}`);
+        const cards = await evaluate("document.querySelectorAll('.cosmetic').length");
+        assert.ok(cards > 10, `${page}, ${lang}: its cards`);
+        assert.deepEqual(JSON.parse(await evaluate(`(async () => {
+          const images = [...document.querySelectorAll('.cosmetic img')];
+          images.forEach(i => { i.loading = 'eager'; });
+          await Promise.all(images.map(i => i.decode().catch(() => {})));
+          return JSON.stringify([...document.querySelectorAll('.cosmetic')].filter(c => {
+            const img = c.querySelector('img');
+            return !img || !img.naturalWidth || !c.querySelector('b').textContent.trim() || (!c.closest('#drop') && !c.querySelector('small')?.textContent.trim());
+          }).map(c => c.id));
+        })()`)), [], `${page}, ${lang}: every card has its icon, name and (off Drops) way`);
+        assert.equal(await evaluate("document.querySelector('#where, .cosmetic-contents, .mode-rules') === null"), true, `${page}, ${lang}: the shelves alone`);
+        assert.equal(await evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1"), true, `${page}, ${lang} at ${width}: no sideways scroll`);
+        assert.equal(await evaluate("document.documentElement.innerHTML.includes('⟦')"), false, `${page}, ${lang}: no place left`);
+        if (lang === 'en') await screenshot(`${page}-${width}`);
+      }
+    }
+  }
+  console.log(`PASS: ${total} weapons; image choosers/search/keyboard/mobile, catalogue, full stat comparison, equality/neutral colors, same weapon, simulators: recoil step/scrub/reset, spread by aim, stance, skills, gloves and arms, recoil modifications, help lines (hover, keyboard, tap), EN/UK/RU, the list's columns in RU/DE, the skills' trees in EN/RU/DE/FI, the Maps tab in EN/RU, the calculator in EN/RU/DE, the artefacts' power tables in EN/UK, the camouflages' and decals' cards in EN/UK, 360 px and CSP.`);
   await send('session.end');
 } finally {
   await send('session.end').catch(() => {});

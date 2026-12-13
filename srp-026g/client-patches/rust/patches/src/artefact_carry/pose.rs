@@ -152,7 +152,7 @@ pub fn apply(bones: &DrawnBones<'_>, presentation: Presentation) -> Option<[f32;
     for (i, p) in changed[..count].iter().enumerate() {
         if bones.computed(i as u32) { bones.set(i as u32, matrix_of(*p)); }
     }
-    let hand = world.then(changed[right_hand]);
+    let hand = world.then(crate::observer_turn::attached_hand(bones, changed[right_hand]));
     // The model's base floats clear of the cupped fingers. Its orientation
     // follows the palm (including look pitch); only this model is scaled,
     // never the player, damage shapes, or the ground artefact.

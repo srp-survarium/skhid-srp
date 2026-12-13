@@ -1,8 +1,11 @@
 package survarium.controls
 {
+   import flash.display.DisplayObjectContainer;
+   import flash.display.InteractiveObject;
    import flash.display.MovieClip;
    import flash.display.Sprite;
    import flash.events.Event;
+   import flash.events.MouseEvent;
    import flash.text.StyleSheet;
    import flash.text.TextField;
    import flash.text.TextFieldAutoSize;
@@ -10,6 +13,7 @@ package survarium.controls
    import scaleform.clik.interfaces.IDataRenderer;
    import survarium.Util;
    import survarium.constants.Colors;
+   import survarium.data.BonusOrder;
    import survarium.item.ItemFactory;
    import survarium.item.ModificationRolls;
    import survarium.data.PropertiesDescriptor;
@@ -25,6 +29,7 @@ package survarium.controls
    import survarium.item.ModificationRolls;
    import survarium.data.LocalizationData;
    import survarium.upgrade.UpgradeWindow;
+   import survarium.upgrade.SightPlace;
    import survarium.constants.CosmeticSlot;
    import survarium.constants.ItemCategory;
    import survarium.constants.ItemPlace;
@@ -33,6 +38,12 @@ package survarium.controls
    
    public class ItemInfoRenderer extends Sprite implements IDataRenderer
    {
+
+      // The pointer came onto the card's bonus lines, and left them (its lines say on hover what
+      // they do: the lobby keeps the card while the pointer is on them, LobbyMenu.leaveItemHint).
+      public static const LINES_POINTED:String = "cardLinesPointed";
+
+      public static const LINES_LEFT:String = "cardLinesLeft";
       
       public var topBlackContainer:MovieClip;
       
@@ -133,6 +144,7 @@ package survarium.controls
          if(_detailsText == null && _details != null)
          {
             _detailsText = new ItemDetailsView();
+            _detailsText.mouseEnabled = _detailsText.mouseChildren = false;
             addChild(_detailsText);
          }
          if(_detailsText != null)
@@ -196,6 +208,55 @@ package survarium.controls
          this.criticalSeparator.visible = false;
          this.itemCompare.addEventListener(Event.RESIZE,this.layoutDetails);
          addChildAt(this._spr,5);
+         // Only the bonus lines take the pointer, each its explanation on hover (ModificationRolls.explain);
+         // the rest of the card lets it through to the rows and slots under it, as the whole card did.
+         mouseEnabled = false;
+         for(var i:int = 0; i < numChildren; i++)
+         {
+            var child:InteractiveObject = getChildAt(i) as InteractiveObject;
+            if(child == null || lineLists().indexOf(child) >= 0) continue;
+            child.mouseEnabled = false;
+            if(child is DisplayObjectContainer) (child as DisplayObjectContainer).mouseChildren = false;
+         }
+         for each(var lines:ButtonBarDynam in lineLists())
+         {
+            lines.addEventListener(MouseEvent.ROLL_OVER,this.linesPointed,false,0,true);
+            lines.addEventListener(MouseEvent.ROLL_OUT,this.linesLeft,false,0,true);
+            // A line is read, not pressed: no press reaches it (its bar would select it).
+            lines.addEventListener(MouseEvent.MOUSE_DOWN,this.noPress,true,0,true);
+         }
+      }
+
+      // The lists of bonus lines: built-in, rolled.
+      private function lineLists() : Array
+      {
+         return [this.defaultModifiersList,this.modifiersList];
+      }
+
+      private function linesPointed(e:MouseEvent) : void
+      {
+         dispatchEvent(new Event(LINES_POINTED));
+      }
+
+      private function linesLeft(e:MouseEvent) : void
+      {
+         dispatchEvent(new Event(LINES_LEFT));
+      }
+
+      private function noPress(e:MouseEvent) : void
+      {
+         e.stopPropagation();
+      }
+
+      // Whether the stage point (x, y) is on one of the card's bonus lines shown.
+      public function linesAt(x:Number, y:Number) : Boolean
+      {
+         if(stage == null) return false;
+         for each(var lines:ButtonBarDynam in lineLists())
+         {
+            if(lines.visible && lines.hitTestPoint(x,y,true)) return true;
+         }
+         return false;
       }
       
       protected function sortModifiers(regularModifiers:Array, defaultModifiers:Array) : void
@@ -231,21 +292,25 @@ package survarium.controls
                }
                defaultModifiers.push({
                   icon:icons.getIcon(stat.icon),
-                  label:words.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,share),ModificationRolls.style(description,stat.prop,share))
+                  label:words.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,share),ModificationRolls.style(description,stat.prop,share)),
+                  name:ModificationRolls.explain([{prop_id:stat.words}])
                });
             }
          }
+         // the built-in lines, {prop, entry}: the item's own, then what the skills add to it
+         var builtIn:Array = [];
          while(i < allModifiers.length)
          {
             modifier = allModifiers[i];
             modifierIcon = icons.getIcon(modifier.icon);
             entry = {
                icon:modifierIcon,
-               label:effects == null ? modifier.textValue : WeaponMovement.inMatch(_data,modifier,effects)
+               label:effects == null ? modifier.textValue : WeaponMovement.inMatch(_data,modifier,effects),
+               name:ModificationRolls.explain(modifier.props)
             };
             if(modifier.isDefault)
             {
-               defaultModifiers.push(entry);
+               builtIn.push({prop:int(modifier.props[0].prop_id),entry:entry});
             }
             else
             {
@@ -253,14 +318,40 @@ package survarium.controls
             }
             i++;
          }
-         // An oxygen tank: what Tank Pocket or Tank Depth adds, as a built-in bonus reads.
+         // An oxygen tank: what the tank skills add, as a built-in bonus reads.
          var names:PropertiesDescriptor = PropertiesDescriptor.getPropertiesDescriptor("properties");
          for each(var bonus:Object in MatchEffects.tankBonuses(_data))
          {
             var description:Object = names.getPropertyDescription(bonus.prop_id);
             if(description == null) continue;
-            defaultModifiers.push({icon:icons.getIcon(bonus.icon),label:description.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,bonus.value),ModificationRolls.style(description,bonus.prop_id,bonus.value))});
+            builtIn.push({prop:int(bonus.prop_id),entry:{icon:icons.getIcon(bonus.icon),label:description.prop_name + ": " + Util.styledChar(ModificationRolls.format(description,bonus.value),ModificationRolls.style(description,bonus.prop_id,bonus.value)),name:ModificationRolls.explain([bonus])}});
          }
+         for each(entry in inBonusOrder(builtIn))
+         {
+            defaultModifiers.push(entry);
+         }
+      }
+
+      // The entries of `lines` ({prop, entry}) in the one order of the built-in lines (BonusOrder),
+      // those of one property as they came. A line whose property has no row is an error: it is
+      // never drawn last (a skill's line went last so, 2026-11-23).
+      private static function inBonusOrder(lines:Array) : Array
+      {
+         var out:Array = [];
+         var placed:Object = {};
+         for each(var row:Object in BonusOrder.lines)
+         {
+            placed[row.prop] = true;
+            for each(var line:Object in lines)
+            {
+               if(line.prop == row.prop) out.push(line.entry);
+            }
+         }
+         for each(line in lines)
+         {
+            if(!placed[line.prop]) throw new Error("built-in line of property " + line.prop + ": no row in BonusOrder");
+         }
+         return out;
       }
       
       public function displayOrange(show:Boolean) : void
@@ -297,6 +388,12 @@ package survarium.controls
             {
                lines.push(LocalizationData.getName("scope_slot") + ": " + LocalizationData.getName("default_scope"));
             }
+            // the second sight with its side: "Second sight: <optic> (Left)"
+            module = UpgradeWindow.attachedIn(item,CosmeticSlot.SECOND_SIGHT);
+            if(Boolean(module))
+            {
+               lines.push(LocalizationData.getName("st_srp_second_sight") + ": " + module.name + " (" + LocalizationData.getName(SightPlace.labelKey(UpgradeWindow.secondSightSide(item))) + ")");
+            }
             module = UpgradeWindow.attachedIn(item,CosmeticSlot.MUZZLE);
             if(Boolean(module))
             {
@@ -309,12 +406,15 @@ package survarium.controls
             }
             return lines.length > 0 ? lines.join("\n") : null;
          }
-         if(item.category != ItemCategory.SCOPES)
+         // an item's own camouflage says its weapons or armour piece, as an attachment does (its
+         // description is the camouflages' common one, of vests and trousers)
+         var ownCamouflage:Boolean = item.category == ItemCategory.CAMOUFLAGES && UpgradeWindow.isOwnCamouflage(int(item.dictId));
+         if(item.category != ItemCategory.SCOPES && !ownCamouflage)
          {
             return null;
          }
          // a device's or a grip's stats are its bonus lines (sortModifiers), not its description's words
-         if(Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
+         if(!ownCamouflage && Boolean(item.itemDescription) && UpgradeWindow.attachmentStats(int(item.dictId)).length == 0)
          {
             hint = item.itemDescription;
          }
@@ -350,7 +450,7 @@ package survarium.controls
          }
          // not while the window is open for a weapon: what it lists fits that weapon (the owner, 2026-11-22)
          var inWindow:Boolean = Boolean(UpgradeWindow.instance) && UpgradeWindow.instance.visible && UpgradeWindow.hostDictId >= 0;
-         if(names.length > 0 && !inWindow)
+         if(names.length > 0 && (!inWindow || ownCamouflage))
          {
             hint += (hint.length > 0 ? "\n" : "") + LocalizationData.getName("can_be_installed_on") + ": " + names.join(", ");
          }
@@ -398,10 +498,11 @@ package survarium.controls
          {
             nameColor = Colors.LIGHT_GRAY;
          }
-         // Skhid: a golden item's name is gold, whatever its rank (golden_weapons.md, premium_armour.md)
+         // Skhid: a premium copy's name is its own colour, whatever its rank; gold is three rolled
+         // bonuses (golden_weapons.md, premium_armour.md)
          if(ItemFactory.isGolden(item.dictId))
          {
-            nameColor = Colors.GOLD;
+            nameColor = Colors.PREMIUM;
          }
          this.itemName.textField.textColor = nameColor;
          this.itemName.fittedText = item.name;

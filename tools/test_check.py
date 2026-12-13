@@ -162,6 +162,25 @@ class CheckRunner(unittest.TestCase):
         self.assertTrue(any(line.startswith('cached pass outside') for line in lines), lines)
         self.assertEqual(self.runs('o'), 4)
 
+    def test_checks_run_at_once_but_content_builds_one_at_a_time(self):
+        # Each check notes its start and end; slow ones overlap unless both build the content.
+        note = 'echo "{n} start $(date +%s.%N)" >> "$COUNTS/times"; sleep 1; echo "{n} end $(date +%s.%N)" >> "$COUNTS/times"'
+        rows = [f'{n}\t{n}/**{extra}\t{note.format(n=n)}' for n, extra in
+                (('p', ''), ('q', ''), ('c1', ' tools/checks/build_content.sh'), ('c2', ' tools/checks/build_content.sh'))]
+        self.write('tools/checks.tsv', 'name\tinputs\tcommand\n' + '\n'.join(rows) + '\n')
+        status, lines = self.check('p', 'q', 'c1', 'c2')
+        self.assertEqual(status, 0, lines)
+        times = {}
+        for line in (self.counts / 'times').read_text().splitlines():
+            name, what, at = line.split()
+            times[name, what] = float(at)
+
+        def overlap(a, b):
+            return times[a, 'start'] < times[b, 'end'] and times[b, 'start'] < times[a, 'end']
+        self.assertTrue(overlap('p', 'q'), times)
+        self.assertFalse(overlap('c1', 'c2'), times)
+        self.assertEqual(sum(line.startswith('ran pass ') for line in lines), 4, lines)
+
     def test_list(self):
         self.write('b/x', '2')
         status, lines = self.check('--list')

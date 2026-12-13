@@ -1,0 +1,20 @@
+name = "compound_sweep_stack"
+patch = 268
+
+[[hook]]
+site = "compound_sweep.enter"
+source = "compound_sweep_stack_026g.asm"
+symbol = "compound_sweep_enter"
+limit = 80
+
+[[hook]]
+site = "compound_sweep.spill"
+source = "compound_sweep_stack_026g.asm"
+symbol = "compound_sweep_spill"
+limit = 32
+
+[[hook]]
+site = "compound_sweep.done"
+source = "compound_sweep_stack_026g.asm"
+symbol = "compound_sweep_done"
+limit = 32

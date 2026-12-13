@@ -44,12 +44,7 @@ package survarium.buttons
       protected function updateContent() : void
       {
          var useMultiplier:Boolean;
-         if(_data.type == Reward.RATING)
-         {
-            this.icon.gotoAndStop(5);
-            this.icon.visible = true;
-         }
-         else if(_data.type == Reward.MONEY)
+         if(_data.type == Reward.MONEY)
          {
             // money is silver: there is no gold (the owner, 2026-11-08)
             this.icon.gotoAndStop(1);

@@ -30,7 +30,7 @@ use core::sync::atomic::{AtomicUsize, Ordering};
 use srp_validate::modules::{
     CodeScan, Entry, Exe, File, Found, Home, Module, Moment, Name, Over, PeMarks, Place, Rect, Region, Report, Unseen, START,
 };
-use srp_validate::executable::MAX_CODE;
+use srp_validate::executable::{MAX_CODE, MAX_FILE};
 
 /// kernel32's `MODULEENTRY32W` (32-bit: 1064 bytes).
 #[repr(C)]
@@ -327,6 +327,10 @@ fn code(kernel32: &Kernel32, bases: &Bases, mut each: impl FnMut(Found)) {
 /// any more.
 static WINDOW: AtomicUsize = AtomicUsize::new(0);
 
+pub(super) fn presented_window() -> Option<NonNull<c_void>> {
+    NonNull::new(WINDOW.load(Ordering::Relaxed) as *mut c_void)
+}
+
 /// render_output.present: the window the game is about to present to.
 pub fn presenting(ctx: &Context<'_>) {
     // SAFETY: the context is this site's: ESI the render output, alive in its own present.
@@ -445,7 +449,7 @@ impl<F: Source> Files<F> {
     fn step(&mut self, open: impl FnOnce(&Path) -> Option<F>) {
         let Some(slot) = self.slots.iter_mut().flatten().find(|slot| !matches!(slot.state, Reading::Done(_))) else { return };
         slot.state = match core::mem::replace(&mut slot.state, Reading::Done(File::Unread)) {
-            Reading::Waiting => open(&slot.path).map_or(Reading::Done(File::Unread), |file| Reading::of(Hashing::start(file))),
+            Reading::Waiting => open(&slot.path).map_or(Reading::Done(File::Unread), |file| Reading::of(Hashing::start(file, MAX_FILE))),
             Reading::Hashing(hashing) => Reading::of(hashing.step()),
             done @ Reading::Done(_) => done,
         };
@@ -505,7 +509,7 @@ fn windows_over(kernel32: &Kernel32, mut saw: impl FnMut(&Path, Place)) -> Resul
     const ROOT: u32 = 2;
     const GWL_EXSTYLE: u32 = -20i32 as u32;
     const CLASS: usize = 64;
-    let presented = NonNull::new(WINDOW.load(Ordering::Relaxed) as *mut c_void).ok_or(Unseen::NoWindow)?;
+    let presented = presented_window().ok_or(Unseen::NoWindow)?;
     // SAFETY: GetModuleHandleA and GetProcAddress (the exe's imports), NUL-terminated names; the
     // exe imports user32, so it is loaded and never unloaded.
     let function = |name: &CStr| unsafe {

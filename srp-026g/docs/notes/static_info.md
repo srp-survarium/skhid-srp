@@ -298,8 +298,18 @@ LZMA2 raw stream, to the end of the message, decoding to <= 0x578A0 bytes:
                                 free-for-all's kill target (u16); tag 4 a map id over a byte
                                 (u16, its low byte the map_id above; patch 154, first); the
                                 faces patch reads tag 5, a byte a place (N bytes): each
-                                place's face (face-choice.md; last, sent only when a face
-                                is not 0);
+                                place's face (face-choice.md; sent only when a face is
+                                not 0); tag 6 Freeze Tag, tag 7 the places' mode notices
+                                (mode_introductions.md); tag 8, one byte 1: a private room's
+                                match (patch 156 draws the collision view only there or in a
+                                replay; collision-view.md; sent only then); tag 9,
+                                9 bytes a place: its three kits' quick keys (patch 256,
+                                quick-slots.md; quick_order::Order::nibbles, a kit's pockets
+                                the match's; sent only when an order is not the default);
+                                tag 12, one byte 1: the match plays from its first entry
+                                (patch 310 builds the time rule with a countdown of 0 s;
+                                sent in every 0xE4 of a match made for one place, a late
+                                joiner's too: modes_maps.md section 10);
                                 tag 1 is kept for team damage (#370); sent only with an entry
 ```
 

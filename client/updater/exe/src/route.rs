@@ -3,7 +3,9 @@
 //! choice: read once from `<Documents>\survarium\launcher_skhid.route`, the
 //! first time decided by the Windows region and saved at once (so that it is
 //! the player's from then on, shown and changed in the launcher's "Relay" row), and
-//! changed only by that row or a block found ([`set`]).
+//! changed only by that row or a block found ([`set`]). Beside it, the
+//! route PLAY last started a game by after its check
+//! (`launcher_skhid.route_played`, [`played`]): the next check's evidence.
 
 use alloc::format;
 use alloc::string::String;
@@ -15,7 +17,7 @@ use std::time::Duration;
 
 use relay_client::{Config, Selection};
 use updater_logic::diagnosis::{Diagnosis, Internet, Reach, Via, diagnose};
-use updater_logic::route::{CHOICE_FILE, Choice, Event, Probed, Shown};
+use updater_logic::route::{self as routing, CHOICE_FILE, Choice, Event, PLAYED_FILE, Probed, Shown, SiteRoute};
 use updater_logic::url::Url;
 
 use crate::log::log;
@@ -77,6 +79,55 @@ fn save(folder: Option<&str>, choice: Choice) {
     }
 }
 
+/// The route PLAY last started a game by after its check.
+pub fn played() -> Option<Via> {
+    let text = win::read_file(&format!("{}\\{PLAYED_FILE}", folder()?), 64).ok()?;
+    routing::played(&text)
+}
+
+/// PLAY starts a game by `via`, which its check found.
+pub fn set_played(via: Via) {
+    if played() == Some(via) {
+        return;
+    }
+    let word = routing::played_word(via);
+    let Some(folder) = folder() else {
+        log!("route: no Documents folder: played {word} not saved");
+        return;
+    };
+    let written = win::create_folders(&folder)
+        .and_then(|()| win::write_file(&format!("{folder}\\{PLAYED_FILE}"), format!("{word}\r\n").as_bytes()));
+    match written {
+        Ok(()) => log!("route: played {word} saved"),
+        Err(code) => log!("route: played {word} not saved: {}", win::error_text(code)),
+    }
+}
+
+/// The check of the routes (`relay_client::select`), with the last game's
+/// route as its evidence; `who` asked, for the log, which gets every round
+/// and each probe that failed.
+pub fn check(config: &Config, who: &str) -> Selection {
+    let last = played();
+    let report = relay_client::select(config, last);
+    log!(
+        "{who}: route check (last game {}): {report} -> {:?}",
+        last.map_or("none", routing::played_word),
+        report.selection
+    );
+    report.selection
+}
+
+/// Whether the game's ports answer now by the player's route: one round,
+/// what a wait for a server that restarts asks.
+pub fn game_answers(config: &Config) -> bool {
+    let up = |via| relay_client::answers(config, via);
+    match choice() {
+        Choice::Direct => up(Via::Direct),
+        Choice::Relay => up(Via::Relay),
+        Choice::Automatic => up(Via::Direct) || up(Via::Relay),
+    }
+}
+
 /// Windows' region of this user (`GetUserGeoID(GEOCLASS_NATION)`): what
 /// Settings > Time & language > Region says, under Wine the prefix's.
 fn region() -> i32 {
@@ -84,46 +135,72 @@ fn region() -> i32 {
     unsafe { GetUserGeoID(GEOCLASS_NATION) }
 }
 
-/// The probe of PLAY's route, in a thread of its own: what the row shows.
+/// What a check found, as the row shows it.
+fn probed(selection: Selection) -> Probed {
+    match selection {
+        Selection::Direct(_) => Probed::Direct,
+        Selection::Relay(_) => Probed::Relay,
+        Selection::Unreachable => Probed::Neither,
+    }
+}
+
+/// The probe of PLAY's route, in a thread of its own: what the row shows,
+/// and in Automatic the run's route.
 pub fn probe(config: &'static Config) -> mpsc::Receiver<Probed> {
     let (send, receive) = mpsc::channel();
     std::thread::spawn(move || {
-        let probed = match relay_client::select(config) {
-            Selection::Direct(_) => Probed::Direct,
-            Selection::Relay(_) => Probed::Relay,
-            Selection::Unreachable => Probed::Neither,
-        };
-        let _ = send.send(probed);
+        let _ = send.send(probed(check(config, "route")));
     });
     receive
 }
 
-/// The route of the update's HTTPS: the player's; direct without a relay.
-fn site_route() -> Choice {
+/// `via` as the route of the requests to the site, of the download's relay
+/// (`config`); without one, direct.
+pub fn site_route(config: Option<&Config>, via: Via) -> SiteRoute {
+    match config {
+        Some(config) => SiteRoute::new(via, config.direct.host(), config.relay.host()),
+        None => SiteRoute::Direct,
+    }
+}
+
+/// The run's route where no row decides it (a replay opened from a link):
+/// the player's choice, or in Automatic the check's outcome, run now (a few
+/// seconds) and waited for. Direct without a relay.
+pub fn decide(who: &str) -> SiteRoute {
+    let config = crate::play::config().ok().flatten();
+    let via = match (config, choice().route()) {
+        (None, _) => Via::Direct,
+        (Some(_), Some(via)) => via,
+        (Some(config), None) => probed(check(config, who)).route(),
+    };
+    log!("{who}: route {}", routing::played_word(via));
+    site_route(config, via)
+}
+
+/// What the update's box tells is by the player's choice; direct without a
+/// relay.
+fn site_choice() -> Choice {
     match crate::play::config() {
         Ok(Some(_)) => choice(),
         _ => Choice::Direct,
     }
 }
 
-/// Why the server's site did not give what the update asked (its HTTPS, by
-/// the player's route). `None`: it answers now.
+/// Why the server's site did not give what the update asked: whether its
+/// HTTPS answers directly and through the relay, each asked once.
+/// `None`: it answers now.
 pub fn diagnose_site(server: &Url) -> Option<Diagnosis> {
-    let direct = http::reach(server, Via::Direct).unwrap_or(Reach::Silent);
-    let relayed = http::reach(server, Via::Relay);
+    let config = crate::play::config().ok().flatten();
+    let direct = http::reach(server, &SiteRoute::Direct).unwrap_or(Reach::Silent);
+    let relayed = config.and_then(|config| http::reach(server, &site_route(Some(config), Via::Relay)));
     log!("route: the site answers: direct {direct:?}, through the relay {relayed:?}");
-    told(site_route(), direct, relayed, &server.host)
+    told(site_choice(), direct, relayed, &server.host)
 }
 
-/// Whether the site answers now by the player's route: what a wait for a
+/// Whether the site answers now by the run's `route`: what a wait for a
 /// server that restarts asks.
-pub fn site_answers(server: &Url) -> bool {
-    let up = |via| http::reach(server, via) == Some(Reach::Up);
-    match site_route() {
-        Choice::Direct => up(Via::Direct),
-        Choice::Relay => up(Via::Relay),
-        Choice::Automatic => up(Via::Direct) || up(Via::Relay),
-    }
+pub fn site_answers(server: &Url, route: &SiteRoute) -> bool {
+    http::reach(server, route) == Some(Reach::Up)
 }
 
 /// Why PLAY's probe did not get the game's ports by the player's route
@@ -142,11 +219,11 @@ pub fn diagnose_game(config: &Config, selection: &Selection) -> Diagnosis {
     };
     let direct = match selection {
         Selection::Direct(_) => Reach::Up,
-        _ => of_site(http::reach(&server, Via::Direct)),
+        _ => of_site(http::reach(&server, &SiteRoute::Direct)),
     };
     let relayed = match selection {
         Selection::Relay(_) => Reach::Up,
-        _ => of_site(http::reach(&server, Via::Relay)),
+        _ => of_site(http::reach(&server, &site_route(Some(config), Via::Relay))),
     };
     log!("route: the game answers: direct {direct:?}, through the relay {relayed:?}");
     // `None` (the route answers) is not what the probe just found.

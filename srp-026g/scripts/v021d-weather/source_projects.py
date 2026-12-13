@@ -29,17 +29,52 @@ def file_sha256(path):
 WEATHER_PACK = re.compile(r'maps-021d-(chemical-)?weathers@')
 
 
-def shift_map_counts(text, delta):
-    """Adjust the checked map-table lengths without rewriting unrelated source."""
-    expected = json.loads(text)
-    for row in expected.get('append_entry', []):
-        if row.get('list') == 'maps_dict':
-            row['expected_count'] += delta
-    pattern = r'("list"\s*:\s*"maps_dict"\s*,\s*"expected_count"\s*:\s*)(\d+)'
-    changed = re.sub(pattern, lambda m: m[1] + str(int(m[2]) + delta), text)
-    if json.loads(changed) != expected:
-        raise ValueError('map dictionary count layout changed; update the source export')
-    return changed
+# Edit lists laid over the finished projects of the day and each weather alike (their models and lamp
+# rows): none of their entries on a 0.21 map is part of the authored day source. Their entries on other
+# maps stay: later lists build on them (ffa-london-v042-1 on skeleton-cap-2's London cap).
+LAID_OVER = ('breakable-bottles-', 'skeleton-cap-', 'kitchen-ware-', 'school-bells-')
+V021D = re.compile(r'projects/v021d_level_')
+# The day projects the weather packs are made from (rain and evening 2 and 4 a level). An entry of
+# another 0.21 project (Free for All, Artifact Hunt) is no part of the source either: it can build on
+# LAID_OVER's rows there (ffa-rudnya-v021-1 on kitchen-ware-1's shards).
+SOURCE_DAY = re.compile(r'projects/v021d_level_\d\d/day_[24]/')
+
+
+def without_entries(edits, unwanted):
+    """An edit list's entries without those naming a file `unwanted` takes (a path, a glob, or each
+    path of a list, with its count). None when unchanged."""
+    def drop(entry):
+        files = entry.get('file', entry.get('files'))
+        if isinstance(files, list):
+            kept = [i for i, path in enumerate(files) if not unwanted(path)]
+            if len(kept) == len(files):
+                return entry
+            if not kept:
+                return None
+            entry = dict(entry, files=[files[i] for i in kept])
+            if 'expected_counts' in entry:
+                entry['expected_counts'] = [entry['expected_counts'][i] for i in kept]
+            return entry
+        return None if isinstance(files, str) and unwanted(files) else entry
+    changed = False
+    out = {}
+    for op, entries in edits.items():
+        if not isinstance(entries, list) or op.startswith('_'):
+            out[op] = entries
+            continue
+        kept = [e for e in (drop(e) if isinstance(e, dict) else e for e in entries) if e is not None]
+        changed |= kept != entries
+        out[op] = kept
+    return out if changed else None
+
+
+def day_source_entries(name, edits):
+    """`edits` (list `name`) as the day source takes it, None when unchanged: no LAID_OVER entry on a
+    0.21 map, no entry naming a 0.21 project other than SOURCE_DAY's (a glob stays)."""
+    if name.startswith(LAID_OVER):
+        return without_entries(edits, lambda path: V021D.match(path))
+    return without_entries(edits, lambda path: V021D.match(path) and not any(c in path for c in '*?[')
+                           and not SOURCE_DAY.match(path))
 
 
 def without_files(edits, removed):
@@ -82,9 +117,9 @@ def without_files(edits, removed):
     return out if changed else None
 
 
-def day_edit_tree(work, rows, removed, root=ROOT, weather_rows=0):
+def day_edit_tree(work, rows, removed, root=ROOT):
     """View the original edit sources without the weather packs: no row of modes.tsv for their modes,
-    no entry of an edit list for their files (without_files), the map table's counts less their rows."""
+    no entry of an edit list for their files (without_files)."""
     tree = work / 'day-source'
     edits = tree / 'srp-026g/scripts/content-edit'
     edits.mkdir(parents=True)
@@ -94,9 +129,10 @@ def day_edit_tree(work, rows, removed, root=ROOT, weather_rows=0):
     for name in lists:                     # in the manifest's order: a copy of a removed file is removed too
         source = root / 'srp-026g/scripts/content-edit' / name
         original = source.read_text()
-        kept = without_files(json.loads(original), removed)
-        text = original if kept is None else json.dumps(kept, indent=1, ensure_ascii=False) + '\n'
-        made[name] = shift_map_counts(text, -weather_rows) if weather_rows else text
+        listed = json.loads(original)
+        laid = day_source_entries(name, listed)
+        kept = without_files(laid or listed, removed) or laid
+        made[name] = original if kept is None else json.dumps(kept, indent=1, ensure_ascii=False) + '\n'
     for source in (root / 'srp-026g/scripts/content-edit').iterdir():
         target = edits / source.name
         if source.name == 'modes.tsv':
@@ -120,7 +156,7 @@ def main():
         p.error('output already exists')
     offered = build.read_list(ROOT / 'release/patches.tsv')
     rows = build.read_manifest(ROOT / 'release/content.tsv', offered, ROOT)
-    weather_rows, removed = 0, set()
+    removed = set()
     for kind, name, pin, *_ in rows:
         if kind == 'pack' and WEATHER_PACK.match(name):
             pack_id, version = name.split('@')
@@ -128,11 +164,10 @@ def main():
             if file_sha256(recipe) != pin:
                 raise RuntimeError('weather pack source pin differs')
             operations = json.loads(recipe.read_text())['operations']
-            weather_rows += sum(len(op['entries']) for op in operations
-                                if op['op'] == 'dictionary_add' and op['table'] == 'maps_dict')
             removed |= {op['path'] for op in operations if 'path' in op}
     # The renderer keys (exe patch 130) are laid over the finished projects, the weather packs' too:
-    # they are no part of the authored day source the weather packs are made from.
+    # they are no part of the authored day source the weather packs are made from (nor are LAID_OVER's
+    # entries on the 0.21 maps: day_edit_tree).
     rows = [r for r in rows if not (r[0] == 'pack' and WEATHER_PACK.match(r[1]))
             and not (r[0] == 'edit' and r[1].startswith(('v021d-weather-', 'v021d-renderer-')))]
     base_rows = sorted((r for r in rows if r[0] == 'base'),
@@ -149,7 +184,12 @@ def main():
         drawn = build.build_movies(rows, ROOT, archive_of, sha_of, game, args.flash_tools, work, world, cache)
         build.compose_packs(rows, base, list(sha_of.items()), args.porter, args.packs, work, world, cache, drawn)
         base_layers = build.Layers(game, cache, reader, base, sha_of)
-        build.apply_edits(rows, day_edit_tree(work, rows, removed, weather_rows=weather_rows), base_layers, work, world, cache)
+        tree = day_edit_tree(work, rows, removed)
+        # A list the day source takes nothing of (a 0.21 Free for All's picks) is left out.
+        rows = [r for r in rows if not (r[0] == 'edit' and r[1].endswith('.json') and not any(
+            entries for op, entries in json.loads((tree / 'srp-026g/scripts/content-edit' / r[1]).read_text()).items()
+            if isinstance(entries, list) and not op.startswith('_')))]
+        build.apply_edits(rows, tree, base_layers, work, world, cache)
         selected = {path: world.data(path) for path in world
                     if path.startswith('projects/v021d_level_') and '/day_' in path
                     or path.startswith('gameplay/game_modes/v021d_level_') and '_day_' in path

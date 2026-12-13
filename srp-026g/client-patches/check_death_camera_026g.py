@@ -85,7 +85,8 @@ def map_state(emu, state):
 class Look(kc.Look):
     """kc.Look with a game, its network client and local player."""
 
-    def __init__(self, data, kits=1, mode=0, cursor=1, alive=0, local=True, invert=0, sensitivity=1.0, vertical=None):
+    def __init__(self, data, kits=1, mode=0, cursor=1, alive=0, local=True, invert=0, sensitivity=1.0, vertical=None,
+                 menu=0):
         super().__init__(data, kits, mode, cursor)
         if vertical is not None:
             self.split(vertical)
@@ -95,6 +96,7 @@ class Look(kc.Look):
         self.word(GAME + 0x53AC, CLIENT)
         self.word(CLIENT + 4, LOCAL if local else 0)
         self.byte(LOCAL + 0x33C, alive)
+        self.byte(GAME + kc.MENU_SHOWN, menu)
         self.word(GAME + 0x5348, RENDER)
         self.word(RENDER, RVT)
         self.word(RVT + 0x1C, WINDOW_SIZE)
@@ -223,6 +225,13 @@ def look_cases():
         (RIGHT, 1, 1, 120, cursor(304, 201), player(1, 1, 120), False),
         (0, 1, 0, 0, cursor(305, 201), [("cursor back", 300, 200)] + cursor(300, 200), False),
         (0, 0, 0, 120, cursor(305, 201), player(0, 0, 120), False)]
+    # the main menu (Esc) gives its moves to the handler: its pointer's, never a drag
+    for name, keywords in (("the death screen", dead), ("before the start (the warmup's mode)", dict(dead, mode=3))):
+        yield f"the main menu over {name}: clicks, drags and the wheel", dict(keywords, menu=1), [
+            (RIGHT, 3, 0, 0, cursor(303, 200), cursor(303, 200), False),
+            (LEFT, 10, 0, 0, cursor(313, 200), cursor(313, 200), False),
+            (LEFT, 10, 5, 120, cursor(323, 205), cursor(323, 205), False),
+            (0, 1, 0, 0, cursor(324, 205), cursor(324, 205), False)]
     yield "the kits hidden, no cursor", dict(dead, kits=0, cursor=0), [
         (0, 5, 0, 0, cursor(305, 200) + player(5, 0), cursor(305, 200) + player(5, 0), False),
         (RIGHT, 5, 0, 120, cursor(310, 200) + player(5, 0, 120), cursor(310, 200) + player(5, 0, 120), False)]

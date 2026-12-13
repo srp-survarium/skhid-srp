@@ -36,6 +36,7 @@ const INVALID: usize = usize::MAX;
 const GENERIC_READ: u32 = 1 << 31;
 const GENERIC_WRITE: u32 = 1 << 30;
 const FILE_SHARE_READ: u32 = 1;
+const CREATE_NEW: u32 = 1;
 const CREATE_ALWAYS: u32 = 2;
 const OPEN_EXISTING: u32 = 3;
 const FILE_ATTRIBUTE_NORMAL: u32 = 0x80;
@@ -43,6 +44,10 @@ const FILE_ATTRIBUTE_DIRECTORY: u32 = 0x10;
 
 /// An open file (CreateFileA's handle), closed (CloseHandle) when dropped.
 pub struct File(*mut c_void);
+
+// SAFETY: a kernel handle any thread of the process may use; the File owns
+// it alone, so it moves whole to the thread that has it.
+unsafe impl Send for File {}
 
 impl File {
     /// An existing file, for reading (others may read it too).
@@ -55,6 +60,12 @@ impl File {
         File::create(path, GENERIC_WRITE, CREATE_ALWAYS)
     }
 
+    /// A new, empty file, for writing; none when a file has the name (or it
+    /// cannot be made).
+    pub fn create_new(path: Path) -> Option<File> {
+        File::create(path, GENERIC_WRITE, CREATE_NEW)
+    }
+
     fn create(path: Path, access: u32, disposition: u32) -> Option<File> {
         // SAFETY: the exe's import (its IAT slot, which the loader filled), a
         // NUL-ended path (Path), no security attributes and no template.
@@ -62,7 +73,7 @@ impl File {
             (raw::engine_create_file_a)(path.ptr(), access, FILE_SHARE_READ, null_mut(), disposition,
                                         FILE_ATTRIBUTE_NORMAL, null_mut())
         };
-        (handle as usize != INVALID).then_some(File(handle))
+        (handle as usize != INVALID).then(|| File(handle))
     }
 
     /// Reads up to `into.len()` bytes: how many it read, none when ReadFile
@@ -74,6 +85,34 @@ impl File {
             (raw::engine_read_file)(self.0, into.as_mut_ptr().cast(), into.len() as u32, &mut got, null_mut())
         };
         (done != 0).then_some(got)
+    }
+
+    /// Up to `into.len()` bytes at `offset` from the file's start (64 bits:
+    /// `resources.db` is 6 GB): how many, fewer only at its end; none when
+    /// the seek or a read failed.
+    pub fn read_at(&mut self, offset: u64, into: &mut [u8]) -> Option<usize> {
+        let seek = set_file_pointer()?;
+        let (low, mut high) = (offset as u32, (offset >> 32) as u32);
+        // SAFETY: kernel32's own export, an open handle, `high` ours;
+        // FILE_BEGIN. It answers the new position's low half, the high
+        // half into `high`.
+        let at = unsafe { raw::engine_set_file_pointer(seek, self.0, low, (&raw mut high).cast(), 0) };
+        // SetFilePointer can return all ones for either a valid position or an error.
+        // SAFETY: GetLastError reads this thread's status immediately after the seek.
+        if at == u32::MAX && unsafe { (raw::engine_get_last_error)() } != 0 {
+            return None;
+        }
+        if at != low || u64::from(high) != offset >> 32 {
+            return None;
+        }
+        let mut done = 0;
+        while done < into.len() {
+            match self.read(into.get_mut(done..)?)? {
+                0 => break,
+                n => done += n as usize,
+            }
+        }
+        Some(done)
     }
 
     /// Writes `bytes` (what WriteFile says is not asked).
@@ -92,6 +131,18 @@ impl Drop for File {
         unsafe {
             (raw::engine_close_handle)(self.0);
         }
+    }
+}
+
+/// kernel32's SetFilePointer, which the exe does not import.
+fn set_file_pointer() -> Option<core::ptr::NonNull<c_void>> {
+    // SAFETY: a module every process has, NUL-ended export names.
+    unsafe {
+        let kernel = (raw::engine_get_module_handle_a)(c"kernel32.dll".as_ptr().cast());
+        if kernel.is_null() {
+            return None;
+        }
+        core::ptr::NonNull::new((raw::engine_get_proc_address)(kernel, c"SetFilePointer".as_ptr().cast()))
     }
 }
 
@@ -183,7 +234,7 @@ impl Find {
         // SAFETY: the exe's import, a NUL-ended pattern, `data` the 320
         // bytes of a WIN32_FIND_DATAA.
         let handle = unsafe { (raw::engine_find_first_file_a)(pattern.ptr(), data.0.as_mut_ptr().cast()) };
-        (handle as usize != INVALID).then_some(Find(handle))
+        (handle as usize != INVALID).then(|| Find(handle))
     }
 
     /// The next name, in `data`: whether there was one.

@@ -115,7 +115,7 @@ use super::weapon_modules::Modules;
 /// Silver for one gold: the game's exchange rate (0.21d's web page sold gold
 /// at it, and 0.26g's lobby was told it). Gold is gone [the owner,
 /// 2026-11-08]; at this rate: the balances, paid back once at the release
-/// (`session` `SqliteGameRepository::pay_back_once`), the premium items'
+/// (`session` `persist::PAID_BACK`), the premium items'
 /// prices (`items.tsv`), the premium shop's, the upgrade's and the
 /// modification change's prices, and gold a drop table rolls.
 pub const GOLD_IN_SILVER: u32 = 100;
@@ -406,9 +406,10 @@ pub fn sellers_of_with(
     }
 }
 
-/// Whether `item` is one no shop sells ([`ShopRule::NotSold`]).
+/// Whether `item` is one no shop sells: its rule says so ([`ShopRule::NotSold`]), or it is no
+/// longer in the game ([`Item::retired_for`]).
 pub fn is_not_sold(item: &Item) -> bool {
-    ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
+    item.retired_for.is_some() || ShopRules::shared().rule(item.dict_id) == Some(&ShopRule::NotSold)
 }
 
 fn listed<'a>(
@@ -712,7 +713,8 @@ mod tests {
             Ok(Some(0))
         );
         assert_eq!(seller(record_for(id("tt_33"), 0, nobody)), Ok(Some(0)));
-        assert_eq!(seller(record_for(id("vss"), 0, both)), Ok(None));
+        assert_eq!(seller(record_for(id("sr3m"), 0, nobody)), Ok(Some(0)));
+        assert_eq!(seller(record_for(id("sr3m_premium"), 0, both)), Ok(None));
     }
 
     #[test]

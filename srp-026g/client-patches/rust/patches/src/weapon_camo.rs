@@ -14,6 +14,14 @@
 //!   with no decal no `n` texture is baked at all;
 //! - a weapon with decals and no camouflage gets its decals alone.
 //!
+//! A character part's bake asks for its own only when the game data has
+//! that texture (`bake_cache::own_layer`, read at the start): the STK2
+//! outfits, the exoskeleton bodies and the premium looks have none, and
+//! each of their bakes asked for three textures that are not there (a
+//! failed cook logged for each). Then only its `_aoac` is asked for
+//! (`mask_only`), as when the game's request failed: on_textures_loaded
+//! skips a failed result (0x12E632), so the bake is the same.
+//!
 //! It also names a weapon's baked files (`weapon_camo.bake_name`, once patch
 //! 44 has filled a surface's parameters): [`BakedName`], a fixed 22
 //! characters made of all the bake is made of. The description patch 44 used
@@ -29,8 +37,8 @@
 
 use core::ffi::CStr;
 
-use crate::bake_cache::Fnv;
-use crate::vostok::baker::{Asker, BakeInputs, Parameters, WeaponBake};
+use crate::bake_cache::{self, Fnv, OwnLayer};
+use crate::vostok::baker::{Asker, BakeInputs, OwnCamouflage, WeaponBake};
 use crate::vostok::{Context, Flow, NoExit, WeaponCamoOnOwnCamouflageExit};
 
 /// How every weapon's baked files' name begins: the baker's [`Asker`] tells
@@ -40,10 +48,28 @@ const PREFIX: &[u8; 6] = b"srpw1_";
 
 /// `bake.own_camouflage`: a camouflage layer's texture with no name.
 pub fn on_own_camouflage(ctx: &mut Context<'_>) -> Flow<WeaponCamoOnOwnCamouflageExit> {
-    match Parameters::at_own_camouflage(ctx).map(Parameters::asker) {
-        Some(Asker::Weapon) => Flow::Exit(WeaponCamoOnOwnCamouflageExit::NoLayer),
-        Some(Asker::Character) | None => Flow::Continue,
+    let Some(site) = OwnCamouflage::at(ctx) else { return Flow::Continue };
+    let own = match (site.asker, site.kind, site.diffuse) {
+        (Asker::Weapon, ..) => return Flow::Exit(WeaponCamoOnOwnCamouflageExit::NoLayer),
+        (Asker::Character, Some(kind), Some(diffuse)) => bake_cache::own_layer(ctx.thread(), diffuse.to_bytes(), kind),
+        (Asker::Character, ..) => OwnLayer::NotKnown,
+    };
+    match own {
+        OwnLayer::NotInGameData if OwnCamouflage::mask_only(ctx) => Flow::Exit(WeaponCamoOnOwnCamouflageExit::MaskOnly),
+        OwnLayer::NotInGameData | OwnLayer::InGameData | OwnLayer::NotKnown => Flow::Continue,
     }
+}
+
+/// Register the per-surface texture coordinates when the renderer creates its gbuffer stage.
+pub fn on_register_bake_coordinates(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::render_stage::register_bake_coordinates(ctx);
+    Flow::Continue
+}
+
+/// A texture uses the decal atlas as soon as the native baker supplies that channel.
+pub fn on_draw_surface(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    crate::vostok::render_stage::set_bake_coordinates(ctx);
+    Flow::Continue
 }
 
 /// `weapon_camo.bake_name`: patch 44 is about to ask for one surface's bake.

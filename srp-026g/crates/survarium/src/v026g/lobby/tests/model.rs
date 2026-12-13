@@ -4,6 +4,7 @@
 use std::num::NonZeroU16;
 
 use super::super::client_model::{Client, Decoded, FriendshipPush, ModelError, Permitted};
+use crate::v026g::modifications::RerollChoices;
 use super::super::*;
 use super::h;
 
@@ -525,24 +526,23 @@ fn every_core_push_reads_back() {
         },
     );
     round_trip(
-        player_elo(3, 1500, 1490),
+        player_row(3, Some(FavouriteWeapon { weapon: 155, games: 42 })),
         Decoded::PlayerElo {
             place: 3,
-            rating: 1500,
-            rating_before: 1490,
+            games: 42,
+            weapon: 155,
         },
     );
     round_trip(
-        elo_list(
+        ranking_list(
             0,
             &[Ranked {
                 name: "Bob".into(),
-                rating: 1500,
-                rating_before: 1520,
+                favourite: Some(FavouriteWeapon { weapon: 155, games: 42 }),
             }],
         )
         .unwrap(),
-        Decoded::EloList(vec![("Bob".into(), 1, 1500, -20)]),
+        Decoded::EloList(vec![("Bob".into(), 1, 42, -113)]),
     );
     let quest = QuestRecord {
         instance_id: 1,
@@ -640,17 +640,23 @@ fn item_actions_change_the_inventory() {
         client.receive(&permitted_reroll_window(9, 200, 1, None)),
         Err(ModelError::NotInInventory(9))
     );
-    // The three choices are looked up; the item's timer is set.
+    // The choices are looked up; the item's timer is set.
+    let offer = |ids: &[u32]| RerollChoices::new(ids).unwrap();
     assert_eq!(
-        client.receive(&permitted_reroll_result(1, [2020, 2030, 7], 60)),
+        client.receive(&permitted_reroll_result(1, offer(&[2020, 2030, 7]), 60)),
         Err(ModelError::UnknownModification(7))
     );
     assert_eq!(
-        client.receive(&permitted_reroll_result(1, [2020, 2030, 3000], 60)),
+        client.receive(&permitted_reroll_result(1, offer(&[2020, 3000]), 60)),
         Err(ModelError::UnknownModification(3000))
     );
+    // Two offered: the place left is skipped, not looked up.
+    assert!(matches!(
+        client.receive(&permitted_reroll_result(1, offer(&[2020, 2030]), 60)),
+        Ok(Decoded::Permitted(Permitted::RerollResult { choices, .. })) if choices.ids() == [2020, 2030]
+    ));
     client
-        .receive(&permitted_reroll_result(1, [2020, 2030, 2040], 21_600))
+        .receive(&permitted_reroll_result(1, offer(&[2020, 2030, 2040]), 21_600))
         .unwrap();
     assert_eq!(client.inventory()[0].reroll_time, 21_600);
     // The chosen one replaces the old one where it was.

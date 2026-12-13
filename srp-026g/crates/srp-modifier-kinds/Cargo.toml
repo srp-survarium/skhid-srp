@@ -1,0 +1,7 @@
+[package]
+name = "srp-modifier-kinds"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true

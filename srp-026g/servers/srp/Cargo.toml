@@ -8,9 +8,14 @@ default-run = "srp"
 [lints]
 workspace = true
 
+[features]
+# TEST ONLY (`match-server`'s `bots/client_tests`): the client-test runner, with its lines for the owner sent to the game's chat.
+client-test = ["match-server/client-test", "lobby-server/client-test"]
+
 [dependencies]
 ctrlc = { workspace = true }
-log = { workspace = true }
+# `set_boxed_logger` for its own logger (`src/logger.rs`).
+log = { workspace = true, features = ["std"] }
 
 session = { workspace = true }
 survarium = { workspace = true }
@@ -26,5 +31,7 @@ web-server = { path = "../web-server" }
 openssl = { workspace = true }
 
 [dev-dependencies]
+# `SessionStore::sign_in` by a user name as text, for the tests.
+session = { workspace = true, features = ["test-support"] }
 socket2 = { workspace = true }
 ban-reason = { workspace = true }

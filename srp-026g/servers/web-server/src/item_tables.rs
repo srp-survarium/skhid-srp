@@ -31,17 +31,6 @@ use crate::modifiers::{self, Group, number};
 pub const EQUIPMENT: &str = "equipment.tsv";
 pub const WEAPONS: &str = "weapons.tsv";
 
-/// An item's English name, without the premium mark (the table's own
-/// column says it).
-fn name(dict_id: u16) -> String {
-    let item = Dictionary::shared()
-        .item(dict_id)
-        .expect("an item of the dictionary");
-    item_params::item_params(dict_id)
-        .and_then(|params| params.name_key)
-        .map_or_else(|| item.name.clone(), |key| modifiers::text(Lang::En, key))
-}
-
 /// A cell: no tabs or line breaks.
 fn cell(text: &str) -> String {
     text.replace(['\t', '\n', '\r'], " ")
@@ -124,7 +113,7 @@ pub fn equipment() -> String {
                 });
             vec![
                 item.name.clone(),
-                name(item.dict_id),
+                modifiers::item_name(Lang::En, item.dict_id),
                 slot_of(group).to_owned(),
                 params.item_level.to_string(),
                 equipment::faction_name(Lang::En, params.faction),
@@ -179,7 +168,7 @@ pub fn weapons() -> Result<String, GameDataError> {
     let mut rows: Vec<(Group, u8, String, Weapon)> = Vec::new();
     for weapon in all {
         let (Some(item), Some(params)) = (
-            dictionary.item(weapon.dict_id),
+            dictionary.item(weapon.dict_id).filter(|item| item.retired_for.is_none()),
             item_params::item_params(weapon.dict_id),
         ) else {
             continue;
@@ -203,7 +192,7 @@ pub fn weapons() -> Result<String, GameDataError> {
                 .map(|(right, left)| (right.0 - left.1, right.1 - left.0));
             vec![
                 dict_name,
-                name(w.dict_id),
+                modifiers::item_name(Lang::En, w.dict_id),
                 modifiers::text(Lang::En, group.name_key()),
                 level.to_string(),
                 yes(dictionary.item(w.dict_id).is_some_and(|row| row.is_premium)).to_owned(),

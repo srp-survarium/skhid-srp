@@ -30,15 +30,20 @@ pub const GAME_EXE: &str = "survarium_skhid.exe";
 /// buffer) and reads its command line as ANSI text.
 pub const MAX_GAME_PATH: usize = 259;
 
-/// The languages the messages are written in, by their number. The language
+/// The launcher's languages, by their number (`srp-026g/client-patches/localization_026g.py`):
+/// the base's disk box is written in each, the other messages in the first five (English for the
+/// rest). The language
 /// is the game's: user.cfg's `localization <name>` line, which the game's
 /// Settings and the launcher's menu write ([`language_of_user_cfg`]); a
 /// replay is started with none, so it plays in it too.
-pub const LANGUAGES: [&str; 5] = ["english", "russian", "ukrainian", "german", "polish"];
+pub const LANGUAGES: [&str; 12] = [
+    "english", "russian", "ukrainian", "german", "polish", "serbian", "czech", "hungarian", "finnish", "belarusian",
+    "croatian", "portuguese",
+];
 
 /// The number in [`LANGUAGES`] of the language of a user.cfg: its first
 /// `localization <name>` line, as the launcher reads it. None without one, or
-/// for a language the messages are not written in (they are then English).
+/// for a language the launcher does not have (the messages are then English).
 pub fn language_of_user_cfg(text: &[u8]) -> Option<u32> {
     let name = crate::user_cfg::setting(text, b"localization")?;
     LANGUAGES.iter().position(|language| language.as_bytes() == name).map(|at| at as u32)
@@ -527,8 +532,10 @@ mod tests {
         assert_eq!(of("account_name x\r\nlocalization russian\r\nr_fullscreen on\r\n"), Some(1));
         assert_eq!(of("localization\tpolish"), Some(4));
         assert_eq!(of("localization   german  \n"), Some(3));
-        // The game's other languages: the messages are English.
-        assert_eq!(of("localization czech\r\n"), None);
+        // The launcher's other languages: the base's disk box has them, other messages are English.
+        assert_eq!(of("localization czech\r\n"), Some(6));
+        assert_eq!(of("localization portuguese\r\n"), Some(11));
+        assert_eq!(of("localization chinese\r\n"), None);
         assert_eq!(of("localizations russian\r\n# localization russian\r\n"), None);
         assert_eq!(of("localization Russian\r\n"), None);
         assert_eq!(of("localization\r\n"), None);

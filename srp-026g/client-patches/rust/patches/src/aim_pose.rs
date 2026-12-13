@@ -13,7 +13,7 @@
 //! bones, the weapon's aim locator is moved from its bone into the gun's
 //! model at that pose (locator x bone, on no bone), which is what the game's
 //! own alignment then reads. Until then the alignment is the original's.
-//! Right after the call (`hands_ik.aligned`) the locator is the weapon's own
+//! Right after the call (`hands_ik.aim_aligned`) the locator is the weapon's own
 //! again, on its bone: the record is the same in every game at every step,
 //! for what the simulation reads of it (patch 200). The gun posed last is
 //! kept with its idle pose, so every later idle frame takes it again: a pose

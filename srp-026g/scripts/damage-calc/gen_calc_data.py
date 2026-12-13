@@ -60,9 +60,11 @@ def key_of(file):
 
 
 def files(prefix):
-    """The configs under `prefix` the dictionary lists."""
+    """The configs under `prefix` the dictionary lists, but a retired copy's (srp_retired: no longer
+    in the game, an owned one is its plain item)."""
     return sorted(f for f in os.listdir(source)
-                  if f.startswith(prefix) and f.endswith(".options.json") and cfg_of(f) in by_cfg)
+                  if f.startswith(prefix) and f.endswith(".options.json") and cfg_of(f) in by_cfg
+                  and not by_cfg[cfg_of(f)].get("srp_retired"))
 
 
 def r(value, digits=6):
@@ -125,6 +127,8 @@ for file in files("gameplay__items__weapons__wpn_"):
         "faction": p.get("faction", 0),
         "bullet_damage": r(p["bullet_damage"]),
         "bullet_pierce": r(p["bullet_pierce"]),
+        # Wall penetration (exe patch 317): a wall's armour weighs A / (1 + it); 0 without the key.
+        "srp_wall_pierce": r(p.get("srp_wall_pierce", 0)),
         "min_damage_amount": r(p["min_damage_amount"]),
         "max_damage_distance": r(p["max_damage_distance"]),
         "min_damage_distance": r(p["min_damage_distance"]),
@@ -143,7 +147,7 @@ for file in files("gameplay__items__weapons__wpn_"):
         # Missing optional parameters stay absent; native defaults are applied
         # by the presentation schema, never by substituting arbitrary zeroes.
         **{k: r(p[k]) for k in ("aim_time", "show_time", "hide_time", "aim_zoom_factor",
-                                "movement_speed_modifier") if k in p},
+                                "movement_speed_modifier", "chamber_a_round_time") if k in p},
         **{section: {k: r(v) for k, v in cfg.get(section, {}).items()}
            for section in ("dispersion", "recoil", "breath_vibration")},
         "modifiers": nonzero_modifiers(p),
@@ -157,6 +161,8 @@ AMMO_DATA = (
     "k_min_damage_distance", "air_resistance", "muzzle_speed", "buck_shot",
     "buck_dispersion", "dispersion", "k_stamina_damage", "k_power", "mass",
     "distance", "type", "ricochet_chance", "ricochet_angle",
+    # A round's own wall penetration and chambering time factor (exe patch 342): absent on most.
+    "srp_wall_pierce", "srp_chamber_time_k",
 )
 ammo = {}
 for file in files("gameplay__items__weapons__ammo__"):
@@ -291,15 +297,15 @@ for file in files("gameplay__items__drugs__") + files("gameplay__items__medicine
     drug_props[key_of(file)] = rows(cfg.get("ui_desc", {}).get("props_list") or [])
 
 # Modifications and defects that change a gunshot or how fast they come:
-# weapon damage, pierce, ranges and rate of fire, and gunshot armour. item_config_cook (0x2f1750) sums the values on
+# weapon damage, pierce, wall penetration, ranges and rate of fire, and gunshot armour. item_config_cook (0x2f1750) sums the values on
 # one path, then applies them once: type 1 adds, type 2 multiplies by
 # max(0, 1 + sum); a path the item lacks is skipped. A modification's type is
 # the position of the 1 in its type_mask; an item's mask char j is type j+1.
-RELEVANT = ("parameters/bullet_damage", "parameters/bullet_pierce", "parameters/min_damage_distance",
+RELEVANT = ("parameters/bullet_damage", "parameters/bullet_pierce", "parameters/srp_wall_pierce", "parameters/min_damage_distance",
             "parameters/max_damage_distance", "parameters/rounds_per_minute")
-# A weapon's presets (premium weapons) are shown whatever they change, as the
-# lobby lists them; only the relevant ones change the numbers. Armour keeps
-# the relevant ones only (its presets are silver and wear).
+# A weapon's presets (its built-in bonuses) are shown whatever they change,
+# as the lobby lists them; only the relevant ones change the numbers. Armour
+# keeps the relevant ones only (its presets are silver and wear).
 presets = {str(d) for item in weapons.values() for d in item["default_modifications"]}
 ui_props = {}
 for q in rows(load("gameplay__static_game_parameters.options.json").get("ui_properties", [])):
@@ -353,13 +359,15 @@ for kind, table in (("mod", mods_cfg["modifications"]), ("defect", mods_cfg["def
 
 
 def item_mods(params, default, shown):
-    """The relevant modification types an item may carry, and its defaults
-    (`shown`: every preset, else the relevant ones)."""
+    """The relevant modification types an item may carry besides its defaults,
+    and the defaults (`shown`: every preset, else the relevant ones). A type
+    a default holds does not roll (modifications.rs, `candidates`)."""
     allowed = params.get("available_modifications_mask", "")
     defects = params.get("available_defects_mask", "")
+    held = {type_of[d] for d in default if d in type_of}
     out = {"mod": [], "defect": []}
     for mid, m in mods.items():
-        if not m["effects"]:
+        if not m["effects"] or (m["kind"] == "mod" and m["type"] in held):
             continue
         mask = allowed if m["kind"] == "mod" else defects
         j = m["type"] - 1
@@ -387,20 +395,35 @@ def regeneration_of(m):
 
 
 every_mod = {m["id"]: m for m in rows(mods_cfg["modifications"])}
-# The bonus that rolls on equipment: one kind, its grades, and the slots with
-# an item that takes it (a piece carries one bonus of a kind at most).
-rolled = sorted((m for m in every_mod.values() if m.get("drop_weight", 0) > 0 and "speed" in regeneration_of(m)),
-                key=lambda m: regeneration_of(m)["speed"])
-kinds = {m["type_mask"].index("1") for m in rolled}
+type_of = {i: m["type_mask"].index("1") for i, m in every_mod.items()}
+# The regeneration bonus of equipment, rolled or built in: one kind (a piece
+# carries one bonus of a kind at most). Each slot with an item that rolls it
+# or has it built in: the grades a piece there can carry (the rolled ones if
+# an item of the slot rolls it, and each built-in one) and the items that have
+# each built in.
+rolled = {m["id"] for m in every_mod.values() if m.get("drop_weight", 0) > 0 and "speed" in regeneration_of(m)}
+built_in = {}
+for key, a in armour.items():
+    for d in a["default_modifications"]:
+        if "speed" in regeneration_of(every_mod.get(d, {})):
+            built_in.setdefault(a["slot"], {}).setdefault(d, []).append(key)
+speed = {i: regeneration_of(every_mod[i])["speed"] for i in rolled.union(*built_in.values())}
+by_speed = lambda ids: [str(i) for i in sorted(ids, key=lambda i: (speed[i], i))]  # noqa: E731
+kinds = {type_of[i] for i in speed}
 if len(kinds) > 1:
-    sys.exit(f"the regeneration bonus rolls as several kinds: {sorted(kinds)}")
+    sys.exit(f"the regeneration bonus comes as several kinds: {sorted(kinds)}")
 gear = None
-if rolled:
+if speed:
     kind = kinds.pop()
-    takes = {a["slot"] for a in armour.values() if a["available_modifications_mask"][kind - 1:kind] == "1"}
-    prop = ui_props.get(rows(rolled[0]["ui_desc"]["props_list"])[0]["prop_id"], {})
-    gear = {"label": prop.get("label"), **{f"label_{c}": prop.get(f"label_{c}") for c in LANGUAGES}, "icon": rolled[0]["ui_desc"].get("icon"),
-            "slots": sorted(takes), "grades": [{"id": str(m["id"]), "value": regeneration_of(m)["speed"]} for m in rolled]}
+    rolls = {a["slot"] for a in armour.values() if rolled and a["available_modifications_mask"][kind - 1:kind] == "1"}
+    first = every_mod[int(by_speed(speed)[0])]
+    prop = ui_props.get(rows(first["ui_desc"]["props_list"])[0]["prop_id"], {})
+    gear = {"label": prop.get("label"), **{f"label_{c}": prop.get(f"label_{c}") for c in LANGUAGES}, "icon": first["ui_desc"].get("icon"),
+            "grades": [{"id": i, "value": speed[int(i)]} for i in by_speed(speed)],
+            "slots": [{"slot": slot, "rolls": slot in rolls,
+                       "grades": by_speed((rolled if slot in rolls else set()) | built_in.get(slot, {}).keys()),
+                       "built_in": {str(d): keys for d, keys in built_in.get(slot, {}).items()}}
+                      for slot in sorted(rolls | built_in.keys())]}
 # A booster's built-in bonuses, while it is in a pocket.
 boosters = {}
 for file in files("gameplay__items__boosters__"):
@@ -416,25 +439,33 @@ for file in files("gameplay__items__boosters__"):
 # The skills the page counts, by their ids in the tree: the medical ones that
 # change recovery (docs/notes/medical-skills.md) and Forest Protection, which
 # changes a hit (docs/notes/artefact-skills.md); rules.js has what each does.
-# Of each: its ranks and
+# A skill whose levels carry the regeneration modifiers (Full Recovery's limit)
+# gets them as a booster does, a rank's worth. Of each: its ranks and
 # what one rank gives, the number the lobby prints for it (" <green>+0.5"),
 # and its tooltip's line for a rank as the lobby writes it: the description,
 # then that number with the postfix.
 SKILLS = {311: "metabolism", 332: "strong_bones", 312: "medical_training", 313: "take_cover", 302: "fast_bandaging",
-          523: "forest_protection"}
+          334: "full_recovery", 523: "forest_protection"}
 skills = {}
 skills_tree = rows(load("gameplay__skills__skills_tree.options.json")["skills_tree"])
 for s in skills_tree:
     if s["id"] in SKILLS:
-        printed = re.sub(r"<[^>]*>", "", s["ui"]["skill_descriptions"][0][0]).strip()
-        step = float(re.search(r"\d+(?:\.\d+)?", printed).group(0))
+        # A one-rank unlock (Full Recovery) prints no number: its one rank is the whole of it.
+        described = s["ui"].get("skill_descriptions")
+        printed = re.sub(r"<[^>]*>", "", described[0][0]).strip() if described else ""
+        step = float(re.search(r"\d+(?:\.\d+)?", printed).group(0)) if described else 1.0
         postfix = s["ui"].get("postfix", "")
+        regeneration = {}
+        for key, value in (rows(s.get("modifiers") or [None])[0] or {}).items():
+            if f"parameters/{key}" in REGENERATION:
+                regeneration[REGENERATION[f"parameters/{key}"]] = r(value)
         skills[SKILLS[s["id"]]] = {
             "id": s["id"], "name": text(s["ui"]["name"]), **texts("name", s["ui"]["name"]), "ranks": s["levels_amount"],
             "step": r(step / 100 if postfix == "st_percent_postfix" else step),
             "description": text(s["ui"]["description"]), **texts("description", s["ui"]["description"]),
             # The postfix as the game has it (" s", "%"): its own space or none.
             "rank": printed + strings.get(postfix, "").rstrip(),
+            **({"regeneration": regeneration} if regeneration else {}),
             **{f"rank_{c}": printed + strings_in[c][postfix].rstrip() if strings_in[c].get(postfix) else None for c in LANGUAGES}}
 recovery = {"gear": gear, "boosters": boosters}
 
@@ -482,9 +513,17 @@ level_names = {k.removeprefix("st_").removesuffix("_name"): {"en": v.strip(), **
 # parameter (type 1) and reach the kit from it (armor::add_modifiers
 # 0x33F3A0); a weapon's own parameters do not (weapon_core::initialize
 # 0x2E2A30 adds its movement node only). A weapon's modifications scale its
-# kick ranges instead (type 2, base x max(0, 1 + sum), the cook's 0x358010).
+# own values instead (type 2, base x max(0, 1 + sum), the cook's 0x358010),
+# which its constructor (0x2DF0D0) reads from the cooked config: `WEAPON`,
+# each a set of keys a modification gives one value: its kick ranges
+# (weapon_recoil_parameters::load 0x331840) and its base spread
+# (weapon_dispersion_parameters::load 0x330EE0 into weapon +3D8h, which
+# get_static_dispersion 0x331220 puts in every bullet's spread, fully aimed
+# too: get_dispersed_bullet_direction 0x2E1D50).
 KIT = ("dispersion", "aiming_speed", "dispersion_movement_influence", "dispersion_from_hip", "injury_penalty", "recoil")
-KICK = {f"recoil/{end}_{axis}_recoil" for end in ("min", "max") for axis in ("top", "left", "right")}
+WEAPON = {"kick": {f"recoil/{end}_{axis}_recoil" for end in ("min", "max") for axis in ("top", "left", "right")},
+          "spread": {"dispersion/base_dispersion"}}
+SCALES = {path: name for name, paths in WEAPON.items() for path in paths}
 # The lobby's name for the items of an armour folder (its shop filter).
 SLOT_NAMES = {"helmet": "st_filter_helmet", "mask": "st_filter_mask", "torso": "st_filter_body_armor", "back": "st_backpack",
               "gloves": "st_filter_gloves", "legs": "st_filter_pants", "boots": "st_filter_boots"}
@@ -521,16 +560,16 @@ def takers(cfgs, kind, m):
 sim_mods = []
 for kind, table in (("mod", mods_cfg["modifications"]), ("defect", mods_cfg["defects"])):
     for m in rows(table):
-        kit, kick = {}, {}
+        kit, scales = {}, {}
         for e in rows(m.get("modifiers") or []):
             path, name = "/".join(e["path"]), e["path"][-1].removesuffix("_modifier")
             if e["path"][0] == "parameters" and len(e["path"]) == 2 and name in KIT:
                 assert e["type"] == 1, f"modification {m['id']}: {name} type {e['type']}, not added"
                 kit[name] = r(kit.get(name, 0) + e["value"])
-            elif path in KICK:
+            elif path in SCALES:
                 assert e["type"] == 2, f"modification {m['id']}: {path} type {e['type']}, not a scale"
-                kick[path] = r(e["value"])
-        if not kit and not kick:
+                scales.setdefault(SCALES[path], {})[path] = r(e["value"])
+        if not kit and not scales:
             continue
         (prop,) = rows(m["ui_desc"]["props_list"])
         row = {"id": str(m["id"]), "kind": kind, "type": m["type_mask"].index("1"), "icon": m["ui_desc"].get("icon"),
@@ -544,16 +583,18 @@ for kind, table in (("mod", mods_cfg["modifications"]), ("defect", mods_cfg["def
             slots = sorted({f.split("__")[3] for f in takers(armour_cfgs, kind, m)}, key=list(SLOT_NAMES).index)
             row |= {"kit": kit, "slots": [{"slot": x, "name": text(SLOT_NAMES[x]), **texts("name", SLOT_NAMES[x]), "rolls": x in rolls}
                                           for x in slots]}
-        if kick:
-            if kick.keys() != KICK or len(set(kick.values())) != 1 or kit:
-                sys.exit(f"modification {m['id']}: kick {kick}: not one scale of the six ranges")
-            row |= {"kick": next(iter(kick.values())), "weapons": takers(weapon_cfgs, kind, m),
+        if scales:
+            for name, values in scales.items():
+                if values.keys() != WEAPON[name] or len(set(values.values())) != 1 or kit:
+                    sys.exit(f"modification {m['id']}: {name} {values}: not one scale of {sorted(WEAPON[name])}")
+            row |= {"weapon": {name: next(iter(values.values())) for name, values in sorted(scales.items())},
+                    "weapons": takers(weapon_cfgs, kind, m),
                     "slots": [{"slot": "weapon", "name": text("st_filter_weapons"), **texts("name", "st_filter_weapons"), "rolls": True}]}
         sim_mods.append(row)
 simulators = {"stance": {k: r(v) for k, v in player["character_dispersion_params"].items()},
               "skill_influence": {k: r(v) for k, v in player["character_dispersion_skill_influence"].items()},
               "skills": sim_skills,
-              "mods": sorted(sim_mods, key=lambda m: (m["kind"], m["type"], -abs(sum(m.get("kit", {}).values()) + m.get("kick", 0))))}
+              "mods": sorted(sim_mods, key=lambda m: (m["kind"], m["type"], -abs(sum(m.get("kit", {}).values()) + sum(m.get("weapon", {}).values()))))}
 
 out = {
     "source": "Survarium 0.26g resources.db (build 0.26g0)",

@@ -7,6 +7,13 @@ import unittest
 
 import make_edits as edits
 import make_pack as pack
+import make_bottles as bottles_tool
+import fixtures
+
+# author() reads a project's level and weather from its path (<level>/<weather>_<n>/<file>, as
+# main passes it): a weather's probes fall back on its level's day.
+PROJECT = 'level_test/day_1/client_project'
+DAY, RAIN = PROJECT, 'level_test/rain_1/client_project'
 
 
 class Lamps(unittest.TestCase):
@@ -68,7 +75,7 @@ class Lamps(unittest.TestCase):
             v['lib_name'] = v['visual_name']
         original = bytearray(pack.serialize((3, [('render_visuals', (4, [record(fixture), record(cone)])),
                                                  ('client_objects', (4, [record(light)]))])))
-        moves, _, spec = edits.author('test', original,
+        moves, _, spec = edits.author(PROJECT, original,
                                       {fixture['visual_name']: ([-.296, -.254, -.296], [.296, 0., .296])}, 29, 7)
         self.assertEqual(len(moves), 1)
         move = moves[0]
@@ -95,7 +102,7 @@ class Lamps(unittest.TestCase):
         original = bytearray(pack.serialize((3, [('render_visuals', (4, [record(v) for v in (fixture, cone, other)])),
                                                  ('client_objects', (4, [record(light)]))])))
         bounds = {'props/light/lamp_on': ([-.056, -.209, -.056], [.056, 0., .055])}
-        _, additions, spec = edits.author('p', original, bounds, 29, 7)
+        _, additions, spec = edits.author(PROJECT, original, bounds, 29, 7)
         def built(spec):
             data = bytearray(original)
             for add in additions:
@@ -133,7 +140,7 @@ class Lamps(unittest.TestCase):
         original = bytearray(pack.serialize((3, [('render_visuals', (4, [record(alarm), record(unlit)])),
                                                  ('client_objects', (4, [record(o) for o in objects]))])))
         box = ([-.1, -.2, -.1], [.1, 0., .1])
-        _, additions, spec = edits.author('p', original, {alarm['visual_name']: box, unlit['visual_name']: box}, 29, 7)
+        _, additions, spec = edits.author(PROJECT, original, {alarm['visual_name']: box, unlit['visual_name']: box}, 29, 7)
         lit, other = spec['value']['lamps'].values()
         self.assertEqual([light['name'] for light in lit['ambient_lights'].values()], ['glow'])
         self.assertNotIn('ambient_lights', other)
@@ -166,7 +173,7 @@ class Lamps(unittest.TestCase):
                                                  ('client_objects', (4, [record(o) for o in objects]))])))
         bounds = {frame['visual_name']: ([-.12, 0., -.12], [.12, .62, .12]),
                   glass['visual_name']: ([-.07, .11, -.07], [.07, .39, .07])}
-        _, additions, spec = edits.author('p', original, bounds, 29, 7)
+        _, additions, spec = edits.author(PROJECT, original, bounds, 29, 7)
         lamp, = spec['value']['lamps'].values()
         self.assertEqual(additions, [])   # nothing replaces the glass
         self.assertEqual(list(lamp['visuals'].values()), [{'index': 1, 'state': 0}])   # the glass, intact only
@@ -194,20 +201,20 @@ class Lamps(unittest.TestCase):
         def day(*visuals):
             data = bytearray(pack.serialize((3, [('render_visuals', (4, [record(v) for v in visuals])),
                                                  ('client_objects', (4, [record(flame)]))])))
-            _, additions, spec = edits.author('day', data, bounds, 29, 7)
+            _, additions, spec = edits.author(DAY, data, bounds, 29, 7)
             for add in additions:
                 edits.c.add_entry(data, add['list'], add['after'], add['like'], add['values'])
             edits.c.add_value(data, spec['table'], spec['key'], spec['value'])
             return data
-        self.assertEqual(edits.author('rain', day(bulb, frame, glass), bounds, 29, 7), ([], [], None))
-        moves, additions, spec = edits.author('rain', day(bulb, frame), bounds, 29, 7)
+        self.assertEqual(edits.author(RAIN, day(bulb, frame, glass), bounds, 29, 7), ([], [], None))
+        moves, additions, spec = edits.author(RAIN, day(bulb, frame), bounds, 29, 7)
         self.assertEqual((moves, additions, spec), ([], [], None))
         carried = day(bulb)
         rain = bytearray(pack.serialize((3, [('render_visuals', (4, [record(v) for v in
                                                                     edits.tree(carried)['render_visuals'] + [frame, glass]])),
                                              ('client_objects', (4, [record(flame)]))])))
         edits.c.add_value(rain, '', 'srp_lamps', edits.tree(carried)['srp_lamps'])
-        moves, additions, spec = edits.author('rain', rain, bounds, 29, 7)
+        moves, additions, spec = edits.author(RAIN, rain, bounds, 29, 7)
         self.assertEqual((moves, additions, spec.pop('replaces')), ([], [], True))
         self.assertEqual(sorted(len(row.get('particles', {})) for row in spec['value']['lamps'].values()), [0, 1])
         edits.c.remove_key(rain, 'srp_lamps')
@@ -222,7 +229,7 @@ class Lamps(unittest.TestCase):
                    for visual in (fixture, cone, scenery)]
         original = bytearray(pack.serialize((3, [('render_visuals', (4, objects))])))
         bounds = {fixture['visual_name']: box}
-        moves, additions, spec = edits.author('test', original, bounds, 29, 7)
+        moves, additions, spec = edits.author(PROJECT, original, bounds, 29, 7)
         self.assertEqual(len(moves), moves_expected)
         edited = bytearray(original)
         for move in moves:
@@ -296,7 +303,7 @@ class Lamps(unittest.TestCase):
                                                  ('client_objects', (4, [record(light)]))])))
         bounds = {'props/light/lamp_midle_04': ([-.351, -.107, -.265], [.35, .007, .265]),
                   'fx/lamp2': ([-.347, -.044, -.024], [.347, 0., .026])}
-        _, additions, spec = edits.author('p', original, bounds, 29, 7)
+        _, additions, spec = edits.author(PROJECT, original, bounds, 29, 7)
         self.assertEqual(additions, [])
         lamp, = spec['value']['lamps'].values()
         self.assertEqual(lamp['visuals'], {'intact0': {'index': 1, 'state': 0}})
@@ -319,13 +326,186 @@ class Lamps(unittest.TestCase):
         record = (3, [(k, (7 if isinstance(v, list) else 5, v)) for k, v in fixture.items()])
         original = bytearray(pack.serialize((3, [('render_visuals', (4, [record]))])))
         bounds = {'props/light/lamp_big_01': ([-1.289, -.88, -.179], [.211, 0., .156])}
-        _, _, spec = edits.author('p', original, bounds, 29, 7)
+        _, _, spec = edits.author(PROJECT, original, bounds, 29, 7)
         lamp, = spec['value']['lamps'].values()
         start, end = ([lamp[f'glass_{e}_{a}'] for a in 'xyz'] for e in ('from', 'to'))
         self.assertAlmostEqual(math.dist(start, end), 1.5, places=5)
         self.assertAlmostEqual(abs(end[0] - start[0]), abs(end[2] - start[2]), places=5)
         self.assertAlmostEqual(start[1], 5. - .822, places=5)
         self.assertAlmostEqual(end[1], 5. - .822, places=5)
+
+    def test_bottles_side_by_side_are_fixtures_of_their_own(self):
+        # School's table (2026-11-26): three bottles within 0.3 m, in a project
+        # with a lamp table. Each breaks alone, along its own length.
+        def record(value):
+            return (3, [(k, (7 if isinstance(v, list) else 5, v)) for k, v in value.items()])
+        lamp = dict(visual_name='props/light/lamp_on', position=[0., 5., 0.], rotation=[0., 0., 0.], scale=[1., 1., 1.])
+        bottles = [dict(visual_name='props/kitchen/bottle_vodka', position=p, rotation=r, scale=[1., 1., 1.])
+                   for p, r in (([16.98, 19.48, 33.62], [0., 0., 1.5708]), ([17.04, 19.44, 33.77], [0., 0., 1.5708]),
+                                ([16.78, 19.47, 33.72], [0., 0., 0.]))]
+        for v in [lamp] + bottles:
+            v['lib_name'] = v['visual_name']
+        original = bytearray(pack.serialize((3, [('render_visuals', (4, [record(v) for v in [lamp] + bottles])),
+                                                 ('client_objects', (4, []))])))
+        lamp_bounds = {'props/light/lamp_on': ([-.056, -.209, -.056], [.056, 0., .055])}
+        _, additions, spec = edits.author('projects/level_02/day_2/client_project', original, lamp_bounds, 29, 7)
+        data = bytearray(original)
+        for add in additions:
+            edits.c.add_entry(data, add['list'], add['after'], add['like'], add['values'])
+        edits.c.add_value(data, spec['table'], spec['key'], spec['value'])
+        self.assertEqual(len(spec['value']['lamps']), 1)   # the lamp rule leaves bottles alone
+        bottle_bounds = {'props/kitchen/bottle_vodka': ([-.039, .005, -.036], [.037, .305, .04])}
+        rows = bottles_tool.rows('projects/level_02/day_2/client_project', bytes(data), bottle_bounds)
+        self.assertEqual(sorted(rows), ['bottle0', 'bottle1', 'bottle2'])
+        final = edits.tree(bytes(data))['render_visuals']
+        for row in rows.values():
+            self.assertEqual(row['lights'], {})
+            (visual,) = row['visuals'].values()
+            self.assertEqual(visual['state'], 0)
+            self.assertEqual(final[visual['index']]['visual_name'], 'props/kitchen/bottle_vodka')
+            # The burst runs along the bottle: 0.3 m, inside its bounds.
+            ends = [[row[f'glass_{e}_{a}'] for a in 'xyz'] for e in ('from', 'to')]
+            self.assertAlmostEqual(math.dist(*ends), .3, places=3)
+        # A lying bottle's line is level, the standing one's upright.
+        self.assertAlmostEqual(rows['bottle0']['glass_from_y'], rows['bottle0']['glass_to_y'], places=3)
+        self.assertAlmostEqual(abs(rows['bottle2']['glass_to_y'] - rows['bottle2']['glass_from_y']), .3, places=3)
+        for key, row in rows.items():
+            edits.c.add_value(data, 'srp_lamps/lamps', key, row)
+        self.assertEqual(edits.check_built('projects/level_02/day_2/client_project', data), [])
+        # An index a later list shifted onto the lamp is a problem.
+        rows['bottle1']['visuals']['intact0']['index'] = 0
+        shifted = bytearray(original)
+        for add in additions:
+            edits.c.add_entry(shifted, add['list'], add['after'], add['like'], add['values'])
+        edits.c.add_value(shifted, spec['table'], spec['key'], spec['value'])
+        for key, row in rows.items():
+            edits.c.add_value(shifted, 'srp_lamps/lamps', key, row)
+        self.assertEqual(len(edits.check_built('projects/level_02/day_2/client_project', shifted)), 1)
+        with self.assertRaisesRegex(ValueError, 'no lamp table'):
+            bottles_tool.rows('projects/level_02/day_2/client_project', bytes(original), bottle_bounds)
+
+    def test_a_bottles_collision_is_taken_out_and_the_rest_stays(self):
+        # A broken bottle leaves nothing on the table (the owner, 2026-11-26): its
+        # collision and walker collision go, matched by model and position (the
+        # v0.21 port's rotation differs from its visual's by rounding).
+        def record(value):
+            return (3, [(k, (7 if isinstance(v, list) else 5, v)) for k, v in value.items()])
+        name = 'ported/v021d/props/kitchen/bottle_vodka'
+        bottles = [dict(visual_name=name, lib_name=name, position=p, rotation=[3.142, 0.391, 3.142], scale=[1., 1., 1.])
+                   for p in ([16.979, 19.48, 33.619], [17.04, 19.444, 33.768])]
+        table = dict(lib_name='resources/models/props/furniture/table.model/collision', position=[17., 19., 33.7],
+                     rotation=[0., 0., 0.], scale=[1., 1., 1.])
+        objects = [table] + [dict(lib_name=f'resources/models/{name}.model/{part}', position=b['position'],
+                                  rotation=[-3.141, 0.391, -3.141], scale=[1., 1., 1.])
+                             for b in bottles for part in ('collision', 'walker_collision')]
+        data = bytearray(pack.serialize((3, [('render_visuals', (4, [record(v) for v in bottles])),
+                                             ('collision_objects', (4, [record(c) for c in objects]))])))
+        path = 'projects/v021d_level_02/day_2/client_project'
+        rows = bottles_tool.collisions(path, bytes(data))
+        self.assertEqual(len(rows), 4)
+        for row in rows:
+            edits.c.remove_entry(data, row['list'], row['where'])
+        self.assertEqual([c['lib_name'] for c in edits.tree(bytes(data))['collision_objects']], [table['lib_name']])
+        # a bottle whose collision is not the live data's is refused
+        lone = bytearray(pack.serialize((3, [('render_visuals', (4, [record(v) for v in bottles])),
+                                             ('collision_objects', (4, [record(c) for c in objects[:2]]))])))
+        with self.assertRaisesRegex(ValueError, '0 walker_collision objects'):
+            bottles_tool.collisions(path, bytes(lone))
+
+    def later_list_project(self, things, table_leftover=None, solids=()):
+        """A project of a lamp, `things` (visuals), `solids` (collision objects) and a lamp table of the
+        lamp alone."""
+        def record(value):
+            return (3, [(k, (7 if isinstance(v, list) else 5, v)) for k, v in value.items()])
+        lamp = dict(visual_name='props/light/lamp_on', position=[0., 5., 0.], rotation=[0., 0., 0.], scale=[1., 1., 1.])
+        visuals = [lamp] + things
+        for v in visuals:
+            v.setdefault('lib_name', v['visual_name'])
+        data = bytearray(pack.serialize((3, [('render_visuals', (4, [record(v) for v in visuals])),
+                                             ('client_objects', (4, []))]
+                                            + ([('collision_objects', (4, [record(o) for o in solids]))]
+                                               if solids else []))))
+        row = fixtures.row([-.1, 4.8, -.1], [.1, 5.01, .1], [0., 4.9, 0.], [0., 4.9, 0.],
+                           visuals={'intact0': {'index': 0, 'state': 0}}, lights={})
+        table = {'version': 3, 'break_material': 29, 'effect_material': 7, 'lamps': {'lamp0': row}}
+        if table_leftover:
+            table['leftover'] = table_leftover
+        edits.c.add_value(data, '', 'srp_lamps', table)
+        return data
+
+    def test_a_tin_can_jumps_off_whole_its_capsule_the_client_s(self):
+        # kitchen-ware-1 (the owner, 2026-11-27, "shoot the can"): the can's
+        # loose copy at its centre, unscaled, kind 'ware' with its capsule.
+        can = dict(visual_name='props/kitchen/can', position=[3., 1., 0.], rotation=[0., .5, 0.], scale=[1., 1., 1.])
+        data = self.later_list_project([can])
+        placer = fixtures.Placer('p', edits.tree(bytes(data))['render_visuals'])
+        loose = placer.place(can, edits.WARE_LOOSE['props/kitchen/can'], [3., 1.157, 0.])
+        self.assertEqual((loose, placer.entries[0]['at_end']), (2, True))
+        for entry in placer.entries:
+            edits.c.add_entry(data, entry['list'], None, entry['like'], entry['values'])
+        piece = {'index': loose, 'kind': 'ware', 'half': .059, 'radius': .1, 'axis': 'y'}
+        row = fixtures.row([2.9, 1., -.1], [3.1, 1.32, .1], [3., 1.157, 0.], [3., 1.157, 0.], break_material=17,
+                           effect_material=7, leftover='glass', visuals={'intact0': {'index': 1, 'state': 0}},
+                           lights={}, loose={'piece0': piece})
+        good = bytearray(data)
+        edits.c.add_value(good, 'srp_lamps/lamps', 'ware0', row)
+        self.assertEqual(edits.check_built('p', good), [])
+        for wrong in ({'axis': 'w'}, {'radius': 0}, {'half': .7}):
+            bad = bytearray(data)
+            edits.c.add_value(bad, 'srp_lamps/lamps', 'ware0', dict(row, loose={'piece0': dict(piece, **wrong)}))
+            self.assertEqual(len(edits.check_built('p', bad)), 1, wrong)
+
+    def test_a_bell_rings_with_nothing_bound_and_needs_its_bell(self):
+        bell = dict(visual_name='props/electric/bell_school', position=[10., 2., 0.], rotation=[0., 0., 0.],
+                    scale=[1., 1., 1.])
+        data = self.later_list_project([bell])
+        row = fixtures.row([9.8, 1.98, -.1], [10.2, 2.31, .02], [10., 2.15, -.04], [10., 2.15, -.04],
+                           reaction='ring', ring_every=4.0, visuals={}, lights={})
+        good = bytearray(data)
+        edits.c.add_value(good, 'srp_lamps/lamps', 'bell0', row)
+        self.assertEqual(edits.check_built('p', good), [])
+        for wrong in ({'ring_every': 0}, {'min_x': 10.5, 'max_x': 11.}, {'visuals': {'intact0': {'index': 1, 'state': 0}}}):
+            bad = bytearray(data)
+            edits.c.add_value(bad, 'srp_lamps/lamps', 'bell0', dict(row, **wrong))
+            self.assertTrue(edits.check_built('p', bad), wrong)
+
+    def test_a_bell_merged_into_a_cluster_is_its_collision_object(self):
+        # School (v0.69): the converter merged three bells' visuals into clusters; each keeps its
+        # collision object at the bell's place, which is the bell its row needs.
+        row = fixtures.row([9.8, 1.98, -.1], [10.2, 2.31, .02], [10., 2.15, -.04], [10., 2.15, -.04],
+                           reaction='ring', ring_every=4.0, visuals={}, lights={})
+        for at, problems in (([10., 2., 0.], 0), ([12., 2., 0.], 1)):
+            solid = dict(lib_name='resources/models/props/electric/bell_school.model/collision', position=at,
+                         rotation=[0., 0., 0.], scale=[1., 1., 1.])
+            data = self.later_list_project([], solids=[solid])
+            edits.c.add_value(data, 'srp_lamps/lamps', 'bell0', row)
+            self.assertEqual(len(edits.check_built('p', data)), problems, at)
+
+    def test_each_row_marks_by_its_own_leftover(self):
+        # A skeleton's cap in a table of lamps says leftover body itself; a
+        # lamp in a table of figures (Rudnya's) glass itself.
+        skeleton = dict(visual_name='character/human/static/remains/skeleton_sitting1', position=[5., 0., 5.],
+                        rotation=[0., 0., 0.], scale=[1., 1., 1.])
+        cap = dict(row=fixtures.row([5.1, .6, 5.1], [5.3, .9, 5.3], [5.2, .76, 5.2], [5.2, .76, 5.2],
+                                    visuals={'intact0': {'index': 1, 'state': 0}}, lights={}))
+        for leftover, problems in ((None, 1), ('body', 0)):
+            data = self.later_list_project([dict(skeleton)])
+            row = dict(cap['row'], **({'leftover': leftover} if leftover else {}))
+            edits.c.add_value(data, 'srp_lamps/lamps', 'skeleton_cap0', row)
+            self.assertEqual(len(edits.check_built('p', data)), problems, leftover)
+        data = self.later_list_project([dict(skeleton)], table_leftover='body')
+        self.assertEqual(len(edits.check_built('p', data)), 1, 'the lamp of a figures table says glass itself')
+
+    def test_at_end_places_after_a_twin_last_visual(self):
+        # Rudnya's Research projects end in two transmitter slots at one place:
+        # "after" would match both.
+        slot = dict(visual_name='item/quest/transmitter_slot', position=[1., 1., 1.], rotation=[0., 0., 0.],
+                    scale=[1., 1., 1.])
+        can = dict(visual_name='props/kitchen/can', position=[3., 1., 0.], rotation=[0., 0., 0.], scale=[1., 1., 1.])
+        data = self.later_list_project([can, dict(slot), dict(slot)])
+        self.assertEqual(edits.c.add_entry(data, 'render_visuals', None, fixtures.where(dict(can, lib_name=can['visual_name'])),
+                                           {'visual_name': 'x', 'lib_name': 'x'}), 4)
+        self.assertEqual(edits.tree(bytes(data))['render_visuals'][-1]['visual_name'], 'x')
 
     def test_manifest_bindings_are_bounded_and_have_one_owner(self):
         path = Path(__file__).resolve().parents[1] / 'content-edit/breakable-lamps-1.json'

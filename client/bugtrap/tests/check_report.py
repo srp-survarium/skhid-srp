@@ -109,7 +109,7 @@ with tempfile.TemporaryDirectory(prefix="srp-report-test-") as temporary:
         assert "\r\nGame:      report_probe.exe, patch revision unknown, sha256 " in text, text
         assert re.search(r"\r\nWindows:   \d+\.\d+\.\d+ \(Wine [^)]+\)\r\n", text), text
         assert "\r\nDump:      saved\r\n" in text, text
-        # The probe's breadcrumbs (its .srpx section): the match in the part
+        # The probe's breadcrumbs (its .srpxd section): the match in the part
         # Copy copies, the events after the dump's line, and all in the ZIP.
         assert "\r\nMatch:     0x1092, map 12, 8 places, level 5; local place 3\r\n" in text, text
         reading = re.search(r"\r\nReading:   place 3's player state, from byte 420 of its stream, (\d+\.\d{3}) s before the crash\r\n", text)

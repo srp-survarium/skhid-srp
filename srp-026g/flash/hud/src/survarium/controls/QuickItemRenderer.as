@@ -2,7 +2,12 @@ package survarium.controls
 {
    import flash.display.MovieClip;
    import flash.display.Sprite;
+   import flash.filters.GlowFilter;
    import flash.text.TextField;
+   import flash.text.TextFieldAutoSize;
+   import flash.text.TextFormat;
+   import flash.text.TextFormatAlign;
+   import flash.geom.Rectangle;
    import flash.geom.ColorTransform;
    import flash.utils.Timer;
    import scaleform.clik.constants.InvalidationType;
@@ -11,8 +16,11 @@ package survarium.controls
    import scaleform.clik.data.ListData;
    import scaleform.clik.interfaces.IListItemRenderer;
    import survarium.Util;
+   import survarium.constants.Colors;
    import survarium.core.Icon;
    
+   import survarium.data.LocalizationData;
+
    public class QuickItemRenderer extends DragSlot implements IListItemRenderer
    {
       
@@ -61,6 +69,15 @@ package survarium.controls
       protected var _lastId:int = -1;
       
       protected var _bitmapColored:Boolean = true;
+      
+      // The countdown's own colour and filters (the movie's: white, a black shadow), and a tank's
+      // while its Oxygen Rush runs: Colors.SPEED_BOOST over the same shadow, in a glow of the hud's
+      // blue (Colors.SPEED_BOOST_GLOW).
+      private var _timerColor:uint;
+
+      private var _timerFilters:Array;
+
+      private var _boostedFilters:Array;
       
       public function QuickItemRenderer()
       {
@@ -255,14 +272,7 @@ package survarium.controls
             }
             if(this.keyBind)
             {
-               if(_data.enabled && _data.hotkey)
-               {
-                  this.keyBind.text = _data.hotkey;
-               }
-               else
-               {
-                  this.keyBind.text = "";
-               }
+               this.showKey(_data.enabled && _data.hotkey ? _data.hotkey : "");
             }
             if(this.count)
             {
@@ -279,13 +289,20 @@ package survarium.controls
                   _lastCount = _data.count;
                   _lastId = _data.icon_id;
                }
-               if(_data.count > 1 && _data.enabled)
+               if(_data.wearPower != undefined && _data.is_artefact)
                {
-                  this.count.text = "x" + _data.count;
+                  // "100% -> 80%": plain ASCII, as the lobby's MatchEffects.ARROW (the cell's Open Sans
+                  // Condensed Bold has no arrow, U+2192, nor does any copy in the game: it drew nothing),
+                  // on one line (oneLine: the field wrapped it at its blanks and showed "100%" alone)
+                  this.showCount(_data.previousPower ? _data.previousPower + " -> " + _data.wearPower : _data.wearPower);
+               }
+               else if(_data.count > 1 && _data.enabled)
+               {
+                  this.showCount("x" + _data.count);
                }
                else
                {
-                  this.count.text = "";
+                  this.showCount("");
                }
             }
             if(_data.timer != undefined || _data.activitySeconds > 0)
@@ -296,6 +313,9 @@ package survarium.controls
                if(sec != 0)
                {
                   this.count_timer.text = Util.getZeroString(sec);
+                  var boosted:Boolean = _data.activityPhase == QuickSlots.ACTIVITY_BOOSTED;
+                  this.count_timer.textColor = boosted ? Colors.SPEED_BOOST : this._timerColor;
+                  this.count_timer.filters = boosted ? this._boostedFilters : this._timerFilters;
                   this.timerBack.visible = true;
                   trace("contentContainer::check_glow",contentContainer,contentContainer.currentFrame,this._lastTimer,sec,this._lastId,_data.icon_id);
                   if(_data.is_artefact && contentContainer && (contentContainer.currentFrame < 11 || contentContainer.currentFrame == 20))
@@ -386,7 +406,7 @@ package survarium.controls
             }
             if(this.count)
             {
-               this.count.text = "";
+               this.showCount("");
             }
             if(this.count_timer)
             {
@@ -433,12 +453,77 @@ package survarium.controls
          target.graphics.lineTo(x,y);
       }
       
+      // The cell's key and its count, each on one line. A text that fits sits in its field as the
+      // movie has it. A longer one (exe patch 258's "Hold G" for a quick key that is a key's hold
+      // alone; a long key name; a combat artefact's change of power, "100% -> 80%") would be wrapped
+      // at its blanks and cut to its first word ("Hold", "100%"): the field is made as wide as the
+      // text, from its text's anchor (leftwards for a right-aligned field, as the count is), kept
+      // inside the cell's own column, and the text a point smaller at a time (to MIN_KEY_SIZE) while
+      // it is wider than the column, so no neighbour is drawn over.
+      private static const MIN_KEY_SIZE:Number = 8;
+
+      // Each field's own place and size, as the movie has them ({x, width, size}; read at its first text).
+      private var _keyBox:Object = null;
+      private var _countBox:Object = null;
+
+      private function showKey(text:String) : void
+      {
+         _keyBox = oneLine(this.keyBind,_keyBox,text);
+      }
+
+      private function showCount(text:String) : void
+      {
+         _countBox = oneLine(this.count,_countBox,text);
+      }
+
+      // `text` in `field` on one line (above); `box` the field's own place and size, null the first
+      // time: returned, to be handed back.
+      private function oneLine(field:TextField, box:Object, text:String) : Object
+      {
+         if(box == null)
+         {
+            box = {x:field.x, width:field.width, size:Number(field.defaultTextFormat.size)};
+         }
+         var format:TextFormat = field.defaultTextFormat;
+         format.size = box.size;
+         field.autoSize = TextFieldAutoSize.NONE;
+         field.multiline = false;
+         field.wordWrap = false;
+         field.x = box.x;
+         field.width = box.width;
+         field.text = text;
+         field.setTextFormat(format);
+         if(text == "" || field.textWidth + 4 <= box.width)
+         {
+            return box;
+         }
+         var cell:Rectangle = this.background != null ? this.background.getBounds(this) : new Rectangle(box.x,0,box.width,0);
+         var column:Number = this._owner != null && Object(this._owner).columnWidth > 0 ? Object(this._owner).columnWidth : cell.width;
+         var left:Number = Math.min(cell.left,box.x);
+         var room:Number = Math.max(box.width,column - 2);
+         for(var size:Number = box.size; field.textWidth + 4 > room && size > MIN_KEY_SIZE; )
+         {
+            size--;
+            format.size = size;
+            field.setTextFormat(format);
+         }
+         var need:Number = Math.min(room,Math.ceil(field.textWidth) + 4);
+         var x:Number = format.align == TextFormatAlign.RIGHT ? box.x + box.width - need
+            : format.align == TextFormatAlign.CENTER ? box.x + (box.width - need) / 2 : box.x;
+         field.x = Math.max(left,Math.min(x,left + room - need));
+         field.width = need;
+         return box;
+      }
+
       override protected function configUI() : void
       {
          super.configUI();
          this.count.defaultTextFormat = this.count.getTextFormat();
          this.keyBind.defaultTextFormat = this.keyBind.getTextFormat();
          this.count_timer.defaultTextFormat = this.count_timer.getTextFormat();
+         this._timerColor = uint(this.count_timer.defaultTextFormat.color);
+         this._timerFilters = this.count_timer.filters;
+         this._boostedFilters = this._timerFilters.concat([new GlowFilter(Colors.SPEED_BOOST_GLOW,0.6,6,6,1.5,2)]);
       }
       
       override protected function setState(state:String) : void

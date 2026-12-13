@@ -1,0 +1,10 @@
+# Patch 273: the recoil animations stay on in a sprint and a jump, so the
+# eye no longer jumps 0.44 degrees in one frame as a sprint starts and ends
+# (sprint_recoil.rs). The site is sites_026g.tsv's.
+name = "sprint_recoil"
+patch = 273
+
+# weapon_core::selected_animations' stand-state test of the recoil expression
+[[hook]]
+site = "weapon_animations.recoil_test"
+handler = "on_recoil_test"

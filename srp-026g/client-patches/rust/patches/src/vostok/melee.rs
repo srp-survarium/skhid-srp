@@ -14,6 +14,7 @@ use crate::raw;
 /// The hit at `medical.hit`, before armour.
 pub struct DealingHit {
     kind: Option<HitType>,
+    victim: raw::Player,
     by_another: bool,
     frame: raw::MedicalDamageFrame,
 }
@@ -33,7 +34,7 @@ impl DealingHit {
             let victim = site::model(ctx)?.owner()?;
             let attacker = read(hit.attacker());
             let by_another = attacker != NO_PLACE && attacker != read(victim.place());
-            Some(DealingHit { kind: HitType::parse(read(hit.kind())), by_another, frame })
+            Some(DealingHit { kind: HitType::parse(read(hit.kind())), victim, by_another, frame })
         }
     }
 
@@ -45,6 +46,17 @@ impl DealingHit {
     /// attacker is the victim).
     pub fn by_another(&self) -> bool {
         self.by_another
+    }
+
+    /// The player it hits.
+    pub(super) fn victim(&self) -> raw::Player {
+        self.victim
+    }
+
+    /// The damage the zone's armour and pools would be dealt from here.
+    pub fn damage(&self) -> f32 {
+        // SAFETY: the frame's local, written at 0x2E50B7 before the site.
+        unsafe { read(self.frame.amount()) }
     }
 
     /// The damage the zone's armour and pools are dealt from here.

@@ -42,7 +42,7 @@ is `shot-kick-045.md`.
 ## The weapon's own record
 
 - **Put back after each alignment.** The locator is posed for the alignment's call alone: right
-  after it (`hands_ik.aligned`) the record is the weapon's own again, on its bone. The simulation
+  after it (`hands_ik.aim_aligned`) the record is the weapon's own again, on its bone. The simulation
   reads it (patch 200, `muzzle-shots.md`), and a record posed in the shooter's own game alone
   would have set that game apart from the others.
 

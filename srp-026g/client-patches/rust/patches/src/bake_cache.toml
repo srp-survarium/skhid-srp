@@ -37,6 +37,20 @@ handler = "on_loaded"
 site = "bake.finish"
 handler = "on_finish"
 
+# the tail has listed its bake: off the texture streamer, held until its file is written, or not listed
+[[hook]]
+site = "bake.free"
+handler = "on_listed"
+# after patch 121's (bake_async.toml, order 0), which frees the DDS
+order = 1
+
+# a save destroyed (its file written and mounted): its bake back on the streamer, no longer held
+[[hook]]
+site = "save.freed"
+handler = "on_written"
+# after patch 121's (bake_async.toml, order 0)
+order = 1
+
 # remove_unwanted_files, whole: the oldest records and files go past 3 GiB; a full list grows
 [[hook]]
 site = "bake.trim"

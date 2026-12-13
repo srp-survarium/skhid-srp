@@ -11,31 +11,73 @@
 //!   statistics, the video memory of every registered texture whose name lacks "$user$",
 //!   found with the CRT's byte-at-a-time strstr. Here the same sum, the names searched 16
 //!   bytes at a time.
+//! - renderer::render's "texture pool used" and "texture pool total" (0x13D8AF, 0x13D8EE): each
+//!   frame, for the same statistics, two walks of every slot of every texture pool. Here only
+//!   while the statistics are drawn.
+//! - scene::clear_streaming (0x153EF0), at every match's end: it drops the streaming records
+//!   still listed and their proxies without freeing either. Here both are freed first, so
+//!   every taken slot of the records' pool is a listed record, and a scene with many records
+//!   finds them in the pool's order instead of by each texture's list.
 //!
 //! Every value written is the native's, bit for bit, NaNs included: the x87's rules are
 //! [`x87`]'s. check_texture_streaming_026g.py runs both in the original and the build.
 #![forbid(unsafe_code)]
 
 use crate::vostok::streaming::{self, Aabb, Needle, Proxy, Record, Surface};
-use crate::vostok::{Context, Flow, TextureStreamingOnTextureMemoryExit, TextureStreamingOnUpdateExit};
+use crate::vostok::{
+    Context, Flow, NoExit, TextureStreamingOnPendingRemoveExit, TextureStreamingOnTextureMemoryExit,
+    TextureStreamingOnUpdateExit,
+};
 
-/// update_streaming_data's start: the whole function.
+/// update_streaming_data's start: the whole function on a frame that launches the streaming
+/// worker, the records' one reader; on another frame nothing (the next launch's update rewrites
+/// every record from its proxy first).
 pub fn on_update(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnUpdateExit> {
-    streaming::update_streaming_data(ctx, record);
+    if let streaming::Turn::Launch = streaming::turn(ctx) {
+        streaming::update_streaming_data(ctx, record);
+    }
     Flow::Exit(TextureStreamingOnUpdateExit::Returned)
+}
+
+/// process_pending_remove_texture_instances after its wait: its walk of the records (the native's
+/// second loop, the proxies' freeing, as it is).
+pub fn on_pending_remove(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnPendingRemoveExit> {
+    streaming::remove_pending(ctx);
+    Flow::Exit(TextureStreamingOnPendingRemoveExit::Walked)
 }
 
 /// The names get_texture_video_memory_size leaves out (the image's "$user$", 0xA25DA4): the
 /// render targets and textures the game makes itself.
 const USER: Needle = Needle::new(b"$user$");
 
-/// get_texture_video_memory_size's start: the whole function.
+/// get_texture_video_memory_size's start: the whole function while the render statistics are
+/// drawn, else 0 (its one caller puts it in the statistics, which nothing else reads).
 pub fn on_texture_memory(ctx: &mut Context<'_>) -> Flow<TextureStreamingOnTextureMemoryExit> {
-    let bytes = streaming::texture_registry(ctx)
-        .filter(|texture| !texture.name_contains(&USER))
-        .fold(0u32, |sum, texture| sum.wrapping_add(texture.memory()));
+    let bytes = if streaming::statistics_shown() {
+        streaming::texture_registry(ctx)
+            .filter(|texture| !texture.name_contains(&USER))
+            .fold(0u32, |sum, texture| sum.wrapping_add(texture.memory()))
+    } else {
+        0
+    };
     streaming::texture_memory_result(ctx, bytes);
     Flow::Exit(TextureStreamingOnTextureMemoryExit::Returned)
+}
+
+/// renderer::render's statistics before the texture pools' two sums: while the render statistics
+/// are not drawn, no pools to sum (their one reader; the lines keep the 0 of the frame's start).
+pub fn on_pool_statistics(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if !streaming::statistics_shown() {
+        streaming::no_pools_to_sum(ctx);
+    }
+    Flow::Continue
+}
+
+/// clear_streaming before it empties its vectors: the records still listed back to their pool,
+/// the proxies back to the render's allocator (the game leaves both taken for good).
+pub fn on_clear(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    streaming::release_at_clear(ctx);
+    Flow::Continue
 }
 
 /// A grass patch's bound sphere radius (the image's 3000.0 at 0xA2D8A0, read-only).

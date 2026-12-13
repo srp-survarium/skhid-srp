@@ -7,7 +7,10 @@ edition.workspace = true
 workspace = true
 
 [dependencies]
+# What a banned player is told (`bans::Told`).
+ban-reason = { workspace = true }
 survarium = { workspace = true }
+quick-order = { path = "../quick-order" }
 argon2 = { workspace = true }
 log = { workspace = true }
 password-hash = { workspace = true }
@@ -16,6 +19,7 @@ rusqlite = { workspace = true, features = ["collation"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+unicode-general-category = { workspace = true }
 
 [dev-dependencies]
 # A map the game data adds (`survarium::v026g::maps::fixtures`).

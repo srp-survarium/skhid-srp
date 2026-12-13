@@ -1,10 +1,12 @@
-//! Read-only presentation of the native medkit state machine. No item
+//! Read-only presentation of the native medkit state machine and of an oxygen
+//! tank's Oxygen Rush (patch 180). No item
 //! pointers retained: each HUD update reads the current simulation, and what
 //! a patch remembers between updates (patch 84's red second) is a drug's
 //! identity and the local player's simulation clock, never a game object.
 use super::{Context, Reg};
 use super::ui::{Movie, movie_of};
 use crate::raw;
+use srp_validate::world::WearRate;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Milliseconds(u32);
@@ -46,6 +48,9 @@ pub enum Observed {
     /// other caller, 0x33D7C1, is the dead holder's); a previous life's drug
     /// can look so too, which is why the patch asks for the use before it.
     Stopped { drug: DrugId },
+    /// The holder's oxygen tank while its Oxygen Rush runs (patch 180).
+    Boosted,
+    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
 }
 
 impl Observed {
@@ -68,6 +73,20 @@ pub enum Shown {
     InUse(Course),
     /// A bullet stopped it (patch 84): the slot's icon red.
     Interrupted,
+    /// An oxygen tank whose Oxygen Rush runs: its native countdown in Spring's blue.
+    Boosted,
+    Artefact { id: u8, wear: srp_validate::world::ArtefactWear, rate: srp_validate::world::WearRate, power: Power },
+}
+
+/// A copy's shown power in millionths of full (the movie's unit): a restoring copy's climbs between
+/// the powers of its use count (patch 109's restoration line).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Power(u32);
+
+impl Power {
+    pub fn of(share: f32) -> Self {
+        Self((share.clamp(0.0, 1.0) * 1_000_000.0 + 0.5) as u32)
+    }
 }
 
 impl Shown {
@@ -77,6 +96,12 @@ impl Shown {
             Self::InUse(Course::Waiting { remaining, duration }) => [1, remaining.0, duration.0],
             Self::InUse(Course::Active { remaining, duration }) => [2, remaining.0, duration.0],
             Self::Interrupted => [3, 0, 0],
+            Self::Boosted => [4, 0, 0],
+            // The movie's wear phases: 5 keeps 80 % per use, 6 90 % (the Artifact-master).
+            Self::Artefact { id, wear, rate, .. } => {
+                let phase = match rate { WearRate::Standard => 5, WearRate::Master => 6 };
+                [phase, u32::from(wear.uses()), u32::from(id)]
+            }
         }
     }
 }
@@ -129,6 +154,14 @@ impl<'t> QuickSlotActivity<'t> {
                     } else { 0 };
                     Observed::parse(DrugId(medkit.address()), active, delay, remaining, duration)
                 }
+                Some(item) if *player.alive() != 0 && super::technical::oxygen_rush_on(player, item) => {
+                    Observed::Boosted
+                }
+                _ if *player.alive() != 0 => {
+                    super::inventory::Inventory::of_player(player, ctx.thread())
+                        .and_then(|inv| inv.slot_wear(index as u32))
+                        .map_or(Observed::Idle, |(id, wear, rate, power)| Observed::Artefact { id, wear, rate, power: Power::of(power) })
+                }
                 _ => Observed::Idle,
             };
             (movie, observed, GameTime(*player.time()))
@@ -136,7 +169,7 @@ impl<'t> QuickSlotActivity<'t> {
         Some(Self { movie, slot, observed, now })
     }
 
-    /// The quick slot, 0..5 (update_local_player_state's loop, 0x23B7AE).
+    /// The hud cell: quick keys 0..5, the worn tank 6 (update_local_player_state's loop, 0x23B7AE; patch 254).
     pub fn slot(&self) -> usize {
         self.slot as usize
     }
@@ -151,7 +184,12 @@ impl<'t> QuickSlotActivity<'t> {
 
     pub fn publish(self, shown: Shown) {
         let [phase, remaining, duration] = shown.arguments();
-        self.movie.invoke_uints(c"root.set_quick_slot_activity", &[self.slot, phase, remaining, duration]);
+        let method = c"root.set_quick_slot_activity";
+        // A worn copy's power after them (patch 109's restoration line).
+        match shown {
+            Shown::Artefact { power, .. } => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration, power.0]),
+            _ => self.movie.invoke_uints(method, &[self.slot, phase, remaining, duration]),
+        };
     }
 }
 
@@ -191,6 +229,7 @@ mod tests {
         assert_eq!(shown(true, 0, 0, 5000), [0, 0, 0]);
         assert_eq!(shown(false, 0, 4000, 5000), [0, 0, 0]);
         assert_eq!(Shown::Interrupted.arguments(), [3, 0, 0]);
+        assert_eq!(Shown::Boosted.arguments(), [4, 0, 0]);
     }
     #[test]
     fn set_active_0_with_time_left_is_stopped() {

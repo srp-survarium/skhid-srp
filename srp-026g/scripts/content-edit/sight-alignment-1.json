@@ -1,5 +1,5 @@
 {
-  "_about": "Sight alignment (scripts/sight-alignment, align.py export): aim locator changes only, visual, no ballistics changes; the 9A-91's Cobra EKP-8 (fit_a9_91_cobra_ekp_8), its dot 14.5 px above the centre at 720 lines in retail's data: its eye on the optic's axis.",
+  "_about": "Sight alignment (scripts/sight-alignment, align.py plan and export): aim locator changes only, visual, no ballistics changes. The 9A-91's Cobra EKP-8 (fit_a9_91_cobra_ekp_8, retired with the scope variants), its dot 14.5 px above the centre at 720 lines in retail's data: its eye on the optic's axis. The guns' own optics on their remodels (2026-12-12, align.py survey of revision 93): the Kriss Vector's Walther Competition II (its dot 2.2 px low, 0.6 px left) and the Remington 700's Leupold (its crosshair 2.7 px low at x4), on every body each is drawn on (whole and bare, the premium copy, the own camouflages): the eye moved across its line onto the reticle.",
   "set_entry": [
     {
       "file": "models/weapons/a9_91/a9_91_cobra_ekp_8.skinned_model/render/export_properties",
@@ -29,6 +29,316 @@
           -0.014759435318410398,
           -1.5608734408548044e-05,
           -0.006065288558602333
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/kriss_vector/kriss_vector.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.08906999975442886,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          0.00014776665857088012,
+          0.08849408883795984,
+          -1.8096196543952814e-20
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/kriss_vector/kriss_vector_bare.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.08906999975442886,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          0.00014776665857088012,
+          0.08849408883795984,
+          -1.8096196543952814e-20
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/kriss_vector_stpatricksday2018/kriss_vector_stpatricksday2018.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.08906999975442886,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          0.00014776665857088012,
+          0.08849408883795984,
+          -1.8096196543952814e-20
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/kriss_vector_stpatricksday2018/kriss_vector_stpatricksday2018_bare.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.08906999975442886,
+          0.0
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          0.00014776665857088012,
+          0.08849408883795984,
+          -1.8096196543952814e-20
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/rem_700/rem_700.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.09300000220537186,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          4.7590424431281616e-07,
+          0.09286562160741338,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/rem_700/rem_700_bare.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.09300000220537186,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          4.7590424431281616e-07,
+          0.09286562160741338,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/rem_700_premium/rem_700_premium.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.09300000220537186,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          4.7590424431281616e-07,
+          0.09286562160741338,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/rem_700_premium/rem_700_premium_bare.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.09300000220537186,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          4.7590424431281616e-07,
+          0.09286562160741338,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/rem_700_summer17/rem_700_summer17.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.09300000220537186,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          4.7590424431281616e-07,
+          0.09286562160741338,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      }
+    },
+    {
+      "file": "models/weapons/remodel_069/rem_700_summer17/rem_700_summer17_bare.skinned_model/render/export_properties",
+      "list": "locators",
+      "where": {
+        "name": "aim"
+      },
+      "from": {
+        "position": [
+          0.0,
+          0.09300000220537186,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
+        ]
+      },
+      "to": {
+        "position": [
+          4.7590424431281616e-07,
+          0.09286562160741338,
+          0.08799999952316284
+        ],
+        "rotation": [
+          0.0,
+          0.0,
+          0.0
         ]
       }
     }

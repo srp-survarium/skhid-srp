@@ -62,6 +62,59 @@ handler = "on_fingers_view"
 site = "attachments.shells"
 handler = "on_shells"
 
+# after patch 309 (order 0), which reads the weapon's own models before anything leaves
 [[hook]]
 site = "attachments.release"
 handler = "on_release"
+order = 1
+
+# a world tick begins with no lens; a frame that skips it (under a millisecond
+# of the game clock) redraws the last tick's scene with the last tick's lens
+[[hook]]
+site = "weapon_view.world_tick"
+handler = "on_view_frame"
+
+[[hook]]
+site = "weapon_view.camera"
+handler = "on_view_camera"
+
+[[hook]]
+site = "weapon_view.no_gun"
+handler = "on_view_no_gun"
+
+[[hook]]
+site = "weapon_view.submit"
+handler = "on_view_submit"
+
+[[hook]]
+site = "weapon_view.begin"
+handler = "on_view_begin"
+
+[[hook]]
+site = "weapon_view.end"
+handler = "on_view_end"
+
+[[hook]]
+site = "weapon_view.foreground"
+handler = "on_foreground"
+
+# patch 206's second sight in the first person (attachments/sights.rs): the eye
+# record blended between the two eyes, before patch 172 poses it (order 1)
+[[hook]]
+site = "hands_ik.aim_alignment"
+handler = "on_sight_eye"
+order = 0
+
+# the world's zoom and near plane of the two sights' factors
+[[hook]]
+site = "sights.zoom"
+handler = "on_sight_zoom"
+
+# the main optic not looked through while the second sight is shown
+[[hook]]
+site = "sights.scope_view"
+handler = "on_scope_view"
+
+[[hook]]
+site = "attachments.cooked_shot"
+handler = "on_cooked_shot"

@@ -1,0 +1,30 @@
+# Patch 307: grass_world's patches tree walked only as far as its caller
+# keeps patches (grass_culling.rs, vostok/grass_tree.rs). Only the
+# decisions: the sites and the handlers.
+name = "grass_culling"
+patch = 307
+
+# grass_world::grass_world, its tree just placed: our methods on it
+[[hook]]
+site = "grass_world.tree_made"
+handler = "on_tree_made"
+
+# the tree's methods: a copy of loose_oct_tree's vtable
+[[vtable]]
+name = "tree"
+source = "loose_oct_tree_methods"
+check = "check_grass_culling_026g.py"
+
+[[hook]]
+site = "grass_tree.cuboid_objects"
+handler = "on_cuboid_objects"
+proof = "objects query through process_culling"
+
+# right before each of the two queries: what it is for
+[[hook]]
+site = "grass_culling.query"
+handler = "on_culling_query"
+
+[[hook]]
+site = "grass_shadow.query"
+handler = "on_shadow_query"

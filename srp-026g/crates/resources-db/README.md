@@ -44,6 +44,7 @@ srp-game-data pack --dir <folder> --out resources.db.patch_<n>
 srp-game-data files --db resources.db [--patch resources.db.patch_<n>]...
 srp-game-data get --db resources.db [--patch ...]... --out <folder> [--paths <file>] [<path>...]
 srp-game-data compare --db resources.db [--patch ...]... --dir <folder>
+srp-game-data same --db resources.db [--patch ...]... --as <archive>
 ```
 
 - `--dir` takes what the game mounts from that folder, by the exe's own rule:
@@ -114,6 +115,17 @@ srp-game-data compare --db resources.db [--patch ...]... --dir <folder>
   (`differs`) or none (`new`). `release/build-content` builds the next
   content patch with them: the base files its edit lists start from, the
   movies' originals, and what players have.
+
+- `same` says whether one archive is what the game sees of the archives
+  given: every path with the same bytes, no other path, the same empty
+  folders, the table's size and checksum of each file, and no byte after
+  the table that is no file's (exit status 1, with the first 40 differences,
+  if not). It is the check of a base (`release/build-base`): that archive is
+  written by the players' updater's code (`client/updater/logic/src/compact.rs`),
+  which shares none of this crate's, so the reader here is an independent
+  one. Server data made of a base names it (`db resources.db.base_<n> ...`,
+  `server::base_revision`), and srp then gives its patch list only to who
+  names that base (`web-server/src/patches.rs`).
 
 For example, on the release machine:
 

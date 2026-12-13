@@ -3,14 +3,48 @@
 //! is never stored or logged. Hashing and checking take tens of
 //! milliseconds: call them with no lock held.
 
+use std::sync::{Condvar, Mutex, PoisonError};
+
 use argon2::Argon2;
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};
 use password_hash::rand_core::OsRng;
+
+/// Hashes made or checked at once, at most: each holds argon2's default
+/// 19 MiB while it runs, so all of them together hold 38 MiB at the most,
+/// and one CPU is as busy with two as with more. The others wait their turn.
+pub const MAX_HASHES_AT_ONCE: usize = 2;
+
+/// How many hashes are being made or checked now.
+static HASHING: Mutex<usize> = Mutex::new(0);
+static HASH_DONE: Condvar = Condvar::new();
+
+/// One of the [`MAX_HASHES_AT_ONCE`] turns, given back when dropped (a
+/// panic's unwinding too).
+struct HashTurn;
+
+impl HashTurn {
+    fn wait() -> Self {
+        let hashing = HASHING.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut hashing = HASH_DONE
+            .wait_while(hashing, |hashing| *hashing >= MAX_HASHES_AT_ONCE)
+            .unwrap_or_else(PoisonError::into_inner);
+        *hashing += 1;
+        Self
+    }
+}
+
+impl Drop for HashTurn {
+    fn drop(&mut self) {
+        *HASHING.lock().unwrap_or_else(PoisonError::into_inner) -= 1;
+        HASH_DONE.notify_one();
+    }
+}
 
 /// A new hash of `password`, with a fresh random salt. `None` only if the
 /// hasher fails, which its default parameters never make it do.
 pub fn hash(password: &[u8]) -> Option<String> {
     let salt = SaltString::generate(&mut OsRng);
+    let _turn = HashTurn::wait();
     Argon2::default()
         .hash_password(password, &salt)
         .ok()
@@ -24,6 +58,7 @@ pub fn verify(hash: &str, password: &[u8]) -> bool {
     let Ok(parsed) = PasswordHash::new(hash) else {
         return false;
     };
+    let _turn = HashTurn::wait();
     Argon2::default().verify_password(password, &parsed).is_ok()
 }
 

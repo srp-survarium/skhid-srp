@@ -14,7 +14,7 @@ handler = "on_shot"
 [[hook]]
 site = "game_world.after_move"
 handler = "on_after_move"
-order = 9
+order = 12
 
 # the camera the frame is drawn from
 [[hook]]
@@ -26,4 +26,4 @@ order = 1
 [[hook]]
 site = "player_icons.update_start"
 handler = "on_hud"
-order = 7
+order = 12

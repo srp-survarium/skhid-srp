@@ -15,6 +15,13 @@ impl Rng {
         Self::new((u64::from(match_id) << 32) ^ (place as u64).wrapping_mul(0x9E37_79B9))
     }
 
+    /// The stream's state: what a test hashes to see that two runs drew the same numbers (the bench's per-tick
+    /// fingerprint), without depending on the `Debug` text.
+    #[cfg(test)]
+    pub(crate) fn state(&self) -> u64 {
+        self.0
+    }
+
     pub fn next_u64(&mut self) -> u64 {
         self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
         let mut z = self.0;

@@ -75,7 +75,7 @@ preferred-image VAs; `apply_modifier` is the kit-modifier getter 0x2D5AE0.
   names it. 42 (`artefact_synergy`) is patch 54's stopping list, 43/45 the medical ranks.
 - Keeper's draw is not a skill rank: srp draws it once per match and writes it into modifier
   40 of every kit of every player, bots too, with the skill or not (bits 9..11: the kind's draw,
-  1 Larkspur, 2 Onyx, 3 Spring; 4 the Sponge once it is on main; 0 none), so every game knows it
+  1 Larkspur, 2 Onyx, 3 Spring, 4 Sponge, 5 Rattle, 0 none), so every game knows it
   from the static info. The parser takes 1..6; a draw past the kinds gives nothing.
 - Bit 15 and above: nothing (a payload with one is refused).
 
@@ -360,6 +360,23 @@ chooses each.
   at once and guessed the counts until the answer, and the stock slots, drawn from the exe's
   counts as they came, went out of step with the marks for a moment: a mark over an empty place,
   a slot gone blank for the 3 s hold.
+- **A kit comes whole, in one call** (exe patch 199, `client_patch.md` 3.104). The stock exe gives
+  the kit shown in two calls: `fill_player_profile_items` (the items), then
+  `update_profile_slots_count` (the counts, no kit named). Revision 72 drew the items at once, on
+  the counts of the kit shown before. A pocket that kit lacked, or had as a container, then sent
+  its item back (`PaperDollBase.handleQuickSlots`, `dropSlot`), and srp took it off the kit (bug
+  report 2026-11-23: the fourth pocket emptied going from a kit with fewer pockets to one with
+  more; the item stayed owned, in the inventory). Patch 199 puts the counts into the items' call
+  (`item_slots`, `artifact_slots`), which the stock profile opens the slots from, and makes no
+  counts' call.
+- **The paper doll asks nothing** (`LocalPaperDoll.closeQuickSlot`). It draws the kit it is
+  given; a quick slot that is no pocket only shows nothing. srp owns the kit: a move that takes
+  pockets away (a smaller backpack) leaves their items out (`keep_to_layout_after`), and so does a
+  perk switch (`set_perk_slot`). srp answers every move and switch with the account, so the next
+  kit shown already has it.
+- **The switch's hold stays** (`PerkSwitch`): srp answers a switch in two messages, the account
+  and then the list with the kit's perk states, and the marks need both. That gap is srp's two
+  messages, not the exe's two calls.
 - **One switch at a time** (the owner, 2026-11-22: "when I click too fast, 'fake' pocket on top
   can appear for a moment", "there is data race there somewhere"): while a click is asked, a right
   click on any perk's slot or red lock is not taken (nor while a slot shakes). srp itself handles a
@@ -427,7 +444,7 @@ chooses each.
   0x31192B (+394h), Lifebone 0x312300, Onyx 0x31291B (+F14h). Rank 5: Spring 10 -> 12.5 s,
   Onyx and Lifebone 3 -> 3.75 s. Patch 54's +1 s for each extra Onyx fired together is added
   after it, unscaled.
-- The Sponge (#1280, not on main): its active time is checked when it lands.
+- Rattle uses modifier 39 on its 10-second active. Sponge has a fixed 15-second cloud.
 - The active duration alone (the owner, 2026-11-07): the leg quarters it showed from 2026-11-06
   are Artifact Sight's now.
 
@@ -456,11 +473,11 @@ chooses each.
     taken into the match after it has begun (the countdown's end), who could not choose its
     kit; one taken in the countdown chooses as everyone does, and gets it at the start.
 - The table: `crates/artefact-carry/src/keeper.rs` (`KINDS`, `SHARES`, `POOL`), the one table srp
-  draws from and the game takes by: Larkspur (dict 54, artefact_lifebone), Onyx (76), Spring (74).
+  draws from and the game takes by: Larkspur (dict 54, artefact_lifebone), Onyx (76),
+  Spring (74), Sponge (758) and Rattle (759).
   srp refuses game data whose dictionary names them otherwise.
-- The shares (the owner, 2026-11-07: Onyx rare, "they should still happen, but not always";
-  2026-11-09: Onyx 4 %, not 10 %):
-  Spring 48 %, Larkspur 48 %, Onyx 4 % of the matches (`SHARES`).
+- Larkspur, Spring, Sponge and Rattle each have a 24% share. Onyx has 4%.
+  Only this perk supplies [Sponge](sponge.md) and [Rattle](rattle.md).
 - srp (the match server's registry, `survarium::v026g::keeper`): one kind a match, by the shares,
   from the registry's random number (SipHash of the clock under a fresh `RandomState`), drawn
   when the match is made, kept with it and written into every kit of every profile, a late
@@ -484,7 +501,7 @@ chooses each.
   - Its pool is cooked because `artefacts_enabled` is set (translate_query 0x2E9C70 cooks a pool
     only then); position under the map, layer default.
 - Native from there: register_artefacts (0x31B8E0) gives the pool ids in the core world's
-  artefact vector after the map's own (85 of its 128 at most: level_03's 25 + 60); the anomaly
+  artefact vector after the map's own (level_03 uses 25 + 100 of the 128 slots); the anomaly
   ticks its pool (vfn +74h each: cooldowns, state 5 on a dead holder) and its save (0x31AF20)
   writes every pool artefact in every world; the inventory's save names the one a container
   holds. Late join, resync and replay load it as any found artefact.
@@ -548,9 +565,7 @@ chooses each.
   slots and its artefacts' records agree: set_item, remove_item and the eviction write both); a
   replay, which loads no world, computes what it did: no `next` row. Each change is logged
   ("keeper: a world's load empties / restores place p kit k slot s: artefact id n").
-- Costs: every world about 735 bytes more (the 60 dormant artefacts and the core, about +13 % of
-  a 5-6 KB world); 60 more artefact objects a match, the three kinds' models loaded on every
-  map; the edit list pins each project's client_objects count (a map change in between: run
+- The hidden pool adds 100 objects per map. The edit list pins each project's client_objects count (a map change in between: run
   `make_edit.py` again). It names its maps one by one, so `release/build-content` refuses a
   build in which a map project (every client_project but the lobby scenes') lacks
   `srp/artefact_keeper/pool`, naming it: a map added later never silently gives Keepers nothing.
@@ -581,8 +596,13 @@ chooses each.
   kit 3 takes one and dies into kit 1, which has three containers: kit 1 holds three. Kit 1 with
   two dies into kit 2 with one container: one moves, one stays in kit 1.
 - A respawn in the same kit moves nothing (the game keeps its artefacts: setup_from_profile's
-  on_taken switches their passives on again). The countdown's kit change moves nothing either:
-  only an artefact a death switched off (state 5) moves.
+  on_taken switches their passives on again).
+- A kit left alive gives too (the owner, 2026-11-23: "courier perk doesn't work in round based
+  modes", "it does work in tdm though"): in Artifact Hunt and Freeze Tag a kit changes in the
+  round's countdown (patch 31's switch where the player stands) or at the round's start (the
+  fade's end spawns everyone, a survivor in the kit he picked), both with the kit alive; a match
+  start's countdown switch, in every mode, is the same. Until then only an artefact a death
+  switched off (state 5) moved, so nothing moved there.
 - Row IV, column 4, 15 points, one rank: modifier 40 bit 14 (`artefact-skills-1.json`'s last
   entry). Icon 0.69d0 anomaly/10 (a hooded figure holding an artefact close; my pick, first
   chosen for the parked Hidden Stash, which would take another).
@@ -594,11 +614,14 @@ chooses each.
   - `courier.spawned` (0x316EAB, the spawn's last pops): the new kit initialised (vtable+1Ch:
     initialize clears its modifier lists, setup_from_profile sets its container range and links
     its own artefacts) and in the world (vtable+20h). With the bit in the new kit, the old kit's
-    container artefacts in state 5 go, in container order, into the new kit's empty containers.
+    container artefacts go, in container order, into the new kit's empty containers.
   - The old kit's container range is gone by the spawn (PROVEN): the respawn rule's tick takes a
-    dead player still in the world out of it before its spawn (0x316999..0x3169A0: vtable+24h with
-    1, player::remove 0x1F2870 -> base_player::remove 0x2DA790), whose unload_to_profile 0x2FD2D0
-    ends with +168h 0 and +16Ch 0 (0x2FDBE8..0x2FDBF2); its slots keep their items, and the next
+    player still in the world out of it before its spawn, dead or alive (0x316999..0x3169A0:
+    vtable+24h with 1, player::remove 0x1F2870 -> base_player::remove 0x2DA790), as patch 31's
+    switch does (`RespawnTick::switch_kit`, `kit_change_026g.asm`); for a living one remove_alive
+    0x2D99C0 writes alive (+33Ch) 0 and touches no artefact. Its unload_to_profile 0x2FD2D0 calls
+    none of an artefact's functions and ends with +168h 0 and +16Ch 0 (0x2FDBE8..0x2FDBF2); its
+    slots keep their items, and the next
     spawn in that kit sets the range again (0x2FD29F). So the old kit's artefacts are found in its
     23 slots: an item of the world's registered artefacts (+18940h) whose owner and slot are that
     slot's, in slot order (a range is a run of slots, so the containers' order). Revision 69 read
@@ -606,23 +629,30 @@ chooses each.
     0xf62d810b, Chemical Plant, 2026-11-22: place 10's static info has bit 14 (22509), its Spring
     in kit 0 slot 16 went to state 5 at the death at 210 s and stayed there in every world after
     the respawn into kit 1 at 218 s; no `courier:` line in the owner's log).
-- The move (`Inventory::take_from_dead_kit`): the old slot emptied as remove_item (0x2FC680) does
-  but without on_removed (vtable+34h, 0x313490): the death already unlinked the passive
-  (artefact_base::tick 0x3132E5: vtable+84h, then state 5, for an amount above 0, 0x2FFDD0; an
-  artefact whose amount reaches 0 is removed from its container by end_active 0x31359B..0x3135A9,
-  so every artefact a container holds goes there), and a second unlink is not harmless (Spring's
-  vostok::intrusive_list::unlink 0x2D5D00 on a node no longer linked empties its list's head).
-  So: owner 0, slot 23, state 0 (as on_removed leaves it), the slot and its reference released,
-  the old kit's weight to recalculate; then the game's own take_artefact (as a pickup: set_item,
-  on_taken links the passive, state 3). A free container keeps take_artefact off its eviction.
+- The move (`Inventory::take_from_kit`), by the artefact's state (+280h, `Held`):
+  - 3 or 4 (the kit left alive: its passive still linked into that kit's player's lists, which
+    only that kit's next initialize clears): the game's remove_item (0x2FC680), whose on_removed
+    (vtable+34h, 0x313490) ends an active (vtable+88h), unlinks the passive once (vtable+84h) and
+    writes 0, then set_owner, the slot and its reference, the weight.
+  - 5 (a death's): the old slot emptied as remove_item does but without on_removed: the death
+    already unlinked the passive (artefact_base::tick 0x3132E5: vtable+84h, then state 5, for an
+    amount above 0, 0x2FFDD0; an artefact whose amount reaches 0 is removed from its container by
+    end_active 0x31359B..0x3135A9, so every artefact a container holds goes there), and a second
+    unlink is not harmless (Spring's vostok::intrusive_list::unlink 0x2D5D00 on a node no longer
+    linked empties its list's head). So: owner 0, slot 23, state 0 (as on_removed leaves it), the
+    slot and its reference released, the old kit's weight to recalculate.
+  - Then the game's own take_artefact (as a pickup: set_item, on_taken links the passive, state
+    3). A free container keeps take_artefact off its eviction.
 - What a world carries is unchanged: a moved artefact's record is its owner (place, kit) and slot,
   as after any pickup; `keeper::reconcile` keeps every kit's slots the world's after a load.
 - Changes what a match computes: a `next` row of `simulation_changes.tsv`.
 - Check: `client-patches/check_artefact_courier_026g.py` (Unicorn on the built exe: the owner's two
   runs through the game's take_artefact, on_holder_death, artefact_base::tick, the dead kit's
   unload_to_profile before each spawn (as the respawn rule's tick removes it) and the spawn's two
-  sites; each moved artefact in its new container, state 3, unlinked once and linked once; nothing
-  without the bit, in the same kit, or from another place; it fails on revision 69's build) and
+  sites; each moved artefact in its new container, state 3, unlinked once and linked once; a kit
+  left alive (alive 0 as remove_alive writes it, the artefact in state 3) gives its artefact
+  through remove_item, unlinked once by on_removed; nothing without the bit, in the same kit, or
+  from another place; it fails on revision 69's build) and
   `artefact_courier`'s tests.
 
 ## Spring II (531)
@@ -654,7 +684,9 @@ chooses each.
 ## Larkspur II (533)
 
 - The activation (artefact_base's action, 0x313333, never a restore or a visual) sets the
-  holder's stamina to its maximum. Repeat presses during a cooldown and key-up do nothing.
+  holder's stamina to its maximum. A worn copy adds its power's share of the whole bar, never past
+  full (the owner, 2026-11-26: a 51% Larkspur gives +51% energy, not 51% of what is missing).
+  Repeat presses during a cooldown and key-up do nothing.
 - Cascade shares it (the owner, 2026-11-12): the teammates that activation reached (the places
   Medic's share just healed, the copy's `ACTIVATIONS`) get their stamina's maximum too, when the
   holder has Larkspur II.
@@ -740,8 +772,8 @@ chooses each.
   the first); each Lifebone links one regeneration modifier into each part it heals (0x3121A0),
   each called at the part's tick (0x32A527). Nothing capped them because at most 4 containers
   could be had before 522 (the owner); the stock code itself has no limit. The
-  Rattle's core is a bare artefact_base (the cook's 0x2EE9F1 calls 0x312FD0, 340h bytes): no
-  passive to cap.
+  Rattle’s stock core is a bare artefact_base (the cook's 0x2EE9F1 calls 0x312FD0, 340h bytes): no
+  passive to cap. Patch 59 supplies its own Rattle core for Keeper.
 - Which count (one definition, `vostok::artefact_skills::own` with `Room::counts_own`): the
   player's own copies of the kind in their passive or active (state 3 or 4), in container
   order; the first 4 count. A copy past them gives nothing: no passive, and no active (the
@@ -869,14 +901,16 @@ chooses each.
   would keep its old speed. So at each player's tick before tick_animations
   (`battery.carrier_tick` 0x2DAAD3, order 2 after the battery's) its shared movement is summed
   as the getters do, and when it differs from the tick before's, +33Eh is set, as patch 94 does
-  for Adrenalin. The one thing kept: each place's sums of its last 64 ticks (a 50 ms tick's own
-  slot), so a re-simulated tick compares with the tick before it as its first simulation did;
-  a tick before that is not kept (a place's first, or since this game loaded its world) is no
-  change. The sums are patch memory, not the world's: a game that loads a world (a late join, a
-  resync) forgets them at `world_load.loaded`, so it decides the next ticks as the games that went
-  on (the same answer unless the shared movement changed at exactly the load's tick; before, a
-  loading game compared with 0 and selected the animations of a player getting shared movement
-  where the others did not, a split of the world).
+  for Adrenalin.
+  Each completed 50 ms tick records the shared movement sum for this place's current
+  kit and life. The getter can see a different aura during a predicted frame between
+  ticks. That frame leaves the saved sample alone.
+  The player snapshot stores the last sample after the carry and optional second sights.
+  A receiver can distinguish a sampled zero from a player that has never sampled.
+  The first tick without a sample establishes the baseline. Core deserialize clears
+  the old world's samples before reading the players present in the restored world.
+  Rollback, replay seeking, resync and joining therefore compare against the same
+  previous value, including on the tick a Spring enters or leaves range.
 - Onyx: `artefact.shared_protection` (hit_by_type 0x32A020, after apply_hit_modifiers, before
   the part's protectors): each shared passive Onyx, then one shared active when none of the
   recipient's own Onyx is active, as its protect (0x312BF0) with that Onyx's numbers, for a
@@ -925,3 +959,68 @@ chooses each.
   6 m. Implemented and checked with Unicorn, not played, not released.
 - Courier (534, 2026-11-21): implemented and checked with Unicorn
   (`check_artefact_courier_026g.py`, the owner's two runs); not played, not released.
+
+
+### Shared Spring movement at 25400 ms
+
+On revision 76, all 15 reporting clients in match `0x22ae4ed7` agreed on the world at
+25.350 s (CRC `2a1f65ac`). At 25.400 s place 12 reported `a37e593b` and eleven peers
+reported `40854459`. Places 13 and 14 had different animation trees. Place 14 also had
+a different measured horizontal speed. Every recipient got the same Battle Stance and
+boot modifiers for place 14 (+8% and +5%).
+
+Replaying place 12's quick-use input gave places 13 and 14 a shared Spring increase of
+0.10 on movement list 4. The original movement history indexed every step by milliseconds
+divided by 50. A predicted observation between 25.350 and 25.400 s could thus replace
+the sample for 25.350, even after the game restored that tick. Seeing the same bonus
+at 25.400 then skipped the animation refresh.
+
+| Offline native client at 25.400 s | Place 14 speed bits | Live world reproduced |
+|---|---|---|
+| Recorded inputs, ordinary prediction | `4077d7ff` | Majority |
+| Same inputs, observe the shared activation on a discarded frame | `4075950d` | Place 12 |
+| Same observation with only grid ticks updating the history | `4077d7ff` | Majority |
+
+The replay roster includes a later joiner. Removing its six empty object bytes and
+adjusting the section length permits a byte comparison against the 15-player capture.
+Both animation blocks and the rest of each world can then be compared directly.
+Switching the aimed bonus off in the control run first changed measured speed at
+25.450 s. Loading the 25.350 s key frame or changing the frame cap from 60 to 21 also
+reproduced the majority at 25.400. The recording carries the relayed inputs and the
+worlds each side hashed. The original client’s discarded frames are unavailable.
+
+
+The earlier grid-only fix still disagreed after a fresh join or resync exactly at a
+change, and after predicting more than 64 ticks into the future. The native regression
+saves the player before the change. It checks the next tick for both a gain and a loss,
+and for a steady bonus, against a client that played through uninterrupted.
+
+In the build with the serialized samples, all 15 players had a known zero at
+25.350 s. At 25.400 s only places 13 and 14 held 0.10. Removing the 75 new
+bytes (and updating each player's length) reproduced the original replay
+world at both ticks. Removing the replay's six extra roster-object bytes at
+25.400 s then reproduced the live majority world, CRC `40854459`.
+
+## Cost of the getter and regeneration hooks
+
+The weighted getter's list sort at 0x2D5C32 can overwrite EAX. At 0x2D5C46
+the list in EDI still belongs to the container in EBX. The generated index
+filter uses those registers on both paths. Only the six Spring lists enter
+the existing handler. The handler still decides how wear and the cap affect
+the sum. A hidden set of leg quarters no longer requests three copy counts.
+
+The logic thread calls damage_model::update at 0x2DAAF3. Between its first
+pool lookup at 0x2E504E and its single exit at 0x2E5068 it walks one player's
+linked list, calling body_part::regenerate at 0x2E505A. Its back edge jumps
+to 0x2E5058. The active kit, team and roster membership stay fixed during
+that walk. The part handlers read modifiers, apply regeneration and update
+health and effects. They do not spawn players, change kits or load worlds.
+
+At the first lookup remember which active roster slots are allies with
+Resonance. An empty set skips only the sharing handler in medical.regenerate.
+The medical handler always runs. For a nonempty set intersect the current
+roster with those indices and recheck the living players, range, inventory,
+power and part records as usual. Even a part with zero initial regeneration
+can gain a rate from a Lifebone. The common exit, including an empty walk,
+restores the full lookup. No native pointer survives a call, and no derived
+set carries over to another tick, kit, rollback or world.
