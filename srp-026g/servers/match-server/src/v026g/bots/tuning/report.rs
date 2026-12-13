@@ -228,7 +228,8 @@ mod tests {
         let default = serde_json::to_value(Tuning::all_off()).unwrap();
         let mut all = Vec::new();
         bools(&mut Vec::new(), &default, &mut all);
-        assert!(all.len() > 10, "the tuning has more than ten switches: {}", all.len());
+        // S10c step 3 left 17: a switch added or removed changes this number with the report golden.
+        assert_eq!(all.len(), 17, "the tuning's switches");
         let report = Tuning::all_off().switch_report();
         let name = |(section, text): &(String, String)| format!("{section}.{text}");
         let on: Vec<String> = report.on.iter().map(name).collect();

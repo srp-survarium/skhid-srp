@@ -24,6 +24,10 @@ fn pit(depth: f32) -> Arc<World> {
 /// from three of its walls, 1.3 m over the rim (over a crouched body's room at the landing, under a standing body's head), meets the
 /// head of every press flown out of it, so its exits (a standing one from 0.9 m, sprint ones from 1.2 m, none from 1.5 m) stand
 /// but none flies: a shut pocket whose exits a bot tries. Its +x side is a platform 1.0 m up, the way in by a drop.
+///
+/// WARNING: the six tests built on it get out (or try to) only because the stand-in body's flight meets walls and not the slab
+/// overhead, so a bot that tries an exit jumps out. A stand-in that meets ceilings would shut them in: those tests would then
+/// fail for the fixture, not for the escape play.
 fn overhung_pit(depth: f32) -> Arc<World> {
     let y = -depth;
     let mut tris: Vec<Triangle> = Vec::new();
