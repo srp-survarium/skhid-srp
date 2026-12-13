@@ -228,8 +228,8 @@ mod tests {
         let default = serde_json::to_value(Tuning::all_off()).unwrap();
         let mut all = Vec::new();
         bools(&mut Vec::new(), &default, &mut all);
-        // S10c step 3 left 17: a switch added or removed changes this number with the report golden.
-        assert_eq!(all.len(), 17, "the tuning's switches");
+        // S10c step 4 left 13: a switch added or removed changes this number with the report golden.
+        assert_eq!(all.len(), 13, "the tuning's switches");
         let report = Tuning::all_off().switch_report();
         let name = |(section, text): &(String, String)| format!("{section}.{text}");
         let on: Vec<String> = report.on.iter().map(name).collect();
@@ -245,11 +245,11 @@ mod tests {
         let report = Tuning::default().switch_report();
         let on: Vec<String> = report.on.iter().map(name).collect();
         assert!(on.contains(&"unstick.suicide_after_ms=60000".to_owned()), "{on:?}");
-        assert!(on.contains(&"take.clear_first".to_owned()) && on.contains(&"grid.press_rest_centre".to_owned()), "{on:?}");
+        assert!(on.contains(&"mods.aggression_gap.invert".to_owned()), "{on:?}");
         assert!(!report.changed.is_empty());
     }
 
-    /// A switch turned on moves from OFF to ON, an option that is set shows its value, an enum shows its value and a
+    /// A switch turned off moves from ON to OFF, an option that is set shows its value, an enum shows its value and a
     /// number that is not the default's shows with the default.
     #[test]
     fn a_changed_tuning_shows_what_changed() {
@@ -257,7 +257,7 @@ mod tests {
         Tuning::apply_patch(
             &mut value,
             serde_json::json!({
-                "take": {"clear_first": true},
+                "mods": {"aggression_gap": {"invert": false}},
                 "unstick": {"suicide_after_ms": 60000},
                 "feel": {"lip_guard_ticks": 2},
                 "kit": {"frags": "support_two"},
@@ -268,9 +268,8 @@ mod tests {
         let tuning = Tuning::from_value(value).unwrap();
         let lines = tuning.switch_report().lines();
         let line = |prefix: &str| lines.iter().find(|l| l.starts_with(prefix)).unwrap_or_else(|| panic!("no `{prefix}` in {lines:?}"));
-        assert!(line("switches ON take:").contains("clear_first"), "{lines:?}");
         assert!(line("switches ON unstick:").contains("suicide_after_ms=60000"), "{lines:?}");
-        assert!(line("switches OFF feel:").contains("press_forecast"), "{lines:?}");
+        assert!(line("switches OFF mods:").contains("aggression_gap.invert"), "{lines:?}");
         assert!(line("switch values kit:").contains("frags=support_two"), "{lines:?}");
         assert!(line("switch values traps:").contains("camper_job={"), "{lines:?}");
         assert!(line("changed numbers feel:").contains("lip_guard_ticks=2 (default 0)"), "{lines:?}");
@@ -294,11 +293,11 @@ mod tests {
         assert_eq!(section_lines("switches ON", &Entries::new()), ["switches ON: none"]);
         // One switch flipped: the lines that differ are those of its own section.
         let mut value = serde_json::to_value(Tuning::all_off()).unwrap();
-        Tuning::apply_patch(&mut value, serde_json::json!({"take": {"clear_first": true}})).unwrap();
+        Tuning::apply_patch(&mut value, serde_json::json!({"mods": {"aggression_gap": {"invert": false}}})).unwrap();
         let flipped = Tuning::from_value(value).unwrap().switch_report().lines();
         let base = Tuning::all_off().switch_report().lines();
         let moved: Vec<&String> = flipped.iter().filter(|l| !base.contains(l)).collect();
-        assert!(moved.iter().all(|l| l.contains(" take:") || l.ends_with(": none")), "{moved:?}");
+        assert!(moved.iter().all(|l| l.contains(" mods:") || l.ends_with(": none")), "{moved:?}");
     }
 
     /// Every option the all-off reference keeps (kept right, no cheats) is in the default tuning's report, whatever its kind: a

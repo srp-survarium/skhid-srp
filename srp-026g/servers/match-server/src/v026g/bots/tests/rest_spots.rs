@@ -1,16 +1,11 @@
 //! [map 91] A slow gap press whose rest point has no floor in the walk grid: Mamayev Kurgan's 1.5 m rise, the gap jump
 //! (-22.60, 24.27, 57.88) -> (-21.85, 25.81, 57.88) the final build's matches waited at (`LOOPS.md` cause 1). The grid flew it as a
 //! standing press 0.4 m behind the take-off (its window 0.4-0.6 m), where the walk grid holds no floor; 0.2-0.3 m behind it holds a
-//! raised floor (0.26 m up), inside the motor's rest window. On the stand-in over the real mapdata and the server's game data, a
-//! bot is sent across the link from up to 4 starts 3-8 m off whose planned route takes it. Asserted: the link is pressed, and every
-//! press at it is the grid's (from rest, within the stored lead window). Reported, not asserted: where the bot comes down. The
-//! stand-in lands presses the exe does not (rig_real_v3: from 0.11-0.13 m to the line's left, where the stored window (0, 0.15)
-//! has no width, the exe body comes down short of the top at every lead tried), so its landing here is not the client's.
-//! The motor's own press path: run with the press forecast off (`Feel::press_forecast`; `press_forecast_spots` runs it on).
-//!
-//! ```text
-//! SRP_MAPDATA_DIR=<dir> SRP_GAME_DATA=<server-game-data.db> [SRP_BENCH_GRID_CACHE=<dir>] cargo test -p match-server --release rest_spots -- --ignored --nocapture
-//! ```
+//! raised floor (0.26 m up). The link on the real mapdata ([`map91`]: its ends, the goal past it, up to 4 starts 3-8 m off whose
+//! planned route takes it) and a bot on the stand-in sent across it ([`cross`]), for `press_forecast_spots`, which runs the
+//! crossings with the press forecast (`motor::PressFlyer`). The stand-in lands presses the exe does not (rig_real_v3: from
+//! 0.11-0.13 m to the line's left, where the stored window (0, 0.15) has no width, the exe body comes down short of the top at
+//! every lead tried), so a landing here is not the client's.
 
 use super::*;
 
@@ -29,10 +24,6 @@ pub(super) struct Crossing {
     pub(super) presses: u32,
     /// The clock the feet were first on the landing (0.6 m across, 0.5 m in height), ms.
     pub(super) landed: Option<u32>,
-    /// The ms the body was at rest (under 0.3 m/s) within 2 m of the take-off.
-    pub(super) rest_ms: u32,
-    /// The feet at the first press.
-    pressed_at: Option<Vec3>,
     /// Every press.
     pub(super) presses_at: Vec<Press>,
     /// The bot's notes (ms, text), printed with `SRP_REST_TRAIL=1`.
@@ -46,16 +37,13 @@ pub(super) struct Crossing {
 /// A press of the jump key on the way.
 #[derive(Debug)]
 pub(super) struct Press {
-    pub(super) feet: Vec3,
-    /// The body's speed over the stand-in's last step (a game tick), m/s.
-    pub(super) speed: f32,
     /// The motor's route jump it pressed, its take-off and landing (`Motor::route_press`; None: another jump, the stuck watch's,
     /// an escape's).
     pub(super) link: Option<(Vec3, Vec3)>,
 }
 
 /// A bot on the stand-in walks to `goal` from `start` for at most `until` ms (as `drop_spots`' walk).
-pub(super) fn cross(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Vec3, goal: Vec3, until: u32, tuning: Tuning) -> Crossing {
+pub(super) fn cross(world: &Arc<World>, start: Vec3, landing: Vec3, goal: Vec3, until: u32, tuning: Tuning) -> Crossing {
     let teams = [0u8, 1];
     let mut bots = Bots::new(0x1005, survarium::v026g::maps::RuleMode::TeamDeathmatch, 0, &teams, &[true, false], &[None, None], Arc::new(tuning), Trace::none(0));
     bots.map_ready(world.clone());
@@ -67,12 +55,9 @@ pub(super) fn cross(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Ve
     bots.entered(0, true, 0);
     let (mut clock, mut next_world) = (0, 1_000);
     let mut out = Crossing::default();
-    let mut last = start;
-    let mut step_before = start;
     while clock < until {
         clock += 25;
         while game.tick + TICK_MS <= clock {
-            step_before = game.bodies[0].feet;
             game.step();
         }
         let mut notes = Vec::new();
@@ -100,10 +85,8 @@ pub(super) fn cross(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Ve
         for made in made {
             if made.input.actions & key::JUMP != 0 {
                 out.presses += 1;
-                out.pressed_at.get_or_insert(game.bodies[0].feet);
-                let feet = game.bodies[0].feet;
                 let motor = bots.bots[0].as_ref().and_then(|bot| bot.motor.route_press()).map(|press| (press.take_off, press.landing));
-                out.presses_at.push(Press { feet, speed: feet.distance_xz(step_before) / (TICK_MS as f32 / 1000.0), link: motor });
+                out.presses_at.push(Press { link: motor });
                 out.trail.push((clock, game.bodies[0].feet, true));
                 if let Some((at, level)) = bots.bots[0].as_ref().and_then(|bot| bot.reckoned) {
                     out.reckoned.push((clock, at, level));
@@ -120,13 +103,6 @@ pub(super) fn cross(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Ve
         if clock % 500 == 0 {
             out.trail.push((clock, feet, false));
         }
-        if clock % TICK_MS == 0 {
-            let speed = feet.distance_xz(last) / (TICK_MS as f32 / 1000.0);
-            last = feet;
-            if feet.distance_xz(take_off) <= 2.0 && (feet.y - take_off.y).abs() <= 0.6 && speed < 0.3 {
-                out.rest_ms += TICK_MS;
-            }
-        }
         // Run on 2.6 s past the landing, so the motor's line of a forecast press (written 2.5 s after it) is in the notes.
         if out.landed.is_none() && feet.distance_xz(landing) <= 0.6 && (feet.y - landing.y).abs() <= 0.5 && game.bodies[0].alive {
             out.landed = Some(clock);
@@ -138,16 +114,14 @@ pub(super) fn cross(world: &Arc<World>, start: Vec3, take_off: Vec3, landing: Ve
     out
 }
 
-/// The map 91 link on the real map: its world, ends, press way and stored window, the goal past it and up to 4 starts whose
-/// planned route takes it.
+/// The map 91 link on the real map: its world, ends and press way, the goal past it and up to 4 starts whose planned route
+/// takes it.
 pub(super) struct Map91 {
     pub(super) world: Arc<World>,
     pub(super) a: Vec3,
     pub(super) b: Vec3,
     pub(super) way: (f32, f32),
-    pub(super) window: Option<mapdata::grid::gap::TakeoffWindow>,
     pub(super) goal: Vec3,
-    pub(super) goal_node: NodeId,
     pub(super) starts: Vec<Vec3>,
 }
 
@@ -228,73 +202,5 @@ pub(super) fn map91() -> Option<Map91> {
         }
     }
     assert!(!starts.is_empty(), "no start 3-8 m off whose route takes the link");
-    let window = link.window();
-    Some(Map91 { world, a, b, way, window, goal, goal_node, starts })
-}
-
-#[test]
-#[ignore = "needs SRP_MAPDATA_DIR"]
-fn a_slow_press_with_no_grid_floor_at_its_rest_is_made() {
-    let Some(Map91 { world, a, b, way, window, goal, goal_node, starts }) = map91() else {
-        return;
-    };
-    let grid = &world.grid;
-    // The stored window's leads (m behind the take-off along the press's way) and the turn of the way to its right.
-    let lead_window = window.expect("a flown press").lead_m;
-    let right = (way.1, -way.0);
-    let (mut pressed, mut landed, mut off_rule) = (0, 0, Vec::new());
-    let n_starts = starts.len();
-    for start in starts {
-        let mut off = Tuning::default();
-        off.feel.press_forecast = false;
-        let c = cross(&world, start, a, b, goal, 40_000, off);
-        eprintln!(
-            "REST from ({:.2}, {:.2}, {:.2}) ({:.1} m): landed {:?} ms, presses {}, first press at {:?}, rest {} ms near the take-off",
-            start.x, start.y, start.z, start.distance_xz(a), c.landed, c.presses, c.pressed_at, c.rest_ms
-        );
-        if std::env::var_os("SRP_REST_TRAIL").is_some() {
-            if let Some(route) = grid.locate(start, 1.0).and_then(|n| path::plan(grid, n, goal_node)) {
-                for w in route.points().iter().filter(|w| w.jump.is_some()) {
-                    eprintln!("REST   route jump to ({:.2}, {:.2}, {:.2}) {:?}", w.at.x, w.at.y, w.at.z, w.jump);
-                }
-            }
-            for (t, p, press) in &c.trail {
-                eprintln!("REST   {t} ms ({:.2}, {:.2}, {:.2}){}", p.x, p.y, p.z, if *press { " PRESS" } else { "" });
-            }
-            for (t, text) in &c.notes {
-                eprintln!("REST   note {t} ms: {text}");
-            }
-        }
-        landed += usize::from(c.landed.is_some());
-        let mut at_link = false;
-        for &Press { feet: p, speed, link } in &c.presses_at {
-            // The motor's press of this link (its take-off and landing within 0.3 m of the link's).
-            let motor = link.is_some_and(|(from, to)| (from - a).length() <= 0.3 && (to - b).length() <= 0.3);
-            let (dx, dz) = (a.x - p.x, a.z - p.z);
-            let behind = dx * way.0 + dz * way.1;
-            if p.distance_xz(a) > 1.0 || (p.y - a.y).abs() > 0.6 {
-                continue;
-            }
-            at_link |= motor;
-            let to_right = -(dx * right.0 + dz * right.1);
-            eprintln!(
-                "REST   press at the link {behind:.3} m behind, {to_right:+.3} m to the right, {speed:.2} m/s, {}",
-                match link {
-                    _ if motor => "the motor's press of the link".to_string(),
-                    Some((from, to)) => format!("the motor's press of another link ({:.2}, {:.2}, {:.2}) -> ({:.2}, {:.2}, {:.2})", from.x, from.y, from.z, to.x, to.y, to.z),
-                    None => "not the motor's (another jump)".to_string(),
-                }
-            );
-            // The motor's press of a flown stand press: from rest (under 0.3 m/s over the last step) and within the stored lead
-            // window, the motor's lead gate's 0.2 m on its earlier side (`lead_off`, F3). Another jump there is reported.
-            let in_leads = behind >= lead_window.0 - 0.2 - 0.01 && behind <= lead_window.1 + 0.01;
-            if motor && (speed >= 0.3 || !in_leads) {
-                off_rule.push((start, behind, to_right, speed));
-            }
-        }
-        pressed += usize::from(at_link);
-    }
-    eprintln!("REST pressed at the link from {pressed} of {n_starts} starts, came down on the landing (the stand-in's) from {landed}");
-    assert!(pressed > 0, "no start pressed the link");
-    assert!(off_rule.is_empty(), "presses at the link not from rest within the stored leads: {off_rule:?}");
+    Some(Map91 { world, a, b, way, goal, starts })
 }
