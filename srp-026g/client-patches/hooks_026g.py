@@ -641,6 +641,12 @@ def lohook_entry(h):
                   f"    bt dword [{e}_only], {reg}", *restore, f"    jc {e}_save",
                   f"{e}_pass:", "    popfd", f"    jmp {e}_replay",
                   f"{e}_save:", "    popfd"]
+    if h.get("filter"):
+        # A native filter keeps every register. Carry asks for the handler,
+        # clear means that replaying the span is all that remains.
+        lines += [f"extern {h['filter']}", "    pushfd", f"    call {h['filter']}",
+                  f"    jc {e}_enter", "    popfd", f"    jmp {e}_replay",
+                  f"{e}_enter:", "    popfd"]
     lines += ["    lea esp, [esp - 4]",                  # dispatch slot; keep the game's flags for pushfd
              "    pushfd", "    pushad", "    cld",
              "    mov ebp, esp",                        # ebp -> Regs; [ebp+36] the slot
@@ -769,6 +775,15 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
                 if out[-1].get("variants"):
                     raise Bad(f"{patch['name']}: a hook installed on demand has no `variants`")
                 out[-1]["on_demand"] = True
+            if "filter" in row:
+                symbol = row["filter"]
+                if kind != "lohook" or "only" in row or "gate" in row:
+                    raise Bad(f"{patch['name']}: a native filter needs an otherwise unfiltered lohook")
+                if not isinstance(symbol, str) or not re.fullmatch(r"[a-z][a-z0-9_]*", symbol):
+                    raise Bad(f"{patch['name']}: invalid native filter symbol")
+                if not re.fullmatch(r"[a-z][a-z0-9_]*[.]asm", str(row.get("source", ""))):
+                    raise Bad(f"{patch['name']}: a native filter needs a NASM source")
+                out[-1]["filter"] = symbol
     entries = [h["entry"] for h in out] + [symbol for h in out for _, symbol in h.get("variants", ())]
     if len(set(entries)) != len(entries):
         raise Bad("two hooks with the same entry symbol")
@@ -789,6 +804,8 @@ def hooks(tomls=None, functions=None, sites=None, exe=None):
             out.extend(group)
             continue
         orders = [h.get("order") for h in group]
+        if any(h.get("filter") for h in group):
+            raise Bad("a native filter cannot skip a shared hook site")
         if any(h.get("on_demand") for h in group):
             raise Bad("a hook installed on demand cannot share its site")
         if any(h.get("only") for h in group):
@@ -1241,7 +1258,8 @@ def arena_sources(tomls=None, functions=None, sites=None, exe=None):
     tomls = read_tomls() if tomls is None else tomls
     sites = read_sites() if sites is None else sites
     code = [row["source"] for patch in tomls for row in patch.get("hook", ())
-            if row.get("site") in sites and sites[row["site"]]["kind"] == "code" and "source" in row]
+            if row.get("site") in sites and "source" in row
+            and (sites[row["site"]]["kind"] == "code" or "filter" in row)]
     return ("rust/patches/Cargo.toml", ASM.name, *dict.fromkeys(code))
 
 

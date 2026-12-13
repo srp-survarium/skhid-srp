@@ -921,3 +921,21 @@ the neutral pose. The linked-client fixture in
 `check_weapon_bake_coordinates_026g.py` drives synthetic feed lines through
 the HUD and checks the third and sixth headshots, a respawn, repeated
 lines, normal kills, intervening world draws and existing bakes.
+
+### The per-draw channel binding
+
+At `gbuffer.bake_coordinates`, the native filter in `bake_bound_026g.asm`
+leaves every bound draw to the Rust handler. Two consecutive surfaces with
+the same mask can use different program buffers. Each buffer still needs
+the value, even when both masks are zero.
+
+The filter follows `set_ps_constant` at 0x132A90. It compares the host
+stamp with the global backend stamp and checks for a missing slot. For an
+unbound world draw the only effect is the backend's call counter. The
+first-person case still enters Rust because the pose clock can settle
+during that draw. The generated hook saves flags across the filter and
+replays the original instructions on both paths.
+
+The revision 95 archives have 9,058 SM4 `gbuffer_pass.ps` files. All 184
+with the channel host declare it at byte 32. The filter uses the current
+binding, independent of the program name or the archive revision.

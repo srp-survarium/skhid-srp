@@ -1085,8 +1085,8 @@ va	name	location	role	basis
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+24	the cook parameters copy (on_textures_loaded &[esp+80h]): +13Ch its name text (0x12F052)	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+28	a pair forwarded as create_texture_from_memory entry ESP+16 and ESP+20 (0x12F086)	observed
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	entry ESP+32	a value forwarded as create_texture_from_memory entry ESP+24 (0x12F09A)	observed
-0x00132a90	vostok::render::backend::set_ps_constant	EAX	the constant host written (mov eax,[ebx+0F0h] / call, 0x182586)	observed
-0x00132a90	vostok::render::backend::set_ps_constant	EDI	the backend, [2260490h] (0x18258D)	observed
+0x00132a90	vostok::render::backend::set_ps_constant	EAX	the constant host written (mov eax,[ebx+0F0h] / call, 0x182586), offset at +10h (low byte), PS slot at +14h (FFFFh unbound), size at +16h, stamp at +28h compared with the global backend +2A3Ch (0x132A9E)	observed
+0x00132a90	vostok::render::backend::set_ps_constant	EDI	the backend, [2260490h] (0x18258D), +29C0h counts even unbound calls (0x132AD5)	observed
 0x00132a90	vostok::render::backend::set_ps_constant	entry ESP+4	the value: a float4 buffer (lea eax,[esp+10h] / push eax, 0x1825B0)	observed
 0x00135440	vostok::render::material_cook::translate_query	ECX	material cook owner (0x13545A, 0x1354F1)	observed
 0x00135440	vostok::render::material_cook::translate_query	entry ESP+4	parent query, path formatted at 0x1354E4	observed
@@ -1213,6 +1213,12 @@ va	name	location	role	basis
 0x0014a6f0	vostok::render::renderer_context::set_p	entry ESP+4	renderer context receiver	observed
 0x0014a960	vostok::render::renderer_context::reset_matrices	ESI	renderer context receiver	observed
 0x0014aa50	vostok::render::renderer_context::update_eye_rays	EAX	renderer context receiver	observed
+0x0014ae40	vostok::render::backend::set_vs_constant	ESI	backend, passes the VS handler at +1ACh and counts the call at +29C0h	observed
+0x0014ae40	vostok::render::backend::set_vs_constant	EAX	value pointer, pushed at 0x14AE40	observed
+0x0014ae40	vostok::render::backend::set_vs_constant	entry ESP+4	constant host loaded at 0x14AE41	observed
+0x0014ae60	vostok::render::backend::set_vs_constant_body [descriptive]	EAX	constant host, VS stamp +24h, slot +0Ch, offset +08h and size +0Eh	observed
+0x0014ae60	vostok::render::backend::set_vs_constant_body [descriptive]	entry ESP+4	VS handler at backend+1ACh, table from handler+8	observed
+0x0014ae60	vostok::render::backend::set_vs_constant_body [descriptive]	entry ESP+8	value pointer passed on to set_memory at 0x14AEA1	observed
 0x0014af70	vostok::render::effect_resolve_particles::compile	entry ESP+4	effect compiler object	observed
 0x0014b730	vostok::render::particle_shader_constants::particle_shader_constants	EDI	particle_shader_constants receiver stored in global singleton and filled with registered host pointers	observed
 0x0014ba90	vostok::render::stage_particles::stage_particles	ESI	stage receiver	inferred

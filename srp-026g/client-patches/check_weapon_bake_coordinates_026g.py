@@ -3,15 +3,89 @@
 from pathlib import Path
 import sys
 
-from unicorn.x86_const import UC_X86_REG_EDI, UC_X86_REG_EDX, UC_X86_REG_ESI
+from unicorn import UC_HOOK_CODE
+from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_ECX, UC_X86_REG_EDI, UC_X86_REG_EDX,
+                               UC_X86_REG_EFLAGS, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import check_forward_effects_026g as fx
 import patch_026g as base
 
 
+class DrawRun(fx.Run):
+    real_constant = False
+
+    def probe_stub(self, emu, address, name, taken):
+        if self.real_constant and name == "set_ps_constant":
+            return  # execute the game's stamp, slot, buffer selection and counter
+        return super().probe_stub(emu, address, name, taken)
+
+
+def check_programs(stock, run, surface, draw):
+    table, slots = fx.BACKEND + 0x3000, fx.BACKEND + 0x3400
+    buffers = [slots + 0x100, slots + 0x200]
+    run.word(fx.BACKEND + 0x16e4, table)
+    run.word(table + 0x310, slots)
+    for slot, buffer in enumerate(buffers):
+        run.word(slots + slot*4, buffer)
+    run.word(fx.HOST + 0x10, 32)
+    count = fx.BACKEND + 0x29c0
+    run.word(count, 0xfffffffe)
+    changes, saves = [], []
+
+    def store(emu, addr, size, data):
+        sp = emu.reg_read(UC_X86_REG_ESP)
+        dst = run.read(sp + 4)
+        width = emu.reg_read(UC_X86_REG_ESI)
+        assert dst in buffers and emu.reg_read(UC_X86_REG_ECX) == 32 and width == 16
+        changes.append(dst)
+        emu.mem_write(dst + 32, bytes(emu.mem_read(emu.reg_read(UC_X86_REG_EAX), width)))
+        run.ret(sp, 4)
+
+    run.real_constant = True
+    copy = run.emu.hook_add(UC_HOOK_CODE, store, begin=0x11b5a0, end=0x11b5a0)
+    # The lock asks for the thread id. An unbound world draw never needs it.
+    thread = run.read(fx.THREAD_SLOT)
+    watch = run.emu.hook_add(UC_HOOK_CODE, lambda *_: saves.append(1), begin=thread, end=thread)
+    model = surface + 0x300
+    run.word(surface + 0x3c, model)
+    expected = [(0.,)*4, (0.,)*4]
+    # Two programs, same mask on successive draws, including clearing a
+    # previously baked channel in the second program. Then each unbound case.
+    for i, (program, mask, mode) in enumerate([
+            (0, 1, 'bound'), (0, 0, 'bound'), (1, 15, 'bound'), (0, 0, 'bound'), (1, 0, 'bound'),
+            (0, 15, 'stale'), (1, 1, 'missing'), (1, 1, 'surface'), (0, 1, 'model')]):
+        changes.clear()
+        saves.clear()
+        run.word(fx.BACKEND + 0x2a3c, 21 + i)
+        run.word(fx.HOST + 0x28, 21 + i if mode in ('bound', 'missing') else 20 + i)
+        run.word(fx.HOST + 0x14, (16 << 16) | (0xffff if mode == 'missing' else program))
+        run.emu.mem_write(surface + 0x63, bytes([mode == 'surface']))
+        run.emu.mem_write(model + 0x114, bytes([mode == 'model']))
+        for channel in range(4):
+            run.word(surface + channel*4, surface + 0x100 if mask & (1 << channel) else 0)
+        regs = {**draw, UC_X86_REG_EFLAGS: 0x8d7 if i%2 else 2}
+        assert run.span(0x1777E6, 0x1777ED, regs) == stock.span(0x1777E6, 0x1777ED, regs)
+        assert run.emu.reg_read(UC_X86_REG_EFLAGS) == stock.emu.reg_read(UC_X86_REG_EFLAGS)
+        assert run.read(count) == (0xffffffff + i) & 0xffffffff
+        assert bool(saves) == (mode not in ('stale', 'missing'))
+        if mode == 'bound':
+            expected[program] = tuple(float(bool(mask & (1 << j))) for j in range(4))
+        assert changes == ([buffers[program]] if mode == 'bound' else [])
+        assert [run.floats(buf + 32, 4) for buf in buffers] == expected
+    run.word(surface + 0x3c, 0)
+    run.word(surface, 0)
+    run.word(fx.HOST + 0x28, run.read(fx.BACKEND + 0x2a3c))
+    run.real_constant = False
+    run.emu.hook_del(copy)
+    run.emu.hook_del(watch)
+    print("two program buffers, stamps, slots, wrapping counter, both foreground bytes and flags matched")
+
+
 def check(original, built):
     stage, surface, thread = 0x38000000, 0x38001000, 0x38002000
-    stock, patched = fx.Run(original, 0), fx.Run(built, 0)
+    stock, patched = fx.Run(original, 0), DrawRun(built, 0)
+    patched.emu.mem_map(fx.BACKEND, 0x4000)
+    patched.emu.mem_map(fx.HOST, 0x1000)
     for run in (stock, patched):
         run.emu.mem_map(stage, 0x3000)
         run.word(fx.BACKEND_GLOBAL, fx.BACKEND)
@@ -34,6 +108,8 @@ def check(original, built):
         assert patched.span(0x1777E6, 0x1777ED, draw) == stock.span(0x1777E6, 0x1777ED, draw)
         assert [call for _, call in patched.probe_calls] == [('set_ps_constant', fx.HOST, fx.BACKEND, values)]
     print("registered the shader host and selected all 16 combinations of native texture slots on successive draws")
+
+    check_programs(stock, patched, surface, draw)
 
     # Feed the actual local HUD hook and sample the renderer that shares
     # its clock. A later draw must never inherit an earlier surface's tile.

@@ -366,6 +366,7 @@ va	status	ref_021d	name
 0x00126750	reviewed	0x000de1b0	vostok::render::skeleton_model_instance_cook::on_render_model_loaded
 0x00126af0	reviewed	0x000de239	vostok::render::skeleton_model_instance_cook::on_all_subresources_ready
 0x0012a820	reviewed	0x000e04de	vostok::render::grass_cook::on_layers_loaded
+0x00132a90	observed		vostok::render::backend::set_ps_constant
 0x00135440	reviewed	0x000e49b6	vostok::render::material_cook::translate_query
 0x001355e0	reviewed	0x000e4ab7	vostok::render::material_cook::on_material_binary_config_loaded
 0x00135900	reviewed	0x000e4d3b	vostok::render::material_effects_instance_cook::on_material_ready
@@ -424,6 +425,8 @@ va	status	ref_021d	name
 0x0014a6f0	reviewed	0x000eff2e	vostok::render::renderer_context::set_p
 0x0014a960	reviewed	0x000f0146	vostok::render::renderer_context::reset_matrices
 0x0014aa50	reviewed	0x000f021d	vostok::render::renderer_context::update_eye_rays
+0x0014ae40	observed		vostok::render::backend::set_vs_constant
+0x0014ae60	observed		vostok::render::backend::set_vs_constant_body [descriptive]
 0x0014af70	reviewed	0x000f0506	vostok::render::effect_resolve_particles::compile
 0x0014b730	reviewed	0x000f0978	vostok::render::particle_shader_constants::particle_shader_constants
 0x0014ba90	reviewed	0x000f0d30	vostok::render::stage_particles::stage_particles
