@@ -87,7 +87,7 @@ else
     write_on patches "cd $dir && test ! -e $(q "$name") && chmod 644 $(q "$name.tmp") && mv -n $(q "$name.tmp") $(q "$name") && test ! -e $(q "$name.tmp")"
 fi
 if ((DRY_RUN)); then
-    say "[dry run] then: GET $url must give the $size bytes of sha256 $sha"
+    ((dropbox_only)) || say "[dry run] then: GET $url must give the $size bytes of sha256 $sha"
     [[ $dropbox == off ]] || say "[dry run] then: release/dropbox-upload $file, its address before $url in the row"
     say "[dry run] and: $target written, every row taken out of $PATCH_LIST"
     exit 0
