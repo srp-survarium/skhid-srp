@@ -208,7 +208,7 @@ fn a_kept_recording_becomes_a_replay_and_its_sidecar() {
     assert_eq!(sidecar.size, file.len() as u64);
     assert_eq!(
         sidecar.sha256,
-        openssl::sha::sha256(&file)
+        sha2::Sha256::digest(&file)
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect::<String>()

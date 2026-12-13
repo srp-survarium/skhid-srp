@@ -19,6 +19,7 @@
 //! `docs/notes/set-bonuses.md`): each its name, its pieces and, for the sets
 //! with one, its bonus lines, from the game data's table.
 
+use sha2::Digest as _;
 use std::collections::BTreeMap;
 use std::fmt::Write;
 use std::sync::OnceLock;
@@ -45,7 +46,7 @@ pub(crate) fn file(path: &str) -> Option<(&'static str, &'static [u8])> {
 fn script_url() -> &'static str {
     static URL: OnceLock<String> = OnceLock::new();
     URL.get_or_init(|| {
-        let digest: String = openssl::sha::sha256(SCRIPT)[..6]
+        let digest: String = sha2::Sha256::digest(SCRIPT)[..6]
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect();

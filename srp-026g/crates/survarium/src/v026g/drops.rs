@@ -337,6 +337,44 @@ impl DropTable {
     }
 }
 
+impl DropTable {
+    /// Whether a roll of this table drawn by `levels` ([`roll`]) can give
+    /// `drop`: an item of a category it rolls, that can drop, of a level the
+    /// weights can reach (any, for a category that goes by no level, and the
+    /// highest weighted at most for [`ItemLevels::AtMost`]), and as many of
+    /// it, of a rarity, as the item's own rarity lists give. Gold, which a
+    /// roll pays in silver, and silver are no such drop.
+    pub fn could_give(&self, dictionary: &Dictionary, drop: &Drop, levels: ItemLevels) -> bool {
+        let Some(item) = dictionary.item(drop.dict_id) else {
+            return false;
+        };
+        let Some(params) = droppable(dictionary, item.category).find(|params| params.dict_id == drop.dict_id) else {
+            return false;
+        };
+        if [GOLD_ITEM, SILVER_ITEM].contains(&item.name.as_str())
+            || !self
+                .categories
+                .iter()
+                .any(|group| group.categories != [NOTHING] && group.categories.contains(&item.category))
+        {
+            return false;
+        }
+        let level = self.level_independent.contains(&item.category)
+            || levels.most().is_none_or(|most| params.item_level <= most);
+        let amount = if item.is_stack {
+            params
+                .stack_rarity
+                .get(usize::from(drop.rarity))
+                .is_some_and(|&(_, most)| (1..=most).contains(&drop.count))
+        } else {
+            // A list of none gives rarity 0 (`rolled`).
+            drop.count == 1
+                && (params.gear_rarity.contains(&drop.rarity) || (params.gear_rarity.is_empty() && drop.rarity == 0))
+        };
+        level && amount
+    }
+}
+
 /// The items of `category` that can drop: those with a drop weight.
 fn droppable(
     dictionary: &Dictionary,

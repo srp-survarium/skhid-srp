@@ -14,7 +14,8 @@ Checks:
     code comes back to the byte after the replaced instructions; the same
     for the Enter key's jump in the message loop; each language site and
     each site of the Allow torrent box (patch 15) and of the Relay row
-    (16) calls or jumps to its entry, and each entry jumps into the new
+    (16), of the file count (17), the perf menu (18) and OFFLINE (19) calls
+    or jumps to its entry, and each entry jumps into the new
     code; message 0A's dispatch entry is the relay row's, still relocated;
  4. the two addresses the launcher opens are the site's, where their
     operands point, and the operands are still relocated;
@@ -61,6 +62,8 @@ def ranges_of_the_patch(original, patched, section_size):
     for va, left, top, new_left, new_top, what in L.RECTS:
         allowed.append((image.offset(va, 1), 8, what))
     for va, _, what in L.MESSAGE_TABLES:
+        allowed.append((image.offset(va, 1), 4, what))
+    for va, _, _, what in L.RELOCATED_OPERANDS:
         allowed.append((image.offset(va, 1), 4, what))
     allowed.append((headers.table + 40 * L.DATA_SECTION[0] + 8, 4, ".data's VirtualSize"))
     # Headers: section count, size of code, size of image, checksum, the
@@ -171,6 +174,14 @@ def main():
     check("3b", slots == {"exe_name": L.DEFAULT_GAME_EXE, "arguments": L.DEFAULT_ARGUMENTS,
                           "server": "selftest.example"},
           f"the new code's values: {slots}")
+    tail = section[len(code) - L.OFFLINE_TAIL_SIZE:len(code)].split(b"\0")[0].decode("ascii")
+    check("3e", tail == " offline " + L.DEFAULT_ARGUMENTS
+          and L.offline_tail(L.UPDATER_NAME, "play -x") == b" offline -x",
+          f"OFFLINE's command line after the updater: {tail!r}")
+    operands = [(struct.unpack_from("<I", patched, image.offset(va, 4))[0], va in L.relocated(patched))
+                for va, _, _, _ in L.RELOCATED_OPERANDS]
+    check("3f", operands == [(new, True) for _, _, new, _ in L.RELOCATED_OPERANDS],
+          f"OFFLINE's pictures are PLAY's PNGs: {len(operands)} type operands, still relocated")
 
     # 4. The addresses the launcher opens.
     relocations = L.relocated(patched)

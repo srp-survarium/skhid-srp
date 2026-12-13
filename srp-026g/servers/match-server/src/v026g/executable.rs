@@ -6,7 +6,7 @@
 //! `MAX_FILE` ([`Identity::sent`]): its offer is refused. The game's
 //! code blocks ([`Upload::Code`]) are kept the same way in a store of their
 //! own ([`Kind::Code`]), one block after another on a connection ([`Blocks`]).
-use openssl::sha::Sha256;
+use sha2::{Digest as _, Sha256};
 use srp_validate::executable::{Answer, Identity, Sent, Upload, CHUNK, WINDOW};
 use std::{collections::BTreeMap, fs::{self, File, OpenOptions}, io::{self, Write}, path::{Path, PathBuf}, sync::{Arc, Mutex, OnceLock}, time::{Duration, Instant}};
 
@@ -68,6 +68,7 @@ struct Catalog {
 }
 impl Catalog {
     fn open(kind: Kind, root: &Path) -> io::Result<Self> {
+        #[cfg_attr(not(unix), allow(unused_mut))]
         let mut builder = fs::DirBuilder::new();
         #[cfg(unix)] { use std::os::unix::fs::DirBuilderExt; builder.mode(0o700); }
         match builder.create(root) { Ok(()) => {}, Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}, Err(e) => return Err(e) }
@@ -154,7 +155,7 @@ impl Pending {
         self.hash.update(&self.window[..len]);
         self.offset = end; self.received = 0;
         if end < identity.size() { return Ok(Some(Answer::Need(end))); }
-        if self.hash.clone().finish() != identity.sha256 { return Err(io::Error::other("SHA-256 mismatch")); }
+        if <[u8; 32]>::from(self.hash.clone().finalize()) != identity.sha256 { return Err(io::Error::other("SHA-256 mismatch")); }
         let file = self.file.take().ok_or_else(|| io::Error::other("closed"))?;
         drop(file);
         let mut store = self.catalog.lock().map_err(|_| io::Error::other("store poisoned"))?;
@@ -291,7 +292,7 @@ mod tests {
         }
     }
     impl Drop for Store { fn drop(&mut self) { fs::remove_dir_all(&self.path).unwrap(); } }
-    fn identity(bytes: &[u8]) -> Identity { Identity::new(bytes.len() as u32, openssl::sha::sha256(bytes)).unwrap() }
+    fn identity(bytes: &[u8]) -> Identity { Identity::new(bytes.len() as u32, sha2::Sha256::digest(bytes).into()).unwrap() }
     #[test]
     fn reordered_duplicates_verified_and_deduplicated_across_matches() {
         let store = Store::new(); let now = Instant::now();

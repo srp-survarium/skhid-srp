@@ -41,7 +41,9 @@
 //! the strict client models, and what a real client would have dropped or
 //! choked on is printed as a warning.
 
+use sha1::Digest as _;
 use std::io::{self, Read, Write};
+
 use std::net::{IpAddr, Ipv4Addr, SocketAddr, TcpStream, ToSocketAddrs, UdpSocket};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -124,7 +126,7 @@ const SUICIDE: u32 = 0x0100_0000;
 
 /// SHA-1 as the client prints it: 40 lower-case hex characters.
 fn sha1_hex(bytes: &[u8]) -> Vec<u8> {
-    openssl::sha::sha1(bytes)
+    sha1::Sha1::digest(bytes)
         .iter()
         .flat_map(|byte| format!("{byte:02x}").into_bytes())
         .collect()
