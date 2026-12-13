@@ -1240,15 +1240,9 @@ impl Sponge<'_> {
         unsafe { raw::engine_artefact_deserialize(Some(self.artefact()), Some(reader), a, b) };
         let was = self.state();
         let base = self.game_state() as u8;
-        // A world refused by the world check (patch 87) never gets here; a
-        // record not the Sponge's is read as an artefact's.
-        let saved = match record::parse(base, unread(reader)) {
-            Ok((saved, used)) => {
-                advance(reader, used);
-                saved
-            }
-            Err(_) => Saved::Held { base },
-        };
+        // A world refused by the world check (patch 87) never gets here.
+        let (saved, used) = record::parse(base, unread(reader)).expect("a checked world has the sponge's record");
+        advance(reader, used);
         let now = match saved {
             Saved::InAir(armed, motion) => {
                 self.set_transform(&motion.transform);
@@ -1263,18 +1257,17 @@ impl Sponge<'_> {
                                 raw::engine_body_set_linear_velocity(motion.linear.as_ptr(), at!(body));
                             }
                         }
-                        Some(air.physics)
+                        air.physics
                     }
-                    _ => self.launch(&motion.transform, motion.linear),
+                    // register_artefacts' set_world (0x31B97C) gave every
+                    // artefact the world reads (the list at +1B0h) its body
+                    _ => self.launch(&motion.transform, motion.linear).expect("a sponge in a world has its body"),
                 };
                 if let Some(body) = self.body() {
                     // SAFETY: our body.
                     unsafe { raw::engine_body_set_angular_velocity(motion.angular.as_ptr(), at!(body)) };
                 }
-                match physics {
-                    Some(physics) => State::InAir(machine::Air { armed, physics }),
-                    None => State::InHand(armed),
-                }
+                State::InAir(machine::Air { armed, physics })
             }
             other => {
                 if let State::InAir(air) = was {
@@ -1298,16 +1291,16 @@ impl Sponge<'_> {
                 }
                 // SAFETY: our zone's serializable on the live reader.
                 unsafe { raw::engine_zone_deserialize(Some(zone.serial()), at!(reader), a_pointer, b_pointer) };
-                if let Ok((transform, used)) = record::parse_cloud_transform(unread(reader)) {
-                    advance(reader, used);
-                    self.set_transform(&transform);
-                    self.place(&transform);
-                    if let Some(geometry) = self.geometry() {
-                        // SAFETY: our zone's geometry.
-                        unsafe { raw::engine_geometry_set_transform(Some(geometry), transform.as_ptr()) };
-                    }
-                    self.zone_place(&transform);
+                let (transform, used) =
+                    record::parse_cloud_transform(unread(reader)).expect("a checked world's cloud has its transform");
+                advance(reader, used);
+                self.set_transform(&transform);
+                self.place(&transform);
+                if let Some(geometry) = self.geometry() {
+                    // SAFETY: our zone's geometry.
+                    unsafe { raw::engine_geometry_set_transform(Some(geometry), transform.as_ptr()) };
                 }
+                self.zone_place(&transform);
                 // SAFETY: as above, the world registered.
                 unsafe { raw::engine_zone_after_load(Some(zone.serial()), self.world()) };
             }
