@@ -25,3 +25,9 @@ va	status	size	name
 0x006257e0	verified-pdb	26	bool `vostok::render::stage_ambient_lighting::execute'::`5'::sort_by_size_predicate::operator()(vostok::render::environment_probe const*, vostok::render::environment_probe const*) const
 0x0060d4f0	verified-pdb	3695	vostok::render::stage_atmosphere::execute
 0x007b7a60	verified-pdb	1615	vostok::render::effect_atmospheric_scattering::compile
+0x00631dd0	reviewed	37	vostok::render::setup_seed_clk
+0x00631f00	reviewed	67	vostok::render::select_model_scale
+0x00631f50	reviewed	55	vostok::render::select_model_orientation
+0x00631f90	reviewed	92	vostok::render::select_model_template
+0x00632990	reviewed	1076	vostok::render::grass_world::grass_world
+0x00632e40	reviewed	1026	vostok::render::grass_world::grass_layer_resources_ready
