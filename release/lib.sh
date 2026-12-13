@@ -1772,8 +1772,11 @@ check_server() {
         return 1
     fi
     say "log: $line"
+    # Over a base srp lists the patches at /patches?base=<its revision> alone
+    # (none there when the base is the release's own: {}).
+    local asked=$TARGET_SITE/patches${BASE_ROW:+?base=$BASE_REV}
     for _ in $(seq "${CHECK_TRIES:-30}"); do
-        status=$(HTTP_TIMEOUT=20 http_get "$TARGET_SITE/patches" "$SWAP_WORK/patches")
+        status=$(HTTP_TIMEOUT=20 http_get "$asked" "$SWAP_WORK/patches")
         if [[ $status == 200 ]]; then
             patches=$(jq -cS . "$SWAP_WORK/patches" 2>/dev/null || true)
             [[ -n $patches ]] && break
@@ -1781,7 +1784,7 @@ check_server() {
         sleep 2
     done
     if [[ -z $patches ]]; then
-        say "GET $TARGET_SITE/patches gave no list (status $status)"
+        say "GET $asked gave no list (status $status)"
         return 1
     fi
     if ! served_as "$patches" "$EXPECTED"; then
