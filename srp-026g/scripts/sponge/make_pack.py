@@ -37,8 +37,9 @@ Every input is checked against inputs.sha256. What the pack holds:
   0.26g's effect has not (LATER_PARAMETERS), scroll directions as floats (0.26g's type), and
   checked to select a shader 0.26g ships: their shader switches are those of the 0.26g material
   named beside them;
-- the textures of those materials 0.26g has not (TEXTURES), as 0.28d0 has them (DXT1, 0.26g's
-  .options format);
+- the textures of those materials 0.26g has not (TEXTURES): 0.28d0's (DXT1, 0.26g's .options
+  format), the three a material takes its transparency from as DXT5 with their colour as the alpha
+  (impact.py's alpha_from_colour);
 - a mono impact sound made by impact.py with ffmpeg 8.1.2 and libvorbis.
 The client localization tables provide the names and hints.
 The lobby icon is atlas cell [22, 1], which 0.26g's lobby movie already holds. The combat-log
@@ -120,7 +121,9 @@ MATERIALS = {
 # one-sided in 0.28d0; 0.26g's materials of its other switches are all two-sided.
 SWITCHES_FROM_TEMPLATE = {('fx/artifacts/glow_spher_half', 'two_sided')}
 # Parameters of 0.28d0's forward_default that no 0.26g material has (0.26g's effect does not
-# tile the maps: the tiling factors are dropped, the maps are drawn once over the particle).
+# tile the maps: the tiling factors are dropped, the maps are drawn once over the particle; a
+# transparency in a DXT1 texture's colour, use_ttransparency_dxt1, goes into the texture's alpha:
+# impact.py's alpha_from_colour).
 LATER_PARAMETERS = ('apply_distortion_to_emissive_only', 'emissive_map_tiling_u_factor',
                     'emissive_map_tiling_v_factor', 'transparency_map_tiling_u_factor',
                     'transparency_map_tiling_v_factor', 'use_ttransparency_dxt1', 'use_uv_tiling')
