@@ -1567,13 +1567,16 @@ fn a_body_under_the_floor_beside_it_plans_from_the_floor_below() {
     };
     let mut from_here = path::plan(&grid, here, goal).expect("a way from the slab");
     assert!(walked_off(&mut from_here), "a route from the slab: the body under it is on none of its legs");
-    let RouteStart::Stand(Some(below)) = route_start(&grid, Some(here), feet) else {
-        panic!("under the slab: {:?}", route_start(&grid, Some(here), feet));
+    let RouteStart::Stand(Some(below)) = route_start(&grid, Some(here), feet, path::OFF_WALK_BELOW_M) else {
+        panic!("under the slab: {:?}", route_start(&grid, Some(here), feet, path::OFF_WALK_BELOW_M));
     };
     assert!(grid.position(below).y.abs() < 0.05, "the low floor: {:?}", grid.position(below));
     let mut stand = stranded_leg(path::plan(&grid, below, goal).expect("a way from the low floor"), feet);
     assert!(!walked_off(&mut stand), "the route from the low floor, the feet first: the body is on it");
     // Within a walked leg's reach under the slab: from the slab, as before.
     let near = Vec3::new(4.3, 3.3 - 0.5, 2.0);
-    assert_eq!(route_start(&grid, grid.locate(near, 1.5), near), RouteStart::Floor(grid.locate(near, 1.5).unwrap()));
+    assert_eq!(
+        route_start(&grid, grid.locate(near, 1.5), near, path::OFF_WALK_BELOW_M),
+        RouteStart::Floor(grid.locate(near, 1.5).unwrap())
+    );
 }
