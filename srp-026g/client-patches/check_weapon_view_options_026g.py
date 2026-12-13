@@ -130,6 +130,28 @@ def check_movement(r, setting, world, expect):
         refs = 2 if delegate == world_view else 1
         assert all(r.read(res + 0xDC) == 3 + refs * (wanted == res) for res in (first, body, idle))
 
+    def sprint_end(direction, event_clip, released, *, blocked=False):
+        # The real callback constructs a pair, compares the event's clip,
+        # unsubscribes (empty list here) and clears the pending direction.
+        item, core, clips, event = (player + v for v in (0x18000, 0x19000, 0x1A000, 0x1B000))
+        r.word(item + 8, player)
+        r.word(item + 0x278, core)
+        r.word(item + 0x5EC, direction)
+        r.word(core + 0x48, clips)
+        r.word(core + 0x20, core + 0x100)
+        r.word(core + 0x12C, int(blocked))
+        r.word(clips + 0x468 + 4 * direction, first)
+        r.word(clips + 0x8F8 + 4 * direction, body)
+        r.word(event + 4, event_clip)
+        r.word(event + 0x24, 0)
+        for res in (first, body):
+            r.word(res + 0xDC, 3)
+        regs, advance = r.call_at(0x2E25C0, (event,), {ECX: item})
+        assert advance == 8 and regs[EAX] == 0
+        assert r.read(item + 0x5EC) == (6 if released else direction)
+        assert r.read(event + 0x24) == int(released)
+        assert all(r.read(res + 0xDC) == 3 for res in (first, body))
+
     tag = b"animations/single/weapons/srp_handling_021/rifles/stand/run/forward"
     for argument, enabled, saves in ((None, False, 0), ("1", True, 1), ("bad", True, 0), ("0", False, 1)):
         invokes, count = r.callback(HANDLING, argument)
@@ -169,6 +191,16 @@ def check_movement(r, setting, world, expect):
         r.word(registry + 0x10050, 1)
         draw(own, body, 1, first if enabled else body)
         expect(True, "tick, view selection, body, retention, lobby during map load, invalid ids and registry reset")
+        for direction in (0, 2, 4):
+            r.emu.mem_write(name, b"resources/animations/single/weapons/srp_handling_021/rifles/stand/sprint/sprint" + bytes(1))
+            sprint_end(direction, body, True)
+            sprint_end(direction, first, False)
+            sprint_end(direction, idle, False)
+            sprint_end(direction, body, False, blocked=True)
+            r.emu.mem_write(name, b"resources/animations/single/weapons/other" + bytes(1))
+            sprint_end(direction, first, True)
+            sprint_end(direction, body, False)
+        expect(True, "sprint ends on its evaluated clip in all three directions, other events keep the wait")
 
 
 def main():

@@ -8084,3 +8084,4 @@ va	name	location	role	basis
 0x00395d70	vostok::animation::clip_resolver::operator() [descriptive]	entry ESP+4 / ESP+8	out resource_ptr and animation id (low word)	observed
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	entry ESP+4 / ESP+8 / ESP+0Ch	converter with the id resolver at +0, output tree handle, allocation buffer	observed
 0x00399410	vostok::animation::mixing::n_ary_tree_converter::create_tree [descriptive]	0x39979C..0x399830	ESI: source interval with its two resource_ptrs. Calls the id resolver at 0x3997B0, retains the first clip directly and writes the id into the new interval's +8	observed
+0x002e25c0	survarium::weapon_core::on_sprint_animation_ended	0x2E25ED	EAX points to both retained sprint resources on the stack. The first is compared with the event clip in EDI after releasing both temporaries.	observed

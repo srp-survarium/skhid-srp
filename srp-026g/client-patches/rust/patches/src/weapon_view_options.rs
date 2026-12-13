@@ -381,6 +381,12 @@ pub fn on_new_interval(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
+/// The end event names the sprint evaluated by the tree in either view.
+pub fn on_sprint_end(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    animation_id::sprint_end(ctx);
+    Flow::Continue
+}
+
 /// Restoring a tree by id must give the same clip as creating it.
 pub fn on_clip(ctx: &mut Context<'_>) -> Flow<NoExit> {
     animation_id::use_original(ctx);

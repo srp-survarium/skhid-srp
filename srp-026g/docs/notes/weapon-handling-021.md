@@ -152,6 +152,11 @@ the alternate at +0. The pack is shared by all clients. No selection is sent ove
   Both paths check the first clip's directory, `animations/single/weapons/srp_handling_021/`,
   and leave unrelated pairs alone. The footstep callback recognizes the family by the
   original forward sprint (+8F8h), since the HUD path (+468h) now names the alternate.
+- The [end of a sprint](sprint_state.md) must match the body clip that the tree evaluated.
+  In a local match both mouse buttons reached the server but the sprint wait stayed set
+  long after the character stopped. At 0x2E25ED the end callback now compares the event
+  with the original clip for converted pairs in both views. The normal fade and checks
+  for the correct direction and state still apply.
 - At the start of a world tick the game thread snapshots the preference for draw workers.
   With the setting enabled, `mt_draw` at 0x247684 passes a distinct empty resolver by
   reference for living players whose view already used the empty resolver. The normal
@@ -177,7 +182,7 @@ the alternate at +0. The pack is shared by all clients. No selection is sent ove
 - `tools/check hud-options footsteps` runs the client code in Unicorn with a registered pair
   and independent resources for both slots. It checks the tick, both draw choices, reference
   counts, new and restored trees, the lobby idle during a second map load, invalid and stale
-  IDs, an absent name, registry reset and footstep timing.
+  IDs, an absent name, registry reset, all three sprint end callbacks and footstep timing.
 - The final content edit compares the duration, events, bone names and unchanged tracks of
   all 149 alternate clips against their movement slots after earlier edits.
 - In a local match, compare forward and sideways movement, crouched movement, sprint and

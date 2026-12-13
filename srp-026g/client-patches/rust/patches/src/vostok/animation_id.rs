@@ -122,6 +122,18 @@ pub(crate) fn new_interval(ctx: &mut Context<'_>) {
     }
 }
 
+/// Compare the end event to the clip that actually played. The engine
+/// still checks the sprint direction and current state and releases both
+/// resources through its own stack slots.
+pub(crate) fn sprint_end(ctx: &mut Context<'_>) {
+    // SAFETY: sprint_clip_pair just constructed both handles on this stack.
+    let Some(key) = (unsafe { raw::site::animations_sprint_end::key(ctx) }) else { return };
+    // SAFETY: both resources remain held until after the load at 0x2E25ED.
+    if unsafe { converted_body(key) }.is_some() {
+        ctx.set_reg(Reg::Eax, key.address() + 4);
+    }
+}
+
 /// Keep the same direct clip when restoring a tree from its ids.
 pub(crate) fn use_original(ctx: &mut Context<'_>) {
     // SAFETY: animations.player_clip has the live registry entry in EDI.
@@ -137,7 +149,7 @@ pub(crate) fn use_original(ctx: &mut Context<'_>) {
 /// differ too, so select the second resource only for the pack directory.
 ///
 /// # Safety
-/// The registry keeps the entry and its resources alive for the call.
+/// The caller holds the pair and its resources for the duration of this call.
 unsafe fn converted_body(key: raw::RegistryKey) -> Option<raw::ManagedResource> {
     // SAFETY: both fields belong to the live entry.
     let (first, second) = unsafe { (key.first()?, key.second()?) };

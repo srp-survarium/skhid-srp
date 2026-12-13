@@ -41,6 +41,10 @@ site = "animations.new_interval"
 handler = "on_new_interval"
 
 [[hook]]
+site = "animations.sprint_end"
+handler = "on_sprint_end"
+
+[[hook]]
 site = "animations.player_clip"
 handler = "on_clip"
 
