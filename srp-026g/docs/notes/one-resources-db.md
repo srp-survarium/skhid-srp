@@ -96,7 +96,8 @@ The rows are in `tools/re-kit/v026g` (`inferred.tsv`, `abi.tsv`, `abi_inputs.tsv
 | a folder | what the updater does | downloaded |
 |---|---|---|
 | the release before (stock db, every patch) | makes the base here | nothing for it |
-| skipped releases (stock db, some patches; any patch of the base missing, offered or not) | downloads the base (the owner, 2026-12-12: local compaction only when every patch is on the disk) | the base |
+| skipped a few releases (stock db, lacks only kept patches: the newest 6 at 96) | downloads the patches it lacks, makes the base | those patches |
+| lacks a retired patch (older than the kept ones) | downloads the base | the base |
 | new (no db) | downloads the base | the base alone: with a base the ZIP brings the original exe and splash image, the rest of what the 2.9 GB game archive gave (`make_client_026g.py --base`), and the updater and `Skhid-without-updater.bat` then find the game there |
 | stock db, no patches; a db that is neither | downloads the base | the base |
 | a patch of the base missing and retired (its row in `base.tsv` has `-` for addresses) | downloads the base | the base |
@@ -155,9 +156,12 @@ projects, models, textures, material instances and Rudnya's water collision; 20,
 the base). Their configs and `maps_dict` rows stay, so history still names them; the server finds no
 project and offers none (`MapMode::is_playable`). Measured on revision 94's files: the stock db and
 74 patches, 30.96 GB; a base of them, 17.60 GB with every drop row (19.15 GB without them). At
-release 96 every patch the base is made of is retired: `base.tsv` names it with `-` for its URLs,
+release 96 every patch the base is made of but the newest 6 (90 to 95; `upload-base --keep-patches`,
+the owner, 2026-12-13: "leave past 5-6 patches there, so people who didn't update for a bit didn't
+have to redownload everything") is retired: `base.tsv` names it with `-` for its URLs,
 `release/retire-patches` deletes it on the patches server and Dropbox after the swap and puts the base
-there in its room, and a folder that lacks any of them downloads the base.
+there in its room. A folder that lacks only kept patches downloads them and makes the base; one that
+lacks a retired one downloads the base.
 
 Not dropped, measured: what earlier pack versions left (build-content's "left", 33,613 files, 962 MB at
 their paths; 18,020 of them named by no live file, but they are the same bytes as their new versions:

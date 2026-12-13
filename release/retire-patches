@@ -6,9 +6,9 @@
 # after such a release that stopped before it): the owner, 2026-12-13: "we
 # remove old patches and replace everything with a compacted one. If someone
 # asks for an old patch, they get the whole new compacted resources".
-#   1. release/base.tsv names a base whose patch rows are all retired (`-`
-#      for their URLs: release/upload-base writes them so), and the offered
-#      list offers none of them;
+#   1. release/base.tsv names a base; its patch rows with `-` for their URLs
+#      are the retired ones (release/upload-base writes all but the newest
+#      --keep-patches so), which no list offers; the others stay as they are;
 #   2. deletes each of those patches on the patches server (rm -f: one gone
 #      already is passed over), then on Dropbox (release/dropbox-upload
 #      --delete; SKHID_DROPBOX=off: not). Their other addresses (Google
@@ -45,23 +45,28 @@ read_patch_list
 [[ -n $BASE_ROW ]] || die "$BASE_LIST names no base: nothing to retire"
 read -r name sha size _ <<<"$BASE_ROW"
 retired=()
+kept=()
 while read -r patch _ _ urls; do
     [[ -n $patch ]] || continue
-    [[ -z $urls ]] || die "$BASE_LIST: $patch still has URLs ($urls): release/upload-base writes the base's patches retired (-)"
+    if [[ -n $urls ]]; then
+        kept+=("$patch")
+        continue
+    fi
     [[ -z $(list_row "$patch") ]] || die "$PATCH_LIST offers $patch: a retired patch is offered by no list"
     retired+=("$patch")
 done <<<"$BASE_FROM"
+say "kept offered (their rows have URLs): ${kept[*]:-none}"
 dir=$(q "$PATCHES_DIR")
 say "retiring ${#retired[@]} patch(es) of the base $name: ${retired[*]##*/}"
 
 # 2. The old patches, gone.
-write_on patches "cd $dir && rm -f$(printf ' %q' "${retired[@]}")"
+if ((${#retired[@]})); then write_on patches "cd $dir && rm -f$(printf ' %q' "${retired[@]}")"; fi
 dropbox=off
 if [[ $which == live ]]; then
     dropbox=$(dropbox_setting)
     [[ -n $dropbox ]] || die "$DROPBOX_FORGOTTEN"
 fi
-if [[ $dropbox == on ]]; then
+if [[ $dropbox == on ]] && ((${#retired[@]})); then
     dry=()
     ((!DRY_RUN)) || dry=(--dry-run)
     "$(dirname "$0")/dropbox-upload" "${dry[@]}" --delete "${retired[@]}" || die "the old patches are not all deleted on Dropbox: run this again"

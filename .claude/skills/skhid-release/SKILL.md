@@ -270,11 +270,15 @@ old patch is retired at it. The run:
   URL for it whole, then writes `release/base.tsv` (the base's row; the
   stock db's; the list's rows, which are what it is made of) and takes every
   row out of `release/patches.tsv`. **Commit both by a PR.** The patches the
-  base is made of are retired in `base.tsv` (`-` for their URLs) and deleted
-  by the release that ships the base, after its swap (release.sh step 9,
-  `retire-patches`; the owner, 2026-12-13); a player who lacks any of them
-  downloads the base whole. This PC keeps them in its patch cache:
-  build-content and build-site read them (they can no longer be downloaded).
+  base is made of are retired in `base.tsv` (`-` for their URLs) but for the
+  newest ones (`upload-base --keep-patches`, 6 by default; the owner,
+  2026-12-13: "leave past 5-6 patches there, so people who didn't update for
+  a bit didn't have to redownload everything"); the release that ships the
+  base deletes the retired ones after its swap (release.sh step 9,
+  `retire-patches`). A player who lacks only kept patches downloads them
+  and makes the base; one who lacks a retired one downloads the base. This
+  PC keeps them all in its patch cache: build-content and build-site read
+  them (the retired ones can no longer be downloaded).
 - The next release then goes as any: `build-content <revision> --full`
   reads players' files as before (the patches in the base and the offered
   ones over the stock db, which show what the base shows) and checks its

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# usage: release/upload-base [--test] [--dry-run] [--dropbox-only] <folder of release/build-base>
+# usage: release/upload-base [--test] [--dry-run] [--dropbox-only] [--keep-patches <n>] <folder of release/build-base>
 #
 # Publishes a base and makes it the players' resources.db from the next
 # release on:
@@ -14,9 +14,13 @@
 #      address before the patches server's in the row (not with --test;
 #      SKHID_DROPBOX=off: without);
 #   4. writes release/base.tsv (the folder's, with the addresses; each patch
-#      it is made of retired, `-` for its URLs: the release that ships the
-#      base deletes them, release/retire-patches, and a folder that lacks one
-#      downloads the base) and takes every row out of release/patches.tsv:
+#      it is made of retired, `-` for its URLs, but the newest <n> of
+#      --keep-patches, 6 by default: the owner, 2026-12-13, "leave past 5-6
+#      patches there, so people who didn't update for a bit didn't have to
+#      redownload everything". The release that ships the base deletes the
+#      retired ones, release/retire-patches; a folder that lacks only kept
+#      ones downloads them and makes the base, one that lacks a retired one
+#      downloads the base; a comment line of base.tsv says the window) and takes every row out of release/patches.tsv:
 #      the patches are in the base now, and the next release's patch is the
 #      first over it. The retired rows' addresses that no script deletes
 #      (Google Drive's) are printed for the owner.
@@ -33,18 +37,20 @@
 # Each write asks y/N first, showing the command. --dry-run prints them only.
 . "$(dirname "$0")/lib.sh"
 
-folder='' which=live dropbox_only=0
+folder='' which=live dropbox_only=0 keep=6
 while (($#)); do
     case $1 in
     -h | --help) usage ;;
     --dry-run) DRY_RUN=1; shift ;;
     --test) which='test'; shift ;;
     --dropbox-only) dropbox_only=1; shift ;;
+    --keep-patches) (($# >= 2)) || usage 1; keep=$2; shift 2 ;;
     -*) die "unknown option $1 (--help)" ;;
     *) [[ -z $folder ]] || usage 1; folder=$1; shift ;;
     esac
 done
 [[ -n $folder ]] || usage 1
+[[ $keep =~ ^(0|[1-9][0-9]?)$ ]] || die "--keep-patches $keep: a number of patches, 0 to 99"
 [[ -f $folder/base.tsv ]] || die "$folder: no base.tsv (release/build-base makes the folder)"
 need_cmds ssh curl sha256sum
 load_env
@@ -120,8 +126,14 @@ if [[ $dropbox == on ]]; then
 elif [[ $which == live ]]; then
     say "NOT on Dropbox: SKHID_DROPBOX=off in $RELEASE_ENV"
 fi
-awk -F'\t' -v OFS='\t' -v name="$name" -v urls="$urls" '$1 == name { $4 = urls } $1 ~ /^resources\.db\.patch_/ { $4 = "-" } { print }' "$folder/base.tsv" >"$work/base.tsv"
-others=$(awk -F'\t' -v keep="$PATCHES_URL/" '$1 ~ /^resources\.db\.patch_/ { n = split($4, u, " "); for (i = 1; i <= n; i++) if (index(u[i], keep) != 1 && u[i] !~ /^https:\/\/dl\.dropboxusercontent\.com\//) print "  " $1 ": " u[i] }' "$folder/base.tsv")
+# The patches kept offered: the newest $keep of those the base is made of.
+kept=$(grep -o '^resources\.db\.patch_[0-9]*' "$folder/base.tsv" | sort -t_ -k3n | tail -n "$keep" | tr '\n' ' ')
+awk -F'\t' -v OFS='\t' -v name="$name" -v urls="$urls" -v kept=" $kept" -v keep="$keep" '
+    /^# name/ { print "# the newest " keep " patch(es) kept offered (upload-base --keep-patches " keep "), the others retired (-)" }
+    $1 == name { $4 = urls }
+    $1 ~ /^resources\.db\.patch_/ && index(kept, " " $1 " ") == 0 { $4 = "-" }
+    { print }' "$folder/base.tsv" >"$work/base.tsv"
+others=$(awk -F'\t' -v keep="$PATCHES_URL/" -v kept=" $kept" '$1 ~ /^resources\.db\.patch_/ && index(kept, " " $1 " ") == 0 { n = split($4, u, " "); for (i = 1; i <= n; i++) if (index(u[i], keep) != 1 && u[i] !~ /^https:\/\/dl\.dropboxusercontent\.com\//) print "  " $1 ": " u[i] }' "$folder/base.tsv")
 if [[ -n $others ]]; then
     say "retired with the base, at addresses no script deletes (the owner's to remove once the release is out):"
     say "$others"
@@ -129,5 +141,5 @@ fi
 mv "$work/base.tsv" "$target"
 grep '^#' "$PATCH_LIST" >"$work/patches.tsv" || true
 mv "$work/patches.tsv" "$PATCH_LIST"
-say "$target: the base and what it is made of; $PATCH_LIST: no patch (the next release's is the first over the base)"
+say "$target: the base and what it is made of, kept offered: ${kept:-none}; $PATCH_LIST: no patch (the next release's is the first over the base)"
 say "commit both by a PR; the next release ships them"
