@@ -247,7 +247,7 @@ impl Formed {
 /// The race of a match `played`: its ladder and its kit drawn from `seed` on an Arms Race map, of
 /// its room's tier (`arms_race::Tier::of_room`; a pool's mode-20 map, a local test's: `pool_tier`,
 /// [`pool_race_tier`]); none on any other map. `None` as an error: the game data has no race (srp refused such data at start).
-fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<Option<arms_race::Race>, CreateError> {
+pub(super) fn race_of(played: Played, seed: u32, pool_tier: arms_race::Tier) -> Result<Option<arms_race::Race>, CreateError> {
     if played.mode() != GameMode::ArmsRace {
         return Ok(None);
     }

@@ -1,0 +1,41 @@
+Original retail Survarium 0.11e, build 884.
+
+identity.json pins the executable. All va values are preferred virtual
+addresses (image base 0x10000), not RVAs and not 0.26 addresses.
+
+functions.tsv: va, status, size, name. verified-pdb means the original build's
+function-structure.jsonl.gz provides the exact identity, RVA and size; it does
+not certify an ABI for a new caller.
+
+Source catalog:
+vostok-versions/versions/0.11e/builds/884/function-structure.jsonl.gz
+and source-files.tsv. The reconstructed C++ tree is labeled 0.100b; compare
+original PDB source hashes and 0.11e instructions before borrowing its logic.
+
+The grass entries marked reviewed match grass_world.cpp and the retail
+instructions. The sizes span the first instruction through the return.
+setup_seed_clk and its inlined copy at 0x00632a66 in the constructor read
+GetTickCount and store the result in six consecutive generators starting
+at 0x08c18054. The model, orientation and scale selectors advance +8, +12
+and +20 by x * 0x08088405 + 1 and use the high 20 bits. The layer loop
+inlines these draws at 0x00632fc6, 0x0063302e and 0x00633197, skipping the
+second when the layer has fixed orientation. Compare the 0.26g constructor
+at 0x0015f800, which initializes the corresponding six streams to zero,
+and grass_world::initialize at 0x00160a90.
+
+The rain entries support the Vostok evening/rain port investigation. Original
+render_rain_shadow_map is 0x00627bb0, 1863 bytes. Its PDB statement ranges put
+projection/alignment at +0x59..+0x2a8 and caster filtering/draws at +0x490..+0x536.
+These are original-build findings; they are not hooks into the shipped client.
+
+Sun shadow casters (reviewed against stage_shadow_direct.cpp and retail
+code). prepare_models ends with the cleanup block at 0x00623d91..0x00623dae.
+It tests r_test_shadow_culling0 at 0x00623a6f (previous cascade) and
+r_test_shadow_culling1 at 0x00623c60 (opaque caster filter). The two
+switches at 0x009ba82e and 0x009ba82f both default to 1. The remove_if
+at 0x00623cee calls 0x00078830, whose search at 0x000789f0 calls the
+predicate at 0x00078790 with the surface instance in ESI. Retail compares
+its dynamic screen factor (+0x10) against 0.30 at shadow quality zero or
+0.05 otherwise. Do not copy the different thresholds or translucency
+branch from the reconstructed source. With Hi-Z enabled (options +0x115)
+the predicate also rejects an occluded surface (+0x19) at 0x000787c4.

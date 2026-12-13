@@ -8,7 +8,9 @@
  * is Rattle's (0xA06124, RTTI locator 0xA4C044) with the active's slots of
  * its own, as Spring's (0xA05F44) has them: the duration from the config,
  * taken off at each tick, ended at 0, serialized in state 4, its seconds on
- * the hud.
+ * the hud. Every Rattle has this vtable (no object keeps 0xA06124), so it is
+ * the Rattle's identity: the Rust patches ask for it (rattle_vtable_address)
+ * to tell an artefact's kind (vostok::artefact::kind).
  *
  * Its effect is on sound, presentation only: every game computes from the
  * carrier's artefacts (lockstep state) how loud the sounds he makes are, and
@@ -118,19 +120,10 @@ static const cfg *child(const cfg *table, const char *key) {
     return (const cfg *)engine_cfg_child((const struct engine_cfg *)table, key);
 }
 
-static int has(const cfg *table, const char *key) {
-    return (u8)engine_cfg_has((const struct engine_cfg *)table, key);
-}
-
 /* A number as the loaders read one: a float, or an int converted (0x309B9D). */
 static float number(const cfg *value) {
     union { u32 bits; float value; } as = {value->data};
     return value->type == CFG_FLOAT ? as.value : (float)(i32)value->data;
-}
-
-/* `key` of `table`, `otherwise` where the table or the key is not there. */
-static float number_or(const cfg *table, const char *key, float otherwise) {
-    return table && has(table, key) ? number(child(table, key)) : otherwise;
 }
 
 static u32 vt(const void *object, u32 offset) { return AT(*(const u8 *const *)object, offset, u32); }
@@ -223,23 +216,25 @@ __attribute__((used)) const u32 rt_vtable[1 + 36] = {
 };
 _Static_assert(sizeof rt_vtable == 37 * 4, "36 slots");
 
+/* The vtable every Rattle has (rt_construct writes it): the Rattle's identity
+ * (engine_026g.tsv's arena row, for vostok::artefact::kind). */
+unsigned int rattle_vtable_address(void) { return (u32)(rt_vtable + 1); }
+
 /* ---- the cook ---------------------------------------------------------- */
 
-/* After Rattle's constructor (0x25E72C, the cook's case for type 8): the
- * vtable and the config's numbers. 0.26g's artefacts keep the duration in
- * data/active (0.20e's Rattle in data). */
+/* After Rattle's constructor (0x25E72C, the cook's case for type 8, which
+ * only calls it with memory: 0x25E716): the vtable and the config's numbers,
+ * every one in the Rattle's config (pack rattle). 0.26g's artefacts keep the
+ * duration in data/active (0.20e's Rattle in data). */
 STDCALL struct rattle *rt_construct(struct rattle *r, const cfg *root) {
-    if (!r) return 0;
     memset((u8 *)r + RATTLE_SIZE, 0, sizeof *r - RATTLE_SIZE);
     AT(r, 0, const u32 *) = rt_vtable + 1;
-    const cfg *data = has(root, "data") ? child(root, "data") : 0;
-    const cfg *passive = data && has(data, "passive") ? child(data, "passive") : 0;
-    const cfg *active = data && has(data, "active") ? child(data, "active") : 0;
-    float duration = number_or(active, "duration", 0);
-    r->duration_ms = duration > 0 ? (u32)(duration * 1000.0f + 0.5f) : 0;
-    r->passive_steps = number_or(passive, "steps_sound_volume_3rd_person", 1);
-    r->active_steps = number_or(active, "steps_sound_volume_3rd_person", 1);
-    r->active_shots = number_or(active, "shots_sound_volume_3rd_person", 1);
+    const cfg *data = child(root, "data");
+    const cfg *passive = child(data, "passive"), *active = child(data, "active");
+    r->duration_ms = (u32)(number(child(active, "duration")) * 1000.0f + 0.5f);
+    r->passive_steps = number(child(passive, "steps_sound_volume_3rd_person"));
+    r->active_steps = number(child(active, "steps_sound_volume_3rd_person"));
+    r->active_shots = number(child(active, "shots_sound_volume_3rd_person"));
     return r;
 }
 

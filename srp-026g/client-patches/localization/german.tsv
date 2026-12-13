@@ -2950,7 +2950,7 @@ st_level_09_name	London (v0.32)
 st_level_10_name	RS Vostok (v0.21)
 st_level_11_name	Mamaew kurgan (v0.21)
 st_level_12_name	Chemiebetrieb (v0.11)
-st_level_13_name	RS Vostok (v0.11)
+st_level_13_name	RS Vostok (v0.11-skhid)
 st_level_14_name	Rudnya (v0.69)
 st_level_25_name	Schule (v0.21)
 st_level_26_name	Tarakanowski Fort (v0.21)
@@ -2960,6 +2960,7 @@ st_level_29_name	Rudnya (v0.21)
 st_level_30_name	Köln (v0.69)
 st_level_31_name	Chemiebetrieb (v0.21)
 st_level_32_name	London (v0.42)
+st_level_33_name	RS Vostok (v0.11)
 st_lifebone_activation_hint	Lebensknochen ist aktiviert! Alle kritische Verlätzungen sind geheilt! Gesundheit wiederhergestellt!
 st_lifebone_pickup_hint	Artefakt Lebknochen. Erhöht die Regeneration.
 st_lightning_quality_option	Beleuchtung Qualität
