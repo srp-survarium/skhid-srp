@@ -2824,6 +2824,13 @@ va	status	ref_021d	name
 0x00064ed0	reviewed	0x00047f8d	vostok::sound::ogg_encoded_sound_interface::decompress
 0x00065ea0	reviewed	0x000488a6	ogg_malloc_impl
 0x00065ec0	reviewed	0x000488bf	ogg_calloc_impl
+0x004020c0	observed		ov_pcm_seek_page
+0x00403000	observed		_make_decode_ready
+0x004030c0	observed		_fetch_and_process_packet
+0x004001c0	observed		_get_next_page
+0x0005e940	observed		vostok::sound::sound_buffer_factory::new_sound_buffer
+0x000638b0	observed		vostok::sound::sound_buffer::fill [descriptive]
+0x000199a0	observed		sound_thread_loop [descriptive]
 0x000660c0	reviewed	0x00048a31	vostok::sound::ogg_utils::decompress
 0x00074410	reviewed	0x000559db	bullet_alloc
 0x00074440	reviewed	0x000559fc	bullet_free
