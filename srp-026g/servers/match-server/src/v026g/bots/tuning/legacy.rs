@@ -9,7 +9,7 @@ pub(super) const MOVED: &[(&str, &str)] = &[
     ("/hazard_margin", "/hazard/margin_m"),
 ];
 
-/// The switches that left the tuning as always on (S10c steps 1 and 3), RFC 6901. A file or a patch may still name one
+/// The switches that left the tuning as always on (S10c steps 1, 3 and 4), RFC 6901. A file or a patch may still name one
 /// with the only value it has now, `true`, which is dropped: the full dumps of older tunings name them all. Any other
 /// value is refused, naming the key. `/gap_links` is `/grid/gap_links`'s older place.
 pub(super) const REMOVED_ON: &[&str] = &[
@@ -59,6 +59,11 @@ pub(super) const REMOVED_ON: &[&str] = &[
     "/grid/drop_landings_flown",
     "/grid/window_leads_flown",
     "/traps/enabled",
+    // S10c step 4: the bot side's four.
+    "/cheats/sight_hold_to_next_think",
+    "/take/clear_first",
+    "/perch/on",
+    "/feel/press_forecast",
 ];
 
 /// `value` with every removed switch of [`REMOVED_ON`] given as `true` dropped (another value is refused), and every
@@ -151,6 +156,16 @@ mod tests {
     fn a_file_with_step_3s_removed_switches_on_loads_as_the_defaults() {
         let text = r#"{"gap_links": true, "grid": {"gap_links": true, "exact_erosion": true, "honest_drops": true,
             "exits_flown": true, "drop_landings_flown": true, "window_leads_flown": true}, "traps": {"enabled": true}}"#;
+        let loaded = LoadedTuning::from_bytes(std::path::Path::new("all-on.json"), text.as_bytes()).unwrap();
+        assert_eq!(**loaded.tuning(), Tuning::default());
+        assert_eq!(Tuning::parse(text).unwrap(), Tuning::default());
+        assert_eq!(tuning_of(text).unwrap(), Tuning::default());
+    }
+
+    #[test]
+    fn a_file_with_step_4s_removed_bot_switches_on_loads_as_the_defaults() {
+        let text = r#"{"cheats": {"sight_hold_to_next_think": true}, "take": {"clear_first": true}, "perch": {"on": true},
+            "feel": {"press_forecast": true}}"#;
         let loaded = LoadedTuning::from_bytes(std::path::Path::new("all-on.json"), text.as_bytes()).unwrap();
         assert_eq!(**loaded.tuning(), Tuning::default());
         assert_eq!(Tuning::parse(text).unwrap(), Tuning::default());
