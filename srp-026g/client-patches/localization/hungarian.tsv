@@ -4511,6 +4511,8 @@ st_srp_mouse_lock_option	Függőleges érzékenység rögzítése
 st_srp_mouse_vertical_option	Függőleges érzékenység
 st_srp_muzzle_slot	Csőszájeszköz
 st_srp_no_muzzle_flash	Nincs torkolattűz
+st_srp_offline_badge	OFFLINE
+st_srp_offline_note	Csak botmeccsek és privát szobák érhetők el.
 st_srp_optics	Távcsövek
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	A füst és a szikrák megvilágítása.\n+ Magasabb szinten több fényforrás világítja meg a füstöt.\n- A sűrű füst jobban terheli a videokártyát.

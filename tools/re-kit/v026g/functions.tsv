@@ -3106,3 +3106,4 @@ va	status	ref_021d	name
 0x001562a0	reviewed		vostok::buffer_vector<vostok::render::potential_request>::erase
 0x00156320	reviewed		stlp_std::remove_if<potential_request, unchanged_mips> [descriptive]
 0x00157140	reviewed		stlp_std::find_if<potential_request, unchanged_mips> [descriptive]
+0x000de300	reviewed		vostok::command_line::initialize [descriptive]

@@ -4511,6 +4511,8 @@ st_srp_mouse_lock_option	Зафіксаваць вертыкальную адч�
 st_srp_mouse_vertical_option	Вертыкальная адчувальнасць
 st_srp_muzzle_slot	Дульная прылада
 st_srp_no_muzzle_flash	Без успышкі
+st_srp_offline_badge	АФЛАЙН
+st_srp_offline_note	Даступныя толькі матчы з ботамі і прыватныя пакоі.
 st_srp_optics	Оптыка
 st_srp_options_hud	Інтэрфейс бою:
 st_srp_particles_quality_hint	Як святло падае на дым і іскры.\n+ Чым вышэйшая якасць, тым больш крыніц святла асвятляюць дым.\n- Густы дым больш нагружае відэакарту.
