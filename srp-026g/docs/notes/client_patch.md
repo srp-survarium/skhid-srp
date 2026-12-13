@@ -4327,10 +4327,12 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
 `detail_026g.asm` lives in the linked `detail.code` arena block. Graphics item
 19 is an `options_item_int`, type `string_selector` (1), constructed by the
 same `0x261100` constructor as texture/geometry quality. Its localized choices
-are Normal (0), High (1), and Maximum (2). Flash only places the stock arrow picker;
-its value, data provider, setters, Apply/Cancel and preset notifications use
-the ordinary Settings path. There is no Flash value conversion or preset
-synchronization handler.
+are Normal (0), High (1), and Maximum (2). The native settings code supplies
+the picker values and handles preset selection, Apply and Cancel.
+A graphics stepper can report its initial index after `endRender`. Flash ignores
+this event on an unchanged row so opening Graphics preserves saved values.
+Once a preset callback has queued its last row, Flash calls `validateNow` on
+the distance picker so its label and pending value update in the same frame.
 
 The bounded, serialized `r_distance_detail` command owns the state. The whole
 integer-option vtable is now stock, including initialize and Apply. At the old
@@ -4345,8 +4347,10 @@ options+132h (1 for Normal/High, 0 for Maximum), which the game never reads
 (Textures in Maximum, below). Menu Apply, console, and user.cfg thus
 all use the same state transition. The original boolean command is replaced,
 not retained as a second owner. Unreleased two-choice test profiles need their
-old boolean translated to the new integer once; published profiles default
-to Normal. The pending menu choice never changes rendering before Apply.
+old boolean translated to the new integer once. Registration initializes the
+current and previous values to Maximum (2), matching a new profile's Medium
+preset. A saved `user.cfg` value overrides this. The pending menu choice
+never changes rendering before Apply.
 After the native changed-command loop consumes this command, the hook at
 `0x3CF3D5` commits its previous value alongside the native options snapshot,
 preserving the save-flag comparison. Repeated Apply without an edit therefore
@@ -4363,16 +4367,17 @@ hooks are the table's below.
 The native preset selector (`0x2620A0`) and native integer option's Custom
 comparison (`0x261310`) each iterate eleven entries. The first ten retain the
 engine's live, config-populated table at `0x1F1B188`; the extra entry is option
-19, value 2 for Ultra (preset 4), 1 for High (preset 3), 0 for presets 0..2. Custom (5) changes no
-individual values. The native Default graphics loop (`0x1FF460`) also appends
-option 19, Maximum, after its original ten rows. Hooks at `0x261350` and
+19. Both loops use `detail_preset` to select Normal (0) for Minimal (preset 0)
+and Maximum (2) for Low through Ultra (presets 1..4). High (1) remains a manual
+choice. Custom (5) changes no individual values. The native Default graphics
+loop (`0x1FF460`) also appends option 19, Maximum, after its original ten rows. Hooks at `0x261350` and
 `0x2620DA` avoid overwriting the original table-address relocations. The loop
 counts and default-loop continuation are the only other preset changes.
 
 The graphics allocation/count grows 19 -> 20 (`0x262753`); both constructor
 exits append the option. The label array/counts (`0x2007B6`, `0x200B10`) include
 `st_distance_detail_option`. Native integer `fill_data` translates the three
-choice keys. The shared localization dictionaries provide title and choices in all ten
+choice keys. The shared localization dictionaries provide title and choices in all twelve
 languages through the existing catalog entry in the content manifest. Existing option ids stay fixed.
 
 When the command is Maximum (2), the renderer hooks select maximum detail:

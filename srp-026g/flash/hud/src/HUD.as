@@ -86,6 +86,7 @@ package
       public var minimap:SrvMinimap;
       
       public var crosshair:SrvCrosshair;
+      private var crosshairPosition:Point = new Point(0.5,0.5);
       
       public var ammoInd:SrvAmmoIndicator;
       
@@ -3015,6 +3016,15 @@ package
       // as the layout puts it.
       public function srp_crosshair_at(x:Number, y:Number) : void
       {
+         this.crosshairPosition.x = x;
+         this.crosshairPosition.y = y;
+         this.placeCrosshair();
+      }
+
+      private function placeCrosshair() : void
+      {
+         var x:Number = this.crosshairPosition.x;
+         var y:Number = this.crosshairPosition.y;
          if(!stage)
          {
             return;
@@ -3028,7 +3038,7 @@ package
          this.crosshair.x = x * stage.stageWidth / this.scaleFactor;
          this.crosshair.y = y * stage.stageHeight / this.scaleFactor;
       }
-      
+
       protected function sortEffects() : void
       {
          this.effectsDepth.sortOn("depth",Array.DESCENDING);
@@ -3109,11 +3119,8 @@ package
          this._keptLayer.place();
          this.deathEyes.place(stage.stageWidth,stage.stageHeight);
          this.roundFade.place(stage.stageWidth,stage.stageHeight);
-         // The middle of the centre pixel in screen pixels (the crosshair is
-         // drawn at 1:1, below): at a scale of 2 the half pixel in HUD units
-         // was a whole pixel off.
-         this.crosshair.x = (int(stage.stageWidth / 2) + 0.5) / this.scaleFactor;
-         this.crosshair.y = (int(stage.stageHeight / 2) + 0.5) / this.scaleFactor;
+         // The client sends a new position only when the simulation moves it.
+         this.placeCrosshair();
          this.contextInfo2.layoutData.offsetV = this.stageHeight / 3;
          this.damageDebug.layoutData.offsetV = this.stageHeight / 4;
          if(this.chat.layoutData)

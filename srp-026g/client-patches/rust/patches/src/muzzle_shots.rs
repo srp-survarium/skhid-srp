@@ -66,10 +66,13 @@ pub fn on_shot(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(mut shot) = Shot::at(ctx)
         && let Some(leaving) = Leaving::of(shot.gun())
     {
-        if SHOT_LOG.with(ctx.thread(), |log| *log) == ShotLog::On {
-            say(&shot.eye(), shot.gun().raised(), shot.gun().user_at(), &leaving);
-        }
+        let logging = SHOT_LOG.with(ctx.thread(), |log| *log) == ShotLog::On;
+        let original = logging.then(|| shot.eye());
         shot.leave_from(shot_from(&leaving.eye, leaving.place, leaving.along));
+        if let Some(was) = original {
+            // Trace the actual frame after the write, including the degenerate-axis fallback.
+            say(&was, shot.gun().raised(), shot.gun().user_at(), &shot.eye());
+        }
     }
     Flow::Continue
 }
@@ -88,10 +91,11 @@ static SHOT_LOG: Lock<ShotLog> = Lock::new(ShotLog::Unread);
 
 /// A shot's line: against the eyes' copy `was`, the angle of its way and its
 /// place (the copy's right, up and forward).
-fn say(was: &[f32; 16], raised: f32, (place, time): (u8, u32), leaving: &Leaving) {
+fn say(was: &[f32; 16], raised: f32, (place, time): (u8, u32), written: &[f32; 16]) {
+    let (along, origin) = (row(written, 2), row(written, 3));
     let (right, up, forward) = (row(was, 0), row(was, 1), row(was, 2));
-    let turned = atan2(forward.cross(leaving.along).length(), forward.dot(leaving.along)).to_degrees();
-    let from = leaving.place - row(was, 3);
+    let turned = atan2(forward.cross(along).length(), forward.dot(along)).to_degrees();
+    let from = origin - row(was, 3);
     let signed = |value: f32| -> [Piece<'static>; 2] { [Text(if value < 0.0 { "-" } else { "" }), Dec((value.abs() + 0.5) as u32)] };
     let [r, u, f] = [from.dot(right), from.dot(up), from.dot(forward)].map(|metres| signed(metres * 1000.0));
     log::line(&[Text("muzzle_shots: raised "), Dec((raised.clamp(0.0, 1.0) * 100.0) as u32), Text(" %, the way "),
@@ -100,7 +104,7 @@ fn say(was: &[f32; 16], raised: f32, (place, time): (u8, u32), leaving: &Leaving
     // The same shot to the bit, for two games' logs side by side: whose and
     // when, the game's own copy (its forward, its place) and what replaces it.
     let bits = |v: Vec3| [Piece::Hex(v.x.to_bits()), Text(" "), Piece::Hex(v.y.to_bits()), Text(" "), Piece::Hex(v.z.to_bits())];
-    let [eye_way, eye_place, way, from] = [forward, row(was, 3), leaving.along, leaving.place].map(bits);
+    let [eye_way, eye_place, way, from] = [forward, row(was, 3), along, origin].map(bits);
     let mut line = [Text(""); 28];
     let parts: [&[Piece<'_>]; 9] = [&[Text("muzzle_shots: bits, place "), Dec(u32::from(place)), Text(" at "), Dec(time), Text(" ms: eye ")],
                                     &eye_way, &[Text(" / ")], &eye_place, &[Text(" -> ")], &way, &[Text(" / ")], &from, &[]];

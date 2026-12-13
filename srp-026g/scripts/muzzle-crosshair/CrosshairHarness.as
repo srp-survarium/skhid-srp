@@ -76,6 +76,11 @@ package
                moved = place();
                check(Math.abs(moved.x - 0.515 * w) < 0.01 && Math.abs(moved.y - 0.492 * h) < 0.01,
                   "a place a little off the centre (a gun held ready): " + moved.x + ", " + moved.y);
+               // The client suppresses duplicate calls while a player stands still.
+               // Relayout must keep the last projected position without a second call.
+               stage.dispatchEvent(new Event(Event.RESIZE));
+               var resized:Point = place();
+               check(Point.distance(moved,resized) < 0.01,"a resize keeps the projected crosshair");
                hud.srp_crosshair_at(0.5,0.5);
                var back:Point = place();
                check(Math.abs(back.x - laid.x) < 0.001 && Math.abs(back.y - laid.y) < 0.001,
