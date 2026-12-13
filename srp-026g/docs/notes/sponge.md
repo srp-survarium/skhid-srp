@@ -46,12 +46,25 @@ gets no credit. The HUD uses combat log icon 17.
 ## Content
 
 Run `scripts/sponge/make_pack.py` with the pinned donor assets and the
-stock sounds listed in `impact.py` to make sponge@6. A cached sponge@5
+stock sounds listed in `impact.py` to make sponge@7. A cached sponge@6
 can also be upgraded with `scripts/sponge/impact.py` and the same sounds.
-Only version 6 is in the manifest. It removes the old timing options and replaces the F1 composite with
-`artefacts/sponge_burst`. This mono effect mixes the filtered attack of
-`f1_base_01` with the gas anomaly recording and uses the anomaly's spatial
-settings. The body uses the default material to avoid a grenade bounce.
+Only version 7 is in the manifest.
+
+The burst plays `artefacts/sponge_burst` (retail plays `weapons/f1`). This
+mono effect mixes the filtered attack of `f1_base_01` with the gas anomaly
+recording and uses the anomaly's spatial settings. Its two hiss layers
+together are as loud as the anomaly's own hit: above 2.65 kHz -21.5 dB RMS
+against the recording's -20.8, and -15.7 LUFS against -16.1. Version 6 had
+-17.1 dB and -11.8 LUFS.
+
+The burst's materials `sponge_exp`, `sponge_exp_part` and `glow_spher_half`
+take their transparency from the colour of a DXT1 texture in the donor builds
+(0.28d0's `use_ttransparency_dxt1`, 0.69d0's `use_t_transparency_g`). 0.26g
+reads a texture's alpha, and a DXT1 texture has none, so each particle drew as
+a solid square. `impact.py` ships those textures as DXT5 with their colour as
+the alpha (`scripts/artefact-hunt/dxt.py`).
+
+The body uses the default material to avoid a grenade bounce.
 The twelve client localization tables supply all player-facing text.
 
 Use `tools/check sponge` for the linked client with the pack and
