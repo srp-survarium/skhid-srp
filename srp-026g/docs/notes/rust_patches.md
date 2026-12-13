@@ -169,7 +169,7 @@ arguments and cleans up as the function did; it adds no `fxsave`.
 
 **`entry`**: the way from our own NASM into Rust (patch 48's preview apply calls patch 68's). Its generated entry saves the machine and aligns the stack as a lohook's does, so the Context's site ESP is the caller's (the return address, then the arguments), and returns with `ret`; the caller pops its arguments. Never a hand-written `#[no_mangle]` export called from NASM: rustc's i686 code keeps 16-byte locals with movaps and assumes 16 at every call, and the game's stack (our NASM's too) is aligned to 4 only, a #GP on a real CPU that Unicorn does not raise (#893's review). `check_hooks_026g.py` runs the entry from each of the four skews.
 
-**Gated** (`gate = "Draw"` on a lohook of its own site). Use this only
+**Gated** (`gate = "Draw"` on a lohook). Use this only
 when every gated handler returns Continue without side effects while
 inactive. The patch's `Draw` type implements
 `vostok::GateState`. The generator makes one `<patch>_gate_Draw` for all
@@ -178,7 +178,17 @@ sites with this gate. Its first byte says whether the state is active.
 under one lock. No other code sets the byte.
 The entry saves flags, tests the byte and restores flags on both paths.
 When inactive it replays the displaced instructions without a register or
-FPU save. A site with a gate cannot also have an `only` filter or a chain.
+FPU save. A gate and an `only` filter are mutually exclusive.
+
+At a shared site the entry always saves the machine. The generated Rust
+chain tests each gated member in its own turn, including the first one.
+An inactive member contributes Continue. Other members keep their order
+and the first non-Continue result still ends the chain.
+
+Normally an ungated site activates the group. For a setting read on demand
+set `GateState::FIRST_CALL` to `Some(initial)`. Patch 210 uses `Some(Unread)`
+so any of its six sites can read the environment and handle the first event.
+Publishing Off skips subsequent calls to the log alone.
 
 For a group shared by threads the x86 byte load can observe the last
 published inactive state while another thread starts work. The next tick

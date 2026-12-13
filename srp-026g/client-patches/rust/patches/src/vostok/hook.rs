@@ -143,11 +143,11 @@ pub trait Handle<'t>: Sized {
     unsafe fn from_raw(thread: &'t Thread, raw: Option<Self::Raw>) -> Option<Self>;
 }
 
-/// Inactive handlers only replay the original instructions. An ungated
-/// site starts the group. Equality to INACTIVE must identify every idle
-/// state, including the initial one.
+/// An inactive handler would return Continue with no side effects.
 pub(crate) trait GateState: Copy + PartialEq {
     const INACTIVE: Self;
+    /// Start idle unless the first call must resolve a lazy setting.
+    const FIRST_CALL: Option<Self> = None;
 }
 
 /// The x86 entry tests the first byte with a naturally atomic load. A zero
@@ -161,7 +161,16 @@ pub(crate) struct Gated<T> {
 
 impl<T: GateState> Gated<T> {
     pub(super) const fn new() -> Self {
-        Self { active: AtomicBool::new(false), state: super::Lock::new(T::INACTIVE) }
+        let (active, initial) = match T::FIRST_CALL {
+            Some(state) => (true, state),
+            None => (false, T::INACTIVE),
+        };
+        Self { active: AtomicBool::new(active), state: super::Lock::new(initial) }
+    }
+
+    /// The generated Rust chain tests the same byte as a dedicated NASM entry.
+    pub(super) fn active(&self) -> bool {
+        self.active.load(Ordering::Acquire)
     }
 
     pub(crate) fn read(&self, thread: &Thread) -> T {
