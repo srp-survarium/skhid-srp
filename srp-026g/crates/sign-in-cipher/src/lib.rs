@@ -74,6 +74,19 @@ pub const SKHID: ServerPublicKey = ServerPublicKey([
     0xaa, 0xd2, 0xdb, 0xa2, 0x12, 0xa2, 0x42, 0xd2, 0x51, 0x2a, 0xab, 0x56, 0x05, 0xca, 0xb4, 0x4b,
 ]);
 
+/// The offline server's secret key (`docs/notes/offline-mode.md`): the server
+/// every player runs on their own computer, `srp_offline.exe`, listening on
+/// 127.0.0.1 only. It is no secret, and needs to be none: anyone may sign in
+/// to their own offline server, and it guards nothing of the real one's.
+pub const OFFLINE_SECRET: [u8; 32] = *b"skhid offline mode: no secret 01";
+
+/// [`OFFLINE_SECRET`]'s public half: what the game signs in with when it is
+/// started offline (`-skhid_offline`).
+pub const OFFLINE: ServerPublicKey = ServerPublicKey([
+    0x9e, 0x3a, 0x6c, 0xa0, 0xc2, 0xf5, 0x23, 0x9e, 0xf4, 0xde, 0x17, 0xa5, 0x86, 0xe6, 0x4c, 0x3e,
+    0x9a, 0xeb, 0x0a, 0xd4, 0x6d, 0x43, 0x71, 0xae, 0x6f, 0xdc, 0x11, 0x38, 0x6b, 0xfb, 0x97, 0x6f,
+]);
+
 impl ServerKey {
     pub const fn from_bytes(bytes: [u8; 32]) -> Self {
         Self(bytes)
@@ -306,6 +319,11 @@ mod tests {
 
     pub fn hex32(text: &str) -> [u8; 32] {
         hex(text).try_into().unwrap()
+    }
+
+    #[test]
+    fn the_offline_key_is_its_secret_s_public_half() {
+        assert_eq!(ServerKey::from_bytes(OFFLINE_SECRET).public(), OFFLINE);
     }
 
     fn random(seed: u8) -> Random {
