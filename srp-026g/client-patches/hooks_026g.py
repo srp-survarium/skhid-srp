@@ -631,13 +631,16 @@ def lohook_entry(h):
     if h.get("only"):                                   # the handler's values only: a bit test, nothing saved
         only = h["only"]
         reg = only.register
+        # For an index, restore EAX once. The out-of-range compare
+        # leaves carry clear and POP preserves the result of either test.
         setup = only.index.instructions() if only.index else []
-        restore = ["    pop eax"] if only.index else []
+        outside = f"{e}_tested" if only.index else f"{e}_pass"
+        restore = [f"{e}_tested:", "    pop eax"] if only.index else []
         lines += [f"extern {e}_only", "    pushfd", *setup,
-                  f"    cmp {reg}, 256", f"    jae {e}_pass",
-                  f"    bt dword [{e}_only], {reg}", f"    jc {e}_save",
-                  f"{e}_pass:", *restore, "    popfd", f"    jmp {e}_replay",
-                  f"{e}_save:", *restore, "    popfd"]
+                  f"    cmp {reg}, 256", f"    jae {outside}",
+                  f"    bt dword [{e}_only], {reg}", *restore, f"    jc {e}_save",
+                  f"{e}_pass:", "    popfd", f"    jmp {e}_replay",
+                  f"{e}_save:", "    popfd"]
     lines += ["    lea esp, [esp - 4]",                  # dispatch slot; keep the game's flags for pushfd
              "    pushfd", "    pushad", "    cld",
              "    mov ebp, esp",                        # ebp -> Regs; [ebp+36] the slot

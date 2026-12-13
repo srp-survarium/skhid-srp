@@ -1567,6 +1567,10 @@ def check_modifier_filter(data):
             assert g.emu.reg_read(UC_X86_REG_XMM2) == 0
             assert g.emu.reg_read(UC_X86_REG_ESP) == STACK - 0x100
             assert g.emu.reg_read(UC_X86_REG_EBX) == container and g.emu.reg_read(UC_X86_REG_EDI) == address
+        # An index outside the bitset must restore the scratch register
+        # and replay normally, even if its low bits match a Spring.
+        g.step(site, 6, eax=0x5A5A5A5A, edi=container + 0x110 + 260 * 0x14, ebx=container)
+        assert g.emu.reg_read(UC_X86_REG_ESP) == STACK - 0x100
         assert saves == [container + 0x110 + index * 0x14 for index in sorted(SPRING_LISTS)]
         saves.clear()
     print("Three kits, 204 lists, 18 FPU saves with an unrelated EAX, flags and replay intact: PASS")
