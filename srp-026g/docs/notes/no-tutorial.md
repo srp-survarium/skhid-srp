@@ -12,12 +12,13 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
   before its client hears of it: no window, no notice; `tutorial::signup_grant`) nothing but
   what `scripts/content-edit/new-account.tsv` says (`gameplay/srp/new_account.options`, read
   by srp from its game data; its header says each key):
-  - level 15 (the owner's of 2026-11-06; before, the steps' 250 experience): one point
-    short of level 16 (37 999), so its first match brings it to 16; the levels below it pay
-    nothing; its 15 points spent:
-    Quick Response 5 (101), Battle Stance 2 (102), Fast Bandaging 2 (302), Metabolism 3
-    (311), Medical Training 2 (312), Brothers in Arms 1 (342) (the owner's of 2026-12-05:
-    Potent Painkiller's 1 point and the one left free went to Medical Training);
+  - Level 30 with 131,749 XP, one point short of level 31. Earlier levels
+    pay no rewards. Existing accounts keep their XP and skills.
+  - Both starting loadouts share skill build 1, with all 30 points spent.
+    - Movement gets 15 points. Endurance 3 (201), Breath 3 (204) and
+      Athlete 4 (209) unlock Rapid 5 (208), which adds 5% movement speed.
+    - Shooting gets 15 points. Quick Response 5 (101), Battle Stance 3 (102)
+      and Deft Hands 2 (104) unlock Accuracy 2 (106) and Firm Grip 3 (107).
   - 100 000 silver (the owner's of 2026-12-05; 30 000 from 2026-11-08, gold gone: the 15 000 silver and 150 gold of 2026-10-24,
     the gold at 100 silver; before, 10 000 and 500);
   - no premium (gone since 2026-11-09, `premium.md`; until then a month of it);
@@ -112,8 +113,8 @@ The owner's of 2026-10-19. Code: `session::v026g::tutorial`; the client's side: 
   buckshot and the Glock 17, and predates the container's pocket. (The ignored test of the whole
   grant on released data, session's `tests/starter_kit.rs`, went on 2026-11-21 with the tests
   that repeat data.)
-- **Accounts made before:** raised once to where a new one starts (37 999 experience, level
-  15; the owner's of 2026-11-06) by the release that ships it, in the database with srp
+- **Historical grants.** On 2026-11-06 the starting level was 15.
+  A one-time migration raised older accounts to 37,999 experience with srp
   stopped (`UPDATE g26_accounts SET exp_total = 37999 WHERE exp_total < 37999`): the levels
   passed pay nothing, their points are theirs to spend. They get no tutorial; steps they had
   not done are not paid. Preset 2's items and the Glock 17 (the owner's of 2026-11-08,

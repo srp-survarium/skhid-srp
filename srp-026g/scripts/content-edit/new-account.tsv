@@ -29,13 +29,16 @@
 #                             any other; the Keeper vest and trousers wear the Keeper of the Sun's
 #                             (the owner, 2026-12-07: new players get what they got before)
 key	value
-level	15
+level	30
 skills/101	5
-skills/102	2
-skills/302	2
-skills/311	3
-skills/312	2
-skills/342	1
+skills/102	3
+skills/104	2
+skills/106	2
+skills/107	3
+skills/201	3
+skills/204	3
+skills/208	5
+skills/209	4
 silver	100000
 rounds	1000
 faction	1
