@@ -1,4 +1,4 @@
-"""Measure the ten views.json captures against one weather's native 0.11e references."""
+"""Measure fixed camera captures against one weather's native 0.11e references."""
 import argparse
 import json
 from pathlib import Path
@@ -14,13 +14,17 @@ def pixels(path):
         return np.asarray(image, dtype=np.float32)[:, :, :3]
 
 
-def pair(reference, capture, pose):
+def reference_pixels(reference, pose):
     name = pose['name']
     original = json.loads((reference / f'{name}.json').read_text())['pose']
     for key in ('position', 'yaw', 'pitch', 'hfov'):
         if original[key] != pose[key]:
             raise ValueError(f'{reference / name} has a different {key}')
-    return pixels(reference / f'{name}.png'), pixels(capture / f'{name}.png')
+    return pixels(reference / f'{name}.png')
+
+
+def pair(reference, capture, pose):
+    return reference_pixels(reference, pose), pixels(capture / (pose['name'] + '.png'))
 
 
 def compare(reference, capture, pose, repeat=None):
@@ -42,10 +46,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('reference', type=Path)
     parser.add_argument('capture', type=Path)
+    parser.add_argument('--views', type=Path, default=Path(__file__).with_name('views.json'),
+                        help='the pose file used by capture.py (default: views.json)')
     parser.add_argument('--repeat', type=Path, nargs=2, metavar=('REFERENCE', 'CAPTURE'),
                         help='independent second runs of the same cameras and settings')
     args = parser.parse_args()
-    poses = json.loads(Path(__file__).with_name('views.json').read_text())['poses']
+    poses = json.loads(args.views.read_text())['poses']
     rows = {p['name']: compare(args.reference, args.capture, p, args.repeat) for p in poses}
     rows['mean'] = np.mean(list(rows.values()), axis=0)
     columns = ['view', 'RGB MAE', 'RGB RMSE', '0.11e luma', 'port luma']

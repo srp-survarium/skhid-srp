@@ -170,6 +170,33 @@ between launches of each client and the error between the two clients' mean
 images. This last number helps separate persistent differences from wind,
 random grass and film grain. Both single-frame scores stay visible.
 
+### Checking every mode in the client
+
+Use the composed dictionary to select the replay IDs. From `srp-026g`, set
+`BASE` to the mounted player base, `OUT` to a new directory and `REF` to
+the parent of the three original capture folders. Include any intermediate
+patches as additional `--patch` arguments.
+
+```sh
+target/release/srp-game-data get --db "$BASE" --patch "$BUILD/content/resources.db.patch_$REV" \
+  --out "$OUT" gameplay/db_static_dictionaries
+python3 -I scripts/v011-weather/render_modes.py "$OUT/gameplay/db_static_dictionaries" \
+  "$REF" "$OUT/modes" --render "$BUILD/survarium_skhid.exe" \
+  "$BUILD/content/resources.db.patch_$REV" "$BUILD/content/server-game-data.db"
+```
+
+Omit `--render` and its three arguments to inspect existing PNGs under
+`$OUT/modes/<map ID>/`. The two viewpoints are `factory_upper` and
+`radar_spawn05`. Each frame must differ from its own original by less
+than half the RGB MAE between that original and the nearest other
+weather at the same camera. This tests map selection and catches blank
+captures. Use all ten cameras per weather for renderer comparisons.
+
+`tools/check vostok-comparison` exercises the comparison program on the
+archived frames, dictionary, pose records and failure cases in
+`private/renders/v011-radar-weathers/mode-captures-1` in the main checkout.
+Use `--render` above for fresh frames after a renderer or content change.
+
 ### Results on 2026-12-13
 
 The ten views per weather use identical camera records. The first runs
@@ -275,6 +302,15 @@ materials and the shared wire to their donor reflectance ranges and tried
 the original wire textures. The change from 5.35 to 5.31 included a
 regression in rain. Those shared materials remain unchanged.
 
+The temporal AO resolve in 0.26g weights a sample by
+`1 / (0.1 + abs(depth - neighbour))`. The shipped 0.11e temporal shader
+uses `1 - saturate((depth - neighbour) / (0.01 * neighbour))`, with the
+centre and one repeated vertical offset in its nine taps. A temporary
+shader reproduced those taps and weights with 0.26g's separate half-depth
+and history targets. Against the first set of references it gave 5.86,
+6.50 and 3.74, averaging 5.364 across the 30 views. The port retains the
+native temporal resolve.
+
 The source check reproduced all 48 original shader variants byte for byte,
 including the four AO qualities. The 0.26g adapters have different bindings.
 The Unicorn harness exercised effect compilation, caching, switching between
@@ -292,9 +328,16 @@ hospital path and east hangar. On the existing day map (208), RGB MAE against
 changed by less than 0.02 at each camera. The two control views had motion
 blur and anti-aliasing off in both builds.
 
-The capture writer now uses the match ladder for Arms Race. The client rendered
-evening Arms Race (702). This test builds and reads the replay options and
-configuration for every playable map in the local server database (453 here).
+The capture writer now uses the match ladder for Arms Race. The client
+loaded all 27 IDs in empty replays. All 54 outdoor frames passed the
+weather comparison, with RGB MAE from 3.29 to 7.33. Daytime Research
+(704) needed a fresh launch. Its first capture reported success with a
+blank frame. The comparison rejected that frame and a control with a
+rain frame in the day folder. The same build and settings passed on
+the second launch. The cause of the blank capture is unknown.
+
+The following test builds and reads the replay options and configuration
+for every playable map in the local server database (453 here).
 
 ```sh
 SRP_GAME_DATA="$BUILD/content/server-game-data.db" cargo test -p match-server \
