@@ -13,9 +13,18 @@ Checks:
   to the button's size: each the left part, PLAY's right frame copied to
   where the button ends, the new picture in its slot and PLAY's copy deleted;
   transparent_control gets them, its other arguments and registers as they were;
-- draw_button_texts' CREATE ACCOUNT caption (0x1BA64) is OFFLINE's in the
-  launcher's language, centred in PLAY's colour into the button's three
-  pictures, its font made and deleted, every register and the stack kept;
+- the caption is in the language of the launcher's other texts, from the
+  launcher's start: settings::reload_language (user.cfg's `localization`
+  of every language of the game, else the Windows locale), the thread's UI
+  language (on_language_changed, 0x150AC), launcher_form (0x1AF8C), then
+  draw_button_texts from its load of string 0xC3 (0x1B9B5) to the call
+  that painted CREATE ACCOUNT's caption (0x1BA64): the text load_string
+  gave, centred in PLAY's colour into the button's three pictures, its font
+  made and deleted, every register and the stack kept; and after a pick in
+  the language menu (settings::set_language, the form built anew). On
+  Windows LoadStringW reads the table of the thread's UI language; under
+  Wine, whose SetThreadUILanguage sets nothing, the table of the user's
+  locale, whatever the launcher's language is;
 - its click (0x1BD16) starts `"<launcher folder>\\updater_skhid.exe" offline
   <PLAY's game arguments>` in the launcher's folder (a relay build's
   arguments without `play`; a folder outside every ANSI code page), closes
@@ -32,6 +41,7 @@ import check_language_026g as C
 import check_relay_box_026g as R
 import check_torrent_box_026g as T
 import patch_launcher_026g as L
+from localization_026g import LANGUAGES, LAUNCHER_UI    # check_language_026g put its folder on the path
 
 FORM = T.FORM
 OFFLINE = 0x670
@@ -41,25 +51,68 @@ CONTROL_PICTURES = (0xE1, 0xE2, 0xE3)
 RECT = (552, 9, 688, 74)
 FRAME_AT, FRAME_COLUMNS = 189 - 6, 6
 WINDOW = 0x444
-CAPTIONS = {'en': 'OFFLINE', 'ru': 'ОФЛАЙН', 'uk': 'ОФЛАЙН', 'de': 'OFFLINE', 'pl': 'OFFLINE'}
+SETTINGS = T.LAUNCHER + 0x1A48          # the launcher's settings; their language at +1Ch
+DRAW_FONT, TEXT_DC = 0x6F1, 0xDC3       # draw_button_texts' font of the small captions, the form's DC
 CANNOT_START = 'Cannot start updater_skhid.exe. Copy the files again.'
 FOLDERS = ('C:\\Games\\Survarium\\game\\binaries\\x86',
            'C:\\Users\\\u0422\u0430\u0440\u0430\u0441 \u4e2d\u6587\\Skhid\\game\\binaries\\x86')
 
-for name, count in {'CreateProcessW': 10, 'PostQuitMessage': 1, 'MessageBoxW': 4}.items():
+for name, count in {'CreateProcessW': 10, 'PostQuitMessage': 1, 'MessageBoxW': 4, 'GetVersionExW': 1,
+                    'GetModuleHandleW': 1, 'SetThreadUILanguage': 1, 'GetDC': 1,
+                    'GetTextExtentPoint32W': 4}.items():
     if name not in C.ARGS:
         C.ARGS[name] = count
         C.NAMES.append(name)
-IAT = {0x3B0DC: 'CreateProcessW', 0x3B2D4: 'PostQuitMessage', 0x3B388: 'MessageBoxW'}
+IAT = {0x3B0DC: 'CreateProcessW', 0x3B2D4: 'PostQuitMessage', 0x3B388: 'MessageBoxW', 0x3B1DC: 'GetVersionExW',
+       0x3B1E0: 'GetModuleHandleW', 0x3B2DC: 'GetDC', 0x3B040: 'GetTextExtentPoint32W'}
 T.HELPERS[0x12548] = ('control', 8)
 
 
 class Offline(R.Relay):
-    def __init__(self, data, delta, folder=FOLDERS[0], started=True):
+    def __init__(self, data, delta, folder=FOLDERS[0], started=True, wine=False):
         super().__init__(data, delta)
         for slot, name in IAT.items():
             self.word(slot + delta, C.STUBS + 4 * C.NAMES.index(name))
         self.path, self.started = folder + '\\' + L.LAUNCHER_NAME, started
+        self.tables = {langid: texts for langid, (_, _, texts) in L.string_block(data, L.CAPTION).items()}
+        self.wine, self.thread_language = wine, None
+
+    # --- the language of the launcher's texts ---
+    def GetVersionExW(self, info):
+        assert self.word(info) == 0x11C
+        self.word(info + 4, 10)
+        return 1
+
+    def GetModuleHandleW(self, name):
+        assert self.wide(name).lower() == 'kernel32.dll'
+        return 0x7100
+
+    def GetProcAddress(self, module, name):
+        if (module, self.ansi(name)) == (0x7100, 'SetThreadUILanguage'):
+            return C.STUBS + 4 * C.NAMES.index('SetThreadUILanguage')
+        return super().GetProcAddress(module, name)
+
+    def SetThreadUILanguage(self, langid):
+        if not self.wine:               # Wine's returns the language and sets nothing
+            self.thread_language = langid
+        return langid
+
+    def load_string(self, number, buffer, size, *_):
+        """The launcher's load_string, LoadStringW(NULL, number, ..): from the
+        table of the thread's UI language; under Wine, of the user's locale."""
+        assert number // 16 == L.CAPTION // 16 and size == 64
+        self.loaded_from = self.lcid if self.wine else self.thread_language
+        self.u.mem_write(buffer, self.tables[self.loaded_from][number % 16].encode('utf-16-le') + b'\0\0')
+        return 1
+
+    def GetDC(self, window):
+        assert window == WINDOW
+        return TEXT_DC
+
+    def GetTextExtentPoint32W(self, dc, text, length, size):
+        assert dc == TEXT_DC and length == len(self.wide(text))
+        self.u.mem_write(size, struct.pack('<2i', 9 * length, 17))
+        return 1
 
     def GetModuleFileNameW(self, module, buffer, size):
         assert module == 0 and size == 260
@@ -151,22 +204,89 @@ def made(data, delta):
     return 1
 
 
-def caption(data, delta, index):
-    one = Offline(data, delta)
+def started(one):
+    """launcher::launcher: the settings' language (0x141D9..0x1420C), the
+    thread's (0x14355, on_language_changed); launcher::execute: a pick's
+    callback is language_changed (0x14EC6..0x14ED6)."""
+    one.start()
+    assert one.go(0x150AC, C.STOP, eax=T.LAUNCHER)
+    assert one.go(0x14EC6, 0x14ED6, edi=T.LAUNCHER)
+    return one.word(SETTINGS + 0x1C)
+
+
+def formed(one):
+    """launcher_form: the page's language (0x1AF8C), then draw_button_texts
+    from its load of CREATE ACCOUNT's caption to the call that painted it,
+    OFFLINE's now: the text painted, and the table it was loaded from."""
+    delta = one.delta
+    one.word(T.FRAME + 0xC, SETTINGS)               # launcher_form's settings
+    assert one.go(0x1AF8C, 0x1AF97, ebp=T.FRAME)
     one.u.mem_write(FORM, bytes(0x2000))
+    one.word(FORM + 4, WINDOW)
     for at, picture in zip((8, 0xC, 0x10), CONTROL_PICTURES):
         one.word(FORM + OFFLINE + at, picture)
-    one.word(R.LANGUAGE_GLOBAL + delta, index)
+    one.word(T.FRAME - 4, DRAW_FONT)
     one.log.clear()
-    pushed = [0x7001, 0x7002, 0xFFFFFF, 5, 0x2D, 5, 17]   # CREATE ACCOUNT's, unused
-    taken, registers = one.site(0x1BA64, 0x1BA69, pushed, edi=FORM, ebx=0xFFFFFF, esi=FORM + 0x27C, ebp=0x9ABC)
-    assert taken == 0 and registers == {'edi': FORM, 'ebx': 0xFFFFFF, 'esi': FORM + 0x27C, 'ebp': 0x9ABC}
-    text = CAPTIONS[R.BY_INDEX[index]]
+    sp = C.STACK - 0x200
+    for register, value in ((UC_X86_REG_ESP, sp), (UC_X86_REG_EBP, T.FRAME), (UC_X86_REG_EDI, FORM),
+                            (UC_X86_REG_EBX, 0xFFFFFF)):
+        one.reg(register, value)
+    one.u.emu_start(0x1B9B5 + delta, 0x1BA69 + delta, count=500000)
+    assert one.reg(UC_X86_REG_EIP) == 0x1BA69 + delta, hex(one.reg(UC_X86_REG_EIP))
+    # Back in draw_button_texts with its seven arguments still pushed, its registers as they were.
+    assert [one.reg(r) for r in (UC_X86_REG_ESP, UC_X86_REG_EBP, UC_X86_REG_EDI, UC_X86_REG_EBX, UC_X86_REG_ESI)] \
+        == [sp - 28, T.FRAME, FORM, 0xFFFFFF, FORM + 0x27C]
+    text = one.tables[one.loaded_from][L.CAPTION % 16]
     assert [e for e in one.log if e[0] == 'font'] == [('font', 28, 700, 'Calibri')]
     assert [e for e in one.log if e[0] == 'text'] == [('text', text, picture, T.FONT, 0xD1D1D3, 0x25, 0, 0, 0)
                                                       for picture in CONTROL_PICTURES], one.log
     assert [e for e in one.log if e[0] == 'delete'] == [('delete', T.FONT)]
-    return 1
+    return one.loaded_from
+
+
+def texts_language(index):
+    """The LANGID of the launcher's texts for a language of the game."""
+    return LAUNCHER_UI.get(LANGUAGES[index][3], 0x0409)
+
+
+def captions(data, delta):
+    names = [name for name, *_ in LANGUAGES]
+    count = 0
+
+    def launcher(wine, line, lcid):
+        one = Offline(data, delta, wine=wine)
+        if line:
+            one.files[C.CFG] = f'account_name x\r\nlocalization {line}\r\n'.encode()
+        one.lcid = lcid
+        return one
+
+    # Windows: the table of the launcher's language, by user.cfg or the locale.
+    for index, name in enumerate(names):
+        one = launcher(False, name, 0x0409)
+        assert started(one) == index and formed(one) == texts_language(index), name
+        count += 1
+    for lcid in (0x0419, 0x0422, 0x0409, 0x0C07, 0x0423):
+        one = launcher(False, None, lcid)
+        index = started(one)
+        assert formed(one) == texts_language(index), hex(lcid)
+        count += 1
+    # A pick in the menu: user.cfg written, the thread's language the pick's, the form built anew.
+    for start, pick in (('russian', 'english'), ('english', 'ukrainian'), ('ukrainian', 'czech')):
+        one = launcher(False, start, 0x0409)
+        assert started(one) == names.index(start) and formed(one) == texts_language(names.index(start))
+        assert one.go(0x1D926, C.STOP, eax=names.index(pick), esi=SETTINGS)     # settings::set_language
+        assert f'localization {pick}\r\n'.encode() in one.files[C.CFG] and one.u.mem_read(T.LAUNCHER + 0x2DE0, 1)[0]
+        assert formed(one) == texts_language(names.index(pick)), (start, pick)
+        count += 1
+    # Wine: the launcher's texts are the user's locale's whatever its language is, and so is the caption.
+    for line, lcid in (('russian', 0x0409), ('english', 0x0419), (None, 0x0422)):
+        one = launcher(True, line, lcid)
+        started(one)
+        assert formed(one) == lcid, (line, hex(lcid))
+        assert one.go(0x1D926, C.STOP, eax=names.index('polish'), esi=SETTINGS)
+        assert formed(one) == lcid, (line, hex(lcid))
+        count += 1
+    return count
 
 
 def click(data, delta, relay, folder, started=True):
@@ -196,8 +316,7 @@ def click(data, delta, relay, folder, started=True):
 def check(data, delta):
     count = 0
     count += made(data, delta)
-    for index in R.BY_INDEX:
-        count += caption(data, delta, index)
+    count += captions(data, delta)
     long_folder = 'C:\\' + 'd' * 240
     for folder in (*FOLDERS, long_folder):
         for relay in (False, True):

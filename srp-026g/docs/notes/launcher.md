@@ -637,7 +637,7 @@ Never send: type 0, 24, anything above 25, or a zero-length frame.
 | 0xBF | Package is corrupted | message 23 |
 | 0xC0 | An error has occurred during installation | prompt |
 | 0xC1 | An error has occurred during running shell command | prompt |
-| 0xC2 / 0xC3 / 0xC4 | PROJECT\nWEBSITE / CREATE\nACCOUNT / SHOP | button labels (0x1B8FF..) |
+| 0xC2 / 0xC3 / 0xC4 | PROJECT\nWEBSITE / CREATE\nACCOUNT / SHOP | button labels (0x1B8FF..); 0xC3 is OFFLINE's caption in the Skhid launcher (patch 19) |
 | 0xC5 / 0xC6 | PLAY / UPDATING... | Play button enabled / disabled image |
 | 0xC7 / 0xC8 | SAVE / CANCEL | settings |
 | 0xD2..0xD4 | Settings / Allow torrent / Port: | settings |
@@ -929,6 +929,13 @@ suffix string instead (e.g. set the first character of 0x3F600 to NUL).
 
 The label/index pairs are written to 0x48280.. by the initialiser at 0x3A5D6. The launcher's own UI
 languages are exactly these five string tables in `.rsrc` (selected with `SetThreadUILanguage`).
+The texts are loaded with `LoadStringW` (`load_string` 0x137A8, `LoadStringW(NULL, id, ..)`, and 16
+other references to the import, 0x3B3A4), so the table is the resource loader's choice: on Windows
+the thread's UI language. Under Wine `SetThreadUILanguage` is a stub (it returns the LANGID, sets
+nothing) and the loader goes by the user's locale: the launcher's texts are the locale's whatever its
+language is (seen 2026-12-13, Wine 11.8: an en-US prefix with `localization russian` shows the
+Russian page and English texts, a ru-RU one with `localization english` the English page and Russian
+texts).
 An `RCDATA` resource 500 exists per language (2 bytes: en 0, ru 1, uk 2, de 3, pl 4); no code
 reference to it was found (UNKNOWN use).
 

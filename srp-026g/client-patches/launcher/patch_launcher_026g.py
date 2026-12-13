@@ -279,6 +279,21 @@ RELOCATED_OPERANDS = [
     (0x1A9F9, JPG_TYPE, PNG_TYPE, "launcher_form: ... pressed"),
 ]
 
+# 19. OFFLINE's caption is one of the launcher's own texts: its string 0xC3,
+# CREATE ACCOUNT's caption (that button is gone since 8), in each of its
+# five string tables. draw_button_texts loads it as it loads PLAY's
+# (LoadStringW picks the table) and `offline_caption` paints what it loaded.
+# (LANGID, CREATE ACCOUNT's caption, OFFLINE's)
+CAPTION = 0xC3
+CAPTIONS = [
+    (0x0409, "CREATE\nACCOUNT", "OFFLINE"),
+    (0x0419, "РЕГИСТРАЦИЯ", "ОФЛАЙН"),
+    (0x0422, "РЕЄСТРАЦІЯ", "ОФЛАЙН"),
+    (0x0407, "REGISTIRIEREN", "OFFLINE"),
+    (0x0415, "STWÓRZ KONTO", "OFFLINE"),
+]
+RT_STRING = 6
+
 # The last OFFLINE_TAIL_SIZE bytes of launcher_values_026g.bin: what OFFLINE's
 # command line has after "<folder>\updater_skhid.exe" (ASCII, a zero after it).
 OFFLINE_TAIL_SIZE = 192
@@ -429,6 +444,31 @@ def relocated(data):
     return found
 
 
+def string_block(data, number):
+    """The 16 strings of the launcher's string tables that string `number`
+    is one of (RT_STRING block number // 16 + 1), by language:
+    {LANGID: (file offset, size, [16 texts])}."""
+    image = Image(data)
+    resources = IMAGE_BASE + struct.unpack_from("<I", data, image.headers.optional + 96 + 8 * 2)[0]
+
+    def entries(directory):
+        at = image.offset(resources + (directory & 0x7FFFFFFF), 16)
+        named, numbered = struct.unpack_from("<HH", data, at + 12)
+        return dict(struct.iter_unpack("<II", bytes(data[at + 16:at + 16 + 8 * (named + numbered)])))
+
+    found = {}
+    for langid, entry in entries(entries(entries(0)[RT_STRING])[number // 16 + 1]).items():
+        rva, size = struct.unpack_from("<II", data, image.offset(resources + entry, 8))
+        at = end = image.offset(IMAGE_BASE + rva, size)
+        texts = []
+        for _ in range(16):
+            length = 2 * struct.unpack_from("<H", data, end)[0]
+            texts.append(bytes(data[end + 2:end + 2 + length]).decode("utf-16-le"))
+            end += 2 + length
+        found[langid] = (at, size, texts)
+    return found
+
+
 def offline_tail(game_exe, arguments):
     """` offline <PLAY's game arguments>`: what follows the updater's name on
     OFFLINE's command line. A relay build's PLAY already starts the updater
@@ -534,6 +574,21 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
     for va, left, top, new_left, new_top, what in RECTS:
         image.patch(va, struct.pack("<ii", left, top), struct.pack("<ii", new_left, new_top), what)
 
+    # OFFLINE's caption in the string tables: the block's strings after it
+    # move up, zeros after the last.
+    block = string_block(image.data, CAPTION)
+    if sorted(block) != sorted(langid for langid, _, _ in CAPTIONS):
+        sys.exit(f"string tables of {[hex(langid) for langid in sorted(block)]}: not the launcher's five")
+    for langid, old, new in CAPTIONS:
+        at, size, texts = block[langid]
+        if texts[CAPTION % 16] != old:
+            sys.exit(f"string {CAPTION:#x} of {langid:#06x} is {texts[CAPTION % 16]!r}, not {old!r}")
+        texts[CAPTION % 16] = new
+        packed = b"".join(struct.pack("<H", len(text)) + utf16(text) for text in texts)
+        if len(packed) > size:
+            sys.exit(f"string {CAPTION:#x} of {langid:#06x}: {new!r} is longer than {old!r}")
+        image.data[at:at + size] = packed.ljust(size, b"\0")
+
     for va, old, new, what in RELOCATED_OPERANDS:
         if va not in relocations:
             sys.exit(f"{va:#x} ({what}): the operand is not a relocated address")
@@ -635,7 +690,8 @@ def build(original, code, site=DEFAULT_SITE, game_exe=DEFAULT_GAME_EXE, argument
                   f"Relay: auto/on/off under it ({len(RELAY_HOOKS)} sites and message 0A), "
                   f"the file count of a download ({len(COUNT_HOOKS)} site and message 0B), "
                   f"Measure performance in the settings gear's menu ({len(PERF_HOOKS)} site), "
-                  f"OFFLINE left of PLAY ({len(OFFLINE_HOOKS)} sites), "
+                  f"OFFLINE left of PLAY ({len(OFFLINE_HOOKS)} sites, its caption in {len(CAPTIONS)} string "
+                  "tables), "
                   f"a download after PLAY drawn with PLAY on ({len(DOWNLOAD_HOOKS)} site), "
                   f"local pages in {PAGES_DIR}, {sum(1 for r in RECTS if r[3] == GONE)} buttons removed, "
                   "signature removed")

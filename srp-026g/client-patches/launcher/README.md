@@ -179,7 +179,8 @@ markup is shared in `launcher-skin/discord-link.html`; no Discord content is
 loaded into the launcher.
 The removed obsolete controls described above remain removed. The native
 window, progress bar, and button artwork remain the game's own; the binary
-self-test checks the entire 4,468,736-byte resource section unchanged.
+self-test checks the entire 4,468,736-byte resource section unchanged, but
+string 0xC3 of its five string tables (OFFLINE's caption, patch 19).
 
 The fixed-layout players table (the lobby's Players page's first ten) truncates
 long player/clan names and weapon names with an ellipsis, keeping the level and
@@ -920,6 +921,18 @@ left, always enabled; PLAY stays online only.
   their frames. "OFFLINE" ("ОФЛАЙН" in Russian and Ukrainian) is painted into them, centred, in PLAY's
   colour (0xD1D1D3), Calibri bold 28 (the size of PLAY's "UPDATING..."). The status line ends 16 pixels
   before it: its width is 336 (0x3A781), not 478; its texts are laid out in its rect.
+- **The caption is one of the launcher's texts:** its string 0xC3, which was CREATE ACCOUNT's caption
+  (that button is gone since 8), rewritten in each of its five string tables (`CAPTIONS` in
+  `patch_launcher_026g.py`; the block's later strings move up). draw_button_texts loads it as it loads
+  PLAY's (load_string 0x137A8, `LoadStringW(NULL, ..)`: Windows picks the table) and `offline_caption`
+  paints the text it loaded. So it is in the language of "PLAY" and "Allow torrent" whatever picked
+  that. Until 2026-12-13 it came from a table of its own by the launcher's language (0x4819C), and
+  under Wine it was Russian in an English launcher: Wine's `SetThreadUILanguage` is a stub (it returns
+  the LANGID and sets nothing), so there `LoadStringW` reads the table of the user's locale, whatever
+  user.cfg's `localization` says (seen with `+relay`: `SetThreadUILanguage(0419)`, then string 0xD3
+  read as "Allow torrent"). The page, the relay row, its menu and tooltip, the restart count and the
+  perf menu still go by the launcher's language (`relay_language`, `get_language_code`): under Wine
+  they are user.cfg's language beside texts in the locale's.
 - **Always enabled:** nothing calls `set_play_button_active` for it, so its click works in every state
   of the updater: an error, "Server maintenance...", a download.
 - **A click** starts `"<the launcher's folder>\updater_skhid.exe" offline <PLAY's game arguments>`
@@ -938,12 +951,18 @@ left, always enabled; PLAY stays online only.
   draw_button_texts' CREATE ACCOUNT caption (0x1BA64) is `offline_caption`; Facebook's click
   (0x1BD16) jumps to `offline_click` (`OFFLINE_HOOKS`, their entries after the perf menu's).
 - Checked: `check_offline_button_026g.py` runs all three under Unicorn at two bases: the rect and the
-  status line's end; the cut pictures (crop, frame, slots, PLAY's copies deleted) handed to transparent_control; the caption in each language into the three pictures, the
-  font deleted, the registers and stack kept; the click's command line and folder (plain, relay, a
-  folder outside every ANSI code page), both handles closed and the launcher quitting, the box when
-  the start fails or the path does not fit. `selftest_launcher_026g.py` (3e, 3f: the tail and the
-  relocated type operands) and the other checks still pass. Not run in a real launcher, not run on
-  Windows.
+  status line's end; the cut pictures (crop, frame, slots, PLAY's copies deleted) handed to
+  transparent_control; the caption from the launcher's start (reload_language by user.cfg's line of
+  every language or by the locale, on_language_changed, launcher_form, then draw_button_texts from its
+  load of string 0xC3 to the call that paints it) and after a pick in the menu (set_language, the form
+  built anew): the text the string tables give, on Windows the thread's UI language's and under Wine
+  the locale's with another language in user.cfg, into the three pictures, the font deleted, the
+  registers and stack kept; the click's command line and folder (plain, relay, a folder outside every
+  ANSI code page), both handles closed and the launcher quitting, the box when the start fails or the
+  path does not fit. `selftest_launcher_026g.py` (3e, 3f: the tail and the relocated type operands; 7:
+  the resources unchanged but string 0xC3 of the five tables) and the other checks still pass. Run in
+  the real launcher under Wine (2026-12-13, headless, no updater beside it): OFFLINE with an en-US
+  locale and `localization russian`, ОФЛАЙН with a ru-RU locale. Not run on Windows.
 
 ### 20. A download with PLAY on: the bots' data
 

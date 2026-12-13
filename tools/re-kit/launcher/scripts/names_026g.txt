@@ -56,7 +56,7 @@
 14DB1 launcher::execute
 14F58 launcher::on_message_processed
 15097 launcher::language_changed
-150AC launcher::on_language_changed    # SetThreadUILanguage
+150AC launcher::on_language_changed    # eax = the launcher: SetThreadUILanguage(LANGID of +1A64h) on Vista+, else SetThreadLocale; a stub under Wine
 150FA launcher::show_launcher_window
 15177 get_first_install_version
 15213 get_local_version                # survarium_version_header_mark!! in "file to execute"
