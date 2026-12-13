@@ -4511,6 +4511,8 @@ st_srp_mouse_lock_option	Зафіксувати вертикальну чутл�
 st_srp_mouse_vertical_option	Вертикальна чутливість
 st_srp_muzzle_slot	Дульний пристрій
 st_srp_no_muzzle_flash	Без спалаху
+st_srp_offline_badge	ОФЛАЙН
+st_srp_offline_rewards	Нагороди за матчі з ботами надійдуть на акаунт, коли ви знову зіграєте онлайн.
 st_srp_optics	Оптика
 st_srp_options_hud	Інтерфейс бою:
 st_srp_particles_quality_hint	Як світло падає на дим та іскри.\n+ Що вища якість, то більше джерел світла освітлюють дим.\n- Густий дим потребує більше ресурсів відеокарти.

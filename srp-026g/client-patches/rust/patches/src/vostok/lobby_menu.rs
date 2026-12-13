@@ -354,6 +354,19 @@ impl<'t> DrawnLobby<'t> {
     pub fn reset_eye_adaptation(&self) {
         reset_eye_adaptation(self.thread);
     }
+
+    /// The lobby movie's id (another movie is another id), to tell it once.
+    pub fn movie_id(&self) -> Option<usize> {
+        // SAFETY: as shade.
+        unsafe { lobby_movie(self.menu) }.map(|movie| movie.id())
+    }
+
+    /// Tells the lobby movie the game plays offline (`root.srp_offline`,
+    /// patch 389): whether it took it.
+    pub fn tell_offline(&self) -> bool {
+        // SAFETY: as shade.
+        unsafe { lobby_movie(self.menu) }.is_some_and(|movie| movie.invoke_uints(c"root.srp_offline", &[]))
+    }
 }
 
 /// srp's two bytes of a `0xA1`: the receiver's lobby pick and its squad

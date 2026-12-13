@@ -91,6 +91,33 @@ The same server code (`srp`'s login, lobby and match servers) in an offline prof
   a line saying that bot rewards go to the account at the next online play. Every language the
   launcher has.
 
+Built (exe patch 389, `client-patches/rust/patches/src/offline.rs`; not played):
+
+- **The flag.** The engine keeps the command line after the program's name in a buffer_string of its
+  own (`fields_026g.tsv` `vostok::core::image command_line`, 0xA7DDD0, written once at the start by
+  0xDE300 from `GetCommandLineA`). `offline::server` copies it at the first ask (the first sign-in,
+  or the lobby's first frame) and parses it once into `Server::{Skhid, Offline}`, parting its keys as
+  the engine parts them (0xDF020): offline with the key `-skhid_offline` (or `--skhid_offline`)
+  without a value; inside a quoted value, with a value, or in capitals it is not. The engine skips
+  a key it has not registered (0xDEE6A), so the game starts with it as without. Patch 139 seals to
+  `Server::sign_in_key()`. An offline game logs `offline mode (-skhid_offline): signs in to the
+  offline server` in `srp_patches.log`.
+- **The lobby.** At the lobby camera's tick (`lobby_camera.view`, after patch 81's) an offline game
+  calls the lobby movie's `root.srp_offline()`, once a movie (its id kept). The movie
+  (`LobbyMenu.srp_offline`, `StatusPanel.showOffline`, `survarium/controls/OfflineNotice.as`) shows
+  a notice in the top bar's notices under the player panel, first of them (the replay link and the
+  server's maintenance and admin notices move down under it): the admin notice's own plate with a
+  red edge, a red light in the place of its warning sign, **OFFLINE** in red (`st_srp_offline_badge`)
+  and the line `st_srp_offline_rewards` ("Bot rewards go to your account next time you play
+  online."), in the twelve dictionaries. Told before the top bar exists, the movie shows it when the
+  bar is made. Nothing changes online.
+- **Checked.** `cargo test offline` (the parse) in `client-patches/rust`;
+  `check_sign_in_cipher_026g.py` (Unicorn: a fresh game with `-skhid_offline` in the engine's buffer
+  seals its sign-in to the offline key, one without, with a value or inside a quoted value to
+  Skhid's, and the log line); the movie built; `scripts/offline-lobby/shots.sh` renders the top bar
+  in Ruffle (online, offline, offline with the match search, with the server's notices, Russian and
+  Portuguese). Not run: the game.
+
 ### 4. The launcher and the updater (lane: launcher)
 
 - The OFFLINE button: a control of the patched launcher, left of PLAY, smaller than or the same as

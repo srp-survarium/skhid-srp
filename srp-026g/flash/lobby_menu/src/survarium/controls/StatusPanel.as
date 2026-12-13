@@ -163,6 +163,17 @@ package survarium.controls
 
       private var _band:DisplayObject;
 
+      // The first notice's place under the player panel, and the space between notices.
+      private static const NOTICES_TOP:Number = 108;
+
+      private static const NOTICES_GAP:Number = 6;
+
+      // The offline notice (showOffline); none online.
+      private var _offline:OfflineNotice;
+
+      // The replay link's own place, the notices above it moving it down from there.
+      private var _videoHomeY:Number = NaN;
+
       // A clock in the unused gold-balance space, visible until the last ordered answer.
       private var _sync:ReasonsTip = new ReasonsTip();
 
@@ -271,10 +282,43 @@ package survarium.controls
          this.sortAdminMessages();
       }
       
+      // The notices under the player panel, top down: offline (OfflineNotice), the replay link
+      // (videoTutorial), the server's maintenance (labelInfo) and admin (labelInfoAdmin) notices.
       private function sortAdminMessages() : void
       {
-         this.labelInfo.y = this.left_corner.videoTutorial.visible ? 164 : 108;
+         var top:Number = NOTICES_TOP;
+         if(this._offline != null)
+         {
+            this._offline.x = this.labelInfo.x;
+            this._offline.y = top;
+            top += this._offline.plateHeight + NOTICES_GAP;
+         }
+         var video:DisplayObject = this.left_corner.videoTutorial;
+         if(isNaN(this._videoHomeY))
+         {
+            this._videoHomeY = video.y;
+         }
+         video.y = this._videoHomeY + (top - NOTICES_TOP);
+         this.labelInfo.y = video.visible ? top + 56 : top;
          this.labelInfoAdmin.y = this.labelInfo.visible ? this.labelInfo.y + 60 : this.labelInfo.y;
+      }
+
+      // The game plays offline (exe patch 389, LobbyMenu.srp_offline): its notice from now on.
+      public function showOffline() : void
+      {
+         if(this._offline != null)
+         {
+            return;
+         }
+         this._offline = new OfflineNotice();
+         this._offline.addEventListener(Event.CHANGE,this.onOfflineTexts);
+         addChild(this._offline);
+         this.sortAdminMessages();
+      }
+
+      private function onOfflineTexts(e:Event) : void
+      {
+         this.sortAdminMessages();
       }
       
       public function set_admin_label(valueLabel:String, text:String = "") : void

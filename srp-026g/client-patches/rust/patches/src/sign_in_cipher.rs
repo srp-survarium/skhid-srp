@@ -8,15 +8,18 @@
 //! it is; those four calls are answered here by the cipher's machine
 //! (`sign_in_cipher::game`): its hello for the handshake, a sealed record
 //! for a write, the opened record for a read. Only the login client's
-//! stream calls them, on the network's thread.
+//! stream calls them, on the network's thread. The server's key is Skhid's,
+//! or the offline server's when the game was started with `-skhid_offline`
+//! (patch 389, [`crate::offline`]).
 //!
 //! Nothing a match computes.
 
 #![forbid(unsafe_code)]
 
-use sign_in_cipher::{MAX_MESSAGE, SKHID};
+use sign_in_cipher::MAX_MESSAGE;
 use sign_in_cipher::game::{Answer, Call, Session};
 
+use crate::offline;
 use crate::vostok::openssl::{self, SslError, Stream};
 use crate::vostok::{
     Context, Flow, Lock, NoExit, SignInCipherOnConnectExit, SignInCipherOnGetErrorExit, SignInCipherOnReadExit,
@@ -40,8 +43,9 @@ pub fn on_begin(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// One call answered: the count when done, and the error kept for
 /// `SSL_get_error`.
 fn answer(ctx: &Context<'_>, call: Call<'_>, stream: &mut Stream<'_>) -> Option<usize> {
+    let server = offline::server(ctx.thread()).sign_in_key();
     let answer = KEPT.with(ctx.thread(), |kept| {
-        let answer = kept.session.call(call, SKHID, stream);
+        let answer = kept.session.call(call, server, stream);
         kept.last = match answer {
             Answer::Done(_) => SslError::None,
             Answer::WantRead => SslError::WantRead,

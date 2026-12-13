@@ -421,6 +421,9 @@ package
 
       private var _lobbyState:Array;
 
+      // Told by the exe that the game plays offline (srp_offline).
+      private var _offline:Boolean = false;
+
       // The faces' window (the face button's, face-choice.md).
       private var _faceWindow:FaceWindow;
       
@@ -1222,6 +1225,10 @@ package
          this.statusPanel.matchSettings.addEventListener(MatchMakingSettings.TOURNAMENT_DESELECTED,this.openTournamentWindow2);
          this.statusPanel.matchSettings.addEventListener(Event.CONNECT,this.onRequestPlayers);
          addChild(this.statusPanel);
+         if(this._offline)
+         {
+            this.statusPanel.showOffline();
+         }
          addChild(this.player_profile);
          addChild(this.squadList);
          this.player_profile.visible = false;
@@ -4870,6 +4877,17 @@ package
          if(this._lobbyWindow != null)
          {
             this._lobbyWindow.state(pick,shown);
+         }
+      }
+
+      // The game plays offline: signed in to the server on the player's own computer (exe patch
+      // 389, docs/notes/offline-mode.md), told once by the exe; the top bar says so from then on.
+      public function srp_offline() : void
+      {
+         this._offline = true;
+         if(this.statusPanel != null)
+         {
+            this.statusPanel.showOffline();
          }
       }
 

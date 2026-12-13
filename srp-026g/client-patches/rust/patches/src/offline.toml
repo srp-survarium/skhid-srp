@@ -1,0 +1,12 @@
+# Patch 389: offline mode, the game's side (docs/notes/offline-mode.md): with
+# -skhid_offline on the command line, patch 139 signs in with the offline
+# server's key (sign_in_cipher.rs asks offline.rs), and the lobby movie is told
+# it is offline. The sites are sites_026g.tsv's; the logic is offline.rs.
+name = "offline"
+patch = 389
+
+# A frame of the lobby: the lobby movie told it is offline, once a movie.
+[[hook]]
+site = "lobby_camera.view"
+handler = "on_lobby_tick"
+order = 4                           # after the lobby's scene (lobby_scene.toml)

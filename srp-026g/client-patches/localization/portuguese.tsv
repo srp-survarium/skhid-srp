@@ -4511,6 +4511,8 @@ st_srp_mouse_lock_option	Travar sensibilidade vertical
 st_srp_mouse_vertical_option	Sensibilidade vertical
 st_srp_muzzle_slot	Disp. de boca
 st_srp_no_muzzle_flash	Sem clarão
+st_srp_offline_badge	OFFLINE
+st_srp_offline_rewards	As recompensas das partidas contra bots vão para sua conta quando você jogar online de novo.
 st_srp_optics	Óptica
 st_srp_options_hud	HUD:
 st_srp_particles_quality_hint	Iluminação de fumaça e faíscas.\n+ Em níveis mais altos, mais fontes de luz iluminam a fumaça.\n- Fumaça densa exige mais da placa de vídeo.
