@@ -170,6 +170,25 @@ TYPES["Triangle"] = {
     "binding": "let {n} = unsafe {{ Triangle::from_raw(&thread, {a}) }};",
     "orig_type": "&Triangle", "orig_raw": "{n}.raw()", "pass": "&{n}", "null": "{a}",
 }
+# Patch 59's objects (vostok::sponge): a sponge (an artefact with the Sponge's
+# vtable), its drawable and hit inflictor, the world's writer and reader its
+# slots get, its query's results.
+for _view, _raw in (("Sponge", "Artefact"), ("SpongeDrawable", "SceneDrawable"), ("SpongeInflictor", "HitInflictor"),
+                    ("SpongeWriter", "BufferWriter"), ("SpongeReader", "BufferReader"),
+                    ("SpongeResults", "QueriesResult")):
+    TYPES[_view] = {
+        "raw": f"Option<{_raw}>", "fallible": True,
+        "build": f"crate::vostok::sponge::{_view}::from_raw(&thread, {{a}})",
+        "orig_type": f"&mut crate::vostok::sponge::{_view}", "orig_raw": "Some({n}.raw())",
+        "pass": "&mut {n}", "null": "{a}",
+    }
+# ... and as a runtime callback's arguments (bindings: no Original to fall back on).
+for _view, _raw in (("SpongeCallee", "Artefact"), ("SpongeLoad", "QueriesResult")):
+    TYPES[_view] = {
+        "raw": f"Option<{_raw}>", "binding": f"let mut {{n}} = unsafe {{{{ crate::vostok::sponge::{_view}::bind(&thread, {{a}}) }}}};",
+        "orig_type": f"&mut crate::vostok::sponge::{_view}", "orig_raw": "-", "pass": "&mut {n}", "null": "{a}",
+    }
+
 TYPES["u32"] = {
     "raw": "u32", "binding": "let {n} = {a};", "orig_type": "u32", "orig_raw": "{n}", "pass": "{n}", "null": "{a}",
 }

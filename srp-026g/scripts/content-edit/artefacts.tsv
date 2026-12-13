@@ -2,3 +2,5 @@ artefacts	cooldown_s	active_s	spawn_s	weight	passive_speed	passive_aim	active_sp
 artefact_lifebone	45	3	2	0.2																	0.1	0	1
 artefact_onyx	60	3	1	0.1								0.95	0.95	0	0	0.25	0.25	0	0	5			
 artefact_spring	40	10	1	0.1	0.05	-0.05	0.1	-0.1	-1	-5	5												
+artefact_sponge	0		2	0.1																			
+artefact_rattle	40	10	1	0.2																			

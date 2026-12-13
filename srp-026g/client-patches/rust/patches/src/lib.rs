@@ -49,6 +49,7 @@ pub mod arms_race;
 pub mod catch_battery;
 pub mod round_countdown;
 mod artefact_carry;
+pub mod sponge;
 pub mod suicide_key;
 pub mod camera_walls;
 pub mod item_hotkeys;

@@ -249,7 +249,7 @@ release's. The "Result" row is the build of the revision named in it.
 | `rust/patches/src/first_person_emission.rs`, `src/first_person_emission.toml`, `src/vostok/emission.rs` | Patch 385: what is held in first person glows where it is drawn (`../docs/notes/renderer-026g.md` 6.2, `../docs/notes/client_patch.md` 3.147): the opaque forward stage drew every surface's emission (render_opaque_models 0x1AB5A0) before its `foreground_begin`, so a held gun's glow (the paints' emission maps: the VSS "Firebird", The Ferryman's Toll, the Rem 700 "Soot" and the other glowing paints) came out at the world's projection, off the gun or under it; a lohook at the top of its loop (`emission.surface` 0x1AB685) leaves a first-person surface out of the stage's own call (to 0x1AB727), and one after the stage's `foreground_begin` (`emission.first_person` 0x1ABD96) calls it again for the first person's surfaces alone (`engine_render_opaque_models`), at the first person's projection and depth range; third person and the lobby as before; rendering only |
 | `rust/patches/src/simd_dispatch.rs`, `src/simd_dispatch.toml`, `src/vostok/cpu.rs`, `hooks_026g.py` (`variants`), `check_simd_variants_026g.py`, `check_simd_variants_026g.rs` | Patch 293: the processor's instruction sets read once at the start (`memory.arenas_ready`, order 0: CPUID, XGETBV for the OS's YMM state); a code hook's `variants` (SSE4.1, AVX2) installed there by pointing the build's jump at the best one the processor runs, nothing checked per call; `SKHID_SIMD=sse2` keeps every baseline; the CRC's carry-less fold takes the same read; the check runs every variant against its baseline natively |
 | `rust/patches/src/taa_input_direct.rs`, `src/taa_input_direct.toml`, `src/vostok/render_stage.rs` | Patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input, $user$albedo (`../docs/notes/renderer-026g.md` 10.1): lohooks at the pass's target (`postprocess.rewrite_target` 0x1B2E3E, ECX 0Dh for get_rt instead of 34h) and before the copy of $user$present into $user$albedo (`postprocess.taa_input_copy` 0x1B2E6C, past it to the TAA's apply 0x1B2EC2), in a frame whose last pass (the aberration and its copy back into $user$present) runs; rendering only |
-| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve `temporal-aa@14`; rendering only |
+| `rust/patches/src/taa_accumulate.rs`, `src/taa_accumulate.toml`, `src/vostok/render_stage.rs` | Patch 347: the temporal anti-aliasing accumulates (`../docs/notes/renderer-026g.md` 10.1, "Accumulating resolve"): the history copied from the resolve's picture (`postprocess.history_source` 0x1B2F4A, ECX 34h for get_t instead of 0Dh), the projection's jitter through eight Halton (2, 3) places, one a frame (`taa.jitter_offsets` 0x1BE560, both of push_jittering's pairs written), the place and input validity flags handed to the resolve as `frame_index` (`postprocess.taa_frame_index` 0x1B2F19); with the resolve from `../shaders/taa_pack.py`; rendering only |
 | `rust/patches/src/particle_turbulence.rs`, `src/particle_turbulence.toml`, `src/vostok/particle.rs`, `src/vostok/trig.rs`, `check_particle_turbulence_026g.py` | Patch 297: particle_action_turbulence::update 0x36B5D0 in Rust, the game's floats ("The particles' turbulence in Rust" below): a copy of the action's vtable (`particle.turbulence_update`, slot 4) that each turbulence takes as it is made (`particle.turbulence_made_config` 0x365776, `particle.turbulence_made_binary` 0x3728D8); the noise, its floor and the fractal sums as SSE floats in the game's order, the sine times its ratio from vostok::trig (`sin_times`) and the normalize's x87 inverse root as SSE floats (the render thread's x87 runs at precision 24); the game's own update for a real domain, a refused sine, other float modes or noise not made yet; rendering only; its check runs the update in both exes (Unicorn; `tools/check particle-turbulence`) |
 | `particle_bounds_026g.asm`, `rust/patches/src/particle_bounds.toml`, `check_particle_bounds_026g.py` | Patch 298: particle_emitter_instance::tick's growth of the instance's box by each live particle (`particle.tick_bounds` 0x36015A..0x3606C5: the render position and it plus and minus half the size's x, twice) as minps / maxps in SSE lanes instead of 30 compares and branches and ten unforwardable stack reads ("The particle emitter's box in SSE lanes" below); the same floats; rendering only; its check runs the block in both exes (Unicorn; `tools/check particle-bounds`) |
 | `streaming_factor_rank_026g.asm`, `streaming_factor_rank_026g.c`, `patch_026g.py` (`STREAMING_FACTOR_RANK_HOOKS`), `check_streaming_factor_rank_026g.py` | Patch 357: calculate_streaming_texture_factor (0x1C83B0) finds the ratio at floor(3n/4) by selection instead of sorting all of them, when every ratio is +0 or a positive normal float ("The streaming factor's ratio found without sorting them all" below); the same ratio; its check runs the function's tail in both exes (Unicorn; `tools/check streaming-factor-rank`) |
@@ -3644,6 +3644,13 @@ found by the game's lookup (0xEB7C0) and set and cleared by the game's execute (
 dropped exactly for 3 and 5 to 10 on, in a match, else given to add_message with the site's
 arguments, the stack and ebx, esi, edi, ebp as before. **Not run in a game.**
 
+### 59. Sponge and Rattle (unreleased)
+
+Keeper can grant [Sponge](../docs/notes/sponge.md) or
+[Rattle](../docs/notes/rattle.md). Both use the pool from patch 109.
+Sponge bursts on contact and releases a cloud. Rattle makes footsteps
+quieter and silences footsteps and shots while active.
+
 ### 62. One key hides the interface, in a match and in the lobby (the next release's revision)
 
 A player's ask through the owner (2026-10-23): a key that hides the whole interface, in the lobby
@@ -6800,8 +6807,9 @@ or **Maximum**. High extends model/material/grass LOD ranges by 1.5× and
 grass distance from 100 to 150 metres. Maximum selects static model LOD0, material
 LOD0 and grass LOD0. Normal preserves the existing adaptive behavior, including
 the FOV correction. Apply, Cancel and persistence use the native integer
-option and bounded `r_distance_detail` command: 0 Normal (default), 1 High,
-2 Maximum. Textures stream the same in all three (next paragraph).
+option and bounded `r_distance_detail` command. It stores 0 for Normal, 1 for High
+and 2 for Maximum. New profiles start at Maximum. A saved value takes precedence.
+Textures stream the same in all three (next paragraph).
 Hardware mip filtering, frustum and occlusion culling remain active. Maximum
 also removes grass's separate 100-metre cutoff and forces the draw-time grass
 model selector to LOD0; changing only the culling cache did not affect that
@@ -6812,11 +6820,11 @@ High lowers the cull thresholds by 2/3 and draws grass shadows to 37.5 m;
 Normal is unchanged (`docs/notes/client_patch.md`, "Sun shadows").
 Model shadows already took the camera's LOD. The cascades' edges were hard; with patch 341 and the pack
 `sun-shadow` a cascade's rim is mixed with the next cascade (`docs/notes/renderer-026g.md` 4.6).
-The Graphics presets include this row: Ultra selects Maximum; High selects High;
-Minimum, Low and Medium select Normal. Changing this row away from the selected
-preset selects Custom through the native integer-option comparison. The
-option uses the same native integer option and preset loops as the other
-quality rows; Flash only places the stock arrow picker.
+The Minimal graphics preset selects Normal. Low, Medium, High and Ultra select
+Maximum. Manually picking a different value, including High, selects Custom
+through the same native comparison as the other quality rows. Opening Graphics
+preserves the saved choices until the player changes them. The 3D render scale
+stays independent of the preset.
 
 Maximum does not turn texture streaming off and does not keep full texture mip
 chains, as this section said before (corrected 2026-11-12; found by reading the
@@ -8948,9 +8956,11 @@ branch, [esp+13h]): with anti-aliasing off or FXAA nothing changes. `@4` and the
 not run with this patch (they would take their own output as the other jitter sample): the patch and
 `temporal-aa@5` ship in one release. Rendering only: nothing a match computes.
 
-### Signed motion and depth history (`temporal-aa@14`, `render-scale@2`)
+### Signed motion and depth history (patch 347)
 
-Ship both packs with patch 347 and both edits in `patch_026g.py`. `SIGNED_OBJECT_MOTION` selects
+Ship `temporal-aa` and `render-scale` together with patch 347 and both edits in
+`patch_026g.py`. The current pair is pinned in `release/content.tsv`.
+`SIGNED_OBJECT_MOTION` selects
 RGBA16_FLOAT for target 18 (0x163432). Its previous HDR colour format could only
 represent positive motion on the R11G11B10_FLOAT path. Motion blur shares the target.
 `TAA_HISTORY_RGBA` enables all four channels at 0x1D6A71. The resolve stores

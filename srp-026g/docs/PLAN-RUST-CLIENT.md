@@ -158,6 +158,13 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
+### Keeper items (PR #369)
+
+The Sponge lifecycle and world record live in the safe `sponge` crate.
+The Rust client and server share its parser. Rattle uses the native
+arena implementation. See [the work log](RUST-CLIENT-WORK.md) for the
+test status. A local match recording and corpus run are required before merge.
+
 ### T0 Baseline and handoff
 
 Create this plan and work log, link them from agent instructions and the notes

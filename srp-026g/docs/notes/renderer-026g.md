@@ -1741,6 +1741,47 @@ RTX 3060 Ti under DXVK (10th–90th percentile 0.566–1.669 ms). This measures
 one draw under variable load. Multiplayer performance remains unmeasured.
 See `private/taa-history-check/visibility/audit/final/`.
 
+**Character contours** (`temporal-aa@15`, 2026-12-13). On a diagonal
+silhouette the eight jitter phases can alternate between cloth and the
+surface behind it. The closest samples used to have both extra weight
+and local sharpening. A Sobel gradient over the existing 3×3 taps now
+finds a coherent brightness step. Require an object boundary or evidence
+from depth on a marked mesh. The second depth difference picks up small
+steps between layers of clothing while cancelling a linear slope.
+It only affects reconstruction. The history test keeps its depth tolerance.
+
+At those edges, align the current colour to the pixel centre with a
+bilinear sample, weight phases equally and suppress sharpening. The
+correction fades as motions diverge and skips thin foreground ridges.
+Where a depth or object boundary restricts the available history taps,
+give the aligned sample more weight as the contour moves. Close surfaces
+that move together keep the usual motion weight.
+
+The D3D11 test used a diagonal band with a slope of 0.223 pixels per row
+and values 154 and 46. After 16 warm-up frames, the largest change over
+24 stationary frames at partially covered pixels was 11 levels for @10,
+13 for @14 and 5 for @15. For the next 24 frames the band advanced 0.375
+pixels per frame. The moving columns give mean absolute error against
+32 horizontal subpixel samples at the moving boundary.
+
+| Surface behind the band at depth 2 | Mean stationary step @14 → @15 | Moving error @14 → @15 |
+|---|---:|---:|
+| World at 5 | 3.12 → 2.03 | 38.20 → 25.09 |
+| Marked at 2.4 | 2.75 → 1.97 | 33.45 → 22.43 |
+| Marked at 2.01 | 2.67 → 1.94 | 23.96 → 21.84 |
+
+With the two marked surfaces moving together the errors went from
+32.95 to 17.64 and 12.95 to 12.08. The separate pose tests gave 7.96
+and 4.46 during motion. At rest the mean frame changes rose slightly
+from 0.451 to 0.453 and 0.270 to 0.274. The test band models a strap.
+It cannot establish how the new backpack writes its depth or motion.
+
+A separate local Basement lobby run used a 2400×1350 scene in a
+1920×1080 window. All 454 measured frames drew both `temporal-aa@15`
+and `render-scale@3` through several idle animations. The fixture
+predates the backpack. See `private/taa-history-check/render-detail/`
+and the paired AA-off measurements in [high-end-rendering.md](high-end-rendering.md).
+
 ### 10.2 Motion blur
 
 **When.** `stage_postprocess::execute` draws it while `r_motion_blur_quality` (opt+E4h) is not 0 and

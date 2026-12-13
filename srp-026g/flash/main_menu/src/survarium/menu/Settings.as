@@ -425,7 +425,7 @@ package survarium.menu
          {
             SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
             SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
-            SrpVideoTab.hints(this.settings_content,this._renderer.menu,this._perfReadout.box,values.slice(23));
+            SrpVideoTab.hints(this.settings_content,this._renderer,this._perfReadout.box,values.slice(23));
          }
       }
       
@@ -853,8 +853,10 @@ package survarium.menu
          this._micTest.place();
          this._keysWindow.place();
          this._microphone.place();
-         this._renderer.place();
+         // The renderer requests the translated tips synchronously. Create
+         // the distance picker before the first reply reaches setHudTexts.
          SrpDistanceDetail.apply(this);
+         this._renderer.place();
          this._language.place();
          var key:Object;
          var tabIndex:uint;
@@ -1049,11 +1051,25 @@ package survarium.menu
       protected function someOneChangedIndex(event:Event) : void
       {
          var elementIndex:int;
+         // A stepper can report its initial index after endRender. Sending that
+         // back as a preset click overwrites saved rows on opening Graphics.
+         // Returning to the original value after an edit still needs its setter.
+         if(this.settings_content.currentFrame == SrpVideoTab.VIDEO_FRAME && event.target is OptionStepper
+               && this._changed[event.target] == 0 && event.target.selectedIndex == this._elements[event.target])
+         {
+            return;
+         }
          if(this._setters[event.target] && !this._ignoreChange)
          {
             event.target.selectedIndex = this._setters[event.target](event.target.selectedIndex);
             elementIndex = (this._element_map[this.tabs.selectedIndex].indexOf(event.target.name));
             this._content_values[this.tabs.selectedIndex][elementIndex] = event.target.selectedIndex;
+            // The native preset callback queues the distance picker last.
+            // Finish its label and pending value in the same frame as the preset.
+            if(event.target == this.settings_content["_overall_graphics"] && this.settings_content["_distance_detail"])
+            {
+               this.settings_content["_distance_detail"].validateNow();
+            }
          }
          if(event.target.selectedIndex != this._elements[event.target])
          {

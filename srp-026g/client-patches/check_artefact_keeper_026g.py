@@ -126,7 +126,7 @@ class Keeper(Game):
         return self.emu.reg_read(UC_X86_REG_ECX)
 
     def artefact(self, kind):
-        at = self.block(0x400)
+        at = self.block(0x6C8 if kind == "Sponge" else 0x400)
         self.word(at, VTABLES[kind])
         self.emu.mem_write(at + 0x27C, struct.pack('<H', 0xFFFF))
         self.emu.mem_write(at + 0x27E, b'\xff')
@@ -135,6 +135,8 @@ class Keeper(Game):
         self.word(at + 0x2A0, NEVER)            # its activation time, the constructor's
         self.word(at + 0xD0, 10)                # references (the vector's, a container's)
         config = self.block(0x240)              # its config: +22Ah 0, not a stack
+        if kind in ('Sponge', 'Rattle'):
+            self.word(config, 758 if kind == 'Sponge' else 759)
         self.word(at + 0x25C, config)
         return at
 
@@ -203,6 +205,32 @@ class Keeper(Game):
         self.word(vtable + 0xC, code)
         self.word(holder, vtable)
         self.word(inventory + 0x174, holder)
+
+
+def keeper_exclusives(data):
+    # Use the actual linked vtables. As for stock artifacts, stub resource registration
+    # and passive effects here. The two artifact harnesses exercise those methods.
+    for number, name, symbol in [(4, 'Sponge', 'sponge_artefact_vtable'), (5, 'Rattle', 'rt_vtable')]:
+        g = Keeper(data)
+        table = base.arena().symbols[symbol] + 4
+        VTABLES[name] = table
+        for offset, targets in [(0x70, CLIENT_REGISTER), (0x7C, PASSIVE_LINK)]:
+            method = g.read(table + offset)
+            targets.add(method)
+            if method > 0x313000:
+                g.emu.hook_add(UC_HOOK_CODE, g.on_stub, begin=method, end=method)
+        hidden, pool = g.anomaly([name, name], containers=0)
+        g.register(hidden)
+        g.statistics(0, 2, 1, 0)
+        g.started()
+        for place, skill in enumerate((0, KEEPER)):
+            player, _, slots = g.player(place, skill + draw(number))
+            g.tick(player)
+            g.tick(player)
+            assert g.read(slots) == (pool[place] if skill else 0)
+            assert g.read(slots + 4) == 0
+        assert g.state(pool[0]) == 0 and g.state(pool[1]) == 3
+        print(f'{name} given once to the Keeper and never to the other player')
 
 
 def check(data):
@@ -296,7 +324,7 @@ def check(data):
     assert given(p4, slots4) == spring[2]
     # Nothing: no skill (a draw alone), a draw of no kind, a place past the pool.
     p5, _, slots5 = g.player(5, draw(3))
-    p6, _, slots6 = g.player(6, KEEPER + draw(5))
+    p6, _, slots6 = g.player(6, KEEPER + draw(6))
     p7, _, slots7 = g.player(7, KEEPER + draw(3))
     assert (given(p5, slots5), given(p6, slots6), given(p7, slots7)) == (0, 0, 0)
     for want in ['keeper: place 0 takes Larkspur id 3', 'keeper: place 1 takes Larkspur id 4',
@@ -681,6 +709,7 @@ def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
                             open(base.late_join_bin(), 'rb').read())
+    keeper_exclusives(patched)
     check(patched)
     late_join(patched)
     loads(patched)

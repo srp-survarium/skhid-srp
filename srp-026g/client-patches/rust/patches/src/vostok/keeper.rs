@@ -55,6 +55,10 @@ fn kind(item: raw::Artefact) -> Option<Kind> {
         raw::image::LIFEBONE_VTABLE => Some(Kind::Larkspur),
         raw::image::ONYX_VTABLE => Some(Kind::Onyx),
         raw::image::SPRING_VTABLE => Some(Kind::Spring),
+        vt if vt == super::sponge_artefact_vtable_handle().address() => Some(Kind::Sponge),
+        // Rattle has its own patched vtable. Identify its registered item by dictionary entry.
+        // SAFETY: the registered item's entry lives as long as the item.
+        _ if unsafe { read(item.item().entry()?.dict_id()) } == Kind::Rattle.dict_id() => Some(Kind::Rattle),
         _ => None,
     }
 }

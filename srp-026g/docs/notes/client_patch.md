@@ -1629,6 +1629,14 @@ A node is {prev, next, index, value}, linked at the tail of the holder's list ho
 
 **Where and how it is installed** (the merge with main's arena and call shapes, 2026-10-23). The code is the arena's block `artefacts.code`, a code page (0xA431000 as the link places it today, §0.3; the hooks jump to its six global entries by name), not `.srpw`+2700h where it was first written: it still fit there and nothing of main used that page, but new code goes on the arena. Its six sites are in `INSTALLS` (§0.4): 0x311BC0, 0x311DA0 and 0x313300 ENTRY, their models the functions at the sites (`ret` 0, 4 and 8, as `abi.tsv`; ours goes on in the function, or for a key-down returns `ret 8` itself), and 0x33AE13, 0x3122AA and 0x2DBD89 JUMP (from inside the game's code, back at the depth they left). It hands the game no pointer (no callback, no vtable). Each hook's arguments, read again against the game's code: the loader's ebx = `data`, eax and edi set by 0x33AE0B..0x33AE10 for the next lookup (kept by pushad), xmm0 the third node's value (kept); the link's eax = the Spring (0x311944, 0x311A4D); the unlink's Spring pushed (0x311973), [esp+24h] after pushad; Lifebone's time [esp+14h] with the function's four pushes on both ways to 0x3122AA (`push ebp` popped at 0x3122A9), [esp+38h] after pushad and the amount; the pool lookup 0x2E58B0's eax = the pools' holder, ecx = the address of the name's pointer, nothing on the stack (as 0x312291); increase_health (esi = the pool; time, amount; `ret 8`) pushed as the medkit pushes them (0x33D9A3..0x33D9C3); action's (pressed, time) as inventory::action pushes them (0x2FCB2D..0x2FCB31), enable_active's (time) and the effect 0x313350's (the artefact, the time) as action pushes them (0x313329, 0x31332C..0x31332E); the getter's (B, k) as enable_active 0x3118D0 passes them (B the value, k 1.0; ecx and edi kept, `ret 8`); the stagger's sum in xmm0 and its argument slot [esp+14h] on both ways to 0x2DBD89 (0x2DBCF9 and the loop's end, the memmove's three pushes taken back at 0x2DBD65). No argument count or order was wrong.
 
+### 3.52 Sponge and Rattle (patch 59)
+
+[Keeper](artefact-skills.md) awards these two types from its hidden pool.
+[Sponge](sponge.md) uses the Rust transition, record and vtable hooks with
+the existing throw state. [Rattle](rattle.md) extends the type 8 object and
+applies its sound settings to steps and shots. The arena limit increases
+by 64 KiB to 0x390000 to fit the combined build.
+
 ### 3.53 The keys 1, 2 and 3 pick a kit; a match chat option (written 2026-10-23, README patch 58, the next release's revision; the rules: `match-hud-options.md`) — PROVEN in the code, the four entries run with Unicorn with the game's own cvar code and input tick; not run in a game
 
 A player's asks (board T29): number keys for the kit choice before a respawn (misclicks), and an option to turn the in-game chat off.
@@ -3044,7 +3052,7 @@ NASM or NASM_DIR name others than `cc`, `ld` and `nasm`); NASM other than
 in a code block only); a relocation other than R_386_32 and R_386_PC32 (GOT,
 PLT, 16- or 8-bit addresses: the code is not position-independent and the
 exe is never rebased); a symbol no source defines or one defined twice (ld);
-a block with nothing in it; an arena past `ARENA_LIMIT` (0x380000, a
+a block with nothing in it; an arena past `ARENA_LIMIT` (0x390000, a
 deliberate cap against a runaway state array; our own number, raised on
 purpose: 0x100000 until patch 121, 0x180000 until patch 161, which left it
 at 96.5 %, 0x310000 until patch 270, 0x320000 until patches 286 to 307 took
@@ -4319,10 +4327,12 @@ port + 1. The Rust patch `voice.rs` (`voice.toml`, eleven lohooks; its boundary 
 `detail_026g.asm` lives in the linked `detail.code` arena block. Graphics item
 19 is an `options_item_int`, type `string_selector` (1), constructed by the
 same `0x261100` constructor as texture/geometry quality. Its localized choices
-are Normal (0), High (1), and Maximum (2). Flash only places the stock arrow picker;
-its value, data provider, setters, Apply/Cancel and preset notifications use
-the ordinary Settings path. There is no Flash value conversion or preset
-synchronization handler.
+are Normal (0), High (1), and Maximum (2). The native settings code supplies
+the picker values and handles preset selection, Apply and Cancel.
+A graphics stepper can report its initial index after `endRender`. Flash ignores
+this event on an unchanged row so opening Graphics preserves saved values.
+Once a preset callback has queued its last row, Flash calls `validateNow` on
+the distance picker so its label and pending value update in the same frame.
 
 The bounded, serialized `r_distance_detail` command owns the state. The whole
 integer-option vtable is now stock, including initialize and Apply. At the old
@@ -4337,8 +4347,10 @@ options+132h (1 for Normal/High, 0 for Maximum), which the game never reads
 (Textures in Maximum, below). Menu Apply, console, and user.cfg thus
 all use the same state transition. The original boolean command is replaced,
 not retained as a second owner. Unreleased two-choice test profiles need their
-old boolean translated to the new integer once; published profiles default
-to Normal. The pending menu choice never changes rendering before Apply.
+old boolean translated to the new integer once. Registration initializes the
+current and previous values to Maximum (2), matching a new profile's Medium
+preset. A saved `user.cfg` value overrides this. The pending menu choice
+never changes rendering before Apply.
 After the native changed-command loop consumes this command, the hook at
 `0x3CF3D5` commits its previous value alongside the native options snapshot,
 preserving the save-flag comparison. Repeated Apply without an edit therefore
@@ -4355,16 +4367,17 @@ hooks are the table's below.
 The native preset selector (`0x2620A0`) and native integer option's Custom
 comparison (`0x261310`) each iterate eleven entries. The first ten retain the
 engine's live, config-populated table at `0x1F1B188`; the extra entry is option
-19, value 2 for Ultra (preset 4), 1 for High (preset 3), 0 for presets 0..2. Custom (5) changes no
-individual values. The native Default graphics loop (`0x1FF460`) also appends
-option 19, Maximum, after its original ten rows. Hooks at `0x261350` and
+19. Both loops use `detail_preset` to select Normal (0) for Minimal (preset 0)
+and Maximum (2) for Low through Ultra (presets 1..4). High (1) remains a manual
+choice. Custom (5) changes no individual values. The native Default graphics
+loop (`0x1FF460`) also appends option 19, Maximum, after its original ten rows. Hooks at `0x261350` and
 `0x2620DA` avoid overwriting the original table-address relocations. The loop
 counts and default-loop continuation are the only other preset changes.
 
 The graphics allocation/count grows 19 -> 20 (`0x262753`); both constructor
 exits append the option. The label array/counts (`0x2007B6`, `0x200B10`) include
 `st_distance_detail_option`. Native integer `fill_data` translates the three
-choice keys. The shared localization dictionaries provide title and choices in all ten
+choice keys. The shared localization dictionaries provide title and choices in all twelve
 languages through the existing catalog entry in the content manifest. Existing option ids stay fixed.
 
 When the command is Maximum (2), the renderer hooks select maximum detail:
