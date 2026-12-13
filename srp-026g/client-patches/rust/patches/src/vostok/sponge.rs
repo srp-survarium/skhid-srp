@@ -1240,7 +1240,9 @@ impl Sponge<'_> {
         unsafe { raw::engine_artefact_deserialize(Some(self.artefact()), Some(reader), a, b) };
         let was = self.state();
         let base = self.game_state() as u8;
-        // A world refused by the world check (patch 87) never gets here.
+        // Every world a game loads passed the match server's upload check, which parses each
+        // Sponge's record and cloud transform (world_validation.rs, objects); the game's own
+        // check (patch 87) does not read objects.
         let (saved, used) = record::parse(base, unread(reader)).expect("a checked world has the sponge's record");
         advance(reader, used);
         let now = match saved {
@@ -1292,7 +1294,7 @@ impl Sponge<'_> {
                 // SAFETY: our zone's serializable on the live reader.
                 unsafe { raw::engine_zone_deserialize(Some(zone.serial()), at!(reader), a_pointer, b_pointer) };
                 let (transform, used) =
-                    record::parse_cloud_transform(unread(reader)).expect("a checked world's cloud has its transform");
+                    record::parse_cloud_transform(unread(reader)).expect("the server's upload check parsed this cloud's transform");
                 advance(reader, used);
                 self.set_transform(&transform);
                 self.place(&transform);
