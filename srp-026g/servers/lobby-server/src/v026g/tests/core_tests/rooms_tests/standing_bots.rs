@@ -16,29 +16,65 @@ fn with_maps() -> World {
     world
 }
 
+/// Run alone because game data is initialized once per process.
 #[test]
-fn one_permanent_bot_room_beside_ffa_entered_only_by_choice() {
+#[ignore = "requires SRP_GAME_DATA with all eight FFA variants"]
+fn release_data_has_four_complete_ballots() {
+    survarium::v026g::game_data::init().unwrap();
+    let mut world = World::with_settings(Settings::local("127.0.0.1:0"));
+    world.core.settings.pvb.bot_maps = crate::v026g::pvb::MAPS.to_vec();
+    world.advance(Duration::from_secs(2));
+    let rooms = &world.core.rooms;
+    assert_eq!(rooms.len(), 4);
+    let ffa = rooms.standing().unwrap();
+    assert_eq!(ffa.cards.len(), 8, "{:?}", ffa.cards);
+    assert!(!ffa.is_public());
+    for cap in [5, 10, 15] {
+        let room = rooms.level_room(cap).unwrap();
+        assert_eq!(room.cards.len(), 8);
+        for (index, &card) in room.cards.iter().enumerate() {
+            assert_eq!(room.bot_card(card), index < 4);
+        }
+    }
+}
+
+#[test]
+fn three_permanent_levels_and_ffa_but_play_only_fills_level_rooms() {
     let mut world = with_maps();
     let alice = world.connect("Alice");
     let bob = world.connect("Bob");
+    let carol = world.connect("Carol");
     world.advance(Duration::from_secs(2));
-    let key = world.core.rooms.bot_room().unwrap().key;
     let list = rows(&mut world, alice, ROOMS_LIST, 32);
-    assert_eq!(list.len(), 3);
-    assert_eq!(list[1].split(';').nth(9), Some("FFA-only"));
-    assert_eq!(list[2].split(';').nth(9), Some("BOT"));
-    assert_ne!(play_into_room(&mut world, alice), key.to_string());
-    rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
-    rows(&mut world, bob, ROOM_LEAVE, 1);
+    let names: Vec<_> = list[1..]
+        .iter()
+        .map(|row| row.split(';').nth(9).unwrap())
+        .collect();
+    assert_eq!(names, ["Level 15", "Level 10", "Level 5", "FFA-only"]);
+    let ffa = world.core.rooms.standing().unwrap();
+    // The test data can omit the two standalone FFA variants.
+    assert!((6..=8).contains(&ffa.cards.len()));
+    assert!(!ffa.is_public());
+    let ffa = ffa.key;
+    rows(&mut world, bob, ROOM_JOIN_BASE + ffa, 1);
+    let low = world.core.rooms.level_room(5).unwrap().key;
+    assert_eq!(play_into_room(&mut world, alice), low.to_string());
+    rows(&mut world, alice, ROOM_LEAVE, 1);
+    let high = world.core.rooms.level_room(15).unwrap().key;
+    rows(&mut world, carol, ROOM_JOIN_BASE + high, 1);
+    assert_eq!(play_into_room(&mut world, alice), high.to_string());
+    for player in [alice, bob, carol] {
+        rows(&mut world, player, ROOM_LEAVE, 1);
+    }
     world.advance(QUICK_START * 2);
-    let room = world.core.rooms.bot_room().unwrap();
-    assert_eq!(room.key, key);
-    assert!(room.members.is_empty());
+    assert_eq!(world.core.rooms.len(), 4);
+    assert_eq!(world.core.rooms.level_room(15).unwrap().key, high);
+    assert!(world.core.rooms.all().all(|room| room.members.is_empty()));
     assert!(world.host.made.locked().is_empty());
 }
 
 #[test]
-fn eight_choices_only_from_ready_bot_maps_and_the_eighth_can_win() {
+fn four_ready_bot_maps_then_four_human_maps_and_the_eighth_can_win() {
     let mut world = with_maps();
     // Even a configuration that lists every room map cannot add non-bot maps.
     world.core.settings.pvb.bot_maps = world
@@ -53,28 +89,129 @@ fn eight_choices_only_from_ready_bot_maps_and_the_eighth_can_win() {
     // A built map that the lobby does not list would have a blank card.
     let hidden = ready[0];
     world.core.settings.maps.retain(|id| *id != hidden);
-    world.core.settings.rooms.extra_maps.retain(|id| *id != hidden);
+    world
+        .core
+        .settings
+        .rooms
+        .extra_maps
+        .retain(|id| *id != hidden);
     let alice = world.connect("Alice");
     world.advance(Duration::from_secs(2));
-    let key = world.core.rooms.bot_room().unwrap().key;
+    let key = world.core.rooms.level_room(15).unwrap().key;
     let vote = rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
     let offered = cards(&vote);
     assert_eq!(offered.len(), 8);
     for (i, id) in offered.iter().enumerate() {
-        assert!(ready.contains(id));
+        assert_eq!(ready.contains(id), i < 4);
+        assert_eq!(crate::v026g::pvb::MAPS.contains(id), i < 4);
         assert!(!offered[..i].contains(id));
     }
     let room = world.core.rooms.get(key).unwrap();
     assert!(!room.pool.contains(&hidden));
-    assert!(room.cards.iter().all(|card| card.armed().is_none()));
+    assert!(room.cards[..4].iter().all(|card| card.armed().is_none()));
     let voted = rows(&mut world, alice, ROOM_VOTE_BASE + 7, 1);
     let winner = offered[7];
-    assert!(voted.iter().any(|row| row.starts_with(&format!("C;7;{winner};1;1;"))));
-    room_match_starts(&mut world, &[alice], QUICK_START);
-    assert_eq!(world.host.made.locked()[0].1.played.map().id, winner);
+    assert!(
+        voted
+            .iter()
+            .any(|row| row.starts_with(&format!("C;7;{winner};1;1;")))
+    );
+    world.advance(QUICK_START);
+    assert!(matches!(
+        world.core.rooms.get(key).unwrap().stage,
+        Stage::Waiting
+    ));
+    assert!(world.host.made.locked().is_empty());
+    let bob = world.connect("Bob");
+    assert_eq!(play_into_room(&mut world, bob), key.to_string());
+    room_match_starts(&mut world, &[alice, bob], QUICK_START);
+    {
+        let made = world.host.made.locked();
+        let match_ = &made[0].1;
+        assert_eq!(match_.played.map().id, winner);
+        assert_eq!(match_.room_minimum, Some(2));
+        assert_eq!(match_.kind, MatchKind::Normal);
+        assert!(match_.players.iter().all(|p| !p.driven));
+    }
     let next = cards(&state(&mut world, alice));
     assert_eq!(next.len(), 8);
-    assert!(next.iter().all(|id| ready.contains(id)));
+    assert!(next[..4].iter().all(|id| ready.contains(id)));
+    assert!(next[4..].iter().all(|id| !ready.contains(id)));
+}
+
+#[test]
+fn play_counts_people_and_stops_a_human_vote_when_the_opponent_leaves() {
+    let mut world = with_maps();
+    world.advance(Duration::from_secs(2));
+    let low = world.core.rooms.level_room(5).unwrap().key;
+    let high = world.core.rooms.level_room(15).unwrap().key;
+    let alice = world.connect("Alice");
+    let bob = world.connect("Bob");
+    let carol = world.connect("Carol");
+    let dave = world.connect("Dave");
+    rows(&mut world, alice, ROOM_JOIN_BASE + low, 1);
+    rows(&mut world, alice, ROOM_VOTE_BASE, 1);
+    rows(&mut world, bob, ROOM_JOIN_BASE + high, 1);
+    rows(&mut world, carol, ROOM_JOIN_BASE + high, 1);
+    rows(&mut world, bob, ROOM_VOTE_BASE + 5, 1);
+    world.advance(Duration::from_secs(3));
+    // Two humans beat one human and nine bots, even with a higher cap.
+    assert_eq!(play_into_room(&mut world, dave), high.to_string());
+    assert!(matches!(
+        world.core.rooms.get(high).unwrap().stage,
+        Stage::Vote { .. }
+    ));
+    rows(&mut world, carol, ROOM_LEAVE, 1);
+    rows(&mut world, dave, ROOM_LEAVE, 1);
+    world.advance(Duration::from_secs(2));
+    let room = world.core.rooms.get(high).unwrap();
+    assert!(matches!(room.stage, Stage::Waiting));
+    assert_eq!(room.tally()[5], 1);
+}
+
+#[test]
+fn overflow_has_the_same_split_and_disappears_when_empty() {
+    let mut world = with_maps();
+    world.advance(Duration::from_secs(2));
+    let high = world.core.rooms.level_room(15).unwrap().key;
+    for n in 0..16 {
+        let member = world.connect(&format!("Member{n}"));
+        rows(&mut world, member, ROOM_JOIN_BASE + high, 1);
+    }
+    let waiting: Vec<_> = (0..3)
+        .map(|n| {
+            let player = world.connect(&format!("Waiting{n}"));
+            with_gear(&mut world, player, 15);
+            rows(&mut world, player, ROOM_PLAY, 1);
+            player
+        })
+        .collect();
+    world.advance(Duration::from_secs(2));
+    let overflow = world.core.rooms.of(world.ids[waiting[0]].0).unwrap();
+    assert_eq!(overflow.members.len(), 3);
+    assert!(!overflow.stays());
+    assert_eq!(overflow.cards.len(), 8);
+    for (index, &card) in overflow.cards.iter().enumerate() {
+        assert_eq!(overflow.bot_card(card), index < 4);
+    }
+    for player in waiting {
+        rows(&mut world, player, ROOM_LEAVE, 1);
+    }
+    assert_eq!(world.core.rooms.len(), 4);
+}
+
+#[test]
+fn a_short_bot_pool_does_not_move_pvp_into_the_bot_row() {
+    let mut world = with_maps();
+    world.core.settings.pvb.bot_maps.truncate(2);
+    let alice = world.connect("Alice");
+    let vote = rows(&mut world, alice, ROOM_PLAY, 1);
+    assert_eq!(&header(&vote)[17..], ["0", "2"]);
+    let offered = cards(&vote);
+    assert_eq!(offered.len(), 6);
+    for (index, id) in offered.iter().enumerate() {
+        assert_eq!(crate::v026g::pvb::MAPS.contains(id), index < 2);
+    }
 }
 
 #[test]
@@ -82,11 +219,11 @@ fn no_bot_room_without_enabled_and_ready_maps() {
     let mut world = with_maps();
     world.core.settings.pvb.enabled = false;
     world.advance(Duration::from_secs(2));
-    assert!(world.core.rooms.bot_room().is_none());
+    assert!(world.core.rooms.level_room(15).is_none());
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps.clear();
     world.advance(Duration::from_secs(2));
-    assert!(world.core.rooms.bot_room().is_none());
+    assert!(world.core.rooms.level_room(15).is_none());
     assert!(world.core.rooms.standing().is_some());
 }
 
@@ -97,8 +234,21 @@ fn a_squad_can_start_together_against_bots() {
     let bob = world.connect("Bob");
     form_squad(&mut world, alice, bob);
     world.advance(Duration::from_secs(2));
-    let key = world.core.rooms.bot_room().unwrap().key;
+    let key = world.core.rooms.level_room(15).unwrap().key;
     rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    rows(&mut world, alice, ROOM_VOTE_BASE + 4, 1);
+    world.advance(QUICK_START);
+    assert!(matches!(
+        world.core.rooms.get(key).unwrap().stage,
+        Stage::Waiting
+    ));
+    rows(&mut world, bob, ROOM_VOTE_BASE, 1);
+    world.advance(Duration::from_secs(2));
+    assert!(matches!(
+        world.core.rooms.get(key).unwrap().stage,
+        Stage::Waiting
+    ));
+    rows(&mut world, alice, ROOM_VOTE_BASE, 1);
     room_match_starts(&mut world, &[alice, bob], QUICK_START);
     let made = world.host.made.locked();
     let players = &made[0].1.players;
@@ -112,7 +262,7 @@ fn every_round_starts_with_only_the_bots_needed_for_five_per_team() {
     for count in [3, 9, 10, 12, 16] {
         let mut world = with_maps();
         world.advance(Duration::from_secs(2));
-        let key = world.core.rooms.bot_room().unwrap().key;
+        let key = world.core.rooms.level_room(15).unwrap().key;
         let players: Vec<_> = (0..count)
             .map(|i| {
                 let member = world.connect(&format!("Player{i}"));
@@ -120,6 +270,7 @@ fn every_round_starts_with_only_the_bots_needed_for_five_per_team() {
                 member
             })
             .collect();
+        rows(&mut world, players[0], ROOM_VOTE_BASE, 1);
         room_match_starts(&mut world, &players, QUICK_START);
         let made = world.host.made.locked();
         let roster = &made[0].1.players;
@@ -136,14 +287,33 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     let mut world = with_maps();
     let alice = world.connect("Alice");
     world.advance(Duration::from_secs(2));
-    let key = world.core.rooms.bot_room().unwrap().key;
+    let key = world.core.rooms.level_room(15).unwrap().key;
     rows(&mut world, alice, ROOM_JOIN_BASE + key, 1);
+    world.advance(QUICK_START);
+    assert!(matches!(
+        world.core.rooms.get(key).unwrap().stage,
+        Stage::Waiting
+    ));
+    rows(&mut world, alice, ROOM_VOTE_BASE, 1);
+    world.advance(Duration::from_secs(20));
+    assert!(matches!(
+        world.core.rooms.get(key).unwrap().stage,
+        Stage::Vote { .. }
+    ));
+    rows(&mut world, alice, ROOM_VOTE_BASE + 4, 1);
+    world.advance(QUICK_START);
+    assert!(matches!(
+        world.core.rooms.get(key).unwrap().stage,
+        Stage::Waiting
+    ));
+    assert_eq!(world.core.rooms.get(key).unwrap().tally()[4], 1);
+    rows(&mut world, alice, ROOM_VOTE_BASE, 1);
     let vote = state(&mut world, alice);
-    assert_eq!(header(&vote)[17], "9");
+    assert_eq!(&header(&vote)[17..], ["9", "4"]);
     let room = world.core.rooms.get(key).unwrap();
-    assert_eq!(room.cards.len(), 4, "never pad a short bot pool with other maps");
+    assert_eq!(room.cards.len(), 8);
     assert!(
-        room.cards
+        room.cards[..4]
             .iter()
             .all(|c| world.core.settings.pvb.bot_maps.contains(&c.map().id))
     );
@@ -215,7 +385,10 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     let waiting = world.connect("Luke");
     world.host.live.locked().get_mut(&ticket).unwrap().present = present;
     let list = rows(&mut world, waiting, ROOMS_LIST, 32);
-    assert!(list.iter().any(|row| row.ends_with(";BOT;5;1")), "{list:?}");
+    assert!(
+        list.iter().any(|row| row.ends_with(";Level 15;5;1")),
+        "{list:?}"
+    );
     rows(&mut world, waiting, ROOM_JOIN_BASE + key, 1);
     assert_eq!(
         world.core.rooms.queue_place(world.ids[waiting].0),
@@ -223,7 +396,7 @@ fn solo_start_six_additions_four_replacements_then_queue_for_next_map() {
     );
     world.end_match(ticket, 0);
     world.advance(Duration::from_secs(2));
-    let room = world.core.rooms.bot_room().unwrap();
+    let room = world.core.rooms.level_room(15).unwrap();
     assert_eq!(room.key, key);
     assert!(room.members.contains(&world.ids[waiting].0));
     assert!(matches!(room.stage, Stage::Vote { .. }));

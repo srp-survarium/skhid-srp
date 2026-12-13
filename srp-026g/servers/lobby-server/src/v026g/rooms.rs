@@ -18,8 +18,7 @@
 //!   sides as even as they can be by what their players count for) and
 //!   seated in a match of teams that are not fixed
 //!   (`Matchmaking::seat_sides_in_pool`), on the map the vote chose and
-//!   with none of the server's bots; then "match found" and `82`
-//!   as for any Play. Its rewards are any match's. A private room (a PIN)
+//!   with bots and PvB rewards only for a bot card. A private room (a PIN)
 //!   counts nothing down: its owner's Start makes the match at once with
 //!   whoever is in, 1 v 0 too (`room_start_pressed`; the owner's of
 //!   2026-10-26).
@@ -41,17 +40,11 @@
 //! - **After.** The match over, its players are in the lobby again and in
 //!   the room, whose next vote and wait begin: every member alike, however
 //!   it came in (Play or a join; the owner's of 2026-10-31).
-//! - **Play.** Public rooms start empty and grow with demand: the first
-//!   Play creates an 8 v 8 room in its equipment bracket (up to 10 or 15).
-//!   Full rooms queue newcomers; three ready waiters in the same bracket
-//!   (Play's or a public room's Queue alike) open another room.
-//!   Only private rooms may be created by a client.
-//! - **Standing rooms.** The lobby keeps a BOT room with a one-player
-//!   minimum and a pool of ready bot maps alongside its FFA room ([`STANDING_NAME`],
-//!   `room_stand`; the owner's of 2026-12-01): there from the start with
-//!   nobody in it, max level the highest, its pool the match pool's Free
-//!   for All maps alone. Play never fills it and its queue opens no other
-//!   room (`Room::is_public`): Join and its Queue alone.
+//! - **Play.** The busiest compatible public room gets the party. Queues
+//!   can open more rooms. Only private rooms may be created by a client.
+//! - **Standing rooms.** The public rooms at levels 5, 10 and 15 offer four
+//!   bot maps and four human maps. A lone player or squad needs a bot vote.
+//!   The fourth room offers the FFA variants and is entered by Join or Queue.
 //! - **Squads** (two at most; the owner's of 2026-10-31,
 //!   `docs/notes/squads.md`): Play, Join and a queue take the mate along
 //!   when it is free in the lobby ([`Core::room_mate`]), into the same room
@@ -120,11 +113,14 @@ const STANDING_NAME: &str = "FFA-only";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum PublicBracket {
+    UpTo5,
     UpTo10,
     UpTo15,
 }
 
 impl PublicBracket {
+    const ALL: [Self; 3] = [Self::UpTo5, Self::UpTo10, Self::UpTo15];
+
     fn of(gear: u8) -> Self {
         if gear <= 10 {
             Self::UpTo10
@@ -135,6 +131,7 @@ impl PublicBracket {
 
     fn max_level(self) -> u8 {
         match self {
+            Self::UpTo5 => 5,
             Self::UpTo10 => 10,
             Self::UpTo15 => 15,
         }
@@ -142,7 +139,7 @@ impl PublicBracket {
 
     fn other(self) -> Self {
         match self {
-            Self::UpTo10 => Self::UpTo15,
+            Self::UpTo5 | Self::UpTo10 => Self::UpTo15,
             Self::UpTo15 => Self::UpTo10,
         }
     }
@@ -161,9 +158,9 @@ impl PublicBracket {
 enum ListGroup {
     UpTo15,
     UpTo10,
+    UpTo5,
     /// An open room whose every map is a free-for-all (the lobby's own).
     FreeForAll,
-    StandingBots,
     /// Another open room: another max level, or any.
     OtherOpen,
     /// A room with bots anyone may join ("BOT").
@@ -175,9 +172,6 @@ enum ListGroup {
 
 impl ListGroup {
     fn of(room: &model::Room) -> Self {
-        if room.host == Host::Bots {
-            return Self::StandingBots;
-        }
         let free_for_all = |id| {
             maps::map_mode(id).is_some_and(|map| map.mode == maps::GameMode::FreeForAll)
         };
@@ -197,6 +191,7 @@ impl ListGroup {
             Door::Open { .. } if room.pool.iter().copied().all(free_for_all) => Self::FreeForAll,
             Door::Open { .. } if PublicBracket::UpTo15.contains(room) => Self::UpTo15,
             Door::Open { .. } if PublicBracket::UpTo10.contains(room) => Self::UpTo10,
+            Door::Open { .. } if PublicBracket::UpTo5.contains(room) => Self::UpTo5,
             Door::Open { .. } => Self::OtherOpen,
         }
     }
@@ -306,7 +301,7 @@ pub(super) struct RoomLaunch {
 pub(super) enum RoomKind {
     /// Paid as any match.
     Open,
-    /// The lobby’s permanent bot room accepts late arrivals.
+    /// A public bot round accepts late arrivals.
     Standing { bots: [usize; 2] },
     /// A PIN: it pays nothing (`MatchKind::PrivateRoom`).
     Private,
@@ -882,7 +877,7 @@ impl Core<'_> {
         if self
             .rooms
             .get(key)
-            .is_some_and(|room| room.host == Host::Bots)
+            .is_some_and(model::Room::playing_bots)
             && let Some(remaining) = self.pvb_cooldown_remaining(who.account_id, now)
         {
             self.pvb_send_cooldown_notice(who.addr, remaining);
@@ -931,6 +926,9 @@ impl Core<'_> {
     /// instead, the Join offer of a room of the other bracket with a place
     /// ([`Self::room_instead_of_queue`], the owner's of 2026-10-30).
     fn room_offer(&mut self, who: &Who, key: u32) {
+        if key == 0 {
+            self.room_stand();
+        }
         let unix = quests::now();
         let (gear, levels, kits_play, active) = {
             let account = who.account.locked();
@@ -947,6 +945,16 @@ impl Core<'_> {
         let (target, about) = match key {
             0 if self.rooms.of(who.account_id).is_none() => {
                 match self.room_for_play(who.account_id, party_gear, places) {
+                    Some(key)
+                        if kits_play && self.rooms.get(key).is_some_and(|room| {
+                            room.host.mixed() && room.members.is_empty()
+                        }) =>
+                    {
+                        self.room_instead_of_empty(who.account_id, gear, mate, |max| {
+                            presets::offer(gear, max, &levels, kits_play, active)
+                        })
+                        .map_or((None, OfferRoom::Entered), |(key, about)| (Some(key), about))
+                    }
                     Some(key) => (Some(key), OfferRoom::Entered),
                     // A pair's queue offers no room of the other bracket:
                     // a preset changes the asker's gear, not its mate's.
@@ -979,12 +987,15 @@ impl Core<'_> {
             None => Offer::None,
         };
         let (kind, preset, level) = match offered {
+            Offer::None if matches!(
+                about, OfferRoom::InsteadOfEmpty { .. } | OfferRoom::QueueInsteadOfEmpty { .. }
+            ) => (OfferKind::Manual, 0, 0),
             Offer::None => (OfferKind::None, 0, 0),
             Offer::Higher { preset, level } => (OfferKind::Higher, preset, level),
             Offer::Fits { preset, level } => (OfferKind::Fits, preset, level),
             Offer::Unfit { preset, level } => (OfferKind::Unfit, preset, level),
         };
-        if kind != OfferKind::None {
+        if preset != 0 {
             log::info!(
                 "{}: room {} (max level {max_level}) offers preset {preset} (level {level}; gear {gear}){}",
                 who.name,
@@ -992,6 +1003,8 @@ impl Core<'_> {
                 match about {
                     OfferRoom::Entered => "",
                     OfferRoom::InsteadOfQueue => ", instead of Play's queue",
+                    OfferRoom::InsteadOfEmpty { .. } => ", instead of an empty room",
+                    OfferRoom::QueueInsteadOfEmpty { .. } => ", queue instead of an empty room",
                 }
             );
         }
@@ -1290,13 +1303,14 @@ impl Core<'_> {
         self.send(who.addr, lobby::client_state(&ClientState::Lobby, None));
     }
 
-    /// Play stays in its equipment bracket. With no room it creates the
-    /// first one; full rooms queue new players until six are ready together.
+    /// Play fills public rooms first. When all compatible rooms are full,
+    /// players queue together by gear bracket.
     /// A squad goes together: into the mate's room when it is in one (its
     /// queue when that is full), else the mate free in the lobby comes along
     /// (`play_party`): a room with places for both, by the higher gear of
     /// the two, or the queue together, or a new room.
     fn room_quick(&mut self, who: &Who, now: Instant) {
+        self.room_stand();
         if self.rooms.of(who.account_id).is_some() {
             return;
         }
@@ -1318,7 +1332,7 @@ impl Core<'_> {
                 .map(|_| ())
         } else {
             // Its mate comes in with it (`room_create`).
-            self.room_create_public(who, PublicBracket::of(party_gear), now)
+            self.room_create_public(who, self.play_bracket(party_gear), now)
                 .map(|_| ())
         };
         match result {
@@ -1342,6 +1356,9 @@ impl Core<'_> {
         let Some(key) = self.rooms.key_of(mate) else {
             return false;
         };
+        if self.rooms.get(key).is_some_and(|room| room.host == Host::Lobby) {
+            return false;
+        }
         match self
             .rooms
             .join_with(who.account_id, gear, Some((mate, gear)), key, now)
@@ -1375,20 +1392,48 @@ impl Core<'_> {
             .filter(|key| {
                 self.rooms
                     .get(*key)
-                    .is_some_and(|room| PublicBracket::of(gear).contains(room))
+                    .is_some_and(|room| self.play_bracket(gear).contains(room))
             })
             .or_else(|| self.room_queue_for_play(gear))
     }
 
-    /// For Play that would queue (no room of its bracket takes it now; the
-    /// owner's of 2026-10-30, "exactly the same recommendation when I join a
-    /// room with lower/higher gear"): the room of the other bracket with a
-    /// place whose Join would offer a preset (`presets::offer`, Higher or
-    /// Fits) of that bracket, so that "Switch and enter" (the preset chosen,
-    /// then Play by the new gear) goes there; the room Play would take with
-    /// that gear. None when Play makes a room, or when Join would offer
-    /// nothing (a gear-10 player with no higher preset still queues: Play
-    /// keeps to its bracket).
+    /// Only the commander changes gear. Keep both places together and
+    /// skip any room whose cap would still exclude the mate.
+    fn room_instead_of_empty(
+        &self,
+        account: u32,
+        gear: u8,
+        mate: Option<(u32, u8)>,
+        offer: impl Fn(u8) -> Offer,
+    ) -> Option<(u32, OfferRoom)> {
+        let places = 1 + usize::from(mate.is_some());
+        let room = self.rooms
+            .all()
+            .filter(|room| room.is_public() && !room.members.is_empty())
+            .filter(|room| !room.kicked.contains(&account))
+            .filter(|room| mate.is_none_or(|(id, level)| {
+                room.lets_in(level) && !room.kicked.contains(&id)
+            }))
+            .filter(|room| room.max_level() != gear)
+            // Prefer a switch the player can accept immediately. If none
+            // fits, the popup still explains how to change gear manually.
+            .min_by_key(|room| (
+                matches!(offer(room.max_level()), Offer::None),
+                std::cmp::Reverse(room.members.len()),
+                room.free_places() < places,
+                room.max_level(),
+                room.key,
+            ))?;
+        let players = room.members.len() as u8;
+        let about = if room.free_places() < places {
+            OfferRoom::QueueInsteadOfEmpty { players }
+        } else {
+            OfferRoom::InsteadOfEmpty { players }
+        };
+        Some((room.key, about))
+    }
+
+    /// When Play would queue, a preset may open a room with a free place.
     fn room_instead_of_queue(
         &self,
         account_id: u32,
@@ -1398,6 +1443,18 @@ impl Core<'_> {
         active: u8,
     ) -> Option<u32> {
         self.play_queue(account_id, gear)?;
+        if self.rooms.level_room(5).is_some() {
+            return self.rooms
+                .all()
+                .filter(|room| room.is_public() && room.free_places() > 0)
+                .filter(|room| self.rooms.queue_len(room.key) == 0 && !room.kicked.contains(&account_id))
+                .filter(|room| matches!(
+                    presets::offer(gear, room.max_level(), levels, kits_play, active),
+                    Offer::Fits { .. }
+                ))
+                .min_by_key(|room| (std::cmp::Reverse(room.members.len()), room.max_level(), room.key))
+                .map(|room| room.key);
+        }
         let other = PublicBracket::of(gear).other();
         let level = match presets::offer(gear, other.max_level(), levels, kits_play, active) {
             Offer::Higher { level, .. } | Offer::Fits { level, .. } => level,
@@ -1414,7 +1471,7 @@ impl Core<'_> {
     fn room_queue_for_play(&self, gear: u8) -> Option<u32> {
         self.rooms
             .all()
-            .filter(|room| PublicBracket::of(gear).contains(room))
+            .filter(|room| self.play_bracket(gear).contains(room))
             .min_by_key(|room| (self.rooms.queue_len(room.key), room.key))
             .map(|room| room.key)
     }
@@ -1464,7 +1521,7 @@ impl Core<'_> {
             let same_bracket = self
                 .rooms
                 .get(key)
-                .is_some_and(|room| PublicBracket::of(gear).contains(room));
+                .is_some_and(|room| self.play_bracket(gear).contains(room));
             let places = 1 + usize::from(mate.is_some());
             if !same_bracket || self.room_for_play(account_id, gear, places).is_some() {
                 self.room_quick(&who, now);
@@ -1473,7 +1530,7 @@ impl Core<'_> {
         // Routing changed equipment can put players into another room's
         // queue. Fill its free places before counting remaining demand.
         self.room_admit_queues(now);
-        for bracket in [PublicBracket::UpTo10, PublicBracket::UpTo15] {
+        for bracket in PublicBracket::ALL {
             loop {
                 // Each entry's lead (one alone, or a commander with the mate
                 // its Play takes, `play_party`), by the pair's gear.
@@ -1491,7 +1548,7 @@ impl Core<'_> {
                         }
                         let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
                         let (mate, party_gear) = self.play_party(account_id, gear);
-                        (PublicBracket::of(party_gear) == bracket).then_some((who, gear, mate))
+                        (self.play_bracket(party_gear) == bracket).then_some((who, gear, mate))
                     })
                     .collect();
                 let players: usize = waiting
@@ -1643,7 +1700,10 @@ impl Core<'_> {
             Err(hold) => (None, Some(hold)),
         };
         Some(RoomView {
-            standing_bots: self.standing_bots(room, now),
+            mixed: self.standing_bots(room, now).map(|bots| wire::MixedBallot {
+                bots,
+                bot_cards: room.cards.iter().take_while(|&&card| room.bot_card(card)).count() as u8,
+            }),
             key: room.key,
             level: self.room_level(room),
             max_level: room.max_level(),
@@ -1800,12 +1860,8 @@ impl Core<'_> {
         Ok(Some(left()))
     }
 
-    /// A room the member may switch to with one click (the owner's of
-    /// 2026-10-19) out of an open room: open (no PIN, a place free, it was
-    /// not turned out of it), its max level set, lower than its room's
-    /// (none set counts as the highest) and not under its equipment; the
-    /// lowest of them, then the fullest, then the oldest. None while it
-    /// plays a match, and none out of a private room (no max level).
+    /// Offer a busier lower cap the party can join. Empty permanent
+    /// rooms would otherwise be suggested after almost every Play.
     fn room_switch(&self, who: &Who, room: &model::Room) -> Option<RoomSwitch> {
         // Only what a Join would take (no maintenance near, no clan team, a
         // kit that can play).
@@ -1817,23 +1873,24 @@ impl Core<'_> {
         if playing {
             return None;
         }
-        if !PublicBracket::UpTo15.contains(room) {
+        if !room.host.mixed() && !PublicBracket::UpTo15.contains(room) {
             return None;
         }
         let gear = matchmaking::gear_level(&who.account.locked(), quests::now());
-        // Places for the squad mate a Join takes along.
-        let places = 1 + usize::from(self.room_mate(who.account_id).is_some());
+        let (mate, gear) = self.play_party(who.account_id, gear);
+        let places = 1 + usize::from(mate.is_some());
         let best = self
             .rooms
             .open_rooms(who.account_id, gear, places)
-            .filter(|other| PublicBracket::UpTo10.contains(other))
-            .min_by_key(|other| {
-                (
-                    other.max_level(),
-                    std::cmp::Reverse(other.members.len()),
-                    other.key,
-                )
-            })?;
+            .filter(|other| {
+                if room.host.mixed() {
+                    other.is_public() && !other.members.is_empty()
+                        && (1..room.max_level()).contains(&other.max_level())
+                } else {
+                    PublicBracket::UpTo10.contains(other)
+                }
+            })
+            .min_by_key(|other| (std::cmp::Reverse(other.members.len()), other.max_level(), other.key))?;
         Some(RoomSwitch {
             key: best.key,
             max_level: best.max_level(),
@@ -1885,11 +1942,11 @@ impl Core<'_> {
     /// Before the vote ends show the expected 5 v 5. Once the match starts
     /// count only bots still present, leaving the room's member list human.
     fn standing_bots(&self, room: &model::Room, now: Instant) -> Option<u8> {
-        if room.host != Host::Bots {
+        if !room.host.mixed() {
             return None;
         }
         let count = match room.stage {
-            Stage::Waiting if room.members.is_empty() => 0,
+            Stage::Waiting | Stage::Vote { .. } if !room.bot_vote_leads() => 0,
             Stage::Waiting | Stage::Vote { .. } => {
                 (2 * model::BOT_START).saturating_sub(room.members.len())
             }
@@ -1947,51 +2004,48 @@ impl Core<'_> {
     /// The creator's name or a fixed label for each standing room.
     fn room_name(&self, room: &model::Room) -> String {
         match room.host {
-            Host::Player(maker) => self.name_of(maker).unwrap_or_default(),
+            Host::Player(maker) | Host::Overflow(maker) => self.name_of(maker).unwrap_or_default(),
             Host::Lobby => STANDING_NAME.to_owned(),
-            Host::Bots => "BOT".to_owned(),
+            Host::Level => format!("Level {}", room.max_level()),
         }
     }
 
-    /// The lobby's own room is there (the owner's of 2026-12-01: "one
-    /// always open room on lvl 15 which is just ffa everywhere", "join
-    /// only"): made with nobody in it at the first tick, and again after a
-    /// maintenance that did not come (it is disbanded with the others when
-    /// one is near). Open to the highest equipment level, as big and as
-    /// quick as a room Play makes, its pool the match pool's Free for All
-    /// maps: its vote every free-for-all version once, in the wiki's order
-    /// (`twist::deal_each`). None while the match pool has no such map.
+    /// Restore the permanent rooms at startup or after cancelled maintenance.
+    /// Servers without ready bot maps keep their ordinary PvP matchmaking.
     fn room_stand(&mut self) {
         if self.maintenance_is_near() {
             return;
         }
         self.stand_ffa();
-        if self.rooms.bot_room().is_some()
+        if PublicBracket::ALL.iter().all(|b| self.rooms.level_room(b.max_level()).is_some())
             || !self.settings.pvb.enabled
             || self.settings.pvb.bot_maps.is_empty()
-            || self.rooms.len() >= self.settings.rooms.max_rooms
             || self.settings.pvb.max_matches == 0
             || usize::from(self.settings.pvb.max_team_size) < model::BOT_SIDE
         {
             return;
         }
-        // The movie needs a pool entry for each card's picture and name.
-        // This flag already requires a supported PvB map with ready files.
-        let pool: Vec<_> = self
-            .room_entries()
-            .into_iter()
-            .filter(|entry| entry.bots)
-            .map(|entry| entry.map_id)
-            .collect();
-        if pool.is_empty() {
+        let entries = self.room_entries();
+        if !entries.iter().any(|entry| entry.bots && !entry.extra) {
             return;
         }
+        let pool: Vec<_> = entries.into_iter()
+            .filter(|entry| !entry.extra && (entry.bots || !super::pvb::MAPS.contains(&entry.map_id)))
+            .map(|entry| entry.map_id)
+            .collect();
         let rng = &mut self.rng;
-        if let Ok(key) = self
-            .rooms
-            .stand_bots(pool, &mut |bound| rng.below(bound as u32) as usize)
-        {
-            log::info!("Room {key}: permanent BOT room, 5 v 5 up to 8 v 8");
+        for bracket in PublicBracket::ALL {
+            if self.rooms.len() >= self.settings.rooms.max_rooms {
+                break;
+            }
+            let cap = bracket.max_level();
+            if self.rooms.level_room(cap).is_none()
+                && let Ok(key) = self.rooms.stand_level(cap, pool.clone(), &mut |bound| {
+                    rng.below(bound as u32) as usize
+                })
+            {
+                log::info!("Room {key}: permanent level {cap} room, BOT / PvP");
+            }
         }
     }
 
@@ -2032,15 +2086,25 @@ impl Core<'_> {
         }
     }
 
-    /// A room's level: the level its match would have with its members now
-    /// (`matchmaking::match_level` of their levels, as a match's is made).
-    /// A room has no level of its own: it follows who is in it.
-    /// The room Play puts the account into (until the end of the first
-    /// match of it that it plays, unless it chooses the room): of the open
-    /// rooms in its equipment bracket, the one whose level is nearest the
-    /// player's, then the fullest, then its key.
+    fn play_bracket(&self, gear: u8) -> PublicBracket {
+        if gear <= 5 && self.rooms.level_room(5).is_some() {
+            PublicBracket::UpTo5
+        } else {
+            PublicBracket::of(gear)
+        }
+    }
+
+    /// Prefer the most humans, then the lowest compatible cap. Bots never
+    /// count as members. Keep the existing PvP fallback on servers without bot maps.
     fn room_for_play(&self, account_id: u32, gear: u8, places: usize) -> Option<u32> {
-        self.room_in_bracket(account_id, gear, PublicBracket::of(gear), places)
+        if self.rooms.level_room(5).is_none() {
+            return self.room_in_bracket(account_id, gear, PublicBracket::of(gear), places);
+        }
+        self.rooms
+            .open_rooms(account_id, gear, places)
+            .filter(|room| room.is_public() && self.rooms.queue_len(room.key) == 0)
+            .min_by_key(|room| (std::cmp::Reverse(room.members.len()), room.max_level(), room.key))
+            .map(|room| room.key)
     }
 
     /// The room Play would take for `gear` in `bracket`
@@ -2153,7 +2217,7 @@ impl Core<'_> {
                     && self.rooms.get(key).is_some_and(|room| {
                         room.lets_in(gear_of(lead))
                             && (choice == QueueChoice::Chosen
-                                || PublicBracket::of(party_gear).contains(room))
+                                || self.play_bracket(party_gear).contains(room))
                     });
                 let beside = goes.get(&lead).and_then(|(_, beside)| *beside);
                 if fits && self.rooms.admit_party(&accounts, key, beside) {
@@ -2343,7 +2407,10 @@ impl Core<'_> {
         if self
             .rooms
             .of(account_id)
-            .is_some_and(|room| room.host == Host::Bots)
+            .is_some_and(|room| match room.stage {
+                Stage::InMatch { .. } => room.playing_bots(),
+                _ => room.bot_vote_leads(),
+            })
             && self.pvb_cooldown_remaining(account_id, now).is_some()
         {
             return None;
@@ -2446,14 +2513,17 @@ impl Core<'_> {
                         .copied()
                         .filter(|&member| self.room_ready(member, now).is_some())
                         .collect();
-                    // A squad alone is no match (the owner's of 2026-10-31:
-                    // a pair is never played against itself): its room
-                    // waits for a third.
+                    // A solo player or a lone squad must explicitly choose bots.
                     let pair_alone = room.is_open()
-                        && room.host != Host::Bots
                         && ready.len() == 2
                         && squads.mate_of(ready[0]) == Some(ready[1]);
-                    if pair_alone { Vec::new() } else { ready }
+                    if (pair_alone || (room.host.mixed() && ready.len() == 1))
+                        && !room.bot_vote_leads()
+                    {
+                        Vec::new()
+                    } else {
+                        ready
+                    }
                 })
                 .collect()
         };
@@ -2529,8 +2599,12 @@ impl Core<'_> {
             return;
         };
         let size = usize::from(room.spec.size);
-        let standing = room.host == Host::Bots;
-        let room_minimum = u8::try_from(room.needs()).unwrap_or(u8::MAX);
+        let public_bots = room.bot_card(played);
+        let room_minimum = if room.host.mixed() && !public_bots {
+            2
+        } else {
+            u8::try_from(room.needs()).unwrap_or(u8::MAX)
+        };
         // A PIN is the room's for its whole life, and so are its bots.
         let door = room.spec.door;
         // A private room plays its owner's arrangement as it is (the
@@ -2553,8 +2627,8 @@ impl Core<'_> {
         // A room with bots plays only while the server's bots may play
         // one more match (`pvb`: the mode on, under its most at once), and
         // only on an offered PvB map whose bots' built files are still ready.
-        if door.players() == Players::WithBots || standing {
-            if !standing && let Some((member_id, remaining)) = members
+        if door.players() == Players::WithBots || public_bots {
+            if !public_bots && let Some((member_id, remaining)) = members
                 .iter()
                 .find_map(|&member| {
                     self.pvb_cooldown_remaining(member, now)
@@ -2614,8 +2688,10 @@ impl Core<'_> {
         // sides made below are only its seating (the match server gives each place a team of
         // its own and no squad).
         let free_for_all = played.mode().sides() == maps::Sides::Own;
+        // An empty vote or a tie may choose bots at the last tick.
         let ready: Vec<Ready> = members
             .iter()
+            .filter(|&&id| !public_bots || self.pvb_cooldown_remaining(id, now).is_none())
             .filter_map(|&account_id| self.room_ready(account_id, now))
             .collect();
         // The match's equipment level: the highest gear level of the
@@ -2653,7 +2729,7 @@ impl Core<'_> {
         }
         // A squad alone plays no match against itself (the owner's of
         // 2026-10-31): the room waits for a third.
-        if !standing && arranged.is_none() && parties.len() == 1 && parties[0].is_squad() {
+        if !public_bots && arranged.is_none() && parties.len() == 1 && parties[0].is_squad() {
             log::info!("Room {key}: no match yet: only a squad can play");
             self.rooms.not_started(key, now);
             return;
@@ -2665,7 +2741,7 @@ impl Core<'_> {
         let player_value = self.settings.balance.player_value();
         let sides = match &arranged {
             Some(arranged) => arranged.clone(),
-            None if standing && parties.len() == 1 => {
+            None if public_bots && parties.len() == 1 => {
                 [parties[0].members().collect(), Vec::new()]
             }
             None => model::sides(&parties, size, player_value, seed),
@@ -2754,10 +2830,10 @@ impl Core<'_> {
         }
         let squad_of = |account_id: u32| squad_ids.get(&account_id).copied().unwrap_or(0);
         let bots = self.rooms.get(key).map_or([0, 0], |room| {
-            room.bots_for([teams[0].len(), teams[1].len()])
+            room.opening_bots(played, [teams[0].len(), teams[1].len()])
         });
-        // Only the standing room appends players behind the bots.
-        let reserved = if standing { bots.iter().sum() } else { 0 };
+        // A public bot round appends players behind the bots.
+        let reserved = if public_bots { bots.iter().sum() } else { 0 };
         let Some(match_id) = self.store.matchmaking().seat_room(
             [&teams[0], &teams[1]],
             now,
@@ -2770,7 +2846,7 @@ impl Core<'_> {
             return;
         };
         let kind = match door.kind() {
-            _ if standing => RoomKind::Standing { bots },
+            _ if public_bots => RoomKind::Standing { bots },
             wire::RoomKind {
                 players: Players::WithBots,
                 entry,
@@ -3073,7 +3149,7 @@ impl Core<'_> {
         // every place, given up or not.
         let previous = side_in_match(account_id);
         let placement = match (room.arranged_side(account_id), mate_side) {
-            _ if room.host == Host::Bots => policy::place_with_bots(
+            _ if room.playing_bots() => policy::place_with_bots(
                 sides, running.live_bots(live.as_ref()), worth, previous, mate_side, &rule,
             ),
             (Some(side), _) => policy::place_joiner_on(sides, worth, side, &rule),

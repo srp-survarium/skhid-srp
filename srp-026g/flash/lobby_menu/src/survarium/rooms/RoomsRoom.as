@@ -406,8 +406,9 @@ package survarium.rooms
             else
             {
                 _bannerLabel.text = win.say("st_srp_rooms_waiting_short").toUpperCase();
-                _banner.text = win._room.members.length + " / " + win._room.min;
-                _bannerHint.text = win.say("st_srp_rooms_waiting");
+                _banner.text = win._room.members.length + " / " + (win._room.mixed ? win._room.size * 2 : win._room.min);
+                _bannerHint.text = win.say(win._room.mixed ? "st_srp_rooms_vote_bots" : "st_srp_rooms_waiting");
+                RoomsLook.fitSize(_bannerHint, 11);
             }
         }
 
@@ -456,7 +457,7 @@ package survarium.rooms
         private function ballot(room:Object):int
         {
             var count:int = room.cards.length;
-            var grid:Boolean = count > CARD_COLUMNS;
+            var grid:Boolean = room.mixed ? count > room.botCards : count > CARD_COLUMNS;
             var title:String = win.say("st_srp_rooms_vote").toUpperCase();
             if (grid)
                 look.text(look._content, title, look._w - 416, 50, 400, 15, RoomsLook.LIGHT, "right");
@@ -471,9 +472,12 @@ package survarium.rooms
             var height:int = grid ? int((bottom - top - CARD_ROW_GAP) / 2) : area;
             for (var i:int = 0; i < count; i++)
             {
-                var cell:Sprite = voteCard(room, room.cards[i], width, height, grid);
-                cell.x = 16 + (i % CARD_COLUMNS) * (width + CARD_GAP);
-                cell.y = top + int(i / CARD_COLUMNS) * (height + CARD_ROW_GAP);
+                // Keep the PvP row separate even with fewer than four bot maps.
+                // The click still sends the actual card index.
+                var slot:int = room.mixed && i >= room.botCards ? CARD_COLUMNS + i - room.botCards : i;
+                var cell:Sprite = voteCard(room, room.cards[i], width, height, grid, i);
+                cell.x = 16 + (slot % CARD_COLUMNS) * (width + CARD_GAP);
+                cell.y = top + int(slot / CARD_COLUMNS) * (height + CARD_ROW_GAP);
                 cell.name = String(i);
                 cell.buttonMode = true;
                 cell.mouseChildren = false;
@@ -484,7 +488,7 @@ package survarium.rooms
             return bottom + 16;
         }
 
-        private function voteCard(room:Object, card:Object, w:int, h:int, grid:Boolean):Sprite
+        private function voteCard(room:Object, card:Object, w:int, h:int, grid:Boolean, index:int):Sprite
         {
             var cell:Sprite = new Sprite();
             var entry:Object = win.entry(card.map);
@@ -539,6 +543,17 @@ package survarium.rooms
             if (chosen)
                 RoomsLook.fitSize(look.text(cell, win.say("st_srp_rooms_next_map").toUpperCase(), 12,
                     grid ? 32 : NEXT_MAP_Y, w - 24, 13, 0xFFFFFF), CARD_MODE_SMALLEST);
+            if (room.mixed)
+            {
+                var bots:Boolean = index < room.botCards;
+                var badge:Shape = new Shape();
+                badge.graphics.beginFill(bots ? RoomsLook.GOLD : 0x94D5FF);
+                badge.graphics.drawRect(w - 106, h - 28, 94, 18);
+                badge.graphics.endFill();
+                cell.addChild(badge);
+                RoomsLook.fitSize(look.text(cell, bots ? win.say("st_srp_rooms_bots").toUpperCase() : "PvP",
+                    w - 104, h - 28, 90, 12, 0x0A0E12, "center"), CARD_MODE_SMALLEST);
+            }
             if (entry == null)
                 return cell;
 
@@ -567,7 +582,7 @@ package survarium.rooms
                 nameWidth, grid ? 19 : 21, 0xFFFFFF);
             mapName.y += RoomsLook.fitSize(mapName, grid ? 12 : CARD_NAME_SMALLEST) / 2;
             RoomsLook.fitSize(look.text(cell, win.weatherName(entry.weather).toUpperCase(), 12, h - (grid ? 28 : 30),
-                w - 80, grid ? 12 : 13, 0xCDD8E0), CARD_MODE_SMALLEST);
+                w - (room.mixed ? 122 : 80), grid ? 12 : 13, 0xCDD8E0), CARD_MODE_SMALLEST);
             return cell;
         }
 

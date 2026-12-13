@@ -3,6 +3,37 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — Public level rooms and PLAY
+
+Implemented on `feat/standing-bot-room` after `1fe23fe39f`. The three
+permanent level rooms and public overflow rooms split the vote into four
+bot maps and four PvP maps. FFA-only keeps its own ballot. A lone player
+or squad must pick bots to start a countdown. PLAY uses human population,
+party size and gear limits. The alternative to an empty room can switch
+a preset and join or queue. Without a suitable preset the popup offers
+a return to the lobby. Bot rounds reuse the earlier roster implementation.
+
+Host evidence includes 342 lobby library tests and one doctest, 44 session
+room tests and 13 wire tests. The isolated `release_data_has_four_complete_ballots`
+test passed with cached game data SHA-256
+`4b43373709941e4257d8c229c2a38057e293b5060277116645e2fff4be19188f`.
+It checked eight FFA cards and all three 4+4 splits. The older test
+archive only provides six FFA variants.
+
+The localization checks passed for all twelve languages. The standard
+`ffa-ui` build gives the movie empty derived tables and fails on map
+names. Rebuilt with `srp-lobby-tables` over the local base 96 game with
+its mounted patches 97–99, the movie SHA-256 was
+`71d75e842de510d6b3dcc555ded608798b094d630b28b64fde4e22c6b4b4ee7f`.
+Both the FFA and room Ruffle suites passed, including labels, the solo
+hint, alternate gear, queue and manual prompts. Broader Rust checks
+reported one unrelated failure each in session persistence (fixture
+missing modification 1374) and the survarium golden bonus UI parser.
+
+No native match played, deployment or release. Check PLAY with a squad,
+bot replacement, and a switch to PvP on the next map in a native game.
+No change to the client simulation or saved worlds.
+
 ## 2026-12-13 — Standing BOT room
 
 Implemented on `feat/standing-bot-room` from `5b5f56b4eb` and integrated

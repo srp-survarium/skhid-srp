@@ -3290,8 +3290,7 @@ fn a_private_room_with_bots_rejects_unsupported_maps_and_missing_built_files() {
     assert!(world.core.rooms.of(world.ids[alice].0).is_none());
     assert_eq!(
         world.core.rooms.len(),
-        usize::from(world.core.rooms.standing().is_some())
-            + usize::from(world.core.rooms.bot_room().is_some())
+        world.core.rooms.all().filter(|room| room.stays()).count()
     );
 
     // Mixed pool (supported Batteries + TDM + unsupported maps): only the

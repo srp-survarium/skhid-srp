@@ -158,15 +158,15 @@ and the startup-memory entry in the work log.
 | T7 | planned | T6 | complete match runtime | Mixed-client acceptance and retirement audit |
 | T8 | planned | T7 | login/lobby networking | Replace connections, then message families |
 
-### Standing BOT room (2026-12-13)
+### Public room voting (2026-12-13)
 
-The lobby and match servers use the existing growing roster protocol for
-one join-only room. Its vote offers up to eight bot-ready maps using the
-layout from #3830. A human takes a new roster index and a bot leaves by
-the usual roster event once the newcomer catches up. The client simulation
-and saved worlds are unchanged. Room selection and roster tests passed
-locally. A native multiplayer run and release are outstanding. See the
-[work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
+The lobby keeps mixed rooms at caps 5, 10 and 15 plus FFA-only. PLAY
+ranks eligible rooms by human count. The movie identifies bot and PvP
+cards and can offer a loadout change before entering an empty room.
+Public bot rounds reuse the growing roster protocol. The simulation
+and saved worlds are unchanged. Host checks and the movie harness cover
+the new flows. A native multiplayer run and release are outstanding.
+See the [work log](RUST-CLIENT-WORK.md) and [room rules](notes/rooms.md).
 
 ### Keeper items (PR #369)
 
