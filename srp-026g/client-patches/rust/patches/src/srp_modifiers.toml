@@ -31,6 +31,7 @@ handler = "on_booster_linked"
 [[hook]]
 site = "srp.spawn_emptied"
 handler = "on_spawn_emptied"
+order = 0
 
 [[hook]]
 site = "srp.load_emptied"
@@ -58,3 +59,9 @@ order = 3
 [[hook]]
 site = "grenade.throw_scale"
 handler = "on_grenade_throw"
+
+# Ammo crate refill time: the ms passed at a crate count faster; after Dexterous Hands (order 0).
+[[hook]]
+site = "technical.resupply_time"
+handler = "on_crate_refill"
+order = 1

@@ -4,8 +4,9 @@ window's calls in key_bindings.rs) in the default build on made-up game objects,
 
     python check_hold_keys_026g.py <original survarium.exe>
 
-WRITTEN 2026-11-29 AND NOT YET RUN (the owner: no checks until the release). Its first run is the
-release's: a failure may be the check's own (a harness detail), not the patch's.
+Written 2026-11-29; first passed 2026-12-11, when two harness faults were found (F6 was use_medkit's and
+the harness's next_player's at once, which bind_key never leaves; the hud's movie written over the network
+client's local player), neither a state of the game.
 
 Requires Python `unicorn`. The exe's sections are loaded as they are, the arena with them;
 check_item_hotkeys_026g.py's harness (the handler, the kit, the builder), with the machine's clock the
@@ -78,13 +79,14 @@ MENU_KEY, MENU_SITE, MENU_PAST = 0x2015E0, 0x2015E3, 0x2015E8   # game_options::
 TRANSLATE, SAVE = 0x1FF0F0, 0x1E9030
 CALLER = 0xB07018                                   # the callback's first argument (a static object)
 ASSIGN_TABLE, ASSIGN_COUNT = 0x2013C0, 0x20140D     # assign_binding's controls: the table, its count (a byte)
-# the menu's objects (their own pages; the kit's are check_item_hotkeys_026g.py's WORLD)
+# the menu's objects (their own pages; the kit's are check_item_hotkeys_026g.py's WORLD), and the game's
+# network client: its own page, not the kit's at WORLD+200h, where the game world's hud (+1FCh) has its movie
 MENU = 0x27000000
-GAME, MOVIE, HOLDER, VIEW, ARGS, TEXT, KEYBOARD, HANDLERS = (MENU + 0x10000 * i for i in range(8))
+GAME, MOVIE, HOLDER, VIEW, ARGS, TEXT, KEYBOARD, HANDLERS, CLIENT = (MENU + 0x10000 * i for i in range(9))
 OPTIONS = GAME + 0x57F4                             # the main menu, inside the game; its interface at +4
 DOWN, UP, HELD = 1, 2, 3                            # a key's kind (input::enum_keyboard_action)
 # actions
-FORWARD, RELOAD, SPOT, GRENADE, USE = 0x0B, 0x27, 0x22, 0x20, 0x35
+FORWARD, RELOAD, SPOT, GRENADE, USE, NEXT_PLAYER = 0x0B, 0x27, 0x22, 0x20, 0x35, 0x17
 QUICK_1, QUICK_2, QUICK_4, USE_MEDKIT = 0x39, 0x3A, 0x3C, 0x4E
 BIT = {FORWARD: 1, RELOAD: 1 << 6, SPOT: 1 << 28, GRENADE: 1 << 23, USE: 1 << 21,
        QUICK_1: 1 << 14, QUICK_2: 1 << 15, QUICK_4: 1 << 17}
@@ -98,9 +100,9 @@ class Game(items.Game):
     def __init__(self, data):
         super().__init__(data)
         self.data = data
-        self.emu.mem_map(MENU, 0x80000, UC_PROT_ALL)
+        self.emu.mem_map(MENU, 0x90000, UC_PROT_ALL)
         self.saves = 0
-        for stub in (TRANSLATE, SAVE):
+        for stub in (TRANSLATE, SAVE, hide.SCANF):
             self.emu.hook_add(UC_HOOK_CODE, self.engine, begin=stub, end=stub)
         self.dik = {name: struct.unpack_from("<I", data, hide.file_at(data, hide.key_entry(data, name=name) + 4))[0]
                     for name in (b"k3", b"k4", b"k6", b"kW", b"kR", b"kG", b"kF5", b"kF6", b"kF7", b"kESCAPE")}
@@ -114,6 +116,12 @@ class Game(items.Game):
         if address == TRANSLATE:                       # thiscall (translator; key, out), ret 8: the key itself
             emu.mem_write(self.read(sp + 8), self.text(self.read(sp + 4))[:0x1F0] + b"\0")
             pops = 8
+        elif address == hide.SCANF:                    # bind_key's sscanf_s(text, "%255s %255s", a, 256, b, 256)
+            assert self.text(self.read(sp + 8)) == b"%255s %255s"
+            words = self.text(self.read(sp + 4)).split()
+            for i, word in enumerate(words[:2]):
+                emu.mem_write(self.read(sp + 12 + 8 * i), word[:255] + b"\0")
+            emu.reg_write(UC_X86_REG_EAX, min(len(words), 2))
         else:                                          # save_user_config, no arguments
             self.saves += 1
         emu.reg_write(UC_X86_REG_ESP, sp + 4 + pops)
@@ -131,8 +139,15 @@ class Game(items.Game):
     # ---- the binder ----
 
     def bind(self, action, name):
-        """The key binder's binding of `action`: the key named `name` (as bind_key 0x207E87 stores it)."""
-        self.word(hide.BINDER + 12 * action + 4, hide.key_entry(self.data, name=name) if name else 0)
+        """`bind <action> <name>` as user.cfg and the Controls' Apply run it: the game's bind_key (0x207DC0),
+        which gives `action` the key and takes it from every other binding whose kinds meet its own (the
+        harness's binder has F6 on next_player, the game's default). Its first run's defaults are set already,
+        as in a game past user.cfg."""
+        line = self.text(self.read(self.read(hide.BINDER + 12 * action))) + b" " + name
+        self.word(hide.DEFAULTS_SET, 1)
+        self.emu.mem_write(TEXT + 0x800, line + b"\0")
+        _, popped = self.call_at(hide.BIND_KEY, (TEXT + 0x800, 0), {UC_X86_REG_ECX: hide.BINDER})
+        assert popped == 12 and self.read(hide.BINDER + 12 * action + 4) == hide.key_entry(self.data, name=name), line
 
     # ---- the main menu ----
 
@@ -220,6 +235,8 @@ class Game(items.Game):
         self.word(handler + items.HELD, held)
         self.word(handler + items.HELD + 4, held)
         self.word(items.GAMEOBJ + 0x5344, hide.BINDER)
+        self.word(items.GAMEOBJ + 0x53AC, CLIENT)      # its network client, the local player at +4
+        self.word(CLIENT + 4, items.PLAYER)
         self.movies(items.GW + 0x1FC, hud, False)
         self.emu.mem_write(KEYBOARD, bytes(0x1000))
         self.word(KEYBOARD + 0x918, 0x77777777)        # the input world it hands the handlers
@@ -319,12 +336,15 @@ def main():
     k3, k4, k6, w, r, g, f5, f6, f7, esc = (key[name] for name in (b"k3", b"k4", b"k6", b"kW", b"kR", b"kG", b"kF5",
                                                                   b"kF6", b"kF7", b"kESCAPE"))
     # the keys' own bindings, in both games: 3, 4 and 6 the quick uses 1, 2 and 4, W forward, R reload,
-    # G the grenade, F6 use_medkit (the build's alone: patch 149's action); F5 and F7 none
+    # G the grenade, F6 use_medkit (the build's alone: patch 149's action, F6 taken from next_player); F5
+    # and F7 none
     for run in (stock, ours):
         for action, name in ((QUICK_1, b"k3"), (QUICK_2, b"k4"), (QUICK_4, b"k6"), (FORWARD, b"kW"), (RELOAD, b"kR"),
                              (GRENADE, b"kG")):
             run.bind(action, name)
     ours.bind(USE_MEDKIT, b"kF6")
+    report(ours.read(hide.BINDER + 12 * NEXT_PLAYER + 4) == 0,
+           "bind use_medkit kF6 (bind_key 0x207DC0): F6 taken from next_player, its default, so F6 is use_medkit's")
 
     print("the Bindings window's calls (scaleform_callback 0x1FF5D0; key_bindings.rs, hold_keys.rs)")
     for run in (stock, ours):

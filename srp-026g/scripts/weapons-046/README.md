@@ -6,8 +6,6 @@ resource-porter's weapon core (`port-weapons`, branch `feat/weapons-046c2`) from
 
 | File | What |
 |---|---|
-| `camo.tsv` | the guns' textures that get an `_aoac` (the camouflage masks, `../weapon-camo/guns.tsv`'s format), for the pack `weapons-046-camo` |
-| `parts.tsv` | the textures whose mask paints nothing (sights, barrels, muzzle brakes, rounds); the others are suggested |
 | `raise_svu_sights.py` | weapons-046@13 from @12: the SVU's folded iron sights raised as 0.69d0's, its eye on them |
 | `../kill-feed-icons/make_weapon_icons_046.py` | the hud's kill-feed icons 75, 77-80, 82-84 (0.46c2's), 95 (0.69d0's, the Glock 17) and 99 (the Colt M1911's, drawn from its lobby cell) |
 
@@ -23,11 +21,8 @@ vostok-port port-weapons --manifest ports/weapons-046c2.json --donor <0.46c2 gam
   --target-db $SKHID_STOCK_DB $L --output BUNDLE
 vostok-port pack from-bundle --base-db $SKHID_STOCK_DB $B --bundle BUNDLE \
   --output $SKHID_PACKS_DIR/weapons-046-<n> --id weapons-046 --version <n>
-# 2. the camouflage masks: a game folder of BUNDLE/overlay's models and textures and
-#    textures/character/human/black_market_01/black_market_01_torso_aoac.options (the players')
-python3 -I srp-026g/scripts/weapon-camo/weapon_camo.py srp-026g/scripts/weapons-046/camo.tsv \
-  <game folder> <empty folder> $SKHID_PACKS_DIR/weapons-046-camo-<n> --pack weapons-046-camo@<n> \
-  --bare-masks   # (#949's weapon_camo.py) every surface gets an _aoac, the parts.tsv ones bare
+# 2. (the camouflage masks of these models, pack weapons-046-camo, stay as released: every gun
+#    draws its 0.69d0 body now, whose masks are ../weapon-camo's)
 # 3. the kill-feed icons, then the lobby's copies of them
 python3 -I srp-026g/scripts/kill-feed-icons/make_weapon_icons_046.py --log-046c2 <0.46c2 log icons> \
   --log-069d0 <0.69d0 log icons> --cells $SKHID_PACKS_DIR/weapons-046-<n>/icons --out srp-026g/flash/hud

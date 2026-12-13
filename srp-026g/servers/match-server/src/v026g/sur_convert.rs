@@ -248,10 +248,13 @@ impl From<sur::SurError> for ConvertError {
 }
 
 /// The name of the recording's mode config under `gameplay/game_modes/`
-/// (`level_01_day_2.options`): the `maps_dict` row of its map id.
+/// (`level_01_day_2.options`): the `maps_dict` row of its map id, while the
+/// game data can play that map. A retired map (its project left out of the
+/// players' base: `release/content.tsv`'s drop rows) has none: a game could
+/// not load its replay.
 pub fn config_name(records: &[Record]) -> Option<String> {
     let id = maps::MapId::new(u16::try_from(header(records)?.get("map_id")?.as_u64()?).ok()?);
-    maps::map_mode(id).map(|row| row.config.to_string())
+    maps::map_mode(id).filter(|row| row.is_playable()).map(|row| row.config.to_string())
 }
 
 /// The mode config `name` ([`config_name`]) of the game data: the file the
@@ -334,7 +337,10 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32, holder: Option<&Holder>) -> R
         None => (vec![static_info::MatchItem::default()], static_info::MatchKit::empty(1, "kit")),
     };
     let nobody = static_info::MatchProfile {
-        team: if map.mode() == maps::GameMode::FreeForAll { maps::free_for_all_team(0) } else { 0 },
+        team: match map.mode().sides() {
+            maps::Sides::Own => maps::free_for_all_team(0),
+            maps::Sides::Teams => 0,
+        },
         name: "capture".into(),
         clan_tag: String::new(),
         protection: static_info::NO_PROTECTION,
@@ -351,6 +357,8 @@ pub fn of_map(map: maps::MatchMap, length_ms: u32, holder: Option<&Holder>) -> R
         match_level: 1,
         score_weights: static_info::score_weights(map.map().mode.rules()),
         privacy: static_info::Privacy::Public,
+        ladder: None,
+        start: static_info::Start::Countdown,
     };
     let info = static_info::StaticInfo::new(&options, Dictionary::shared())
         .map_err(|error| format!("the options: {error}"))?;
@@ -398,17 +406,26 @@ fn header(records: &[Record]) -> Option<serde_json::Value> {
         .and_then(|r| serde_json::from_slice(&r.bytes).ok())
 }
 
-/// recording ms less match ms: the median over every note with both.
+/// A clock note is authoritative. Other time-bearing notes only estimate the offset.
+fn noted_offset(record: RecordRef<'_>) -> Option<(i64, bool)> {
+    let note: serde_json::Value = serde_json::from_slice(record.bytes).ok()?;
+    let time = i64::try_from(note["match_ms"].as_u64()?).ok()?;
+    Some((i64::from(record.at_ms) - time, note["note"] == "clock"))
+}
+
+/// Recording time less match time at the instant the server started the clock.
 fn clock_offset(records: &[Record]) -> Option<i64> {
-    let mut offsets: Vec<i64> = records
-        .iter()
-        .filter(|r| r.kind == NOTE)
-        .filter_map(|r| {
-            let note: serde_json::Value = serde_json::from_slice(&r.bytes).ok()?;
-            let match_ms = note.get("match_ms")?.as_u64()?;
-            Some(i64::from(r.at_ms) - match_ms as i64)
-        })
-        .collect();
+    let mut offsets = Vec::new();
+    for record in records.iter().filter(|r| r.kind == NOTE) {
+        if let Some((offset, authoritative)) = noted_offset(record.borrowed()) {
+            if authoritative {
+                return Some(offset);
+            }
+            // Older or incomplete recordings: use the former estimate. Roster
+            // changes can name a future tick when they are scheduled.
+            offsets.push(offset);
+        }
+    }
     offsets.sort_unstable();
     offsets.get(offsets.len() / 2).copied()
 }
@@ -488,6 +505,7 @@ impl<'a> Judge<'a> {
                 map: options.map,
                 profiles: &options.players,
                 initial_players: initial_players.unwrap_or(usize::from(first)),
+                ladder: options.ladder,
             },
             places: if growing_roster {
                 srp_validate::MAX_PLAYERS
@@ -644,9 +662,53 @@ pub fn convert_file(
     config: &[u8],
     settings: Settings,
 ) -> Result<(Vec<u8>, Report), ConvertError> {
-    let mut gather = Gather::new(notes)?;
-    record::read_each(path, |record| gather.push(record)).map_err(ConvertError::Read)?;
-    gather.finish(config, settings)
+    gather_file(path, notes, |_| {})?.finish(config, settings)
+}
+
+fn gather_file(
+    path: &Path,
+    clock_notes: &[Record],
+    mut on_note: impl FnMut(RecordRef<'_>),
+) -> Result<Gather, ConvertError> {
+    let mut gather = Gather::new(clock_notes)?;
+    record::read_each(path, |record| {
+        if record.kind == NOTE {
+            on_note(record);
+        } else {
+            gather.push(record);
+        }
+    }).map_err(ConvertError::Read)?;
+    Ok(gather)
+}
+
+/// A replay and the recording notes used to determine its players and revisions.
+pub struct ConvertedRecording {
+    pub file: Vec<u8>,
+    pub report: Report,
+    pub notes: Vec<Record>,
+}
+
+/// Read only up to the authoritative clock before gathering the replay. Get all
+/// the notes for its sidecar during the full pass over the datagrams. Old
+/// recordings without a clock still use the median of all available estimates.
+pub fn convert_recording(
+    path: &Path,
+    config: &[u8],
+    settings: Settings,
+) -> Result<ConvertedRecording, ConvertError> {
+    let mut clock_notes = Vec::new();
+    record::read_while(path, |record| {
+        if record.kind != NOTE {
+            return true;
+        }
+        let clock = noted_offset(record).is_some_and(|(_, authoritative)| authoritative);
+        clock_notes.push(record.to_record());
+        !clock
+    }).map_err(ConvertError::Read)?;
+    let mut notes = Vec::new();
+    let gather = gather_file(path, &clock_notes, |note| notes.push(note.to_record()))?;
+    let (file, report) = gather.finish(config, settings)?;
+    Ok(ConvertedRecording { file, report, notes })
 }
 
 /// A list that grows a piece at a time: it is never copied whole, as a
@@ -1108,19 +1170,6 @@ fn finish(
     let end = last_event.max(last_world);
     report.end_ms = end;
 
-    let mut writer = Writer::new(start);
-    for event in events.values() {
-        // An input of a player outside the roster the client knows.
-        let mut event = event.clone();
-        event
-            .inputs
-            .retain(|&(player, _)| usize::from(player) < MAX_PLAYERS);
-        writer.push(&event)?;
-    }
-    let body = writer.finish(end);
-    report.body_bytes = body.len();
-    let records_read = sur::read_body(&body).expect("the writer's own body reads back");
-
     // Key frames: the first world; one soon after each late joiner enters
     // (the client has no late join to run in a replay, so the world that
     // holds the newcomer is what puts it there); and one at least every
@@ -1174,13 +1223,24 @@ fn finish(
         time == first_world || !unsure.iter().any(|&(from, to)| from <= time && time <= to)
     });
     report.dropped_unsure_key_frames = before - times.len();
-    let mut frames = Vec::new();
-    for &time in &times {
-        // Where the reading goes on: the first record after the world's time.
-        let offset = records_read
-            .iter()
-            .find(|record| record.event.time > time)
-            .map_or(body.len(), |record| record.offset);
+    let mut writer = Writer::new(start);
+    let mut pending = times.iter().copied().peekable();
+    let mut offsets = Vec::with_capacity(times.len());
+    for mut event in events.into_values() {
+        // The game resumes at the first record strictly after the saved world.
+        while pending.next_if(|&time| time < event.time).is_some() {
+            offsets.push(writer.offset());
+        }
+        event.inputs.retain(|&(player, _)| usize::from(player) < MAX_PLAYERS);
+        writer.push(&event)?;
+    }
+    let end_offset = writer.offset();
+    let end_time = writer.end_time(end);
+    let body = writer.finish(end);
+    offsets.extend(pending.map(|time| if time < end_time { end_offset } else { body.len() }));
+    report.body_bytes = body.len();
+    let mut frames = Vec::with_capacity(times.len());
+    for (&time, offset) in times.iter().zip(offsets) {
         let missing: usize = installs
             .iter()
             .filter(|install| install.at > time)
@@ -1542,6 +1602,128 @@ fn keep_input(
     }
 }
 
+/// What a recording holds of the players, for tables (`srp-rec-table`, local analysis tool): every input the server
+/// relayed or accepted, by (match ms, place), read as [`convert_file`] reads them; every world the clients uploaded, by its
+/// item time (match ms), each upload's body; and the report.
+pub struct Tables {
+    pub inputs: BTreeMap<(u32, u8), InputValue>,
+    pub worlds: BTreeMap<u32, Vec<Vec<u8>>>,
+    pub report: Report,
+    /// The 0xE4 options of each roster size, and when one first went out (fx-review's A314/A332 reading): the players' profiles.
+    pub rosters: BTreeMap<u8, (u32, static_info::MatchOptions)>,
+}
+
+/// [`Tables`] of a recording, by the converter's own reading (the relays' copies resolved as [`finish`] does).
+pub fn tables_of_file(path: &Path, notes: &[Record]) -> Result<Tables, ConvertError> {
+    let gather = gather_file(path, notes, |_| {})?;
+    let Gather { mut report, offset, counts, copies, messages, worlds, accepted_inputs, rosters, .. } = gather;
+    let mut starts = Vec::with_capacity(counts.len() + 1);
+    let mut total = 0usize;
+    for &count in &counts {
+        starts.push(total);
+        total += count as usize;
+    }
+    starts.push(total);
+    let mut sent = vec![(0u32, 0u8); total];
+    {
+        let mut fill = starts.clone();
+        for &(at_ms, place, id) in copies.iter() {
+            let at = &mut fill[id as usize];
+            sent[*at] = (at_ms, place);
+            *at += 1;
+        }
+    }
+    for id in 0..counts.len() {
+        sent[starts[id]..starts[id + 1]].sort_unstable();
+    }
+    let times_of = |id: usize| &sent[starts[id]..starts[id + 1]];
+    let mut inputs: BTreeMap<(u32, u8), InputValue> = BTreeMap::new();
+    for ((time, player), bytes) in accepted_inputs {
+        keep_input(&mut inputs, &mut report, time, player, &bytes);
+    }
+    let mut by_id: Vec<(u8, usize, &[u8])> = vec![(0, 0, &[]); counts.len()];
+    for ((message_id, mask_len, payload), &id) in &messages {
+        by_id[id] = (*message_id, *mask_len, payload);
+    }
+    let mut behind: BTreeMap<u8, Vec<u32>> = BTreeMap::new();
+    for id in 0..counts.len() {
+        let times = times_of(id);
+        for &(at_ms, place) in times {
+            let from = times.partition_point(|&(t, _)| t + LOOKBACK_MS < at_ms);
+            let to = times.partition_point(|&(t, _)| t <= at_ms + NEAR_AFTER_MS);
+            let others = || times[from..to].iter().filter(|&&(_, other)| other != place);
+            if others().any(|&(t, _)| t + BEHIND_MS < at_ms) && !others().any(|&(t, _)| t + BEHIND_MS >= at_ms) {
+                behind.entry(place).or_default().push(at_ms);
+            }
+        }
+    }
+    for signs in behind.values_mut() {
+        signs.sort_unstable();
+    }
+    drop(sent);
+    let lagging = |place: u8, at_ms: u32| {
+        behind.get(&place).is_some_and(|signs| {
+            let next = signs.partition_point(|&t| t + LAG_HOLD_MS < at_ms);
+            signs.get(next).is_some_and(|&t| t <= at_ms + LAG_HOLD_MS)
+        })
+    };
+    for &(at_ms, place, id) in copies.iter() {
+        if lagging(place, at_ms) {
+            continue;
+        }
+        let clock = (i64::from(at_ms) - offset).max(0) as u32;
+        let (message_id, mask_len, payload) = by_id[id as usize];
+        match message_id {
+            0xEB => {
+                if let Some(time) = resolve(payload[0], 0, clock, &mut report) {
+                    keep_input(&mut inputs, &mut report, time, payload[1], &payload[2..10]);
+                }
+            }
+            0xEC => {
+                if let Some(time) = resolve(payload[0], payload[1], clock, &mut report) {
+                    keep_input(&mut inputs, &mut report, time, payload[2], &payload[3..11]);
+                }
+            }
+            0xED | 0xEE => {
+                let precise = message_id == 0xEE;
+                let head = if precise { 2 } else { 1 };
+                if payload.len() < head + mask_len {
+                    continue;
+                }
+                let ms = if precise { payload[1] } else { 0 };
+                let Some(time) = resolve(payload[0], ms, clock, &mut report) else {
+                    continue;
+                };
+                let mask = &payload[head..head + mask_len];
+                let players: Vec<u8> = (0..(mask_len * 8) as u8).filter(|p| mask[usize::from(p / 8)] & (1 << (p % 8)) != 0).collect();
+                let n = players.len();
+                let rest = &payload[head + mask_len..];
+                if rest.len() < 8 * n {
+                    continue;
+                }
+                let (actions, rest) = rest.split_at(4 * n);
+                let (rot_x, rot_y) = rest.split_at(2 * n);
+                for (i, &player) in players.iter().enumerate() {
+                    let mut bytes = [0u8; 8];
+                    bytes[0..2].copy_from_slice(&rot_x[2 * i..2 * i + 2]);
+                    bytes[2..4].copy_from_slice(&rot_y[2 * i..2 * i + 2]);
+                    bytes[4..8].copy_from_slice(&actions[4 * i..4 * i + 4]);
+                    keep_input(&mut inputs, &mut report, time, player, &bytes);
+                }
+            }
+            _ => {}
+        }
+    }
+    report.inputs = inputs.len();
+    report.world_times = worlds.len();
+    Ok(Tables { inputs, worlds, report, rosters })
+}
+
+/// The start of the tick a time is in; here for the CLI's summary.
+pub fn tick_of(time: u32) -> u32 {
+    time / super::sur::TICK_MS
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1612,6 +1794,8 @@ mod tests {
             match_level: 1,
             score_weights: [0.0; SCORE_EVENTS],
             privacy: static_info::Privacy::Public,
+            ladder: None,
+            start: static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         let mut records = vec![
@@ -1815,6 +1999,18 @@ mod tests {
         let (_, report) = convert(&records, b"config", Settings::default()).unwrap();
         assert_eq!(report.inputs, 3);
         assert_eq!(report.unparsed, 3);
+    }
+
+    #[test]
+    fn scheduled_entries_do_not_shift_the_recorded_match_clock() {
+        let entries = [
+            note(3100, r#"{"note":"entered","match_ms":2100}"#),
+            note(4100, r#"{"note":"entered","match_ms":3100}"#),
+        ];
+        assert_eq!(clock_offset(&entries), Some(1000));
+        let mut records = entries.to_vec();
+        records.push(note(1350, r#"{"note":"clock","match_ms":50}"#));
+        assert_eq!(clock_offset(&records), Some(1300));
     }
 
     #[test]
@@ -2059,6 +2255,8 @@ mod tests {
             match_level: 1,
             score_weights: [0.0; SCORE_EVENTS],
             privacy: static_info::Privacy::Public,
+            ladder: None,
+            start: static_info::Start::Countdown,
         };
         let info = StaticInfo::new(&options, Dictionary::shared()).unwrap();
         for place in 0..3u8 {

@@ -35,8 +35,9 @@ handler = "on_present"
 
 # the Present's return: its own time apart from r_gpu_sync's wait after it
 [[hook]]
-site = "render.present_done"
+site = "renderer.presented"
 handler = "on_present_done"
+order = 1
 
 # the moved models kept for the frame's own draw
 [[hook]]

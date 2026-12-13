@@ -64,14 +64,17 @@ handler = "on_fingers_view"
 site = "attachments.shells"
 handler = "on_shells"
 
+# after patch 309 (order 0), which reads the weapon's own models before anything leaves
 [[hook]]
 site = "attachments.release"
 handler = "on_release"
+order = 1
 
+# a world tick begins with no lens; a frame that skips it (under a millisecond
+# of the game clock) redraws the last tick's scene with the last tick's lens
 [[hook]]
-site = "game.tick"
+site = "weapon_view.world_tick"
 handler = "on_view_frame"
-order = 7
 
 [[hook]]
 site = "weapon_view.camera"

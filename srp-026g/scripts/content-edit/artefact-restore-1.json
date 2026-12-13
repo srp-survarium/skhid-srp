@@ -1,0 +1,32 @@
+{
+  "_about": "The Pilgrim container (back/edge_back_6) restores artefact power instead of health (the owner, 2026-12-06: \"instead of giving regen it should give artifact restoration\", worn power coming back over time; the rate: \"1% per 20 seconds?\", then \"let's have it every 15s\"; 2026-12-07, 0.08 % of full power a second: \"it should be artifact power restored: 0.07%/s (a slight buff too)\", then 0.08). Built-in modification 1460 of srp's own modifier srp_artefact_restore_modifier (exe patch 229, additive): the share of full power its holder's worn combat artefacts get back per second of game time, a whole use at a time (patch 109, docs/notes/artefacts.md \"Restoration\"). Type 55, a type of its own (never rolled: drop weight 0). Its card line is property 190 (Artifact power restored: +0.08%/s, made like movement speed's 105, higher is better, but added (mod_type 1) with its unit st_srp_percent_per_second, %/s: its text 0.08 is 100 times the value, the percentage of full power). The container gets the key at 0. armor.tsv makes 1460 its built-in (column artefact_restore) in place of the regeneration 1094; modifications.tsv holds its value.",
+  "add_entry": [
+    {
+      "files": "gameplay/static_game_parameters.options",
+      "list": "ui_properties",
+      "after": {"prop_id": 178},
+      "like": {"prop_id": 105},
+      "values": {"prop_id": 190, "prop_name": "st_srp_artefact_restore", "mod_type": 1, "postfix": "st_srp_percent_per_second"}
+    }
+  ],
+  "append_entry": [
+    {
+      "file": "gameplay/items/modifications/modifications.options",
+      "list": "modifications",
+      "expected_count": 137,
+      "unique_key": "id",
+      "value": {
+        "drop_weight": 0,
+        "lobby_info": {"srp_artefact_restore_modifier": 0.0008},
+        "ui_desc": {"name": "st_srp_artefact_restore", "icon": 44, "props_list": [{"prop_value": "0.08", "prop_id": 190}]},
+        "type_mask": "00000000000000000000000000000000000000000000000000000001",
+        "type_requirements_mask": "00000000000000000000000000000000000000000000000000000001",
+        "id": 1460,
+        "modifiers": [{"path": ["parameters", "srp_artefact_restore_modifier"], "value": 0.0008, "type": 1}]
+      }
+    }
+  ],
+  "add_value": [
+    {"files": ["gameplay/items/armour/back/edge_back_6.options"], "table": "parameters", "key": "srp_artefact_restore_modifier", "value": 0.0}
+  ]
+}

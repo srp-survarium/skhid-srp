@@ -1,6 +1,7 @@
 package survarium.paperdoll
 {
    import survarium.constants.ProfileSlot;
+   import survarium.constants.QuickSlotSize;
    import flash.events.Event;
    import flash.display.DisplayObject;
    import flash.events.MouseEvent;
@@ -12,12 +13,14 @@ package survarium.paperdoll
    import scaleform.clik.events.ListEvent;
    import scaleform.clik.interfaces.IDataProvider;
    import scaleform.clik.interfaces.IListItemRenderer;
+   import survarium.controls.ItemRendererQSlot;
+   import survarium.controls.PlayerInfo;
+   import survarium.controls.PocketRules;
    import survarium.data.ItemData;
    import survarium.data.LocalizationData;
    import survarium.interfaces.IPaperDoll;
    import survarium.interfaces.IPaperDollSlot;
    import survarium.constants.SuperCategory;
-   import survarium.player.MatchEffects;
    
    public class PaperDollBase extends UIComponent implements IPaperDoll
    {
@@ -40,23 +43,14 @@ package survarium.paperdoll
       // The six quick keys' texts: each the key bound to its quick use ({QUICK_USE_n}, exe patch 212).
       private static const QUICK_KEYS:Array = ["st_srp_quick_key_1","st_srp_quick_key_2","st_srp_quick_key_3","st_srp_quick_key_4","st_srp_quick_key_5","st_srp_quick_key_6"];
 
-      // The pockets shown: the exe's (_pocketsGiven, the gear's and the skills'), one fewer when a
-      // worn oxygen tank takes the sixth place.
+      // Physical pockets opened by gear and skills, including empty pockets.
       protected var _slotsN:int = 0;
-
-      protected var _pocketsGiven:int = 0;
 
       // The kit's artifact slots, as the exe gives them; _containers of them are shown.
       protected var _slotsA:int = 0;
 
-      // The oxygen tank the kit wears (the back slot's item), or null.
-      protected var _tank:ItemData;
-
-      // The quick positions drawn (handleQuickSlots): the tank's (0 or 1, after the pockets) and
-      // the containers after it.
-      protected var _tankPlaces:int = 0;
-
-      protected var _containers:int = 0;
+      protected var _firstContainer:int;
+      protected var _shownPlaces:int;
 
       // The kit's quick keys (QuickOrder: six place codes, key 1 first), as srp keeps them; the
       // game's own order until told (quickKeys). `_quickAsk(code)` sends a new one: only the
@@ -71,6 +65,20 @@ package survarium.paperdoll
       protected var _presentSlots:Array = [];
 
       protected var _picker:QuickKeyPicker;
+
+      // The pockets of the kit shown when it is another player's (the information window,
+      // showKitPockets); null for the player's own, whose quick slots read PlayerInfo.pockets as they draw.
+      protected var _kitPockets:PocketRules;
+
+      // What each cell was drawn with: its item (the same object while the item shows the same,
+      // LocalPlayerProfile.createItem), whether it is open, and a pocket's rules (its units are
+      // drawn from them). A cell is drawn again only when one of them differs
+      // (lobby-prediction.md, "A kit change draws what differs").
+      private var _cellItems:Array = [];
+
+      private var _cellOpen:Array = [];
+
+      private var _cellPockets:Array = [];
       
       public function PaperDollBase()
       {
@@ -130,12 +138,18 @@ package survarium.paperdoll
       
       public function openSlots(slotsN:int, slotsA:int) : void
       {
-         _pocketsGiven = ProfileSlot.pocketCount(slotsN);
-         _slotsN = ProfileSlot.pocketCount(_pocketsGiven,this._tank != null);
+         _slotsN = ProfileSlot.pocketCount(slotsN);
          _slotsA = Math.max(0,slotsA);
          invalidateData();
       }
       
+      // The pockets of another player's kit, before its items (the information window).
+      public function showKitPockets(rules:PocketRules) : void
+      {
+         this._kitPockets = rules;
+         invalidateData();
+      }
+
       // The kit's quick keys `order` (srp's, QuickOrder), and how to ask for others (none: shown only).
       public function quickKeys(order:Array, ask:Function) : void
       {
@@ -201,17 +215,20 @@ package survarium.paperdoll
       protected function labelQuickKeys() : void
       {
          var keys:Array = QuickOrder.keys(this._quickOrder,this._present);
-         var slot:IPaperDollSlot;
-         for each(slot in this._presentSlots)
-         {
-            slot.keyLabel = null;
-         }
+         // by place of _presentSlots: its key's text (none: no key reaches it)
+         var texts:Array = [];
          for(var k:int = 0; k < QuickOrder.KEYS; k++)
          {
             if(keys[k] >= 0)
             {
-               (this._presentSlots[keys[k]] as IPaperDollSlot).keyLabel = LocalizationData.getName(QUICK_KEYS[k]);
+               texts[keys[k]] = LocalizationData.getName(QUICK_KEYS[k]);
             }
+         }
+         for(var i:int = 0; i < ProfileSlot.QUICK_POSITIONS; i++)
+         {
+            var slot:IPaperDollSlot = this._slots[ProfileSlot.QUICK_1 + i];
+            var at:int = this._presentSlots.indexOf(slot);
+            slot.keyLabel = at >= 0 && texts[at] != undefined ? texts[at] : null;
          }
       }
 
@@ -289,9 +306,14 @@ package survarium.paperdoll
          var slot:IPaperDollSlot;
          var slotData:ItemData;
          var isAmmoSlot:Boolean;
+         var shown:ItemData;
+         var open:Boolean;
+         var pockets:String;
+         var rules:String;
          super.draw();
          if(isInvalid(InvalidationType.DATA))
          {
+            rules = (this._kitPockets != null ? this._kitPockets : PlayerInfo.pockets()).key;
             newslots = new Array();
             this.sortAmmo();
             newitems = this._dataProvider;
@@ -334,24 +356,31 @@ package survarium.paperdoll
                   {
                      continue;
                   }
+                  if(ProfileSlot.isPocket(i) && slot is ItemDragSlot && ItemDragSlot(slot).itemRenderer is ItemRendererQSlot)
+                  {
+                     ItemRendererQSlot(ItemDragSlot(slot).itemRenderer).pockets = this._kitPockets;
+                  }
                   slotData = newslots[i];
                   isAmmoSlot = slotData && slotData.superCategory == SuperCategory.AMMO;
-                  if(slotData && (isAmmoSlot && slotData.value != 0 || !isAmmoSlot))
+                  shown = slotData && (isAmmoSlot && slotData.value != 0 || !isAmmoSlot) ? slotData : null;
+                  open = shown != null ? shown.enabled : true;
+                  pockets = ProfileSlot.isPocket(i) ? rules : "";
+                  // The cell as it was drawn, and still so (a drop shows its item before the
+                  // request, a drag takes it out: the slot's data is then no longer the drawn one).
+                  if(i < this._cellItems.length && this._cellItems[i] == shown && slot.data == shown && this._cellOpen[i] == open
+                     && this._cellPockets[i] == pockets && !slot.isTemponary())
                   {
-                     slot.setData(slotData);
-                     slot.enabled = slotData.enabled;
+                     continue;
                   }
-                  else
-                  {
-                     slot.setData(null);
-                     slot.enabled = true;
-                  }
+                  this._cellItems[i] = shown;
+                  this._cellOpen[i] = open;
+                  this._cellPockets[i] = pockets;
+                  slot.setData(shown);
+                  slot.enabled = open;
                   slot.invalidateData();
                   slot.validateNow();
                }
             }
-            slotData = newslots[ProfileSlot.BACK];
-            this._tank = slotData != null && MatchEffects.tank(slotData) ? slotData : null;
             this.handleQuickSlots();
             dispatchEvent(new Event(PAPERDOLL_UPDATED));
          }
@@ -364,84 +393,64 @@ package survarium.paperdoll
          slot.dropSlot();
       }
 
-      // The quick positions as the match's quick keys take them (docs/notes/quick-slots.md): the
-      // pockets, the worn oxygen tank's (its item drawn there, locked: it is worn on the back), then
-      // as many containers as the six leave.
       protected function handleQuickSlots() : void
       {
-         this._slotsN = ProfileSlot.pocketCount(this._pocketsGiven,this._tank != null);
-         this._tankPlaces = ProfileSlot.tankCount(this._tank != null);
-         this._containers = ProfileSlot.artifactCount(this._slotsN + this._tankPlaces,this._slotsA);
-         var slots:int = this._slotsN + this._tankPlaces + this._containers;
-         var i:uint = 1;
-         var slotRenderer:IPaperDollSlot;
-         var shown:ItemData;
-         // The places with a quick key in the match, in the game's order (quick_slot_to_inventory_slot):
-         // the pockets that hold an item, the tank, every container; their keys the kit's order's.
-         var keyed:int;
-         var containers:int = 0;
+         var empty:Array = [];
          this._present = [];
          this._presentSlots = [];
          this.closePicker();
-         while(i < 7)
+         var i:int;
+         var slot:IPaperDollSlot;
+         // Each place's label: set once below, so a place that is as it was is not drawn again.
+         var labels:Array = [];
+         for(i = 0; i < ProfileSlot.QUICK_POSITIONS; i++)
          {
-            slotRenderer = this._slots[i + 12];
-            trace("handleQuickSlots",slotRenderer);
-            keyed = 0;
-            if(i > slots)
+            slot = this._slots[ProfileSlot.QUICK_1 + i];
+            slot.artifact = false;
+            slot.visible = slot.enabled = i < this._slotsN;
+            labels[i] = LocalizationData.getName("filter_items");
+            if(i >= this._slotsN && slot.data != null)
             {
-               if(slotRenderer.data)
+               this.closeQuickSlot(slot);
+            }
+            if(i < this._slotsN && slot.data != null)
+            {
+               if(ItemData(slot.data).quickSlotItemSize != QuickSlotSize.WHOLE)
                {
-                  this.closeQuickSlot(slotRenderer);
+                  this._present.push(QuickOrder.pocket(i));
+                  this._presentSlots.push(slot);
                }
-               slotRenderer.enabled = false;
-               slotRenderer.artifact = false;
-               slotRenderer.visible = false;
             }
             else
             {
-               slotRenderer.visible = true;
-               if(i == this._slotsN + this._tankPlaces && this._tankPlaces == 1)
-               {
-                  if(slotRenderer.data)
-                  {
-                     this.closeQuickSlot(slotRenderer);
-                  }
-                  shown = this._tank.clone();
-                  shown.additionalSlots = null;
-                  shown.enabled = false;
-                  slotRenderer.label = "";
-                  slotRenderer.artifact = false;
-                  slotRenderer.setData(shown);
-                  slotRenderer.enabled = false;
-                  keyed = QuickOrder.TANK;
-               }
-               else if(i > this._slotsN)
-               {
-                  slotRenderer.label = LocalizationData.getName("pd_artifact");
-                  slotRenderer.artifact = true;
-                  if(slotRenderer.data)
-                  {
-                     this.closeQuickSlot(slotRenderer);
-                  }
-                  slotRenderer.enabled = false;
-                  keyed = QuickOrder.container(containers++);
-               }
-               else
-               {
-                  slotRenderer.label = LocalizationData.getName("filter_items");
-                  slotRenderer.artifact = false;
-                  slotRenderer.enabled = true;
-                  keyed = slotRenderer.data != null ? QuickOrder.pocket(i - 1) : 0;
-               }
+               empty.push(i);
             }
-            slotRenderer.keyLabel = null;
-            if(keyed != 0)
+         }
+
+         var held:int = ProfileSlot.QUICK_POSITIONS - empty.length;
+         var containers:int = ProfileSlot.artifactCount(held,this._slotsA);
+         this._shownPlaces = Math.min(ProfileSlot.QUICK_POSITIONS,this._slotsN + containers);
+         this._firstContainer = -1;
+         // Use the last free physical positions in the visible row. Occupied pockets
+         // stay where the player equipped them, even with holes between them.
+         var free:int = this._shownPlaces - held - containers;
+         for(var n:int = 0; n < containers; n++)
+         {
+            i = empty[free + n];
+            slot = this._slots[ProfileSlot.QUICK_1 + i];
+            slot.visible = true;
+            if(this._firstContainer < 0)
             {
-               this._present.push(keyed);
-               this._presentSlots.push(slotRenderer);
+               this._firstContainer = i;
             }
-            i++;
+            labels[i] = LocalizationData.getName("pd_artifact");
+            slot.artifact = true;
+            this._present.push(QuickOrder.container(n));
+            this._presentSlots.push(slot);
+         }
+         for(i = 0; i < ProfileSlot.QUICK_POSITIONS; i++)
+         {
+            this._slots[ProfileSlot.QUICK_1 + i].label = labels[i];
          }
          this.labelQuickKeys();
       }

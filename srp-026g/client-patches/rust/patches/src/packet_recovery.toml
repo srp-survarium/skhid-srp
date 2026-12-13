@@ -17,3 +17,10 @@ order = 3
 site = "game.tick"
 handler = "on_frame"
 order = 2
+
+# last of the close's hooks (after the reports' and the lobby's, orders 1 to 10): the packets they
+# queued handed to the link before on_finish_match disconnects it (patch 286)
+[[hook]]
+site = "match_recovery.close"
+handler = "on_closed"
+order = 11

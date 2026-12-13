@@ -58,6 +58,11 @@ pub struct Inventory<'a> {
     /// By place, by kit: the kit's items as the game makes its objects
     /// (`inventory_cook::on_subresources_loaded` 0x2C75B0), in slot order.
     pub kits: &'a [[&'a [Item<'a>]; KITS]],
+    /// Arms Race's ladder (mode 20, `arms-race.md`): its 15 guns by index as
+    /// slot-7 guns (every profile's items hold them, gun n item n), what a
+    /// ladder pick (`weapon_pickup::Recipe::Ladder`) puts in slot 7; empty in
+    /// any other match, where such a pick is refused.
+    pub ladder: &'a [Item<'a>],
     /// The damage model's body parts: the entries of the character's
     /// `hit_params` (`gameplay/hit_params/human_hit_params.options`).
     pub body_parts: usize,
@@ -656,6 +661,13 @@ impl<'a, 'k> ItemsAndRest<'a, 'k> {
     /// The items, in slot order.
     pub fn items(&self) -> impl Iterator<Item = ItemState<'a>> + '_ {
         self.items.iter().flatten().filter_map(ItemState::of)
+    }
+
+    /// The items with the slot each was walked in, in slot order.
+    pub fn by_slot(&self) -> impl Iterator<Item = (u8, ItemState<'a>)> + '_ {
+        (0..SLOTS).zip(self.items.iter()).filter_map(|(slot, chosen)| {
+            chosen.as_ref().and_then(ItemState::of).map(|item| (slot, item))
+        })
     }
 
     pub fn rest(&self) -> &AfterItems<'a> {

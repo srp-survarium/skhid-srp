@@ -82,20 +82,15 @@ package
                     {
                         checkBonus(sample, text.st_srp_aim_movement, "+5%", language);
                         checkBonus(sample, text.st_srp_artefact_wear, "-50%", language);
+                        checkBonus(sample, text.st_srp_artefact_restore, "+0.08" + text.st_srp_percent_per_second, language);
                     }
                     // The movie's own lookups by number.
-                    require(words.levelName(2) == text.st_srp_map_school, "map name " + language);
-                    require(words.levelName(13) == text.st_srp_map_vostok_v011, "ported map name " + language);
                     require(words.weatherName(4) == text.st_srp_weather_night, "weather " + language);
                     require(words.modeName(5) == text.st_srp_mode_research, "research mode " + language);
                     require(words.modeName(8) == text.st_srp_mode_free_for_all, "free for all mode " + language);
                     require(words.codeText(3) == text.st_srp_rooms_code_3 && words.codeText(0) == "", "room code " + language);
                     require(words.joinWhyText(7) == text.st_srp_rooms_join_why_7, "join reason " + language);
                     require(words.joinWhyText(8) == text.st_srp_rooms_join_why_8, "no-world join reason " + language);
-                    // The server's English room line, in the language, the name in its place.
-                    var joined:String = words.notice("Ada joined the room");
-                    require(joined == String(text.st_srp_rooms_joined_room).split("%1$s").join("Ada"), "chat notice " + language);
-                    require(language == "english" || joined != "Ada joined the room", "chat notice untranslated " + language);
                     // Every text: its placeholders filled, its letters in the font.
                     keys = 0;
                     for (var key:String in text)

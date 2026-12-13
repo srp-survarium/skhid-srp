@@ -9,6 +9,7 @@ patch = 211
 [[hook]]
 site = "world_hash.serialized"
 handler = "on_hashed"
+order = 0
 
 # on_match_packet_received's case 0xF6, before the snapshot upload's request hook (0x27A505)
 [[hook]]

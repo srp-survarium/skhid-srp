@@ -139,7 +139,15 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<HitMarkerWallsOnDrawExit> {
         }
         quiet |= hidden;
     }
-    if quiet { Flow::Exit(HitMarkerWallsOnDrawExit::Quiet) } else { Flow::Continue }
+    if quiet {
+        return Flow::Exit(HitMarkerWallsOnDrawExit::Quiet);
+    }
+    // the marker shown (a reset collector, victim 0FFh, shows none): patch 286's hit registration
+    if drawn.victim() != 0xFF {
+        let (victim, time) = (drawn.victim(), drawn.time());
+        crate::hit_registration::step(ctx.thread(), crate::hit_registration::Event::Marker { victim, time });
+    }
+    Flow::Continue
 }
 
 #[cfg(test)]
@@ -176,7 +184,7 @@ mod tests {
 
     #[test]
     fn walls_are_surfaces_of_armour_for_a_round() {
-        let pierce = |kind, through| Pierce { bullet: BulletKey::for_test(1, 2), kind, through };
+        let pierce = |kind, through| Pierce { bullet: BulletKey::for_test(1), kind, through };
         for wall in [0.10, 0.23, 20.0, f32::NAN] {
             assert!(through_wall(pierce(Some(HitType::Ranged), Through::surface(wall))));
         }
@@ -189,11 +197,10 @@ mod tests {
 
     #[test]
     fn made_hits_are_told_by_bullet_collector_victim_and_time() {
-        let bullet = BulletKey::for_test(1, 2);
+        let bullet = BulletKey::for_test(1);
         let made = (bullet, at(3, 100));
         assert_eq!(made, (bullet, at(3, 100)));
-        assert_ne!(made, (BulletKey::for_test(2, 2), at(3, 100)));
-        assert_ne!(made, (BulletKey::for_test(1, 3), at(3, 100)));
+        assert_ne!(made, (BulletKey::for_test(2), at(3, 100)));
         assert_ne!(made, (bullet, at(4, 100)));
         assert_ne!(made, (bullet, at(3, 101)));
         assert_ne!(made, (bullet, Collected::for_test(MINE + 0x10000, 3, 100)));

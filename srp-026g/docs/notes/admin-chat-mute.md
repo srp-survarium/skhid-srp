@@ -6,11 +6,11 @@ lobby's `Core::chat` (`servers/lobby-server/src/v026g/social.rs`), the page's Mu
 (`servers/web-server/src/moderation.rs`). Server-only: no exe, Flash or content change,
 `REVISION` unchanged, no `simulation_changes` row. Not the players' own mute (`chat-mute.md`).
 
-- **Who:** the admin, on the 0.26g admin page, tab **Mute chat**: the account (user name or
-  character name), hours (empty or 0: for good; at most ten years, as a ban), and a reason. The
+- **Who:** the admin, on the 0.26g admin page, tab **Mute chat**: the account (`#<id>`, or a name
+  only one account has: `account-moderation.md`), hours (empty or 0: for good; at most ten years, as a ban), and a reason. The
   reason is required: the player is told it.
 - **From a script: one POST, no confirm step,** as a ban. Form fields: `token`, `tab=mute`,
-  `mute_user` (user or character name), `mute_hours` (empty for good), `mute_reason`; to lift it,
+  `mute_user` (as above), `mute_hours` (empty for good), `mute_reason`; to lift it,
   `token`, `tab=mute`, `mute_user`, `unmute=1`. From the owner's machine through the jump host,
   with `admin`/`path`/`token` read as in `password-reset.md`:
 
@@ -44,7 +44,8 @@ lobby's `Core::chat` (`servers/lobby-server/src/v026g/social.rs`), the page's Mu
   step 6), written at once, so a restart keeps it.
 - **Logged:** each mute and unmute is a row of `g26_admin_actions` (kind `chat_mute`, before and
   after: `not muted`, `for good` or `until <time> UTC`, the reason) and a log line; each dropped
-  line is one log line. The Bans tab lists the mutes in force.
+  line is one log line. The Mute tab lists the mutes in force, the soonest to end first, with
+  who muted each and when, and an Unmute button each (`unmute_id=#<id>`).
 - **Out of scope:** voice chat; friend requests and squad invites (not chat lines); the 0.21d
   chat server.
 - **Not run in a game yet.**

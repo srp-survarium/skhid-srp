@@ -57,6 +57,10 @@ went on a weapon by a variant: [weapon_scopes.md](weapon_scopes.md), kept as the
   out (2026-11-22, again 2026-11-26). 0.69d0's reticle material and 0.26g's own EOTech 552 and
   Walther emitters (`eotech_552_emissive`, `walther_comp2_emissive`, at the same place in their
   housings) have no fade; loc2's material, which the 0.26 and 0.30-era sights use, is unchanged.
+- **The reticle and distortion** (patch 386). The first-person reticle is drawn once
+  after distortion. The stock forward stages also draw it earlier, so distortion can
+  displace one copy while firing. The lens keeps its original passes
+  ([draw order](renderer-026g.md#92-other-passes-one-line-each)).
 - **The reticle and the hi-Z occlusion**: the dot is a surface of its own, a disk 0.66 mm across, and
   until patch 213 it took the world's hi-Z test like any surface in view, the housing around it a
   separate answer (`renderer-026g.md` 5.7): a wrong answer dropped the dot alone for a frame or more.
@@ -390,6 +394,14 @@ views use their original projection. The attachments Unicorn check runs queued f
 patched executable: aimed, half aimed, another view, a gun's own optic, a fitted optic, no profile,
 no gun, the bad rows, and a command made by the game's own constructor over garbage, deferred and
 run through its own slots.
+
+The lens is the scene's as the last world tick left it. game::tick runs the world's tick only on a
+frame whose game clock (integer milliseconds) moved, and draws the scene on every frame. So a frame
+under a millisecond after the last draws the gun where that tick put it, and takes that tick's lens.
+The lens is cleared at the world tick's start (`weapon_view.world_tick` 0x1F77EC), before the
+players' draws, whose camera samples it. Through revision 96 it was cleared at the start of every
+frame (`game.tick`). Such a frame then drew the gun at the world's projection, which made the weapon
+jump at high frame rates (`client_patch.md` 3.148).
 
 The player can scale these angles, draw everything held at the world's projection again, and move
 an iron sight's or collimator's eye along its line (patch 219, `weapon-view-settings.md`); the

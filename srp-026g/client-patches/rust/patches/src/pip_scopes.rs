@@ -570,7 +570,7 @@ struct Clock {
     /// The frame's second view was drawn (its GPU interval begun).
     second_this_frame: bool,
     last_present: Option<f64>,
-    /// The frame's Present began (`render.present_call`) and returned (`render.present_done`).
+    /// The frame's Present began (`render.present_call`) and returned (`renderer.presented`).
     present_started: Option<f64>,
     present_done: Option<f64>,
     /// The game's thread's last scene draw.

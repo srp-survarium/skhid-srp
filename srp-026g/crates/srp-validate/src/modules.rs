@@ -1004,7 +1004,9 @@ impl Entry {
                     2 => {
                         let (size, rest) = rest.split_at_checked(4)?;
                         let (sha256, rest) = rest.split_first_chunk::<32>()?;
-                        (File::Hashed(Identity::new(word(size)?, *sha256)?), rest)
+                        // One over MAX_FILE is `TooBig`, never hashed.
+                        let hashed = Identity::new(word(size)?, *sha256).filter(|file| file.sent().is_some())?;
+                        (File::Hashed(hashed), rest)
                     }
                     _ => return None,
                 };

@@ -1,0 +1,216 @@
+{
+ "_about": "The weapons' armour penetration roll becomes wall penetration (the owner, 2026-12-09: \"penetration modifier should be replaced with wall penetration and be increased to 8/9/10\"): 2112-2114 keep their ids, type 13 and drop weights 10, 8, 6.4, so an owned +3/+4/+5 % armour penetration roll is +8/+9/+10 % wall penetration. parameters/srp_wall_pierce, type 1 (added to the key's 0): exe patch 317 reads the weapon's cooked value w when the weapon is made, and try_pierce 0x32D960 weighs a wall's armour as A / (1 + w) for its bullets (which walls they get through, P > A / (1 + w), and what patch 175's k leaves them); a body's armour and the bullet's own piercing are unchanged. Every weapon config gets the key at 0: the item cook skips a modifier whose key the config lacks (the premium Remington 700 then has 566 entries, tables.rs MAX_CONFIG_ENTRIES). Card property 192 st_srp_wall_pierce (like 191: a percentage, higher is better), icon 45 (srp's cell: a bullet through a brick wall, the owner's pick 2026-12-09). Edited in place (the rows are the list's 33rd to 35th here); the values are modifications.tsv's. After the lists that append or remove rows, before modifications.tsv.",
+ "add_entry": [
+  {
+   "files": "gameplay/static_game_parameters.options",
+   "list": "ui_properties",
+   "after": {
+    "prop_id": 191
+   },
+   "like": {
+    "prop_id": 191
+   },
+   "values": {
+    "prop_id": 192,
+    "prop_name": "st_srp_wall_pierce"
+   }
+  }
+ ],
+ "add_value": [
+  {
+   "table": "parameters",
+   "key": "srp_wall_pierce",
+   "value": 0.0,
+   "files": [
+    "gameplay/items/weapons/wpn_a545.options",
+    "gameplay/items/weapons/wpn_a9_91.options",
+    "gameplay/items/weapons/wpn_aek_919k.options",
+    "gameplay/items/weapons/wpn_ak_12.options",
+    "gameplay/items/weapons/wpn_ak_12_premium.options",
+    "gameplay/items/weapons/wpn_ak_74m.options",
+    "gameplay/items/weapons/wpn_ak_74n.options",
+    "gameplay/items/weapons/wpn_ak_74n_premium.options",
+    "gameplay/items/weapons/wpn_ak_74u.options",
+    "gameplay/items/weapons/wpn_ak_74u_premium.options",
+    "gameplay/items/weapons/wpn_akmn.options",
+    "gameplay/items/weapons/wpn_akmn_premium.options",
+    "gameplay/items/weapons/wpn_akmn_premium_2.options",
+    "gameplay/items/weapons/wpn_akmsu.options",
+    "gameplay/items/weapons/wpn_aps.options",
+    "gameplay/items/weapons/wpn_ash_12.options",
+    "gameplay/items/weapons/wpn_benelli_m4.options",
+    "gameplay/items/weapons/wpn_beretta93r.options",
+    "gameplay/items/weapons/wpn_colt_m1911.options",
+    "gameplay/items/weapons/wpn_cz_75.options",
+    "gameplay/items/weapons/wpn_famas.options",
+    "gameplay/items/weapons/wpn_fn_fnc.options",
+    "gameplay/items/weapons/wpn_fn_minimi.options",
+    "gameplay/items/weapons/wpn_fn_p90.options",
+    "gameplay/items/weapons/wpn_fort_17.options",
+    "gameplay/items/weapons/wpn_fort_401.options",
+    "gameplay/items/weapons/wpn_g3sg1.options",
+    "gameplay/items/weapons/wpn_glock_17.options",
+    "gameplay/items/weapons/wpn_hk416.options",
+    "gameplay/items/weapons/wpn_izh_27_lancaster.options",
+    "gameplay/items/weapons/wpn_izh_27_lancaster_premium.options",
+    "gameplay/items/weapons/wpn_izh_27_lancaster_premium_2.options",
+    "gameplay/items/weapons/wpn_jackhammer.options",
+    "gameplay/items/weapons/wpn_kedr.options",
+    "gameplay/items/weapons/wpn_kiparis.options",
+    "gameplay/items/weapons/wpn_kiparis_premium.options",
+    "gameplay/items/weapons/wpn_kriss_vector.options",
+    "gameplay/items/weapons/wpn_ks_23m.options",
+    "gameplay/items/weapons/wpn_l85a2.options",
+    "gameplay/items/weapons/wpn_m4a1.options",
+    "gameplay/items/weapons/wpn_magnum.options",
+    "gameplay/items/weapons/wpn_mauser_m712.options",
+    "gameplay/items/weapons/wpn_mosin_nagant.options",
+    "gameplay/items/weapons/wpn_mp443.options",
+    "gameplay/items/weapons/wpn_mp5a1.options",
+    "gameplay/items/weapons/wpn_mp7.options",
+    "gameplay/items/weapons/wpn_mp7_silencer.options",
+    "gameplay/items/weapons/wpn_mp7_silencer_special.options",
+    "gameplay/items/weapons/wpn_mp_153.options",
+    "gameplay/items/weapons/wpn_msbs_carbine.options",
+    "gameplay/items/weapons/wpn_neostead.options",
+    "gameplay/items/weapons/wpn_neostead_2.options",
+    "gameplay/items/weapons/wpn_ots14.options",
+    "gameplay/items/weapons/wpn_pkp_pecheneg.options",
+    "gameplay/items/weapons/wpn_pm.options",
+    "gameplay/items/weapons/wpn_pp2000.options",
+    "gameplay/items/weapons/wpn_ppsh.options",
+    "gameplay/items/weapons/wpn_ppsh_drum.options",
+    "gameplay/items/weapons/wpn_rem_700.options",
+    "gameplay/items/weapons/wpn_rem_700_premium.options",
+    "gameplay/items/weapons/wpn_rem_870.options",
+    "gameplay/items/weapons/wpn_rpd.options",
+    "gameplay/items/weapons/wpn_rpk.options",
+    "gameplay/items/weapons/wpn_saiga_12.options",
+    "gameplay/items/weapons/wpn_saiga_12_premium.options",
+    "gameplay/items/weapons/wpn_scar_h.options",
+    "gameplay/items/weapons/wpn_sks.options",
+    "gameplay/items/weapons/wpn_sks_premium.options",
+    "gameplay/items/weapons/wpn_sks_premium_2.options",
+    "gameplay/items/weapons/wpn_soc_vepr.options",
+    "gameplay/items/weapons/wpn_socom16.options",
+    "gameplay/items/weapons/wpn_spas_12.options",
+    "gameplay/items/weapons/wpn_sr2m.options",
+    "gameplay/items/weapons/wpn_sr3m.options",
+    "gameplay/items/weapons/wpn_sr3m_premium.options",
+    "gameplay/items/weapons/wpn_sv_98.options",
+    "gameplay/items/weapons/wpn_svd.options",
+    "gameplay/items/weapons/wpn_svu_a.options",
+    "gameplay/items/weapons/wpn_toz_122.options",
+    "gameplay/items/weapons/wpn_toz_34.options",
+    "gameplay/items/weapons/wpn_toz_66.options",
+    "gameplay/items/weapons/wpn_tt_33.options",
+    "gameplay/items/weapons/wpn_ump45.options",
+    "gameplay/items/weapons/wpn_uzi.options",
+    "gameplay/items/weapons/wpn_uzi_premium.options",
+    "gameplay/items/weapons/wpn_uzi_premium_2.options",
+    "gameplay/items/weapons/wpn_val.options",
+    "gameplay/items/weapons/wpn_valmet.options",
+    "gameplay/items/weapons/wpn_vepr.options",
+    "gameplay/items/weapons/wpn_vepr_12.options",
+    "gameplay/items/weapons/wpn_vepr_12_premium.options",
+    "gameplay/items/weapons/wpn_vepr_premium.options",
+    "gameplay/items/weapons/wpn_vhs_2.options",
+    "gameplay/items/weapons/wpn_vityaz.options",
+    "gameplay/items/weapons/wpn_vityaz_premium.options",
+    "gameplay/items/weapons/wpn_vsk_94.options",
+    "gameplay/items/weapons/wpn_vsk_94_premium.options",
+    "gameplay/items/weapons/wpn_vss.options",
+    "gameplay/items/weapons/wpn_vss_premium.options",
+    "gameplay/items/weapons/wpn_vssk.options",
+    "gameplay/items/weapons/wpn_vssk_camo.options",
+    "gameplay/items/weapons/wpn_vz58.options",
+    "gameplay/items/weapons/wpn_winchester_1894.options"
+   ]
+  }
+ ],
+ "set_entry": [
+  {
+   "file": "gameplay/items/modifications/modifications.options",
+   "list": "modifications",
+   "where": {
+    "id": 2112
+   },
+   "from": {
+    "ui_desc/name": "st_modify_barrel_quality",
+    "ui_desc/props_list[0]/prop_id": 3,
+    "ui_desc/icon": 32
+   },
+   "to": {
+    "ui_desc/name": "st_srp_wall_pierce",
+    "ui_desc/props_list[0]/prop_id": 192,
+    "modifiers[0]/path": [
+     "parameters",
+     "srp_wall_pierce"
+    ],
+    "ui_desc/icon": 45
+   }
+  },
+  {
+   "file": "gameplay/items/modifications/modifications.options",
+   "list": "modifications",
+   "where": {
+    "id": 2113
+   },
+   "from": {
+    "ui_desc/name": "st_modify_barrel_quality",
+    "ui_desc/props_list[0]/prop_id": 3,
+    "ui_desc/icon": 32
+   },
+   "to": {
+    "ui_desc/name": "st_srp_wall_pierce",
+    "ui_desc/props_list[0]/prop_id": 192,
+    "modifiers[0]/path": [
+     "parameters",
+     "srp_wall_pierce"
+    ],
+    "ui_desc/icon": 45
+   }
+  },
+  {
+   "file": "gameplay/items/modifications/modifications.options",
+   "list": "modifications",
+   "where": {
+    "id": 2114
+   },
+   "from": {
+    "ui_desc/name": "st_modify_barrel_quality",
+    "ui_desc/props_list[0]/prop_id": 3,
+    "ui_desc/icon": 32
+   },
+   "to": {
+    "ui_desc/name": "st_srp_wall_pierce",
+    "ui_desc/props_list[0]/prop_id": 192,
+    "modifiers[0]/path": [
+     "parameters",
+     "srp_wall_pierce"
+    ],
+    "ui_desc/icon": 45
+   }
+  }
+ ],
+ "rename_key": [
+  {
+   "files": "gameplay/items/modifications/modifications.options",
+   "table": "modifications[32]/lobby_info",
+   "from": "bullet_pierce",
+   "to": "srp_wall_pierce"
+  },
+  {
+   "files": "gameplay/items/modifications/modifications.options",
+   "table": "modifications[33]/lobby_info",
+   "from": "bullet_pierce",
+   "to": "srp_wall_pierce"
+  },
+  {
+   "files": "gameplay/items/modifications/modifications.options",
+   "table": "modifications[34]/lobby_info",
+   "from": "bullet_pierce",
+   "to": "srp_wall_pierce"
+  }
+ ]
+}

@@ -208,3 +208,146 @@ The slowest erasures occurred 71.3 and 70.6 seconds after the collision-world ch
 A third diagnostic recorded each erase's successor count and timed the movement loop (0x1566AC through 0x1566F6) within the full erase. During the first 14.5 seconds of replay, 348 erases moved 16,177 successors. The loop took 21.93 of 24.01 ms. In warm play, 295 erases moved 1,086 successors and the loop took 14.58 of 14.72 ms. The longest early erase took 3.39 ms with only two successors. The three longest warm erases took 2.27, 2.21 and 2.08 ms with 15, five and four successors. All 895 common simulation hashes matched the control. The loop releases references and copy-constructs each successor. Queue length alone is a poor predictor of the slowest calls. A FIFO prototype should preserve release order and measure where destruction happens after the change. The texture registration search had a smaller measured cost on this map.
 
 Diagnostic build sources, readouts and the per-call samples are in the main checkout's `private/frame-pass-rev78/sweep-load-timing/`, `sweep-texture-phases/` and corresponding `runs/` folders.
+
+## Engine startup CPU frequency measurement, 2026-12-11
+
+At launch, `vostok::timing::initialize` (0xE57A0) records the performance-counter frequency in thread-local storage, then polls the counter and RDTSC for one second to print the processor's MHz. The stored TSC frequency at 0x1F1D648 has two direct read references in the executable, both in the MHz log calculation. The startup change sets the sampling deadline to the starting counter plus one tick and one thirty-second of its frequency, using 64-bit arithmetic. The engine still divides by the actual elapsed counter ticks. Other timers retain the original counter frequency.
+
+In a local Wine run starting original 0.26 School, the interval from the resource-directory log to the CPU-frequency log was 1,041 ms with the original deadline. Two candidate launches took 60 and 32 ms. All three printed 3,693 MHz. The endpoints cover extra startup work and scheduling around the sample. The matched control restored the original deadline instructions in the same linked executable. The native `startup-clock` check exercises the original and new deadlines, low-word carry, a frequency above 32 bits and preservation of the timer inputs.
+
+## The players' overlap check, 2026-12-12 (patch 371)
+
+After each physics step, `bullet_physics_world::tick` (0x75550) moves two enemy players who walked into each other back to where they stood before it. Its loop (0x75714 to 0x7588C) runs over every pair of the dynamics world's character controllers. For each pair it built both feet transforms (`get_transform` 0x7F5C0 twice, `from_bullet` 0x74620 four times), tested the overlap (`characters_overlap` 0x75340: four translation matrices, four affine products, `segments_closer_than` 0x3E300), and only then compared the teams (+2C781h). A pair of one team, or one that does not overlap now, changes nothing.
+
+Patch 371 (`overlap_pairs_026g.asm`, a jump at the loop body's first instruction, 0x75744) reads both controllers first. A pair with equal team bytes goes to the loop's step. So does a pair whose positions (+B0h) are over 2 m apart: the squared distance, in floats, over 4.0. Any other pair runs the original body unchanged, so a pair moved back is still read moved by the later pairs.
+
+Why a far pair cannot overlap. The overlap test is two segments closer than 0.76 m (twice the static capsule's radius 0.38, 0xA264460), each from the feet 0.12 m both ways along the body's up. The feet are the position less half the capsule's height along y (0xA7DC00, never written: its 177 references in the exe are loads), 0.9 m standing and 0.55 m crouched (`setup_shape_dim` 0x7F100). A controller's basis is a quaternion's rotation (`set_transform` 0x7F6D0 through `getRotation` and `setRotation` 0x72A50; `setup_crouch_state` 0x7F1A0 keeps it), so no entry is over 1 (to rounding) and a segment's end is at most 0.21 m from the feet. Positions 2 m apart leave the feet at least 1.65 m and the segments at least 1.23 m apart. The largest distance at which the original finds an overlap is 1.35 m. `segments_closer_than` answers true only for two points it computed on the segments within 0.76 m, whatever its branch, and a NaN there compares false. A NaN in the patch's own distance takes the original body. The bound holds while two players' capsules differ in height by under 1.6 m.
+
+The functions skipped write only their own stack, except `characters_overlap`'s two guarded statics (0xA264450 to 0xA26445C, guard 0xA2644B0), which nothing else reads: they are now made at the first pair that reaches the test.
+
+The `overlap-pairs` check runs the original loop and the patched one in Unicorn, from the static capsule's set-up to the loop's end, on 18,080 made-up ticks (49,320 pairs: two players at set distances from 0 to 50 m in eight directions, crowds of up to 16 in one room, NaN, infinite and largest-float positions, with and without FTZ/DAZ). Every controller byte, the kept feet and the order of the AABB updates are the same; every pair of two teams the original found overlapping reached the patched body; the patched exe ran the body for 12,990 pairs. A bound of 1.3 m instead of 2 m fails it. Not run in a game; no replay hashes compared.
+
+## Vorbis decode codewords on School
+
+The 0.26 client produces a Huffman code, reverses its significant bits, then reverses all 32 bits to sort the decoder table. The two reversals produce the original code shifted left by 32 minus its length. Writing that value as the tree is built removes the second pass over lengths and the reversal in the sort's pointer setup. The only direct call to `_make_words` (0x67CAA) comes from `vorbis_book_init_decode` at 0x681FE. Its checks for over- and under-populated trees still run, including the exception for a single used entry.
+
+A 32-bit native harness decoded 32 ambience clips from the original School's `sounds/single/scapes/level_02` in the base resources.db. All 54,126,808 PCM bytes matched. In twelve alternating trials on a Ryzen 9 5900X, opening 160 streams, reading the first block and closing each took a median 122.95 to 115.78 ms of thread CPU. The 6,080 codebook setup calls inside each batch took 67.06 to 59.88 ms. The candidate saved a median 41.6 µs per stream, with a saving in every paired batch. The benchmark runs the game's i386 codebook constructor, with allocation, sorting, memset and unquantization supplied by the same host adapters on each side. Audio output and match frame times were outside the measurement. Raw pairs and sources are in `private/perf-simd-20261211/audio-books/`.
+
+A second comparison used the linked revision 94 test build and the stock executable with libvorbis 1.3.7 on i386, adapting its static length array to the game's 32-bit entries. Both decoded the same 54,126,808 bytes (SHA-256 `c25c729e0b88f27659c5c61624cdaca0010ee4d1b4105549e24b28dabd37bb53`). After one warm-up pair, 12 alternating pairs on CPU 11 each opened, read the first block and closed 320 streams per build. Median thread CPU fell from 157.43 to 146.44 ms. Every pair improved, with a median paired saving of 34.4 µs per open. This measures the cost of opening streams, independent of how often the game does so.
+
+## Screen factor at the end of the projection loop (#3675)
+
+At 0x1590AA the two arguments on the stack are the larger box extent
+(already a float) and exactly 1.0f. Load the first one straight into ST0.
+Patch 40 still multiplies it by 100 and applies the camera scale. The
+original caller still removes both arguments. No other power call changes.
+
+A native i386 sweep called the original exe's 0x3A9B0 with each bit pattern
+from 0x00000000 through 0x7FFFFFFF and exponent 1. It compared the float
+bits after the x87 multiplication by 100 against loading the input and
+multiplying by 100. With CW 0x007F and MXCSR 0x9FC0, the bits matched for
+all inputs with the CRT flag at 0xA2B40B8 both clear and set. Negative
+zero, negative infinity and a negative NaN matched too. The harness gave
+the CRT a private thread data block for error reporting. The comparison
+covers the result, not CRT error state. The Unicorn check exercises the
+whole function with the call restored and with the new instructions,
+including zoom and the wider camera's second multiplication.
+
+On a Ryzen 9 5900X the linked 0x158D80 took 209.6 → 181.2 ns per surface
+with the SSE2 path and 233.3 → 181.2 ns with the x87 path. Those are median
+thread CPU times for 12 alternating pairs per path on one logical CPU,
+each traversing 1,024 synthetic boxes 512 times at camera scale 1. Every
+pair improved and all final factors matched. Frame time also depends on
+how many surfaces need an update.
+
+## Hardware counters in the 16-player replay (#3708, 2026-12-13)
+
+Investigate the render thread first in this scene. In the first 45-second
+interval it ran for almost the entire window. The logic thread ran about
+half as long and median GPU utilization was 38–41%. Keeping the game on one
+CCD nearly eliminated remote cache fills but did not increase frame count in
+that run. Leave CPU placement to the scheduler pending repeated comparisons.
+
+The same revision 87 recording, client built from `18c178a17a`, game data
+and 800×600 configuration ran headless under Wine and NVIDIA DXVK on a
+Ryzen 9 5900X. The host reports two separate 32 MiB L3 caches. FR0 takes
+key frames with no forced rollback. FR150 varies the forced rollback up to
+150 ms. The third run used FR0 with `taskset -c 0-5,12-17` for the whole
+game. Samples of the logic and render threads stayed on that CCD.
+
+The table gives **render / logic** for each pair. A row is comparable
+across runs at the same match time. Each event group gets its own 45 s
+window. The time column gives the start in seconds on the replay clock.
+
+| Start | Quantity | FR0 | FR150 | FR0 on one CCD |
+| ---: | --- | ---: | ---: | ---: |
+| 400 | Frames | 7,431 | 7,088 | 7,336 |
+| 400 | Scheduled seconds | 44.91 / 22.22 | 44.59 / 21.84 | 44.94 / 21.44 |
+| 400 | Median GPU utilization | 41% | 38% | 40% |
+| 400 | Branch mispredictions | 0.85% / 2.44% | 0.84% / 2.43% | 0.82% / 2.44% |
+| 400 | Million cycles per net tick | 222.1 / 95.5 | 218.6 / 94.3 | 222.6 / 92.9 |
+| 448 | Frames | 7,341 | 6,382 | 7,153 |
+| 448 | Remote cache demand fills per frame | 2,016 / 725 | 1,836 / 908 | 0.27 / 0.53 |
+| 448 | Local memory demand fills per frame | 5,681 / 4,566 | 13,751 / 9,543 | 5,376 / 6,057 |
+| 496 | L2 data TLB misses per frame | 62,102 / 8,400 | 65,385 / 8,729 | 77,499 / 7,850 |
+| 544 | Thousand x87 instructions per frame | 313 / 283 | 314 / 304 | 314 / 281 |
+| 544 | Million SSE instructions per frame | 7.87 / 4.62 | 8.33 / 4.88 | 8.39 / 4.61 |
+| 592 | Million SSE/AVX operations per frame | 4.52 / 2.43 | 4.67 / 2.63 | 4.70 / 2.46 |
+
+These are single observations. The change in memory fills affects both
+threads. The runs do not isolate the cost of rollback or the benefit of
+pinning. Full I/O pressure exceeded 10% at three FR0 and four FR150
+one-second samples during the TLB group. Treat those counts as exploratory.
+
+### Reproducing the counter comparison
+
+- Find the main thread by its render samples and identify the simulation
+  thread independently in the controller sweeps and the animation update.
+  Use per-process user-mode cycle samples at 4,999 Hz for six seconds.
+  Restrict subsequent collection to those two thread IDs.
+- Use `perf stat` with at most five grouped user-mode events per thread.
+  The watchdog leaves five usable counters. Require 100% counter coverage.
+  At 400 s count cycles, instructions, retired branches, mispredictions and
+  indirect mispredictions. At 448 s count cycles and the four sources of
+  `ls_dmnd_fills_from_sys` (L2, local cache, remote cache and local memory).
+  At 496 s count `ls_l1_d_tlb_miss.all` and sum the 4K, 2M, 1G and coalesced
+  L2 misses. At 544 s count cycles, L2 read-block requests, store-to-load
+  stalls and `ex_ret_mmx_fp_instr` x87 and SSE instructions. At 592 s count
+  cycles, instructions and `fp_ret_sse_avx_ops.all`.
+- Anchor elapsed time to the engine's full resync lines. Divide by the
+  number of displayed frames from MangoHud timestamps or by the match time
+  advanced in 50 ms steps. The latter counts net ticks only. A replay may
+  evaluate additional ticks. Frame boundaries are approximate at each end.
+- Sample one retired branch misprediction in 2,000 and one local memory
+  fill in 200 per thread at 750–795 s. In both unpinned runs the leading
+  in-client branch sample was at `0x13C09C` near the surface sort predicate
+  on render and at `dbvt_ray_test_internal.pop+0xC` on logic. Event samples
+  can land after the actual operation. Use these sites to choose benchmarks.
+- This kernel rejected per-thread `ibs_op//u`. No system-wide tracing was
+  enabled. The counters cannot assign individual cache lines or pages to
+  player objects, controllers or history entries. That part of #3708
+  remains open.
+
+### Animation clone size
+
+In a separate private diagnostic build, record EBX immediately after the
+copy at `0x3A6D5A`. The source descriptor at ECX on entry to `0x3A6D20`
+holds a pointer to the start of the allocation and the exact byte count.
+`clone_tree` at `0x392420` reads that count from four bytes before the tree.
+The call returns at `0x392460`. Separate capture and restore by the return
+address of the outer call. Null trees return before the copy.
+
+| 16 players, FR0 for 45 s | Copies | Bytes copied | Median bytes | p95 | Maximum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Capture, return at `0x395AC7` | 14,320 | 59,189,824 | 4,300 | 6,868 | 12,992 |
+| Restore, return at `0x395BDF` | 105,840 | 434,750,888 | 4,300 | 6,772 | 12,992 |
+
+This sample used a 45-second clock starting 390 seconds after the first
+observed clone or broadphase query, within the recording's 16-player
+interval. The first 300,000 copies of a separate FR150 run in the earlier
+12-player section had median sizes of 4,260 bytes on capture and 3,740 on
+restore. Use those as a check on the range only. They cover a different
+part of the match. The copy has variable length. Multiplying the reserved
+buffer size by the number of players would overstate the actual bytes
+copied. Neither the size logger nor query recording was enabled for the
+hardware counter runs.

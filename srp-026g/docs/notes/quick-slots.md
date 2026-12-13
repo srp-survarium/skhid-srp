@@ -42,43 +42,39 @@ One source of truth: what the match does decides; the lobby and the server follo
   or the tank itself when six pockets held items. That container still held an artefact (its
   passive counted) but it was never used, shown or counted by the item keys.
 
-## Six places in all (the owner, 2026-11-29)
+## Six places in the match and lobby: the tank has none
 
-"the idea is to have total 6 slots including oxygen tanks". A kit's quick places are its pockets,
-the worn tank and its containers, six at most, and every one has its key:
+The owner (2026-12-09): "oxygen tank, it should not occupy item slot at all like it was before",
+"it should be activated only through activate oxygen tank button".
 
-- **Containers:** `min(artefact slots, 6 - pockets holding an item - tank)` in the match (exe patch
-  254: `setup_from_profile`'s count at most 12h - `first` with an oxygen tank in the back slot). The
-  keyless container is gone, and with it its artefact's passive (the nerf).
-- **Pockets:** at most `6 - tank`. srp holds a kit wearing a tank to five pockets (`KitLayout::pockets`):
-  a sixth pocket's item goes back to the storage as any pocket a kit no longer opens (#1558's rule),
-  when the tank goes on and at the first load for stored kits (`repair` → `sync_kits`). The perks'
-  slots keep their places: the last plain pocket is the one closed (`KitPockets`), as a smaller
-  vest would close it. The game still opens six by its gear; srp never fills the sixth, so the tank
-  keeps its key.
-- **The lobby:** the tank takes the sixth place itself (no locked pocket is drawn: the six places
-  are full, and the tank in the last one is the reason).
-- **Live kits** (the rev74 copy of the database, 2026-11-26, read only): 298 of 2 898 kits wear a
-  tank (120 accounts) and 37 preset kits; none holds an item in the sixth pocket, so the load trims
-  nothing. Their held pockets: 17 none, 39 one, 237 two, 3 three, 2 four. A kit loses a container in
-  a match when held pockets + 1 + containers > 6 (two held pockets and four containers, three and
-  three, four and two).
-- A change of what a match computes: `simulation_changes.tsv`'s `next` row.
-
-## The lobby (part 1)
-
-- The kit's quick places, in order: the pockets, **the oxygen tank**, the artefact containers;
-  six places at most.
-- The tank's place: drawn as a quick slot holding the tank (its icon), locked as a container is
-  (no drop, no drag, no click: it is worn on the back, taken off there).
-- The pockets: those the exe gives, five at most with a tank (above). The containers:
-  `min(the kit's artefact slots, 6 - pockets - tank)`.
-- Every lobby count follows: Artifact Container's container comes after the tank, a declined
-  added pocket's red lock before Artifact Container's slot as before, the containers Tank
-  Container (445) and gear add after the tank.
-- `PaperDollBase.handleQuickSlots`, `ProfileSlot`; every doll that draws a kit draws it so.
-- With empty pockets the match can open more containers than the lobby draws (it counts the
-  pockets that hold an item, the lobby the pockets open), as before the tank; each has its key.
+- **The match:** exe patch 254 (`tank_place_026g.asm`, at 0x2FE82E in
+  quick_slot_to_inventory_slot) never counts the back slot (3), the one worn slot that can hold an
+  item of a quick kind (the tank). The six quick keys are the pockets that hold an item, then the
+  artefact containers (an empty one too), in every kit. No numbered key.
+- **The hud** (the owner, 2026-12-09: "it can be in the same place"): the worn tank has a cell of its
+  own, cell 6, after the quick keys' six, display only (no quick key uses it): its icon and air as
+  the game draws a quick cell, patch 180's Oxygen Rush blue (patch 77's activity), and the label of
+  "Use oxygen tank" (Z by default; the player's key, "Hold <key>" for a hold alone, nothing when
+  unbound, as a quick cell; `st_srp_tank_key`, `{USE_OXYGEN_TANK}`). The hud's list draws only the
+  cells that hold something, by number, so the tank is always last: after the occupied places,
+  and a seventh cell when all six are taken. How (`tank_place_026g.asm`): the game's cells are six
+  (update_quick_slot's caches at ui+1B5Ch + cell x 8 end at +1B8Ch, game_world's fields after
+  them), so at the loop's end (0x23B7B3) a worn tank is drawn through the loop's body as cell 6 and
+  update_quick_slot's entry (0x23A200) sends cell 6 to its copy with a cache of its own; without a
+  tank the cell is cleared once; clear_player (0x23B5CC) and initialize_match (0x234AB2) reset it
+  with the six. `check_tank_place_026g.py`'s `hud_cell` and `cell_key`.
+- **The tank's use:** "Use oxygen tank" (Options, Controls; patch 149's action 57h, default Z)
+  and the respawn start (patch 252) send one relayed command: bit 29 with bits 14..19 clear. On its
+  rising edge every game gives the worn tank its normal press (`artefact_carry`, oxygen_tank::action
+  0x33E3A0); the saved previous input keeps the edge through a world load. `tank-autostart.md`.
+- **The lobby:** the pockets, then the containers in the last free positions shown; no tank among
+  them and no number on it. The back slot shows the worn tank (#3273).
+- **Saved keys:** the tank's place code 7 is retired. An order that names it (saved by srp before,
+  or in an older recording's options) reads with that key naming no place (`quick_order`'s
+  `named`, the lobby's `QuickOrder.ofCode`); srp writes the order without it at its next save.
+- **Bots** never wear a tank (a backpack, `bm_back_1`); their key map is the same walk.
+- History: #3190 (2026-12-04) gave the tank a key only when pockets and containers left one; the
+  first nerf (2026-11-29) made it one of the six places. Both are gone.
 
 ## Numbers and order (part 2)
 
@@ -95,7 +91,7 @@ the worn tank and its containers, six at most, and every one has its key:
 
 The owner (2026-11-29), of moving pocket items alone: "Only pockets can be moved … yeah, this is
 not useful, the idea is to move them all around somehow". So every one of the six places (a
-pocket's item, the oxygen tank, each container) can be put on any of the six quick keys, and the
+pocket's item, each container; the oxygen tank was one until 2026-12-09) can be put on any of the six quick keys, and the
 match follows: the key shown is the key that uses it, the hud's cells in key order.
 
 ### What the player sees
@@ -133,23 +129,24 @@ match follows: the key shown is the key that uses it, the hud's cells in key ord
   No stored kit has one: the column's 0 (migration 28) is the default, the game's own order.
 - **A typed injection** (`srp-026g/crates/quick-order`, `quick_order::Order`): six keys, each a
   `Place` or none, no place twice; `Place` = `Pocket(Index)` (the kit's pocket, profile slot 13 +
-  index), `Tank`, `Container(Index)`; codes 1..6, 7, 8..13 (0 none); its number the codes in base
+  index), `Container(Index)`; codes 1..6, 8..13 (0 none; 7, the tank's until 2026-12-09, reads as
+  none); its number the codes in base
   14 (`code`), the match's bytes as nibbles (`nibbles`). Parsed once at each boundary (srp's
   request, srp's rows, the options' entry in srp, srp-validate's check and the exe), never
   checked again.
 - **What the keys use is one total rule over what the kit holds now** (`Order::keys(present)`,
-  `present` the places in the game's order: the pockets holding an item, the tank, the
+  `present` the places in the game's order: the pockets holding an item, then the
   containers): a key keeps the place it names while the kit has it; every other place, in that
   order, takes the first key no place has. So:
-  - an item taken out, the tank taken off: its key is left empty, no other key moves; put back,
+  - an item taken out: its key is left empty, no other key moves; put back,
     it has its key again (unless a new place took it meanwhile);
   - a container more (Tank Container, gear), an item put in an empty pocket, the match's trophy
     pocket, a container the match opens past the lobby's (empty pockets): the first free key;
   - the default order (no place named) is the game's: the places in order on keys 1 to 6.
   The stored order is never rewritten by a change of what the kit holds: only the pick does
   (`Order::picked`: the keys as they are now, the two keys' places exchanged, every present
-  place named). So the events: **pick** the one transition; **item added or removed, tank on or
-  off, container count** the rule; **kit copy, preset load** the value copied with the kit
+  place named). So the events: **pick** the one transition; **item added or removed, container
+  count** the rule; **kit copy, preset load** the value copied with the kit
   (`presets::snapshot`, `put_on`).
 - **The match's pockets**: srp packs a kit's pockets that hold an item to the first ones
   (`MatchKit::new`); `MatchKit::ordered` renames each named pocket to the one it is packed to, an
@@ -166,8 +163,8 @@ match follows: the key shown is the key that uses it, the hud's cells in key ord
   carries the game's own ordinals, so:
   - process_quick_slots (0x2D8D80), every other game, the match server and a replay play it as
     always: nothing of the match changes (no `simulation_changes.tsv` row, no world format);
-  - patch 149's item keys add the ordinal of the slot holding the type (the walk's), patch 252's
-    tank start the tank's ordinal, patch 78's chord reads ordinals as a quick key's: all after the
+  - patch 149's item keys add the ordinal of the slot holding the type (the walk's), patch 78's
+    chord reads ordinals as a quick key's (patch 252's tank command is bit 29 alone): all after the
     map, all still the walk's, all right with any order;
   - **the hud** (update_local_player_state 0x23B740): its loop draws cell n from ordinal n and ends
     at the walk's first 17h (0x23B79B). Patch 256's `code` hook there goes on to the cell's site

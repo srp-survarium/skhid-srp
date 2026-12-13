@@ -152,3 +152,120 @@ frustum_test_inexact:           ; the jump from 0xF2BC0: EAX the cuboid, [esp+4]
     push ebp
     mov ebp, [esp + 0Ch]
     jmp TEST_INEXACT_BACK
+
+; ---- the AVX2 variant (vostok::cpu, patch 293: the site jumps here when the
+; processor has AVX2 and the OS saves the YMM registers) ----
+; All six planes in one pass, lanes 0..5 of YMM registers (lanes 6, 7 count
+; for nothing): the same corners, the same products added in the same order
+; and the same ordered compares in every lane, so the same verdict in EAX.
+; VZEROUPPER before the return.
+
+%define AV_MIN_X 0              ; each min broadcast to eight lanes, then each
+%define AV_MIN_Y 32             ; (min xor max)
+%define AV_MIN_Z 64
+%define AV_DIF_X 96
+%define AV_DIF_Y 128
+%define AV_DIF_Z 160
+%define AV_HIGH 192             ; planes 4, 5 as the baseline lays them out: X, Y, Z, D, the bits
+%define AV_ROOM 272
+
+%macro corner8 3
+    vpslld %1, ymm6, 31 - (%2)
+    vpsrad %1, %1, 31
+    vandps %1, %1, [esp + AV_DIF_%3]
+    vxorps %1, %1, [esp + AV_MIN_%3]
+%endmacro
+
+%macro below8 1
+    corner8 ymm7, %1, X
+    vmulps ymm7, ymm7, ymm0
+    corner8 ymm1, %1 + 2, Z
+    vmulps ymm1, ymm1, ymm4
+    vaddps ymm7, ymm7, ymm1
+    corner8 ymm1, %1 + 1, Y
+    vmulps ymm1, ymm1, ymm2
+    vaddps ymm7, ymm7, ymm1
+    vaddps ymm7, ymm7, ymm5
+    vxorps xmm1, xmm1, xmm1
+    vcmpltps ymm7, ymm7, ymm1
+    vmovmskps ecx, ymm7
+%endmacro
+
+global frustum_test_inexact_avx2
+frustum_test_inexact_avx2:      ; the jump from 0xF2BC0: EAX the cuboid, [esp+4] the box
+    mov ecx, [eax + 10h]
+    or ecx, [eax + 24h]
+    or ecx, [eax + 38h]
+    or ecx, [eax + 4Ch]
+    or ecx, [eax + 60h]
+    or ecx, [eax + 74h]
+    test ecx, ~3Fh
+    jnz frustum_test_inexact.game
+    mov ecx, [esp + 4]          ; the box
+    mov edx, esp
+    sub esp, AV_ROOM + 28
+    and esp, -32
+%assign axis 0
+%rep 3
+    vbroadcastss ymm0, [ecx + 4 * axis]         ; min
+    vbroadcastss ymm1, [ecx + 4 * axis + 12]    ; max
+    vxorps ymm1, ymm1, ymm0
+    vmovaps [esp + AV_MIN_X + 32 * axis], ymm0
+    vmovaps [esp + AV_DIF_X + 32 * axis], ymm1
+%assign axis axis + 1
+%endrep
+    ; planes 4, 5 (lanes 2, 3: their y and d, bits 0), kept for the upper lanes
+    vmovups xmm0, [eax + 50h]
+    vmovups xmm1, [eax + 64h]
+    vunpcklps xmm3, xmm0, xmm1  ; x4 x5 y4 y5: X
+    vunpckhps xmm4, xmm0, xmm1  ; z4 z5 d4 d5: Z
+    vmovhlps xmm2, xmm3, xmm3   ; y4 y5: Y
+    vmovhlps xmm5, xmm4, xmm4   ; d4 d5: D
+    vmovd xmm6, [eax + 60h]
+    vmovd xmm1, [eax + 74h]
+    vpunpckldq xmm6, xmm6, xmm1 ; the bits
+    vmovaps [esp + AV_HIGH], xmm3
+    vmovaps [esp + AV_HIGH + 16], xmm2
+    vmovaps [esp + AV_HIGH + 32], xmm4
+    vmovaps [esp + AV_HIGH + 48], xmm5
+    vmovaps [esp + AV_HIGH + 64], xmm6
+    ; planes 0..3: X Y Z D across the lower lanes
+    vmovups xmm1, [eax]
+    vmovups xmm3, [eax + 14h]
+    vmovups xmm6, [eax + 28h]
+    vmovups xmm7, [eax + 3Ch]
+    vunpcklps xmm0, xmm1, xmm3  ; x0 x1 y0 y1
+    vunpckhps xmm4, xmm1, xmm3  ; z0 z1 d0 d1
+    vunpcklps xmm1, xmm6, xmm7  ; x2 x3 y2 y3
+    vunpckhps xmm3, xmm6, xmm7  ; z2 z3 d2 d3
+    vmovhlps xmm2, xmm1, xmm0   ; Y
+    vmovlhps xmm0, xmm0, xmm1   ; X
+    vmovhlps xmm5, xmm3, xmm4   ; D
+    vmovlhps xmm4, xmm4, xmm3   ; Z
+    vmovd xmm6, [eax + 10h]
+    vmovd xmm1, [eax + 24h]
+    vpunpckldq xmm6, xmm6, xmm1
+    vmovd xmm1, [eax + 38h]
+    vmovd xmm3, [eax + 4Ch]
+    vpunpckldq xmm1, xmm1, xmm3
+    vpunpcklqdq xmm6, xmm6, xmm1    ; the bits
+    vinsertf128 ymm0, ymm0, [esp + AV_HIGH], 1
+    vinsertf128 ymm2, ymm2, [esp + AV_HIGH + 16], 1
+    vinsertf128 ymm4, ymm4, [esp + AV_HIGH + 32], 1
+    vinsertf128 ymm5, ymm5, [esp + AV_HIGH + 48], 1
+    vinserti128 ymm6, ymm6, [esp + AV_HIGH + 64], 1
+    below8 0
+    test ecx, 3Fh
+    jnz .outside
+    below8 3
+    test ecx, 3Fh
+    mov eax, 1                  ; inside
+    jz .done
+    mov eax, 3                  ; intersect
+    jmp .done
+.outside:
+    mov eax, 2
+.done:
+    vzeroupper
+    mov esp, edx
+    ret 4

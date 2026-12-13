@@ -63,6 +63,15 @@ fn step(wanted: Option<Shot>, event: Event) -> (Option<Shot>, Option<Shot>) {
 
 static WANTED: GameCell<Option<Shot>> = GameCell::new(None);
 
+/// The pictures this process began to save (each a pause of the render
+/// thread: patch 285's readout leaves that frame out).
+static SAVES: GameCell<u32> = GameCell::new(0);
+
+/// How many pictures this process began to save, on the render thread.
+pub fn saves(thread: &Thread) -> u32 {
+    SAVES.get(thread)
+}
+
 /// The PNG's working memory (zeros: the arena's state, no file bytes).
 static WORK: Lock<png::Work> = Lock::new(png::Work::new());
 
@@ -199,7 +208,14 @@ pub fn write_png(thread: &Thread, picture: &Picture<'_>, file: &mut File) -> Res
     WORK.with(thread, |work| png::write(&Frame(picture), work, file))
 }
 
+/// Writes `picture` into `file` as a PNG with nothing compressed (a
+/// capture's, compressed afterwards outside the game).
+pub fn write_png_stored(thread: &Thread, picture: &Picture<'_>, file: &mut File) -> Result<(), Refusal> {
+    WORK.with(thread, |work| png::write_stored(&Frame(picture), work, file))
+}
+
 fn save(thread: &Thread, output: &Output<'_>) {
+    SAVES.set(thread, SAVES.get(thread).wrapping_add(1));
     let started = clock::milliseconds(thread);
     let picture = match output.read() {
         Ok(picture) => picture,

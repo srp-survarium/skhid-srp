@@ -18,7 +18,7 @@
 //! of the newest state (the frame's part, put back by the next frame's load) is not listed; a
 //! step that goes on from one is. At most [`PER_SECOND`] lines a second of game time, and
 //! [`PER_RUN`] in all; what is held back is counted in a line. It only reads: nothing the game
-//! computes changes, whether it is on or off, and off it is one test of a cell.
+//! computes changes, whether it is on or off, and off it costs a byte test at each site.
 
 #![forbid(unsafe_code)]
 
@@ -43,7 +43,7 @@ fn off_grid(time: u32) -> bool {
 
 /// How many lines may go out: a window of one second of game time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-struct Budget {
+pub(crate) struct Budget {
     /// The window's second (game time / 1000).
     second: u32,
     written: u16,
@@ -137,13 +137,24 @@ fn listed(tick: &Tick) -> bool {
 
 /// The log's state: not read yet, off, or on with its budget and the last load seen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Log {
+pub(crate) enum Log {
     Unread,
     Off,
     On { budget: Budget, last: Option<Load> },
 }
 
-static LOG: GameCell<Log> = GameCell::new(Log::Unread);
+use crate::vostok::sync_log_gate_Log as LOG;
+
+impl crate::vostok::GateState for Log {
+    const INACTIVE: Self = Self::Off;
+    const FIRST_CALL: Option<Self> = Some(Self::Unread);
+}
+
+// The simulation thread owns the log. Read the environment and write
+// lines outside the lock, then publish the outcome of that event.
+fn publish(thread: &Thread, log: Log) {
+    LOG.transition(thread, |_| (log, ()));
+}
 
 fn parse(value: Option<&[u8]>) -> Log {
     match value {
@@ -155,11 +166,11 @@ fn parse(value: Option<&[u8]>) -> Log {
 }
 
 fn state(thread: &Thread) -> Log {
-    match LOG.get(thread) {
+    match LOG.read(thread) {
         Log::Unread => {
             let mut value = [0u8; 8];
             let read = parse(environment(thread, VARIABLE, &mut value));
-            LOG.set(thread, read);
+            publish(thread, read);
             if let Log::On { .. } = read {
                 line(&[Text("sync log: on (SKHID_SYNC_LOG)")]);
             }
@@ -266,7 +277,7 @@ fn write_tick(tick: &Tick, phase: Phase, write: &mut impl FnMut(&[Piece<'_>])) {
 fn record(thread: &Thread, event: Event) {
     let log = state(thread);
     if let Log::On { .. } = log {
-        LOG.set(thread, take(log, event, line));
+        publish(thread, take(log, event, line));
     }
 }
 
@@ -300,7 +311,7 @@ pub fn on_world_load(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Log::On { budget, .. } = state(thread)
         && let Some(load) = Load::at(ctx)
     {
-        LOG.set(thread, Log::On { budget, last: Some(load) });
+        publish(thread, Log::On { budget, last: Some(load) });
         if load.kind == LoadKind::Server {
             record(thread, Event::ServerWorld(load.time));
         }

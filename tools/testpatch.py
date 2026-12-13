@@ -11,9 +11,16 @@ files that differ from what the setup's game mounts, in about a minute (a conten
                               run: when they differ from those of the newest earlier version
                               beside it, it is refused.
               <movie tree>    srp-026g/flash/<movie>: compiled (seconds), its code put into the
-                              setup's movie, whose graphics (the packs' icons) stay as they are
+                              setup's movie, whose graphics (the packs' icons) stay as they are;
+                              the tables movie.json derives from the game data (the lobby's: what
+                              each item can roll) made of the setup's game with the other inputs
               <file>=<path>   a file at <path> of resources.db, as it is; a .swf at flash_movies/
                               gives only its code, as a tree does
+              <texts folder>  srp-026g/client-patches/localization: the dictionaries built from its
+                              TSVs over the setup's (the localization edit, content_edit.py, with
+                              the gameplay configs whose numbers the texts take). A movie tree
+                              brings it along: a movie's texts are there, and new texts over old
+                              dictionaries show as "#st_srp_..." in the game
   --name    the patch's folder: <setup>/content-<name>-<n> (default: the first input's name)
   --exe     patch_026g.py of this tree into <setup>/game/binaries/x86/survarium_skhid.<name>.exe
             (seconds; never over one that runs), at --revision <n>, else the setup's
@@ -106,10 +113,12 @@ def edited(tree, paths):
     found = {}
     for name in edit_lists(tree):
         if name.endswith('.tsv'):
-            ce = build_content.own_content_edit()
-            read = ce.stats_paths(ce.stats_category(name), known)
+            read = build_content.table_paths(name, known)
         else:
-            read = build_content.edit_paths(json.loads((folder / name).read_text(encoding='utf-8')), known)
+            edits = json.loads((folder / name).read_text(encoding='utf-8'))
+            read = build_content.edit_paths(edits, known)
+            if 'localization' in edits:     # the configs of the texts' numbers: read, not laid on
+                read = set(read) - set(build_content.text_number_configs(known))
         for path in set(read) & set(paths):
             found.setdefault(path, []).append(name)
     return found
@@ -203,6 +212,39 @@ def game_data_bin():
     return ROOT / 'srp-026g' / 'target' / 'release' / 'srp-game-data'
 
 
+def lobby_tables_bin():
+    if os.environ.get('SRP_LOBBY_TABLES_BIN'):
+        return Path(os.environ['SRP_LOBBY_TABLES_BIN'])
+    run(['cargo', 'build', '--quiet', '--release', '-p', 'survarium', '--bin', 'srp-lobby-tables'], cwd=ROOT / 'srp-026g')
+    return ROOT / 'srp-026g' / 'target' / 'release' / 'srp-lobby-tables'
+
+
+def derived(tree, setup, files, work):
+    """The folder of a movie tree's derived tables (movie.json `derived`, flash_tree.derived_tables), made
+    of the game the setup mounts with the inputs' gameplay/, localization/ and game_materials/ files over it, and the
+    names of the projects they make (the maps the rooms show; the armour
+    sets go by the pieces' names and a set's own name is a text), as release/build-content makes them of
+    what it builds (srp-lobby-tables); None for a tree that has none."""
+    import flash_tree
+    if not flash_tree.load(tree).get('derived'):
+        return None
+    over, out = work / f'derived-files-{tree.name}', work / f'derived-{tree.name}'
+    over.mkdir()
+    for path, data in files.items():
+        if path.startswith(('gameplay/', 'localization/', 'game_materials/')):
+            (over / path).parent.mkdir(parents=True, exist_ok=True)
+            if isinstance(data, Path):
+                shutil.copyfile(data, over / path)
+            else:
+                (over / path).write_bytes(data)
+        elif path.startswith('projects/') and path.endswith('/client_project'):
+            # a project the inputs make: srp-lobby-tables reads its name only (the maps the game has)
+            (over / path).parent.mkdir(parents=True, exist_ok=True)
+            (over / path).write_bytes(b'')
+    run([lobby_tables_bin(), *setup.layers, '--dir', over, '--out', out])
+    return out
+
+
 def setup_file(bin, setup, path, out):
     """The file the setup's game mounts at `path`, or None."""
     try:
@@ -219,6 +261,12 @@ def gather(inputs, setup, bin, work):
     files (against its earlier version beside it)."""
     import flash_tree
     files, from_packs = {}, {}
+    # the movie trees last: their derived tables are made of the game with the other inputs over it
+    inputs = sorted(inputs, key=lambda given: '=' not in given and (Path(given) / 'movie.json').is_file())
+    # the texts: given, or brought along by a movie tree (built once, before the movies)
+    texts, inputs = with_texts(inputs)
+    if texts:
+        files.update(dictionaries(setup, bin, work))
     for i, given in enumerate(inputs):
         if '=' in given:
             source, path = given.split('=', 1)
@@ -253,13 +301,43 @@ def gather(inputs, setup, bin, work):
                 (work / f'donor-{i}-{j}' / donor_spec['movie']).rename(originals / f'{digest}.swf')
             original = work / f'original-{i}' / spec['movie']
             tools = Path(os.environ.get('SKHID_FLASH_TOOLS') or main_checkout() / 'private' / 'actionscript' / 'tools.json')
-            built = flash_tree.build(tree, original, tools, originals=originals)
+            built = flash_tree.build(tree, original, tools, originals=originals,
+                                     derived=derived(tree, setup, files, work))
             current = setup_file(bin, setup, spec['movie'], work / f'current-{i}')
             donor_tags = flash_tree.donors(tree, original.read_bytes(), originals)
             files[spec['movie']] = code_into(current, built, tree, donor_tags) if current else built
         else:
             raise Refused(f'{given}: neither a pack folder (pack.json), a movie tree (movie.json) nor <file>=<path>')
     return files, from_packs
+
+
+TEXTS = ROOT / 'srp-026g' / 'client-patches' / 'localization'
+
+
+def with_texts(inputs):
+    """Whether the dictionaries are built (the texts folder given, or a movie tree, whose texts are
+    there), and the other inputs."""
+    texts = lambda given: '=' not in given and Path(given).resolve() == TEXTS.resolve()
+    movie = lambda given: '=' not in given and (Path(given) / 'movie.json').is_file()
+    rest = [given for given in inputs if not texts(given)]
+    return len(rest) < len(inputs) or any(movie(given) for given in rest), rest
+
+
+def dictionaries(setup, bin, work):
+    """{path: file} of the dictionaries this tree's texts (TEXTS) make over the setup's: the
+    localization edit (content_edit.py) over the setup's localization/ files and the gameplay configs
+    whose numbers fill the texts (what build-content gives it, build_content.edit_paths)."""
+    import build_content
+    edit = {'localization': str(TEXTS)}
+    known = [line.split('\t')[0] for line in run([bin, 'files', *setup.layers]).splitlines() if line]
+    read = sorted(build_content.edit_paths(edit, known))
+    (work / 'texts-paths.txt').write_text(''.join(f'{p}\n' for p in read))
+    live, out = work / 'texts-live', work / 'texts-out'
+    run([bin, 'get', *setup.layers, '--out', live, '--paths', work / 'texts-paths.txt'])
+    (work / 'texts-edit.json').write_text(json.dumps(edit))
+    run([sys.executable, '-I', ROOT / 'srp-026g' / 'scripts' / 'content-edit' / 'content_edit.py',
+         work / 'texts-edit.json', live, out])
+    return {p.relative_to(out).as_posix(): p for p in sorted((out / 'localization').rglob('*')) if p.is_file()}
 
 
 def main_checkout():

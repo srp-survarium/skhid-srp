@@ -432,7 +432,7 @@ The native respawn rule (91) keeps its points and its spawn; four things are ask
   play, the camera is theirs, and a client that builds an input anyway would move.
 - **The patch drops every input in the simulation** while `Rule::frozen()` (`Round::Countdown`).
   PROVEN, `base_player::apply_new_input` 0x2D86E0 (each player's node, at his input's time): an
-  input the same as the stored one (+330h the mask, +32Ch the rotation's two halves) or of a dead
+  input with the stored mask (+330h) and no turn (both its halves 0.0) or of a dead
   player leaves at once (0x2D86F5, 0x2D8741 to the common epilogue 0x2D8A06) and nothing of the
   player changes; so an input not applied is the native "nothing new". The site is patch 78's
   `carry.input` (0x2D86E0, the entry, before its early returns), whose handler already asks this
@@ -775,9 +775,10 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
     0x25F335..0x25F387) and stop by `remove_particle_system` 0x229D0 (0x25ECC6). `game_world.
     deactivate` (order 3) takes all of it out of the scene.
   - The glow: drawn by each game for itself, never in the simulation (second test, below): the
-    config's `item.carrier_particle` (on the carrier's body, +40Ch, for the others) and
-    `item.carrier_particle_fp` (at his camera, +44Ch, in his own game), both or neither, asked in the
-    assets' query and moved each frame (`update_particle_system_instance` 0x22B30).
+    config's `item.carrier_particle` (for the others) and `item.carrier_particle_fp` (in his own
+    game), both or neither, asked in the assets' query, played on the carrier's body and moved each
+    frame (`update_particle_system_instance` 0x22B30); the body as below ("After the live report
+    (2026-12-07)").
   - The announcer (above): the line for the viewer's team (own or enemy), none without a team or
     for a removal; a running line freed first.
   - The mark: `player_icons.carrier_mark` at 0x1F2D8B (the record's `cmp [edx+178h],0`, 7 bytes):
@@ -802,6 +803,23 @@ The code is `client_patch.md` "Artifact Hunt (patch 171)"; checked by `check_art
   (the place dword the game's, the events pointer's upper bytes; it fails with the old handler:
   the carrier kept, then a delivery at his base); the rule's test
   `a_carrier_who_leaves_and_comes_back_comes_back_without_it`.
+- **After the live report (2026-12-07, revision 88):** the owner: "in Artifact Hunt mode the effect
+  of carrying an artefact is on the ground, but should be on the character's body". The cause, as
+  Freeze Tag's first frozen glow (freeze-tag.md, "The frozen glow"): every emitter of
+  `fx/artifacts/human_wood_shine` is body-shaped (an animated domain: `up` on the spine and upper
+  legs, `up_light` on the whole body, `flow` on the front of the chest; pack artefact-hunt@5), and
+  such an emitter takes its points from the bones of the skeleton the play is given. Patch 171
+  played it with two empty attachments (`Bones::NONE`) at the body's matrix (+40Ch, whose
+  translation is his feet, +43Ch), so every emitter started at his feet, and the first-person twin
+  at the camera's matrix (+44Ch) the same way. The stock presenter plays a particle effect on a
+  player at +40Ch with his hit model (+498h) and model (+F290h) as `play_particle_system`'s
+  (0x22660) last two arguments (`particle_game_effect_presenter::play_effect` 0x2AC290:
+  0x2AC291..0x2AC2FB), for the third-person and the first-person presenters alike (artefacts.md:
+  the first-person presenter plays a glow's `_fp` twin on the carrier's own body model). Now both
+  are played so: at his transform with his hit model and model, so the glow follows his bones
+  (moving, crouching), and played again when the place's player object changes (`CarrierId`).
+  Death and leaving drop the artefact, so the glow ends there as before. `check_artefact_hunt_026g.py`
+  case 15 checks the play's two attachments (the spawner's idle and spawn particles: none).
 - **Otherwise than above:**
   - the rule object's layout: tdm's slot 12 (0x267820, it writes +118h) is kept, so the blackboard is
     at +118h, the tick delegate at +120h, the core at +138h, the game at +13Ch (0x140 bytes);
@@ -1018,8 +1036,8 @@ re-simulation undoes: Research has the same exposure.
   destroyed", and the end's won, lost or draw. A round's restart has no message (0.46c2's none: the
   hud's "Round restarts in" is its only word). 0.46c2's third argument (its enemy flag, LIKELY a
   colour) has no place in 0.26g's call; the hud movie has no `show_game_message`.
-- **The welcome:** a handler in the chain `game_world_ui.welcome` 0x23B36A (orders 0 and 1 taken),
-  `st_start_match_welcome_message_13`, 6000 ms, as Free for All's.
+- **The welcome:** the one start line of srp's modes at `game_world_ui.welcome` 0x23B36A
+  (`mode_welcome.rs`, `Welcome::ArtefactHunt`): `st_start_match_welcome_message_13`, 6000 ms, as Free for All's.
 - **The announcer.** 0.26g has none (no `sound_notifications`, no `vo/` string in the exe) and no
   voice language, only the text's. The seven lines are sound collections (class 258, 0.26g's
   `sound_collection_cook`, its class 102h at 0x5F4A3) asked once with `vostok::resources::

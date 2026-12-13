@@ -7,3 +7,8 @@ patch = 182
 [[hook]]
 site = "streaming.no_slot"
 handler = "on_no_slot"
+
+# process_streaming before a batch is given slots: the lobby's slots let go after a match's connect
+[[hook]]
+site = "streaming.batch"
+handler = "on_batch"

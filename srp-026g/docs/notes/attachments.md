@@ -281,12 +281,12 @@ changes for them):
   content does not use it, and the client needs nothing else.
 - **Built-in suppressors.** The VSK-94 and its premium use the donor suppressor that matches
   their original meshes within 1.5 mm. Its rail takes the bracket for their clamp grips.
-  The 9A-91, KRISS Vector, both SR-3Ms, both suppressed MP7s and both VSK-94s keep their factory
+  The 9A-91, KRISS Vector, both SR-3Ms, the three MP7s and both VSK-94s keep their factory
   silencer with an empty muzzle slot, including when a grip or an optic is fitted. A fitted
   muzzle replaces it.
 - **Factory muzzle sounds.** A fitted device adds `data/srp_muzzle`. If its weapon declares
   `data/srp_muzzle_shot`, the item cook changes the first composite shot in both views before
-  publishing the private loadout config (0x2F1FD3). All eight factory-silenced guns use their donor's suppressed mix by
+  publishing the private loadout config (0x2F1FD3). All nine factory-silenced guns use their donor's suppressed mix by
   default. Replacing the muzzle selects the donor's normal mix for both shooter and observers.
   The firing lists and their source recordings are described in [Gun sounds](gun-sounds.md).
 - **A gun with a default optic.** The game draws that optic itself (the scope item
@@ -518,8 +518,8 @@ Not done:
    stacked under the scope on the Attachments page in armour's three decal places, only the kinds
    the weapon takes. What goes on a weapon is the items dictionary's `items_compatibility` pairs of
    all three kinds (`UpgradeWindow.attachmentPairs`); a pair's kind is the shop's scope range or
-   `survarium.data.ModuleKinds`, the table `ids.py --movie` writes from `ids.tsv` (check
-   `module-kinds`). A muzzle device and a grip that do not go together are refused by the server
+   `survarium.data.ModuleKinds`, the table `ids.py` makes of `ids.tsv` at every build of the movie
+   (movie.json `made`). A muzzle device and a grip that do not go together are refused by the server
    with their own text (`st_srp_attach_unfit`), and the slot shows what the weapon holds again at
    the account's update. An account's load checks each record's slot, not yet the pair the weapon
    holds.
@@ -651,7 +651,9 @@ sees it, after the item's modifications)
   the SV-98 564, the Remington 700 563, the Neosteads 562 and 560, the Mosin 560). Patch 161 makes
   it 64 KB (`ITEM_CONFIG_ARENAS`), so the check stays as it is and a kit's adds have 48 KB on top.
   A game without that patch must not be given a fitted gun of those six (one supported client
-  version: the release ships both).
+  version: the release ships both). Since the wall penetration rolls every weapon config holds
+  `parameters/srp_wall_pierce` (weapon-rolls.md): one entry more each, the bound 566 (the Remington 700
+  premium), inside the 64 KB.
 
 **The servers' one fit check** (`survarium::v026g::weapon_modules`, core-only)
 
@@ -719,10 +721,9 @@ Unfit::NoGun | Unfit::Refused(Refusal)    Refusal is resolve's own: NoFit, NoSlo
   lane's legacy pairs. Being built on the branch `feat/attachments-pack2` and the porter's
   `feat/attachments-069d`. Table version 3 (`plane_slot`, "Not done" 7) comes with the version
   after it, or with this one if it is ready first.
-- **The remodel bodies' camouflage masks** are made inside the attachments pack, by the mask maker
-  main has today over `scripts/remodel-069/camo.tsv`: every gun gets a remodel body, so without them
-  every owned camouflage would change with this PR. The one-rule masks of #2314 (parked) remake them
-  when that lands, as every other gun's. Open until the next pack version is built.
+- **The remodel bodies' camouflage masks** are made inside the attachments pack by
+  `scripts/weapon-camo/weapon_camo.py`: the whole gun painted but the parts a fit replaces and the
+  cartridges (`weapon-camo.md`, since weapon-modules@21).
 
 **Who owns which file**
 

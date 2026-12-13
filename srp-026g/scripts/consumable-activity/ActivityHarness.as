@@ -172,30 +172,34 @@ package {
     case 300: check("45",false); normal = slots.slots_list.getRendererAt(0).count_timer.textColor; normalFilters = slots.slots_list.getRendererAt(0).count_timer.filters; if(normal == BOOST_TEXT) failures.push("the countdown is blue already"); if(normalFilters.length == 0) failures.push("the countdown has no shadow"); slots.setActivity(1,4,0,0); break;
     case 310: check("45",false); timerColour(BOOST_TEXT); slots.fillSlot(tank(44)); break;
     case 320: check("44",false); timerColour(BOOST_TEXT); slots.setActivity(1,0,0,0); break;
-    case 330: check("44",false); timerColour(normal); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,0,7); break;
+    case 330: check("44",false); timerColour(normal); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,0,7,1000000); break;
     case 340:
      if(slots.slots_list.getRendererAt(0).count.text != "100%") failures.push("fresh artifact power");
-     slots.setActivity(1,5,1,7); break;
+     slots.setActivity(1,5,1,7,800000); break;
     // The use is paid at the press: while the copy is active, the power it fires with.
     case 341:
      if(slots.slots_list.getRendererAt(0).count.text != "100%") failures.push("wear switch while active");
      check("12",false);
      var cooling:Object = item(1,true,true); cooling.cooldown = 50; cooling.timer = 0; slots.fillSlot(cooling);
-     slots.setActivity(1,5,1,7); break;
+     slots.setActivity(1,5,1,7,800000); break;
     case 342:
      var label:Object = slots.slots_list.getRendererAt(0).count;
      if(label.textWidth + 4 > label.width || label.numLines != 1) failures.push("clipped wear label: " + label.textWidth + " / " + label.width + ", " + label.numLines + " lines");
      // plain ASCII: the cell's Open Sans Condensed Bold has no U+2192
      if(label.text != "100% -> 80%") failures.push("wear transition on cooldown");
      if(label.x < 0 || label.x + label.width > 78) failures.push("wear label outside its cell: " + label.x + " + " + label.width);
-     check("",true); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,4,9); break;
+     check("",true); slots.fillSlot(item(1,true,true)); slots.setActivity(1,5,4,9,409600); break;
     case 350:
      if(slots.slots_list.getRendererAt(0).count.text != "41%") failures.push("replacement artifact power");
-     slots.setActivity(1,6,4,9); break;
+     slots.setActivity(1,6,4,9,656100); break;
     // Phase 6: its holder carries the Artifact-master, 90% kept per use.
     case 352:
      if(slots.slots_list.getRendererAt(0).count.text != "66%") failures.push("Artifact-master power");
-     slots.setActivity(1,5,21,8); break;
+     slots.setActivity(1,6,4,9,700000); break;
+    // Restoring (patch 109): the same uses, the power climbing towards the next.
+    case 353:
+     if(slots.slots_list.getRendererAt(0).count.text != "70%") failures.push("restoring artifact power");
+     slots.setActivity(1,5,21,8,9223); break;
     case 355:
      if(slots.slots_list.getRendererAt(0).count.text != "<1%") failures.push("low artifact power");
      slots.setActivity(1,0,0,0); slots.fillSlot(item(2,true)); break;

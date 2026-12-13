@@ -6,7 +6,8 @@
 use std::collections::HashSet;
 use survarium::v026g::game_data::{TEST_RACKET_ONLY, TEST_TWISTS_ONLY};
 use survarium::v026g::maps::MapId;
-use survarium::v026g::twist::{Armed, LobbyMode, OpenPlay, Twist};
+use survarium::v026g::roulette::Band;
+use survarium::v026g::twist::{self, Armed, LobbyMode, OpenPlay, Pick, Twist};
 
 use super::*;
 use crate::v026g::MatchSetup;
@@ -157,39 +158,16 @@ fn a_full_room_plays_a_free_for_all_with_every_member() {
     assert_eq!(world.core.rooms.get(key).unwrap().in_match, accounts(&world, &members));
 }
 
-/// A room with bots (8 a team) fills a free-for-all with the server's bots
-/// as a match of two teams: its two members and fourteen bots. Here its maps
-/// have a bots' map file; the release's have none, so no room with bots
-/// holds one (`ffa.md`).
+/// A room with bots holds no free-for-all, even with its maps named as bots'
+/// maps: the server's bots play none (the match server refuses them in one),
+/// so the lobby takes no such map into a room with bots (`pvb::bots_play`).
 #[test]
-fn a_room_with_bots_fills_a_free_for_all_as_a_match_of_two_teams() {
-    use survarium::v026g::lobby::rooms::ROOM_CREATE_BOTS;
-
+fn a_room_with_bots_holds_no_free_for_all() {
     let mut world = free_for_all_world();
     world.core.settings.pvb.enabled = true;
     world.core.settings.pvb.bot_maps = free_for_alls();
-    let alice = world.connect("Alice");
-    rows(&mut world, alice, ROOM_PIN_BASE + 1234, 1);
-    let made = rows(&mut world, alice, ROOM_CREATE_BOTS, 1);
-    assert_eq!(header(&made)[1], "R", "{made:?}");
-    let key: u32 = header(&made)[KEY].parse().unwrap();
-    assert!(world.core.rooms.get(key).unwrap().with_bots());
-    let bob = world.connect("Bob");
-    rows(&mut world, bob, ROOM_PIN_BASE + 1234, 1);
-    rows(&mut world, bob, ROOM_JOIN_BASE + key, 1);
-    world.take(alice);
-    world.take(bob);
-    let (ticket, _) = sent_to_match(&press_start(&mut world, alice)).expect("a match");
-    assert_eq!(sent_to_match(&world.take(bob)).map(|(id, _)| id), Some(ticket));
-    let setup = last_setup(&world);
-    assert_eq!(setup.players.len(), 16);
-    assert_eq!(seated(&setup), accounts(&world, &[alice, bob]));
-    let bots = setup.players.iter().filter(|player| player.driven).count();
-    assert_eq!(bots, 14);
-    // The members first, the bots after them.
-    assert!(setup.players[..2].iter().all(|player| !player.driven));
-    use session::v026g::match_kind::{BotsFrom, MatchKind};
-    assert_eq!(setup.kind, MatchKind::WithBots(BotsFrom::Room));
+    assert!(!world.core.settings.pvb.bot_maps.is_empty());
+    assert!(world.core.settings.pvb.bot_maps_ready().is_empty());
 }
 
 /// A private room's owner starts a free-for-all alone: a match of one, the
@@ -427,11 +405,41 @@ fn the_lobbys_own_room_is_always_there_and_only_joined() {
 
     let joined = rows(&mut world, bob, ROOM_JOIN_BASE + own, 1);
     assert_eq!(header(&joined)[KEY], own.to_string(), "{joined:?}");
-    let offered = cards(&joined);
-    assert_eq!(offered.len(), session::v026g::rooms::CARDS, "{joined:?}");
-    for card in offered {
-        assert_eq!(maps::map_mode(card).map(|map| map.mode), Some(maps::GameMode::FreeForAll));
-    }
+    // Every free-for-all version once (the owner's of 2026-12-08: "so all FFA modes are always
+    // there"), in the wiki's order: plain first, then as `twist::versions_in_order`.
+    let modes: Vec<u8> = joined
+        .iter()
+        .filter(|row| row.starts_with("C;"))
+        .map(|row| row.split(';').nth(5).unwrap().parse().unwrap())
+        .collect();
+    let place = |number: u8| {
+        twist::versions_in_order().iter().position(|&pick| {
+            let numbers: Vec<LobbyMode> = match pick {
+                Pick::Plain => vec![LobbyMode::Plain(maps::GameMode::FreeForAll)],
+                Pick::ArmsRace => vec![LobbyMode::Plain(maps::GameMode::ArmsRace)],
+                Pick::CatchTheBattery => vec![LobbyMode::Plain(maps::GameMode::CatchTheBattery)],
+                Pick::Racket => vec![LobbyMode::Racket],
+                Pick::Roulette => [Band::Low, Band::Mid, Band::High].map(LobbyMode::Roulette).to_vec(),
+                Pick::Pistols => vec![LobbyMode::Pistols],
+                Pick::Cowboy(variation) => vec![LobbyMode::Cowboy(variation)],
+            };
+            numbers.iter().any(|mode| mode.number() == number)
+        })
+    };
+    let places: Vec<usize> = modes.iter().map(|&mode| place(mode).expect("a free-for-all version")).collect();
+    assert!(places.len() >= 6 && places.len() <= twist::SHARES.len(), "{joined:?}");
+    assert_eq!(places[0], 0, "plain first: {joined:?}");
+    assert!(places.windows(2).all(|pair| pair[0] < pair[1]), "the wiki's order, each once: {joined:?}");
+    let shown: HashSet<_> = cards(&joined)
+        .into_iter()
+        .map(|id| maps::map_mode(id).expect("a map").place())
+        .collect();
+    assert_eq!(shown.len(), places.len(), "no map twice: {joined:?}");
+    // A vote on its last card, past the four of another room's.
+    let last = u32::try_from(places.len() - 1).unwrap();
+    let voted = rows(&mut world, bob, ROOM_VOTE_BASE + last, 1);
+    let mine: Vec<&String> = voted.iter().filter(|row| row.starts_with("C;")).collect();
+    assert!(mine[places.len() - 1].split(';').nth(4) == Some("1"), "{voted:?}");
 
     rows(&mut world, bob, ROOM_LEAVE, 1);
     world.advance(Duration::from_secs(1));

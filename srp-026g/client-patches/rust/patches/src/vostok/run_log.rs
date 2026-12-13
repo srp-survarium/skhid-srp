@@ -11,7 +11,9 @@
 //!   `Survarium_<user>.2026-11-15_14-03-07.log` and the
 //!   patches' `srp_patches.2026-11-15_14-03-07.log`, both in `game\logs`.
 //! - A name of a stamp is never taken twice: a further file is past the
-//!   highest the stamp has ([`Kind::next_name`]).
+//!   highest the stamp has ([`Kind::next_name`]). A log another program
+//!   opens (the engine's) has its file made when it is named
+//!   ([`Kind::claim_next_name`]), so a game started in the same second sees it.
 //! - Deletion goes by the files' last writes, the least recent first (not
 //!   by the stamps: a clock set back), never a file of the running run's
 //!   stamp, past one Windows does not delete ([`Kind::prune`]).
@@ -27,7 +29,7 @@ use core::sync::atomic::{AtomicU32, Ordering};
 
 use super::clock::{FileTime, LocalTime};
 use super::context::Context;
-use super::files::{self, Find, FindData, Path};
+use super::files::{self, File, Find, FindData, Path};
 use super::hook::Thread;
 use crate::raw;
 
@@ -263,6 +265,9 @@ impl<'a> Kind<'a> {
     /// game's working folder (the exe's, `game\binaries\x86`).
     pub const PATCHES: Kind<'static> = Kind { folder: Kind::LOGS, stem: b"srp_patches" };
 
+    /// Patch 286's measurements, a file a match (`srp_perf.<its start>.log`), in the same folder.
+    pub const PERF: Kind<'static> = Kind { folder: Kind::LOGS, stem: b"srp_perf" };
+
     /// `game\logs`, from the working folder, with its separator.
     const LOGS: &'static [u8] = b"..\\..\\logs\\";
 
@@ -368,6 +373,32 @@ impl<'a> Kind<'a> {
             }
             seq = seq.next()?;
         }
+    }
+
+    /// A new file of the kind for `stamp`, made: its folder made, the kind's
+    /// oldest deleted past its limits ([`Kind::prune`]), the next name of the
+    /// stamp taken; None when no name is free or Windows makes no file.
+    pub fn create_next(&self, stamp: Stamp) -> Option<files::File> {
+        self.make_folder();
+        self.prune(stamp);
+        let name = self.next_name(stamp)?;
+        files::File::create_always(name.path()?)
+    }
+
+    /// Reserve an empty log for the engine to reopen. If a second client took
+    /// the name during the directory walk, try the next one. Stop on a failure
+    /// that left the name free, such as a read-only directory.
+    pub fn claim_next_name(&self, stamp: Stamp) -> Option<Name> {
+        for _ in Seq::FIRST.0..=Seq::LAST.0 {
+            let name = self.next_name(stamp)?;
+            if File::create_new(name.path()?).is_some() {
+                return Some(name);
+            }
+            if !exists(&name) {
+                return None;
+            }
+        }
+        None
     }
 
     /// The kind's files deleted, the least recently written first, while

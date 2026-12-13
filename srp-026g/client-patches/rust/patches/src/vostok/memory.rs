@@ -94,14 +94,14 @@ pub(crate) fn all_readable(start: usize, end: usize) -> bool {
 }
 
 /// One arena of the engine's list.
-struct Record {
+pub(super) struct Record {
     record: raw::ArenaRecord,
     start: usize,
     end: usize,
 }
 
 impl Record {
-    fn of(record: raw::ArenaRecord) -> Record {
+    pub(super) fn of(record: raw::ArenaRecord) -> Record {
         // SAFETY: a record of the engine's list (from its begin to its
         // end), which only grows at the start: plain words.
         let (low, high, start) = unsafe { (read(record.arena_size_low()), read(record.arena_size_high()), read(record.arena_start())) };
@@ -114,7 +114,7 @@ impl Record {
         self.end.saturating_sub(self.start) as u32
     }
 
-    fn name(&self) -> Name {
+    pub(super) fn name(&self) -> Name {
         let mut bytes = [0u8; NAME];
         // SAFETY: the record's name, a C string of the image (.rdata):
         // read up to its NUL, at most NAME bytes.
@@ -695,6 +695,46 @@ impl PooledBuffer {
         // inside the hook.
         unsafe { content(self.pool, self.stride, self.data, self.bytes) }
     }
+}
+
+/// At `pool_upload.commit` (hw_buffer_pool_chunk::allocate_range's commit,
+/// its range taken and the pool's lock held): the bytes go into the range
+/// with one UpdateSubresource of the chunk's buffer, the chunk marked
+/// changed as the game marks it. The game instead copied the whole chunk
+/// (1 or 4 MiB) into the pool's staging buffer, mapped it, which waits for
+/// the GPU, wrote the bytes there and copied it all back. False (the game's
+/// copy to run) when the chunk's buffer or the device is not there.
+pub fn upload_range(ctx: &Context<'_>) -> bool {
+    // SAFETY: the context is this site's: EBP the range just pushed onto the
+    // chunk (EBX), allocate_range's frame (ESP) with the bytes to copy and
+    // their count, alive for the call; the range lies inside the chunk's
+    // buffer (allocate_range fitted it), last = first + bytes - 1. The
+    // immediate context is the one the game's copy uses here, on this
+    // thread, under the pool's lock. The box is the range's bytes; a
+    // buffer of usage DEFAULT (the chunk's, its constructor 0x3D3CD8) takes
+    // UpdateSubresource of part of it, which copies `data` before returning.
+    unsafe {
+        let (Some(range), Some(chunk), Some(frame)) = (
+            raw::site::pool_upload_commit::range(ctx),
+            raw::site::pool_upload_commit::chunk(ctx),
+            raw::site::pool_upload_commit::frame(ctx),
+        ) else {
+            return false;
+        };
+        let Some(buffer) = chunk.buffer() else { return false };
+        let Some(context) = raw::image::device_global().device().and_then(|device| device.context()) else {
+            return false;
+        };
+        let (first, bytes, data) = (read(range.first()), read(frame.bytes()), frame.data());
+        if data.is_null() || bytes == 0 {
+            return false;
+        }
+        // D3D11_BOX: left, top, front, right, bottom, back.
+        let region: [u32; 6] = [first, 0, 0, first + bytes, 1, 1];
+        raw::engine_context_update_subresource(Some(context), Some(buffer), 0, region.as_ptr().cast(), data.cast(), 0, 0);
+        chunk.changed().write_volatile(1);
+    }
+    true
 }
 
 /// A range a buffer gives back (`geometry_share.deallocate`).

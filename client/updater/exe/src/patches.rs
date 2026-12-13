@@ -41,6 +41,7 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+use updater_logic::base::Base;
 use updater_logic::checked::{Identity, Record, parse_record, write_record};
 use updater_logic::download::{Action, Decision, Event, Failure, Mirrors};
 use updater_logic::file_error::Stop;
@@ -53,6 +54,7 @@ use updater_logic::pipe::{FileOf, ToLauncher, state, step};
 use updater_logic::problem::{self, Fault};
 use updater_logic::progress::{Bar, Step};
 use updater_logic::sha256::to_hex;
+use updater_logic::route::SiteRoute;
 use updater_logic::url::Url;
 use windows_sys::Win32::Foundation::{
     ERROR_ACCESS_DENIED, ERROR_DISK_FULL, ERROR_HANDLE_DISK_FULL, ERROR_LOCK_VIOLATION,
@@ -332,6 +334,7 @@ fn numbers(list: &List) -> Vec<u8> {
 /// for the player) unless the last run ended with every patch in place and
 /// the folder still is so.
 pub fn ready(layout: &Layout) -> Result<(), String> {
+    crate::base::ready(layout)?;
     let mut record = read_record(layout, Look::Quick);
     match kept_in_place(layout, None, &mut record, Look::Quick) {
         Ok(()) => {
@@ -460,6 +463,8 @@ fn file_fail(path: &str, code: Code, what: &str) -> Fail {
 struct Run<'a> {
     session: &'a mut Session,
     layout: &'a Layout,
+    /// The run's route to the update server, which a request to it goes by.
+    site: &'a SiteRoute,
     /// Where the list comes from: the server, or the list built into this
     /// updater ([`built_in`]) when the server could not be reached.
     source: Source<'a>,
@@ -478,11 +483,18 @@ impl Run<'_> {
         let server = match &self.source {
             Source::Server(server) => *server,
             Source::BuiltIn(list) | Source::Torrent(list) => return Ok(list.clone()),
+            Source::Base(base) => return Ok(base.patches.clone()),
+        };
+        // Over a base (`crate::base`) the server gives its list only to who
+        // names that base: the patches go over it and no other db.
+        let path = match crate::base::named(self.layout) {
+            Ok(Some(base)) => format!("/patches?base={}", base.revision),
+            _ => String::from("/patches"),
         };
         let mut last = String::new();
         for attempt in 1..=LIST_TRIES {
             let session = &mut *self.session;
-            let result = http::get(server, "/patches", MAX_LIST, &mut |_, _| session.pump());
+            let result = http::get(self.site, server, &path, MAX_LIST, &mut |_, _| session.pump());
             self.session.reached(server, result.as_ref().map(|_| ()));
             let error = match result {
                 Ok(body) => {
@@ -728,6 +740,7 @@ impl Run<'_> {
         let session = &mut *self.session;
         let saved = http::get_file_into(
             &output,
+            self.site,
             &address.url,
             from,
             MAX_PATCH,
@@ -1002,10 +1015,13 @@ impl Run<'_> {
         }
         let server = match &self.source {
             Source::Server(server) => Some(*server),
-            Source::Torrent(_) | Source::BuiltIn(_) => None,
+            Source::Torrent(_) | Source::BuiltIn(_) | Source::Base(_) => None,
         };
         let asked = server.and_then(|server| self.sizes(server));
-        let built = built_in_sizes();
+        let built = match &self.source {
+            Source::Base(base) => base.sizes.clone(),
+            _ => built_in_sizes(),
+        };
         let size = |patch: &Patch| asked.as_ref().and_then(|sizes| sizes.of(patch)).or_else(|| built.of(patch));
         let step = Step::new(files.iter().zip(&given).map(|(fetch, given)| {
             if *given {
@@ -1040,7 +1056,7 @@ impl Run<'_> {
     /// trouble.
     fn sizes(&mut self, server: &Url) -> Option<Sizes> {
         let session = &mut *self.session;
-        let error = match http::get_briefly(server, "/patch-sizes", MAX_SIZES, &mut |_, _| session.pump()) {
+        let error = match http::get_briefly(self.site, server, "/patch-sizes", MAX_SIZES, &mut |_, _| session.pump()) {
             Ok(body) => match parse_sizes(&body) {
                 Ok(sizes) => return Some(sizes),
                 Err(error) => format!("not an answer ({error:?})"),
@@ -1148,10 +1164,12 @@ impl Run<'_> {
         // may be newer than this updater (one restored from an old archive,
         // or the .bat's install, which keeps the updater it has) and need
         // patches this list does not name. Nor is it kept as the server's.
-        let built_in = matches!(self.source, Source::BuiltIn(_));
+        // So does a base's list (`crate::base`): the patches it is made of
+        // are completed, and the server's newer ones are let be.
+        let built_in = matches!(self.source, Source::BuiltIn(_) | Source::Base(_));
         if built_in && !todo.delete.is_empty() {
             log!(
-                "patches: the list built in: {} patch file(s) it has not are kept ({})",
+                "patches: a list that only adds: {} patch file(s) it has not are kept ({})",
                 todo.delete.len(),
                 todo.delete.join(", ")
             );
@@ -1280,6 +1298,8 @@ enum Source<'a> {
     Torrent(List),
     /// The server could not be reached: the list built in ([`built_in`]).
     BuiltIn(List),
+    /// The patches a base is made of ([`complete`]), with their sizes.
+    Base(&'a Base),
 }
 
 /// The list of the release this updater was built for (`SKHID_BUILTIN_PATCHES`,
@@ -1304,7 +1324,7 @@ fn built_in_sizes() -> Sizes {
 }
 
 /// Writes `data` beside, then renames it over `path`.
-fn save(path: &str, data: &[u8]) -> Result<(), Code> {
+pub(crate) fn save(path: &str, data: &[u8]) -> Result<(), Code> {
     if win::read_file(path, data.len() + 1).ok().as_deref() == Some(data) {
         return Ok(());
     }
@@ -1323,6 +1343,7 @@ fn save(path: &str, data: &[u8]) -> Result<(), Code> {
 fn offline(
     session: &mut Session,
     layout: &Layout,
+    site: &SiteRoute,
     overlay: &[&str],
     record: &mut Record,
     look: Look,
@@ -1340,7 +1361,7 @@ fn offline(
         Err(Some(why)) => match torrent_list(session, layout) {
             Ok(Some(list)) => {
                 log!("patches: the server could not be asked and {why}: the torrent's patches");
-                step(session, layout, Source::Torrent(list), overlay, look, record)
+                step(session, layout, site, Source::Torrent(list), overlay, look, record)
             }
             Err(None) => {
                 log!("patches: stopped");
@@ -1350,42 +1371,22 @@ fn offline(
                 log!("patches: BLOCKED: {fail}. The player is told: {message}");
                 Outcome::Blocked(message.into())
             }
-            // No torrent, or it gave nothing.
-            Ok(None) => offline_built_in(session, layout, overlay, record, look, message, &why),
+            // No torrent, or it gave nothing: the list built into this
+            // updater, when nothing else can be checked against.
+            Ok(None) => match built_in() {
+                Some(list) => {
+                    log!(
+                        "patches: the server could not be asked and {why}: the list built into this \
+                         updater is used"
+                    );
+                    step(session, layout, site, Source::BuiltIn(list), overlay, look, record)
+                }
+                None => {
+                    log!("patches: BLOCKED: {why}. The player is told: {message}");
+                    Outcome::Blocked(message.into())
+                }
+            },
         },
-    }
-}
-
-/// The list built into this updater, when the server could not be asked
-/// and nothing else can be checked against.
-fn offline_built_in(
-    session: &mut Session,
-    layout: &Layout,
-    overlay: &[&str],
-    record: &mut Record,
-    look: Look,
-    message: &str,
-    why: &str,
-) -> Outcome {
-    match built_in() {
-            Some(list) => {
-                log!(
-                    "patches: the server could not be asked and {why}: the list built into this \
-                     updater is used"
-                );
-                step(
-                    session,
-                    layout,
-                    Source::BuiltIn(list),
-                    overlay,
-                    look,
-                    record,
-                )
-            }
-            None => {
-                log!("patches: BLOCKED: {why}. The player is told: {message}");
-                Outcome::Blocked(message.into())
-            }
     }
 }
 
@@ -1476,14 +1477,31 @@ fn torrent_list(session: &mut Session, layout: &Layout) -> Result<Option<List>, 
     Ok(Some(List { patches }))
 }
 
+/// The patches a base is made of, made whole in the folder before the base
+/// is made of them (`crate::base`): each one checked as the step checks a
+/// listed patch, a missing or damaged one downloaded from its addresses,
+/// no patch file deleted, and neither the server's list kept nor the
+/// status touched. [`Outcome::Ready`]: every one of them is in place.
+pub fn complete(session: &mut Session, layout: &Layout, site: &SiteRoute, base: &Base, look: Look) -> Outcome {
+    let mut record = read_record(layout, look);
+    let before = record.clone();
+    let outcome = step(session, layout, site, Source::Base(base), &[], look, &mut record);
+    if record != before {
+        save_record(layout, &record);
+    }
+    outcome
+}
+
 /// The patch step. `server`: `Err(why)` when the server could not be asked
 /// this run: the folder is then checked against the list kept from the last
 /// run. `overlay`: the files the overlay installed (the ZIP's names).
 /// `look`: [`Look::Full`] hashes every file.
+/// `site`: the run's route to the update server.
 pub fn run(
     session: &mut Session,
     layout: &Layout,
     server: Result<&Url, &str>,
+    site: &SiteRoute,
     overlay: &[&str],
     look: Look,
 ) -> Outcome {
@@ -1496,6 +1514,7 @@ pub fn run(
         Ok(server) => step(
             session,
             layout,
+            site,
             Source::Server(server),
             overlay,
             look,
@@ -1504,6 +1523,7 @@ pub fn run(
         Err(reason) => offline(
             session,
             layout,
+            site,
             overlay,
             &mut record,
             look,
@@ -1519,15 +1539,17 @@ pub fn run(
 fn step(
     session: &mut Session,
     layout: &Layout,
+    site: &SiteRoute,
     source: Source,
     overlay: &[&str],
     look: Look,
     record: &mut Record,
 ) -> Outcome {
-    let built_in = matches!(source, Source::BuiltIn(_));
+    let built_in = matches!(source, Source::BuiltIn(_) | Source::Base(_));
     let mut run = Run {
         session,
         layout,
+        site,
         source,
         look,
         record,
@@ -1557,7 +1579,7 @@ fn step(
         }
         Err(Fail::Offline(message, why)) => {
             log!("patches: {why}: the folder is checked against the list kept");
-            offline(session, layout, overlay, record, look, &message)
+            offline(session, layout, site, overlay, record, look, &message)
         }
         Err(Fail::Stopped) => {
             log!("patches: stopped; the rest next time");

@@ -619,6 +619,15 @@ impl Matchmaking {
         inner.live_seat_of_account(account_id).map(|(id, _, _)| id)
     }
 
+    /// The match and roster index of the seat the account keeps (not given
+    /// up), whatever its session now.
+    pub fn seat_of_account(&self, account_id: u32) -> Option<(u32, usize)> {
+        let inner = self.inner.locked();
+        inner
+            .live_seat_of_account(account_id)
+            .map(|(id, index, _)| (id, index))
+    }
+
     /// Compatibility of an account's retained seat, if it has one.
     pub fn pool_of_account(&self, account_id: u32) -> Option<QueuePool> {
         let inner = self.inner.locked();

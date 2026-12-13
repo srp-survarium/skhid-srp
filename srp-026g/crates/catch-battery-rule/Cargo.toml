@@ -1,0 +1,9 @@
+[package]
+name = "catch-battery-rule"
+version.workspace = true
+edition.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]

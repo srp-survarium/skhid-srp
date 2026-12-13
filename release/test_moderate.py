@@ -124,6 +124,24 @@ class JoinLineTests(unittest.TestCase):
                 self.assertEqual(found[0], (kind, "198.51.100.9:5000"))
 
 
+class NetworkNoteTests(unittest.TestCase):
+    def test_a_known_network_is_named_and_another_is_not(self):
+        with patch.object(moderate, "_countries", {4: ([], []), 6: ([], [])}):
+            for addr in ("1.1.1.1", "1.1.1.1:5000", "[::ffff:1.1.1.1]:5000"):
+                self.assertEqual(moderate.network_note(addr), " [VPN: Cloudflare WARP]", addr)
+            for addr in ("192.0.2.1:5000", "10.0.0.1", "", None, "not an address"):
+                self.assertEqual(moderate.network_note(addr), "", addr)
+
+    def test_the_country_is_the_addresses_and_a_vpns_is_its_exits(self):
+        # 1.0.0.0 on: AU; 5.0.0.0 on: UA; 6.0.0.0 on: none.
+        table = {4: ([0x01000000, 0x05000000, 0x06000000], ["AU", "UA", None]), 6: ([], [])}
+        with patch.object(moderate, "_countries", table):
+            self.assertEqual(moderate.network_note("5.1.2.3:5000"), " [UA]")
+            self.assertEqual(moderate.network_note("[::ffff:5.1.2.3]:5000"), " [UA]")
+            self.assertEqual(moderate.network_note("1.1.1.1"), " [VPN: Cloudflare WARP, exit in AU]")
+            self.assertEqual(moderate.network_note("6.0.0.1"), "")
+
+
 class ResourcesTests(unittest.TestCase):
     """`moderate resources`: the match server's resources.log lines, the
     differing ones by default (resource_checks.rs writes the lines)."""

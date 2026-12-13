@@ -39,6 +39,9 @@ pub(super) struct TestHost {
     pub live: Mutex<std::collections::HashMap<u32, super::LiveView>>,
     /// Every place given to a new session: `(match, account, session)`.
     pub reseated: Mutex<Vec<(u32, u32, u32)>>,
+    /// Places held for a player who timed out, by `(match, place)`: how
+    /// long ago (`MatchHost::rejoin_hold`).
+    pub rejoin_holds: Mutex<std::collections::HashMap<(u32, usize), std::time::Duration>>,
 }
 
 /// Where the test host says its matches are.
@@ -75,6 +78,8 @@ impl MatchHost for TestHost {
             match_level: setup.match_level,
             score_weights: SCORE_WEIGHTS,
             privacy: survarium::v026g::match_msgs::static_info::Privacy::Public,
+            ladder: None,
+            start: survarium::v026g::match_msgs::static_info::Start::Countdown,
         };
         StaticInfo::new(&options, Dictionary::shared()).map_err(|error| error.to_string())?;
         self.open.locked().insert(match_id);
@@ -140,6 +145,10 @@ impl MatchHost for TestHost {
                 .push((match_id, account_id, session_id));
         }
         known && self.is_open(match_id)
+    }
+
+    fn rejoin_hold(&self, match_id: u32, place: usize, _: std::time::Instant) -> Option<std::time::Duration> {
+        self.rejoin_holds.locked().get(&(match_id, place)).copied()
     }
 }
 

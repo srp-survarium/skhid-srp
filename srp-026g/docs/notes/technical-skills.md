@@ -479,10 +479,10 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
     it) and 16 bytes (`smoke.save_state` 0x303DF8, `save_cloud` 0x303E40, `load_cloud` 0x30406C);
     srp-validate's `GrenadeCore::cloud()` parses it. Every kit's grenade objects are always in the
     objects section, so a kit switch at a respawn cannot drop a cloud.
-  - At each player's tick (`battery.carrier_tick`, order 6) a living enemy whose eyes (feet + 1.6 m)
+  - At each player's tick (`battery.carrier_tick`, order 6) a living player whose eyes (feet + 1.6 m)
     are within 8 m horizontally and -1.3..+5 m vertically of the centre takes `base_player::hit`
     0x2D9AE0: the face, kind 4, piercing 0, rate x the tick's ms inside [1.9 s, 26 s + Dense
-    Smoke's extra], the thrower's place as attacker (the kill credits it) and the stack as source.
+    Smoke's extra], the thrower's place for credit, no initiator and no source item.
   - Rates 0.05/0.06/0.07 a second (the owner, 2026-11-21: "+5/+6/+7"; 0.05/0.08/0.11 before; the stock gas zones do 0.07-0.25 on the face). The
     oxygen tank protects by the stock rule (LIKELY: its threshold blocks hits this small; the
     Unicorn check stubs base_player::hit).
@@ -503,7 +503,9 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   binds paused = false). Patch 180 pauses the played instance itself: its pause byte +302h, at the
   instance tick's pause test (`smoke.particle_tick`, 0x35DAF5, the particle world's thread), from
   2 s after the play for rank x 2.9 s; at most 32 clouds held at once. The toxic window grows by
-  the same time.
+  the same time. With no active hold the generated tick entry goes straight to the original
+  pause test. The particle thread and the destructor synchronize the pause byte under the hold
+  table lock.
 - Who: everyone whose eyes are in a cloud, the thrower and its team too (the owner, 2026-11-22:
   "everyone"). The hit is a gas zone's: no initiator and no source item (an item without an
   initiator ends the game: hit_impl reads the initiator's vtable once a hit with an item was
@@ -514,15 +516,53 @@ the ms passed become ms x (10 + rank) / 10 for the user's player (`Skills::crate
   round (the owner, 2026-11-22: "smokes should be reset in those"). The particles (grey, green) play
   out their life as the stock smoke does.
 - Limits: a late joiner never sees an existing cloud (stock) but still takes its damage; a grenade
-  thrown back with Return to Sender stays its original owner's cloud; Scavenger refunds a smoke on
-  a toxic kill (the stack is the kill's source). The bots' smoke model (pr/1426, unmerged) would
+  thrown back with Return to Sender stays its original owner's cloud. The bots' smoke model (pr/1426, unmerged) would
   take its timeline from `technical_skills::smoke` plus the thrower's extra time.
+
+## The tank's own modifiers (2026-12-10)
+
+The owner (2026-12-10): "sometimes I am not past weight limit and can sprint in lobby ui, but in
+game I can't sprint". An oxygen pack rolls weight limit (1121/1123/1124: +1/+2/+3 kg, modifier 5)
+and energy costs (1162..1164, modifier 19) since 2026-10-23 (`reliability-removed.md`, the owner's
+rule); the lobby counts them (its limit is `apply_kit_parameter` 0x2F7660 over the worn slots and
+the pockets, the rows' `lobby_info`; the movie's tooltips list them), a match never did:
+
+- A kit's player modifiers in a match are its float plus the nodes its items link into its lists
+  (the getter 0x2D5AE0). Only two item classes link any: armour (`armor::add_modifiers` 0x33F3A0)
+  and the booster (0x33F990), each from its vtable's +38h (a spawn's `setup_from_profile`
+  0x2FD1B6) and +6Ch (a world load's `inventory::deserialize` 0x2FE7CE). An oxygen tank is
+  `data.type` 1, its own class (vtable 0xA1C874): its +38h only refills it (0x33E590), its +6Ch
+  only loads it (0x33E7F0), and it makes no node of its 68 floats (+108h). So on a pack the rolls
+  were dead in a match: with a +3 kg pack a kit of 31.5 kg showed 31.50 / 33 and sprint in the
+  lobby and was overburdened (no sprint, `is_overburdened` 0x329C60: 31.5 >= 30) in the match.
+  Of srp's live data (rev 90) the five packs (`arm_oxy`: scav_oxygen_1/2, edge_back_3, ren_back_3,
+  ren_back_5) roll 15 such rows; no other item of a class other than armour and booster carries a
+  player modifier (the class census of every item, its built-in and rollable rows).
+- Patch 180 (vostok/technical.rs, `TankModifiers`) gives the tank a booster's nodes: at its
+  constructor's epilogue (`technical.tank_construct`) a node {prev, next, index, value} of each of
+  its 68 floats that is not 0, in a table of ours (128 tanks of 8 nodes: the pack's three rolls and
+  its built-in rows, one in today's data; past either it panics, as an engine limit's assert);
+  linked into its holder's current kit's lists as `booster::add_modifiers` links (0x33F9B2..0x33FA24:
+  appended, the list's count, its sorted byte cleared after a larger value) at its +38h
+  (`technical.tank_refill`, a spawn, after `base_player::initialize` emptied the kit's lists) and
+  at its world load (`technical.tank_load`, after `base_player::deserialize` emptied them); freed
+  at its destructor (`technical.tank_unmade` 0x33E2C0), which, as the booster's, does not unlink
+  them (the game empties a kit's lists before it links any again, and reads only the current kit's).
+  The crate's refill (+40h, `tank_refill_2`) links nothing.
+- So every reader counts them as a booster's: the carry limit 30 + S5 (`is_overburdened`, the
+  weight's speed and spending nodes `update_weight_modifiers` 0x329B20), the sprint's and the
+  jump's stamina cost (19). srp's own reckonings already counted every worn item
+  (`bot_skills::kit_carry`, `carry_capacity`: the site's kit page, the bots).
+- A simulation change (the `next` row). Nothing in the world: the nodes are rebuilt with the kit's
+  lists at a load, as an armour piece's.
+- Checked: `check_technical_skills_026g.py`'s tank modifiers (Unicorn, both exes, kits 0 and 2).
+  Not run in a game.
 
 ## Status
 
 - Built, all seventeen, on main of 2026-11-15 (the 2026-11-08 work carried over: main's Concentration
   no longer tags sounds, so `weapon_sound.made` and its fields are this patch's now; main's kit
-  layout holds every kit to its pockets, so `KitLayout::new` takes the worn oxygen tank).
+  layout holds every kit to its pockets, so `KitLayout::of_kit` finds the worn oxygen tank among its items).
 - Checked: clippy and the crates' tests (technical-skills, survarium, srp-validate, session,
   lobby-server, match-server, the patches crate), the generators and the arena link; Unicorn
   `check_technical_skills_026g.py` (the tank skills, Dexterous Hands, Sapper, Rearm, Blast Drill,

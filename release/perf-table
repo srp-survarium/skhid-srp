@@ -1,0 +1,213 @@
+#!/usr/bin/env python3
+"""The matches' performance summaries (logs/perf.log, client patch 286) as tables: one row a
+summary, then by revision, by account and by players present, so a revision's before and after
+is one command. Reads the log it is given (a copy pulled from the live host, or a local test's):
+the accounts and hardware in it stay where that file is.
+
+  release/perf-table <perf.log> [--hits <hits.log>] [--revision N ...] [--account A ...]
+                     [--compare OLD NEW] [--rows] [--json]
+
+  --revision, --account   only those summaries
+  --compare OLD NEW       revisions side by side, by players present: only the accounts with
+                          summaries in both (the same PCs), seconds-weighted
+  --rows                  also one row a summary
+  --hits <hits.log>       the hit registration lines of the same matches beside them
+  --json                  one JSON object a summary instead of tables
+
+A line is a connection's newest summary (`ended`: the match's close reached the server; `minute
+n`: the last minute heard before the link went). Lines of revisions before the summary's version 2
+(no join, no players present) are read too: their seconds count as played, their players unknown.
+Python 3, stdlib only.
+"""
+
+import argparse
+import json
+import re
+import sys
+from collections import defaultdict
+
+HEAD = re.compile(r"^\S+ \[\w+\] (?P<name>.*) \(account (?P<account>\d+)\), match (?P<match>0x[0-9a-f]+), (?P<rest>.*)$")
+BUCKET = re.compile(r"(\d+)-(\d+) (\d+) s (\d+) fps")
+
+
+def number(text, pattern, cast=int):
+    m = re.search(pattern, text)
+    return cast(m.group(1)) if m else None
+
+
+def parse_perf(line):
+    m = HEAD.match(line.strip())
+    if not m:
+        return None
+    rest = m.group("rest")
+    row = {"name": m.group("name"), "account": int(m.group("account")), "match": m.group("match")}
+    moment = re.match(r"(ended|minute \d+), ", rest)
+    row["moment"] = moment.group(1) if moment else "ended (v1)"
+    row["revision"] = number(rest, r"revision (\d+)")
+    row["renderer"] = number(rest, r"(dx11|vulkan)", str)
+    row["resolution"] = number(rest, r"(\d+x\d+)", str)
+    row["preset"] = number(rest, r"preset (\d+)")
+    row["join_s"] = number(rest, r"join (\d+) s") or 0
+    row["join_worst_ms"] = number(rest, r"join \d+ s worst (\d+) ms")
+    played = number(rest, r"played (\d+) s")
+    row["played_s"] = played if played is not None else number(rest, r", (\d+) s, fps median")
+    row["fps_median"] = number(rest, r"fps median (\d+)")
+    row["fps_low"] = number(rest, r"fps median \d+ low (\d+)")
+    row["worst_ms"] = number(rest, r"low \d+, worst (\d+) ms")
+    for limit in ("cap", "memory", "gpu", "game", "render", "none"):
+        row["limit_" + limit] = number(rest, r"\b" + limit + r" (\d+)\b(?= |,)") if "limit cap" in rest else None
+    row["drops"] = number(rest, r"drops (\d+)")
+    for key in ("frames", "over33", "over50", "over100"):
+        row[key] = number(rest, r"\b" + key + r" (\d+)")
+    players = re.search(r"players (.*?), game frame ms", rest)
+    row["buckets"] = {f"{a}-{b}": (int(s), int(f)) for a, b, s, f in BUCKET.findall(players.group(1))} if players else {}
+    row["game_ms_median"] = number(rest, r"game frame ms median ([\d.]+)", float)
+    row["game_ms_p90"] = number(rest, r"game frame ms median [\d.]+ p90 ([\d.]+)", float)
+    row["waits_for_game_mean"] = number(rest, r"render waits for game mean (\d+)%")
+    row["waits_for_game_p90"] = number(rest, r"render waits for game mean \d+% p90 (\d+)%")
+    row["rollbacks_s"] = number(rest, r"rollbacks/s mean ([\d.]+)", float)
+    row["rollbacks_worst_minute"] = number(rest, r"rollbacks/s mean [\d.]+ worst minute ([\d.]+)", float)
+    row["reruns_s"] = number(rest, r"re-run ticks/s mean ([\d.]+)", float)
+    row["reruns_worst_minute"] = number(rest, r"re-run ticks/s mean [\d.]+ worst minute ([\d.]+)", float)
+    return row
+
+
+def parse_hits(line):
+    m = HEAD.match(line.strip())
+    if not m:
+        return None
+    rest = m.group("rest")
+    keys = {"shots": r"shots (\d+)", "markers": r"markers (\d+)", "confirmed": r"confirmed (\d+)",
+            "markers_unconfirmed": r"markers without a confirmed hit (\d+)",
+            "confirmed_unmarked": r"confirmed without a marker (\d+)", "markers_unsettled": r"markers unsettled (\d+)"}
+    out = {"account": int(m.group("account")), "match": m.group("match")}
+    out.update({k: number(rest, p) for k, p in keys.items()})
+    return out
+
+
+def weighted_median(pairs):
+    """The median of values each weighing its seconds: [(seconds, value)]."""
+    pairs = sorted((v, s) for s, v in pairs if s and v is not None)
+    total = sum(s for _, s in pairs)
+    if not total:
+        return None
+    seen = 0
+    for value, s in pairs:
+        seen += s
+        if seen * 2 >= total:
+            return value
+    return pairs[-1][0]
+
+
+def mean(pairs):
+    pairs = [(s, v) for s, v in pairs if s and v is not None]
+    total = sum(s for s, _ in pairs)
+    return round(sum(s * v for s, v in pairs) / total, 1) if total else None
+
+
+BUCKETS = ["1-4", "5-8", "9-12", "13-16", "17-20"]
+
+
+def summarise(rows):
+    """Seconds-weighted numbers of a group of summaries."""
+    played = [(r["played_s"] or 0, r) for r in rows]
+    seconds = sum(s for s, _ in played)
+    out = {"summaries": len(rows), "accounts": len({r["account"] for r in rows}), "played_s": seconds,
+           "ended": sum(1 for r in rows if r["moment"].startswith("ended")),
+           "fps_median": weighted_median([(s, r["fps_median"]) for s, r in played]),
+           "fps_low": weighted_median([(s, r["fps_low"]) for s, r in played]),
+           "game_ms": mean([(s, r["game_ms_median"]) for s, r in played]),
+           "waits_for_game": mean([(s, r["waits_for_game_mean"]) for s, r in played]),
+           "rollbacks_s": mean([(s, r["rollbacks_s"]) for s, r in played]),
+           "reruns_s": mean([(s, r["reruns_s"]) for s, r in played])}
+    frames = sum(r["frames"] or 0 for r in rows)
+    for key in ("over33", "over50", "over100"):
+        out[key + "_per_1000"] = round(1000 * sum(r[key] or 0 for r in rows) / frames, 2) if frames else None
+    limits = {k: sum(r["limit_" + k] or 0 for r in rows) for k in ("cap", "memory", "gpu", "game", "render", "none")}
+    out["limits_pct"] = {k: round(100 * v / seconds) for k, v in limits.items()} if seconds else {}
+    for b in BUCKETS:
+        pairs = [r["buckets"].get(b, (0, None)) for r in rows]
+        out["bucket " + b] = (sum(s for s, _ in pairs), weighted_median(pairs))
+    return out
+
+
+def table(title, groups):
+    print(f"\n## {title}\n")
+    cols = ["group", "summaries", "accts", "ended", "played s", "fps med", "1% low", "game ms", "waits game %",
+            "rollbacks/s", "re-runs/s", ">33/1000", ">50/1000", ">100/1000", "cap/gpu/game/render/none %"] + \
+           [f"{b} (s, fps)" for b in BUCKETS]
+    print("| " + " | ".join(cols) + " |")
+    print("|" + "---|" * len(cols))
+    for name, rows in groups:
+        s = summarise(rows)
+        lp = s["limits_pct"]
+        limits = "/".join(str(lp.get(k, "-")) for k in ("cap", "gpu", "game", "render", "none"))
+        cells = [name, s["summaries"], s["accounts"], s["ended"], s["played_s"], s["fps_median"], s["fps_low"],
+                 s["game_ms"], s["waits_for_game"], s["rollbacks_s"], s["reruns_s"], s["over33_per_1000"],
+                 s["over50_per_1000"], s["over100_per_1000"], limits]
+        cells += [f"{sec}, {fps}" if sec else "-" for sec, fps in (s["bucket " + b] for b in BUCKETS)]
+        print("| " + " | ".join("-" if c is None else str(c) for c in cells) + " |")
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("perf_log")
+    p.add_argument("--hits")
+    p.add_argument("--revision", type=int, action="append")
+    p.add_argument("--account", type=int, action="append")
+    p.add_argument("--compare", type=int, nargs=2, metavar=("OLD", "NEW"))
+    p.add_argument("--rows", action="store_true")
+    p.add_argument("--json", action="store_true")
+    a = p.parse_args()
+    rows = [r for r in map(parse_perf, open(a.perf_log, encoding="utf-8", errors="replace")) if r]
+    if a.revision:
+        rows = [r for r in rows if r["revision"] in a.revision or (a.compare and r["revision"] in a.compare)]
+    if a.account:
+        rows = [r for r in rows if r["account"] in a.account]
+    hits = {}
+    if a.hits:
+        for h in map(parse_hits, open(a.hits, encoding="utf-8", errors="replace")):
+            if h:
+                hits[(h["account"], h["match"])] = h
+    if a.json:
+        for r in rows:
+            r["hits"] = hits.get((r["account"], r["match"]))
+            print(json.dumps(r))
+        return
+    print(f"{len(rows)} summaries from {a.perf_log}")
+    if a.compare:
+        old, new = a.compare
+        both = {r["account"] for r in rows if r["revision"] == old} & {r["account"] for r in rows if r["revision"] == new}
+        print(f"accounts with summaries of both revisions {old} and {new}: {len(both)}")
+        table(f"Revision {old} against {new} (the same accounts)",
+              [(f"rev {rev}", [r for r in rows if r["revision"] == rev and r["account"] in both]) for rev in (old, new)])
+    by = defaultdict(list)
+    for r in rows:
+        by[r["revision"]].append(r)
+    table("By revision", sorted(by.items()))
+    by = defaultdict(list)
+    for r in rows:
+        by[r["account"]].append(r)
+    table("By account", sorted(by.items()))
+    by = defaultdict(list)
+    for r in rows:
+        top = max((b for b in BUCKETS if r["buckets"].get(b, (0,))[0]), key=lambda b: r["buckets"][b][0], default="unknown")
+        by[top].append(r)
+    table("By the players present most of the match", sorted(by.items(), key=lambda kv: (kv[0] == "unknown", kv[0])))
+    if a.rows:
+        print("\n## Every summary\n")
+        cols = ["account", "match", "rev", "moment", "join s", "played s", "fps med", "1% low", "worst ms", "game ms",
+                "waits %", "rollbacks/s", "re-runs/s", "shots", "markers", "confirmed", "marker no hit", "hit no marker"]
+        print("| " + " | ".join(cols) + " |")
+        print("|" + "---|" * len(cols))
+        for r in rows:
+            h = hits.get((r["account"], r["match"]), {})
+            cells = [r["account"], r["match"], r["revision"], r["moment"], r["join_s"], r["played_s"], r["fps_median"],
+                     r["fps_low"], r["worst_ms"], r["game_ms_median"], r["waits_for_game_mean"], r["rollbacks_s"],
+                     r["reruns_s"], h.get("shots"), h.get("markers"), h.get("confirmed"), h.get("markers_unconfirmed"),
+                     h.get("confirmed_unmarked")]
+            print("| " + " | ".join("-" if c is None else str(c) for c in cells) + " |")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -28,6 +28,7 @@ pub(crate) const PATH: &str = "/wiki/artefacts";
 /// Each kind's skill of the artefact tree (exe patch 109: Spring II, Onyx II, Larkspur II).
 fn own_skill(kind: Kind) -> u16 {
     match kind {
+        Kind::Sponge | Kind::Rattle => 521,
         Kind::Spring => 531,
         Kind::Onyx => 532,
         Kind::Lifebone => 533,
@@ -42,7 +43,12 @@ const SKILLS: [u16; 8] = [501, 512, 513, 521, 522, 534, 541, 542];
 /// An artefact's name in `lang`: its pickup hint's first sentence without the language's word
 /// for an artefact ("Onyx artifact.", "Артефакт Оникс."); a language without the text has the
 /// English one. The dictionary's name if neither says it.
-fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
+pub(crate) fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
+    match artefact.kind {
+        Kind::Sponge => return modifiers::text(lang, "st_artefact_sponge_name"),
+        Kind::Rattle => return modifiers::text(lang, "st_artefact_rattle_name"),
+        _ => {}
+    }
     let said = |lang: Lang| {
         let hint = localization::text(modifiers::language(lang), &artefact.pickup_hint)?;
         let first = hint.trim().split('.').next()?.trim();
@@ -204,6 +210,14 @@ fn onyx_lines(lang: Lang, view: View, reduction: Reduction) -> Vec<Line> {
 /// table only what wears, at that power (what it is against and the injuries cured stay).
 fn lines(lang: Lang, effects: &Effects, view: View) -> (Vec<Line>, Vec<Line>) {
     match effects {
+        Effects::Sponge | Effects::Rattle => {
+            let (passive, active) = match effects {
+                Effects::Sponge => ("st_sponge_pickup_hint", "st_sponge_activation_hint"),
+                _ => ("st_rattle_pickup_hint", "st_rattle_activation_hint"),
+            };
+            let hint = |key| vec![(modifiers::text(lang, key), String::new())];
+            (hint(passive), hint(active))
+        }
         Effects::Spring {
             speed,
             aim_time,
@@ -364,7 +378,7 @@ fn list(lines: &[Line]) -> String {
 }
 
 /// A file of the skills page with its version, as its own pages name it.
-fn skill_icon(id: u16) -> Option<String> {
+pub(crate) fn skill_icon(id: u16) -> Option<String> {
     crate::versioned(&format!("/skills/icons/{id}.webp"))
 }
 
@@ -452,6 +466,9 @@ fn wear_section(lang: Lang) -> String {
     // modes (`stats-opener`, the site's style); the finer points in notes under it.
     let mut kinds = String::new();
     for artefact in artefacts::all() {
+        if matches!(artefact.kind, Kind::Sponge | Kind::Rattle) {
+            continue;
+        }
         let rows: Vec<(u16, Vec<Line>, Vec<Line>)> = (0..=ACTIVATIONS)
             .map(|uses| {
                 let (carried, fired) = lines(lang, &artefact.effects, View::Wear(power(uses)));
@@ -479,9 +496,7 @@ fn wear_section(lang: Lang) -> String {
             }
             body.push_str("</tr>");
         }
-        let mut notes = vec![lang.t(
-            "Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.",
-        )];
+        let mut notes = vec![lang.t("Only the copies a press fires wear.")];
         let limit = lang.t("Regeneration limit");
         if carried.iter().any(|(label, _)| label.starts_with(&limit)) {
             notes.push(
@@ -556,15 +571,15 @@ pub(crate) fn body(lang: Lang) -> String {
         let _ = write!(
             rows,
             "<tr id=\"{}\"><th>{picture}<span>{}</span></th><td>{}</td><td>{}</td>\
-             <td class=num>{} {seconds}</td><td class=num>{} {seconds}</td>\
-             <td class=num>{} {kg}</td><td class=artefact-skill>{skill}</td></tr>",
+             <td class=num>{}</td><td class=num>{}</td>\
+             <td class=num>{}</td><td class=artefact-skill>{skill}</td></tr>",
             anchor(artefact.kind),
             escape(&name(lang, artefact)),
             list(&carried),
             list(&fired),
-            number(artefact.active_s),
-            number(artefact.cooldown_s),
-            number(artefact.weight),
+            escape(&modifiers::with_unit(&number(artefact.active_s), &seconds)),
+            escape(&modifiers::with_unit(&number(artefact.cooldown_s), &seconds)),
+            escape(&modifiers::with_unit(&number(artefact.weight), &kg)),
         );
     }
     let table = format!(
@@ -623,6 +638,8 @@ fn anchor(kind: Kind) -> &'static str {
     match kind {
         Kind::Lifebone => "lifebone",
         Kind::Spring => "spring",
+        Kind::Sponge => "sponge",
+        Kind::Rattle => "rattle",
         Kind::Onyx => "onyx",
     }
 }
@@ -655,6 +672,7 @@ mod tests {
         // Each kind's numbers as its config has them.
         for artefact in artefacts::all() {
             let shown = match &artefact.effects {
+                Effects::Sponge | Effects::Rattle => Vec::new(),
                 Effects::Onyx {
                     passive, active, ..
                 } => vec![
@@ -768,6 +786,7 @@ mod tests {
                 );
             };
             match &artefact.effects {
+                Effects::Sponge | Effects::Rattle => continue,
                 Effects::Spring { speed, active, .. } => {
                     has("Movement speed", one(speed.0));
                     has("Movement speed", one(active.speed.0));

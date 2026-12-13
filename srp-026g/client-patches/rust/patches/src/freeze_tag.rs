@@ -257,7 +257,7 @@ const GLOW_MIDDLE: f32 = 0.9;
 /// The glow's matrix for a thaw progress: the body's, its axes scaled by 1 at no progress down to
 /// THAWED_SIZE at THAW_MS, about GLOW_MIDDLE (the owner, 2026-11-21: "it just disappears a few times
 /// without becoming smaller"). The emitters are in the instance's space, so their particles' places
-/// scale with it; a sprite keeps its size. A reset progress is full size again.
+/// scale with it; a sprite keeps its size. A falling progress grows it back.
 fn glow_at(body: [f32; 16], progress: u16) -> [f32; 16] {
     let done = f32::from(progress.min(THAW_MS)) / f32::from(THAW_MS);
     let scale = 1.0 - (1.0 - THAWED_SIZE) * done;

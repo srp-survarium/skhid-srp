@@ -13,9 +13,14 @@ How the game does it (lobby_menu.swf ActionScript, ffdec export):
   consumables = everything else usable (ammo, grenades, drugs, artefacts, boosters, devices),
   vouchers = vouchers and money/gold.
 
+And the modification icons the page shows: every cell of the modifiers atlas (3279, 38 px,
+column-major) that draws something, as the wiki's build cuts them (../../../wiki/build_icons.py),
+into <out_dir>/mods/: <n>.png as the lobby draws it, <n>.glyph.png white with its brightness as
+alpha (the recovery gear's, build_page.py).
+
 usage: build_icons.py <config_json_dir> <lobby_images_dir> <out_dir> [--webp]
 """
-import glob, json, os, sys
+import glob, importlib.util, json, os, sys
 from PIL import Image
 
 cfg_dir, img_dir, out = sys.argv[1], sys.argv[2], sys.argv[3]
@@ -104,3 +109,18 @@ json.dump({'source': 'Survarium 0.26g resources.db: flash_movies/lobby_menu.swf 
            'atlases': geom, 'items': items},
           open(os.path.join(out, 'icons.json'), 'w'), indent=1, ensure_ascii=False)
 print(len(items), 'icons')
+
+spec = importlib.util.spec_from_file_location('wiki_icons', os.path.join(
+    os.path.dirname(os.path.abspath(__file__)), '..', '..', '..', 'wiki', 'build_icons.py'))
+wiki = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(wiki)
+mods = Image.open(os.path.join(img_dir, wiki.MOD_ATLAS)).convert('RGBA')
+os.makedirs(os.path.join(out, 'mods'), exist_ok=True)
+cells = mods.height // wiki.MOD_CELL
+for index in range(cells * (mods.width // wiki.MOD_CELL)):
+    column, row = divmod(index, cells)
+    cell = mods.crop((column * wiki.MOD_CELL, row * wiki.MOD_CELL,
+                      (column + 1) * wiki.MOD_CELL, (row + 1) * wiki.MOD_CELL))
+    if cell.getchannel('A').getbbox() is not None:
+        cell.save(os.path.join(out, 'mods', f'{index}.png'), optimize=True)
+        wiki.glyph(cell).save(os.path.join(out, 'mods', f'{index}.glyph.png'), optimize=True)

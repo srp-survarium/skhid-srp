@@ -1,9 +1,10 @@
-//! Bounded version-two UDP protocol (an utterance has a [`Channel`]). Raw
+//! Bounded version-three UDP protocol (an utterance has a [`Channel`]: 2
+//! had the nearby voice and the team radio, 3 adds the radio to all). Raw
 //! bytes become one typed message here, or a [`Malformed`] saying why they do
 //! not.
 use crate::SLOTS;
 pub use voice_abi::Channel;
-pub const VERSION: u8 = 2;
+pub const VERSION: u8 = 3;
 pub const MAX_DATAGRAM: usize = 400;
 /// The most frames an AUDIO carries: [`crate::Sender`] sends two, one at an
 /// utterance's end on an odd frame, and [`crate::Core`] plays two. The
@@ -82,7 +83,7 @@ pub enum Malformed {
     Length,
     /// A slot of no player ([`SLOTS`] or more).
     Slot(u8),
-    /// A channel byte that is neither key's.
+    /// A channel byte that is no key's.
     Channel(u8),
     /// AUDIO not of 1 to [`MAX_FRAMES`] frames that fill it exactly.
     Frames,
@@ -410,7 +411,13 @@ mod tests {
         assert_eq!(parse(&[0x56, VERSION, 0x81, 20]), Err(Malformed::Slot(20)));
         let mut other = b.clone();
         other[6] = 2;
-        assert_eq!(parse(&other), Err(Malformed::Channel(2)));
+        assert!(matches!(parse(&other), Ok(Message::RelayAudio { channel: Channel::All, .. })));
+        other[6] = 3;
+        assert_eq!(parse(&other), Err(Malformed::Channel(3)));
+        // A game of the wire before (version 2) is not this one's.
+        let mut older = b.clone();
+        older[1] = 2;
+        assert_eq!(parse(&older), Err(Malformed::Version(2)));
     }
     #[test]
     fn oversized_audio_rejected() {

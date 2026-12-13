@@ -10,12 +10,13 @@ from edits import listed_record
 sys.path.insert(0, str(HERE.parent / 'content-edit'))
 from content_edit import items_of
 
-# Live item -> donor mesh name. The Legend shares the suppressed MP7A1 body.
+# Live item -> donor mesh name. The Legend shares the suppressed MP7A1 body; the plain MP7 has the same can.
 FACTORY = {
     'sr3m': 'sr3m_suppressor',
     'sr3m_premium': 'sr3m_suppressor',
     'a9_91': 'vsk_94_suppressor',
     'kriss_vector': 'defiance_hps4gsk_m16x1l_suppressor',
+    'mp7': 'hk_mp7_suppressor',
     'mp7_silencer': 'hk_mp7_suppressor',
     'wpn_mp7_silencer_special': 'hk_mp7_suppressor',
     'vsk_94': 'vsk_94_suppressor',

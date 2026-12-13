@@ -165,15 +165,14 @@ impl Quarters {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Legs {
     forest: Glow,
-    quarters: Quarters,
-    copies: Copies,
+    quarters: Option<Copies>,
 }
 
 impl LegEffect {
     fn shown(self, legs: Legs) -> bool {
         match self {
             LegEffect::Forest => legs.forest == Glow::On,
-            LegEffect::Quarter { kind, nth } => legs.quarters == Quarters::Shown && legs.copies.get(kind) >= nth,
+            LegEffect::Quarter { kind, nth } => legs.quarters.is_some_and(|copies| copies.get(kind) >= nth),
         }
     }
 }
@@ -298,7 +297,10 @@ pub fn on_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
             resources::query_effects(thread, &NAMES, crate::vostok::forest_glow_on_loaded_entry());
         }
         Action::Show(kept) => {
-            let legs = Legs { forest: glow(&player), quarters: Quarters::seen_in(&player), copies: player.passive_copies() };
+            let legs = Legs {
+                forest: glow(&player),
+                quarters: (Quarters::seen_in(&player) == Quarters::Shown).then(|| player.passive_copies()),
+            };
             for (effect, kept) in EFFECTS.into_iter().zip(kept) {
                 if effect.shown(legs) && !player.plays_effect(kept) {
                     player.hold_effect(kept);
@@ -415,7 +417,7 @@ mod tests {
             Kind::Lifebone => (0, 0),
             Kind::Onyx => (4, 0),
         });
-        let legs = Legs { forest: Glow::Off, quarters: Quarters::Shown, copies };
+        let legs = Legs { forest: Glow::Off, quarters: Some(copies) };
         let lit: std::vec::Vec<_> = EFFECTS.into_iter().filter(|effect| effect.shown(legs)).collect();
         assert_eq!(lit, [
             LegEffect::Quarter { kind: Kind::Spring, nth: 1 },
@@ -425,8 +427,8 @@ mod tests {
             LegEffect::Quarter { kind: Kind::Onyx, nth: 3 },
             LegEffect::Quarter { kind: Kind::Onyx, nth: 4 },
         ]);
-        let none = Legs { forest: Glow::On, quarters: Quarters::Shown, copies: Copies::default() };
-        let hidden = Legs { forest: Glow::On, quarters: Quarters::Hidden, copies };
+        let none = Legs { forest: Glow::On, quarters: Some(Copies::default()) };
+        let hidden = Legs { forest: Glow::On, quarters: None };
         assert_eq!(EFFECTS.into_iter().filter(|effect| effect.shown(hidden)).collect::<std::vec::Vec<_>>(), [LegEffect::Forest]);
         assert_eq!(EFFECTS.into_iter().filter(|effect| effect.shown(none)).collect::<std::vec::Vec<_>>(), [LegEffect::Forest]);
     }

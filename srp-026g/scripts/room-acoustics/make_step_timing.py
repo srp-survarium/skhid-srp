@@ -2,7 +2,6 @@
 """Read the mounted 0.26g locomotion clips (after crouch-steps-2) and the retail 0.69d clips."""
 import argparse
 import json
-from math import gcd
 from pathlib import Path
 import sys
 
@@ -38,19 +37,6 @@ def sound_track(path, header, *, retail=False):
     return dict(frames=edit.clip_end(tracks), knots=list(knots), domains=list(domains))
 
 
-def sprint_beats(body, donor):
-    # The native pose loops every 18 frames. Three six-frame callbacks on that
-    # loop also visit every contact of the independent 24-frame sound loop.
-    cycle = int(donor['frames'])
-    right, left = donor['knots']
-    if (body['frames'] != 18 or cycle != 24 or donor['domains'] != [1, 0]
-            or left - right != cycle / 2 or right not in (1, 2)):
-        raise ValueError(f'unexpected sprint timing: {body} / {donor}')
-    spacing = gcd(int(body['frames']), cycle // 2)
-    return dict(frames=body['frames'], channel='srp_movement_audio',
-                knots=list(range(int(right), int(body['frames']), spacing)), domains=[0, 1, 2])
-
-
 def shared_strafe(rifle, pistol):
     right, rifle_left = rifle['knots']
     pistol_right, pistol_left = pistol['knots']
@@ -72,12 +58,15 @@ def main():
         target = ROOT / (live + '.b-spline')
         source = ROOT / 'base/player/1st_view' / (donor + '.b-spline')
         before = sound_track(args.live / target, 16)
+        if '/sprint/' in live:
+            # The sprint loops keep their native contacts where the base has them: a knot moved
+            # in them, or taken off the native channel, moves the player (room-acoustics.md).
+            entries.append(dict(file=str(target), **{'from': before, 'to': dict(before, channel='player_sound_events')}))
+            continue
         after = sound_track(args.donor / source, 12, retail=True)
         if donor in ('run/left', 'run/left_fire'):
             pistol = ROOT / 'base/player/1st_view/run/pistol' / (donor.split('/')[-1] + '.b-spline')
             after = shared_strafe(after, sound_track(args.donor / pistol, 12, retail=True))
-        elif '/sprint/' in live:
-            after = sprint_beats(before, after)
         elif before != after:
             after = dict(after, channel='srp_movement_audio', domains=[5 + side for side in after['domains']])
         if before != after:

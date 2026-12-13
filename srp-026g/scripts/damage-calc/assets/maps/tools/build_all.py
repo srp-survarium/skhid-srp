@@ -144,6 +144,10 @@ PATCHED = {
                       origin='Clear Sky port, pack stalker-maps-2@2', name='Fire Station',
                       name_key='st_cs_mp_firestation_name', project_name='cs_mp_firestation', project='day_8', modes=(8,),
                       map_ids={39: 8}),
+    'v010b_cop_close_combat': dict(size=73.143, posX=-418.415, posY=-355.897, bitmap='minimap_cop_close_combat.png',
+                                  origin='Call of Pripyat port, pack close-combat@1', name='Close Combat',
+                                  name_key='st_cop_close_combat_name', project_name='cop_close_combat', project='day_8',
+                                  modes=(8,), map_ids={250: 8}),
     # Station (pack stalker-maps@7), in Free for All since 2026-11-21 (ffa-stalker-3); Depository held.
     'v010b_soc_ug_station': dict(size=139.055, posX=170.25, posY=-53.8, bitmap='1037_minimap_soc_ug_station.png',
                                  origin='SoC community map port, pack stalker-maps@7', name='Station',

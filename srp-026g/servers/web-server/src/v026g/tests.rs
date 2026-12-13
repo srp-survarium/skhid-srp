@@ -40,6 +40,9 @@ impl super::MatchCounter for Told {
     fn live_matches(&self) -> Vec<super::LiveMatch> {
         self.live.locked().clone()
     }
+    fn remove_player(&self, _account_id: u32) -> Option<u32> {
+        None
+    }
 }
 
 impl LobbyLink for Told {
@@ -132,7 +135,7 @@ fn admin_rename_refuses_bad_auth_names_ids_and_lookalikes() {
         (id.to_string(), "sоvspiranha", "repair", "tok"),
         (id.to_string(), "ab", "repair", "tok"),
         (id.to_string(), "Alisa", "", "tok"),
-        ("Alice".into(), "Alisa", "repair", "tok"),
+        ("ghost".into(), "Alisa", "repair", "tok"),
         ("4294967295".into(), "Alisa", "repair", "tok"),
     ] {
         let response = world.web.route(
@@ -275,6 +278,7 @@ fn world_with(accounts: GameAccounts) -> World {
         admin_ips: vec![Net::parse("127.0.0.1").unwrap()],
         trust_proxy: false,
         token_failures: Mutex::new((0, None)),
+        admin: crate::admin_auth::Gate::default(),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
@@ -288,6 +292,7 @@ fn world_with(accounts: GameAccounts) -> World {
             downloads: Arc::new(crate::Downloads::new(Vec::new(), None, None)),
             min_patch_revision: 0,
             replays: None,
+            bots: None,
             results: Arc::new(session::v026g::rewards::Results::new()),
             pools: crate::Pools::every_playable(),
         },
@@ -338,6 +343,8 @@ fn post(path: &str, form: &[(&str, &str)]) -> Request {
         lang: Lang::En,
         forwarded: String::new(),
         range: String::new(),
+        cookie: String::new(),
+        encoding: crate::encoding::Encoding::Identity,
         client: Some("127.0.0.1".parse().unwrap()),
         form: form
             .iter()
@@ -435,7 +442,7 @@ fn the_admin_changes_money_and_the_account() {
     assert!(
         world
             .admin(&[("tab", "account"), ("acc_user", "ghost"), ("level", "1")])
-            .contains("No such user")
+            .contains("No account has that id")
     );
     assert_eq!(world.told.changed.locked().len(), 3);
 }
@@ -448,7 +455,10 @@ fn a_level_under_the_spent_skill_points_is_refused() {
         let account = world.accounts.get(id).unwrap();
         let mut account = account.locked();
         account.exp_total = level_start(5);
-        account.skills = vec![(1, 4)];
+        // Spent in a build no loadout of its own carries yet: it counts all the same.
+        let other = survarium::v026g::skills::BuildId::ALL[3];
+        account.change_build(other, vec![(1, 4)], survarium::v026g::skills::SkillsTree::shared());
+        assert!(account.skills().is_empty());
     }
     let refused = world.admin(&[("tab", "account"), ("acc_user", "skilled"), ("level", "3")]);
     assert!(refused.contains("skill points"), "{refused}");
@@ -636,7 +646,7 @@ fn the_pages_are_the_026g_ones() {
     // The exe has the server and memory built in and its language in Settings.
     assert!(!home.contains("-localization") && !home.contains("-mt_allocator"));
     assert!(!home.contains("-client") && !home.contains("0.21d") && !home.contains("0.21D"));
-    assert!(home.contains("Survarium 0.26g client"));
+    assert!(home.contains("brings Survarium 0.26 back"));
     assert!(!home.contains("/exchange"));
     let admin = world.web.route(&get("/hidden"), "t");
     assert_eq!(admin.status, "200 OK");
@@ -1297,12 +1307,14 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
         "/wiki/modifiers",
         "/wiki/equipment",
         "/wiki/artefacts",
+        "/wiki/supplies",
         "/wiki/camouflages",
         "/wiki/decals",
         "/wiki/calculator",
         "/wiki/maps",
         "/wiki/skills",
         "/wiki/quests",
+        "/wiki/formulas",
     ] {
         for lang in [Lang::En, Lang::Uk] {
             let mut request = get(path);
@@ -1338,12 +1350,14 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
                 "/wiki/weapons",
                 "/wiki/equipment",
                 "/wiki/modifiers",
+                "/wiki/supplies",
                 "/wiki/camouflages",
                 "/wiki/decals",
                 "/wiki/modes",
                 "/wiki/maps",
                 "/wiki/artefacts",
                 "/wiki/quests",
+                "/wiki/formulas",
                 "/wiki/calculator",
                 "/wiki/simulators",
             ],
@@ -1494,6 +1508,10 @@ fn serve_wiki_preview() {
     ));
     world.web.game.replays =
         Some(Arc::new(crate::history::tests::preview_replays(&dir)));
+    // The admin page: /admin, boss / pw (its logs: SRP_LOG_DIR), seen
+    // from an address for the views that show one.
+    let boss = crate::admin_auth::make_admin(&world.web.store, "boss", "pw");
+    world.web.store.signed_in_from(boss, "91.198.174.192".parse().unwrap());
     // SRP_PREVIEW_PORT: another port, for two previews side by side.
     let port = std::env::var("SRP_PREVIEW_PORT").unwrap_or_else(|_| "24583".to_owned());
     let listener = std::net::TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
@@ -1505,14 +1523,14 @@ fn serve_wiki_preview() {
 
 #[test]
 fn every_file_the_maps_name_is_served() {
-    // What the page and its script ask for, before a ?v=: its own files
-    // and the calculator's renders and fonts.
+    // What the page and its script ask for, before a ?v=: its own files,
+    // the calculator's renders and fonts and the rooms' map pictures.
     fn named(text: &str) -> Vec<String> {
-        ["/maps/", "/damage/"]
+        ["/maps/", "/damage/", "/wiki/icons/"]
             .iter()
             .flat_map(|prefix| text.match_indices(prefix))
-            // "/damage/maps/..." holds a "/maps/" too.
-            .filter(|&(at, _)| !text[..at].ends_with("/damage"))
+            // "/damage/maps/..." and "/wiki/icons/maps/..." hold a "/maps/" too.
+            .filter(|&(at, _)| !text[..at].ends_with("/damage") && !text[..at].ends_with("/icons"))
             .filter_map(|(at, _)| text[at..].split_once("?v="))
             .map(|(path, _)| path.to_owned())
             .filter(|path| !path.contains(['"', ' ', '<', '\n']))
@@ -1527,9 +1545,11 @@ fn every_file_the_maps_name_is_served() {
     assert!(wanted.iter().any(|path| path.starts_with("/maps/minimap/")));
     assert!(wanted.iter().any(|path| path.starts_with("/maps/icons/")));
     assert!(wanted.iter().any(|path| path.starts_with("/damage/maps/")));
+    assert!(wanted.iter().any(|path| path.starts_with("/wiki/icons/maps/")));
     for path in &wanted {
         let (_, bytes) = crate::maps::file(path)
             .or_else(|| crate::damage::file(path))
+            .or_else(|| crate::icons::file(path))
             .unwrap_or_else(|| panic!("{path}"));
         assert!(!bytes.is_empty(), "{path}");
     }
@@ -1788,7 +1808,7 @@ fn moderation_needs_the_token_the_address_and_a_known_account() {
     for user in ["ghost", "#999999", "999999"] {
         let body = world.admin(&[("user", user), ("silver", "-5"), ("money_reason", "x")]);
         assert!(
-            body.contains("No 0.26g account has that id") || body.contains("No such user"),
+            body.contains("No account has that id"),
             "{user}: {body}"
         );
         assert!(!body.contains("money_plan"));
@@ -2047,7 +2067,7 @@ fn a_used_confirm_changes_nothing_even_once_the_account_is_back() {
 }
 
 #[test]
-fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
+fn bare_digits_are_an_id_or_a_name_and_several_are_listed_never_guessed() {
     let world = world();
     world.accounts.get_or_create(1337, "Bystander");
     world.accounts.get_or_create(4242, "Other");
@@ -2069,26 +2089,16 @@ fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
     let money =
         |user: &str| world.admin(&[("user", user), ("silver", "-5"), ("money_reason", "x")]);
     let items = |user: &str| world.admin(&[("tab", "items"), ("items_user", user)]);
+    // `1337` is account 1337 and the two whose character is named so: all
+    // three listed, none of them taken.
     for body in [money("1337"), items("1337")] {
-        assert!(
-            body.contains("More than one account has that character name"),
-            "{body}"
-        );
-        assert!(
-            !body.contains("Bystander") && !body.contains("0x539"),
-            "{body}"
-        );
-        assert!(!body.contains("money_plan") && !body.contains("name=take"));
+        assert!(body.contains("Several accounts match"), "{body}");
+        assert!(body.contains("#1337 Bystander") && body.matches("1337 (").count() == 2, "{body}");
+        assert!(!body.contains("0x539") && !body.contains("money_plan") && !body.contains("name=take"));
     }
+    // `4242` is account 4242 and the user name of another.
     for body in [money("4242"), items("4242")] {
-        assert!(
-            body.contains("has not signed in to the 0.26g lobby yet"),
-            "{body}"
-        );
-        assert!(
-            !body.contains("Other") && !body.contains("0x1092"),
-            "{body}"
-        );
+        assert!(body.contains("Several accounts match") && body.contains("#4242 Other"), "{body}");
         assert!(!body.contains("money_plan") && !body.contains("name=take"));
     }
     for body in [money("#1337"), items("#1337")] {
@@ -2161,6 +2171,398 @@ fn a_moderation_waits_for_a_busy_saver_once_only() {
     assert_eq!(repository.all_admin_actions().len(), 1);
 }
 
+/// A bots' desk in memory: two groups (one with a shown-only knob), the
+/// expected rates of two classes (one not measured), and what it was asked.
+struct Desk {
+    view: Mutex<session::v026g::bot_desk::DeskView>,
+    asked: Mutex<Vec<String>>,
+}
+
+impl Desk {
+    fn new() -> Self {
+        use session::v026g::bot_desk::{
+            ClassLine, ClassRates, DeskView, Group, Kept, Knob, KnobState, RatePoint, Rates, Text,
+        };
+        let knob = |key: &str, state: KnobState, value: &str| Knob {
+            key: key.to_owned(),
+            label: Text {
+                en: "A <knob>",
+                uk: "Параметр",
+            },
+            state,
+            value: value.to_owned(),
+            default: value.to_owned(),
+            limits: "0.01–0.5".to_owned(),
+            beside: None,
+        };
+        let view = DeskView {
+            source: "the shipped defaults".to_owned(),
+            kept: Kept::Memory,
+            refused: None,
+            groups: vec![
+                Group {
+                    key: "brackets",
+                    title: Text {
+                        en: "Skill by the players' equipment",
+                        uk: "Навичка",
+                    },
+                    note: Some(Text {
+                        en: "Shown only.",
+                        uk: "Лише показано.",
+                    }),
+                    source: None,
+                    knobs: vec![knob("skill.max", KnobState::Shown, "1")],
+                },
+                Group {
+                    key: "hits",
+                    title: Text {
+                        en: "Hits a shot at skill 1",
+                        uk: "Влучання",
+                    },
+                    note: None,
+                    source: Some("PR #1089 <bench>".to_owned()),
+                    knobs: vec![Knob {
+                        beside: Some("factor at skill 1: 1.32".to_owned()),
+                        ..knob("aim.class_aim.rifle", KnobState::Settable, "18.5")
+                    }],
+                },
+                Group {
+                    key: "balance",
+                    title: Text {
+                        en: "Self-balancing",
+                        uk: "Самобалансування",
+                    },
+                    note: None,
+                    source: None,
+                    knobs: vec![
+                        knob("skill.step", KnobState::Settable, "0.15"),
+                        knob("skill.every_s", KnobState::Settable, "30"),
+                    ],
+                },
+            ],
+            rates: Rates {
+                method: Text {
+                    en: "On the <line>.",
+                    uk: "На лінії.",
+                },
+                source: "PR #1089 <bench>".to_owned(),
+                points: vec![
+                    RatePoint {
+                        band: Text {
+                            en: "Skill",
+                            uk: "Навичка",
+                        },
+                        what: None,
+                        skill: 1.0,
+                    },
+                    RatePoint {
+                        band: Text {
+                            en: "Equipment 6-10",
+                            uk: "Спорядження 6–10",
+                        },
+                        what: Some(Text {
+                            en: "ceiling",
+                            uk: "стеля",
+                        }),
+                        skill: 0.8,
+                    },
+                ],
+                classes: vec![
+                    ClassRates {
+                        label: Text {
+                            en: "Rifles",
+                            uk: "Гвинтівки",
+                        },
+                        line: ClassLine::Pooled(vec![18.6, 18.2]),
+                        bar: Some("bar at skill 1: 18–20 %".to_owned()),
+                    },
+                    ClassRates {
+                        label: Text {
+                            en: "Pistols",
+                            uk: "Пістолети",
+                        },
+                        line: ClassLine::Unknown(Text {
+                            en: "not <measured>",
+                            uk: "не виміряно",
+                        }),
+                        bar: None,
+                    },
+                ],
+            },
+            audit: Vec::new(),
+        };
+        Self {
+            view: Mutex::new(view),
+            asked: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl session::v026g::bot_desk::BotDesk for Desk {
+    fn view(&self) -> session::v026g::bot_desk::DeskView {
+        self.view.locked().clone()
+    }
+
+    fn set(
+        &self,
+        changes: &[(String, String)],
+        from: &str,
+    ) -> Result<Vec<session::v026g::bot_desk::Change>, String> {
+        self.asked.locked().push(format!("set {changes:?} from {from}"));
+        if let Some((key, _)) = changes.iter().find(|(_, text)| text == "<bad>") {
+            return Err(format!("{key}: `<bad>` is not a number"));
+        }
+        let mut view = self.view.locked();
+        let mut made = Vec::new();
+        for (key, text) in changes {
+            let knob = view
+                .groups
+                .iter_mut()
+                .flat_map(|group| &mut group.knobs)
+                .find(|knob| &knob.key == key)
+                .ok_or("no such knob")?;
+            made.push(session::v026g::bot_desk::Change {
+                at: 1_761_998_400,
+                from: from.to_owned(),
+                key: key.clone(),
+                old: knob.value.clone(),
+                new: text.clone(),
+            });
+            knob.value = text.clone();
+        }
+        let older = std::mem::replace(&mut view.audit, made.clone());
+        view.audit.extend(older);
+        Ok(made)
+    }
+
+    /// The edits a set would make; the rifles' rate at skill 1 is the value
+    /// typed, and their 0.8 point moves by 0.6 of the change.
+    fn preview(
+        &self,
+        changes: &[(String, String)],
+    ) -> Result<session::v026g::bot_desk::Preview, String> {
+        use session::v026g::bot_desk::{ClassLine, Edit, Preview};
+        self.asked.locked().push(format!("preview {changes:?}"));
+        if let Some((key, _)) = changes.iter().find(|(_, text)| text == "<bad>") {
+            return Err(format!("{key}: `<bad>` is not a number"));
+        }
+        let view = self.view.locked();
+        let mut edits = Vec::new();
+        let mut after = view.rates.clone();
+        for (key, text) in changes {
+            let knob = view
+                .groups
+                .iter()
+                .flat_map(|group| &group.knobs)
+                .find(|knob| &knob.key == key)
+                .ok_or("no such knob")?;
+            if &knob.value != text {
+                edits.push(Edit {
+                    key: key.clone(),
+                    old: knob.value.clone(),
+                    new: text.clone(),
+                });
+            }
+            if key == "aim.class_aim.rifle" {
+                let new: f32 = text.parse().map_err(|_| "not a number")?;
+                if let ClassLine::Pooled(at) = &mut after.classes[0].line {
+                    let old = at[0];
+                    at[0] = new;
+                    at[1] += 0.6 * (new - old);
+                }
+                if new > 20.0 {
+                    after.classes[0].bar = Some(format!("{new:.1} % at skill 1, above its bar 18–20 %"));
+                }
+            }
+        }
+        Ok(Preview {
+            edits,
+            before: view.rates.clone(),
+            after,
+        })
+    }
+
+    fn reset(
+        &self,
+        group: Option<&str>,
+        from: &str,
+    ) -> Result<Vec<session::v026g::bot_desk::Change>, String> {
+        self.asked.locked().push(format!("reset {group:?} from {from}"));
+        let mut view = self.view.locked();
+        let mut made = Vec::new();
+        for taken in view
+            .groups
+            .iter_mut()
+            .filter(|taken| group.is_none_or(|key| key == taken.key))
+        {
+            for knob in &mut taken.knobs {
+                if knob.value != knob.default {
+                    made.push(session::v026g::bot_desk::Change {
+                        at: 1_761_998_460,
+                        from: from.to_owned(),
+                        key: knob.key.clone(),
+                        old: knob.value.clone(),
+                        new: knob.default.clone(),
+                    });
+                    knob.value = knob.default.clone();
+                }
+            }
+        }
+        let older = std::mem::replace(&mut view.audit, made.clone());
+        view.audit.extend(older);
+        Ok(made)
+    }
+}
+
+#[test]
+fn the_bots_tab_previews_a_save_sets_it_on_apply_and_resets_after_a_confirm() {
+    let mut world = world();
+    // A server without the bots' tuning says so.
+    let off = world.admin(&[("tab", "bots")]);
+    assert!(off.contains("The bots' tuning is not on this server."), "{off}");
+    let desk = Arc::new(Desk::new());
+    world.web.game.bots = Some(desk.clone());
+    // Before the token: the tab, and nothing of the desk.
+    let page = world.web.route(&get("/hidden"), "t").body;
+    assert!(page.contains("id=tab-bots") && page.contains("Shown once the token is right."));
+    assert!(!page.contains("skill.step"));
+    // The tab: each group, a field for a settable knob only, the defaults, the limits, the resets.
+    let shown = world.admin(&[("tab", "bots")]);
+    assert!(shown.contains("id=tab-bots checked"), "{shown}");
+    assert!(shown.contains("name=\"bot.skill.step\" value=\"0.15\""), "{shown}");
+    assert!(shown.contains("name=\"was.skill.step\" value=\"0.15\""), "{shown}");
+    assert!(!shown.contains("name=\"bot.skill.max\""), "{shown}");
+    assert!(shown.contains("Shown only.") && shown.contains("A &lt;knob&gt;") && shown.contains("0.01–0.5"));
+    assert!(shown.contains("value=\"reset:balance\"") && !shown.contains("value=\"reset:brackets\""));
+    assert!(shown.contains("value=\"reset:all\"") && shown.contains("No changes yet."));
+    // A hit rate's row: its factor beside the value, the group's calibration source, escaped.
+    assert!(shown.contains("name=\"bot.aim.class_aim.rifle\" value=\"18.5\""), "{shown}");
+    assert!(shown.contains("<small>factor at skill 1: 1.32</small>"), "{shown}");
+    assert!(shown.contains("Calibration: PR #1089 &lt;bench&gt;"), "{shown}");
+    // [A266] The expected rates: a class a row, the bands over their points, the method and the source, escaped; a
+    // class not measured says why.
+    assert!(shown.contains("<h2>Expected hits a shot, by class and skill</h2>"), "{shown}");
+    assert!(
+        shown.contains("<th colspan=1>Skill</th><th colspan=1>Equipment 6-10</th></tr><tr><th>1</th><th>ceiling 0.8</th></tr>"),
+        "{shown}"
+    );
+    assert!(
+        shown.contains("<tr><td>Rifles<br><small>not measured on its own yet: partly the pool's numbers</small><br><small>bar at skill 1: 18–20 %</small></td><td>18.6</td><td>18.2</td></tr>"),
+        "{shown}"
+    );
+    assert!(shown.contains("<td colspan=2><small>not &lt;measured&gt;</small></td>"), "{shown}");
+    assert!(shown.contains("On the &lt;line&gt;.") && shown.contains("Source: PR #1089 &lt;bench&gt;"), "{shown}");
+    assert!(desk.asked.locked().is_empty());
+    // A save first shows what changes and the expected rates old → new, the values typed kept in their fields (with
+    // what they showed); only the fields changed are asked, and nothing is set.
+    let rifles = [
+        ("tab", "bots"),
+        ("bot.aim.class_aim.rifle", "19"),
+        ("was.aim.class_aim.rifle", "18.5"),
+        ("bot.skill.step", "0.15"),
+        ("was.skill.step", "0.15"),
+    ];
+    let previewed = world.admin(&rifles);
+    assert!(
+        previewed.contains("Not applied yet: check the change and the expected hit rates, then apply. aim.class_aim.rifle 18.5 → 19"),
+        "{previewed}"
+    );
+    assert!(
+        previewed.contains("</small></td><td><b>18.6 → 19.0</b></td><td><b>18.2 → 18.4</b></td></tr>"),
+        "{previewed}"
+    );
+    assert!(previewed.contains("value=apply") && previewed.contains("value=cancel"), "{previewed}");
+    assert!(previewed.contains("name=\"bot.aim.class_aim.rifle\" value=\"19\""), "{previewed}");
+    assert!(previewed.contains("name=\"was.aim.class_aim.rifle\" value=\"18.5\""), "{previewed}");
+    assert!(!previewed.contains("by class and skill"), "the preview's table stands in for the standing one");
+    assert_eq!(
+        desk.asked.locked().as_slice(),
+        [r#"preview [("aim.class_aim.rifle", "19")]"#]
+    );
+    // Apply sets the same fields; the message says what changed and from when.
+    let mut apply = rifles.to_vec();
+    apply.push(("bots_do", "apply"));
+    let applied = world.admin(&apply);
+    assert!(
+        applied.contains("Saved, from the next match: aim.class_aim.rifle 18.5 → 19"),
+        "{applied}"
+    );
+    assert_eq!(
+        desk.asked.locked().last().unwrap(),
+        r#"set [("aim.class_aim.rifle", "19")] from t"#
+    );
+    let saved = world.admin(&[
+        ("tab", "bots"),
+        ("bots_do", "apply"),
+        ("bot.skill.step", "0.2"),
+        ("was.skill.step", "0.15"),
+        ("bot.skill.every_s", "30"),
+        ("was.skill.every_s", "30"),
+    ]);
+    assert!(
+        saved.contains("Saved, from the next match: skill.step 0.15 → 0.2"),
+        "{saved}"
+    );
+    assert_eq!(
+        desk.asked.locked().last().unwrap(),
+        r#"set [("skill.step", "0.2")] from t"#
+    );
+    // The audit, the newest first.
+    assert!(saved.contains("2025-11-01 12:00"), "{saved}");
+    // A refused value changes nothing, at the preview or the apply, and the reason is escaped.
+    for pressed in ["save", "apply"] {
+        let refused = world.admin(&[
+            ("tab", "bots"),
+            ("bots_do", pressed),
+            ("bot.skill.every_s", "<bad>"),
+            ("was.skill.every_s", "30"),
+        ]);
+        assert!(
+            refused.contains("Refused, nothing changed: skill.every_s: `&lt;bad&gt;`"),
+            "{refused}"
+        );
+        assert!(!refused.contains("value=apply"), "{refused}");
+    }
+    // A reset shows what goes back and waits for its confirm.
+    let before = desk.asked.locked().len();
+    let asked = world.admin(&[("tab", "bots"), ("bots_do", "reset:balance")]);
+    assert!(
+        asked.contains("Confirm below to put these back to their defaults: skill.step 0.2 → 0.15"),
+        "{asked}"
+    );
+    assert!(asked.contains("value=\"confirm:balance\""), "{asked}");
+    assert_eq!(desk.asked.locked().len(), before);
+    let cancelled = world.admin(&[("tab", "bots"), ("bots_do", "cancel")]);
+    assert!(!cancelled.contains("confirm:balance"));
+    let done = world.admin(&[("tab", "bots"), ("bots_do", "confirm:balance")]);
+    assert!(
+        done.contains("Reset, from the next match: skill.step 0.2 → 0.15"),
+        "{done}"
+    );
+    assert_eq!(
+        desk.asked.locked().last().unwrap(),
+        r#"reset Some("balance") from t"#
+    );
+    // The whole tab's reset asks for no group; then nothing is left to reset.
+    let all = world.admin(&[("tab", "bots"), ("bots_do", "reset:all")]);
+    assert!(all.contains("aim.class_aim.rifle 19 → 18.5"), "{all}");
+    world.admin(&[("tab", "bots"), ("bots_do", "confirm:all")]);
+    assert_eq!(desk.asked.locked().last().unwrap(), "reset None from t");
+    let nothing = world.admin(&[("tab", "bots"), ("bots_do", "reset:all")]);
+    assert!(nothing.contains("Nothing to reset"), "{nothing}");
+    // Without the token nothing is asked.
+    let before = desk.asked.locked().len();
+    let wrong = world.web.route(
+        &post(
+            "/hidden",
+            &[("token", "bad"), ("tab", "bots"), ("bots_do", "confirm:all")],
+        ),
+        "t",
+    );
+    assert!(wrong.body.contains("Wrong token"));
+    assert_eq!(desk.asked.locked().len(), before);
+}
+
 #[test]
 fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
     let (world, repository) = kept_world();
@@ -2184,7 +2586,7 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         ("mute_user", "ghost"),
         ("mute_reason", "x"),
     ]);
-    assert!(body.contains("No such user"), "{body}");
+    assert!(body.contains("No account has that id"), "{body}");
     assert!(world.web.store.chat_ban(id).is_none());
     assert!(repository.all_admin_actions().is_empty());
 
@@ -2216,12 +2618,14 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         "{}",
         actions[0].after
     );
-    // The bans tab lists it, escaped.
-    let bans = world.admin(&[("tab", "bans")]);
+    // The Mute tab lists it, escaped, with who muted it and its button.
+    let list = world.admin(&[("tab", "mute")]);
     assert!(
-        bans.contains("Chat mutes") && bans.contains("&lt;spam&gt;"),
-        "{bans}"
+        list.contains("Chat mutes") && list.contains("&lt;spam&gt;"),
+        "{list}"
     );
+    assert!(list.contains(&format!("name=unmute_id value=\"#{id}\"")), "{list}");
+    assert!(list.contains("<td class=nowrap>on the server page</td>"), "{list}");
 
     // For good replaces it.
     let body = world.admin(&[
@@ -2235,8 +2639,9 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         Some(None)
     );
 
-    let body = world.admin(&[("tab", "mute"), ("mute_user", "loud"), ("unmute", "1")]);
-    assert!(body.contains("loud's chat unmuted."), "{body}");
+    // A row's button lifts it, whatever the fields hold.
+    let body = world.admin(&[("tab", "mute"), ("mute_user", "bystander"), ("unmute_id", &format!("#{id}"))]);
+    assert!(body.contains(&format!("#{id} loud's chat unmuted.")), "{body}");
     assert!(world.web.store.chat_ban(id).is_none());
     let body = world.admin(&[("tab", "mute"), ("mute_user", "loud"), ("unmute", "1")]);
     assert!(body.contains("loud's chat was not muted."), "{body}");

@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# usage: release/retire-patches [--test] [--dry-run]
+#
+# The patches a base is made of, retired once the release that ships the
+# base is out (release.sh runs this after its record, live only; by hand
+# after such a release that stopped before it): the owner, 2026-12-13: "we
+# remove old patches and replace everything with a compacted one. If someone
+# asks for an old patch, they get the whole new compacted resources".
+#   1. release/base.tsv names a base; its patch rows with `-` for their URLs
+#      are the retired ones (release/upload-base writes all but the newest
+#      --keep-patches so), which no list offers; the others stay as they are;
+#   2. deletes each of those patches on the patches server (rm -f: one gone
+#      already is passed over), then on Dropbox (release/dropbox-upload
+#      --delete; SKHID_DROPBOX=off: not). Their other addresses (Google
+#      Drive's, srp's mirrors.tsv) upload-base named when it retired them;
+#   3. publishes the base on the patches server, where it had no room beside
+#      them (upload-base --dropbox-only put it on Dropbox before the release):
+#      the server fetches it from its Dropbox address itself (curl there; this
+#      PC sends it only when it has no such address) as <name>.tmp, its sha256
+#      checked there, mv -n, never over a file; then
+#      its URL there asked for its first bytes (status, size, start). A base published there
+#      already, with these bytes, is passed over.
+# Nothing here is undone by release/rollback: a rollback after it would offer
+# patches that are gone (the updater of that revision then fails to fetch
+# them). Run it only when the release stands.
+# Each write asks y/N first (release.sh gives the go-ahead), showing the command.
+#
+#   --test     the test environment's lists and patches server
+#   --dry-run  prints what it would do
+. "$(dirname "$0")/lib.sh"
+
+which=live
+while (($#)); do
+    case $1 in
+    -h | --help) usage ;;
+    --test) which='test'; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    *) die "unknown argument $1 (--help)" ;;
+    esac
+done
+need_cmds ssh curl sha256sum
+load_env
+use_patches "$which"
+read_patch_list
+[[ -n $BASE_ROW ]] || die "$BASE_LIST names no base: nothing to retire"
+read -r name sha size _ <<<"$BASE_ROW"
+retired=()
+kept=()
+while read -r patch _ _ urls; do
+    [[ -n $patch ]] || continue
+    if [[ -n $urls ]]; then
+        kept+=("$patch")
+        continue
+    fi
+    [[ -z $(list_row "$patch") ]] || die "$PATCH_LIST offers $patch: a retired patch is offered by no list"
+    retired+=("$patch")
+done <<<"$BASE_FROM"
+say "kept offered (their rows have URLs): ${kept[*]:-none}"
+dir=$(q "$PATCHES_DIR")
+say "retiring ${#retired[@]} patch(es) of the base $name: ${retired[*]##*/}"
+
+# 2. The old patches, gone.
+if ((${#retired[@]})); then write_on patches "cd $dir && rm -f$(printf ' %q' "${retired[@]}")"; fi
+dropbox=off
+if [[ $which == live ]]; then
+    dropbox=$(dropbox_setting)
+    [[ -n $dropbox ]] || die "$DROPBOX_FORGOTTEN"
+fi
+if [[ $dropbox == on ]] && ((${#retired[@]})); then
+    dry=()
+    ((!DRY_RUN)) || dry=(--dry-run)
+    "$(dirname "$0")/dropbox-upload" "${dry[@]}" --delete "${retired[@]}" || die "the old patches are not all deleted on Dropbox: run this again"
+fi
+
+# 3. The base on the patches server.
+there=$(on_patches "cd $dir && if test -e $(q "$name"); then sha256sum < $(q "$name"); else echo none; fi")
+if [[ $there == none ]]; then
+    # The patches server fetches it itself from Dropbox (a 17 GB stream from this PC would take hours
+    # at its uplink); without a Dropbox address it is sent from the patch cache.
+    read -r -a base_urls <<<"${BASE_ROW#* * * }"
+    from=''
+    for u in "${base_urls[@]}"; do
+        if [[ $u == https://dl.dropboxusercontent.com/* ]]; then from=$u; break; fi
+    done
+    if [[ -n $from ]]; then
+        write_on patches "cd $dir && rm -f $(q "$name.tmp") && curl -fsSL --retry 3 --connect-timeout 30 -o $(q "$name.tmp") $(q "$from")"
+    else
+        file=$PATCH_CACHE/$name
+        [[ -f $file && $(size_of "$file") == "$size" && $(sha256_of "$file") == "$sha" ]] ||
+            die "$file is not the base $BASE_LIST names ($size bytes, sha256 $sha): release/upload-base put it in the cache"
+        write_on patches "cat > $dir/$(q "$name.tmp")" "$file"
+    fi
+    if ((!DRY_RUN)); then
+        uploaded=$(on_patches "sha256sum < $dir/$(q "$name.tmp")")
+        [[ ${uploaded%% *} == "$sha" ]] || die "$name.tmp on the server has sha256 ${uploaded%% *}, not $sha; left there as .tmp"
+    fi
+    write_on patches "cd $dir && test ! -e $(q "$name") && chmod 644 $(q "$name.tmp") && mv -n $(q "$name.tmp") $(q "$name") && test ! -e $(q "$name.tmp")"
+elif [[ ${there%% *} != "$sha" ]]; then
+    die "$name is on $PATCHES_LABEL with OTHER bytes (sha256 ${there%% *}): a base is never replaced"
+else
+    say "$name: on $PATCHES_LABEL already, these same bytes"
+fi
+if ((DRY_RUN)); then
+    say "[dry run] then: $PATCHES_URL/$name asked for its first bytes"
+    exit 0
+fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+# Its sha256 was checked on the server: the address is asked for its first bytes only (nothing comes back).
+check_patch_url "$PATCHES_URL/$name" "$sha" "$size" "$work" quick || die "$URL_PROBLEM"
+remember_url "$sha" "$size" "$PATCHES_URL/$name"
+say "retired: ${#retired[@]} old patch(es) gone; $PATCHES_URL/$name gives the base ($CHECKED)"

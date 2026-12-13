@@ -93,6 +93,12 @@ package survarium.data
          }
       }
       
+      // The category of an item of the dictionary; -1 for none of it (or before it is set).
+      public function categoryOf(dictId:uint) : int
+      {
+         return Boolean(this._itemDescriptors) && this._itemDescriptors[dictId] != null ? int(this._itemDescriptors[dictId].category) : -1;
+      }
+      
       public function getItemDescription(dictId:uint) : Object
       {
          if(this._itemDescriptors[dictId] == null)

@@ -6,10 +6,11 @@ preprocessor, as 0.69), per-speaker jitter buffers, mutes and the retail radio e
 the options' microphone test (`src/mic_test.rs`: 10 s recorded through a transmission's path
 and played back, in a match or with none; `docs/notes/voice-chat.md`, "Microphone test"), and the
 options' Microphone list (`src/microphone.rs`: WinMM's capture devices by their endpoint IDs, named
-whole through MMDevice; "Microphone" in the same note). An utterance is on one of two channels,
-by the push-to-talk key held (`sv_ptt`; "Two keys" in the same note): the nearby voice or the
-radio. The nearby voice's gains in the two ears are the game's: patch 66 asks its sound engine for
-each speaker's and tells them, with whether the speaker's radio is heard (`sv_hear`); the DLL
+whole through MMDevice; "Microphone" in the same note). An utterance is on one of three channels,
+by the push-to-talk key held (`sv_ptt`; "Two keys" and "A key to all" in the same note): the
+nearby voice, the team radio or the radio to all. The nearby voice's gains in the two ears are the
+game's: patch 66 asks its sound engine for each speaker's and tells them, with which of the
+speaker's radio calls are heard (`sv_hear`: none, its calls to all, or those and its team radio); the DLL
 only plays each utterance by its channel. Every speaker is brought to one loudness
 (`receiver::Leveller`), and the mix is held under full scale by a limiter that
 turns it down (`receiver::Master`), and a frame that did not come is played from the next

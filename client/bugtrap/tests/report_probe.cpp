@@ -53,15 +53,15 @@ NOINLINE static int Caller(int mode, volatile DWORD* target)
     return GetTickCount() != 0; // no tail call: the return address stays on the stack
 }
 
-// The game's breadcrumb ring (srp-026g vostok/breadcrumbs.rs) in a `.srpx`
-// section as the game's arena has it, after other words: a header naming its
+// The game's breadcrumb ring (srp-026g vostok/breadcrumbs.rs) in a `.srpxd`
+// section as the game's arena has it (its data, read and write), after other words: a header naming its
 // own address, a match, and three events, the last 1.5 s before the crash
 // (the counter's ticks: QueryPerformanceFrequency's, read at the start).
 #ifdef _MSC_VER
-#pragma section(".srpx", read, write)
-__declspec(allocate(".srpx")) __declspec(align(64))
+#pragma section(".srpxd", read, write)
+__declspec(allocate(".srpxd")) __declspec(align(64))
 #else
-__attribute__((section(".srpx"), aligned(64)))
+__attribute__((section(".srpxd"), aligned(64)))
 #endif
 static volatile unsigned int arena[16 * 4 + 16 + 8 * 1024];
 

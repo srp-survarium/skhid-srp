@@ -1,0 +1,8 @@
+name = "vorbis_pcm"
+patch = 387
+
+[[hook]]
+site = "vorbis.signed_native"
+source = "vorbis_pcm_026g.asm"
+symbol = "vorbis_signed_pcm"
+limit = 384

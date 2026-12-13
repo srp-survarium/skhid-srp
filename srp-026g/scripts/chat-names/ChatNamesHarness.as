@@ -14,7 +14,9 @@ package
 
    // A player's name, clan tag or line in the chats, whatever it holds, is shown as typed and read as
    // no markup (player-to-player.md §8): the lobby's chat (SrvLobbyChat: the name a link its click
-   // reads back whole) and the match's (SrvGameChat), the rebuilt movies' own classes.
+   // reads back whole) and the match's (SrvGameChat), the rebuilt movies' own classes. And the time
+   // the lobby's chat shows on a line: its clock's when it comes, or when it was said for a line the
+   // lobby kept and gives later (social.md §9.6).
    public class ChatNamesHarness extends Sprite
    {
       private var lobby:Loader = new Loader();
@@ -72,6 +74,23 @@ package
          fscommand("quit");
       }
 
+      // What the lobby's chat shows for a line said at `at`.
+      private static function clock(at:Date) : String
+      {
+         var two:Function = function(n:int):String { return (n < 10 ? "0" : "") + n; };
+         return two(at.getHours()) + ":" + two(at.getMinutes()) + ":" + two(at.getSeconds());
+      }
+
+      // Whether `line` (the chat's markup of it) is `text` said `age` seconds before it came, which
+      // was at `sent` or within the second after.
+      private static function saidAgo(line:String, age:int, sent:Date, text:String) : Boolean
+      {
+         var said:Number = sent.getTime() - age * 1000;
+         var times:Array = [clock(new Date(said)),clock(new Date(said + 1000))];
+         var time:String = line.substr("<WhiteTime>".length,8);
+         return line.indexOf("<WhiteTime>") == 0 && times.indexOf(time) >= 0 && line.indexOf(">" + text + "<") > 0;
+      }
+
       // The last line of a field's text (its lines end in "\n" or "\r").
       private static function lastLine(field:TextField) : String
       {
@@ -95,7 +114,7 @@ package
          place.addChild(DisplayObject(bar));
          chat.tapPageRenderer = bar;
          chat.setLocalPlayer("me");
-         chat.addTab({id:1,name:"All",channels:[5],channel_to_send:5,closable:false});
+         chat.addTab({id:1,name:"All",channels:[5,1,10],channel_to_send:5,closable:false});
          chat.validateNow();
          chat.focusTab(1);
          var tab:Object = place.getChildByName("tab_All");
@@ -103,7 +122,11 @@ package
          // LobbyChat calls its tab's protected addMessage, which Scaleform finds and Ruffle does not:
          // the same, a public one on the tab (SrvChatTab is dynamic).
          var quiet:Boolean = false;
-         tab.addMessage = function(text:String):void { if(!quiet) { tab.text_chat.appendHtml(text + "\n"); tab.text_chat.validateNow(); } };
+         // The markup of the line the tab was given last, and how many it was given: the time a
+         // line shows is read there (Ruffle's field shows none of a <WhiteTime>'s text).
+         var markup:String = "";
+         var given:int = 0;
+         tab.addMessage = function(text:String):void { markup = text; given++; if(!quiet) { tab.text_chat.appendHtml(text + "\n"); tab.text_chat.validateNow(); } };
          var clicked:String;
          for each(var name:String in NAMES)
          {
@@ -135,6 +158,24 @@ package
          // A line with no sender (a room's notice, the clan's lines) holds names too.
          chat.got_message({type:5,text:"<font size='40'>Eve joined"});
          expect(lastLine(field).indexOf("<font size='40'>Eve joined") > 0,"lobby: a line without a sender as given (" + lastLine(field) + ")");
+         // A line said now shows the clock's time; one the lobby kept (channels 11 and 12: the
+         // general channel's and the room's, the age before the text) is its channel's line with
+         // the time it was said; a kept line without its age is no line.
+         var sent:Date = new Date();
+         chat.got_message({type:1,name:"Bob",text:"4000 now"});
+         expect(saidAgo(markup,0,sent,"4000 now"),"lobby: a line said now, with the clock's time (" + markup + ")");
+         sent = new Date();
+         chat.got_message({type:11,name:"Bob",text:"4000 over an hour ago"});
+         expect(saidAgo(markup,4000,sent,"over an hour ago"),"lobby: a kept general line, with the time it was said (" + markup + ")");
+         sent = new Date();
+         chat.got_message({type:12,name:"Bob",text:"90 in the room"});
+         expect(saidAgo(markup,90,sent,"in the room"),"lobby: a kept room line, with the time it was said (" + markup + ")");
+         var before:int = given;
+         for each(var ageless:String in ["no age","12","-5 back"," 7 late","1234567890 long ago"])
+         {
+            chat.got_message({type:11,name:"Bob",text:ageless});
+         }
+         expect(given == before,"lobby: a kept line without its age is no line (" + (given - before) + " shown)");
          // The chat keeps the 2048 senders who spoke last, each its number while kept. Lines of
          // many senders, not shown (the tab keeps 180 lines; all of them would only be slow here).
          var many:Function = function(from:int, count:int):void {

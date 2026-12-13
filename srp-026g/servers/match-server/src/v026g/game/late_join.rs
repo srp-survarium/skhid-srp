@@ -938,8 +938,8 @@ impl Game {
     /// not (two placed one on each side, one of them gone). The sides it
     /// would make when not.
     fn entry_keeps_balance(&self, entering: &[usize]) -> Result<(), [i64; 2]> {
-        // A free-for-all has no sides to keep even: each place is its own.
-        if self.game_mode() == RuleMode::FreeForAll {
+        // A mode of each for himself has no sides to keep even: each place is its own.
+        if self.game_mode().sides() == Sides::Own {
             return Ok(());
         }
         let mut sides = [0usize; 2];

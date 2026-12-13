@@ -39,7 +39,7 @@ SQLite's normal five-second lock timeout; the repository's timeout is restored
 after the write attempt. Nothing is silently queued and acknowledged before it
 is stored.
 
-Feedback does not automatically ban players or change ratings, rewards or
+Feedback does not automatically ban players or change rewards or
 match simulation. Nothing is sent to the target. There is no new moderation
 page; operators can review the stored rows directly, for example:
 

@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "adler2"
+version = "2.0.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
+
+[[package]]
 name = "anstream"
 version = "0.6.20"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -63,6 +69,10 @@ dependencies = [
  "cpufeatures",
  "password-hash",
 ]
+
+[[package]]
+name = "arms-race-rule"
+version = "0.1.0"
 
 [[package]]
 name = "arrayref"
@@ -170,6 +180,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "catch-battery-rule"
+version = "0.1.0"
+
+[[package]]
 name = "cc"
 version = "1.2.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -229,6 +243,13 @@ name = "clap_lex"
 version = "0.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b94f61472cee1439c0b966b47e3aca9ae07e45d070759512cd390ea2bebc6675"
+
+[[package]]
+name = "client-body"
+version = "0.1.0"
+dependencies = [
+ "mapdata",
+]
 
 [[package]]
 name = "colorchoice"
@@ -325,6 +346,16 @@ version = "0.1.0"
 dependencies = [
  "binary-config-parser",
  "mapdata",
+]
+
+[[package]]
+name = "flate2"
+version = "1.1.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "626d4928326b646e70f65ed36fc7cf9f206bdb68a0019ee7c6b4709da4e084c4"
+dependencies = [
+ "crc32fast",
+ "miniz_oxide",
 ]
 
 [[package]]
@@ -461,15 +492,33 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7277c9742229dc25243236d578b6471a798c554512c6f6a04365ec2e87c2a3bb"
 
 [[package]]
+name = "map-cache"
+version = "0.1.0"
+dependencies = [
+ "mapdata",
+ "sha2",
+]
+
+[[package]]
 name = "mapdata"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "binary-config-parser",
  "clap",
- "resources-db 0.1.0 (git+https://github.com/srp-survarium/vostok-resources-db?rev=9498aca14014ef74460429f51eb41a6af333522c)",
+ "mapdata-srchash",
+ "resources-db",
  "serde_json",
  "survarium",
+]
+
+[[package]]
+name = "mapdata-srchash"
+version = "0.1.0"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
 ]
 
 [[package]]
@@ -477,17 +526,22 @@ name = "match-server"
 version = "0.1.0"
 dependencies = [
  "artefact-hunt-rule",
+ "client-body",
  "crc32fast",
  "libc",
  "log",
+ "map-cache",
  "mapdata",
+ "mapdata-srchash",
  "openssl",
- "resources-db 0.1.0",
+ "recoil",
+ "resources-db",
  "rusqlite",
  "serde",
  "serde_json",
  "session",
  "skhid-voice",
+ "srp-modifier-kinds",
  "srp-validate",
  "survarium",
  "technical-skills",
@@ -503,6 +557,16 @@ name = "memchr"
 version = "2.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a282da65faaf38286cf3be983213fcf1d2e2a58700e808f83f4ea9a4804bc0"
+
+[[package]]
+name = "miniz_oxide"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b63fbc4a50860e98e7b2aa7804ded1db5cbc3aff9193adaff57a6931bf7c4b4c"
+dependencies = [
+ "adler2",
+ "simd-adler32",
+]
 
 [[package]]
 name = "nix"
@@ -654,6 +718,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "recoil"
+version = "0.1.0"
+
+[[package]]
 name = "research-rule"
 version = "0.1.0"
 
@@ -662,17 +730,8 @@ name = "resources-db"
 version = "0.1.0"
 dependencies = [
  "binary-config-parser",
+ "crc32fast",
  "sha2",
-]
-
-[[package]]
-name = "resources-db"
-version = "0.1.0"
-source = "git+https://github.com/srp-survarium/vostok-resources-db?rev=9498aca14014ef74460429f51eb41a6af333522c#9498aca14014ef74460429f51eb41a6af333522c"
-dependencies = [
- "bitflags",
- "bytemuck",
- "clap",
 ]
 
 [[package]]
@@ -739,6 +798,7 @@ name = "session"
 version = "0.1.0"
 dependencies = [
  "argon2",
+ "ban-reason",
  "log",
  "password-hash",
  "quick-order",
@@ -772,6 +832,12 @@ name = "sign-in-cipher"
 version = "0.1.0"
 
 [[package]]
+name = "simd-adler32"
+version = "0.3.10"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a219298ac11a56ea9a6d2120044824d6f01aeb034955e7af7bc16858527deea"
+
+[[package]]
 name = "skhid-voice"
 version = "0.1.0"
 dependencies = [
@@ -796,6 +862,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sponge"
+version = "0.1.0"
+
+[[package]]
 name = "srp"
 version = "0.1.0"
 dependencies = [
@@ -815,13 +885,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "srp-modifier-kinds"
+version = "0.1.0"
+
+[[package]]
 name = "srp-validate"
 version = "0.1.0"
 dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
+ "catch-battery-rule",
  "quick-order",
  "second-sight",
+ "sponge",
  "survarium",
  "technical-skills",
  "weapon-pickup",
@@ -854,14 +930,16 @@ dependencies = [
  "artefact-carry",
  "artefact-hunt-rule",
  "binary-config-parser",
+ "catch-battery-rule",
  "encoding_rs",
  "log",
  "lzma-rust2",
  "quick-order",
- "resources-db 0.1.0",
+ "resources-db",
  "second-sight",
  "serde",
  "serde_json",
+ "srp-modifier-kinds",
  "srp-validate",
  "technical-skills",
  "udp-transport",
@@ -988,10 +1066,13 @@ version = "0.1.0"
 name = "web-server"
 version = "0.1.0"
 dependencies = [
+ "ban-reason",
  "binary-config-parser",
+ "flate2",
  "log",
+ "mapdata",
  "openssl",
- "resources-db 0.1.0",
+ "resources-db",
  "serde_json",
  "session",
  "srp-validate",

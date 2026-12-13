@@ -8,8 +8,17 @@
 //!   (0x155980) rewrites every record from its proxy each frame, through four virtual calls:
 //!   bound_sphere, last_render_time, texel_factor and +14h. The exe has three classes of proxy
 //!   (its RTTI): a model's surface, a grass patch and a decal. [`Proxy`] is what each reports,
-//!   read once here from its object by its vtable; [`update_streaming_data`] walks the records
-//!   in the native's order and writes back what the patch makes of it.
+//!   read once here from its object by its vtable; [`update_streaming_data`] writes back what
+//!   the patch makes of it, for every record: the lists' records, or the same ones found in
+//!   their pool.
+//! - The records come from one pool inside the scene (a single_size_buffer_allocator<36> at
+//!   +118h: 8000h slots of 24h from +148h, a free list through the free slots' first word). A
+//!   slot is free or a record on the list of a texture in the vector, never anything else:
+//!   gather_streamable_textures takes a slot (0x1551BC, 0x1552A2: the pool's only two takers)
+//!   and lists the record at once, and a record leaves a list only onto the free list (the
+//!   pending removal, [`remove_pending`]; process_streaming's erase of an unused texture,
+//!   remove_texture_predicate 0x153EA0; scene::clear_streaming, which drops every list and
+//!   frees none of their records: [`release_at_clear`] frees them).
 //! - The resource manager's texture registry (+8809Ch) is an STLport map from a texture's name
 //!   to it. resource_manager::get_texture_video_memory_size (0x3BE280) sums the video memory of
 //!   every texture whose name lacks "$user$" (strstr each), for renderer::render's statistics
@@ -20,6 +29,7 @@
 //! renderer::render, and nothing else writes the records or the registry while they run.
 
 use core::arch::x86::{__m128i, _mm_cmpeq_epi8, _mm_load_si128, _mm_movemask_epi8, _mm_set1_epi8, _mm_storeu_si128};
+use core::ffi::c_void;
 use core::marker::PhantomData;
 
 use super::context::{Context, Reg};
@@ -137,47 +147,291 @@ pub fn turn(ctx: &Context<'_>) -> Turn {
 }
 
 /// scene::update_streaming_data at its start (`streaming.update`): every record of every
-/// streamable texture, the vector's order and each list's, rewritten with what `record` makes
-/// of its proxy and the proxy's owner (+4), then the proxy's slot 14h (a surface's streaming
-/// mark cleared). The caller leaves by the site's `returned` exit.
+/// streamable texture rewritten with what `record` makes of its proxy and the proxy's owner
+/// (+4), then the proxy's slot 14h (a surface's streaming mark cleared). The caller leaves by
+/// the site's `returned` exit.
+///
+/// The native finds the records by the vector's order and each texture's list. From
+/// [`POOL_WALK_FROM`] records on they are found in their pool instead, in the slots' order:
+/// the same records (the module's note: a slot that is not free is on a list), and the order
+/// changes nothing written, since an update reads its record's proxy and the proxy's object,
+/// which no update writes but for the surface's mark (cleared by each, read by none), and
+/// writes its own record.
 pub fn update_streaming_data(ctx: &Context<'_>, mut record: impl FnMut(Proxy) -> Record) {
     use raw::site::streaming_update as site;
     // SAFETY: the site's EAX, process_streaming's scene, alive through the frame.
     let scene = unsafe { site::scene(ctx) }.expect("update_streaming_data's scene");
-    // SAFETY: the scene's vector of streamable textures, begin and end (an empty one may be
-    // two zeros).
-    let (first, end) = unsafe { (scene.streamable(), scene.streamable_end()) };
-    let count = match (first, end) {
-        (Some(first), Some(end)) => end.index_from(first).expect("the streamable textures' vector"),
-        (None, None) => 0,
-        _ => panic!("the streamable textures' vector"),
-    };
-    for i in 0..count {
-        // SAFETY: below the vector's length; its list of records, each live while listed.
-        let mut next = unsafe { first.expect("counted").at(i).instances() };
-        while let Some(at) = next {
-            // SAFETY: a listed record and its proxy (the native calls it unchecked); the record
-            // is the scene's, written on the render thread only.
-            unsafe {
-                let proxy = at.proxy().expect("a streaming record's proxy");
-                let Read { proxy: answers, marked } = read_proxy(proxy);
-                let made = record(answers);
-                write_floats(at.sphere(), made.sphere);
-                at.last_render_time().write_volatile(made.last_render_time);
-                at.texel_factor().write_volatile(made.texel_factor);
-                at.owner().write_volatile(read(proxy.owner()));
-                if let Some(instance) = marked {
-                    instance.streaming_mark().write_volatile(0);
-                }
-                next = at.next();
+    // SAFETY: the scene's pool, its count of records in use.
+    let used = unsafe { read(scene.record_pool_used()) };
+    let mut chunk = Chunk { records: [None; CHUNK], len: 0 };
+    if used >= POOL_WALK_FROM {
+        // SAFETY: the scene's pool, the render thread's.
+        let pool = unsafe { RecordPool::of(scene) };
+        let mut found = 0;
+        for index in 0..pool.slots {
+            if found == used {
+                break;
             }
+            // SAFETY: below the pool's slots.
+            if let Slot::Record(at) = unsafe { pool.slot(index) } {
+                chunk.gather(at, &mut record);
+                found += 1;
+            }
+        }
+        assert!(found == used, "the record pool's count of records in use");
+    } else {
+        // SAFETY: the scene's vector of streamable textures, begin and end (an empty one may be
+        // two zeros).
+        let (first, end) = unsafe { (scene.streamable(), scene.streamable_end()) };
+        let count = match (first, end) {
+            (Some(first), Some(end)) => end.index_from(first).expect("the streamable textures' vector"),
+            (None, None) => 0,
+            _ => panic!("the streamable textures' vector"),
+        };
+        for i in 0..count {
+            // SAFETY: below the vector's length; its list of records, each live while listed.
+            let mut next = unsafe { first.expect("counted").at(i).instances() };
+            while let Some(at) = next {
+                // SAFETY: a listed record; its `next` (+4) is not one of the fields an update writes.
+                next = unsafe { at.next() };
+                chunk.gather(at, &mut record);
+            }
+        }
+    }
+    chunk.update(&mut record);
+}
+
+/// From how many records in use the pool's slots are walked instead of the lists. A list's
+/// walk waits for memory at every record (each `next` a load that follows the one before, the
+/// records of one texture far apart in the pool); the pool's reads every slot up to the last
+/// record, in the order memory brings them. With few records the lists are the shorter way
+/// (a lobby's few records may sit high in a pool a match filled). Not measured in a game.
+const POOL_WALK_FROM: u32 = 1024;
+
+/// The scene's pool of streaming records as its allocator keeps it (single_size_buffer_allocator<36>,
+/// its constructor 0x1523E0): the buffer's first slot and the slots' count.
+struct RecordPool {
+    first: raw::StreamingTextureInstance,
+    slots: usize,
+}
+
+/// A slot of the pool, by its first word.
+enum Slot {
+    /// On the free list: the word is the next free slot, an address in the pool's buffer, or 0
+    /// at the list's end (every free of the game's and of ours writes the list's head there).
+    Free,
+    /// A record on a texture's list: the word is its proxy, a block of the render's allocator
+    /// (never 0 and never inside the buffer, which is the scene's own memory).
+    Record(raw::StreamingTextureInstance),
+}
+
+impl RecordPool {
+    /// # Safety
+    /// `scene` is a live scene, on the render thread.
+    unsafe fn of(scene: raw::Scene) -> RecordPool {
+        // SAFETY: the caller's; the allocator's own two fields, set by its constructor.
+        unsafe {
+            RecordPool {
+                first: scene.record_pool_buffer().expect("the record pool's buffer"),
+                slots: read(scene.record_pool_capacity()) as usize,
+            }
+        }
+    }
+
+    /// # Safety
+    /// `index` is below the pool's slots, on the render thread.
+    unsafe fn slot(&self, index: usize) -> Slot {
+        // SAFETY: the caller's: a slot of the buffer, its first word.
+        let (at, word) = unsafe {
+            let at = self.first.at(index);
+            (at, read(at.slot_word()))
+        };
+        let inside = (word.wrapping_sub(self.first.address()) as usize) < self.slots * raw::StreamingTextureInstance::SIZE;
+        if word == 0 || inside { Slot::Free } else { Slot::Record(at) }
+    }
+
+    /// Every slot onto the free list in the slots' order, the last one's link 0: the pool as
+    /// its constructor leaves it (0x152410).
+    ///
+    /// # Safety
+    /// No slot of `scene`'s pool, this one, is taken; on the render thread.
+    unsafe fn chain(&self, scene: raw::Scene) {
+        // SAFETY: the caller's: each slot of the buffer, free.
+        unsafe {
+            for index in 0..self.slots {
+                let next = (index + 1 < self.slots).then(|| self.first.at(index + 1));
+                self.first.at(index).set_free_next(next);
+            }
+            scene.set_record_pool_free((self.slots > 0).then_some(self.first));
         }
     }
 }
 
+/// A record no longer on a list, onto the pool's free list, as each of the game's frees does
+/// (0x155AA6..0x155AB9, 0x153ED0..0x153EDD): its first word the list's head, the head it, the
+/// pool's count less one; its own `next` left as it was.
+///
+/// # Safety
+/// `record` is a record of `scene`'s pool that no list holds any more, on the render thread
+/// with the streaming worker waited for.
+unsafe fn free_record(scene: raw::Scene, record: raw::StreamingTextureInstance) {
+    // SAFETY: the caller's; the pool's list and count are the scene's.
+    unsafe {
+        record.set_free_next(scene.record_pool_free());
+        scene.set_record_pool_free(Some(record));
+        let used = scene.record_pool_used();
+        used.write_volatile(read(used).wrapping_sub(1));
+    }
+}
+
+/// Records gathered in the walk's order, updated together so that what each one's update
+/// reads (its proxy, the proxy's object, the object's matrix and surface) is asked of memory
+/// a few records ahead: every one of them is a load that follows the one before, so one at a
+/// time each waits for memory in turn.
+const CHUNK: usize = 256;
+
+/// How many records ahead each step's memory is asked for.
+const AHEAD: usize = 4;
+
+struct Chunk {
+    records: [Option<raw::StreamingTextureInstance>; CHUNK],
+    len: usize,
+}
+
+impl Chunk {
+    /// One more record; a full chunk is updated.
+    fn gather(&mut self, at: raw::StreamingTextureInstance, record: &mut impl FnMut(Proxy) -> Record) {
+        self.records[self.len] = Some(at);
+        self.len += 1;
+        if self.len == CHUNK {
+            self.update(record);
+        }
+    }
+
+    /// Each gathered record rewritten in their order, as update_streaming_data's loop does;
+    /// before it, the memory of the records ahead asked for (a prefetch changes no value, and the
+    /// pointers followed for it are ones the update writes none of).
+    fn update(&mut self, record: &mut impl FnMut(Proxy) -> Record) {
+        let n = self.len;
+        let at = |k: usize| self.records[k].expect("a gathered record");
+        for k in 0..n.min(3 * AHEAD) {
+            // SAFETY: a gathered record, live (the lists and the pool change on the render thread only).
+            unsafe { ask_proxy(at(k)) };
+        }
+        for k in 0..n {
+            // SAFETY: gathered records, live; the update's own reads and writes are the native's.
+            unsafe {
+                if k + 3 * AHEAD < n {
+                    ask_proxy(at(k + 3 * AHEAD));
+                }
+                if k + 2 * AHEAD < n {
+                    ask_object(at(k + 2 * AHEAD));
+                }
+                if k + AHEAD < n {
+                    ask_fields(at(k + AHEAD));
+                }
+                update_record(at(k), record);
+            }
+        }
+        self.len = 0;
+    }
+}
+
+/// A record rewritten from its proxy: update_streaming_data's loop body.
+///
+/// # Safety
+/// `at` is a listed record, on the render thread.
+unsafe fn update_record(at: raw::StreamingTextureInstance, record: &mut impl FnMut(Proxy) -> Record) {
+    // SAFETY: a listed record and its proxy (the native calls it unchecked); the record is the
+    // scene's, written on the render thread only.
+    unsafe {
+        let proxy = at.proxy().expect("a streaming record's proxy");
+        let Read { proxy: answers, marked } = read_proxy(proxy);
+        let made = record(answers);
+        write_floats(at.sphere(), made.sphere);
+        at.last_render_time().write_volatile(made.last_render_time);
+        at.texel_factor().write_volatile(made.texel_factor);
+        at.owner().write_volatile(read(proxy.owner()));
+        if let Some(instance) = marked {
+            instance.streaming_mark().write_volatile(0);
+        }
+    }
+}
+
+/// Asks memory for the line at `address` (SSE `prefetcht0`: no load, no fault, no value).
+fn ask(address: u32) {
+    // SAFETY: a prefetch reads nothing the program sees and faults on no address.
+    unsafe { core::arch::x86::_mm_prefetch::<{ core::arch::x86::_MM_HINT_T0 }>(address as usize as *const i8) }
+}
+
+/// The record's proxy asked for.
+///
+/// # Safety
+/// `at` is a listed record.
+unsafe fn ask_proxy(at: raw::StreamingTextureInstance) {
+    // SAFETY: the caller's.
+    if let Some(proxy) = unsafe { at.proxy() } {
+        ask(proxy.address());
+    }
+}
+
+/// The proxy's object asked for: a surface's instance (its sphere to its matrix's pointer,
+/// +10h..+53h), a decal's box (+74h..+8Bh).
+///
+/// # Safety
+/// `at` is a listed record.
+unsafe fn ask_object(at: raw::StreamingTextureInstance) {
+    // SAFETY: the caller's; each class's pointer read behind its vtable, as read_proxy does.
+    unsafe {
+        let Some(proxy) = at.proxy() else { return };
+        match read(proxy.vtable()) {
+            raw::image::RENDER_SURFACE_PROXY_VTABLE => {
+                if let Some(instance) = proxy.render_surface().instance() {
+                    ask(instance.address() + 0x10);
+                    ask(instance.address() + 0x53);
+                }
+            }
+            raw::image::DECAL_PROXY_VTABLE => {
+                if let Some(decal) = proxy.decal().decal() {
+                    ask(decal.address() + 0x74);
+                    ask(decal.address() + 0x8B);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// A surface instance's matrix and render surface asked for.
+///
+/// # Safety
+/// `at` is a listed record.
+unsafe fn ask_fields(at: raw::StreamingTextureInstance) {
+    // SAFETY: the caller's; the pointers read as read_proxy reads them.
+    unsafe {
+        let Some(proxy) = at.proxy() else { return };
+        if read(proxy.vtable()) != raw::image::RENDER_SURFACE_PROXY_VTABLE {
+            return;
+        }
+        let Some(instance) = proxy.render_surface().instance() else { return };
+        let matrix = instance.transform() as usize as u32;
+        ask(matrix);
+        ask(matrix + 0x2B);
+        if let Some(surface) = instance.surface() {
+            ask(surface.address() + 0x4C);
+        }
+    }
+}
+
+/// A cheap rejection test for aligned owner keys. A hit always needs an exact comparison.
+fn owner_bucket(owner: u32) -> usize {
+    const GOLDEN: u32 = 0x9E37 << 16 | 0x79B1;
+    (owner.wrapping_mul(GOLDEN) >> 22) as usize
+}
+
 /// scene::process_pending_remove_texture_instances's first loop (`streaming.pending_remove`, after
-/// its wait for the worker): for each streamable texture in the vector's order and each owner
-/// to remove in the vector's order, the texture's list walked once, its records of that owner
+/// its wait for the worker): for each affected texture and each owner in the vector's order,
+/// the texture's list walked in full, its records of that owner
 /// pushed on the pool's free list (the pool's count less one each) and the others linked up again
 /// in their order, as the native does; a removed record's own `next` is left as it was. The native
 /// compares the owner through each record's proxy (+4); this compares the record's copy of it
@@ -194,30 +448,118 @@ pub fn remove_pending(ctx: &Context<'_>) {
         let count = end.index_from(first).expect("the streamable textures' vector");
         let (Some(first_removal), Some(removals_end)) = (scene.removals(), scene.removals_end()) else { return };
         let removed = removals_end.index_from(first_removal).expect("the removals' vector");
-        for i in 0..count {
-            let texture = first.at(i);
-            for r in 0..removed {
-                let owner = read(first_removal.at(r).owner());
-                let mut at = texture.instances();
-                let mut previous: Option<raw::StreamingTextureInstance> = None;
-                while let Some(record) = at {
-                    at = record.next();
-                    if read(record.owner()) == owner {
-                        // Only the link into a removed record changes. Its own next
-                        // stays intact, including when several neighbours leave.
-                        match previous {
-                            None => texture.set_instances(at),
-                            Some(before) => before.set_next(at),
+        if removed == 0 {
+            return;
+        }
+        let owner_at = |r| read(first_removal.at(r).owner());
+        let mut pending = [false; 1024];
+        for r in 0..removed {
+            pending[owner_bucket(owner_at(r))] = true;
+        }
+
+        // Probe four independent chains together. Their records can be far
+        // apart in the pool and each next address depends on the last read.
+        // On a possible match, stop that probe and let the ordered pass below
+        // process the texture. A collision can only cause an extra scan.
+        for start in (0..count).step_by(32) {
+            let mut lists = (0..(count - start).min(32)).filter_map(|lane| {
+                first.at(start + lane).instances().map(|record| (1u32 << lane, record))
+            });
+            let mut heads = core::array::from_fn::<_, 4, _>(|_| lists.next());
+            let mut hits = 0u32;
+            let mut step = |at: &mut Option<(u32, raw::StreamingTextureInstance)>| {
+                let Some((bit, record)) = *at else { return false };
+                if pending[owner_bucket(read(record.owner()))] {
+                    hits |= bit;
+                } else if let Some(next) = record.next() {
+                    *at = Some((bit, next));
+                    return true;
+                }
+                *at = lists.next();
+                at.is_some()
+            };
+            // Advance every live chain on each iteration, even if a neighbour
+            // has more work. Start a fresh list whenever one finishes.
+            while step(&mut heads[0]) | step(&mut heads[1]) | step(&mut heads[2]) | step(&mut heads[3]) {}
+            while hits != 0 {
+                let lane = hits.trailing_zeros() as usize;
+                hits &= hits - 1;
+                let texture = first.at(start + lane);
+                for r in 0..removed {
+                    let owner = owner_at(r);
+                    let mut at = texture.instances();
+                    let mut previous: Option<raw::StreamingTextureInstance> = None;
+                    while let Some(record) = at {
+                        at = record.next();
+                        if read(record.owner()) == owner {
+                            // Only the link into a removed record changes. Its own next
+                            // stays intact, including when several neighbours leave.
+                            match previous {
+                                None => texture.set_instances(at),
+                                Some(before) => before.set_next(at),
+                            }
+                            free_record(scene, record);
+                        } else {
+                            previous = Some(record);
                         }
-                        record.set_free_next(scene.record_pool_free());
-                        scene.set_record_pool_free(Some(record));
-                        let used = scene.record_pool_used();
-                        used.write_volatile(read(used).wrapping_sub(1));
-                    } else {
-                        previous = Some(record);
                     }
                 }
             }
+        }
+    }
+}
+
+/// scene::clear_streaming (0x153EF0, at every match's end; the scene lives on) at `streaming.clear`,
+/// after its pending removal (which waits for the streaming worker) and before it empties the
+/// proxies' vector and the streamable textures'. The game drops both as they are: every record
+/// still on a list stays out of the pool's free list for the scene's life (taken, on no list:
+/// a slot the pool never gives again, 8000h in all), and every proxy stays allocated. Here:
+///
+/// - each texture's list is emptied onto the pool's free list, the vector's order and each
+///   list's, as process_streaming's erase of an unused texture frees its records
+///   (remove_texture_predicate 0x153EA0). No slot is taken then (the module's note), and the
+///   free list is chained anew in the slots' order, as the pool's constructor chains it: the
+///   next match's records are then neighbours in the order they are made, as a new scene's
+///   are, not strewn in the lists' order over every slot this match used;
+/// - each proxy of the vector is given back to the render's allocator, as the pending removal
+///   frees a removed owner's (0x155B75..0x155BAA: the block's start by its class, which for
+///   the exe's three classes is the proxy itself, then doug_lea_allocator's free). Nothing
+///   else holds one: a proxy is made for one gather (0x155913, 0x155378, 0x154F55), which
+///   pushes it on this vector and into its records and keeps it nowhere else; the records are
+///   freed above, and the worker that reads them is waited for.
+///
+/// The game then empties both vectors itself.
+pub fn release_at_clear(ctx: &Context<'_>) {
+    use raw::site::streaming_clear as site;
+    // SAFETY: the site's ESI, clear_streaming's scene, on the render thread with the worker
+    // waited for (0x155A09); its vectors' bounds (an empty one may be two zeros), each element
+    // below its end, the records listed live.
+    unsafe {
+        let scene = site::scene(ctx).expect("clear_streaming's scene");
+        if let (Some(first), Some(end)) = (scene.streamable(), scene.streamable_end()) {
+            for i in 0..end.index_from(first).expect("the streamable textures' vector") {
+                let texture = first.at(i);
+                let mut at = texture.instances();
+                texture.set_instances(None);
+                while let Some(record) = at {
+                    at = record.next();
+                    free_record(scene, record);
+                }
+            }
+        }
+        if read(scene.record_pool_used()) == 0 {
+            RecordPool::of(scene).chain(scene);
+        }
+        let (Some(first), Some(end)) = (scene.proxies(), scene.proxies_end()) else { return };
+        let allocator = raw::image::render_allocator().allocator().expect("the render's allocator");
+        for i in 0..end.index_from(first).expect("the proxies' vector") {
+            let Some(proxy) = first.at(i).proxy() else { continue };
+            match read(proxy.vtable()) {
+                raw::image::RENDER_SURFACE_PROXY_VTABLE | raw::image::GRASS_PATCH_PROXY_VTABLE | raw::image::DECAL_PROXY_VTABLE => {}
+                _ => panic!("a proxy of no known class"),
+            }
+            let mut block = proxy.address() as usize as *mut c_void;
+            raw::engine_free(allocator.address() as usize as *mut c_void, block, &mut block);
         }
     }
 }
@@ -310,7 +652,7 @@ impl RegisteredTexture<'_> {
 }
 
 /// Whether the render statistics are drawn (r_show_detailed_statistics), the one reader of
-/// get_texture_video_memory_size's answer.
+/// get_texture_video_memory_size's answer and of the texture pools' two sums.
 pub fn statistics_shown() -> bool {
     // SAFETY: a byte of the image's data, the console variable's value (written by the console on
     // the main thread; a byte, read whole).
@@ -320,6 +662,12 @@ pub fn statistics_shown() -> bool {
 /// get_texture_video_memory_size's answer (EAX), for its `returned` exit.
 pub fn texture_memory_result(ctx: &mut Context<'_>, bytes: u32) {
     ctx.set_reg(Reg::Eax, bytes);
+}
+
+/// renderer::render's statistics at `streaming.pool_statistics`: no texture pools (ECX), so the
+/// game's own test of them (0x13D8AB) passes both sums, as it does for a manager without pools.
+pub fn no_pools_to_sum(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0);
 }
 
 /// A string to find in a name: 1 to 16 bytes, none of them NUL (a match must end before the

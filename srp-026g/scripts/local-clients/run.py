@@ -164,7 +164,8 @@ class Config:
     def client_environment(self, index: int) -> dict[str, str]:
         # run.py's own environment goes on to the clients: SKHID_MEMORY_PROFILE=on there
         # profiles them (patch 127, docs/notes/memory-profile.md), SKHID_SYNC_LOG=on logs their
-        # off-grid ticks (patch 210, docs/notes/sync-log.md); unset, nothing is set.
+        # off-grid ticks (patch 210, docs/notes/sync-log.md), SKHID_LOBBY_TIMING=on times the
+        # lobby's movie calls (patch 294, docs/notes/lobby-prediction.md); unset, nothing is set.
         return dict(os.environ, **(self.client_env | {
             "WINEPREFIX": str(self.prefix(index)), "WINEDEBUG": "-all",
             # Full-memory crash dumps (client/bugtrap/README.md, "Dump contents").
@@ -386,7 +387,8 @@ def start(config: Config, state: dict, count: int, clients_only: bool) -> None:
                 env[f"SRP_{service}_PUBLIC_HOST"] = "127.0.0.1"
             state["server"] = launch([str(server["binary"])], server["working_dir"], env, config.runtime / "server.log")
             write_json(state_path(config), state)
-            deadline = time.monotonic() + 10
+            # the debug server reads its game data for 20 to 30 s before it opens the login port
+            deadline = time.monotonic() + 90
             while True:
                 if not alive(state["server"]):
                     raise RuntimeError(server_exit(config, config.runtime / "server.log"))

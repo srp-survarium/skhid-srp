@@ -113,7 +113,7 @@ def read_table():
         cells = numbers[row['name']]
         number = lambda column: float(cells[column]) if cells[column] else 0  # noqa: E731
         whole = lambda column: int(number(column))  # noqa: E731
-        row.update(level=whole('level'), mm=whole('mm_level'), use=whole('use_s'), active=whole('active_s'),
+        row.update(level=whole('level'), mm=whole('mm_level'), use=number('use_s'), active=number('active_s'),
                    kg=number('weight'), heal={'head': number('head'), 'body': number('body'), 'pain': number('pain'),
                                               **dict.fromkeys(LIMBS, number('limbs'))},
                    infection=number('infection'))
@@ -134,7 +134,7 @@ def drug_of(row):
     heal = dict(row['heal'])
     if row['infection']:
         heal['infection'] = row['infection']
-    card = {19: f'{row["use"]}.0', 18: f'{row["active"]}.0', 135: share(row, 'left_hand'),
+    card = {19: f'{row["use"]:.1f}', 18: f'{row["active"]:.1f}', 135: share(row, 'left_hand'),
             136: share(row, 'body'), 137: share(row, 'pain')}
     if row['infection']:
         card[13] = ce.number_text(round(row['infection'] * 100, 4))
@@ -211,9 +211,9 @@ def made(template, row):
     if not ce.rename_key(buf, 'parameters', STAMINA[0], STAMINA[1]):
         sys.exit(f'{TEMPLATE}: no parameters/{STAMINA[0]}')
     for path in ('data/activation_delay_sec', 'parameters/activation_time'):
-        ce.set_number(buf, path, base['use'], want['use'])
+        ce.set_number(buf, path, base['use'], want['use'], as_float=not want['use'].is_integer())
     for path in ('data/activity_time_sec', 'parameters/activity_time_sec'):
-        ce.set_number(buf, path, base['active'], want['active'])
+        ce.set_number(buf, path, base['active'], want['active'], as_float=not want['active'].is_integer())
     ce.set_number(buf, 'parameters/weight', base['kg'], want['kg'])
     for i, pool in enumerate(base['heal']):
         ce.set_number(buf, f'data/influences[{i}]/amount', base['heal'][pool], want['heal'][pool], as_float=True)

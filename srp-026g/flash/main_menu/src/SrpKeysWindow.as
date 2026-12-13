@@ -85,7 +85,7 @@ package
                 0x35, 0x36]},
             {colour: 0x94C451, ids: [0x20, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x3E, 0x4A, 0x4B, 0x4C, 0x4D, 0x4E, 0x4F, 0x50,
                 0x51, 0x52, 0x53, 0x54, 0x55, 0x56, 0x57, 0x58, 0x59]},
-            {colour: 0x5EA3EA, ids: [0x22, 0x37, 0x3F, 0x47]},
+            {colour: 0x5EA3EA, ids: [0x22, 0x37, 0x3F, 0x47, 0x5B]},
             {colour: 0xA397C4, ids: [0x19, 0x1A, 0x1B]}];
         // The action selector a key's press asks (the main menu sets it): selector(request, answer), the request
         // {key: the key's name, code, keyName: its text, actions: the rows it has, rows: every row of the window,
@@ -584,7 +584,10 @@ package
         }
 
         // The columns for the sections at most `tall` high: each column's pieces, a heading ({section, top}; none at
-        // a column's top where its rows go on) or a run of rows ({section, top, rows}).
+        // a column's top where its rows go on) or a run of rows ({section, top, rows}). A section that a column
+        // holds whole is never split: it starts the next column when the rest of this one is too short (so the
+        // communication keys, the three voice keys among them, stay together: the owner, 2026-12-07, "make sure
+        // it is properly sorted in bindings ui"); a longer one goes on into the next.
         private static function flow(sections:Array, tall:Number):Array
         {
             var columns:Array = [[]];
@@ -592,7 +595,9 @@ package
             for each (var section:Object in sections)
             {
                 var rows:Array = section.rows;
-                if (y > 0 && y + LIST_HEADING + Math.min(2, rows.length) * LIST_ROW > tall)
+                var whole:Number = LIST_HEADING + rows.length * LIST_ROW;
+                var split:Boolean = whole > tall;
+                if (y > 0 && y + (split ? LIST_HEADING + Math.min(2, rows.length) * LIST_ROW : whole) > tall)
                 {
                     columns.push([]);
                     y = 0;

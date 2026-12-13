@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Draw 9 of the 11 tiles of initial/ (768 x 768 WebP) from seeded noise and the palettes below.
+"""Draw 8 of the 11 tiles of initial/ (768 x 768 WebP) from seeded noise and the palettes below.
 
 python3 initial_art.py [--out DIR]   (default: initial/ beside this script)
 Pillow and NumPy. No input files: every shape comes from the seeds in this file. Written
 2026-11-25 for the camouflage gallery and kept here so the tiles can be regenerated; with
-NumPy 2.4.4 and Pillow 12.2.0 (as made) or 13.0.0 it reproduces them byte for byte. The other two,
-mm-14.webp and mm-25.webp, are cut by classics_art.py from pictures of the real patterns; they
-replaced this script's studies of them (Pixel Steppe and Field Mosaic) on 2026-11-26. A row left
+NumPy 2.4.4 and Pillow 12.2.0 (as made) or 13.0.0 it reproduces them byte for byte. The other three,
+mm-14.webp, mm-25.webp and dune-chip.webp, are cut by classics_art.py from pictures of the real
+patterns; they replaced this script's studies of them (Pixel Steppe and Field Mosaic on 2026-11-26,
+Dune Chip on 2026-12-10). A row left
 None is a dropped tile: its place keeps every other tile's grain seed (its index).
 """
 import argparse
@@ -77,19 +78,6 @@ def dazzle():
 def urban():
     u=X+.06*field(170,3); v=Y+.05*field(199,3)
     return np.select([organic(182,u,v)>0.46,organic(72,u,v)>0.22,organic(294,u,v)>-.07],[3,2,1],0)
-def dunes():
-    a=np.select([organic(21,wx=3,wy=5)>.42,organic(5,wx=6,wy=4)>.13],[2,1],0)
-    im,draw=poly_img(a)
-    r=Random(7)
-    for _ in range(52):
-        cx=r.uniform(0,W); cy=r.uniform(0,W)
-        for j in range(r.choice([3,4,5,7])):
-            x=cx+r.gauss(0,15); y=cy+r.gauss(0,10)
-            w=r.uniform(4,12); h=w*r.uniform(.6,1.1)
-            path=[(x-w*.95,y-h*.23),(x-w*.4,y-h*.82),(x+w*.25,y-h),(x+w,y-h*.12),(x+w*.66,y+h*.67),(x+w*.1,y+h),(x-w*.79,y+h*.6)]
-            periodic_poly(draw,path,3)
-            periodic_poly(draw,[(x+(ix-x)*.66+1.2,y+(iy-y)*.64-2) for ix,iy in path],4)
-    return np.array(im)
 def birch():
     # Minute stepped edges around larger pale leaf islands, with shadow around some cells.
     u=np.floor(X*128)/128; v=np.floor(Y*128)/128
@@ -123,7 +111,7 @@ rows=[
 ("black-ice","232C30 3C5355 ADABA0 526D6A",dazzle),
 ("bruise","68565F 80767A 634858 392F39",urban),
 None,  # Reed Rain, dropped 2026-11-26
-("dune-chip","CDB58A AA916C AC7657 4F443D E5D9BE",dunes),
+None,  # Dune Chip, Ivan's six-colour desert by classics_art.py since 2026-12-10
 None,  # Night Grid, dropped 2026-11-26
 ("birch-leaf","45594B 52654D 91A184 B9C3A0",birch),
 ("ember-leaf","8E6040 BD8C50 AD6342 593F3D",ember),

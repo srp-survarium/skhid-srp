@@ -72,10 +72,16 @@ fn room<T>() -> Option<NonNull<T>> {
 /// thread (the scene view's and output window's cooks run there; the
 /// window's targets are the renderer's resources).
 pub fn make(_: &Thread, size: u32) -> Result<SecondView, MakeError> {
-    // SAFETY: user32's CreateWindowExA (the exe's delay-load slot): a popup
+    // SAFETY: user32 stays loaded for the life of the game's window.
+    let user32 = NonNull::new(unsafe { (raw::engine_get_module_handle_a)(c"user32.dll".as_ptr().cast()) }).ok_or(MakeError::Window)?;
+    // SAFETY: user32 is loaded and the export name is NUL terminated.
+    let create = NonNull::new(unsafe { (raw::engine_get_proc_address)(user32.as_ptr(), c"CreateWindowExA".as_ptr().cast()) })
+        .ok_or(MakeError::Window)?;
+    // SAFETY: user32's CreateWindowExA resolved above creates a popup
     // of the predefined STATIC class, never shown, no parent.
     let window = unsafe {
-        (raw::engine_create_window_ex_a)(
+        raw::engine_create_window_ex_a(
+            create,
             0,
             c"STATIC".as_ptr().cast(),
             c"".as_ptr().cast(),

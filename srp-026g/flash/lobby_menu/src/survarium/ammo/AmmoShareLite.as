@@ -9,6 +9,7 @@ package survarium.ammo
    import scaleform.clik.core.UIComponent;
    import scaleform.clik.events.ButtonEvent;
    import scaleform.clik.events.SliderEvent;
+   import survarium.data.Guesses;
    import survarium.data.Relocation;
    import survarium.controls.PlayerInfo;
    import survarium.controls.ScrollContent;
@@ -183,6 +184,7 @@ package survarium.ammo
       
       public function getAmmoRenderer(elementIndex:uint) : DisplayObject
       {
+         this.fresh();
          trace("getAmmoRenderer",elementIndex);
          if(this._elemetns)
          {
@@ -199,6 +201,7 @@ package survarium.ammo
       
       public function highlightAmmoRendererSlider(elementIndex:uint) : DisplayObject
       {
+         this.fresh();
          trace("getAmmoRendererSlider",elementIndex);
          if(this._elemetns)
          {
@@ -215,6 +218,7 @@ package survarium.ammo
       
       public function highlightAmmoRendererCell(elementIndex:uint, hover:Boolean) : void
       {
+         this.fresh();
          trace("highlightAmmoRendererCell",elementIndex);
          if(this._elemetns)
          {
@@ -228,6 +232,7 @@ package survarium.ammo
       
       public function swapElements(fromSlot:int, toSlot:int) : void
       {
+         this.fresh();
          var fromElement:Object;
          var toElement:Object;
          var count:uint = this._elemetnsSlots.length;
@@ -274,6 +279,7 @@ package survarium.ammo
       
       public function updateElement(move:Object, newItem:ItemData = null) : void
       {
+         this.fresh();
          trace("updateElement::",this._ammoList.length,this._elemetns.length,this._elemetnsSlots.length,this._dataSlots.length,newItem ? newItem.count : "no_new_data");
          var item:ItemData = null;
          var i:int = 0;
@@ -345,6 +351,7 @@ package survarium.ammo
       
       public function closePopup() : void
       {
+         this.fresh();
          this.prepare_new_data();
       }
       
@@ -370,6 +377,7 @@ package survarium.ammo
       
       public function reflow(source:AmmoShareElement) : void
       {
+         this.fresh();
          trace("ammmo_reflow_st",source,source ? source.index : "no_tg",this._isReflow);
          if(this._isReflow)
          {
@@ -457,6 +465,7 @@ package survarium.ammo
       
       public function getSlotData(slot:uint) : ItemData
       {
+         this.fresh();
          var i:int;
          trace("getSlotData::",this._ammoList);
          if(this._ammoList)
@@ -476,6 +485,7 @@ package survarium.ammo
       
       public function getAmmoList(weapon:int, excludeUsed:Boolean = false, exceptSlot:int = -1) : Array
       {
+         this.fresh();
          trace("getAmmoList",weapon,this._ammoList,name,exceptSlot,excludeUsed);
          this._tempAmmoLst.length = 0;
          var i:int = 0;
@@ -531,6 +541,7 @@ package survarium.ammo
       
       public function setAmmo(event:ButtonEvent = null) : void
       {
+         this.fresh();
          _relocateArray = new Array();
          var i:int = 0;
          var element:AmmoShareElement;
@@ -559,6 +570,7 @@ package survarium.ammo
       
       public function reflowElements() : void
       {
+         this.fresh();
          activeIndex = AmmoView.ALL;
          var stepY:int = 144 + 5;
          var stepX:int = 275 + 5;
@@ -616,10 +628,45 @@ package survarium.ammo
       {
          _data = ammoList;
          _dataSlots = slotItems;
-         _softUpdate = softUpdate;
+         // rows not made for an earlier word are made anew unless every word since was a soft one
+         _softUpdate = this._waiting ? this._softUpdate && softUpdate : softUpdate;
          _ammoList = this._data;
          trace("invalidateASLData",this._data,this._softUpdate);
-         invalidateData();
+         if(this._shown)
+         {
+            invalidateData();
+         }
+         else
+         {
+            this._waiting = true;
+         }
+      }
+
+      // The panel is closed most of the time (the Character panel slides it out, `shown`), and it
+      // is told at every change of the kit and at every weight (AmmoShareControll). Closed, nobody
+      // sees its rows: they are made from its last word when it is opened, and before anything
+      // asks it for one (`fresh`: a pocket's swap on the paper doll, its request, a row's lists).
+      private var _shown:Boolean = false;
+
+      private var _waiting:Boolean = false;
+
+      public function set shown(value:Boolean) : void
+      {
+         this._shown = value;
+         if(value)
+         {
+            this.fresh();
+         }
+      }
+
+      public function fresh() : void
+      {
+         if(this._waiting)
+         {
+            this._waiting = false;
+            invalidateData();
+            validateNow();
+         }
       }
       
       internal function checkApplyButton() : void
@@ -775,6 +822,7 @@ package survarium.ammo
       
       protected function cancel(event:ButtonEvent = null) : void
       {
+         this.fresh();
          this.prepare_new_data();
          this._setData(this._ammoList);
          this._btn_cancel.enabled = this._btn_yes.enabled = false;
@@ -807,7 +855,8 @@ package survarium.ammo
          var move:Object;
          if(slotItem)
          {
-            itemId = slotItem.itemId == -1 ? 0 : slotItem.itemId;
+            // a stack bought by guess has no id of the server's yet: 0, the stack of its dict id
+            itemId = slotItem.itemId == -1 || Guesses.guessedId(slotItem.itemId) ? 0 : slotItem.itemId;
             profileId = this._profileID;
             dictId = slotItem.dictId;
             targetSlotId = slotItem.slotId;
@@ -837,7 +886,7 @@ package survarium.ammo
          var inventoryCount:uint;
          if(ammo)
          {
-            itemId = ammo.itemId == -1 ? 0 : (ammo.itemId);
+            itemId = ammo.itemId == -1 || Guesses.guessedId(uint(ammo.itemId)) ? 0 : (ammo.itemId);
             profileId = this._profileID;
             dictId = (ammo.dictId);
             targetSlotId = element.index;

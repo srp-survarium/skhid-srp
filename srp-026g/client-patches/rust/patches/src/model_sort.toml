@@ -1,0 +1,14 @@
+# Patch 360: renderer::sort_models (0x13C160) in the same order, each surface's keys read once
+# and no call per compare (model_sort.rs). Only the decisions: the sites and the handler.
+name = "model_sort"
+patch = 360
+
+# stage_gbuffer::execute's sort of the visible surfaces
+[[hook]]
+site = "model_sort.gbuffer"
+handler = "on_gbuffer_sort"
+
+# stage_shadow_direct::prepare_visibile_objects's sort of a cascade's casters
+[[hook]]
+site = "model_sort.shadow"
+handler = "on_shadow_sort"

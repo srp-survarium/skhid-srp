@@ -1,10 +1,10 @@
 //! Patch 229's hooks and the one owner of srp's modifiers (crate::srp_modifiers): the items' rows
 //! and the kits they count for. Reached on whatever thread the game makes, links or destroys an
 //! item (a cook may make one off the match thread), so the table is behind a lock.
-use super::{Context, Thread, config::ConfigValue, drug::HitType, melee::DealingHit, sync::Lock};
+use super::{Context, Thread, config::ConfigValue, context::Reg, drug::HitType, melee::DealingHit, sync::Lock};
 use crate::{
     raw,
-    srp_modifiers::{Event, SrpModifier, Table, Values, blast_damage},
+    srp_modifiers::{Event, Key, SrpModifier, Table, Values, blast_damage, crate_refill_ms, with_set},
 };
 
 /// An armour piece or a booster, by its address: a row's key between its constructor and its
@@ -15,6 +15,18 @@ pub struct ItemKey(u32);
 /// A kit's modifiers container (a profile's kit), by its address.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct KitKey(u32);
+
+impl Key for ItemKey {
+    fn bucket(self) -> usize {
+        self.0.bucket()
+    }
+}
+
+impl Key for KitKey {
+    fn bucket(self) -> usize {
+        self.0.bucket()
+    }
+}
 
 impl KitKey {
     fn of(modifiers: raw::PlayerParamsModifiersContainer) -> KitKey {
@@ -37,9 +49,14 @@ fn apply(thread: &Thread, event: Event<ItemKey, KitKey>) {
     TABLE.with(thread, |table| table.apply(event));
 }
 
-/// `player`'s current kit's value of `kind`: what the items linked into its lists carry.
+/// `player`'s current kit's value of `kind`: what the items linked into its lists carry, and what
+/// its whole armour set adds (its block's modifier 37, as the match's static info gave it).
 pub(super) fn of(thread: &Thread, player: raw::Player, kind: SrpModifier) -> f32 {
-    KitKey::current(player).map_or(0.0, |kit| TABLE.with(thread, |table| table.sum(kit, kind)))
+    let Some(modifiers) = super::medical::kit_modifiers(player) else { return 0.0 };
+    let items = TABLE.with(thread, |table| table.sum(KitKey::of(modifiers), kind));
+    // SAFETY: the live player's current kit's modifiers container, its float of modifier 37.
+    let set = unsafe { *modifiers.set_srp_modifiers() };
+    with_set(items, set, kind)
 }
 
 /// An item's srp modifiers: its config's `parameters/<name>`, 0 where it has no such key.
@@ -195,4 +212,18 @@ pub fn grenade_throw(ctx: &Context<'_>) {
     let modifier = of(ctx.thread(), player, SrpModifier::GrenadeThrowTime);
     // SAFETY: the clip builder initialized this stack argument at 0x310388 and consumes it at 0x310396.
     unsafe { *frame.scale() = crate::srp_modifiers::grenade_playback_rate(modifier) };
+}
+
+/// `technical.resupply_time` (after Dexterous Hands): EAX, the ms passed at an ammo crate, counted
+/// as the user's kit's refill time speeds them ([`crate_refill_ms`]); the use ends by them and the
+/// hud's bar divides them.
+pub fn crate_refill(ctx: &mut Context<'_>) {
+    use raw::site::technical_resupply_time as site;
+    // SAFETY: update_use's live user, the player at the crate.
+    let Some(player) = (unsafe { site::player(ctx) }) else { return };
+    let sum = of(ctx.thread(), player, SrpModifier::CrateRefillTime);
+    if sum != 0.0 {
+        let elapsed = ctx.reg(Reg::Eax);
+        ctx.set_reg(Reg::Eax, crate_refill_ms(elapsed, sum));
+    }
 }

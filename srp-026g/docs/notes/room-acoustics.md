@@ -86,34 +86,100 @@ The 0.26g client uses 46 tagged locomotion clips. The comparison in
 first-person audio tracks for the corresponding gait, direction and weapon family.
 The 0.26g rig shares its contact track between the two listening perspectives.
 First-person and observer material pairs still select their respective retail mixes.
-The retail third-person diagonal rifle sprint clips also contain markers at 1 and
-13. The shared 0.26g clock follows the first-person rifle track at 2 and 14.
-Simultaneous first- and third-person delivery on those diagonals has not been
-compared in a running retail match.
 
 Eight run and crouch clips change the sounding foot or contact frame. The rifle
 and pistol tables share the 0.26g left and left-fire run clips. Their right foot
 sounds at frame 2. A separate channel selects the left contact at frame 13 for
 the native rifle animation family or frame 14 for the pistol family. An unknown
-animation family retains the original frame 14. Six sprint
-clips carry a dedicated `srp_movement_audio` event channel. Their bones, other
-channels and 18-frame pose timing remain byte-identical to the mounted originals.
-Retail's 24-frame sprint audio loop has rifle contacts at frames 2 and 14,
-and pistol contacts at 1 and 13. The existing 0.26g clip supplies three markers
-spaced six animation frames apart. A per-player audio clock counts four such
-markers per sound loop. Over 72 frames the body completes four cycles and the
-sound completes three, following native playback speed through the markers.
+animation family retains the original frame 14.
 
-The 14 edited clips keep their original left and right visual contacts on
-`srp_body_contacts`. A native contact from that channel selects the ground and
+The six sprint clips (`ak` and `tt33`, forward and the two diagonals) are as
+revision 78 had them: their native `player_sound_events`, right 1, left 10 (9 for
+the pistol) of 18 frames, through the game's own step path (sound, decal,
+particles). Rev79 (#3019) had moved those contacts to `srp_body_contacts` and put
+three `srp_movement_audio` markers (2/8/14, pistol 1/7/13) beside them for a
+24-frame retail sound clock: three sound cycles on four strides, off the feet,
+restarted at every sprint, and it moved the players (below).
+
+Where the boots are down, from the clips' own curves with their root motion (the
+first moment, on a tenth-of-a-frame grid, at which a foot's ankle and toe bones
+are both within 1 cm of their lowest heights in the loop): left 8.5 (8.6 on
+`sprint_left`), right 17.9, in all six (their legs are the same). The ankle is
+within 1 cm at about 8.1 and 16; the foot stops sliding at 9 and 18
+(`anim_intervals` marks 9 and 0). So the stock contacts are 0.5 to 1.5 frames
+(17 to 50 ms at 30 frames a second) after the boot is down.
+
+The sprint clips' knots are part of how a player moves. Replays of the owner's
+match `13f437b4` (2026-12-01, headless, the same recorded inputs; every place's
+feet logged at each `base_player::tick`; identical run to run):
+
+- rev79's sprint clips (main's exe, to 200 s, 16 places): 50 single ticks in which
+  a player is thrown 2 to 27.7 cm (median 24.8) against his travel, 50 to 250 ms
+  after a sprint press or on the tick of a release (38 of 214 presses, 12 of 195
+  releases; every bot and the owner), stops after presses, and the owner's 4 s
+  stand while tapping sprint. With revision 78's sprint clips, none; with only the
+  run-left clips put back, all still there. An exe that subscribes no movement
+  channel moves the players exactly as main's with rev79's clips: the throwbacks
+  come from the sprint clips having no native knot, not from the subscription.
+  This exe with revision 78's sprint clips (what `movement-sounds-069d.json` now
+  makes): every place's every tick to 201 s as main's exe with them, no throwback.
+- other knots in the sprint clips, against revision 78's (the same exe):
+
+| sprint knots (left, right) | after a sprint press |
+|---|---|
+| 10 / 9 and 1, native (revision 78), also as rustles (domain 2) | the reference: no throwback |
+| none subscribed (rev79's clips) | 1.6 cm off at 21.2 s, a throwback at 23.6 s |
+| 8.5 and 1, or 2 and 9.5, native | within a centimetre of revision 78's |
+| 8.5 or 8 and 17, native | one tick 26 cm backwards, then off by up to 3.2 m |
+| 8.5 and 17.9 (also 10 and 17.9, also as rustles, also on `srp_movement_audio` under main's exe) | 5 ticks standing still (250 ms), each press |
+
+So the step handler has no part in it (rustles do the same), any knot change
+moves the player a little, and a loop with no knot near an interval's start, or
+one within about a frame of the loop's end, stops him or throws him back inside
+the 0.3 s run-to-sprint blend. How: a living player's move is the root motion of
+his animation tree over the step (`0x2D9060`: the tree's object transform less his
+place, to the controller, `0x356B00`); `base_player::tick_animations` (0x2D8EE0)
+ticks the tree to each next event (0x392300, the first event iterator's time) and
+ticks the stamina at each such split; in a blend the tree integrates the
+synchronised clips' time in 10 ms steps from each split (0.10b
+`update_synchronization_group_using_integration`, the time clamped to the
+interval's length) and dates the next event on a 10 ms grid
+(`n_ary_tree_time_in_ms_calculator`), and the loop's end rebases the root motion.
+Which line turns a knot at 17.9 into exactly five still ticks is not traced. The
+earlier 7.4 m from a knot-only change (Codex, 2026-12-01) had a sprint knot at 9,
+on an interval boundary. A movement loop's subscribed knots stay where the base
+has them; a step that should sound elsewhere is the code's job.
+
+Where the boots come down (the rule above), against the knots that sound now:
+backward runs left 15.8 to 15.9, right 5.3 to 5.4 of 24 (now 14 and 2: 1.9 and 3.4
+frames early); run left left 22.6, right 10.3 (now 14 or 13, 2); run right left 20.2,
+right 6.2 (now 14, 2); crouch forward and its diagonals left 14.8 to 15.6, right
+29.4 to 0.3 of 30 (now 2 and 17: the feet swapped, 1.4 to 2.2 frames late); crouch
+backward left 16.3 to 18.2, right 4.1 to 29.9; crouch left 17.8, 6.0; crouch right's
+left foot is not told by the curves. Forward runs (13.7 and 1.5) sound at 14 and 2.
+Putting those steps there without moving a knot is the code's job: a step from a
+clip's own event, delayed by its measured offset (scaled by the clip's playback
+rate), the foot taken from the measurement; a contact before its event (the
+sprint's, the crouch's) can only sound at the event. Not done.
+
+A blend between clips plays the outgoing and the incoming one together for 0.3 s
+and each reports its own contacts at its own phase. Two of one foot less than
+250 ms apart are one contact (`footsteps.rs`, the first heard). A replay of a
+recorded v79 match through a build that played the sprint's native contacts and
+dropped only a contact at the same time (the step log) had a same-foot pair 4 to
+123 ms apart after 13 of its 42 leaves of a sprint, and 15 more (2 to 240 ms)
+in run, walk and crouch states.
+
+The eight edited run and crouch clips keep their original left and right visual
+contacts on `srp_body_contacts`. A native contact from that channel selects the ground and
 plays its decal and particles. The retail-timed audio contact uses the same ground
 lookup and plays only its sound. Each stream has its own duplicate guard.
 
 The held item registers the companion channels beside its normal sound
-subscription and unregisters them on deactivation. Entering sprint starts the clock. Equal or older
-marker times are ignored, including repeats during resimulation. The native
+subscription and unregisters them on deactivation. The native
 foot handler receives the contact and still selects ground, view and equipment.
-Changing the audio channel touches neither the damage bones nor serialized state.
+Changing the audio channel touches neither the damage bones nor serialized state, but
+the times of its knots are part of what a match computes (above).
 
 ## A sound from another room (`force_mono`)
 

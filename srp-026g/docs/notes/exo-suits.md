@@ -25,6 +25,7 @@ and energy costs to their second-strongest rows):
   - 2026-11-14, later (the owner: "for freedom replace stamina regeneration with shooting without
     scope"): hip-fire dispersion -10 % (1074, the kind's top row) in place of stamina regeneration
     +10 % (1104).
+  - Freedom now has Energy costs −100% (1165) in the slot previously occupied by 1164. The bonus applies to sprinting and jumping after the weight penalty. Its zero drop weight keeps it exclusive to the suit. The native item loader (0x2C83E0) reads the cooked parameter into modifier 67. In Unicorn, sprint and jump each cost zero at weight penalties of 0%, 75% and 150%.
 - Duty: weight limit +5 kg (1124), regeneration +15 % (1094), the kinds' top rows, beside its item slot, ammo bag, pocket capacity and
   artefact container.
   - Buffed 2026-11-14 (the owner, after the Freedom suit's buff: "make sure duty is fine too, it
@@ -80,4 +81,10 @@ and energy costs to their second-strongest rows):
     name and the model's: `…duty_03_legs_s1`, `…freedom_exo_legs_s1`). exo-camo@2 sets the key on the
     legs' entry in the four data tables of both bodies. Its masks are @1's, byte for byte. Without
     patch 217 the key is read by nothing.
+  - No default maps (`torso_diffuse_camo`, `_camo_nmap`, `_camo_smap`): STK2 has none, and a plain
+    body is the STK2 look. A plain body bakes too (`camo_available`) and stays as it is; until
+    2026-12-10 a game drawing one logged `cook of 'resources/textures/ported/duty_026/torso_diffuse_camo.dds'
+    [class 5] failed` and the other two (the owner's game, revision 88, 2026-12-07); now the baker
+    asks only for the default maps the game data has (`missing-textures.md`; `weapon-camo.md`, "The engine"). The legs ask for nothing: patch 217 bakes them only with a
+    camouflage, which names its own maps.
   - Not yet seen in a game: the bake on both suits, the legs too, in the lobby and in a match.

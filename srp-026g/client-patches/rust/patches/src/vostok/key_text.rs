@@ -123,34 +123,51 @@ impl<'t> KeyBinder<'t> {
 /// quick_use_1's binding; quick_use_n's is the n - 1 after it (create_slot_value's 39h + cell).
 const QUICK_USE_1: usize = 0x39;
 
+/// The hud's cell of the worn oxygen tank, after the six quick keys' (patch 254,
+/// tank_place_026g.asm's TANK_CELL): no quick key; its label is "Use oxygen tank"'s.
+pub const TANK_CELL: u32 = 6;
+
+/// "Use oxygen tank"'s binding (patch 149's 57h).
+const USE_OXYGEN_TANK: usize = 0x57;
+
+/// A hud cell about to be labelled.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HudCell {
+    /// Quick key `n`'s cell (0..5).
+    Quick(u32),
+    /// The tank's ([`TANK_CELL`]).
+    Tank,
+}
+
 /// The match hud's quick cell about to get its key label (`hud.cell_key`,
 /// create_slot_value 0x239DB3): the cell, and whether its quick key has a key
 /// of its own (the binding's first or second, which the game then names).
 pub struct CellKey<'c, 'm> {
     ctx: &'c mut Context<'m>,
     frame: raw::SlotValueFrame,
-    cell: u32,
+    cell: HudCell,
     bound: bool,
 }
 
 impl<'c, 'm> CellKey<'c, 'm> {
-    /// None for a cell past the six, or without the game's binder.
+    /// None for a cell past the tank's, or without the game's binder.
     pub fn at(ctx: &'c mut Context<'m>) -> Option<CellKey<'c, 'm>> {
         use raw::site::hud_cell_key as site;
         // SAFETY: the context is this site's: EAX the hud's game, alive while the hud fills
         // its cell on the game's thread, EDI the cell, ESP create_slot_value's frame.
         let (game, cell, frame) = unsafe { (site::game(&*ctx)?, site::cell(&*ctx), site::frame(&*ctx)?) };
-        if cell >= 6 {
-            return None;
-        }
+        let (cell, binding) = match cell {
+            0..6 => (HudCell::Quick(cell), QUICK_USE_1 + cell as usize),
+            TANK_CELL => (HudCell::Tank, USE_OXYGEN_TANK),
+            _ => return None,
+        };
         // SAFETY: the live game; its binder is made with it and freed with it.
         let binder = unsafe { KeyBinder::of_game(game) }?;
-        let bound = binder.codes(QUICK_USE_1 + cell as usize).iter().any(Option::is_some);
+        let bound = binder.codes(binding).iter().any(Option::is_some);
         Some(CellKey { ctx, frame, cell, bound })
     }
 
-    /// The cell: quick key 1's is 0.
-    pub fn cell(&self) -> u32 {
+    pub fn cell(&self) -> HudCell {
         self.cell
     }
 
@@ -166,6 +183,15 @@ impl<'c, 'm> CellKey<'c, 'm> {
         // (0x23A111) while it runs and hands to translate_text as a C string: a static's,
         // zero-terminated and alive for good. The exit's code takes ECX as 0 (0x239DF9).
         unsafe { *self.frame.key_name() = text.as_ptr() as usize as u32 };
+        self.ctx.set_reg(Reg::Ecx, 0);
+    }
+
+    /// The cell has no label, as the game leaves a quick cell whose key has none (its
+    /// slot 0). The caller then leaves by the site's `named` exit.
+    pub fn unlabelled(self) {
+        // SAFETY: the frame's slot for the key's name, which create_slot_value reads once
+        // (0x23A111): 0 is what the game writes for no key (0x239DF2).
+        unsafe { *self.frame.key_name() = 0 };
         self.ctx.set_reg(Reg::Ecx, 0);
     }
 }

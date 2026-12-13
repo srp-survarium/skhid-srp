@@ -15,9 +15,9 @@ victim (made-up memory, the game's own code around the sites):
 - the saved state: grenade_core::serialize (0x303DA0) writes bit 3 and the cloud's 16 bytes after
   the thrown fields; the load (0x30406C to 0x30419D) reads them back to the same cloud and the
   reader's end; without bit 3 a load clears a cloud the grenade held (a rollback's);
-- the hits (battery.carrier_tick, 0x2DAAD3): an enemy whose eyes are in the cloud gets
-  base_player::hit (stubbed) with the face, kind 4, the tick's dose, the thrower's place and the
-  stack; a teammate, a player outside, a dead one or a tick before the cloud is full: none;
+- the hits (battery.carrier_tick, 0x2DAAD3): a player whose eyes are in the cloud gets
+  base_player::hit (stubbed) with the face, kind 4, the tick's dose, the thrower's place and no source
+  item for either team. Outside, dead or before the cloud is full, there is no hit.
 - the presentation: the play (0x248908) gives the green instance in EAX for Toxic Smoke and the
   stock one otherwise; the particle tick (0x35DAF5) pauses a Dense Smoke thrower's instance from 2 s
   after the play for rank x 2.9 s, then resumes it.
@@ -30,7 +30,8 @@ import sys
 
 from unicorn import UC_HOOK_CODE
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0)
+                               UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0,
+                               UC_X86_REG_EFLAGS)
 
 import patch_026g as base
 import check_hide_ui_026g as hide
@@ -72,6 +73,9 @@ class Smoke(hide.Run):
             self.released.append(emu.reg_read(UC_X86_REG_ECX))
         elif address == HIT:      # thiscall, eight stack words, ret 20h
             args = [self.read(sp + 4 + 4 * i) for i in range(8)]
+            # The descriptor lives in the hook's stack frame. Copy its name
+            # while the callback owns the borrow, before the next hook runs.
+            args[2] = self.text(self.read(args[2] + 0x4C))
             self.hits.append((emu.reg_read(UC_X86_REG_ECX), args))
             pops = 0x20
         else:                     # w<u8> / w<u32>: EAX the value; writer + 4 names, cdecl? ret 14h
@@ -234,7 +238,7 @@ def check_hits(data):
     def match(victim_team=1, feet=(4.0, -0.2, -6.0), alive=1, now=15_000, elapsed=50):
         s = Smoke(data)
         thrower = s.player(1, 0, 2 * TOXIC)
-        item, grenade = s.stack_of(thrower)
+        _, grenade = s.stack_of(thrower)
         s.word(grenade + 0x258, 1)
         s.word(grenade + 0x25C, 12_050)
         s.emu.mem_write(grenade + 0x260, struct.pack('<3f', 4.0, 0.0, -9.5))
@@ -249,20 +253,22 @@ def check_hits(data):
         s.word(places + 0x60, victim)
         s.at(0x2DAAD3, 0x2DAAD8, {UC_X86_REG_EBX: victim, UC_X86_REG_EDI: now, UC_X86_REG_EBP: elapsed},
              stack=[0] * 16)
-        return s, thrower, victim, item
+        return s, thrower, victim
 
-    s, thrower, victim, item = match()
-    assert len(s.hits) == 1, s.hits
-    receiver, (time, attacker, part, kind, damage, piercing, initiator, source) = s.hits[0]
-    dose = struct.unpack('<f', struct.pack('<I', damage))[0]
-    assert (receiver, time, attacker, kind, piercing, initiator, source) == \
-        (victim + 0x118, 15_000, thrower + 0x110, 4, 0, 0, item), s.hits
-    assert s.text(s.read(part + 0x4C)) == b'face' and abs(dose - 0.06 * 0.05) < 1e-7, dose
-    for case in (dict(victim_team=0), dict(feet=(13.0, 0.0, -9.5)), dict(alive=0), dict(now=13_900)):
+    # Zone hits use the thrower for credit, without an initiator or source item.
+    for team in (0, 1):
+        s, thrower, victim = match(victim_team=team)
+        assert len(s.hits) == 1, s.hits
+        receiver, (time, attacker, part, kind, damage, piercing, initiator, source) = s.hits[0]
+        dose = struct.unpack('<f', struct.pack('<I', damage))[0]
+        assert (receiver, time, attacker, kind, piercing, initiator, source) == \
+            (victim + 0x118, 15_000, thrower + 0x110, 4, 0, 0, 0), s.hits
+        assert part == b'face' and abs(dose - 0.06 * 0.05) < 1e-7, (part, dose)
+    for case in (dict(feet=(13.0, 0.0, -9.5)), dict(alive=0), dict(now=13_900)):
         s, *_ = match(**case)
         assert s.hits == [], (case, s.hits)
-    print('the hits: an enemy whose eyes are in the cloud takes the face, toxic, 0.06 a second x 50 ms, '
-          'the thrower\'s place and stack; a teammate, outside, dead, before the cloud is full: none: PASS')
+    print('the hits: a player on either team whose eyes are in the cloud takes the face, toxic, 0.06 a second x 50 ms, '
+          'the thrower\'s place, no source item; outside, dead, before the cloud is full: none: PASS')
 
 
 def check_forest_protection(data):
@@ -338,6 +344,63 @@ def check_presentation(data):
           'the playing instance still from 2 s for 5.8 s, then resumes it: PASS')
 
 
+def check_particle_gate(data):
+    s = Smoke(data)
+    site = 0x35DAF5
+    assert s.read(site, 1)[0] == 0xE9
+    entry = (site + 5 + s.read(site + 1)) & 0xFFFFFFFF
+    save = entry + bytes(s.emu.mem_read(entry, 64)).index(b'\x0f\xae\x04\x24')
+    saves = 0
+
+    def saved(*_):
+        nonlocal saves
+        saves += 1
+
+    s.emu.hook_add(UC_HOOK_CODE, saved, begin=save, end=save)
+
+    def tick(instance, dt, *, active, paused):
+        before = saves
+        regs = {**hide.GAME, UC_X86_REG_EDI: instance}
+        sp = s.at(site, site + 7, regs, xmm=dt)
+        assert saves - before == int(active)
+        assert s.read(instance + 0x302, 1)[0] == int(paused)
+        assert bool(s.emu.reg_read(UC_X86_REG_EFLAGS) & 0x40) == (not paused)
+        assert all(s.emu.reg_read(reg) == value for reg, value in regs.items())
+        assert s.emu.reg_read(UC_X86_REG_ESP) == sp
+        assert s.emu.reg_read(UC_X86_REG_XMM0) == f32(dt)
+
+    def play(grenade):
+        s.at(0x248908, 0x24890E, {UC_X86_REG_ESI: grenade})
+
+    def destroy(grenade):
+        s.at(0x2483F0, 0x2483F9, {UC_X86_REG_ECX: grenade})
+
+    a, b, other = (s.block(0x400) for _ in range(3))
+    tick(other, .1, active=False, paused=False)
+    s.emu.mem_write(other + 0x302, b'\x01')
+    tick(other, .1, active=False, paused=True)
+    s.emu.mem_write(other + 0x302, b'\x00')
+    _, first = s.stack_of(s.player(1, 0, DENSE))
+    _, second = s.stack_of(s.player(2, 0, DENSE))
+    s.word(first + 0x21C, a)
+    s.word(second + 0x21C, b)
+    play(first)
+    play(second)
+    tick(a, 2., active=True, paused=True)
+    tick(other, .1, active=True, paused=False)
+    destroy(first)
+    assert s.read(a + 0x302, 1)[0] == 0
+    tick(b, 2., active=True, paused=True)
+    tick(b, 3., active=True, paused=False)
+    tick(other, .1, active=False, paused=False)
+    play(second)
+    tick(b, 2., active=True, paused=True)
+    destroy(second)
+    assert s.read(b + 0x302, 1)[0] == 0
+    tick(other, .1, active=False, paused=False)
+    print('particle tick saves only during holds, including overlap, expiry, replay and destruction: PASS')
+
+
 def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
@@ -348,6 +411,7 @@ def main():
     check_hits(patched)
     check_forest_protection(patched)
     check_presentation(patched)
+    check_particle_gate(patched)
 
 
 if __name__ == '__main__':

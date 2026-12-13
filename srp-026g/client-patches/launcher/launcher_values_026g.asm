@@ -308,6 +308,9 @@ language_entries:                       ; patch_launcher_026g.py: 8 bytes each, 
                                         ; then COUNT_HOOKS ("(5/69)", patch 17)
         jmp     near count_text
         align   8, db 0xCC
+                                        ; then PERF_HOOKS ("Measure performance", patch 18)
+        jmp     near perf_click
+        align   8, db 0xCC
                                         ; and the dispatch table's entries of messages 0A and 0B
         jmp     near route_message
         align   8, db 0xCC
@@ -1944,6 +1947,126 @@ common_controls:
 .no:    xor     eax, eax
 .out:   pop     edi
         ret
+
+; ---------------------------------------------------------------------------
+; "Measure performance": the settings gear (form+1DCh, at its own place in the
+; top bar again, its rect 0x45814 819, 12) opens a menu of one row, ticked
+; while user.cfg says `srp_perf_collect on`; a pick writes the line the other
+; way (the game, exe patch 286, then writes each match's seconds to game\logs
+; and sends the server a summary: the row says so). The gear's click
+; (0x1B810, its callback, the form at [esp+4]) comes here; nothing is kept but
+; the line.
+FORM_GEAR               equ 0x1DC       ; the settings gear's control
+PERF_CREATE             equ 0           ; locals: CreatePopupMenu
+PERF_APPEND             equ 4           ; AppendMenuW
+PERF_TRACK              equ 8           ; TrackPopupMenu
+PERF_DESTROY            equ 12          ; DestroyMenu
+PERF_MENU               equ 16          ; the menu made
+PERF_ON                 equ 20          ; 1 while the line says on
+PERF_BUTTON             equ 24          ; the gear's rectangle: left, top, right, bottom
+PERF_PATH               equ 40          ; user.cfg's path
+PERF_LOCALS             equ 40 + PATH_SIZE
+
+perf_click:
+        pushad
+        DELTA
+        sub     esp, PERF_LOCALS
+        mov     dword [esp + PERF_ON], 0
+        lea     edi, [esp + PERF_PATH]
+        xor     edx, edx
+        call    config_path
+        test    eax, eax
+        jz      .menu
+        call    load_config
+        test    esi, esi
+        jz      .menu
+        lea     eax, [ebx + perf_key]
+        push    eax
+        call    find_setting
+        cmp     eax, -1
+        je      .free
+        sub     edi, edx                ; the value's length
+        cmp     edi, 2
+        jne     .free
+        cmp     word [esi + edx], 'on'
+        jne     .free
+        mov     dword [esp + PERF_ON], 1
+.free:  call    free_buffer
+.menu:  mov     ebp, [esp + PERF_LOCALS + 36]   ; the form (find_setting takes ebp)
+        lea     esi, [ebx + user32_name]
+        lea     edi, [ebx + create_name]
+        call    procedure
+        mov     [esp + PERF_CREATE], eax
+        lea     edi, [ebx + append_name]
+        call    procedure
+        mov     [esp + PERF_APPEND], eax
+        lea     edi, [ebx + track_name]
+        call    procedure
+        mov     [esp + PERF_TRACK], eax
+        lea     edi, [ebx + destroy_name]
+        call    procedure
+        mov     [esp + PERF_DESTROY], eax
+        cmp     dword [esp + PERF_CREATE], 0
+        je      .done
+        cmp     dword [esp + PERF_APPEND], 0
+        je      .done
+        cmp     dword [esp + PERF_TRACK], 0
+        je      .done
+        cmp     dword [esp + PERF_DESTROY], 0
+        je      .done
+        call    [esp + PERF_CREATE]
+        mov     [esp + PERF_MENU], eax
+        test    eax, eax
+        jz      .done
+        call    relay_language          ; the launcher's five texts' language
+        mov     eax, [ebx + perf_rows + eax*4]
+        add     eax, ebx
+        push    eax                     ; its text
+        push    1                       ; the command
+        xor     eax, eax
+        cmp     dword [esp + 8 + PERF_ON], 0
+        je      .unchecked
+        mov     eax, MF_CHECKED
+.unchecked:
+        push    eax
+        push    dword [esp + 12 + PERF_MENU]
+        call    [esp + 16 + PERF_APPEND]
+        lea     eax, [esp + PERF_BUTTON]
+        push    eax
+        push    dword [ebp + FORM_GEAR + 4]
+        call    [ebx + IAT_GetWindowRect]
+        push    0
+        push    dword [ebp + FORM_GEAR + 4]
+        push    0
+        push    dword [esp + 12 + PERF_BUTTON + 12]     ; bottom
+        push    dword [esp + 16 + PERF_BUTTON]          ; left
+        push    TPM_FLAGS
+        push    dword [esp + 24 + PERF_MENU]
+        call    [esp + 28 + PERF_TRACK]
+        mov     esi, eax                ; 0, or 1: the row picked
+        push    dword [esp + PERF_MENU]
+        call    [esp + 4 + PERF_DESTROY]
+        test    esi, esi
+        jz      .done
+        lea     ecx, [ebx + on_text]
+        cmp     dword [esp + PERF_ON], 0
+        je      .save
+        lea     ecx, [ebx + off_text]
+.save:  push    ecx
+        lea     eax, [ebx + perf_key]
+        push    eax
+        call    save_setting
+.done:  add     esp, PERF_LOCALS
+        popad
+        ret
+
+perf_rows:      dd perf_en, perf_ru, perf_uk, perf_de, perf_pl
+perf_en:        dw __utf16__('Measure performance (sent to the server)'), 0
+perf_ru:        dw __utf16__('Замерять производительность (отправляется на сервер)'), 0
+perf_uk:        dw __utf16__('Вимірювати продуктивність (надсилається на сервер)'), 0
+perf_de:        dw __utf16__('Leistung messen (wird an den Server gesendet)'), 0
+perf_pl:        dw __utf16__('Mierz wydajność (wysyłane na serwer)'), 0
+perf_key:       db 16, 'srp_perf_collect'
 
 relay_langids:  dw 0x0409, 0x0419, 0x0422, 0x0407, 0x0415
 

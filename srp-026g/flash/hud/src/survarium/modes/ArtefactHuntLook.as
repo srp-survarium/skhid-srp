@@ -24,9 +24,27 @@ package survarium.modes
       // Sudden death's caption: the hud's warning orange.
       public static const SUDDEN:uint = 0xFFB52E;
 
+      // A circle of the row (Research's units' size): its fill's radius and the ring round it.
+      public static const RADIUS:Number = 14;
+
+      public static const RING:Number = 4;
+
       public static function teamColour(team:int, state:ArtefactHuntState) : uint
       {
          return team < 0 ? NOBODY : (state.isOwn(team) ? OWN : ENEMY);
+      }
+
+      // A circle of the row, centred on 0, 0: its dark edge, `fill` at `alpha` inside, and the ring
+      // in the artefact's light as far round as `part` of a lying thing's time left (0: none).
+      public static function drawPip(g:Graphics, fill:uint, alpha:Number, part:Number) : void
+      {
+         g.beginFill(0,0.45);
+         g.drawCircle(0,0,RADIUS + RING);
+         g.endFill();
+         g.beginFill(fill,alpha);
+         g.drawCircle(0,0,RADIUS);
+         g.endFill();
+         ResearchUnits.drawRing(g,RADIUS,RING,part,GLOW);
       }
 
       // The orb: a core and its halo, centred on 0, 0, `radius` its halo's. Bright: the artefact

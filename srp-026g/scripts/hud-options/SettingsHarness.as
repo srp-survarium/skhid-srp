@@ -5,6 +5,7 @@ package
     import flash.display.DisplayObjectContainer;
     import flash.utils.Dictionary;
     import flash.utils.getQualifiedClassName;
+    import flash.utils.setTimeout;
     import flash.display.Loader;
     import flash.display.MovieClip;
     import flash.display.Sprite;
@@ -35,14 +36,17 @@ package
     // pass" or "SETTINGS RESULT fail: ...". No game or server.
     public class SettingsHarness extends Sprite
     {
-        private static const NAMES:Array = ["srp_hide_scores", "srp_map_names"];
+        private static const NAMES:Array = ["srp_hide_scores", "srp_map_names", "srp_minimap_names"];
         // Each name's label in a row of check.sh's texts.
-        private static const LABELS:Array = [1, 13];
+        private static const LABELS:Array = [1, 13, 50];
         // The hit marker list's three choices in a row of check.sh's texts.
         private static const HIT_CHOICES:Array = [0, 35, 36];
         // "Start oxygen tank on respawn" (patch 252): its setting and its label's row of check.sh's texts.
         private static const TANK:String = "srp_tank_autostart";
         private static const TANK_LABEL:int = 49;
+        // "Performance readout" (patch 285), the Graphics tab's: its setting and its label's row of check.sh's texts.
+        private static const PERF:String = "srp_perf_readout";
+        private static const PERF_LABEL:int = 60;
 
         private static const STOCK_LABELS:Array = ["Invitations from friends only", "Notify when friends are online",
             "Enable message censorship", "Accept private messages from friends only", "Hide chat in match", "Hide spam",
@@ -99,10 +103,16 @@ package
             try
             {
                 check();
+                if (loaderInfo.parameters.displayHints) return;
                 trace("SETTINGS RESULT pass");
             }
             catch (error:Error)
             {
+                if (loaderInfo.parameters.displayHints)
+                {
+                    trace("DISPLAY HINTS fail: " + error.getStackTrace());
+                    return;
+                }
                 trace("SETTINGS RESULT fail: " + error.message);
             }
             frames = 0;
@@ -185,6 +195,7 @@ package
                 }
                 if (frames == 270) graphicsTab(settings, "1");
                 if (frames == 300) trace("SETTINGS SHOT graphics");
+                if (frames == 301) checkPerfReadout(settings, settings.settings_content);
                 // the Vulkan options' panel open (Vulkan picked), for its screenshot
                 if (frames == 350) click(settings.settings_content.getChildByName("_srp_vulkan"));
                 if (frames == 365) trace("SETTINGS SHOT vulkan");
@@ -723,8 +734,8 @@ package
             require(near(tank.x, c._setter_invite.x)
                 && near(tank.y, menu.y + 2 * stock.step),
                 when + ": the tank's checkbox at Friends' edge under the note's row (" + tank.x + "," + tank.y + ")");
-            // Names on map (the last box) with the map's rows, over Static minimap
-            var right:Array = [heading, cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], c._setter_static_minimap,
+            // Names on map and Names on minimap (the last boxes) with the map's rows, over Static minimap
+            var right:Array = [heading, cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], boxes[2], c._setter_static_minimap,
                 c._setter_static_minimap_position, fov];
             // the weapon view's button under the field of view, once the exe has answered (patch 219)
             var weaponButton:* = content.getChildByName("_srp_weapon_view");
@@ -775,7 +786,7 @@ package
                 + Number(theirs.color).toString(16) + ", size " + mine.size + " / " + theirs.size + ", font " + mine.font + " / "
                 + theirs.font + ", filters " + fov.textField.filters.length + " / " + language.filters.length + ")");
             require(near(cross.y - heading.y, stock.rightFirst), when + ": the crosshair list under the heading as Crosshair's first control was");
-            var steps:Array = [cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], c._setter_static_minimap];
+            var steps:Array = [cross, hits, boxes[0], c._setter_static_show_quests, boxes[1], boxes[2], c._setter_static_minimap];
             for (i = 1; i < steps.length; ++i)
             {
                 require(near(steps[i].y - steps[i - 1].y, stock.step), when + ": the HUD rows a step apart (" + steps[i].name + ")");
@@ -888,11 +899,185 @@ package
             trace("SETTINGS tank: " + TANK + " at " + box.x + "," + box.y + ", Apply and Cancel");
         }
 
-        // root.srp_hud_texts as patch 83 answers it (its TEXTS), in the first dictionary.
-        private function hudTexts(root:*):void
+        // The Graphics rows patch 83 gives a hint after the two checkboxes' (SrpVideoTab.HINTED, then the Renderer
+        // list and the Performance readout), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
+        private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
+            "_shadow_q", "_lighting_q", "_water_q", "_post_process",
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout"];
+        private static const GRAPHICS_HINT:int = 76;
+        private static const PIP:String = "srp_pip_scopes";
+        private static const PIP_LABEL:int = 91;
+
+        // "Reduce input lag" (exe patch 349, docs/notes/low-latency.md): its label's and hint's places in `texts`.
+        private static const LOW_LATENCY:String = "srp_dxvk_low_latency";
+        private static const LOW_LATENCY_LABEL:int = 22;
+        private static const LOW_LATENCY_HINT:int = 32;
+
+        // "Reduce input lag" with each renderer (the Renderer list's DirectX 11, then Vulkan): a checkbox row of the
+        // right column under Performance readout, from the exe's answer, enabled, at Performance readout's x (its
+        // box and text), a checkbox row's step under it (Fullscreen's to Vertical sync's), above the window's
+        // bottom; not in the Vulkan options' panel (which keeps Tear-free); a toggle pending until Apply, Cancel
+        // putting the saved state back, the exe's answer kept; then every language's label on one line inside the
+        // right column.
+        private function checkLowLatency():void
         {
-            root.srp_hud_texts(texts[0][2], texts[0][5], texts[0][6], texts[0][7], texts[0][8], texts[0][9], texts[0][15],
-                texts[0][16], texts[0][4], texts[0][19], texts[0][30], texts[0][31], texts[0][32], texts[0][33], texts[0][34]);
+            var root:* = loader.content;
+            var settings:* = root.settings_window;
+            var c:*;
+            var box:*;
+            for each (var renderer:String in ["0", "1"])
+            {
+                graphicsTab(settings, renderer);
+                c = settings.settings_content;
+                box = c.getChildByName("_" + LOW_LATENCY);
+                var perf:* = c.getChildByName("_srp_perf_readout");
+                var api:String = renderer == "1" ? "Vulkan" : "DirectX 11";
+                require(box != null && box.visible && box.enabled && box.alpha == 1 && box.label == texts[0][LOW_LATENCY_LABEL]
+                    && !box.selected && !settings.btn_accept.enabled,
+                    "Reduce input lag with " + api + ": a row of the tab with the exe's label, enabled, off, nothing pending");
+                box.validateNow();
+                perf.validateNow();
+                require(perf.visible && near(box.x, perf.x) && near(box.textField.x, perf.textField.x)
+                    && near(box.y - perf.y, c._vsync.y - c._fullscreen.y),
+                    "Reduce input lag: under Performance readout at its x, a checkbox row's step (" + box.x + "," + box.y
+                    + ", the readout " + perf.x + "," + perf.y + ")");
+                var bottom:Number = c.bottomContainer.getBounds(c).bottom;
+                var pip:* = c.getChildByName("_" + PIP);
+                require(pip != null && pip.visible && !pip.selected && pip.label == texts[0][PIP_LABEL]
+                    && near(pip.x, box.x) && near(pip.y - box.y, c._vsync.y - c._fullscreen.y),
+                    "PiP scopes under Reduce input lag with " + api);
+                for each (var language:Array in texts)
+                {
+                    root.srp_check_option(PIP, language[PIP_LABEL], "0");
+                    pip.validateNow();
+                    require(pip.textField.numLines == 1 && pip.x + pip.textField.x + pip.textField.textWidth
+                        <= c._motion_blur.x + c._motion_blur.width, "PiP label fits " + language[PIP_LABEL]);
+                }
+                root.srp_check_option(PIP, texts[0][PIP_LABEL], "0");
+                pip.selected = true;
+                pip.dispatchEvent(new Event(Event.SELECT));
+                require(settings.btn_accept.enabled, "PiP scopes toggle enables Apply");
+                click(settings.btn_cancel);
+                require(!pip.selected && !settings.btn_accept.enabled, "Cancel restores PiP scopes");
+                var column:Array = [c._distance_detail, perf, box, pip];
+                for (var i:int = 0; i < column.length; ++i)
+                {
+                    var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
+                    require(span(column[i])[1] <= next + 1, "Reduce input lag: " + column[i].name + " (" + span(column[i])
+                        + ") over the next (" + next + ")");
+                }
+                if (renderer == "1")
+                {
+                    click(c.getChildByName("_srp_vulkan"));
+                    var open:* = named(stage, "_srp_vulkan_panel");
+                    require(open != null, "Reduce input lag: the Vulkan options open with Vulkan picked");
+                    var body:* = open.getChildAt(open.numChildren - 1);
+                    require(body.getChildByName("_" + LOW_LATENCY) == null && body.getChildByName("_srp_dxvk_tear_free") != null,
+                        "Reduce input lag: not in the Vulkan options' panel, Tear-free still there");
+                    settings.closePanel();
+                }
+                box.selected = true;
+                require(settings.btn_accept.enabled, "Reduce input lag: checked is a change");
+                click(settings.btn_cancel);
+                require(!box.selected && !settings.btn_accept.enabled, "Reduce input lag: Cancel unchecks it");
+                box.selected = true;
+                click(settings.btn_accept);
+                require(box.selected && !settings.btn_accept.enabled, "Reduce input lag: Apply keeps it checked");
+                root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "1", renderer == "1" ? "0" : "1");
+                require(box.selected && !settings.btn_accept.enabled, "Reduce input lag: the exe's answer keeps it");
+                root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "0", "0");
+                require(!box.selected && !settings.btn_accept.enabled, "Reduce input lag: the exe's answer off unchecks it");
+                trace("DISPLAY HINTS low latency with " + api + ": at " + box.x + "," + box.y + " under Performance readout "
+                    + perf.y + ", the window's bottom " + bottom);
+            }
+            var right:Number = c._motion_blur.x + c._motion_blur.width;
+            var widest:Number = 0;
+            for each (var t:Array in texts)
+            {
+                root.srp_check_option(LOW_LATENCY, t[LOW_LATENCY_LABEL], "0", "0");
+                box.validateNow();
+                var end:Number = box.x + box.textField.x + box.textField.textWidth + 4;
+                require(box.textField.numLines == 1 && end <= right, "Reduce input lag: " + t[LOW_LATENCY_LABEL]
+                    + " on one line inside the right column (to " + end + " of " + right + ")");
+                widest = Math.max(widest, end);
+            }
+            root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "0", "0");
+            trace("DISPLAY HINTS low latency pass: both renderers, the widest label to " + widest + " of " + right);
+        }
+
+        // Hover each hinted Graphics control in each language: Borderless (with Fullscreen off in every other
+        // language), Vertical sync, Reduce input lag (DirectX 11 in every other language, Vulkan in the rest), then
+        // HINTED.
+        private function checkDisplayHint(index:int):void
+        {
+            var per:int = 3 + HINTED.length;
+            if (index == texts.length * per)
+            {
+                trace("DISPLAY HINTS pass: " + per + " Graphics controls in " + texts.length + " languages");
+                return;
+            }
+            try
+            {
+                var root:* = loader.content;
+                var settings:* = root.settings_window;
+                var language:int = int(index / per);
+                var row:int = index % per;
+                var borderless:Boolean = row == 0;
+                var t:Array = texts[language];
+                if (borderless)
+                {
+                    graphicsTab(settings, String(language % 2));
+                    hudTexts(root, t);
+                    settings.settings_content._fullscreen.selected = language % 2 == 0;
+                }
+                var content:* = settings.settings_content;
+                var box:* = row == 0 ? content.getChildByName("_srp_borderless") : row == 1 ? content._vsync
+                    : row == 2 ? content.getChildByName("_" + LOW_LATENCY) : content.getChildByName(HINTED[row - 3]);
+                var text:String = t[row == 0 ? 57 : row == 1 ? 58 : row == 2 ? LOW_LATENCY_HINT : GRAPHICS_HINT + row - 3];
+                require(box != null, (row < 3 ? "a checkbox" : HINTED[row - 3]) + " is on the tab");
+                require(box.visible && box.mouseEnabled, box.name + " must receive hover");
+                if (row == 2) require(box.enabled, box.name + " enabled with " + (language % 2 ? "Vulkan" : "DirectX 11"));
+                if (borderless) require(box.enabled == settings.settings_content._fullscreen.selected, "Fullscreen controls Borderless");
+                require(box.tipData && box.tipData.name == text, box.name + " has its translated text");
+                box.validateNow();
+                box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+                setTimeout(function():void {
+                    try
+                    {
+                        var tip:* = tipOf(stage);
+                        require(tip && tip.data.name == text, box.name + " shows its localized hint (" + index + ", shown: " + (tip ? tip.data.name : "none") + ")");
+                        var bounds:Rectangle = tip.getBounds(stage);
+                        require(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= stage.stageWidth && bounds.bottom <= stage.stageHeight,
+                            box.name + "'s hint inside the window (" + bounds + ", language " + language + ")");
+                        // a move onto another part of the same control keeps the tip
+                        box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+                        require(tipOf(stage), box.name + " keeps its hint while the pointer stays on it");
+                        // the screenshot: English, Shadows quality's hint
+                        var shot:Boolean = language == 0 && row == 2;
+                        if (shot) trace("DISPLAY HINTS SHOT");
+                        setTimeout(function():void {
+                            try
+                            {
+                                box.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+                                require(!tipOf(stage), box.name + " dismisses its hint");
+                                checkDisplayHint(index + 1);
+                            }
+                            catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+                        }, shot ? 2000 : 0);
+                    }
+                    catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+                }, 400);
+            }
+            catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+        }
+
+        // root.srp_hud_texts as patch 83 answers it (its TEXTS), in the first dictionary.
+        private function hudTexts(root:*, row:Array = null):void
+        {
+            var t:Array = row || texts[0];
+            root.srp_hud_texts.apply(null, [t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19],
+                t[30], t[31], t[32], t[33], t[34], t[51], t[52], t[53], t[54], t[55], t[56], t[57], t[58]]
+                .concat(t.slice(GRAPHICS_HINT, GRAPHICS_HINT + HINTED.length)));
         }
 
         // The Vulkan options as patch 83 names them, in the panel's order, and their values without a user.cfg
@@ -945,12 +1130,67 @@ package
             root.set_values(2, values);
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
+            root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
+            root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
+            root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
+            root.srp_check_option(PIP, texts[0][PIP_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
                 vulkanAnswer(o, (options || VULKAN_DEFAULTS)[o], (runningOptions || options || VULKAN_DEFAULTS)[o]);
             }
             // the gamma slider's label, which the game sets through the timeline's alias (its FLA text otherwise)
             settings.settings_content.slider_gamma.textField.text = "Gamma:";
+        }
+
+        // The Graphics tab's "Performance readout" (patch 285): shown on the tab once answered, a quality row's
+        // step under the right column's last row (the distance detail) at its left edge; every dictionary's
+        // label inside the column, its box and label above the window's bottom; a toggle pending until Apply,
+        // Cancel putting it back, the exe's answer kept.
+        private function checkPerfReadout(settings:*, content:MovieClip):void
+        {
+            try
+            {
+                var box:* = content.getChildByName("_" + PERF);
+                var last:* = content._distance_detail;
+                require(box != null && box.visible && box.alpha == 1 && box.label == texts[0][PERF_LABEL] && !box.selected,
+                    PERF + ": shown on the Graphics tab with the exe's label, off");
+                var step:Number = content._motion_blur.y - content._particples_q.y;
+                var scale:* = content.getChildByName("_srp_render_scale");
+                require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 3,
+                    "3D render scale shows the native, 125% and 150% choices");
+                require(last != null && near(scale.x, last.x) && near(scale.y, last.y + step)
+                    && near(box.x, last.x) && near(box.y, scale.y + scale.height),
+                    PERF + ": a row's step under the last quality row (" + box.x + "," + box.y + ")");
+                var right:Number = content._motion_blur.x + content._motion_blur.width;
+                var bottom:Number = content.bottomContainer.getBounds(content).bottom;
+                require(span(box)[1] <= bottom, PERF + ": above the window's bottom (" + bottom + "): " + span(box)[1]);
+                for each (var row:Array in texts)
+                {
+                    var was:String = box.label;
+                    box.label = row[PERF_LABEL];
+                    box.validateNow();
+                    var end:Number = box.x + box.textField.x + box.textField.textWidth;
+                    var labelBottom:Number = box.y + box.textField.y + box.textField.textHeight;
+                    box.label = was;
+                    box.validateNow();
+                    require(end < right && labelBottom <= bottom, PERF + ": " + row[PERF_LABEL] + " in the column (" + end + " of "
+                        + right + "), above the window's bottom (" + labelBottom + " of " + bottom + ")");
+                }
+                box.selected = true;
+                box.dispatchEvent(new Event(Event.SELECT));
+                require(box.selected && settings.btn_accept.enabled, PERF + ": a toggle is a change (Apply enabled)");
+                click(settings.btn_cancel);
+                require(!box.selected && !settings.btn_accept.enabled, PERF + ": Cancel puts the saved state (off) back");
+                var root:* = loader.content;
+                root.srp_check_option(PERF, texts[0][PERF_LABEL], "1");
+                require(box.selected && !settings.btn_accept.enabled, PERF + ": the exe's answer (on) shown, nothing pending");
+                root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
+                trace("SETTINGS performance readout: at " + box.x + "," + box.y + ", every dictionary's label in the column, Apply and Cancel");
+            }
+            catch (error:Error)
+            {
+                trace("SETTINGS RESULT fail: " + error.message);
+            }
         }
 
         // The Graphics tab's Renderer list (patch 83's srp_dxvk, docs/notes/dxvk-option.md): shown there
@@ -1493,7 +1733,9 @@ package
                     widest = Math.max(widest, end);
                 }
                 // the exe's texts in that dictionary: the button sized to its text (the preset buttons' width at least)
-                root.srp_hud_texts(t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19], t[30], t[31], t[32], t[33], t[34]);
+                hudTexts(root, t);
+                require(c.getChildByName("_srp_borderless").tipData.name == t[57] && c._vsync.tipData.name == t[58],
+                    "Borderless and Vertical sync use the active language");
                 row.validateNow();
                 require(row.label == t[19] && row.textField.textWidth + 4 <= row.textField.width * row.scaleX
                     && row.width >= optimal.width - 0.5 && row.width <= list.width, "Vulkan options: " + t[19]
@@ -1645,6 +1887,12 @@ package
             root.srp_language(texts[0][3], "Applies after restart.", "english", "english", "english", "English",
                 "ukrainian", "Українська");
             root.show_settings(true);
+            if (loaderInfo.parameters.displayHints)
+            {
+                checkLowLatency();
+                checkDisplayHint(0);
+                return;
+            }
 
             var boxes:Array = [];
             for each (var name:String in NAMES)

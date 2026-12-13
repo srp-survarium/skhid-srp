@@ -101,6 +101,8 @@ HELP = ["  collision walk    - what stops walking (green + white)",
         "  collision shot    - what stops bullets and the camera (magenta + white)",
         "  collision solid   - what stops both (white)",
         "  collision anomaly - anomaly damage zones (red, dim when off)",
+        "  collision players - players' bodies: movement capsule (cyan), hit shapes (yellow)",
+        "  collision artefacts - artefact places (yellow with an artefact, dim when empty)",
         "  ... fill          - after any of these (or alone): surfaces filled, to find holes",
         "  collision         - again to turn off"]
 ON = ["collision: on, all (walk green, shot magenta, solid white, anomaly red)"] + HELP
@@ -425,7 +427,7 @@ def main():
           and new.debug_lines()[0] == [],
           f"before any options read: `collision`, `walk`, `anomaly`, `fill`, `shot fill` each \"collision: only in "
           f"private rooms and replays\", nothing turned on, no room made, no read, nothing drawn ({said[0]})")
-    check(new.said("collision 8")[0] == "collision: collision [walk | shot | solid | anomaly] [fill]",
+    check(new.said("collision 8")[0] == "collision: collision [walk | shot | solid | anomaly | players | artefacts] [fill]",
           "a wrong argument there: the usage, as anywhere")
     check(new.options_read(blackout.srpx((4, b"\x2c\x01"))) == [] and new.said("collision") == refused
           and new.said("collision solid fill") == refused and new.frame() == [] and new.allocations == [],
@@ -542,7 +544,7 @@ def main():
                          "collision: solid (white) 1 in the world: stops walkers, bullets and the camera"]
           and colours() == {MAGENTA: 122, WHITE: 6},
           "collision shot: what stops bullets and the camera, the shot compound and the solid mesh; the census of those")
-    check(new.said("collision 8") == ["collision: collision [walk | shot | solid | anomaly] [fill]"] + HELP
+    check(new.said("collision 8") == ["collision: collision [walk | shot | solid | anomaly | players | artefacts] [fill]"] + HELP
           and new.frame() == [] and colours() == {MAGENTA: 122, WHITE: 6},
           "collision 8: the usage with the options, nothing changed")
     check(new.said("collision walk") == ["collision: on, walk (green + white)"] and len(new.frame()) == 3

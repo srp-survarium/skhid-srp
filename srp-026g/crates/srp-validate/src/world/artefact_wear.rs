@@ -12,11 +12,18 @@ pub enum WearRate {
 }
 
 impl WearRate {
-    fn kept(self) -> f64 {
+    /// The share kept, as (numerator, denominator).
+    pub fn kept_ratio(self) -> (u32, u32) {
         match self {
-            Self::Standard => 0.8,
-            Self::Master => 0.9,
+            Self::Standard => (4, 5),
+            Self::Master => (9, 10),
         }
+    }
+
+    /// Exactly 0.8 and 0.9: an IEEE division is correctly rounded.
+    fn kept(self) -> f64 {
+        let (kept, of) = self.kept_ratio();
+        f64::from(kept) / f64::from(of)
     }
 }
 

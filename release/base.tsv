@@ -1,0 +1,119 @@
+# The base: what players' games mount as their resources.db, and what it is made of.
+# release/build-base made and checked it; lib.sh read_base_list has the form. A base is
+# never changed: the next one is another file. Tabs between:
+# the newest 6 patch(es) kept offered (upload-base --keep-patches 6), the others retired (-)
+# name	sha256	size	urls
+resources.db.base_96	db9073e7c19df0a66a10778db6837229feb3408cccf3a26311e2d45a0fc1c8a9	17686051888	https://dl.dropboxusercontent.com/scl/fi/p32b12f2v1ld2bua1kzra/resources.db.base_96?rlkey=mgnjufacrumby1qmt7ovwvltp&dl=1 http://2.28.121.133:8090/resources.db.base_96
+resources.db	c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c	6285533906
+resources.db.patch_12	2b771e4b2040707434bb17aa27b1965aacba2ca355eb38634f504b61d6c8fab3	86199749	-
+resources.db.patch_14	60a69dcc6b661d09c3143fb74d6806f6f1ba6d465af3c29bfa669a58ce9a404c	848021018	-
+resources.db.patch_17	807b0e784c679a41009940d56ee76919d2bb5f14559154b927faf43405624081	76740663	-
+resources.db.patch_19	8bb0e952014e8420ecd1b959631ec9e62e2f7c6ad04e14293fd8d726a6f9840b	721349999	-
+resources.db.patch_20	7830ce1f175ea69c0e5fe34dbd3a47dfd6d606f102ff451422cf71471c723cc1	464470411	-
+resources.db.patch_21	0db1c4bcb6f3257d56db8da93e9b918878de39d140ef6eb3bb2e75ce785a0de3	43910935	-
+resources.db.patch_22	8d89d7a472d3659f370822212874aa237edb2257c8a3640d70c21c6fda0c65a5	845094613	-
+resources.db.patch_23	f504ed4ceba7642df009dede3405236a4774f728c500f736f5a4921fe33141b0	55877739	-
+resources.db.patch_24	c87623b9f80238a6b9c21507bd194bfbce6622cfd26b3a6be66839c9046a21b4	40387410	-
+resources.db.patch_25	cf5078143de863dceefc3976575ac94f08b9e5672d95bbff7522bd1ef3b076ac	40649751	-
+resources.db.patch_26	42d9161d2c1ee9cf89a04015f1b6daa071922bf6f72f6dfdaf3c63d0e76fa17c	40426564	-
+resources.db.patch_27	7c540c3de5aee63b5c2e856eaea8276df4f6bbfe3bf8a42054f8aab27ed548ab	311105123	-
+resources.db.patch_28	6174bd30b426b1d1c73db0b738832a895d4f28639b4cb629fa93533088ef5830	96458122	-
+resources.db.patch_29	a36e6f77f707a33519a6c1061f6f4a1a6e7a1d2e5fc9cb3598a479f4d753b7b6	42888467	-
+resources.db.patch_30	ddcd540ab7135b821740170c7424a00a526de6597d6e06a2d1c1862f75642cd1	72222773	-
+resources.db.patch_31	ba1428be44e4c161681780b9eff0e52755f370fd49fb8b0c929db6e0813fa6b2	54639459	-
+resources.db.patch_32	1c65af3eea6a4edd65d61f278405b061d3e98fd78e4bb990880461c3874779ba	53353663	-
+resources.db.patch_33	e689f159a0a98528297f03a8f320b3d8af6803725811edd49e63cd498a16ef2e	7634659	-
+resources.db.patch_34	4e791036d7aac333c4ecc9ea2104acc944d1e9d015fbc6b9e0216a8c7033190c	2072159	-
+resources.db.patch_35	886c41bb800c16007efb6cefda9cbf88a11bf1ca71b091c0a08737c84389a36f	55727464	-
+resources.db.patch_36	b561696cbfb6b778e86fc0b7d0a6afb7da84d6069a911b6d1f107ccf27aaa052	53805436	-
+resources.db.patch_37	9a0d0b7b9e8ffbdab755baee10cb6f5d481cf3d818dfb2f82a1cb4133cff1a95	54905609	-
+resources.db.patch_38	307cd527ac6cfaeb1085ba156f4d45f81308e8189def3c18ecb6d0e245850823	390848411	-
+resources.db.patch_39	b1fde5c35b09764f8a1292ef3ece295251b975f0516acd73cd397649d6a93036	355552277	-
+resources.db.patch_40	6c549e77a18d07d7226d460072ea940e3329f7fed3f07316e00abcd10a7011e8	1151219934	-
+resources.db.patch_41	8e12593edb9efb5037fc0a6769d319f50d0c674ee1a3486e1301977994005faf	69553610	-
+resources.db.patch_42	442f376d154da3455c59ced8e7ef6470c07065ec3fb819c11d6c841d1c047872	55384400	-
+resources.db.patch_43	73d0efd06891daee682b0cdb07ce3cdbd16a611113f9c38bb5f69bc232b713f9	888993912	-
+resources.db.patch_44	6d3dd4a32909583bbcb38014f74ce54134e47da8ee22a98d4a3429cf2368fffa	50452990	-
+resources.db.patch_45	fc11460688e72f06faa5ea8f4a12b1858e7ebc467353b2e374eff3f348d5de91	116398844	-
+resources.db.patch_46	a9de61802f49b8442f6c6281dbdcb5fba5ff4e312089a72d8a1b065d4cccd792	90159592	-
+resources.db.patch_47	006ac2fbe30d8f0dad044b44a641bed88b1f70674593d4671d3358625940bcdd	7729141	-
+resources.db.patch_49	2b61de5e2953072eb95c9665ae21921d2d4f57f51ea825f3adcc20f99b78b3ab	78724421	-
+resources.db.patch_50	54b08986b12559260b02550e4e2dd4788ac3ab5d6ecf838de99ffe379f6192d2	78271648	-
+resources.db.patch_51	55051281da0cd73bf3dcb95e7333625b9c2c43fb518f3970e57de8deeda8e928	272668357	-
+resources.db.patch_53	83b504298fd2fca957b881724d4bcd9d3d48e0ba88e69b8b6dd6f1cf5d04be28	3149249	-
+resources.db.patch_54	8314c83d46f7813d8f2d45620add72179b3f0aa1c956192ac1ec8c2974bcbbfa	73593265	-
+resources.db.patch_55	bbb616881e5ac1684c1eae54a7d6940b0b6f65b27738a4fabe765f2159d14dff	63660012	-
+resources.db.patch_56	0d325906343e399a15fe8a75ee3e8b85cc737beac11ac9230f541b250ea3b7b5	62135527	-
+resources.db.patch_57	b5a512ffa2f12a6fa5c9c2935e2b0b2eed3c9ee7fed1d763a9ad1fbf9aa75cf5	1166914672	-
+resources.db.patch_58	3267a026714ac3b8bc3e174bfb51d16a2d3bdb35fb393abbea8cd2207da0c8a1	109327361	-
+resources.db.patch_59	c330b3e3a41b61d562b31faa51046232ac97f1761b178feccb30078bbc184283	133868506	-
+resources.db.patch_60	dab6e8239f64c43e6d5296ab8198e607bdb65cc1de644a1ea610add53bd80142	85997820	-
+resources.db.patch_61	3c3131781ecefa8074c85eb56164e52d2ffeccd414b5fba30178e754431e1856	829758135	-
+resources.db.patch_62	7cb24c87787e09bbe17277351986a2fad21c066f5b6601e6f393ae6f49bd08ff	525923923	-
+resources.db.patch_63	2acb00ff9c16325cd6779bf1dff17edba31210c122fd3f80698cd26d97c3a33f	21636289	-
+resources.db.patch_64	3d6f1c033ff6590ee1e40f533abe4a18c17498002985207ac880b167cb5f967c	382682275	-
+resources.db.patch_65	46951a487c4bbfeaf3576d58dfafd9b35f2f2797eaa81f8504bc5ad9b4db4523	500014066	-
+resources.db.patch_67	63127a5532bfde428c120e81e280cc723db5e66415b4000a00cb6a171f64d93d	446599056	-
+resources.db.patch_68	88b6efcd2e1b6800a39def404db559d4f456eb6a05a6df334d839c9279e0ca47	281699713	-
+resources.db.patch_69	8859e1381de5df139217d32dc0a6609112c042483fe28417615a14a89585b815	3698326100	-
+resources.db.patch_71	f2f2af986d6d8bd738cca4c46aa17fd4a46f7d5d20f18dfb3eeaff41caf2e060	13519900	-
+resources.db.patch_72	d1d5f6f8e41d95de498804e7136839a0abc1a82545a1e0cd9ffbc1467bca79ea	221616996	-
+resources.db.patch_73	bd8469250dc6ed43ed6d756f395c1c645a49c545bc285e00682d729f1b0c80c0	189731711	-
+resources.db.patch_74	794fb702ec47b6b3a4203fa892579397e53fc84cae2c603ce989fad14523f539	704666545	-
+resources.db.patch_75	3fbddfa4387c5453bf22b254573766424e6e2bb931fc2afc0647be4adf518050	1853274838	-
+resources.db.patch_76	303fe347b1518ab6557ce3883d530aca6ff73219638a461d2896288315e51931	867044329	-
+resources.db.patch_77	b26e6d8f0546cc32701fc7d74320a2224d9397b4016ae8096c26b4c9451a070d	99328732	-
+resources.db.patch_79	6870cf1d12ae236239a7e2d598c0eec353742948d37b6fc10db186ff44483388	740701541	-
+resources.db.patch_80	f46140e849266421f7fc44079b8f464f0dcefec4fa8095df937d6f545cd08a53	498773788	-
+resources.db.patch_81	b4426326c08aa0368a95cb3888ea640d9a9cb7702e04ee32a221f097222e2a0f	119712517	-
+resources.db.patch_82	c080eacd00ee152d5c81e7e715f05e6bf430dd4365a5280adc6d727206d96a4a	103843032	-
+resources.db.patch_83	77d08ee0a056b201bf4ae08080307feace87e76ef2087abbe3e6f8be47a10ff5	106780992	-
+resources.db.patch_84	e0b03b585fd6c98f27463c440df04552d5f4755b8f5d3edcec87db2f0465a5be	95688027	-
+resources.db.patch_85	432aefd76b79e61e0de1086906c3878190724d07fb0d510c65715027d9433386	99148185	-
+resources.db.patch_86	775292053f9d42e04cb57b0cecd19505eaa2b589d9c9d932fad59446725d65e0	692956	-
+resources.db.patch_87	b9c15a9f36b9c924253c36dc95b7b3ee506cdff64018b8f3a88cf34bd68ce32d	85351968	-
+resources.db.patch_88	bd9d24122fad25461b1d7773e57573aac5ba9d8fef29cfd5f2e7105974f6be6d	1571761528	-
+resources.db.patch_89	500147b7f830f1b6650b84e55a8ae1dcea916421ad6193ece2412352474747a1	161331680	-
+resources.db.patch_90	f9366fdf80145d9096bce2fe6e1141ba56402ed7553562cb6224e5d58a7d2b15	104776620	https://dl.dropboxusercontent.com/scl/fi/xfsogzvkegu8qyacqadfa/resources.db.patch_90?rlkey=z0asr59bo3nbibafq13pycuzr&dl=1 http://2.28.121.133:8090/resources.db.patch_90
+resources.db.patch_91	c6bde727b347bb06cefb2d1c3f655688705db5dbd5b5b1e4358d0f3e28d25bd8	109056166	https://dl.dropboxusercontent.com/scl/fi/g5bwx0o8vcs0dj70dohgd/resources.db.patch_91?rlkey=9u1cvjw85gpu00hj8hwi672j1&dl=1 http://2.28.121.133:8090/resources.db.patch_91
+resources.db.patch_92	58338d4a8d32e861bde4d6e31c605f53dcdb083c38199f1d8fec1046509aa08c	93832230	https://dl.dropboxusercontent.com/scl/fi/wyr6xb28ggoi12s3ea4bi/resources.db.patch_92?rlkey=y0060zxnuectrh3gy1a031skf&dl=1 http://2.28.121.133:8090/resources.db.patch_92
+resources.db.patch_93	672ca74988947eb2220e7538a3e70863f378bb32ec710bb1c831e4d88803f490	299733069	https://dl.dropboxusercontent.com/scl/fi/owffpkhbngf15nf4he6ab/resources.db.patch_93?rlkey=6qg96cyt3564dsbg50apseekw&dl=1 http://2.28.121.133:8090/resources.db.patch_93
+resources.db.patch_94	c27ec6fee2e197feb38ce971a18ada3543c656de2c51f8c362a3d4f6804ad413	478739324	https://dl.dropboxusercontent.com/scl/fi/ak1gu47iofz330xj1xgmi/resources.db.patch_94?rlkey=5zulvqhxo2rll3z3pk9hy1zkp&dl=1 http://2.28.121.133:8090/resources.db.patch_94
+resources.db.patch_95	0338bb616299472d3d09d0e0a8292483b1468bc612477d853bb9a55574117541	449176948	https://dl.dropboxusercontent.com/scl/fi/1h41f36cuoekklaqv6ola/resources.db.patch_95?rlkey=sfh06lhf9iei6h5mo3hsciqnn&dl=1 http://2.28.121.133:8090/resources.db.patch_95
+leave-out	projects/v069d_level_01/
+leave-out	models/v069d_rudnya/
+leave-out	textures/v069d_rudnya/
+leave-out	material_instances/v069d_rudnya/
+leave-out	models/srp/water/v069d_level_01.model/
+leave-out	projects/v069d_level_02/
+leave-out	models/v069d_school/
+leave-out	textures/v069d_school/
+leave-out	material_instances/v069d_school/
+leave-out	projects/v069d_level_03/
+leave-out	models/v069d_vostok/
+leave-out	textures/v069d_vostok/
+leave-out	material_instances/v069d_vostok/
+leave-out	projects/v069d_level_08/
+leave-out	models/v069d_cologne/
+leave-out	textures/v069d_cologne/
+leave-out	material_instances/v069d_cologne/
+leave-out	projects/v010b_soc_ug_depository/
+leave-out	projects/v010b_cs_mp_rembasa/
+leave-out	textures/ported/v010b/ported/soc_ug/depository/
+leave-out	textures/ported/v010b/ported/cs/rembasa/
+leave-out	models/ported/v010b/ported/soc_ug/depository/
+leave-out	models/ported/v010b/ported/cs/rembasa/
+leave-out	material_instances/ported/v010b/ported/soc_ug/depository/
+leave-out	material_instances/ported/v010b/ported/cs/rembasa/
+leave-out	models/srp/depository_bushes.model/
+leave-out	models/srp/rembasa_bushes.model/
+leave-out	models/srp/rembasa_bushes_1.model/
+leave-out	textures/environment_probes/ported/v010b/srp/soc_ug_depository_skylight.dds
+leave-out	textures/environment_probes/ported/v010b/srp/soc_ug_depository_skylight.options
+leave-out	textures/environment_probes/ported/v010b/srp/soc_ug_depository_skylight_diffuse.dds
+leave-out	textures/environment_probes/ported/v010b/srp/soc_ug_depository_skylight_diffuse.options
+leave-out	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight.dds
+leave-out	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight.options
+leave-out	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight_diffuse.dds
+leave-out	textures/environment_probes/ported/v010b/srp/cs_mp_rembasa_skylight_diffuse.options
+leave-out	projects/level_09/

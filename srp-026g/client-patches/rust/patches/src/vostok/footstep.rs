@@ -154,7 +154,10 @@ impl Step {
     }
 
     /// The event at `player_sound.step_guard`; None for a rustle, another
-    /// object's event or feet not read (the game's own rule decides those).
+    /// object's event or feet not read (the game's own rule decides those),
+    /// and for a foot's event in a state with no foot material: on_foot_step
+    /// ends that one with nothing played (footsteps::on_foot_material), so it
+    /// is no step and must not count as its foot's last.
     pub fn at_guard(ctx: &Context<'_>) -> Option<Step> {
         use raw::site::player_sound_step_guard as site;
         // SAFETY: the context is this site's: the sound effect (ECX of the
@@ -167,6 +170,10 @@ impl Step {
             let foot = Foot::parse(read(event.domain()))?;
             let player = effect.player()?;
             if read(event.object()) != player.address() || read(effect.feet()) == 0 {
+                return None;
+            }
+            let state = effect.logic().and_then(|logic| logic.state());
+            if state.is_some_and(|state| !Movement::parse(read(state.movement())).has_foot_material()) {
                 return None;
             }
             let time = read(event.time());
@@ -238,47 +245,6 @@ impl EventLine {
 
 const MOVEMENT_CHANNELS: [&[u8]; 2] = [b"srp_movement_audio\0", b"srp_body_contacts\0"];
 
-/// The three equally spaced knots on each unaltered 18-frame sprint pose.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub enum SprintMarker {
-    First,
-    Second,
-    Third,
-}
-
-impl SprintMarker {
-    fn parse(value: u8) -> Option<Self> {
-        match value {
-            0 => Some(Self::First),
-            1 => Some(Self::Second),
-            2 => Some(Self::Third),
-            _ => None,
-        }
-    }
-
-    pub fn next(self) -> Self {
-        match self {
-            Self::First => Self::Second,
-            Self::Second => Self::Third,
-            Self::Third => Self::First,
-        }
-    }
-}
-
-/// A player's current body in a match place. A replacement kit can reuse that place.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub struct SprintActor {
-    pub place: u8,
-    body: StepSource,
-}
-
-/// # Safety
-/// The player lives for this callback.
-unsafe fn sprint_actor(player: raw::Player) -> SprintActor {
-    // SAFETY: the place is a byte in this live player.
-    SprintActor { place: unsafe { read(player.place()) }, body: StepSource(player.address()) }
-}
-
 /// The same owner and animated object as the native player_sound_events subscription.
 pub struct MovementSubscription<'t> {
     _thread: &'t super::Thread,
@@ -288,14 +254,14 @@ pub struct MovementSubscription<'t> {
 
 impl<'t> MovementSubscription<'t> {
     pub fn listening(ctx: &'t Context<'_>) -> Option<Self> {
-        use raw::site::sprint_audio_listen as site;
+        use raw::site::movement_audio_listen as site;
         // SAFETY: EDI owns the active effect and EBP is its player through this call.
         unsafe { Some(Self { item: site::item(ctx)?, player: site::player(ctx)?, _thread: ctx.thread() }) }
     }
 
     pub fn removing(ctx: &'t Context<'_>) -> Option<Self> {
         // SAFETY: deactivate reads this same item's player immediately after the site.
-        let item = unsafe { raw::site::sprint_audio_remove::item(ctx)? };
+        let item = unsafe { raw::site::movement_audio_remove::item(ctx)? };
         Some(Self { item, player: unsafe { item.player()? }, _thread: ctx.thread() })
     }
 
@@ -328,24 +294,11 @@ impl<'t> MovementSubscription<'t> {
             }
         }
     }
-
-    pub fn actor(&self) -> SprintActor {
-        // SAFETY: the subscription borrows its live player through the hook.
-        unsafe { sprint_actor(self.player) }
-    }
 }
 
-/// A real entry into the sprint logic state, on the player's simulation clock.
-pub fn sprint_start(ctx: &Context<'_>) -> Option<(SprintActor, SimTime)> {
-    // SAFETY: EAX is the sprinting player until initialize returns.
-    let player = unsafe { raw::site::sprint_audio_begin::player(ctx)? };
-    // SAFETY: both fields belong to this live player.
-    unsafe { Some((sprint_actor(player), SimTime(read(player.time())))) }
-}
-
-/// The native rifle and pistol sets both select the AK left-strafe clip.
+/// A contact of the movement channels. The native rifle and pistol sets both
+/// select the AK left-strafe clip.
 pub enum MovementCue {
-    Sprint(SprintMarker),
     LeftStrafe,
     Audio(Foot),
     Body(Foot),
@@ -384,8 +337,7 @@ impl<'t> MovementEffect<'t> {
         let effect = self.effect?;
         let params = event.parameters()?;
         // SAFETY: both objects live through this synchronous callback. The native
-        // sound handler uses this player identity test. Ignore outgoing blends
-        // after leaving sprint, even if an old clip still signals a marker.
+        // sound handler uses this player identity test.
         unsafe {
             let player = effect.player()?;
             if read(params.object()) != player.address() {
@@ -393,7 +345,6 @@ impl<'t> MovementEffect<'t> {
             }
             let state = effect.logic()?.state()?;
             let cue = match (read(state.movement()), read(params.domain())) {
-                (3, domain @ 0..=2) => MovementCue::Sprint(SprintMarker::parse(domain)?),
                 (1..=4, 5) => MovementCue::Audio(Foot::Left),
                 (1..=4, 6) => MovementCue::Audio(Foot::Right),
                 (1..=4, 7) => MovementCue::Body(Foot::Left),
@@ -403,7 +354,7 @@ impl<'t> MovementEffect<'t> {
                 (2, 4) if !rifle_contacts(state) => MovementCue::LeftStrafe,
                 _ => return None,
             };
-            Some(MovementPulse { actor: sprint_actor(player), time: SimTime(read(params.time())),
+            Some(MovementPulse { body: StepSource(player.address()), time: SimTime(read(params.time())),
                 cue, thread: self.thread, effect })
         }
     }
@@ -411,7 +362,8 @@ impl<'t> MovementEffect<'t> {
 }
 
 pub struct MovementPulse<'t> {
-    pub actor: SprintActor,
+    /// The player whose body animates (the native event's object).
+    body: StepSource,
     pub time: SimTime,
     pub cue: MovementCue,
     pub thread: &'t super::Thread,
@@ -425,7 +377,7 @@ impl MovementPulse<'_> {
         // private parameters so other subscribers always see the original pulse.
         unsafe {
             let p = params.handle();
-            *p.object() = self.actor.body.0;
+            *p.object() = self.body.0;
             *p.time() = self.time.0;
             *p.domain() = foot.index() as u8;
             raw::engine_player_sound_event(Some(self.effect), Some(p));

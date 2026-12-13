@@ -20,8 +20,10 @@
 use quick_order::Order as QuickOrder;
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::loadouts::POCKET_SLOTS;
+use survarium::v026g::lobby::presets::PresetUse;
 use survarium::v026g::lobby::requests::{INVENTORY_SLOT, Relocation};
 use survarium::v026g::lobby::rooms::PRESET_COUNT;
+use survarium::v026g::skills::{BuildId, SkillsTree};
 
 use super::account::{Account, KIT_SLOTS, KITS, KitPerks};
 use super::matchmaking;
@@ -200,13 +202,23 @@ fn owned(account: &Account, saved: &PresetSlot) -> Option<u32> {
 /// leaves its slot empty; a stack gets the units saved, at most those owned;
 /// a type a pocket of the kit already holds stays out of a second one; an
 /// item that no longer fits its slot (the game's data changed since) stays
-/// out, as the repair at load takes it off a kit. Each kit takes the
+/// out, as the repair at load takes it off a kit. The preset's skill build
+/// (`skill-loadouts.md`) is the one in effect first, so the kits are filled
+/// by its layout. Each kit takes the
 /// preset's name (none: the client's own). Nothing is bought, made
 /// or taken: the inventory and the money stay as they are. The kit played
 /// is then one that can play ([`play_a_playable_kit`]).
-fn put_on(account: &mut Account, preset: &Preset, now: u64) -> Result<Applied, PresetError> {
+fn put_on(
+    account: &mut Account,
+    number: u8,
+    preset: &Preset,
+    now: u64,
+) -> Result<Applied, PresetError> {
     let dictionary = Dictionary::shared();
     let mut changed = account.clone();
+    changed.active_preset = number;
+    // The kits give another build's skills: each gets a new revision, as after a change of skills.
+    let new_build = changed.active_build() != account.active_build();
     let mut empty = 0;
     for (kit_index, saved) in preset.kits.iter().enumerate().take(changed.kits.len()) {
         let mut moves = Vec::new();
@@ -246,7 +258,7 @@ fn put_on(account: &mut Account, preset: &Preset, now: u64) -> Result<Applied, P
         let new_name = changed.kits[kit_index].name != *name;
         changed.kits[kit_index].name.clone_from(name);
         changed.kits[kit_index].quick_order = preset.quick_orders[kit_index];
-        if new_perks || new_name {
+        if new_perks || new_name || new_build {
             let kit = &mut changed.kits[kit_index];
             kit.revision = kit.revision.wrapping_add(1);
         }
@@ -300,12 +312,31 @@ pub fn choose(account: &mut Account, number: u8, now: u64) -> Result<Applied, Pr
     let left = usize::from(account.active_preset - 1);
     let mut changed = account.clone();
     let chosen = account.presets[index].clone().unwrap_or(Preset::EMPTY);
-    let applied = put_on(&mut changed, &chosen, now)?;
+    let applied = put_on(&mut changed, number, &chosen, now)?;
     changed.presets[left] = snapshot(account);
     changed.presets[index] = None;
     changed.active_preset = number;
     *account = changed;
     Ok(applied)
+}
+
+/// The active loadout carries skill build `build` from now on (the skills window's build tabs,
+/// `skill-loadouts.md`): its kits are held to the new build ([`Account::choose_build`]). Whether
+/// it changed. The lobby refuses it during a match, as [`choose`].
+pub fn choose_skill_build(account: &mut Account, build: BuildId) -> bool {
+    settle(account);
+    account.choose_build(build, SkillsTree::shared())
+}
+
+/// Skill build `build` is named by `skill`'s icon in the skills window (`skill-loadouts.md`; none:
+/// its most-ranked skill's). False: `skill` is no skill of the tree, nothing changed. Nothing a
+/// match or a kit carries changes.
+pub fn choose_skill_icon(account: &mut Account, build: BuildId, skill: Option<u16>) -> bool {
+    if skill.is_some_and(|skill| SkillsTree::shared().skill(skill).is_none()) {
+        return false;
+    }
+    account.skill_builds.set_icon(build, skill);
+    true
 }
 
 /// Preset `number`'s gear level, the measure of a room's max level
@@ -320,7 +351,7 @@ pub fn level(account: &Account, number: u8, now: u64) -> Option<u8> {
         account
     } else {
         copy = account.clone();
-        put_on(&mut copy, &preset, now).ok()?;
+        put_on(&mut copy, number, &preset, now).ok()?;
         &copy
     };
     kits.kits
@@ -332,31 +363,34 @@ pub fn level(account: &Account, number: u8, now: u64) -> Option<u8> {
 /// The items the presets use, item ids rising, each with its presets (bit
 /// `n - 1` for preset n): the active one's, those in the kits; another's,
 /// those it would put on now (an item gone is none; a stack used up, the
-/// one of its type owned now). The lobby asks before a sale of one of them
-/// (the owner's of 2026-10-23); the server sells as ever.
-pub fn uses(account: &Account) -> Vec<(u32, u8)> {
-    let mut uses: std::collections::BTreeMap<u32, u8> = std::collections::BTreeMap::new();
+/// one of its type owned now); and with the kits that hold it (bit `k` for
+/// the k-th kit): the lobby shows a kit change at once in the items' marks,
+/// and an item one kit lets go may be in another. The lobby asks before a
+/// sale of one of them (the owner's of 2026-10-23); the server sells as ever.
+pub fn uses(account: &Account) -> Vec<PresetUse> {
+    // item id -> (presets, kits)
+    let mut uses: std::collections::BTreeMap<u32, (u8, u8)> = std::collections::BTreeMap::new();
     for number in 1..=PRESETS as u8 {
         let bit = 1 << (number - 1);
         if number == account.active_preset {
-            for held in account
-                .kits
-                .iter()
-                .flat_map(|kit| kit.slots.iter().flatten())
-            {
-                if account.item(held.item_id).is_some() {
-                    *uses.entry(held.item_id).or_default() |= bit;
+            for (at, kit) in account.kits.iter().enumerate() {
+                for held in kit.slots.iter().flatten() {
+                    if account.item(held.item_id).is_some() {
+                        let used = uses.entry(held.item_id).or_default();
+                        used.0 |= bit;
+                        used.1 |= 1 << at;
+                    }
                 }
             }
         } else if let Some(saved) = &account.presets[usize::from(number - 1)] {
             for slot in saved.kits.iter().flatten().flatten() {
                 if let Some(item_id) = owned(account, slot) {
-                    *uses.entry(item_id).or_default() |= bit;
+                    uses.entry(item_id).or_default().0 |= bit;
                 }
             }
         }
     }
-    uses.into_iter().collect()
+    uses.into_iter().map(|(item_id, (presets, kits))| PresetUse { item_id, presets, kits }).collect()
 }
 
 /// Every preset's [`level`], preset 1 first.

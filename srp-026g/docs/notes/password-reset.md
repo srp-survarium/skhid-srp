@@ -69,9 +69,10 @@ no exe or content change, `REVISION` unchanged, no `simulation_changes` row.
   admin action. The token travels in the form, never in a cookie, so there
   is nothing to forge across sites. Wrong tokens count towards the same
   lockout (5 in a row: a minute).
-- **Match:** by the user name the player signs in with (`accounts.login`),
-  trimmed, in any case, like the table's `COLLATE NOCASE`. Never by the
-  character name.
+- **Match:** as every admin form takes an account
+  (`account-moderation.md`, "The account a form names"): `#<id>`, or an id,
+  user name or name only one account has; several are listed, none reset.
+  The confirm step shows which account it is before anything changes.
 - **The page (tab Password):** type the user name, Find; the page shows the
   account it matched (user name, character name, account id in decimal and
   hex as the logs write it, last sign-in, last address, whether a game of

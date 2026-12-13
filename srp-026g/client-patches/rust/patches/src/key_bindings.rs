@@ -50,7 +50,7 @@ pub const BIND_KEY: &CStr = c"srp_bind_key";
 pub const UNBIND_KEY: &CStr = c"srp_unbind_key";
 pub const DEFAULTS: &CStr = c"button_default_controls";
 
-/// The answer's room: 135 keys, 62 rows and 28 holds take some 5 KiB.
+/// The answer's room: 135 keys, 63 rows and 28 holds take some 5 KiB.
 const ROOM: usize = 0x2000;
 
 /// The hold rows' mark ("(hold)"), the question before a key is moved from

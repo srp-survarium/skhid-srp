@@ -1,0 +1,10 @@
+# Patch 308: another player's kit in the information window carries its pockets' size and the
+# skills that change what its items take of them (docs/notes/client_patch.md "Another player's
+# pockets"). The site is sites_026g.tsv's; the logic is player_kit.rs.
+name = "player_kit"
+patch = 308
+
+# fill_victory_screen_player after a kit's counts: its pocket size and pocket skills.
+[[hook]]
+site = "lobby_menu.player_kit"
+handler = "on_kit"
