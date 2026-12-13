@@ -2045,6 +2045,25 @@ def main():
           "destructor with the same flags (0: the memory is the resource system's)",
           eip == 0xFBB58 and moved == 0 and left == 1 and r.read(gone + S_LINKED) == 0
           and ("rattle_dtor", gone, 0) in game.log, str([e for e in game.log if e[0] == "rattle_dtor"]))
+    # the inflictor's slot 1: base_player::hit_impl's one call of it (ecx the hit's +20h, esi loaded from its
+    # +40h, the damage source, after it), made for a source whose slot 25 (+64h) answers, which a Sponge's
+    # (0x300040) does not: 0.28's answer, not a grenade
+    struck, _, _ = make_sponge(9)
+    hit = r.allocate(0x48)
+    r.word(hit + 0x20, struck + S_INFLICTOR)
+    r.word(hit + 0x40, struck)
+    eip, moved = r.span(0x2D9CD5, 0x2D9CE2, {UC_X86_REG_EDI: hit, UC_X86_REG_EAX: 1})
+    grenade, source = r.emu.reg_read(UC_X86_REG_EAX), r.emu.reg_read(UC_X86_REG_ESI)
+    check("driven: slot 1, the inflictor's is_grenade, through base_player::hit_impl's call 0x2D9CE0: not a "
+          "grenade (0)", eip == 0x2D9CE2 and moved == 0 and grenade == 0 and source == struck
+          and r.read(r.read(struck) + 4 * 25) == 0x300040, f"{eip:#x} {moved} {grenade} {source:#x}")
+    # the inflictor's slot 2: the hit animation selector's hit 0x330890 asks its inflictor argument (esi)
+    # where it is, for the hit's direction from its owner
+    eip, moved = r.span(0x3308C6, 0x3308CF, {UC_X86_REG_ESI: struck + S_INFLICTOR})
+    where = r.emu.reg_read(UC_X86_REG_EAX)
+    check("driven: slot 2, the inflictor's position, through the hit animation selector's call 0x3308CD: its "
+          "+10h, the position the Sponge keeps there", eip == 0x3308CF and moved == 0
+          and where == struck + S_INFLICTOR + 0x10, f"{eip:#x} {moved} {where:#x}")
 
     # 15. The content pack's own config (release/content.tsv sponge@6, SRP_SPONGE_PACK or --pack: its
     #     folder), loaded as the game loads it: the cook reads it, and its passive keeps infection full.
