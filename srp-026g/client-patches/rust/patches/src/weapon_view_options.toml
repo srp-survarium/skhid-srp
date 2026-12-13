@@ -37,9 +37,17 @@ handler = "on_world_tick"
 order = 1
 
 [[hook]]
+site = "animations.new_interval"
+handler = "on_new_interval"
+
+[[hook]]
 site = "animations.player_clip"
 handler = "on_clip"
 
 [[hook]]
 site = "animations.own_view"
 handler = "on_own_view"
+
+[[hook]]
+site = "animations.draw_interval"
+handler = "on_draw_interval"

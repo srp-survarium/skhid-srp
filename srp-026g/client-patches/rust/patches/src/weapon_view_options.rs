@@ -41,8 +41,7 @@ use core::sync::atomic::{AtomicBool, Ordering};
 
 use crate::vostok::log::{Piece, line};
 use crate::vostok::settings::{ConsoleBool, ConsoleFloat, OptionsCall, SliderSteps, save_user_config};
-use crate::vostok::{Context, Flow, Lock, NoExit, Thread, WeaponViewOptionsOnOptionsCallExit,
-                    WeaponViewOptionsOnOwnViewExit, animation_id};
+use crate::vostok::{Context, Flow, Lock, NoExit, Thread, WeaponViewOptionsOnOptionsCallExit, animation_id};
 
 /// 0.69d0's first-person angles (`update_camera` 0x2002C2D70 of its exe):
 /// 65 degrees at the hip, times a rifle's aimed factor 0.5 fully aimed
@@ -376,19 +375,30 @@ pub fn on_world_tick(ctx: &mut Context<'_>) -> Flow<NoExit> {
     Flow::Continue
 }
 
-/// Every client evaluates the original clips, even when drawing the 0.21 set.
+/// The converter caches the clip directly when it first builds a tree.
+pub fn on_new_interval(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    animation_id::new_interval(ctx);
+    Flow::Continue
+}
+
+/// Restoring a tree by id must give the same clip as creating it.
 pub fn on_clip(ctx: &mut Context<'_>) -> Flow<NoExit> {
     animation_id::use_original(ctx);
     Flow::Continue
 }
 
 /// Only the looked-through player's draw can take a different clip.
-pub fn on_own_view(ctx: &mut Context<'_>) -> Flow<WeaponViewOptionsOnOwnViewExit> {
-    if SHOW_021.load(Ordering::Relaxed) && animation_id::bind_first(ctx) {
-        Flow::Exit(WeaponViewOptionsOnOwnViewExit::Bind)
-    } else {
-        Flow::Continue
+pub fn on_own_view(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    if SHOW_021.load(Ordering::Relaxed) {
+        animation_id::select_view(ctx);
     }
+    Flow::Continue
+}
+
+/// Keep the choice local to this draw, including across a world change.
+pub fn on_draw_interval(ctx: &mut Context<'_>) -> Flow<NoExit> {
+    animation_id::draw_interval(ctx);
+    Flow::Continue
 }
 
 #[cfg(test)]

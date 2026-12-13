@@ -63,7 +63,7 @@ def steps(value, unit):
 
 
 def check_movement(r, setting, world, expect):
-    """Run the actual tick resolver, draw selector and selected member on one live pair."""
+    """Exercise the tick, mt_draw and bone computer with a match pair and a lobby clip."""
     stack, player = language.hide.STACK + 0x8000, 0x41000000
     r.emu.mem_map(player, 0x20000)
     registry = 0x2247D00
@@ -79,30 +79,56 @@ def check_movement(r, setting, world, expect):
     r.word(entry + 8, name)
     r.word(player + 0x33C, 1)
 
+    interval, direct, world_view, idle = (player + v for v in (0x15000, 0x16000, 0x16100, 0x17000))
+
     def choose(own):
         r.word(player + 0xF4E3, int(own))
-        # mt_draw passes the player in EAX and keeps it in EBX.
-        regs, _ = r.run(0x1F2640, (0x1F268A, 0x1F26A7), stack,
-                        {**language.hide.GAME, EAX: player, EBX: player})
-        assert r.stopped in (0x1F268A, 0x1F26A7)
-        if r.stopped == 0x1F26A7:
-            return None
-        assert regs[ECX] == registry
-        return regs[EAX]
+        delegate = direct if own else world_view
+        regs, _ = r.call_at(0x1F2640, (delegate,), {EAX: player, EBX: player})
+        assert regs[EAX] == delegate
+        assert bool(r.read(delegate)) != own
+        _, sp = r.run(0x247684, (0x24768B,), stack, {**regs, EBP: stack + 0x100, EBX: player})
+        assert r.stopped == 0x24768B and sp == stack - 4
+        return r.read(sp)
 
-    def resolve(member, wanted):
+    def resolve(wanted):
+        # The converter already looked up the pair. It copies the first
+        # resource into the fresh tree without invoking the restore resolver.
+        frame = stack + 0x100
+        r.word(frame - 8, 1)
+        r.word(frame - 0x10, out)
+        r.word(first + 0xDC, 3)
+        r.word(body + 0xDC, 3)
+        regs, sp = r.run(0x3997C7, (0x399835,), stack,
+                         {**language.hide.GAME, EBP: frame, ESI: pair, EAX: out})
+        assert r.stopped == 0x399835 and sp == stack
+        assert regs[ESI] == pair and r.read(pair) == first and r.read(pair + 4) == body
+        assert (r.read(out), r.read(out + 4), r.read(out + 8)) == (wanted, 0, 1)
+        assert all(r.read(res + 0xDC) == 3 + (wanted == res) for res in (first, body))
+
+        # Restoring by id has to choose the same direct clip.
         r.word(out, 0)
         r.word(first + 0xDC, 3)
         r.word(body + 0xDC, 3)
-        if member is None:
-            regs, advance = r.call_at(0x2D7C50, (out, registry, 1))
-            assert advance == 4
-        else:
-            regs, advance = r.call_at(member, (out, 1), {ECX: registry})
-            assert advance == 12
+        regs, advance = r.call_at(0x2D7C50, (out, registry, 1))
+        assert advance == 4
         assert all(regs[reg] == language.hide.GAME[reg] for reg in (EBP, EBX, ESI, EDI))
         assert regs[EAX] == out and r.read(out) == wanted
         assert all(r.read(res + 0xDC) == 3 + (wanted == res) for res in (first, body))
+
+    def draw(delegate, clip, ident, wanted):
+        for res in (first, body, idle):
+            r.word(res + 0xDC, 3)
+        r.word(interval, clip)
+        r.word(interval + 8, ident)
+        r.word(stack + 0x28, 0)
+        _, sp = r.run(0x3B1985, (0x3B19D8,), stack, {**language.hide.GAME, EAX: interval, ECX: delegate})
+        assert r.stopped == 0x3B19D8 and sp == stack
+        assert r.read(stack + 0x30) == wanted
+        assert r.read(interval) == clip and r.read(interval + 8) == ident
+        # A bound body resolver owns one extra temporary until 0x3B1A76.
+        refs = 2 if delegate == world_view else 1
+        assert all(r.read(res + 0xDC) == 3 + refs * (wanted == res) for res in (first, body, idle))
 
     tag = b"animations/single/weapons/srp_handling_021/rifles/stand/run/forward"
     for argument, enabled, saves in ((None, False, 0), ("1", True, 1), ("bad", True, 0), ("0", False, 1)):
@@ -113,24 +139,36 @@ def check_movement(r, setting, world, expect):
         r.run(0x1F77EC, (0x1F77F2,), stack - 0x100, {**language.hide.GAME, EBP: stack})
         assert r.stopped == 0x1F77F2
         own, other = choose(True), choose(False)
-        assert (own is not None) == enabled and other == 0x1F18B0
+        assert (own != direct) == enabled and other == world_view
+        assert r.read(own) == r.read(direct) == 0
         for path, original in ((b"resources/" + tag, body), (tag, body),
                                (tag.replace(b"021/", b"021_other/"), first),
                                (b"resources/animations/single/weapons/other", first)):
             r.emu.mem_write(name, path + bytes(1))
-            resolve(None, original)
-            resolve(own, first if enabled else original)
-            resolve(other, body)
+            resolve(original)
+            draw(own, original, 1, first if enabled else original)
+            draw(other, original, 1, body)
+            draw(direct, original, 1, original)
+        r.emu.mem_write(name, tag + bytes(1))
+        # During map two's load the registry is numbered, but the lobby
+        # idle has its own live resource and id FFFFh. Also try a stale id,
+        # the end of the vector and a vacant slot within its bounds.
+        for ident in (0xFFFF, 1, 2, 0):
+            draw(own, idle, ident, idle)
+        draw(own, body, 2, body)
+        draw(own, body, 0, body)
         r.word(first + 0xB0, 0)
-        resolve(None, first)
+        resolve(first)
+        draw(own, body, 1, body)
         r.word(first + 0xB0, entry)
         r.word(player + 0x33C, 0)
-        assert choose(True) is None
+        assert choose(True) == direct
         r.word(player + 0x33C, 1)
         r.word(registry + 0x10050, 0)
-        assert choose(True) is None
+        draw(own, body, 1, body)
         r.word(registry + 0x10050, 1)
-        expect(True, "tick, own view, body, stock pair, retention, dead player and unloaded registry")
+        draw(own, body, 1, first if enabled else body)
+        expect(True, "tick, view selection, body, retention, lobby during map load, invalid ids and registry reset")
 
 
 def main():
