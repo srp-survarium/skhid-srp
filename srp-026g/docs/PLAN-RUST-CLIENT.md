@@ -362,6 +362,9 @@ reorder, sequence wrap, resource exhaustion and teardown checks pass.
 
 ### T5 Match synchronization
 
+[The 0.26g synchronization map](notes/sync_core.md) traces the original client
+and proposes state machines for T5 and T6. Its pacing prototype stayed on #452.
+
 Replace port negotiation, static-info delivery, loading/ready, time correction,
 generations, snapshots, roster events, relays/corrections, hash reports, uploads,
 reconnect and exit. World loading and serialization remain explicit native effects.
