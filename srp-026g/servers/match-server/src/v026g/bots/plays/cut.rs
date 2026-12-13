@@ -36,7 +36,9 @@
 //!   hold; the battery modes: brief (the fights follow the batteries).
 //!   Moved on after 1-2 kills.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations, goals,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
@@ -450,11 +452,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             }
             let d = cx.me.feet.distance_xz(spot);
             if d <= num("reach_m") {
-                let (lo, hi) = cx.view.objective().by_mode(
-                    (num("hold_tdm_min_s"), num("hold_tdm_max_s")),
-                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
-                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
-                );
+                let (lo, hi) = {
+                    let keys = cx.view.objective().hold_keys();
+                    (num(keys.min_s), num(keys.max_s))
+                };
                 let kills = rng
                     .range(num("kills_min"), num("kills_max") + 1.0)
                     .floor()
@@ -494,6 +495,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::super::routes::HumanRoute;
     use super::super::tests::Scenario;
     use super::*;

@@ -29,6 +29,13 @@ number from the game data, the rules as the client's hit code applies them. Buil
   jacket's back).
 - Armour slots pick as the weapons do: the lobby icons, by level, with search.
 - A closed helmet (or an exo suit) takes the slots its model covers: their cards are locked.
+- Shot sequence (players 2026-12-08, owner: "we already have a toggle ... just that it should extend to the
+  sequence"): shots one after another, each a body part and, if given, its own distance, at the target as
+  picked (armour, the Anesthetic, Onyx, skills, the pain already taken); after the last, the same part
+  again until the target falls. Five shots at most (a longer list saved before starts again). A row a
+  bullet (#1, #2, …), five at most (the line above says the shot that
+  kills): pain, body and head after it, the killing row marked.
+  Presets: head + body, body only, arms. No regeneration between shots.
 - Map: every map the Maps tab has (its names, its order), the game's minimap or the top-down render (a toggle, the minimap first), cropped to the play area (the native minimap's), at most 75% of the
   window's height; two clicks for the distance; the distance slider moves the target along the
   same line. On a wide screen (1700 px and up) it sits between shooter and target.

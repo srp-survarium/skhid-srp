@@ -34,6 +34,7 @@ fn school_walk(world: &Arc<World>, delay: u32, until: u32) -> Walk {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.bodies[0].node = world.grid.locate(start, 1.0);
     game.bodies[0].feet = start;
     bots.entered(0, true, 0);

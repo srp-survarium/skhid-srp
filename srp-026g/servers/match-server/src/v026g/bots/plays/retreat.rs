@@ -19,7 +19,7 @@
 //!   health is back at `safe_at` with no enemy seen within `safe_seen_s`
 //!   and none seen or heard within `under_fire_s` ([`safe_again`]).
 
-use super::*;
+use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, collect};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::tactics::SPAWN_AREA_M;
@@ -123,8 +123,7 @@ const PUSH_COMMIT_MIN_HEALTH: f32 = 0.20;
 /// Never overrides survival when `!can_respawn` in TDM.
 pub(crate) fn entry_below(cx: &Ctx) -> f32 {
     let base = num(cx, "below");
-    let can_respawn = cx.view.objective().has_homes()
-        || cx.view.can_respawn[usize::from(cx.me.team & 1)];
+    let can_respawn = cx.view.objective().may_respawn(cx.view, cx.me.team);
     if !can_respawn {
         return base;
     }
@@ -457,6 +456,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use std::sync::Arc;
 
     use super::*;

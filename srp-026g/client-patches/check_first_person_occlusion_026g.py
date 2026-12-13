@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
-"""Run patch 213, the first person out of the hi-Z occlusion
-(rust/patches/src/first_person_occlusion.rs, vostok/occlusion.rs;
+"""Also check patch 386: which forward calls select an aimed reticle (check_reticle).
+
+Run patch 213, the first person out of the hi-Z occlusion
+(hiz_answers_026g.asm, also the two constant answers of patch 190,
 ../docs/notes/renderer-026g.md 5.7), in the default build beside the original exe.
 
     python check_first_person_occlusion_026g.py <original survarium.exe>
@@ -28,7 +30,7 @@ import sys
 
 from unicorn import Uc, UC_ARCH_X86, UC_MODE_32, UC_HOOK_CODE, UC_PROT_ALL
 from unicorn.x86_const import (UC_X86_REG_EAX, UC_X86_REG_EBP, UC_X86_REG_EBX, UC_X86_REG_ECX, UC_X86_REG_EDI,
-                               UC_X86_REG_EDX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
+                               UC_X86_REG_EDX, UC_X86_REG_EFLAGS, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP)
 
 import patch_026g as base
 
@@ -145,6 +147,94 @@ class Run:
         return [answer for answer, _ in surfaces], rest
 
 
+def check_reticle(stock, build, case):
+    """Run render_forward_models from loading the current surface through
+    the foreground comparison. Stop at material selection or the next slot.
+    Both paths still use ESI as the iterator, with no stack change."""
+    select, advance = 0x1AB441, 0x1AB570
+    frame, material = SP + 0x100, DATA + 0x28000
+    for run in (stock, build):
+        for stop in (select, advance):
+            run.emu.hook_add(UC_HOOK_CODE, lambda emu, *args: emu.emu_stop(), begin=stop, end=stop)
+
+    def visit(run, caller, model, surface, name):
+        emu = run.emu
+        run.word(frame + 4, caller)
+        run.word(frame + 0x10, int(caller not in (0x1ABB13, 0x1ABD8D)))
+        emu.mem_write(MODELS + 0x114, bytes([model]))
+        emu.mem_write(SURFACES + 0x63, bytes([surface]))
+        run.word(RENDER_SURFACES + 0x1C, material if name is not None else 0)
+        if name is not None:
+            run.word(material + 0x108, material + 0x114)
+            emu.mem_write(material + 0x114, name + b"\0")
+        emu.reg_write(UC_X86_REG_EBP, frame)
+        emu.reg_write(UC_X86_REG_ESP, SP)
+        emu.reg_write(UC_X86_REG_ESI, LIST)
+        emu.emu_start(0x1AB410, 0, count=20000)
+        pc = emu.reg_read(UC_X86_REG_EIP)
+        if pc not in (select, advance) or emu.reg_read(UC_X86_REG_ESI) != LIST or emu.reg_read(UC_X86_REG_ESP) != SP:
+            raise AssertionError(f"unexpected forward loop exit at {pc:#x}")
+        return pc == select
+
+    # Return addresses of the world, early foreground and late foreground
+    # calls, in that order. Each pair selects complementary material groups.
+    callers = (0x1ABB13, 0x1ABD8D, 0x1ABB2C, 0x1ABDA5, 0x1AB88F, 0x1AB89D)
+    markings = (b"weapons/modules_069/collimator_glowing_dot_red", b"weapons/loc2/collimator_glowing_dot_red",
+                b"weapons/modules/scopes/scope_aimgrid", b"weapons/loc2/scope_reddot")
+    others = (None, b"weapons/loc2/scope_lense_1p", b"weapons/loc2/scope_reddot_extra", b"weapons/other/paint")
+    for model, surface in ((0, 0), (1, 0), (0, 1), (1, 1)):
+        foreground = bool(model or surface)
+        for name in markings + others:
+            before, after = ([visit(run, caller, model, surface, name) for caller in callers] for run in (stock, build))
+            expected = [not foreground, foreground, foreground]
+            case(f"forward model={model}, surface={surface}, {name!r}",
+                 before == [v for v in expected for _ in range(2)]
+                 and after == ([False] * 4 + [True] * 2 if foreground and name in markings else before),
+                 f"{before} -> {after}")
+
+
+def check_stores(run):
+    """Stop immediately after each hook. The old handlers changed AL only,
+    followed by the displaced store (and, for models, the index load)."""
+    emu = run.emu
+    checked = 0
+    for end in (SITE + 5, 0x1B81E9, 0x1B8049):
+        emu.hook_add(UC_HOOK_CODE, lambda uc, *_: uc.emu_stop(), begin=end, end=end)
+
+    def store(site, size, offset, answer, expected, flags):
+        nonlocal checked
+        regs = {reg: i * 0x11111111 for i, reg in enumerate(KEPT, 1)}
+        regs.update({UC_X86_REG_ESP: SP, UC_X86_REG_EAX: 0xCF005A00 | answer,
+                     UC_X86_REG_ECX: SURFACES, UC_X86_REG_EDX: 0x12345678,
+                     UC_X86_REG_EDI: COUNTER, UC_X86_REG_EFLAGS: flags})
+        for reg, value in regs.items():
+            emu.reg_write(reg, value)
+        emu.mem_write(SURFACES + offset, b"\x5a")
+        before = bytearray(emu.mem_read(SURFACES, 0x400))
+        before[offset] = expected
+        regs[UC_X86_REG_EAX] = run.read(COUNTER) if site == SITE else 0xCF005A00
+        emu.emu_start(site, site + size, count=64)
+        assert emu.reg_read(UC_X86_REG_EIP) == site + size, (hex(site), hex(emu.reg_read(UC_X86_REG_EIP)))
+        assert emu.mem_read(SURFACES, 0x400) == before, (hex(site), expected)
+        for reg, value in regs.items():
+            got = emu.reg_read(reg)
+            assert got == value, (hex(site), reg, hex(got), hex(value))
+        checked += 1
+
+    for flags in (0x202, 0xAD7):
+        for answer in (0, 1, 0xFF):
+            store(0x1B81E3, 6, 0x384, answer, 0, flags)
+            store(0x1B8043, 6, 0xA4, answer, 0, flags)
+            for foreground in (None, 0, 1, 0xFF):
+                run.word(SURFACES + 0x3C, 0 if foreground is None else MODELS)
+                if foreground is not None:
+                    emu.mem_write(MODELS + 0x114, bytes([foreground]))
+                for own in (0, 1, 0xFF):
+                    emu.mem_write(SURFACES + 0x63, bytes([own]))
+                    store(SITE, 5, 0x61, answer, int(bool(answer) and not (foreground or own)), flags)
+    print(f"patches 190 and 213: {checked} stores with registers and flags intact")
+
+
 def main():
     original = open(sys.argv[1], "rb").read()
     code = open(base.default_bin("section"), "rb").read()
@@ -171,8 +261,12 @@ def main():
     case("each surface takes the next index", new_rest["indices"] == list(range(COUNTER_START, COUNTER_START + len(CASES))),
          new_rest["indices"])
     case("a sphere a surface", new_rest["bounds pointer"] == 0x10 * len(CASES), new_rest["bounds pointer"])
+    check_reticle(stock_run, build_run, case)
+    # A fresh mapping keeps the model loop's already translated continuation
+    # out of the three isolated store checks.
+    check_stores(Run(bytes(built)))
     if failed:
-        raise SystemExit(f"patch 213: {failed} failed")
+        raise SystemExit(f"patches 213 and 386: {failed} failed")
     print(f"patch 213: {len(CASES)} surfaces through get_results_and_prepare_bounds_models: the first-person ones "
           f"stored visible whatever the hi-Z answered, the world's as the original; indices, spheres, counter, "
           f"registers and stack the original's")

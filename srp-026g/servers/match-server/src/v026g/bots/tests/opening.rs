@@ -29,7 +29,8 @@ fn bots_on(seed: u32) -> (Bots, Game, Arc<World>) {
         route(3.0, &[(20.0, 30.0), (35.0, 33.0), (50.0, 33.0)]),
         route(1.0, &[(20.0, 8.0), (30.0, 5.0), (52.0, 5.0)]),
     ]);
-    let game = Game::new(world.clone(), &teams, u64::from(seed), None, None);
+    let mut game = Game::new(world.clone(), &teams, u64::from(seed), None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     for place in 0..teams.len() {
         bots.entered(place, true, 0);
     }

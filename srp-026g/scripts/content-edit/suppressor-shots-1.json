@@ -1,5 +1,5 @@
 {
- "_about": "Factory-silenced SR-3M inventory profiles and muzzle effects. Both SR-3Ms use smoke. Flash hiders suppress the flame, while normal guns and brakes show a muzzle flash.",
+ "_about": "Factory-silenced SR-3M and H&K MP7 inventory profiles and muzzle effects. Both SR-3Ms and the plain H&K MP7 (its factory silencer since 2026-12-08) use smoke. Flash hiders suppress the flame, while normal guns and brakes show a muzzle flash.",
  "set_string": [
   {
    "file": "gameplay/items/weapons/wpn_sr3m.options",
@@ -9,6 +9,12 @@
   },
   {
    "file": "gameplay/items/weapons/wpn_sr3m_premium.options",
+   "path": "particles/shoot",
+   "from": "fx/weapons/ak_74",
+   "to": "fx/weapons/9x39"
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_mp7.options",
    "path": "particles/shoot",
    "from": "fx/weapons/ak_74",
    "to": "fx/weapons/9x39"
@@ -56,6 +62,12 @@
    "path": "ui_desc/icon[0]",
    "from": 19,
    "to": 20
+  },
+  {
+   "file": "gameplay/items/weapons/wpn_mp7.options",
+   "path": "ui_desc/icon[1]",
+   "from": 4,
+   "to": 5
   },
   {
    "file": "gameplay/items/weapons/wpn_sr3m_premium.options",

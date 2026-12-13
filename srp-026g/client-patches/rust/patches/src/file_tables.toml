@@ -1,0 +1,15 @@
+# Patch 379: an archive's file table is taken from the multithreaded arena,
+# whose pages are reserved and unused, not from the resources (unmanaged)
+# one (README "The archives' file tables are in the multithreaded arena").
+name = "file_tables"
+patch = 379
+
+# the mounter asks for its table's block
+[[hook]]
+site = "archive_mount.table_asked"
+handler = "on_table_asked"
+
+# a mount root's table freed: to the arena it lies in
+[[hook]]
+site = "free_node.table_freed"
+handler = "on_table_freed"

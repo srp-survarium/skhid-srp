@@ -55,21 +55,8 @@ impl Stagger {
     }
 }
 
-thread_local! {
-    /// A test's word on the model, for its own thread.
-    static FORCED: std::cell::Cell<Option<bool>> = const { std::cell::Cell::new(None) };
-}
-
-/// A test puts the model on or off for its own thread (`None`: as the run says).
-pub(crate) fn force_model(on: Option<bool>) {
-    FORCED.with(|f| f.set(on));
-}
-
 /// Whether the stand-in staggers by the game's rule (`SRP_BENCH_STAGGER_MODEL`: `on`, the default, or `off`).
 pub(crate) fn model_on() -> bool {
-    if let Some(on) = FORCED.with(std::cell::Cell::get) {
-        return on;
-    }
     static ON: OnceLock<bool> = OnceLock::new();
     *ON.get_or_init(|| bench_settings().var("SRP_BENCH_STAGGER_MODEL").as_deref() != Ok("off"))
 }

@@ -339,6 +339,13 @@ package
                 require(shown[i].name == WINDOW + "_row_" + expected[i].action_id, "row " + i + ": " + shown[i].name + ", not "
                     + expected[i].label);
             }
+            // the three voice keys side by side in one column, by their reach: Talk nearby (37h), Talk on team radio
+            // (47h), Talk to all (5Bh)
+            var nearby:int = shown.map(function(s:*, i:int, a:Array):String { return s.name; }).indexOf(WINDOW + "_row_" + 0x37);
+            require(nearby != -1 && nearby + 2 < shown.length && shown[nearby + 1].name == WINDOW + "_row_" + 0x47
+                && shown[nearby + 2].name == WINDOW + "_row_" + 0x5B && shown[nearby].x == shown[nearby + 2].x,
+                "the voice keys together in one column: nearby, team radio, all ("
+                + (nearby == -1 ? "no nearby row" : shown.slice(nearby, nearby + 3).map(function(s:*, i:int, a:Array):String { return s.name; }).join(", ")) + ")");
             for each (row in rows)
             {
                 require(row.group_id == CHAT || row.group_id == LOBBY || kindOf(row.action_id) != -1, "the action "

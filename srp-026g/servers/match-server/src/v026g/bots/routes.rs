@@ -45,6 +45,8 @@ use mapdata::{Vec3, WalkGrid};
 use serde::{Deserialize, Serialize};
 use survarium::v026g::maps::RuleMode;
 
+use super::objective::ScoreKind;
+
 /// Tactical roles a route serves (optional per-route tags in format 2 tables).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -250,13 +252,15 @@ impl RouteTable {
         out
     }
 
-    /// The humans' perch share of a map (`level` 1-8) for a mode (2 and 3:
-    /// batteries; 4: deathmatch), the all-modes share when the table has
-    /// none for the group.
-    pub fn perch_share(&self, level: u8, mode: u8) -> Option<PerchShare> {
+    /// The humans' perch share of a map (`level` 1-8) for a mode, by how it scores (items: the battery modes' group;
+    /// tickets: deathmatch's), the all-modes share when the table has none for the group.
+    pub fn perch_share(&self, level: u8, score: ScoreKind) -> Option<PerchShare> {
         let name = format!("level_{level:02}");
         let row = self.perch_maps.iter().find(|r| r.level == name)?;
-        let by_mode = if mode == 4 { row.share_tdm } else { row.share_batteries };
+        let by_mode = match score {
+            ScoreKind::Items => row.share_batteries,
+            ScoreKind::Tickets => row.share_tdm,
+        };
         Some(PerchShare {
             p75: row.p75,
             share: by_mode.unwrap_or(row.share).clamp(0.0, 1.0),
@@ -480,7 +484,7 @@ mod tests {
     fn perches_are_read_by_map_and_a_table_without_them_reads_as_before() {
         let none = RouteTable::parse(r#"{"format": 2, "routes": []}"#).unwrap();
         assert!(none.perches_for(1).is_empty());
-        assert_eq!(none.perch_share(1, 2), None);
+        assert_eq!(none.perch_share(1, ScoreKind::Items), None);
         let table = RouteTable::parse(
             r#"{"format": 2, "routes": [], "source": "x",
                 "perches": [
@@ -498,12 +502,11 @@ mod tests {
         assert_eq!(one[0].at, Vec3::new(3.0, 26.5, 4.0));
         assert_eq!(one[0].rate, 15.5);
         assert_eq!(table.perches_for(3).len(), 0);
-        assert_eq!(table.perch_share(1, 2).unwrap().share, 0.0521);
-        assert_eq!(table.perch_share(1, 3).unwrap().share, 0.0521);
-        assert_eq!(table.perch_share(1, 4).unwrap().share, 0.0651);
-        assert_eq!(table.perch_share(1, 4).unwrap().p75, 22.3);
+        assert_eq!(table.perch_share(1, ScoreKind::Items).unwrap().share, 0.0521);
+        assert_eq!(table.perch_share(1, ScoreKind::Tickets).unwrap().share, 0.0651);
+        assert_eq!(table.perch_share(1, ScoreKind::Tickets).unwrap().p75, 22.3);
         // No mode group in the row: the all-modes share.
-        assert_eq!(table.perch_share(2, 4).unwrap().share, 0.05);
+        assert_eq!(table.perch_share(2, ScoreKind::Tickets).unwrap().share, 0.05);
     }
 
     #[test]

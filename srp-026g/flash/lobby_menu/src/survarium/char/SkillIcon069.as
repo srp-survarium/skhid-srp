@@ -27,6 +27,7 @@ package survarium.char
    import MedicalSkill069322;
    import MedicalSkill069323;
    import MedicalSkill069324;
+   import MedicalSkill069325;
    import MedicalSkill069334;
    import MedicalSkill069332;
    import MedicalSkill069333;
@@ -85,6 +86,7 @@ package survarium.char
             case 322: type = MedicalSkill069322; break;
             case 323: type = MedicalSkill069323; break;
             case 324: type = MedicalSkill069324; break;
+            case 325: type = MedicalSkill069325; break;
             case 334: type = MedicalSkill069334; break;
             case 332: type = MedicalSkill069332; break;
             case 333: type = MedicalSkill069333; break;

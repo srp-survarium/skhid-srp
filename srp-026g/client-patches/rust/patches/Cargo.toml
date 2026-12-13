@@ -43,3 +43,5 @@ catch-battery-rule = { path = "../../../crates/catch-battery-rule" }
 recoil = { path = "../../../crates/recoil" }
 # patch 206: the second sight's switch, the machine and the world's record srp-validate reads too
 second-sight = { path = "../../../crates/second-sight" }
+# patch 229: srp's own player modifiers and a whole set's lines of them, which srp packs
+srp-modifier-kinds = { path = "../../../crates/srp-modifier-kinds" }

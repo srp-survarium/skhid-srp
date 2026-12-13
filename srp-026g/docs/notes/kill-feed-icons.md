@@ -113,7 +113,7 @@ the hud movie's `survarium/controls/CombatLogItem.as` and `flash/hud/bitmaps/`; 
   FFDec as it is) for icons 0 to 52, and the hud's own `CombatLogWeapon<icon>` past them; icon 17
   has none (an empty frame). It writes `flash/lobby_menu/bitmaps/KillFeedWeapon<icon>.png`, their
   classes, and `survarium/player/KillFeedIcons.as` (the index). Rerun it when the hud's icons change.
-- **The number:** `content-edit/weapon-kill-icon-ui-1.json` copies each weapon's
+- **The number:** `content-edit/weapon-stats.tsv` writes each weapon's
   `ui_desc/combat_log_icon` (after `kill-feed-weapons-1`) into its lobby descriptor as property 161,
   not comparable (no card shows it).
 - **The row:** the icon fitted by the glyph box's width (they are wide), centred; a weapon whose

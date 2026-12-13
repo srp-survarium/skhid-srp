@@ -15,7 +15,7 @@ use crate::vostok::collection::BoundedVec;
 use crate::vostok::config::{ConfigError, ConfigTable};
 use crate::vostok::history::{HistoryReader, HistoryWriter};
 use crate::vostok::log::Piece::Text;
-use crate::vostok::project::{BindingError, MethodTables, Presentation, ProjectPlan, ProjectRegistry, ProjectView, Share,
+use crate::vostok::project::{BindingError, MethodTables, Presentation, ProjectPlan, ProjectRegistry, ProjectView,
                              VisualIndex, VisualTransform};
 use ::ragdoll::math::{Pose, Vec3};
 use model::{bell_seed, shot_seed, Bell, BellEvent, Bodies, Bounds, BreakEffect, BulletSegment, Condition, Distance, Fixture, GlassLine, LampCount,
@@ -307,11 +307,11 @@ fn mark_tolerance() -> Distance { Distance::parse(0.01).expect("a finite, non-ne
 static PROJECT: ProjectRegistry<Lamps, Binding> = ProjectRegistry::new();
 
 #[derive(Debug)]
-enum MetadataError { Binding(BindingError), Config(ConfigError), Version, Material, Count, Bounds, Condition, Share, Seat,
+enum MetadataError { Binding(BindingError), Config(ConfigError), Version, Material, Count, Bounds, Condition, Seat,
                      Leftover, PieceKind, Reaction, Shape }
 /// The metadata's format: 3 adds effect_material and each fixture's glass
 /// line. Optional keys (the table's leftover, a row's break_material,
-/// effect_material, leftover, reaction, ambient_lights, particles, probes,
+/// effect_material, leftover, reaction, ambient_lights, particles, probes, stand_ins,
 /// loose, a piece's kind and its shape) need none: a client without them
 /// leaves them out.
 const VERSION: u32 = 3;
@@ -508,14 +508,14 @@ fn prepare(project: ProjectView<'_>) -> Result<Option<ProjectPlan<'_, Lamps, Bin
                 plan.particle_at(position, Binding::Part { lamp, visible_when: Condition::Intact })?;
             }
         }
-        // The room's environment probe a lamp's light is baked into: once the
-        // lamp is broken it is drawn with the share of its light that is not
-        // the lamp's (`keeps`, authored from its cubemap).
-        if let Some(probes) = row.get(c"probes")? {
-            for probe in probes.entries()?.iter() {
-                let probe = probe?.table()?;
-                let keeps = Share::parse(probe.required(c"keeps")?.number()?).ok_or(MetadataError::Share)?;
-                plan.probe_at(position(&probe, [c"x", c"y", c"z"])?, keeps, Binding::Part { lamp, visible_when: Condition::Intact })?;
+        // The room's environment probe a lamp's light is baked into is drawn
+        // while the lamp is whole; once it is broken its stand-in is, a probe
+        // of the same box with a lamp-free room's cubemap (make_edits.py).
+        for (table, visible_when) in [(c"probes", Condition::Intact), (c"stand_ins", Condition::Broken)] {
+            if let Some(probes) = row.get(table)? {
+                for probe in probes.entries()?.iter() {
+                    plan.probe_at(position(&probe?.table()?, [c"x", c"y", c"z"])?, Binding::Part { lamp, visible_when })?;
+                }
             }
         }
     }

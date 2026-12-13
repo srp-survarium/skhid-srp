@@ -5,6 +5,7 @@ LocalizationData.getName("st_srp_...") or LocalizationData.format("st_srp_...", 
 content compile maps every st_srp_ key of the movie's prefix to itself for it
 (localization_026g.FLASH_MOVIES: the hud's st_srp_hud_ only). Every key a movie names must be in the
 dictionaries and of its movie's prefix; no other movie may name one (it is not given srp's texts).
+A movie's tables (`<movie>/tables/**.tsv`, compiled into it) name keys too: a cell that is one.
 """
 from pathlib import Path
 import re
@@ -12,6 +13,7 @@ import re
 from localization_026g import FLASH_MOVIES, FLASH_PREFIX
 
 KEY = re.compile(r'"(' + re.escape(FLASH_PREFIX) + r'[A-Za-z0-9_]*)"')
+CELL = re.compile(r'(?:^|\t)(' + re.escape(FLASH_PREFIX) + r'[A-Za-z0-9_]*)(?=\t|$)', re.M)
 
 
 def audit_flash(root, keys):
@@ -19,10 +21,12 @@ def audit_flash(root, keys):
     if not all((root / movie / 'src').is_dir() for movie in FLASH_MOVIES):
         raise ValueError(f'{root}: missing Flash sources')
     issues, used = [], set()
-    for path in sorted(root.rglob('*.as')):
+    sources = [(path, KEY) for path in sorted(root.rglob('*.as'))]
+    sources += [(path, CELL) for path in sorted(root.glob('*/tables/**/*.tsv'))]
+    for path, key in sources:
         source = path.read_text(encoding='utf-8')
         movie = path.relative_to(root).parts[0]
-        for match in KEY.finditer(source):
+        for match in key.finditer(source):
             where = f'{path.relative_to(root)}:{source.count(chr(10), 0, match.start()) + 1}'
             if movie not in FLASH_MOVIES:
                 issues.append(f'{where}: {match[1]}: the {movie} movie is not given srp\'s texts')

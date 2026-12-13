@@ -283,6 +283,18 @@ impl Core<'_> {
                         [window.cost, 0, wait],
                     ),
                 );
+                // The client changes its copies of the item, but shows a kit's ammo bags, pockets
+                // and weight again only with the account (`on_profile_changed` 0x222330): a
+                // worn item's change is sent with it, as a move is.
+                let worn = who
+                    .account
+                    .locked()
+                    .kits
+                    .iter()
+                    .any(|kit| kit.slot_of(item_id).is_some());
+                if worn && chosen.new_modification != chosen.old_modification {
+                    self.item_changed(who);
+                }
             }
             Err(error) => {
                 self.refuse_item(who, id::INVENTORY, "a modification's choice", error);

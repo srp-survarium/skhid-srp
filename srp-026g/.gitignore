@@ -35,3 +35,5 @@ __pycache__/
 /client-patches/languages_026g.rs
 # rustc's dumps of a long type in a diagnostic (the arena's rustc, link_026g.py)
 /client-patches/patches.long-type-*.txt
+# The admin pages' country table, fetched by release.sh for the image (Dockerfile)
+/countries.tsv

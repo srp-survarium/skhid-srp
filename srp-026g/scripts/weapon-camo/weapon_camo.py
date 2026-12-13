@@ -269,8 +269,10 @@ class Bundle:
     def __init__(self, root, textures):
         self.overlay = os.path.join(root, 'overlay')
         self.roots = [self.overlay] + ([textures] if textures else [])
-        guns = json.load(open(os.path.join(root, 'modules-069d.json')))['guns']
-        self.guns = [(gun['model'], gun['bare']) for _, gun in sorted(guns.items())]
+        record = json.load(open(os.path.join(root, 'modules-069d.json')))
+        # The bodies of the weapons' own camouflages (the record's paints) take no camouflage.
+        worn = {donor for _, donor in record['items'].values()}
+        self.guns = [(gun['model'], gun['bare']) for name, gun in sorted(record['guns'].items()) if name in worn]
         modules = os.path.join(self.overlay, *MODULES.split('/'))
         self.module_kinds = {name.rsplit('.', 1)[0]: kind for kind in sorted(os.listdir(modules))
                              for name in os.listdir(os.path.join(modules, kind))}

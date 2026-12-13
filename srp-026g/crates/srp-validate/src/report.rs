@@ -14,9 +14,11 @@
 //!   kind 4 checks: crate::checks
 //!   kind 5 system: crate::system_report
 //!   kind 6 performance: crate::perf_report
+//!   kind 7 match input timeline: crate::timeline
+//!   kind 8 hit registration: crate::hit_report
 //! ```
 
-use crate::{checks, input_report, memory, modules, perf_report, system_report};
+use crate::{checks, hit_report, input_report, memory, modules, perf_report, system_report, timeline};
 
 /// An E0 chunk can never start so (offset 0xFFFF is past any total), and
 /// the receipts' ([`crate::recovery::MAGIC`]) and the resource
@@ -30,6 +32,8 @@ const _: () = assert!(HEADER + modules::MAX_BODY <= MAX_SIZE);
 const _: () = assert!(HEADER + checks::MAX_BODY <= MAX_SIZE);
 const _: () = assert!(HEADER + system_report::SIZE <= MAX_SIZE);
 const _: () = assert!(HEADER + perf_report::SIZE <= MAX_SIZE);
+const _: () = assert!(HEADER + timeline::MAX_BODY <= MAX_SIZE);
+const _: () = assert!(HEADER + hit_report::MAX_BODY <= MAX_SIZE);
 
 /// When in a match a report was made.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -83,6 +87,8 @@ pub fn carrier_len(bytes: &[u8]) -> Option<usize> {
         4 => checks::body_len(body)?,
         5 => system_report::SIZE,
         6 => perf_report::SIZE,
+        7 => timeline::body_len(body)?,
+        8 => hit_report::body_len(body)?,
         _ => return None,
     };
     let len = HEADER.checked_add(len)?;
@@ -97,6 +103,8 @@ pub enum Report {
     Checks(checks::Report),
     System(system_report::SystemInfo),
     Perf(perf_report::Summary),
+    Timeline(timeline::Piece),
+    Hits(hit_report::Summary),
 }
 
 impl Report {
@@ -108,6 +116,8 @@ impl Report {
             Report::Checks(_) => 4,
             Report::System(_) => 5,
             Report::Perf(_) => 6,
+            Report::Timeline(_) => 7,
+            Report::Hits(_) => 8,
         }
     }
 
@@ -120,6 +130,8 @@ impl Report {
             Report::Checks(report) => report.parts(),
             Report::System(_) => 1,
             Report::Perf(_) => 1,
+            Report::Timeline(_) => 1,
+            Report::Hits(_) => 1,
         }
     }
 
@@ -142,6 +154,10 @@ impl Report {
             Report::System(_) => return None,
             Report::Perf(summary) if part == 0 => summary.write(body)?,
             Report::Perf(_) => return None,
+            Report::Timeline(piece) if part == 0 => piece.write(body)?,
+            Report::Timeline(_) => return None,
+            Report::Hits(summary) if part == 0 => summary.write(body)?,
+            Report::Hits(_) => return None,
         };
         Some((bytes, HEADER.checked_add(len)?))
     }
@@ -156,6 +172,8 @@ pub enum Body {
     Checks(checks::Part),
     System(system_report::SystemInfo),
     Perf(perf_report::Summary),
+    Timeline(timeline::Piece),
+    Hits(hit_report::Summary),
 }
 
 /// One carrier as the server reads it.
@@ -192,6 +210,8 @@ impl Carrier {
             4 if parts <= checks::MAX_PARTS => Body::Checks(checks::Part::parse(body, part)?),
             5 if parts == 1 => Body::System(system_report::SystemInfo::parse(body)?),
             6 if parts == 1 => Body::Perf(perf_report::Summary::parse(body)?),
+            7 if parts == 1 => Body::Timeline(timeline::Piece::parse(body)?),
+            8 if parts == 1 => Body::Hits(hit_report::Summary::parse(body)?),
             _ => return None,
         };
         Some(Carrier { match_id: u32::from_le_bytes(id.try_into().ok()?), part, parts, body })
@@ -209,8 +229,11 @@ impl Carrier {
             Body::Checks(part) => (4, part.round(), self.part),
             // Once a connection: no moment.
             Body::System(_) => (5, 0, self.part),
-            // Once a match: no moment.
-            Body::Perf(_) => (6, 0, self.part),
+            // A match's, cumulative: one a minute and its end.
+            Body::Perf(summary) => (6, summary.moment().wire().byte(), self.part),
+            Body::Hits(summary) => (8, summary.moment().wire().byte(), self.part),
+            // A connection's pieces, by their number.
+            Body::Timeline(piece) => (7, piece.index(), self.part),
         }
     }
 }

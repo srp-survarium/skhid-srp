@@ -134,12 +134,12 @@ pub(crate) fn a_route_jump_up_by_the_reckoning_is_up_in_the_log() {
     assert_eq!(bot.jump_watch.and_then(|w| w.up_reckoned), Some(1_900), "the first tick up on the ground");
     bot.jump_followed(4_000, Some(Vec3::new(3.0, 0.0, 0.0)), "went on");
     let lines = bot.nav_log.take();
-    assert!(lines.iter().any(|(_, l)| l.starts_with("nav: route jump up:") && l.contains("up by the reckoning only, 900 ms after the press")), "{lines:?}");
+    assert!(lines.iter().any(|(_, l, _)| l.starts_with("nav: route jump up:") && l.contains("up by the reckoning only, 900 ms after the press")), "{lines:?}");
 
     let mut bot = Bot::new(1, 0, 0, Some("support"), &tuning);
     watched(&mut bot);
     bot.jump_reckoned(1_900, Vec3::new(0.1, 0.0, 0.0), true);
     bot.jump_followed(4_000, Some(Vec3::new(0.1, 0.0, 0.0)), "went on");
     let lines = bot.nav_log.take();
-    assert!(lines.iter().any(|(_, l)| l.starts_with("nav: route jump short:") && !l.contains("by the reckoning")), "{lines:?}");
+    assert!(lines.iter().any(|(_, l, _)| l.starts_with("nav: route jump short:") && !l.contains("by the reckoning")), "{lines:?}");
 }

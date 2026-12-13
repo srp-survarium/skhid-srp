@@ -11,6 +11,8 @@
 # - the kit's records (UpgradeWindow.kitUpgrades): the decals, the kit's own item in its slot, the
 #   camouflage it names as the inventory's lowest item of that dict id; a kit whose own is the
 #   camouflage; armour's records as they come;
+# - what the window lists of the camouflages, by items_compatibility: armour's (after a weapon) the
+#   general ones, not the rifle's own; the rifle's Appearance its own too;
 # - a drop on a slot (UpgradeSlot.handleDropEvent, onItemDropped) shown at once: a decal into the
 #   second decal slot, a camouflage beside the kit's scope;
 # - a double click on an inventory item (InventoryList.onItemDoubleClick, UpgradeWindow.attach): a

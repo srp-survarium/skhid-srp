@@ -1,6 +1,7 @@
 package survarium.player
 {
    import survarium.char.SkillNames;
+   import survarium.Util;
    import survarium.data.LocalizationData;
 
    // Sprint stamina use by source, for the speed tooltip's second section. The
@@ -30,7 +31,7 @@ package survarium.player
       }
       public function withItems(items:KitItems) : StaminaParts
       {
-         return new StaminaParts(_weight,_kit19,_skill67,items.stamina.concat());
+         return new StaminaParts(_weight,_kit19 - KitItems.fromBlock(items.stamina,false),_skill67 - KitItems.fromBlock(items.stamina,true),items.stamina.concat());
       }
       // As the speed's rows: the items (armour head to boots, the pockets), the skills, the weight.
       public function sources() : Array
@@ -65,11 +66,7 @@ package survarium.player
       // Less use is better: a cut is green, an increase red.
       public function rows() : Array
       {
-         return [heading()].concat(SourceRows.rows(sources(),16,percentText,true));
-      }
-      private static function percentText(value:Number) : String
-      {
-         return (value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_percent",(Math.round(Math.abs(value) * 1000) / 10).toString());
+         return [heading()].concat(SourceRows.rows(sources(),16,Util.signedPercent,true));
       }
    }
 }

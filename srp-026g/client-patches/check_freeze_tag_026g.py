@@ -12,6 +12,7 @@ import check_free_for_all_026g as ffa
 import check_blackout_026g as blackout
 import check_hide_ui_026g as hide
 import check_kit_change_026g as kits
+from check_ragdoll_026g import DEATH_QUERIES
 
 FREEZE = blackout.empty_options(blackout.srpx((6, b"\x01")))
 PLAIN = blackout.empty_options(b"")
@@ -564,10 +565,8 @@ def main():
     r.word(ffa.player(0) + 0x498, hit_model)
     r.word(ffa.player(0) + 0xF290, model)
     r.word(CAMERA_INPUT + 0x358, 2)
-    # asked once, at the first frame of a Freeze Tag match above, never answered until now; before it
-    # patch 196's death sound (corpse_shot_dark.rs), asked at the first match step whatever the mode
-    death_sound = [("animations/death_animation_021d_m", 257)]
-    assert [paths for paths, _, _ in r.queries] == [death_sound, [("fx/artifacts/human_frozen", 61)] * 20], r.queries
+    # Asked once after patch 196's recordings, never answered until now.
+    assert [paths for paths, _, _ in r.queries] == [*DEATH_QUERIES, [("fx/artifacts/human_frozen", 61)] * 20], r.queries
     tag = 2                              # the particles' query word (resources.rs PARTICLES_WORD)
     answer = GLOW + 0x220000
     r.word(answer + 0x38, 20)

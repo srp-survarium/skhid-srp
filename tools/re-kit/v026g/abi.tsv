@@ -7,6 +7,7 @@ va	name	source	ret_cleanup	result
 0x000147e0	on_mounted_resources	manual	0	
 0x000148b0	on_mounted_user_data	manual	0	
 0x0001b7b0	vostok::timing::timer::elapsed_ticks	manual	0	EDX:EAX: (QueryPerformanceCounter - [esi+8]) x [esi+10h] (_ftol2 0x424B86) + [esi]
+0x0001c210	vostok::fs_new::crc32 table initializer [descriptive]	manual	0	void; initializes the 256 reflected CRC-32 words at 0x225FD68, then sets the byte at 0x225FD64 (0x1C210..0x1C2CA)
 0x0001c410	vostok::memory::mt_free	manual	0	
 0x0001c450	vostok::engine::scaleform_log_output	manual	0	none; cdecl (unsigned char kind, const char *text), its __FUNCSIG__ string 0x9DBF98: Scaleform's log callback (initialize_system 0x2AE59C stores it at 0x1F1DA0C; the GFx log 0x2AE640 calls it with 2 for an error, 3 for a warning, 1 for the rest, which it drops); kind 2 and 3 copy the text into a buffer_string of 800h and write it through logging::log_message 0x111ED0 (channel "scaleform", format "%s", file ".\engine_scaleform_initialize.cpp" 0x9DBF60) at verbosity 3 and 2
 0x0001c6a0	vostok::memory::mt_allocate	manual	0	EAX: the memory; 0 when [1F1D61Bh] is set or the MT allocator has none
@@ -137,10 +138,14 @@ va	name	source	ret_cleanup	result
 0x00040eb0	vostok::fs_new::windows_hdd_file_system::find_next	manual	8	
 0x00040f00	vostok::fs_new::windows_hdd_file_system::find_close	manual	8	
 0x000411e0	vostok::fs_new::physical_path_info_data::physical_path_info_data	manual	0	
+0x00041fb0	vostok::fs_new::path_crc32	manual	0	EAX
 0x00042d30	vostok::vfs::archive_mounter::archive_mounter	manual	0	EAX: the mounter
 0x00043320	vostok::vfs::archive_mounter::mount_fat	manual	8	
 0x00044760	vostok::vfs::query_mount_arguments::query_mount_arguments	manual	0	
 0x00044bd0	vostok::vfs::query_mount_arguments::mount_archive	manual	0	
+0x00043100	vostok::vfs::archive_mounter::mount_archive_to_parent	manual	12	void: the archive's file table read into a block of the mount's allocator ([edi+4C0h], vtable +10h at 0x431B2: the table's bytes + 1, "archive nodes") kept at [edi+534h], then mount_fat; no block: [edi+44h] = 3 (out of memory) and "can't mount archive: out of memory"
+0x00043750	vostok::vfs::archive_mounter get_sign_size callback call (boost::function 0x21E5138) [descriptive]	manual	0	EAX: the bytes of a file table's signature, from the function installed at 0x21E5138 (0x12A00: 100h); an empty one throws (0x113100)
+0x0004aee0	vostok::vfs::free_node_impl	manual	0	void: the node freed by its kind with the allocator's vtable +18h (ECX = EBX, the allocator, from 0x4B056); an archive mount root's file table (the root's +398h) at free_node.cpp line 9Ch (0x4B2F7..0x4B343); calls itself for the root's erased nodes (0x4B078)
 0x00045140	vostok::vfs::vfs_hashset::find_no_branch_lock	manual	20	
 0x00045270	vostok::vfs::vfs_hashset::find_no_branch_lock	manual	8	
 0x000452e0	vostok::vfs::vfs_hashset::find_no_lock	manual	8	EAX: the first node of the path's equal range, or 0
@@ -206,6 +211,7 @@ va	name	source	ret_cleanup	result
 0x000e0ae0	vostok::shared_string::destroy	manual	4	
 0x000e0b50	vostok::shared_string::create	manual	4	EAX: the shared string of the text (its count at +0)
 0x000e45d0	vostok::buffer_string::appendf_va_list	manual	8	EAX the string; _vsnprintf_s (0x420EF7) into capacity - begin bytes of the stack (count the same), each byte written copied at the end, a NUL after them (a -1, an output that does not fit, copies towards the end of memory)
+0x000e57a0	vostok::timing::initialize	manual	0	void (debug signature)
 0x000eb590	vostok::memory::mt_allocator::call_realloc	manual	24	EAX: the block, or 0
 0x000eb5b0	vostok::memory::mt_allocator::call_free	manual	16	
 0x0007ac10	vostok::network_core::buffer_writer::w	manual	8	
@@ -396,12 +402,15 @@ va	name	source	ret_cleanup	result
 0x00126750	vostok::render::skeleton_model_instance_cook::on_render_model_loaded	manual	8	
 0x00126af0	vostok::render::skeleton_model_instance_cook::on_all_subresources_ready	manual	4	
 0x00127700	boost::function_invoker<bind(void(*)(A*,B*),a,b)>::invoke	manual	0	
-0x0012a820	vostok::render::grass_cook::on_layers_loaded	manual	20	none. Runs on the resource thread that finishes the layers' queries (an engine thread: 2 MiB stack since patch 128, 2040 KiB of it usable under Wine). Its stack grows with the grass: alloca(16 x the instances of all layers) at 0x12AC7E, the instances being the sum of each layer's chunk 0x58 bytes / 12 (0x12ABB2; 0.21d the same, shl 4 at 0xE0834), and three alloca(4 x the models) (0x12A848, 0x12A9C0, 0x12AC99); grass_world is then built from it (0x15F800). Experimental Pool's 125,844 instances touch 1972 KiB of its thread's stack (Wine, 2026-11-15); about 130,000 overflow 2 MiB: STACK_OVERFLOW in _chkstk 0x429F47, return address 0x12AC83 (Dark Valley 142,346, Fire Station 147,551)
-0x0012e510	vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded	manual	24	
+0x0012a820	vostok::render::grass_cook::on_layers_loaded	manual	20	none. Runs on the hdd thread (the engine thread whose function is engine_world::thread_function<device_ticker>, 0x1B979; measured 2026-12-12 with perf and pagemap: that stack reached 1880 KiB on Fire Station, 1428 on level_03; 2 MiB since patch 128, 2040 KiB of it usable under Wine). Its stack grows with the grass: alloca(16 x the instances of all layers) at 0x12AC7E, the instances being the sum of each layer's chunk 0x58 bytes / 12 (0x12ABB2; 0.21d the same, shl 4 at 0xE0834), and three alloca(4 x the models) (0x12A848, 0x12A9C0, 0x12AC99); grass_world is then built from it (0x15F800). Experimental Pool's 125,844 instances touch 1972 KiB of its thread's stack (Wine, 2026-11-15); about 130,000 overflow 2 MiB: STACK_OVERFLOW in _chkstk 0x429F47, return address 0x12AC83 (Dark Valley 142,346, Fire Station 147,551)
+0x0012db40	vostok::render::camouflage_decal_texture_type_baker_cook::on_baked_texture_loaded	manual	16	none; a load that did not succeed (queries_result +40h not 1: the file not there, not yet written and mounted) finishes the query with an error at once (0x12DB66: finish_query 0xF0D00 with 1, 1, 0Bh) and leaves the record with its loading mark; no retry
+0x0012e510	vostok::render::camouflage_decal_texture_type_baker_cook::on_textures_loaded	manual	24	for each result that loaded (0x12E632: [ebx+28h] 0, [ebx+2Ch] not 1), by its user data (+154h, 160h apart): +6 the camouflage layer's texture (sets [esp+17h] and, with a texture, [esp+0Fh]), +7 the _aoac (kept at [esp+1B0h]), else a decal's texture ([esp+0Fh] = it loaded); bakes (0x12EC40) only with [esp+0Fh] and, with a camouflage, the _aoac (0x12E8E9..0x12E903), else finish_query with an error (0x12EB0D): an _aoac alone bakes nothing, so a surface whose default <diffuse>_camo... is missing keeps its texture
 0x0012ec40	vostok::render::camouflage_decal_texture_type_baker_cook::process_compression	manual	40	
 0x00131590	vostok::render::camouflage_decal_texture_type_baker_cook::render_bake	manual	24	
 0x00132a90	vostok::render::backend::set_ps_constant	manual	4	
 0x00134020	vostok::render::camouflage_decal_baker_cook::translate_query	manual	4	class 6Ch; asks 4 class-6Bh (107) camouflage_decal_texture_type_baker_cook queries per P, one per type d, n, f, s (names 0x9EE7A4..0x9EE7B0, the class at 0x1342E8): a log's "cook of '' [quid n][class 107] failed" is one of them (once per baked surface, before its d, n, s lines: LIKELY f, fresnel)
+0x00135440	vostok::render::material_cook::translate_query	manual	4	no result used
+0x001355e0	vostok::render::material_cook::on_material_binary_config_loaded	manual	4	no result used
 0x00135900	vostok::render::material_effects_instance_cook::on_material_ready	manual	8	
 0x00135af0	vostok::render::material_effects_instance_cook::translate_query	manual	4	
 0x00135c20	vostok::render::material_effects_instance_cook::query_effects	manual	12	
@@ -458,6 +467,8 @@ va	name	source	ret_cleanup	result
 0x0014a6f0	vostok::render::renderer_context::set_p	manual	4	
 0x0014a960	vostok::render::renderer_context::reset_matrices	manual	0	
 0x0014aa50	vostok::render::renderer_context::update_eye_rays	manual	0	
+0x0014ae40	vostok::render::backend::set_vs_constant	manual	4	void, increments backend+29C0h after the call at 14AE4Ch
+0x0014ae60	vostok::render::backend::set_vs_constant_body [descriptive]	manual	8	void, checks the VS stamp and slot before set_memory
 0x0014af70	vostok::render::effect_resolve_particles::compile	manual	12	
 0x0014b730	vostok::render::particle_shader_constants::particle_shader_constants	manual	0	EAX (32bits): receiver
 0x0014ba90	vostok::render::stage_particles::stage_particles	manual	4	
@@ -582,6 +593,7 @@ va	name	source	ret_cleanup	result
 0x001606f0	vostok::render::grass_world::render	manual	36	
 0x00160970	vostok::render::grass_world::clear	manual	4	
 0x00160a90	vostok::render::grass_world::initialize	manual	12	
+0x00162910	vostok::render::renderer_context_targets::bytes_per_pixel	manual	0	EAX = the bytes a pixel of the format takes (16, 8, 4, 2 or 1) from the byte table 0x162952 indexed by the format and the jump table 0x16293C (5 entries); a table byte of 5 jumps through the dword after them (0): formats the engine never makes, R32_FLOAT (41) among them until patch 343
 0x001629a0	vostok::render::renderer_context_targets::new_rt	manual	12	
 0x00162b20	vostok::render::renderer_context_targets::new_lt	manual	8	
 0x00162da0	vostok::render::renderer_context_targets::create_targets	manual	12	
@@ -612,7 +624,7 @@ va	name	source	ret_cleanup	result
 0x0016af10	vostok::render::material_effects::get_used_textures	manual	4	
 0x0016af80	vostok::render::material_effects_instance::material_effects_instance	manual	0	EAX: owner
 0x0016b070	vostok::render::material_effects_instance::get_material_effects	manual	4	EAX: selected material-effects record pointer; fallback and null behavior described in notes
-0x0016b0c0	vostok::render::material_effects_instance::get_material_effects_or_new	manual	4	EAX: selected material-effects record pointer; fallback and null behavior described in notes
+0x0016b0c0	vostok::render::material_effects_instance::get_material_effects_or_new	manual	4	EAX: the record whose vertex type (+24h) is the key, else the first unused one (+24h -1), else 0; only on_effect_ready 0x136526 calls it, on the instance it made at 0x1363FB
 0x0016b2c0	vostok::render::effect_system_colored::compile	manual	12	
 0x0016b640	vostok::render::effect_system_line::compile	manual	12	
 0x0016b830	vostok::render::effect_system_ui::compile	manual	12	
@@ -733,6 +745,8 @@ va	name	source	ret_cleanup	result
 0x001ab5a0	vostok::render::stage_forward::render_opaque_models	manual	4	
 0x001ab750	vostok::render::stage_forward::execute_foreground	manual	0	
 0x001ab900	vostok::render::stage_forward::execute	manual	0	
+0x001ac640	stlp_std::remove_copy_if<vostok::render::render_surface_instance * *,vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate> [descriptive]	manual	0	EAX: the output's end, after the last surface kept (one whose material effects have byte +7 clear)
+0x001ac6a0	stlp_std::priv::__find_if<vostok::render::render_surface_instance * *,vostok::render::remove_models_with_local_reflections_predicate>	manual	0	EAX: the first slot whose surface's material effects have byte +7 (simple water), else the end
 0x001ac870	vostok::render::stage_screen_space_reflections::stage_screen_space_reflections	manual	0	
 0x001acb90	vostok::render::stage_screen_space_reflections::render_forward_model	manual	8	
 0x001ace60	vostok::render::stage_screen_space_reflections::render_models_with_reflections	manual	12	
@@ -825,6 +839,8 @@ va	name	source	ret_cleanup	result
 0x001c7dd0	vostok::render::culling::portal_sector_system::sort_portals_and_calculate_rects_in_screen_space	manual	12	
 0x001c7e60	vostok::render::culling::portal_sector_system::make_frustum_images	manual	4	
 0x001c83b0	vostok::render::calculate_streaming_texture_factor	manual	0	XMM0: float streaming factor
+0x001c8f60	stlp_std::priv::__introsort_loop<float *>	manual	0	Partitions through depth or <=16 items; heap-sort fallback, same range in place.
+0x001c9040	stlp_std::priv::__final_insertion_sort<float *>	manual	0	Finishes the ascending float sort in place.
 0x001c9370	vostok::render::light::light	manual	4	EAX (32bits): light receiver
 0x001c9710	vostok::render::light::on_render_options_changed	manual	0	
 0x001c97d0	vostok::render::light::try_create_static_shadow_buffers	manual	8	
@@ -958,7 +974,7 @@ va	name	source	ret_cleanup	result
 0x001f83d0	survarium::game_world::set_game_project	manual	4	
 0x001f8650	survarium::game_world::on_project_loaded	manual	12	
 0x001f8b40	survarium::game_world::unload	manual	0	
-0x001f8ca0	survarium::game_world::load	manual	20	
+0x001f8ca0	survarium::game_world::load	manual	20	none; the world's scene, scene view and sound scene and hud.swf, cursor.swf and player_icons.swf (replay_player.swf in a replay) are asked for only while the world has no scene (cmp [world+4],0 at 0x1F8D5E, jne 0x1F901D): once in a process, at its first match
 0x001f91d0	survarium::game_world::on_portal_system_loaded	manual	4	
 0x001f9340	survarium::game_world::on_activate	manual	0	
 0x001f9520	survarium::game_world::on_deactivate	manual	0	
@@ -1569,6 +1585,7 @@ va	name	source	ret_cleanup	result
 0x0033e740	survarium::oxygen_tank::get_item_props	manual	4	
 0x0033e790	survarium::oxygen_tank::serialize	manual	8	
 0x0033e7f0	survarium::oxygen_tank::deserialize	manual	12	
+0x0033e960	survarium::damage_protector::bind_reduce_damage [descriptive]	manual	16	EAX the delegate it filled
 0x0033eaa0	survarium::armor::armor	manual	8	
 0x0033efc0	survarium::armor::`scalar deleting destructor'	manual	4	
 0x0033f0c0	survarium::armor::on_holder_assigned	manual	0	adds the item's per-type armour of each covered part into the body part's total (0x33F2DD) and its health/regeneration_speed (+9Ch/+A4h, 0x33F297) (observed)
@@ -1923,6 +1940,7 @@ va	name	source	ret_cleanup	result
 0x003fcc40		auto	12	
 0x003fdcf0		auto		
 0x003fe000		auto	0	
+0x003fe2c0	boost::function3<void,hit_info const &,float *,float *>::operator() [descriptive]	manual	12	
 0x00400940		auto	0	
 0x00401730		auto	0	
 0x004017a0		auto	0	
@@ -2093,7 +2111,7 @@ va	name	source	ret_cleanup	result
 0x002013a0	survarium::game_options::assign_binding	manual	8	AL: the row of the action kept the key
 0x00201f20	survarium::game_options::apply_key_bindings	manual	0	for each row whose key set (+10h) differs from the kept (+3Ch): the console's `bind <action> <key>`, or `unbind <action>` for none
 0x00207450	survarium::key_binder::bind_command_save	manual	8	pushes `<command> <action> <key>` for every bound action of the binder's 48h bindings onto the list
-0x00208870	survarium::chat_handler::on_keyboard_action	manual	12	AL: 1 after a tab switch (0x208922); the other exits not read
+0x00208870	survarium::chat_handler::on_keyboard_action	manual	12	AL: 1 on every path (0x208922 after a tab switch, 0x2089A4 the others): every key stops at it while it is in the input world, which focus (0x209B30) makes it only while the chat is open (input priority 5, before the game world's 7)
 0x0027a1b0	survarium::match_client::connect	manual	20
 0x002384c0	survarium::game_world_ui::show_player_list	manual	4
 0x0001dd40	vostok::console_commands::cc_value<float>::cc_value	manual	20
@@ -3160,6 +3178,13 @@ va	name	source	ret_cleanup	result
 0x00064ed0	vostok::sound::ogg_encoded_sound_interface::decompress	manual	16	EAX: decoded bytes
 0x00065ea0	ogg_malloc_impl	manual	0	EAX: sound arena allocation, return at 0x65EB6
 0x00065ec0	ogg_calloc_impl	manual	0	EAX: zeroed sound arena allocation, allocator returns at 0x65EE4
+0x004020c0	ov_pcm_seek_page	manual	0	EAX: page seek status
+0x00403000	_make_decode_ready	manual	0	EAX: zero or a decoder error
+0x004030c0	_fetch_and_process_packet	manual	0	EAX: packet status or negative error
+0x004001c0	_get_next_page	manual	0	EDX:EAX: page offset or negative error
+0x0005e940	vostok::sound::sound_buffer_factory::new_sound_buffer	manual	16	EAX: sound buffer pointer (0x5EA07)
+0x000638b0	vostok::sound::sound_buffer::fill [descriptive]	manual	4	fills up to 88200 bytes at +58h
+0x000199a0	sound_thread_loop [descriptive]	manual	0	thread loop with a 10 ms sleep (0x19A77)
 0x000660c0	vostok::sound::ogg_utils::decompress	manual	0	EAX: total decoded bytes
 0x00074410	bullet_alloc	manual	0	EAX: physics allocator result, return at 0x74433
 0x00074440	bullet_free	manual	0	none
@@ -3167,6 +3192,15 @@ va	name	source	ret_cleanup	result
 0x00156690	vostok::buffer_vector<vostok::render::streaming_ready_texture>::erase	manual	12	none, moves the tail down in 124h-byte steps then destroys the old tail
 0x00402b60	ov_pcm_seek	manual	0	EAX: seek status
 0x004037c0	ov_pcm_tell	manual	0	EDX:EAX: PCM sample at +50h or OV_EINVAL if state at +58h is below OPENED
+0x00404000	ov_read	manual	0	EAX: decoded bytes, zero at EOF or negative error
+0x004039e0	ov_read_filter	manual	0	EAX: decoded bytes, zero at EOF or negative error
+0x00403f90	vorbis_ftoi	manual	0	EAX: FISTP integer under the current rounding mode
+0x00403fb0	vorbis_fpu_setround	manual	0	void (empty in this build)
+0x00403fc0	vorbis_fpu_restore	manual	0	void (empty in this build)
+0x0006776c	vorbis_synthesis_read	manual	0	EAX: zero or OV_EINVAL
+0x00067c3c	vorbis_synthesis_halfrate_p	manual	0	EAX: half-rate flag from codec_setup_info+0xE48
+0x003ffb90	ov_open_callbacks	manual	0	EAX: zero or negative open error
+0x003ffa20	ov_clear	manual	0	EAX: zero
 0x00156930	vostok::render::find_requested_streamable_texture [descriptive]	manual	0	EAX: first record whose +110h texture matches, or end
 0x00156d10	vostok::render::streaming_ready_texture::streaming_ready_texture	manual	0	EAX: destination after copying the path, retaining the references and copying the remaining fields
 0x0008a130	btAlignedAllocDefault	manual	0	EAX: the block (cdecl: size, alignment); malloc through [0xA7AAE8] of size + alignment + 3 and an aligned pointer inside it. [0xA7AAF0] holds this function's address (Bullet's sAlignedAllocFunc); in an emulator it must be replaced: malloc leads into the engine's start-up code and its imports
@@ -3224,6 +3258,9 @@ va	name	source	ret_cleanup	result
 0x0023da80	survarium::base_game_scene::exclusive_mouse [descriptive]	manual	0	AL: 1 when the output window is fullscreen (game +53B0h, its +114h 0), else 0: the mouse level the scene asks for (vtable +2Ch; base_game_scene's and lobby_menu's; game_world's is 0x372420, always 1)
 0x0023dcb0	survarium::base_game_scene::tick [descriptive]	manual	0	none; when the output window's +115h is set (the fullscreen changed) clears it and gives the scene's level (vtable +2Ch) to the platform mouse's set_exclusive again (0x23DD35)
 0x003a6cb0	vostok::animation::mixing::shift_animation_node_time	cdecl	0	void; visits operands of the animation root and shifts its active event times, without ticking it (0x3916C3..0x3916D2)
+0x00395a90	vostok::animation::animation_player::serialize_state	manual	0	EAX = address of the output tree reference
+0x00392420	vostok::animation::animation_player::clone_tree	manual	0	EAX = address of the output tree reference
+0x003a6d20	vostok::animation::mixing::n_ary_tree::clone_into_buffer	manual	8	EAX = address of the output tree reference
 0x0027c980	survarium::network_client::receive_profile_input	manual	8	none; 0xF3 handler (dispatcher case 0x27A4A4): reads a profile input with 0x318540 against the match wrapper +191B8h clock and gives it to change_input<profile_input> 0x1FB730; with no match wrapper (+1F1C40h) it reads the reader to its end
 0x002c6640	math::half2::add [descriptive]	manual	0	EAX = ESI, the sum written there; each half added by 0x0F67B0 (integer half arithmetic, no float conversion)
 0x000f67b0	math::half::add [descriptive]	manual	0	AX = the half sum of EDX and entry ESP+4
@@ -3269,5 +3306,212 @@ va	name	source	ret_cleanup	result
 0x0029e2c0	survarium::lobby_menu::fill_victory_screen_player	manual	8	none; a player's kits to the lobby movie, one root.fill_victory_screen_player of an array (0x29ED16; the 93 answer, 0x271A96 its one caller): for each kit (byte [esp+13h], up to the profile's +57h) an object at [esp+3Ch] with name, level, state, item_slots (modifier 0Fh on lobby_menu+311Eh, 0x29E530, SetMember 0x29E5C1) and artifact_slots (modifier 0Eh on 0, 0x29E5ED, SetMember 0x29E67D), then its items from 0x29E685; no pocket size (modifier 11h), which on_profile_changed gives the own kit (root.set_quick_slot_size 0x222BF0)
 0x0031c930	survarium::artefact_container_core::set_artefact	manual	4	none
 0x0022ebb0	survarium::project_cooker_simple::on_anomalies_loaded	manual	8	none
+0x002f4400	survarium::respawn_point_core::respawn_point_core [descriptive]	manual	0	EAX: the point (EDI); vtable 0xA12D78, point_id -1, team 3, both zone objects (28h bytes each, +28h ally and +2Ch enemy) allocated
+0x002f4500	survarium::respawn_point_core::~respawn_point_core [descriptive]	manual	0	void; each zone object (+28h, +2Ch) destroyed (its vtable +1Ch with 0), freed (0x21E8B0) and the pointer cleared
+0x002f4760	survarium::respawn_point_core::on_inserted [descriptive]	manual	28	void; vtable 0xA12D78 slot 0: each zone object's +4 part gets its config's ally_zones / enemy_zones (the +4 part's vtable slot 0, ECX zone+4, with the project and the config value); reads +28h and +2Ch with no null test
+0x002f8720	survarium::simple_game_project::on_inserted	manual	0	void; each server object (+1Ch..+20h, 20h an entry) given to its object's vtable slot 0 (ECX the object +18h; the project, then the entry's 18h config bytes)
+0x0022b610	survarium::simple_game_project::add_server_object [descriptive]	manual	24	void; appends {config 18h bytes, object} to +1Ch (grows by 0x22F3B0 at the capacity +24h)
+0x002d5860	survarium::pvp_match_core::insert_into_project [descriptive]	manual	4	void; each project rule (+108h..+10Ch) its +108h part's vtable slot 0 (the project +128h, the project config's +108h value), then the project's vtable +0Ch (on_inserted), then the world core's rules (0x2D3820)
+0x002d57f0	survarium::pvp_match_core::unload [descriptive]	manual	4	void; the world core cleared (0x2D0550, 0x2D0970), each project rule's vtable +38h, then the project's vtable +14h
+0x00317040	survarium::player_respawn_rule_base::add_points_to_project [descriptive]	manual	28	void; the +108h part's vtable slot 0 (0xA06D84, 0xA160EC): each server_objects/respawn_points entry's point (its team's group, in order) added by add_server_object 0x22B610; nothing takes them out
+0x00317120	survarium::player_respawn_rule_base::insert_zones [descriptive]	manual	4	void; vtable +34h: each point's zones (+28h, +2Ch) inserted into the physics world (+24h) by 0x3080B0
+0x00317180	survarium::player_respawn_rule_base::remove_zones [descriptive]	manual	0	void; vtable +38h: each point's zones removed by 0x308170
+0x002c6910	survarium::player_respawn_rule_core::create [descriptive]	manual	12	EAX the rule: 1A8h + 38h a point bytes, the base constructor 0x316EC0, the groups (+188h.., counts +194h..) by each point's team, each point constructed (0x2F4400) and loaded (0x2F4580)
+0x002c6ba0	survarium::player_respawn_rule_core::destroy [descriptive]	manual	4	void; each group's points destroyed (0x2F4500), the rule's destructor (vtable +0 with 0), freed
+0x00206450	survarium::client_player_respawn_rule::create [descriptive]	manual	12	EAX the rule: as 0x2C6910 with 1B0h bytes before the points, vtables 0xA06D1C and 0xA06D84
+0x00313ea0	survarium::gather_victory_items_rule::resolve_links	manual	28	void; the +108h part's vtable slot 0 of the gather and vi_spawn rules (0xA06B0C, 0xA06C60, 0xA15B5C, 0xA15D08): each server_objects/victory_items_containers entry's container ([rule+130h][id] + 4, 0 for an empty one) added by add_server_object 0x22B610 at 0x313F38; nothing takes them out
+0x003147a0	survarium::vi_spawn_rule_core::vi_spawn_rule_core [descriptive]	manual	4	EAX: this; the gather core constructor 0x313970, then vtables 0xA15CAC and 0xA15D08 (+108h)
+0x00206380	survarium::vi_spawn_rule_cook::create_client_rule [descriptive]	manual	4	EAX the rule: 1F0h bytes, the core constructor 0x3147A0, +1E8h the cook's +20h, vtables 0xA06C04 and 0xA06C60 (+108h)
+0x002668a0	survarium::gather_victory_items_rule_core::release_containers [descriptive]	manual	0	void; from the end down to the begin, each container's count (+110h) lowered and the container released (0xE0210) at 0; the rule's destruction at 0x26677B (+130h..+134h)
 0x00317da0	survarium::timelimit_rule_core::timelimit_rule_core	manual	4	EAX: this (ESI); the vtable 0xA06E2C stored at 0x317DB4
 0x00317ee0	survarium::timelimit_rule_core::on_match_ready	manual	4	none
+0x003b9230	vostok::input::platform::keyboard::translate_text's keypad move	manual	0	none (the key at [ESI] rewritten in place)
+0x001fdd70	survarium::swf_input_translator::process_keyboard	manual	20	AL: 0 when the key has no bind (or its text was asked for and none came), else 1
+0x001fded0	survarium::swf_input_translator::get_bind	manual	4	EAX: the key's dik_to_swf_bind (+4 Flash's key code, +8 a character bind), 0 none
+0x00283d10	survarium::lobby_camera::on_mouse_key_action	manual	12	AL 0 always
+0x003cf7f0	vostok::render::res_render_output::present	manual	4	with +EFh set: GetFullscreenState, then GetForegroundWindow (0x3CF89A) not the window (+E4h) and the swap chain not in the output's mode clears +EFh and ShowWindow(SW_MINIMIZE) (0x3CF8C5); then the swap chain's Present (vtable +20h) with the sync interval at +E8h
+0x0051f1c0	Scaleform::GFx::MovieImpl::Advance	manual	12	ST0: the time to the next frame (its callers pop it: fstp st0 at 0x220A3B, 0x220B16)
+0x00395af0	vostok::animation::animation_player::capture_state	manual	4	EAX = the out pointer
+0x00395b50	vostok::animation::animation_player::deserialize_state	manual	8	none; the animation player's tree (+E100h) is the clone, in its own buffer (+0 or +7000h, +E104h the one in use)
+0x00011450	vostok::intrusive_ptr<managed_resource>::release	manual	0	none; the holder's resource one reference less (+DCh, lock xadd), destroyed (0xE01B0) at the last; the holder keeps its pointer (a caller clears it)
+0x00047100	vostok::vfs::get_file_size<1>	manual	0	EAX: the file's size (u32; a plain archive file's is the u32 at its class start, node-18h)
+0x0004bf10	vostok::vfs::get_file_hash<1>	manual	0	EAX: the node's checksum (a plain archive file's is the u32 at node-8)
+0x0004ba70	vostok::vfs::vfs_iterator::get_file_hash	manual	0	EAX: get_file_hash of the iterator's file node (tail jump to 0x4BF10)
+0x0010fc70	vostok::resources::device_manager::process_read_query	manual	8	AL: the read gave every byte; ends the game (0x113580, string 0x9EA520) when an archive file's CRC is not its node's
+0x0010fd80	vostok::resources::device_manager::process_query	manual	8	AL: 1 once the file was opened (the operation's own result is not returned), 0 when open_file failed
+0x0010ff50	vostok::resources::device_manager::do_async_operation	manual		AL: the device gave or took every byte
+0x003dd7c0	vostok::render::read_file_chunk	manual	0	AL: 1 always (the read's count is not checked)
+0x00205ba0	vostok::type_to_int<survarium::lobby_player_cook_data> [descriptive]	manual	0	EAX: process-local variant type id of the lobby player request's user data (lobby_character::setup_profile 0x284C45 -> 0x2850F9, its vtable 0xA09F90)
+0x002850e0	survarium::lobby_player_variant::assign [descriptive]	manual	0	
+0x0010d450	vostok::tasks::thread_pool::execute_children	manual	0	EAX: 1 when the list has no child left to take (each ended or taken by another thread), 0 when the pool asks the thread to sleep (its core counts more than one thread, task threads and user threads registered as core users alike (on_current_thread_locks/unlocks 0x10D25A..0x10D266, 0x10D30F..0x10D31D), and more task threads than the permanent minimum are active; the test inlined at 0x10D49C..0x10D4C5); runs each child it takes (task::execute 0x10CED0) on the calling thread
+0x0010d530	vostok::tasks::thread_pool::wait_for_task_list	manual	4	none; with the pool's execute_while_wait_for_children (+0, always 1) runs the list's children itself (0x10D56A) and returns if none is pending (+20h), else names the thread's event (tls +100h) the list's waiter (+24h, xchg 0x10D59E), waits once if +20h is not 0 (0x10D5AB) and clears the waiter: the event is auto-reset and shared by the thread's joins, so a set left by an earlier join returns it with children running (patch 319)
+0x0010ced0	vostok::tasks::task::execute	manual	0	none; runs the task's function, then (state grabbed -> captured) the parent's +20h lock xadd -1, a plain re-read of it and, at 0, SetEvent of the parent's +24h if named (0x10CF45..0x10CF59), state executed, its own children unlinked (0x10CFA0), its reference given back
+0x000ed210	vostok::threading::event::wait [descriptive]	manual	4	EAX: 1 the event was set (0xED299 mov eax,1; 0xED294 lea esi,[eax+1] after the blocking wait), 2 the timeout passed, 0 the wait failed (0xED2A7..0xED2B0); spins [0A7A978h] (5) WaitForSingleObject(handle, 0), then, a task-aware thread (its affinity TLS set, 0xE3BC0), tells the pool it blocks (on_current_thread_locks 0x10D250: another task thread may be woken for its core), waits with the timeout, and tells it again (on_current_thread_unlocks 0x10D300)
+0x00511700	Scaleform::GFx::Movie::CreateObject	manual	16	none used; ECX the movie holder (its +0Ch the GFx movie: vtable +98h, a tail jump), stack (the value out, class name 0, arguments 0, count 0) at update_quick_slot 0x23A227 and clear_quick_slot 0x23A3AA
+0x002d5300	survarium::player_input_list::player_input_list [descriptive]	manual	0	EAX the list (ESI); count, first and last 0, +10h the pool at +18h, built by 0x5A240 over the 438h bytes at +48h (27 nodes of 40)
+0x002d5400	survarium::player_input_times::construct_pool [descriptive]	manual	4	EAX the pool; held 0, capacity 1Bh, its buffer the argument, 27 nodes of 12 chained free
+0x002d46b0	survarium::player_input_list::construct_range [descriptive]	manual	0	not established; constructs every list of [first, *end) with 0x2D5300
+0x002d4750	survarium::player_input_times::construct_range [descriptive]	manual	0	not established; constructs every list of [first, *end): count, first, last 0, the pool by 0x2D5400
+0x002d4700	survarium::player_input_list::destroy_range [descriptive]	manual	0	not established; for every list of [EAX, *end): its pool's callback released, the list cleared (0x2D53C0)
+0x002d4800	survarium::player_input_times::destroy_range [descriptive]	manual	0	not established; as 0x2D4700 for the lists of 190h
+0x002d4050	survarium::player_input_lists::resize [descriptive]	manual	0	not established; the vector's end at ECX lists: the lists past it destroyed (0x2D4700), the new ones constructed (0x2D46B0)
+0x002d41d0	survarium::player_input_times_lists::resize [descriptive]	manual	4	not established; as 0x2D4050 for the lists of 190h (0x2D4800, 0x2D4750)
+0x002d53c0	survarium::player_input_list::clear [descriptive]	manual	0	not established; every node unlinked and put back on its pool's free chain, count and held 0
+0x002d3bc0	survarium::input_event_list::input_event_list [descriptive]	manual	0	EAX the list (ESI); count, first and last 0, +10h the pool at +18h, built by 0x2D3E40 over the 2F40h bytes at +48h (27 events of 1C0h)
+0x002d3e40	survarium::input_event_list::construct_pool [descriptive]	manual	4	EAX the pool; held 0, capacity 1Bh, its buffer the argument, 27 nodes of 1C0h chained free
+0x002d3d70	survarium::input_event_list::allocate_node [descriptive]	manual	0	EAX the event, its masks constructed (0x11100, 0x3290D0); a full pool first gives back the list's oldest event (0x2D4BE0)
+0x002d4be0	survarium::input_event_list::unlink_oldest [descriptive]	manual	0	EAX the list's first event, unlinked (0 for an empty list); the caller puts it back on the pool
+0x002d3df0	survarium::input_event_list::clear [descriptive]	manual	0	not established; every event unlinked and put back on its pool's free chain
+0x003d6960	vostok::render::textures_handler<1>::set_overwrite	manual	12	AL: 1 when the bound pixel program has a texture of the name and it was not that texture already (the caller then sets backend +6Dh, 0x1A1E86); 0 for a name the program does not have
+0x002f76f0	survarium::player_profile::kit_weight	manual	0	XMM0: a lobby kit's weight, kg, for root.update_player_items_weight (0x222233): over the kit's 23 slots (profile +58h + 704h x kit + 40h, u16 item index into profile +1568h (B4h a record), FFFFh none; +2 the u16 count) each item's dictionary entry +370h (the config's weight, an ammo's clip_weight / clip_size) x (1 + the sum of row +28h, lobby_info/weight, of its built-in (entry +234h..+238h) and own modifications (record +14h..+18h; state 0 the modifications table, else the defects') x the count where entry +22Ah (a stack), else 1; descriptive RE name
+0x00176000	vostok::buffer_vector<vostok::render::caster_model>::push_back	manual	0	void; asserts when end (+4) reached the capacity end (+8), then copies the 8 bytes at EDI to end and adds 8 to end (0.21d 0x10964E the same)
+0x001762e0	stlp_std::find<vostok::render::caster_model *,vostok::render::caster_model>	manual	0	EAX: the first caster_model from EAX on whose surface (+0) is the key, else the end (ESI); its one caller stage_shadow_direct::execute 0x17329E, the sun cascade cache's split
+0x00511520	Scaleform::GFx::Movie::GetVariable	manual	8	AL: found; ECX's +0Ch (the movie root) vtable +0A8h given the two stack slots, in a profiler scope "Movie::GetVariable" (0x8BDFAC); the chat's root.chat (0x20949F)
+0x007cb8a0	Scaleform::GFx::AS3ValueObjectInterface::GetMember	manual	16	AL: found; slot 4 (+10h) of the AS3 object interface vtable 0x8FC288, its profiler scope "ObjectInterface::GetMember" (0x8D03B0, 0x7CB8B6)
+0x007cc9d0	Scaleform::GFx::AS3ValueObjectInterface::GetElement	manual	12	AL: found; slot 12 (+30h) of the AS3 object interface vtable 0x8FC288, its profiler scope "ObjectInterface::GetElement" (0x8D03E4, 0x7CC9E3); the value given is released first when managed (0x7CC9F4..0x7CCA10)
+0x0078e610	Scaleform::GFx::AS3ValueObjectInterface::ObjectRelease	manual	8	none: slot 2 (+8) of the AS3 object interface vtable 0x8FC288: by the value's type & 8Fh (6..0Bh) drops the object's reference; ECX not read; the game calls it for a managed (40h) value at its end (update_player_icons 0x23B1E8)
+0x003cd320	vostok::render::render_cc_u32::fill_macro	manual	4	AL 1 when the command (ECX) is a GLOBAL_PARTICLE/LIGHTING/SHADING_QUALITY macro, its value written as "%d" into the macro string (entry ESP+4, +114h): particles 1 -> 0 (0 and 2 kept), lighting and shading 1 and 2 -> 3 (0 and 3 kept); AL 0 with no command name
+0x001c8640	vostok::render::calculate_needed_texture_mip_levels	manual	0	EAX: the wanted mips, trunc(max(log2(min(min(w,h), s) * scale) - 1, 1) - quality), at least 5 and at most min(11, max(trunc(log2(min(w,h))) - quality - 1, 5)); s = max(1.7 x screen width, 3.12 x screen height) x r / sqrt(d^2 - r^2) / 2r x max(texel factor, 1e-4) (r / sqrt(0.1) when the eye is inside the sphere)
+0x00392300	vostok::animation::animation_player::tree_next_event_time	manual	0	EAX = the time of the tree's first pending event ([[tree+14h]]+0A0h; the tree is the player's +0E100h), -1 when it has none (tree +4 is 0), 0 without a tree; base_player::tick_animations 0x2D8F66 ticks the animation player (animation_player::tick 0x3917D0) to the lesser of it and its target, again until the target
+0x0026df70	survarium::base_local_network_client::follow_place_first_person	manual	8	
+0x0026e0d0	survarium::base_local_network_client::follow_place_third_person	manual	8	
+0x0027a2c0	survarium::match_client::send_queued_packets	manual	4	none
+0x0001b810	vostok::timing::timer::get_elapsed_msec	manual	0	EAX: the timer's elapsed ms (elapsed_ticks x 1000 / the frequency, 0x424C00 and 0x4294D0)
+0x000eb980	vostok::console_commands::execute	manual	0	none: runs the named command (lookup 0xEB7C0) when filter is 2 or its +18h, and its kind (+14h) has a bit of mask; the line is only read (strchr, then strncpy_s into an alloca copy)
+0x0027e6d0	survarium::game_world_core::synchronize<class survarium::packet_sender> [descriptive]	manual	12	AL: 1 when an own input was handed to the sender. Snaps the local place's inputs (0x2D4E40, 0x2D4F80 at 0x27E700/0x27E707, not for local place 20), then from the first input event newer than EAX (0x27E70C..0x27E75E) to the last at or before the frame's time sends each event's places whose changed mask differs from its sent mask (0x27E9F0 player inputs, 0x27EB90 kit choices): an event at or before EAX is never sent
+0x0027eb90	survarium::send_changed_profile_inputs [descriptive]	manual	4	the kit choices' twin of send_changed_player_inputs 0x27E9F0: message 0xDE through the sender's vtable +18h, the update written by 0x3185A0, ended by vtable +1Ch; an off-grid node not flagged precise is not sent (0x27EC59)
+0x0027e6b0	survarium::game_state_history::newest_before [descriptive]	manual	0	EAX: the newest history state whose time (+0C0BB0h) is before ECX, 0 none (discard_input's and move_input's "cannot find game state" test, 0x27DB99)
+0x002d3c20	survarium::game_state_history::newest_at_or_before [descriptive]	manual	0	EAX: the newest history state whose time is at or before ECX, 0 none (move's rollback point, 0x2D2ED9)
+0x0027e870	survarium::input_event_list::first_after [descriptive]	manual	0	EAX: the first input event whose time (+1BCh) is after ECX, 0 none (move hands it to tick_events, 0x2D300C)
+0x002d3ea0	survarium::game_state_history::construct_pool [descriptive]	manual	8	EAX the pool (ESI); held 0, its buffer the argument, capacity the bytes / 0C0BCCh (a remainder asserts), that many states chained free
+0x002d3f90	survarium::game_state_history::allocate_item [descriptive]	manual	0	EAX a constructed state (0x324510) from the pool, 0 when it gives none; a full pool first unlinks the oldest state (0x2D4C30), destroys it (0x324910) and takes it back
+0x002d4c30	survarium::game_state_history::unlink_oldest [descriptive]	manual	0	EAX the list's oldest state, unlinked (0 for an empty list); the count less one
+0x002d3c20	survarium::game_state_history::item_at_or_before [descriptive]	manual	0	EAX the newest state whose time (+0C0BB0h) is at or before the time, 0 when none
+0x0027e6b0	survarium::game_state_history::item_before [descriptive]	manual	0	EAX the newest state whose time (+0C0BB0h) is before the time, 0 when none ("cannot find game state" in discard_input and move_input)
+0x00146e50	stlp_std::priv::__introsort_loop<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,int,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00146fa0	stlp_std::priv::__final_insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147370	stlp_std::priv::__unguarded_partition<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	EAX: the cut
+0x00147400	stlp_std::priv::__insertion_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x001477d0	stlp_std::priv::__partial_sort<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x001478b0	stlp_std::priv::__linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147960	stlp_std::priv::__unguarded_insertion_sort_aux<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147a80	vostok::render::sort_surfaces_predicate_entry::operator=	manual	0	EAX: the destination
+0x00147b30	stlp_std::priv::__pop_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate,int>	manual	0	
+0x00147be0	stlp_std::sort_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147c80	stlp_std::priv::__unguarded_linear_insert<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00147ee0	stlp_std::priv::__make_heap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate,vostok::render::sort_surfaces_predicate_entry,int>	manual	0	
+0x00147f70	stlp_std::__adjust_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x001480c0	stlp_std::iter_swap<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	manual	0	
+0x001482a0	stlp_std::__push_heap<vostok::render::sort_surfaces_predicate_entry *,int,vostok::render::sort_surfaces_predicate_entry,vostok::render::sort_surfaces_predicate>	manual	0	
+0x00148410	stlp_std::priv::__copy_backward<vostok::render::sort_surfaces_predicate_entry *,vostok::render::sort_surfaces_predicate_entry *>	manual	0	EAX: the result's first
+0x00143cc0	vostok::buffer_vector<vostok::render::sort_surfaces_predicate_entry>::push_back	manual	0	
+0x003d8960	vostok::render::res_texture_list::compare	manual	4	EAX: -1, 0 or 1: the two lists' texture addresses compared one by one (unsigned), the shorter of two that agree first
+0x003cd440	vostok::render::options::use_ssdo	manual	0	EAX: 1 when r_ambient_occlusion_quality (+0ECh) is 3 and r_ssdo (+106h, a byte) is not 0, else 0
+0x000787c0	vostok::buffer_vector<vostok::physics::bullet_character_controller *>::push_back	manual	4	none; one pointer written at the end (+4), the end moved on by 4; asserts the end below the capacity (+8) first. tick 0x755E9: the controllers kept before the step
+0x00078840	vostok::buffer_vector<btTransform>::push_back	manual	4	none; one 40h-byte transform copied to the end (+4, 0x78B40), the end moved on by 40h; asserts the end below the capacity (+8) first. tick 0x755FD: each controller's feet (get_transform 0x7F5C0) kept before the step
+0x00074620	vostok::physics::from_bullet	manual	0	EAX the game matrix written (cdecl, the caller pops 8): the identity (0x33390), then its rows 0..2 the Bullet basis's columns mirrored in z (rows 0 and 1: the third component negated; row 2: the first two; 0xA2D7C0) and row 3 the origin with z negated, a zero of either sign written as +0; reads only the transform, writes only the matrix
+0x001f0090	survarium::items_dictionary::item_by_id	manual	4	EAX = 0 for an id the dictionary lacks (0x1F019D), after the log line "There is no dictionary item with id[%u]" (0x1F00E2..0x1F0171); the entry's +22Ah u8 is_stack
+0x001f0f40	survarium::items_dictionary::item_lower_bound [descriptive]	manual	0	EAX = the first entry whose id (u16 +0) is not below the id, else the end; entries of 3A0h bytes; cdecl, item_by_id (its one caller, 0x1F00CF) pops 0Ch
+0x002f7cc0	survarium::player_profile::serialize_dynamic	manual	8	void: w<unsigned int> of each item's +8 (profile +1570h + 0B4h an item, the count byte +1564h), named items[ i ].amount_in_storage when its dictionary entry's is_stack (+22Ah, the compare 0x2F7CE5) and items[ i ].condition otherwise; an id the dictionary lacks is a null read there
+0x002f7d40	survarium::player_profile::deserialize_dynamic	manual	8	void: the reader's next u32 into each item's +8 (profile +1570h + 0B4h an item, the count byte +1564h); the original looks each id (+156Ch) up first (item_by_id 0x2F7D60) for a compare of is_stack with no jump after it (0x2F7D65; a null read for an id the dictionary lacks), patch 372 does not
+0x0050e9c0	Scaleform::GFx::AmpServer::GetInstance	manual	0	EAX: the singleton [0xAF3128]; while that is 0, the null server (the static 0xAF312C, vtable 0x8BDD30, its exit handler 0x86EF50 registered with atexit on the first call), stored as the singleton. cdecl, no arguments; the first call is not safe from two threads
+0x0086ef50	Scaleform::GFx::AmpServer::GetInstance::default_server_exit [descriptive]	manual	0	none; the null server's vtable becomes the abstract base's (0x8BDC40, every slot _purecall)
+0x00542600	Scaleform::GFx::AMP::Server::Init	manual	0	none; cdecl. The heap "AMP", a 0x270-byte Server in it, its interface (object + 8) stored in the singleton 0xAF3128; the tail of GFx's System::Init (0x505802)
+0x00541e70	Scaleform::GFx::AMP::Server::Server	manual	0	EAX: this (ECX)
+0x00543a90	Scaleform::GFx::AMP::Server::AdvanceFrame	manual	0	none; ECX the interface (vtable 0x8C05E0 slot +4), once a frame from flash_renderer::present 0x2AF0FD
+0x0053e830	Scaleform::GFx::AMP::Server::OpenConnection	manual	0	AL; ECX the interface (slot +10h)
+0x0053e8c0	Scaleform::GFx::AMP::Server::CloseConnection	manual	0	none; ECX the interface (slot +14h)
+0x0053ed90	Scaleform::GFx::AMP::Server::SetState [descriptive]	manual	8	none; ECX the object, (the new state flags, bool: send the state)
+0x0053d040	Scaleform::GFx::AMP::Server::SetListeningPort	manual	4	none; ECX the interface (slot +64h)
+0x00540cd0	Scaleform::GFx::AMP::Server::IsEnabled	manual	0	AL: the state's flag 2 (disabled) is clear; ECX the interface (slot +38h). The null server's: no
+0x0053c900	Scaleform::GFx::AMP::Server::IsProfiling [descriptive]	manual	0	AL: the flag at interface+1F0h, which AdvanceFrame sets from IsValidConnection; slot +40h, asked by every timed scope (0x2B886D)
+0x0053c8a0	Scaleform::GFx::AMP::Server::IsValidConnection [descriptive]	manual	0	AL; ECX the object
+0x0053f350	Scaleform::GFx::AMP::Server::CollectMovieData [descriptive]	manual	4	none; ECX the object, (the frame's profile or 0). Under the movie lock: the statistics list (object+B8h) emptied and made again, a 12-byte handle per registered movie (object+ACh)
+0x0053e510	Scaleform::GFx::AMP::Server::AddMovie	manual	4	none; ECX the interface (slot +90h), (the movie); from the movie's constructor 0x52068D after IsEnabled
+0x0053ee60	Scaleform::GFx::AMP::Server::RemoveMovie	manual	4	none; ECX the interface (slot +94h), (the movie)
+0x0053cd10	Scaleform::GFx::AMP::Server::FindMovieByHeap	manual	8	AL: found; (the heap, where the movie goes, a reference added). Slot +98h; the null server's: no, nothing written
+0x005b1ae0	Scaleform::GFx::AMP::ThreadMgr::ThreadMgr	manual	28	EAX: this (ECX)
+0x005b12f0	Scaleform::GFx::AMP::ThreadMgr::InitAmp	manual	16	AL
+0x00570a70	Scaleform::GFx::AMP::ViewStats::ViewStats	manual	0	EAX: this (ECX), 0x120 bytes
+0x002b8850	Scaleform::AmpFunctionTimer::AmpFunctionTimer [descriptive]	manual	16	EAX: this (ECX); (the statistics or 0, the name, the level, a number). Keeps the statistics only when IsProfiling and GetProfileLevel (slot +50h) is at least the level; reads the clock (0x52B5F0) only then
+0x007991a0	Scaleform::GFx::AS3::MemoryContextImpl::HeapLimit::OnExceedLimit [descriptive]	manual	4	(the heap); the collection is the same with the movie FindMovieByHeap gives (0x7991E3) and without one (0x799254), but for its timing scope's statistics
+0x002cbb50	survarium::pvp_match_core_cook::pvp_match_core_cook	manual	0	EAX the cook: the static 0x9261E38 (game::game makes it once, 0x1E99AE, guard bit 2000h of 0xA2B4090), its room the 7000000h bytes of .data before it (+24h the base 0x2261E38 at 0x2CBBAD, +28h the bytes at 0x2CBBB7), registered with register_cook 0x102D10
+0x000e8dc0	vostok::memory::calculate_desirable_resource_arenas	manual	0	EDX:EAX the resource arenas' bytes: the useful memory (physical, the page file) and the address space (stats +40h..) each less the kernel's, "engine(fixed)" and the video share, the smaller of the two (0.10b memory_win.cpp; CHECK_OR_EXIT "Not enough memory" when the minimum does not fit); called twice by platform::allocate_arenas (0xE99C6 before the arenas are reserved, then with the detected video memory)
+0x000e2280	vostok::buffer_vector<vostok::memory::platform::region>::push_back	manual	0	copies the 10h-byte region at EDI to the vector ESI's end and moves the end; a full vector asserts (0xE2284)
+0x001ed900	survarium::scaleform_movie_cook::translate_query	manual	4	none; the cook's vtable (0x9FAD30) +1Ch, called for every query of class 203h (query_result::translate_query_if_needed 0xF0036: the cook's reuse +0Ch is 0, so no query is answered with a movie that exists): asks for the file's raw data with on_raw_data_loaded (0x1EDA40) as its callback, which makes a new 110h resource and a new movie (flash_factory::build_movie 0x2AEAB0) on the cook's thread (+14h, the thread that made the cook)
+0x001ed9c0	survarium::scaleform_movie_cook::delete_resource	manual	4	none; the cook's vtable (0x9FAD30) +20h, reached from unmanaged_intrusive_base::destroy when a flash movie resource's count (+0D0h) is 0 (0xFAE26, the cook's flags +18h are 8). The resource's movie block (+108h, build_movie's): its MovieDef (+0), Movie (+4) and display handle (+8) are set to 0 without a release (0x1ED9CE..0x1ED9DB), the block freed (operator delete), then the resource's destructor and memory. The GFx Movie and MovieDef stay: Scaleform's heaps MovieView and MovieData of the file are not freed. Scaleform::GFx::Movie::Release (0x511730) has three callers, none the game's (0x54C05D MovieDefImpl::CreateInstance, 0x799207 and 0x79923B the AS3 collector)
+0x002aeab0	survarium::flash_factory::build_movie	manual	12	EAX: a new 1Ch block (operator new): +0 the MovieDef (Loader::CreateMovie 0x5057B0 with the file's name), +4 the Movie (the def's vtable +60h), +8 the Movie's vtable +64h result (its display handle), +0Ch and +10h the viewport's size (written by 0x2AF400). A flash movie resource keeps it at +108h
+0x0021e9b0	survarium::login_menu::login_menu	manual	0	EAX: the menu (ESI); +0F8h and +0FCh 0, then query_resources (0x21EA0C). One caller: 0x1EC154, the game's start
+0x0021ec20	survarium::login_menu::query_resources	manual	4	none; one query of six (0x21ED9E): game_scene (64h), game_scene_view (65h), sound_scene (26h), login_menu.swf and cursor.swf (203h) and the EULA text, answered by on_resources_ready (0x28D330). One caller: the constructor (0x21EA0C)
+0x0028d330	survarium::login_menu::on_resources_ready	manual	4	none; the answers to +4 (scene), +8 (scene view), +94h (sound scene), +0F8h (the login movie) and +0FCh (its cursor movie), each replacing and releasing what was there; the external handler made and given to the login movie; both movies shown (base_game_scene::show_movie 0x28D875, 0x28D8A0); the texts and the EULA handed to root.set_localization_data; then game+5869h := 1 and, when game+586Ah is set (lobby_menu::on_render_scenes_ready 0x221C24 came first), game::create_network_client (0x28DB8B). Written to run once: a second run makes a second scene, scene view and sound scene, and where +586Ah is set a second network client
+0x0021eb20	survarium::login_menu::on_deactivate	manual	0	none; +0D4h := 0, the camera director (+98h) told, the input handler (+0ECh) unregistered. Both movies stay (+0F8h, +0FCh) and stay in the scene view's list
+0x0021ee10	survarium::login_menu::clear_resources	manual	0	none; the menu's vtable (0xA0035C) +28h: renderer::hide_movie for the login movie (+0F8h) and for its cursor movie (+0FCh), each only when set; the pointers stay (the destructor 0x21EA40 releases them, each only when set). Its one caller is game::clear_resources (0x1ED093, the exit), before the active scene's on_deactivate (0x1ED0BF). A second call with the pointers kept would take off a movie the scene view does not hold (the erase past the list, exe+0x14EE8D)
+0x00243cb0	survarium::weapon::set_movable_static	manual	0	void; writes 1 to the movable byte (+115h) of the weapon's model instances: [[weapon+1808h]+108h]+108h and [[weapon+1808h]+10Ch]+108h when set, [[weapon+1810h]+108h] (0x243CE4, 0x243D1B, 0x243D2D); the game thread's, from on_show 0x243F6A
+0x001523e0	vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::single_size_buffer_allocator [descriptive]	manual	4	EAX: the allocator; its buffer kept at +2Ch, 8000h slots at +28h, none in use (+24h), every 24h-byte slot chained onto the free list (+20h) in ascending order, the last one's link 0 (0x152410); its one call the scene's constructor (0x14F52D: the allocator scene +118h, the buffer scene +148h)
+0x00156f40	vostok::memory::single_threading_single_size_allocator_policy<vostok::memory::single_size_buffer_allocator<36,vostok::threading::single_threading_policy>::node>::allocate	manual	0	EAX: the free list's first slot, the head moved to its link; an empty list: the out-of-memory assertion, then 0. Its two calls are gather_streamable_textures' (0x1551BC, 0x1552A2), which count the slot in use (+24h) whatever it got
+0x001536b0	vostok::buffer_vector<vostok::render::streamable_texture_info>::destroy(iterator, iterator const&) [descriptive]	manual	0	none: each 148h-byte texture's reference (+114h) released; its list of records (+110h) is not touched, nor the records' pool
+0x001536f0	vostok::buffer_vector<vostok::render::requested_streamable_texture>::destroy(iterator, iterator const&) [descriptive]	manual	0	none: each 118h-byte entry's texture reference (+110h) released
+0x00153ea0	vostok::render::remove_texture_predicate::operator()	manual	0	AL: 1 for a texture to erase (its resource's +8 set and either its only reference the vector's or no record listed), each of its records then pushed on the pool's free list and the pool's count lowered (0x153ED0..0x153EDD); else 0
+0x00157270	stlp_std::find_if<vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	manual	0	EAX: the first texture the predicate takes (its records freed, 0x157392), or the last; the predicate inlined for the first of each four (0x1572A0), called for the rest (0x153EA0)
+0x001568b0	stlp_std::remove_copy_if<vostok::render::streamable_texture_info *,vostok::render::streamable_texture_info *,vostok::render::remove_texture_predicate> [descriptive]	manual	0	EAX: the destination's end: each texture the predicate (inlined) does not take copied down (0x156E40), the taken ones' records freed (0x1568F0)
+0x00153ef0	vostok::render::scene::clear_streaming [descriptive]	manual	0	none: after process_pending_remove_texture_instances it empties the proxies' vector (+2A2188h), the requests' (+98054Ch), +120148h, the loaded textures' (+210170h), the streamable textures' (+126158h) and the in-flight ones' (+1CA164h), each texture reference released; the records still listed and the proxies are not freed, the records' pool (+138h, +13Ch) not touched
+0x005225a0	Scaleform::Render::ImageSource::IsDecodeOnlyImageCompatible	manual	4	AL: whether the image keeps its compressed bytes and is decoded when its texture is made. No (0x5225DF) with a texture manager whose caps (GetTextureUseCaps, +0Ch) hold the use's map bits (C0h) and InitOnly (100h) and that has no texture cache (+20h); else whether the use has no map bit (0x5225E5). Slot +38h of every image source's vtable
+0x00524e90	Scaleform::Render::ImageSource::CreateCompatibleImage	manual	4	EAX: the image. A TextureImage made at once when the manager's caps allow and CanCreateTextureCurrentThread (0x524F36); else a RawImage (RawImage::Create 0x524FFF, the use with InitOnly when the caps allow) the source is decoded into whole (its Decode, +20h, with CopyScanlineDefault 0x521E10, 0x525065)
+0x0050b9c0	Scaleform::Render::JPEG::ImageSource::CreateCompatibleImage	manual	4	EAX: the image: a JPEG::MemoryBufferImage (0x50BA49, 0x50BAC8) when IsDecodeOnlyImageCompatible, else the base's (0x524E90)
+0x0050b6b0	Scaleform::Render::WrapperImageSource::CreateCompatibleImage	manual	4	EAX: the image: the wrapped image itself (+8, a reference added) when IsDecodeOnlyImageCompatible, else the base's (0x524E90), a RawImage the wrapped image is decoded into (WrapperImageSource::Decode 0x50B6A0)
+0x0059c670	Scaleform::GFx::ZlibImageSource::CreateCompatibleImage	manual	4	EAX: the image: a MemoryBufferZlibImage (0x59C6FC) when IsDecodeOnlyImageCompatible, else the base's (0x524E90)
+0x0059bf50	Scaleform::GFx::ZlibImageSource::ZlibImageSource	manual	32	EAX: this (ECX): a FileImageSource (0x5605E0) with the zlib support (+38h), the colour table's size (+3Ch) and the bitmap's format (+40h)
+0x0059bff0	Scaleform::GFx::ZlibImageSource::Decode	manual	12	AL; (the ImageData to fill, the scanline copy, its argument): ZlibDecodeHelper 0x59BED0 over the source's file, with its format (+8), size (+0Ch), bitmap format (+40h) and colour table size (+3Ch)
+0x0059bed0	Scaleform::GFx::ZlibDecodeHelper	manual	0	AL; cdecl with EAX and ECX too: the one decoder of a DefineBitsLossless bitmap, by its bitmap format (colour mapped 0x59B610, with alpha 0x59B7E0, RGB16 0x59BA60, RGB24 0x59BBD0, RGBA 0x59BCB0); called by ZlibImageSource::Decode (0x59C042) and MemoryBufferZlibImage::Decode (0x59C389)
+0x0059c580	Scaleform::GFx::MemoryBufferZlibImage::MemoryBufferZlibImage	manual	44	EAX: this (ECX): a Render::MemoryBufferImage (0x5606B0, the tag's bytes copied) with the source's zlib support (+38h), colour table size (+3Ch) and bitmap format (+40h)
+0x0059c320	Scaleform::GFx::MemoryBufferZlibImage::Decode	manual	12	AL; (the ImageData to fill, the scanline copy, its argument): ZlibDecodeHelper 0x59BED0 over a MemoryFile of the image's own bytes (+24h, +28h), with its format (+14h), size (+18h), bitmap format (+40h) and colour table size (+3Ch)
+0x0059c3e0	Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::MemoryBufferJpegImageWithZlibAlphas	manual	36	EAX: this (ECX): an ImageDelegate over the JPEG reader's memory buffer image of the tag's bytes (the reader's +20h, CreateMemoryBufferImage 0x50BB00, at 0x59C48C), with the zlib support (+18h), the reader (+1Ch) and where the alphas start (+20h)
+0x0059c2b0	Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::Decode	manual	12	AL; (the ImageData to fill, the scanline copy, its argument): JpegAlphaDecodeHelper 0x59C070 over the inner image's bytes. The one decoder of a DefineBitsJPEG3 bitmap: into a RawImage when the movie loads (WrapperImageSource::Decode 0x50B6A0), or into the texture when it is made
+0x0059c070	Scaleform::GFx::JpegAlphaDecodeHelper	manual	0	AL; cdecl: (the image's format, the JPEG input, the alphas' bytes, their size, the ImageData, the scanline copy, its argument). Its scanline buffer converts to the image's format (Params 0x59B410), not to the destination's
+0x0050b7c0	Scaleform::Render::JPEG::MemoryBufferImage::MemoryBufferImage	manual	36	EAX: this (ECX): a Render::MemoryBufferImage (0x5606B0) with an object given it at +38h (a reference added; its +8, +0Ch the JPEG header data Decode 0x50B4A1 starts from), a flag in the low bit
+0x0050b930	Scaleform::Render::JPEG::MemoryBufferImage::MemoryBufferImage	manual	36	EAX: this (ECX): the same without tables (+38h the flag alone)
+0x005606b0	Scaleform::Render::MemoryBufferImage::MemoryBufferImage	manual	32	EAX: this (ECX); (format, size, use, update sync, file, position (64 bits), length). Reads the length (0: to the file's end) from the file at the position into its own array (+24h data, +28h size; Read, the file's +28h, at 0x5607A2) and copies the file's path (+30h): the image keeps no file. Format 0 when the read is short
+0x0050bb00	Scaleform::Render::JPEG::FileReader::CreateMemoryBufferImage	manual	20	EAX: a JPEG::MemoryBufferImage of the file's bytes, in the arguments' heap; the reader's vtable (0x8BD910) +20h
+0x0050b750	Scaleform::Render::JPEG::FileReader::CreateWrapperImageSource	manual	4	EAX: a JPEG::WrapperImageSource (vtable 0x8BD8D0) over the image, 0 when its header does not read; the reader's vtable +24h
+0x00522f00	Scaleform::Render::RawImage::Decode	manual	12	AL; (the ImageData to fill, the scanline copy, its argument): each of its own rows handed to the copy as it was stored (0x52333B, 0x5233E3), or planes copied whole for a compressed format
+0x00521e30	Scaleform::Render::RawImage::freeData	manual	0	none; ECX the image: each plane's data freed (the global heap's +30h) and its pointer cleared
+0x00522620	Scaleform::Render::TextureManager::postCreateTexture	manual	8	EAX: the texture or 0; (the texture, its use). Initializes it on the render thread, or queues it and waits (0x5226B8..0x5226EC). With InitOnly (100h) in the use it frees its RawImage's pixels (0x52270E) and forgets the image (+14h)
+0x002be100	Scaleform::Render::D3D1x::TextureManager::GetTextureUseCaps	manual	4	EAX: InitOnly and Update (110h) for a compressed format, with PartialUpdate and GenMipmaps (132h) else; 0 for a format it has no texture format for; MapRenderThread (80h) when it can map one. Slot +0Ch
+0x002be420	Scaleform::Render::TextureManager::CanCreateTextureCurrentThread	manual	0	AL: 1 when the manager has no render thread id (+18h 0) or this thread is it (Scaleform::GetCurrentThreadId 0x50DA80), else 0. Slot +1Ch of the base's and the D3D1x manager's vtables
+0x0050a450	Scaleform::GFx::ImageCreator::ImageCreator	manual	4	EAX: this (ECX); (the texture manager, kept at +0Ch with a reference)
+0x0050a400	Scaleform::GFx::ImageCreator::CreateImage	manual	8	EAX: the image; (the ImageCreateInfo, the image source). Makes the ImageCreateArgs (the info's use +8 and heap +4, its own texture manager, format A8 for a font texture) and asks the source's CreateCompatibleImage (+3Ch). Slot +10h
+0x0056b4a0	Scaleform::GFx::LoadProcess::AddImageResource	manual	8	none; (the resource id, the image source). With the loader's image creator (and no LoadKeepBindData, flags 80h) the image is made at once (0x56B558): the info's use 1 (Wrap), its heap the movie's data heap, resource use Bitmap
+0x00535d00	Scaleform::GFx::GFx_DefineBitsLossless2Loader	manual	8	none; (the load process, the tag): tags 20 and 36, a ZlibImageSource (0x59BF50) to AddImageResource (0x536123)
+0x00535ac0	Scaleform::GFx::GFx_DefineBitsJpeg3Loader	manual	8	none; (the load process, the tag): tags 35 and 90, always a MemoryBufferJpegImageWithZlibAlphas of the tag's bytes (0x535CA5) in the JPEG reader's wrapper source (0x535CB8) to AddImageResource (0x535CE0)
+0x005523d0	Scaleform::GFx::MovieDataDef::MovieDataDef	manual	24	EAX: this (ECX). Makes the movie's data heap, named MovieData "<the file's short name>" (0x55243C..0x5524AA), and its LoadTaskData in it
+0x0050c600	Scaleform::Render::FileImageSource::GetSize	manual	4	EAX: the ImageSize written (the hidden result pointer): the source's +0Ch, +10h
+0x0050b670	Scaleform::Render::WrapperImageSource::GetSize	manual	4	EAX: the ImageSize written: the wrapped image's (+8, its GetSize +14h)
+0x002ae5b0	survarium::vostok_file_opener::OpenFile	manual	12	EAX: the file: a Scaleform::MemoryFile over the movie's bytes the engine parked (the opener's +0Ch, +10h: 0xAA1DC8, 0xAA1DCC, set by flash_factory::build_movie for its CreateMovie alone, 0x2AEB1D..0x2AEB65), no copy; without them the base's OpenFile. Vtable 0xA0D554 +4
+0x0050b2e0	Scaleform::Render::JPEG::ImageSource::ReadHeader	manual	0	AL; ECX the source. Makes libjpeg's input (kept at +38h for its Decode) and reads the size: from valid JPEG tables (+3Ch: CreateSwfJpeg2HeaderOnly 0x50ADD0 of them, the file as its data, then the input's start, 0x50B2F8..0x50B33B), else by the flag +40h: with it CreateSwfJpeg2HeaderOnly of the file and its start (0x50B359), without it CreateInput (0x50B34F)
+0x0050b3a0	Scaleform::Render::JPEG::ImageSource::Decode	manual	12	AL; (the ImageData to fill, the scanline copy, its argument): DecodeHelper 0x50ABE0 with the input ReadHeader made (+38h, taken), else a new CreateInput of the file
+0x0050b400	Scaleform::Render::JPEG::MemoryBufferImage::Decode	manual	12	AL; (the ImageData to fill, the scanline copy, its argument): a MemoryFile (0x50B1D0) of the image's own bytes named by its file's path, which must not be empty; libjpeg's input from the tables object (+38h's pointer: 0x50B4A1) or CreateSwfJpeg2HeaderOnly of the file (0x50B430), its start, DecodeHelper 0x50ABE0 with the image's format
+0x0050abe0	Scaleform::Render::JPEG::DecodeHelper	manual	0	AL; cdecl with EDI the input: (the image's format, the ImageData, the scanline copy, its argument). The one decoder of a JPEG tag's pixels: ImageSource::Decode (0x50B3EA) and MemoryBufferImage::Decode (0x50B45D)
+0x0050b0f0	Scaleform::Render::JPEG::FileReader::CreateInput	manual	4	EAX: libjpeg's input of the file (a 0x320-byte JPEGInputImpl_jpeglib, 0x50AEA0), 0 on an error; the reader's vtable +28h
+0x0050b160	Scaleform::Render::JPEG::FileReader::CreateSwfJpeg2HeaderOnly	manual	4	EAX: libjpeg's input of the file, its image not started (0x50AF30; the caller starts it, the input's +8), 0 on an error
+0x0050add0	Scaleform::Render::JPEG::FileReader::CreateSwfJpeg2HeaderOnly	manual	8	EAX: libjpeg's input of a tables buffer (bytes, size; 0x50A860), 0 on an error; the reader's vtable +2Ch
+0x0050b520	Scaleform::Render::JPEG::FileReader::CreateImageSource	manual	24	EAX: a JPEG::ImageSource of the file with its header read, 0 when it does not read; (file, ImageCreateArgs, tables object or 0, length (64 bits), the flag ReadHeader reads). The reader's vtable +1Ch
+0x005357b0	Scaleform::GFx::GFx_DefineBitsJpegLoader	manual	8	none; (the load process, the tag): tag 6, the JPEG reader's CreateImageSource with the movie's JPEG tables (the process's +2F0h, 0x5358CE) or none (0x535921), the flag 0, to AddImageResource (0x53593D)
+0x00535960	Scaleform::GFx::GFx_DefineBitsJpeg2Loader	manual	8	none; (the load process, the tag): tag 21, the JPEG reader's CreateImageSource without tables, the flag 1 (0x535A83), to AddImageResource (0x535A9C)
+0x00537260	Scaleform::GFx::GFx_JpegTablesLoader	manual	8	none; (the load process, the tag): tag 8; an empty tag makes no tables object (0x5372C1)
+0x0050b1d0	Scaleform::MemoryFile::MemoryFile	manual	12	EAX: this (ECX); (the path, a String; the bytes; their size). Valid only with a path that is not empty, bytes and a size (0x50B20E)
+0x002aee70	Scaleform::MemoryFile::MemoryFile	manual	12	EAX: this (ECX); (the path, a C string; the bytes; their size), no copy of the bytes. Valid with a path pointer, bytes and a size
+0x00521e90	Scaleform::Render::TextureManager::precreateTexture	manual	12	EAX: the texture format or 0; (the image format, the use, the image or 0). Refuses an image of another format, and one of type 0 (ImageBase) without InitOnly (100h) in the use (0x521EC1): a RawImage is type 2, a memory buffer image 1
+0x00560830	Scaleform::Render::MemoryBufferImage::GetTexture	manual	4	EAX: its texture for the manager, made the first time (the manager's CreateTexture, +4: its format, 1 level, its size and use, itself as the image to decode, 0x56087E)
+0x005242e0	Scaleform::Render::RawImage::GetTexture	manual	4	EAX: its texture for the manager, made the first time (CreateTexture with its use without the map bits, itself as the image, 0x524362)
+0x0059c4f0	Scaleform::GFx::MemoryBufferJpegImageWithZlibAlphas::GetTexture	manual	4	EAX: its texture for the manager, made the first time (CreateTexture with its format, size and use, itself as the image to decode, 0x59C55C)
+0x002bdf40	Scaleform::Render::D3D1x::TextureManager::CreateTexture	manual	24	EAX: the texture or 0; (format, levels, size, use, image, a manager's locks). precreateTexture, a D3D1x::Texture (0x2BC640), then postCreateTexture on the render thread (0x2BE018) or the queued way
+0x00067caa	_make_words	manual	0	EAX (allocated codewords or null if rejected)
+0x000681af	vorbis_book_init_decode	manual	0	EAX (0 on success, -1 if rejected)
+0x008260f0	_CIpow	manual	0	ST0: base to the power of exponent
+0x00828550	_CIpow_sse2 [descriptive]	manual	0	ST0: base to the power of exponent
+0x00828569	__libm_sse2_pow [descriptive]	manual	0	ST0: base to the power of exponent
+0x003453f0	ogg_page_checksum_set	manual	0	void
+0x003455c0	ogg_sync_pageseek	manual	0	EAX: bytes consumed, zero for more data or negative skipped bytes
+0x00065f40	vostok::sound::ogg_utils::seek_callback	manual	0	EAX: zero
+0x00065fd0	vostok::sound::ogg_utils::read_callback	manual	0	EAX: elements copied (0x6609C)
+0x000660b0	vostok::sound::ogg_utils::tell_callback	manual	0	EAX: offset (0x660B4)

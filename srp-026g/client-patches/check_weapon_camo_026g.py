@@ -368,6 +368,9 @@ def own_camouflage(exe, bake_name, layer_name, kind):
     0x12E12B, 0x12E158 and 0x12E25A: where it stopped and the machine there."""
     run = Run(exe)
     emu = run.emu
+    # The character path takes the own-layer cache lock. The mapped PE
+    # has no Windows loader to resolve GetCurrentThreadId.
+    run.word(0x870118, run.alloc(bytes.fromhex("b801000000c3")))
     for at in (BAKE_OWN, BAKE_NAMED, BAKE_NO_LAYER):
         emu.hook_add(UC_HOOK_CODE, lambda e, a, s, u: e.emu_stop(), begin=at, end=at)
     parameters = run.alloc(b"\0" * BAKE_PARAMETERS_SIZE)
@@ -478,8 +481,8 @@ def main():
             say(allocator == ALLOCATOR and parent == 0 and flag == 1, f"{title} #{i}: the game's allocator, no parent, 1")
             bake_done = fobj[2]
             say(fobj[0] == BIND_MANAGER | 1 and fobj[1] == 0 and fobj[3] == 0 and fobj[4] == p
-                and run.section_name(bake_done) == ".srpw",
-                f"{title} #{i}: the function: bind's manager | 1, bake_done in .srpw, 0, P")
+                and run.section_name(bake_done) == ".srpc" and bake_done >= base.weapon_camo_va(late_join),
+                f"{title} #{i}: the function: bind's manager | 1, bake_done in .srpw (.srpc's last three pages), 0, P")
             say(names == {"diffuse": camo, "normal": "", "fresnel": "", "smoothness": camo + "_smap",
                           "name": baked_name(model_path, i, scale,
                                              [None, None, (IDENTITY, [camo, "", "", camo + "_smap"])])},

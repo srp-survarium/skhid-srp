@@ -140,39 +140,49 @@ is bought); the slider may still lower a pocket.
   all the pocket holds of the item (`LocalPaperDoll.pocketUnits`: `PlayerInfo.pocketUnits`, at most
   the stack owned). Never more than owned: `move_items` buys what a move asks for beyond the stack
   (the ammo window's way), and a put must not spend silver.
-- **A full pocket follows its size** (the server, `KitLayout::followed`): a pocket holding all its
-  kit's layout let it hold of its item holds all the new layout does, as far as the units owned go.
+- **A pocket follows its size** (the server, `KitLayout::followed`, the rule `followed_capacity`
+  that the ammo bags share): a pocket the new layout makes larger for its item holds all the new
+  layout does, full before or not, as far as the units owned go; a smaller one holds at most its
+  size (the owner, 2026-12-06, asked whether pockets fill as the ammunition does: "yes same").
+  Until then only a full pocket grew.
   - gear put on in a move request (`Account::keep_to_layout_after`): only pockets the request left
     as they were. A pocket the request itself set (the slider, the ammo window, the exe's trim) gets
     what it asked for, held to the layout;
   - a skill taken (`Account::change_skills`): every kit, and every preset (a preset's units are held
     to the stack when it is put on);
   - units bought or won (`Account::stack_grew`): a pocket that carried all the units owned carries
-    the new ones too, up to its size.
-- **A lowered pocket stays:** fewer units than the pocket holds, with more owned, is the player's
-  choice, and nothing raises it. Nothing is stored for it: "full" is read off the kit at each
-  change. So two cases count as full where the player lowered the pocket:
-  - lowered to exactly what a smaller layout holds, when the layout grows again (2 medkits in a
-    pocket of 4, the vest off: a pocket of 2, full; the vest on: 4);
-  - lowered to 2, the stack then down to those 2 (used, sold), and more bought: the pocket
-    carried all that was owned, so it takes the new units.
+    the new ones too, up to its size;
+  - a modification chosen or upgraded onto gear a kit wears (`Account::change_item`): every kit
+    wearing it, from the layout it had before the change, as if the piece were put on (the ammo bag
+    a body armour rolls, [built-in-bonuses.md](built-in-bonuses.md)). The lobby is sent the account
+    after a choice too: the exe shows a kit's bags, pockets and weight again only with it
+    (`on_profile_changed` 0x222330); `83 46 08` alone changes its copies of the item.
+- **A lowered pocket stays while its size does:** fewer units than the pocket holds, with more
+  owned, is the player's choice, and nothing raises it until the pocket is made larger (gear, a
+  roll, a skill), which fills it. Units bought raise it only when it carried all that was owned
+  (lowered to 2, the stack then down to those 2, and more bought: it takes the new units).
 - **Not followed** (the kit keeps its counts until the player changes it):
-  - a modification crafted onto gear the kit already wears that makes its pockets or ammo bags
-    larger (no move request, and both layouts are read after the change);
   - ammunition and the presets' pockets after a purchase (`stack_grew` is the kits' pockets').
 - **Ammo** (the owner: "all items scale", "including ammo!"; asked: the player's split is kept):
   the ammunition slots (8, 9, 11, 12, 19..22) share the kit's ammo bags (KitLayout's ammo_bags: the
   player's 3, the worn items' ammo_bags_modifier and the skills' modifier 16), a clip taking its
-  item's required_bags. When gear or a skill adds bags and the kit's ammunition took all the bags
-  it had, each slot's bags grow in proportion, in whole clips (2 bags and 1 of 3: 3 and 2 of 5);
-  the bags the rounding leaves go to the slots that lost most by it (KitLayout::spread_ammo).
-  - ammunition that left a bag free is the player's choice and stays;
+  item's required_bags. The bags follow the pockets' rule (`followed_capacity`, their count the
+  capacity, the bags the ammunition takes what is held): when gear, a skill or a rolled bag adds
+  bags, the kit's ammunition fills all of them, whether its bags were full or not (the owner,
+  2026-12-06: "it shouldn't just trim, it should also grow"): each slot's bags grow in proportion, in whole clips (2 bags and 1 of 3: 3
+  and 2 of 5; 1 and 1 of 3: 3 and 2 of 5); the bags the rounding leaves go to the slots that lost
+  most by it (KitLayout::spread_ammo). Before 2026-12-06 only ammunition that took every bag grew.
+  - with the bags as they were, ammunition that leaves a bag free is the player's choice and
+    stays (a pocket lowered with the slider stays too);
   - a move request that sets an ammunition slot itself (the ammo window, a weapon put on: the
-    exe's own fill) gets what it asked for;
+    exe's own fill) gets what it asked for, held to the bags;
   - at most the rounds owned; nothing is bought. One stack in two ammunition slots: the two are
     not raised past the stack together (`Account::shared_stack_over`; a match hands out each
     slot's count);
-  - the server takes no ammunition off when bags are taken away: it did not before either.
+  - bags taken away (gear off or sold, a skill dropped, a rolled bag rolled away): ammunition
+    over the bags left comes down to them by the same code, in proportion, in whole clips, as a
+    pocket comes down to its size (the owner, 2026-12-06: "should be trimmed", "the same code
+    should run"). Before, the server took none off; the exe trimmed them on a move only.
   - Confidence: the bag count is the same sum (index 16, 0x288E4B; B = `player/ammo_bags_count`,
     0x22112B; the row's `lobby_info/ammo_bags` +1Ch): DERIVED as the pockets'. A count above the exe's would fill more rounds than the ammo window
     shows room for.

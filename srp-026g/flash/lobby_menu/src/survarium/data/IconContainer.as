@@ -33,12 +33,15 @@ package survarium.data
       private var _vertical:Boolean;
       
       private var _atStart:Boolean;
+
+      // Pixels from a cell's top to the icon's: an icon cut from the middle of a taller cell.
+      private var _inset:uint;
       
       private var _count:uint;
       
       // A sheet's icons are cut out when first asked for: a sheet holds hundreds (the camouflage
       // ones 495 each), a lobby shows a few of them, and each cut icon is a texture of its own.
-      public function IconContainer(name:String, iconW:uint, iconH:uint, sheet:IBitmapDrawable, vertical:Boolean = false, count:uint = 0, stepH:uint = 0, stepV:uint = 0, atStart:Boolean = true)
+      public function IconContainer(name:String, iconW:uint, iconH:uint, sheet:IBitmapDrawable, vertical:Boolean = false, count:uint = 0, stepH:uint = 0, stepV:uint = 0, atStart:Boolean = true, inset:uint = 0)
       {
          _ids[name] = this;
          this._sheet = sheet;
@@ -48,6 +51,7 @@ package survarium.data
          this._stepV = stepV;
          this._vertical = vertical;
          this._atStart = atStart;
+         this._inset = inset;
          columns = Math.floor(Object(sheet).width / (iconW + stepH));
          rows = Math.floor(Object(sheet).height / (iconH + stepV));
          this._count = count ? Math.min(count,rows * columns) : rows * columns;
@@ -80,7 +84,7 @@ package survarium.data
             var column:uint = this._vertical ? uint(iconID / this.rows) : iconID % this.columns;
             var row:uint = this._vertical ? iconID % this.rows : uint(iconID / this.columns);
             var offset:Matrix = new Matrix();
-            offset.translate(-(this._iconW + this._stepH) * column - (this._atStart ? this._stepH : 0),-(this._iconH + this._stepV) * row - (this._atStart ? this._stepV : 0));
+            offset.translate(-(this._iconW + this._stepH) * column - (this._atStart ? this._stepH : 0),-(this._iconH + this._stepV) * row - (this._atStart ? this._stepV : 0) - this._inset);
             icon = new BitmapData(this._iconW,this._iconH,true,0);
             icon.draw(this._sheet,offset,null,null,new Rectangle(0,0,this._iconW,this._iconH));
             this._icons[iconID] = icon;

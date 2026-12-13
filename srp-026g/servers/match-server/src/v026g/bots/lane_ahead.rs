@@ -72,7 +72,7 @@ pub struct LaneAhead<'a> {
 pub const CHEST_M: f32 = 1.3;
 
 /// The eye of a lane's camper: a standing body's that holds still and looks level over his spot ([`super::view::still_eye`],
-/// the game's bullet origin, 1.46 m measured; the old 1.6 m under `CombatTuning::live_eye` off). A held spot keeps no stance;
+/// the game's bullet origin, 1.46 m measured; the old guess was 1.6 m). A held spot keeps no stance;
 /// the spots' own lanes are cast from this same standing eye (`threat`).
 pub fn camper_eye(at: Vec3) -> Vec3 {
     super::view::still_eye(at, false)

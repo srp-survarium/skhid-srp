@@ -209,21 +209,13 @@ fn made_up_match() -> Vec<(&'static str, String)> {
             "ends Collect: no way to its goal",
         ];
         if next(60) == 0 {
-            let note = Note {
-                place: next(6) as usize,
-                time: tick,
-                text: texts[next(texts.len() as u64) as usize].to_owned(),
-            };
+            let note = Note::decision(next(6) as usize, tick, texts[next(texts.len() as u64) as usize].to_owned());
             if alive[note.place] {
                 tally.note(&note, &game);
             }
         }
         if k == 1200 && alive[1] {
-            let note = Note {
-                place: 1,
-                time: tick,
-                text: format!("throws a grenade at (30.0, 0.5, 20.0), blast at {}", tick + 4000),
-            };
+            let note = Note::decision(1, tick, format!("throws a grenade at (30.0, 0.5, 20.0), blast at {}", tick + 4000));
             tally.note(&note, &game);
         }
         // The shots the stand-in would have fired at a target this tick: lines at made-up offsets (from `k` alone,

@@ -456,7 +456,7 @@ def battery_case(original, built, check):
 
 # ---- the rung's gun (patch 279 over patch 85's machinery) -----------------------------------------
 
-FREE, QUERY, RELEASE, TYPE_ID_FN = 0x1539D0, 0xE5B60, 0xE0210, 0x205C60
+FREE, RELEASE, TYPE_ID_FN = 0x1539D0, 0xE0210, 0x205C60
 INVOKER, DISPATCH = 0x202300, 0xE5AB0
 WEAPON_VTABLE = 0xA04174
 DEACTIVATE, SET_USER, INITIALIZE, ACTIVATE, SET_OWNER = 0x244860, 0x2445E0, 0x2449E0, 0x244610, 0x243590
@@ -519,9 +519,22 @@ class Guns(Hands):
         emu.mem_write(self.imports, b"\xCC" * 0x20)
         self.word(MEMORY_IAT, self.imports)
         self.word(WRITE_IAT, self.imports + 0x10)
-        for at in (FREE, QUERY, RELEASE, TYPE_ID_FN, DISPATCH, DEACTIVATE, SET_USER, INITIALIZE, ACTIVATE,
+        for at in (FREE, RELEASE, TYPE_ID_FN, DISPATCH, DEACTIVATE, SET_USER, INITIALIZE, ACTIVATE,
                    CAN_HOLD, VT4, VT_UPDATE, VT_READY, WRITE_U8, SELECT_ANIMATIONS, 0x2DF720, self.imports, self.imports + 0x10):
             emu.hook_add(ctb.UC_HOOK_CODE, self.engine, begin=at, end=at)
+
+    def present(self, emu, address, size, user):
+        # The battery fixture already hooks query_resources. Handle the inventory
+        # query here so only one callback reads its arguments and pops the return.
+        if address == ctb.QUERY_ONE:
+            sp = emu.reg_read(ctb.UC_X86_REG_ESP)
+            callback, users = self.read(sp + 4), self.read(sp + 12)
+            assert emu.reg_read(ctb.UC_X86_REG_ECX) == 1
+            self.queries.append({"callback": bytes(emu.mem_read(callback, 0x20)),
+                                 "recipe": self.read(self.read(users) + 8)})
+            self.ret(0, 0)
+            return
+        super().present(emu, address, size, user)
 
     def engine(self, emu, address, size, user):
         sp = emu.reg_read(ctb.UC_X86_REG_ESP)
@@ -542,10 +555,6 @@ class Guns(Hands):
             self.word(entry + 8, 0xFFFF)
             self.registered_clips[ecx] = entry
             self.ret(0, 4)
-        elif address == QUERY:                             # callback, allocator, users, parent, flag
-            self.queries.append({"callback": bytes(emu.mem_read(arg(1), 0x20)),
-                                 "recipe": self.read(self.read(arg(3)) + 8)})
-            self.ret(0, 0)
         elif address in (RELEASE, TYPE_ID_FN):
             self.ret(0x1234, 0)
         elif address == DISPATCH:

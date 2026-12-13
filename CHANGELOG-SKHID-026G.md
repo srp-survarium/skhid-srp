@@ -9,6 +9,298 @@ release that made it what it is now.
 
 ---
 
+## 13 Dec, 06:10 — TODO: the owner's words (update required)
+
+<!-- Revision 96 (026g-rev96), released 2026-12-13 06:10 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3794 Self-test: the screen-extent edit (0x1590AA) is no INSTALLS row
+- TODO: #3778 Release 96: one compact resources.db, old patches retired, unused content left out, lean patches
+- TODO: #3811 build-zip: no required patch over a base of the release's own revision
+- TODO: #3815 release: cached file sizes read through the base's cache link
+- TODO: #3817 build-server-db: the release's own base needs no patches-server copy yet
+- TODO: #3818 release: the swap's check asks /patches?base=<n> over a base
+
+## 13 Dec, 00:42 — TODO: the owner's words (update required)
+
+<!-- Revision 95 (026g-rev95), released 2026-12-13 00:42 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3776 Track the six resource-porter pipelines on v0.10b
+- TODO: #3782 Patch 385: what is held in first person glows where it is drawn
+- TODO: #3781 Hand-painted paints: text reads right in the game (engine's left-handed frame)
+- TODO: #3786 PvB drops: item levels 12, 13 and 14 at 40/40/20
+- TODO: #3780 Index server item parameters once for shop, loadout and reward lookups
+- TODO: #3641 Patch 358: a config key's CRC seed without its bit-by-bit reverse
+- TODO: #3732 Patch 382 hashes archive paths four bytes at a time
+- TODO: #3735 Patch 356: a static surface's UV records two vertices at a time
+- TODO: #3736 Patch 357: the streaming factor's ratio by selection, not a full sort
+- TODO: #3741 Patch 297: the turbulence's three noise axes share each octave's lattice
+- TODO: #3777 Patch 381 builds Vorbis decoder words in one pass
+- TODO: #3779 Reuse the projected surface extent instead of calling pow(x, 1)
+- TODO: #3787 Let TAA follow idle animation with a stationary camera
+- TODO: #3788 Add five Rising Sun appearances and the Five More Minutes crab dance
+- TODO: #3791 Add the Bundeswehr 35 L backpack as a lightweight level 10 item
+- TODO: #3792 Draw first-person scope reticles once after distortion
+- TODO: #3793 Record the Bundeswehr backpack for replay compatibility
+
+## 12 Dec, 07:15 — TODO: the owner's words (update required)
+
+<!-- Revision 94 (026g-rev94), released 2026-12-12 07:15 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3637 bots: the bot refactor's Phase 2, P2.1-P2.10 (tests out of the big files, imports by name; no behaviour change)
+- TODO: #3638 Quick slot: a restoring artefact's power climbs as it comes back
+- TODO: #3112 World check harness: a stack as large as the game's thread has
+- TODO: #2955 vostok-anomalies: the modes generator's maps_dict count as its list has it
+- TODO: #2341 build-content: every item with a ui_desc has the card keys the client reads at its start
+- TODO: #3591 Shorten the engine startup CPU frequency sample
+- TODO: #3710 Sights: every reticle at the screen's centre by the game's own alignment (Kriss Vector's Walther, Remington 700's Leupold)
+- TODO: #3718 Upgrade bench: the reload parts a gun's idle parks are not drawn
+- TODO: #3727 Patch 376: no Scaleform AMP server (no per-frame step on the render thread)
+- TODO: #3728 Patch 137: the statistics' two texture pool sums only while the statistics are drawn
+- TODO: #3716 Patch 372: a world's load without the items dictionary lookup
+- TODO: #3724 The players' overlap check reads the teams and the distance first (patch 371)
+- TODO: #3726 Patch 240: the AO stage's position pass only for a frame that reads it
+- TODO: #3729 Patch 224: the opaque forward stage never copies the scene
+- TODO: #3730 Engine stacks: the task pool's threads 1 MiB, named threads keep 2 MiB (#3617)
+- TODO: #3731 Patch 355: the cook's room keeps 24 MiB; three fixed arenas made in the rest (80 MiB of address space)
+- TODO: #3745 Patch 379: the archives' file tables in the multithreaded arena
+- TODO: #3749 Patch 326: the shadow cache's question answered from the caster
+- TODO: #3751 Patch 137: clear_streaming frees the records and proxies it drops; the update finds the records in their pool
+- TODO: #3753 Add Ariadne to the ASh-12 appearances
+- TODO: #3754 Patch 378: the menus' bitmaps and the hud's minimaps decoded when first drawn
+- TODO: #3757 TOZ-34 "Lefty": a hand-painted paint (3364), and painted.py for any weapon
+- TODO: #3759 Палессе · Three animal finishes across four level 15 models
+- TODO: #3760 PKP “One Short” · An Odesa cannery on the night shift
+- TODO: #3761 Five raven appearances and First Tide for six level 15 models
+- TODO: #3762 Рэшта · Small Change for the NeoStead 2000
+- TODO: #3763 bot-map-keys: re-recorded; #3576 moved tactics.rs's tests out (pure move), which moves SRC_TACTICS, no built tactics change
+- TODO: #3764 After Hours · The Last Bar, Route Zero and On Hold
+- TODO: #3747 re-kit: the login menu's movies and the movie cook's delete
+- TODO: #3767 VSS "Firebird": a hand-painted paint (3390) with a glow
+- TODO: #3639 resources-db: CRC-32 of archive files with crc32fast
+- TODO: #3640 resources-db: index an archive's files with one tree descent each
+- TODO: #3737 Replays: one pass to the clock note, key frame offsets taken while writing
+- TODO: #3738 mapdata: read map geometry straight from its packed records
+- TODO: #3742 bots: build the route index from each table's sorted runs
+- TODO: #3740 Maps and modes: the lobby names and draws them from data, no maps_dict counts
+- TODO: #3739 mapdata: write built arrays in batches, digest whole words
+- TODO: #3743 bots: ordered slab tests for sight rays that cannot meet a NaN
+- TODO: #3765 The Ferryman's Toll · A TOZ-34 appearance with a moonlit river
+- TODO: #3771 Speed up resource listings and cut packing memory by a third
+- TODO: #3733 Patch 360: renderer::sort_models in the same order, its keys read once, no call per compare (#3622)
+- TODO: #3772 Reuse archive index memory during client startup
+- TODO: #3770 Self-test: patch 355's cook room size is a deliberate game write
+
+## 11 Dec, 15:28 — TODO: the owner's words (update required)
+
+<!-- Revision 93 (026g-rev93), released 2026-12-11 15:28 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3543 Patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)
+- TODO: #3544 Quick-key checks: run the game's own bindings and walk (hold-keys, quick-slot-activity)
+- TODO: #3550 Patch 70: a baked texture is never streamed from a file that is not there
+- TODO: #3509 Remove capture_rig.py, a stray copy of capture.py from #3493
+- TODO: #3553 Wiki formulas: no "null" in a card's result (Fall, Overdose, Zones)
+- TODO: #3541 bots: refactor Phase 1, one mode seam (ModeRules, has_homes split, mode keys, HUD ledger; no behaviour change)
+- TODO: #3507 Patch 349: Reduce input lag with either renderer (0.69d0's Minimize input lag)
+- TODO: #3545 Patch 326 notes: stack depth, replay equality and timing
+- TODO: #3555 capture: the test's waiting pose has its burst step (the patches crate's tests compile again)
+- TODO: #3551 A resync's clock margin is its line's own, not 100 ms for every line
+- TODO: #3556 bots: the goal check's crossing test keeps its walk with the zones on all match shut, per start region
+- TODO: #3554 Antialiasing: the "2xTAA" choice is named "TAA"
+- TODO: #3552 Fast captures: session games, rests ended by events, the runner's capture class
+- TODO: #3547 Design note: clocks stay synchronous; a late input is bound by its game's own line
+- TODO: #3546 re-kit: the tracer slot of the bullet manager's engine (0.26g); 0.69's clock steering, controller tick and melee hit
+- TODO: #3558 Late inputs measured against a bound, not acted on
+- TODO: #3563 Settings: Reduce input lag with either renderer, a row of the Graphics tab
+- TODO: #3561 Patch 351: an own input after a long frame goes on the current tick and is sent
+- TODO: #3565 No vignette on match maps: the shade at the top of the picture no longer moves over the walls
+- TODO: #3562 Note: resyncs after line loss, and a history deep enough to put a game right
+- TODO: #3564 Patch 353: a game keeps 21 states of its world, a second, not 11
+- TODO: #3566 Patch 354: a late relay is played at its tick while the game keeps a state before it
+- TODO: #3567 VSSK Vychlop: penetration 0.72, VPS x1.1 (VPS as armour took it before the armour rolls were lowered)
+- TODO: #3578 The PT's bonuses on its card; Alt with the kit's round
+- TODO: #3580 Weapons roll stopping power +12/+15/+18 %; the formulas page shows what it does
+- TODO: #3579 12.7x54 PT: chambering speed +50 %, muzzle speed 540 m/s
+- TODO: #3582 Pierces row with the weapon's wall penetration roll, computed by the lobby
+- TODO: #3430 Bot maps: a query's parts and faces in the order of their content, not the trees'
+- TODO: #3583 bots: a route search's open list comes from a thread-local pool, cleared, and goes back when the search ends
+- TODO: #3584 Add optional 3D supersampling with native-resolution HUD
+- TODO: #3585 mapdata: built-keys.tsv re-recorded (#3521, #3535 and #3556 move SRC_TACTICS with match-time code; no built tactics file changes)
+- TODO: #3586 Read packed animation fields in contiguous windows
+- TODO: #3587 Port Close Combat for Free for All with 50 spawn points
+- TODO: #3588 Supply the Close Combat overhead render for the release website
+- TODO: #3589 M4A1 adds 0.7 dispersion per shot
+- TODO: #3435 Bot maps: memo jobs keyed by what they read (read-set keys)
+- TODO: #3592 simulation_changes: one next row
+- TODO: #3621 Revert #3430 and #3435 for release 93 (re-merged after it)
+
+## 11 Dec, 06:01 — TODO: the owner's words (update required)
+
+<!-- Revision 92 (026g-rev92), released 2026-12-11 06:01 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3514 temporal-aa@7: what is drawn over the world without depth is not smeared
+- TODO: #3517 SOCOM 16: hip-fire spread as the Vychlop's (multiplier 4)
+- TODO: #3518 SOCOM 16: recoil as the SCAR-H's
+- TODO: #3516 Camouflage atlas: real names and Ivan's pictures for 42 camouflages (camo-atlas@16)
+- TODO: #3519 Wiki: the formulas page's last six cards fill again; item lists in proportion; the calculator's open list is opaque
+- TODO: #3520 temporal-aa@8: 2xTAA as sharp as revision 90, still steady in motion
+- TODO: #3521 Bots: goal loops, Cut searches, stuck walk links, human lanes (bot-fix branch into main)
+- TODO: #3522 build-content: the SOCOM 16's hip-fire factor may be a float, as the M4A1's
+- TODO: #3533 bots tests: the collect scenario checks the take's ask of the drive (press_on_meet), not a press of the play's own
+- TODO: #3535 bots: refactor Phase 0, proof gates and safety net (no behaviour change)
+
+## 10 Dec, 06:38 — TODO: the owner's words (update required)
+
+<!-- Revision 91 (026g-rev91), released 2026-12-10 06:38 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3450 Players page: the favourite weapon's icon in the game
+- TODO: #3451 Weapon rolls: stopping power +6/+7/+8 % in place of damage
+- TODO: #3452 Weapon rolls: wall penetration +8/+9/+10 % in place of armour penetration (patch 317)
+- TODO: #3458 Pain into the head x1.5
+- TODO: #3455 The oxygen tank never takes a quick key
+- TODO: #3454 Patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27
+- TODO: #3462 Trousers roll stamina loss from hits -15/-20/-25 %
+- TODO: #3457 Sun shadows: no dither that changes at every step; cascade rims mixed (patch 341, pack sun-shadow@1)
+- TODO: #3464 simulation_changes.tsv: one next row
+- TODO: #3463 12.7x54 PT: a support round (wall penetration +30 %, stamina damage x2, chambering 25 % faster; patch 342)
+- TODO: #3466 Calculator: a kept state that names a retired item no longer breaks the page
+- TODO: #3468 Armour cards by zone: a line a zone where a piece's zones differ
+- TODO: #3469 Admin page: its own links, flat tabs, readable game logs
+- TODO: #3470 Admin page: sign-ups a table, short hashes
+- TODO: #3471 File check: every match also checks its two Flash movies
+- TODO: #3472 Executable report: the hash is told whatever the file's size
+- TODO: #3456 Patch 319: a join of the engine's tasks that cannot return while a task of the list runs
+- TODO: #3460 Patch 343: the view depth in 32 bits; the occlusion's bands no longer slide over walls as the camera turns
+- TODO: #3465 Wiki: a formulas page
+- TODO: #3483 Armour rolls +1/+2/+3, back armour rolls +4/+5/+6
+- TODO: #3476 Potent Painkiller: time only, +2.5 s a rank, no protection
+- TODO: #3479 Oxygen packs: their weight limit and energy cost bonuses count in a match
+- TODO: #3486 Wiki formulas: numbers from their sources, held to the exe patches
+- TODO: #3488 Wiki formulas: aim, breath and sway apart, one name a slot, steps in plain numbers
+- TODO: #1777 Exe: no section both writable and executable (.srpx code, .srpxd data)
+- TODO: #3485 Player icons: a frame's moves set on the movie's markers, no ActionScript call a frame (patch 321)
+- TODO: #3490 System info: the game install's own id
+- TODO: #3467 Graphics options: hints on every row, rows that do nothing out, Lighting and Shaders merged (patch 344)
+- TODO: #3459 Patch 327: streamed textures one mip ahead (no blur-then-sharpen while walking)
+- TODO: #3491 Alt: Resistance on isolation with Courier in the kit
+- TODO: #3475 Missing textures: no texture the live data asks for is missing
+- TODO: #3478 Lobby bonus order: rows for stopping power, wall penetration, stamina loss from hits
+- TODO: #3477 Item cards: each bonus line says what it does on hover
+- TODO: #3481 M4A1: hip-fire spread x0.5 (was x0.75)
+- TODO: #3461 Overdose: nothing reduces its hit; its own look in the picture and a heartbeat
+- TODO: #3495 Arena: its limit 0x380000 (main had 4,388 bytes left)
+- TODO: #3474 Toxic Smoke's tick parses a kit's skills only when it may have Toxic Smoke
+- TODO: #3494 TAA accumulates: steady while walking and turning (temporal-aa@5, exe patch 347; capture bursts)
+- TODO: #3493 Texture filtering: 16x by default, 8x to choose (patch 348); the TAA hint for #3494's resolve
+- TODO: #3496 Wiki: no shown/total counter on the weapons and equipment pages
+- TODO: #3487 Weapon cards: weapon-stats.tsv writes every line (M4A1 hip-fire spread)
+- TODO: #3492 Self-test: the Rust code's stores may go to its own sources' data and state
+- TODO: #3497 Notes: other players' bodies jump at rollback corrections, the animation is per frame
+- TODO: #3498 SOCOM 16: damage 0.47, penetration 0.8
+- TODO: #3500 Site kits: item cards close like the site's others; armour cards show their stat lines
+- TODO: #3501 Player weapons: under 50 kills sort after the others by a rate
+- TODO: #3499 Patch 326: a sun cascade's cached casters found by a table, not a walk of the frame before's list
+- TODO: #3503 History: retired copies made their plain items once
+- TODO: #3502 simulation_changes.tsv: the next row says each change once
+- TODO: #3480 Patch 286: the match summary arrives from matches played to their end, and says what limits a full match
+- TODO: #3505 SOCOM 16: its own 7.62x51 M59 round in packs of 20
+- TODO: #3506 Patch 266: no hit pose at a whole step's start
+- TODO: #3511 temporal-aa@6: the hands, the gun and characters are not drawn twice; less smear in motion
+- TODO: #3512 Hints: no text field property Scaleform does not have (the thicknessSet warnings)
+- TODO: #3513 Missing textures: no material switch turned off (the crash on Tarakanovsky Fort in rain)
+- TODO: #3504 mapdata: built-keys.tsv re-recorded (#3425's dev profile sections move the digests; no built file changes)
+
+## 8 Dec, 01:57 — TODO: the owner's words (update required)
+
+<!-- Revision 90 (026g-rev90), released 2026-12-08 01:57 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3433 Skills window: builds row under the title, branch tabs above the tree
+- TODO: #3431 Armour sets: each set's own mask, a covered slot as its piece, the best copy on Equip whole set
+- TODO: #3432 Possible modifiers: rows by type, a gap between groups
+- TODO: #3434 M4A1: hip-fire spread 25 % lower
+- TODO: #3429 Lobby idle: a cross-fade gives the new weapon no hands (PKP, pistols)
+- TODO: #3436 Make camouflages and decals one 30% drop group
+- TODO: #3437 Speedruns: columns that stay put across every switch
+- TODO: #3438 Site: link to the source on GitHub on the home page
+- TODO: #3440 Premium armour retired: each look the plain piece's own camouflage
+- TODO: #3439 FFA: Pistols deals armour of levels 1-5, as Arms Race draws its kit
+- TODO: #3441 Armour looks @2 and the M4A1's spread type: the content build passes
+- TODO: #3443 Players page: favourite weapon in place of the rating; the rating removed
+- TODO: #3444 Wiki: each map once, its versions inside it
+- TODO: #3425 Site: pages and files gzipped, weapons' pictures as files, equipment cards laid out near the view
+- TODO: #3448 Speedruns: how long each record's holder holds it
+- TODO: #3447 MP7 with the MP7A1's factory silencer; MP7A1, Legend and Dusk as paints; Vychlop's built-in gone
+- TODO: #3442 FFA-only room: a vote of eight, every free-for-all version once in the wiki's order
+- TODO: #3445 Damage calculator: a shot sequence
+- TODO: #3446 Weapon paints' glow: six paints draw 0.69d0's emission (weapon-modules@32, weapon-decal-uv@16)
+
+## 7 Dec, 19:56 — TODO: the owner's words (update required)
+
+<!-- Revision 89 (026g-rev89), released 2026-12-07 19:56 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3386 /admin: one-line short cells, one account lookup, chat mutes list; Account, Bots, New account off /admin
+- TODO: #3387 Admin pages: mark addresses of known VPN and hosting networks
+- TODO: #3388 Admin pages: the country beside every address
+- TODO: #3392 Equip whole set: a set's back piece by its tier when its name says no set
+- TODO: #3394 Site kits: rank colour on the name only, cards that fit, module icons, built-in and rolled apart
+- TODO: #3391 Release: fetch the country table in the preflight, keep the image build offline
+- TODO: #3390 Names: no premium mark on items, here or on the site
+- TODO: #3389 Lamps: London (v0.42)'s evening dims a broken tube's room probe
+- TODO: #3393 Patch 282: a carried idle gives the new weapon's hands the old player's targets
+- TODO: #3397 Armour sets as data: one table of every set, one reader (replaces #3375)
+- TODO: #3396 Notes: the plain exoskeleton's failed default camouflage cooks are harmless
+- TODO: #3372 Patch 300: a cook is hurried to its end, not for 3 s; the timing says a player's cooks after its skin
+- TODO: #3395 Patch 300: a click's player never waits for one made ahead; the players kept are the weapons nearest the pointer
+- TODO: #3398 Patch 282: a player made ahead keeps the idle through its first tick's selection
+- TODO: #3399 Speedruns: switching the mode keeps the map; selects on one row again
+- TODO: #3376 Lobby: an armour set on its pieces' cards and under the kit's weight row
+- TODO: #3377 Armour sets on the site: a line a set on a player's Equipment tab, a Sets table in the wiki
+- TODO: #3383 mapdata: three exact cuts in the grid builder (flight prefixes kept, step 3 with bounds, a clip's root kept)
+- TODO: #3402 Lobby: computed numbers without float tails (speed tooltip's -8.2%)
+- TODO: #3405 Speedruns page: title says the runs are bot matches
+- TODO: #3407 Artifact Hunt: the carrier's glow on his body, not at his feet
+- TODO: #3401 Pay bonuses roll: silver on guns, experience and faction reputation on body armour and trousers
+- TODO: #3403 Pilgrim container: artefact power restored 0.08 %/s
+- TODO: #3410 SOCOM 16 magazine 20; Vepr-12 dispersion 0.8 as the Molot
+- TODO: #3404 Own camouflages: the weapon in its paint as their lobby icon; Appearance lists only what fits
+- TODO: #3400 Lobby: an inventory row's card built once the pointer rests on it
+- TODO: #3408 Catch the Artifact: the carrier's glow on his body, not at his feet
+- TODO: #3411 Ash-12: 12.7x55 at 410 m/s, 30 rounds a pack
+- TODO: #3409 Armour set bonus: a mark left of the helmet, its bonus on hover
+- TODO: #3415 Heavy armour set: +1 item depth; one kit layout for every caller
+- TODO: #3413 Embroidered Flag of Ireland named apart; German received experience
+- TODO: #3412 Rename armour and loadouts: same window, rules and patch as the weapons'
+- TODO: #3419 Bots' accuracy per match: the game's bullets and hits at humans and at bots (logging only)
+- TODO: #3421 Bots' accuracy follow-ups: presses in a VecDeque, the check leaves out places that changed hands
+- TODO: #3416 Speedruns: records on top, their holders linked with their clans
+- TODO: #3414 Armour sets: srp's own modifiers as set bonuses (Heavy armour, Nomad)
+- TODO: #3406 Lamps: a broken tube's room gives way to a lamp-free stand-in (no tint, no band)
+- TODO: #3418 weapon-kit check: the Sets tables and the camo_paint icons its harness lacked
+- TODO: #3380 Release 90 (no new content): one resources.db, made by the updater of a player's own files
+- TODO: #3423 Pilgrim set: +1 artifact container
+- TODO: #3422 Keeper of the Artifacts: London's client_objects counts after its lamps
+- TODO: #3426 Server image: copy the set bonus mark the web server includes
+
+## 7 Dec, 08:28 — TODO: the owner's words (update required)
+
+<!-- Revision 88 (026g-rev88), released 2026-12-07 08:28 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3309 Chemical Plant v0.21: the anomaly's liquid keeps its colour at a distance in rain
+- TODO: #3319 Bot maps: a relabel or a build refuses a built dir or staging path that is not a folder
+- TODO: #3301 mapdata: grid builder profile (SRP_GRID_PROFILE) and four exact flight cuts (-15 % build time, identical grids)
+- TODO: #3325 Item menu: Equip instead of Apply
+- TODO: #3324 Equip whole set: sets as the shown names say them; the set's back piece by name
+- TODO: #3343 mapdata: kept rests replay their queries' box on a hit (memo marks)
+- TODO: #3321 mapdata: memo sites' item windows made in parallel (memo floor -45 %)
+- TODO: #3345 srp-grid-query seed-cache: a release's built grids put in a bench grid cache
+- TODO: #3341 Patch 156: collision fill fills round shapes (artefact places, players' hit shapes)
+- TODO: #3314 A match made for one place plays at once: no 20 s wait alone (patch 310)
+- TODO: #3335 Gloves: chambering speed, a rolled kind (+8/+9/+10 %)
+- TODO: #3351 survarium: clippy -D warnings clean (write_srp_block's arguments, two clones in a damage test)
+- TODO: #3357 memo floor: walk.link a cell wider, rim re-anchoring through the press sites, walk.bridge memo site
+- TODO: #3363 srp-build-maps: several maps at a time on one job-thread budget (SRP_BUILD_MAPS_JOBS)
+- TODO: #3382 Release 88: release/rev88 into main
+- TODO: #3384 Server image: carry the English texts the web server includes
+
 ## 6 Dec, 06:03 — TODO: the owner's words (update required)
 
 <!-- Revision 87 (026g-rev87), released 2026-12-06 06:03 UTC. To be worded for players; what it shipped: -->

@@ -306,12 +306,12 @@ pub(crate) fn a_grenade_at_ones_feet_hurts_the_thrower_and_mates_and_one_walked_
         vec![bot_now(); 4]
     });
     // Pressed at 0 ms, noted late, gone off at 4000 ms already: once more ticks run.
-    let note = Note {
-        place: 0,
+    let note = Note::decision(
+        0,
         // The let-go: 700 ms after the press, the bots' median hold (its launch at 1,200 ms).
-        time: 700,
-        text: "throws a grenade at (11, 0, 10), blast at 4000".to_owned(),
-    };
+        700,
+        "throws a grenade at (11, 0, 10), blast at 4000".to_owned(),
+    );
     tally.note(&note, &game);
     // Bot 3, a mate far off at the throw, walks in before the blast.
     game.bodies[3].feet = Vec3::new(13.0, 0.0, 10.0);
@@ -346,12 +346,12 @@ pub(crate) fn the_bodies_inside_the_radius_at_the_launch_are_counted_by_group() 
             game.bodies[0].pitch = -1.0; // the pitch unit's lowest (a world's pitch is the unit)
             vec![bot_now(); 4]
         });
-        let note = Note {
-            place: 0,
+        let note = Note::decision(
+            0,
             // The let-go: 700 ms after the press (the launch at 1,200 ms).
-            time: 700,
-            text: "throws a grenade at (11, 0, 10), blast at 4000".to_owned(),
-        };
+            700,
+            "throws a grenade at (11, 0, 10), blast at 4000".to_owned(),
+        );
         tally.note(&note, &game);
         game.bodies[3].feet = Vec3::new(13.0, 0.0, 10.0);
         game.tick += TICK_MS;
@@ -452,11 +452,7 @@ pub(crate) fn the_bots_grenade_logic_is_added_up_by_reading_and_by_life() {
 #[test]
 pub(crate) fn throws_of_one_team_at_one_spot_are_counted_by_radius() {
     let (mut game, mut tally) = made_up(&[0, 0, 1]);
-    let note = |place: Place, text: &str| Note {
-        place,
-        time: 0,
-        text: text.to_owned(),
-    };
+    let note = |place: Place, text: &str| Note::decision(place, 0, text.to_owned());
     tally.note(&note(0, "throws a grenade at (10.0, 0.0, 20.0), blast at 8000"), &game);
     tally.note(&note(1, "throws a grenade at (12.0, 0.0, 20.0), blast at 9000"), &game);
     tally.note(&note(1, "throws a grenade at (16.0, 0.0, 20.0), blast at 11000"), &game);
@@ -495,12 +491,12 @@ fn thrown_with_pitch(pitch: f32) -> serde_json::Value {
         game.bodies[0].pitch = pitch;
         vec![bot_now(); 3]
     });
-    let note = Note {
-        place: 0,
+    let note = Note::decision(
+        0,
         // Pressed at 0 (the blast 1000 is before a 4 s fuse: the press is 0), let go at 700: launched at 1,200.
-        time: 700,
-        text: "throws a grenade at (10.0, 0.0, 30.0), blast at 1000".to_owned(),
-    };
+        700,
+        "throws a grenade at (10.0, 0.0, 30.0), blast at 1000".to_owned(),
+    );
     tally.note(&note, &game);
     game.tick += TICK_MS;
     tally.step_with(&mut game, &[bot_now(), bot_now(), bot_now()]);
@@ -519,12 +515,12 @@ fn blast_rest_with_view(scale: PitchScale, pitch: f32) -> Vec3 {
         game.bodies[0].pitch = pitch;
         vec![bot_now(); 3]
     });
-    let note = Note {
-        place: 0,
+    let note = Note::decision(
+        0,
         // Pressed at 0 (the blast 1000 is before a 4 s fuse: the press is 0), let go at 700: launched at 1,200.
-        time: 700,
-        text: "throws a grenade at (10.0, 0.0, 30.0), blast at 1000".to_owned(),
-    };
+        700,
+        "throws a grenade at (10.0, 0.0, 30.0), blast at 1000".to_owned(),
+    );
     tally.note(&note, &game);
     game.tick += TICK_MS;
     tally.step_with(&mut game, &[bot_now(), bot_now(), bot_now()]);
@@ -593,11 +589,7 @@ pub(crate) fn a_shot_after_the_throw_was_given_up_is_not_a_shot_in_the_hold() {
         for k in 0..60usize {
             game.tick = (k as u32 + 1) * TICK_MS;
             if given_up && k == 8 {
-                let note = Note {
-                    place: 0,
-                    time: game.tick,
-                    text: "holds a grenade back at (1.0, 0.0, 2.0): teammate 3".to_owned(),
-                };
+                let note = Note::decision(0, game.tick, "holds a grenade back at (1.0, 0.0, 2.0): teammate 3".to_owned());
                 tally.note(&note, &game);
             }
             let grenade = if (5..8).contains(&k) { key::GRENADE } else { 0 };
@@ -625,11 +617,7 @@ pub(crate) fn the_refusals_are_counted_by_their_reason() {
         "out of reach",
         "lands off the place",
     ] {
-        let note = Note {
-            place: 0,
-            time: 1000,
-            text: format!("holds a grenade back at (1.0, 0.0, 2.0): {why}"),
-        };
+        let note = Note::decision(0, 1000, format!("holds a grenade back at (1.0, 0.0, 2.0): {why}"));
         tally.note(&note, &game);
     }
     // An old-form line (a teammate; no reason after the place) is read as well.
@@ -663,11 +651,7 @@ pub(crate) fn a_bots_alive_time_and_its_throws_are_counted_by_its_nearest_enemy(
         tally.step_with(&mut game, &[bot(), None]);
     }
     // A throw at 20 m from the enemy: the 8-30 m bin.
-    let note = |time: u32, text: &str| Note {
-        place: 0,
-        time,
-        text: text.to_owned(),
-    };
+    let note = |time: u32, text: &str| Note::decision(0, time, text.to_owned());
     tally.note(&note(game.tick, "throws a grenade at (1.0, 0.0, 2.0), blast at 5000"), &game);
     // The enemy closes to 5 m: one tick under 8 m, and a throw there; dead, none is alive: the last bin.
     game.bodies[1].feet = Vec3::new(5.0, 0.0, 0.0);

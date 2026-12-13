@@ -1,7 +1,7 @@
 //! Catch the Battery's holding score pays within what one match can give: a place counts event 20
 //! once a mark of held time (`catch_battery_rule::MARK_MS`), and its rule counts no held time past
 //! the target, so no place counts more than a whole win's marks (12). Only the payment copy is cut:
-//! score, quests and rating keep the counters as played.
+//! score and quests keep the counters as played.
 
 use survarium::v026g::match_msgs::snapshot::{Statistics, event};
 use survarium::v026g::match_msgs::static_info::CATCH_BATTERY_MARK;

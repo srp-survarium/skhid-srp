@@ -21,6 +21,7 @@ pub(crate) fn a_new_play_is_driven_for_its_own_goal_from_the_poll_that_gives_it(
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     bots.entered(0, true, 0);
     let (mut clock, mut next_world) = (0, 1_000);
     let (mut given, mut thought_at_once) = (0u32, 0u32);

@@ -14,6 +14,13 @@ released. No release is authorized by this plan.
 
 ## Decisions and evidence
 
+- A [ragdoll hit](notes/corpse-shot-dark.md) uses the match ID, victim's place and spawn
+  time to select the same voice on each client and in replays. Playback stays local to the
+  drawn body. The notice and simulation are unchanged.
+
+- First-person reticles use the late foreground draw alone. The [work log](RUST-CLIENT-WORK.md)
+  records the native check and its limits. This is a rendering change only.
+
 - An Arms Race client's first snapshot can name a gun held by a prepared kit
   before the world activates its place. The native load results for the
   December 4 live match are in the [work log](RUST-CLIENT-WORK.md).
@@ -126,9 +133,9 @@ transport cutover. Do not silently discard confirmed inputs on exhaustion.
 Native snapshots initially remain opaque owned resources with paired
 construction/destruction. Their representation is a later replacement.
 
-The optional oxygen quick slot uses the existing inventory walk and input
-snapshot. Native and lobby harness evidence is recorded in the December 4
-work log.
+The oxygen tank has no quick key (the walk skips the back; its press is the
+input snapshot's bit 29 command). Native and lobby harness evidence is recorded
+in the December 9 work log.
 
 ## Work packages and status
 

@@ -173,7 +173,6 @@ pub fn buy_item(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use survarium::v026g::golden;
 
     fn dict(name: &str) -> u16 {
         Dictionary::shared().item_named(name).unwrap().dict_id
@@ -220,19 +219,19 @@ mod tests {
         assert_eq!(bad, Settings::default());
     }
 
-    /// What a bundle held is bought on its own: the SR-3M's golden copy for
-    /// its silver, with its silver bonus (`golden::starting_modifications`);
-    /// a copy no longer in the game is sold neither way.
+    /// A premium item still in the game is bought on its own for its
+    /// silver; a copy no longer in the game is sold neither way (every
+    /// golden weapon since 2026-12-06).
     #[test]
     fn a_premium_item_is_bought_on_its_own_and_a_retired_one_is_not() {
         let mut account = rich(300_000);
         let kit = account.kits[0].id;
-        let bought = buy_item(&mut account, dict("sr3m_premium"), 1, INVENTORY_SLOT, kit, 0).unwrap();
-        assert_eq!(account.generic_money, 50_000);
-        let rifle = account.item(bought[0].item_id).unwrap();
-        assert_eq!(rifle.modifications, [(golden::SILVER_BONUS, false)]);
+        let offer = shop_offers::premium_price_list()[0];
+        let bought = buy_item(&mut account, offer.dict_id, 1, INVENTORY_SLOT, kit, 0).unwrap();
+        assert_eq!(account.generic_money, 300_000 - offer.cost);
+        assert_eq!(account.item(bought[0].item_id).unwrap().dict_id, offer.dict_id);
         let before = account.clone();
-        for name in ["vss_premium", "scav_torso_4_premium", "kiparis_premium"] {
+        for name in ["vss_premium", "scav_torso_4_premium", "kiparis_premium", "sr3m_premium"] {
             assert!(!sells(dict(name)), "{name}");
             assert_eq!(
                 buy_item(&mut account, dict(name), 1, INVENTORY_SLOT, kit, 0),

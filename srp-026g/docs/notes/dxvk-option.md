@@ -100,10 +100,14 @@ window keeping its size.
 - **The five** (each kept in user.cfg, `st_srp_vulkan_*` texts in ten languages):
   - Frame rate limit: Off, 60, 120, 144, 165, 240 (`srp_dxvk_frame_limit 0|60|...`) ->
     `dxvk.maxFrameRate = <n>`. Since 2026-11-29 a row of the column, not of the panel, and a limit of
-    either renderer ("Frame rate limit" below); the panel holds the other four.
+    either renderer ("Frame rate limit" below); the panel holds the other four, since patch 349's
+    column row ("Reduce input lag" below) three.
   - Performance overlay: Off, FPS, FPS+graph, Full (`srp_dxvk_overlay off|fps|frametimes|full`) ->
     `dxvk.hud = fps`, `fps,frametimes`, `fps,frametimes,gpuload,compiler,memory`.
-  - Reduce input lag, off by default (`srp_dxvk_low_latency`) -> `dxvk.latencySleep = True`.
+  - Reduce input lag, off by default (`srp_dxvk_low_latency`) -> `dxvk.latencySleep = True`. Since patch 349
+    the same setting also keeps the engine's logic from running a frame ahead of the render, with either
+    renderer and at once (low-latency.md), and its checkbox is a row of the tab ("Reduce input lag"
+    below), not of the panel.
   - Tear-free with vsync off, off by default (`srp_dxvk_tear_free`) -> `dxvk.tearFree = True`.
   - Prefer the dedicated GPU, on by default: no line in user.cfg is on (`srp_dxvk_dedicated_gpu`) ->
     `dxvk.hideIntegratedGraphics = True`. DXVK 3.1.1 hides the integrated GPUs only when it finds a
@@ -144,6 +148,16 @@ exe patch 255's.
   change of the tab: pending until Apply, Cancel puts the saved one back; "Applies after restart."
   shows for it only while DXVK runs another limit (the exe answers DXVK's of the start as the
   running one; without DXVK the saved one, which runs at once).
+- **Reduce input lag** (the owner, 2026-12-11: "dx11 player should be able to turn it too"): a checkbox row
+  of the right column under "Performance readout" (`SrpRendererChoice.lowLatency`, an `SrpCheckOption`, placed
+  by `Settings.placePerfReadout`), enabled with either renderer, the same `srp_dxvk_low_latency`; at the
+  readout's x, a checkbox row's step (Fullscreen's to Vertical sync's) under it. Not under "Frame rate
+  limit": the left column has no row to spare (a row there leaves the preset buttons' panel 11 px, the
+  harness's measure). Its hint (`st_srp_vulkan_low_latency_hint`, every language) says
+  what it does, its "+" (aim up to a frame sooner) and "-" (a lower frame rate when the processor is the
+  limit: a few ms a frame in low-latency.md's runs), and that with Vulkan part of it applies after a
+  restart (DXVK's latency sleep); no "Applies after restart." note for it, as the box's own part applies
+  at once. Part of the Renderer's change of the tab: pending until Apply, Cancel puts the saved one back.
 - **The limiter** (patch 255, `frame_limit.rs`; a lohook at `render_output.present` 0x3CF8FF, the
   last of its chain, right before the swap chain's Present, on the window's thread that renders):
   without DXVK, the saved limit at each Present (an Apply takes effect at the next frame). Each

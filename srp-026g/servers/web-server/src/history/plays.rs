@@ -279,7 +279,7 @@ pub(super) fn weather_name(lang: Lang, weather: u8) -> Option<String> {
 /// A mode as the boards name it: as the rooms do, its section of the
 /// wiki's Modes page and its rules' number (the Maps page's mode); a mode
 /// srp no longer knows by its number, with neither.
-fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
+pub(super) fn mode_fields(mode: KeptMode, lang: Lang) -> Value {
     match mode {
         KeptMode::Known(mode) => json!({
             "mode": launcher::lobby_mode_name(lang, mode),
@@ -322,7 +322,7 @@ fn version_of(mode: KeptMode) -> KeptMode {
 }
 
 /// The modes in the order the rooms' create window lists them
-/// (`RoomsCreate.as`, `MODE_ORDER`; a test holds the two together): the
+/// (the lobby's table `Modes.tsv`; a test holds the two together): the
 /// protective device's three kinds together, then Team Deathmatch, Research,
 /// Freeze Tag, the free-for-all, Artifact Hunt, Catch the Artifact and Arms Race (the owner, 2026-11-26:
 /// "Blackout next to the other Protective Device").
@@ -387,7 +387,7 @@ fn by_matches<K: Ord + Copy>(tallies: &BTreeMap<K, Tally>) -> Vec<(K, Tally)> {
 }
 
 /// A map's name and pictures' fields.
-fn map_fields(face: &MapMode, lang: Lang) -> Value {
+pub(super) fn map_fields(face: &MapMode, lang: Lang) -> Value {
     json!({
         "map": launcher::map_name(lang, face),
         "map_key": map_key(face),
@@ -969,27 +969,19 @@ mod tests {
         assert!(map["modes"].as_array().unwrap().iter().all(|mode| mode["mode"] == "Free for all" || mode.get("versions").is_none()), "only the free-for-all has versions");
     }
 
-    /// The modes come in the rooms' create window's order (`RoomsCreate.as`'s
-    /// `MODE_ORDER`, read here so that the two cannot drift): Blackout right
+    /// The modes come in the rooms' create window's order (the lobby's table
+    /// `Modes.tsv`, read here so that the two cannot drift): Blackout right
     /// after the protective device's other kinds, a free-for-all's twists
     /// right after it, a mode srp no longer knows last.
     #[test]
     fn modes_come_in_the_create_windows_order() {
-        let create = include_str!("../../../../flash/lobby_menu/src/survarium/rooms/RoomsCreate.as");
-        let constants = include_str!("../../../../flash/lobby_menu/src/survarium/constants/GameMode.as");
-        let list = create
-            .split_once("MODE_ORDER:Array = [")
-            .and_then(|(_, rest)| rest.split_once("];"))
-            .expect("MODE_ORDER")
-            .0;
-        let number = |name: &str| -> u8 {
-            let head = format!("public static const {name}:int = ");
-            let at = constants.find(&head).unwrap_or_else(|| panic!("{name}")) + head.len();
-            constants[at..].split(';').next().unwrap().trim().parse().unwrap()
-        };
-        let window: Vec<u8> = list
-            .split(',')
-            .map(|item| number(item.trim().strip_prefix("GameMode.").unwrap()))
+        let table = include_str!("../../../../flash/lobby_menu/tables/survarium/rooms/Modes.tsv");
+        let plain = MODE_ORDER.map(GameMode::lobby_number);
+        let window: Vec<u8> = table
+            .lines()
+            .filter_map(|line| line.strip_prefix("MODES\t"))
+            .map(|line| line.split('\t').next().unwrap().parse().unwrap())
+            .filter(|number| plain.contains(number))
             .collect();
         assert_eq!(window, MODE_ORDER.map(GameMode::lobby_number));
         let mut all: Vec<KeptMode> = LobbyMode::ALL.into_iter().map(|mode| counted_as(KeptMode::Known(mode))).collect();

@@ -40,6 +40,9 @@ impl super::MatchCounter for Told {
     fn live_matches(&self) -> Vec<super::LiveMatch> {
         self.live.locked().clone()
     }
+    fn remove_player(&self, _account_id: u32) -> Option<u32> {
+        None
+    }
 }
 
 impl LobbyLink for Told {
@@ -132,7 +135,7 @@ fn admin_rename_refuses_bad_auth_names_ids_and_lookalikes() {
         (id.to_string(), "sоvspiranha", "repair", "tok"),
         (id.to_string(), "ab", "repair", "tok"),
         (id.to_string(), "Alisa", "", "tok"),
-        ("Alice".into(), "Alisa", "repair", "tok"),
+        ("ghost".into(), "Alisa", "repair", "tok"),
         ("4294967295".into(), "Alisa", "repair", "tok"),
     ] {
         let response = world.web.route(
@@ -275,6 +278,7 @@ fn world_with(accounts: GameAccounts) -> World {
         admin_ips: vec![Net::parse("127.0.0.1").unwrap()],
         trust_proxy: false,
         token_failures: Mutex::new((0, None)),
+        admin: crate::admin_auth::Gate::default(),
         connections: AtomicU32::new(0),
         downloads: AtomicU32::new(0),
         replay_downloads: AtomicU32::new(0),
@@ -339,6 +343,8 @@ fn post(path: &str, form: &[(&str, &str)]) -> Request {
         lang: Lang::En,
         forwarded: String::new(),
         range: String::new(),
+        cookie: String::new(),
+        encoding: crate::encoding::Encoding::Identity,
         client: Some("127.0.0.1".parse().unwrap()),
         form: form
             .iter()
@@ -436,7 +442,7 @@ fn the_admin_changes_money_and_the_account() {
     assert!(
         world
             .admin(&[("tab", "account"), ("acc_user", "ghost"), ("level", "1")])
-            .contains("No such user")
+            .contains("No account has that id")
     );
     assert_eq!(world.told.changed.locked().len(), 3);
 }
@@ -449,7 +455,10 @@ fn a_level_under_the_spent_skill_points_is_refused() {
         let account = world.accounts.get(id).unwrap();
         let mut account = account.locked();
         account.exp_total = level_start(5);
-        account.skills = vec![(1, 4)];
+        // Spent in a build no loadout of its own carries yet: it counts all the same.
+        let other = survarium::v026g::skills::BuildId::ALL[3];
+        account.change_build(other, vec![(1, 4)], survarium::v026g::skills::SkillsTree::shared());
+        assert!(account.skills().is_empty());
     }
     let refused = world.admin(&[("tab", "account"), ("acc_user", "skilled"), ("level", "3")]);
     assert!(refused.contains("skill points"), "{refused}");
@@ -637,7 +646,7 @@ fn the_pages_are_the_026g_ones() {
     // The exe has the server and memory built in and its language in Settings.
     assert!(!home.contains("-localization") && !home.contains("-mt_allocator"));
     assert!(!home.contains("-client") && !home.contains("0.21d") && !home.contains("0.21D"));
-    assert!(home.contains("Survarium 0.26g client"));
+    assert!(home.contains("brings Survarium 0.26 back"));
     assert!(!home.contains("/exchange"));
     let admin = world.web.route(&get("/hidden"), "t");
     assert_eq!(admin.status, "200 OK");
@@ -1305,6 +1314,7 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
         "/wiki/maps",
         "/wiki/skills",
         "/wiki/quests",
+        "/wiki/formulas",
     ] {
         for lang in [Lang::En, Lang::Uk] {
             let mut request = get(path);
@@ -1347,6 +1357,7 @@ fn wiki_routes_use_the_sites_navigation_and_language() {
                 "/wiki/maps",
                 "/wiki/artefacts",
                 "/wiki/quests",
+                "/wiki/formulas",
                 "/wiki/calculator",
                 "/wiki/simulators",
             ],
@@ -1497,6 +1508,10 @@ fn serve_wiki_preview() {
     ));
     world.web.game.replays =
         Some(Arc::new(crate::history::tests::preview_replays(&dir)));
+    // The admin page: /admin, boss / pw (its logs: SRP_LOG_DIR), seen
+    // from an address for the views that show one.
+    let boss = crate::admin_auth::make_admin(&world.web.store, "boss", "pw");
+    world.web.store.signed_in_from(boss, "91.198.174.192".parse().unwrap());
     // SRP_PREVIEW_PORT: another port, for two previews side by side.
     let port = std::env::var("SRP_PREVIEW_PORT").unwrap_or_else(|_| "24583".to_owned());
     let listener = std::net::TcpListener::bind(format!("127.0.0.1:{port}")).unwrap();
@@ -1508,14 +1523,14 @@ fn serve_wiki_preview() {
 
 #[test]
 fn every_file_the_maps_name_is_served() {
-    // What the page and its script ask for, before a ?v=: its own files
-    // and the calculator's renders and fonts.
+    // What the page and its script ask for, before a ?v=: its own files,
+    // the calculator's renders and fonts and the rooms' map pictures.
     fn named(text: &str) -> Vec<String> {
-        ["/maps/", "/damage/"]
+        ["/maps/", "/damage/", "/wiki/icons/"]
             .iter()
             .flat_map(|prefix| text.match_indices(prefix))
-            // "/damage/maps/..." holds a "/maps/" too.
-            .filter(|&(at, _)| !text[..at].ends_with("/damage"))
+            // "/damage/maps/..." and "/wiki/icons/maps/..." hold a "/maps/" too.
+            .filter(|&(at, _)| !text[..at].ends_with("/damage") && !text[..at].ends_with("/icons"))
             .filter_map(|(at, _)| text[at..].split_once("?v="))
             .map(|(path, _)| path.to_owned())
             .filter(|path| !path.contains(['"', ' ', '<', '\n']))
@@ -1530,9 +1545,11 @@ fn every_file_the_maps_name_is_served() {
     assert!(wanted.iter().any(|path| path.starts_with("/maps/minimap/")));
     assert!(wanted.iter().any(|path| path.starts_with("/maps/icons/")));
     assert!(wanted.iter().any(|path| path.starts_with("/damage/maps/")));
+    assert!(wanted.iter().any(|path| path.starts_with("/wiki/icons/maps/")));
     for path in &wanted {
         let (_, bytes) = crate::maps::file(path)
             .or_else(|| crate::damage::file(path))
+            .or_else(|| crate::icons::file(path))
             .unwrap_or_else(|| panic!("{path}"));
         assert!(!bytes.is_empty(), "{path}");
     }
@@ -1791,7 +1808,7 @@ fn moderation_needs_the_token_the_address_and_a_known_account() {
     for user in ["ghost", "#999999", "999999"] {
         let body = world.admin(&[("user", user), ("silver", "-5"), ("money_reason", "x")]);
         assert!(
-            body.contains("No 0.26g account has that id") || body.contains("No such user"),
+            body.contains("No account has that id"),
             "{user}: {body}"
         );
         assert!(!body.contains("money_plan"));
@@ -2050,7 +2067,7 @@ fn a_used_confirm_changes_nothing_even_once_the_account_is_back() {
 }
 
 #[test]
-fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
+fn bare_digits_are_an_id_or_a_name_and_several_are_listed_never_guessed() {
     let world = world();
     world.accounts.get_or_create(1337, "Bystander");
     world.accounts.get_or_create(4242, "Other");
@@ -2072,26 +2089,16 @@ fn bare_digits_are_a_name_and_only_hash_digits_an_id() {
     let money =
         |user: &str| world.admin(&[("user", user), ("silver", "-5"), ("money_reason", "x")]);
     let items = |user: &str| world.admin(&[("tab", "items"), ("items_user", user)]);
+    // `1337` is account 1337 and the two whose character is named so: all
+    // three listed, none of them taken.
     for body in [money("1337"), items("1337")] {
-        assert!(
-            body.contains("More than one account has that character name"),
-            "{body}"
-        );
-        assert!(
-            !body.contains("Bystander") && !body.contains("0x539"),
-            "{body}"
-        );
-        assert!(!body.contains("money_plan") && !body.contains("name=take"));
+        assert!(body.contains("Several accounts match"), "{body}");
+        assert!(body.contains("#1337 Bystander") && body.matches("1337 (").count() == 2, "{body}");
+        assert!(!body.contains("0x539") && !body.contains("money_plan") && !body.contains("name=take"));
     }
+    // `4242` is account 4242 and the user name of another.
     for body in [money("4242"), items("4242")] {
-        assert!(
-            body.contains("has not signed in to the 0.26g lobby yet"),
-            "{body}"
-        );
-        assert!(
-            !body.contains("Other") && !body.contains("0x1092"),
-            "{body}"
-        );
+        assert!(body.contains("Several accounts match") && body.contains("#4242 Other"), "{body}");
         assert!(!body.contains("money_plan") && !body.contains("name=take"));
     }
     for body in [money("#1337"), items("#1337")] {
@@ -2579,7 +2586,7 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         ("mute_user", "ghost"),
         ("mute_reason", "x"),
     ]);
-    assert!(body.contains("No such user"), "{body}");
+    assert!(body.contains("No account has that id"), "{body}");
     assert!(world.web.store.chat_ban(id).is_none());
     assert!(repository.all_admin_actions().is_empty());
 
@@ -2611,12 +2618,14 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         "{}",
         actions[0].after
     );
-    // The bans tab lists it, escaped.
-    let bans = world.admin(&[("tab", "bans")]);
+    // The Mute tab lists it, escaped, with who muted it and its button.
+    let list = world.admin(&[("tab", "mute")]);
     assert!(
-        bans.contains("Chat mutes") && bans.contains("&lt;spam&gt;"),
-        "{bans}"
+        list.contains("Chat mutes") && list.contains("&lt;spam&gt;"),
+        "{list}"
     );
+    assert!(list.contains(&format!("name=unmute_id value=\"#{id}\"")), "{list}");
+    assert!(list.contains("<td class=nowrap>on the server page</td>"), "{list}");
 
     // For good replaces it.
     let body = world.admin(&[
@@ -2630,8 +2639,9 @@ fn the_admin_mutes_and_unmutes_a_chat_with_its_audit_rows() {
         Some(None)
     );
 
-    let body = world.admin(&[("tab", "mute"), ("mute_user", "loud"), ("unmute", "1")]);
-    assert!(body.contains("loud's chat unmuted."), "{body}");
+    // A row's button lifts it, whatever the fields hold.
+    let body = world.admin(&[("tab", "mute"), ("mute_user", "bystander"), ("unmute_id", &format!("#{id}"))]);
+    assert!(body.contains(&format!("#{id} loud's chat unmuted.")), "{body}");
     assert!(world.web.store.chat_ban(id).is_none());
     let body = world.admin(&[("tab", "mute"), ("mute_user", "loud"), ("unmute", "1")]);
     assert!(body.contains("loud's chat was not muted."), "{body}");

@@ -1,7 +1,1178 @@
 {
-  "_about": "Breakable lamps: one bullet breaks the fixture, removes its linked lights and cones (a lit alarm lamp's red ambient glow and a kerosene lamp's flame too; the room probe a tube lamp lights keeps only its share without the lamp, probe_light.py), and displays the broken model. Source authored by scripts/breakable-lamps/make_edits.py from manifest-base projects and Research. Explicit indices refer to the final render_visuals after these additions. Bulb bounds use stock geometry and placed rotation/scale. Legacy cones start at the emitter: their full-opacity material exposes offsets hidden by the 0.26 material. Stock and v0.21 placements stay unchanged.",
+  "_about": "Breakable lamps: one bullet breaks the fixture, removes its linked lights and cones (a lit alarm lamp's red ambient glow and a kerosene lamp's flame too; the room probe a tube lamp lights gives way to its stand-in, a copy drawing the lamp-free room beside it, probe_light.py), and displays the broken model. Source authored by scripts/breakable-lamps/make_edits.py from manifest-base projects and Research. Explicit indices refer to the final render_visuals after these additions. Bulb bounds use stock geometry and placed rotation/scale. Legacy cones start at the emitter: their full-opacity material exposes offsets hidden by the 0.26 material. Stock and v0.21 placements stay unchanged.",
   "set_entry": [],
-  "add_entry": [],
+  "add_entry": [
+    {
+      "files": "projects/v044a_level_09/day_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
+        "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
+        "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247",
+        "scale": [
+          3.618000030517578,
+          2.0429999828338623,
+          6.709000110626221
+        ],
+        "textures/day_2": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
+        "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
+        "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247",
+        "scale": [
+          3.618000030517578,
+          2.0429999828338623,
+          6.709000110626221
+        ],
+        "textures/day_3": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
+        "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_28467315224973027178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
+        "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_38086293101230356996"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_19537690451667446296"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_63128419896072068895"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/day_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247",
+        "scale": [
+          3.618000030517578,
+          2.0429999828338623,
+          6.709000110626221
+        ],
+        "textures/day_4": "environment_probes/v044a_level_09/probe_day_default_30216906974686288247"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
+        "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
+        "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
+        "textures/evening_2": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
+        "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
+        "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
+        "textures/evening_3": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178",
+        "scale": [
+          5.715000152587891,
+          2.4730000495910645,
+          4.888999938964844
+        ],
+        "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_28633803427766572178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984",
+        "scale": [
+          4.014999866485596,
+          2.2109999656677246,
+          4.888999938964844
+        ],
+        "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_44287549738096842984"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_46576739290162401801"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_60518467448545058284"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/evening_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
+        "textures/evening_4": "environment_probes/v044a_level_09/probe_evening_default_23155453838895012139"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178",
+        "scale": [
+          5.815000057220459,
+          2.4730000495910645,
+          4.988999843597412
+        ],
+        "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984",
+        "scale": [
+          4.114999771118164,
+          2.2109999656677246,
+          4.988999843597412
+        ],
+        "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_2/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
+        "textures/rain_2": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178",
+        "scale": [
+          5.815000057220459,
+          2.4730000495910645,
+          4.988999843597412
+        ],
+        "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984",
+        "scale": [
+          4.114999771118164,
+          2.2109999656677246,
+          4.988999843597412
+        ],
+        "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_3/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
+        "textures/rain_3": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+      },
+      "values": {
+        "name": "gerkin(5)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off",
+        "position": [
+          5.318999767303467,
+          15.92300033569336,
+          -15.085000038146973
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178",
+        "scale": [
+          5.815000057220459,
+          2.4730000495910645,
+          4.988999843597412
+        ],
+        "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_43967979707279432178"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+      },
+      "values": {
+        "name": "gerkin(4)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off",
+        "position": [
+          0.8539999723434448,
+          15.619000434875488,
+          -0.20900000631809235
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984",
+        "scale": [
+          4.114999771118164,
+          2.2109999656677246,
+          4.988999843597412
+        ],
+        "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_82913436179833622984"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+      },
+      "values": {
+        "name": "hall_2_floor(3)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off",
+        "position": [
+          46.027000427246094,
+          10.923999786376953,
+          -37.018001556396484
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346",
+        "scale": [
+          6.978000164031982,
+          2.2260000705718994,
+          6.0420002937316895
+        ],
+        "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_71475598871718151346"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+      },
+      "values": {
+        "name": "hall(2)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off",
+        "position": [
+          -50.34000015258789,
+          10.947000503540039,
+          10.541000366210938
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451",
+        "scale": [
+          2.7110002040863037,
+          2.0799999237060547,
+          5.734000205993652
+        ],
+        "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_85621527584690572451"
+      }
+    },
+    {
+      "files": "projects/v044a_level_09/rain_4/client_project",
+      "list": "client_objects",
+      "after": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "like": {
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+      },
+      "values": {
+        "name": "hall_2_floor(11)_lamp_off",
+        "full_name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off",
+        "position": [
+          36.91699981689453,
+          11.107000350952148,
+          -58.06100082397461
+        ],
+        "texture": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139",
+        "scale": [
+          3.5180001258850098,
+          2.0429999828338623,
+          6.609000205993652
+        ],
+        "textures/rain_4": "environment_probes/v044a_level_09/probe_rain_default_18246485489536312139"
+      }
+    }
+  ],
   "add_value": [
     {
       "files": [
@@ -141,8 +1312,15 @@
                 "x": 5.318999767303467,
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(5)",
-                "keeps": 0.568
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
               }
             }
           },
@@ -215,8 +1393,15 @@
                 "x": 36.91699981689453,
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)",
-                "keeps": 0.868
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
               }
             }
           },
@@ -297,8 +1482,15 @@
                 "x": 46.027000427246094,
                 "y": 10.913999557495117,
                 "z": -37.018001556396484,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)",
-                "keeps": 1.0
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -378,8 +1570,15 @@
                 "x": -50.34000015258789,
                 "y": 10.937000274658203,
                 "z": 10.541000366210938,
-                "name": "environment_and_lights/probes/processed/hall_b/hall(2)",
-                "keeps": 0.904
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
               }
             }
           },
@@ -452,8 +1651,15 @@
                 "x": 0.8539999723434448,
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(4)",
-                "keeps": 0.47
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },
@@ -656,8 +1862,15 @@
                 "x": 5.318999767303467,
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(5)",
-                "keeps": 0.568
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
               }
             }
           },
@@ -730,8 +1943,15 @@
                 "x": 36.91699981689453,
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)",
-                "keeps": 0.868
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
               }
             }
           },
@@ -812,8 +2032,15 @@
                 "x": 46.027000427246094,
                 "y": 10.913999557495117,
                 "z": -37.018001556396484,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)",
-                "keeps": 1.0
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -893,8 +2120,15 @@
                 "x": -50.34000015258789,
                 "y": 10.937000274658203,
                 "z": 10.541000366210938,
-                "name": "environment_and_lights/probes/processed/hall_b/hall(2)",
-                "keeps": 0.904
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
               }
             }
           },
@@ -967,8 +2201,15 @@
                 "x": 0.8539999723434448,
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(4)",
-                "keeps": 0.47
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },
@@ -1171,8 +2412,15 @@
                 "x": 5.318999767303467,
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(5)",
-                "keeps": 0.568
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
               }
             }
           },
@@ -1245,8 +2493,15 @@
                 "x": 36.91699981689453,
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)",
-                "keeps": 0.868
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
               }
             }
           },
@@ -1327,8 +2582,15 @@
                 "x": 46.027000427246094,
                 "y": 10.913999557495117,
                 "z": -37.018001556396484,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)",
-                "keeps": 1.0
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -1408,8 +2670,15 @@
                 "x": -50.34000015258789,
                 "y": 10.937000274658203,
                 "z": 10.541000366210938,
-                "name": "environment_and_lights/probes/processed/hall_b/hall(2)",
-                "keeps": 0.904
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
               }
             }
           },
@@ -1482,8 +2751,15 @@
                 "x": 0.8539999723434448,
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(4)",
-                "keeps": 0.47
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },
@@ -1680,6 +2956,30 @@
                 "z": -15.54977035522461,
                 "name": "environment_and_lights/light/lamp_sparks/point_light(4)"
               }
+            },
+            "ambient_lights": {
+              "light0": {
+                "x": 0.38600000739097595,
+                "y": 15.79800033569336,
+                "z": -14.064000129699707,
+                "name": "environment_and_lights/ambient_evening_light/ambient_light(283)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.913000106811523,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
+              }
             }
           },
           "lamp004": {
@@ -1745,6 +3045,22 @@
                 "z": -55.8636360168457,
                 "name": "environment_and_lights/light/lamp_sparks(1)/point_light(4)"
               }
+            },
+            "probes": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.097000122070312,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
+              }
             }
           },
           "lamp006": {
@@ -1809,6 +3125,30 @@
                 "y": 12.293864250183105,
                 "z": -40.053653717041016,
                 "name": "environment_and_lights/light/lamp_sparks(2)/point_light(4)"
+              }
+            },
+            "ambient_lights": {
+              "light0": {
+                "x": 40.8120002746582,
+                "y": 11.118000030517578,
+                "z": -31.43199920654297,
+                "name": "environment_and_lights/ambient_evening_light/ambient_light(196)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.913999557495117,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -1911,6 +3251,22 @@
                 "z": 12.946943283081055,
                 "name": "environment_and_lights/light/lamp_sparks(4)/point_light(4)"
               }
+            },
+            "probes": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.937000274658203,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
+              }
             }
           },
           "lamp011": {
@@ -1975,6 +3331,22 @@
                 "y": 16.83875274658203,
                 "z": 0.44320225715637207,
                 "name": "environment_and_lights/light/lamp_sparks(5)/point_light(4)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.609000205993652,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },
@@ -2171,6 +3543,30 @@
                 "z": -15.54977035522461,
                 "name": "environment_and_lights/light/lamp_sparks/point_light(4)"
               }
+            },
+            "ambient_lights": {
+              "light0": {
+                "x": 0.38600000739097595,
+                "y": 15.79800033569336,
+                "z": -14.064000129699707,
+                "name": "environment_and_lights/ambient_evening_light/ambient_light(283)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.913000106811523,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
+              }
             }
           },
           "lamp004": {
@@ -2236,6 +3632,22 @@
                 "z": -55.8636360168457,
                 "name": "environment_and_lights/light/lamp_sparks(1)/point_light(4)"
               }
+            },
+            "probes": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.097000122070312,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
+              }
             }
           },
           "lamp006": {
@@ -2300,6 +3712,30 @@
                 "y": 12.293864250183105,
                 "z": -40.053653717041016,
                 "name": "environment_and_lights/light/lamp_sparks(2)/point_light(4)"
+              }
+            },
+            "ambient_lights": {
+              "light0": {
+                "x": 40.8120002746582,
+                "y": 11.118000030517578,
+                "z": -31.43199920654297,
+                "name": "environment_and_lights/ambient_evening_light/ambient_light(196)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.913999557495117,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -2402,6 +3838,22 @@
                 "z": 12.946943283081055,
                 "name": "environment_and_lights/light/lamp_sparks(4)/point_light(4)"
               }
+            },
+            "probes": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.937000274658203,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
+              }
             }
           },
           "lamp011": {
@@ -2466,6 +3918,22 @@
                 "y": 16.83875274658203,
                 "z": 0.44320225715637207,
                 "name": "environment_and_lights/light/lamp_sparks(5)/point_light(4)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.609000205993652,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },
@@ -2662,6 +4130,30 @@
                 "z": -15.54977035522461,
                 "name": "environment_and_lights/light/lamp_sparks/point_light(4)"
               }
+            },
+            "ambient_lights": {
+              "light0": {
+                "x": 0.38600000739097595,
+                "y": 15.79800033569336,
+                "z": -14.064000129699707,
+                "name": "environment_and_lights/ambient_evening_light/ambient_light(283)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.913000106811523,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
+              }
             }
           },
           "lamp004": {
@@ -2727,6 +4219,22 @@
                 "z": -55.8636360168457,
                 "name": "environment_and_lights/light/lamp_sparks(1)/point_light(4)"
               }
+            },
+            "probes": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.097000122070312,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
+              }
             }
           },
           "lamp006": {
@@ -2791,6 +4299,30 @@
                 "y": 12.293864250183105,
                 "z": -40.053653717041016,
                 "name": "environment_and_lights/light/lamp_sparks(2)/point_light(4)"
+              }
+            },
+            "ambient_lights": {
+              "light0": {
+                "x": 40.8120002746582,
+                "y": 11.118000030517578,
+                "z": -31.43199920654297,
+                "name": "environment_and_lights/ambient_evening_light/ambient_light(196)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.913999557495117,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -2893,6 +4425,22 @@
                 "z": 12.946943283081055,
                 "name": "environment_and_lights/light/lamp_sparks(4)/point_light(4)"
               }
+            },
+            "probes": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.937000274658203,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
+              }
             }
           },
           "lamp011": {
@@ -2957,6 +4505,22 @@
                 "y": 16.83875274658203,
                 "z": 0.44320225715637207,
                 "name": "environment_and_lights/light/lamp_sparks(5)/point_light(4)"
+              }
+            },
+            "probes": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.609000205993652,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },
@@ -3167,8 +4731,15 @@
                 "x": 5.318999767303467,
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(5)",
-                "keeps": 0.524
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
               }
             }
           },
@@ -3241,8 +4812,15 @@
                 "x": 36.91699981689453,
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)",
-                "keeps": 0.54
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
               }
             }
           },
@@ -3315,8 +4893,15 @@
                 "x": 46.027000427246094,
                 "y": 10.913999557495117,
                 "z": -37.018001556396484,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)",
-                "keeps": 0.692
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -3433,8 +5018,15 @@
                 "x": -50.34000015258789,
                 "y": 10.937000274658203,
                 "z": 10.541000366210938,
-                "name": "environment_and_lights/probes/processed/hall_b/hall(2)",
-                "keeps": 0.409
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
               }
             }
           },
@@ -3507,8 +5099,15 @@
                 "x": 0.8539999723434448,
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(4)",
-                "keeps": 0.448
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },
@@ -3719,8 +5318,15 @@
                 "x": 5.318999767303467,
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(5)",
-                "keeps": 0.524
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
               }
             }
           },
@@ -3793,8 +5399,15 @@
                 "x": 36.91699981689453,
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)",
-                "keeps": 0.54
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
               }
             }
           },
@@ -3867,8 +5480,15 @@
                 "x": 46.027000427246094,
                 "y": 10.913999557495117,
                 "z": -37.018001556396484,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)",
-                "keeps": 0.692
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -3985,8 +5605,15 @@
                 "x": -50.34000015258789,
                 "y": 10.937000274658203,
                 "z": 10.541000366210938,
-                "name": "environment_and_lights/probes/processed/hall_b/hall(2)",
-                "keeps": 0.409
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
               }
             }
           },
@@ -4059,8 +5686,15 @@
                 "x": 0.8539999723434448,
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(4)",
-                "keeps": 0.448
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },
@@ -4271,8 +5905,15 @@
                 "x": 5.318999767303467,
                 "y": 15.913000106811523,
                 "z": -15.085000038146973,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(5)",
-                "keeps": 0.524
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 5.318999767303467,
+                "y": 15.92300033569336,
+                "z": -15.085000038146973,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(5)_lamp_off"
               }
             }
           },
@@ -4345,8 +5986,15 @@
                 "x": 36.91699981689453,
                 "y": 11.097000122070312,
                 "z": -58.06100082397461,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)",
-                "keeps": 0.54
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 36.91699981689453,
+                "y": 11.107000350952148,
+                "z": -58.06100082397461,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(11)_lamp_off"
               }
             }
           },
@@ -4419,8 +6067,15 @@
                 "x": 46.027000427246094,
                 "y": 10.913999557495117,
                 "z": -37.018001556396484,
-                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)",
-                "keeps": 0.692
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 46.027000427246094,
+                "y": 10.923999786376953,
+                "z": -37.018001556396484,
+                "name": "environment_and_lights/probes/processed/hall_b/hall_2_floor(3)_lamp_off"
               }
             }
           },
@@ -4537,8 +6192,15 @@
                 "x": -50.34000015258789,
                 "y": 10.937000274658203,
                 "z": 10.541000366210938,
-                "name": "environment_and_lights/probes/processed/hall_b/hall(2)",
-                "keeps": 0.409
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": -50.34000015258789,
+                "y": 10.947000503540039,
+                "z": 10.541000366210938,
+                "name": "environment_and_lights/probes/processed/hall_b/hall(2)_lamp_off"
               }
             }
           },
@@ -4611,8 +6273,15 @@
                 "x": 0.8539999723434448,
                 "y": 15.609000205993652,
                 "z": -0.20900000631809235,
-                "name": "environment_and_lights/probes/processed/tower/gerkin(4)",
-                "keeps": 0.448
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)"
+              }
+            },
+            "stand_ins": {
+              "probe0": {
+                "x": 0.8539999723434448,
+                "y": 15.619000434875488,
+                "z": -0.20900000631809235,
+                "name": "environment_and_lights/probes/processed/tower/gerkin(4)_lamp_off"
               }
             }
           },

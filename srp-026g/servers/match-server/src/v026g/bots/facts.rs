@@ -116,11 +116,7 @@ impl Bots {
         let new_deaths = self.tracker.facts(facts);
         // Who the view believes carries the batteries, and why (`view`).
         for text in self.tracker.take_notes() {
-            notes.push(Note {
-                place: usize::MAX,
-                time,
-                text,
-            });
+            notes.push(Note::decision(usize::MAX, time, text));
         }
         let after = self.tracker.view(&at(time), &self.tunings.match_wide().kin, None);
         // A bot to the self-balancing: the tracker's word, but for the bench's stand-in human when it asks
@@ -138,7 +134,7 @@ impl Bots {
             // [fix-team logging] The death's record, for the match log and the bot trace (`death_log.rs`): logging only.
             let record = self.death_record(a.place, team, (&before, &after), &kill_kinds, new_deaths.iter().find(|d| d.place == a.place), time);
             self.trace.line(record.json());
-            notes.push(Note { place: usize::MAX, time, text: record.line() });
+            notes.push(super::death_log::note(usize::MAX, time, record.line()));
             // The kill feed's spot: where the body was last reckoned alive
             // (the world showing the death has it without feet, and was
             // fixed first: `before` has none). A body never placed gives
@@ -320,11 +316,7 @@ impl Bots {
             knowledge.settle_looks(team, &after);
             for text in knowledge.battery_notes.drain(..) {
                 let text = format!("team {team}: {text}");
-                notes.push(Note {
-                    place: usize::MAX,
-                    time,
-                    text,
-                });
+                notes.push(Note::decision(usize::MAX, time, text));
             }
         }
         // A battery of ours taken from home.
@@ -334,11 +326,7 @@ impl Bots {
             {
                 let team = usize::from(container.team & 1);
                 self.teams[team].knowledge.record_theft(battery, container.at, time, *thief);
-                notes.push(Note {
-                    place: usize::MAX,
-                    time,
-                    text: format!("team {team}'s battery {battery} is stolen"),
-                });
+                notes.push(Note::decision(usize::MAX, time, format!("team {team}'s battery {battery} is stolen")));
             }
         }
         // A battery of ours stolen and dropped by its thief alive, or (in
@@ -453,15 +441,15 @@ impl Bots {
             until: time + know::LOOK_KEEP_MS,
             theft: false,
         });
-        notes.push(Note {
-            place: usize::MAX,
+        notes.push(Note::decision(
+            usize::MAX,
             time,
-            text: format!(
+            format!(
                 "team {team} looks for battery {battery} where its carrier died ({}, {:.1} s before)",
                 if killer { "the killer's sight" } else { "last sensed" },
                 time.saturating_sub(sensed) as f32 / 1000.0
             ),
-        });
+        ));
     }
 
     /// Where team `team` last sensed the enemy at `who` itself: the sight
@@ -548,10 +536,10 @@ impl Bots {
             time,
             time + THEFT_LOOK_KEEP_MS,
         );
-        notes.push(Note {
-            place: usize::MAX,
+        notes.push(Note::decision(
+            usize::MAX,
             time,
-            text: format!(
+            format!(
                 "team {team} looks for battery {battery}, stolen {:.1} s before, its thief no longer carrying it ({}{})",
                 time.saturating_sub(theft_time) as f32 / 1000.0,
                 if ring { "round the container" } else { "" },
@@ -564,7 +552,7 @@ impl Bots {
                     _ => String::new(),
                 }
             ),
-        });
+        ));
     }
 }
 

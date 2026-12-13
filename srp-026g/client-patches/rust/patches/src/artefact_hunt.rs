@@ -34,7 +34,7 @@ use crate::vostok::artefact_hunt::{
     self as native, Cook, DeathDelay, HudState, HuntCook, HuntRule, HuntWorld, ModifierTerm, RespawnTick, RuleCore,
     RuleEvent, RuleKey, RuleQuery, RuleReader, RuleWriter, TickRule,
 };
-use crate::vostok::artefact_hunt::ArtefactScene;
+use crate::vostok::artefact_hunt::{ArtefactScene, CarrierBody, CarrierId};
 use crate::vostok::config::{ConfigError, ConfigTable};
 use crate::vostok::resources::{self, Arrived, ArrivedAssets, QueryResults, QueryTag, Serial};
 use crate::vostok::sound::{Emitter, Voice};
@@ -1078,18 +1078,21 @@ enum Load<T> {
 }
 
 static ASSETS: GameCell<Load<ArrivedAssets>> = GameCell::new(Load::Unasked);
-/// The carrier's glow as this game draws it: whose, and which of the two.
+/// The carrier's glow as this game draws it: whose, which of the two, and the bones it was
+/// played on.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Glow {
     Off,
-    On { place: Place, view: GlowView },
+    On { place: Place, view: GlowView, body: CarrierId },
 }
 
+/// Both are played on his body (his bones), as 0.26g's effects' presenters play an artefact's
+/// glow on a player (play_effect 0x2AC290), the first-person one too.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum GlowView {
-    /// On his body: everyone else's view of him.
+    /// Everyone else's view of him.
     Body,
-    /// At the camera: his own first-person view.
+    /// His own first-person view: the twin without head, face and neck.
     FirstPerson,
 }
 
@@ -1252,34 +1255,32 @@ fn after_move(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// The carrier's glow, drawn by this game for itself each frame (never in the
 /// simulation: the 2026-11-21 test's carrier's game parted from the others'
 /// while the glow went into his effect list at a tick that hung on when each
-/// game had loaded it): on his body for the others, at the camera for him.
+/// game had loaded it): on his body, following his bones (its emitters are
+/// body-shaped: played without his bones they all start at his feet), the
+/// first-person twin in his own game.
 fn draw_glow(scene: &ArtefactScene<'_>, assets: &ArrivedAssets, hunt: &Hunt, world: &HuntWorld<'_>,
              game_world: &GameWorld<'_>, thread: &Thread) {
     let local = game_world.network_client().and_then(|client| client.local_place());
-    let target = hunt.state.carrier()
+    let carrier = hunt.state.carrier()
         .filter(|place| world.body(place.get()).is_some_and(|body| body.alive))
-        .map_or(Glow::Off, |place| Glow::On {
-            place,
-            view: if local == Some(place.get()) { GlowView::FirstPerson } else { GlowView::Body },
-        });
-    let shown = GLOWING.get(thread);
-    let matrix = |place: Place, view: GlowView| {
-        let player = world.player(place.get())?;
-        let (body, eye) = native::transforms(&player);
-        Some(if view == GlowView::Body { body } else { eye })
+        .and_then(|place| Some((place, CarrierBody::of(&world.player(place.get())?))));
+    let target = carrier.map_or(Glow::Off, |(place, body)| Glow::On {
+        place,
+        view: if local == Some(place.get()) { GlowView::FirstPerson } else { GlowView::Body },
+        body: body.id(),
+    });
+    let particle = |glow: Glow| match glow {
+        Glow::On { view, .. } => assets.particles[view.particle()],
+        Glow::Off => None,
     };
-    if shown != target {
+    if GLOWING.get(thread) != target {
         stop_glow(scene, assets, thread);
-        if let Glow::On { place, view } = target
-            && let (Some(particle), Some(at)) = (assets.particles[view.particle()], matrix(place, view))
-        {
-            scene.play_at(particle, &at);
+        if let (Some(particle), Some((_, body))) = (particle(target), carrier) {
+            scene.play_on(particle, &body);
         }
         GLOWING.set(thread, target);
-    } else if let Glow::On { place, view } = target
-        && let (Some(particle), Some(at)) = (assets.particles[view.particle()], matrix(place, view))
-    {
-        scene.move_to(particle, &at);
+    } else if let (Some(particle), Some((_, body))) = (particle(target), carrier) {
+        scene.move_to(particle, &body.transform);
     }
 }
 

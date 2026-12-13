@@ -25,7 +25,7 @@ use session::v026g::account::{self, Account, MAX_LEVEL};
 use survarium::v026g::dictionary::Dictionary;
 use survarium::v026g::lobby::FULL_CONDITION;
 
-use super::{Form, Lang, Request, Response, Stats, Web, apply, delta, page};
+use super::{Form, Lang, Named, Request, Response, Stats, Web, apply, delta, page};
 
 /// What the page tells the 0.26g lobby. srp joins it to the lobby's inbox
 /// (`lobby_server::v026g::Inbox`); this crate does not know the lobby.
@@ -46,6 +46,10 @@ pub trait MatchCounter: Send + Sync {
     fn active_matches(&self) -> usize;
     /// Each of them as it is now, the oldest first.
     fn live_matches(&self) -> Vec<LiveMatch>;
+    /// The admin takes the account out of the match it plays (the match
+    /// server removes its game and gives its place up): the match, or `None`
+    /// if the account has no seat in one.
+    fn remove_player(&self, account_id: u32) -> Option<u32>;
 }
 
 /// How far a match is: the lobby's list of the matches has the same, and
@@ -163,12 +167,9 @@ fn level_start(level: u8) -> u32 {
     }
 }
 
+/// The most points any skill build spends (`skill-loadouts.md`): each is spent from the level.
 fn spent_skill_points(account: &Account) -> u32 {
-    account
-        .skills
-        .iter()
-        .map(|&(_, points)| u32::from(points))
-        .sum()
+    account.skill_builds.most_spent()
 }
 
 impl Web {
@@ -192,6 +193,8 @@ impl Web {
                 page(lang, Form::Admin(Box::default()), "")
             }
             ("POST", path) if self.is_admin_page(path, request) => self.admin(request, peer),
+            // (`serve` answers `/admin` itself, with its header lines.)
+            ("GET" | "POST", super::admin_auth::PATH) => self.admin_page(request).response,
             _ => Response {
                 status: "404 Not Found",
                 content_type: super::ContentType::Html,
@@ -200,30 +203,16 @@ impl Web {
         }
     }
 
-    /// The 0.26g account the admin means by `text`: a user name it signs in
-    /// with, or the name other players see if only one account has it.
+    /// The 0.26g account the admin means by `text` ([`Web::resolve_account`]).
     pub(crate) fn find_026g(
         &self,
         game: &Game,
         lang: Lang,
         text: &str,
-    ) -> Result<(u32, Arc<Mutex<Account>>), String> {
-        let text = text.trim();
-        let by_nickname = || {
-            let mut found = game
-                .accounts
-                .ranking()
-                .into_iter()
-                .filter(|row| row.1.eq_ignore_ascii_case(text))
-                .map(|row| row.0);
-            let first = found.next()?;
-            found.next().is_none().then_some(first)
-        };
-        let Some(account_id) = self.store.find_account(text).or_else(by_nickname) else {
-            return Err(lang.t("No such user."));
-        };
-        match game.accounts.get(account_id) {
-            Some(account) => Ok((account_id, account)),
+    ) -> Result<(Named, Arc<Mutex<Account>>), String> {
+        let named = self.resolve_account(text).map_err(|unresolved| unresolved.to_string())?;
+        match game.accounts.get(named.id) {
+            Some(account) => Ok((named, account)),
             None => Err(lang.t("That account has not signed in to the 0.26g lobby yet: it has nothing to change.")),
         }
     }
@@ -240,10 +229,11 @@ impl Web {
         let lang = request.lang;
         let game = &self.game;
         let user = request.field("acc_user");
-        let (account_id, account) = match self.find_026g(game, lang, user) {
+        let (named, account) = match self.find_026g(game, lang, user) {
             Ok(found) => found,
             Err(message) => return message,
         };
+        let account_id = named.id;
         let bad = lang.tf("Experience and reputation are whole numbers, + or -; the level is 0 to {MAX_LEVEL}; the faction is 1 to 4.", &[("MAX_LEVEL", &MAX_LEVEL)]);
         let (Some(experience), Some(reputation)) = (
             delta(request.field("experience")),
@@ -296,11 +286,11 @@ impl Web {
         };
         self.changed_026g(game, account_id);
         let (level_now, exp_now, reputation_now) = summary;
-        log::info!(
-            "Admin from {peer}: {user:?} experience {experience:+}, level {level:?}, reputation \
+        log::info!(target: "admin",
+            "Admin {peer}: {named} experience {experience:+}, level {level:?}, reputation \
              {reputation:+} with {faction:?} (now level {level_now}, {exp_now} experience)"
         );
-        let mut message = lang.tf("{user}: level {level_now} ({exp_now} experience).", &[("user", &user), ("level_now", &level_now), ("exp_now", &exp_now)]);
+        let mut message = lang.tf("{user}: level {level_now} ({exp_now} experience).", &[("user", &named), ("level_now", &level_now), ("exp_now", &exp_now)]);
         if let Some((faction, points)) = reputation_now {
             message += &lang.tf(" Reputation with faction {faction}: {points}.", &[("faction", &faction), ("points", &points)]);
         }
@@ -313,10 +303,11 @@ impl Web {
         let lang = request.lang;
         let game = &self.game;
         let user = request.field("item_user");
-        let (account_id, account) = match self.find_026g(game, lang, user) {
+        let (named, account) = match self.find_026g(game, lang, user) {
             Ok(found) => found,
             Err(message) => return message,
         };
+        let account_id = named.id;
         let dictionary = Dictionary::shared();
         let wanted = request.field("item");
         // Only an id the dictionary has: the client crashes on any other.
@@ -328,7 +319,7 @@ impl Web {
             return lang.t("No such item in the 0.26g dictionary (give its id or its exact name).");
         };
         // A copy no longer in the game: its plain item, as an owned one is made at load.
-        let item = item.retired_for.and_then(|plain| dictionary.item(plain)).unwrap_or(item);
+        let item = item.retired_for.and_then(|retired| dictionary.item(retired.plain)).unwrap_or(item);
         let most = if item.is_stack {
             MAX_GIVEN_UNITS
         } else {
@@ -371,12 +362,12 @@ impl Web {
             account.sync_kits();
         }
         self.changed_026g(game, account_id);
-        log::info!(
-            "Admin from {peer}: {user:?} given {count} of item {} ({})",
+        log::info!(target: "admin",
+            "Admin {peer}: {named} given {count} of item {} ({})",
             item.dict_id,
             item.name
         );
-        lang.tf("{user}: given {count} of {0} (id {1}).", &[("user", &user), ("count", &count), ("0", &item.name), ("1", &item.dict_id)])
+        lang.tf("{user}: given {count} of {0} (id {1}).", &[("user", &named), ("count", &count), ("0", &item.name), ("1", &item.dict_id)])
     }
 
     /// The operator's text for everyone in the lobby: set, or cleared.
@@ -385,7 +376,7 @@ impl Web {
         let game = &self.game;
         if !request.field("clear_text").is_empty() {
             game.lobby.clear_admin_text();
-            log::warn!("Admin from {peer}: cleared the text for all players");
+            log::warn!(target: "admin","Admin {peer}: cleared the text for all players");
             return lang.t("The text is cleared.");
         }
         let (first, second) = (request.field("line1"), request.field("line2"));
@@ -397,7 +388,7 @@ impl Web {
             return lang.tf("Each line is at most {MAX_TEXT_LEN} bytes (a Cyrillic letter is 2) with no control characters.", &[("MAX_TEXT_LEN", &MAX_TEXT_LEN)]);
         }
         game.lobby.set_admin_text(first, second);
-        log::warn!("Admin from {peer}: text for all players: {first:?} / {second:?}");
+        log::warn!(target: "admin","Admin {peer}: text for all players: {first:?} / {second:?}");
         lang.t("The text is shown to everyone in the lobby, and to who signs in, until cleared.")
     }
 }

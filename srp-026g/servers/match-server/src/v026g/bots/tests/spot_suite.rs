@@ -1143,6 +1143,7 @@ fn walk(world: &Arc<World>, project: &str, leg: &Leg, limit_ms: u32, seed: u32, 
     bots.set_throws(throws);
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, u64::from(seed), None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     game.gates = super::bench_spread::ClientGates {
         sprint_ms: bench_settings().number("SRP_BENCH_SPRINT_GATE"),
         jump_ms: bench_settings().number("SRP_BENCH_JUMP_GATE"),

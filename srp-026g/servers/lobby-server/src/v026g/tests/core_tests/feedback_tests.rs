@@ -513,26 +513,18 @@ fn a_row_of_an_open_results_screen_is_answered_however_many_matches_ended_since(
     world.assert_clean();
 }
 
-/// The general channel's lines among `decoded`: (sender, body).
+/// The general channel's view among `decoded`: (sender, body).
 fn general_lines(decoded: &[Decoded]) -> Vec<(String, String)> {
-    decoded
-        .iter()
-        .filter_map(|message| match message {
-            Decoded::ChatText {
-                sender_type: 5,
-                sender_name,
-                channel: channel::GENERAL,
-                body,
-                ..
-            } => Some((sender_name.clone(), body.clone())),
-            _ => None,
-        })
+    kept_lines(decoded, KeptView::General)
+        .into_iter()
+        .map(|(_, sender, body)| (sender, body))
         .collect()
 }
 
 /// A game that signs in anew is given the general chat's last 100 lines,
-/// the oldest first (but an ignored sender's); one that connects again with
-/// its session has them, and is given none. A private line is not kept.
+/// the oldest first (but an ignored sender's), each with how long ago it was
+/// said; one that connects again with its session has them, and is given
+/// none. A private line is not kept.
 #[test]
 fn a_game_that_signs_in_gets_the_general_chats_last_lines() {
     let mut world = World::new();
@@ -558,7 +550,15 @@ fn a_game_that_signs_in_gets_the_general_chats_last_lines() {
     last.push(("Bob".to_owned(), "from bob".to_owned()));
 
     let carol = world.connect("Carol");
-    assert_eq!(general_lines(&world.take(carol)), last);
+    let view = world.take(carol);
+    assert_eq!(general_lines(&view), last);
+    // Said a second and an ask apart, the last one as Carol came.
+    let ages: Vec<u64> = kept_lines(&view, KeptView::General)
+        .into_iter()
+        .map(|(age, ..)| age)
+        .collect();
+    assert!(ages.is_sorted_by(|older, newer| older > newer), "{ages:?}");
+    assert!(ages[0] >= 99 && ages[99] < 5, "{ages:?}");
 
     // Carol ignores Bob; her game starts anew: Alice's lines only.
     let bob_id = world.ids[bob].0;

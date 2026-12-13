@@ -15,7 +15,10 @@
 //! preferred, never in a spawn area. Held crouched, looking at the choke,
 //! for a drawn while.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+    goals,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 use crate::v026g::bots::fairness::Basis;
@@ -558,11 +561,10 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             let spot = *spot;
             let d = cx.me.feet.distance_xz(spot);
             if d <= reach {
-                let (lo, hi) = cx.view.objective().by_mode(
-                    (num("hold_tdm_min_s"), num("hold_tdm_max_s")),
-                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
-                    (num("hold_batteries_min_s"), num("hold_batteries_max_s")),
-                );
+                let (lo, hi) = {
+                    let keys = cx.view.objective().hold_keys();
+                    (num(keys.min_s), num(keys.max_s))
+                };
                 let s = rng.range(lo, hi);
                 *state = State::Hold {
                     spot,
@@ -625,6 +627,7 @@ pub mod bench {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;

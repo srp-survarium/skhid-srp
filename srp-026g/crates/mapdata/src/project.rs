@@ -109,6 +109,32 @@ pub struct BatterySpawner {
     pub layer: String,
 }
 
+/// Mode 3's charging station (`server_objects.victory_item_spawn_points[]`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Station {
+    pub position: Vec3,
+    /// What the match's draw of the stations in play reads of it ([`crate::stations`]); `None` from a map data file older
+    /// than version 9.
+    pub draw: Option<StationDraw>,
+}
+
+impl Station {
+    /// A station with no draw data (a test's, or one of an older file).
+    pub fn at(position: Vec3) -> Self {
+        Self { position, draw: None }
+    }
+}
+
+/// A station's part in the draw.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StationDraw {
+    /// `spawners_weight`.
+    pub weight: u32,
+    /// Its battery spawners (`attached_objects.spawners[].name`, each a spawner's `full_name`), as indexes into
+    /// [`MapData::battery_spawners`], in the project's order.
+    pub spawners: Vec<u32>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[repr(u8)]
 pub enum ZoneKind {
@@ -661,8 +687,8 @@ pub struct MapData {
     pub spawns: Vec<Spawn>,
     pub containers: Vec<Container>,
     pub battery_spawners: Vec<BatterySpawner>,
-    /// Mode 3's charging stations.
-    pub stations: Vec<Vec3>,
+    /// Mode 3's charging stations, in the project's order (the draw's).
+    pub stations: Vec<Station>,
     pub zones: Vec<Zone>,
     pub anomalies: Vec<Anomaly>,
     /// What the anomaly cores name of their artefacts, for the cores that name any (none in a
@@ -780,7 +806,15 @@ impl MapData {
                 use_shapes: shapes_of(container),
             });
         }
+        // A station names its spawners by `full_name`. A name two spawners share (or none) points at no one spawner:
+        // `None`, so a station naming it has no draw (`mapdata-dump` warns).
+        let mut spawner_names: HashMap<&str, Option<u32>> = HashMap::new();
         for spawner in children(server, "victory_item_spawners") {
+            let name = str_or(spawner, "full_name");
+            if !name.is_empty() {
+                let index = map.battery_spawners.len() as u32;
+                spawner_names.entry(name).and_modify(|known| *known = None).or_insert(Some(index));
+            }
             let position = point_at(spawner, "position");
             map.battery_spawners.push(BatterySpawner {
                 position,
@@ -795,7 +829,20 @@ impl MapData {
         // (empty) copy at the top too.
         for source in [server, root] {
             for station in children(source, "victory_item_spawn_points") {
-                map.stations.push(point_at(station, "position"));
+                let attached = station.get("attached_objects").unwrap_or(&empty);
+                // A station whose spawners the project lacks (level_05's projects of other modes keep a station that
+                // names mode 3's spawners) has no part in a draw there: no mode 3 match plays that project.
+                let spawners: Option<Vec<u32>> = children(attached, "spawners")
+                    .into_iter()
+                    .map(|named| spawner_names.get(str_or(named, "name")).copied().flatten())
+                    .collect();
+                map.stations.push(Station {
+                    position: point_at(station, "position"),
+                    draw: spawners.map(|spawners| StationDraw {
+                        weight: i32_or(station, "spawners_weight", 0).max(0) as u32,
+                        spawners,
+                    }),
+                });
             }
         }
         let container_objects: HashMap<&str, &ConfigValue> = children(root, "client_objects")
@@ -900,7 +947,7 @@ impl MapData {
         let mut seeds: Vec<Vec3> = self.spawns.iter().map(|s| s.position).collect();
         seeds.extend(self.battery_spawners.iter().map(|b| b.item));
         seeds.extend(self.containers.iter().map(|c| c.position));
-        seeds.extend(self.stations.iter().copied());
+        seeds.extend(self.stations.iter().map(|s| s.position));
         seeds
     }
 
@@ -938,7 +985,7 @@ impl MapData {
         let mut points: Vec<Vec3> = self.spawns.iter().map(|s| s.position).collect();
         points.extend(self.containers.iter().map(|c| c.position));
         points.extend(self.battery_spawners.iter().map(|s| s.item));
-        points.extend(self.stations.iter().copied());
+        points.extend(self.stations.iter().map(|s| s.position));
         points.extend(self.zones.iter().map(|z| z.position));
         let mut margin = margin;
         if ((hi.x - lo.x) < 20.0 || (hi.z - lo.z) < 20.0) && !points.is_empty() {
@@ -1310,6 +1357,38 @@ mod tests {
         assert_eq!(zone("logic/base_zone").protection, Some(Protection { duration_ms: 2000, attenuation_ms: 1500 }));
         assert_eq!(zone("logic/half_zone").protection, None, "no attenuation");
         assert!(map.zones.iter().filter(|z| z.kind != ZoneKind::Effect).all(|z| z.protection.is_none()));
+    }
+
+    /// A station keeps its `spawners_weight` and its spawners (`attached_objects.spawners`, each a spawner's
+    /// `full_name`) as indexes in the project's spawners, in its own order; a station that names a spawner the project
+    /// lacks (level_05's projects of other modes) has no draw.
+    #[test]
+    fn a_station_keeps_its_weight_and_its_spawners() {
+        let mut json = project_json();
+        json["server_objects"]["victory_item_spawners"] = serde_json::json!([
+            { "position": [0.0, 0.0, 0.0], "spawned_item": { "position": [0.5, 0.2, 0.5] }, "layer": "mode_3", "full_name": "vip/spawner(1)" },
+            { "position": [9.0, 0.0, 0.0], "spawned_item": { "position": [9.5, 0.2, 0.5] }, "layer": "mode_3", "full_name": "vip/spawner(2)" },
+            { "position": [5.0, 0.0, 0.0], "layer": "mode_3", "full_name": "vip/twice" },
+            { "position": [6.0, 0.0, 0.0], "layer": "mode_3", "full_name": "vip/twice" },
+            { "position": [7.0, 0.0, 0.0], "layer": "mode_3", "full_name": "" },
+        ]);
+        let named = |names: &[&str]| serde_json::Value::Array(names.iter().map(|n| serde_json::json!({ "name": n })).collect());
+        json["server_objects"]["victory_item_spawn_points"] = serde_json::json!([
+            { "position": [1.0, 0.0, 1.0], "spawners_weight": 5, "attached_objects": { "spawners": named(&["vip/spawner(2)", "vip/spawner(1)"]) } },
+            { "position": [8.0, 0.0, 1.0], "spawners_weight": 10, "attached_objects": { "spawners": named(&["vip/spawner(3)"]) } },
+            { "position": [8.0, 0.0, 2.0], "spawners_weight": 10, "attached_objects": { "spawners": named(&["vip/spawner(1)", "vip/twice"]) } },
+            { "position": [8.0, 0.0, 3.0], "spawners_weight": 10, "attached_objects": { "spawners": named(&[""]) } },
+        ]);
+        let config = binary_config_parser::BinaryConfig::parse_json(&json);
+        let root = ConfigValue::parse(config.as_bytes()).unwrap();
+        let map = MapData::from_config("test/day_3", &root).unwrap();
+        assert_eq!(map.stations.len(), 4);
+        assert_eq!(map.stations[0].position, Vec3::new(1.0, 0.0, 1.0));
+        assert_eq!(map.stations[0].draw, Some(StationDraw { weight: 5, spawners: vec![1, 0] }));
+        assert_eq!(map.stations[1].draw, None, "a spawner the project lacks");
+        assert_eq!(map.stations[2].draw, None, "a name two spawners share");
+        assert_eq!(map.stations[3].draw, None, "no name");
+        assert_eq!(map.battery_spawners.len(), 5, "every spawner kept");
     }
 
     /// A battery goes in at the use box (as on level_06, where the

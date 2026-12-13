@@ -33,6 +33,11 @@ use crate::v026g::drive::key;
 /// made from what the worlds and the bots already hold; `tests/tallies/decisions.rs`).
 pub const PREFIX: &str = "death: ";
 
+/// [S3] A death line (its text begins with [`PREFIX`]) as a log-only note ([`super::NoteKind::Log`]).
+pub fn note(place: usize, time: u32, text: String) -> super::Note {
+    super::Note::log(place, time, text)
+}
+
 /// How the statistics booked the kill (the killer's kill events that rose with the death).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KillKind {

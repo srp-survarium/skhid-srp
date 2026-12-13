@@ -20,7 +20,19 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
 - A row: the kind's icon (the game's, the modification's `ui_desc.icon`), its property's name,
   its three strengths weakest first, `+3 +4 +5%` (five until 2026-12-04), each in the cards'
   colour (the best gold, [max-bonus.md](max-bonus.md)). A kind the item holds: its strength white
-  in brackets, `+3 [+4] +5%`. Rows in the cards' order of properties (`BonusOrder`).
+  in brackets, `+3 [+4] +5%`.
+- Rows by type (the owner 2026-12-07, "can we sort them by type?"), a group at a time, a small gap
+  between groups, no headings: ammo bags on their own on top ("since it is unique"), armor (armor,
+  back armor, isolation, explosion and anomaly damage, oxygen), speed (movement, slow from
+  bullets, crouch, backpedal, quiet steps), regen (energy costs, stamina regeneration,
+  regeneration, its delay and limit, respawn time), weight (weight limit, weight, pockets, item
+  slots), then artifacts, devices and boosters (experience, reputation, silver). A gun's own come
+  before the armor: damage (damage, penetration, rate of fire), accuracy (dispersion, recoil,
+  aiming speed, sway), handling (reload, chambering, grenade throw, crate refill), distance.
+  Within a group the cards' order (`BonusOrder`). The group is `BonusOrder.tsv`'s `group` column, a
+  constant of `survarium.constants.BonusGroup` (whose order it is): a row without one, or a name it
+  lacks, fails the lobby's build; every property a modification shows has a row (srp's
+  `modifications::tests`). The item cards keep the rows' order (no groups).
 - No drop odds: the reroll's offer is srp's own rule (three kinds while there are), so a
   strength's weight would mislead.
 - Nothing for an item that rolls nothing (stacks, boosters, cosmetics): no panel.
@@ -63,8 +75,8 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
   is in the panel of that build. `tools/test-patch`: of the setup's game with the inputs over it
   (seconds). A build without them (the checks' `tools/checks/movie.sh`) has empty tables: no panel.
 - An item without a row (none in the data, or it rolls nothing) shows no panel. A property's name
-  is the game's (`ui_properties`, handed by the exe); its place the cards' order (`BonusOrder`),
-  one the order lacks after them.
+  is the game's (`ui_properties`, handed by the exe); its place its group's, then the cards' order
+  (`BonusOrder`), one the order lacks after them all.
 - The cards' gold for the best roll and the reroll window's range read `RollKinds` by property
   ([max-bonus.md](max-bonus.md)).
 
@@ -75,3 +87,5 @@ tables: `survarium::v026g::modifications::lobby_rolls` (`srp-lobby-tables`), mad
 - Text: `st_srp_possible_modifiers` in the twelve dictionaries.
 - Played by the owner 2026-12-02 with the table kept in the tree (a test patch); the tables made
   at the build: a test patch, not played yet.
+- By type (2026-12-07): the Ruffle harness (`lobby-reroll`, the owner's body armour of his
+  screenshot: the order and the gaps); not played.

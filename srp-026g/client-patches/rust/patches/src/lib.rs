@@ -30,6 +30,8 @@
 #![cfg_attr(not(test), feature(linkage))]
 // `core::f32::math::sqrt` (sqrtss) for the texel factor patch 137 computes as the game does.
 #![feature(core_float_math)]
+// Patch 297 evaluates three independent noise sums in SSE lanes.
+#![feature(portable_simd)]
 
 #[cfg(test)]
 extern crate std;
@@ -60,6 +62,7 @@ pub mod language;
 
 pub mod lobby_scene;
 pub mod weapon_flight;
+pub mod weapon_bench;
 pub mod camera_sweep;
 pub mod lamps;
 pub mod artefact_score;
@@ -106,6 +109,7 @@ pub mod reload_commit;
 pub mod breath_hit;
 // patch 196: a shot into a corpse, 0.21's death sound and the dead player in the dark
 pub mod corpse_shot_dark;
+mod crab_dance;
 // patch 179: a shot ends the shooter's protection
 pub mod shot_protection;
 // patch 194: the grenade markers tell a smoke and a toxic smoke apart
@@ -157,6 +161,8 @@ pub mod key_remap;
 pub mod deserialize_guards;
 pub mod effect_presenters;
 pub mod scaleform_staging;
+// patch 378: the menus' bitmaps and the hud's minimaps decoded when first drawn
+pub mod flash_decode;
 pub mod effect_ready;
 pub mod pool_upload;
 pub mod particle_room;
@@ -187,20 +193,28 @@ pub mod texture_streaming;
 pub mod texture_pool;
 // patch 190: the hi-Z occlusion no longer drops probes and ambient lights, nor lights for a frame
 pub mod light_occlusion;
-// patch 213: the hi-Z occlusion never leaves a first-person surface out (a collimator's dot)
-pub mod first_person_occlusion;
 // patch 215: everything held in first person moves with the view in TAA (optics, parts)
 pub mod first_person_motion;
 // patch 222: after a camera cut the sun's cached shadow cascades are drawn again whole
 pub mod sun_shadow_cut;
 // patch 230: a sun cascade that did not move keeps its cache (no scroll draw, clear or copy-back)
 pub mod shadow_cache_kept;
+// patch 341: a sun cascade's shadow pass is given the next cascade's map, matrix and bias
+pub mod sun_shadow_blend;
+// patch 326: a sun cascade's cached casters found in the frame before's by a table, not a walk of the list each
+pub mod shadow_caster_find;
 // patch 223: the god rays are worked out once a frame, for the sky's stage; the geometry's applies them again
 pub mod god_rays_once;
-// patch 224: the sky's forward stage copies the scene only when it draws something
-pub mod forward_sky_copy;
+// patch 224: a forward stage copies the scene only where a reader is: the sky's for its models, the opaque one never
+pub mod forward_copy;
+// patch 386: first-person reticles drawn only after distortion
+pub mod scope_reticle;
+// patch 385: what is held in first person glows where it is drawn (its emission in the first-person pass)
+pub mod first_person_emission;
 // patch 291: with temporal anti-aliasing the copy_rewrite pass draws straight into the TAA's input (no copy)
 pub mod taa_input_direct;
+// patch 347: the temporal anti-aliasing accumulates: the resolved picture its history, eight jitter places
+pub mod taa_accumulate;
 // patch 293: hot functions in newer instructions where the processor has them, chosen once at the start
 pub mod simd_dispatch;
 // patch 297: the particles' turbulence update in Rust (the game's floats, no x87 floor calls or fsin)
@@ -253,6 +267,8 @@ pub mod ao_contact;
 pub mod faces;
 // patch 217: an additional model with camo_available takes its item's camouflage (the exoskeletons' legs)
 pub mod additional_camo;
+// patch 349: the combined skin's name says each worn item's model (a piece's own camouflage draws another)
+pub mod skin_models;
 // patch 219: the player's weapon view (the held gun's own angles, the world's projection, the sight distance)
 pub mod weapon_view_options;
 pub mod geometry_share;
@@ -264,6 +280,8 @@ pub mod grass_culling;
 pub mod tank_autostart;
 // patch 255: the Graphics tab's frame rate limit with DirectX 11 (DXVK limits its own)
 pub mod frame_limit;
+// patch 349: "Reduce input lag" with either renderer: the logic ticks no frame ahead of the render (0.69d0's option)
+pub mod low_latency;
 // patch 256: any quick place on any quick key, the kit's order (the lobby's, kept by srp)
 pub mod quick_keys;
 // patch 257: a replay's controls advanced only while they are shown
@@ -277,17 +295,50 @@ pub mod shell_reload_aim;
 pub mod sprint_recoil;
 // patch 274: the recoil's shot and tick, the `recoil` crate's rule and a weapon's own values over it
 pub mod recoil;
+// patch 321: the players' icons' moves set on the movie's markers, the movie invoked only for other changes
+pub mod icons_on_change;
+// patch 317: a weapon's wall penetration, a wall's armour weighed as A / (1 + its srp_wall_pierce)
+pub mod wall_pierce;
+// patch 342: a round's own bonuses, its share of a wall's weighing and its chambering's time
+pub mod rounds;
 // patch 309: a weapon hidden while aimed leaves nothing in the scene
 pub mod weapon_hide;
+// patch 311: what a match's rules put in its project leaves it with the match
+pub mod match_objects;
 // patch 275: borderless fullscreen, a flip-model swap chain (Settings, Graphics, "Borderless")
 pub mod borderless;
 // patch 276: the lobby movie's srp_switch_form is srp's 46 0B, an item's form switched
 pub mod switch_form;
+// patch 312: the lobby movie's srp_rename_item and srp_rename_loadout are srp's 46 0C
+// and 46 0D, an item or a loadout named
+pub mod rename_item;
 pub mod item_roll;
 pub mod lobby_inventory;
 // patch 300: an armour piece put on in the lobby shows at once on the character already there
 pub mod lobby_dress;
+// patch 282: the lobby's idle goes on over a swap of the character's player when the new weapon has the clip
+pub mod lobby_idle;
 // patch 285: the performance readout: what limits the frame rate, on the match hud (Settings, "Performance readout")
 pub mod perf_readout;
 // patch 286: the launcher's "Measure performance": every match's seconds to a file, its summary to the server
 pub mod perf_collect;
+// patch 286: the hit registration perf_collect's hooks count and its reports tell
+pub mod hit_registration;
+// patch 316: a match's input timeline (keys, mouse buttons, the mouse and the view's turn a second) to the server, for diagnostics
+pub mod input_timeline;
+// patch 319: a join of the engine's tasks that cannot return while a task of the list still runs
+pub mod task_join;
+// patch 318: a match's world keeps 512 input events and 128 inputs a place, not 27 (a resync or a late relay replays more)
+pub mod input_list_room;
+// patch 351: an own input the frame comes 150 ms or more late for goes on the current tick, not on one nobody is sent
+pub mod own_input;
+// patch 353: a game keeps 21 states of its world, a second, not 11 (the server's word on a late own input lands inside it)
+pub mod history_depth;
+// patch 354: a relayed input past the event horizon is played at its tick while the world keeps a state from before it
+pub mod late_relay;
+// patch 360: renderer::sort_models in the same order, its keys read once, without a call per compare
+pub mod model_sort;
+// patch 355: the cook's room keeps 24 MiB of its 112; three fixed arenas are made in the rest, not reserved
+pub mod cook_room;
+// patch 379: the archives' file tables are taken from the multithreaded arena's unused pages, not the unmanaged arena
+pub mod file_tables;

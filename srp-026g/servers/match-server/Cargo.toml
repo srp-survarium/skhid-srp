@@ -49,6 +49,8 @@ weapon-pickup = { path = "../../crates/weapon-pickup" }
 client-body = { path = "../../crates/client-body" }
 # Client patch 180's throw-back command (Return to Sender), checked against the kits' skills.
 technical-skills = { path = "../../crates/technical-skills" }
+# A whole armour set's srp modifiers in a kit's block: the bots' quiet steps and speeds.
+srp-modifier-kinds = { path = "../../crates/srp-modifier-kinds" }
 
 # The replay conversion thread runs at nice 19 (`v026g::replay`).
 [target.'cfg(target_os = "linux")'.dependencies]

@@ -101,6 +101,13 @@ pub struct AmmoParams {
     /// `k_power`: the multiplier of the weapon's `stopping_power` for each bullet that hits (1 for all 29 stock
     /// ammunitions, PROVEN, sprint-jump RE `FINDINGS.md` §1.1).
     pub k_power: f32,
+    /// `k_stamina_damage`: the multiplier of the weapon's `stamina_damage` for each bullet that hits
+    /// (`base_player::hit_impl`, ammo data +10h at 0x2D9D78: PROVEN); 2 on the 12.7x54 PT, 1 on the others.
+    pub k_stamina_damage: f32,
+    /// [srp] `srp_chamber_time_k`: the factor of a bolt's or pump's chambering time while this round
+    /// is the weapon's ammunition (exe patch 342; ammo.tsv `chamber_k`): finite and above 0, 1 without
+    /// the key.
+    pub chamber_time_k: f32,
     pub muzzle_speed: f32,
     pub air_resistance: f32,
     /// The flight's length at most, metres.
@@ -144,6 +151,11 @@ impl AmmoParams {
             k_max_damage_distance: number("k_max_damage_distance", 1.0)?,
             k_min_damage_distance: number("k_min_damage_distance", 1.0)?,
             k_power: number("k_power", 1.0)?,
+            k_stamina_damage: number("k_stamina_damage", 1.0)?,
+            chamber_time_k: match number("srp_chamber_time_k", 1.0)? {
+                k if k.is_finite() && k > 0.0 => k,
+                k => return Err(ConfigError(format!("`data.srp_chamber_time_k` {k} is not a factor above 0"))),
+            },
             muzzle_speed: number("muzzle_speed", 0.0)?,
             air_resistance: number("air_resistance", 0.0)?,
             distance: number("distance", 0.0)?,
@@ -292,11 +304,57 @@ pub struct BodyPart {
     /// Its own `ranged` armour (0 on every part of 0.26g's body).
     pub armor: f32,
     /// Its regeneration (`body_part::regenerate` 0x32A4B0): `timeout_s`
-    /// after its last hit it gains `speed` of its health a second, up to
-    /// `threshold` of it. PROVEN as code; the data's reading LIKELY.
+    /// after its last hit it gains `speed` health a second (absolute, not a
+    /// share of its maximum: elapsed ms x speed x 0.001, 0x32A598), up to
+    /// `threshold` of its maximum (0x32A573). PROVEN as code; the data's reading LIKELY.
     pub regeneration_timeout: f32,
     pub regeneration_speed: f32,
     pub regeneration_threshold: f32,
+}
+
+/// A pool's regeneration with a kit ([`BodyPart::regeneration`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Regeneration {
+    /// Seconds after a hit before it starts.
+    pub delay_s: f32,
+    /// The share of the pool's maximum it stops at.
+    pub limit: f32,
+    /// Health it gains a second (absolute, 0x32A598); 0: it does not regenerate.
+    pub rate: f32,
+}
+
+impl Regeneration {
+    /// Seconds from empty to the limit for a pool of maximum 1 (the body's, which the lobby shows):
+    /// the limit is a share of the maximum, the rate health a second; `None` for a pool that does
+    /// not regenerate.
+    pub fn heal_s(&self) -> Option<f32> {
+        (self.rate > 0.0).then(|| self.limit / self.rate)
+    }
+}
+
+/// Metabolism's milliseconds off the delay a rank (`medical_skills.rs` `Skills::regeneration_delay_ms`, the exe's code).
+pub const METABOLISM_MS: u32 = 500;
+/// The most seconds a kit takes off the delay that exe patch 94 applies (`medical_skills.rs` `Regeneration::parse`).
+const MOST_SOONER_S: f32 = 60.0;
+
+impl BodyPart {
+    /// Its regeneration as a match runs it with a kit (`docs/notes/regeneration-box.md`, the lobby's
+    /// `BodyRegeneration`): the delay in whole milliseconds (`body_part::body_part` 0x329F34) less Metabolism's
+    /// `metabolism_rank` x 500 ms, the rate x `max(0, 1 + rate)` (`body_part::regenerate` 0x32A4B0); then, for a pool that
+    /// regenerates, exe patch 94's kit seconds `sooner` off the delay (0 to -60) and `max(0, 1 + raise) - 1` onto the limit
+    /// (not below 0, up to 1), both or neither. `rate`, `sooner` and `raise` are the kit's sums of modifiers 2, 10 and 9.
+    pub fn regeneration(&self, metabolism_rank: u32, rate: f32, sooner: f32, raise: f32) -> Regeneration {
+        let speed = self.regeneration_speed * (1.0 + rate).max(0.0);
+        let mut ms = ((self.regeneration_timeout * 1000.0).floor() as u32).saturating_sub(metabolism_rank * METABOLISM_MS);
+        let mut limit = self.regeneration_threshold;
+        let raised = (1.0 + raise).max(0.0) - 1.0;
+        let regenerates = speed > 0.0;
+        if regenerates && (-MOST_SOONER_S..=0.0).contains(&sooner) && raised.is_finite() && raised >= 0.0 {
+            ms = ms.saturating_sub((-sooner * 1000.0 + 0.5) as u32);
+            limit = limit.max((limit + raised).min(1.0));
+        }
+        Regeneration { delay_s: ms as f32 / 1000.0, limit, rate: speed }
+    }
 }
 
 /// The human body.
@@ -699,6 +757,122 @@ pub fn lobby_regeneration<F: super::game_data::GameFiles + ?Sized>(
     Ok(("Regeneration.tsv", text))
 }
 
+/// The materials of the game whose armour a bullet meets in walls.
+pub const GAME_MATERIALS: &str = "game_materials/game.materials";
+
+/// The wall tiers of a weapon card's Pierces row (`docs/notes/pierce_line.md`), softest first: the
+/// material of [`GAME_MATERIALS`] whose `physic/armor` the tier weighs, and the tier's text. Their
+/// armour rises from 0 ([`lobby_pierce`] refuses the files otherwise).
+const WALL_TIERS: [(&str, &str); 7] = [
+    ("glass", "st_srp_pierce_glass"),
+    ("metal_car", "st_srp_pierce_car"),
+    ("wood_thin", "st_srp_pierce_plywood"),
+    ("metall_thin", "st_srp_pierce_tinplate"),
+    ("brick", "st_srp_pierce_brick"),
+    ("concrete", "st_srp_pierce_concrete"),
+    ("stone", "st_srp_pierce_stone"),
+];
+
+/// What an item gives a bullet's wall piercing: a weapon its `parameters/bullet_pierce` and its
+/// share of a wall's weight `parameters/srp_wall_pierce` (exe patch 317), a round its `data/k_arp`
+/// and its share `data/srp_wall_pierce` (exe patch 342); a share is 0 without its key.
+enum Piercing {
+    Weapon { bullet_pierce: f32, wall: f32 },
+    Round { k_arp: f32, wall: f32 },
+}
+
+impl Piercing {
+    /// Of an item's config; `None` for an item that is neither (no `parameters/bullet_pierce`, no
+    /// `data/k_arp`).
+    fn of(config: &ConfigValue) -> Result<Option<Self>, ConfigError> {
+        let number = |table: &str, key: &str| -> Result<Option<f32>, ConfigError> {
+            match config.get(table).and_then(|t| t.get(key)) {
+                None => Ok(None),
+                Some(value) => value
+                    .as_f32()
+                    .map(Some)
+                    .ok_or_else(|| ConfigError(format!("`{table}.{key}` is not a number"))),
+            }
+        };
+        let weapon = number("parameters", "bullet_pierce")?;
+        let round = number("data", "k_arp")?;
+        Ok(match (weapon, round) {
+            (None, None) => None,
+            (Some(bullet_pierce), None) => Some(Self::Weapon {
+                bullet_pierce,
+                wall: number("parameters", "srp_wall_pierce")?.unwrap_or(0.0),
+            }),
+            (None, Some(k_arp)) => Some(Self::Round {
+                k_arp,
+                wall: number("data", "srp_wall_pierce")?.unwrap_or(0.0),
+            }),
+            (Some(_), Some(_)) => {
+                return Err(ConfigError(
+                    "both a weapon's `parameters.bullet_pierce` and a round's `data.k_arp`".into(),
+                ))
+            }
+        })
+    }
+}
+
+/// The lobby's tables of a weapon card's Pierces row (`flash/lobby_menu/movie.json`, `derived`;
+/// `srp-lobby-tables`; `docs/notes/pierce_line.md`), of the game's files: `WallTiers.tsv`, each wall
+/// tier's rank (0 the softest), text and armour ([`WALL_TIERS`]), and `BulletPierce.tsv`, for every
+/// item of the dictionary that is a weapon or a round ([`Piercing`]) its factor of the bullet's
+/// piercing and its share of a wall's weight. The lobby (`PierceLine`) weighs the tiers for a weapon
+/// and a round with them as `try_pierce` 0x32D960 does, the weapon's own rolls added to its share.
+pub fn lobby_pierce<F: super::game_data::GameFiles + ?Sized>(
+    files: &F,
+) -> Result<[(&'static str, String); 2], GameDataError> {
+    let materials = super::game_data::config(files, GAME_MATERIALS)?
+        .ok_or_else(|| GameDataError(format!("no {GAME_MATERIALS}")))?;
+    let list = materials
+        .req("materials")
+        .map_err(|cause| GameDataError(format!("{GAME_MATERIALS}: {}", cause.0)))?
+        .children();
+    let armour = |name: &str| -> Result<f32, GameDataError> {
+        list.iter()
+            .find(|material| material.get("name").and_then(ConfigValue::as_str) == Some(name))
+            .ok_or_else(|| GameDataError(format!("{GAME_MATERIALS}: no material {name}")))?
+            .get("physic")
+            .and_then(|physic| physic.get("armor"))
+            .and_then(ConfigValue::as_f32)
+            .ok_or_else(|| GameDataError(format!("{GAME_MATERIALS}: {name} has no physic/armor")))
+    };
+    let mut tiers = String::from("rank\tkey\tarmour\n");
+    let mut softer: Option<f32> = None;
+    for (rank, (material, key)) in WALL_TIERS.iter().enumerate() {
+        let armour = armour(material)?;
+        if softer.map_or(armour != 0.0, |softer| armour <= softer) {
+            return Err(GameDataError(format!(
+                "{GAME_MATERIALS}: the wall tiers' armour is not 0 and rising at {material} ({armour})"
+            )));
+        }
+        softer = Some(armour);
+        tiers.push_str(&format!("{rank}\t{key}\t{armour}\n"));
+    }
+    let dictionary = files
+        .file(super::dictionary::PATH)
+        .ok_or_else(|| GameDataError(format!("no {}", super::dictionary::PATH)))?;
+    let dictionary = Dictionary::parse(dictionary)
+        .map_err(|cause| GameDataError(format!("{}: {}", super::dictionary::PATH, cause.0)))?;
+    let mut items = String::from("dict_id\titem\tpierce\twall\n");
+    for item in &dictionary.items {
+        let path = item.cfg_name.as_str();
+        let Some(config) = super::game_data::config(files, path)? else {
+            continue;
+        };
+        let piercing = Piercing::of(&config).map_err(|cause| GameDataError(format!("{path}: {}", cause.0)))?;
+        let (kind, pierce, wall) = match piercing {
+            None => continue,
+            Some(Piercing::Weapon { bullet_pierce, wall }) => ("weapon", bullet_pierce, wall),
+            Some(Piercing::Round { k_arp, wall }) => ("round", k_arp, wall),
+        };
+        items.push_str(&format!("{}\t{kind}\t{pierce}\t{wall}\n", item.dict_id));
+    }
+    Ok([("WallTiers.tsv", tiers), ("BulletPierce.tsv", items)])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -706,6 +880,34 @@ mod tests {
 
     fn near(a: f32, b: f32) -> bool {
         (a - b).abs() < 1e-4
+    }
+
+    /// `regeneration-box.md`'s worked kit: a body of 5.5 s, 0.0625 a second to half heals after 5.5 s
+    /// in 8.0 s with nothing; with x2.2 the rate, Metabolism 3, the Rations' -1 s and Full Recovery
+    /// after 3.0 s to full in 7.3 s.
+    #[test]
+    fn a_kit_regenerates_as_the_lobbys_box_counts_it() {
+        let body = BodyPart {
+            name: "body".into(),
+            health: 1.0,
+            lethal: true,
+            hit_box: false,
+            feeds: Vec::new(),
+            routes: Vec::new(),
+            armor: 0.0,
+            regeneration_timeout: 5.5,
+            regeneration_speed: 0.0625,
+            regeneration_threshold: 0.5,
+        };
+        let none = body.regeneration(0, 0.0, 0.0, 0.0);
+        assert!(near(none.delay_s, 5.5) && near(none.limit, 0.5) && near(none.heal_s().unwrap(), 8.0));
+        let full = body.regeneration(3, 1.2, -1.0, 1.0);
+        assert!(near(full.delay_s, 3.0) && near(full.limit, 1.0), "{full:?}");
+        assert!((full.heal_s().unwrap() - 7.27).abs() < 0.01, "{full:?}");
+        // A pool that does not regenerate keeps its delay and limit and never heals.
+        let stopped = body.regeneration(0, -1.0, -1.0, 1.0);
+        assert_eq!(stopped.heal_s(), None);
+        assert!(near(stopped.delay_s, 5.5) && near(stopped.limit, 0.5));
     }
 
     /// The lobby's `Regeneration.tsv` reads back as the body's and the pain's own numbers.

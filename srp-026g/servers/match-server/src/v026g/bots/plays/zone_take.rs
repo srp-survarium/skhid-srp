@@ -390,7 +390,7 @@ pub fn decide(cx: &Ctx, at: Vec3, every: bool) -> Result<Plan, &'static str> {
 
 /// [OB2 pit entry] How near the entry, m across, collect's walk to a take's entry goes on to once the body is near it and not
 /// begun ([`fetch_intent`]): within it the feet are on the entry's own floor (the next floor's centre is a cell, 0.25 m, off),
-/// so the walk ends on the floor the take starts from. A walk ended where every walk ends ([`crate::v026g::bots::motor::ARRIVE_M`],
+/// so the walk ends on the floor the take starts from. A walk ended where every walk ends ([`crate::v026g::bots::tactics::ARRIVE_M`],
 /// 0.6 m) could stop one floor short of the entry across a link the take's straight walk does not make (a crouch-only or a
 /// walk-marked link, a riser under 0.5 m), where [`fetch_begins`] refuses and the motor walks no further.
 pub const ENTRY_ARRIVE_M: f32 = 0.1;
@@ -415,7 +415,7 @@ pub fn fetch_near(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, reach_m: f3
 /// its last [`ENTRY_WALK_M`] at a walk.
 pub fn fetch_intent(grid: &mapdata::WalkGrid, feet: Vec3, entry: Vec3, pace: Pace, reach_m: f32) -> Intent {
     // A plain walk ends within the motor's arrive radius; the fetch's reach must hold that end, or it would never be near.
-    debug_assert!(reach_m > crate::v026g::bots::motor::ARRIVE_M, "reach {reach_m} m within the motor's end");
+    debug_assert!(reach_m > crate::v026g::bots::tactics::ARRIVE_M, "reach {reach_m} m within the motor's end");
     if !fetch_near(grid, feet, entry, reach_m) {
         return Intent::to(entry, pace).within(0.0);
     }
@@ -931,7 +931,7 @@ mod tests {
                             "team {team} energy {energy} behind {behind} spawner {i}: {:?}",
                             verdict.as_ref().map(|p| (p.rule, p.gait, p.way.len(), p.forecast.switch_on, p.forecast.cost.most()))
                         );
-                        for (_, _, text) in cx.lines.take() {
+                        for (_, _, text, _) in cx.lines.take() {
                             eprintln!("    {text}");
                         }
                     }
@@ -1116,7 +1116,7 @@ mod tests {
                 {
                     let cx = s.cx(0);
                     let got = collect_step(&mut state, target, &cx, &mut rng);
-                    let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, t)| t).collect();
+                    let lines: Vec<String> = cx.lines.take().into_iter().map(|(_, _, t, _)| t).collect();
                     for text in &lines {
                         eprintln!("    {text}");
                     }
@@ -1132,7 +1132,7 @@ mod tests {
                 let mut state = State::fetch();
                 let cx = s.cx(0);
                 let got = collect_step(&mut state, target, &cx, &mut rng);
-                for (_, _, text) in cx.lines.take() {
+                for (_, _, text, _) in cx.lines.take() {
                     eprintln!("    {text}");
                 }
                 assert!(matches!(state, State::ZoneTake(_)), "team {team}: {state:?} {got:?}");

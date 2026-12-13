@@ -5,6 +5,7 @@ No item values live here. The calculator build calls this after writing calc.js,
 so both pages use exactly the same released configs, localizations and images.
 """
 import argparse
+import base64
 import hashlib
 import html
 import json
@@ -26,6 +27,24 @@ def number(value):
 
 
 CALC = HERE.parent / "damage-calc"
+# The wiki's item icons (build_icons.py, run before this): the same lobby icons the calculator's
+# data carries inline.
+ITEMS = SITE / "wiki" / "icons" / "items"
+
+
+def served_icons(icons):
+    """The calculator's inline icons (`data:` URIs) as the addresses of the wiki's own files with
+    the same bytes, so a page loads the pictures it shows, each once, and keeps them."""
+    files = {}
+    for path in sorted(ITEMS.glob("*.webp")):
+        files.setdefault(path.read_bytes(), path)
+    served = {}
+    for key, uri in icons.items():
+        image = base64.b64decode(uri.split(",", 1)[1])
+        path = files.get(image)
+        assert path, f"{key}: no file of {ITEMS} has its icon (build_icons.py first)"
+        served[key] = f"/wiki/icons/items/{path.name}?v={hashlib.sha256(image).hexdigest()[:12]}"
+    return served
 DOLL = CALC / "assets" / "doll" / "doll_front.svg"
 
 
@@ -174,8 +193,7 @@ class Page:
         self.t = self.texts.t
 
     def title(self, w):
-        name = self.texts.game(named(w))
-        return name + (f' {self.t("(premium)")}' if w.get("premium") else "")
+        return self.texts.game(named(w))
 
     def round_name(self, key):
         return self.texts.game(named(self.data["ammo"][key]))
@@ -217,12 +235,9 @@ class Page:
             ammo = data["ammo"][key]
             icon = data.get("icons", {}).get(key)
             out.append(f'<div id="{esc(key)}" data-class="{self.t("Rounds")}" data-level="{ammo["item_level"]}" data-title="{esc(self.round_name(key))}" data-search-name="{esc(ammo["name"])}">'
-                       + (f'<img src="{esc(icon)}" alt="">' if icon else '') + '</div>')
+                       + (f'<img src="{esc(icon)}" alt="" loading="lazy">' if icon else '') + '</div>')
         out.append('</div>')
         return "".join(out)
-
-    def stamp(self):
-        return f'<p class="wiki-stamp">{self.texts.tf("Skhid revision {revision}", revision=self.data["revision"])}</p>'
 
     def words(self):
         """The words of the page's script (the server's, by its T() calls)."""
@@ -232,7 +247,7 @@ class Page:
 def english_title(w):
     """A weapon's name in English, the order of the page's lists (each language's reader gets
     them in its own from the page's script)."""
-    return w["name"] + (" (premium)" if w.get("premium") else "")
+    return w["name"]
 
 
 def render_simulators(data, script_url):
@@ -258,9 +273,8 @@ def render_simulators(data, script_url):
         icon = data.get("icons", {}).get(key)
         out.append(f'<div id="{esc(key)}" data-class="{esc(page.class_of(w))}" data-level="{w["item_level"]}" data-title="{esc(page.title(w))}" '
                    f'data-search-name="{esc(w["name"])}" data-rounds="{page.texts.attribute_json(rounds)}" data-recoil="{esc(json.dumps(recoil))}">'
-                   + (f'<img src="{esc(icon)}" alt="">' if icon else '') + '</div>')
+                   + (f'<img src="{esc(icon)}" alt="" loading="lazy">' if icon else '') + '</div>')
     out.append('</div>')
-    out.append(page.stamp())
     out.append(page.words())
     out.append(f'<script src="{script_url}" defer></script>')
     return "\n".join(out), page.texts
@@ -287,10 +301,9 @@ def render(data, script_url):
     # In English's order: the page's script orders them in the reader's.
     classes = sorted({CLASSES[w["category"]] for w in data["weapons"].values()})
     out = [f'<p class="breadcrumb"><a href="/wiki?lang={LANG}">{t("Wiki")}</a> / {t("Weapons")}</p>',
-           f'<div class="wiki-heading"><div><p class="eyebrow">{t("Equipment reference")}</p><h1>{t("Weapons")}</h1></div>',
-           f'<span class="catalogue-count" role="status" aria-live="polite" data-count data-label="{t("weapons", "count")}">{len(data["weapons"])} {t("weapons", "count")}</span></div>',
-           f'<p class="wiki-intro">{t("Compare weapons or expand a row for damage, handling, accuracy, recoil and aim sway.")}</p>',
-           f'<p class="wiki-note">{t("Values with the chosen round, the weapon’s standard one first. Upgrades and character bonuses are not included. The game’s card shows the highest damage and the highest penetration among all the weapon’s rounds.")}</p>',
+           f'<div class="wiki-heading"><div><h1>{t("Weapons")}</h1></div>',
+           '</div>',
+           f'<p class="wiki-intro">{t("Values with the chosen round, without upgrades or character bonuses.")}</p>',
            '<div class="catalogue-tools" hidden>',
            f'<label>{t("Find a weapon")}<input type="search" id="weapon-search" placeholder="{t("Search by name…")}" autocomplete="off"></label>',
            f'<label>{t("Weapon class")}<select id="weapon-class"><option value="">{t("All classes")}</option>',
@@ -306,7 +319,6 @@ def render(data, script_url):
     out.append(f'<section class="comparison" id="comparison" hidden aria-labelledby="compare-title"><h2 id="compare-title">{t("Compare weapons")}</h2>')
     out.append(page.slots())
     out.append(f'<div class="compare-options"><label class="check"><input type="checkbox" id="only-differences">{t("Only differences")}</label><label class="check"><input type="checkbox" id="compare-colors" checked>{t("Color better / worse values")}</label><button type="button" id="clear-comparison">{t("Clear", "list")}</button><a id="compare-simulate" href="/wiki/simulators?lang={LANG}">{t("Recoil and spread →")}</a></div>')
-    out.append(f'<p id="compare-empty">{t("Choose two weapons to compare. Equal values and neutral traits keep their normal color.")}</p>')
     out.append(f'<p id="compare-same" hidden>{t("No differences in the displayed stats.")}</p><div id="compare-table"></div></section>')
     out.append(page.round_options())
     out.append('<div id="weapon-list">')
@@ -351,7 +363,6 @@ def render(data, script_url):
         out.append(f'<div class="compare-from-card" hidden><button type="button" data-compare-side="a">{t("Set as weapon A")}</button><button type="button" data-compare-side="b">{t("Set as weapon B")}</button></div>')
         out.append('</div></details>')
     out.append(f'</div><p id="weapons-empty" hidden>{t("No weapons match. Try another name or class.")}</p>')
-    out.append(page.stamp())
     out.append(page.words())
     out.append(f'<script src="{script_url}" defer></script>')
     return "\n".join(out), page.texts
@@ -361,6 +372,8 @@ def build(calculator, out):
     blob = calculator.read_bytes()
     # build_page.py writes a JSON literal. Decode that literal, never execute JS.
     data = json.JSONDecoder().raw_decode(blob.decode().split("const DATA = ", 1)[1])[0]
+    used = set(data["weapons"]) | set(data["ammo"])
+    data["icons"] = served_icons({key: uri for key, uri in data.get("icons", {}).items() if key in used})
     # The stock camera shake clip (camerashake.json: its source and units).
     clip = json.loads((HERE / "camerashake.json").read_text())
     shake = b"globalThis.CAMERA_SHAKE = " + json.dumps({k: clip[k] for k in ("period_frames", "pitch", "yaw")}, separators=(",", ":")).encode() + b";"

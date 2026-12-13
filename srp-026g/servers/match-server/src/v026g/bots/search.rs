@@ -809,11 +809,15 @@ impl Bots {
             {
                 bot.bench_found_ring = crossed && crossing::last_ring();
             }
+            // [shut links] The search it finished on reached a shut trap link (the plain search's floors when a search in this
+            // poll ended it: those are a part of what a search with more opened reaches).
+            let trap_links_shut = route.is_none() && filter.met_trap_links(|node| pending.planning.reached(node));
             bot.features.crossing.found = Some(crossing::Found {
                 goal: pending.goal,
                 route,
                 crossed,
                 was_unshut: pending.was_unshut,
+                trap_links_shut,
             });
         }
     }

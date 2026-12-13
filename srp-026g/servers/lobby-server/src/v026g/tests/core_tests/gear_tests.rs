@@ -1,7 +1,9 @@
 //! "Show player's information" outside the results screen (`gear`): the
 //! kits of any account, as it is now, with the results screen's `93`.
 
-use survarium::v026g::lobby::GEAR_BY_PLACE;
+use session::v026g::wire;
+use survarium::v026g::lobby::client_model::Client;
+use survarium::v026g::lobby::{GEAR_BY_PLACE, PLAYER_SKILLS_PLACE};
 
 use super::*;
 
@@ -18,13 +20,16 @@ fn gear(world: &mut World, index: usize) -> Vec<(String, usize)> {
 }
 
 /// `count` accounts that never signed in since the start (as srp.db gives
-/// them: offline, no match ever), best rated first: `Ranked0` above all.
+/// them: offline), the most matches with a favourite weapon first: `Ranked0`
+/// above all.
 fn ranked_accounts(world: &World, count: u32) -> Vec<String> {
     (0..count)
         .map(|i| {
             let name = format!("Ranked{i}");
-            let (account, _) = world.accounts.sign_up(900_000 + i, &name);
-            account.locked().rating = 5000 - i as u16;
+            world.accounts.sign_up(900_000 + i, &name);
+            for _ in i..count {
+                world.accounts.favourite_played(900_000 + i, session::v026g::quests::now(), 155);
+            }
             name
         })
         .collect()
@@ -39,7 +44,6 @@ fn every_row_of_the_ranking_shows_its_players_kits() {
     let mut world = World::new();
     let names = ranked_accounts(&world, 300);
     let alice = world.connect("Alice");
-    world.account(alice).rating = 1;
     // The top 100, as the page opens.
     world.ask(alice, request::ranking(0, 100));
     world.take(alice);
@@ -80,9 +84,10 @@ fn a_row_is_the_player_the_page_showed_with_its_kits_now() {
     // Ranked2 goes to the top after the page was drawn, and loses a kit.
     {
         let account = world.accounts.get(900_002).unwrap();
-        let mut account = account.locked();
-        account.rating = 9000;
-        account.kits.pop();
+        account.locked().kits.pop();
+        for _ in 0..10 {
+            world.accounts.favourite_played(900_002, session::v026g::quests::now(), 155);
+        }
     }
     let kits = world.accounts.get(900_002).unwrap().locked().kits.len();
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 3));
@@ -103,17 +108,17 @@ fn the_own_place_and_a_cached_tab_are_what_they_showed() {
     let mut world = World::new();
     let names = ranked_accounts(&world, 300);
     let alice = world.connect("Alice");
-    world.account(alice).rating = 1;
     // Top 100 (Alice is 301st, under the list), then the "My place" tab.
     world.ask(alice, request::ranking(0, 100));
     world.take(alice);
     world.ask(alice, request::ranking(201, 100));
     world.take(alice);
-    // Alice goes to the top and Ranked0 to the bottom.
-    world.account(alice).rating = 9000;
-    world.accounts.get(900_000).unwrap().locked().rating = 0;
+    // Alice goes to the top: the ranking's place 301 is Ranked299 now.
+    for _ in 0..400 {
+        world.played_with(alice, 155);
+    }
     let kits = world.accounts.get(900_000).unwrap().locked().kits.len();
-    // The own place under the list (301) is Alice, not Ranked0 now there.
+    // The own place under the list (301) is Alice, not Ranked299 now there.
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 301));
     assert_eq!(gear(&mut world, alice), [("Alice".to_owned(), kits)]);
     // The cached Top 100 tab: place 1 is Ranked0, as it showed.
@@ -138,13 +143,80 @@ fn only_the_last_pages_are_kept() {
         world.ask(alice, request::ranking(page * 20, 10));
         world.take(alice);
     }
-    // Ranked0 drops to the bottom: place 1 is Ranked1 now.
-    world.accounts.get(900_000).unwrap().locked().rating = 0;
+    // Ranked1 goes to the top: place 1 is Ranked1 now.
+    for _ in 0..400 {
+        world.accounts.favourite_played(900_001, session::v026g::quests::now(), 155);
+    }
     let kits = world.accounts.get(900_001).unwrap().locked().kits.len();
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));
     assert_eq!(gear(&mut world, alice), [(names[1].clone(), kits)]);
     // A page still kept: what it showed.
     world.ask(alice, request::player_details(GEAR_BY_PLACE, 201));
     assert_eq!(gear(&mut world, alice), [(names[200].clone(), kits)]);
+    world.assert_clean();
+}
+
+/// The ranks a `91` of `lobby::player_skills` carries (its header's count
+/// checked), and whether a `93` came right after it.
+fn skills_before_gear(decoded: &[Decoded]) -> Option<(Vec<(u16, u8)>, bool)> {
+    let at = decoded.iter().position(|message| {
+        matches!(message, Decoded::EloList(rows) if rows.first().is_some_and(|row| row.1 == PLAYER_SKILLS_PLACE))
+    })?;
+    let Decoded::EloList(rows) = &decoded[at] else {
+        unreachable!()
+    };
+    let count: usize = rows[0].0.strip_prefix("G1;")?.parse().ok()?;
+    let mut ranks = Vec::new();
+    for (i, row) in rows.iter().enumerate().skip(1) {
+        assert_eq!(row.1, PLAYER_SKILLS_PLACE + i as u32);
+        for entry in row.0.split(',') {
+            let (skill, points) = entry.split_once('.')?;
+            ranks.push((skill.parse().ok()?, points.parse().ok()?));
+        }
+    }
+    assert_eq!(ranks.len(), count);
+    let gear_next = matches!(decoded.get(at + 1), Some(Decoded::PlayerDetails { .. }));
+    Some((ranks, gear_next))
+}
+
+/// Another player's skills (the owner, 2026-12-06: "ppl skills can go into
+/// the game"): right before the `93` of its kits, the ranks its account has
+/// now, those its own skills window gets (`8C`) and the site's Skills tab
+/// reads; a change shows at the next ask; no ranks, a header alone.
+#[test]
+fn a_players_skills_come_right_before_its_kits() {
+    let mut world = World::new();
+    ranked_accounts(&world, 1);
+    {
+        let account = world.accounts.get(900_000).unwrap();
+        let mut account = account.locked();
+        account.add_experience(500_000);
+        rules::set_skills(&mut account, &[(101, 5), (102, 5), (201, 1)]).unwrap();
+    }
+    let alice = world.connect("Alice");
+    world.ask(alice, request::ranking(0, 10));
+    world.take(alice);
+    world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));
+    let own = world.accounts.get(900_000).unwrap().locked().skills().to_vec();
+    let own_window = match wire::level_and_skills(&world.accounts.get(900_000).unwrap().locked()) {
+        Ok(message) => Client::signed_in().receive(&message).unwrap(),
+        Err(error) => panic!("{error}"),
+    };
+    assert!(matches!(&own_window, Decoded::Skills { skills, .. } if *skills == own), "{own_window:?}");
+    assert_eq!(own.len(), 3);
+    assert_eq!(skills_before_gear(&world.take(alice)), Some((own, true)));
+    // Taken back since: the next ask shows it.
+    {
+        let account = world.accounts.get(900_000).unwrap();
+        rules::set_skills(&mut account.locked(), &[(101, 5)]).unwrap();
+    }
+    world.ask(alice, request::player_details(GEAR_BY_PLACE, 1));
+    assert_eq!(skills_before_gear(&world.take(alice)), Some((vec![(101, 5)], true)));
+    // Alice's own row: no skills, the header alone, still before the kits.
+    world.ask(alice, request::player_details(GEAR_BY_PLACE, 2));
+    assert_eq!(skills_before_gear(&world.take(alice)), Some((vec![], true)));
+    // No such place: neither.
+    world.ask(alice, request::player_details(GEAR_BY_PLACE, 3));
+    assert!(world.take(alice).is_empty());
     world.assert_clean();
 }

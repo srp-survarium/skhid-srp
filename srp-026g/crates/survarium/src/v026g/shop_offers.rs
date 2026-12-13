@@ -95,8 +95,9 @@ mod tests {
             .map(|item| item.dict_id)
             .collect();
         let retired = dictionary.items.iter().filter(|item| item.retired_for.is_some()).count();
-        // The eleven of `items.tsv` but the MP7A1 "Legend", a Skhid item the test data lacks.
-        assert_eq!(retired, 10);
+        // Those of `items.tsv` the test data has: the eleven of 2026-12-04 but the MP7A1
+        // "Legend" (a Skhid item) and, of the fifteen of 2026-12-06, the SR-3M's copy.
+        assert_eq!(retired, 11);
         assert_eq!(excluded.len(), 9 + retired);
         for &dict_id in &excluded {
             assert_eq!(premium_price(dict_id), None);
@@ -122,7 +123,7 @@ mod tests {
     }
 
     /// What the bundles held is sold on its own (2026-12-04), the copies
-    /// retired since as their plain items.
+    /// retired since as their plain items (the SR-3M, 2026-12-06).
     #[test]
     fn what_the_bundles_held_is_sold_on_its_own() {
         let sold = |name: &str| price_list().iter().any(|price| price.dict_id == dict(name));
@@ -132,7 +133,7 @@ mod tests {
             "uzi",
             "ak_74n",
             "izh_27_lancaster",
-            "sr3m_premium",
+            "sr3m",
             "vityaz",
             "vss",
             "scav_torso_4",
@@ -158,6 +159,7 @@ mod tests {
             "scav_torso_4_premium",
             "scav_legs_4_premium",
             "kiparis_premium",
+            "sr3m_premium",
         ] {
             assert!(!sold(name), "{name}");
         }

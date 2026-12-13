@@ -3,6 +3,117 @@
 Canonical plan: [PLAN-RUST-CLIENT.md](PLAN-RUST-CLIENT.md). Newest session first.
 Statuses distinguish implementation, host/native testing, real play and release.
 
+## 2026-12-13 — One ragdoll voice per death across listeners
+
+Patch 196 now selects a single recording using the match ID, place and life
+start time. [Corpse shots](notes/corpse-shot-dark.md) keep the existing
+notice, range and once-per-death rule. The five paths and weights match
+`death-sound-021d@7` on disk, including the 12 Black Market entries out of
+400. No networking or simulation change.
+
+On top of `19cb2e35c7`, `tools/check ragdoll-native` passed (`5f23d850628c`).
+With different callback orders and ragdoll positions the shooter, victim
+and replay each requested the same scream, then the rare line on the next
+life, once apiece despite repeated input. Unicorn intercepted playback.
+`tools/check freeze-native` (`0f0fd251b767`) and `tools/check artefact-hunt-native`
+(`0bef841bd53c`) passed. `tools/check patches-crate` (`46b7966d965a`) had
+922 tests pass and five ignored. Clippy failed with the same 19 diagnostics
+at the same locations as the earlier TAA build (`38f8191f01cb`).
+
+Implemented and emulator-tested. No live match or release. The remaining
+in-game check is to compare nearby players' audio and the logged take
+number on the same death.
+
+## 2026-12-13 — One draw for first-person scope reticles
+
+A firing screenshot from the revision 94 balance client showed a doubled dot
+with motion blur and antialiasing off. The experimental EXE suppressed all
+early first-person forward draws. Patch 386 instead leaves just the reticle
+materials to the late pass. The glass, the first-person emission call in
+patch 385 and all world calls remain in place. [Draw order and material
+keys](notes/renderer-026g.md#92-other-passes-one-line-each).
+
+`tools/check first-person-occlusion` passed in Unicorn. The original and
+patched forward loop selected the expected surfaces in all six calls for
+eight material cases and four combinations of foreground flags. The
+existing seven visibility cases passed too. The asset check found the
+same dot material in ten collimators and the same grid and red centre
+in nine magnified scopes in `weapon-modules@50`.
+
+`tools/check patches-crate` reported 915 passed, five ignored and one
+failure. `artefact_skills.rs:814` got 786250 instead of 820125, also seen
+before this change in the December 12 check log `74a9deeb17ab`. Running
+the skipped Clippy step separately with warnings denied reported existing
+diagnostics, including the test module preceding TAA helpers. None pointed
+to the new code. No in-game verification of this narrower change or release.
+
+## 2026-12-12 — Five More Minutes, moving artwork
+
+Local match 0x6d85b647 on level_08/day_4 reached play with the
+every-third-headshot client and eleven bots. The owner saw the whole
+skin blur on the moving poses. The original 4096² sheet exceeded the
+largest texture pool. The revised packs use 2048², keep the diffuse
+sample outside the moving regions and use it everywhere while the
+sheet streams in. Built with `risingsun/dance.py`. The updated shader
+has not been tried in game. No release.
+
+## 2026-12-12 — Five More Minutes, every third headshot
+
+The HUD now uses the existing cause icon’s low byte and the local
+player’s spawn time. Each third confirmed headshot kill in a life
+starts the dance. Death and match start clear progress and motion.
+This affects presentation only. The local revision 94 preview is in
+`private/five-more-minutes-bots`. No release.
+
+`tools/check kill-feed-once` passed on its own after a concurrent
+archive build failed. In `tools/check patches-crate weapon-bake-coordinates
+kill-feed-once`, the four crab tests passed and the linked renderer
+fixture saw the third and sixth headshots, stale and duplicate events,
+bakes and death. The suites still hit the earlier skill timing failure
+(915 passed, 1 failed, 5 ignored) and the separate camo fixture’s
+unmapped read. Clippy reproduced the existing diagnostics. Live visual
+confirmation of the third headshot remains open.
+
+## 2026-12-12 — Five More Minutes
+
+The [crab dance](notes/weapon-camo.md#the-crab-dance) uses the existing HUD
+line and G-buffer callbacks. Only local presentation changes. The two Rust
+timing tests pass. The linked client passed `kill-feed-once` and the renderer
+fixture in `check_weapon_bake_coordinates_026g.py`. A synthetic local kill
+selected both directions and expired. A repeat, a self kill, another player’s
+kill, world draws and decal overrides left the expected texture in place.
+DXVK created all 184 updated pixel programs. No match or release yet.
+
+The rest of `weapon-bake-coordinates` stops in `check_weapon_camo_026g.py`
+at an unmapped read. The same read, the artefact skill timing assertion,
+the Clippy diagnostics and four web tests also fail on unmodified
+`7f8921edb9`. The two Rust suites had 911 and 913 passes respectively
+before and after this change, one failure each and five ignored each.
+
+## 2026-12-09 — The oxygen tank has no quick key
+
+Patch 254 now never counts the back slot in the inventory walk, so the tank has
+no numbered key in any kit; patch 252 sends its press as bit 29 alone, from
+"Use oxygen tank" and the respawn start. The lobby draws no tank among the quick
+places; a saved key order naming the tank (code 7) reads that key as none.
+"Use oxygen tank" defaults to Z. The hud keeps the tank in a cell of its own
+after the six (cell 6, display only, its key label 57h's, Oxygen Rush blue).
+Implemented. Unicorn `tank-place` (84 kits, the hud cell through the game's
+loop, reset and match start, the cell's label), `tank-autostart`,
+`item-hotkeys`, Ruffle `quick-slots` and `quick-slot-activity-hud` pass. Not
+played, not released.
+
+## 2026-12-06 — Match input timeline (patch 316)
+
+Client report kind 7 logs a match's inputs for diagnostics
+(`notes/match-input-timeline.md`): keys and mouse buttons pressed and let go
+with match time, and a second at a time the mouse movement and the view turn,
+sent in one-carrier pieces; the match server gathers a connection's pieces into
+one line of `logs/timeline.log`. Implemented in the Rust arena, the shared
+parser and the match server. Unit-tested (`patches` crate 812 passed,
+`srp-validate`, the match server's `client_report`, the logger's routing).
+Not played, not run on Windows, not released.
+
 ## 2026-12-04 — Optional oxygen quick slot
 
 The native inventory walk gives occupied pockets and containers priority over

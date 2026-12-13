@@ -248,12 +248,15 @@ pub enum Decoded {
         ranked_players: u32,
         nickname: String,
     },
+    /// The own row of the Players page: the games with its favourite weapon
+    /// and the weapon (`push::player_row`), where the stock had a rating and
+    /// the rating before.
     PlayerElo {
         place: u32,
-        rating: u16,
-        rating_before: u16,
+        games: u16,
+        weapon: u16,
     },
-    /// `(name, place, rating, change)`.
+    /// `(name, place, games, games - weapon)` (`push::ranking_list`).
     EloList(Vec<(String, u32, u16, i16)>),
     Quests(Vec<QuestRecord>),
     PlayerDetails {
@@ -1293,8 +1296,9 @@ impl Client {
         // The premium account's block, which the client reads and does not
         // show.
         self.read_bonus(r)?;
-        let elo_before = r.u16()?;
-        let elo_after = r.u16()?;
+        // The rating before and after (srp sends 0: it keeps none).
+        r.u16()?;
+        r.u16()?;
         let quest_money = r.u32()?;
         let quest_reputation = r.u16()?;
         let faction = r.u8()?;
@@ -1311,8 +1315,6 @@ impl Client {
             components,
             daily,
             premium_items,
-            elo_before,
-            elo_after,
             quest_money,
             quest_reputation,
             faction,
@@ -1693,8 +1695,8 @@ impl Client {
             },
             ServerId::PlayerElo => Decoded::PlayerElo {
                 place: r.u32()?,
-                rating: r.u16()?,
-                rating_before: r.u16()?,
+                games: r.u16()?,
+                weapon: r.u16()?,
             },
             ServerId::EloList => {
                 let count = r.u8()?;

@@ -46,14 +46,17 @@ function bulletAt(w, a, distance, wall = null) {
   const u = vFull === vLow ? (distance <= r0 ? 1 : 0) : clamp((v - vLow) / (vFull - vLow), 0, 1);
   let D = Dmin + (Dmax - Dmin) * u, P = Pmax;
   // A wall (try_pierce 0x32D960, exe patch 175): k = 1 − q³ (2 − q), q = A / P, 1 when A = 0;
-  // k ≤ 0 (P ≤ A) stops the bullet. Damage, penetration and speed × k;
+  // k ≤ 0 (P ≤ A) stops the bullet. The weapon's wall penetration w (exe patch 317) and the
+  // round's r (exe patch 342) weigh the wall's armour as A / (1 + w + r), the wall alone.
+  // Damage, penetration and speed × k;
   // at the target the slower bullet's damage falls off again, never back up
   // (update_bullet_position 0x32EE90: D = min(D, its value at that speed)).
   let through = null;
   if (wall != null) {
-    const k = wall > 0 ? (q => q >= 1 ? 1 - q : 1 - q ** 3 * (2 - q))(wall / P) : 1, vk = k * v;
+    const A = wall / (1 + (w.srp_wall_pierce || 0) + (a.srp_wall_pierce || 0));
+    const k = A > 0 ? (q => q >= 1 ? 1 - q : 1 - q ** 3 * (2 - q))(A / P) : 1, vk = k * v;
     const uk = vFull === vLow ? (k < 1 ? 0 : u) : clamp((vk - vLow) / (vFull - vLow), 0, 1);
-    through = { A: wall, k, v: vk, u: uk, D, P };
+    through = { A, k, v: vk, u: uk, D, P };
     D = k > 0 ? Math.min(k * D, Dmin + (Dmax - Dmin) * uk) : 0;
     P = k > 0 ? k * P : 0;
   }
@@ -203,6 +206,32 @@ function simulate(target, bullet, loc, type = "ranged", limit = 400, pelletsHit 
   return { firstLog, firstShot, events, history, shots: killer ? shots : Infinity, killer, final: state.H };
 }
 
+// A drug's protection of a pool (0x33DB30): below its threshold the hit is
+// gone, else (D − threshold) × coefficient (modifier 58 is 0 in retail).
+function drugHit(D, threshold, coeff) {
+  return D < threshold ? 0 : (D - threshold) * coeff;
+}
+
+// Shots at several parts one after another, each `{ part, bullet }`; after the
+// list, its last shot again until the target falls (or `limit` shots). After
+// each shot: the pools, and the lethal pool at 0 once the target is dead.
+function simulateSequence(target, shots, type = "ranged", limit = 60) {
+  const state = freshState(target);
+  const fatal = Object.keys(state.H).filter(p => isFatal(target.rows[p]));
+  const rows = [];
+  let id = 0, killer = null;
+  for (let i = 0; i < limit && !killer && shots.length; i++) {
+    const { part, bullet } = shots[Math.min(i, shots.length - 1)];
+    const before = { ...state.H };
+    for (let k = 0; k < bullet.pellets; k++) hitPart(target, state, part, bullet.D, bullet.P, type, id++, null);
+    killer = fatal.find(p => crossed(state.H[p], target.max[p], 0)) || null;
+    rows.push({ part, H: { ...state.H }, killer });
+    // A repeated shot that takes nothing never kills.
+    if (i >= shots.length - 1 && Object.keys(before).every(p => before[p] - state.H[p] <= 1e-9)) break;
+  }
+  return { rows, shots: killer ? rows.length : Infinity, killer };
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { clamp, applyModifier, speedAt, bulletAt, armourFactor, makeTarget, hitPart, simulate, isFatal, thresholdsOf };
+  module.exports = { clamp, applyModifier, speedAt, bulletAt, armourFactor, makeTarget, hitPart, simulate, simulateSequence, drugHit, isFatal, thresholdsOf };
 }

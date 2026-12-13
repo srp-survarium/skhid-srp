@@ -713,7 +713,8 @@ mod tests {
             Ok(Some(0))
         );
         assert_eq!(seller(record_for(id("tt_33"), 0, nobody)), Ok(Some(0)));
-        assert_eq!(seller(record_for(id("sr3m"), 0, both)), Ok(None));
+        assert_eq!(seller(record_for(id("sr3m"), 0, nobody)), Ok(Some(0)));
+        assert_eq!(seller(record_for(id("sr3m_premium"), 0, both)), Ok(None));
     }
 
     #[test]

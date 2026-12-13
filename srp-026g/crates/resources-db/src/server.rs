@@ -191,6 +191,20 @@ pub fn patch_number(name: &str) -> Option<u32> {
     (n.to_string() == digits && (1..=LAST_PATCH).contains(&n)).then_some(n)
 }
 
+/// What a base's file is called before its revision: a base is one archive
+/// of what `resources.db` and the patches up to that revision showed
+/// (`release/build-base`), which players' games mount as their
+/// `resources.db`. Server data made of one names it by this name.
+pub const BASE_PREFIX: &str = "resources.db.base_";
+
+/// The revision of the base called `name` (`resources.db.base_<n>`, n as a
+/// patch's); `None` for any other name: the game's own `resources.db`.
+pub fn base_revision(name: &str) -> Option<u32> {
+    let digits = name.strip_prefix(BASE_PREFIX)?;
+    let n: u32 = digits.parse().ok()?;
+    (n.to_string() == digits && (1..=LAST_PATCH).contains(&n)).then_some(n)
+}
+
 /// The archives the game in the folder `game` (the one with
 /// `resources.db`) mounts, in its order: `resources.db`, and every
 /// `resources.db.patch_<n>` there from n = 1 to 255, a missing number

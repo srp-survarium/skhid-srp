@@ -79,43 +79,39 @@ fn floor_bits(x: u32) -> i32 {
     (eax ^ sign) as i32
 }
 
-/// noise1 0x3678F0: x's gradient noise for `seed`.
-#[inline(always)]
-fn noise1(noise: &Noise<'_>, x: f32, seed: u32) -> f32 {
-    let i0 = floor_bits(x87_load(x).to_bits());
-    let salt = seed.wrapping_mul(0x751) as i32;
-    let g0 = noise.gradient(Lattice::of(i0.wrapping_mul(0x907).wrapping_add(salt)));
-    let t0 = x - i0 as f32;
-    let a = g0 * t0 * GRADIENT;
-    let i1 = i0.wrapping_add(1);
-    let g1 = noise.gradient(Lattice::of(i1.wrapping_mul(0x907).wrapping_add(salt)));
-    let b = (x - i1 as f32) * g1 * GRADIENT;
-    (b - a) * t0 + a
-}
-
-/// The fractal sums 0x3679A0 (Perlin) and 0x367A40 (Smooth) of x.
-fn fractal_sum(noise: &Noise<'_>, kind: NoiseKind, x: f32, frequency: f32, seed: u32, octaves: u32) -> f32 {
-    let mut sum = 0.0f32;
-    let mut frequency = frequency;
+/// The three fractal sums (0x3679A0 Perlin, 0x367A40 Smooth). Each lane
+/// uses the same coordinate, but a different seed. Repeat the last lane
+/// so the spare lane can raise no new floating-point exceptions.
+fn fractal_sums(noise: &Noise<'_>, kind: NoiseKind, x: f32, mut frequency: f32, seed: u32, octaves: u16) -> [f32; 3] {
+    use core::simd::f32x4;
+    let mut sums = f32x4::splat(0.0);
     let mut at = x * frequency;
-    let mut octave = 0u16;
-    if octaves == 0 {
-        return sum;
-    }
-    loop {
-        let n = noise1(noise, x87_load(at), seed.wrapping_add(u32::from(octave)));
-        octave = octave.wrapping_add(1);
-        let n = match kind {
-            NoiseKind::Perlin => n / frequency,
+    for octave in 0..octaves {
+        let x = x87_load(at);
+        let i0 = floor_bits(x.to_bits());
+        let i1 = i0.wrapping_add(1);
+        let t0 = f32x4::splat(x - i0 as f32);
+        let t1 = f32x4::splat(x - i1 as f32);
+        let seed = seed.wrapping_add(u32::from(octave));
+        let gradients = |i: i32| {
+            let at = |offset| {
+                let salt = seed.wrapping_add(offset).wrapping_mul(0x751) as i32;
+                noise.gradient(Lattice::of(i.wrapping_mul(0x907).wrapping_add(salt)))
+            };
+            let last = at(5);
+            f32x4::from_array([at(0), at(3), last, last])
+        };
+        let a = gradients(i0) * t0 * f32x4::splat(GRADIENT);
+        let b = t1 * gradients(i1) * f32x4::splat(GRADIENT);
+        let n = (b - a) * t0 + a;
+        sums += match kind {
+            NoiseKind::Perlin => n / f32x4::splat(frequency),
             NoiseKind::Smooth => n,
         };
         frequency *= OCTAVE;
-        sum += n;
         at *= frequency;
-        if u32::from(octave) >= octaves {
-            return sum;
-        }
     }
+    [sums[0], sums[1], sums[2]]
 }
 
 /// get_linear_lifetime 0x1640C0.
@@ -159,11 +155,9 @@ fn push(s: &TurbulenceSettings, p: &ParticleState, time_delta: f32, noise: &Nois
         TurbulenceDomain::Sphere { radius } if NONE > radius.abs() => 1.0f32,
         TurbulenceDomain::Box { .. } | TurbulenceDomain::Sphere { .. } => return Push::Native,
     };
-    if s.octaves > u32::from(u16::MAX) {
-        return Push::Native;
-    }
+    let Ok(octaves) = u16::try_from(s.octaves) else { return Push::Native };
     let (lifetime, frequency) = (x87_load(p.lifetime), x87_load(s.frequency));
-    let sums = [0, 3, 5].map(|salt| fractal_sum(noise, s.noise, lifetime, frequency, p.seed.wrapping_add(salt), s.octaves));
+    let sums = fractal_sums(noise, s.noise, lifetime, frequency, p.seed, octaves);
     let mut wave = [0.0f32; 3];
     for axis in 0..3 {
         let ratio = x87_load(s.ratio[axis]);

@@ -368,13 +368,13 @@ impl WalkGrid {
         // "off link 664: mask 0x1eef against Share(None)").
         let keep = |p: super::rim::RimPress, landed: &mut bool, best: &mut Option<Made>| keep_usable(&p, landed, best);
         for &aim in aims {
-            keep(self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground), &mut landed, &mut best);
+            keep(self.best_press_with(world, s, a, b, way, &presses, aim, lands, kits, ground, None), &mut landed, &mut best);
         }
         if best.is_none() && landed {
             for &aim in aims {
                 for (kind, leads) in &presses {
                     for &lead in leads {
-                        let p = self.best_press_with(world, s, a, b, way, &[(*kind, vec![lead])], aim, lands, kits, ground);
+                        let p = self.best_press_with(world, s, a, b, way, &[(*kind, vec![lead])], aim, lands, kits, ground, None);
                         keep(p, &mut landed, &mut best);
                     }
                 }
@@ -481,7 +481,7 @@ impl WalkGrid {
         let mut out = Vec::new();
         for (kind, leads) in all_presses() {
             for lead in leads {
-                let p = self.best_press_with(world, s, l.from, l.to, l.press_way(a, b), &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground());
+                let p = self.best_press_with(world, s, l.from, l.to, l.press_way(a, b), &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground(), None);
                 for m in p.made.iter().chain(&p.others) {
                     out.push((kind, lead, self.position(m.to), m.share.mask().map_or(0, Mask::bits)));
                 }
@@ -552,9 +552,18 @@ impl WalkGrid {
         let (a, b) = (self.position(l.from), self.position(l.to));
         let way = l.press_way(a, b);
         let n = jump::Neighbour { lead: 0.0, side: l.aim.side_m(), turn: l.aim.turn_rad(), dy: 0.0, fastest: false };
-        let flights = crate::motion::flights::press_flights(world, s, a, way, kind, lead, n, kits, self.fall_ground()).filter(|f| !f.is_empty())?;
         let any = |_: NodeId| true;
-        let rests: Vec<Option<NodeId>> = flights.iter().map(|st| self.drop_rest(st, &any)).collect();
+        // [tie-safe] Settled: where the floors its flights rest on turn on the order of a tie's contacts, the press is taken as
+        // resting nowhere (the link is taught a usable press onto its landing, or cut).
+        let rests: Vec<Option<NodeId>> = crate::controller::ties::settled(
+            crate::controller::ties::Site::DropLanding,
+            2,
+            || {
+                let flights = crate::motion::flights::press_flights(world, s, a, way, kind, lead, n, kits, self.fall_ground()).filter(|f| !f.is_empty())?;
+                Some(flights.iter().map(|st| self.drop_rest(st, &any)).collect::<Vec<_>>())
+            },
+            |_, _| Some(vec![None]),
+        )?;
         if rests.iter().all(|r| r.is_some_and(|g| self.own_top(l.to, g))) {
             return None;
         }
@@ -577,7 +586,7 @@ impl WalkGrid {
             let len = a.distance_xz(q).max(1e-4);
             let line = ((q.x - a.x) / len, (q.z - a.z) / len);
             let lands = |st: &[FlightStep]| self.drop_rest(st, &|g| self.own_top(t, g));
-            let p = self.best_press_with(world, s, l.from, t, line, &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground());
+            let p = self.best_press_with(world, s, l.from, t, line, &[(kind, vec![lead])], l.aim, lands, kits, self.fall_ground(), None);
             if let Some(m) = p.made.iter().find(|m| self.own_top(t, m.to) && m.share.mask().is_some_and(|k| k.lands(0))) {
                 return Some(DropVerdict::Moved(OffLink { to: m.to, press: m.press, share: m.share, walk: m.walk, aim: m.aim, way: None, ..*l }));
             }
@@ -668,7 +677,7 @@ impl WalkGrid {
         let kits = Kits { body: jump::WALK_CAP_MS, fastest: self.body.fastest_walk_cap };
         let drop = l.kind == LinkKind::GapDrop;
         let lands = |st: &[FlightStep]| self.rest_by(drop, st, &|g| self.own_top(l.to, g));
-        let p = self.best_press_with(world, s, l.from, l.to, way, &super::rim::presses(&gap_leads()), l.aim, lands, kits, self.fall_ground());
+        let p = self.best_press_with(world, s, l.from, l.to, way, &super::rim::presses(&gap_leads()), l.aim, lands, kits, self.fall_ground(), None);
         let now = p.made.iter().chain(&p.others).find(|m| self.own_top(l.to, m.to)).map(PressFound::of);
         Some((rest_off, now))
     }
@@ -707,10 +716,15 @@ impl WalkGrid {
             return false;
         }
         let onto = |g: NodeId| self.own_top(w.to, g);
-        crate::motion::flights::press_flights(world, s, a, w.way, w.kind, w.lead, n, kits, self.fall_ground()).is_some_and(|fl| {
-            fl.iter().flatten().for_each(seen);
-            !fl.is_empty() && fl.iter().all(|st| self.rest_by(w.drop, st, &onto).is_some())
-        })
+        // [tie-safe] Settled: a lead that lands in one order of a tie's contacts and not in the other does not land (the window
+        // is cut there).
+        let lands = || {
+            crate::motion::flights::press_flights(world, s, a, w.way, w.kind, w.lead, n, kits, self.fall_ground()).is_some_and(|fl| {
+                fl.iter().flatten().for_each(seen);
+                !fl.is_empty() && fl.iter().all(|st| self.rest_by(w.drop, st, &onto).is_some())
+            })
+        };
+        crate::controller::ties::settled(crate::controller::ties::Site::Leads, 2, lands, |_, _| false)
     }
 
     /// [window leads] `bits` (a press's landing mask's) with each side's run of landing lead neighbours cut at the first lead
@@ -1025,7 +1039,6 @@ impl super::memo::MemoCodec for PressScanOut {
 fn press_scan_key(_: &PressScanCtx<'_>, ids: &super::memo::StableIds, item: &PressScanItem) -> u128 {
     let mut d = crate::digest::Digest128::default();
     press_req_feed(&item.req, ids, &mut d);
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1041,7 +1054,8 @@ fn press_scan_job(ctx: &PressScanCtx<'_>, item: &PressScanItem) -> PressScanOut 
         }
         r.lands.rest(grid, r.a, r.b, st)
     };
-    let scan = grid.scan_press_with(ctx.world, ctx.s, r.a, r.b, r.way, &r.presses.list(), r.aim, &lands, ctx.body_cap, r.ground);
+    // [builder cuts 3] No bar: a scan job stands alone (its result is stored by its own key), so no other aim's scan bounds it.
+    let scan = grid.scan_press_with(ctx.world, ctx.s, r.a, r.b, r.way, &r.presses.list(), r.aim, &lands, ctx.body_cap, r.ground, None);
     PressScanOut { scan, reach_m: reach.get() }
 }
 
@@ -1099,7 +1113,6 @@ impl super::memo::MemoCodec for PressFastOut {
 fn press_fast_key(_: &PressFastCtx<'_>, ids: &super::memo::StableIds, item: &PressFastItem) -> u128 {
     let mut d = crate::digest::Digest128::default();
     press_req_feed(&item.req, ids, &mut d);
-    d.u128(item.window.digest);
     d.u64(item.reqs.len() as u64);
     for q in &item.reqs {
         super::rim::fast_req_feed(q, ids, &mut d);
@@ -1403,7 +1416,6 @@ fn window_leads_key(_: &WindowLeadsCtx<'_>, ids: &super::memo::StableIds, item: 
     super::rim::kind_feed(w.kind, &mut d);
     d.u32(w.lead.to_bits());
     d.u32(u32::from(item.bits));
-    d.u128(item.window.digest);
     d.finish()
 }
 
@@ -1738,5 +1750,47 @@ mod tests {
         if let Some(l5) = off.iter().find(|l| l.from == 5 && l.to == target) {
             assert_eq!(l5.share, Share::landed(4));
         }
+    }
+}
+
+#[cfg(test)]
+mod tie_tests {
+    use super::*;
+    use crate::controller::ties;
+    use crate::grid::tie_fixture::{ground_y, twin_ground, AREA};
+    use crate::grid::{Body, OffMeshLinks, STANDING_JUMP_M};
+
+    const TILT: f32 = 0.1;
+
+    /// [tie-safe] A lead of a link's window flown from a ground laid twice (`tie_fixture`) onto a 1 m top: it lands in the
+    /// order that meets the face a body walks on first, and has no run-up in the other. Settled, it does not land (the
+    /// window is cut there), one play played again and decided; on the ground laid once it lands and the rule decides nothing.
+    #[test]
+    fn a_lead_that_lands_in_one_order_of_a_tie_does_not_land() {
+        let body = Body { rim_jumps: true, exe_collision: true, start_witness: true, max_jump: STANDING_JUMP_M, ..Body::client() };
+        let start = [Vec3::new(1.0, 0.0, 3.0)];
+        let (grid, _) = WalkGrid::build_kept_with_links(&twin_ground(TILT, 1.0, false), AREA, 0.25, body, &start, &start, OffMeshLinks::Gaps);
+        // The pass runs before the build packs the grid: its tables empty.
+        let grid = grid.memo_unpacked();
+        let (caster, s) = body.controller();
+        let world = Collision::build(&twin_ground(TILT, 1.0, true)).with_caster(caster);
+        let a = grid.locate(Vec3::new(4.6, ground_y(TILT, 3.1), 3.1), 0.3).expect("a floor by the top");
+        let top = grid.locate(Vec3::new(5.4, 1.0, 3.1), 0.3).expect("a floor on the top");
+        let link = |kind: Kind, lead: f32| WindowLeadsLink { from: a, to: top, drop: false, way: (1.0, 0.0), aim: Aim::STRAIGHT, kind, lead };
+        let lands = |world: &Collision, w: &WindowLeadsLink| grid.lead_lands_on(w, 0.0, world, &s, &|_| ());
+        // The first press the orders part on.
+        let w = [Kind::Walk, Kind::Sprint]
+            .into_iter()
+            .flat_map(|kind| (0..=14).map(move |tenths| (kind, tenths as f32 / 10.0)))
+            .map(|(kind, lead)| link(kind, lead))
+            .find(|w| {
+                let plays = [0u8, 1].map(|order| ties::raw(order, || lands(&world, w)));
+                plays[0] != plays[1]
+            })
+            .expect("a press that lands in one order alone");
+        assert_eq!(ties::counted(ties::Site::Leads, || lands(&world, &w)), (false, 1, 1), "{w:?}");
+        let once = Collision::build(&twin_ground(TILT, 1.0, false)).with_caster(caster);
+        let (landed, _, decided) = ties::counted(ties::Site::Leads, || lands(&once, &w));
+        assert!(landed && decided == 0, "{w:?}");
     }
 }

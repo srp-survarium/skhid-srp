@@ -22,8 +22,7 @@ use std::collections::BinaryHeap;
 
 use mapdata::NodeId;
 
-use super::plays::collect::CROSS_MPS;
-use super::tactics::Tactics;
+use super::tactics::{CROSS_MPS, Tactics};
 use super::zone_cost::{Cost, ZoneArmour};
 
 /// A pool's loss counts this many metres in the search's price: any damage outweighs any detour

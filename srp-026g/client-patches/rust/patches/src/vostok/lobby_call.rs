@@ -16,8 +16,11 @@
 //! again.
 //!
 //! An item's form switched (patch 276) is srp's own request, `46 0B <item>`
-//! ([`LobbyInventory::switch_form`]), written as the game's lobby senders
-//! write theirs: on the lobby client's match client (+8), new_packet
+//! ([`LobbyInventory::switch_form`]), and so is a weapon's name (patch 312),
+//! `46 0C <item> <u8 length> <name>` ([`LobbyInventory::rename_item`]), and a
+//! loadout's, `46 0D <u32 loadout> <u8 length> <name>`
+//! ([`LobbyInventory::rename_loadout`]), each
+//! written as the game's lobby senders write theirs: on the lobby client's match client (+8), new_packet
 //! (0x37A0E0) with the id, the fields by the game's writers, enqueue
 //! (0x379640).
 
@@ -29,7 +32,7 @@ use weapon_kit::{RECORDS, Record, Wire};
 use super::context::Context;
 use super::hook::Thread;
 use super::lobby;
-use super::ui::{GFX_NUMBER, GFX_UINT, TEXT_LIMIT, c_string};
+use super::ui::{GFX_NUMBER, GFX_UINT, TEXT_LIMIT, c_string, string_argument};
 use super::upgrades::{self, Records};
 use crate::raw;
 
@@ -41,6 +44,10 @@ const GFX_TYPE: u32 = 0x3F;
 const INVENTORY_REQUEST: u32 = 0x46;
 /// srp's sub of them: an item's form switched (`46 0B <u32 item>`).
 const SWITCH_FORM: u8 = 0x0B;
+/// srp's sub of them: an item named (`46 0C <u32 item> <str name>`).
+const RENAME_ITEM: u8 = 0x0C;
+/// srp's sub of them: a loadout named (`46 0D <u32 loadout> <str name>`).
+const RENAME_LOADOUT: u8 = 0x0D;
 
 /// The lobby movie's call to the exe at `lobby.callback`.
 pub struct LobbyCall<'c> {
@@ -90,6 +97,24 @@ impl<'c> LobbyCall<'c> {
             GFX_NUMBER => whole(f64::from_bits(u64::from(high) << 32 | u64::from(low))),
             _ => None,
         }
+    }
+
+    /// The call's argument `index` when it is a string.
+    pub fn string_argument(&self, index: u32) -> Option<&CStr> {
+        // SAFETY: the callback's arguments and their count, alive for the call.
+        unsafe { string_argument(self.frame.arguments(), *self.frame.count(), index) }
+    }
+
+    /// The call's argument count.
+    pub fn argument_count(&self) -> u32 {
+        // SAFETY: the callback's argument count, alive for the call.
+        unsafe { *self.frame.count() }
+    }
+
+    /// The lobby menu the call came to.
+    pub(super) fn menu(&self) -> Option<raw::LobbyMenu> {
+        // SAFETY: the handler's own logic and its menu live as long as the lobby menu, on its thread.
+        unsafe { self.handler.logic().menu() }
     }
 
     /// The call's one argument, when it has exactly one and it is a whole
@@ -147,9 +172,50 @@ pub enum NotGiven {
     OtherRecords,
 }
 
-/// Why [`LobbyInventory::switch_form`] sent nothing.
+/// A name as `46 0C` and `46 0D` carry it: the bytes the movie gave (UTF-8,
+/// made by its rules: `ItemNames.given`), at most [`WireName::LIMIT`]; empty
+/// gives the item or loadout its stock name again. The lobby trims and cuts it again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum NotSwitched {
+pub struct WireName<'a>(&'a [u8]);
+
+impl<'a> WireName<'a> {
+    /// The client's limit of a name (`limits::NAME`, a kit's).
+    pub const LIMIT: usize = 63;
+
+    pub fn parse(bytes: &'a [u8]) -> Option<Self> {
+        (bytes.len() <= Self::LIMIT).then_some(Self(bytes))
+    }
+
+    fn length(&self) -> u8 {
+        self.0.len() as u8
+    }
+
+    fn bytes(&self) -> &'a [u8] {
+        self.0
+    }
+}
+
+/// A loadout, 1 to [`Loadout::COUNT`] (the lobby's five kit presets), as
+/// `46 0D` names one.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Loadout(u8);
+
+impl Loadout {
+    pub const COUNT: u8 = 5;
+
+    pub fn from_number(number: u32) -> Option<Self> {
+        (1..=u32::from(Self::COUNT)).contains(&number).then_some(Self(number as u8))
+    }
+
+    pub fn number(self) -> u8 {
+        self.0
+    }
+}
+
+/// Why [`LobbyInventory::switch_form`], [`LobbyInventory::rename_item`] or
+/// [`LobbyInventory::rename_loadout`] sent nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotSent {
     /// The item is not in the inventory.
     NotOwned,
     /// The lobby connection is down.
@@ -163,30 +229,70 @@ impl LobbyInventory<'_> {
     /// request; the lobby answers with the account), when the item is in the
     /// inventory and the lobby connection is up. Nothing of the client's
     /// inventory changes here.
-    pub fn switch_form(&self, id: u32) -> Result<(), NotSwitched> {
+    pub fn switch_form(&self, id: u32) -> Result<(), NotSent> {
+        self.send_item_request(SWITCH_FORM, id, None)
+    }
+
+    /// Sends the lobby `46 0C <id> <name>`: item `id` named (srp's request;
+    /// the lobby answers with the account's names, `item-names.md`), when the
+    /// item is in the inventory and the lobby connection is up. Nothing of the
+    /// client changes here.
+    pub fn rename_item(&self, id: u32, name: &WireName) -> Result<(), NotSent> {
+        self.send_item_request(RENAME_ITEM, id, Some(name))
+    }
+
+    /// Sends the lobby `46 0D <loadout> <name>`: loadout `loadout` (1 to 5)
+    /// named (srp's request; the lobby answers with the loadouts' names),
+    /// when the lobby connection is up. Nothing of the client changes here.
+    pub fn rename_loadout(&self, loadout: Loadout, name: &WireName) -> Result<(), NotSent> {
+        self.send_request(RENAME_LOADOUT, u32::from(loadout.number()), Some(name))
+    }
+
+    /// [`LobbyInventory::send_request`] of item `id`, when it is in the
+    /// inventory.
+    fn send_item_request(&self, sub: u8, id: u32, name: Option<&WireName>) -> Result<(), NotSent> {
         if self.record(id).is_none() {
-            return Err(NotSwitched::NotOwned);
+            return Err(NotSent::NotOwned);
         }
+        self.send_request(sub, id, name)
+    }
+
+    /// `46 <sub> <u32 id>`, then the name (`u8` length and its bytes) when
+    /// one is given, on the lobby client's link.
+    fn send_request(&self, sub: u8, id: u32, name: Option<&WireName>) -> Result<(), NotSent> {
         // SAFETY: the lobby client, alive on the lobby's thread.
         if !unsafe { lobby::sending(self.client) } {
-            return Err(NotSwitched::NotConnected);
+            return Err(NotSent::NotConnected);
         }
-        let (sub, item) = (SWITCH_FORM, id);
+        let item = id;
         // SAFETY: the lobby client's own match client, on the lobby's
         // thread, its connection up: new_packet begins a packet of the
         // client's pool with the request's id, as every lobby sender does
         // (send_apply_decal 0x27095C).
         let packet = unsafe { raw::engine_new_packet(Some(self.client.transport()), INVENTORY_REQUEST) };
-        let packet = packet.ok_or(NotSwitched::NoPacket)?;
+        let packet = packet.ok_or(NotSent::NoPacket)?;
         // SAFETY: the packet just begun, its writer the one the game's
         // writers append to (0x1F3DE0, 0x1F48A0: grown, the value's bytes at
         // its count); the values and the C strings outlive each call.
         unsafe {
             let writer = packet.writer();
-            raw::engine_write_u8((&raw const sub).cast::<c_void>(), Some(writer), c"switch_form".as_ptr().cast(), 1,
-                                 c"switch_form".as_ptr().cast(), c"sub".as_ptr().cast());
-            raw::engine_write_u32((&raw const item).cast::<c_void>(), Some(writer), c"switch_form".as_ptr().cast(), 1,
-                                  c"switch_form".as_ptr().cast(), c"item".as_ptr().cast());
+            raw::engine_write_u8((&raw const sub).cast::<c_void>(), Some(writer), c"item_request".as_ptr().cast(), 1,
+                                 c"item_request".as_ptr().cast(), c"sub".as_ptr().cast());
+            raw::engine_write_u32((&raw const item).cast::<c_void>(), Some(writer), c"item_request".as_ptr().cast(), 1,
+                                  c"item_request".as_ptr().cast(), c"item".as_ptr().cast());
+        }
+        if let Some(name) = name {
+            let (length, bytes) = (name.length(), name.bytes());
+            // SAFETY: the same writer: the length by the game's u8 writer, then
+            // the bytes appended as the game appends a string's (0x7AC10: grown,
+            // copied at its count), a string field of the lobby's as its
+            // parse_profile reads one (`u8` length, the bytes).
+            unsafe {
+                let writer = packet.writer();
+                raw::engine_write_u8((&raw const length).cast::<c_void>(), Some(writer), c"item_request".as_ptr().cast(), 1,
+                                     c"item_request".as_ptr().cast(), c"name".as_ptr().cast());
+                raw::engine_append_packet_bytes(Some(writer), bytes.as_ptr(), bytes.len() as u32);
+            }
         }
         // SAFETY: the packet given to the match client it was begun on, which
         // takes it (send_apply_decal 0x270A0E..0x270A15).
@@ -261,7 +367,7 @@ fn same_records(held: &[Record], given: &[Record]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{same_records, whole};
+    use super::{WireName, same_records, whole};
     use weapon_kit::Record;
 
     #[test]
@@ -273,6 +379,14 @@ mod tests {
         assert_eq!(whole(-1.0), None);
         assert_eq!(whole(0.5), None);
         assert_eq!(whole(f64::NAN), None);
+    }
+
+    #[test]
+    fn a_name_of_63_bytes_at_most() {
+        assert_eq!(WireName::parse(b""), Some(WireName(b"")));
+        assert_eq!(WireName::parse("перо".as_bytes()).map(|n| n.length()), Some(8));
+        assert!(WireName::parse(&[b'x'; 63]).is_some());
+        assert!(WireName::parse(&[b'x'; 64]).is_none());
     }
 
     #[test]

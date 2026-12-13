@@ -435,7 +435,7 @@ impl Core<'_> {
         }
         // A room's own channel: its members (`room_chat`).
         if channel == channel::ROOM {
-            self.room_say(who, body);
+            self.room_say(who, body, now);
             return;
         }
 
@@ -484,7 +484,7 @@ impl Core<'_> {
             self.player_not_found(who, receiver, now);
             return;
         }
-        let line = self.line_of(who, body);
+        let line = self.line_of(who, body, now);
         let mut reached = 0;
         for (addr, account_id) in recipients {
             let Some(body) = self.chat_body(account_id, who.account_id, body) else {
@@ -510,17 +510,17 @@ impl Core<'_> {
     }
 
     /// A game that signed in anew is given the general chat's view (but an
-    /// ignored sender's lines), the oldest first, as players' lines; one that
-    /// connected again has them already. In a match the game shows the
-    /// general channel in the lobby's movie, never in the match's chat
-    /// (`chat_handler::add_message`, `client_patch.md` §3.53).
-    pub(super) fn general_history(&mut self, addr: Peer, account_id: u32) {
+    /// ignored sender's lines), the oldest first, as players' lines, each
+    /// with the time it was said ([`lobby::kept_chat_text`]); one that
+    /// connected again has them already. They come while the game shows its
+    /// lobby: the sign-in's answer is what they follow.
+    pub(super) fn general_history(&mut self, addr: Peer, account_id: u32, now: Instant) {
         let lines: Vec<ServerMessage> = self
             .general_chat
             .iter()
             .filter_map(|line| {
                 self.chat_body(account_id, line.from, &line.body)
-                    .map(|body| line.message(channel::GENERAL, body))
+                    .map(|body| line.general_kept(body, now))
             })
             .collect();
         for line in lines {

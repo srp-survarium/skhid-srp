@@ -15,7 +15,10 @@
 //! speed of now: the view keeps no history of his keys, and a sight broken
 //! starts the count again.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Explain, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
 use crate::v026g::bots::kin;
 use crate::v026g::bots::routes::RouteRole;
@@ -734,6 +737,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 
 #[cfg(test)]
 mod tests {
+    use super::super::{Go, SlotKey};
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{Percept, Source};
@@ -873,7 +877,7 @@ mod tests {
             let mut out = Vec::new();
             candidates(&cx, &mut out);
             let lines = cx.lines.take();
-            let role: Vec<_> = lines.iter().filter(|(kind, _, _)| *kind == Kind::Role).collect();
+            let role: Vec<_> = lines.iter().filter(|(kind, _, _, _)| *kind == Kind::Role).collect();
             assert_eq!(role.len(), 1, "{lines:?}");
             let text = &role[0].2;
             assert!(text.starts_with("nav: job role flanker on ThreatSpot(7) (Flank): "), "{text}");

@@ -47,14 +47,15 @@ pub(crate) fn a_stand_in_put_in_goes_in_at_the_end_of_the_put() {
 pub(crate) fn a_body_right_over_a_battery_cannot_use_it_and_one_a_step_off_can() {
     use super::plays::collect::{BATTERY_AIM_M, TAKE_PITCH_MAX_RAD, TAKE_PITCH_RAD};
     let battery = Vec3::new(25.0, 0.0, 12.0);
-    let mut body = Game::new(soak_world(), &[0], 1, None, None).bodies[0].clone();
+    let game = Game::new(soak_world(), &[0], 1, None, None);
+    let mut body = game.bodies[0].clone();
     body.keys = key::CROUCH;
     let any_look = |body: &mut Body| {
         (0..64).any(|y| {
             (-100..=100).any(|p| {
                 body.yaw = y as f32 * std::f32::consts::TAU / 64.0;
                 body.pitch = p as f32 / 100.0;
-                Game::uses(body, battery, BATTERY_M)
+                game.uses(body, battery, BATTERY_M)
             })
         })
     };
@@ -74,7 +75,7 @@ pub(crate) fn a_body_right_over_a_battery_cannot_use_it_and_one_a_step_off_can()
     body.yaw = kin::yaw_of([aim.x - eye.x, aim.z - eye.z]);
     body.pitch = (aim.y - eye.y).atan2(eye.distance_xz(aim));
     assert!(body.pitch.abs() < 1.0);
-    assert!(Game::uses(&body, battery, BATTERY_M));
+    assert!(game.uses(&body, battery, BATTERY_M));
 }
 
 /// A bot standing right on a battery steps off it and takes it (it
@@ -99,6 +100,7 @@ pub(crate) fn a_bot_standing_on_a_battery_steps_off_and_takes_it() {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     client_pitch(&mut game);
     // On battery 1 (25, 0.3, 12), the other battery 25 m off; the enemy
     // is no bot and stands at his spawn.
@@ -208,6 +210,7 @@ pub(crate) fn a_bot_takes_a_battery_from_round_a_wall_its_use_cannot_pass() {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     client_pitch(&mut game);
     game.use_line = true;
     let east = Vec3::new(26.3, 0.0, 12.0);
@@ -310,6 +313,7 @@ pub(crate) fn fight_by_a_battery(busy: Busy) -> (Option<u32>, bool, u32) {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     client_pitch(&mut game);
     // The enemy's health is put back every step ("who does not die"); only
     // the old flat hit has no other pool to empty (the head's and the
@@ -444,6 +448,7 @@ pub(crate) fn a_raid_that_gets_there_steals() {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 5, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     client_pitch(&mut game);
     for battery in 0..3 {
         game.batteries[battery] = Lying::Home(1);
@@ -567,6 +572,7 @@ pub(crate) fn lost_battery_run(look_weight: Option<f32>, limit: u32, refresh: bo
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     client_pitch(&mut game);
     // The scenario's timing (the thief takes the battery at 3 s and is
     // killed after, by the tuning above) was found with the flat fifth of
@@ -773,6 +779,7 @@ pub(crate) fn theft_drop_run(weight: Option<f32>, drop_at: Vec3, drop_ms: u32, l
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 3, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     client_pitch(&mut game);
     // Battery 0 in team 0's container (id 0, at (12, 0, 30)); the thief
     // stands by it. Battery 1 lies at its spawner for the first worlds
@@ -1005,6 +1012,7 @@ pub(crate) fn f7_run(start: Vec3, seed: u32) -> F7Run {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     client_pitch(&mut game);
     // Match the bots' `SpeedCap::Client` default when releasing sprint into the walk-in approach.
     game.sprint_gates = true;
@@ -1025,7 +1033,7 @@ pub(crate) fn f7_run(start: Vec3, seed: u32) -> F7Run {
                 run.sprinting = body.keys & key::SPRINT != 0;
                 break;
             }
-            if (Game::eye(body) - F7_AT).length() <= crate::v026g::bots::view::use_ray_m() {
+            if (Game::eye(body) - F7_AT).length() <= game.use_ray_m {
                 run.entered.get_or_insert(game.tick);
             } else {
                 run.entered = None;
@@ -1142,27 +1150,17 @@ fn a_load_in_polls_makes_the_use_stands_the_load_made_at_once() {
     assert!(bots.memo.use_stands_built(), "made by the load");
 }
 
-/// [use stands prewarm] The map's use stands are worked out at map load (`Bots::prewarm_use_stands`), at the match-wide tuning's
-/// eye and use ray whatever this thread's were before, and are the stands a first ask at that tuning works out: the same lists
-/// for every container and zone. Both eyes are asked, and their stands differ, so the load's are the tuning's.
+/// [use stands prewarm] The map's use stands are worked out at map load (`Bots::prewarm_use_stands`), at the game's eyes and
+/// the match-wide tuning's use ray (the tactics', `Tactics::use_ray_m`), and are the stands a first ask at that tuning works
+/// out: the same lists for every container and zone. Both rays are asked, and their stands differ, so the load's are the
+/// tuning's.
 #[test]
 fn the_use_stands_made_at_map_load_are_the_first_asks() {
-    use crate::v026g::bots::view::{set_live_eye, set_use_ray_m};
-    struct Reset;
-    impl Drop for Reset {
-        fn drop(&mut self) {
-            set_live_eye(true);
-            set_use_ray_m(mapdata::stands::USE_RAY_M);
-        }
-    }
-    let _reset = Reset;
     let world = soak_world();
     let mut made = Vec::new();
     for ray_m in [1.8, 2.4] {
         let mut tuning = Tuning::default();
         tuning.sense.use_ray_m = ray_m;
-        // The thread's flag other than the tuning's: the load sets its own.
-        set_use_ray_m(mapdata::stands::USE_RAY_M);
         let teams = [0u8, 1];
         let mut bots = Bots::new(
             0x7A6E,
@@ -1178,8 +1176,8 @@ fn the_use_stands_made_at_map_load_are_the_first_asks() {
         assert!(line.contains("use stands prewarmed in"), "{line}");
         assert!(bots.memo.use_stands_built(), "made at load");
         let tactics = bots.tactics.as_ref().expect("the map");
-        // A first ask as the poll makes it: the tuning's flag set, a memo with nothing kept.
-        set_use_ray_m(ray_m);
+        assert_eq!(tactics.use_ray_m, ray_m, "the tactics carry the tuning's use ray");
+        // A first ask as the poll makes it: the bots' tactics, a memo with nothing kept.
         let lazy = super::plays::memo::Memo::default();
         let (loaded, asked) = (bots.memo.use_stands(tactics), lazy.use_stands(tactics));
         assert!(!loaded.of(0).is_empty() && !loaded.of(1).is_empty(), "both boxes have stands");

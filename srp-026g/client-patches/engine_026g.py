@@ -109,7 +109,7 @@ CALLS = ("thunk", "stdcall", "cdecl", "thiscall", "import", "virtual", "com", "d
 THUNKED = ("thunk", "virtual", "com")           # the calls made through a cdecl thunk of the library
 # a COM method's va: the interface (d3d11.h's name, ID3D11DeviceContext) + its slot
 COM = re.compile(r"(I[A-Za-z0-9]+)\+(0x[0-9A-Fa-f]+|[0-9][0-9A-Fa-f]*h)")
-VIRTUAL = re.compile(r"((?:[a-z_][a-z0-9_]*::)+[a-z_][a-z0-9_]*)\+(0x[0-9A-Fa-f]+|[0-9][0-9A-Fa-f]*h)")
+VIRTUAL = re.compile(r"((?:[A-Za-z_][A-Za-z0-9_]*::)+[A-Za-z_][A-Za-z0-9_]*)\+(0x[0-9A-Fa-f]+|[0-9][0-9A-Fa-f]*h)")
 REGISTERS = ("EAX", "ECX", "EDX", "EBX", "ESI", "EDI", "EBP")
 SAVED = ("ebp", "ebx", "esi", "edi")             # pushed in this order; cdecl's callee-saved
 # "entry ESP+4", "stack+8", "ESP+0x10", "entry ESP+0Ch low byte", "low byte of entry ESP+8"

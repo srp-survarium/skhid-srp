@@ -30,6 +30,15 @@ modifier 47, with and without the skill, the oxygen tank on, off or absent, on t
   it): a leg's, from a hit whose item is a trap set of a skilled owner, is 0; another pool, another
   item or an owner without the skill: as it was.
 
+- The tank's own player modifiers (an oxygen pack's weight limit and energy cost bonuses): its 68
+  floats (+108h) that are not 0 become nodes when it is made (the constructor's epilogue 0x33E293),
+  linked into its holder's current kit at a spawn (its vtable +38h, 0x33E590) and at a world load
+  (deserialize, 0x33E82F), freed at its destructor (0x33E2C0). In both exes over the same tank (+3 kg
+  on modifier 5, -10 % on 19): player_stamina::is_overburdened (0x329C60) at 31.5 kg and at 33 kg
+  and the getter (0x2D5AE0) of modifier 19, after a spawn, a respawn (the lists emptied, linked
+  again: counted once), a world load, the tank destroyed and another made at its address with no
+  bonus. The original counts none of it (overburdened from 30 kg).
+
 A constructed player, not a played match. Tank Pocket/Depth (the lobby's apply_kit_parameter, its
 item configs), Scavenger, Trophy Trap and the tank's save/load are checked by the crates' tests and
 in a game, not here.
@@ -38,7 +47,7 @@ Usage: python check_technical_skills_026g.py ORIGINAL_EXE
 import struct
 import sys
 from unicorn import UC_HOOK_CODE
-from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM1
+from unicorn.x86_const import UC_X86_REG_EAX, UC_X86_REG_EIP, UC_X86_REG_ESI, UC_X86_REG_ESP, UC_X86_REG_XMM0, UC_X86_REG_XMM1
 import patch_026g as base
 from check_artefacts_026g import PLAYER, STACK, KITS
 from check_medical_skills_026g import MedicalGame, bits, close
@@ -287,11 +296,68 @@ def check_bear_trap(data, kit):
           'no item or no skill: as it was: PASS')
 
 
+TANK_MADE, TANK_REFILL, TANK_LOADED, TANK_UNMADE = (0x33E293, 5), 0x33E590, (0x33E82F, 7), (0x33E2C0, 6)
+IS_OVERBURDENED, GETTER = 0x329C60, 0x2D5AE0
+
+
+def check_tank_modifiers(original, patched, kit):
+    def lists_emptied(g):
+        # What the game's emptying loops write: 68 headers {count, first, last, 0, sorted 1}.
+        for index in range(68):
+            g.emu.mem_write(KITS + 0xF4 + kit * 0x704 + 0x110 + index * 0x14, struct.pack('<IIIII', 0, 0, 0, 0, 1))
+
+    def made(g, tank, values):
+        g.emu.mem_write(tank + 0x108, bytes(68 * 4))
+        for index, value in values.items():
+            g.word(tank + 0x108 + index * 4, bits(value))
+        g.step(*TANK_MADE, ebp=tank)
+
+    def state(g):
+        stamina = g.block(0x80)
+        g.word(stamina + 0x48, KITS + 0xF4 + kit * 0x704)
+        g.word(stamina + 0x1C, bits(30.0))
+        burdened = []
+        for weight in (31.5, 33.0):
+            g.call(IS_OVERBURDENED, (bits(weight),), edi=stamina)
+            burdened.append(g.emu.reg_read(UC_X86_REG_EAX) & 0xFF)
+        g.call(GETTER, (bits(1.0), bits(1.0)), eax=KITS + 0xF4 + kit * 0x704, esi=19)
+        spending = struct.unpack('<f', (g.emu.reg_read(UC_X86_REG_XMM0) & 0xFFFFFFFF).to_bytes(4, 'little'))[0]
+        return tuple(burdened), round(spending, 4)
+
+    bonus = {5: 3.0, 19: -0.1}
+    for data, name in ((original, 'original'), (patched, 'build')):
+        g, tank = fixture(data, kit, 0, False)
+        reader = g.block(12)
+        g.word(reader, reader + 12)
+        g.word(reader + 4, reader + 12)
+        lists_emptied(g)
+        made(g, tank, bonus)
+        with_bonus = ((0, 1), 0.9) if name == 'build' else ((1, 1), 1.0)
+        assert state(g) == ((1, 1), 1.0), (name, 'made, not linked', state(g))
+        g.call(TANK_REFILL, ecx=tank)
+        assert state(g) == with_bonus, (name, 'spawn', state(g))
+        lists_emptied(g)
+        g.call(TANK_REFILL, ecx=tank)
+        assert state(g) == with_bonus, (name, 'respawn', state(g))
+        lists_emptied(g)
+        g.step(*TANK_LOADED, esi=tank, edi=reader)
+        assert state(g) == with_bonus, (name, 'world load', state(g))
+        g.step(*TANK_UNMADE, ecx=tank)
+        made(g, tank, {})
+        lists_emptied(g)
+        g.call(TANK_REFILL, ecx=tank)
+        assert state(g) == ((1, 1), 1.0), (name, 'a new tank without bonuses', state(g))
+    print(f'Tank modifiers kit {kit}: a pack\'s +3 kg weight limit and -10 % energy cost count for its holder\'s kit from '
+          'its spawn and world load, once a life, none after it is destroyed (31.5 kg not overburdened, 33 kg is); '
+          'the original counts none: PASS')
+
+
 def main():
     original = open(sys.argv[1], 'rb').read()
     patched, _ = base.build(original, 'section', open(base.default_bin('section'), 'rb').read(), None,
                             open(base.late_join_bin(), 'rb').read())
     for kit in (0, 2):
+        check_tank_modifiers(original, patched, kit)
         check_deep_breaths(patched, kit)
         check_steady_breath(patched, kit)
         check_oxygen_rush(patched, kit)

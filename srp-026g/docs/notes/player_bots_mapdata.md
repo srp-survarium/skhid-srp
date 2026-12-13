@@ -26,6 +26,22 @@ cargo run --release -p mapdata --bin mapdata-dump -- --db <resources.db> --out <
 - `--stats <cell>` also builds the grid and the sight tree and prints
   counts and timings (§5).
 
+**The release's map data: the recipe** (found 2026-12-11 by dumping again and comparing; the 16 offered files of
+2026-11-30, format 8, that the release builds from). The stock `resources.db` (sha256
+`c74078be702d17113b9ca23f59aa2b0087238481e7f01fb793620d51d875492c`) with the first 58 rows of `release/patches.tsv` laid
+over it, in the table's order (`resources.db.patch_12` to `resources.db.patch_77`, each with the table's sha256):
+
+```text
+mapdata-dump --db <stock resources.db> --patch <dir>/resources.db.patch_12 ... --patch <dir>/resources.db.patch_77 \
+    --out <dir> --project level_01/day_2 ...
+```
+
+A format 9 dump so made of the 16 offered projects is each file of 2026-11-30 but for the stations' part in the draw
+(`crates/mapdata/tests/format9_files.rs`: every part and the grid inputs equal). The stock archive alone differs in the
+anomalies and artefact cores of every map and in level_01's and level_02's collision; patch_77 left out, in level_02's
+artefact cores. A release that adds a patch with map content dumps again with that patch added at its place in the table,
+and records the new recipe here.
+
 For drawing (heat maps of saved worlds), `mapdata-layout --out <dir>
 <file.mapdata>...` writes a top view per project: the top height and the
 number of floors per 0.5 m cell, of the floors a spawn reaches only

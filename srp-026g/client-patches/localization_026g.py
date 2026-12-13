@@ -55,7 +55,9 @@ def flash_rows(keys, prefix=FLASH_PREFIX):
 KEY_ACTIONS = {'USE': 'kE', 'SCOPE_NEXT': 'kY', 'HIDE_INTERFACE': 'kF9',
                # the six quick keys, which the lobby's quick places show (docs/notes/quick-slots.md)
                'QUICK_USE_1': 'k3', 'QUICK_USE_2': 'k4', 'QUICK_USE_3': 'k5', 'QUICK_USE_4': 'k6',
-               'QUICK_USE_5': 'k7', 'QUICK_USE_6': 'k8'}
+               'QUICK_USE_5': 'k7', 'QUICK_USE_6': 'k8',
+               # the worn oxygen tank's own key, which the hud's tank cell shows (patch 254)
+               'USE_OXYGEN_TANK': 'kZ'}
 KEY_UNBOUND = 'st_srp_key_unbound'
 KEY_PLACEHOLDER = re.compile(r'\{([^{}]*)\}')
 # A number of the game data in a text (README "Numbers from the game data"), filled in by the content

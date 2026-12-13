@@ -8,7 +8,9 @@
 //! enemy bots the match gives and the owner's own choice of cover (crates, a car, sandbags, a brick wall); the owner says which weapon he used
 //! (ASK OWNER in the sheet). Where the map is not built a share is none and the hit is not classed.
 
-use super::*;
+use super::{
+    At, BATTERIES, Body, Cond, CustomMeter, End, Frame, Group, Measure, Side, Span, Step, Test, TryStart, WaitFor,
+};
 use crate::v026g::bots::view::Place;
 use crate::v026g::drive::key;
 use mapdata::Vec3;
@@ -396,6 +398,7 @@ pub fn steps() -> Vec<Step> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::{BotView, Mind};
     use super::super::dry;
     use super::*;
     use crate::v026g::bots::reflex::Gates;

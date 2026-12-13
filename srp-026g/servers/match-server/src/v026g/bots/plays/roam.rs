@@ -57,7 +57,9 @@
 //! stuck watch (it pushed nowhere); only the plays that failed at once
 //! there (HoldExit and Crossfire with no spot) restarted them now and then.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Pace, PlaceView, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::RouteRole;
 
@@ -317,7 +319,7 @@ impl Task {
     pub fn of(cx: &Ctx) -> Self {
         use crate::v026g::bots::view::BatteryState;
         let batteries = &cx.view.batteries;
-        if !cx.view.objective().has_homes() || batteries.is_empty() {
+        if !cx.view.objective().has_items() || batteries.is_empty() {
             return Self {
                 fight: 1.0,
                 battery: 0.0,
@@ -766,6 +768,7 @@ pub fn step(state: &mut State, _target: TargetRef, cx: &Ctx, rng: &mut Rng) -> S
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::DangerSpot;

@@ -65,6 +65,7 @@ fn full_account(id: u32) -> Account {
     account.chat_ban = Some(crate::Ban {
         until: Some(1_900_000_000),
         reason: "spam, Ш".into(),
+        told: None,
     });
     account.afk_kicks = crate::afk::DailyKicks::parse(20_000, 2);
     let game = &mut account.game;
@@ -676,7 +677,9 @@ fn afk_migration_preserves_existing_accounts_and_starts_without_kicks() {
     connection
         .execute_batch(
             "DROP INDEX accounts_unique_nickname; DROP TABLE afk_kicks;
-             ALTER TABLE accounts DROP COLUMN unclaimed_until; PRAGMA user_version = 6;",
+             ALTER TABLE accounts DROP COLUMN unclaimed_until; ALTER TABLE accounts DROP COLUMN role;
+             ALTER TABLE accounts DROP COLUMN ban_told; ALTER TABLE ip_bans DROP COLUMN told;
+             PRAGMA user_version = 6;",
         )
         .unwrap();
     drop(connection);
@@ -860,6 +863,7 @@ fn bans_and_last_addresses_come_back_after_a_restart() {
         crate::Ban {
             until: Some(unix_now() + 3600),
             reason: "test".into(),
+            told: None,
         },
     );
     store.ban_net(
@@ -867,6 +871,7 @@ fn bans_and_last_addresses_come_back_after_a_restart() {
         crate::Ban {
             until: None,
             reason: "range".into(),
+            told: None,
         },
     );
     store.flush();
@@ -1011,6 +1016,7 @@ fn a_chat_mute_survives_a_restart_and_a_version_5_database_gains_it() {
     let ban = crate::Ban {
         until: None,
         reason: "spam".into(),
+        told: None,
     };
     assert!(store.mute_chat(4, ban.clone()));
     assert!(!store.mute_chat(99, ban.clone()));
@@ -1023,6 +1029,7 @@ fn a_chat_mute_survives_a_restart_and_a_version_5_database_gains_it() {
     let ran_out = crate::Ban {
         until: Some(1),
         reason: "old".into(),
+        told: None,
     };
     assert!(store.mute_chat(4, ran_out));
     assert_eq!(store.chat_ban(4), None);
@@ -1033,6 +1040,7 @@ fn a_chat_mute_survives_a_restart_and_a_version_5_database_gains_it() {
         crate::Ban {
             until: None,
             reason: "again".into(),
+            told: None,
         }
     ));
     assert!(store.unmute_chat(4));

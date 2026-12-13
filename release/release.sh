@@ -208,6 +208,12 @@
 #   8. live only, after the record: release/publish-dht puts the torrent's
 #      signed item on the public DHT (for updaters that cannot reach the
 #      site; a failure is a warning: every updater that shares puts it again).
+#   9. live only, at the release that ships a base (base.tsv's revision is
+#      this release's): release/retire-patches deletes the patches the base
+#      is made of on the patches server and Dropbox and puts the base there
+#      in their room (release/upload-base --dropbox-only put it on Dropbox
+#      alone before the release). From then on a rollback would offer
+#      patches that are gone.
 # Stopped before the swap (a failure or Ctrl-C) at any point after the
 # lock: the maintenance cancelled when it was planned, the staged files
 # removed (the folder stays, state stopped), the image tag put back; the
@@ -1433,7 +1439,13 @@ urls_at_once() {
         n=0 running=0
         while read -r row name sha size urls; do
             [[ -n $name ]] || continue
-            if [[ $row == game ]]; then how=quick needed=''; else n=$((n + 1)) row=$n how='' needed=$PATCHES_URL/$name; fi
+            case $row in
+            game) how=quick needed='' ;;
+            # The base of this release's own revision is on Dropbox alone until
+            # release/retire-patches (step 9) puts it on the patches server.
+            base) how='' needed=$( ((BASE_REV == ${rev:-0})) || printf '%s' "$PATCHES_URL/$name") ;;
+            *) n=$((n + 1)) row=$n how='' needed=$PATCHES_URL/$name ;;
+            esac
             {
                 if check_file_urls "$name" "$sha" "$size" "$urls" "$work" "$how" "$needed"; then
                     echo "0 $URLS_GOOD" >"$work/urls/$row.res"
@@ -1446,7 +1458,8 @@ urls_at_once() {
                 wait -n || true
                 running=$((running - 1))
             fi
-        done < <(awk 'NF { print "row " $0 }' <<<"$LIST"; if [[ -n $GAME_ROW ]]; then printf 'game %s\n' "$GAME_ROW"; fi)
+        done < <(awk 'NF { print "row " $0 }' <<<"$LIST"; if [[ -n $GAME_ROW ]]; then printf 'game %s\n' "$GAME_ROW"; fi
+            if [[ -n $BASE_ROW ]]; then printf 'base %s\n' "$BASE_ROW"; fi)
         wait
     )
 }
@@ -1489,6 +1502,31 @@ if ((patches_ok)) && [[ -n $GAME_ROW ]]; then
         problem "$GAME_LIST: $name: $why"
     fi
 fi
+# The base (release/base.tsv): the players' resources.db, which a new player
+# downloads; the patches server's URL must give it (the server data is built
+# of it), whole once and by its first bytes after.
+if ((patches_ok)) && [[ -n $BASE_ROW ]]; then
+    read -r name _ <<<"$BASE_ROW"
+    cat "$work/urls/base.out"
+    read -r status good why <"$work/urls/base.res" || status=1 good=0 why="not checked (no result; $work/urls/base.out)"
+    if [[ $status == 0 ]]; then
+        okay "the base ($name, revision $BASE_REV): $good URL(s) giving it; the offered patches go over it"
+    else
+        problem "$BASE_LIST: $name: $why"
+    fi
+    if [[ -n $rev ]] && ((BASE_REV > rev)); then
+        problem "$BASE_LIST: the base holds revision $BASE_REV, above this release's $rev"
+    fi
+    # A base of this release's own revision (build-base --revision) is its content: a folder not
+    # made the base yet still has every file of it (and the files the base leaves out), so its game
+    # runs as the base's would. A base of an earlier revision needs this release's patch over it.
+    if [[ -z $LIST && -z $resources ]] && { [[ -z $rev ]] || ((BASE_REV < rev)); }; then
+        problem "$PATCH_LIST offers no patch over the base and this release brings none (--resources): a base's exe requires a patch over it (a folder that was not made the base has none, and its game stops)"
+    fi
+    if [[ -n $rev && -n $resources ]] && ((BASE_REV == rev)); then
+        problem "$BASE_LIST: the base holds this release's revision $rev already: its patch (--resources) cannot go over it"
+    fi
+fi
 URLS_CHECKED_LOG=''
 jobs_poll
 if [[ -n $rev ]] && ((LIST_TOP > rev)); then
@@ -1526,6 +1564,20 @@ if [[ -n $resources ]]; then
             problem "--resources: srp-game-data cannot read $resources over the stock db: $(tail -n 3 "$work/patch-check.log" | tr '\n' ' ')"
         fi
         rm -f "$work/patch-check.db"
+        # It carries only what players lack: no file with the bytes they have at its path, no
+        # bytes twice (build-content checks it when it makes the patch; again here, on its bytes).
+        fresh=(--db "$(players_db)") fresh_cached=1
+        while read -r row _; do
+            [[ -z $row ]] || fresh+=(--patch "$PATCH_CACHE/$row")
+            [[ -z $row || -f $PATCH_CACHE/$row ]] || fresh_cached=0
+        done <<<"$LIST"
+        if ((!fresh_cached)) || [[ ! -f ${fresh[1]} ]]; then
+            okay "--resources: what players lack: not checked here (players' archives not all in $PATCH_CACHE; build-content checked it)"
+        elif fresh_out=$("$bin" fresh "${fresh[@]}" --as "$resources" 2>&1); then
+            okay "--resources: only what players lack: ${fresh_out#fresh: }"
+        else
+            problem "--resources: $(head -n 4 <<<"$fresh_out" | tr '\n' ' ')"
+        fi
     fi
     if ((patches_ok)) && [[ -f $resources ]]; then
         there=$(on_patches "cd $(q "$PATCHES_DIR") && if test -e $(q "$name"); then sha256sum < $(q "$name"); else echo none; fi" || echo "unknown")
@@ -1542,7 +1594,7 @@ if [[ -n $resources ]]; then
     fi
 fi
 # The menus: from revision 12 on, patch_12 must be offered.
-if [[ -n $rev ]] && ((rev >= MENUS_PATCH)) && [[ -z $(list_row "resources.db.patch_$MENUS_PATCH") &&
+if [[ -n $rev ]] && ((rev >= MENUS_PATCH && BASE_REV < MENUS_PATCH)) && [[ -z $(list_row "resources.db.patch_$MENUS_PATCH") &&
     ${resources##*/} != "resources.db.patch_$MENUS_PATCH" ]]; then
     problem "revision $rev needs resources.db.patch_$MENUS_PATCH (the menus) offered, and $PATCH_LIST has no row of it: release it (--resources) first"
 fi
@@ -1825,6 +1877,16 @@ if [[ -n $main_commit ]]; then
         fi
     else
         problem "git archive of main's srp-026g failed: $(cat "$work/archive.log")"
+    fi
+fi
+# The admin pages' country table (DB-IP's, too big to commit), when main's
+# Dockerfile takes it: fetched now, into the image's source, so a release
+# never stops late on it and the image build stays offline.
+if ((build_code)) && grep -q '^COPY countries.tsv ' "$work/src/Dockerfile"; then
+    if bash "$work/src/servers/web-server/networks/build" countries "$work/src/countries.tsv" >"$work/countries.log" 2>&1; then
+        okay "the admin pages' countries: $(tail -n 1 "$work/countries.log")"
+    else
+        problem "the admin pages' country table (DB-IP) was not fetched: $(tail -n 2 "$work/countries.log" | tr '\n' ' ')"
     fi
 fi
 
@@ -2325,6 +2387,15 @@ else
     progress "8. the newest release's item on the public DHT (release/publish-dht)"
     if ! "$PUBLISH_DHT" --public-key "$work/signing.pub" "$work/skhid-rev$rev.torrent"; then
         say "WARNING: the DHT item was not put: release/publish-dht --public-key $work/signing.pub $work/skhid-rev$rev.torrent again by hand (the updaters that share put it too)"
+    fi
+    # The release that ships a base retires the patches it is made of: deleted on the patches
+    # server and Dropbox, then the base put on the patches server in their room (it was on
+    # Dropbox alone). Only now: a rollback before it still finds them.
+    if [[ -n $BASE_ROW ]] && ((BASE_REV == rev)); then
+        progress "9. the old patches retired, the base on $PATCHES_LABEL (release/retire-patches)"
+        if ! "$here/retire-patches" </dev/null; then
+            record_problem "the old patches are not all retired, or the base is not on $PATCHES_LABEL: release/retire-patches again (players have the base from Dropbox meanwhile)"
+        fi
     fi
 fi
 say

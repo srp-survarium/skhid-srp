@@ -27,6 +27,17 @@ handler = "on_movement"
 # Before Oxygen Rush (patch 180, order 2) multiplies the result.
 order = 1
 
+# Fleet Foot: movement speed while an antitoxin is active, in the clips' speed
+# (before movement_speed's floor) and in the step's cap (max_speed).
+[[hook]]
+site = "medical.speed"
+handler = "on_speed"
+
+[[hook]]
+site = "movement.cap"
+handler = "on_movement_cap"
+order = 1
+
 [[hook]]
 site = "medical.hit"
 handler = "on_hit"
@@ -127,3 +138,38 @@ order = 2
 site = "battery.carrier_tick"
 handler = "on_overdose_tick"
 order = 8
+
+# Its hit is taken whole: each part it reaches passes over everything that takes from a hit.
+[[hook]]
+site = "medical.unreduced"
+handler = "on_unreduced"
+
+# The overdose's look on the player the hud shows (every frame of a match):
+# its heartbeat fed to the picture and heard, after the other patches'
+# handlers there (orders 1 to 10).
+[[hook]]
+site = "player_icons.update_start"
+handler = "on_overdose_view"
+order = 11
+
+# the heartbeat's query
+[[hook]]
+site = "resources.query_done"
+handler = "on_loaded"
+
+# the match's scene left: the beats stopped
+[[hook]]
+site = "game_world.deactivate"
+handler = "on_deactivate"
+order = 9
+
+# The overdose's picture (the render thread): the last post-process pass with
+# its aberration, aberration.ps's overdose in aberration_parameters.w
+# (content pack overdose-view).
+[[hook]]
+site = "postprocess.last_pass"
+handler = "on_last_pass"
+
+[[hook]]
+site = "postprocess.aberration_constant"
+handler = "on_aberration_constant"

@@ -54,7 +54,7 @@ use mapdata::{RayTree, Vec3, World};
 use super::kin::{forward, yaw_of};
 use super::smoke::Veil;
 use super::tuning::{CoverRule, SmokeTuning};
-use super::view::{MatchView, Place, PlaceView, live_eye};
+use super::view::{MatchView, Place, PlaceView};
 
 /// A target's parts are looked at again after this, ms.
 pub const LOOK_AGAIN_MS: u32 = 100;
@@ -655,7 +655,7 @@ impl Sight {
             l.who != who
                 || l.crouched != body.crouched()
                 || now >= l.at + LOOK_AGAIN_MS
-                || (live_eye() && (l.eye - eye).length() > LOOK_EYE_MOVED_M)
+                || (l.eye - eye).length() > LOOK_EYE_MOVED_M
         });
         if due {
             #[cfg(test)]
@@ -946,7 +946,6 @@ mod tests {
     use crate::v026g::bots::reflex::{CombatTuning, Reflex};
     use crate::v026g::bots::rng::Rng;
     use crate::v026g::bots::tuning::{AimTuning, SenseTuning};
-    use crate::v026g::bots::view::Mode;
     use crate::v026g::drive::key;
 
     fn body(place: Place, team: u8, feet: Vec3, crouched: bool) -> PlaceView {
@@ -978,24 +977,7 @@ mod tests {
     }
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {
-        MatchView {
-            clock: 0,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: vec![],
-            marks: vec![],
-            containers: vec![],
-            sounds: vec![],
-            deaths: vec![],
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
-        }
+        MatchView::for_test(0, places)
     }
 
     /// A wall in the plane z = `z` from x = `x0` to `x1`, from `y0` up to
@@ -1116,41 +1098,6 @@ mod tests {
         assert_eq!(sight.looked_ms(1_150), Some(50));
         sight.update(&then, Some(1), &view, &world, &SmokeTuning::default(), 1_200);
         assert_eq!(sight.looked_ms(1_200), Some(0));
-    }
-
-    /// `CombatTuning::live_eye` off: a look stands its whole 100 ms whatever the eye did (the step and the crouch that
-    /// look again with the switch on, `the_parts_are_looked_at_again_when_the_eye_has_moved`); it is looked at
-    /// again at its time.
-    #[test]
-    fn with_the_switch_off_a_moved_eye_does_not_look_again() {
-        use crate::v026g::bots::view::set_live_eye;
-        struct On;
-        impl Drop for On {
-            fn drop(&mut self) {
-                set_live_eye(true);
-            }
-        }
-        set_live_eye(false);
-        let _on = On;
-        let world = world_of(&[]);
-        let enemy = body(1, 1, Vec3::new(0.0, 0.0, 20.0), false);
-        let me = body(0, 0, Vec3::ZERO, false);
-        let view = view_of(vec![me.clone(), enemy]);
-        let mut sight = Sight::default();
-        sight.update(&me, Some(1), &view, &world, &SmokeTuning::default(), 1_000);
-        assert_eq!(sight.looked_ms(1_000), Some(0));
-        // 0.3 m along: the look stands.
-        let mut then = me.clone();
-        then.feet = Vec3::new(0.3, 0.0, 0.0);
-        sight.update(&then, Some(1), &view, &world, &SmokeTuning::default(), 1_050);
-        assert_eq!(sight.looked_ms(1_050), Some(50));
-        // A crouch (the old eye 1.6 to 0.95 m): still.
-        then.keys = key::CROUCH;
-        sight.update(&then, Some(1), &view, &world, &SmokeTuning::default(), 1_050);
-        assert_eq!(sight.looked_ms(1_050), Some(50));
-        // 100 ms on: looked at again.
-        sight.update(&then, Some(1), &view, &world, &SmokeTuning::default(), 1_100);
-        assert_eq!(sight.looked_ms(1_100), Some(0));
     }
 
     #[test]
@@ -2119,22 +2066,11 @@ mod tests {
             ..body(1, 1, Vec3::new(0.0, 0.0, -1.6), false)
         };
         let view = MatchView {
-            clock: full,
             mode: Mode::Batteries,
-            time_left_s: 600.0,
             total_s: 600.0,
-            points: [0, 0],
-            places: vec![me.clone(), enemy.clone()],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
             world_time: full,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
             smoke: clouds,
+            ..MatchView::for_test(full, vec![me.clone(), enemy.clone()])
         };
 
         // Open world in smoke: Sight::update recovers the target via fix_feet and aims forward (+z).

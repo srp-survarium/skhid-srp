@@ -50,6 +50,34 @@ regeneration), the gun (accuracy, aim, reload, recoil), the rest.
   added to the tank's card after the data's sorted list and the other tank skills' lines, so it went
   last; since then the card orders its lines itself.
 
+## What a line does
+
+The owner, 2026-12-10: "in lobby ui each armor should really show when hovering over it what it
+does" (he had not known that several vests come with slow from bullets, nor that some protect the
+arms less).
+
+- **The card is the hover.** Pointing at an item anywhere in the lobby (the inventory and the shop,
+  a kit slot, the craft and modification windows, the results screen, another player's kit) shows
+  the item card (`ItemInfoRenderer`, the inventory's `InventoryItemHint`): its armour (a line a zone
+  where the zones differ, `armour-zones-1.json`), every built-in line with its value in the order
+  above, the rolled lines. Checked on the live rows (rev 90's game data, 273 armour items): every
+  built-in modification of every piece has its card property, its text and its row in
+  `BonusOrder.tsv`, so no line is missing.
+- A set's bonus stays off a piece's card: the kit's set mark shows it ([set-bonuses.md](set-bonuses.md)).
+- **A line says what it does on hover**: one dictionary text a property, a few words, all 12
+  languages (`BonusOrder.tsv`'s `tip`, `st_srp_bonus_tip_*`; `ModificationRolls.explain`), shown as
+  the game's text tooltip (`SrvProfileTipRendererStyled`, the reroll window's range tip's). Nothing
+  takes space on the card.
+- **Reaching the lines.** Only the card's lines take the pointer; the rest of it lets the pointer
+  through to the rows and slots under it, as the whole card did. Leaving a row or a slot (the
+  inventory's, the shop's, the kit's, the craft window's), its card stays 0.4 s (`CARD_LEAVE`) and
+  for as long as the pointer is on its lines (or the compared card's), then goes
+  (`LobbyMenu.leaveItemHint`). A press on a line does nothing. The modification and upgrade windows'
+  item cards, a round's card and the results screen's go at once, as before; the floating card of
+  another player's kit (the game's own tooltip) follows no pointer, so its lines are not hovered.
+- `scripts/weapon-details/` (the Molot UM-2 vest on its live rows: every line, each line's tip, the
+  pointer only on the lines, a line's tooltip shown) checks it.
+
 ## Rolled kinds of srp's
 
 The owner, 2026-11-29: three new kinds on armour (and a fourth, the trousers' backpedal speed,
@@ -71,6 +99,40 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 | Vest, backpack | Back armour (52) | 1431, 1433, 1434 | +1, +2, +3 (x100) | `hit_params/back/hit_types/ranged/armor` (no exe change) | 186 `st_srp_back_armor` |
 | Backpacks | Ammo crate refill time (54) | 1452-1454 | -15, -20, -25 % | srp's `srp_crate_refill_time` (patch 229) | 188 `st_srp_crate_refill_time` |
 | Gloves | Chambering speed (53) | 1472-1474 | +8, +9, +10 % | 21 `chamber_a_round` (no exe change) | 191 `st_srp_chamber_speed` |
+| Weapons | Silver received (35) | 1230 | +10 % | none: srp's pay (`items_rules::kit_bonuses`) | 126 `st_money_modifier` |
+| Body armour, trousers | Experience received (36) | 1240 | +20 % | none: srp's pay | 127 `st_experience_modifier` |
+| Body armour, trousers of a faction | Reputation with it (37-40) | 1250, 1260, 1270, 1280 | +50 % | none: srp's pay | 128-131 `st_*_rep_modifier` |
+
+- **The pay bonuses roll** (the owner, 2026-12-07: "let's make the + to silver modifier rollable on
+  weapons"; experience "for equipment", body and legs, "it should just be 20% and that's it";
+  "make equipment of a specific faction able to roll +50 % [reputation] for that faction", "like
+  they are built-in on premium already", "only on body and legs"). The premium copies' own
+  bonuses, the game's rows, become rolls as they are: one strength a kind, its id, value, card
+  line (with the faction's name for reputation, in all 12 dictionaries) and icon (66 to 70).
+  `modifications.tsv` gives each the drop weight 6.4, the single-strength armour roll's (the ammo
+  bag's), no edit list. The masks: every gun of `weapon-stats.tsv` takes 35 (character 34); every
+  body armour and pair of trousers of `armor.tsv` takes 36 and the type of its own faction
+  (`parameters/faction` of its config: 1 Scavengers 37, 2 Black Market 38, 3 Renaissance 39,
+  4 Fringe Settlers 40); the seven of no faction experience only. No other slot rolls them.
+  - **They fit as rolls**: every item that holds one (the 22 guns and 27 jackets and trousers whose `start` in
+    `items.tsv` names it, and the plain items the retired ones became) takes its type, its
+    faction's for reputation, so the load keeps them (`retired_rolls`). One of a type an item:
+    a premium copy holding one rolls no other of its kind; a reroll of it offers other kinds (its
+    kind has no other row).
+  - **How rare**: a kind of one row at 6.4 beside the others' 24.4: on a rifle of 9 kinds silver
+    is 2.8 % of a roll; experience and reputation on a jacket about as rare.
+  - **How it pays** (session `rewards`, unchanged): each kit column's silver, experience and
+    reputation with the account's quest faction times the sum of its worn items' bonuses (an item
+    once, `items_rules::kit_bonuses`), the results screen's equipment block; another faction's
+    reputation adds nothing. Of the rows (kills, help, activity) and the floor's top-up; never of
+    the 30,000 for staying, the daily bonus's second pay or the quests. The most a kit gets: two
+    guns +20 % silver, a jacket and trousers +40 % experience and +100 % reputation with their
+    faction, what two premium guns and a premium jacket and trousers gave before; no new cap.
+    Against bots the rows' silver and experience are `SRP_PVB_PAY` of a match's (0.35, at most
+    level 11), and the bonus is of that; its reputation is a match's. It multiplies what a kit
+    earned: nothing in a match that pays nothing (a forfeited one against bots, a private room).
+  - Roulette, Pistols and Arms Race pay none (their kits are not the account's); bots are not
+    paid.
 
 - **Chambering speed on gloves** (the owner, 2026-12-06: "Chambering time reduction gloves!"):
   `gloves-chambering-1.json`, every pair of `armor.tsv`'s 35 gloves (masks to 53 characters). The
@@ -93,8 +155,11 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   a kit's bags over each worn item's built-in and own modifications
   alike (add_item_kit_parameters 0x2F7470, the row's `lobby_info/ammo_bags`), and so does the server
   (`KitLayout`); a match reads no bags, only the kit's ammunition. A bag rolled onto a piece a kit
-  wears is filled by the player in the ammo window ([one-pocket-a-type.md](one-pocket-a-type.md),
-  "Not followed").
+  wears counts as one the piece brings when put on: the kit's ammunition grows into it (as far as
+  the rounds owned go), and the lobby is sent the kit at once ([one-pocket-a-type.md](one-pocket-a-type.md),
+  "A pocket follows its size"). Rev87 sent nothing: the lobby showed the bag, and the kit's
+  ammunition took it, only after the piece was put on again. Rolled away, the kit's ammunition
+  comes down to the bags left, as when the piece is taken off.
 - **It stacks with a built-in one** (the owner, 2026-12-06: "ammo +1 should be rollable on items
   which have builtin ammo"): the 26 body armours that come with ammo bags (21 with +1, 5 with +2,
   both exoskeletons among them) roll the +1 too (2.3 % of a roll on the 16 of 12 kinds, up to 3.2 %
@@ -115,7 +180,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   theirs get the new kind too. An item's mask character `type - 1` (`modifications.rs`): the vests'
   masks end `100001` (45 and 49), the boots' `000001`, the trousers' `0000001`. Types 42 to 44 are others' (44 the
   Artifact-master's mark, 42 and 43 #2129's).
-- **Backpacks** (the owner, 2026-12-03): the 18 backpacks that rolled regeneration (type 21) roll
+- **Backpacks** (the owner, 2026-12-03): the 19 backpacks that rolled regeneration (type 21) roll
   backpedal speed and explosion damage in its place (masks ending `0000000011`, each pack's key at 0
   in both edit lists); the five oxygen tanks and the Duty exoskeleton's back never rolled
   regeneration and roll neither. Each sums with the trousers' or the vest's roll (srp modifiers are
@@ -169,7 +234,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
 - **Back armour** (the owner, 2026-12-03: backpacks lose their regeneration roll and get small kinds
   of their own). All vests can also roll the three grades, including premium variants and both exoskeletons. Content-edit `back-armour-1.json`, icon cell 29 (a pack with a shield on it); the
   stock armour roll's strengths and drop weights, on the back hit box's bullet armour only. A backpack
-  had no `hit_params`, so each of the 18 that rolled regeneration (not the oxygen tanks, not the Duty
+  had no `hit_params`, so each of the 19 with this roll (not the oxygen tanks, not the Duty
   exoskeleton's pack) gets `hit_params/back/hit_types/ranged/armor` 0 (armor.tsv's `back` column 0) and
   rolls type 52 (its mask's character 51). The client sums a box's armour over every worn item
   (`armor::on_holder_assigned`, armour-params.md), so the roll adds to the vest's back. A hit on `back`
@@ -181,7 +246,7 @@ lacks); `modifications.tsv` holds their values, `armor.tsv`'s `mods` who rolls t
   0.225 to the body and to the pain; with +3, 0.5 x (1 - 0.58) = 0.21 (still 5 back hits to empty a pool).
 - **Ammo crate refill time** (the owner, 2026-12-03: "refill time in ammo crates", deliberately
   weak). Edit list `crate-refill-time-1.json` (the rows, card property 188, the key at 0), icon cell
-  30 (a crate with a cartridge and a stopwatch). The 18 backpacks that roll regeneration roll it
+  30 (a crate with a cartridge and a stopwatch). The 19 backpacks that roll regeneration roll it
   (mask character 53; not the oxygen tanks, not the Duty exoskeleton's); none has it built in (no
   armor.tsv column). The crate's 3 s (`resupply_time_in_ms`) times 1 + the kit's sum
   (`srp-modifiers.md`). The bots hold the use key 3.2 s whatever they wear (a hold past the end

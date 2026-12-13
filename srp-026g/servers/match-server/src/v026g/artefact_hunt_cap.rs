@@ -1,7 +1,7 @@
 //! Artifact Hunt's deliveries pay within what one match can give and an
 //! allowance that grows with fighting (`artefact_hunt.md`, "srp"; the owner's
-//! to change). Only the payment copy is cut: score, quests and rating keep
-//! the counters as played.
+//! to change). Only the payment copy is cut: score and quests keep the
+//! counters as played.
 
 use survarium::v026g::match_msgs::snapshot::{HUNDREDTHS, PlayerStatistics, Statistics, event};
 use survarium::v026g::match_msgs::static_info::ARTEFACT_HUNT_WEIGHTS;

@@ -139,7 +139,15 @@ pub fn on_draw(ctx: &mut Context<'_>) -> Flow<HitMarkerWallsOnDrawExit> {
         }
         quiet |= hidden;
     }
-    if quiet { Flow::Exit(HitMarkerWallsOnDrawExit::Quiet) } else { Flow::Continue }
+    if quiet {
+        return Flow::Exit(HitMarkerWallsOnDrawExit::Quiet);
+    }
+    // the marker shown (a reset collector, victim 0FFh, shows none): patch 286's hit registration
+    if drawn.victim() != 0xFF {
+        let (victim, time) = (drawn.victim(), drawn.time());
+        crate::hit_registration::step(ctx.thread(), crate::hit_registration::Event::Marker { victim, time });
+    }
+    Flow::Continue
 }
 
 #[cfg(test)]

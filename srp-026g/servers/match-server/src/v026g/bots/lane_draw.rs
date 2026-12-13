@@ -1567,28 +1567,21 @@ mod tests {
         let same_feet = Vec3::new(15.0, 0.0, 10.0); // bearing 0 deg (< 30 deg apart) through single gap
 
         let view = MatchView {
-            clock: 10_000,
             world_time: 10_000,
             mode: Mode::Batteries,
             time_left_s: 300.0,
             total_s: 600.0,
             points: [0, 1],
-            places: vec![
-                pv(0, 1, Vec3::ZERO),
-                pv(1, 0, mate_feet),
-                pv(2, 0, fast_feet),
-                pv(3, 0, same_feet),
-                pv(4, 0, mate_gap_feet),
-            ],
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
+            ..MatchView::for_test(
+                10_000,
+                vec![
+                    pv(0, 1, Vec3::ZERO),
+                    pv(1, 0, mate_feet),
+                    pv(2, 0, fast_feet),
+                    pv(3, 0, same_feet),
+                    pv(4, 0, mate_gap_feet),
+                ],
+            )
         };
 
         let setup_lanes = |mate: Place, goal_at: Vec3, pts: Vec<Vec3>, ahead_m: f32| {

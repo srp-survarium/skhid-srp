@@ -896,6 +896,7 @@ mod tests {
         );
         bots.map_ready(world.clone());
         let mut game = Game::new(world.clone(), &teams, 5, Some(30), None);
+        game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
         for (place, at) in [(0, Vec3::new(14.0, 0.0, 12.0)), (1, Vec3::new(70.0, 0.0, 12.0))] {
             game.bodies[place].node = world.grid.locate(at, 1.0);
             game.bodies[place].feet = at;

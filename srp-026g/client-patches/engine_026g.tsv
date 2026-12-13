@@ -91,11 +91,15 @@ engine_bullet_player	survarium::bullet_manager_engine+0x24	ECX:engine ESP+4:plac
 engine_query_performance_counter	0x870158	-	unsigned int engine_query_performance_counter(unsigned int *count)	import	
 engine_query_performance_frequency	0x870150	-	unsigned int engine_query_performance_frequency(unsigned int *frequency)	import	
 engine_get_current_thread_id	0x870118	-	unsigned int engine_get_current_thread_id(void)	import	
+engine_set_event	0x8700e8	-	unsigned int engine_set_event(unsigned int handle)	import	
+engine_create_event_a	0x8700ec	-	void *engine_create_event_a(void *attributes, unsigned int manual_reset, unsigned int initial_state, const char *name)	import	
+engine_tls_get_value	0x8700e0	-	struct thread_tls *engine_tls_get_value(unsigned int index)	import	
 engine_update_skeleton	0x022490	EDI:scene_renderer ESP+4:instance ESP+8:bones ESP+12:second ESP+16:count	void engine_update_skeleton(struct scene_renderer *scene_renderer, struct render_model_instance *instance, const float *bones, const float *second, unsigned int count)	thunk	
 engine_point_to_screen	0x23dec0	ESP+4:game ESP+8:point ESP+12:out	unsigned int engine_point_to_screen(void *game, const float *point, float *out)	thunk
 engine_cc_string	0x0ec860	EAX:object ESP+4:name ESP+8:buffer ESP+12:size ESP+16:saved	void engine_cc_string(struct cc_string *object, const char *name, char *buffer, unsigned int size, unsigned int saved)	thunk	
 engine_setlocale	0x426ae1	ESP+4:category ESP+8:locale	char *engine_setlocale(unsigned int category, const char *locale)	cdecl	
 engine_save_user_config	0x1e9030	-	void engine_save_user_config(void)	cdecl	
+engine_console_execute	0x0eb980	ESP+4:line ESP+8:filter ESP+12:mask	void engine_console_execute(const char *line, unsigned int filter, unsigned int mask)	cdecl	
 engine_translate_text	0x1ff0f0	ECX:translator ESP+4:key ESP+8:output	void engine_translate_text(struct text_translator *translator, const char *key, char *out)	thiscall	
 engine_get_user_default_lcid	0x87027c	-	unsigned int engine_get_user_default_lcid(void)	import	
 engine_lobby_query_resources	0x21e450	EAX:menu	void engine_lobby_query_resources(struct lobby_menu *menu)	thunk	
@@ -264,6 +268,7 @@ engine_query_usables	0x2dc390	ESI:result ESP+4:geometry ESP+8:cast ESP+12:offset
 engine_can_use	survarium::usable_object+0x30	ECX:usable ESP+4:user	unsigned char engine_can_use(struct usable_object *usable, struct usable_user *user)	virtual	
 engine_usable_transform	survarium::usable_object+0x44	ECX:usable ESP+4:matrix	void engine_usable_transform(struct usable_object *usable, float *matrix)	virtual	
 engine_mt_free	0x0eb5b0	ECX:allocator ESP+4:block ESP+8:function ESP+12:file ESP+16:line	void engine_mt_free(struct pthreads3_allocator *allocator, void *block, const char *function, const char *file, unsigned int line)	thiscall	
+engine_archive_sign_size	0x043750	-	unsigned int engine_archive_sign_size(void)	cdecl	
 engine_discard_playing_order	0x2717e0	ESP+4:lobby ESP+8:left	void engine_discard_playing_order(struct lobby_client *client, unsigned int left)	stdcall	
 engine_finish_key_binding	0x2015a0	EDI:options	void engine_finish_key_binding(struct game_options *options)	thunk	
 engine_process_key_input	0x2010e0	EDX:key ESP+4:menu	unsigned char engine_process_key_input(unsigned int key, struct game_options *menu)	thunk	
@@ -414,6 +419,7 @@ engine_tree_cuboid_objects	0x03a360	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:resu
 engine_tree_cuboid_callback	0x03a400	ECX:tree ESP+4:mask ESP+8:cuboid ESP+12:callback	unsigned char engine_tree_cuboid_callback(struct loose_oct_tree *tree, unsigned int mask, struct cuboid *cuboid, struct tree_callback *callback)	thiscall	tree: OctTree, mask: u32, cuboid: TreeCuboid, callback: TreeCallback -> bool
 engine_tree_unmove_all	0x0396c0	ECX:tree	void engine_tree_unmove_all(struct loose_oct_tree *tree)	thiscall	tree: OctTree ->
 engine_set_viewports	0x11c080	ESI:viewport ESP+4:backend	void engine_set_viewports(const float *viewport, struct backend *backend)	thunk	
+engine_render_opaque_models	0x1ab5a0	ESP+4:stage	void engine_render_opaque_models(struct stage_forward *stage)	stdcall	
 engine_tree_destroy	0x039420	ECX:tree ESP+4:flags	unsigned int engine_tree_destroy(struct loose_oct_tree *tree, unsigned int flags)	thiscall	tree: OctTree, flags: u32 -> u32
 engine_tree_results_push	0x03c4e0	ESI:vector ESP+4:value	void engine_tree_results_push(struct tree_results *vector, const unsigned int *value)	thunk	
 engine_tree_callback_call	0x10e2a0	EAX:function ESP+4:object	void engine_tree_callback_call(struct tree_callback *function, struct tree_object *object)	thunk	
@@ -490,8 +496,35 @@ engine_player_remove_models	0x1f24c0	ECX:player	void engine_player_remove_models
 engine_append_model_material	0x24fe0	ESP+4:receiver ESP+8:model ESP+12:material ESP+16:index	void engine_append_model_material(struct scene_renderer *renderer, struct scene_model_ref *model, struct model_material_slot *material, unsigned int pass)	thunk	
 engine_assign_item_record	0x270390	EDI:destination EAX:source	struct item_record *engine_assign_item_record(struct item_record *destination, const struct item_record *source)	thunk	
 engine_skin_variant_type	0x205bf0	-	unsigned int engine_skin_variant_type(void)	thunk	
+engine_player_variant_type	0x205ba0	-	unsigned int engine_player_variant_type(void)	thunk	
 engine_remove_model_material	0x25140	ESP+4:receiver ESP+8:model ESP+12:material ESP+16:index	void engine_remove_model_material(struct scene_renderer *renderer, struct scene_model_ref *model, struct model_material_slot *material, unsigned int pass)	thunk	
 engine_release_player_model	0x0e0210	ECX:instance EAX:count	void engine_release_player_model(struct player_model *model, unsigned int *count)	thunk	
 engine_turbulence_update	0x36b5d0	ECX:action ESP+4:instance ESP+8:particle ESP+12:delta	void engine_turbulence_update(struct particle_action_turbulence *action, struct particle_emitter_instance *instance, struct base_particle *particle, float time_delta)	thiscall	action: Turbulence, instance: EmitterInstance, particle: Particle, time_delta: f32 ->
 engine_weapon_first_person	0x243940	EAX:weapon	unsigned char engine_weapon_first_person(struct weapon *weapon)	thunk	
 engine_weapon_remove_aimed_scope	0x244c50	ESI:weapon EDI:scene_reference	void engine_weapon_remove_aimed_scope(struct weapon *weapon, struct scene_reference *scene_reference)	thunk	
+engine_set_model_visible	0x253e0	ESP+4:receiver ESP+8:model ESP+12:surface ESP+16:views	void engine_set_model_visible(struct scene_renderer *renderer, struct scene_model_ref *model, unsigned int surface, unsigned int views)	thunk	
+engine_lobby_character_on_player_ready	0x284f20	ECX:lobby_character ESP+4:result	void engine_lobby_character_on_player_ready(struct lobby_character *character, const struct queries_result *result)	thiscall	
+engine_managed_release	0x011450	ECX:holder	void engine_managed_release(void *holder)	thunk	
+engine_execute_children	0x10d450	EAX:parent EDI:pool	unsigned int engine_execute_children(struct task *parent, struct thread_pool *pool)	thunk	
+engine_event_wait	0x0ed210	EAX:event ESP+4:timeout	unsigned int engine_event_wait(struct wait_event *event, unsigned int timeout)	thunk	
+engine_wait_for_all_children	0x10d4e0	ESP+4:pool	void engine_wait_for_all_children(struct thread_pool *pool)	stdcall	
+engine_ps_texture_set	0x3d6960	ESP+4:handler ESP+8:name ESP+12:texture	unsigned char engine_ps_texture_set(struct ps_textures_handler *handler, const char *name, struct res_texture *texture)	stdcall	
+engine_shadow_caster_cached	0x172bf0	EDI:surface ESP+4:cascade	unsigned char engine_shadow_caster_cached(struct render_surface_instance *surface, unsigned int cascade)	thunk	
+engine_shadow_caster_push	0x176000	ESI:list EDI:caster	void engine_shadow_caster_push(struct caster_model_list *list, const struct caster_model *caster)	thunk	
+engine_material_effects_record	0x16b070	ESI:instance ESP+4:key	const struct material_effects *engine_material_effects_record(const struct material_effects_instance *instance, unsigned int key)	thunk	
+engine_movie_get_variable	0x511520	ECX:movie ESP+4:value ESP+8:path	unsigned char engine_movie_get_variable(struct gfx_movie *movie, struct gfx_value *value, const char *path)	thiscall	
+engine_gfx_get_member	0x7cb8a0	ECX:interface ESP+4:target ESP+8:name ESP+12:value ESP+16:display	unsigned char engine_gfx_get_member(struct gfx_object_interface *interface, struct gfx_object *target, const char *name, struct gfx_value *value, unsigned int display)	thiscall	
+engine_gfx_get_element	0x7cc9d0	ECX:interface ESP+4:target ESP+8:index ESP+12:value	unsigned char engine_gfx_get_element(struct gfx_object_interface *interface, struct gfx_object *target, unsigned int index, struct gfx_value *value)	thiscall	
+engine_gfx_release	0x78e610	ECX:interface ESP+4:value ESP+8:target	void engine_gfx_release(struct gfx_object_interface *interface, struct gfx_value *value, struct gfx_object *target)	thiscall	
+engine_match_packet_flush	survarium::match_client+0x20	ECX:client ESP+4:time	void engine_match_packet_flush(struct match_options_holder *client, unsigned int time)	virtual
+engine_timer_ms	0x01b810	EAX:timer	unsigned int engine_timer_ms(struct timer *timer)	thunk	
+engine_create_render_target	0x3bf930	ESP+4:manager ESP+8:name ESP+12:width ESP+16:height ESP+20:format ESP+24:option ESP+28:texture ESP+32:ordinary ESP+36:existing ESP+40:opaque	struct render_target *engine_create_render_target(struct resource_manager *manager, const char *name, unsigned int width, unsigned int height, unsigned int format, unsigned int usage, struct res_texture *texture, unsigned int memory_usage, unsigned int slice, unsigned int pooled)	stdcall
+engine_release_render_target	0x3bfbc0	ESP+4:resource_manager ESP+8:render_target	void engine_release_render_target(struct resource_manager *manager, struct render_target *target)	stdcall
+engine_render_window_set_size	0x119ab0	EAX:width ESP+4:owner ESP+8:height ESP+12:mode ESP+16:force	void engine_render_window_set_size(unsigned int width, struct render_output_window *window, unsigned int height, unsigned int fullscreen, unsigned int force)	thunk
+engine_initialize_path_crc_table	0x1c210	-	void engine_initialize_path_crc_table(void)	cdecl
+engine_sort_models	0x13c160	ESP+4:vector ESP+8:pass ESP+12:flag	void engine_sort_models(struct surface_list *list, unsigned int stage, unsigned int lod)	stdcall	list: ModelList, stage: u32, lod: u32 ->
+engine_surface_material_effects	0x158870	EAX:surface	struct material_effects *engine_surface_material_effects(struct render_surface *surface)	thunk	
+engine_shader_lod_index	0x158d20	ESP+4:receiver	unsigned char engine_shader_lod_index(struct render_surface_instance *instance)	stdcall	
+engine_use_ssdo	0x3cd440	EAX:options	unsigned int engine_use_ssdo(const struct render_options *options)	thunk	
+engine_image_source_size	Scaleform::Render::ImageSource+0x14	ECX:source ESP+4:size	void engine_image_source_size(struct image_source *source, struct image_size *size)	virtual	
+engine_texture_made_on_this_thread	Scaleform::Render::TextureManager+0x1c	ECX:manager	unsigned char engine_texture_made_on_this_thread(struct texture_manager *manager)	virtual	

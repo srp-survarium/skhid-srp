@@ -12,8 +12,8 @@
 //!   Gameplay tab's `srp_tank_autostart` (patch 252 reads it), the Graphics tab's `srp_perf_readout` (patch 285's), saved in user.cfg, off by default, the hit marker list's
 //!   `srp_hide_hit_markers` (`off`, `hits`, `on`: [`HitMarkers`]),
 //!   the frame rate limit `srp_dxvk_frame_limit` (either renderer: [`own_frame_limit`]),
-//!   and the Vulkan options' `srp_dxvk_low_latency`,
-//!   `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
+//!   "Reduce input lag" `srp_dxvk_low_latency` (either renderer: patch 349, low_latency.rs),
+//!   and the Vulkan options' `srp_dxvk_tear_free`, `srp_dxvk_dedicated_gpu` (on by default) and `srp_dxvk_overlay`;
 //! - the Settings' call (`options.callback`, after patch 79): a setting's
 //!   name answers the main menu with `root.srp_check_option(name, label,
 //!   saved)`, and with "1" or "0" (a list: its index) saves that first
@@ -165,10 +165,16 @@ pub static BORDERLESS: Setting = Setting::new(c"srp_borderless", c"st_srp_border
 
 // The Vulkan options under it (docs/notes/dxvk-option.md, "Vulkan options"):
 // the next start with DXVK gives them to it ([`VulkanOptions`]).
+/// "Reduce input lag": DXVK's latency sleep at the next start with DXVK, and patch 349's logic pace
+/// (low_latency.rs) with either renderer, at once.
 pub static LOW_LATENCY: Setting = Setting::new(c"srp_dxvk_low_latency", c"st_srp_vulkan_low_latency");
 pub static TEAR_FREE: Setting = Setting::new(c"srp_dxvk_tear_free", c"st_srp_vulkan_tear_free");
 /// On by default: a user.cfg without its line prefers the dedicated GPU.
 pub static DEDICATED_GPU: Setting = Setting::with(c"srp_dxvk_dedicated_gpu", c"st_srp_vulkan_dedicated_gpu", true);
+mod render_size;
+pub use render_size::{on_depth_texture, on_output_set, on_output_setup, on_present_stage, on_scene_dimensions, on_targets_size};
+const RENDER_SCALE: &CStr = c"srp_render_scale";
+static RENDER_SCALE_SAVED: ConsoleString<8> = ConsoleString::new();
 static FRAME_LIMIT_SAVED: ConsoleString<8> = ConsoleString::new();
 static OVERLAY_SAVED: ConsoleString<16> = ConsoleString::new();
 
@@ -1122,18 +1128,29 @@ pub static SETTINGS: [&Setting; 12] = [&HIDE_SCORES, &MAP_NAMES, &MINIMAP_NAMES,
 /// checkbox's label as the group shows it (inverted), the crosshair list's
 /// three choices, the stock fixed minimap checkbox's label; then the
 /// Graphics tab's Renderer list's two choices, its note (the Language
-/// choice's "Applies after restart."), the Vulkan options' button and its
-/// five options' hints (in the panel's order); then the Controls tab's "Key
+/// choice's "Applies after restart."), the Vulkan options' button, the
+/// frame rate limit's hint, the overlay's, Reduce input lag's (a row of the
+/// tab), Tear-free's and the dedicated GPU's; then the Controls tab's "Key
 /// bindings" button and window (the main menu's SrpKeysWindow) and the
-/// window's five kinds of action; then the Borderless and Vertical sync hints.
-pub const TEXTS: [&CStr; 23] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
+/// window's five kinds of action; then the Borderless and Vertical sync hints;
+/// then the other Graphics rows' hints (the main menu's `SrpVideoTab.HINTED`,
+/// then the Renderer list's and the Performance readout's).
+pub const TEXTS: [&CStr; 38] = [c"st_srp_options_hud", c"st_srp_hide_quests_option", c"st_srp_crosshair_dynamic",
                                 c"st_srp_crosshair_static", c"st_srp_crosshair_hidden", c"st_srp_static_minimap_option",
                                 c"st_srp_renderer_dx11", c"st_srp_renderer_dxvk", c"st_srp_language_restart",
                                 c"st_srp_vulkan_options", c"st_srp_vulkan_frame_limit_hint", c"st_srp_vulkan_overlay_hint",
                                 c"st_srp_vulkan_low_latency_hint", c"st_srp_vulkan_tear_free_hint",
                                 c"st_srp_vulkan_dedicated_gpu_hint", c"st_srp_key_bindings",
                                 c"st_srp_keys_movement", c"st_srp_keys_combat", c"st_srp_keys_items",
-                                c"st_srp_keys_talk", c"st_srp_keys_interface", c"st_srp_borderless_hint", c"st_srp_vsync_hint"];
+                                c"st_srp_keys_talk", c"st_srp_keys_interface", c"st_srp_borderless_hint", c"st_srp_vsync_hint",
+                                c"st_srp_resolution_hint", c"st_srp_fullscreen_hint", c"st_srp_antialiasing_hint",
+                                c"st_srp_graphics_preset_hint", c"st_srp_shadow_quality_hint",
+                                c"st_srp_lighting_quality_hint", c"st_srp_shading_quality_hint",
+                                c"st_srp_post_process_quality_hint", c"st_srp_ao_quality_hint",
+                                c"st_srp_particles_quality_hint",
+                                c"st_srp_motion_blur_quality_hint", c"st_srp_distance_detail_hint",
+                                c"st_srp_texture_filtering_hint", c"st_srp_renderer_hint",
+                                c"st_srp_perf_readout_hint"];
 
 /// The setting the Settings' call names.
 pub fn setting(name: &CStr) -> Option<&'static Setting> {
@@ -1195,6 +1212,7 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
     for list in VulkanList::ALL {
         list.register(ctx.thread());
     }
+    RENDER_SCALE_SAVED.register(ctx.thread(), RENDER_SCALE);
     HIT_MARKERS_SAVED.register(ctx.thread(), HIT_MARKERS);
     Flow::Continue
 }
@@ -1203,9 +1221,11 @@ pub fn on_configs(ctx: &mut Context<'_>) -> Flow<NoExit> {
 /// the renderer chosen from user.cfg, `dxvk\` and the marker.
 pub fn on_process_start(ctx: &mut Context<'_>) -> Flow<NoExit> {
     let thread = ctx.thread();
-    let (choice, borderless) = with_user_cfg(thread, |text| (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text)))
-        .unwrap_or((Choice::DirectX, false));
+    let (choice, borderless, scale) = with_user_cfg(thread, |text| {
+        (Choice::of_user_cfg(text), BORDERLESS.of_user_cfg(text), render_size::Scale::of_word(user_cfg_word(text, RENDER_SCALE)))
+    }).unwrap_or((Choice::DirectX, false, render_size::Scale::Native));
     crate::borderless::start(thread, borderless);
+    render_size::start(thread, scale);
     let files = DXVK_DLLS.iter().all(|dll| exists_beside_exe(thread, dll.file));
     let marker = file_exists(thread, DXVK_MARKER);
     drive(thread, Event::Started { choice, files, marker });
@@ -1273,6 +1293,18 @@ pub fn on_options_call(ctx: &mut Context<'_>) -> Flow<HudOptionsOnOptionsCallExi
             Some(running) => call.answer(c"root.srp_check_option", &[setting.name, label, saved, running]),
             None => call.answer(c"root.srp_check_option", &[setting.name, label, saved]),
         };
+        return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
+    }
+    if method == RENDER_SCALE {
+        use render_size::Scale;
+        if let Some(value) = call.string_argument(0).and_then(Scale::of_index) {
+            RENDER_SCALE_SAVED.set(thread, value.word().to_bytes());
+            save_user_config(thread);
+        }
+        let saved = Scale::of_word(Some(RENDER_SCALE_SAVED.get(thread)));
+        let label = call.translate(c"st_srp_render_scale", &mut label);
+        answer_list(&call, RENDER_SCALE, label, saved.index(), render_size::running(thread).index(),
+                    Scale::ALL.iter().map(|scale| scale.text()));
         return Flow::Exit(HudOptionsOnOptionsCallExit::Done);
     }
     if method == HIT_MARKERS {

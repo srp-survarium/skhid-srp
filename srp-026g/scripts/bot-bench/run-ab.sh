@@ -22,8 +22,15 @@
 #   OUT_DIR               output folder (default: ./bot-bench-ab-<UTC stamp>)
 #   JOBS                  parallel workers for A/B (default: 4)
 #   SEEDS                 space-separated seed list (default: "7 8 9 10 11 12")
-#   MODES                 space-separated modes: tdm batt (default: "tdm batt")
+#   MODES                 space-separated modes: tdm batt timed (default: "tdm batt"; timed = Timed
+#                         batteries, mode 3: SRP_MAPDATA_DIR needs the level_<nn>_day_3.mapdata files)
 #   MAPS                  space-separated map numbers 1..8 (default: "1 2 3 4 5 6 7 8")
+#   TIMED_MAPS            the maps of the timed cells (default: MAPS)
+#   CELLS                 a file of these settings to source first (cells-digest-smoke.env,
+#                         cells-digest-checkpoint.env: the refactor gate's digest runs)
+#   FINGERPRINT           set to 1 to write each match's per-tick fingerprint (fingerprint-<arm>-<cell>/)
+#   REQUIRE_IDENTICAL     set to 1 to exit 1 unless every cell's decisions (and fingerprints) are
+#                         identical in both arms (digest-compare.py): a refactor's proof
 #   SIDES                 bots per side (default: 8)
 #   EVENTS                set to 1 to save events-<arm>-<cell> JSONL folders
 #   CPU_CHECK             set to 1 to run an uncontended JOBS=4 16-map seed 7 check on Arm B
@@ -33,7 +40,7 @@ set -euo pipefail
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 usage() {
-    sed -n '2,28p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+    sed -n '2,36p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
     exit "${1:-0}"
 }
 
@@ -65,10 +72,20 @@ OUT_DIR=${OUT_DIR:-"$PWD/bot-bench-ab-$(date -u +%Y%m%dT%H%M%SZ)"}
 mkdir -p "$OUT_DIR"
 OUT_DIR=$(cd "$OUT_DIR" && pwd)
 
+if [[ -n ${CELLS:-} ]]; then
+    [[ -f $CELLS ]] || CELLS="$HERE/$CELLS"
+    [[ -f $CELLS ]] || die "CELLS is not a file: $CELLS"
+    # shellcheck disable=SC1090
+    source "$CELLS"
+fi
+
 JOBS=${JOBS:-4}
 SEEDS=${SEEDS:-"7 8 9 10 11 12"}
 MODES=${MODES:-"tdm batt"}
 MAPS=${MAPS:-"1 2 3 4 5 6 7 8"}
+TIMED_MAPS=${TIMED_MAPS:-$MAPS}
+FINGERPRINT=${FINGERPRINT:-0}
+REQUIRE_IDENTICAL=${REQUIRE_IDENTICAL:-0}
 SIDES=${SIDES:-8}
 EVENTS=${EVENTS:-0}
 CPU_CHECK=${CPU_CHECK:-0}
@@ -145,6 +162,7 @@ WORK_B=${SRC_B:+"$SRC_B/servers/match-server"}
     echo "seeds $SEEDS"
     echo "modes $MODES"
     echo "maps $MAPS"
+    echo "timed_maps $TIMED_MAPS"
     echo "sides $SIDES"
     echo "jobs $JOBS"
     echo "started $(date -u +%FT%TZ)"
@@ -168,6 +186,7 @@ export BENCH_TUNING_A="${SRP_BENCH_TUNING_A:-}"
 export BENCH_TUNING_B="${SRP_BENCH_TUNING_B:-}"
 export BENCH_SIDES="$SIDES"
 export BENCH_EVENTS="$EVENTS"
+export BENCH_FINGERPRINT="$FINGERPRINT"
 export BENCH_NICE="$NICE_LEVEL"
 
 # shellcheck disable=SC2016 # variables expand inside each xargs worker subshell
@@ -178,8 +197,11 @@ arm=$1 mode=$2 map=$3 seed=$4
     while IFS= read -r v; do unset "$v"; done < <(compgen -v SRP_ || true)
     # shellcheck disable=SC1090
     source "$BENCH_PRESET"
-    idx=4
-    [[ $mode == batt ]] && idx=2
+    case $mode in
+    batt) idx=2 ;;
+    timed) idx=3 ;;
+    *) idx=4 ;;
+    esac
     export SRP_BENCH_MAPS="$map/$idx"
     export SRP_BENCH_SIDES="$BENCH_SIDES"
     export SRP_BENCH_SEED="$seed"
@@ -204,9 +226,15 @@ arm=$1 mode=$2 map=$3 seed=$4
         mkdir -p "$ev"
         export SRP_BENCH_EVENTS="$ev"
     fi
+    if [[ $BENCH_FINGERPRINT == 1 ]]; then
+        fp="$BENCH_OUT/fingerprint-$arm-$cell"
+        mkdir -p "$fp"
+        export SRP_BENCH_FINGERPRINT="$fp"
+    fi
     log="$BENCH_OUT/$arm-$cell.log"
     (cd "$work" && nice -n "$BENCH_NICE" "$bin" --ignored --nocapture --exact v026g::bots::tests::real_bot_cost) >"$log" 2>&1
-    grep -q "test result: ok" "$log"
+    # One test ran and passed: a wrong name runs 0 tests and still says "ok".
+    grep -q "test result: ok. 1 passed" "$log"
 ) || printf "FAILED %s %s m%s s%s %s\n" "$arm" "$mode" "$map" "$seed" "$(date -u +%T)" >>"$BENCH_OUT/FAILED"
 '
 
@@ -215,6 +243,7 @@ echo "== Launching paired A/B bench (JOBS=$JOBS, OUT_DIR=$OUT_DIR) =="
     for seed in $SEEDS; do
         for map in $MAPS; do
             for mode in $MODES; do
+                [[ $mode != timed || " $TIMED_MAPS " == *" $map "* ]] || continue
                 for arm in A B; do
                     printf '%s %s %s %s\n' "$arm" "$mode" "$map" "$seed"
                 done
@@ -246,8 +275,11 @@ mode=$1 map=$2
     while IFS= read -r v; do unset "$v"; done < <(compgen -v SRP_ || true)
     # shellcheck disable=SC1090
     source "$BENCH_PRESET"
-    idx=4
-    [[ $mode == batt ]] && idx=2
+    case $mode in
+    batt) idx=2 ;;
+    timed) idx=3 ;;
+    *) idx=4 ;;
+    esac
     export SRP_BENCH_MAPS="$map/$idx"
     export SRP_BENCH_SIDES="$BENCH_SIDES"
     export SRP_BENCH_SEED=7
@@ -260,12 +292,14 @@ mode=$1 map=$2
     [[ -z $BENCH_TUNING_B ]] || export SRP_BENCH_TUNING="$BENCH_TUNING_B"
     log="$BENCH_CPU_OUT/$mode-m$map-s7.log"
     (cd "$BENCH_WORK_B" && nice -n "$BENCH_NICE" "$BENCH_BBIN" --ignored --nocapture --exact v026g::bots::tests::real_bot_cost) >"$log" 2>&1
-    grep -q "test result: ok" "$log"
+    # One test ran and passed: a wrong name runs 0 tests and still says "ok".
+    grep -q "test result: ok. 1 passed" "$log"
 ) || printf "FAILED cpu %s m%s %s\n" "$mode" "$map" "$(date -u +%T)" >>"$BENCH_CPU_OUT/FAILED"
 '
     {
         for map in $MAPS; do
             for mode in $MODES; do
+                [[ $mode != timed || " $TIMED_MAPS " == *" $map "* ]] || continue
                 printf '%s %s\n' "$mode" "$map"
             done
         done
@@ -274,6 +308,12 @@ fi
 
 echo "== Scoring results with ab-read.py =="
 python3 "$HERE/ab-read.py" "$OUT_DIR" | tee "$OUT_DIR/ab-read.log"
+identical=0
+if [[ $REQUIRE_IDENTICAL == 1 ]]; then
+    echo "== Comparing decision digests with digest-compare.py =="
+    python3 "$HERE/digest-compare.py" "$OUT_DIR" | tee "$OUT_DIR/digest-compare.log" || identical=1
+fi
 echo "done $(date -u +%FT%TZ)" >>"$OUT_DIR/RUN-INFO"
 
 [[ ! -e "$OUT_DIR/FAILED" ]] || exit 1
+exit "$identical"

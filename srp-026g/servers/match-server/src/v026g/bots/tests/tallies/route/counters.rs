@@ -1004,14 +1004,15 @@ pub(super) fn held() -> Box<dyn RouteTopic> {
 
 /// [unstick.dead_links] The links the bots failed, told to the match, and the links shut for the match (failed twice,
 /// whichever bots; `dead_links::tally`); [unstick.link_made] the failing links a world showed made, and the shut ones opened;
-/// [ledge siblings] the parallel links shut with a shut one.
+/// [ledge siblings] the parallel links shut with a shut one; [held link] the entries evicted at the list's cap and the failures
+/// dropped at a full list.
 pub(super) fn dead_links() -> Box<dyn RouteTopic> {
     Delta::of(
         || super::super::dead_links::tally::counts().to_vec(),
         |d, line| {
             line.ends.push(format!(
-                "dead_link_failures {} dead_links_shut {} dead_links_made {} dead_links_opened {} dead_links_kept_spent {} dead_links_proof_spent {} dead_links_siblings {}",
-                d[0], d[1], d[2], d[3], d[4], d[5], d[6]
+                "dead_link_failures {} dead_links_shut {} dead_links_made {} dead_links_opened {} dead_links_kept_spent {} dead_links_proof_spent {} dead_links_siblings {} dead_links_cap_evictions {} dead_links_cap_drops {}",
+                d[0], d[1], d[2], d[3], d[4], d[5], d[6], d[7], d[8]
             ));
         },
     )

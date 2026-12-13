@@ -58,6 +58,15 @@ class StatsTests(unittest.TestCase):
         self.assertEqual(rows["reload_time"]["text"], "2.5\u00a0s")
         self.assertEqual(weapon["bullet_damage"], .4)
 
+    def test_a_rounds_own_bonuses_show_with_it(self):
+        weapon = {"chamber_a_round_time": 2, "srp_wall_pierce": 0}
+        rows = self.rows(weapon, {**PLAIN, "srp_chamber_time_k": .75, "srp_wall_pierce": .4})
+        self.assertEqual(rows["chamber_a_round_time"]["text"], "1.5\u00a0s")
+        self.assertEqual(rows["wall_pierce"]["text"], "40\u00a0%")
+        rows = self.rows(weapon)
+        self.assertEqual(rows["chamber_a_round_time"]["text"], "2\u00a0s")
+        self.assertEqual(rows["wall_pierce"]["text"], "\u2014")
+
     def test_floor_above_full_damage_retains_all(self):
         rows = self.rows({"bullet_damage": 1, "min_damage_amount": .7}, {**PLAIN, "k_min_damage_amount": 1.5})
         self.assertEqual(rows["min_damage_amount"]["text"], "100\u00a0%")

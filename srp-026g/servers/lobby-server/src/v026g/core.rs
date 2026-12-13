@@ -110,6 +110,8 @@ pub(super) struct Player<'a> {
     /// The silver the client has.
     pub money_sent: u32,
     pub item_rolls: Option<std::collections::BTreeMap<u32, (u32, u32, bool)>>,
+    /// The weapons' names the client has (`item_names`), by item id.
+    pub item_names_sent: Vec<(u32, String)>,
     /// The count of ranked players the client's ranking page has.
     pub ranked_sent: u32,
     /// The ranking pages it was sent, newest last, as (the index of the
@@ -419,6 +421,7 @@ impl<'a> Core<'a> {
             Ok(push) => {
                 self.send_all(who.addr, push);
                 self.sync_item_rolls(who, None);
+                self.sync_item_names(who, survarium::v026g::lobby::item_names::OwnNames::Push);
                 if let Some(player) = self.player_mut(who.addr) {
                     player.money_sent = balance;
                 }
@@ -638,11 +641,17 @@ impl<'a> Core<'a> {
         };
         self.accounts.mark_dirty(account_id);
         // With no account locked: the ranking locks each in turn.
-        let ranking = self.accounts.ranking();
-        let place = ranking
-            .iter()
-            .position(|row| row.0 == account_id)
-            .map_or(0, |index| index as u32 + 1);
+        let ranking = self.accounts.ranking(unix);
+        let own = match ranking.iter().position(|row| row.account_id == account_id) {
+            Some(index) => wire::OwnRow {
+                place: index as u32 + 1,
+                favourite: ranking[index].favourite,
+            },
+            None => wire::OwnRow {
+                place: 0,
+                favourite: None,
+            },
+        };
         let online = self.online_counts();
         let (push, balance) = {
             let game = game.locked();
@@ -650,7 +659,7 @@ impl<'a> Core<'a> {
                 now: unix,
                 need_shop_items,
                 ranked_players: ranking.len() as u32,
-                place,
+                own,
                 players_online: online.0,
                 games_online: online.1,
                 minutes_to_maintenance: online.2,
@@ -702,6 +711,7 @@ impl<'a> Core<'a> {
             squad_serial: None,
             money_sent: balance,
             item_rolls: None,
+            item_names_sent: Vec::new(),
             ranked_sent: ranking.len() as u32,
             ranked_shown: Vec::new(),
             online_sent: online,
@@ -739,9 +749,8 @@ impl<'a> Core<'a> {
             .iter()
             .take(lobby::RANKING_PAGE_ROWS)
             .map(|row| lobby::Ranked {
-                name: row.1.clone(),
-                rating: row.2,
-                rating_before: row.3,
+                name: row.name.clone(),
+                favourite: row.favourite,
             })
             .collect();
         if let Some(flush) = lobby::ranking_flush(&top) {
@@ -755,6 +764,8 @@ impl<'a> Core<'a> {
         // What needs other accounts: the friend and ignore lists, which the
         // client never asks for, friend requests that waited, the squad.
         if let Some(who) = self.who(from) {
+            // The items' and loadouts' names: the movie drops its renames not answered.
+            self.reset_names(&who);
             self.push_friends(&who);
             self.push_ignored(&who);
             self.waiting_requests(&who);
@@ -769,7 +780,7 @@ impl<'a> Core<'a> {
         self.show_results(from, true);
         // A game started anew: the general chat's view (`social`).
         if anew {
-            self.general_history(from, account_id);
+            self.general_history(from, account_id, now);
         }
         // The operator's text that stands (`Inbox::set_admin_text`).
         if let Some((first, second)) = self.inbox.admin_text() {
@@ -971,7 +982,7 @@ impl<'a> Core<'a> {
         let online = self.online_counts();
         let accounts = self.accounts.len();
         if accounts != self.ranked.0 {
-            self.ranked = (accounts, self.accounts.ranking().len() as u32);
+            self.ranked = (accounts, self.accounts.ranked() as u32);
         }
         let ranked = self.ranked.1;
         for addr in self.players() {

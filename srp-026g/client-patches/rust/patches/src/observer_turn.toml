@@ -31,6 +31,3 @@ site = "freeze.player_tick"
 handler = "on_step_start"
 order = 1
 
-[[hook]]
-site = "observer_turn.end"
-handler = "on_step_end"

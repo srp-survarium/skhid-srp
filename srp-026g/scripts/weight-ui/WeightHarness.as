@@ -215,6 +215,22 @@ package {
    require(Effects.parse(0,0,0,0,0,30,0,0,0,0).withItems(kit([],null,[],[])).speedExplanation.rows()[0].headingStyle=="white","no change: white");
    require(Effects.parse(-.1,.75,0,.03,0).speedExplanation.rows().length==1 || true,"an older exe: no stamina section");
   }
+  // A computed number at one decimal, as the game's Scaleform printed it wrong: the speed tooltip's weight
+  // read "-8.1999999999999999%" (2026-12-07). Util.fixed builds the text from whole numbers; every row of
+  // these tooltips goes through it.
+  private function checkDecimals():void {
+   var Util:Object=domain.getDefinition("survarium.Util");
+   for each(var f:Array in [[-8.2,1,false,"-8.2"],[-.082*100,1,false,"-8.2"],[8.199999999999999,1,false,"8.2"],[5,1,false,"5"],[-.04,1,false,"0"],
+     [3,1,true,"3.0"],[40.8,2,false,"40.8"],[123.456,2,false,"123.46"],[12.5,2,true,"12.50"],[.05,2,false,"0.05"],[7,0,false,"7"]])
+    require(Util.fixed(f[0],f[1],f[2])==f[3],"fixed("+f[0]+","+f[1]+","+f[2]+"): "+Util.fixed(f[0],f[1],f[2])+" (want "+f[3]+")");
+   require(Util.signedPercent(-.082)=="-8.2%" && Util.signedPercent(.05)=="+5%" && Util.signedPercent(0)=="0%","signed percentages: "+Util.signedPercent(-.082));
+   var e:Object=Effects.parse(-.082,.727,0,0,0,30,2.5,0,0,0).withItems(kit([],null,[["Duty suit",2.5,3]],[]));
+   var rows:Array=e.speedExplanation.rows();
+   require(said(rows[0])=="Weight <red>-8.2%</red>","the speed's weight row: "+said(rows[0]));
+   require(said(rows[rows.length-1])=="Weight <red>+72.7%</red>","the stamina's weight row: "+said(rows[rows.length-1]));
+   var all:String="";for each(var r:Object in e.rows())all+=(r.heading||said(r))+"\n";
+   require(all.indexOf("-8.2%")>=0 && all.indexOf("+72.7%")>=0 && all.indexOf("Duty suit <green>+2.5 kg</green>")>=0 && all.indexOf("999")<0,"the weight's tooltip: "+all);
+  }
   // The weight's tooltip: what raises the carry limit, by source, adding up to it; Packrat when the kit has it.
   private function checkLimit():void {
    var limit:Array=[["Duty suit",5,3],["Anomalous Force Protein",5,null]];
@@ -372,6 +388,7 @@ package {
      checkRegeneration();
      checkSpeed();
      checkLimit();
+     checkDecimals();
      if(loaderInfo.parameters.calculations=="1"){finish(null);return;}
      indicators[1].update(25,30,Effects.parse(-.1,.75,0));
      indicators[2].update(30,30,Effects.parse(-.2,1.5,1));

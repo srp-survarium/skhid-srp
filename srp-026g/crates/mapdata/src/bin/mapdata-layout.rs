@@ -135,7 +135,7 @@ fn write_objects(map: &MapData, path: &std::path::Path) -> std::io::Result<()> {
         let p = s.item;
         writeln!(out, "battery,-1,{i},{},{},{}", p.x, p.y, p.z)?;
     }
-    for (i, p) in map.stations.iter().enumerate() {
+    for (i, p) in map.stations.iter().map(|s| s.position).enumerate() {
         writeln!(out, "station,-1,{i},{},{},{}", p.x, p.y, p.z)?;
     }
     for (i, z) in map.zones.iter().enumerate() {

@@ -147,8 +147,7 @@ impl Table<'_> {
 
     fn name(&self, base: usize) -> Result<&[u8], Refused> {
         let rest = self.0.get(base.checked_add(NAME).ok_or(Refused)?..).ok_or(Refused)?;
-        let end = rest.iter().position(|&b| b == 0).ok_or(Refused)?;
-        Ok(&rest[..end])
+        core::ffi::CStr::from_bytes_until_nul(rest).map(|name| name.to_bytes()).map_err(|_| Refused)
     }
 
     fn first_child(&self, base: usize) -> Result<usize, Refused> {
@@ -237,6 +236,126 @@ fn files(table: &Table<'_>) -> Result<Option<u64>, Refused> {
         }
     }
     Ok(any.then(|| hash.get()))
+}
+
+// ---- the surfaces' own camouflage layers ------------------------------------------
+
+/// The textures folder, whose files a bake's query names as
+/// `resources/textures/<name>.dds`.
+const TEXTURES: &[u8] = b"textures";
+const DDS: &[u8] = b".dds";
+/// The suffixes of a surface's own camouflage textures (`TextureKind::
+/// own_camouflage`): a file ending in one is such a layer, whatever the rest.
+const OWN_SUFFIXES: [&[u8]; 4] = [b"_camo", b"_camo_nmap", b"_camo_fmap", b"_camo_smap"];
+/// The game data's own layers at most (388 in revision 90's).
+const OWN_KEYS: usize = 2048;
+
+/// A texture's key: its name under the textures folder without `.dds`
+/// (`character/human/x/x_torso_camo`), lower case, hashed.
+pub fn own_layer_key(parts: &[&[u8]]) -> u64 {
+    let mut hash = Fnv::new();
+    for part in parts {
+        for &b in *part {
+            hash = hash.bytes(&[b.to_ascii_lowercase()]);
+        }
+    }
+    hash.get()
+}
+
+/// The own camouflage textures the game data has, by key, every archive's
+/// together (a patch adds files, never takes one away).
+pub struct OwnLayers {
+    keys: [u64; OWN_KEYS],
+    count: usize,
+}
+
+impl OwnLayers {
+    pub const fn new() -> OwnLayers {
+        OwnLayers { keys: [0; OWN_KEYS], count: 0 }
+    }
+
+    pub fn count(&self) -> usize {
+        self.count
+    }
+
+    /// Adds an archive's (its file table, the bytes after its header); an
+    /// error when its walk does not know the table (a folder it cannot
+    /// follow under textures) or the keys do not fit: then nothing is known.
+    pub fn add(&mut self, table: &[u8]) -> Result<(), ()> {
+        own_layers(&Table(table), &mut |key| {
+            let Err(at) = self.keys[..self.count].binary_search(&key) else { return Ok(()) };
+            if self.count == OWN_KEYS {
+                return Err(Refused);
+            }
+            self.keys.copy_within(at..self.count, at + 1);
+            self.keys[at] = key;
+            self.count += 1;
+            Ok(())
+        })
+        .map_err(|Refused| ())
+    }
+
+    pub fn has(&self, key: u64) -> bool {
+        self.keys[..self.count].binary_search(&key).is_ok()
+    }
+}
+
+/// Every file under the textures folder whose name ends in an own layer's
+/// suffix and `.dds`, its key to `found` (each file's name counts, a hard
+/// link's too: it is a file at that path). A folder there that is a link or
+/// that the walk cannot follow refuses the table.
+fn own_layers(table: &Table<'_>, found: &mut impl FnMut(u64) -> Result<(), Refused>) -> Result<(), Refused> {
+    let mut root = table.pointer(ROOT_NODE)?;
+    if root == 0 {
+        root = ROOT_BASE;
+    }
+    if table.u16(root + FLAGS)? & FOLDER == 0 {
+        return Err(Refused);
+    }
+    let mut budget = table.0.len() / FLAGS + 1;
+    let (mut path, mut levels) = ([0u8; PATH], [(0usize, 0usize); DEPTH]);
+    levels[0] = (table.first_child(root)?, 0);
+    let mut depth = 1;
+    while depth > 0 {
+        let (node, length) = levels[depth - 1];
+        if node == 0 {
+            depth -= 1;
+            continue;
+        }
+        budget = budget.checked_sub(1).ok_or(Refused)?;
+        levels[depth - 1].0 = table.pointer(node.checked_add(NEXT).ok_or(Refused)?)?;
+        let (flags, name) = (table.u16(node + FLAGS)?, table.name(node)?);
+        let start = if length == 0 { 0 } else { length + 1 };
+        let end = start + name.len();
+        if name.is_empty() || end > PATH {
+            return Err(Refused);
+        }
+        // A file ends in the node's name. Reject ordinary texture files
+        // before copying their names into the path.
+        if flags & FOLDER == 0 && !name.strip_suffix(DDS)
+            .is_some_and(|stem| OWN_SUFFIXES.iter().any(|suffix| stem.ends_with(suffix))) {
+            continue;
+        }
+        if length != 0 {
+            path[length] = b'/';
+        }
+        path[start..end].copy_from_slice(name);
+        let at = &path[..end];
+        let in_textures = at.len() > TEXTURES.len() && at.starts_with(TEXTURES) && at[TEXTURES.len()] == b'/';
+        if flags & FOLDER != 0 {
+            if at != TEXTURES && !in_textures {
+                continue;
+            }
+            if flags & (HARD_LINK | NOT_READ) != 0 || depth == DEPTH {
+                return Err(Refused);
+            }
+            levels[depth] = (table.first_child(node)?, end);
+            depth += 1;
+        } else if in_textures {
+            found(own_layer_key(&[&at[TEXTURES.len() + 1..at.len() - DDS.len()]]))?;
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -361,6 +480,36 @@ mod tests {
         assert_ne!(fingerprint(some.into_iter().chain([(55, Patch::Unreadable)])), base);
         assert_ne!(fingerprint([(12, Patch::Files(5))].into_iter()), fingerprint([(13, Patch::Files(5))].into_iter()));
         assert_ne!(fingerprint(core::iter::empty()), fingerprint([(1, Patch::Unreadable)].into_iter()));
+    }
+
+    #[test]
+    fn own_layers_are_the_textures_named_so() {
+        let mut w = Writer::new();
+        for folder in ["textures", "textures/character", "textures/character/x", "models"] {
+            w.add(folder, None, 0);
+        }
+        w.add("textures/character/x/x_torso.dds", Some((1, 1)), 0);
+        w.add("textures/character/x/x_torso_camo.dds", Some((1, 2)), 0);
+        w.add("textures/character/x/x_torso_camo_smap.dds", Some((1, 3)), HARD_LINK);
+        w.add("textures/character/x/x_legs_camo.options", Some((1, 4)), 0);
+        w.add("models/x_legs_camo.dds", Some((1, 5)), 0);
+        let mut layers = OwnLayers::new();
+        assert_eq!(layers.add(&w.bytes), Ok(()));
+        assert_eq!(layers.count(), 2);
+        let key = |diffuse: &str, suffix: &str| own_layer_key(&[diffuse.as_bytes(), suffix.as_bytes()]);
+        assert!(layers.has(key("character/x/x_torso", "_camo")));
+        assert!(layers.has(key("Character/X/x_torso", "_camo_smap")), "a link is a file, the case is the game's");
+        assert!(!layers.has(key("character/x/x_torso", "_camo_nmap")));
+        assert!(!layers.has(key("character/x/x_legs", "_camo")), "an .options file or one outside textures");
+        // the same file in a later archive is one key
+        assert_eq!(layers.add(&w.bytes), Ok(()));
+        assert_eq!(layers.count(), 2);
+        // a folder link under textures: not known
+        let mut w = Writer::new();
+        w.add("textures", None, 0);
+        w.add("textures/character", None, HARD_LINK);
+        assert_eq!(OwnLayers::new().add(&w.bytes), Err(()));
+        assert_eq!(OwnLayers::new().add(&[0u8; 10]), Err(()));
     }
 
     #[test]

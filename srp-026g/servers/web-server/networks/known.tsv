@@ -1,0 +1,70 @@
+# Networks the admin pages mark beside an address: an AS number, its kind
+# (vpn or hosting) and the name shown ("VPN: Mullvad", "hosting: Hetzner").
+# Each row is checked against the AS name in iptoasn.com's table (the
+# comment after it). An address of no network here is shown as it is:
+# home and mobile networks are never marked. `build` makes ranges.tsv from
+# this list; run it after an edit, and at each release.
+13335	vpn	Cloudflare WARP	# CLOUDFLARENET - Cloudflare, Inc.
+39351	vpn	Mullvad	# ESAB-AS 31173 Services AB
+49399	vpn	Mullvad	# ESAB-2-AS 31173 Services AB
+216025	vpn	Mullvad	# MULLVAD-AS Mullvad VPN AB
+62371	vpn	Proton VPN	# PROTON Proton AG
+209103	vpn	Proton VPN	# ProtonVPN Proton AG
+199218	vpn	Proton VPN	# ProtonVPN-2 Proton AG
+208172	vpn	Proton VPN	# PV-HOSTED Proton AG
+207137	vpn	PacketHub (NordVPN)	# PACKETHUBSA PacketHub S.A.
+136787	vpn	PacketHub (NordVPN)	# PACKETHUBSA-AS-AP - PacketHub S.A.
+147049	vpn	PacketHub (NordVPN)	# PACKETHUBSA-AS-AP - PacketHub S.A.
+46253	vpn	IPVanish	# SUGARSYNC - IPVanish, Inc.
+203619	vpn	IVPN	# ivpn IVPN Limited
+208765	vpn	Bullet Proof VPN	# Bulletproof Bullet Proof VPN Ltd
+62635	vpn	VPNWholesaler	# WEBISTICS-HOLDINGS-LTD - VPNWholesaler.com
+9009	hosting	M247	# M247 M247 Europe SRL
+33970	hosting	M247	# M247 M247 Ltd
+60068	hosting	Datacamp (CDN77)	# CDN77 Datacamp Limited
+212238	hosting	Datacamp (CDN77)	# CDNEXT Datacamp Limited
+24940	hosting	Hetzner	# HETZNER-AS Hetzner Online GmbH
+16276	hosting	OVH	# OVH OVH SAS
+35540	hosting	OVH	# OVH-TELECOM OVH SAS
+14061	hosting	DigitalOcean	# DIGITALOCEAN-ASN - DigitalOcean, LLC
+46652	hosting	DigitalOcean	# SERVERSTACK-ASN - DigitalOcean, LLC
+16509	hosting	Amazon AWS	# AMAZON-02 - Amazon.com, Inc.
+14618	hosting	Amazon AWS	# AMAZON-AES - Amazon.com, Inc.
+396982	hosting	Google Cloud	# GOOGLE-CLOUD-PLATFORM - Google LLC
+8075	hosting	Microsoft	# MICROSOFT-CORP-MSN-AS-BLOCK - Microsoft Corporation
+31898	hosting	Oracle Cloud	# ORACLE-BMC-31898 - Oracle Corporation
+20473	hosting	Vultr	# AS-VULTR - The Constant Company, LLC
+46407	hosting	Vultr	# AS-VULTR3 - The Constant Company, LLC
+63949	hosting	Linode (Akamai)	# AKAMAI-LINODE-AP - Akamai Connected Cloud
+51167	hosting	Contabo	# CONTABO Contabo GmbH
+40021	hosting	Contabo	# CONTABO-40021 - Contabo Inc.
+12876	hosting	Scaleway	# AS12876 Scaleway SAS
+45102	hosting	Alibaba Cloud	# ALIBABA-CN-NET - Alibaba (US) Technology Co., Ltd.
+132203	hosting	Tencent Cloud	# TENCENT-NET-AP-CN - Tencent Building, Kejizhongyi Avenue
+47583	hosting	Hostinger	# AS-HOSTINGER Hostinger International Limited
+8560	hosting	IONOS	# IONOS-AS IONOS SE
+60781	hosting	Leaseweb	# LEASEWEB-NL-AMS-01 LeaseWeb Netherlands B.V.
+28753	hosting	Leaseweb	# LEASEWEB-DE-FRA-10 Leaseweb Deutschland GmbH
+395954	hosting	Leaseweb	# LEASEWEB-USA-LAX - Leaseweb USA, Inc.
+49505	hosting	Selectel	# SELECTEL JSC Selectel
+50340	hosting	Selectel	# SELECTEL-MSK JSC Selectel
+9123	hosting	Timeweb	# TimeWeb-AS JSC "TIMEWEB"
+210644	hosting	Aeza	# AEZA-AS AEZA GROUP LLC
+198610	hosting	Beget	# BEGET-AS Beget LLC
+48282	hosting	VDSina	# VDSINA-AS Hosting technology LTD
+57043	hosting	HOSTKEY	# HOSTKEY-AS HOSTKEY B.V.
+53667	hosting	FranTech (BuyVM)	# PONYNET - FranTech Solutions
+8849	hosting	Melbicom	# MELBICOM-EU-AS Melbikomas UAB
+43350	hosting	NForce	# NFORCE NForce Entertainment B.V.
+8315	hosting	WorldStream	# WORLDSTREAM WorldStream B.V.
+49981	hosting	WorldStream	# WorldStream WorldStream B.V.
+202425	hosting	IP Volume	# INT-NETWORK IP Volume inc
+200651	hosting	FlokiNET	# FlokiNET FlokiNET ehf
+40676	hosting	Psychz	# AS40676 - Psychz Networks
+46844	hosting	Sharktech	# SHARKTECH - Sharktech
+36352	hosting	ColoCrossing	# AS-COLOCROSSING - HostPapa
+7979	hosting	Servers.com	# SERVERS-COM - Servers.com, Inc.
+21859	hosting	Zenlayer	# ZEN-ECN - Zenlayer Inc
+3214	hosting	xTom	# XTOM xTom GmbH
+39561	hosting	REG.RU	# AS-REGRU "Domain names registrar REG.RU", Ltd
+35278	hosting	Sprinthost	# SPRINTHOST SPRINTHOST.RU LLC

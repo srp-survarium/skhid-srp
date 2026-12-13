@@ -208,6 +208,12 @@ pub fn write_png(thread: &Thread, picture: &Picture<'_>, file: &mut File) -> Res
     WORK.with(thread, |work| png::write(&Frame(picture), work, file))
 }
 
+/// Writes `picture` into `file` as a PNG with nothing compressed (a
+/// capture's, compressed afterwards outside the game).
+pub fn write_png_stored(thread: &Thread, picture: &Picture<'_>, file: &mut File) -> Result<(), Refusal> {
+    WORK.with(thread, |work| png::write_stored(&Frame(picture), work, file))
+}
+
 fn save(thread: &Thread, output: &Output<'_>) {
     SAVES.set(thread, SAVES.get(thread).wrapping_add(1));
     let started = clock::milliseconds(thread);

@@ -80,6 +80,7 @@ pub(crate) fn the_bots_rest_through_the_start_countdown() {
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world, &teams, 1, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     (0..teams.len()).for_each(|place| bots.entered(place, true, 0));
     let start: Vec<Vec3> = game.bodies.iter().map(|body| body.feet).collect();
     let play_from = 15_000;

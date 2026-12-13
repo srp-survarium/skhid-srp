@@ -36,7 +36,7 @@
 
 use super::super::dictionary::{Dictionary, MapId, PROFILE_SLOTS};
 use super::super::faces::{Face, Faces};
-use super::super::loadouts::{Loadout, POCKET_SLOTS};
+use super::super::loadouts::{self, Loadout, POCKET_SLOTS};
 use super::super::skills::{MODIFIERS, write_modifier_block};
 use super::super::item_params::{self, ItemClass};
 use super::super::{lzma2, maps};
@@ -457,7 +457,8 @@ impl MatchProfile {
     /// modifications; the items' ids count up from `first_instance_id`. A
     /// stack's item holds its `stored` units (`amount_in_storage`: the
     /// client refills the slot from it at each spawn, 0x2FCB70), at least
-    /// the slot's.
+    /// the slot's. Every kit carries the skills' `modifiers` and, a kit that wears a whole armour
+    /// set, the set's bonus ([`loadouts::kit_block`]).
     pub fn from_loadouts(
         name: &str,
         team: u8,
@@ -494,7 +495,7 @@ impl MatchProfile {
                 index as u32 + 1,
                 String::new(),
                 slots,
-                modifiers,
+                loadouts::kit_block(&modifiers, loadout.items.iter().map(|item| item.dict_id)),
             ));
         }
         Self {

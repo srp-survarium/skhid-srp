@@ -219,3 +219,27 @@ fn dxvk_factory(chain: raw::SwapChain) -> bool {
     dxvk
 }
 
+
+/// A rollback game_world_core::move takes (`world_core.rollback`): the
+/// world's time before the move (core +18FC0h), the kept world's it loads
+/// (the history item's +C0BB0h) and the tick (core +18FBCh, 50 ms).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Rollback {
+    pub world: u32,
+    pub loaded: u32,
+    pub tick: u32,
+}
+
+impl Rollback {
+    pub fn at(ctx: &Context<'_>) -> Option<Rollback> {
+        use raw::site::world_core_rollback as site;
+        use super::world::read;
+        // SAFETY: the context is this site's: EBX the world core move is moving,
+        // ESI the kept item it is about to load, both alive while it runs, on
+        // its thread; plain words of theirs.
+        unsafe {
+            let (core, item) = (site::core(ctx)?, site::item(ctx)?);
+            Some(Rollback { world: read(core.time()), loaded: read(item.time()), tick: read(core.tick_ms()) })
+        }
+    }
+}

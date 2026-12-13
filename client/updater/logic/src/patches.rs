@@ -656,13 +656,23 @@ impl Todo {
 /// The files of the game folder that are not a listed patch: of `files`
 /// (the names found there), each `resources.db.patch_*` whose number the
 /// list has not, or that is no patch the game takes.
+///
+/// In the order they are deleted: the names the game does not take, then
+/// the patches from the lowest number up. So when a base has replaced a
+/// row of patches ([`crate::base`]) and they go, what is left of them at
+/// any moment is the row's end: laid over the base, the last patches of
+/// the row show for each of their paths the file the whole row showed,
+/// which is the base's. A folder a deletion left half done still gives
+/// the game the base's files.
 pub fn extra(list: &List, files: &[String]) -> Vec<String> {
-    files
+    let mut extra: Vec<(Option<u8>, &String)> = files
         .iter()
         .filter(|name| is_patch_file(name))
-        .filter(|name| file_number(name).is_none_or(|number| list.get(number).is_none()))
-        .cloned()
-        .collect()
+        .map(|name| (file_number(name), name))
+        .filter(|(number, _)| number.is_none_or(|number| list.get(number).is_none()))
+        .collect();
+    extra.sort_by_key(|(number, _)| *number);
+    extra.into_iter().map(|(_, name)| name.clone()).collect()
 }
 
 /// What to do: `files` are the names found in the game folder, `parts` the
@@ -1336,6 +1346,29 @@ mod tests {
     }
 
     #[test]
+    fn the_patches_a_base_replaced_go_from_the_lowest_number_up() {
+        // Whatever order the folder gives them in: what is left over the
+        // base at any moment is the end of their row.
+        let list = list(&[(89, b"over the base")]);
+        let (files, mut look) = folder(&[
+            ("resources.db.patch_88", b"x"),
+            ("resources.db.patch_9", b"x"),
+            ("resources.db.patch_89", b"over the base"),
+            ("resources.db.patch_100", b"x"),
+            ("resources.db.patch_12", b"x"),
+        ]);
+        assert_eq!(
+            todo(&list, &files, &[], &mut look).delete,
+            names(&[
+                "resources.db.patch_9",
+                "resources.db.patch_12",
+                "resources.db.patch_88",
+                "resources.db.patch_100",
+            ])
+        );
+    }
+
+    #[test]
     fn what_the_list_has_not_is_deleted() {
         let list = list(&[(14, b"fourteen")]);
         let (files, mut look) = folder(&[
@@ -1356,17 +1389,17 @@ mod tests {
         assert_eq!(
             todo.delete,
             names(&[
-                "resources.db.patch_15",
                 "resources.db.patch_014",
                 "resources.db.patch_0",
                 "Resources.db.Patch_300",
                 "resources.db.patch_14.skhid-part",
+                "resources.db.patch_15",
             ])
         );
         assert_eq!(todo.fetch, []);
         assert_eq!(
             check(&list, &files, &mut look),
-            Err(Problem::Extra("resources.db.patch_15".into()))
+            Err(Problem::Extra("resources.db.patch_014".into()))
         );
         // An empty list: every patch goes.
         let (files, mut look) = folder(&[("resources.db.patch_14", b"fourteen")]);

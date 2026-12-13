@@ -90,7 +90,8 @@ package survarium.controls
          "cs_mp_rembasa":minimap_cs_mp_rembasa,
          "soc_ug_station":minimap_soc_ug_station,
          "soc_ug_depository":minimap_soc_ug_depository,
-         "cs_mp_firestation":minimap_cs_mp_firestation
+         "cs_mp_firestation":minimap_cs_mp_firestation,
+         "cop_close_combat":minimap_cop_close_combat
       };
       
       // The corner and Tab maps display the same unmodified bitmap. Keep only the current map
@@ -246,6 +247,11 @@ package survarium.controls
             "size":73.143,
             "posX":-8.48,
             "posY":14.84
+         };
+         this._minimapProps.cop_close_combat = {
+            "size":73.143,
+            "posX":-418.415,
+            "posY":-355.897
          };
          this._minimapProps.level_05 = {
             "size":90,

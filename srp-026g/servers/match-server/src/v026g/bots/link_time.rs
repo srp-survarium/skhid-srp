@@ -178,7 +178,7 @@ struct Ghost {
 fn is_up(kind: Kind, feet: Vec3, link: &Link) -> bool {
     match kind {
         Kind::Drop => feet.distance_xz(link.landing) <= DROP_NEAR_M && (feet.y - link.landing.y).abs() <= DROP_HEIGHT_M,
-        _ => super::motor::is_up(feet, link.take_off, link.landing),
+        _ => super::body::is_up(feet, link.take_off, link.landing),
     }
 }
 

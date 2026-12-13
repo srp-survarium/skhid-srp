@@ -355,27 +355,9 @@ const LEAD_MAX_S: f32 = 0.3;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::v026g::bots::view::Mode;
 
     fn view_of(places: Vec<PlaceView>) -> MatchView {
-        MatchView {
-            clock: 0,
-            mode: Mode::TeamDeathmatch,
-            time_left_s: 600.0,
-            total_s: 900.0,
-            points: [0, 0],
-            places,
-            batteries: Vec::new(),
-            marks: Vec::new(),
-            containers: Vec::new(),
-            sounds: Vec::new(),
-            deaths: Vec::new(),
-            world_time: 0,
-            can_respawn: [true, true],
-            next_battery: None,
-            grenades: Vec::new(),
-            smoke: Default::default(),
-        }
+        MatchView::for_test(0, places)
     }
 
     fn at(place: usize, team: u8, x: f32, z: f32) -> PlaceView {

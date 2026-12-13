@@ -93,7 +93,7 @@
 //! Not carried over from 0.21d: the diagnostic uploads and the per-input
 //! trail (log aids), the estimate of when a relay reached a client (a relay
 //! now either is acked while the game can still use it or is lost:
-//! [`RELAY_USEFUL_MS`]).
+//! [`RELAY_TAKEN_MS`]).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 use udp_transport::relay;
@@ -140,6 +140,7 @@ pub(crate) use driven::world_period;
 #[cfg(test)]
 pub(crate) use driven::Handover;
 mod late_join;
+mod late_watch;
 mod live;
 mod rejoin_window;
 mod start;
@@ -255,17 +256,32 @@ const RESYNC_WORLD_RESEND_MARGIN_MS: u32 = 50;
 /// A resynced client's clock is put this far past the match clock at most
 /// for the way of its 0xE5 (half its round trip).
 const RESYNC_ONE_WAY_MAX_MS: u32 = 250;
-/// A resynced client's clock is put this far past its own clock and past
-/// its newest input seen (`Game::sync_start`).
-const RESYNC_CLOCK_MARGIN_MS: u32 = 100;
+/// A resynced client's clock is put past its own clock and past its newest
+/// input seen (`Game::sync_start`) by a margin of its own line
+/// (`resync_clock_margin`): this much at least, for the frame its game
+/// holds the 0xE5 and what the clock's tolerance leaves open ...
+const RESYNC_CLOCK_MARGIN_MIN_MS: u32 = 20;
+/// ... and this much at most, what every resync got before: the margin of
+/// a line whose round trips are spread wider than that, or not known yet.
+const RESYNC_CLOCK_MARGIN_MAX_MS: u32 = 100;
+/// The round trips a line's margin needs: with fewer it gets the most.
+const RESYNC_CLOCK_MARGIN_SAMPLES: usize = 8;
 /// The replay of a resync (the others' inputs and the roster changes since
 /// its snapshot) is acked within this, or the sync is done again.
 const REPLAY_ACK_WAIT: Duration = Duration::from_secs(3);
-/// An answer to an own input held while the client loaded its world goes
-/// after the load while the input is this far behind the client's clock at
-/// most: after the load the client refuses 0xF1/0xEF for a tick it has no
-/// state before (its history is 500 ms, match.md section 30).
-const ANSWER_REACH_MS: u32 = 450;
+/// How far back a game keeps the states of its world: 21 of them, a tick
+/// apart (client patch 353; the game's own 11 were 500 ms). It is what a
+/// game can still put right, not what may be put into its past: how late
+/// an input may land at its tick is [`Game::late_relay_reach`]'s, by the
+/// games' event horizon ([`RELAY_USEFUL_MS`]), which stays 500 ms.
+const GAME_HISTORY_MS: u32 = 1_000;
+/// An answer to an own input (0xF1/0xF2, 0xEF/0xF0, 0xF4, 0xF5) is taken
+/// while the input is this far behind the client's clock at most: the
+/// client refuses one for a tick it has no state before (`discard_input`
+/// 0x27D820, `move_input` 0x27D2D0, match.md section 30), and its oldest
+/// state is [`GAME_HISTORY_MS`] back. One held while the client loaded
+/// its world goes after the load within this.
+const ANSWER_REACH_MS: u32 = GAME_HISTORY_MS - TICK_MS;
 /// Answers to a client's own inputs remembered until acked.
 const ANSWERS_KEPT: usize = 64;
 /// Hash reports kept per client while its world is on the way.
@@ -607,24 +623,33 @@ const WAITING_REACH_MS: u32 = 5_500;
 /// 0xE8's own lifetime in the client's table (`udp_transport::Table`).
 const WORLD_LIFETIME: Duration = Duration::from_millis(1750);
 
-/// A relay is of use to a game until its world time is this far past the
-/// relay's tick: its history is 500 ms, and one that comes later is moved
-/// to a tick of the game's own choosing (match.md section 5.1). It is sent
-/// again until its last copy can still arrive by then (`relay_deadline`),
-/// and at least for the table's 250 ms from its first send: a relay that
-/// waited in a stall is lost there, not sent late, and one whose copies
-/// were all lost in 250 ms still had a few hundred ms of use (live,
-/// 2026-10-14).
+/// The games' event horizon: the tick a game hashes and uploads is this
+/// far behind its clock, and a late input is relayed at its tick only while
+/// every other game gets it inside this (`Game::late_relay_reach`). This is
+/// the bound on how far into the others' past an input may land, and the
+/// games' deeper history ([`GAME_HISTORY_MS`]) does not move it.
 const RELAY_USEFUL_MS: u32 = 500;
+/// A relay is of use to a game until its world time is this far past the
+/// relay's tick: the game plays an input from the server at its tick while
+/// it keeps a state from before it (client patch 354; its own code moved
+/// one older than the event horizon to a tick of its own choosing,
+/// match.md section 5.1), and its oldest state is [`GAME_HISTORY_MS`]
+/// back. A relay is sent again until its last copy can still arrive by
+/// then (`relay_deadline`), and at least for the table's 250 ms from its
+/// first send. Live, 2026-12-07 to 12-11: 72 of 250 resyncs were relays
+/// that a line's silence of 400 to 900 ms, or a stretch of heavy loss,
+/// kept from a game until past the 450 ms they went for.
+const RELAY_TAKEN_MS: u32 = GAME_HISTORY_MS - TICK_MS;
 /// A late input is relayed at its tick (`LateInputs::Relay`) only when it
 /// reaches every other game this much before that game's history has
 /// passed its tick: room for a copy lost on the way.
 const LATE_RELAY_MARGIN_MS: u32 = 75;
 /// A drop order (0xF1/0xF2, 0xEF/0xF0) is sent again for this long after
-/// it is queued. Its owner's world time is not known here (its inputs are
-/// late because its clock or its line is), and one that comes after the
-/// owner's history passed the tick is refused quietly (match.md section
-/// 5.2).
+/// it is queued, at least, and until its owner's history has passed the
+/// tick (`drop_order_deadline`). Its owner's world time is not known here
+/// (its inputs are late because its clock or its line is), and one that
+/// comes after the owner's history passed the tick is refused quietly
+/// (match.md section 5.2).
 const DROP_ORDER_LIFE: Duration = Duration::from_millis(450);
 
 /// The last 0xE6 sent.
@@ -940,6 +965,12 @@ struct Peer {
     /// The parts of its client reports logged so far (client patch 126,
     /// `Carrier::key`): each once, however often the client resends it.
     reports_heard: BTreeSet<(u8, u8, u8)>,
+    /// Its game's input timeline (client patch 316): gathered, one log
+    /// line once whole, or with what came when the peer goes.
+    timeline: super::client_report::Timeline,
+    /// Its game's newest performance summary and hit registration (client
+    /// patch 286): one log line each when the peer goes.
+    kept: super::client_report::Kept,
     executable: super::executable::Receiver,
     /// Its game's resource check (`resource_checks`): offered, asked, logged.
     checks: super::resource_checks::Check,
@@ -1125,6 +1156,9 @@ struct Peer {
     discard_run: Option<DiscardRun>,
     lag_ms: Option<i64>,
     correction: Option<(Instant, i64, Duration)>,
+    /// Its inputs against the bound proposed for late inputs: counted,
+    /// never acted on.
+    late: late_watch::Watch,
     /// Clocks assigned by 0xE5, retained across retries even without an
     /// answer. Invalidated when 0xE7 starts moving the clock.
     assigned_clock: AssignedClock,
@@ -1446,37 +1480,7 @@ impl Game {
         if self.recording.is_none() {
             return;
         }
-        let players: Vec<serde_json::Value> = result
-            .players
-            .iter()
-            .map(|player| {
-                serde_json::json!({
-                    "place": player.place,
-                    "account_id": player.account_id,
-                    "team": player.team,
-                    "entered": player.entered,
-                    "present_at_end": player.present_at_end,
-                    "left": player.left,
-                    "time_in_match_ms": player.time_in_match_ms,
-                    "score": player.score,
-                    "kills": player.kills,
-                    "deaths": player.deaths,
-                    "longest_killstreak": player.longest_killstreak,
-                })
-            })
-            .collect();
-        let note = serde_json::json!({
-            "note": "result",
-            "end": format!("{:?}", result.end),
-            "winner": result.winner,
-            "team_points": result.team_points,
-            "duration_ms": result.duration_ms,
-            "played_ms": result.played_ms,
-            "trusted_snapshot_ms": result.trusted_snapshot_ms,
-            "trusted_by": result.trusted_by,
-            "players": players,
-        });
-        self.record_note(note, now);
+        self.record_note(result_note(result), now);
     }
 
     fn players(&self) -> usize {
@@ -1524,6 +1528,30 @@ impl Game {
     /// and a game that died sends nothing at all. PROVEN.
     pub fn take_quits(&mut self) -> Vec<(u32, u32)> {
         std::mem::take(&mut self.quits)
+    }
+
+    /// The admin takes the account's game out of the match
+    /// (`MatchRegistry::remove_player`): removed as any game is
+    /// ([`Self::remove`]), and, the match not over, its place given up as when
+    /// it leaves by its own word ([`Self::take_quits`]), so Play queues it
+    /// for another match instead of sending it back.
+    pub fn remove_by_admin(&mut self, account_id: u32, now: Instant) {
+        let Some(index) = self
+            .formed
+            .places
+            .iter()
+            .position(|place| place.account_id == account_id)
+        else {
+            return;
+        };
+        let Some(session_id) = self.peers.get(index).and_then(Option::as_ref).map(|peer| peer.session_id) else {
+            return;
+        };
+        if self.finished_at.is_none() {
+            self.quits.push((session_id, account_id));
+            self.give_up(index);
+        }
+        self.remove(index, Removal::ByAdmin, now);
     }
 
     /// The match is dropped without having ended by itself (everyone left,
@@ -1673,6 +1701,8 @@ impl Game {
             upload_standing: UploadStanding::default(),
             world_receipts: WorldReceipts::default(),
             reports_heard: BTreeSet::new(),
+            timeline: super::client_report::Timeline::default(),
+            kept: super::client_report::Kept::default(),
             executable: super::executable::Receiver::default(),
             checks: super::resource_checks::Check::default(),
             code: super::executable::Blocks::default(),
@@ -1757,6 +1787,7 @@ impl Game {
             agreed_at: None,
             discard_run: None,
             lag_ms: None,
+            late: late_watch::Watch::default(),
             correction: None,
             clock_offset_pending: None,
             assigned_clock: AssignedClock::default(),
@@ -1851,6 +1882,13 @@ impl Game {
             return true;
         };
         if carrier.match_id != super::registry::static_id(self.id) || !peer.reports_heard.insert(carrier.key()) {
+            return true;
+        }
+        if let srp_validate::report::Body::Timeline(piece) = &carrier.body {
+            peer.timeline.add(piece, &place.name, place.account_id, self.id);
+            return true;
+        }
+        if peer.kept.keep(&carrier.body, &place.name, place.account_id, self.id) {
             return true;
         }
         let srp_validate::report::Body::Checks(part) = &carrier.body else {
@@ -2970,7 +3008,8 @@ impl Game {
     ///
     /// One resynced while it plays (match.md section 30): never behind its
     /// own clock as the 0xE5 arrives, nor behind its newest own input seen.
-    /// The first assignment and newest input get [`RESYNC_CLOCK_MARGIN_MS`].
+    /// The first assignment and newest input get its line's margin
+    /// (`resync_clock_margin`).
     /// A game whose clock was put back
     /// made its inputs for ticks it had sent once more, with other contents
     /// (live, 2026-10-14: one player 22 such ticks in a match), which the
@@ -2992,13 +3031,14 @@ impl Game {
             let Some(peer) = self.peers[index].as_ref() else {
                 return clock;
             };
+            let margin = resync_clock_margin(&peer.round_trips);
             let newest = peer
                 .inputs_seen
                 .iter()
                 .copied()
                 .chain(peer.profiles_seen.iter().map(|(at, _)| *at))
                 .max()
-                .map_or(0, |at| at + RESYNC_CLOCK_MARGIN_MS);
+                .map_or(0, |at| at + margin);
             // Keep the upper bound across generations, answered or not.
             // `send_sync` already includes the assigned lead in lag_ms;
             // forgetting this bound would add the margin again on retry.
@@ -3010,7 +3050,7 @@ impl Game {
             let own = match given {
                 // Already assigned: ahead only, without another margin.
                 Some(given) => given.max(measured),
-                None => measured + RESYNC_CLOCK_MARGIN_MS,
+                None => measured + margin,
             };
             return own.max(newest);
         }
@@ -3975,7 +4015,7 @@ impl Game {
         let mut sent = 0;
         for answer in held.into_iter().filter(past) {
             sent += 1;
-            answer_owner(peer, answer, now);
+            answer_owner(peer, answer, clock, now);
         }
         log::info!(
             "Match {id:#x}: player {index} is sent {sent} answers to its own inputs held while it \
@@ -4067,6 +4107,7 @@ impl Game {
             answer_owner(
                 peer,
                 Answer::input(ServerMessage::DiscardInput { time: input.time }, time, None),
+                clock,
                 now,
             );
             if let Some(unlogged) = peer.inputs_log.refuse(now) {
@@ -4109,7 +4150,26 @@ impl Game {
             &peer.placed,
             clock.saturating_sub(behind),
             reach,
+            HORIZON_MS,
         );
+        // Measured, not applied: this input against the bound proposed for
+        // late inputs (`late_watch`).
+        let allowance = late_watch::allowance(&peer.round_trips, peer.round_trip);
+        forget_placed(&mut peer.late.would_be, clock);
+        let would = match place(
+            LateInputs::Move,
+            clock,
+            time,
+            &peer.late.would_be,
+            clock.saturating_sub(behind),
+            0,
+            allowance,
+        ) {
+            Placing::Keep => late_watch::Would::Keep,
+            Placing::Move(to) => late_watch::Would::Move(to),
+            Placing::Discard => late_watch::Would::Refuse,
+        };
+        peer.late.input(time, late, allowance, would, behind > CLOCK_TOLERANCE_MS as u32);
         if time + HORIZON_MS <= clock {
             if placing == Placing::Keep {
                 // Past the horizon, but every other game can still take it
@@ -4138,6 +4198,7 @@ impl Game {
                 answer_owner(
                     peer,
                     Answer::input(ServerMessage::DiscardInput { time: input.time }, time, None),
+                    clock,
                     now,
                 );
                 log::debug!(
@@ -4158,7 +4219,7 @@ impl Game {
                     from: input.time,
                     to: relayed.time,
                 };
-                answer_owner(peer, Answer::input(message, time, Some(to)), now);
+                answer_owner(peer, Answer::input(message, time, Some(to)), clock, now);
                 log::debug!(
                     "Match {id:#x}: player {index}'s input at {time} ms came at {clock} ms; moved \
                      to {to} ms"
@@ -4213,6 +4274,7 @@ impl Game {
             &peer.placed_profiles,
             clock.saturating_sub(behind),
             reach,
+            HORIZON_MS,
         ) {
             Placing::Keep => {}
             Placing::Discard => {
@@ -4223,6 +4285,7 @@ impl Game {
                 answer_owner(
                     peer,
                     Answer::profile(ServerMessage::DiscardProfileInput { tick }, time, None),
+                    clock,
                     now,
                 );
                 return;
@@ -4234,7 +4297,7 @@ impl Game {
                     from_tick: tick,
                     to_tick: relayed_tick,
                 };
-                answer_owner(peer, Answer::profile(message, time, Some(to)), now);
+                answer_owner(peer, Answer::profile(message, time, Some(to)), clock, now);
             }
         }
         peer.placed_profiles.push_back((time, relayed_time));
@@ -4270,8 +4333,8 @@ impl Game {
     /// `send_replay`; what comes since goes as it comes, kept until acked).
     /// How far behind the match clock an input of `index` may be and still
     /// be relayed at its tick (`LateInputs::Relay`): every other game in
-    /// the simulation must have it before its history is
-    /// [`RELAY_USEFUL_MS`] past the tick. A relay takes a way to a game,
+    /// the simulation must have it before its event horizon
+    /// ([`RELAY_USEFUL_MS`]) is past the tick. A relay takes a way to a game,
     /// and a game's clock runs about a way ahead of the match clock (its
     /// inputs reach the server about at their tick), so it is two ways of
     /// its usual round trip, and [`LATE_RELAY_MARGIN_MS`] more. A game
@@ -5495,6 +5558,7 @@ impl Game {
             self.id,
             input_summary(peer)
         );
+        log::info!("Match {:#x}: player {index} {}", self.id, peer.late.tally.summary());
         was_in
     }
 
@@ -5691,7 +5755,9 @@ impl Game {
                     (i64::from(clock) - ago + way - lag).min(game)
                 });
                 let moved_for_sure = each.flight == Flight::Relay
-                    && earliest.is_some_and(|earliest| i64::from(each.time) + 500 <= earliest);
+                    && earliest.is_some_and(|earliest| {
+                        i64::from(each.time) + i64::from(RELAY_TAKEN_MS) <= earliest
+                    });
                 if moved_for_sure {
                     let moved = (game - 50).max(0) as u32;
                     peer.resync_floor = peer.resync_floor.max(moved + TICK_MS);
@@ -6004,7 +6070,7 @@ impl Game {
                 .map(|peer| peer.uploads_refused)
                 .sum::<u32>()
         );
-        if let Some(walkers) = self.walkers.take() {
+        if let Some(mut walkers) = self.walkers.take() {
             log::info!(
                 "Match {:#x}: the bots' polls: {}",
                 self.id,
@@ -6066,6 +6132,7 @@ impl Game {
                 walkers.bots.trap_report()
             );
             log::info!("Match {:#x}: the bots' {}", self.id, walkers.bots.hit_share_line());
+            log::info!("Match {:#x}: {}", self.id, walkers.bots.accuracy_end(clock));
             // A294: the bots' drift against the worlds, by bot and by the map cells where it began.
             for line in walkers.bots.drift_report() {
                 log::info!("Match {:#x}: the bots' {line}", self.id);
@@ -6100,9 +6167,27 @@ impl Game {
                     self.id,
                     input_summary(peer)
                 );
+                log::info!("Match {:#x}: player {index} {}", self.id, peer.late.tally.summary());
                 peer.stage = Stage::Gone;
             }
         }
+        // For the recording: every place's inputs against the late-input
+        // bound, those of the games that left before the end too.
+        let late: Vec<serde_json::Value> = self
+            .peers
+            .iter()
+            .enumerate()
+            .filter_map(|(index, peer)| Some(peer.as_ref()?.late.tally.note(index)))
+            .collect();
+        self.record_note(
+            serde_json::json!({
+                "note": "late_inputs_measured",
+                "floor_ms": late_watch::FLOOR_MS,
+                "most_ms": late_watch::MOST_MS,
+                "places": late,
+            }),
+            now,
+        );
         self.finished_at = Some(now);
     }
 
@@ -6822,6 +6907,9 @@ enum Placing {
 /// `LateInputs::Relay` it stays at its tick while it is less than `reach`
 /// ms behind the match clock (every other game can still take it:
 /// `Game::late_relay_reach`), and is dropped past that.
+///
+/// `horizon`: how far behind the match clock a tick is final for this
+/// placing, [`HORIZON_MS`] for the three settings.
 fn place(
     late_inputs: LateInputs,
     clock: u32,
@@ -6829,8 +6917,9 @@ fn place(
     placed: &VecDeque<(u32, u32)>,
     owner_clock: u32,
     reach: u32,
+    horizon: u32,
 ) -> Placing {
-    let late = time + HORIZON_MS <= clock;
+    let late = time + horizon <= clock;
     if late_inputs != LateInputs::Move {
         let relayed = late_inputs == LateInputs::Relay && clock < time + reach;
         return if late && !relayed {
@@ -6855,7 +6944,7 @@ fn place(
     if !late && !collides && before.is_none_or(|at| at < time) {
         return Placing::Keep;
     }
-    let first = (clock.saturating_sub(HORIZON_MS) / TICK_MS + 1) * TICK_MS + time % TICK_MS;
+    let first = (clock.saturating_sub(horizon) / TICK_MS + 1) * TICK_MS + time % TICK_MS;
     let mut to = first;
     while to <= time || taken(to) || before.is_some_and(|at| to <= at) {
         to += TICK_MS;
@@ -7105,6 +7194,30 @@ fn one_way(peer: &Peer) -> u32 {
     (peer.round_trip / 2).min(RESYNC_ONE_WAY_MAX_MS)
 }
 
+/// How far past its measured clock a resynced client's clock is put, from
+/// its latest round trips ([`ROUND_TRIPS_KEPT`]).
+///
+/// The measured clock is the match clock, half the last round trip and the
+/// lag the pings showed. The game's own clock as it takes the 0xE5 is
+/// further on by what that 0xE5 took longer than half the last round trip,
+/// by the frame the game held it, and by what the lag was off (up to
+/// [`CLOCK_TOLERANCE_MS`] is never corrected). The margin is for that:
+/// [`RESYNC_CLOCK_MARGIN_MIN_MS`] and half of what a slow round trip of
+/// this line (its 90th percentile) takes longer than its shortest, at most
+/// [`RESYNC_CLOCK_MARGIN_MAX_MS`]. A steady line's is 20 to 30 ms, which
+/// the 0xE7 after the resync takes back in a tenth of a second; with 100 ms
+/// for every line that was a third of a second at 0.7 of the game's speed
+/// after every resync (`docs/notes/resync_clock_margin.md`).
+fn resync_clock_margin(round_trips: &VecDeque<u32>) -> u32 {
+    if round_trips.len() < RESYNC_CLOCK_MARGIN_SAMPLES {
+        return RESYNC_CLOCK_MARGIN_MAX_MS;
+    }
+    let mut sorted: Vec<u32> = round_trips.iter().copied().collect();
+    sorted.sort_unstable();
+    let slow = sorted[sorted.len() * 9 / 10 - 1];
+    (RESYNC_CLOCK_MARGIN_MIN_MS + (slow - sorted[0]) / 2).min(RESYNC_CLOCK_MARGIN_MAX_MS)
+}
+
 /// The way to the client for a resynced world's age limit: half its usual
 /// (median) round trip, not capped at [`RESYNC_ONE_WAY_MAX_MS`] as the
 /// clock's [`one_way`] is (with that cap the limit's floor never applied),
@@ -7153,7 +7266,7 @@ impl Answer {
 /// drop or a move then is not settled; after the load it does. A sent
 /// answer is remembered until acked: if the client's resync begins before
 /// it arrives, it goes again after the load.
-fn answer_owner(peer: &mut Peer, mut answer: Answer, now: Instant) {
+fn answer_owner(peer: &mut Peer, mut answer: Answer, clock: u32, now: Instant) {
     if peer.resync_from.is_some() {
         // Its inputs on its new clock are in time: these are mostly the
         // few it made before, come late.
@@ -7162,7 +7275,7 @@ fn answer_owner(peer: &mut Peer, mut answer: Answer, now: Instant) {
         }
         return;
     }
-    answer.serial = send_drop_order(peer, &answer.message, now);
+    answer.serial = send_drop_order(peer, &answer.message, answer.time, clock, now);
     let Some(serial) = answer.serial else {
         return;
     };
@@ -7317,14 +7430,14 @@ fn input_summary(peer: &Peer) -> String {
 /// When a relay for the match time `time`, queued at match clock `clock`,
 /// stops going to a game whose usual round trip is `round_trip` ms
 /// ([`usual_round_trip`]): its last copy must reach the game before the
-/// game's world is [`RELAY_USEFUL_MS`] past the tick, so half a round trip
+/// game's world is [`RELAY_TAKEN_MS`] past the tick, so half a round trip
 /// (50 ms at the least) before that on the match clock, which a live
 /// game's clock keeps to. One copy goes in any case, and the transport
 /// keeps a relay that went for the table's 250 ms from its first send at
 /// least.
 fn relay_deadline(round_trip: u32, clock: u32, time: u32, now: Instant) -> Instant {
     let way = (round_trip / 2).max(50);
-    let left = (time + RELAY_USEFUL_MS).saturating_sub(clock + way).max(50);
+    let left = (time + RELAY_TAKEN_MS).saturating_sub(clock + way).max(50);
     now + Duration::from_millis(u64::from(left))
 }
 
@@ -7359,9 +7472,26 @@ fn send_until(peer: &mut Peer, message: &ServerMessage, until: Instant) -> Optio
     }
 }
 
-/// A drop order for the player's own input, for [`DROP_ORDER_LIFE`].
-fn send_drop_order(peer: &mut Peer, message: &ServerMessage, now: Instant) -> Option<u64> {
-    send_until(peer, message, now + DROP_ORDER_LIFE)
+/// When a drop order for the own input at `time`, queued at match clock
+/// `clock`, stops going to a game whose usual round trip is `round_trip`
+/// ms: its last copy can still reach the game while it has the state
+/// before the tick ([`ANSWER_REACH_MS`] behind its clock, which a live
+/// game keeps to the match clock), half a round trip (50 ms at the least)
+/// before that; and [`DROP_ORDER_LIFE`] from now in any case. Live,
+/// 2026-12-10: an order for an input that a dead line had made 370 to 520
+/// ms late went for 450 ms, and its copies came 450 to 600 ms after the
+/// tick: past the 11 states the game kept then, inside the 21 it keeps.
+fn drop_order_deadline(round_trip: u32, clock: u32, time: u32, now: Instant) -> Instant {
+    let way = (round_trip / 2).max(50);
+    let left = (time + ANSWER_REACH_MS).saturating_sub(clock + way);
+    now + DROP_ORDER_LIFE.max(Duration::from_millis(u64::from(left)))
+}
+
+/// A drop order for the player's own input at `time`, until
+/// [`drop_order_deadline`].
+fn send_drop_order(peer: &mut Peer, message: &ServerMessage, time: u32, clock: u32, now: Instant) -> Option<u64> {
+    let round_trip = usual_round_trip(&peer.round_trips, peer.round_trip);
+    send_until(peer, message, drop_order_deadline(round_trip, clock, time, now))
 }
 
 /// As [`send`], resent until acked whatever the message's own lifetime.
@@ -7481,6 +7611,15 @@ impl Game {
     /// (`reload`).
     pub fn reloads(&self, index: usize) -> u32 {
         self.peers[index].as_ref().map_or(0, |peer| peer.reloads)
+    }
+
+    /// Its inputs against the bound proposed for late inputs: looked at,
+    /// past it, would be moved, would be refused (`late_watch`).
+    pub fn late_measured(&self, index: usize) -> (u32, u32, u32, u32) {
+        self.peers[index].as_ref().map_or((0, 0, 0, 0), |peer| {
+            let tally = &peer.late.tally;
+            (tally.inputs, tally.past, tally.would_move, tally.would_refuse)
+        })
     }
 
     /// How many of its inputs were not relayed for their rotation.
@@ -7636,6 +7775,41 @@ impl Game {
     }
 }
 
+/// The result note of a match's recording (`record.rs`): its result as the
+/// match server gives it to srp, what `backfill` reads back.
+pub(crate) fn result_note(result: &MatchResult) -> serde_json::Value {
+    let players: Vec<serde_json::Value> = result
+        .players
+        .iter()
+        .map(|player| {
+            serde_json::json!({
+                "place": player.place,
+                "account_id": player.account_id,
+                "team": player.team,
+                "entered": player.entered,
+                "present_at_end": player.present_at_end,
+                "left": player.left,
+                "time_in_match_ms": player.time_in_match_ms,
+                "score": player.score,
+                "kills": player.kills,
+                "deaths": player.deaths,
+                "longest_killstreak": player.longest_killstreak,
+            })
+        })
+        .collect();
+    serde_json::json!({
+        "note": "result",
+        "end": format!("{:?}", result.end),
+        "winner": result.winner,
+        "team_points": result.team_points,
+        "duration_ms": result.duration_ms,
+        "played_ms": result.played_ms,
+        "trusted_snapshot_ms": result.trusted_snapshot_ms,
+        "trusted_by": result.trusted_by,
+        "players": players,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -7664,7 +7838,9 @@ mod tests {
 
         // Like 67ea552c generations5..9: no time replies during the
         // retries. A timeout allows each world to go; none is loaded.
-        // The initial clock lead includes the100ms safety margin.
+        // The initial clock lead includes the margin: the most, 100 ms,
+        // for a line that has shown no round trips.
+        game.peers[2].as_mut().unwrap().round_trips.clear();
         let mut leads = Vec::new();
         for attempt in 0..5 {
             let now = began + Duration::from_millis(attempt * 2_000);
@@ -7687,6 +7863,81 @@ mod tests {
     }
 
     #[test]
+    fn a_resync_margin_is_the_spread_of_the_lines_round_trips() {
+        let margin =
+            |round_trips: &[u32]| resync_clock_margin(&round_trips.iter().copied().collect());
+        // Not measured yet: the most.
+        assert_eq!(margin(&[]), 100);
+        assert_eq!(margin(&[40; 7]), 100);
+        // A steady line: the least.
+        assert_eq!(margin(&[40; 8]), 20);
+        assert_eq!(margin(&[40; 32]), 20);
+        // One slow round trip in 32 is not the line's spread ...
+        let mut spiked = [40; 32];
+        spiked[5] = 900;
+        assert_eq!(margin(&spiked), 20);
+        // ... a tenth and more of them slow is: half of what the 90th
+        // percentile takes longer than the shortest.
+        let mut uneven = [40; 32];
+        uneven[..5].fill(100);
+        assert_eq!(margin(&uneven), 50);
+        // Never more than every resync got before.
+        uneven[..5].fill(700);
+        assert_eq!(margin(&uneven), 100);
+    }
+
+    #[test]
+    fn a_resync_puts_a_steady_lines_clock_its_margin_ahead_once() {
+        use crate::v026g::tests::{Bench, MAP_BATTERIES};
+
+        let mut bench = Bench::new(3, MAP_BATTERIES, Settings::default());
+        bench.join_all();
+        let began = bench.now();
+        let game = bench.server.games.get_mut(&bench.match_id).unwrap();
+        let snapshot = game.newest_snapshot().unwrap();
+        game.clock_start = Some((began, 72_310));
+        let peer = game.peers[2].as_mut().unwrap();
+        peer.assigned_clock.forget();
+        peer.lag_ms = Some(3);
+        peer.round_trip = 60;
+        peer.round_trips = [58, 60, 61, 60, 59, 60, 62, 60, 64, 60].into();
+        peer.correction = None;
+        peer.correcting_until = None;
+        peer.clock_offset_pending = None;
+        peer.correction_ends = None;
+        peer.inputs_seen.clear();
+        peer.profiles_seen.clear();
+        peer.lags.clear();
+        // Half the round trip, less the lag of 3 ms, and 20 + (62 - 58) / 2.
+        let mut leads = Vec::new();
+        for attempt in 0..3 {
+            let now = began + Duration::from_millis(attempt * 2_000);
+            let clock = game.clock(now);
+            let world = Snapshot {
+                time: clock - 500,
+                ..snapshot.clone()
+            };
+            game.begin_timing(2, &world, false, now);
+            let peer = game.peers[2].as_mut().unwrap();
+            leads.push(peer.set_times.back().unwrap().start - clock);
+            peer.time_confirmed = true;
+            let later = now + Duration::from_millis(800);
+            game.send_sync(2, world, false, later);
+            game.redo_sync(2, false, "test: world not loaded", later);
+        }
+        assert_eq!(leads, [49; 3]);
+        // Its newest input seen gets the same margin.
+        let peer = game.peers[2].as_mut().unwrap();
+        peer.assigned_clock.forget();
+        peer.inputs_seen.insert(80_000);
+        let now = began + Duration::from_millis(1_000);
+        assert_eq!(
+            game.sync_start(2, snapshot.time, false, game.clock(now), now),
+            80_022
+        );
+    }
+
+    #[test]
     fn assigned_clock_keeps_new_inputs_and_survives_old_replies_until_correction() {
         use crate::v026g::tests::{Bench, MAP_BATTERIES};
 
@@ -7700,6 +7951,8 @@ mod tests {
         peer.assigned_clock.forget();
         peer.lag_ms = Some(0);
         peer.round_trip = 100;
+        // A line that has shown no round trips: the most, 100 ms.
+        peer.round_trips.clear();
         peer.correction = None;
         peer.correcting_until = None;
         peer.clock_offset_pending = None;
@@ -7972,10 +8225,10 @@ mod tests {
         latest.push_back(900);
         let usual = usual_round_trip(&latest, 900);
         assert_eq!(usual, 82);
-        // An input on time (its tick 100 ms behind the match clock): 400
-        // ms less 50, not cut to the one copy of 50 ms.
-        assert_eq!(left(relay_deadline(usual, 10_100, 10_000, now)), 350);
-        assert_eq!(left(relay_deadline(900, 10_100, 10_000, now)), 50);
+        // An input on time (its tick 100 ms behind the match clock): 850
+        // ms less 50, not what one long sample would leave.
+        assert_eq!(left(relay_deadline(usual, 10_100, 10_000, now)), 800);
+        assert_eq!(left(relay_deadline(900, 10_100, 10_000, now)), 400);
         // Before any sample, the last round trip; a slow line all along
         // does shorten it.
         assert_eq!(usual_round_trip(&VecDeque::new(), 120), 120);
@@ -7987,8 +8240,28 @@ mod tests {
                 10_000,
                 now
             )),
-            200
+            650
         );
+        // Past what the game keeps: the one copy.
+        assert_eq!(left(relay_deadline(usual, 11_000, 10_000, now)), 50);
+    }
+
+    #[test]
+    fn a_drop_order_goes_until_its_owners_history_has_passed_the_tick() {
+        let now = Instant::now();
+        let left = |until: Instant| until.duration_since(now).as_millis();
+        // The input of 10 000 ms came 400 ms late on a line of 140 ms: the
+        // game has the state before its tick until 10 950, a way of 70 ms
+        // before that on the match clock.
+        assert_eq!(left(drop_order_deadline(140, 10_400, 10_000, now)), 480);
+        // One refused in time (a bad rotation): the whole reach.
+        assert_eq!(left(drop_order_deadline(140, 10_050, 10_000, now)), 830);
+        // 800 ms late: its history is about to pass the tick on the match
+        // clock, but its clock may be behind: the life an order always has.
+        assert_eq!(left(drop_order_deadline(140, 10_800, 10_000, now)), 450);
+        assert_eq!(left(drop_order_deadline(140, 12_000, 10_000, now)), 450);
+        // A short line counts as 50 ms each way.
+        assert_eq!(left(drop_order_deadline(20, 10_400, 10_000, now)), 500);
     }
 
     #[test]
@@ -8027,17 +8300,17 @@ mod tests {
     fn a_late_input_is_dropped_or_moved_to_the_first_open_tick() {
         let none = VecDeque::new();
         let at = |clock: u32, time: u32, placed: &VecDeque<(u32, u32)>| {
-            place(LateInputs::Move, clock, time, placed, clock, 0)
+            place(LateInputs::Move, clock, time, placed, clock, 0, HORIZON_MS)
         };
         // In time: stays, with either setting.
         assert_eq!(at(1_000, 800, &none), Placing::Keep);
         assert_eq!(
-            place(LateInputs::Discard, 1_000, 800, &none, 1_000, 0),
+            place(LateInputs::Discard, 1_000, 800, &none, 1_000, 0, HORIZON_MS),
             Placing::Keep
         );
         // At 1000 ms the ticks up to 750 are final: 800 is the first open.
         assert_eq!(
-            place(LateInputs::Discard, 1_000, 750, &none, 1_000, 0),
+            place(LateInputs::Discard, 1_000, 750, &none, 1_000, 0, HORIZON_MS),
             Placing::Discard
         );
         assert_eq!(at(1_000, 600, &none), Placing::Move(800));
@@ -8056,11 +8329,11 @@ mod tests {
         // The owner's clock runs behind (just resynced): the open tick is
         // not in its past, where it could still make an input.
         assert_eq!(
-            place(LateInputs::Move, 1_000, 600, &none, 820, 0),
+            place(LateInputs::Move, 1_000, 600, &none, 820, 0, HORIZON_MS),
             Placing::Discard
         );
         assert_eq!(
-            place(LateInputs::Move, 1_000, 600, &none, 850, 0),
+            place(LateInputs::Move, 1_000, 600, &none, 850, 0, HORIZON_MS),
             Placing::Move(800)
         );
         // Too many of its ticks taken: dropped.
@@ -8074,23 +8347,23 @@ mod tests {
         // time, and must not stay there, nor be dropped.
         let moved = VecDeque::from([(600, 800)]);
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &moved, 1_000, 0),
+            place(LateInputs::Move, 1_000, 800, &moved, 1_000, 0, HORIZON_MS),
             Placing::Move(850)
         );
         // Also when the owner's clock is behind, or a later one is in.
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &moved, 700, 0),
+            place(LateInputs::Move, 1_000, 800, &moved, 700, 0, HORIZON_MS),
             Placing::Move(850)
         );
         let chain = VecDeque::from([(600, 800), (850, 850)]);
         assert_eq!(
-            place(LateInputs::Move, 1_000, 800, &chain, 1_000, 0),
+            place(LateInputs::Move, 1_000, 800, &chain, 1_000, 0, HORIZON_MS),
             Placing::Move(900)
         );
         // An input in time that an earlier, moved one went past follows it.
         let past = VecDeque::from([(600, 850)]);
         assert_eq!(
-            place(LateInputs::Move, 1_050, 830, &past, 1_050, 0),
+            place(LateInputs::Move, 1_050, 830, &past, 1_050, 0, HORIZON_MS),
             Placing::Move(880)
         );
     }

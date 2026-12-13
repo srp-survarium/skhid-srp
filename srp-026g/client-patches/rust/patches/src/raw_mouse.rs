@@ -27,11 +27,11 @@
 #![forbid(unsafe_code)]
 
 use crate::vostok::display::CursorSet;
-use crate::vostok::log::{Piece, Piece::*, line};
+use crate::vostok::log::{Piece, Piece::*, line, parts};
 use crate::vostok::mouse_device::Level;
 use crate::vostok::raw_mouse::{
-    Asked, Buttons, Clicks, FOCUS_GAINED, FOCUS_LOST, Focus, Inbox, MatchCursor, MatchView, Motion, Packet, Polled, Rect, Refused, Sample, Target, User32,
-    Window,
+    Asked, Buttons, Clicks, FOCUS_GAINED, FOCUS_LOST, Focus, Inbox, MatchCursor, MatchView, Motion, Named, Packet, Polled, Rect, Refused, Sample, Target,
+    User32, Window,
 };
 use crate::vostok::renderer::get_environment;
 use crate::vostok::{Context, Flow, Lock, NoExit, RawMouseOnActivateExit, RawMouseOnLevelExit, RawMouseOnPollExit, Thread, ThreadBound};
@@ -178,6 +178,43 @@ struct Raw {
     target: Window,
     /// Whether the system lets the mouse be raw input's alone.
     alone: Alone,
+    /// The lines written so far of the state's changes (at most [`STATES`]
+    /// a run).
+    states: u32,
+    /// The game's bytes the log last named, for a line when they change
+    /// with the cursor wanted where it was.
+    view: Option<MatchView>,
+    /// The polls in a row the buttons handed the game were the same and
+    /// not none, for the log.
+    held_for: u32,
+}
+
+/// What a poll's take found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Took {
+    None,
+    /// Packets, after this many polls in a row with none.
+    After { quiet: u32 },
+}
+
+/// Who the mouse's raw input is registered for, as the log names it.
+enum Registered {
+    /// The inbox's window.
+    Ours,
+    Other(Named),
+    Said(&'static str),
+}
+
+impl Registered {
+    fn pieces(&self) -> [&str; 3] {
+        match self {
+            Registered::Ours => ["this patch's window", "", ""],
+            Registered::Other(other) => {
+                ["another window (class ", other.class(), if other.ours() { ", the game's own)" } else { ", another program's)" }]
+            }
+            Registered::Said(text) => [text, "", ""],
+        }
+    }
 }
 
 /// Whether the system lets the mouse's clicks be raw input's alone
@@ -189,6 +226,12 @@ enum Alone {
     Given,
     /// It refused (said once): the clicks stay the system's too for the run.
     Refused,
+}
+
+/// `rect` for the log: `<left>,<top> to <right>,<bottom>`.
+fn edges(rect: Rect) -> [Piece<'static>; 11] {
+    let [left, top, right, bottom] = rect.edges().map(|edge| (Text(if edge < 0 { "-" } else { "" }), Dec(edge.unsigned_abs())));
+    [left.0, left.1, Text(","), top.0, top.1, Text(" to "), right.0, right.1, Text(","), bottom.0, bottom.1]
 }
 
 /// The most lines a run writes of one kind of the cursor's (where it is
@@ -204,6 +247,22 @@ const ODD: u32 = 20;
 /// The polls in a row the system's buttons differ from raw input's before
 /// the log says so: a press between a poll's take and its look is one.
 const APART: u32 = 3;
+
+/// The most lines a run writes of the state's changes: the keyboard focus,
+/// the clip told or freed, whose the clicks are, the game's bytes, a
+/// silence of the mouse and a button held long.
+const STATES: u32 = 200;
+
+/// The polls with the game in front and no packet before the log says so,
+/// and checks who the mouse's raw input is registered for (the logic polls
+/// about 60 times a second: some 5 s).
+const QUIET: u32 = 300;
+
+/// The polls a button is handed the game held, the same, before the log
+/// says so (some 30 s): a release that never came holds it for good, and a
+/// right button held makes every move of the lobby a turn of its camera,
+/// never its cursor's.
+const STUCK: u32 = 1800;
 
 /// Whether the buttons raw input has reported are the ones the system holds,
 /// over the polls with the game in front.
@@ -254,9 +313,41 @@ impl Raw {
 
     /// A line of what should not be, while the run has some left.
     fn odd(&mut self, pieces: &[Piece<'_>]) {
+        self.odd_parts(&[pieces]);
+    }
+
+    fn odd_parts(&mut self, pieces: &[&[Piece<'_>]]) {
         if self.odd < ODD {
             self.odd += 1;
-            line(pieces);
+            parts(pieces);
+        }
+    }
+
+    /// A line of a change of the state, while the run has some left: every
+    /// one, so that a mouse that stops leaves what came before it.
+    fn state(&mut self, pieces: &[Piece<'_>]) {
+        self.state2(pieces, &[]);
+    }
+
+    /// A line of a change of the state, of `pieces` and then `more`.
+    fn state2(&mut self, pieces: &[Piece<'_>], more: &[Piece<'_>]) {
+        if self.states < STATES {
+            self.states += 1;
+            parts(&[&[Text("raw_mouse: state: ")], pieces, more]);
+            if self.states == STATES {
+                line(&[Text("raw_mouse: state: no more lines of the state this run")]);
+            }
+        }
+    }
+
+    /// Who the mouse's raw input is registered for now, for the log.
+    fn registered(&self) -> Registered {
+        match self.user.target() {
+            Target::Window(window) if window == self.target => Registered::Ours,
+            Target::Window(other) => Registered::Other(self.user.named(other)),
+            Target::Focus => Registered::Said("the window with the keyboard focus"),
+            Target::Nobody => Registered::Said("no window: none comes"),
+            Target::Unknown => Registered::Said("a window the system did not tell"),
         }
     }
 
@@ -264,8 +355,11 @@ impl Raw {
     /// alone. On any thread.
     fn share(&mut self) {
         let Cursor::Kept { asked, held, clicks: Clicks::Alone } = self.cursor else { return };
-        if let Err(error) = self.user.register(self.target, Clicks::Shared) {
-            self.odd(&[Text("raw_mouse: RegisterRawInputDevices refused the mouse with the system's messages again, error "), Dec(error)]);
+        match self.user.register(self.target, Clicks::Shared) {
+            Ok(()) => self.state(&[Text("the mouse's clicks the system's too (flags 0)")]),
+            Err(error) => {
+                self.odd(&[Text("raw_mouse: RegisterRawInputDevices refused the mouse with the system's messages again, error "), Dec(error)])
+            }
         }
         self.cursor = Cursor::Kept { asked, held, clicks: Clicks::Shared };
     }
@@ -291,34 +385,24 @@ impl Raw {
                 {
                     self.note(&[Text("raw_mouse: the system lost the clip: told again")]);
                 }
+                self.state2(&[Text("the cursor kept in ")], &edges(asked));
                 match user.clip() {
                     Some(held) if held.made_of(asked) => Cursor::Kept { asked, held, clicks: Clicks::Shared },
                     made => {
                         if made != self.strange
                             && let Some(made) = made
                         {
-                            let [left, top, right, bottom] = made.edges().map(|edge| (Text(if edge < 0 { "-" } else { "" }), Dec(edge.unsigned_abs())));
-                            self.odd(&[
-                                Text("raw_mouse: the system took the cursor's clip and holds another rectangle: "),
-                                left.0,
-                                left.1,
-                                Text(","),
-                                top.0,
-                                top.1,
-                                Text(" to "),
-                                right.0,
-                                right.1,
-                                Text(","),
-                                bottom.0,
-                                bottom.1,
-                            ]);
+                            self.odd_parts(&[&[Text("raw_mouse: the system took the cursor's clip and holds another rectangle: ")], &edges(made)]);
                         }
                         self.strange = made;
                         Cursor::Free
                     }
                 }
             }
-            Some(Clip::Off) if user.confine(None) => Cursor::Free,
+            Some(Clip::Off) if user.confine(None) => {
+                self.state(&[Text("the cursor freed")]);
+                Cursor::Free
+            }
             Some(Clip::To(_) | Clip::Off) => was,
             None if wanted.is_none() => Cursor::Free,
             None => was,
@@ -338,6 +422,7 @@ impl Raw {
                     }
                     self.alone = Alone::Given;
                     self.cursor = Cursor::Kept { asked, held, clicks: Clicks::Alone };
+                    self.state(&[Text("the mouse's clicks raw input's alone (RIDEV_NOLEGACY | RIDEV_CAPTUREMOUSE)")]);
                 }
                 Err(error) => {
                     self.alone = Alone::Refused;
@@ -364,8 +449,23 @@ impl Raw {
     }
 
     /// A line when where the cursor is wanted changed, with what made it.
+    /// A state line when only the game's bytes changed.
     fn tell(&mut self, wanted: Wanted, view: Option<MatchView>) {
+        let viewed = self.view;
+        self.view = view.or(viewed);
         if self.wanted == Some(wanted) {
+            if let Some(view) = view
+                && viewed != Some(view)
+            {
+                self.state(&[
+                    Text("the game's bytes now world active "),
+                    Dec(view.active.into()),
+                    Text(", hud cursor "),
+                    Dec(view.hud.into()),
+                    Text(", menu "),
+                    Dec(view.menu.into()),
+                ]);
+            }
             return;
         }
         self.wanted = Some(wanted);
@@ -442,10 +542,11 @@ impl Raw {
         true
     }
 
-    /// Takes the packets that have come into `pending`. False on another
-    /// thread than the inbox's, which cannot take them.
-    fn take(&mut self, thread: &Thread) -> bool {
-        let Some(inbox) = self.inbox.get(thread) else { return false };
+    /// Takes the packets that have come into `pending`: the polls in a row
+    /// with none before these, if any came. None on another thread than the
+    /// inbox's, which cannot take them.
+    fn take(&mut self, thread: &Thread) -> Option<Took> {
+        let inbox = self.inbox.get(thread)?;
         let (mut pending, mut packets) = (self.pending, 0u32);
         inbox.take(|packet| {
             pending = pending.with(packet);
@@ -455,9 +556,47 @@ impl Raw {
             line(&[Text("raw_mouse: the first packet of the mouse")]);
         }
         self.packets = self.packets.saturating_add(packets);
-        self.quiet = if packets == 0 { self.quiet.saturating_add(1) } else { 0 };
+        let quiet = self.quiet;
+        self.quiet = if packets == 0 { quiet.saturating_add(1) } else { 0 };
         self.pending = pending;
-        true
+        Some(if packets == 0 { Took::None } else { Took::After { quiet } })
+    }
+
+    /// At a poll with the game in front: a silence of the mouse of
+    /// [`QUIET`] polls is said once, with who its raw input is registered
+    /// for, and the registration made the inbox's again when it is not (a
+    /// process has one a device kind: another module's takes the packets
+    /// away); the packets' coming back after it is said too.
+    fn hear(&mut self, took: Took) {
+        if let Took::After { quiet } = took
+            && quiet >= QUIET
+        {
+            self.state(&[Text("packets again after "), Dec(quiet), Text(" polls with none")]);
+        }
+        if self.quiet != QUIET {
+            return;
+        }
+        let registered = self.registered();
+        let [first, second, third] = registered.pieces();
+        self.state(&[
+            Text("no packet for "),
+            Dec(QUIET),
+            Text(" polls with the game in front; the mouse's raw input is registered for "),
+            Text(first),
+            Text(second),
+            Text(third),
+        ]);
+        if let Registered::Ours = registered {
+            return;
+        }
+        let clicks = match self.cursor {
+            Cursor::Kept { clicks, .. } => clicks,
+            Cursor::Free => Clicks::Shared,
+        };
+        match self.user.register(self.target, clicks) {
+            Ok(()) => self.state(&[Text("the mouse's raw input registered for this patch's window again")]),
+            Err(error) => self.odd(&[Text("raw_mouse: RegisterRawInputDevices refused the mouse for this patch's window again, error "), Dec(error)]),
+        }
     }
 
     /// At a poll with the game in front: the buttons raw input has reported
@@ -472,20 +611,8 @@ impl Raw {
         if self.buttons != Agreement::Apart(APART) {
             return;
         }
-        let target = self.user.target();
-        let other = match target {
-            Target::Window(other) if other != self.target => Some(self.user.named(other)),
-            Target::Window(_) | Target::Nobody | Target::Focus | Target::Unknown => None,
-        };
-        let [first, second, third] = match (target, &other) {
-            (Target::Window(_), Some(other)) => {
-                ["another window (class ", other.class(), if other.ours() { ", the game's own)" } else { ", another program's)" }]
-            }
-            (Target::Window(_), None) => ["this patch's window", "", ""],
-            (Target::Focus, _) => ["the window with the keyboard focus", "", ""],
-            (Target::Nobody, _) => ["no window: none comes", "", ""],
-            (Target::Unknown, _) => ["a window the system did not tell", "", ""],
-        };
+        let registered = self.registered();
+        let [first, second, third] = registered.pieces();
         self.odd(&[
             Text("raw_mouse: the system holds the mouse's buttons "),
             Hex(system.bits().into()),
@@ -562,6 +689,9 @@ impl Source {
                         strange: None,
                         target,
                         alone: Alone::Unasked,
+                        states: 0,
+                        view: None,
+                        held_for: 0,
                     })
                 }
                 Some((_, Err(Refused::Window(error)))) => {
@@ -593,27 +723,34 @@ impl Source {
     /// another thread than the inbox's (the engine polls where it asks).
     fn polled(&mut self, thread: &Thread, window: Window, level: Level) -> Option<Sample> {
         let device = self.device(thread, window)?;
-        if !device.take(thread) {
+        let Some(took) = device.take(thread) else {
             device.keep(None, Clicks::Shared);
             line(&[Text("raw_mouse: polled on another thread than raw input was asked on: the mouse is DirectInput's")]);
             *self = Source::DirectInput;
             return None;
-        }
+        };
         // a button's release goes to the window in front: none stays held
         if !device.hold(thread, window, level) {
             device.pending = Pending::NONE;
             device.buttons = Agreement::Unsettled;
-        } else if let Cursor::Kept { clicks: Clicks::Alone, .. } = device.cursor {
-            // the system does not see the buttons of a mouse that is raw input's alone
-            device.buttons = Agreement::Unsettled;
         } else {
-            device.compare();
+            device.hear(took);
+            if let Cursor::Kept { clicks: Clicks::Alone, .. } = device.cursor {
+                // the system does not see the buttons of a mouse that is raw input's alone
+                device.buttons = Agreement::Unsettled;
+            } else {
+                device.compare();
+            }
         }
         let (pending, sample) = device.pending.polled();
         device.pending = pending;
         // a button held while a match's cursor is shown is a click or a drag of the camera
         if sample.held != device.handed && device.wanted == Some(Wanted::Confined) {
             device.chat(&[Text("raw_mouse: the buttons held with a match's cursor shown "), Hex(sample.held.bits().into())]);
+        }
+        device.held_for = if sample.held != Buttons::NONE && sample.held == device.handed { device.held_for.saturating_add(1) } else { 0 };
+        if device.held_for == STUCK {
+            device.state(&[Text("the buttons "), Hex(sample.held.bits().into()), Text(" handed the game held for "), Dec(STUCK), Text(" polls")]);
         }
         device.handed = sample.held;
         Some(sample)
@@ -691,6 +828,10 @@ pub fn on_message(ctx: &mut Context<'_>) -> Flow<NoExit> {
     if let Some(focus) = Focus::at(ctx) {
         MOUSE.with(ctx.thread(), |mouse| {
             if let Source::Raw(device) = mouse {
+                device.state(&[Text(match focus {
+                    Focus::Lost => "the game's window lost the keyboard focus (WM_KILLFOCUS)",
+                    Focus::Gained => "the game's window got the keyboard focus (WM_SETFOCUS)",
+                })]);
                 if focus == Focus::Lost {
                     device.keep(None, Clicks::Shared);
                 }

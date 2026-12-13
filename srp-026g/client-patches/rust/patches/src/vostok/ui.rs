@@ -498,3 +498,250 @@ impl Movie<'_> {
         self.invoke(method, &mut arguments)
     }
 }
+
+/// A GFx type's own bits (`kind & 8Fh`, Scaleform::GFx::Value's ValueType; the AS3 object
+/// interface's release switches on them, 0x78E617): an array, a display object.
+const GFX_TYPE: u32 = 0x8F;
+const GFX_ARRAY: u32 = 9;
+const GFX_DISPLAY_OBJECT: u32 = 0x0A;
+
+/// A GFx value an AS3 movie gave us (GetVariable, GetElement): an object it keeps a reference
+/// to for us, given back when this is dropped, so none outlives the hook that asked for it.
+struct Held<'m> {
+    room: raw::GfxValueStorage,
+    movie: PhantomData<&'m Thread>,
+}
+
+impl<'m> Held<'m> {
+    fn empty() -> Held<'m> {
+        Held { room: raw::GfxValueStorage::zeroed(), movie: PhantomData }
+    }
+
+    /// Its type's own bits.
+    fn kind(&mut self) -> u32 {
+        // SAFETY: our own value; Scaleform wrote it whole or left it zeroed.
+        unsafe { *self.room.handle().kind() & GFX_TYPE }
+    }
+
+    /// The AS3 object interface and the object, when this is an AS3 movie's object.
+    fn as3(&mut self) -> Option<(raw::GfxObjectInterface, raw::GfxObject)> {
+        let value = self.room.handle();
+        // SAFETY: our own value, as `kind`; the interface, when there is one, is the movie's,
+        // alive while the movie is.
+        unsafe {
+            let interface = value.interface()?;
+            (*interface.vtable() == raw::image::AS3_OBJECT_INTERFACE).then_some(())?;
+            Some((interface, value.object()?))
+        }
+    }
+}
+
+impl Drop for Held<'_> {
+    fn drop(&mut self) {
+        let value = self.room.handle();
+        // SAFETY: our own value; a managed one holds a reference of an AS3 movie's object
+        // (every value here comes from an AS3 movie: `as3` refuses others), which its interface's
+        // ObjectRelease (0x78E610) gives back, as the game does for its own (0x23B1E8).
+        unsafe {
+            if *value.kind() & GFX_MANAGED == 0 {
+                return;
+            }
+            let Some(interface) = value.interface() else { return };
+            if *interface.vtable() == raw::image::AS3_OBJECT_INTERFACE {
+                raw::engine_gfx_release(Some(interface), Some(value), value.object());
+            }
+        }
+    }
+}
+
+/// An array of an AS3 movie's, for the hook that got it ([`Movie::array`]).
+pub struct GfxArray<'m> {
+    held: Held<'m>,
+}
+
+/// An element of a [`GfxArray`].
+pub enum Element<'m> {
+    /// None at that index (undefined or null).
+    Missing,
+    DisplayObject(DisplayObject<'m>),
+    /// Something else, or an index the array refused.
+    Other,
+}
+
+impl<'m> GfxArray<'m> {
+    /// The element at `index`.
+    pub fn element(&mut self, index: u32) -> Element<'m> {
+        let Some((interface, array)) = self.held.as3() else { return Element::Other };
+        let mut element = Held::empty();
+        let value = element.room.handle();
+        // SAFETY: the array is the live AS3 movie's (held); GetElement (0x7CC9D0) writes our
+        // zeroed value, which it releases first only when managed.
+        let found = unsafe { raw::engine_gfx_get_element(Some(interface), Some(array), index, Some(value)) } != 0;
+        match element.kind() {
+            _ if !found => Element::Other,
+            0 | 1 => Element::Missing,
+            GFX_DISPLAY_OBJECT => Element::DisplayObject(DisplayObject { held: element }),
+            _ => Element::Other,
+        }
+    }
+}
+
+/// A display object of an AS3 movie's, for the hook that got it: its members read and set as
+/// the movie's own code would (the property's getter or setter runs; no ActionScript of ours).
+pub struct DisplayObject<'m> {
+    held: Held<'m>,
+}
+
+impl DisplayObject<'_> {
+    /// Its member `name` when it is a Number (GetMember 0x7CB8A0).
+    pub fn number(&mut self, name: &CStr) -> Option<f64> {
+        let (interface, object) = self.held.as3()?;
+        let mut room = Held::empty();
+        let value = room.room.handle();
+        // SAFETY: the object is the live AS3 movie's (held); GetMember writes our zeroed value;
+        // a Number is its type 5 and an f64 in its two words.
+        unsafe {
+            if raw::engine_gfx_get_member(Some(interface), Some(object), name.as_ptr().cast(), Some(value), 1) == 0 {
+                return None;
+            }
+            (room.kind() == GFX_NUMBER)
+                .then(|| f64::from_bits(u64::from(*value.value_high()) << 32 | u64::from(*value.value())))
+        }
+    }
+
+    /// Its member `name` set to the Number `value` (SetMember 0x7C6A20); whether it was.
+    pub fn set_number(&mut self, name: &CStr, value: f64) -> bool {
+        let Some((interface, object)) = self.held.as3() else { return false };
+        let mut room = raw::GfxValueStorage::zeroed();
+        let given = room.handle();
+        let bits = value.to_bits();
+        // SAFETY: the object is the live AS3 movie's (held); the value ours, a Number: its type
+        // and the f64's two words.
+        unsafe {
+            *given.kind() = GFX_NUMBER;
+            *given.value() = bits as u32;
+            *given.value_high() = (bits >> 32) as u32;
+            raw::engine_gfx_set_member(Some(interface), Some(object), name.as_ptr().cast(), Some(given), 1) != 0
+        }
+    }
+}
+
+impl Movie<'_> {
+    /// The array at `path` of this movie (GetVariable 0x511520: "root.<member>..."), when it is one.
+    pub fn array(&self, path: &CStr) -> Option<GfxArray<'_>> {
+        let mut held = Held::empty();
+        let value = held.room.handle();
+        // SAFETY: a live movie on the hook's thread; GetVariable writes our zeroed value; the
+        // path a C string.
+        let found = unsafe { raw::engine_movie_get_variable(Some(self.this), Some(value), path.as_ptr().cast()) } != 0;
+        (found && held.kind() == GFX_ARRAY && held.as3().is_some()).then_some(GfxArray { held })
+    }
+}
+
+/// The icon ids the hud's table has rows for (update_player_icons' flush counts to 67h, 0x23B197).
+pub const ICON_ROWS: u8 = 0x67;
+
+/// What changed in an icon's row since the movie was last sent it (the row's dirty byte, +15h).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct IconChanges(u8);
+
+impl IconChanges {
+    /// x, y and the scale (set_icon_position 0x23C050).
+    pub const PLACE: IconChanges = IconChanges(0x01);
+    pub const RGB: IconChanges = IconChanges(0x04);
+    pub const ALPHA: IconChanges = IconChanges(0x08);
+    pub const VISIBLE: IconChanges = IconChanges(0x10);
+    pub const NAME_VISIBLE: IconChanges = IconChanges(0x20);
+    pub const CARRIER: IconChanges = IconChanges(0x40);
+
+    pub const fn new(bits: u8) -> IconChanges {
+        IconChanges(bits)
+    }
+
+    pub fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+
+    pub fn contains(self, other: IconChanges) -> bool {
+        self.0 & other.0 == other.0
+    }
+
+    pub const fn union(self, other: IconChanges) -> IconChanges {
+        IconChanges(self.0 | other.0)
+    }
+
+    /// Whether every change is one of `allowed`'s.
+    pub fn within(self, allowed: IconChanges) -> bool {
+        self.0 & !allowed.0 == 0
+    }
+}
+
+/// An icon's row as the game keeps it for the movie, read once.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct IconRowState {
+    /// The movie has the icon (create_hud_icon made it).
+    pub in_use: bool,
+    pub changes: IconChanges,
+    pub x: f32,
+    pub y: f32,
+    /// The scale by the distance, the movie's `z`.
+    pub scale: f32,
+    pub alpha: u8,
+}
+
+/// One row of the hud's icon table (+374h), at `player_icons.flush`.
+pub struct IconRow<'t> {
+    id: u8,
+    this: raw::IconRow,
+    thread: PhantomData<&'t Thread>,
+}
+
+impl IconRow<'_> {
+    /// The icon's id: the movie's, a player's place below 25h, then the match's objects.
+    pub fn id(&self) -> u8 {
+        self.id
+    }
+
+    pub fn read(&self) -> IconRowState {
+        // SAFETY: a row of the live hud's table, on its thread (`GameWorldUi::icon_rows`).
+        unsafe {
+            IconRowState {
+                in_use: read(self.this.in_use()) != 0,
+                changes: IconChanges(read(self.this.dirty())),
+                x: read(self.this.x()),
+                y: read(self.this.y()),
+                scale: read(self.this.scale()),
+                alpha: read(self.this.alpha()),
+            }
+        }
+    }
+
+    /// The row's changes are the movie's now: its dirty byte zeroed, as the game's flush does
+    /// for a row it sent (0x23B12B), so the flush sends it no more.
+    pub fn sent(&mut self) {
+        // SAFETY: as `read`; the game's own write after a send.
+        unsafe { self.this.dirty().write(0) }
+    }
+}
+
+impl<'t> GameWorldUi<'t> {
+    /// At `player_icons.flush` (update_player_icons about to send its changed rows).
+    pub fn at_icons_flush(ctx: &'t Context<'_>) -> Option<GameWorldUi<'t>> {
+        // SAFETY: the context is this site's: ESI update_player_icons' ui, alive while it runs
+        // on the game's thread.
+        let this = unsafe { raw::site::player_icons_flush::ui(ctx) }?;
+        Some(GameWorldUi { this, thread: PhantomData })
+    }
+
+    /// Its icon table's rows, in id order (the flush's).
+    pub fn icon_rows(&self) -> impl Iterator<Item = IconRow<'t>> + use<'t> {
+        // SAFETY: the live hud's table of ICON_ROWS rows (the flush's bound).
+        let first = unsafe { self.this.icon_rows() };
+        (0..ICON_ROWS).map(move |id| IconRow {
+            id,
+            // SAFETY: as above: `id` is below the table's count.
+            this: unsafe { first.at(usize::from(id)) },
+            thread: PhantomData,
+        })
+    }
+}

@@ -11,65 +11,76 @@
 # row's property by the card's text of it or by its English words (`words` and `name`, whatever the
 # game's language), and the search tip lists the first of them for each row some item has, in this
 # order. So a new row is in the search as it is.
-list	prop:int	name:String	words:String
-lines	20	Ammo bags	ammo bags pouches ammunition
-lines	10	Item slots	slot item slots device
-lines	117	Pocket capacity	pocket capacity pockets
-lines	9	Artifact container	artifact artefact container
-lines	106	Weight limit	carry weight limit
-lines	105	Movement speed	movement speed move
-lines	180	Movement while aiming	aiming movement move speed
-lines	181	Crouch-walk speed	crouch walk speed
-lines	182	Backpedal speed	backpedal backward back speed
-lines	184	Quiet steps	quiet steps silent footsteps
-lines	116	Energy costs	energy costs stamina
-lines	189	Energy costs	energy costs stamina
-lines	104	Stamina regeneration	stamina regeneration regen energy
-lines	103	Regeneration	regen regeneration health
-lines	179	Slow from bullets	slow stopping stagger bullets
-lines	183	Explosion damage	blast explosion damage
-lines	186	Back armor	back armor armour protection backpack
-lines	101	Dispersion off the hip	hip dispersion spread accuracy
-lines	102	Aiming speed	aim aiming speed
-lines	114	Reload speed	reload speed
-lines	191	Chambering speed	chambering chamber bolt pump speed
-lines	185	Grenade throw time	grenade throw time
-lines	188	Ammo crate refill time	ammo crate refill resupply box ammunition reload time
-lines	115	Weapon recoil	recoil weapon
-lines	108	Collection time	collection time
-lines	127	Experience	xp experience received exp
-lines	128	Reputation: Scavengers	rep scavengers reputation
-lines	129	Reputation: Black Market	rep black market reputation
-lines	125	Sight sway	sway sight breath
-lines	124	Respawn time	respawn time
-lines	173	Artifact recharge	recharge artifact artefact time
-lines	171	Regeneration delay	delay regeneration regen
-lines	172	Regeneration limit	limit regeneration regen
-lines	175	Melee knockback	knockback melee stock
-lines	178	Artifact wear per activation	wear artifact artefact
-lines	126	Silver	silver received money
-lines	130	Reputation: Renaissance Army	rep renaissance army reputation
-lines	131	Reputation: Fringe Settlers	rep fringe settlers reputation
-lines	15	Weight	weight
-lines	6	Armor	armor armour protection
-lines	8	Isolation	isolation insulation
-lines	11	Oxygen capacity	oxygen capacity air
-lines	1	Damage	damage dmg
-lines	3	Armor penetration	penetration armor armour piercing
-lines	4	Rate of fire	rpm rate fire firerate
-lines	2	Dispersion	spread dispersion accuracy
-lines	24	Distance	range distance
-lines	118	Weapon reload speed	reload speed
-lines	119	Chambering time	chambering time bolt
-lines	109	Anomaly damage	anomaly damage
-lines	12	Healing	healing
-lines	13	Disinfection	disinfect
-lines	17	Pain threshold	pain threshold
-lines	107	Pain threshold	pain threshold
-lines	18	Duration	duration
-lines	19	Activation	activation
-lines	23	Explosion radius	explosion radius
-lines	113	Explosion radius	explosion radius
-lines	112	Device damage	device damage
-lines	110	Use speed	use speed
-lines	111	Success probability	success probability chance
+# group: the property's kind (survarium.constants.BonusGroup, whose order it names): the Possible
+# modifiers panel shows its rows a group at a time, in the rows' order within one
+# (docs/notes/possible-bonuses.md); the cards keep the rows' order. A row without one, or of a name
+# BonusGroup lacks, fails the lobby's build.
+# tip: what a line of the property does in play, a dictionary text of a few words (all 12
+# languages): an item card's line shows it on hover (ModificationRolls.explain; built-in-bonuses.md,
+# "What a line does").
+list	prop:int	name:String	words:String	group:survarium.constants.BonusGroup	tip:String
+lines	20	Ammo bags	ammo bags pouches ammunition	AMMO_BAGS	st_srp_bonus_tip_ammo_bags
+lines	10	Item slots	slot item slots device	WEIGHT	st_srp_bonus_tip_item_slots
+lines	117	Pocket capacity	pocket capacity pockets	WEIGHT	st_srp_bonus_tip_pocket_capacity
+lines	9	Artifact container	artifact artefact container	ARTIFACTS	st_srp_bonus_tip_artifact_container
+lines	106	Weight limit	carry weight limit	WEIGHT	st_srp_bonus_tip_weight_limit
+lines	105	Movement speed	movement speed move	SPEED	st_srp_bonus_tip_movement
+lines	180	Movement while aiming	aiming movement move speed	SPEED	st_srp_bonus_tip_aim_movement
+lines	181	Crouch-walk speed	crouch walk speed	SPEED	st_srp_bonus_tip_crouch_speed
+lines	182	Backpedal speed	backpedal backward back speed	SPEED	st_srp_bonus_tip_backpedal
+lines	184	Quiet steps	quiet steps silent footsteps	SPEED	st_srp_bonus_tip_quiet_steps
+lines	116	Energy costs	energy costs stamina	REGEN	st_srp_bonus_tip_energy_costs
+lines	189	Energy costs	energy costs stamina	REGEN	st_srp_bonus_tip_energy_costs
+lines	104	Stamina regeneration	stamina regeneration regen energy	REGEN	st_srp_bonus_tip_stamina_regen
+lines	103	Regeneration	regen regeneration health	REGEN	st_srp_bonus_tip_regeneration
+lines	179	Slow from bullets	slow stopping stagger bullets	SPEED	st_srp_bonus_tip_hit_slow
+lines	193	Stamina loss from hits	stamina loss hits energy	REGEN	st_srp_bonus_tip_stamina_hit_loss
+lines	183	Explosion damage	blast explosion damage	ARMOR	st_srp_bonus_tip_blast
+lines	186	Back armor	back armor armour protection backpack	ARMOR	st_srp_bonus_tip_back_armor
+lines	101	Dispersion off the hip	hip dispersion spread accuracy	ACCURACY	st_srp_bonus_tip_hip_dispersion
+lines	102	Aiming speed	aim aiming speed	ACCURACY	st_srp_bonus_tip_aiming_speed
+lines	114	Reload speed	reload speed	HANDLING	st_srp_bonus_tip_reload
+lines	191	Chambering speed	chambering chamber bolt pump speed	HANDLING	st_srp_bonus_tip_chamber_speed
+lines	185	Grenade throw time	grenade throw time	HANDLING	st_srp_bonus_tip_grenade_throw
+lines	188	Ammo crate refill time	ammo crate refill resupply box ammunition reload time	HANDLING	st_srp_bonus_tip_crate_refill
+lines	115	Weapon recoil	recoil weapon	ACCURACY	st_srp_bonus_tip_recoil
+lines	108	Collection time	collection time	ARTIFACTS	st_srp_bonus_tip_collection
+lines	127	Experience	xp experience received exp	BOOSTERS	st_srp_bonus_tip_experience
+lines	128	Reputation: Scavengers	rep scavengers reputation	BOOSTERS	st_srp_bonus_tip_reputation
+lines	129	Reputation: Black Market	rep black market reputation	BOOSTERS	st_srp_bonus_tip_reputation
+lines	125	Sight sway	sway sight breath	ACCURACY	st_srp_bonus_tip_sway
+lines	124	Respawn time	respawn time	REGEN	st_srp_bonus_tip_respawn
+lines	173	Artifact recharge	recharge artifact artefact time	ARTIFACTS	st_srp_bonus_tip_artifact_recharge
+lines	171	Regeneration delay	delay regeneration regen	REGEN	st_srp_bonus_tip_regen_delay
+lines	172	Regeneration limit	limit regeneration regen	REGEN	st_srp_bonus_tip_regen_limit
+lines	175	Melee knockback	knockback melee stock	DAMAGE	st_srp_bonus_tip_knockback
+lines	178	Artifact wear per activation	wear artifact artefact	ARTIFACTS	st_srp_bonus_tip_artifact_wear
+lines	190	Artifact power restored per 15 s	restore restored restoration artifact artefact power	ARTIFACTS	st_srp_bonus_tip_artifact_restore
+lines	126	Silver	silver received money	BOOSTERS	st_srp_bonus_tip_silver
+lines	130	Reputation: Renaissance Army	rep renaissance army reputation	BOOSTERS	st_srp_bonus_tip_reputation
+lines	131	Reputation: Fringe Settlers	rep fringe settlers reputation	BOOSTERS	st_srp_bonus_tip_reputation
+lines	15	Weight	weight	WEIGHT	st_srp_bonus_tip_weight
+lines	6	Armor	armor armour protection	ARMOR	st_srp_bonus_tip_armor
+lines	8	Isolation	isolation insulation	ARMOR	st_srp_bonus_tip_isolation
+lines	11	Oxygen capacity	oxygen capacity air	ARMOR	st_srp_bonus_tip_oxygen
+lines	1	Damage	damage dmg	DAMAGE	st_srp_bonus_tip_damage
+lines	3	Armor penetration	penetration armor armour piercing	DAMAGE	st_srp_bonus_tip_penetration
+lines	132	Stopping power	stopping power slow stagger	DAMAGE	st_srp_bonus_tip_stopping_power
+lines	192	Wall penetration	wall penetration pierce walls	DAMAGE	st_srp_bonus_tip_wall_pierce
+lines	4	Rate of fire	rpm rate fire firerate	DAMAGE	st_srp_bonus_tip_rate_of_fire
+lines	2	Dispersion	spread dispersion accuracy	ACCURACY	st_srp_bonus_tip_dispersion
+lines	24	Distance	range distance	DISTANCE	st_srp_bonus_tip_distance
+lines	118	Weapon reload speed	reload speed	HANDLING	st_srp_bonus_tip_reload
+lines	119	Chambering time	chambering time bolt	HANDLING	st_srp_bonus_tip_chambering_time
+lines	109	Anomaly damage	anomaly damage	ARMOR	st_srp_bonus_tip_anomaly_damage
+lines	12	Healing	healing	REGEN	st_srp_bonus_tip_healing
+lines	13	Disinfection	disinfect	REGEN	st_srp_bonus_tip_disinfection
+lines	17	Pain threshold	pain threshold	REGEN	st_srp_bonus_tip_pain
+lines	107	Pain threshold	pain threshold	REGEN	st_srp_bonus_tip_pain
+lines	18	Duration	duration	DEVICES	st_srp_bonus_tip_duration
+lines	19	Activation	activation	DEVICES	st_srp_bonus_tip_activation
+lines	23	Explosion radius	explosion radius	DEVICES	st_srp_bonus_tip_blast_radius
+lines	113	Explosion radius	explosion radius	DEVICES	st_srp_bonus_tip_blast_radius
+lines	112	Device damage	device damage	DEVICES	st_srp_bonus_tip_device_damage
+lines	110	Use speed	use speed	DEVICES	st_srp_bonus_tip_device_use
+lines	111	Success probability	success probability chance	DEVICES	st_srp_bonus_tip_device_success

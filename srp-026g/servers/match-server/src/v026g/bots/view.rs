@@ -86,55 +86,11 @@ const EYE_CROUCHED_PITCH_M: f32 = 0.22;
 /// class: 24 rows under 0.1 m/s sit at 1.04, those at 0.1-0.5 m/s at 1.11).
 const EYE_STILL_MPS: f32 = 0.1;
 
-/// The heights before the measurement (GUESS from the capsule: 1.8 m
-/// standing, 1.1 m crouched), kept for the off switch
-/// (`CombatTuning::live_eye`).
-const EYE_GUESSED_STANDING_M: f32 = 1.6;
-const EYE_GUESSED_CROUCHED_M: f32 = 0.95;
-
-thread_local! {
-    static LIVE_EYE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
-    static USE_RAY: std::cell::Cell<f32> = const { std::cell::Cell::new(mapdata::stands::USE_RAY_M) };
-}
-
-/// The length of the client's use ray the bots count with
-/// (`SenseTuning::use_ray_m`: the stands, a take's reach, the belief about a use's
-/// ray). `Bots` sets it for its thread at each call; 2.0 by default, the client runs
-/// with 1.80.
-pub fn use_ray_m() -> f32 {
-    USE_RAY.with(|m| m.get())
-}
-
-/// Sets [`use_ray_m`] for this thread.
-pub fn set_use_ray_m(m: f32) {
-    USE_RAY.with(|cell| cell.set(m));
-}
-
-/// Whether the eye is the game's ([`eye_height`], the stand ranges, the
-/// look's re-look, the stand-in's shot order) or the old one (the off
-/// switch of the fix, `CombatTuning::live_eye`). `Bots` sets it for its
-/// thread at each call; on by default.
-pub fn live_eye() -> bool {
-    LIVE_EYE.with(|on| on.get())
-}
-
-/// Sets [`live_eye`] for this thread.
-pub fn set_live_eye(on: bool) {
-    LIVE_EYE.with(|cell| cell.set(on));
-}
-
 /// The height of the eyes (the bullet's origin) over the feet: `crouched`
 /// or standing, at `speed` (m/s, ground) with the view at `pitch` (radians,
 /// up is positive). The one place the crate gets an eye from: a body's own
 /// ([`PlaceView::eye`]), a target's head in a sight test, a cover spot's.
 pub fn eye_height(crouched: bool, speed: f32, pitch: f32) -> f32 {
-    if !live_eye() {
-        return if crouched {
-            EYE_GUESSED_CROUCHED_M
-        } else {
-            EYE_GUESSED_STANDING_M
-        };
-    }
     let sin = pitch.sin();
     if !crouched {
         EYE_STANDING_M + EYE_STANDING_PITCH_M * sin
@@ -542,15 +498,15 @@ struct UsePress {
 }
 
 impl UsePress {
-    /// How far the use's ray passes `point`, metres.
-    fn miss(&self, point: Vec3) -> f32 {
-        let along = (point - self.eye).dot(self.dir).clamp(0.0, use_ray_m());
+    /// How far the use's ray, `ray_m` long, passes `point`, metres.
+    fn miss(&self, point: Vec3, ray_m: f32) -> f32 {
+        let along = (point - self.eye).dot(self.dir).clamp(0.0, ray_m);
         (self.eye + self.dir * along - point).length()
     }
 
-    /// Whether `point` lies past the end of the use's ray: its length ([`use_ray_m`]) decides the miss.
-    fn ends_short_of(&self, point: Vec3) -> bool {
-        (point - self.eye).dot(self.dir) > use_ray_m()
+    /// Whether `point` lies past the end of the use's ray: its length (`ray_m`) decides the miss.
+    fn ends_short_of(&self, point: Vec3, ray_m: f32) -> bool {
+        (point - self.eye).dot(self.dir) > ray_m
     }
 }
 
@@ -715,6 +671,10 @@ pub struct Tracker {
     walker: Option<Arc<RayTree>>,
     /// What the sprint-sound rule and the use ray did, by team (a carrier guess reads them through `&self`).
     activity: std::cell::Cell<[SenseActivity; 2]>,
+    /// The length of the client's use ray the carrier guess counts a use press with, metres: the match-wide
+    /// `SenseTuning::use_ray_m` ([`Self::with_use_ray_m`], `Bots::new_with`); [`mapdata::stands::USE_RAY_M`] for a
+    /// tracker given none (tests).
+    use_ray_m: f32,
     /// The bench only: by place, a bot seen as a human is, its body known
     /// this many ms before the clock (his ping and the input's way) and
     /// reckoned on from there to the clock ([`BodyTrack::seen_late`]). The
@@ -809,7 +769,14 @@ impl Tracker {
             #[cfg(test)]
             human_at_calls: Default::default(),
             walker: None,
+            use_ray_m: mapdata::stands::USE_RAY_M,
         }
+    }
+
+    /// The tracker with the use ray `m` metres long for its carrier guess (the match-wide `SenseTuning::use_ray_m`).
+    pub fn with_use_ray_m(mut self, m: f32) -> Self {
+        self.use_ray_m = m;
+        self
     }
 
     /// TEST ONLY: number of `BodyTrack::at` evaluations made for human places in [`Self::view`].
@@ -2602,10 +2569,10 @@ impl Tracker {
                         u.time + CARRIER_USE_MS >= time && u.feet.distance_xz(point) < CARRIER_USE_M
                     })
                     .map(|u| {
-                        let miss = u.miss(point);
+                        let miss = u.miss(point, self.use_ray_m);
                         self.count_activity(state.team, |a| {
                             a.use_judged += 1;
-                            a.use_short += u64::from(u.ends_short_of(point));
+                            a.use_short += u64::from(u.ends_short_of(point, self.use_ray_m));
                         });
                         let distance = u.feet.distance_xz(point);
                         let stale = if u.time + CARRIER_STALE_MS < lying_seen {
@@ -2900,10 +2867,9 @@ mod tests {
     #[test]
     fn a_carrier_guess_counts_the_use_presses_it_read_and_those_ended_short() {
         let kin = Kinematics::default();
-        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]);
+        let mut tracker = Tracker::new(Mode::Batteries, &[0, 1], &[true, false], vec![]).with_use_ray_m(1.8);
         tracker.entered(1, true);
         assert!(tracker.fixed(1, fix(1_000, Vec3::new(0.0, 0.0, 0.0)), Some(0.8), &kin, None));
-        set_use_ray_m(1.8);
         tracker.used(
             1,
             UsePress { time: 1_000, feet: Vec3::ZERO, eye: Vec3::new(0.0, 1.5, 0.0), dir: Vec3::new(0.0, 0.0, 1.0) },
@@ -2915,7 +2881,6 @@ mod tests {
         let activity = tracker.sense_activity();
         assert_eq!((activity[1].use_judged, activity[1].use_short), (2, 1));
         assert_eq!(activity[0], SenseActivity::default());
-        set_use_ray_m(mapdata::stands::USE_RAY_M);
     }
 
     #[test]

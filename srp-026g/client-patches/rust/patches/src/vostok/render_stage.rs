@@ -146,37 +146,59 @@ pub fn god_rays_drawing(ctx: &Context<'_>) -> Option<(AtmosphereStage, SceneView
     Some((stage, SceneViewId(NonZeroU32::new(view.address()).expect("a handle is never 0"))))
 }
 
-/// Which of the renderer's two forward stages runs (stage_forward +94h).
+/// The material name only in the two early first-person calls. The late
+/// foreground pass uses the same stage and selector, with a different
+/// caller. World calls can visit the foreground branch too.
+pub fn early_foreground_material<'a>(ctx: &'a Context<'_>) -> Option<&'a [u8]> {
+    // SAFETY: render_forward_models keeps its entry frame in EBP
+    // (0x1AB340). The return address is immediately above the saved EBP.
+    let caller = unsafe { raw::site::forward_reticle::frame(ctx)?.return_address().read() };
+    if !matches!(caller, raw::image::FORWARD_SKY_FOREGROUND_RETURN | raw::image::FORWARD_OPAQUE_FOREGROUND_RETURN) {
+        return None;
+    }
+    // SAFETY: EBX is the frame's current surface (0x1AB410). Its render
+    // surface and material are held for this draw on the render thread.
+    let material = unsafe { raw::site::forward_reticle::surface(ctx)?.surface()?.material()? };
+    // SAFETY: the name is the instance's own 260-byte inline buffer
+    // (0x16AFC1..0x16AFE5), populated before publication at 0x13643E.
+    // Read only through its first zero while the hook borrows the frame.
+    unsafe { super::ui::c_string(material.material_name(), 260) }.map(core::ffi::CStr::to_bytes)
+}
+
+/// Which of the renderer's two forward stages runs (stage_forward +94h),
+/// with what decides whether its copy of generic0 into generic1 is read.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ForwardStage {
     /// 0: the opaque forward models' (slot 15).
     Opaque,
-    /// 1: the sky's (slot 13).
-    Sky,
+    /// 1: the sky's (slot 13). `empty`: it lists no model to draw.
+    Sky { empty: bool },
 }
 
 /// The forward stage at `forward.copy`, before its copy of generic0 into
-/// generic1: which stage it is and whether it lists no model to draw (None
-/// for a mode neither stage has).
-pub fn forward_copy(ctx: &Context<'_>) -> Option<(ForwardStage, bool)> {
+/// generic1 (None for a mode neither stage has).
+pub fn forward_copy(ctx: &Context<'_>) -> Option<ForwardStage> {
     // SAFETY: the site's EBX is the stage executing (the renderer's, alive
-    // with it), +94h a field its constructor wrote; EBP its execute's frame,
-    // whose two list words it wrote before the site (0x1ABA0E, 0x1ABA15).
-    let (mode, begin, end) = unsafe {
-        let stage = raw::site::forward_copy::stage(ctx)?;
-        let frame = raw::site::forward_copy::frame(ctx)?;
-        (stage.mode().read(), frame.models_begin().read(), frame.models_end().read())
-    };
-    let stage = match mode {
-        0 => ForwardStage::Opaque,
-        1 => ForwardStage::Sky,
-        _ => return None,
-    };
-    Some((stage, begin == end))
+    // with it), +94h a field its constructor wrote.
+    let mode = unsafe { raw::site::forward_copy::stage(ctx)?.mode().read() };
+    match mode {
+        0 => Some(ForwardStage::Opaque),
+        1 => {
+            // SAFETY: the site's EBP is the stage's execute's frame, whose
+            // two list words it wrote before the site (0x1ABA0E, 0x1ABA15).
+            let (begin, end) = unsafe {
+                let frame = raw::site::forward_copy::frame(ctx)?;
+                (frame.models_begin().read(), frame.models_end().read())
+            };
+            Some(ForwardStage::Sky { empty: begin == end })
+        }
+        _ => None,
+    }
 }
 
 /// What `forward.copy`'s skip leaves: ESI 0, as the skipped span does
-/// (0x1ABAC9), for the sky's draw that pushes it (0x1ABB04).
+/// (0x1ABAC9), for the sky's draw that pushes it (0x1ABB04) and the opaque
+/// stage's target slots (0x1ABB63..0x1ABBB1).
 pub fn skip_forward_copy(ctx: &mut Context<'_>) {
     ctx.set_reg(Reg::Esi, 0);
 }
@@ -345,7 +367,7 @@ const COMPOSITION_HOST_NAMES: [&core::ffi::CStr; 4] =
 /// Registers a constant host by name with the game's own sequence (see
 /// `register_probe_multiplier`); the backend returns the host already made
 /// for a name.
-fn register_host(name: &core::ffi::CStr) -> Option<raw::ConstantHost> {
+pub(super) fn register_host(name: &core::ffi::CStr) -> Option<raw::ConstantHost> {
     // SAFETY: called where a stage's constructor registers its own hosts, the
     // backend made ([2260490h]); the string's count is the game's own
     // reference counting (lock xadd, destroy at 0).
@@ -370,7 +392,31 @@ struct BakeCoordinates(raw::ConstantHost);
 // writes its value, after applying the material for the current surface.
 unsafe impl Send for BakeCoordinates {}
 
-static BAKE_COORDINATES: Lock<Option<BakeCoordinates>> = Lock::new(None);
+/// Only the first field is part of the NASM interface. The filter can
+/// inspect the registered host but cannot create or change a Rust handle.
+/// Publication happens under the same lock as replacement. The backend
+/// owns every registered host until rendering stops, including on rebind.
+#[repr(C)]
+struct BakeBinding {
+    published: AtomicU32,
+    host: Lock<Option<BakeCoordinates>>,
+}
+
+impl BakeBinding {
+    fn register(&self, ctx: &Context<'_>, host: Option<BakeCoordinates>) {
+        self.host.with(ctx.thread(), |slot| {
+            *slot = host;
+            self.published.store(slot.as_ref().map_or(0, |h| h.0.address()), Ordering::Release);
+        });
+    }
+
+    fn current(&self, ctx: &Context<'_>) -> Option<raw::ConstantHost> {
+        self.host.with(ctx.thread(), |slot| slot.as_ref().map(|h| h.0))
+    }
+}
+
+#[unsafe(no_mangle)]
+static SRP_BAKE_COORDINATES: BakeBinding = BakeBinding { published: AtomicU32::new(0), host: Lock::new(None) };
 
 /// Registers `srp_weapon_bake_channels` at `gbuffer.bake_host`. With no host,
 /// every surface draws with its material coordinates (a baked weapon's decal
@@ -380,22 +426,27 @@ pub fn register_bake_coordinates(ctx: &Context<'_>) {
     if host.is_none() {
         log::line(&[Text("weapon decals: no host srp_weapon_bake_channels: baked weapons drawn in material UVs")]);
     }
-    BAKE_COORDINATES.with(ctx.thread(), |slot| *slot = host);
+    SRP_BAKE_COORDINATES.register(ctx, host);
 }
 
 /// At `gbuffer.bake_coordinates`: one flag a channel (diffuse, normal,
 /// fresnel, smoothness), 1 where the surface's override slot holds a bake.
 pub fn set_bake_coordinates(ctx: &Context<'_>) {
     use raw::site::gbuffer_bake_coordinates as site;
-    let Some(host) = BAKE_COORDINATES.with(ctx.thread(), |slot| slot.as_ref().map(|h| h.0)) else { return };
+    let Some(host) = SRP_BAKE_COORDINATES.current(ctx) else { return };
     // SAFETY: render_models has a live instance (EDX) and backend (EDI)
     // across this draw. Its four override slots, in D/N/F/S order, are the
     // ones it just used for t_base, t_normal, t_fresnel and t_roughness; the
     // value is the 16 bytes a host's binding reads.
     unsafe {
         let (Some(surface), Some(backend)) = (site::surface(ctx), site::backend(ctx)) else { return };
-        let channels: [f32; 4] =
+        let mut channels: [f32; 4] =
             core::array::from_fn(|i| if surface.textures().at(i).texture().is_some() { 1.0 } else { 0.0 });
+        // A baked channel always takes precedence over the pose sheet.
+        use super::occlusion::Drawn;
+        if channels == [0.0; 4] && Drawn::of_surface(surface) == Drawn::FirstPerson {
+            channels = crate::crab_dance::draw(ctx.thread()).channels();
+        }
         raw::engine_set_ps_constant(Some(host), Some(backend), channels.as_ptr());
     }
 }
@@ -534,4 +585,101 @@ mod postprocess_tests {
         assert!(last_pass(2, 0, 1, 0));
         assert!(!last_pass(3, 0, 0, 0));
     }
+}
+
+/// `taa.jitter_offsets`: the frame's jitter, in pixels, whichever of the two
+/// stock places (+-0.25) push_jittering picked: both pairs on its frame
+/// ([esp+18h] and [esp+20h], EAX the one it reads next) are written.
+pub fn set_jitter(ctx: &mut Context<'_>, offset: [f32; 2]) {
+    // SAFETY: the site's ESP is push_jittering's frame, whose four floats at
+    // +18h..+24h it wrote just before (0x1BE53E..0x1BE550) and reads through
+    // EAX after the site, on this thread.
+    unsafe {
+        let Some(frame) = raw::site::taa_jitter_offsets::frame(ctx) else { return };
+        for (x, y) in [(frame.even_x(), frame.even_y()), (frame.odd_x(), frame.odd_y())] {
+            x.write(offset[0]);
+            y.write(offset[1]);
+        }
+    }
+}
+
+/// Identity only. Recreating the targets can replace the GPU resource even
+/// when the scene view and the output dimensions stay the same.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub struct HistoryTexture(NonZeroU32);
+
+#[cfg(test)]
+impl HistoryTexture {
+    pub fn test(id: u32) -> Self {
+        Self(NonZeroU32::new(id).unwrap())
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MotionSource {
+    Camera,
+    CameraAndObjects,
+}
+
+#[derive(Clone, Copy)]
+pub struct TaaFrame {
+    pub scene: RenderSceneId,
+    pub view: SceneViewId,
+    pub texture: HistoryTexture,
+    pub resolution: [u32; 2],
+    pub number: u32,
+    pub focal: [f32; 2],
+    pub eye: [f32; 3],
+    pub forward: [f32; 3],
+    pub motion: MotionSource,
+}
+
+/// Read what identifies the frame at the resolve, before the history copy.
+pub fn taa_frame(ctx: &Context<'_>) -> Option<TaaFrame> {
+    use super::world::floats;
+
+    // SAFETY: EBP still holds stage_postprocess. The stage uses this context,
+    // scene view and target table through the draw and CopyResource below
+    // (0x1B2EFC..0x1B2F85). Only copy identities out of their owning handles.
+    let (context, scene, view, resource) = unsafe {
+        let context = raw::site::postprocess_taa_frame_index::stage(ctx)?.context()?;
+        (context, context.scene()?, context.scene_view()?, context.targets()?.taa_history()?.hw_resource()?)
+    };
+    // SAFETY: the render thread has set the eye, view and projection (3,
+    // 16 and 16 floats) and advanced the scene view's counter for this draw.
+    let (eye, matrix, projection, number): (_, [f32; 16], [f32; 16], _) = unsafe {
+        (floats(context.eye()), floats(context.view()), floats(context.projection()), view.render_frame().read())
+    };
+    // SAFETY: the engine owns these options for the renderer's lifetime.
+    // The test for drawing object motion is the stage's at 0x1B2353..0x1B236F.
+    let (resolution, motion) = unsafe {
+        let options = raw::image::render_options_global().options()?;
+        let motion = if options.motion_vectors_in_taa().read() != 0 && options.post_process_quality().read() != 0 {
+            MotionSource::CameraAndObjects
+        } else {
+            MotionSource::Camera
+        };
+        ([options.resolution_x().read(), options.resolution_y().read()], motion)
+    };
+    Some(TaaFrame {
+        scene: RenderSceneId::of(scene),
+        view: SceneViewId(NonZeroU32::new(view.address())?),
+        texture: HistoryTexture(NonZeroU32::new(resource.address())?),
+        resolution, number, eye, motion,
+        focal: [projection[0], projection[5]],
+        forward: [matrix[2], matrix[6], matrix[10]],
+    })
+}
+
+/// `postprocess.taa_frame_index`: the TAA's `frame_index` constant (stock:
+/// the scene view's frame parity), ECX the int the replayed span stores.
+pub fn set_taa_frame_index(ctx: &mut Context<'_>, index: u32) {
+    ctx.set_reg(Reg::Ecx, index);
+}
+
+/// `postprocess.history_source`'s `chosen` exit with the history's copy
+/// taken from $user$present (render target 34h), the resolve's picture,
+/// instead of $user$albedo (0Dh), its input: ECX the index get_t takes.
+pub fn history_from_resolve(ctx: &mut Context<'_>) {
+    ctx.set_reg(Reg::Ecx, 0x34);
 }

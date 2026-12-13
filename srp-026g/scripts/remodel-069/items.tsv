@@ -45,7 +45,7 @@ mauser_m712	gameplay/items/weapons/wpn_mauser_m712.options	weapons/pistols/mause
 mosin_nagant	gameplay/items/weapons/wpn_mosin_nagant.options	weapons/mosin_nagant/mosin_nagant	mosin_nagant	weapons/remodel_069/mosin_nagant/mosin_nagant
 mp443	gameplay/items/weapons/wpn_mp443.options	weapons/pistols/mp_443	mp443	weapons/remodel_069/mp443/mp443
 mp5a1	gameplay/items/weapons/wpn_mp5a1.options	weapons/smg/mp5a1/mp5a1	mp5a1	weapons/remodel_069/mp5a1/mp5a1
-mp7	gameplay/items/weapons/wpn_mp7.options	weapons/hk_mp7/hk_mp7	mp7	weapons/remodel_069/mp7/mp7
+mp7	gameplay/items/weapons/wpn_mp7.options	weapons/hk_mp7/hk_mp7	mp7	weapons/remodel_069/mp7/mp7_factory
 mp7_silencer	gameplay/items/weapons/wpn_mp7_silencer.options	weapons/hk_mp7/hk_mp7_silencer	mp7_silencer	weapons/remodel_069/mp7_silencer/mp7_silencer_factory
 mp_153	gameplay/items/weapons/wpn_mp_153.options	weapons/mp153/mp153	mp_153	weapons/remodel_069/mp_153/mp_153
 msbs_carbine	gameplay/items/weapons/wpn_msbs_carbine.options	weapons/msbs/msbs_carbine	msbs_carbine	weapons/remodel_069/msbs_carbine/msbs_carbine

@@ -98,6 +98,7 @@ pub(crate) fn a_bot_leaves_a_play_whose_goal_it_proved_no_way_to_and_takes_anoth
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     bots.entered(0, true, 0);
     let (mut clock, mut next_world) = (0, 1_000);
     // (proved at, the play, its goal), and the play taken after it.
@@ -207,6 +208,7 @@ pub(crate) fn a_bot_leaves_a_goal_on_cool_down_and_sets_its_play_aside_for_the_c
     );
     bots.map_ready(world.clone());
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     bots.entered(0, true, 0);
     let (mut clock, mut next_world) = (0, 1_000);
     // (noted at, the play, its goal), and when its goal moved off it.

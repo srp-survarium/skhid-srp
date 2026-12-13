@@ -8,6 +8,7 @@ patch = 202
 [[hook]]
 site = "mouse.read"
 handler = "on_read"
+order = 0
 
 # a poll whose read failed with a code the game answers with no Acquire
 [[hook]]

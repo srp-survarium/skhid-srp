@@ -104,6 +104,7 @@ mod core;
 mod dispatch;
 mod faces;
 mod gear;
+mod item_names;
 mod items;
 mod patch_check;
 mod play;

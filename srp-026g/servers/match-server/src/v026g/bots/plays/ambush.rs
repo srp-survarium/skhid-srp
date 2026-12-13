@@ -24,7 +24,10 @@
 //! his mates are close) is the reflex's business; this play keeps fire
 //! allowed throughout.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Track, Vec3,
+    considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::know::Source;
 use crate::v026g::bots::tactics::SpotQuery;
@@ -131,7 +134,7 @@ impl Ctx<'_> {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) || !cx.bot_can_offer(PlayKind::Ambush) {
+    if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) || !cx.bot_can_offer(PlayKind::Ambush) {
         return;
     }
     for (battery, state) in cx.view.batteries.iter().enumerate() {
@@ -285,6 +288,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;

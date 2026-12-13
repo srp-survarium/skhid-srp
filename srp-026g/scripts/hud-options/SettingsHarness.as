@@ -899,20 +899,111 @@ package
             trace("SETTINGS tank: " + TANK + " at " + box.x + "," + box.y + ", Apply and Cancel");
         }
 
-        // Hover both checkboxes in each language, including Borderless with Fullscreen off.
+        // The Graphics rows patch 83 gives a hint after the two checkboxes' (SrpVideoTab.HINTED, then the Renderer
+        // list and the Performance readout), and where their texts are in `texts` (check.sh's keys, from GRAPHICS_HINT).
+        private static const HINTED:Array = ["_fscr_resolution", "_fullscreen", "_antialias", "_overall_graphics",
+            "_shadow_q", "_lighting_q", "_water_q", "_post_process",
+            "_ao_q", "_particples_q", "_motion_blur", "_distance_detail", "_filtering", "_srp_renderer", "_srp_perf_readout"];
+        private static const GRAPHICS_HINT:int = 76;
+
+        // "Reduce input lag" (exe patch 349, docs/notes/low-latency.md): its label's and hint's places in `texts`.
+        private static const LOW_LATENCY:String = "srp_dxvk_low_latency";
+        private static const LOW_LATENCY_LABEL:int = 22;
+        private static const LOW_LATENCY_HINT:int = 32;
+
+        // "Reduce input lag" with each renderer (the Renderer list's DirectX 11, then Vulkan): a checkbox row of the
+        // right column under Performance readout, from the exe's answer, enabled, at Performance readout's x (its
+        // box and text), a checkbox row's step under it (Fullscreen's to Vertical sync's), above the window's
+        // bottom; not in the Vulkan options' panel (which keeps Tear-free); a toggle pending until Apply, Cancel
+        // putting the saved state back, the exe's answer kept; then every language's label on one line inside the
+        // right column.
+        private function checkLowLatency():void
+        {
+            var root:* = loader.content;
+            var settings:* = root.settings_window;
+            var c:*;
+            var box:*;
+            for each (var renderer:String in ["0", "1"])
+            {
+                graphicsTab(settings, renderer);
+                c = settings.settings_content;
+                box = c.getChildByName("_" + LOW_LATENCY);
+                var perf:* = c.getChildByName("_srp_perf_readout");
+                var api:String = renderer == "1" ? "Vulkan" : "DirectX 11";
+                require(box != null && box.visible && box.enabled && box.alpha == 1 && box.label == texts[0][LOW_LATENCY_LABEL]
+                    && !box.selected && !settings.btn_accept.enabled,
+                    "Reduce input lag with " + api + ": a row of the tab with the exe's label, enabled, off, nothing pending");
+                box.validateNow();
+                perf.validateNow();
+                require(perf.visible && near(box.x, perf.x) && near(box.textField.x, perf.textField.x)
+                    && near(box.y - perf.y, c._vsync.y - c._fullscreen.y),
+                    "Reduce input lag: under Performance readout at its x, a checkbox row's step (" + box.x + "," + box.y
+                    + ", the readout " + perf.x + "," + perf.y + ")");
+                var bottom:Number = c.bottomContainer.getBounds(c).bottom;
+                var column:Array = [c._distance_detail, perf, box];
+                for (var i:int = 0; i < column.length; ++i)
+                {
+                    var next:Number = i + 1 < column.length ? span(column[i + 1])[0] : bottom;
+                    require(span(column[i])[1] <= next + 1, "Reduce input lag: " + column[i].name + " (" + span(column[i])
+                        + ") over the next (" + next + ")");
+                }
+                if (renderer == "1")
+                {
+                    click(c.getChildByName("_srp_vulkan"));
+                    var open:* = named(stage, "_srp_vulkan_panel");
+                    require(open != null, "Reduce input lag: the Vulkan options open with Vulkan picked");
+                    var body:* = open.getChildAt(open.numChildren - 1);
+                    require(body.getChildByName("_" + LOW_LATENCY) == null && body.getChildByName("_srp_dxvk_tear_free") != null,
+                        "Reduce input lag: not in the Vulkan options' panel, Tear-free still there");
+                    settings.closePanel();
+                }
+                box.selected = true;
+                require(settings.btn_accept.enabled, "Reduce input lag: checked is a change");
+                click(settings.btn_cancel);
+                require(!box.selected && !settings.btn_accept.enabled, "Reduce input lag: Cancel unchecks it");
+                box.selected = true;
+                click(settings.btn_accept);
+                require(box.selected && !settings.btn_accept.enabled, "Reduce input lag: Apply keeps it checked");
+                root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "1", renderer == "1" ? "0" : "1");
+                require(box.selected && !settings.btn_accept.enabled, "Reduce input lag: the exe's answer keeps it");
+                root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "0", "0");
+                require(!box.selected && !settings.btn_accept.enabled, "Reduce input lag: the exe's answer off unchecks it");
+                trace("DISPLAY HINTS low latency with " + api + ": at " + box.x + "," + box.y + " under Performance readout "
+                    + perf.y + ", the window's bottom " + bottom);
+            }
+            var right:Number = c._motion_blur.x + c._motion_blur.width;
+            var widest:Number = 0;
+            for each (var t:Array in texts)
+            {
+                root.srp_check_option(LOW_LATENCY, t[LOW_LATENCY_LABEL], "0", "0");
+                box.validateNow();
+                var end:Number = box.x + box.textField.x + box.textField.textWidth + 4;
+                require(box.textField.numLines == 1 && end <= right, "Reduce input lag: " + t[LOW_LATENCY_LABEL]
+                    + " on one line inside the right column (to " + end + " of " + right + ")");
+                widest = Math.max(widest, end);
+            }
+            root.srp_check_option(LOW_LATENCY, texts[0][LOW_LATENCY_LABEL], "0", "0");
+            trace("DISPLAY HINTS low latency pass: both renderers, the widest label to " + widest + " of " + right);
+        }
+
+        // Hover each hinted Graphics control in each language: Borderless (with Fullscreen off in every other
+        // language), Vertical sync, Reduce input lag (DirectX 11 in every other language, Vulkan in the rest), then
+        // HINTED.
         private function checkDisplayHint(index:int):void
         {
-            if (index == texts.length * 2)
+            var per:int = 3 + HINTED.length;
+            if (index == texts.length * per)
             {
-                trace("DISPLAY HINTS pass: both checkboxes in " + texts.length + " languages");
+                trace("DISPLAY HINTS pass: " + per + " Graphics controls in " + texts.length + " languages");
                 return;
             }
             try
             {
                 var root:* = loader.content;
                 var settings:* = root.settings_window;
-                var language:int = int(index / 2);
-                var borderless:Boolean = index % 2 == 0;
+                var language:int = int(index / per);
+                var row:int = index % per;
+                var borderless:Boolean = row == 0;
                 var t:Array = texts[language];
                 if (borderless)
                 {
@@ -920,23 +1011,43 @@ package
                     hudTexts(root, t);
                     settings.settings_content._fullscreen.selected = language % 2 == 0;
                 }
-                var box:* = borderless ? settings.settings_content.getChildByName("_srp_borderless") : settings.settings_content._vsync;
+                var content:* = settings.settings_content;
+                var box:* = row == 0 ? content.getChildByName("_srp_borderless") : row == 1 ? content._vsync
+                    : row == 2 ? content.getChildByName("_" + LOW_LATENCY) : content.getChildByName(HINTED[row - 3]);
+                var text:String = t[row == 0 ? 57 : row == 1 ? 58 : row == 2 ? LOW_LATENCY_HINT : GRAPHICS_HINT + row - 3];
+                require(box != null, (row < 3 ? "a checkbox" : HINTED[row - 3]) + " is on the tab");
                 require(box.visible && box.mouseEnabled, box.name + " must receive hover");
+                if (row == 2) require(box.enabled, box.name + " enabled with " + (language % 2 ? "Vulkan" : "DirectX 11"));
                 if (borderless) require(box.enabled == settings.settings_content._fullscreen.selected, "Fullscreen controls Borderless");
-                require(box.tipData && box.tipData.name == t[borderless ? 57 : 58], box.name + " has its translated text");
+                require(box.tipData && box.tipData.name == text, box.name + " has its translated text");
                 box.validateNow();
                 box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
                 setTimeout(function():void {
                     try
                     {
                         var tip:* = tipOf(stage);
-                        require(tip && tip.data.name == t[borderless ? 57 : 58], box.name + " shows its localized hint (pair " + index + ", shown: " + (tip ? tip.data.name : "none") + ")");
-                        box.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
-                        require(!tipOf(stage), box.name + " dismisses its hint");
-                        checkDisplayHint(index + 1);
+                        require(tip && tip.data.name == text, box.name + " shows its localized hint (" + index + ", shown: " + (tip ? tip.data.name : "none") + ")");
+                        var bounds:Rectangle = tip.getBounds(stage);
+                        require(bounds.left >= 0 && bounds.top >= 0 && bounds.right <= stage.stageWidth && bounds.bottom <= stage.stageHeight,
+                            box.name + "'s hint inside the window (" + bounds + ", language " + language + ")");
+                        // a move onto another part of the same control keeps the tip
+                        box.dispatchEvent(new MouseEvent(MouseEvent.MOUSE_OVER, true));
+                        require(tipOf(stage), box.name + " keeps its hint while the pointer stays on it");
+                        // the screenshot: English, Shadows quality's hint
+                        var shot:Boolean = language == 0 && row == 2;
+                        if (shot) trace("DISPLAY HINTS SHOT");
+                        setTimeout(function():void {
+                            try
+                            {
+                                box.dispatchEvent(new MouseEvent(MouseEvent.ROLL_OUT));
+                                require(!tipOf(stage), box.name + " dismisses its hint");
+                                checkDisplayHint(index + 1);
+                            }
+                            catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
+                        }, shot ? 2000 : 0);
                     }
                     catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
-                }, 500);
+                }, 400);
             }
             catch (error:Error) { trace("DISPLAY HINTS fail: " + error.getStackTrace()); }
         }
@@ -945,8 +1056,9 @@ package
         private function hudTexts(root:*, row:Array = null):void
         {
             var t:Array = row || texts[0];
-            root.srp_hud_texts(t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19],
-                t[30], t[31], t[32], t[33], t[34], t[51], t[52], t[53], t[54], t[55], t[56], t[57], t[58]);
+            root.srp_hud_texts.apply(null, [t[2], t[5], t[6], t[7], t[8], t[9], t[15], t[16], t[4], t[19],
+                t[30], t[31], t[32], t[33], t[34], t[51], t[52], t[53], t[54], t[55], t[56], t[57], t[58]]
+                .concat(t.slice(GRAPHICS_HINT, GRAPHICS_HINT + HINTED.length)));
         }
 
         // The Vulkan options as patch 83 names them, in the panel's order, and their values without a user.cfg
@@ -1000,6 +1112,7 @@ package
             hudTexts(root);
             root.srp_check_option("srp_dxvk", texts[0][14], saved, running);
             root.srp_check_option("srp_borderless", texts[0][59], "0", "0");
+            root.srp_check_option("srp_render_scale", "3D render scale", "0", "0", "100%", "125%", "150%");
             root.srp_check_option(PERF, texts[0][PERF_LABEL], "0");
             for (var o:int = 0; o < VULKAN.length; ++o)
             {
@@ -1022,7 +1135,11 @@ package
                 require(box != null && box.visible && box.alpha == 1 && box.label == texts[0][PERF_LABEL] && !box.selected,
                     PERF + ": shown on the Graphics tab with the exe's label, off");
                 var step:Number = content._motion_blur.y - content._particples_q.y;
-                require(last != null && near(box.x, last.x) && near(box.y, last.y + step),
+                var scale:* = content.getChildByName("_srp_render_scale");
+                require(scale != null && scale.visible && scale.selectedIndex == 0 && scale.dataProvider.length == 3,
+                    "3D render scale shows the native, 125% and 150% choices");
+                require(last != null && near(scale.x, last.x) && near(scale.y, last.y + step)
+                    && near(box.x, last.x) && near(box.y, scale.y + scale.height),
                     PERF + ": a row's step under the last quality row (" + box.x + "," + box.y + ")");
                 var right:Number = content._motion_blur.x + content._motion_blur.width;
                 var bottom:Number = content.bottomContainer.getBounds(content).bottom;
@@ -1752,6 +1869,7 @@ package
             root.show_settings(true);
             if (loaderInfo.parameters.displayHints)
             {
+                checkLowLatency();
                 checkDisplayHint(0);
                 return;
             }

@@ -19,7 +19,7 @@
 //! carrier's `Collect` (the alarm band) brings it home, and the partner
 //! (play 25) and escorts (play 3) come along.
 
-use super::*;
+use super::{Candidate, Ctx, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3, considerations};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::routes::RouteRole;
 use crate::v026g::bots::view;
@@ -153,7 +153,7 @@ fn push_gathering(cx: &Ctx, target: TargetRef) -> bool {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() || cx.view.objective().is_actor(cx.me) {
+    if !cx.view.objective().has_items() || cx.view.objective().is_actor(cx.me) {
         return;
     }
     let elapsed = cx.view.total_s - cx.view.time_left_s;
@@ -1004,6 +1004,7 @@ pub(super) fn container_steal_intent(
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::Source;

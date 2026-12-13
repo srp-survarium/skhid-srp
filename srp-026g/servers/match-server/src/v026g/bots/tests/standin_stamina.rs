@@ -26,7 +26,7 @@
 //!   press for a short jump and about 250-300 ms for a sprint jump (PROVEN,
 //!   rig `notes-jump-state.md` 0, 6); kept as the stand-in's model until
 //!   changed (register G58); a refused press spends nothing;
-//! - a bullet that hits takes the weapon's `stamina_damage` (the shotgun's
+//! - a bullet that hits takes the weapon's `stamina_damage` x its round's `k_stamina_damage` (the shotgun's
 //!   per pellet that lands) from the victim's bar, and restarts the wait.
 //!   Grenades' damage to it is not modelled; the client's blast takes it
 //!   by the same path: each of the six parts it hits gets the set's

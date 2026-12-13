@@ -80,15 +80,17 @@ mod tests {
         assert_eq!(reach_of("wpn_nothing"), None);
     }
 
-    /// In rev 80 (`gun-sounds-069d@3`), silenced weapons and `wpn_l85a2` reach 80 m while
+    /// In rev 80 (`gun-sounds-069d@3`), silenced weapons and `wpn_l85a2` reach 80 m (the plain MP7
+    /// too since its factory silencer, 2026-12-08: its third view is the MP7A1's mix) while
     /// unsuppressed weapons with outdoor/room environment tails reach 240 m (the third column);
     /// the dry general reach stays in the second column as information.
     #[test]
     fn the_guns_with_the_environment_layer_are_heard_to_240_m_and_silenced_to_80() {
-        const SILENCED_OR_80: [&str; 14] = [
+        const SILENCED_OR_80: [&str; 15] = [
             "wpn_a9_91",
             "wpn_kriss_vector",
             "wpn_l85a2",
+            "wpn_mp7",
             "wpn_mp7_silencer",
             "wpn_mp7_silencer_special",
             "wpn_sr3m",

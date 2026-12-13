@@ -1,8 +1,9 @@
 //! Resource checks (`srp_validate::checks`): a game that offers one tells
 //! the `resources.db.patch_<n>` it mounted; the server asks it to hash the
 //! files its match's project checks (the game data's `srp/checked`,
-//! `resources_db::checked`: files of its map's project, and `startup.cfg`), and
-//! logs what differs from the release's files. Only logged, in its own file
+//! `resources_db::checked`: files of its map's project, `startup.cfg` and the
+//! match's Flash movies), and logs what differs from the release's files.
+//! Only logged, in its own file
 //! (target [`RESOURCES`], `logs/resources.log`, read by
 //! `release/moderate resources`): nothing a player sees, nothing in the db.
 //!

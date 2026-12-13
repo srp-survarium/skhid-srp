@@ -580,9 +580,8 @@ pub(crate) struct Game {
     pub(crate) points: [u32; 2],
     /// Team Deathmatch's tickets.
     pub(crate) tickets: Option<[u32; 2]>,
-    /// Timed batteries: the next one's time, and every how long one
-    /// appears by a station (round the stations in turn).
-    pub(crate) timed: Option<(u32, u32)>,
+    /// Timed batteries: the game's rule ([`super::standin_timed`]).
+    pub(crate) timed: Option<super::standin_timed::TimedRule>,
     pub(crate) inputs: Vec<VecDeque<Queued>>,
     /// By place: its bot's kit now (`Reflex::arms`), which a body's weapon is
     /// filled from at a spawn or a switch (A277, [`standin_weapon::Fill`]);
@@ -604,6 +603,10 @@ pub(crate) struct Game {
     pub(crate) hits: u32,
     /// By place: shots, and hits on an enemy.
     pub(crate) shots_hits: Vec<(u32, u32)>,
+    /// [accuracy] By place, the counts a world's statistics would give the bots' accuracy (`accuracy::PlaceCounts`), as the
+    /// stand-in resolves its shots: a bullet each pellet fired, those that landed on an enemy, and the pellets each enemy
+    /// took from each shooter in place of its damage (the weight that splits hits on humans and on bots). No weapon block.
+    pub(crate) accuracy_counts: Vec<crate::v026g::bots::accuracy::PlaceCounts>,
     /// The places that put a battery in at the last step.
     pub(crate) put_in: Vec<Place>,
     /// The team hits of the last step: shooter, victim, the shot's eye
@@ -725,6 +728,10 @@ pub(crate) struct Game {
     /// ([`BATTERY_M`]; `SRP_BENCH_TAKE_M` in the real-map runs makes takes
     /// fail as some do in the owner's matches, audit #7).
     pub(crate) take_m: f32,
+    /// The length of the client's use ray the stand-in's uses reach, metres: the run's match-wide `SenseTuning::use_ray_m`
+    /// (the bots' `Tactics::use_ray_m`), which a run with bots gives it from them; [`mapdata::stands::USE_RAY_M`] (2.0, the
+    /// client's compiled default) in a game with no bots.
+    pub(crate) use_ray_m: f32,
     /// The mode's respawn time (s) and the radio's modifier, when the run is on the live game data (`SRP_GAME_DATA`:
     /// [`respawn_rule_from_data`]); `None` keeps [`RESPAWN_BATTERIES_S`] / [`RESPAWN_TDM_S`] and [`RADIO_MODIFIER`]. A body's
     /// delay is [`Game::respawn_ms_of_body`]: with the radio of the kit it died in or without it.
@@ -857,7 +864,7 @@ pub(crate) fn soak_world_with(solids: &[mapdata::Triangle]) -> Arc<World> {
             use_shapes: vec![use_box(Vec3::new(x, 0.0, z))],
         };
         map.containers = vec![container(0, 0, 12.0, 30.0), container(1, 1, 68.0, 30.0)];
-        map.stations = vec![Vec3::new(40.0, 0.0, 33.0), Vec3::new(30.0, 0.0, 5.0)];
+        map.stations = vec![mapdata::project::Station::at(Vec3::new(40.0, 0.0, 33.0)), mapdata::project::Station::at(Vec3::new(30.0, 0.0, 5.0))];
         map.battery_spawners = [(40.0, 33.0), (25.0, 12.0), (55.0, 12.0)]
             .iter()
             .map(|&(x, z)| BatterySpawner {
@@ -941,7 +948,7 @@ impl Game {
         teams: &[u8],
         seed: u64,
         tickets: Option<u32>,
-        timed: Option<u32>,
+        timed: Option<super::standin_timed::TimedRule>,
     ) -> Self {
         let containers = world
             .map
@@ -1035,7 +1042,7 @@ impl Game {
             last_kills: vec![0; teams.len()],
             points: [0, 0],
             tickets: tickets.map(|t| [t, t]),
-            timed: timed.map(|every| (every, every)),
+            timed,
             inputs: vec![VecDeque::new(); teams.len()],
             kits: vec![None; teams.len()],
             history: VecDeque::new(),
@@ -1048,6 +1055,7 @@ impl Game {
             shots: 0,
             hits: 0,
             shots_hits: vec![(0, 0); teams.len()],
+            accuracy_counts: vec![Default::default(); teams.len()],
             put_in: Vec::new(),
             team_hit_shots: Vec::new(),
             team_hits: 0,
@@ -1098,6 +1106,7 @@ impl Game {
             taken_killed: 0,
             use_line: false,
             take_m: BATTERY_M,
+            use_ray_m: mapdata::stands::USE_RAY_M,
             respawn_rule: None,
             protection: None,
             protection_counts: standin_protection::Counts::default(),
@@ -1475,9 +1484,7 @@ impl Game {
         // shows the bodies, before this tick's move (a bullet starts at
         // the world's position of its own tick, PROVEN live: 0.08 +-0.03
         // tick of travel, `fact-own-eye.md` 4), as `lead_own` reckons.
-        if super::view::live_eye() {
-            self.shoot(tick);
-        }
+        self.shoot(tick);
         let mut segs: Vec<standin_capsule::Seg> = Vec::new();
         for place in 0..n {
             if self.camper.is_some_and(|(p, _)| p == place) {
@@ -1936,9 +1943,6 @@ impl Game {
             let sprint_keys = Kinematics::sprints(body.keys);
             body.stamina.tick(tick, sprint_state, sprint_keys);
         }
-        if !super::view::live_eye() {
-            self.shoot(tick);
-        }
         standin_damage::regenerate(&self.damage, &mut self.bodies, tick);
         self.use_and_drop(&pressed);
         self.resupply(&pressed);
@@ -1948,15 +1952,10 @@ impl Game {
             self.nudge = Some((m, next + NUDGE_EVERY_MS));
             self.nudge_one(m, tick);
         }
-        // Timed batteries: one appears by the next station in turn.
-        if let Some((next, every)) = self.timed
-            && tick >= next
-        {
-            let stations = &self.world.map.stations;
-            let at = stations[self.batteries.len() % stations.len()];
-            self.batteries
-                .push(Lying::Free(at + Vec3::new(1.5, 0.3, 0.0), 0));
-            self.timed = Some((next + every, every));
+        // Timed batteries: the game's rule.
+        let placed = self.batteries.len();
+        if let Some(at) = self.timed.as_mut().and_then(|timed| timed.tick(tick, placed)) {
+            self.batteries.push(Lying::Free(at, 0));
         }
     }
 
@@ -2282,6 +2281,23 @@ impl Game {
         for strike in boxes.iter().filter(|s| self.bodies[s.body].team != team) {
             landed.on_enemy += 1;
             landed.parts[strike.param.part().index()] += 1;
+        }
+        // [accuracy] The same, as the game's statistics count them.
+        {
+            let enemy_pellets: Vec<(Place, u32)> = disc_strikes
+                .iter()
+                .map(|&(body, _, pellets)| (body, pellets))
+                .chain(boxes.iter().map(|s| (s.body, 1)))
+                .filter(|&(body, _)| self.bodies[body].team != team)
+                .collect();
+            let counts = &mut self.accuracy_counts;
+            counts[shooter].fired += u32::from(landed.fired);
+            counts[shooter].hits += u32::from(landed.on_enemy);
+            for (body, pellets) in enemy_pellets {
+                if let Some(from) = counts[body].received_from.get_mut(shooter) {
+                    *from += pellets as f32;
+                }
+            }
         }
         // The enemy the shot hit: the shooter's target if a bullet landed on it, else the nearest enemy hit.
         let hit = {
@@ -3120,9 +3136,9 @@ impl Game {
     }
 
     /// Whether the view's ray from `body`'s eye ([`Self::use_dir`]) comes
-    /// within `radius` of `point` no farther than the use's ray.
-    pub(crate) fn uses(body: &Body, point: Vec3, radius: f32) -> bool {
-        Self::uses_reach(body, point, radius, super::view::use_ray_m())
+    /// within `radius` of `point` no farther than the use's ray ([`Self::use_ray_m`]).
+    pub(crate) fn uses(&self, body: &Body, point: Vec3, radius: f32) -> bool {
+        Self::uses_reach(body, point, radius, self.use_ray_m)
     }
 
     /// [`Self::uses`] with a ray of `reach` m.
@@ -3142,11 +3158,11 @@ impl Game {
         (point - eye).dot(dir)
     }
 
-    /// How far `body`'s use ray (from the eye, [`super::view::use_ray_m`] long)
+    /// How far `body`'s use ray (from the eye, [`Self::use_ray_m`] long)
     /// passes `point`.
-    pub(crate) fn ray_miss(body: &Body, point: Vec3) -> f32 {
+    pub(crate) fn ray_miss(&self, body: &Body, point: Vec3) -> f32 {
         let (eye, dir) = Self::use_ray(body);
-        let along = (point - eye).dot(dir).clamp(0.0, super::view::use_ray_m());
+        let along = (point - eye).dot(dir).clamp(0.0, self.use_ray_m);
         (eye + dir * along - point).length()
     }
 
@@ -3186,7 +3202,7 @@ impl Game {
     /// use rule ([`Self::uses_container_box`]).
     pub(crate) fn uses_shape(&self, body: &Body, shape: &mapdata::Shape) -> bool {
         let (eye, dir) = Self::use_ray(body);
-        mapdata::stands::ray_meets(&self.world.sight, eye, dir, shape, super::view::use_ray_m())
+        mapdata::stands::ray_meets(&self.world.sight, eye, dir, shape, self.use_ray_m)
     }
 
     /// [`Self::uses`] a lying battery, the ray clear of the bullet mesh up
@@ -3205,7 +3221,7 @@ impl Game {
         {
             return true;
         }
-        if !Self::uses(body, point, self.take_m) {
+        if !self.uses(body, point, self.take_m) {
             return false;
         }
         if !self.use_line {
@@ -3276,7 +3292,7 @@ impl Game {
                             place,
                             tick: self.tick,
                             feet: body.feet,
-                            miss: Self::ray_miss(&body, self.containers[id].1 + USE_BOX_UP),
+                            miss: self.ray_miss(&body, self.containers[id].1 + USE_BOX_UP),
                             began,
                             putting: was_putting,
                             reach: self.container_box_reach(&body, id),
@@ -3289,7 +3305,7 @@ impl Game {
                             && matches!(b, Lying::Free(at, _) if self.uses_battery(&body, *at))
                     });
                     let theirs = self.containers.iter().position(|(t, at)| {
-                        *t != team && Self::uses(&body, *at + USE_BOX_UP, USE_BOX_M)
+                        *t != team && self.uses(&body, *at + USE_BOX_UP, USE_BOX_M)
                     });
                     if let Some(battery) = free {
                         if let Lying::Free(at, _) = self.batteries[battery] {
@@ -3439,7 +3455,7 @@ impl Game {
             stats: self.stats.clone(),
             points: Some(self.tickets.unwrap_or(self.points)),
             can_respawn: Some(self.tickets.map_or([true, true], |t| [t[0] > 0, t[1] > 0])),
-            next_battery: self.timed.map(|(next, _)| next),
+            next_battery: self.timed.as_ref().and_then(|timed| timed.due(self.batteries.len())),
             batteries: self
                 .batteries
                 .iter()

@@ -57,9 +57,10 @@ fn the_three_files_parse_to_what_the_dump_shows() {
         armour.modifiers[0].path,
         "hit_params/body/hit_types/ranged/armor"
     );
-    // The last type, 40: the Fringe Settlers' reputation.
+    // The last type, 40: the Fringe Settlers' reputation, which their body
+    // armour and trousers roll (2026-12-07).
     let edge = data.modification(1280).unwrap();
-    assert_eq!((edge.kind, edge.drop_weight), (40, 0.0));
+    assert_eq!((edge.kind, edge.drop_weight), (40, 6.4));
     // 40 types, 1..=40, but reliability's (10, 32), which srp's data lacks.
     let mut kinds: Vec<u8> = data.modifications.iter().map(|m| m.kind).collect();
     kinds.sort_unstable();
@@ -127,9 +128,9 @@ fn the_client_is_asked_only_for_rows_it_has() {
 #[test]
 fn the_item_masks_are_the_configs() {
     // ak_74m: "1111101111110..." and "11111010...": character j is type
-    // j + 1.
+    // j + 1; 35, silver received, srp's (weapon-stats.tsv).
     let rifle = item_mods(dict("ak_74m")).unwrap();
-    assert_eq!(rifle.modifications, 0b1_1011_1011_1110);
+    assert_eq!(rifle.modifications, 0b1_1011_1011_1110 | 1 << 35);
     assert_eq!(rifle.defects, 0b1011_1110);
     assert!(!rifle.camo && !rifle.decal);
     // A bolt-action rifle chambers a round (6) and has no rate of fire
@@ -137,9 +138,10 @@ fn the_item_masks_are_the_configs() {
     let bolt = item_mods(dict("mosin_nagant")).unwrap();
     assert_eq!(bolt.modifications & 0b101_0000, 0b100_0000);
     assert_eq!(rifle.modifications & 0b101_0000, 0b001_0000);
-    // A vest: armour and the like, and it takes a camouflage and decals.
+    // A vest: armour and the like (experience, 36, and its faction's
+    // reputation, 40, srp's), and it takes a camouflage and decals.
     let vest = item_mods(dict("edge_torso_2")).unwrap();
-    assert_eq!(vest.modifications, 0x31E7_E000);
+    assert_eq!(vest.modifications, 0x31E7_E000 | 1 << 36 | 1 << 40);
     assert!(vest.camo && vest.decal);
     // Nothing for ammo or a camouflage itself.
     assert_eq!(item_mods(dict("ammo_7.62x25")), None);
@@ -301,11 +303,12 @@ fn a_roll_gives_what_the_item_takes() {
         }
         seen.extend(kinds);
     }
-    // Types 1..=5, 7..=9 and 12: 11 has no drop weight, 6 is a bolt
-    // action's, 10 (reliability) is gone (2026-12-04).
+    // Types 1..=5, 7..=9, 12 and 35 (silver received, 2026-12-07): 11 has
+    // no drop weight, 6 is a bolt action's, 10 (reliability) is gone
+    // (2026-12-04).
     assert_eq!(
         seen.into_iter().collect::<Vec<u8>>(),
-        [1, 2, 3, 4, 5, 7, 8, 9, 12]
+        [1, 2, 3, 4, 5, 7, 8, 9, 12, 35]
     );
     assert!(data.roll_for_rarity(rifle, 0, &mut rng).is_empty());
     // An item that takes nothing gets nothing.
@@ -325,8 +328,11 @@ fn a_roll_gives_what_the_item_takes() {
     // The stronger a modification, the rarer.
     let mut counts = [0_u32; 5];
     for _ in 0..20_000 {
+        // The stock kinds' five grades (srp's silver has three).
         let id = data.roll(rifle, &[], &mut rng).unwrap();
-        counts[(id % 10) as usize] += 1;
+        if id >= 2000 {
+            counts[(id % 10) as usize] += 1;
+        }
     }
     assert!(
         counts.windows(2).all(|pair| pair[0] > pair[1]),
@@ -407,6 +413,74 @@ fn a_reroll_offers_three_on_an_item_of_few_types() {
     }
 }
 
+/// The pay bonuses roll (the owner, 2026-12-07; `modifications.tsv`, the
+/// masks of `weapon-stats.tsv` and `armor.tsv`), each the one row of its kind
+/// the premium copies come with: silver +10 % (1230) on every gun; experience
+/// +20 % (1240) and +50 % reputation with the piece's own faction (1250 to
+/// 1280) on body armour and trousers. A piece holding one rolls no other of
+/// its kind.
+#[test]
+fn the_pay_bonuses_roll_on_guns_and_on_body_armour_and_trousers() {
+    let data = Modifications::shared();
+    let pay = |item: u16| -> Vec<u32> {
+        data.candidates(item, &[]).iter().map(|row| row.id).filter(|id| (1230..=1280).contains(id)).collect()
+    };
+    for id in [1230, 1240, 1250, 1260, 1270, 1280] {
+        assert_eq!(data.modification(id).unwrap().drop_weight, 6.4, "{id}");
+    }
+    let rifle = dict("ak_74m");
+    assert_eq!(pay(rifle), [1230]);
+    assert!(!data.fits(rifle, &[1230], 1230));
+
+    let dictionary = Dictionary::shared();
+    let (mut guns, mut pieces) = (0, 0);
+    for item in &dictionary.items {
+        let Some(params) = item_params(item.dict_id) else { continue };
+        let path = item.cfg_name.as_str();
+        let expected: Vec<u32> = if path.starts_with("gameplay/items/weapons/wpn_") {
+            guns += 1;
+            vec![1230]
+        } else if path.starts_with("gameplay/items/armour/torso/") || path.starts_with("gameplay/items/armour/legs/") {
+            pieces += 1;
+            let mut ids = vec![1240];
+            ids.extend((params.faction > 0).then(|| 1240 + 10 * u32::from(params.faction)));
+            ids
+        } else {
+            Vec::new()
+        };
+        // Less what it comes with of its own (a premium copy's start).
+        let expected: Vec<u32> = expected.into_iter().filter(|id| !item.start.contains(id)).collect();
+        let held: Vec<u32> = item.start.clone();
+        let rolls: Vec<u32> = data
+            .candidates(item.dict_id, &held)
+            .iter()
+            .map(|row| row.id)
+            .filter(|id| (1230..=1280).contains(id))
+            .collect();
+        if item_mods(item.dict_id).is_some() {
+            assert_eq!(rolls, expected, "{}", item.name);
+        }
+    }
+    assert!(guns >= 40 && pieces >= 40, "{guns} {pieces}");
+    // A Black Market jacket: experience and the Black Market's reputation.
+    assert_eq!(pay(dict("bm_torso_4")), [1240, 1260]);
+
+    // Drops: a gun of three finds silver, a jacket experience and reputation.
+    let mut rng = Rng::new(11);
+    let found = |item: u16, id: u32, rng: &mut Rng| {
+        (0..2000).filter(|_| data.roll_for_rarity(item, 3, rng).contains(&id)).count()
+    };
+    assert!(found(rifle, 1230, &mut rng) > 50);
+    assert!(found(dict("bm_torso_4"), 1240, &mut rng) > 50);
+    assert!(found(dict("bm_torso_4"), 1260, &mut rng) > 50);
+
+    // A reroll of a gun's silver offers no silver: its kind has no other row.
+    for _ in 0..300 {
+        let choices = data.reroll_choices(rifle, &[1230, 2002], 1230, &mut rng).unwrap();
+        assert!(choices.ids().iter().all(|&id| id != 1230 && data.fits(rifle, &[2002], id)));
+    }
+}
+
 /// [srp] A modification that stacks with a built-in one (`srp_stacks_with_built_in`; live, the one
 /// ammo bag, `modifications.tsv`) is rolled onto an item that comes with its type; among an item's
 /// own it is still the only one of its type, and no other row gets past a built-in one. The
@@ -430,9 +504,11 @@ fn a_stacking_modification_rolls_beside_a_built_in_one() {
     assert!(table.fits(trousers, &[], 1050) && rolls(&table, &[]));
     assert!(!table.fits(trousers, &[], 1051));
     assert!(!table.fits(trousers, &[1050], 1050) && !rolls(&table, &[1050]));
-    // The kit's bags add up: the player's 3, the two built in and the one rolled.
-    let worn = [(1051, false), (1050, false)];
-    assert_eq!(KitLayout::new(&worn, &[0.0; MODIFIERS], false).ammo_bags(), 6);
+    // The kit's bags add up: the player's, the built-in ones and the one rolled.
+    let built_in = crate::v026g::loadouts::default_modifier(trousers, "ammo_bags_modifier") as u32;
+    let worn = [(trousers, [(1050, false)])];
+    let bags = KitLayout::of_kit(worn, &[0.0; MODIFIERS]).ammo_bags();
+    assert_eq!(bags, crate::v026g::item_params::player().ammo_bags_count + built_in + 1);
 }
 
 /// The test data with three grades a rolled type, as live has since
@@ -819,7 +895,12 @@ fn lobby_bonus_order() -> Vec<u32> {
     let table =
         include_str!("../../../../../flash/lobby_menu/tables/survarium/data/BonusOrder.tsv");
     let mut lines = table.lines().filter(|line| !line.starts_with('#'));
-    assert_eq!(lines.next(), Some("list\tprop:int\tname:String\twords:String"));
+    assert_eq!(
+        lines.next(),
+        Some(
+            "list\tprop:int\tname:String\twords:String\tgroup:survarium.constants.BonusGroup\ttip:String"
+        )
+    );
     let props: Vec<u32> = lines
         .map(|line| line.split('\t').nth(1).unwrap().parse().unwrap())
         .collect();

@@ -131,6 +131,8 @@ if revision:
     data["revision"] = int(revision)
 # The page's words come first (site-texts/words.js).
 engine = read(os.path.join("..", "site-texts", "words.js")) + read("engine.js").split('if (typeof module !== "undefined")')[0]
+# The kept state's reader, without its node export.
+state = read("state.js").split('if (typeof module !== "undefined")')[0]
 
 
 def site_texts(markup, texts):
@@ -161,16 +163,25 @@ if site:
                        for family, weight, style, file in FONTS)
     # The Maps tab's build (srp-026g/scripts/maps-tab, run first): its maps
     # (a render of a map no longer played is left out), each one's name from
-    # the game's modes and its HUD minimap, in its order.
+    # the game's modes, its version and its HUD minimap, in its order, and its
+    # grouping (each map once, its versions inside it).
     tab = os.path.join(out_path, "..", "maps", "maps.js")
     if os.path.isfile(tab):
         with open(tab, encoding="utf-8") as f:
-            tab_maps = json.loads(re.search(r"const MAPS = (.*);\n", f.read()).group(1))["maps"]
+            tab_data = json.loads(re.search(r"const MAPS = (.*);\n", f.read()).group(1))
+        tab_maps = tab_data["maps"]
         data["maps"] = {t["key"]: data["maps"][t["key"]] for t in tab_maps if t["key"] in data["maps"]}
         for t in tab_maps:
             if t["key"] in data["maps"]:
-                data["maps"][t["key"]].update(name=t["name"]["en"], minimap=t["minimap"],
+                data["maps"][t["key"]].update(name=t["name"]["en"], minimap=t["minimap"], version=t.get("version"),
                                               **{f"name_{code}": t["name"].get(code) for code in CODES[1:]})
+        # (A tab built before it had its groups: the calculator's first build of build-site, before
+        # the tab's own, reads the one before; its second, the tab's.)
+        groups = [{"name": g["name"], "places": [
+            {"name": p["name"]["en"], **{f"name_{code}": p["name"].get(code) for code in CODES[1:]},
+             "maps": [key for key in p["maps"] if key in data["maps"]]} for p in g["places"]]} for g in tab_data.get("groups", [])]
+        data["groups"] = [{**g, "places": [p for p in g["places"] if p["maps"]]} for g in groups]
+        data["groups"] = [g for g in data["groups"] if g["places"]] or None
     images = {}
     for key, m in data["maps"].items():
         name = m["image"].rsplit("/", 1)[1]
@@ -186,7 +197,7 @@ if site:
                             f'<script type="application/json" id="page-words">{WORDS}</script>')
     script = ('"use strict";\n// Built by srp-026g/scripts/damage-calc/build_page.py --site; do not edit.\n'
               f"const DATA = {json.dumps(data, ensure_ascii=False, separators=(',', ':'))};\n"
-              f'{engine}\n{read("hud.js")}\n{read("rules.js")}\n{read("ui.js")}')
+              f'{engine}\n{state}\n{read("hud.js")}\n{read("rules.js")}\n{read("ui.js")}')
     page = ('<!doctype html>\n<html lang="{{LANG}}">\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width,initial-scale=1">\n'
             f"{title}\n<style>\n{style.replace('/*__FONT__*/', faces).replace('/*__HUD__*/', read('hud.css'))}</style>\n<!--SITE-HEADER-->\n"
@@ -214,7 +225,7 @@ page = (english(read("template.html"))
         .replace("/*__HUD__*/", read("hud.css"))
         .replace("/*__ENGINE__*/", engine)
         .replace("/*__RULES__*/", read("hud.js") + "\n" + read("rules.js"))
-        .replace("/*__UI__*/", read("ui.js")))
+        .replace("/*__UI__*/", state + "\n" + read("ui.js")))
 with open(out_path, "w", encoding="utf-8") as f:
     f.write(page)
 print(f"{out_path}: {len(page) / 1024:.0f} KB")

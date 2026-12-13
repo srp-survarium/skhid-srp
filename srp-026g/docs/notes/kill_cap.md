@@ -8,7 +8,7 @@ PR #691, revised 2026-10-28 after the owner asked to preserve normal play.
 - Bot matches skip this per-victim cap; settlement caps their reward tier at 7 instead. PvP is not
   exempt just because its roster is small.
 - Headshot, melee, silent and grenade payment counters are reduced in the same proportion.
-  Score, displayed kills/deaths, all quest counters and rating retain the original statistics.
+  Score, displayed kills/deaths and all quest counters retain the original statistics.
 - The server sees running totals, not explicit killer-victim events. A trusted snapshot with
   exactly one player's kills increased and matching enemy deaths (no teammate or unknown-team
   deaths) pairs them. Ambiguous kills still pay. This cannot detect every farm.

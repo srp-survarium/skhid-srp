@@ -42,7 +42,7 @@ const SKILLS: [u16; 8] = [501, 512, 513, 521, 522, 534, 541, 542];
 /// An artefact's name in `lang`: its pickup hint's first sentence without the language's word
 /// for an artefact ("Onyx artifact.", "Артефакт Оникс."); a language without the text has the
 /// English one. The dictionary's name if neither says it.
-fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
+pub(crate) fn name(lang: Lang, artefact: &ArtefactConfig) -> String {
     let said = |lang: Lang| {
         let hint = localization::text(modifiers::language(lang), &artefact.pickup_hint)?;
         let first = hint.trim().split('.').next()?.trim();
@@ -364,7 +364,7 @@ fn list(lines: &[Line]) -> String {
 }
 
 /// A file of the skills page with its version, as its own pages name it.
-fn skill_icon(id: u16) -> Option<String> {
+pub(crate) fn skill_icon(id: u16) -> Option<String> {
     crate::versioned(&format!("/skills/icons/{id}.webp"))
 }
 
@@ -479,9 +479,7 @@ fn wear_section(lang: Lang) -> String {
             }
             body.push_str("</tr>");
         }
-        let mut notes = vec![lang.t(
-            "Each row: after that many activations at 80% each, the passive now and the next activation's. Only the copies a press fires wear.",
-        )];
+        let mut notes = vec![lang.t("Only the copies a press fires wear.")];
         let limit = lang.t("Regeneration limit");
         if carried.iter().any(|(label, _)| label.starts_with(&limit)) {
             notes.push(

@@ -2,7 +2,7 @@
 # check.sh <lobby_menu tree> <its original .swf> [work dir]: the modification window's item card is
 # the inventory's, at its size, on the screen (also grown), gone with the pointer and the window;
 # an item tip is drawn at the lobby's scale once (docs/notes/reroll-keep-old.md); a reroll offering two shows
-# two rows (two.png in the work dir), at 2560 x 1440 in
+# two rows (two.png in the work dir); Possible modifiers a group at a time (groups.png), at 2560 x 1440 in
 # Ruffle (CPU only: lavapipe on its own virtual X display, never the GPU), with the lobby movie's own
 # root. The window plays sounds (ExternalInterface, the exe; Ruffle has none) as it is made: a test
 # copy of the tree is built (flash_tree.py) with ../message-focus/HarnessExternal.as in its place.
@@ -42,6 +42,11 @@ HARNESS_TIMEOUT=120 harness_run ModificationCardHarness.log -p low --width 2560 
 if wait_for ModificationCardHarness.log 'MODCARD shot two' 1200; then
     sleep 4
     DISPLAY=$display import -window root "$work/two.png" 2>/dev/null || true
+fi
+# Possible modifiers a group at a time: groups.png in the work dir.
+if wait_for ModificationCardHarness.log 'MODCARD shot groups' 1200; then
+    sleep 4
+    DISPLAY=$display import -window root "$work/groups.png" 2>/dev/null || true
 fi
 wait_for ModificationCardHarness.log 'MODCARD RESULT' 1200 || true
 harness_stop

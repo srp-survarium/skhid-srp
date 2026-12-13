@@ -364,11 +364,7 @@ pub(crate) fn kills_and_notes(
         game.hit_log.clear();
         for &(at, place, text) in notes {
             if k == at {
-                let note = Note {
-                    place,
-                    time: game.tick,
-                    text: text.to_owned(),
-                };
+                let note = Note::decision(place, game.tick, text.to_owned());
                 tally.note(&note, game);
             }
         }

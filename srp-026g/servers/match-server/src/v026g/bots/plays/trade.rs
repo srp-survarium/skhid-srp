@@ -11,7 +11,10 @@
 //! hit from a direction alone (a shooter nobody sensed, likely far) and no
 //! enemy is known near the spot: going there walks into his lane.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Explain, Intent, Look, Pace, Place, PlayKind, PlayTuning, Rank, Rng, Score, Step, TargetRef,
+    Tuning, Vec3, considerations, default_tuning,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::group::{Count, NotCover, count, cover_ok};
 use crate::v026g::bots::nav_log;
@@ -318,7 +321,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     {
         let stale_strike_point = cx.tuning.tdm.strike.is_some()
             && matches!(target, TargetRef::Point(pt) if !has_partner_death_near(cx, pt))
-            && (cx.team.tdm_strike.role(cx.me.place).is_some() || !cx.view.objective().has_homes());
+            && (cx.team.tdm_strike.role(cx.me.place).is_some() || cx.view.objective().score() == crate::v026g::bots::objective::ScoreKind::Tickets);
         if !stale_strike_point {
             out.extend(cx.candidate(PlayKind::Trade, target, None));
         }
@@ -788,6 +791,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::know::{DangerSpot, Memory, ShotFrom, Source};
@@ -1010,7 +1014,7 @@ mod tests {
         let mut out = Vec::new();
         candidates(&cx, &mut out);
         assert!(!out.iter().any(|c| c.kind == PlayKind::Trade && c.target == TargetRef::Place(2)), "no cover offered: {out:#?}");
-        let lines: Vec<(nav_log::Kind, String)> = cx.lines.take().into_iter().map(|(kind, _, text)| (kind, text)).collect();
+        let lines: Vec<(nav_log::Kind, String)> = cx.lines.take().into_iter().map(|(kind, _, text, _)| (kind, text)).collect();
         assert_eq!(lines, [(nav_log::Kind::Cover, "nav: no cover Trade for mate 2 on enemy 1: no spot round him sees the enemy".to_string())]);
         let no_sight = |c: [u64; group::COUNTS.len()]| c[group::Count::NoSightSpot as usize];
         assert_eq!(no_sight(group::counted()) - no_sight(before), 1);

@@ -212,7 +212,7 @@ pub enum Store {
 pub struct Pockets {
     slots: [Option<Pocket>; 6],
     /// Which pocket index (`0..6`) each quick-use key (`key::QUICK[0..6]`) activates under the kit's
-    /// custom [`Order`] (`#2886`), accounting for any worn oxygen tank (`#2884`) and artefact containers.
+    /// custom [`Order`] (`#2886`), accounting for artefact containers.
     quick_pockets: [Option<usize>; QUICK_KEYS],
 }
 
@@ -230,14 +230,13 @@ impl Pockets {
                 counted: None,
             })
         });
-        let quick_pockets = quick_key_pockets(Order::DEFAULT, slots.map(|s| s.map(|p| p.item)), false, 0);
+        let quick_pockets = quick_key_pockets(Order::DEFAULT, slots.map(|s| s.map(|p| p.item)), 0);
         Self { slots, quick_pockets }
     }
 
-    /// The same pockets with the kit's custom quick-key order (`#2886`), worn oxygen tank (`#2884`), and
-    /// artefact container count.
-    pub fn with_quick_order(mut self, order: Order, has_oxygen_tank: bool, artefact_containers: usize) -> Self {
-        self.quick_pockets = quick_key_pockets(order, self.slots.map(|s| s.map(|p| p.item)), has_oxygen_tank, artefact_containers);
+    /// The same pockets with the kit's custom quick-key order (`#2886`) and artefact container count.
+    pub fn with_quick_order(mut self, order: Order, artefact_containers: usize) -> Self {
+        self.quick_pockets = quick_key_pockets(order, self.slots.map(|s| s.map(|p| p.item)), artefact_containers);
         self
     }
 
@@ -513,13 +512,6 @@ impl KitPockets {
                 let grenades = kit.map(|pocket| Grenade::named(pocket?.name).copied());
                 let stored = kit.map(|pocket| pocket?.stored.filter(|_| all_kits));
                 let match_kit = &profile.kits[kit_idx];
-                let has_oxygen_tank = match_kit
-                    .slots
-                    .get(3)
-                    .copied()
-                    .flatten()
-                    .and_then(|(index, _)| profile.items.get(usize::from(index)))
-                    .is_some_and(|item| survarium::v026g::loadouts::is_oxygen_tank(item.dict_id));
                 let worn_containers: f32 = match_kit
                     .slots
                     .iter()
@@ -540,7 +532,7 @@ impl KitPockets {
                 Pockets::new(slots)
                     .with_grenades(grenades)
                     .with_storage(stored)
-                    .with_quick_order(match_kit.quick_order, has_oxygen_tank, containers)
+                    .with_quick_order(match_kit.quick_order, containers)
             })
             .collect::<Vec<_>>();
         // The kits' technical skills, as every game reads them (an unreadable value is none, as `Skills::parse` says).
@@ -2186,12 +2178,12 @@ mod tests {
     }
 
     #[test]
-    fn custom_quick_keys_and_oxygen_tank_route_grenade_throws_to_bound_keys() {
+    fn custom_quick_keys_route_grenade_throws_to_bound_keys() {
         use survarium::quick_order::{Index, Order, Place};
         let p = |n: u8| Some(Place::Pocket(Index::parse(n).unwrap()));
         let c = |n: u8| Some(Place::Container(Index::parse(n).unwrap()));
-        // Pocket 0 = medkit (Other), Pocket 1 = frag, Pocket 2 = smoke; tank on key 0, container on key 1, frag on key 5.
-        let order = Order::new([Some(Place::Tank), c(0), None, None, None, p(1)]).unwrap();
+        // Pocket 0 = medkit (Other), Pocket 1 = frag, Pocket 2 = smoke; nothing on key 0, container on key 1, frag on key 5.
+        let order = Order::new([None, c(0), None, None, None, p(1)]).unwrap();
         let mut pockets = Pockets::new([
             Some((Pocketed::Other, 2)),
             Some((Pocketed::Frag, 1)),
@@ -2200,14 +2192,13 @@ mod tests {
             None,
             None,
         ])
-        .with_quick_order(order, true, 1);
-        // Key 0 is the oxygen tank, key 1 is container 0, key 2 is medkit (pocket 0), key 3 is smoke (pocket 2), key 5 is frag (pocket 1).
+        .with_quick_order(order, 1);
+        // Key 0 is the medkit (pocket 0), key 1 container 0, key 2 smoke (pocket 2), key 5 frag (pocket 1).
         assert_eq!(pockets.throw(key::QUICK[0]), None);
         assert_eq!(pockets.throw(key::QUICK[1]), None);
-        assert_eq!(pockets.throw(key::QUICK[2]), None);
-        assert_eq!(pockets.smoke_key(), Some(key::QUICK[3]));
+        assert_eq!(pockets.smoke_key(), Some(key::QUICK[2]));
         assert_eq!(pockets.throw(key::QUICK[5]), Some(Pocketed::Frag));
-        assert_eq!(pockets.throw(key::QUICK[3]), Some(Pocketed::Smoke));
+        assert_eq!(pockets.throw(key::QUICK[2]), Some(Pocketed::Smoke));
     }
 
     #[test]

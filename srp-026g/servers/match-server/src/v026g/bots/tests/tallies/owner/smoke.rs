@@ -966,6 +966,7 @@ mod tests {
         );
         bots.map_ready(world.clone());
         let mut game = Game::new(world, &teams, seed, Some(50), None);
+        game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
         for place in 0..teams.len() {
             bots.entered(place, true, 0);
         }

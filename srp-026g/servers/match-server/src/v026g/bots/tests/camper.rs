@@ -512,6 +512,7 @@ fn stand_in_camper_with(seed: u64, tuning: Tuning, options: CamperOptions) -> ([
     }
     bots.bench_camper = Some(BenchCamper::new(0, options, seed as u32, Arc::new(human_tuning())));
     let mut game = Game::new(world, &teams, seed, Some(1_000), None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     for place in 0..teams.len() {
         bots.entered(place, true, 0);
     }

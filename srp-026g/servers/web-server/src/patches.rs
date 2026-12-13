@@ -34,6 +34,17 @@
 //! everyone, so it is answered whenever the 0.26g page is, whatever
 //! `mirrors.tsv` holds; `/game` is 404 when the data names no archive (the
 //! updater then uses the addresses built into it).
+//!
+//! **Over a base.** When the server's data was made of a base (one archive
+//! in the place of the game's own `resources.db` and the patches up to a
+//! revision: `release/build-base`, `resources.db.base_<n>`), the patches
+//! listed go over that base and no other db. So the list is given only to
+//! who names the base, `GET /patches?base=<n>`, as an updater does whose
+//! ZIP brought it (`updater_skhid.base`); to anyone else it is a 404, "no
+//! list". A program from before the base (an old `Skhid-without-updater.
+//! bat`, which is never replaced) would lay these patches over the game's
+//! own db and start a game without most of its content: it stops at its
+//! list instead.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -85,6 +96,9 @@ const MAX_URLS: usize = resources_db::server::MAX_URLS;
 pub struct Downloads {
     patches: Vec<OfferedPatch>,
     game: Option<OfferedPatch>,
+    /// The revision of the base the patches go over; `None`: the game's
+    /// own `resources.db`.
+    base: Option<u32>,
     mirrors: Option<PathBuf>,
     now: Mutex<Now>,
 }
@@ -105,6 +119,17 @@ impl Downloads {
         game: Option<OfferedPatch>,
         mirrors: Option<PathBuf>,
     ) -> Self {
+        Self::over(None, patches, game, mirrors)
+    }
+
+    /// [`Downloads::new`] of patches that go over the base of revision
+    /// `base` (`None`: over the game's own `resources.db`).
+    pub fn over(
+        base: Option<u32>,
+        patches: Vec<OfferedPatch>,
+        game: Option<OfferedPatch>,
+        mirrors: Option<PathBuf>,
+    ) -> Self {
         let now = Now {
             stamp: None,
             patches: patches.clone(),
@@ -113,6 +138,7 @@ impl Downloads {
         let downloads = Self {
             patches,
             game,
+            base,
             mirrors,
             now: Mutex::new(now),
         };
@@ -301,12 +327,21 @@ pub(crate) fn game_json(game: &OfferedPatch) -> String {
     )
 }
 
-pub(crate) fn response(downloads: &Downloads) -> Response {
-    Response {
+/// `GET /patches`, with the request's query: `None` (a 404) when the
+/// patches go over a base and the query does not name it (`base=<n>`).
+pub(crate) fn response(downloads: &Downloads, query: &str) -> Option<Response> {
+    let named = query
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("base="))
+        .and_then(|digits| digits.parse::<u32>().ok().filter(|n| n.to_string() == digits));
+    if downloads.base.is_some() && named != downloads.base {
+        return None;
+    }
+    Some(Response {
         status: "200 OK",
         content_type: ContentType::Json,
         body: json(&downloads.patches()),
-    }
+    })
 }
 
 /// `GET /patch-sizes`: answered wherever `/patches` is, `{}` with it.
@@ -453,5 +488,20 @@ mod tests {
         let bare = Downloads::new(vec![], None, None);
         assert_eq!(json(&bare.patches()), "{}");
         assert!(game_response(&bare).is_none());
+    }
+
+    #[test]
+    fn a_list_over_a_base_is_given_only_to_who_names_the_base() {
+        let patch = || vec![offered("patch_89", &["http://p/89"])];
+        let stock = Downloads::new(patch(), None, None);
+        // Over the game's own db: to anyone, whatever the query.
+        assert!(response(&stock, "").is_some());
+        assert!(response(&stock, "base=88").is_some());
+        let based = Downloads::over(Some(88), patch(), None, None);
+        assert_eq!(response(&based, "base=88").unwrap().body, json(&patch()));
+        assert_eq!(response(&based, "x=1&base=88").unwrap().body, json(&patch()));
+        for query in ["", "base=", "base=87", "base=088", "base=88x", "based=88"] {
+            assert!(response(&based, query).is_none(), "{query:?}");
+        }
     }
 }

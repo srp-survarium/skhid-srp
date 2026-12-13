@@ -227,9 +227,9 @@ fn ear_sums(frames: &[Stereo]) -> [f64; 2] {
     }
     ears
 }
-/// Heard near only, by these ears (an opponent's place).
+/// Heard near only, by these ears (a place whose radio is not heard).
 fn near(ears: Ears) -> Heard {
-    Heard { near: ears, muffle: Muffle::NONE, radio: false }
+    Heard { near: ears, muffle: Muffle::NONE, radio: OnRadio::Silent }
 }
 #[test]
 fn the_10_m_voice_is_mixed_by_the_gains_it_is_given() {
@@ -259,7 +259,7 @@ fn a_voice_behind_a_wall_is_quieter_and_dull() {
         let mut core = Core::new().unwrap();
         feed(&mut core, &frames);
         let mut hearing = Hearing::UNITY;
-        hearing.set(3, Heard { near: Ears::UNITY, muffle, radio: false });
+        hearing.set(3, Heard { near: Ears::UNITY, muffle, radio: OnRadio::Silent });
         let played: Vec<Stereo> = (0..20).map(|tick| core.mix(0.25, &hearing, tick * 20)).collect();
         let sums = ear_sums(&played[10..]);
         assert_eq!(sums[0], sums[1]);
@@ -291,7 +291,7 @@ fn a_wall_comes_and_goes_over_a_third_of_a_second() {
                     core.receive(&packet((tick / 2) as u16, &frames[at..at + 2]), tick * 20);
                 }
                 let mut hearing = Hearing::UNITY;
-                hearing.set(3, Heard { near: Ears::UNITY, muffle: walls(tick), radio: false });
+                hearing.set(3, Heard { near: Ears::UNITY, muffle: walls(tick), radio: OnRadio::Silent });
                 let frame = core.mix(0.25, &hearing, tick * 20);
                 20. * (frame.iter().map(|ears| f64::from(ears[0]).powi(2)).sum::<f64>() / FRAME as f64).sqrt().max(1e-9).log10()
             })
@@ -314,14 +314,14 @@ fn a_wall_comes_and_goes_over_a_third_of_a_second() {
 #[test]
 fn an_utterance_is_heard_by_its_own_channel_alone() {
     let right = Ears::new(0., 1.);
-    let mate = Heard { near: right, muffle: Muffle::NONE, radio: true };
+    let mate = Heard { near: right, muffle: Muffle::NONE, radio: OnRadio::TeamAndAll };
     let voice = ear_sums(&heard_tone(12, Channel::Near, |_| mate)[9..]);
     let radio = ear_sums(&heard_tone(12, Channel::Radio, |_| mate)[9..]);
     // The nearby voice from its side; the radio centred.
     assert!(voice[0] == 0. && voice[1] > 0. && radio[0] > 0. && radio[0] == radio[1], "{voice:?} {radio:?}");
     // An opponent's radio is never heard, nor the nearby voice of a mate far
     // away or dead: no words, no static, no squelch.
-    let far = Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: true };
+    let far = Heard { near: Ears::SILENT, muffle: Muffle::NONE, radio: OnRadio::TeamAndAll };
     assert_eq!(ear_sums(&heard_tone(12, Channel::Radio, |_| near(right))), [0., 0.]);
     assert_eq!(ear_sums(&heard_tone(12, Channel::Near, |_| far)), [0., 0.]);
     // And the talking list has a slot only while it is heard.
@@ -332,6 +332,61 @@ fn an_utterance_is_heard_by_its_own_channel_alone() {
     assert_eq!(core.talking(&hearing, 0), 0);
     hearing.set(3, far);
     assert_eq!(core.talking(&hearing, 0), 1 << 3);
+}
+#[test]
+fn a_call_to_all_is_the_radio_of_mates_and_opponents_alike() {
+    // A call to all through the radio, centred, with its squelch at both
+    // ends: of a mate (its team radio heard too) and of an opponent (its
+    // calls to all only) the same, near or far.
+    let right = Ears::new(0., 1.);
+    let opponent = Heard { near: right, muffle: Muffle::NONE, radio: OnRadio::ToAll };
+    let mate = Heard { radio: OnRadio::TeamAndAll, ..opponent };
+    let radio = ear_sums(&heard_tone(12, Channel::Radio, |_| mate)[9..]);
+    for heard in [mate, opponent, Heard { near: Ears::SILENT, ..opponent }] {
+        let all = ear_sums(&heard_tone(12, Channel::All, |_| heard)[9..]);
+        assert!(all[0] > 0. && all[0] == all[1], "{heard:?} {all:?}");
+        assert!((all[0] - radio[0]).abs() <= radio[0] * 0.01, "{heard:?} {all:?} {radio:?}");
+    }
+    // An opponent's team radio stays silent beside it.
+    assert_eq!(ear_sums(&heard_tone(12, Channel::Radio, |_| opponent)), [0., 0.]);
+    // A place heard on no radio (the own, nobody's, before the first frame):
+    // nothing of its call, neither words nor static nor squelch.
+    assert_eq!(ear_sums(&heard_tone(12, Channel::All, |_| near(right))), [0., 0.]);
+    // Its squelch: in and out, as the team radio's.
+    let frames = encoded(12);
+    let mut core = Core::new().unwrap();
+    feed_on(&mut core, Channel::All, &frames);
+    let mut hearing = Hearing::UNITY;
+    hearing.set(3, opponent);
+    for tick in 0..55 {
+        core.mix(1., &hearing, tick * 20);
+    }
+    assert_eq!((core.stats().squelch_in, core.stats().squelch_out), (1, 1));
+    // And the talking list has the opponent while its call is heard.
+    let mut core = Core::new().unwrap();
+    core.receive(&packet_on(Channel::All, 0, &encoded(2)), 0);
+    assert_eq!(core.talking(&hearing, 0), 1 << 3);
+    hearing.set(3, near(right));
+    assert_eq!(core.talking(&hearing, 0), 0);
+}
+#[test]
+fn a_call_to_all_let_go_for_the_nearby_voice_ends_with_its_squelch() {
+    // Slot 3, an opponent, calls all, then at once talks nearby: the call's
+    // squelch ends it (its channel's, heard of an opponent), as a mate's
+    // team radio's would.
+    let frames = encoded(8);
+    let mut core = Core::new().unwrap();
+    feed_on(&mut core, Channel::All, &frames);
+    let mut hearing = Hearing::UNITY;
+    hearing.set(3, Heard { near: Ears::UNITY, muffle: Muffle::NONE, radio: OnRadio::ToAll });
+    for tick in 0..12 {
+        core.mix(1., &hearing, tick * 20);
+    }
+    core.receive(&Message::RelayStart { slot: 3, utt: 2, channel: Channel::Near, ms: 0 }, 240);
+    for tick in 12..16 {
+        core.mix(1., &hearing, tick * 20);
+    }
+    assert_eq!(core.stats().squelch_out, 1);
 }
 #[test]
 fn the_microphone_tests_playback_plays_under_a_voice_heard_in_the_world() {
@@ -608,9 +663,9 @@ fn truncated_or_extended_datagrams_are_malformed() {
         assert!(wire::parse(&longer).is_err(), "{longer:?}");
     }
     assert_eq!(wire::parse(&[]), Err(Malformed::Short));
-    assert_eq!(wire::parse(&[0x56, 2]), Err(Malformed::Short));
-    assert_eq!(wire::parse(&[0x56, 2, 0x81]), Err(Malformed::Length));
-    assert_eq!(wire::parse(&[0x56, 2, 0x81, 3, 0]), Err(Malformed::Length));
+    assert_eq!(wire::parse(&[0x56, wire::VERSION]), Err(Malformed::Short));
+    assert_eq!(wire::parse(&[0x56, wire::VERSION, 0x81]), Err(Malformed::Length));
+    assert_eq!(wire::parse(&[0x56, wire::VERSION, 0x81, 3, 0]), Err(Malformed::Length));
 }
 #[test]
 fn oversize_bad_version_type_and_slot_are_malformed() {
@@ -621,7 +676,7 @@ fn oversize_bad_version_type_and_slot_are_malformed() {
     assert_eq!(wire::parse(&[0x57, 1, 0x81, 0]), Err(Malformed::NotVoice));
     assert_eq!(wire::parse(&[0x56, 1, 0x81, 0]), Err(Malformed::Version(1)));
     for kind in [0x00, 0x05, 0x85, 0x8F, 0xFF] {
-        assert_eq!(wire::parse(&[0x56, 2, kind, 0]), Err(Malformed::Kind(kind)));
+        assert_eq!(wire::parse(&[0x56, wire::VERSION, kind, 0]), Err(Malformed::Kind(kind)));
     }
     // Every relayed type's slot, out of range.
     for mut bytes in relayed() {
@@ -632,7 +687,7 @@ fn oversize_bad_version_type_and_slot_are_malformed() {
         }
     }
     let roster = |entries: &[u8]| {
-        let mut bytes = vec![0x56, 2, 0x90, (entries.len() / 5) as u8];
+        let mut bytes = vec![0x56, wire::VERSION, 0x90, (entries.len() / 5) as u8];
         bytes.extend_from_slice(entries);
         bytes
     };
@@ -672,7 +727,7 @@ fn oversize_bad_version_type_and_slot_are_malformed() {
 fn audio_frames_must_be_our_encoders() {
     use wire::Malformed;
     let audio = |frames: &[&[u8]]| {
-        let mut bytes = vec![0x56, 2, 0x83, 3, 1, 0, 0, 0, 0, frames.len() as u8];
+        let mut bytes = vec![0x56, wire::VERSION, 0x83, 3, 1, 0, 0, 0, 0, frames.len() as u8];
         for frame in frames {
             bytes.push(frame.len() as u8);
             bytes.extend_from_slice(frame);

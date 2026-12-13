@@ -15,7 +15,7 @@
 //!   down come out in the live shares (a calibration of the stand-in, as the smoke habit's `COMPLETION`).
 //!   The trap lies where the view meets the floor, [`AHEAD_M`] from his feet and [`TURN_RAD`] off his heading (the live distances and
 //!   turns: ahead, a little to one side), cut to what the model's 2 m reach from the eye allows ([`Game::trap_aim_ahead`]: 1.9 m of ray; 1.22 m for a standing body with a
-//!   level view, its eye 1.46 m over the feet (`view::eye_height`, `aim.combat.live_eye` on); 1.59 m crouched and still, 1.04 m). The live table's top quarter
+//!   level view, its eye 1.46 m over the feet (`view::eye_height`); 1.59 m crouched and still, 1.04 m). The live table's top quarter
 //!   (P75 1.38 m) is beyond a standing eye's reach: the feet it is measured from are up to 1.5 s older than the press, and a crouched
 //!   placer reaches farther; the counts do not separate the two.
 //!   He knows his own traps, as a live placer does (`Bots::bench_placer_knows_trap`: he keeps off them and takes none for another's),

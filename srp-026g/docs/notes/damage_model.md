@@ -13,7 +13,7 @@ live game's (some client patches change a term: said where it matters). See also
 | 0 | body | 1.0, lethal | | 0.03 / s up to 50 % | 0: death |
 | 1, 2 | back, front | hit box | body x 1, pain x 1 | | |
 | 3 | head | 0.4, lethal | | 0.03 / s up to 50 % | half: concussion; 0: death |
-| 4, 5 | brain, face | hit box | head x 1, pain x 1 | | |
+| 4, 5 | brain, face | hit box | head x 1, pain x 1.5 (srp, head-pain-1) | | |
 | 6, 7 | right leg, left leg | 0.5 | | 0.03 / s up to 20 % | 20 %: speed -0.1; 0: speed -0.2 and `leg_damage` |
 | 8, 9 | hips | hit box | leg x 1, pain x 0.9 | | |
 | 10, 11 | feet | hit box | leg x 1, pain x 0.8 | | |
@@ -80,10 +80,10 @@ players.
   drug in use can lift the pool over 0 again in the same step, after the bullet (23 dead bodies show a pool over 0).
 - Concussion, poisoning and the pain's thresholds gate nothing: their only readers are the damage sounds (0x23EFD0,
   0x23F610) and the screen's effects (0x32A7A0). A painkiller in use takes a tenth of the pain's damage
-  (`damage_protection`, 0x33DB30). The live game's medical tab (client patch 94, `medical_skills.rs`
-  `pain_coefficient`) lowers that coefficient by the victim's rank of Potent Painkiller (skill 301): 0.9 - 0.01 a rank
+  (`damage_protection`, 0x33DB30). Until 2026-12-10 the medical tab (client patch 94, `medical_skills.rs`
+  `pain_coefficient`) lowered that coefficient by the victim's rank of Potent Painkiller (skill 301): 0.9 - 0.01 a rank
   from revision 50 (0.87 at rank 3: 26 of 26 bullets), 0.9 - 0.005 a rank at revisions 47 to 49 (0.875 at rank 5: 39
-  of 39).
+  of 39). Since then the skill only lengthens the painkiller (medical-skills.md): the coefficient is the drug's 0.9.
 
 ## Against the bots
 

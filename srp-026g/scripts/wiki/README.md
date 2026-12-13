@@ -36,6 +36,10 @@ item of `items_dict` category 25 or 26 with how a player gets it as srp gives it
 lobby is sent, the drop tables, the number decals' grant), grouped by that, and what takes it
 (`camo_available`, `decal_available`, `modifications::cosmetic_slots`). The icons are the cells of the
 lobby's camouflage and decal atlases each config names (`ui_desc.icon`), cut by `build_icons.py`.
+A weapon's own camouflage (one `items_compatibility` pairs with a weapon) is a block of its own, each
+the weapon drawn in that paint (`paints/<item>.webp`): `render_paints.py` draws them from the
+paints' bodies as `../weapon-icons` draws a lobby icon, and `build_icons.py` keeps them as they
+are. A paint that ships (`../weapon-own-camo`, held.tsv) needs its picture: run it again then.
 
 The weapons section is a searchable weapon catalogue with class filters,
 sorting and expandable weapon stats. Both pages are one copy for every language

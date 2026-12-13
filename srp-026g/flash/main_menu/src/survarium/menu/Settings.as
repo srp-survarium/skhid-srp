@@ -407,7 +407,8 @@ package survarium.menu
       // The HUD group's own texts (root.srp_hud_texts): the heading, "Hide quests", the crosshair
       // list's three choices, "Static minimap"; then the Renderer list's two choices, its note, and
       // the Vulkan options' button and its five options' hints; then the Key bindings button's text
-      // and its window's five kinds of action (SrpKeysWindow), then the two Graphics checkbox hints.
+      // and its window's five kinds of action (SrpKeysWindow), then the two Graphics checkbox hints, then
+      // the other Graphics rows' hints (SrpVideoTab.HINTED's order).
       public function setHudTexts(values:Array) : void
       {
          if(values.length >= 15)
@@ -424,6 +425,7 @@ package survarium.menu
          {
             SrpRendererChoice.hint(this._renderer.borderless.box,values[21]);
             SrpRendererChoice.hint(this.settings_content._vsync,values[22]);
+            SrpVideoTab.hints(this.settings_content,this._renderer.menu,this._perfReadout.box,values.slice(23));
          }
       }
       
@@ -1400,16 +1402,22 @@ package survarium.menu
       }
 
       // The performance readout's checkbox a quality row's step under the right column's last row (the
-      // distance detail, SrpDistanceDetail), its box at the rows' left edge.
+      // distance detail, SrpDistanceDetail), its box at the rows' left edge; "Reduce input lag" (the Renderer's,
+      // of either renderer: SrpRendererChoice.lowLatency) under it, a checkbox row's step (Fullscreen's to
+      // Vertical sync's). The left column has no row to spare: its preset buttons' panel takes the rest.
       protected function placePerfReadout() : void
       {
-         var last:DisplayObject = this.settings_content["_distance_detail"] as DisplayObject;
-         if(last == null || this.settings_content.currentFrame != SrpVideoTab.VIDEO_FRAME)
+         var c:Object = this.settings_content;
+         var last:DisplayObject = c["_distance_detail"] as DisplayObject;
+         if(last == null || c.currentFrame != SrpVideoTab.VIDEO_FRAME || c._fullscreen == null || c._vsync == null)
          {
             return;
          }
          this._perfReadout.box.x = last.x;
-         this._perfReadout.box.y = last.y + SrpDistanceDetail.ROW_STEP;
+         this._renderer.renderScale.layout(last, last.y + SrpDistanceDetail.ROW_STEP);
+         this._perfReadout.box.y = this._renderer.renderScale.menu.y + this._renderer.renderScale.menu.height;
+         this._renderer.lowLatency.box.x = last.x;
+         this._renderer.lowLatency.box.y = this._perfReadout.box.y + c._vsync.y - c._fullscreen.y;
       }
 
       // The option of the gameplay tab whose checkbox `control` is, or null.

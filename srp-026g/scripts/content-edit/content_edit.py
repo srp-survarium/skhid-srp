@@ -55,12 +55,6 @@ Edits (edits.json):
   "_inputs":        [{"files" (glob)}]               read-only dependencies supplied by build-content.
                     add_entry with reload_clip_ratio:true copies the empty/tactical hands-clip
                     duration ratio into prop_value, only for state 314. Declare its clips here.
-                    add_entry with "pierce_line": {"tiers": [[material, text], ...]} puts in a
-                    round's prop_value, for each weapon the dictionary pairs it with, the hardest
-                    material their bullet gets through and the damage it keeps there (pierce_lines:
-                    "<weapon dict_id>:<rank>:<text>:<percent> ..."), only on the rounds of its
-                    `files`. Declare the weapons, game_materials/game.materials and
-                    gameplay/db_static_dictionaries here.
   "retime_reload":  [{"files" (glob)}]               compile explicit reload_empty_time pairs after
                     weapon-stats.tsv. Private hands/item clips and event times follow the pair;
                     declare source .b-spline and .bones_names dependencies in _inputs.
@@ -72,9 +66,11 @@ Edits (edits.json):
                     stops it. After retime_reload (it reads the clips as they are); declare the
                     clips in _inputs (docs/notes/reload-commit.md).
   "append_entry":  [{"file", "list", "expected_count", "unique_key", "value"}]
-                    append a new indexed record, refusing stale counts and duplicate identities;
-                    "unique_key": null for a list whose entries are known by their index (the
-                    game reads them by it: a battery's `states`), the count check alone;
+                    append a new indexed record, refusing duplicate identities and stale counts;
+                    a keyed list may leave the count out (`maps_dict`: the identity is the guard,
+                    and a list adding rows before it shifts no count); "unique_key": null for a
+                    list whose entries are known by their index (the game reads them by it: a
+                    battery's `states`), the count check alone, required;
                     arrays in the new value are indexed tables, leaving existing records intact;
                     "files" and "expected_counts" (two lists, a count a file) in place of
                     "file" and "expected_count" append the same record to each file; with
@@ -116,7 +112,8 @@ Edits (edits.json):
                     (localization_026g.VALUE);
                     map each of srp's own texts (st_srp_*) to itself in the UI mapping of the
                     movies that read them (localization_026g.FLASH_MOVIES: each movie its
-                    prefix's), after their rows.
+                    prefix's), after their rows, and in the lobby's the keys the game mode
+                    configs name their maps by (MAP_NAMES_MOVIE).
   "scale":          [{"files", "path", "by"}]          the number at `path` of every matching file times
                                                        `by`, as a float (a matching file without it is
                                                        refused)
@@ -675,7 +672,8 @@ def as_table(value, vectors=False):
 
 
 def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
-    """Append a new record, refusing stale counts and duplicate identities.
+    """Append a new record, refusing duplicate identities and stale counts (`expected_count` None:
+    any count, only with a `unique_key`).
 
     New JSON lists are indexed tables; with `vectors`, a list of 2 to 4 numbers is a native vector
     and an empty list an empty indexed table. This operation never replaces an existing value, so
@@ -683,7 +681,9 @@ def append_entry(buf, path, expected_count, unique_key, value, vectors=False):
     """
     off = find(buf, path)
     _, name, crc, kind, count = rec(buf, off)
-    if kind != T_INDEXED or count != expected_count:
+    if expected_count is None and unique_key is None:
+        raise ValueError(f'{path}: a list known by index needs its expected_count')
+    if kind != T_INDEXED or expected_count not in (None, count):
         raise ValueError(f'{path}: expected indexed table of {expected_count}, got {kind}/{count}')
     entries = children(buf, off)
     if unique_key is not None:
@@ -810,84 +810,6 @@ def promoted_defaults(read, categories, from_top):
     return edits
 
 
-GAME_MATERIALS = 'game_materials/game.materials'
-
-
-def single(v):
-    """`v` in single precision, as the game computes."""
-    return struct.unpack('<f', struct.pack('<f', v))[0]
-
-
-def pierce_kept(pierce, armor):
-    """What a wall of material `armor` leaves of a bullet of piercing `pierce` (its damage, speed and
-    piercing are all multiplied by it; 0 or less stops it), as survarium::bullet::try_pierce 0x32D960
-    computes it with exe patch 175, in single precision: 1 - q^3 (2 - q), q = A / P, 1 when A is 0. No thickness
-    and no angle: every wall of the material alike. Asked only of a bullet the wall lets through."""
-    if armor == 0:
-        return 1.0
-    q = single(armor / pierce)
-    if q >= 1:
-        return single(1 - q)
-    t = single(single(1 - q) + 1)
-    return single(1 - single(single(single(t * q) * q) * q))
-
-
-def pierce_lines(read, paths, spec):
-    """{round config: its pierce line} (add_entry's `pierce_line`), for each round config of `paths`
-    the item dictionary pairs (items_compatibility) with a weapon config of `paths`: for each such
-    weapon, by its dictionary id ascending, "<dict_id>:<rank>:<text>:<percent>", space-separated.
-    The text is the hardest tier the pair's bullet gets through, as try_pierce has it: piercing P
-    above the material's armor A (it stops at P <= A; A = 0 lets every bullet through); the rank the
-    tier's place, 0 the softest (the lobby compares cards by it); the percent what of its damage it
-    keeps there, round(100 x pierce_kept). P is the weapon's parameters/bullet_pierce x the round's
-    data/k_arp (bullet::bullet 0x32BA60: +74h = ammo +24h x weapon +520h). spec["tiers"]:
-    [material, text], softest first, their game_materials/game.materials `armor` rising from 0.
-    The round carries its weapons' texts, the weapon none: no weapon config grows (several are
-    within 3 entries of the client's arena, tables.rs MAX_CONFIG_ENTRIES); the lobby takes a
-    weapon's from its rounds."""
-    mats = read(GAME_MATERIALS)
-    armor = {}
-    for i, _ in enumerate(children(mats, find(mats, 'materials'))):
-        at = 'materials[%d]' % i
-        armor[value_of(mats, find(mats, at + '/name'))] = value_of(mats, find(mats, at + '/physic/armor'))
-    missing = [m for m, _ in spec['tiers'] if m not in armor]
-    if missing:
-        raise ValueError('pierce_line: no material %s in %s' % (missing[0], GAME_MATERIALS))
-    tiers = [(armor[m], text) for m, text in spec['tiers']]
-    if tiers[0][0] != 0 or any(a >= b for (a, _), (b, _) in zip(tiers, tiers[1:])):
-        raise ValueError('pierce_line: the tiers\' armor is not 0 and rising: %s' %
-                         ', '.join('%s %g' % (m, armor[m]) for m, _ in spec['tiers']))
-    cache = {}
-
-    def number(cfg, path):
-        if cfg not in paths:
-            return None
-        if cfg not in cache:
-            cache[cfg] = read(cfg)
-        try:
-            return value_of(cache[cfg], find(cache[cfg], path))
-        except KeyError:
-            return None
-    dictionary = read(DICTIONARY)
-    cfg_of = {}
-    for i, _ in enumerate(children(dictionary, find(dictionary, 'items_dict'))):
-        at = 'items_dict[%d]' % i
-        cfg_of[value_of(dictionary, find(dictionary, at + '/dict_id'))] = value_of(dictionary, find(dictionary, at + '/cfg_name'))
-    lines = {}  # round config -> {weapon dict id: "<rank>:<text>:<percent>"}
-    for pair in children(dictionary, find(dictionary, 'items_compatibility')):
-        ids = [value_of(dictionary, find(dictionary, k, pair)) for k in ('first_item', 'second_item')]
-        for wid, mid in (ids, ids[::-1]):
-            w, m = cfg_of.get(wid), cfg_of.get(mid)
-            pierce, k_arp = number(w, 'parameters/bullet_pierce'), number(m, 'data/k_arp')
-            if pierce is None or k_arp is None:
-                continue
-            bullet = single(pierce * k_arp)
-            rank, wall, text = [(rank, a, text) for rank, (a, text) in enumerate(tiers) if a == 0 or bullet > a][-1]
-            percent = math.floor(100 * pierce_kept(bullet, wall) + 0.5)
-            lines.setdefault(m, {})[wid] = '%d:%s:%d' % (rank, text, percent)
-    return {m: ' '.join('%d:%s' % (wid, line) for wid, line in sorted(texts.items())) for m, texts in lines.items()}
-
-
 def prop_text(buf, prop_id):
     """The `ui_desc/props_list` text of line `prop_id`, None when the config has no such line."""
     try:
@@ -951,34 +873,75 @@ WEAPON_CARD = {
 }
 
 
-def weapon_card(buf):
-    """{prop_id: text} of the card lines the weapon config `buf` makes (WEAPON_CARD)."""
+# A weapon card's lines in their order (weapon-stats.tsv writes every one): the stock ones, the kill
+# feed icon, the details from 160 down to 138, the tactical reload's ratio, the movement.
+WEAPON_CARD_ORDER = (1, 3, 133, 132, 2, 24, 4, 134, 15, 161, *range(160, 137, -1), 162, 105)
+
+
+def weapon_card(buf, read_clip=None):
+    """{prop_id: text} of the weapon config `buf`'s card lines (WEAPON_CARD, 4 the rate of fire, 15 the
+    weight), None for one whose key it lacks: the card has no such line. With `read_clip` (a game
+    path's bytes) also 162, the empty reload's duration over the tactical one (reload_clip_ratio: a
+    state-314 reload of two clips; the lobby scales 138 by it), else the card's own 162 stands."""
     def number(path):
         try:
             return value_of(buf, find(buf, path))
         except KeyError:
             return None
-    out = {p: number_text(number(k) * times) for p, (k, times) in WEAPON_CARD.items() if number(k) is not None}
+    out = {p: None if number(k) is None else number_text(number(k) * times)
+           for p, (k, times) in WEAPON_CARD.items()}
     rpm, chamber = number('parameters/rounds_per_minute'), number('parameters/chamber_a_round_time')
-    if rpm:
-        # the stock cards count a bolt or pump gun's chambering in its rate of fire
-        out[4] = number_text(rpm if chamber is None else math.floor(60 / (chamber + 60 / rpm) + 1e-3))
-    if number('parameters/weight') is not None:
-        out[15] = weight_text(number('parameters/weight'))
+    # the stock cards count a bolt or pump gun's chambering in its rate of fire
+    out[4] = None if rpm is None else number_text(
+        rpm if chamber is None else math.floor(60 / (chamber + 60 / rpm) + 1e-3))
+    out[15] = None if number('parameters/weight') is None else weight_text(number('parameters/weight'))
+    if read_clip is not None:
+        ratio = reload_clip_ratio(buf, read_clip)
+        out[162] = None if ratio is None or out[138] is None else format(ratio, '.9g')
     return out
 
 
 def ammo_card(buf):
     """{prop_id: text} of an ammo card: 21 damage (every pellet) x100, 22 piercing x100, 16 rounds a clip,
-    15 a clip's weight, 163 the muzzle speed, 164 the range x100, 165 the pellets a shot."""
+    15 a clip's weight, 163 the muzzle speed, 164 the range x100, 165 the pellets a shot, 176 the
+    minimum damage x100; of exe patch 342's keys (round-bonuses.md) 192 the wall penetration share and
+    191 the chambering speed, 1 / k - 1 (the gloves' 191: the time / (1 + it)). The lobby's Alt takes a
+    weapon's stats with the kit's round from these lines (alt-weapon-stats.md), so a factor a round
+    changes needs its line (ammo-cards-1.json): one that differs from none without it, or a line
+    without its key, is refused, as are the factors no line carries (k_power, dispersion,
+    k_stamina_damage) other than 1 and a range whose two distances differ."""
     def number(path):
         return value_of(buf, find(buf, path))
-    return {21: number_text(number('data/k_damage') * number('data/buck_shot') * 100),
-            22: number_text(number('data/k_arp') * 100), 16: number_text(number('parameters/clip_size')),
-            15: weight_text(number('parameters/clip_weight')),
-            163: number_text(number('data/muzzle_speed')),
-            164: number_text(round(number('data/k_max_damage_distance') * 100, 4)),
-            165: number_text(number('data/buck_shot'))}
+
+    def optional(path):
+        try:
+            return number(path)
+        except KeyError:
+            return None
+    lines = {21: number_text(number('data/k_damage') * number('data/buck_shot') * 100),
+             22: number_text(number('data/k_arp') * 100), 16: number_text(number('parameters/clip_size')),
+             15: weight_text(number('parameters/clip_weight')),
+             163: number_text(number('data/muzzle_speed')),
+             164: number_text(round(number('data/k_max_damage_distance') * 100, 4)),
+             165: number_text(number('data/buck_shot')),
+             176: number_text(round(number('data/k_min_damage_amount') * 100, 4))}
+    wall, chamber = optional('data/srp_wall_pierce'), optional('data/srp_chamber_time_k')
+    if wall is not None:
+        lines[192] = number_text(round(wall, 6))
+    if chamber is not None:
+        lines[191] = number_text(round(1 / chamber - 1, 6))
+    if number('data/k_min_damage_distance') != number('data/k_max_damage_distance'):
+        raise ValueError('the range line 164 is both distances: k_min_damage_distance %g, k_max_damage_distance %g'
+                         % (number('data/k_min_damage_distance'), number('data/k_max_damage_distance')))
+    for path in ('data/k_power', 'data/dispersion', 'data/k_stamina_damage'):
+        if optional(path) not in (None, 1):
+            raise ValueError('%s %g: no card line carries it to the lobby' % (path, optional(path)))
+    for prop_id, none in ((164, '100'), (176, '100'), (191, None), (192, None)):
+        if prop_text(buf, prop_id) is None and lines.get(prop_id) not in (None, none):
+            raise ValueError('card line %d (%s) missing: ammo-cards-1.json gives it' % (prop_id, lines[prop_id]))
+        if prop_text(buf, prop_id) is not None and prop_id not in lines:
+            raise ValueError('card line %d without its key' % prop_id)
+    return lines
 
 
 def throwable_card(buf):
@@ -1094,13 +1057,44 @@ def armour_values(group):
     return Derived('hit_params', read, write)
 
 
+# The card's armour zones (armour-zones-1): each one's card property and its hit boxes, as the
+# character's hit_targets place them (docs/notes/hand-kill.md): the arms are the forearm boxes, the
+# hands the arm boxes, the legs the hip boxes.
+ARMOUR_ZONES = ((194, ('front',)), (195, ('back',)), (196, ('right_forearm', 'left_forearm')),
+                (197, ('right_arm', 'left_arm')), (198, ('right_hip', 'left_hip')),
+                (199, ('right_foot', 'left_foot')), (200, ('brain',)), (201, ('face',)))
+
+
+def armour_zones(buf):
+    """{zone property: bullet armour x100 text} of each zone the piece's hit_params cover."""
+    out = {}
+    for prop, boxes in ARMOUR_ZONES:
+        values = {cell_text(buf, o) for box in boxes
+                  for _, o in resolve(buf, 'hit_params/%s/hit_types/ranged/armor' % box)}
+        if len(values) > 1:
+            raise ValueError('armour zone %d: its boxes %s differ (%s)' % (prop, boxes, sorted(values)))
+        if values:
+            out[prop] = number_text(round(float(values.pop()) * 100, 4))
+    return out
+
+
 def armour_card(buf):
     """{prop_id: text} of an armour card: 6 armour x100, 8 anomalous armour x100, 15 the weight, 11 the
-    oxygen seconds."""
+    oxygen seconds. A piece whose zones' bullet armour differs has a line a zone (armour_zones) in
+    place of 6, which armour-zones-1.json gives it: a card that says otherwise is refused."""
     out = {15: weight_text(value_of(buf, find(buf, 'parameters/weight')))}
+    zones = armour_zones(buf)
+    if len(set(zones.values())) < 2:
+        zones = {}
+    armour = {6} | {p for p, _ in ARMOUR_ZONES}
+    lines = armour & {value_of(buf, o) for _, o in resolve(buf, 'ui_desc/props_list[*]/prop_id')}
+    if lines and lines != (set(zones) or {6}):
+        raise ValueError('armour card lines %s, its zones %s (armour-zones-1.json: a line a zone where they '
+                         'differ, 6 where not)' % (sorted(lines), zones))
+    out.update(zones)
     for prop, group in ((6, 'armor'), (8, 'ano')):
         text = resolve(buf, 'hit_params') and armour_values(group).read(buf, find(buf, 'hit_params'))
-        if text and '|' not in text:
+        if text and '|' not in text and not (prop == 6 and zones):
             out[prop] = number_text(float(text) * 100)
     oxygen = resolve(buf, 'data/amount_time_sec')
     if oxygen:
@@ -1303,7 +1297,7 @@ STATS = {
         'add': {'reload_empty', 'silver_bonus', 'damage_bonus', 'spread_bonus', 'rpm_bonus', 'reload_bonus',
                 'chamber_bonus', 'weight_bonus', 'aim_bonus', 'recoil_bonus',
                 'recoil_delay', 'kick_time', 'recoil_limit', 'first_shot', 'first_shot_after', 'aimed_recoil',
-                'crouch_recoil'},
+                'crouch_recoil', 'hip_spread'},
         'match': {'damage', 'pierce', 'rpm', 'magazine', 'reload', 'reload_empty', 'reload_start', 'reload_end', 'chamber',
                   'aim_time', 'show_time', 'hide_time', 'weight', 'movement', 'stopping', 'stamina_damage',
                   'near_m', 'far_m', 'far_damage', 'spread', 'shot_spread', 'max_spread', 'spread_growth',
@@ -1314,6 +1308,19 @@ STATS = {
                   'spread_bonus', 'rpm_bonus', 'reload_bonus', 'chamber_bonus', 'weight_bonus', 'aim_bonus',
                   'recoil_bonus'},
         'cards': weapon_card,
+        # the card is this table's: every line weapon_card makes (and none it does not), in its order
+        'card_order': WEAPON_CARD_ORDER,
+        'edits': {
+            # The detail lines' properties, after the stock ones (the medicines' 135-137): not comparable,
+            # so no card shows them as a stat; the lobby's WeaponDetails reads them. 162 after the
+            # regeneration booster's 172 and 171, which regeneration-booster-1 puts after 137 before this.
+            'add_entry': [{'files': 'gameplay/static_game_parameters.options', 'list': 'ui_properties',
+                           'after': {'prop_id': 171 if p == 162 else 137 if p == 138 else p - 1},
+                           'like': {'prop_id': 133}, 'values': {'prop_id': p, 'comparable': False},
+                           'expected_files': 1} for p in (*range(138, 162), 162)],
+            # weapon_card's 162: the reload clips it compares
+            '_inputs': [{'files': 'animations/single/weapons/*reload*.b-spline'}],
+        },
     },
     'ammo': {
         'configs': 'gameplay/items/weapons/ammo/*.options',
@@ -1326,9 +1333,14 @@ STATS = {
             'pierce_spread': 'data/pierce_dispersion_angle', 'clip': 'parameters/clip_size',
             'clip_weight': 'parameters/clip_weight', 'bags': 'parameters/required_bags',
             'level': 'parameters/item_level', 'mm_level': 'parameters/match_making_level',
+            'stamina': 'data/k_stamina_damage',
+            # exe patch 342's keys (docs/notes/round-bonuses.md): an empty cell is none (0, 1)
+            'wall_pierce': 'data/srp_wall_pierce', 'chamber_k': 'data/srp_chamber_time_k',
         },
+        'add': {'wall_pierce', 'chamber_k'},
         'match': {'damage', 'pierce', 'near_k', 'far_k', 'far_damage_k', 'speed', 'mass', 'pellets', 'pellet_spread',
-                  'ricochet', 'ricochet_angle', 'ricochet_spread', 'pierce_spread', 'clip', 'clip_weight', 'bags'},
+                  'ricochet', 'ricochet_angle', 'ricochet_spread', 'pierce_spread', 'clip', 'clip_weight', 'bags',
+                  'stamina', 'wall_pierce', 'chamber_k'},
         'cards': ammo_card,
     },
     'throwables': {
@@ -1471,17 +1483,20 @@ STATS = {
             # scope sway (breath vibration), the NVD's alone among the gear (the aiming booster has 1210)
             'sway': default_modification(121),
             'regen_delay': default_modification(129),
+            # srp's own modifier srp_artefact_restore (exe patch 229; artefact-restore-1.json): the share
+            # of full power its holder's worn artefacts get back per second (exe patch 109), the Pilgrim container's
+            'artefact_restore': default_modification(146),
         },
         # a bonus cell of a piece with no built-in list makes its default_modifications (Renaissance
         # 12 boots, stock without one, move while aiming), as a gun's does
         'add': {'ammo_bags', 'pockets', 'slot_size', 'artefact_slots', 'max_weight', 'movement', 'aim_move',
                 'crouch', 'backpedal', 'quiet_steps', 'stamina_spend', 'stamina_regen', 'health_regen', 'hit_slow',
                 'blast', 'accuracy', 'aim', 'reload_speed', 'recoil', 'artefact_search', 'experience', 'rep_scav',
-                'rep_bm', 'sway', 'regen_delay'},
+                'rep_bm', 'sway', 'regen_delay', 'artefact_restore'},
         'match': {'armor', 'ano', 'arms', 'back', 'weight', 'oxygen_s', 'pockets', 'artefact_slots', 'ammo_bags',
                   'accuracy', 'aim', 'max_weight', 'health_regen', 'stamina_regen', 'movement', 'artefact_search',
                   'reload_speed', 'recoil', 'stamina_spend', 'slot_size', 'sway', 'aim_move', 'crouch',
-                  'backpedal', 'quiet_steps', 'hit_slow', 'blast', 'regen_delay'},
+                  'backpedal', 'quiet_steps', 'hit_slow', 'blast', 'regen_delay', 'artefact_restore'},
         'cards': armour_card,
     },
     'medicines': {
@@ -1535,9 +1550,14 @@ STATS = {
     'shop': {'configs': 'gameplay/srp/shop.options', 'match': set()},
     # srp reads it from its game data (survarium v026g::new_account): a new account's grant.
     'new-account': {'configs': 'gameplay/srp/new_account.options', 'match': set()},
+    # srp reads it from its game data (survarium v026g::armour_sets): the armour sets and their bonuses.
+    # What a whole set adds goes into its kit's modifier block, which a recording carries: no
+    # match column.
+    'sets': {'configs': 'gameplay/srp/sets.options', 'match': set()},
     # `like`: the plain item a golden or premium one is a copy of (its name); `start`: the modifications
     # of its own a new item comes with; `form`: the item this one is another form of (its name, the
-    # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item.
+    # lobby's switch); `retired`: a copy no longer in the game, an owned one made its `like` item (`true`, or
+    # the camouflage that is its look, given once).
     # srp reads them from the dictionary.
     'items': {
         'configs': DICTIONARY + '#items_dict[dict_id]',
@@ -1782,10 +1802,10 @@ def built_ins_unsorted(buf, off, columns):
     return out
 
 
-def stats_write(category, columns, rows, data, table):
+def stats_write(category, columns, rows, data, table, read=None):
     """The rows' cells and the card lines they make written into `data` ({path: buf}; a key/value
-    table's config made when it is not there): ({path: [walk paths written]}, {paths made},
-    {path: {lists a Derived column rewrote}})."""
+    table's config made when it is not there; `read`: a game path's bytes, for a card that reads
+    another file): ({path: [walk paths written]}, {paths made}, {path: {lists rewritten}})."""
     made = set()
     if 'columns' not in category and category['configs'] not in data:
         data[category['configs']] = new_config(rows[''])
@@ -1840,7 +1860,25 @@ def stats_write(category, columns, rows, data, table):
                     print('%s built-in order: %s -> %s' % (stats_label(category, row, p), was, built_in_kinds(b, o)))
             if stats_differences(b, off, columns, rows[row], row, present):
                 raise ValueError('%s: does not read back as its row' % stats_label(category, row, p))
-            for prop_id, text, want in card_differences(b, category['cards']) if category.get('cards') else ():
+            if category.get('card_order'):  # its card is the table's: every line made, in its order
+                try:
+                    want = category['cards'](b, read)
+                    was = {d[0]: d[1:] for d in card_differences(b, lambda _: want, category['card_order'])}
+                    changed = write_card(b, want, category['card_order'])
+                except ValueError as e:
+                    raise ValueError('%s: %s' % (stats_label(category, row, p), e)) from None
+                if changed is not None:
+                    written.setdefault(p, []).extend(root + q for q in changed)
+                    lists.setdefault(p, set()).add(root + '/ui_desc/props_list')
+                for prop_id, (text, to) in sorted(was.items()):
+                    print('card %s %d: %s -> %s' % (p, prop_id, 'none' if text is None else text,
+                                                    'none' if to is None else to))
+                continue
+            try:
+                cards = card_differences(b, category['cards']) if category.get('cards') else ()
+            except ValueError as e:
+                raise ValueError('%s: %s' % (stats_label(category, row, p), e)) from None
+            for prop_id, text, want in cards:
                 written.setdefault(p, []).append(set_prop(b, prop_id, text, want))
                 print('card %s %d: %s -> %s' % (p, prop_id, text, want))
     for p in lists:
@@ -1863,18 +1901,58 @@ def stats_moved(category, columns, players, now):
             for c, key in match.items() if was.get((row, p), {}).get(c, []) != have.get((row, p), {}).get(c, [])]
 
 
-def card_differences(buf, card):
-    """[(prop_id, card text, text from the config)] of the card lines that disagree with `card(buf)`."""
+def card_differences(buf, card, order=None):
+    """[(prop_id, card text, text from the config)] of the card lines that disagree with `card(buf)`, a
+    text None where there is no line: one the config makes none of (its text None) is there, or, for a
+    card of an `order` (its maker owns every line it names), one it makes is not."""
     try:
         lines = children(buf, find(buf, 'ui_desc/props_list'))
     except KeyError:
         return []
-    want, out = card(buf), []
+    want, have = card(buf), {}
     for entry in lines:
         prop_id, text = (value_of(buf, find(buf, k, entry)) for k in ('prop_id', 'prop_value'))
-        if prop_id in want and want[prop_id] != text:
-            out.append((prop_id, text, want[prop_id]))
-    return sorted(out)
+        have[prop_id] = text
+    out = [(p, text, want[p]) for p, text in have.items() if p in want and want[p] != text]
+    if order:
+        out += [(p, None, text) for p, text in want.items() if text is not None and p not in have]
+    return sorted(out, key=lambda d: d[0])
+
+
+def write_card(buf, want, order):
+    """The card (ui_desc/props_list) made `want`'s ({prop_id: text}, None: no line) in `order`: a line
+    corrected, taken out, or made like the weight's (15); a line `want` does not name stays. Returns
+    the walk paths of the places below both counts that now hold another line or text, None when the
+    card was so already."""
+    lst = find(buf, 'ui_desc/props_list')
+    entries, old = {}, []
+    for entry in children(buf, lst):
+        prop_id, text = (value_of(buf, find(buf, k, entry)) for k in ('prop_id', 'prop_value'))
+        if prop_id in entries or prop_id not in order:
+            raise ValueError('card line %d: %s' % (prop_id, 'twice' if prop_id in entries
+                                                   else 'of no place in its order'))
+        entries[prop_id] = entry
+        old.append((prop_id, text))
+    had, new, records = dict(old), [], []
+    for prop_id in order:
+        text = want.get(prop_id, had.get(prop_id))
+        if text is None:
+            continue
+        new.append((prop_id, text))
+        entry = entries.get(prop_id)
+        if entry is not None and had[prop_id] == text:
+            records.append(bytes(buf[entry:entry + 24]))
+            continue
+        model = entry if entry is not None else entries[15]
+        d, i, crc, t, cnt = rec(buf, model)
+        values = {'prop_id': prop_id, 'prop_value': text}
+        records.append(REC.pack(copied_table(buf, model, values, 'ui_desc/props_list'), i, crc, t, cnt))
+    if new == old:
+        return None
+    d, i, crc, t, cnt = rec(buf, lst)
+    REC.pack_into(buf, lst, append_array(buf, records), i, crc, t, len(records))
+    return ['/ui_desc/props_list[%d]/%s' % (k, key) for k in range(min(len(old), len(new))) if old[k] != new[k]
+            for key in ('prop_id', 'prop_value')]
 
 
 def new_config(cells):
@@ -2800,6 +2878,25 @@ def require_headwear_bind(config, paths):
         raise ValueError('character bind is not extended by append_headwear_bind: ' + reference)
 
 
+# The movie that names a map by its configs' own text (`ui.map_name`: the rooms, the Matches window,
+# Player vs Bots; its table Maps, srp-lobby-tables): those keys are mapped to themselves in its UI mapping.
+MAP_NAMES_MOVIE = 'lobby_menu'
+
+
+def map_names(files):
+    """The keys the game mode configs of `files` name their maps by (`mode/ui/map_name`)."""
+    names = set()
+    for p, f in files.items():
+        if p.startswith('gameplay/game_modes/') and p.endswith('.options'):
+            b = bytearray(open(f, 'rb').read())
+            try:
+                off = find(b, 'mode/ui/map_name')
+            except (KeyError, AssertionError):
+                continue
+            names.add(value_of(b, off))
+    return names
+
+
 def config_numbers(files):
     """numbers(key, path) for the texts' numbers of the game data (localization_026g.VALUE): {config:
     its number at `path`} of each gameplay config of `files` holding the text `key` (the live folder
@@ -2842,7 +2939,7 @@ def main():
         sys.exit(__doc__)
     edits_file, live, out = args
     stats = read_stats(edits_file) if edits_file.endswith('.tsv') else None
-    edits = json.load(open(edits_file, encoding='utf-8')) if stats is None else {}
+    edits = json.load(open(edits_file, encoding='utf-8')) if stats is None else stats[0].get('edits', {})
     if not check and os.path.exists(out):
         sys.exit('%s: already there' % out)
     files = live_files(live)
@@ -2917,7 +3014,8 @@ def main():
     if stats is not None:
         category, columns, rows = stats
         data = {p: bytearray(open(files[p], 'rb').read()) for p in stats_paths(category, files)}
-        written, made, lists = stats_write(category, columns, rows, data, os.path.basename(edits_file))
+        written, made, lists = stats_write(category, columns, rows, data, os.path.basename(edits_file),
+                                           lambda path: open(files[path], 'rb').read())
         bufs.update({p: data[p] for p in written})
         for p, touched in lists.items():  # a rewritten list: its items past the old count added, past the new gone
             source = bytearray(open(files[p], 'rb').read())
@@ -2998,12 +3096,15 @@ def main():
             if errors:
                 raise ValueError('UI mapping contains invalid UTF-8')
             keys = read_translations(directory / 'english.tsv').keys()
+            # (the test maps' configs name theirs by a path no dictionary has)
+            names = map_names(files) & set(keys)
             for movie, prefix in FLASH_MOVIES.items():
                 table = movie + '_strings'
                 have = {row[0]: row[1] for row in config[table]}
-                if any(have.get(key, ui) != ui for ui, key in flash_rows(keys, prefix)):
+                own = flash_rows(keys, prefix) + ([[key, key] for key in sorted(names)] if movie == MAP_NAMES_MOVIE else [])
+                if any(have.get(key, ui) != ui for ui, key in own):
                     raise ValueError(f'{table}: an srp text key mapped to another text')
-                rows = [row for row in flash_rows(keys, prefix) if row[0] not in have]
+                rows = [row for row in own if row[0] not in have]
                 if rows:
                     at = append_rows(buf(mapping), table, rows)
                     for k in range(at, at + len(rows)):
@@ -3012,7 +3113,7 @@ def main():
                     grown.setdefault(mapping, {}).setdefault('/' + table, 0)
                     grown[mapping]['/' + table] += len(rows)
                     config[table] += rows
-                print('UI mapping %s: %d texts of srp mapped to themselves' % (table, len(rows)))
+                print('UI mapping %s: %d texts of srp (and the maps\' names) mapped to themselves' % (table, len(rows)))
             referenced = {row[1] for rows in config.values() for row in rows}
             missing = referenced - keys
             if missing:
@@ -3030,10 +3131,6 @@ def main():
     for e in edits.get('add_entry', []):
         n = 0
         paths = sorted(fnmatch.filter(list(files) + list(copies), e['files']))
-        # Computed from the live files (the weapons, materials and dictionary declared in _inputs):
-        # each round's pierce line.
-        pierced = pierce_lines(lambda path: bufs[path] if path in bufs else bytearray(open(files[path], 'rb').read()),
-                               set(files) | set(copies), e['pierce_line']) if e.get('pierce_line') else None
         for p in paths:
             b = bytearray(open(files[p], 'rb').read()) if p not in bufs else bufs[p]
             if e.get('only_if'):
@@ -3049,10 +3146,6 @@ def main():
                 if ratio is None:
                     continue
                 values = dict(values, prop_value=format(ratio, '.9g'))
-            if pierced is not None:
-                if p not in pierced:
-                    continue
-                values = dict(values, prop_value=pierced[p])
             if ('after' in e) == bool(e.get('at_end')):
                 raise ValueError('add_entry %s of %s: "after" or "at_end", one of them' % (e['list'], e['files']))
             at = add_entry(b, e['list'], None if e.get('at_end') else e['after'], e['like'], values)
@@ -3073,11 +3166,12 @@ def main():
         print('entry %s after %s: %d files' % (e['list'], e.get('after', 'its end'), n))
     for e in edits.get('append_entry', []):
         if 'files' in e:
-            if len(e['files']) != len(e['expected_counts']):
-                raise ValueError('append_entry: %d files, %d expected counts' % (len(e['files']), len(e['expected_counts'])))
-            targets = list(zip(e['files'], e['expected_counts']))
+            counts = e.get('expected_counts', [None] * len(e['files']))
+            if len(e['files']) != len(counts):
+                raise ValueError('append_entry: %d files, %d expected counts' % (len(e['files']), len(counts)))
+            targets = list(zip(e['files'], counts))
         else:
-            targets = [(e['file'], e['expected_count'])]
+            targets = [(e['file'], e.get('expected_count'))]
         for p, expected in targets:
             at = append_entry(buf(p), e['list'], expected, e['unique_key'], e['value'], e.get('vectors', False))
             table = '/' + e['list']

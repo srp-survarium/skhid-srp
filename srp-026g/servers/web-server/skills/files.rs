@@ -35,6 +35,7 @@ files! {
     "icons/322.webp" => "image/webp",
     "icons/323.webp" => "image/webp",
     "icons/324.webp" => "image/webp",
+    "icons/325.webp" => "image/webp",
     "icons/332.webp" => "image/webp",
     "icons/333.webp" => "image/webp",
     "icons/334.webp" => "image/webp",

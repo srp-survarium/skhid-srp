@@ -8,7 +8,10 @@
 //! Not here: G-Z1 (a bot put into a zone: the runner places no bot) and G-V3 (the lap along each lip needs the route goals of the
 //! walk-off edges, which a script cannot give); the map's falls are in the grid tally of the owner topic of the bench.
 
-use super::*;
+use super::{
+    At, Body, Cond, CustomMeter, End, Frame, Gait, Group, Mark, Measure, Script, Side, Span, Spot, Step,
+    TEAM_DEATHMATCH, Test, TryStart, WaitFor, Who,
+};
 use crate::v026g::bots::view::Place;
 use crate::v026g::drive::key;
 use mapdata::Vec3;

@@ -9,6 +9,7 @@ package survarium.player
    import scaleform.clik.events.IndexEvent;
    import survarium.Util;
    import survarium.constants.Events;
+   import survarium.data.Guesses;
    import survarium.data.LocalizationData;
    import survarium.constants.ProfileState;
    
@@ -24,6 +25,9 @@ package survarium.player
       protected var _profiles:Array = [];
       
       protected var _selectedProfile:uint = 0;
+
+      // The kits the tabs were drawn from.
+      private var _tabs:Array = null;
       
       public function ProfileSelector()
       {
@@ -88,6 +92,13 @@ package survarium.player
             trace("ProfileCreated",this._profiles[i].state);
             i++;
          }
+         // The account's kits come with every answer of the server's: the tabs are drawn again
+         // only when one's name, level or state differs.
+         if(this._tabs != null && Guesses.same(this._profiles,this._tabs) && Guesses.same(this._tabs,this._profiles))
+         {
+            return;
+         }
+         this._tabs = this._profiles;
          this.tabPage.removeEventListener(IndexEvent.INDEX_CHANGE,this.onProfileSelected);
          this.tabPage.dataProvider = new DataProvider(this._profiles);
          this.tabPage.validateNow();

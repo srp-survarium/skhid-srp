@@ -9,7 +9,7 @@
 //!   (14..19, a key's whatever its state) become the bits of the walk ordinals of their places
 //!   (`Order::keys` over the game's walk now): the input carries the game's own ordinals, so
 //!   process_quick_slots, every other game, the server and a replay play it as they always did,
-//!   and patches 252, 149 and 78 add and read ordinals as before. A key with no place: no bit;
+//!   and patches 149 and 78 add and read ordinals as before. A key with no place: no bit;
 //! - the hud's cell n is drawn from the place on key n (its item, patch 77's activity), an empty
 //!   cell for a key with no place while a later key has one, and the loop ends after the last.
 //!
@@ -205,12 +205,12 @@ mod tests {
 
     #[test]
     fn the_entry_is_each_places_kits() {
-        let tank_first = Order::new([Some(Place::Tank), None, None, None, None, None]).unwrap();
+        let container_first = Order::new([container(0), None, None, None, None, None]).unwrap();
         let mut block = b"SRPX\x05\x02\x01\x00\x09\x12".to_vec();
-        block.extend([0, 0, 0, 0x07, 0, 0, 0, 0, 0]); // place 0: kit 1 the tank on key 1
+        block.extend([0, 0, 0, 0x08, 0, 0, 0, 0, 0]); // place 0: kit 1 container 0 on key 1
         block.extend([0; 9]);
         let orders = orders_in(Reader::new(&block)).unwrap();
-        assert_eq!(orders[0], [Order::DEFAULT, tank_first, Order::DEFAULT]);
+        assert_eq!(orders[0], [Order::DEFAULT, container_first, Order::DEFAULT]);
         assert_eq!(orders[1], [Order::DEFAULT; KITS]);
         assert!(orders_in(Reader::new(b"SRPX\x05\x01\x01")).is_none(), "no entry");
         assert!(orders_in(Reader::new(b"SRPX\x09\x03\x0E\x00\x00")).is_none(), "a nibble no place's");
@@ -220,13 +220,13 @@ mod tests {
 
     #[test]
     fn a_key_presses_its_places_ordinal() {
-        // the walk: pockets 0 and 1, the tank, container 0; the tank on key 1, the pockets after it
-        let order = Order::new([Some(Place::Tank), pocket(0), pocket(1), None, None, None]).unwrap();
-        let walk = Walk::of_places(&[pocket(0), pocket(1), Some(Place::Tank), container(0)]);
+        // the walk: pockets 0 and 1, containers 0 and 1; container 1 on key 1, the pockets after it
+        let order = Order::new([container(1), pocket(0), pocket(1), None, None, None]).unwrap();
+        let walk = Walk::of_places(&[pocket(0), pocket(1), container(0), container(1)]);
         let keys = order.keys(walk.present()).map(|at| at.and_then(|at| QuickSlot::parse(at as u8)));
         let key = |n: u8| ActionMask::quick_use(slot(n));
-        assert_eq!(mapped(key(0), &keys), key(2), "key 1: the tank's ordinal 2");
-        assert_eq!(mapped(key(1).union(key(3)), &keys), key(0).union(key(3)), "key 4: the container, first free");
+        assert_eq!(mapped(key(0), &keys), key(3), "key 1: container 1's ordinal 3");
+        assert_eq!(mapped(key(1).union(key(3)), &keys), key(0).union(key(2)), "key 4: container 0, first free");
         assert_eq!(mapped(key(5), &keys), ActionMask::NONE, "key 6: no place");
     }
 

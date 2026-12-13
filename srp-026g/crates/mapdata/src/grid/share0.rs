@@ -55,14 +55,19 @@ impl WalkGrid {
             }
             let (a, b) = (self.position(l.from), self.position(l.to));
             let n = Neighbour { lead: 0.0, side: l.aim.side_m(), turn: l.aim.turn_rad(), dy: 0.0, fastest: false };
-            let flights = crate::motion::flights::press_flights(world, s, a, l.press_way(a, b), kind, lead.metres(), n, kits, self.fall_ground());
-            // A press whose run-up does not fit here is not judged (43 in the census): it stays.
-            Some(flights.is_none_or(|flights| {
-                flights.iter().any(|steps| {
-                    jump::landing_and_rest(steps, |f| f.on_ground)
-                        .is_some_and(|(_, rest)| rest.feet.distance_xz(b) <= LAND_FLAT_M && (rest.feet.y - b.y).abs() <= LAND_DY_M)
+            // [tie-safe] Settled: a link a variant rests on the landing of in one order of a tie's contacts and none in the other
+            // has none (it goes).
+            let rests = || {
+                let flights = crate::motion::flights::press_flights(world, s, a, l.press_way(a, b), kind, lead.metres(), n, kits, self.fall_ground());
+                // A press whose run-up does not fit here is not judged (43 in the census): it stays.
+                flights.is_none_or(|flights| {
+                    flights.iter().any(|steps| {
+                        jump::landing_and_rest(steps, |f| f.on_ground)
+                            .is_some_and(|(_, rest)| rest.feet.distance_xz(b) <= LAND_FLAT_M && (rest.feet.y - b.y).abs() <= LAND_DY_M)
+                    })
                 })
-            }))
+            };
+            Some(crate::controller::ties::settled(crate::controller::ties::Site::Share0, 2, rests, |_, _| false))
         });
         let mut stats = Share0Stats::default();
         let kept = links

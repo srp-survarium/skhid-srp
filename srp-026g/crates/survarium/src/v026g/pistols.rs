@@ -2,11 +2,11 @@
 //! like ffa: roulette, but everyone gets 2 slots instead of 3 and 2 pistols of the same level
 //! band, also kashtan is not a pistol"): a card draws a level [`Band`] its room allows (0-5 or
 //! 6-10: "as always 11-15 rooms just get 0-5 or 6-10 equips", the owner, 2026-11-27), and one
-//! [`Pair`] of two kits from it, each a pistol of the band; every player of
-//! the match plays those two kits ([`arm`]), nothing of his own, his third kit not loaded. The
-//! rest is Roulette's ([`super::roulette`]): the armour, pockets, ammo, bonuses and attachments,
-//! drawn alike, and the match server arms the profiles the static info sends, so every game, a
-//! late joiner and a replay play the same kits.
+//! [`Pair`] of two kits from it, each a pistol of the band, its armour of [`ARMOUR`]'s levels;
+//! every player of the match plays those two kits ([`arm`]), nothing of his own, his third kit not
+//! loaded. The rest is Roulette's ([`super::roulette`]): the pockets, ammo, bonuses and
+//! attachments, drawn alike, and the match server arms the profiles the static info sends, so
+//! every game, a late joiner and a replay play the same kits.
 
 use std::fmt;
 
@@ -18,9 +18,14 @@ use super::roulette::{self, Dealt, Pool};
 /// The kits of a pair: two of a profile's three (the owner: "2 slots instead of 3").
 pub const KITS: usize = 2;
 
+/// The kits' armour levels, whatever the band (the owner, 2026-12-07: "make it so you get level
+/// 1-5 equipment like Arms Race does"): drawn as Arms Race's kit is (`roulette::Pool::with_armour`).
+pub const ARMOUR: std::ops::RangeInclusive<u8> = 1..=5;
+
 /// A Pistols level band: Roulette's 0-5 and 6-10 ([`roulette::Band`]), not its 11-15, which has no
-/// pistol of its own (none is above level 10): the whole pair, armour too, is of one of these (the
-/// owner, 2026-11-27: "as always 11-15 rooms just get 0-5 or 6-10 equips").
+/// pistol of its own (none is above level 10): the pair's pistols and pockets are of one of these
+/// (the owner, 2026-11-27: "as always 11-15 rooms just get 0-5 or 6-10 equips"), its armour of
+/// [`ARMOUR`]'s levels.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Band {
     /// 0 to 5.
@@ -75,11 +80,11 @@ pub struct Pair {
 impl Pair {
     /// A pair of `band`, each choice one of `below`'s rolls (`below(n)` is under `n`), drawn as a
     /// Roulette pistol hand's kits are: each kit a pistol of the band's
-    /// (`roulette::BandPool::pistols`), the two different while the band has two, its armour,
-    /// pockets and ammo of the band as Roulette's; then every gun its attachments and every gun
-    /// and armour piece its bonuses.
+    /// (`roulette::BandPool::pistols`), the two different while the band has two, its pockets and
+    /// ammo of the band as Roulette's, its armour of [`ARMOUR`]'s levels as Arms Race's; then
+    /// every gun its attachments and every gun and armour piece its bonuses.
     pub fn deal(band: Band, below: &mut impl FnMut(usize) -> usize) -> Self {
-        let pool = Pool::shared().band(band.levels_of());
+        let pool = Pool::shared().with_armour(band.levels_of(), ARMOUR);
         let mut pistol = pool.pistol_draw();
         let mut kits = std::array::from_fn(|_| {
             let main = pistol.next(below);
@@ -246,13 +251,14 @@ mod tests {
                         assert_eq!(armed.items[usize::from(gun)].dict_id, pair.kits()[n].main.gun);
                         assert_eq!((kit.slots[10], kit.slots[11], kit.slots[12]), (None, None, None));
                         assert!(kit.slots[8].is_some(), "{pair:?}: its ammo");
-                        // The pistol and every armour piece of the drawn band.
+                        // The pistol of the drawn band, every armour piece of ARMOUR's levels.
                         let (low, top) = band.levels();
-                        for (at, _) in (0..=7).filter_map(|slot| kit.slots[slot]) {
-                            let level = item_params::item_params(armed.items[usize::from(at)].dict_id)
-                                .unwrap()
-                                .match_making_level;
-                            assert!((low..=top).contains(&level), "{pair:?}: level {level}");
+                        let level = |(at, _): (u16, u16)| {
+                            item_params::item_params(armed.items[usize::from(at)].dict_id).unwrap().match_making_level
+                        };
+                        assert!((low..=top).contains(&level(kit.slots[7].unwrap())), "{pair:?}");
+                        for level in (0..7).filter_map(|slot| kit.slots[slot]).map(level) {
+                            assert!(ARMOUR.contains(&level), "{pair:?}: armour level {level}");
                         }
                     } else {
                         assert_eq!(kit.state, KIT_NOT_LOADED);
@@ -263,6 +269,33 @@ mod tests {
                 armed.drop_unheld();
                 assert!(armed.items.iter().all(|item| item.dict_id != 0));
             }
+        }
+    }
+
+    /// Every pair's armour over 2,000 seeds of each band is of levels 1 to 5 (the owner,
+    /// 2026-12-07: "level 1-5 equipment like Arms Race does"), the 6-10 band's too: every slot
+    /// filled or covered by another piece, carried by a player of no skills, both ends of the
+    /// range dealt.
+    #[test]
+    fn every_pairs_armour_is_of_levels_one_to_five_whatever_the_band() {
+        use super::super::roulette::tests::whole;
+        for band in Band::ALL {
+            let pool = Pool::shared().with_armour(band.levels_of(), ARMOUR);
+            let mut seen = std::collections::BTreeSet::new();
+            for seed in 0..2_000u64 {
+                let pair = Pair::deal(band, &mut rolls(seed));
+                for kit in pair.kits() {
+                    assert!(whole(kit, &pool), "{band:?} {seed}: {:?}", kit.armour);
+                    assert!(kit.fits(), "{band:?} {seed}");
+                    for piece in kit.armour.iter().flatten() {
+                        let level = item_params::item_params(piece.piece).unwrap().match_making_level;
+                        assert!(ARMOUR.contains(&level), "{band:?} {seed}: {} at {level}", name(piece.piece));
+                        seen.insert(level);
+                    }
+                }
+            }
+            assert_eq!(seen.first(), Some(ARMOUR.start()), "{band:?}: {seen:?}");
+            assert_eq!(seen.last(), Some(ARMOUR.end()), "{band:?}: {seen:?}");
         }
     }
 

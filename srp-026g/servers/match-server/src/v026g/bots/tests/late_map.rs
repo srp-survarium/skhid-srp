@@ -18,6 +18,7 @@ pub(crate) fn a_bot_spawned_before_the_map_takes_its_side_when_the_map_comes() {
         Trace::none(0),
     );
     let mut game = Game::new(world.clone(), &teams, 7, None, None);
+    game.use_ray_m = bots.match_wide_tuning().sense.use_ray_m;
     bots.entered(0, true, 0);
     bots.entered(1, true, 0);
     // The first lives begin with no map.

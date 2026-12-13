@@ -6,9 +6,8 @@
 //! - `kin` (all of it: the tracker reckons every body of the shared view with it, `view::Tracker::view` / `fixed`);
 //! - `hazard.margin_m`, `hazard.escape`, `hazard.leave_islands`, `hazard.artefact_know` (the tactics, `Bots::map_ready` /
 //!   `tactics_ready`), `hazard.live_zones` (the board of live zones), `hazard.zone_pools` (the bench's game);
-//! - `aim.combat.live_eye` and `sense.use_ray_m` (view statics),
-//!   `aim.combat.grenade_rest_flown` (the thread's landing rule, `arc::set_rest_flown`),
-//!   `aim.combat.fire.weapon_class_by_data` (the stand-in camper's gun);
+//! - `sense.use_ray_m` (the match's tactics' use ray, `Tactics::use_ray_m`, and the tracker's, `Tracker::with_use_ray_m`; the
+//!   bench's stand-in takes it too), `aim.combat.fire.weapon_class_by_data` (the stand-in camper's gun);
 //! - `sense.sprint_body_mps` (the held sounds);
 //! - `traps.react.on`, `traps.react.hear`, `traps.react.snap_near_m` (the traps the tracker reads);
 //! - `avoid.bot_pockets`, `avoid.kit_in_use` (the live list's notes; the bench's throws);

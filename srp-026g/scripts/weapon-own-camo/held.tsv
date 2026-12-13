@@ -1,0 +1,6 @@
+# The weapons' own camouflages held back: a row here (id<TAB>name<TAB>why) makes make_pack.py make no
+# item, icon or pair of it, its row in camouflages.tsv, its body, table record and name staying. None
+# since weapon-own-camo@8 (on the plain parts; decoration kept since @10): the owner, 2026-12-07, of the seven held for their parts ("bring them in
+# but without new attachments, just camos and we can repaint original ones if needed"), now on the
+# plain gun's parts (sidecar.py's PLAIN).
+# id	name	why

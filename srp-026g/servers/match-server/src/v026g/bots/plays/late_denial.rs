@@ -25,7 +25,10 @@
 //! container before the end ([`timing`]): such a take never steals, and a
 //! running denial that falls too late ends.
 
-use super::*;
+use super::{
+    Candidate, Ctx, Explain, Intent, Look, Pace, PlayKind, PlayTuning, Rank, Rng, Score, SlotKey, Step, TargetRef,
+    Vec3, considerations,
+};
 use crate::v026g::bots::curve::{Consideration, Curve, Input};
 use crate::v026g::bots::nav_log;
 use crate::v026g::drive::key;
@@ -115,7 +118,7 @@ pub fn timing(cx: &Ctx, at: Vec3) -> Timing {
 }
 
 pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
-    if !cx.view.objective().has_homes() {
+    if !cx.view.objective().has_items() {
         return;
     }
     let Some(theirs) = cx.view.containers.iter().find(|c| c.team != cx.me.team) else {
@@ -303,6 +306,7 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, _rng: &mut Rng) -> S
 
 #[cfg(test)]
 mod tests {
+    use super::super::Go;
     use super::super::tests::Scenario;
     use super::*;
     use crate::v026g::bots::view::Mode;

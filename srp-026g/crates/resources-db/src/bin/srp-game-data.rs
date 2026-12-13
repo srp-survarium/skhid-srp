@@ -12,6 +12,7 @@
 //! srp-game-data files <layers>
 //! srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
 //! srp-game-data compare <layers> --dir <folder>
+//! srp-game-data same <layers> [--leave-out <file>] --as <archive>
 //!
 //! <archives>: --dir <game folder> [--patch-url <base URL>] [--game <row>]
 //!           | --db <resources.db> [--patch <file>[=<URL>[ <URL>]...]]... [--patch-url <base URL>]
@@ -23,6 +24,11 @@
 
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+
+#[path = "srp-game-data/fresh.rs"]
+mod fresh;
+#[path = "srp-game-data/same.rs"]
+mod same;
 
 use resources_db::Archive;
 use resources_db::server::{
@@ -38,6 +44,8 @@ const USAGE: &str = "usage:
   srp-game-data files <layers>
   srp-game-data get <layers> --out <folder> [--paths <file>] [<path>...]
   srp-game-data compare <layers> --dir <folder>
+  srp-game-data same <layers> [--leave-out <file>] --as <archive>
+  srp-game-data fresh <layers> --as <resources.db.patch_<n>>
 
 <archives> is one of
   --dir <game folder> [--patch-url <base URL>] [--game <row>]
@@ -85,6 +93,14 @@ under --dir (at its path there, as pack takes it) and says, one a line,
 same bytes as the archives give there, other bytes, or a file they lack; a
 `differs` or `new` line ends in ` server` when the server's game data would
 change with it (a file the server reads; of a project, its server cut).
+same says whether --as, one archive, is what the game sees of the layers:
+every path with the same bytes, no other path, the same empty folders, and
+no byte after its table that is no file's (exit status 1 if not): the check
+of a compacted resources.db (release/build-base). --leave-out names a file of
+paths (a folder: with its /) the archive leaves out, a line each. fresh says
+whether --as, a patch, carries only what the layers (players' files) lack:
+no file with the bytes they give at its path, no bytes stored twice (exit
+status 1 if not).
 
 build and pack never overwrite --out, nor get its folder.";
 
@@ -314,15 +330,21 @@ fn run(args: &[String]) -> Result<(), String> {
             if !rest.paths.is_empty() {
                 return Err(format!("files takes no paths\n{USAGE}"));
             }
+            use std::io::{BufWriter, Write};
+            let mut out = BufWriter::new(std::io::stdout().lock());
             for (path, index, entry) in overlay.files_under("") {
-                println!(
+                writeln!(
+                    out,
                     "{path}\t{}\t{:08x}\t{}",
                     entry.size, entry.hash, names[index]
-                );
+                )
+                .map_err(|e| e.to_string())?;
             }
-            Ok(())
+            out.flush().map_err(|e| e.to_string())
         }
         "get" => get(options),
+        "same" => same::same(options),
+        "fresh" => fresh::fresh(options),
         "compare" => {
             for line in compare(options)? {
                 println!("{line}");
@@ -547,6 +569,24 @@ fn check(data: &Path, archives: &Archives) -> Result<(), String> {
     }
 }
 
+/// Verify the temporary archive against the complete, checked in-memory image.
+fn check_written(path: &Path, expected: &[u8]) -> std::io::Result<()> {
+    use std::io::{Error, ErrorKind, Read};
+    let mut file = std::fs::File::open(path)?;
+    let mut buffer = vec![0; 64 * 1024];
+    for chunk in expected.chunks(buffer.len()) {
+        let read = &mut buffer[..chunk.len()];
+        file.read_exact(read)?;
+        if read != chunk {
+            return Err(Error::new(ErrorKind::InvalidData, "other archive bytes"));
+        }
+    }
+    if file.read(&mut buffer[..1])? != 0 {
+        return Err(Error::new(ErrorKind::InvalidData, "extra archive bytes"));
+    }
+    Ok(())
+}
+
 /// `pack --dir <folder> --out <file>`.
 fn pack(options: &[String]) -> Result<(), String> {
     let (dir, out) = match options {
@@ -568,18 +608,18 @@ fn pack(options: &[String]) -> Result<(), String> {
     for (path, content) in &files {
         println!("  {path} {} bytes", content.len());
     }
-    // Read back from the disk, as the game will.
+    let count = files.len();
+    drop(files);
+    // pack() parsed these bytes and compared every file to the input.
+    // Check the whole on-disk image against them, including table and padding.
     write_new(&out, &bytes, |written| {
-        let written =
-            std::fs::read(written).map_err(|cause| format!("{}: {cause}", written.display()))?;
-        resources_db::pack::check(&written, &files)
-            .map_err(|e| format!("{} read back: {e}", out.display()))
+        check_written(written, &bytes).map_err(|e| format!("{} read back: {e}", out.display()))
     })?;
     let made = resources_db::server::Input::of(&out).map_err(|e| e.to_string())?;
     println!(
         "{}: {} files, {} bytes, sha256 {}, read back: the same files",
         out.display(),
-        files.len(),
+        count,
         made.size,
         made.sha256
     );

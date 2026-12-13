@@ -440,7 +440,10 @@ def main():
     if record['table_bytes'] != (args.modules / 'files/gameplay/weapon_modules.srpm').stat().st_size:
         sys.exit(f'{args.record} is not the record of {args.modules} (the table\'s size)')
     fits = {}
+    worn = {donor for _, donor in record['items'].values()}
     for gun, entry in record['guns'].items():
+        if gun not in worn:
+            continue  # a weapon's own camouflage's body (the record's paints): its weapon's fits
         for fit in entry['plan']['fits']:
             if fit['kind'] == 'muzzle':
                 fits.setdefault(fit['module'], []).append(gun)

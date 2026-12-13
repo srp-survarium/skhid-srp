@@ -842,6 +842,7 @@ pub fn apart_from_posts(cx: &Ctx, kind: PlayKind, centre: Vec3, fine: Vec<Vec3>)
 mod tests {
     use super::super::tests::Scenario;
     use super::*;
+    use crate::v026g::bots::tactics::Tactics;
     use crate::v026g::bots::drive::REPLAN_MOVED_M;
     use crate::v026g::bots::view::Mode;
 
@@ -979,7 +980,7 @@ mod tests {
         let cx = s.cx(0);
         assert_eq!(posts_round(&cx, centre), vec![(3, centre + Vec3::new(-15.0, 0.0, 0.0))]);
         assert_eq!(apart_from_posts(&cx, PlayKind::HoldExit, centre, fine.clone()), vec![east, north]);
-        assert!(cx.lines.take().iter().any(|(kind, _, text)| *kind == crate::v026g::bots::nav_log::Kind::Posts
+        assert!(cx.lines.take().iter().any(|(kind, _, text, _)| *kind == crate::v026g::bots::nav_log::Kind::Posts
             && text.ends_with("posts apart: HoldExit round (40.0, 30.0): 2 of 3 fine spots 60 deg off 1 teammates' posts")));
         assert_eq!(apart_from_posts(&cx, PlayKind::Crossfire, centre, vec![beside]), vec![beside], "none apart: kept");
         assert!(posts_round(&s.cx(3), centre).is_empty(), "not its own post");
@@ -1167,6 +1168,43 @@ mod tests {
         // Off the map: no way may be open.
         let off = Vec3::new(1_000.0, 0.0, 1_000.0);
         assert!(!s.cx(0).can_go(off));
+    }
+
+    /// [goal check] The bug, from the plays' side: a goal on the island inside a ring of zones that switch (on now) passed
+    /// `can_go` (a walkable floor, allowed, entered from allowed floors; the ring is no zone on all match, so not past the fixed
+    /// zones), and the drive's search ended at once ("the regions rule it out"): the bot stood there with no way, searched every
+    /// 0.5 s. Now it is refused before it is picked; a goal outside the ring is not.
+    #[test]
+    fn can_go_refuses_a_goal_the_drives_search_refuses_at_once() {
+        let mut s = Scenario::field(Mode::Batteries);
+        s.tactics = Tactics::new(crate::v026g::bots::tactics::tests::ringed_island(), 1.0);
+        for zone in &mut s.tactics.hazards.zones {
+            zone.control = crate::v026g::bots::anomalies::Control::Timer;
+        }
+        let feet = Vec3::new(10.0, 0.0, 30.0);
+        s.bot(0, 0, feet);
+        let island = Vec3::new(25.0, 0.0, 32.0);
+        let outside = Vec3::new(30.0, 0.0, 10.0);
+        // The drive's search from where the bot stands: the island refused at once, the floor outside found.
+        let grid = &s.tactics.world.grid;
+        let start = grid.locate(feet, 1.5).unwrap();
+        let search = |at: Vec3| {
+            let _ = crate::v026g::bots::path::last_end();
+            let mut iters = usize::MAX;
+            let goal = crate::v026g::bots::path::goal_floor(grid, at).unwrap();
+            match s.tactics.start_route(start, goal, s.view.clock, Some(0), false, &crate::v026g::bots::route_filter::RouteFilter::open(), &mut iters) {
+                Ok(route) => (route.is_some(), crate::v026g::bots::path::last_end()),
+                Err(_) => panic!("an unbounded search ends"),
+            }
+        };
+        assert_eq!(search(island), (false, Some(crate::v026g::bots::path::SearchEnd::Regions)));
+        assert!(search(outside).0);
+        assert!(s.cx(0).can_go(outside));
+        assert!(!s.cx(0).can_go(island), "refused before it is picked");
+        // Off the ground (in a jump, 0.8 m over its floor): not asked, the floor under it is not where its search starts.
+        s.view.places.clear();
+        s.bot(0, 0, feet + Vec3::new(0.0, 0.8, 0.0));
+        assert!(!s.cx(0).search_refuses(island, false));
     }
 
     #[test]

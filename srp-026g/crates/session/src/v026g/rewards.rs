@@ -70,8 +70,6 @@
 //!   + daily.
 //! - **Levels**: the account's table ([`Account::add_experience`]); each
 //!   level pays [`pay::level_reward`].
-//! - **Rating**: 0.21d's Elo between the teams (`v021d::rating`), from
-//!   [`pay::START_RATING`].
 //! - **The balance rating** (srp's own, for the sides of a match:
 //!   [`balance`]): moved by a match that had `SRP_BALANCE_RATED_PLAYERS`
 //!   players or more in it (default 4), each by its share of the match.
@@ -83,13 +81,15 @@
 //!   [`MatchResult::paid_as`]; the owner's of 2026-10-16): its rows pay
 //!   [`Terms::pvb_pay`] (`SRP_PVB_PAY`, default 0.35) of their silver
 //!   and experience, and so does the items' bonus counted from them and the
-//!   flat silver for staying to the end; reputation, the drop and the pay of
-//!   a level reached are as in any match, but at most at match level 11
-//!   ([`super::pvb::MAX_REWARD_LEVEL`] for the pay,
-//!   [`super::pvb::MAX_DROP_LEVEL`] for the drop), and a player whose score
-//!   is 0 finds no drop (the owner's of 2026-12-03). It
+//!   flat silver for staying to the end; reputation and the pay of a level
+//!   reached are as in any match, but at most at match level 11
+//!   ([`super::pvb::MAX_REWARD_LEVEL`]). Its drop (and a drop card used on
+//!   its results) is an item of level 12, 13 or 14 at 40 %, 40 % and 20 %
+//!   whatever the match's level ([`Terms::pvb_drop_levels`],
+//!   `SRP_PVB_DROP_LEVELS`; the owner's of 2026-12-12), and a player whose
+//!   score is 0 finds no drop (the owner's of 2026-12-03). It
 //!   counts for no quest and no daily bonus, and, as every match with a bot
-//!   of the server's, moves no rating and no balance rating. **It pays only when it came to its own end** (the
+//!   of the server's, moves no balance rating. **It pays only when it came to its own end** (the
 //!   mode's rule or the time limit) with its player in it (the owner's of
 //!   2026-10-23: a match left at once ended at once and paid what was
 //!   made, so leaving was a way to farm). One its player left, lost, or
@@ -100,8 +100,8 @@
 //!   every cell 0.
 //! - **A room with a PIN's match** ([`MatchResult::paid_as`]; the
 //!   owner's of 2026-10-20): pays nothing to anyone in it, late joiners
-//!   too: no experience, silver, reputation, quest, daily bonus, drop or
-//!   rating, and takes nothing (no supplies used, no autobuy after it). Its screen opens with the match's numbers and
+//!   too: no experience, silver, reputation, quest, daily bonus or drop, and
+//!   takes nothing (no supplies used, no autobuy after it). Its screen opens with the match's numbers and
 //!   nothing paid, and takes no drop card.
 //! - **No wear** (the owner's choice of 2026-10-13, and no repair since
 //!   2026-11-08): a match wears no item.
@@ -130,16 +130,16 @@
 //! | stayed to the end | everything above |
 //! | stayed to the end of a match against bots with a score of 0 | everything above but the drop |
 //! | of a match against bots that did not come to its own end, or that it was not in at the end | nothing paid; what it used is taken ([`Reward::forfeited`]) |
-//! | left early | what its counters earned (kills, help, other score), a loss in the rating whatever its team did, quests; nothing of the activity row's fixed part, no floor, no 30,000 for staying, no daily bonus and no drop |
-//! | never got into the match | nothing; its rating stays (0.21d) |
+//! | left early | what its counters earned (kills, help, other score), quests; nothing of the activity row's fixed part, no floor, no 30,000 for staying, no daily bonus and no drop |
+//! | never got into the match | nothing |
 //! | left by its own word and came into the match again (a new place) | its latest place's as above; the place it left counts for nothing ([`MatchResult::latest_places`]) |
 //! | any, when play never began (`played_ms` is `None`) | nothing |
-//! | any, when no snapshot was trusted (`trusted_by` 0) | no counters and no winner: the fixed part of a match not won, the 30,000 for staying, a drop (none against bots: the score is 0); the rating stays (0.21d's unknown result) |
+//! | any, when no snapshot was trusted (`trusted_by` 0) | no counters and no winner: the fixed part of a match not won, the 30,000 for staying, a drop (none against bots: the score is 0) |
 //! | any, when one client alone vouched (`trusted_by` 1) | in full, as 0.21d paid a match one client was alone in (its numbers passed the match server's checks) |
 //!
 //! A match no client ever reached ([`MatchEnd::NoShow`]) has no report, nor
 //! has a room's match called off before its countdown
-//! ([`MatchEnd::NotMade`]): no screen, pay, rating or quest.
+//! ([`MatchEnd::NotMade`]): no screen, pay or quest.
 //! A deserted match is a match all of whose players left early.
 //!
 //! # What the screen shows
@@ -158,9 +158,8 @@ use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::num::NonZeroU32;
 use std::sync::{Arc, Mutex};
 
-use survarium::v021d;
 use survarium::v026g::dictionary::Dictionary;
-use survarium::v026g::drops::{self, DropTable, Drops, Rng};
+use survarium::v026g::drops::{self, DropTable, Drops, ItemLevels, Rng};
 use survarium::v026g::lobby::{
     self, AccountBody, BonusColumn, FULL_CONDITION, FullResult, ItemDescr, ResultRow,
     ServerMessage, TitleHolder, WireError, limits,
@@ -245,8 +244,8 @@ enum Winners {
 }
 
 impl Winners {
-    /// The winner team of a match of teams; FFA ratings use individual
-    /// winners and its team-balance rating stays unchanged.
+    /// The winner team of a match of teams; none of a mode of each for
+    /// himself, whose balance rating stays unchanged.
     fn team(self) -> Option<u8> {
         match self {
             Self::Team(team) => team,
@@ -255,7 +254,7 @@ impl Winners {
     }
 
     /// Whether its winners are players, each on his own: a mode of each for himself
-    /// ([`survarium::v026g::maps::Sides::Own`]), whose rating and ranking are Free for all's.
+    /// ([`survarium::v026g::maps::Sides::Own`]).
     fn solo(self) -> bool {
         match self {
             Self::Team(_) => false,
@@ -382,7 +381,7 @@ pub struct PlayerResult {
     /// Its counters in the last trusted snapshot, by event and kit.
     pub statistics: Option<PlayerStatistics>,
     /// Payment-only counters after anti-farming limits. `None` pays the
-    /// ordinary statistics; scores, quests and rating never use this copy.
+    /// ordinary statistics; scores and quests never use this copy.
     pub pay_statistics: Option<PlayerStatistics>,
     /// The scoreboard's score from those counters.
     pub score: u32,
@@ -520,8 +519,9 @@ pub struct Terms {
     pub pvb_drop_chance: f64,
     /// Maximum reward-table level used for PvB (`SRP_PVB_MAX_REWARD_LEVEL`, default 11).
     pub pvb_max_reward_level: u16,
-    /// Maximum drop-table level used for PvB (`SRP_PVB_MAX_DROP_LEVEL`, default 11).
-    pub pvb_max_drop_level: u16,
+    /// The item levels a PvB drop is drawn among (`SRP_PVB_DROP_LEVELS`,
+    /// default 12, 13 and 14 at 40, 40 and 20).
+    pub pvb_drop_levels: super::pvb::DropLevels,
 }
 
 impl Terms {
@@ -531,7 +531,7 @@ impl Terms {
     /// `SRP_BALANCE_RATED_PLAYERS` (default 4), `SRP_PVB_PAY` (default
     /// 0.35), `SRP_PVB_FINISH_SILVER` (default 20,000), `SRP_PVB_MIN_ACTIONS`
     /// (default 8), `SRP_PVB_DROP_CHANCE` (default 1),
-    /// `SRP_PVB_MAX_REWARD_LEVEL` / `SRP_PVB_MAX_DROP_LEVEL` (default 11),
+    /// `SRP_PVB_MAX_REWARD_LEVEL` (default 11), `SRP_PVB_DROP_LEVELS`,
     /// the weights srp's matches are made with, srp's kill
     /// ([`pay::SRP_KILL`]) and the flat silver for staying to the end
     /// ([`pay::FINISH_SILVER`]).
@@ -550,7 +550,7 @@ impl Terms {
             pvb_min_actions: super::pvb::min_actions(),
             pvb_drop_chance: super::pvb::drop_chance(),
             pvb_max_reward_level: super::pvb::max_reward_level(),
-            pvb_max_drop_level: super::pvb::max_drop_level(),
+            pvb_drop_levels: super::pvb::drop_levels(),
         }
     }
 }
@@ -613,8 +613,6 @@ pub struct Reward {
     pub quest_money: u32,
     /// `(faction, points)`.
     pub quest_reputation: Vec<(u8, u32)>,
-    pub rating_before: u16,
-    pub rating_after: u16,
     pub drop: Option<Dropped>,
     /// The chance the drop was rolled with, all its parts together; 0
     /// with no roll.
@@ -677,8 +675,8 @@ pub struct MatchReport {
     pub end: MatchEnd,
     pub match_level: u16,
     /// [`MatchResult::paid_as`]: a room with a PIN's screen takes no drop card, a
-    /// card on one against the server's bots rolls at its capped drop level
-    /// ([`super::pvb::drop_level`]). Kept as the two fields `private` and
+    /// card on one against the server's bots rolls at the PvB drop levels
+    /// ([`super::pvb::drop_weights`]). Kept as the two fields `private` and
     /// `vs_bots` ([`kept_pay`]); a report kept before them is paid as usual.
     #[serde(flatten, with = "kept_pay")]
     pub paid_as: PaidAs,
@@ -764,6 +762,11 @@ impl MatchReport {
         ))
     }
 
+    /// The player a row of the screen names.
+    pub fn player_of_row(&self, player_id: u32) -> Option<&PlayerReport> {
+        self.players.iter().find(|player| player.player_id == player_id)
+    }
+
     /// `89` with the money autobuy spent for the account's
     /// player after the match, for the results screen's lists; `None` when
     /// nothing was spent. Send it before the screen (`97`): a client that
@@ -786,7 +789,7 @@ impl MatchReport {
     /// Everything a client that sat through the match needs when it is in
     /// the lobby again, in order: what the match changed of the account
     /// (inventory before the account, then money, level, reputations,
-    /// quests and, with its `place` in the ranking, the rating), then the
+    /// quests and, with `own`, its row of the Players page), then the
     /// screen. The account goes first because the screen's experience and
     /// reputation bars are read from what the client holds when `97`
     /// arrives (`LobbyMenu.fill_victory_screen`). The notices go after, by
@@ -797,7 +800,7 @@ impl MatchReport {
         account_id: u32,
         account: &Account,
         now: u64,
-        place: Option<u32>,
+        own: Option<wire::OwnRow>,
     ) -> Option<Result<Vec<ServerMessage>, WireError>> {
         let screen = self.screen_for(account_id)?;
         Some((|| -> Result<Vec<ServerMessage>, WireError> {
@@ -809,8 +812,8 @@ impl MatchReport {
             push.push(wire::level_and_skills(account)?);
             push.push(wire::reputations(account)?);
             push.push(wire::quests(account, now));
-            if let Some(place) = place {
-                push.push(wire::player_elo(account, place));
+            if let Some(own) = own {
+                push.push(wire::player_row(own));
             }
             push.push(screen?);
             Ok(push)
@@ -1364,8 +1367,8 @@ impl Results {
         // them) and the match server's own (in every match against bots):
         // a bot is paid no daily bonus (nor is the player of a match
         // against bots, `settle_player`). Only a normal match moves
-        // rating, and not with a test bot in it; a match against bots
-        // moves none by its kind, whoever filled its places.
+        // the balance rating, and not with a test bot in it; a match against
+        // bots moves none by its kind, whoever filled its places.
         let bots: Vec<bool> = result
             .players
             .iter()
@@ -1378,18 +1381,17 @@ impl Results {
                 .any(|player| accounts.is_bot(player.account_id));
         shared.money_floor = shared.money_floor(&bots);
 
-        // What the screen's rows and the rating need of every account.
-        let held: Vec<Option<(u16, u8, String)>> = result
+        // What the screen's rows need of every account.
+        let held: Vec<Option<(u8, String)>> = result
             .players
             .iter()
             .map(|player| {
                 accounts.get(player.account_id).map(|account| {
                     let account = account.locked();
-                    (account.rating, account.level(), account.clan_tag.clone())
+                    (account.level(), account.clan_tag.clone())
                 })
             })
             .collect();
-        let changes = shared.rating_changes(&held);
         let balance_changes = shared.balance_changes(accounts);
 
         let mut players = Vec::with_capacity(result.players.len());
@@ -1438,7 +1440,6 @@ impl Results {
                     let (reward, full, notices) = shared.settle_player(
                         &mut account,
                         player,
-                        changes[index],
                         game,
                         bots[index],
                         rng,
@@ -1474,7 +1475,7 @@ impl Results {
             };
             log::info!(
                 "Match {:#x}: {} ({:?}) gets {} experience, {} money, {} reputation with faction \
-                 {}, quests {} money, drop {:?}, rating {} -> {} (score {})",
+                 {}, quests {} money, drop {:?} (score {})",
                 result.match_id,
                 player.name,
                 report.reward.standing,
@@ -1484,15 +1485,18 @@ impl Results {
                 report.reward.reputation_faction,
                 report.reward.quest_money,
                 report.reward.drop,
-                report.reward.rating_before,
-                report.reward.rating_after,
                 report.reward.score
             );
             players.push(report);
         }
 
         let stats = shared.match_stats(&held);
-        let record = shared.history_record(&bots, &players, kits, accounts);
+        let record = shared.history_record(&bots, &players, kits, accounts, gear);
+        // The Players page's favourite weapons take the match now, not when
+        // the history is next written.
+        if let Some(record) = &record {
+            accounts.record_favourites(record);
+        }
         let report = Arc::new(MatchReport {
             match_id: result.match_id,
             end: result.end,
@@ -1610,8 +1614,8 @@ impl Results {
     }
 
     /// `46 03`: the account uses a drop card on the results screen of
-    /// `match_id` ([`use_drop_card`], at the match's drop level,
-    /// [`super::pvb::drop_level`]). One card for
+    /// `match_id` ([`use_drop_card`], at the match's drop levels,
+    /// [`super::pvb::drop_weights`]). One card for
     /// each player that finished the match, once (the owner's rule,
     /// 2026-10-20; the original's screen takes one card too:
     /// `docs/notes/drop_cards.md`). Refused, and nothing changed, for a
@@ -1621,7 +1625,7 @@ impl Results {
     /// for already, an item that is no drop card of the account, or a roll
     /// that gave nothing. Lock the account before calling it; mark it dirty
     /// after.
-    /// Returns the level the card rolled at and what the card did.
+    /// Returns the match's level and what the card did.
     ///
     /// The mark is the account's own ([`Account::drop_cards`]): it is
     /// checked and made under the account's lock, which the caller holds
@@ -1689,15 +1693,18 @@ impl Results {
         if account.drop_cards.contains(&match_id) {
             return Err(DropCardRefusal::Used);
         }
-        let level = super::pvb::drop_level(report.match_level, report.paid_as);
-        let used = use_card(account, card_item_id, level, table, rng)?;
+        let pvb = super::pvb::drop_levels();
+        let levels =
+            super::pvb::drop_weights(table, report.match_level, report.paid_as, &pvb)
+                .ok_or(DropCardRefusal::NoRoll)?;
+        let used = use_card(account, card_item_id, levels, table, rng)?;
         // Marked even when its `98` cannot be written: the card is spent
         // and the item given.
         account.drop_cards = kept;
         if let Err(at) = account.drop_cards.binary_search(&match_id) {
             account.drop_cards.insert(at, match_id);
         }
-        Ok((level, used))
+        Ok((report.match_level, used))
     }
 }
 
@@ -1974,7 +1981,7 @@ impl HistoryPeople for GameAccounts {
 
 /// The match as the history keeps it ([`history`]): every account that was
 /// in it, each with its line, what its settlement said of it (`paid`: its
-/// rating after and its experience, when known) and the kits it used
+/// experience, when known) and the kits it used
 /// (`kits`, [`Judged::kit_lines`]); no bot (`bots`), and nobody `people`
 /// does not know. All by roster place. `None` when no account was in it.
 /// srp's settlement ([`Results::settle`]) and the matches made again from
@@ -2009,8 +2016,7 @@ pub fn history_record(
         if bot || player.account_id == 0 || !people.known(player.account_id) {
             continue;
         }
-        // As the rating takes it: one who left lost whatever its team
-        // did.
+        // One who left lost whatever its team did.
         let outcome = if presence == history::Presence::Finished && judged.won(player) {
             history::Outcome::Won
         } else if decided {
@@ -2031,7 +2037,6 @@ pub fn history_record(
                 seat: player.place,
                 presence,
                 outcome,
-                rating: paid.rating,
                 score: u64::from(player.score),
                 kills: u64::from(player.kills),
                 deaths: u64::from(player.deaths),
@@ -2064,6 +2069,7 @@ pub fn history_record(
             },
             kits,
             weapons: judged.weapons(player),
+            whole: whole(player, result.played_ms),
         });
     }
     if players.is_empty() {
@@ -2120,8 +2126,61 @@ pub fn history_record(
             },
             team_points: result.team_points,
         },
+        play: play_of(result.end, result.played_ms, &result.players),
         players,
         source,
+    })
+}
+
+/// A match's [`history::Play`] from its result's end, play time and
+/// players: none if play never began, nor of a match that was never reached
+/// or made. Its conditions are none known: srp's settlement sets them
+/// (`Shared::history_record`). The same for a match made again from its
+/// recording (`srp-history-backfill plays`).
+pub fn play_of(
+    end: MatchEnd,
+    played_ms: Option<u32>,
+    players: &[PlayerResult],
+) -> Option<history::Play> {
+    let end = match end {
+        MatchEnd::ModeRule => history::End::ModeRule,
+        MatchEnd::TimeLimit => history::End::TimeLimit,
+        MatchEnd::Deserted => history::End::Deserted,
+        MatchEnd::NoShow | MatchEnd::NotMade => return None,
+    };
+    let mut places = [0_usize; 2];
+    for player in players {
+        if let Some(team) = places.get_mut(usize::from(player.team)) {
+            *team += 1;
+        }
+    }
+    Some(history::Play {
+        played_ms: played_ms?,
+        end,
+        team_size: u8::try_from(places[0].max(places[1])).unwrap_or(u8::MAX),
+        conditions: history::Conditions::default(),
+    })
+}
+
+/// Whether a player of a match `played_ms` long was in it from play's start
+/// to its end, never away ([`history::PlayerRecord::whole`]): its time in the
+/// match is over all its stays, on the match's clock, so as long as play or
+/// longer only for a player in it before play began and never away since.
+pub fn whole(player: &PlayerResult, played_ms: Option<u32>) -> bool {
+    !player.left
+        && player.present_at_end
+        && played_ms.is_some_and(|played| player.time_in_match_ms >= played)
+}
+
+/// The server's patch revision, `SRP_MIN_PATCH_REVISION` (the release sets
+/// it to its own at the swap); `None` unset or 0: a server of no release.
+/// Read once.
+fn server_revision() -> Option<std::num::NonZeroU8> {
+    static REVISION: std::sync::OnceLock<Option<std::num::NonZeroU8>> = std::sync::OnceLock::new();
+    *REVISION.get_or_init(|| {
+        std::env::var("SRP_MIN_PATCH_REVISION")
+            .ok()
+            .and_then(|value| value.trim().parse().ok())
     })
 }
 
@@ -2148,11 +2207,8 @@ struct Shared<'a> {
     reward_level: u16,
     /// The reward level's multipliers: money, experience, reputation.
     multipliers: (f64, f64, f64),
-    /// Drop-table level, capped at [`super::pvb::MAX_DROP_LEVEL`] for PvE. The match's actual
-    /// level and equipment remain unchanged.
-    drop_level: u16,
     /// A test bot was in the match, or it is not a normal one
-    /// ([`MatchResult::paid_as`]): nobody's rating moves.
+    /// ([`MatchResult::paid_as`]): nobody's balance rating moves.
     unrated: bool,
     /// The silver of the rows a player who takes the floor is paid at
     /// least ([`Shared::money_floor`]); 0 for none.
@@ -2177,11 +2233,6 @@ impl<'a> Shared<'a> {
             PaidAs::WithBots => result.match_level.min(terms.pvb_max_reward_level),
             PaidAs::Normal | PaidAs::PrivateRoom => result.match_level,
         };
-        let drop_level = super::pvb::drop_level_with(
-            result.match_level,
-            result.paid_as,
-            terms.pvb_max_drop_level,
-        );
         let multipliers = Dictionary::shared()
             .match_level(usize::from(reward_level))
             .map_or((1.0, 1.0, 1.0), |level| {
@@ -2201,7 +2252,6 @@ impl<'a> Shared<'a> {
             weights: pay_weights(result, terms),
             reward_level,
             multipliers,
-            drop_level,
             unrated: false,
             money_floor: 0,
         }
@@ -2331,22 +2381,22 @@ impl<'a> Shared<'a> {
     }
 
     /// The match as the history keeps it ([`history_record`]), each line
-    /// with its rating after and its experience (`reports`).
+    /// with its experience (`reports`).
     fn history_record(
         &self,
         bots: &[bool],
         reports: &[PlayerReport],
         kits: Vec<Vec<history::KitLine>>,
         accounts: &GameAccounts,
+        gear_level: Option<u8>,
     ) -> Option<MatchRecord> {
         let paid: Vec<history::Paid> = reports
             .iter()
             .map(|report| history::Paid {
-                rating: Some(report.reward.rating_after),
                 experience: Some(report.reward.played_experience()),
             })
             .collect();
-        history_record(
+        let mut record = history_record(
             &self.judged(),
             bots,
             &paid,
@@ -2354,7 +2404,14 @@ impl<'a> Shared<'a> {
             accounts,
             self.terms.now,
             history::Source::Live,
-        )
+        )?;
+        if let Some(play) = &mut record.play {
+            play.conditions = history::Conditions {
+                revision: server_revision(),
+                gear_level,
+            };
+        }
+        Some(record)
     }
 
     /// A player's counters, if the result's numbers can be used.
@@ -2389,73 +2446,6 @@ impl<'a> Shared<'a> {
         } else {
             1.0
         }
-    }
-
-    /// How the match moves each rating (0.21d's rule at 0.26g's scale,
-    /// [`pay::RATING_STEP`];
-    /// `match-server/src/server.rs` `rating_changes`): Elo between the
-    /// teams of those who were in the match; one who left loses whatever
-    /// its team did; one who never got in is left out; no known winner, or
-    /// one team, moves nothing.
-    fn rating_changes(&self, held: &[Option<(u16, u8, String)>]) -> Vec<i32> {
-        let mut changes = vec![0; self.result.players.len()];
-        let rated: Vec<usize> = (0..self.result.players.len())
-            .filter(|&index| {
-                held[index].is_some()
-                    && matches!(
-                        self.standing(&self.result.players[index]),
-                        Standing::Finished | Standing::Left
-                    )
-            })
-            .collect();
-        // FFA (and every mode of each for himself): a finished winner earns the normal Elo
-        // victory gain against the other participants' average. Everyone else stays unchanged,
-        // including leavers. Tied leaders each earn their own victory gain.
-        if self.winners.solo() {
-            for &index in &rated {
-                let player = &self.result.players[index];
-                if self.standing(player) != Standing::Finished || !self.won(player) {
-                    continue;
-                }
-                let mut opponents = vec![(0, held[index].as_ref().unwrap().0, true)];
-                opponents.extend(
-                    rated
-                        .iter()
-                        .filter(|&&other| other != index)
-                        .map(|&other| (1, held[other].as_ref().unwrap().0, true)),
-                );
-                changes[index] = v021d::rating::changes_scaled(
-                    &opponents,
-                    0,
-                    pay::RATING_STEP,
-                    pay::RATING_SPREAD,
-                )[0]
-                .max(0);
-            }
-            return changes;
-        }
-        let Some(winner) = self.winners.team() else {
-            return changes;
-        };
-        let list: Vec<(u8, u16, bool)> = rated
-            .iter()
-            .map(|&index| {
-                let player = &self.result.players[index];
-                let rating = held[index]
-                    .as_ref()
-                    .map_or(pay::START_RATING, |held| held.0);
-                (player.team, rating, player.present_at_end)
-            })
-            .collect();
-        for (&index, change) in rated.iter().zip(v021d::rating::changes_scaled(
-            &list,
-            winner,
-            pay::RATING_STEP,
-            pay::RATING_SPREAD,
-        )) {
-            changes[index] = change;
-        }
-        changes
     }
 
     /// How the match moves each balance rating ([`balance::changes`]), by
@@ -2641,8 +2631,7 @@ impl<'a> Shared<'a> {
         }
     }
 
-    /// Give one player what the match earned. `rating_change` is its part
-    /// of [`Self::rating_changes`]; `game` which game of its play period
+    /// Give one player what the match earned. `game` which game of its play period
     /// this is (0: no drop is rolled); `bot` whether the account is a test
     /// bot (no daily bonus). A room with a PIN's match
     /// ([`MatchResult::paid_as`]) gives and takes nothing: only the
@@ -2653,7 +2642,6 @@ impl<'a> Shared<'a> {
         &self,
         account: &mut Account,
         player: &PlayerResult,
-        rating_change: i32,
         game: u32,
         bot: bool,
         rng: &mut Rng,
@@ -2666,14 +2654,10 @@ impl<'a> Shared<'a> {
             won: self.won(player),
             score: self.score(player),
             reputation_faction: account.quest_faction,
-            rating_before: account.rating,
-            rating_after: account.rating,
             forfeited: self.forfeits(player),
             ..Reward::default()
         };
         full.faction = account.quest_faction;
-        full.elo_before = account.rating;
-        full.elo_after = account.rating;
         let mut notices = Vec::new();
         if !matches!(standing, Standing::Finished | Standing::Left) {
             return (reward, full, notices);
@@ -2688,24 +2672,12 @@ impl<'a> Shared<'a> {
             .min(KITS - 1);
         full.play_seconds[main] = clamp_u16(player.time_in_match_ms / 1000);
         // A room with a PIN's match pays nothing and takes nothing: no
-        // experience, silver, reputation, quest, daily bonus, drop or
-        // rating, and no supplies used or autobuy after it (the
+        // experience, silver, reputation, quest, daily bonus or drop, and
+        // no supplies used or autobuy after it (the
         // owner's of 2026-10-20). Its screen shows the match with nothing
         // paid.
         if self.result.paid_as == PaidAs::PrivateRoom {
             return (reward, full, notices);
-        }
-
-        // The rating.
-        if matches!(
-            self.winners,
-            Winners::Team(Some(_)) | Winners::MostKills(Some(_)) | Winners::LongestHeld(Some(_)) | Winners::Ladder(Some(_))
-        ) && !self.unrated
-        {
-            account.rating_before = account.rating;
-            account.rating = v021d::rating::moved(account.rating, rating_change);
-            reward.rating_after = account.rating;
-            full.elo_after = account.rating;
         }
 
         // What the match used of the account's stacks (`autobuy`), counted
@@ -2831,8 +2803,8 @@ impl<'a> Shared<'a> {
                 daily_pay.0 += u32::from(daily.experience);
                 daily_pay.1 += u32::from(daily.reputation);
             }
-            // What the kit's items add (the premium copies of weapons and
-            // armour, `items_rules::kit_bonuses`): the screen's "premium
+            // What the kit's items add (the premium copies' bonuses, given and
+            // rolled, `items_rules::kit_bonuses`): the screen's "premium
             // items" column. [GUESS: the
             // three bytes are the percents.]
             // None in Roulette, Pistols and Arms Race: their kits were not the account's.
@@ -2926,15 +2898,22 @@ impl<'a> Shared<'a> {
                 let rolls = roll_chance >= 1.0
                     || f64::from(rng.below(10_000)) < roll_chance * 10_000.0;
                 if rolls {
-                    let level = self.drop_level.min(u16::from(u8::MAX)) as u8;
-                    let rolled = drops::roll(
+                    let rolled = super::pvb::drop_weights(
                         table,
-                        Dictionary::shared(),
-                        &account.owned_dict_ids(),
-                        level,
-                        0,
-                        rng,
-                    );
+                        self.result.match_level,
+                        self.result.paid_as,
+                        &self.terms.pvb_drop_levels,
+                    )
+                    .and_then(|levels| {
+                        drops::roll(
+                            table,
+                            Dictionary::shared(),
+                            &account.owned_dict_ids(),
+                            levels,
+                            0,
+                            rng,
+                        )
+                    });
                     if let Some(rolled) = rolled {
                         let (dropped, shown) = give_drop(account, &rolled, rng);
                         full.dropped = Some(shown);
@@ -2953,7 +2932,7 @@ impl<'a> Shared<'a> {
 
     /// The part of the screen every player gets: the winner, the teams'
     /// points, the four titles and a row a player.
-    fn match_stats(&self, held: &[Option<(u16, u8, String)>]) -> lobby::MatchStats {
+    fn match_stats(&self, held: &[Option<(u8, String)>]) -> lobby::MatchStats {
         let result = self.result;
         struct Line<'a> {
             player: &'a PlayerResult,
@@ -2975,7 +2954,7 @@ impl<'a> Shared<'a> {
                 let hits = total(&events, event::BULLET_HIT);
                 Line {
                     player,
-                    tag: held.as_ref().map_or("", |held| held.2.as_str()),
+                    tag: held.as_ref().map_or("", |held| held.1.as_str()),
                     score: self.score(player),
                     shots,
                     accuracy: (hits * 100).checked_div(shots).unwrap_or(0).min(100),
@@ -3059,7 +3038,7 @@ impl<'a> Shared<'a> {
                             kills: if self.trusted { line.player.kills } else { 0 },
                             deaths: if self.trusted { line.player.deaths } else { 0 },
                             team: line.player.team,
-                            level: held.as_ref().map_or(0, |held| u16::from(held.1)),
+                            level: held.as_ref().map_or(0, |held| u16::from(held.0)),
                         };
                         let battery = line.player.held.filter(|_| self.trusted).unwrap_or(HeldMs::ZERO);
                         (row, battery, line.player.climb.filter(|_| self.trusted))
@@ -3071,7 +3050,7 @@ impl<'a> Shared<'a> {
                 // Catch the Battery's screen shows the held time in the score column, m:ss (the
                 // lobby movie's `PlayerList.held`; the owner, 2026-12-02: "no need for normal
                 // score, all sorting and all is done like this"): the row's score is the whole
-                // seconds held, once ranked. Its real score stays in pay, rating, history and the
+                // seconds held, once ranked. Its real score stays in pay, history and the
                 // best player's title, which read the lines, never these rows.
                 // Arms Race's shows the kills that counted for the ladder there, 0 to 31 (the owner, 2026-12-03:
                 // "enough to just show number of kills").
@@ -3147,12 +3126,13 @@ pub struct DropCardUse {
 }
 
 /// Use a drop card (the voucher `drop_card`, the screen's stash map): one
-/// card for one roll of the `drop_card_drop` table, which always gives.
-/// `match_level` is the drop level of the match the screen shows
-/// ([`super::pvb::drop_level`]). Refused, and nothing changed, when the
-/// item is no drop card of the account ([`DropCardRefusal::NoCard`]) or
-/// the roll gives nothing ([`DropCardRefusal::NoRoll`]): deny with the
-/// game's `st_cannot_use_drop_card`. The lobby goes through
+/// card for one roll of the `drop_card_drop` table, which always gives, at
+/// the table's row of `match_level` (a match of players'; one against the
+/// server's bots goes by [`super::pvb::drop_weights`]). Refused, and nothing
+/// changed, when the item is no drop card of the account
+/// ([`DropCardRefusal::NoCard`]) or the roll gives nothing
+/// ([`DropCardRefusal::NoRoll`]): deny with the game's
+/// `st_cannot_use_drop_card`. The lobby goes through
 /// [`Results::use_drop_card`], which allows one card a finisher of a match.
 pub fn use_drop_card(
     account: &mut Account,
@@ -3160,20 +3140,18 @@ pub fn use_drop_card(
     match_level: u16,
     rng: &mut Rng,
 ) -> Result<Result<DropCardUse, WireError>, DropCardRefusal> {
-    use_card(
-        account,
-        card_item_id,
-        match_level,
-        &Drops::shared().drop_card,
-        rng,
-    )
+    let table = &Drops::shared().drop_card;
+    let levels = table
+        .row(u8::try_from(match_level).unwrap_or(u8::MAX))
+        .ok_or(DropCardRefusal::NoRoll)?;
+    use_card(account, card_item_id, ItemLevels::Row(levels), table, rng)
 }
 
-/// [`use_drop_card`] with the table rolled.
+/// [`use_drop_card`] with the table rolled, its item level drawn by `levels`.
 fn use_card(
     account: &mut Account,
     card_item_id: u32,
-    match_level: u16,
+    levels: ItemLevels,
     table: &DropTable,
     rng: &mut Rng,
 ) -> Result<Result<DropCardUse, WireError>, DropCardRefusal> {
@@ -3190,10 +3168,9 @@ fn use_card(
     if owned.dict_id != card || owned.condition_or_stack == 0 {
         return Err(DropCardRefusal::NoCard);
     }
-    let level = match_level.min(u16::from(u8::MAX)) as u8;
     // Rolled before anything changes: a roll that gives nothing keeps the
     // card.
-    let rolled = drops::roll(table, dictionary, &account.owned_dict_ids(), level, 0, rng)
+    let rolled = drops::roll(table, dictionary, &account.owned_dict_ids(), levels, 0, rng)
         .ok_or(DropCardRefusal::NoRoll)?;
     let (dropped, shown) = give_drop(account, &rolled, rng);
     let cards_left = match account

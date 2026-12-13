@@ -69,8 +69,7 @@ pub fn shop_filter_request(start: u32) -> Option<ShopFilterRequest> {
 pub fn answer(owned: OwnedItems) -> Result<ServerMessage, WireError> {
     let row = Ranked {
         name: format!("{SHOP_FILTER_VERSION};{}", owned.code()),
-        rating: 0,
-        rating_before: 0,
+        favourite: None,
     };
     elo_rows(&[(SHOP_FILTER_FIRST, &row)])
 }

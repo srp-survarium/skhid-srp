@@ -1,5 +1,6 @@
 package survarium.player
 {
+   import survarium.Util;
    import survarium.data.LocalizationData;
 
    // What one regeneration rate sums, one source each: each item of the kit that changes it
@@ -45,10 +46,6 @@ package survarium.player
       public function get style() : String { return percent > 100 ? "green" : percent < 100 ? "red" : "white"; }
       // One row a source but 0, with the modifier atlas icon `icon` for a source without a
       // group icon (a skill, a pocket's booster).
-      public function rows(icon:uint) : Array { return SourceRows.rows(sources(),icon,signedPercent); }
-      private static function signedPercent(value:Number) : String
-      {
-         return (value < 0 ? "-" : "+") + LocalizationData.format("st_srp_unit_percent",(Math.round(Math.abs(value) * 1000) / 10).toString());
-      }
+      public function rows(icon:uint) : Array { return SourceRows.rows(sources(),icon,Util.signedPercent); }
    }
 }

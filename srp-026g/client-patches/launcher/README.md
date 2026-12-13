@@ -179,8 +179,9 @@ The removed obsolete controls described above remain removed. The native
 window, progress bar, and button artwork remain the game's own; the binary
 self-test checks the entire 4,468,736-byte resource section unchanged.
 
-The fixed-layout rankings table truncates long player/clan names with an
-ellipsis, keeping level/rating columns within the panel. Caption strips use
+The fixed-layout players table (the lobby's Players page's first ten) truncates
+long player/clan names and weapon names with an ellipsis, keeping the level and
+favourite weapon columns within the panel. Caption strips use
 the original white, bold, uppercase Arial/Tahoma text, padding, and image.
 Amber remains reserved for the Skhid headings/numbers and maintenance text.
 
@@ -189,8 +190,8 @@ matches being played. Their labels share the panel's heading; the one that
 shows is amber, the other the grey of the column headings (white under the
 pointer). The matches' table is the rankings table's: the same row and
 heading heights, a white name with the mode in grey behind it (cut with an
-ellipsis, whole in the tooltip), and the leader's score in the rating's
-amber. The rules are in the shared `style.css`, so the ten local pages
+ellipsis, whole in the tooltip), and the leader's score in the amber of
+the players' numbers. The rules are in the shared `style.css`, so the ten local pages
 carry them too (they have no tabs, and look as before).
 
 Verification, 2026-10-13: all 24 rendered page states matched the original

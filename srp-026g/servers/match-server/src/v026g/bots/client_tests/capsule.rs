@@ -12,7 +12,10 @@
 //! A walk up is read from the body: it was under the top by [`BELOW_M`] near the edge, then its feet are within [`SLACK_M`] of the top's
 //! height near the edge, with no jump pressed between.
 
-use super::*;
+use super::{
+    Cond, CustomMeter, End, Frame, Gait, Group, Mark, Measure, Script, Side, Span, Spot, Step, TEAM_DEATHMATCH, Test,
+    TryStart, WaitFor, Who,
+};
 use crate::v026g::bots::view::Place;
 use crate::v026g::drive::key;
 use mapdata::Vec3;
