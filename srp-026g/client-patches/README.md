@@ -7108,6 +7108,9 @@ sky, skylight and post (`../docs/notes/client_patch.md` section 3.143). The proj
 the third deferred composition technique (`v011e-radar-composition@4`). It decodes the native 0.26g albedo and combines the sun and the
 other light buffers in 0.11e's square-root space. Thin surfaces use the original transmission
 term with the environment's sun colour and intensity. The native and London techniques keep their indices.
+The rain's wet surfaces on these scenes are 0.11e's too (its wet pass, puddle rings and streams): patch 130,
+which owns effect_wet_surface's twins, compiles and draws them (`../docs/notes/v011-weather.md`, "The rain on
+wet surfaces").
 
 
 - 0.11e fogs the geometry in two passes of `effect_atmospheric_scattering`: it multiplies the frame by

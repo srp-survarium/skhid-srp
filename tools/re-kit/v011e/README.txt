@@ -50,3 +50,14 @@ GLOBAL_POST_PROCESS_QUALITY (r_post_process_quality as it is: render_cc_u32::fil
 turns a nonzero value other than 3 into 3 only for GLOBAL_LIGHTING_QUALITY and GLOBAL_SHADING_QUALITY).
 Captures with r_ambient_occlusion_quality 0 drew what 1 draws (observed; the reference rig, 2026-12-14).
 register_samplers (0x007982b0): s_position point/clamp, s_linear linear/wrap.
+
+Rain on wet surfaces (read in the retail code, 2026-12-14). stage_pre_rain::execute (0x00628300)
+returns through execute_disabled unless the render options' shading quality (+0xcc of [0x08c20d70],
+0x0062832b) is nonzero and the scene view's post-process parameters say use_rain (+0x25c) for a
+lit view; it walks rain_offset (+0x34: +random(0.75) whenever the counter +0x38, growing by twice the
+frame's time, passes 1 + random(0.5)), renders the rain shadow map (0x00627bb0), then applies
+effect_wet_surface's technique 4 (the copy, t_base the normal target, into rt 0xb) and technique 0
+(wet_sufrace_normal_modify) into the normal target (rt 0xa, 0x0062856c) with s_eye_ray_corner
+(context +0x3de4), view_to_shadow (transposed), rain_offset and rain_density, the scene view's
+environment_rain_wet_intensity (+0x3a0, 0x00628514). The program's blob is vostok 0.10b's source
+byte for byte (srp-026g/shaders/v011w.sh check).
