@@ -3632,6 +3632,9 @@ va	name	source	ret_cleanup	result
 0x0019da50	vostok::render::spot_light_effect<1,0>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45ac slot 2
 0x0019de90	vostok::render::spot_light_effect<1,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45bc slot 2
 0x00242ae0	survarium::replay_network_client::attach_to_player	manual	4	
+0x00298eb0	survarium::damage_zone::play_deactivated	manual	0	the deactivated sounds (+42Ch) and particles (+44Ch) at the zones' matrices once; draw 0x2993F0 calls it after stop_idle when the zone goes off
+0x00308170	survarium::collision_sensor::remove	manual	4	+1Ch 0; each geometry's ghost out of the world
+0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	manual	8	particle_world's vtable 0xA1F93C slot +4Ch: each emitter's time in its cycle (+1FCh, against its duration +220h, the loops counted at +204h) set to the time through 0x35D1C0 (ESI the instance, XMM0 the time); nothing is ticked
 0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	manual	4	EAX: the entry at ESI, +0 the resource of EAX's handle, +4 the resource of the stack argument's (each count +DCh taken, as animations_pair 0x296F60 makes a pair), +0Ch to +14h (the map's node) zero; +8 (the id) not written
 0x002ef8d0	survarium::animations_registry::take_entry [descriptive]	manual	0	EAX: the head of the free list, taken off it; 0 when the list is empty (all 800h taken; an assertion, the countdown at 0xAE0D2C)
 0x001f6430	survarium::animations_registry::animations_registry [descriptive]	manual	0	EAX: the registry 0x2247D00, empty: its pool (0x1F9A60: 800h entries of 1Ch from +30h on the free list at +20h, +24h none taken, +28h 800h), the map at +E030h, the ids' vector on its own storage from +E050h

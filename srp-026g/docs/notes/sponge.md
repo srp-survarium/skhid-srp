@@ -18,8 +18,11 @@ than the thrower marks a contact. The simulation resolves the first contact
 on that tick, even on the first tick of flight. Duplicate callbacks produce
 one burst. Without a contact the item stays in flight.
 
-The burst starts the 15-second cloud. The damage settings follow the retail
-Sponge implementation in #1280, including the game's fire damage type.
+The burst starts the 15-second cloud. It ends at the first step 15 s or more
+after the burst: a fire key's change off the 50 ms grid cuts a step in two for
+every game, so a burst can fall off the grid too. The damage settings follow
+the retail Sponge implementation in #1280, including the game's fire damage
+type.
 The cloud and burst credit the thrower's place. A player who leaves the match
 gets no credit. The HUD uses combat log icon 17.
 

@@ -8399,6 +8399,10 @@ va	name	location	role	basis
 0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+18h	parameters +58h, the bone mask (the melee state: -1 on site with no second context, else 3)	observed
 0x0031ebd0	survarium::weapon_core_base_state::get_user_hands_lexeme_impl	entry ESP+1Ch	byte, parameters +54h the layer: 1 added over the movement, 0 mixed with it by weight (the melee state: 1 for kick, 0 for kick_sprint; 0x310C58)	observed
 0x00310b10	survarium::weapon_core_melee_state::weapon_and_hands_expression	stack+16	the posture's motion: 3 (a sprint) takes the clip pair at +14Ch (kick_sprint) on layer 0, any other the pair at +144h (kick) on layer 1 (0x310B21, 0x310C06..0x310C7C)	observed
+0x00298eb0	survarium::damage_zone::play_deactivated	ESI	the client damage_zone (+42Ch deactivated sounds, +44Ch deactivated particles)	observed
+0x00308170	survarium::collision_sensor::remove	stack+4	the sensor (a damage zone's +108h)	observed
+0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	stack+4	the particle system instance, an intrusive pointer by value (released at the end, 0x11540)	observed
+0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	stack+8	the time, float seconds	observed
 0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	EAX	pointer to the first resource_ptr: register_animation's stack+8 as given (0x2EF251), not its key's	observed
 0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	entry ESP+4	pointer to the second resource_ptr: register_animation's stack+12	observed
 0x002eefe0	survarium::animations_registry::entry::entry [descriptive]	ESI	the entry, from the pool (take_entry 0x2EF8D0)	observed
