@@ -3632,3 +3632,6 @@ va	name	source	ret_cleanup	result
 0x0019da50	vostok::render::spot_light_effect<1,0>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45ac slot 2
 0x0019de90	vostok::render::spot_light_effect<1,1>::compile	manual	12	Compiles spot_light_accumulator passes, vtable 0x9f45bc slot 2
 0x00242ae0	survarium::replay_network_client::attach_to_player	manual	4	
+0x00298eb0	survarium::damage_zone::play_deactivated	manual	0	the deactivated sounds (+42Ch) and particles (+44Ch) at the zones' matrices once; draw 0x2993F0 calls it after stop_idle when the zone goes off
+0x00308170	survarium::collision_sensor::remove	manual	4	+1Ch 0; each geometry's ghost out of the world
+0x0035b9f0	vostok::particle::particle_world::set_particle_system_time	manual	8	particle_world's vtable 0xA1F93C slot +4Ch: each emitter's time in its cycle (+1FCh, against its duration +220h, the loops counted at +204h) set to the time through 0x35D1C0 (ESI the instance, XMM0 the time); nothing is ticked
