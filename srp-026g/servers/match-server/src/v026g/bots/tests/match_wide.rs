@@ -23,12 +23,10 @@
 use super::*;
 
 /// The match-wide keys: a dotted path into the tuning's JSON, a section's name standing for every key under it.
-const MATCH_WIDE: [&str; 9] = [
+const MATCH_WIDE: [&str; 8] = [
     "grid",
     "kin",
     "hazard.margin_m",
-    // [press forecast] One forecast of a press a poll for the whole match (`body::PressToken`): a side's switch takes the other's.
-    "feel.press_forecast",
     "sense.use_ray_m",
     "sense.sprint_body_mps",
     "traps.react.snap_near_m",
@@ -141,25 +139,20 @@ fn every_read_of_the_match_wide_tuning_in_the_source_is_listed() {
 #[test]
 fn the_defaults_and_all_off_differ_in_these_match_wide_keys() {
     let keys: Vec<String> = match_wide_differences(&Tuning::default(), &Tuning::all_off()).into_iter().map(|d| d.0).collect();
-    assert!(keys.contains(&"feel.press_forecast".to_owned()), "{keys:?}");
+    assert!(keys.contains(&"grid.jump_cap_m".to_owned()), "{keys:?}");
     assert_eq!(keys, ALL_OFF_MATCH_WIDE, "update ALL_OFF_MATCH_WIDE (and the bench's OFF-arm notes) with tuning/all_off/");
 }
 
 /// The match-wide keys tuning/all_off/ sets apart from the defaults (pinned by the test above).
-const ALL_OFF_MATCH_WIDE: [&str; 4] = [
-    "grid.jump_cap_m",
-    "grid.jump_window_taught",
-    "grid.press_rest_centre",
-    "feel.press_forecast",
-];
+const ALL_OFF_MATCH_WIDE: [&str; 1] = ["grid.jump_cap_m"];
 
 /// The differences are named leaf by leaf, with both values; equal tunings have none.
 #[test]
 fn a_match_wide_difference_is_named_with_both_values() {
     assert!(match_wide_differences(&Tuning::default(), &Tuning::default()).is_empty());
     let mut other = Tuning::default();
-    other.feel.press_forecast = !other.feel.press_forecast;
-    other.take.clear_first = !other.take.clear_first;
+    other.think.rays_per_poll = 20;
+    other.perch.hold_share = 0.3;
     let diffs = match_wide_differences(&Tuning::default(), &other);
-    assert_eq!(diffs, vec![("feel.press_forecast".to_owned(), "true".to_owned(), "false".to_owned())]);
+    assert_eq!(diffs, vec![("think.rays_per_poll".to_owned(), "400".to_owned(), "20".to_owned())]);
 }

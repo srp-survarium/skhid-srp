@@ -1,5 +1,5 @@
 //! A patch's opt-in diagnostics: lines to a file of its own in the game's
-//! user data folder (Documents\survarium), only in a build made for it.
+//! user data folder (`game\user`, patch 390), only in a build made for it.
 //!
 //! [`SRP_DIAGNOSTICS`] is off in every build; patch_026g.py's `--ragdoll-trace`
 //! makes it 1 in a local build for us (rust_patches.md; never a release's:
@@ -77,7 +77,7 @@ impl TraceFile {
 /// CreateFileA's GENERIC_READ (the top bit).
 const GENERIC_READ: u32 = 1 << 31;
 
-/// A diagnostics build's input file of the user data folder (Documents\survarium\`name`), read
+/// A diagnostics build's input file of the user data folder (`game\user\<name>`), read
 /// whole into `into`: its length, None when it is not there (or none of it could be read).
 pub fn read_input(_: &Thread, name: &str, into: &mut [u8]) -> Option<usize> {
     let mut path = [0u8; PATH];

@@ -1487,6 +1487,13 @@ check "the base's file for the updater: its revision, the db's size, three lists
      [[ \$(sed -n 1,3p <<<\"\$text\") == \$'skhid-base 2\\nrevision 202\\nfrom '$(stat -c %s "$T/resources.db") && \$(wc -l <<<\"\$text\") == 7 ]] &&
      [[ \$(sed -n 7p <<<\"\$text\") == 'leave-out gameplay/items/dropped' ]] &&
      sed -n 5p <<<\"\$text\" | grep -q '\"patch_201\"' && sed -n 6p <<<\"\$text\" | grep -q '\"size\":'"
+# The site's pages over a base: their record (name and sha256 of the players' list's rows, as the
+# builds write built-from.tsv) names what the base leaves out, or the release rebuilds them.
+check "the site's pages over a base name its patches, the list's and what it leaves out" bash -c \
+    ". '$here/lib.sh'; SKHID_RELEASE_ENV='$benv'; load_env; use_patches live; read_patch_list;
+     cut -f1,2 \"\$(players_list '$T/b/players.tsv')\" >'$T/b/built-from.tsv'; want=\$(site_wants);
+     [[ \$(built_from '$T/b/built-from.tsv') == \"\$want\" && \$(cut -d' ' -f1 <<<\"\$want\" | tr '\\n' ' ') == 'leave-out resources.db.patch_201 resources.db.patch_202 resources.db.patch_203 ' ]] &&
+     grep -v '^leave-out' '$T/b/built-from.tsv' >'$T/b/built-from-patches.tsv' && [[ \$(built_from '$T/b/built-from-patches.tsv') != \"\$want\" ]]"
 printf 'resources.db.patch_150\t%s\t1\t%s\n' "$(printf 'a%.0s' {1..64})" "$P/b/resources.db.patch_150" >"$T/b/below.tsv"
 expect_refused "a list's patch not above the base is refused" "is not above the base" \
     env SKHID_RELEASE_ENV="$(sed "s|^SKHID_PATCH_LIST=.*|SKHID_PATCH_LIST=$T/b/below.tsv|" "$benv" >"$T/b/below.env"; echo "$T/b/below.env")" \

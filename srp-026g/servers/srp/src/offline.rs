@@ -215,16 +215,15 @@ pub fn serve(folders: &Folders, real: Option<Real>) -> Result<(), String> {
     let store = Arc::new(
         SessionStore::with_repository(
             session::DEFAULT_GATHER_WINDOW,
-            Box::new(session::persist::open_in(&folders.data).map_err(at("the accounts"))?),
+            Box::new(session::persist::open_offline_in(&folders.data).map_err(at("the accounts"))?),
         )
         .map_err(at("the accounts"))?,
     );
     store.spawn_saver();
     let accounts = Arc::new(
         GameAccounts::with_repository(Box::new(
-            SqliteGameRepository::open_in(&folders.data)
-                .map_err(at("the 0.26g accounts"))?
-                .without_history(),
+            SqliteGameRepository::open_offline_in(&folders.data)
+                .map_err(at("the 0.26g accounts"))?,
         ))
         .map_err(at("the 0.26g accounts"))?,
     );

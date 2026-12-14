@@ -1117,7 +1117,7 @@ mod tests {
         for (bad, why) in [
             ("{", "not JSON"),
             (r#"{"skill":{"kd_low":2,"kd_high":1}}"#, "skill.kd_*"),
-            (r#"{"grid":{"press_rest_centre":false}}"#, "needs a restart"),
+            (r#"{"grid":{"jump_window_cut":true}}"#, "needs a restart"),
             (r#"{"kit":{"frags":"off"}}"#, "needs a restart"),
         ] {
             std::fs::write(&path, bad).unwrap();

@@ -233,10 +233,12 @@ pub fn transition(rules: &Rules, state: State, event: Event) -> Step {
         }
         (State::InAir(_), Event::Pull { .. } | Event::Launch { .. }) => Step::same(state),
 
-        // duration_ms after the explosion the cloud ends: spent until a throw
-        // state still holding it lets it go, else an artefact again
+        // the cloud ends at the first tick duration_ms or more after the
+        // explosion (a step a precise input cut ends off the 50 ms grid, and
+        // so can the burst): spent until a throw state still holding it lets
+        // it go, else an artefact again
         (State::Cloud(cloud), Event::Tick { time }) => {
-            if time == cloud.exploded_at.after(rules.duration_ms) {
+            if time.since(cloud.exploded_at) >= rules.duration_ms {
                 let state = match cloud.hold {
                     Hold::Free => State::Held,
                     Hold::ThrowState => State::Spent,
@@ -330,5 +332,20 @@ mod tests {
         let consumed = transition(&RULES, held.state, Event::LetGo);
         assert_eq!(consumed.effect, Effect::Consume);
         assert_eq!(consumed.state.hold(), Hold::Free);
+    }
+
+    #[test]
+    fn a_cloud_that_burst_off_the_grid_ends_at_the_first_tick_past_its_time() {
+        // a precise input cuts a 50 ms step in two: the burst can fall at its time
+        let air = transition(&RULES, pulled(), Event::Launch { physics: physics() }).state;
+        let seen = transition(&RULES, air, Event::Contact).state;
+        let mut state = transition(&RULES, seen, Event::Tick { time: GameTime(103_037) }).state;
+        for time in (103_050..118_050).step_by(50) {
+            let step = transition(&RULES, state, Event::Tick { time: GameTime(time) });
+            assert_eq!(step.effect, Effect::None, "{time}");
+            state = step.state;
+        }
+        let off = transition(&RULES, state, Event::Tick { time: GameTime(118_050) });
+        assert_eq!(off, Step { state: State::Spent, effect: Effect::CloudOff });
     }
 }

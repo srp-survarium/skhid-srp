@@ -20,8 +20,7 @@ standard library and Microsoft's C runtime, linked in (`+crt-static`, as
 `cl /MT`; no runtime DLL beside it), the game's icon, a version resource
 (Skhid, "Skhid updater", the release revision) and its `asInvoker` manifest.
 Windows 10 and later. It imports `kernel32.dll`, `user32.dll` (its message
-box), `winhttp.dll`, `advapi32.dll` (per-user replay registration), `shell32.dll` (file associations and the Documents folder, where the game's
-user.cfg says the language its messages are in), `ole32.dll` (Network List
+box), `winhttp.dll`, `ole32.dll` (Network List
 Manager's connectivity test, "The player's boxes"), `ws2_32.dll` (the route's
 probes, "The route"), and `ntdll.dll` and
 `api-ms-win-core-synch-l1-2-0.dll` (the standard library's). Its BitTorrent is
@@ -56,8 +55,9 @@ only when torrent is on ("BitTorrent" below).
   patches left beside this one (their record of `resources.db`, its journal,
   copies and blobs) is deleted, best effort ("What earlier updaters left"
   below).
-- Before PLAY, the drive of the Documents folder needs 5 GB free
-  (`logic/src/disk.rs`; patch 70 keeps up to 3 GB of baked textures there).
+- Before PLAY, the drive of the game folder needs 5 GB free
+  (`logic/src/disk.rs`; patch 70 keeps up to 3 GB of baked textures in
+  `game\user`).
   With less, PLAY stays off and a box in the game's language says so; Retry
   asks again, Cancel leaves PLAY off until the next start.
 - Then, at every start, the patch step: `GET /patches`, the server's list
@@ -121,7 +121,7 @@ before kept beside the updater (their history is not kept): the stamped
 `updater_skhid.log`, `srp_patches.log` and `srp_patches.old.log` (written no
 more), and the seeding runs of `updater_skhid.seed-logs\` (the folder removed
 once empty). A file a program holds is skipped. The engine's old logs in
-`Documents\Survarium` the game deletes itself (`srp-026g/docs/notes/run-logs.md`).
+its user folder the game deletes itself (`srp-026g/docs/notes/run-logs.md`).
 The updater does nothing else with `game\logs`: it
 is no file of the ZIP or of a torrent, never hashed, checked or deleted as
 one.
@@ -134,7 +134,7 @@ one.
 | `"<exe>" "copy" "<pipe>" ...` | the unpatched launcher | Answers "copy done" at once: nothing needs copying |
 | `updater_skhid.exe check` | a person, a script | The update without a launcher, every patch file hashed whole whatever the quick check's record says: the repair, when a patch file may be damaged in a way the quick check does not see (bytes changed in place with the size and the time kept, as no program does by chance). When the ZIP replaces the updater itself, the new one is run at once (`check`, `quiet` as given) to do the patch step, and its exit code is this one's. An error is a message box |
 | `updater_skhid.exe check quiet` | a script | No box either. Exit code 0: done or nothing to do; 1: failed (the reason is in the log) |
-| `updater_skhid.exe check ... torrent` / `direct` | `Skhid-get.bat` (`check torrent`), the tests (`direct`) | `check` takes torrent as the word says, else as the launcher keeps its "Allow torrent": user.cfg's `enable_torrent_seeding on` (`<Documents>\survarium\user.cfg`, as the language), taken only once the launcher's one-time reset is done (`launcher_skhid.torrent_reset` beside user.cfg, launcher patch 15); else off |
+| `updater_skhid.exe check ... torrent` / `direct` | `Skhid-get.bat` (`check torrent`), the tests (`direct`) | `check` takes torrent as the word says, else as the launcher keeps its "Allow torrent": user.cfg's `enable_torrent_seeding on` (`game\user\user.cfg`, as the language), taken only once the launcher's one-time reset is done (`launcher_skhid.torrent_reset` beside user.cfg, launcher patch 15); else off |
 | `updater_skhid.exe ready` (`quiet`: no box) | `play_skhid.bat`, `play_skhid.sh` before they start the game | Reads only: no lock, no server, nothing written but the log. Exit code 1 (and a box that says to start the launcher) when the last patch step did not end `ready` (a new overlay since, too), or the patch files are not now what its list says (one missing, damaged, or one more; looked at with the quick check); else 0 |
 | `updater_skhid.exe play [<game options>]` (`quiet`: no box; `wait`: stays until the game ends, exit code 1 when it ended with an error) | the launcher's PLAY and the play scripts (`wait quiet`), in a download with `updater_skhid.relay` | Starts the game on the player's route ("The route" below): the relay, unprobed; direct, probed; Automatic: the server itself when it answers, else the relay (`srp-026g/deploy/relay/README.md`). A round of a route answers when its login TCP, lobby UDP and match UDP each echo 64 KiB each way within 5 s (`route/src/lib.rs` `PROBE_BYTES`, `ROUND`; "The check" below): some providers cut a flow to foreign hosting after its first tens of KB. A route that does not answer is told apart in a box with Retry (no internet, the server offline, the relay down); blocked here while the relay answers, the launcher's row turns to auto and Retry goes through the relay (`quiet`: at once); a server that restarts is probed every 5 s while its box counts the seconds, and the game starts by itself once it answers. With `-server=` or `-match_replay=` among the options, or no `updater_skhid.relay`, the game is started as given. Exit code 1 when the route does not answer or the patches are not ready |
 | `updater_skhid.exe offline [<game options>]` | the launcher's OFFLINE (its patch 19), with PLAY's game options | Bot matches against `srp_offline.exe` on this computer ("Offline" below). No download, no lock. Exit code 1 when it could not be played |
@@ -311,8 +311,11 @@ Found blocked (the direct route does not answer, the relay does:
 saved: the launcher's row reads "Relay: auto (on)" from then on, as the
 message says, and the player's to change.
 
-It is kept in `<Documents>\survarium\launcher_skhid.route` (one word:
-`automatic`, `relay`, `direct`; the Windows user's, as user.cfg). Before
+It is kept in `game\user\launcher_skhid.route` (one word:
+`automatic`, `relay`, `direct`; beside user.cfg). The updater never makes
+`game\user` (the launcher and the game make it, copying the player's settings
+from `Documents\survarium` once): without it, nothing is saved and the log
+says so. Before
 the player has chosen, the updater decides once by the Windows region
 (`GetUserGeoID(GEOCLASS_NATION)`, not the language: Russian speakers
 elsewhere are not blocked): Russia (203) Automatic, any other Direct, and
@@ -357,7 +360,7 @@ server's name is asked of DNS once for a check: a slow answer is waited for
 by the next round, not asked anew.
 
 The route PLAY starts a game by after a check is kept beside the choice, in
-`<Documents>\survarium\launcher_skhid.route_played` (one word: `direct` or
+`game\user\launcher_skhid.route_played` (one word: `direct` or
 `relay`; written when it changes; not written for the relay chosen, which
 is not checked). It is the next check's evidence (the one more round after
 `direct`), never a shortcut past it.
@@ -604,7 +607,7 @@ nothing else with it. The updater (`exe/src/replay.rs`, the rules in
    is told to move the game to a folder with Latin letters.
 
 Every problem is a message box in the game's language (the `localization`
-line of `<Documents>\survarium\user.cfg`, which the game's Settings and the
+line of `game\user\user.cfg`, which the game's Settings and the
 launcher's menu write, read only; English for a language the messages are
 not written in, or without one) and a line `replay: FAILED (<problem>): <text>`
 in the run's log. The log names the token by its first 6 hex digits
@@ -1650,17 +1653,14 @@ trackers.
 
 ## Opening local .sur files
 
-Double-click a `.sur` file and choose **Skhid Replay** if Windows asks which
-app to use; select the option to remember the choice. Successful launcher
-updates register this handler for the current user. A portable installation
-can register it with `updater_skhid.exe register-replays`. The registration
-uses `Software\Classes\Skhid.Replay.1`, `.sur\OpenWithProgids`, the updater's
-Applications entry, and `Software\RegisteredApplications` / Skhid capabilities
-under HKCU. Existing extension defaults and Explorer's UserChoice are untouched.
-Windows controls the default-app chooser; registration does not force a choice.
+Choose `updater_skhid.exe` (in `game\binaries\x86`) in Windows' "Open with"
+for a `.sur` file, or drop the file on it: the updater registers nothing
+itself. Earlier updaters registered a per-user handler (`Skhid.Replay.1` and
+its entries under `HKCU\Software`); those keys are left as they are and still
+open files through it: `"<x86>\updater_skhid.exe" open-replay "%1"`.
 
-The handler is `"<x86>\updater_skhid.exe" open-replay "%1"`. It locates the
-game beside itself and starts it from `game\binaries\x86` with:
+The updater locates the game beside itself and starts it from
+`game\binaries\x86` with:
 
 ```text
 survarium_skhid.exe -match_replay="<selected absolute path>"
@@ -1668,20 +1668,17 @@ survarium_skhid.exe -match_replay="<selected absolute path>"
 
 Memory budgets come from the game executable, including future changes to its defaults.
 
-Opening a file through Open With's executable picker or dropping it onto the
-updater works too. One absolute `.sur` path is accepted, including spaces and
-UNC paths. The existing ANSI/short-path conversion and installed-patch gate
-are shared with Watch replay. Unreadable/missing files show their path and
-Windows' reason in the game language. This does not validate replay contents
-or guarantee compatibility with the installed simulation revision.
+One absolute `.sur` path is accepted, including spaces and UNC paths. The
+existing ANSI/short-path conversion and installed-patch gate are shared with
+Watch replay. Unreadable/missing files show their path and Windows' reason in
+the game language. This does not validate replay contents or guarantee
+compatibility with the installed simulation revision.
 
 Local files are never downloaded, copied, pruned or deleted, and opening them
-makes no network request. `ready` and `check` do not register file handlers;
-registration happens after a successful launcher-driven update or the explicit
-registration command. A registration failure is logged without blocking Play.
-`open-replay <path> quiet` and `register-replays quiet` suppress error dialogs.
+makes no network request. `open-replay <path> quiet` suppresses error dialogs.
 
 `tests/check_local_replay.py --wine <wine>` builds its own temporary game folder
 with the test stand-in, creates a fresh Wine prefix, exercises local/drop/Shell
-launch and the remote replay regression, and retains its evidence under `/tmp`.
+launch (through the handler earlier updaters registered, written by the test)
+and the remote replay regression, and retains its evidence under `/tmp`.
 Run it under a virtual display for shell activation. It does not run a real game.

@@ -47,6 +47,33 @@ class MacLauncherTests(unittest.TestCase):
         self.stub('osascript', 'echo "execution error"; exit 1\n')
         self.assertEqual(self.run_bash('detect_resolution').stdout.strip(), '1440x900')
 
+    def test_the_user_folder_takes_copies_and_documents_keeps_its_files(self):
+        """What the script before the user folder left: Documents/Survarium/user.cfg, a link to the
+        player's own file, and the launcher's files beside it."""
+        support, prefix = self.root / 'support', self.root / 'prefix'
+        binaries = self.root / 'game/binaries/x86'
+        binaries.mkdir(parents=True)
+        survarium = prefix / 'drive_c/users/p/Documents/Survarium'
+        (survarium / 'streamed_textures').mkdir(parents=True)
+        (survarium / 'streamed_textures/srpw1_0').write_bytes(b'baked')
+        (survarium / 'launcher_skhid.route').write_bytes(b'relay\r\n')
+        custom = b'r_fullscreen off\r\nsnd_volume 0.3\r\n'
+        support.mkdir()
+        (support / 'user.cfg').write_bytes(custom)
+        (survarium / 'user.cfg').symlink_to(support / 'user.cfg')
+        config = self.root / 'game/user/user.cfg'
+        code = f'cd "{binaries}"; SUPPORT="{support}" WINEPREFIX="{prefix}" WINE_USER=p; prepare_settings'
+        for _ in range(2):
+            result = self.run_bash(code)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue(config.is_symlink())
+            self.assertEqual(config.read_bytes(), custom)
+            self.assertEqual((support / 'user.cfg').read_bytes(), custom)
+            self.assertEqual((survarium / 'user.cfg').resolve(), support / 'user.cfg')
+            self.assertEqual((self.root / 'game/user/launcher_skhid.route').read_bytes(), b'relay\r\n')
+            self.assertEqual((survarium / 'launcher_skhid.route').read_bytes(), b'relay\r\n')
+            self.assertEqual((survarium / 'streamed_textures/srpw1_0').read_bytes(), b'baked')
+
     def test_set_reg_skips_a_value_already_set(self):
         self.stub('wine', 'echo "$@" >> "$CALLS"\n')
         prefix = self.root / 'prefix'

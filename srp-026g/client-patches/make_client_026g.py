@@ -725,8 +725,7 @@ def readme(server, description, files, embedded=False, site=None, relay=False):
         "",
         "CRASH REPORTS",
         "Crash dumps are saved, zipped (SRP-crash-....zip), beside",
-        "survarium_skhid.exe, or in the Windows temporary folder if that folder",
-        "cannot be written. The crash dialog shows the file and its location:",
+        "survarium_skhid.exe. The crash dialog shows the file and its location:",
         "upload it in SRP Discord. Nothing is uploaded automatically.",
         "",
     ]

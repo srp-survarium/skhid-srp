@@ -181,22 +181,14 @@ pub struct Body {
     /// client walks its far half (A331: 184 of the 201 rounds-taken floors under fx-zones' grid edge cuts). A build input: in
     /// the key when set.
     pub give_back_in_cell: bool,
-    /// [press rest] Whether the rim scorer's choice of a link's press (`rim::finish_scored`) passes over a slow press whose run-up
-    /// rests off the take-off's own floor while another lands, and takes first a usable press in the middle of the widest run of
-    /// landing leads of its gait. Off: the most landing neighbours first, the end of a run or a rest behind a step included
-    /// (level_03 day 2's 2.13 m climb (8.41, 1.68, -21.26): slow 4 steps 0.2 m out, the end of its run, resting 0.29 m under the
-    /// take-off; the exe lands it 0.0-0.1). Read by the memoized rim and gap scans: in the memo's key and the grid key when set.
-    pub press_rest_centre: bool,
     /// [nav-pocket (b)] Whether a flown jump link whose stored press lands with a lead window under 0.2 m ([`narrow::usable`])
     /// is flown again over every press the rim jumps fly, and goes where none lands with
     /// that window ([`narrow`]). Off: kept with its knife-edge press (Vector Laboratory's 1.57 m ledge: 1 press of 41 lands in
     /// the exe, 5 cm either way none; the bots spent 28 tries on its six links and pressed none). A build input: in the key when
-    /// set.
+    /// set. With the cut off, a narrow link is still given the best usable press onto its own top where one is found (with
+    /// [`Self::landing_walk_on`], one its walk-on lands): the teaching half of (b), every build's (S10c step 4), every other
+    /// narrow link left as it is.
     pub jump_window_cut: bool,
-    /// [nav-pocket (b)] Whether a narrow jump link ([`Self::jump_window_cut`]'s) is given the best usable press onto its own top
-    /// where one is found (with [`Self::landing_walk_on`], one its walk-on lands), though the cut is off: the teaching half of
-    /// (b), every other narrow link left as it is. A build input: in the key when set.
-    pub jump_window_taught: bool,
     /// [landing walk-on] Whether the passes that fly a link's presses (the pocket exits, the drop landings, the narrow jumps:
     /// [`narrow`]) fly them again with the walk-on where no let-go flight of any press lands: the move keys toward a way on from
     /// the landing held from the touchdown, no turn, the motor's second pass (#2880). Off: such a link is judged by its let-go
@@ -312,9 +304,7 @@ impl Body {
             capsule_steps: false,
             fastest_walk_cap: crate::controller::jump::WALK_CAP_MS,
             give_back_in_cell: false,
-            press_rest_centre: false,
             jump_window_cut: false,
-            jump_window_taught: false,
             landing_walk_on: false,
         }
     }
@@ -400,9 +390,7 @@ impl Default for Body {
             capsule_steps: false,
             fastest_walk_cap: crate::controller::jump::WALK_CAP_MS,
             give_back_in_cell: false,
-            press_rest_centre: false,
             jump_window_cut: false,
-            jump_window_taught: false,
             landing_walk_on: false,
         }
     }
@@ -1424,13 +1412,13 @@ pub struct BuildStats {
     pub drops: narrow::DropStats,
     /// [window leads] The flown jump presses' windows trimmed to the leads that land (`WalkGrid::trim_windows`).
     pub windows: narrow::WindowStats,
-    /// [nav-pocket (b)] The narrow jump links flown again ([`Body::jump_window_cut`]).
+    /// [nav-pocket (b)] The narrow jump links flown again (`narrow`, [`Body::jump_window_cut`]).
     pub narrow: narrow::NarrowStats,
     /// Self-loops, unsorted/duplicate pairs, and incoming-cap (> [`gap::GAP_LINKS_IN_MAX`]) trims fixed by
     /// [`WalkGrid::finalize_off_links`].
     pub off_finalized: OffFinalizeStats,
     /// [press rest] The scorer's choices the rest rule and the centre rule changed during the build (rest rejections, centre
-    /// picks; [`Body::press_rest_centre`]): process-wide counts, so two builds at once each count both.
+    /// picks; `rim::finish_scored`): process-wide counts, so two builds at once each count both.
     pub press_choice: (u64, u64),
     /// [press rest] The rest test's work during the build: rests settled, rests read from the cache, seconds settling (summed
     /// over threads; process-wide, as [`Self::press_choice`]).
@@ -1905,7 +1893,7 @@ impl WalkGrid {
         }
         clock.lap("window leads");
         // [nav-pocket (b)] The jump links whose press lands at its exact point only, flown again: taught a usable press, or cut.
-        if (body.jump_window_cut || body.jump_window_taught) && !wide.off.is_empty() {
+        if !wide.off.is_empty() {
             stats.narrow = grid.cut_narrow_jumps(&mut wide, world, &s, body.jump_window_cut, memo);
             stats.off_finalized.accumulate_off_finalize(stats.narrow.finalized);
         }
@@ -6597,7 +6585,10 @@ pub(crate) mod tests {
         let mut tris = Vec::new();
         tris.extend(floor(0.0, 0.0, 30.0, 12.0, 0.0));
         let build = || WalkGrid::build_with_stats(&tris, [0.0, 0.0, 30.0, 12.0], 0.25, Body::default()).1;
-        let (a, b) = (build(), build());
+        let (mut a, b) = (build(), build());
+        // [press rest] The rest rule's counts are process-wide (`BuildStats::press_choice`, `press_rests`): another test's build at
+        // the same time moves them.
+        (a.press_choice, a.press_rests) = (b.press_choice, b.press_rests);
         assert_eq!(a, b);
         let passes: Vec<&str> = a.timing.passes.iter().map(|p| p.pass).collect();
         assert_eq!(passes.first(), Some(&"rasterize, floors"));
@@ -6744,37 +6735,49 @@ pub(crate) mod tests {
     }
 
     /// A body that cannot sprint (a battery carrier) takes no plain jump link
-    /// above the standing jump: a 1.0 m ledge is a plain jump for a walker (the
-    /// grid's own body takes up to 1.05 m), and the carrier goes up it by the
-    /// rim jumps' flown slow press (a GapJump, which `max_rise` does not cap); a
-    /// ledge of 0.9 m is a jump for both, and a ramp round a 1.0 m ledge
-    /// is the carrier's way however long.
+    /// above the standing jump: the grid builds a plain Jump up a 1.0 m ledge (its
+    /// own body takes up to 1.05 m), which the carrier's `max_rise` refuses; both
+    /// bodies go up by the rim jumps' flown press (a GapJump, which `max_rise`
+    /// does not cap), with or without a ramp round.
     #[test]
     fn a_carrier_is_routed_over_no_jump_above_its_standing_jump() {
         let ledge = |rise: f32, ramp: Option<f32>| {
             let grid = ledge_yard(rise, ramp);
             let from = grid.locate(Vec3::new(9.0, 0.0, 1.0), 0.3).unwrap();
             let to = grid.locate(Vec3::new(11.5, rise, 1.0), 0.3).unwrap();
+            // A path's (plain Jump, GapJump) links.
             let jumps = |search: Search| match search {
-                Search::Found(path) => Some(
-                    path.nodes
-                        .windows(2)
-                        .filter(|w| grid.links(w[0]).any(|(b, k)| b == w[1] && k == LinkKind::Jump))
-                        .count(),
-                ),
+                Search::Found(path) => Some(path.nodes.windows(2).fold((0, 0), |(jump, gap), w| {
+                    let kind = |kind: LinkKind| grid.links(w[0]).any(|(b, k)| b == w[1] && k == kind);
+                    (jump + kind(LinkKind::Jump) as usize, gap + kind(LinkKind::GapJump) as usize)
+                })),
                 _ => None,
             };
+            // Plain Jump links from the yard up onto the top: the links the carrier's `max_rise` must refuse.
+            let plain_up = (0..grid.len() as NodeId)
+                .filter(|&n| grid.position(n).y < 0.1)
+                .flat_map(|n| grid.links(n))
+                .filter(|&(b, k)| k == LinkKind::Jump && grid.position(b).y > rise - 0.1)
+                .count();
             let walker = grid.search(from, to, |_| true, usize::MAX);
             let mut carrier = grid.start_search_reaching(from, to, usize::MAX, Reach::no_sprint(Some(STANDING_JUMP_M))).unwrap();
             let mut iters = usize::MAX;
             let carrier = carrier.step(&grid, |_| true, |_| 1.0, &mut iters).unwrap();
-            (jumps(walker), jumps(carrier))
+            (plain_up > 0, jumps(walker), jumps(carrier))
         };
-        // A 1.0 m ledge: the walker jumps; the carrier goes up by the rim jumps' flown slow press onto the 1.0 m top (a GapJump:
-        // the carrier's `max_rise` caps plain Jump links only).
-        assert_eq!(ledge(1.0, None), (Some(1), Some(0)), "a 1.0 m ledge: the walker jumps, the carrier takes the flown press");
-        assert_eq!(ledge(0.9, None), (Some(1), Some(1)), "a 0.9 m ledge: both jump");
-        assert_eq!(ledge(1.0, Some(7.0)), (Some(1), Some(0)), "a long ramp round: the walker jumps, the carrier walks");
+        // The press rest and centre rules (always on since S10c step 4) make the rim jumps' flown press (a GapJump, which
+        // `max_rise` does not cap) the way up a bare ledge for both bodies; a plain Jump link up a 1.0 m ledge is still built
+        // for the walker, and the carrier never takes one.
+        let cases = [ledge(1.0, None), ledge(0.9, None), ledge(1.0, Some(7.0))];
+        assert_eq!(
+            cases,
+            [
+                (true, Some((0, 1)), Some((0, 1))),
+                (true, Some((0, 1)), Some((0, 1))),
+                (true, Some((0, 1)), Some((0, 1)))
+            ],
+            "(plain Jump up built, walker's (Jump, GapJump), carrier's) for a 1.0 m ledge, a 0.9 m ledge, a 1.0 m ledge with a long ramp round"
+        );
     }
 
     /// A yard x 0-20, z 0-10 with a ledge `rise` m high from x 10 on and, from z `ramp` on, steps up to it at x 8-10.
@@ -7989,11 +7992,12 @@ pub(crate) mod tests {
                 .collect();
             (plain, slow)
         };
-        // The rim jumps fly the client's slow press up the 1.2 m ledge (2 steps with a run of 3.5 m behind, 1 step with 0.7 m), for
-        // either body: no plain sprint jump is on the way.
+        // The rim jumps fly the client's slow press up the 1.2 m ledge, for either body: no plain sprint jump is on the way. The
+        // press rest and centre rules (every build since S10c step 4) take the slow press of 2 steps with a run of 3.5 m behind
+        // and with 0.7 m alike (the middle of its widest run of landing leads; 1 step was the most landing neighbours').
         assert_eq!(way(4.0, Body::client()), (0, vec![2]));
         assert_eq!(way(4.0, Body::default()), (0, vec![2]));
-        assert_eq!(way(1.2, Body::client()), (0, vec![1]));
+        assert_eq!(way(1.2, Body::client()), (0, vec![2]));
         assert_eq!(Body::default().jump_cap(), 1.05);
         assert_eq!(Body::client().jump_cap(), SPRINT_JUMP_LOW_M);
     }
@@ -8214,7 +8218,7 @@ pub(crate) mod tests {
         for node in grid.path(a, b).unwrap().nodes {
             assert!(!beside(grid.position(node)));
         }
-        // Up on it: by a jump.
+        // Up on it: by a jump (a plain one or a flown press, which the press rest and centre rules choose since S10c step 4).
         let top = grid.locate(Vec3::new(5.0, 0.9, 5.0), 0.3).unwrap();
         let up: Vec<LinkKind> = grid
             .path(a, top)
@@ -8223,7 +8227,7 @@ pub(crate) mod tests {
             .windows(2)
             .filter_map(|w| grid.links(w[0]).find(|l| l.0 == w[1]).map(|l| l.1))
             .collect();
-        assert!(up.contains(&LinkKind::Jump), "{up:?}");
+        assert!(up.iter().any(|&k| matches!(k, LinkKind::Jump | LinkKind::GapJump)), "{up:?}");
     }
 
     /// A wall 1 m high and a cell thick is no jump's landing (the body
@@ -8272,6 +8276,25 @@ pub(crate) mod tests {
         WalkGrid::build_kept_with_stats(&tris, [0.0, 0.0, 20.0, 10.0], 0.25, body, &seeds, &seeds)
     }
 
+    /// The Jump and GapJump links straight up the ledge (along x), not by the steps.
+    fn ups(grid: &WalkGrid) -> usize {
+        (0..grid.len() as NodeId)
+            .map(|n| {
+                let from = grid.position(n);
+                grid.links(n)
+                    .filter(|&(b, kind)| {
+                        let to = grid.position(b);
+                        matches!(kind, LinkKind::Jump | LinkKind::GapJump)
+                            && (to.x - from.x).abs() > 0.1
+                            && (to.z - from.z).abs() < 0.1
+                            && to.z < 7.5
+                            && to.y > from.y + 0.5
+                    })
+                    .count()
+            })
+            .sum()
+    }
+
     /// The Jump links straight up the ledge (along x), not by the steps.
     fn jumps(grid: &WalkGrid) -> usize {
         (0..grid.len() as NodeId)
@@ -8289,15 +8312,15 @@ pub(crate) mod tests {
 
     /// A jump's clip carries the body on past the ledge's face whatever it landed on: up a ledge 1.02 m high (near the clip's
     /// apex) no press window ([`walking_press_window`]) keeps the body on its top, so with the steps up no plain jump is made onto
-    /// it (the carry cut, the cut jumps flown again as rim jumps); at 0.9 m a top 0.75 m deep has a window (A347a) and keeps its
-    /// jumps.
+    /// it (the carry cut, the cut jumps flown again as rim jumps); at 0.9 m a top 0.75 m deep has a window (A347a): nothing is
+    /// cut, and the way up is a plain jump or the flown press the press rest and centre rules choose (S10c step 4).
     #[test]
     fn a_jump_onto_a_top_the_clip_carries_the_body_off_is_cut() {
         let (grid, shallow) = ledge_island(1.02, 0.75, 10.0, true);
         assert_eq!(jumps(&grid), 0, "{shallow:?}");
         assert!(shallow.overshot_cut > 0 && shallow.overshot_kept == 0 && shallow.carry_flown.tried > 0, "{shallow:?}");
         let (windowed, stats) = ledge_island(0.9, 0.75, 10.0, true);
-        assert!(jumps(&windowed) > 0 && stats.overshot_cut == 0, "{stats:?}");
+        assert!(ups(&windowed) > 0 && stats.overshot_cut == 0, "{stats:?}");
     }
 
     /// A walking jump is pressed farther before a short top (the clip's root ends 2.67 m from the press), up to where the ledge's face is

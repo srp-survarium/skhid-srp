@@ -195,29 +195,13 @@ impl ZoneSpend {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct TakeTuning {
     pub team_memory: TeamMemory,
     pub drop_impossible: DropImpossible,
     pub zone_look: ZoneLook,
     pub zone_take: ZoneTake,
-    /// [take.clear_first] Every play's walk at a loose battery a man holds whom the bot knows by his spot alone
-    /// (`Ctx::held_battery`, the take's own threat by it; needs `threat.breach` for the Breach): a walk
-    /// that would bring the bot nearer him does not walk in. Off: each play walks in as before (only Collect's take waits).
-    pub clear_first: bool,
-}
-
-impl Default for TakeTuning {
-    fn default() -> Self {
-        Self {
-            team_memory: TeamMemory::default(),
-            drop_impossible: DropImpossible::default(),
-            zone_look: ZoneLook::default(),
-            zone_take: ZoneTake::default(),
-            clear_first: true,
-        }
-    }
 }
 
 impl TakeTuning {

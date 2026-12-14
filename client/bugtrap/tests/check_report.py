@@ -1,8 +1,7 @@
 """The crash's text report from a real, unhandled crash under Wine.
 
 Usage: WINEPREFIX=/path/to/disposable-prefix python3 tests/check_report.py BUILD
-BUILD holds BugTrap.dll and report_probe.exe. The probe redirects that
-prefix's Documents folder to a temporary one holding a game log.
+BUILD holds BugTrap.dll and report_probe.exe.
 """
 import os
 from pathlib import Path
@@ -47,11 +46,11 @@ with tempfile.TemporaryDirectory(prefix="srp-report-test-") as temporary:
     logs.mkdir()
     for name in ("BugTrap.dll", "report_probe.exe"):
         shutil.copy2(build / name, game / name)
-    docs = root / "Documents"
-    (docs / "Survarium").mkdir(parents=True)
-    # The game's log of this run in game\logs, and in Documents one of before
+    user = root / "game" / "user"
+    user.mkdir()
+    # The game's log of this run in game\logs, and in game\user one of before
     # the runs were named (written later: the run's is taken all the same).
-    older = docs / "Survarium" / "Survarium_tester.log"
+    older = user / "Survarium_tester.log"
     older.write_bytes(b"game <INFO>\t[11:00:00.000]\trecord of an earlier run\r\n")
     os.utime(older, (time.time() + 60, time.time() + 60))
     (logs / "Survarium_tester.2026-11-15_14-03-07.log").write_bytes(LOG)
@@ -67,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="srp-report-test-") as temporary:
     # 4-aligned; the scan once hung there, and the game with it, with no dump.
     for mode in ("write", "cpp", "deep", "misaligned"):
         before = set(game.iterdir())
-        result = subprocess.run(["wine", str(game / "report_probe.exe"), "Z:" + str(docs), mode],
+        result = subprocess.run(["wine", str(game / "report_probe.exe"), mode],
                                 cwd=root, capture_output=True, timeout=60)
         output = result.stdout.decode()
         rva = {name: int(value) for name, value in re.findall(r"(\w+)_rva=(\d+)", output)}

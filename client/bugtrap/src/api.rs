@@ -42,7 +42,7 @@ pub extern "system" fn BT_GetAppName() -> *const u8 {
     APP_NAME.get()
 }
 // The game names itself once, early in its start and on its main thread,
-// before it uses its folder in Documents: the place for the start-up notice.
+// before it uses its user folder: the place for the start-up notice.
 #[unsafe(no_mangle)]
 pub unsafe extern "system" fn BT_SetAppName(value: *const u8) {
     APP_NAME.set(value);

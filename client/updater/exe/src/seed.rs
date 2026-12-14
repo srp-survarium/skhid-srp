@@ -29,7 +29,7 @@ pub fn run(pipe: Option<GamePipe>) -> u32 {
     };
     // A folder the Skhid launcher never reset has the original game's
     // default `on` saved, which no player chose.
-    if !win::launcher_torrent_allowed() {
+    if !win::launcher_torrent_allowed(&layout.user_dir) {
         log!("seed: \"Allow torrent\" is not on (user.cfg, after the launcher's reset): nothing shared");
         channel.close();
         log!("exit 0");

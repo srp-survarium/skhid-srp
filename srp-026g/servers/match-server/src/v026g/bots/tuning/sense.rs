@@ -205,11 +205,9 @@ pub struct CheatTuning {
     /// visible enemy for the rest of the gap (250 did: the camper's
     /// visible-but-no-target time rose); the human release curve (250)
     /// belongs to the grace after a failed look. The target is always looked
-    /// at, never held.
+    /// at, never held. The hold goes only until the bot's own next think and
+    /// a tick, the test that comes next (`know::SightWindow::held_until`).
     pub sight_hold_ms: u32,
-    /// ... and, when true, only until the bot's own next think and a tick,
-    /// the test that comes next (`know::SightWindow::held_until`).
-    pub sight_hold_to_next_think: bool,
 }
 
 impl Default for CheatTuning {
@@ -223,7 +221,6 @@ impl Default for CheatTuning {
             hearing: 1.25,
             forget_ms: 5_000,
             sight_hold_ms: 450,
-            sight_hold_to_next_think: true,
         }
     }
 }

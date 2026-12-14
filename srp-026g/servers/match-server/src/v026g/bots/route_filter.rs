@@ -71,7 +71,7 @@ pub struct RouteFilter {
     walks: Option<Arc<mapdata::regions::ShutWalks>>,
     /// [shut links] The off-mesh links the team's own traps shut (hard, one way), kept apart from `walks`: the search keeps off those
     /// the route check would refuse for its ends ([`Self::walks`]). None: none shut.
-    trap_links: Option<Arc<super::trap_know::TrapLinks>>,
+    trap_links: Option<Arc<super::trap_clear::TrapLinks>>,
     /// [shut links] The body's feet and the goal's floor for `trap_links` (none: not known, as outside every disc).
     trap_ends: (Option<Vec3>, Option<Vec3>),
     /// [shut links] [`Self::walks`], made at its first call; emptied by every change of `walks`, `trap_links` or `trap_ends`.
@@ -193,7 +193,7 @@ impl RouteFilter {
 
     /// [shut links] Keeps the search off `links` (the team's own traps' off-mesh links, `TrapField::links`), as [`Self::walks`]
     /// gives them for the ends set ([`Self::with_trap_ends`]; none, as outside every disc).
-    pub fn shutting_trap_links(mut self, links: &Arc<super::trap_know::TrapLinks>) -> Self {
+    pub fn shutting_trap_links(mut self, links: &Arc<super::trap_clear::TrapLinks>) -> Self {
         self.trap_links = (!links.is_empty()).then(|| links.clone());
         self.walks_made = Default::default();
         self
@@ -208,7 +208,7 @@ impl RouteFilter {
     }
 
     /// [held fail-fast] The walk steps shut ([`Self::shutting_walks`]) and [shut links] the trap links the route check would refuse
-    /// for the filter's ends ([`super::trap_know::TrapLinks::for_ends`]), one way, for the search and its pull. None: none.
+    /// for the filter's ends ([`super::trap_clear::TrapLinks::for_ends`]), one way, for the search and its pull. None: none.
     pub fn walks(&self) -> Option<Arc<mapdata::regions::ShutWalks>> {
         self.walks_made
             .get_or_init(|| {

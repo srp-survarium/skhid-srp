@@ -1,9 +1,9 @@
 //! The player's route to the game servers, in a download with a relay
 //! (`updater_skhid.relay`, `srp-026g/deploy/relay/README.md`): the launcher's
 //! "Relay" row (launcher patch 16: "Relay: auto", "on", "off", and a menu of
-//! the three) shows it and changes it, the updater keeps it (`<Documents>\survarium\launcher_skhid.route`, beside user.cfg:
-//! the Windows user's, as the language) and PLAY and the updater's HTTPS
-//! follow it.
+//! the three) shows it and changes it, the updater keeps it
+//! (`<game>\user\launcher_skhid.route`, beside user.cfg) and PLAY and the
+//! updater's HTTPS follow it.
 //!
 //! One route a run, decided once ([`Shown::route`]): "on", the relay for
 //! everything that talks to this installation's servers; "off", direct for

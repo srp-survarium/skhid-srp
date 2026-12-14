@@ -84,7 +84,6 @@ class Box(C.Launcher):
             self.word(slot + delta, EXTRA + 4 * i)
         self.registry = dict(registry or {})
         self.log, self.made = [], 0x7000
-        self.folders.add((C.DOCUMENTS + '\\survarium').lower())
 
     def hook(self, u, address, size, user):
         sp = u.reg_read(UC_X86_REG_ESP)
@@ -428,10 +427,10 @@ def main():
     original = Path(sys.argv[1]).read_bytes()
     code = L.code()
     patched, _ = L.build(original, code)
-    for folder in C.DOCUMENTS_FOLDERS:
-        C.use_documents(folder)
+    for folders in C.GAME_FOLDERS:
+        C.use_game(folders)
         for delta in (0, 0x100000):
-            print(f'{folder}, base+{delta:#x}: {check(bytes(patched), delta)} Allow torrent cases pass')
+            print(f'{folders[0]}, base+{delta:#x}: {check(bytes(patched), delta)} Allow torrent cases pass')
     print('ALL ALLOW TORRENT CASES PASSED')
 
 

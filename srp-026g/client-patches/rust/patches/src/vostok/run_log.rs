@@ -272,7 +272,7 @@ impl<'a> Kind<'a> {
     const LOGS: &'static [u8] = b"..\\..\\logs\\";
 
     /// The same kind in the game's `logs` folder (the engine's log, which
-    /// the engine names in Documents\Survarium).
+    /// the engine names in its user folder, `game\user`).
     pub fn in_logs(&self) -> Kind<'a> {
         Kind { folder: Kind::LOGS, stem: self.stem }
     }
@@ -515,7 +515,7 @@ impl Walk {
 /// `logging.log_named`, logging_initialize once generate_log_file_name
 /// (0xE29C0) made the engine's log's name and before new_log_file (0x1128D0)
 /// opens it, made anew (create_always): EDI the name, a buffer_string over
-/// its frame's 104h bytes (`<Documents>\survarium\Survarium_<user>.log`).
+/// its frame's 104h bytes (`<user folder>\Survarium_<user>.log`).
 pub struct EngineLogName<'t> {
     string: raw::BufferString,
     _hook: PhantomData<&'t Context<'t>>,

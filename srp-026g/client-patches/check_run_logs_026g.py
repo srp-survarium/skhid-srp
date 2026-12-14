@@ -333,8 +333,8 @@ def main():
         check(opcode == 0xE9 and original[at:at + len(old)] == old and built[at:at + len(new)] == new,
               f"{va:#x}: {old.hex()} in the original, `jmp {symbol}` here")
     chain = next((h.get("chain") for h in ours if installs[h["site"]][0] == 0xE9580), None)
-    check(chain is not None and [m["patch"] for m in chain] == ["run_logs", "hud_options"],
-          f"allocate_arenas: run_logs first, then hud_options ({chain and [m['patch'] for m in chain]})")
+    check(chain is not None and [m["patch"] for m in chain] == ["run_logs", "user_folder", "hud_options"],
+          f"allocate_arenas: run_logs first, then user_folder and hud_options ({chain and [m['patch'] for m in chain]})")
     site = [installs[h["site"]] for h in ours if installs[h["site"]][0] == SITE]
     check(len(ours) == 2 and site and site[0][1] == bytes.fromhex("8b44240c50"),
           "the engine's site: mov eax,[esp+0Ch] / push eax")

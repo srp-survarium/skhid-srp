@@ -4,9 +4,9 @@ and ends that one process (its own child, by handle; never by image name).
     python bw_run_replay.py --replay <name or full path .sur> --out <capture.bwc> [--exe <survarium_skhid.exe>]
                             [--timeout 420] [--min-objects 300] [--settle 5] [--keep] [--visible]
 
-Nothing is written into the game and no game file is changed. The game shares the user's
-Documents\\Survarium (its log and user.cfg); user.cfg's bytes are compared before and after and restored
-if the game changed them. Refuses to start while another survarium process runs.
+Nothing is written into the game and no game file is changed. The game shares its folder's user folder
+(game\\user, exe patch 390: user.cfg); user.cfg's bytes are compared before and after and restored if the
+game changed them. Refuses to start while another survarium process runs.
 """
 import argparse
 import ctypes
@@ -82,7 +82,8 @@ def main():
         print(f"a game is running ({', '.join(running)}): not starting another; stop")
         return 3
 
-    user_cfg = os.path.join(os.path.expanduser("~"), "Documents", "Survarium", "user.cfg")
+    # the game folder two above the exe's binaries\\x86 (exe patch 390's user folder)
+    user_cfg = os.path.join(os.path.dirname(os.path.abspath(args.exe)), "..", "..", "user", "user.cfg")
     cfg_before = open(user_cfg, "rb").read() if os.path.exists(user_cfg) else None
 
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)

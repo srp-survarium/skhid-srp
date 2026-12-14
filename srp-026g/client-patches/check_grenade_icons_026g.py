@@ -14,9 +14,16 @@ set_hud_icon_type 0x23BEA0 runs, its Invoke stubbed and recorded):
    kind again none; a marker a smoke had, taken by a frag next, is told the frag's again; the
    replayed `mov edx,[esi] / mov edx,[edx+1Ch]` and every other register kept; BL is a byte (the
    rest of EBX the host's).
-2. initialize_match at `player_icons.enemy_ids` (0x235709, before it makes the markers anew,
-   every one a frag's): what the markers were told is forgotten, so a smoke is told again.
-3. The original exe at the sensor site: no call.
+2. initialize_match at `grenade_icons.markers_made` (0x2357D7, about to make the six grenade
+   markers, every one a frag's): what the markers were told is forgotten, so a smoke is told
+   again; the replayed `mov esi,[esp+5E8h]` and every other register kept.
+3. The players' lists made again in a match (the late join's rebuild_lists: a newcomer's install,
+   a Tab list whose places changed) run initialize_match from 0x234E71 through its enemy list
+   (`player_icons.enemy_ids`, 0x235709) and leave at 0x23572B (lists_hook), before the markers'
+   loops: the markers stay as they were, so what they were told is kept. A marker told a smoke
+   before such a run and taken by a frag after it is told the frag's (the owner, 2026-12-13:
+   "sometimes someone throws rgd but the icon is for smoke").
+4. The original exe at the sensor site: no call.
 """
 import sys
 
@@ -28,6 +35,8 @@ import check_technical_smoke_026g as smoke
 
 SENSED, AFTER_SENSED = 0x2471A4, 0x2471A9
 ENEMY_IDS, AFTER_ENEMY_IDS = 0x235709, 0x235712
+LISTS_HOOK = 0x23572B
+MARKERS_MADE, AFTER_MARKERS_MADE = 0x2357D7, 0x2357DE
 FRAG, SMOKE, TOXIC_SMOKE = 0, 3, 4
 FIRST_ICON = 0x2F
 
@@ -61,12 +70,27 @@ class Icons(smoke.Smoke):
         assert after == {**regs, UC_X86_REG_EDX: 0x1C1C1C1C}, {hex(k): hex(v) for k, v in after.items()}
         return [(c[1], c[2]) for c in self.calls], self.invoked
 
-    def markers_made(self):
-        """initialize_match at the site, the followed player's hud in ESI (its other handlers tell the
-        movie of a match of no replay and no Artifact Hunt)."""
+    def lists_rebuilt(self):
+        """The players' lists made again (rebuild_lists) pass initialize_match's enemy list, the
+        followed player's hud in ESI (the site's other handlers tell the movie of a match of no
+        replay and no Artifact Hunt)."""
         regs = {**hide.GAME, UC_X86_REG_ESI: self.ui}
         self.run(ENEMY_IDS, (AFTER_ENEMY_IDS,), smoke.STACK - 0x400, regs)
         assert self.stopped == AFTER_ENEMY_IDS, hex(self.stopped or 0)
+
+    def markers_made(self):
+        """initialize_match about to make the six grenade markers: its frame's hud at [esp+5E8h]."""
+        sp = smoke.STACK - 0x1000
+        self.word(sp + 0x5E8, self.ui)
+        after, after_sp = self.run(MARKERS_MADE, (AFTER_MARKERS_MADE,), sp, dict(hide.GAME))
+        assert self.stopped == AFTER_MARKERS_MADE and after_sp == sp, (hex(self.stopped or 0), hex(after_sp))
+        assert after == {**hide.GAME, UC_X86_REG_ESI: self.ui}, {hex(k): hex(v) for k, v in after.items()}
+        assert (self.calls, self.invoked) == ([], []), (self.calls, self.invoked)
+
+
+def offset(va):
+    """The file offset of a .text address (identity.json: va 0x11000 at 0x400)."""
+    return va - 0x11000 + 0x400
 
 
 def told(movie, marker, kind):
@@ -90,6 +114,14 @@ def check_patched(data):
         wanted = told(movie, marker, kind) if tells else ([], [])
         assert (calls, invoked) == wanted, (label, calls, invoked)
         print('  ok', label)
+    # marker 5 shows a smoke; the lists are made again (a newcomer, a Tab list): the markers stay
+    assert data[offset(LISTS_HOOK)] == 0xE9, 'the lists made again leave at lists_hook, before the markers'
+    r.lists_rebuilt()
+    calls, invoked = r.sense(player, r.grenade(FRAG), 5)
+    assert (calls, invoked) == told(movie, 5, FRAG), ('a frag takes a smoke\'s marker after the lists were made again', calls, invoked)
+    print('  ok the lists made again (a late join, a Tab list): a smoke\'s marker taken by a frag is told the frag\'s')
+    calls, invoked = r.sense(player, r.grenade(SMOKE), 5)
+    assert (calls, invoked) == told(movie, 5, SMOKE), (calls, invoked)
     r.markers_made()
     calls, invoked = r.sense(player, r.grenade(SMOKE), 5)
     assert (calls, invoked) == told(movie, 5, SMOKE), (calls, invoked)

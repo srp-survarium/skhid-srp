@@ -1118,13 +1118,16 @@ offered_of_list() {
 }
 
 # The site's pages made from the game (the Maps tab, the calculator), for
-# release.sh and build-site alike: the patches a page's built-from.tsv names
-# (built_from <file>), and the ones it must name (site_wants [<patch file>]:
-# LIST's and that file, not listed yet), each as `<name> <sha256>` lines in
-# one order (sorted), so the two compare equal whatever order each is in.
+# release.sh and build-site alike: what a page's built-from.tsv names
+# (built_from <file>), and what it must name (site_wants [<patch file>]:
+# all_patches and that file, not listed yet, and what the base leaves out
+# of them: a base that retires a map is other game data of the same
+# patches), as `<name> <sha256>` and `leave-out <rule>` lines in one order
+# (sorted), so the two compare equal whatever order each is in.
 built_from() { grep -v '^#' "$1" | tr '\t' ' ' | grep . | LC_ALL=C sort -V || true; }
 site_wants() {
-    { cut -d' ' -f1,2 <<<"$(all_patches)"; if [[ -n ${1:-} ]]; then printf '%s %s\n' "${1##*/}" "$(sha256_of "$1")"; fi; } |
+    { cut -d' ' -f1,2 <<<"$(all_patches)"; if [[ -n ${1:-} ]]; then printf '%s %s\n' "${1##*/}" "$(sha256_of "$1")"; fi
+        if [[ -n $BASE_LEAVE ]]; then printf 'leave-out %s\n' "${BASE_LEAVE//$'\n'/$'\nleave-out '}"; fi; } |
         grep . | LC_ALL=C sort -V || true
 }
 

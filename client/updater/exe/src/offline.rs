@@ -34,7 +34,7 @@ pub fn run(play_arguments: &[String]) -> u32 {
     };
     crate::log::start(&layout);
     log!("---- updater {} offline in {}", env!("CARGO_PKG_VERSION"), layout.exe_dir);
-    let language = win::documents().as_deref().and_then(win::game_language).unwrap_or(0);
+    let language = win::game_language(&layout.user_dir).unwrap_or(0);
     // The folders PLAY refuses, with its words; and the server of its own.
     if let Err(message) = patches::ready(&layout) {
         crate::message_box(&message);

@@ -86,10 +86,8 @@ ended for it:
   "\x03" for that very clip. That channel is fed the lexemes' end events (type 2, `time_event_animation_lexeme_ended`,
   0x3A1882..0x3A19AA): the sprint clip leaving the mixing tree once the next state's gait lexeme has faded it out, over
   the stand and crouch states' linear interpolator, 0.3 s (0x921804).
-- With [0.21 movement](weapon-handling-021.md) installed, the event still names the body
-  clip. At 0x2E25ED the callback compares it with the original (+4) for a converted pair in
-  either view. Comparing it with the alternate (+0) kept the wait set after the sprint ended.
-  Other pairs still use the first clip. The state and direction checks and fade time are unchanged.
+- With [0.21 movement](weapon-handling-021.md) installed the sprint pair is still the body
+  clip twice (its first-person clip never enters a pair), so this callback is the game's own.
 - So the time from the press to the first shot is the sprint clip's fade-out: at most 300 ms, the same for every gun
   (no weapon value takes part). Counted on 45 saved worlds of recorded local and live matches 0 to 350 ms after a
   sprint key went up (`m_sprint_animation_to_wait_for` read by srp-validate, the time from the recordings' accepted
@@ -102,5 +100,12 @@ ended for it:
 
 ## Not read
 
-The jump state's `is_ready_for_transition` 0x337330 (when a landing lets the sprint resume); where the client
-clears SPRINT in its outgoing input.
+Where the client clears SPRINT in its outgoing input.
+
+The jump state is ready for a transition (`is_ready_for_transition` 0x337330) once its current step's
+`m_is_jump_finished` (+25h) is set. Each step keeps its clip pair at +1Ch and goes on when an event names the
+pair's first clip: the jump off the ground (`short_jump_start_state::on_animation_end` 0x341780, then its landing,
+whose start ends the character controller's jump, `end_jump` 0x7F050 from 0x3421F4), the landing (its callback of
+the clip's "jump" channel, 0x3422A0), a sprint jump's run-up (`jump_logic_state_prepare::on_interval_end` 0x342A50,
+which holds the sprint pair), its start (0x343470) and its landing (0x3441E0). Only the on-site clips carry the
+"jump" event (`jump/on_site` at frame 6, `on_site_landing` at frame 1).

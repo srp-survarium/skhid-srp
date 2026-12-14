@@ -134,8 +134,8 @@ fn alone_wait_ms(behind_late: f32) -> u32 {
 }
 
 /// The play `kind`'s `intent` at a held battery (see the module), with `memory` the bot's state across thinks; and the hold to
-/// tell the team of, if the bot knows a man by his spot at a loose battery. The intent as it was with `take.clear_first` off,
-/// no battery held so, a walk that does not bring the bot nearer him, a carrier, a heal, a retreat or a Breach's bot.
+/// tell the team of, if the bot knows a man by his spot at a loose battery. The intent as it was with no battery
+/// held so, a walk that does not bring the bot nearer him, a carrier, a heal, a retreat or a Breach's bot.
 pub fn clear_first(
     cx: &Ctx,
     kind: PlayKind,
@@ -144,14 +144,13 @@ pub fn clear_first(
     intent: Intent,
 ) -> (Intent, Option<BatteryHold>) {
     let known = |h: HeldBattery| known_spot(&h).map(|spot| (h, spot));
-    let nearest = if cx.tuning.take.clear_first { cx.held_battery().and_then(known) } else { None };
+    let nearest = cx.held_battery().and_then(known);
     // The team hears of the man at the nearest held battery, whatever the play.
     let hold = nearest.map(|(h, (at, sensed))| BatteryHold::new(h.threat.who, at, sensed, h.battery, h.at));
     // [row 8] A take holds off only for its own battery: in the 16 own-play matches of 2026-11-18, 15 of the 16 Collect
     // holds of 2 s or more at a free battery were for another loose battery a remembered man stood by.
     let held = match own_battery(cx, kind) {
-        Some(battery) if cx.tuning.take.clear_first => held_at(cx, battery).and_then(known),
-        Some(_) => None,
+        Some(battery) => held_at(cx, battery).and_then(known),
         None => nearest,
     };
     // [anomaly batteries] Nor a walk on a zone's floor by the play's choice (`Intent::zone_ok`: a crossing's or a zone take's
@@ -407,7 +406,7 @@ mod tests {
     const ME: Vec3 = Vec3::new(8.0, 0.0, 12.0);
 
     /// The field with `solids`, a loose battery, the bot of team 0 on Intercept at `ME`, and a man of team 1 heard at
-    /// `HIM` (2 m from the battery); both switches on.
+    /// `HIM` (2 m from the battery); the default tuning.
     fn scene(solids: &[mapdata::Triangle]) -> Scenario {
         let mut s = Scenario::field(Mode::Batteries);
         s.tactics = Tactics::new(crate::v026g::bots::tactics::tests::field_with_solids(solids, |_| {}), 1.0);
@@ -415,7 +414,6 @@ mod tests {
         s.bot(0, 0, ME);
         s.current = Some((PlayKind::Intercept, TargetRef::Place(1), s.view.clock));
         s.enemy(1, 1, HIM, Some(Source::Heard));
-        s.tuning.take.clear_first = true;
         s
     }
 
@@ -433,7 +431,7 @@ mod tests {
 
     /// A walk in on a man heard by a loose battery does not walk in, whatever the play: it waits, sights up on him, and tells
     /// the team of him (his spot, its sensing, the battery); dead, the play walks on. A walk away, a retreat and a carrier
-    /// walk on; the switch off tells nobody.
+    /// walk on.
     #[test]
     fn a_walk_in_on_a_man_heard_by_a_battery_waits_and_tells_the_team() {
         let walk_in = walk_to(BATTERY);
@@ -458,9 +456,6 @@ mod tests {
         let mut s = scene(&[]);
         s.view.places[0].carrying = Some(0);
         assert_eq!(run(&s, PlayKind::Collect, &mut None, walk_in).0, walk_in, "a carrier");
-        let mut s = scene(&[]);
-        s.tuning.take.clear_first = false;
-        assert_eq!(run(&s, PlayKind::Intercept, &mut None, walk_in), (walk_in, None), "off");
     }
 
     /// [row 8] A take holds off only for its own battery: a Collect of a loose battery no man is known by walks on though its

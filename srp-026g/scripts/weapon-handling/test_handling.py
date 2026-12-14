@@ -4,6 +4,8 @@ import struct
 import unittest
 from pathlib import Path
 
+import numpy as np
+
 import handling
 import make_pack
 import preview
@@ -75,6 +77,26 @@ class Handling(unittest.TestCase):
         self.assertEqual(handling.donor_frame(9, 18, 22, 0.0), 11)
         self.assertEqual(handling.donor_frame(18, 18, 22, 0.0), 0)
         self.assertEqual(handling.donor_frame(9, 18, 22, 0.75), 5.5)
+
+    def test_a_stretched_spine_keeps_its_bones_roll(self):
+        # Pack 3 rolled a stretched-out spine by the plane of its bend, which it does not have: Spin
+        # came out half a turn about its own length from the body clip's and Chest half a turn back,
+        # and every mix with a 0.26g clip (the gun-stock hit from a sprint) twisted the trunk.
+        names = ['Hip', 'Spin', 'Spin_1', 'Chest']
+        rig = handling.Rig(names, dict(zip(names[1:], names)))
+        up = lambda turn=np.eye(3): (turn, np.array([0.0, 0.2, 0.0]))
+        local = {'Hip': up(), 'Spin': up(), 'Spin_1': up(), 'Chest': up()}
+        lean = handling.clips.rotation([0.3, 0.0, 0.1])
+        far = rig.place(local, 'Spin')[3, :3] + np.array([0.0, 1.0, 0.0]) @ lean
+        reach = handling.solve_chain(local, rig, handling.SPINE, far, np.eye(3), far + [0.0, 0.0, 1.0], hinged=False)
+        self.assertGreater(reach, 1.0)
+        spin, chest = rig.place(local, 'Spin'), rig.place(local, 'Chest')
+        np.testing.assert_allclose(spin[:3, :3] @ spin[:3, :3].T, np.eye(3), atol=1e-12)
+        np.testing.assert_allclose((chest[3, :3] - spin[3, :3]) / 0.4, [0.0, 1.0, 0.0] @ lean, atol=1e-3)
+        # the shortest arc from up to the lean (the chain keeps a hair's bend), no half turn
+        angle = np.arccos((np.trace(local['Spin'][0]) - 1) / 2)
+        self.assertAlmostEqual(angle, np.arccos(([0.0, 1.0, 0.0] @ lean)[1]), delta=0.02)
+        np.testing.assert_allclose(local['Spin_1'][0], np.eye(3), atol=0.04)
 
     def test_the_preview_ignores_padding_after_the_last_bone_index(self):
         # A vertex with two influences, then two bytes of exporter padding.
