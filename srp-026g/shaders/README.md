@@ -92,10 +92,12 @@ sources (`resources/sources/shaders/sm_4_0`, vostok commit 2abd75e36, GPL-3.0 as
 four atmosphere programs, the post blend and the headers they include, with 0.11e's changes (the additive
 fog's near fade, the scattering tables' atmosphere; the post's exposure key, shoulder add-back, dark
 desaturation after the tone curve, light scattering in the bloom's place, grading at every quality,
-vignette from quality 2, bokeh at quality 3 only) and a switch `TARGET_026G` for 0.26g's constant layout.
+vignette from quality 2, bokeh at quality 3 only) and a switch `TARGET_026G` for 0.26g's constant layout;
+and the rain's wet pass, `wet_sufrace_normal_modify.ps` (0.10b's as it is), whose `TARGET_026G` form reads and
+writes the roughness in 0.26g's surface parameters (exe patch 130's 0.11 twin of effect_wet_surface).
 
 ```
-v011w.sh check <0.11e resources.db>               # 48 donor variants including 24 post blends, 4 SSAO and 2 translucency qualities
+v011w.sh check <0.11e resources.db>               # 50 donor variants including 24 post blends, 4 SSAO and 2 translucency qualities
 v011w.sh build <0.26g stock resources.db> <out> [--twin] [program ...]   # for 0.26g (pack v011e-radar-fog)
 ```
 

@@ -12,10 +12,13 @@ Runs the game's own code in the original exe and in the patched one (Unicorn):
   set_alpha_blend and pass-vector release stubbed and recorded with every
   write to the compiler: the patched compile makes the original's techniques,
   then the twins (wet: its three again, technique 0's pixel shader
-  wet_surface_v021d; rain: its technique 1 again, t_rain_drop
-  ported/v021d/engine/rain_drop), each the original's calls and writes but
-  for that one name; it returns as the original (ESP, EBX, ESI, EDI, EBP),
-  and a second compile with the same compiler makes the same again;
+  wet_surface_v021d, then the three again, technique 0's pixel shader
+  wet_sufrace_normal_modify_v011w and its t_water_flowing_normals,
+  t_puddle_rings and t_rain_stream 0.11e's under ported/v011w/engine/;
+  rain: its technique 1 again, t_rain_drop ported/v021d/engine/rain_drop),
+  each the original's calls and writes but for those names; it returns as
+  the original (ESP, EBX, ESI, EDI, EBP), and a second compile with the same
+  compiler makes the same again;
 - the map: project.insert (0x285750 to insert_static's return), remove_static
   (0x2855B0) and the destructor's entry (0x285330) on made-up projects,
   marked (srp_renderer_v021d true), unmarked, marked false; then
@@ -28,6 +31,9 @@ Runs the game's own code in the original exe and in the patched one (Unicorn):
   -- with the 0.21d exe given, bit for bit what 0.21d's stage_rain::execute
   stores (0x123382..0x12343E run in it) for the same scales; otherwise the
   original's, bit for bit;
+  and on a 0.11 weather's scene (srp_renderer_v011w, patch 350's map) the
+  wet pass applies technique 6, the gate, the drops and their parameters
+  the original's;
 - the god-rays pass's entry (0x1A5520) for each atmosphere stage (+ACh 0 the
   sky's, 1 the geometry's): only for the sky's stage while the context draws
   the marked project's scene does the patched exe return at once (its ret 4,
@@ -206,6 +212,11 @@ def compile_stubs(m):
     }
 
 
+V011W_WET = {"t_water_flowing_normals": "ported/v011w/engine/water_flowing_nmap",
+             "t_puddle_rings": "ported/v011w/engine/rain_puddle_rings",
+             "t_rain_stream": "ported/v011w/engine/rain_stream"}
+
+
 def techniques(events):
     """The events split at each end_technique (its own the last of each)."""
     out, current = [], []
@@ -243,15 +254,20 @@ def check_compiles(stock, patched):
         assert pss == ["wet_surface", "wet_surface_write_normal", "wet_surface_copy"], pss
         for _ in range(2):                                 # the same compiler again: the same again
             ours = run_compile(patched, 0x1CE100, caching)
-            assert len(ours) == 6, len(ours)
+            assert len(ours) == 9, len(ours)
             assert ours[:3] == native, "the original's three first"
-            assert ours[4:] == native[1:], "write_normal and copy again, unchanged"
+            assert ours[4:6] == native[1:] and ours[7:] == native[1:], "write_normal and copy again, unchanged"
             twin = [("begin_pass", e[1], e[2], e[3], "wet_surface_v021d", e[5]) if e[0] == "begin_pass" else e
                     for e in native[0]]
             assert ours[3] == twin, "technique 3: technique 0 with 0.21's pixel shader"
+            twin = [("begin_pass", e[1], e[2], e[3], "wet_sufrace_normal_modify_v011w", e[5]) if e[0] == "begin_pass"
+                    else ("set_texture", e[1], e[2], V011W_WET[e[2]], e[4]) if e[0] == "set_texture" and e[2] in V011W_WET
+                    else e for e in native[0]]
+            assert ours[6] == twin, "technique 6: technique 0 with 0.11e's pixel shader and textures"
         textures = [e[3] for e in native[0] if e[0] == "set_texture"]
-        print(f"  ok effect_wet_surface::compile ({mode}): techniques 0..2 the original's, 3..5 the three again,"
-              f" 3 with ps wet_surface_v021d ({len(native[0])} calls and writes, {len(textures)} textures"
+        print(f"  ok effect_wet_surface::compile ({mode}): techniques 0..2 the original's, 3..5 and 6..8 the three again,"
+              f" 3 with ps wet_surface_v021d, 6 with ps wet_sufrace_normal_modify_v011w and 0.11e's"
+              f" {', '.join(V011W_WET)} ({len(native[0])} calls and writes, {len(textures)} textures"
               f"{', its stencil' if not caching else ''}), the same at a second compile")
 
         native = run_compile(stock, 0x1D3B90, caching)
@@ -407,6 +423,20 @@ def check_map(stock, patched, v021d):
     destroy(patched, PROJECT)
     expect_native(patched, "destroyed")
     print("  ok another project's removal keeps the map; its own removal, or its destruction, ends it")
+
+    # a 0.11 weather (patch 350's map): the wet pass 0.11e's twin, the gate, the drops and the parameters the original's
+    set_project(patched, PROJECT, GAME_SCENE, {"srp_renderer_v011w": {"inscatter_distance": 300}})
+    insert(patched, PROJECT)
+    for quality in (0, 1, 3):
+        for scales in SCALES:
+            gate, wet, parameters, drops = stages(patched, RENDER_SCENE, quality, scales)
+            assert gate == (0x17CB28 if quality else 0x17CC39), hex(gate)
+            assert wet == (WET_EFFECT, 6) and drops == native_drops and parameters == plain[scales], (wet, drops)
+            assert stages(patched, LOBBY_SCENE, quality, scales) == stages(stock, LOBBY_SCENE, quality, scales)
+    remove(patched, PROJECT)
+    expect_native(patched, "the 0.11 weather removed")
+    print("  ok a 0.11 weather's scene: the wet pass technique 6, the shading-quality gate, the drops and"
+          " parameters1.zw the original's; the lobby's scene the original's; its removal ends it")
 
 
 def god_rays(m, drawn, mode):

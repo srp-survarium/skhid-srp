@@ -45,7 +45,7 @@ check)
   bad=0
   for program in atmosphere make_mie_rayleigh_texture atmospheric_scattering_on_geometry_mul atmospheric_scattering_on_geometry_add skylight \
       atmosphere_clouds_alpha_blend atmosphere_clouds_modulate copy_image gather_bloom lens_flares aberration temporal_antialiasing \
-      ssao_accumulation_hq; do
+      ssao_accumulation_hq wet_sufrace_normal_modify; do
     compile $program "$tmp/out.dxbc"
     if cmp -s <(dxbc "$(shipped $program)") "$tmp/out.dxbc"; then echo "$program byte-identical"
     else echo "$program DIFF"; bad=$((bad + 1)); fi
