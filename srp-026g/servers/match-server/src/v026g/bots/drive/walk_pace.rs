@@ -31,7 +31,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // the play's slow pace or crouch gives way to it (`sprint_link_pace`).
     // The play's own pace only: not the reflex's legs nor the trap reaction's, nor while it aims, fires or uses. Read
     // only and uncounted: the motor advances the route's segment itself, after its own settings (`Route::progress`).
-    if slow_pace(&intent)
+    if slow_pace(intent)
         && !reflex_legs
         && !trap_reacting
         && !over.fire
@@ -42,12 +42,12 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let (s, _) = route.progress_peek(me.feet);
         let ahead = route.sprint_link_within(s, motor::SPRINT_LINE_UP_FROM_M).is_some_and(|landing| goal_is_on_landing(landing, *goal));
         #[cfg(test)]
-        sprint_link_counts::count(&intent, ahead, bot.playing.assignment.as_ref().map(|a| a.kind));
+        sprint_link_counts::count(intent, ahead, bot.playing.assignment.as_ref().map(|a| a.kind));
         *intent = sprint_link_pace(*intent, ahead);
     }
     // The legs are final: a fight or a rush for the sprint lift (`Feel::fight_lift`),
     // and this tick's sprint-stripping keys/stance synced into `pose.sprint_block` before the motor runs.
-    pose.urgent = urgent(bot, &intent, me, time);
+    pose.urgent = urgent(bot, intent, me, time);
     pose.gait = match intent.pace {
         Pace::Run => motor::Gait::Run,
         Pace::Escape(_) => motor::Gait::Escape,
@@ -56,7 +56,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     };
     let tight_route = traps::walks_tight(bot, me.feet);
     if pose.sprint_block.is_none()
-        && let Some(block) = tick_sprint_block(over.fire, using, over.keys, &intent, tight_route)
+        && let Some(block) = tick_sprint_block(over.fire, using, over.keys, intent, tight_route)
     {
         pose.sprint_block = Some(block);
         log::trace!(

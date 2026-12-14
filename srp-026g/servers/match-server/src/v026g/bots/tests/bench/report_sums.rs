@@ -7,7 +7,7 @@ use super::report::Report;
 pub(super) fn sums(m: &mut MatchBench, r: &mut Report) {
     let MatchBench {
         run: &Run { seed, .. },
-        map: &MapBench { ref project, .. },
+        map: MapBench { project, .. },
         per_team, ref teams, ref game, ref roster,
         before: Before { crossings_before, .. },
         takes: Takes { take_ends, stands_given_up, stands_stale, .. },
@@ -163,7 +163,7 @@ fn zone_spells(game: &Game) -> serde_json::Value {
 /// The search line, the weapon classes and the decisions' digest, which a refactor's gate compares.
 pub(super) fn decisions(m: &mut MatchBench, _: &mut Report) {
     let MatchBench {
-        map: &MapBench { ref project, .. },
+        map: MapBench { project, .. },
         per_team, ref bots, ref decisions, ref mut fingerprint,
         by: ByPlay { search_ticks, search_deaths, .. },
         ..

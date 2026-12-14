@@ -14,7 +14,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         let hurt = here.is_some_and(|node| {
             tactics.hazards.on_at(node, time) || tactics.hazards.hits_feet(&tactics.world.grid, node, me.feet, time)
         });
-        if !Gates::keeps_zone_take_stance(&intent) && Gates::runs_out(intent.pace, hurt, zone_legs_free) {
+        if !Gates::keeps_zone_take_stance(intent) && Gates::runs_out(intent.pace, hurt, zone_legs_free) {
             intent.pace = Pace::Escape(EscapeWhy::Zone);
             intent.crouch = false;
             #[cfg(test)]

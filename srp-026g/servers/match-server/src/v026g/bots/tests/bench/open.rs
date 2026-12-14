@@ -215,7 +215,7 @@ fn start_zones(world: &Arc<World>, game: &mut Game) -> Zones {
     // The client's zone rule (a hit at the body's place in the zone, the interval included; bots in live lose exactly
     // that): on unless `SRP_BENCH_ZONE_INTENSITY=0` (the flat full hit the stand-in had).
     game.zone_intensity = bench_settings().var("SRP_BENCH_ZONE_INTENSITY").is_ok_and(|v| v != "0");
-    let inside = Hazards::build(&world, 0.0);
+    let inside = Hazards::build(world, 0.0);
     let (zone_takes, zone_spots) = (0u32, Vec::<Vec3>::new());
     Zones { zone_damage, anomaly_energy, inside, zone_takes, zone_spots, catches_read: 0 }
 }

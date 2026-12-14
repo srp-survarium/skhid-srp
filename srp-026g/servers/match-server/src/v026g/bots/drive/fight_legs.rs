@@ -23,7 +23,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // placer halted for its look: it walks on along it after the press.
     // [#24] The fight's stand gives way to the play's walk for the objective (a take's walk and use, a press, the way into their base).
     let play = bot.playing.assignment.as_ref().map(|a| a.kind);
-    let legs = over.legs.filter(|legs| !using && !held && !Gates::stand_yields(legs, &intent, play));
+    let legs = over.legs.filter(|legs| !using && !held && !Gates::stand_yields(legs, intent, play));
     let keeps_route = Gates::keeps_route(legs) || trap_legs == traps::TrapLegs::Halt;
     // [sprint link] The legs are the reflex's, not the play's (`sprint_link_pace`).
     let reflex_legs = legs.is_some();
