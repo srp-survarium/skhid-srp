@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, LiftKeys, LIFT_WANTS};
 use super::{
-    Decision, JumpBy, RiserStep, RouteEnd, goal_is_on_landing, jumping, key, motor, riser_counts, riser_gait,
+    Decision, HoldWhy, JumpBy, RiserStep, RouteEnd, goal_is_on_landing, jumping, key, motor, riser_counts, riser_gait,
     trap_react,
 };
 
@@ -54,11 +54,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             if let Some(at) = route_goal
                 && goal_is_on_landing(top, at)
             {
-                bot.routing.no_way = Some((at, time + hold_ms));
-                #[cfg(test)]
-                {
-                    bot.bench.bench_no_way_why = "riser refused";
-                }
+                bot.routing.no_ways.hold(at, time, hold_ms, HoldWhy::RiserRefused);
                 log::debug!(
                     "player {} at {} ms: RiserStep::Refused with goal {:?} on riser top {:?}: holding no_way for {} ms",
                     me.place,

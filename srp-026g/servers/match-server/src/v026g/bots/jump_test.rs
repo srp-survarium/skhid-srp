@@ -1396,7 +1396,7 @@ impl JumpTest {
                     } else {
                         Phase::Settle { since: now, asked: false }
                     };
-                } else if me.feet.distance_xz(start) > 3.0 && bot.routing.no_way.is_some_and(|(goal, at)| goal.distance_xz(start) < 0.5 && now.saturating_sub(at) < 5_000) {
+                } else if me.feet.distance_xz(start) > 3.0 && bot.routing.no_ways.held().is_some_and(|(goal, at)| goal.distance_xz(start) < 0.5 && now.saturating_sub(at) < 5_000) {
                     // The bot's own planner finds no way from here (it spawned in a part the other side's spawn
                     // areas cut off): the try goes to another bot, and this one takes none on that site.
                     let line = serde_json::json!({

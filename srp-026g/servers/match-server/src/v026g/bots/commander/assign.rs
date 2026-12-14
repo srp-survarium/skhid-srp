@@ -151,7 +151,7 @@ impl CommanderPass<'_> {
                     pools: bot.features.stock.pools,
                     zone_armour: &bot.features.crossing.armour,
                     no_way_to: &no_way,
-                    no_way: bot.routing.no_way,
+                    no_way: bot.routing.no_ways.held(),
                     set_aside: &bot.features.memory.set_aside,
                     failed_stands: &bot.features.memory.failed_stands,
                     world_feet: bot.playing.world_feet,

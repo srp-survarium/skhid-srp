@@ -2,7 +2,7 @@ use std::ops::ControlFlow;
 
 use super::ctx::{DriveCtx, RoutePlan};
 use super::{
-    Decision, NodeId, PressFlyer, RouteEnd, Vec3, Walked, OFF_ROUTE_M, body, contact,
+    Decision, HoldWhy, NodeId, PressFlyer, RouteEnd, Vec3, Walked, OFF_ROUTE_M, body, contact,
     escape, exact_end_radius, goal_is_on_landing, motor, path,
 };
 #[cfg(test)]
@@ -263,11 +263,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     let key = super::super::nav_log::key(("failed jump", take_off.x.to_bits(), take_off.z.to_bits(), link.x.to_bits(), link.z.to_bits(), time / super::super::stuck::JUMP_SHUT_MS));
                     bot.logs.nav_log.push_once(super::super::nav_log::Kind::Jump, key, time, line);
                     if goal_on_landing {
-                        bot.routing.no_way = Some((at, time + super::super::stuck::JUMP_SHUT_MS));
-                        #[cfg(test)]
-                        {
-                            bot.bench.bench_no_way_why = "jump failed";
-                        }
+                        bot.routing.no_ways.hold(at, time, super::super::stuck::JUMP_SHUT_MS, HoldWhy::JumpFailed);
                         bot.routing.no_ways.prove_no_way(at, time);
                         let verdict = format!(
                             "its route's jump from {} failed {} tries with the goal on its landing (a goal's floor is never shut): given up for {:.0} s",
@@ -293,11 +289,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     let hold_ms = tuning.think.think_ms.1;
                     bot.stuck.refused_jump(time, landing, hold_ms);
                     if goal_is_on_landing(landing, at) {
-                        bot.routing.no_way = Some((at, time + hold_ms));
-                        #[cfg(test)]
-                        {
-                            bot.bench.bench_no_way_why = "jump refused";
-                        }
+                        bot.routing.no_ways.hold(at, time, hold_ms, HoldWhy::JumpRefused);
                         log::debug!(
                             "player {} at {} ms: JumpRefused with goal {:?} on landing {:?}: holding no_way for {} ms",
                             me.place,
@@ -312,11 +304,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
                     && bot.routing.off_spin.record_off(me.feet, time.saturating_sub(bot.routing.route_set_ms))
                 {
                     let hold_ms = tuning.think.think_ms.1;
-                    bot.routing.no_way = Some((at, time + hold_ms));
-                    #[cfg(test)]
-                    {
-                        bot.bench.bench_no_way_why = "off spin";
-                    }
+                    bot.routing.no_ways.hold(at, time, hold_ms, HoldWhy::OffSpin);
                     log::debug!(
                         "player {} at {} ms: repeated immediate RouteEnd::Off at {:?} for goal {:?}: holding no_way for {} ms",
                         me.place,

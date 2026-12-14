@@ -128,10 +128,10 @@ pub(super) struct Stood {
     /// [diag close] Once a second, for each living bot and each living enemy 4-12 m away: moments, no frag, in a fight (a target in sight), quiet and an enemy track within 3 m, quiet and none.
     pub(super) close_truth: [[u64; 5]; 2],
     /// By the bot's play: its searches that found no way (each sets
-    /// `Bot::no_way` afresh) and its ticks stood at a goal one of them
+    /// `NoWayMemory::held` afresh) and its ticks stood at a goal one of them
     /// was for, while it is not searched again (`NO_WAY_RETRY_MS`).
     pub(super) no_way_by: BTreeMap<String, [u64; 2]>,
-    /// [goal check] The same by what set the no-way (`Bot::bench_no_way_why`): "<play>:<cause>".
+    /// [goal check] The same by what set the no-way (`NoWayMemory::bench_held_why`): "<play>:<cause>".
     pub(super) no_way_why: BTreeMap<String, [u64; 2]>,
     pub(super) no_way_lines: Vec<u8>,
     pub(super) no_way_seen: Vec<Option<u32>>,

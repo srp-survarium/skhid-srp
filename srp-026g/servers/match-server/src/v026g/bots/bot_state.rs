@@ -181,9 +181,8 @@ pub(crate) struct BotRouting {
     pub(super) route_born: u32,
     #[cfg(any(test, feature = "jump-test"))]
     pub(super) route_end: Option<(RouteEnd, u32)>,
-    /// A goal no way was found to, and until when it is not tried again.
-    pub(super) no_way: Option<(Vec3, u32)>,
-    /// The goals its own searches proved no way to or failed to reach, and until when the plays leave them (`unreachable.rs`).
+    /// The goal no way was found to, not tried again for a moment, and those its own searches proved no way to or failed to
+    /// reach, and until when the plays leave them (`unreachable.rs`).
     pub(super) no_ways: unreachable::NoWayMemory,
     /// [N1] Since when its reckoned body has been in the air on its own (the kept controller's verdict) while a search was due:
     /// none is started then ([`drive::IN_FLIGHT_HOLD_MS`]).
@@ -412,7 +411,4 @@ pub(crate) struct BotBench {
     pub(super) bench_route: u16,
     #[cfg(test)]
     pub(super) bench_found_ring: bool,
-    /// [goal check] What set [`BotRouting::no_way`] last (the bench's "no way by cause" row).
-    #[cfg(test)]
-    pub(crate) bench_no_way_why: &'static str,
 }

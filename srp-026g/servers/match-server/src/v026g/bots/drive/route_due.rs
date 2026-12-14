@@ -168,7 +168,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         );
     }
     // A goal with no way lately: not searched again every tick.
-    let no_way = bot.routing.no_way.is_some_and(|(goal, until)| {
+    let no_way = bot.routing.no_ways.held().is_some_and(|(goal, until)| {
         time < until
             && goal.distance_xz(at) <= REPLAN_MOVED_M
             && (goal.y - at.y).abs() <= super::super::plays::goals::NO_WAY_UP_M

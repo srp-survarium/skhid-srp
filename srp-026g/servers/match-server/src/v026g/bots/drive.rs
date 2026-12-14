@@ -31,8 +31,9 @@ use super::pitch::Pitch;
 use super::reflex::{Legs, LegsWhy};
 use super::hazards::ZoneSet;
 use super::tactics::StepOutPick;
+use super::unreachable::HoldWhy;
 use super::{
-    Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NO_WAY_RETRY_MS, NodeId, Pace,
+    Arc, Bot, Decision, EscapeWhy, Go, Intent, JumpBy, Look, MatchView, NodeId, Pace,
     Pending, PlaceView, PlayKind, Pose, Route, RouteEnd, RouteFilter, RoutePress, Searching, Stuck, Tactics, Tuning,
     Vec3, Walked, apart, body, carrier_strike, contact, crossing, escape, grenade_threat, jump_carry, key, kin, know,
     lane_draw, long_kept, motor, pace, path, plays, reflex, stuck, tactics, threat, trap_react, traps, view_schedule,
@@ -334,7 +335,7 @@ fn held_line_dash_override(gate: pace::Gate, dash_held_line: bool) -> pace::Gate
     }
 }
 
-/// Applies the result of [`traps::own_trap_route_checked`] to `bot.no_way` (and per-bot
+/// Applies the result of [`traps::own_trap_route_checked`] to the bot's held goal (`NoWayMemory::held`; and per-bot
 /// `bot.no_ways.unreachable` on non-objective plays when fallback contact clearance fails), returning
 /// `(route, own_trap_refused)`.
 fn apply_own_trap_checked(
@@ -348,24 +349,16 @@ fn apply_own_trap_checked(
 ) -> (Option<path::Route>, bool) {
     match checked {
         traps::OwnTrapRoute::Keep(route) => {
-            bot.routing.no_way = None;
+            bot.routing.no_ways.release_hold();
             (Some(route), false)
         }
         traps::OwnTrapRoute::NoRoute => {
-            bot.routing.no_way = Some((goal, time + NO_WAY_RETRY_MS));
-            #[cfg(test)]
-            {
-                bot.bench.bench_no_way_why = path::end_since_mark().map_or("no route", |end| end.short());
-            }
+            bot.routing.no_ways.hold_failed_search(goal, time);
             (None, false)
         }
         traps::OwnTrapRoute::Refused { keeps_contact } => {
             let retry_ms = if keeps_contact { traps::REFUSED_HOLD_MS } else { traps::OWN_TRAP_NO_WAY_MS };
-            bot.routing.no_way = Some((goal, time + retry_ms));
-            #[cfg(test)]
-            {
-                bot.bench.bench_no_way_why = "own trap";
-            }
+            bot.routing.no_ways.hold(goal, time, retry_ms, HoldWhy::OwnTrap);
             let is_objective = objective
                 || me.carrying.is_some()
                 || bot.playing.assignment.as_ref().is_some_and(|a| {
@@ -1370,7 +1363,7 @@ impl Arrival {
 const TIGHT_ARRIVE_MIN_M: f32 = 0.15;
 
 /// Maximum horizontal distance at which a body already on the goal's floor (`from == to`) micro-steps via `Motor::step_to`
-/// instead of setting `bot.no_way` and standing idle.
+/// instead of holding the goal off (`NoWayMemory::hold`) and standing idle.
 const THERE_STEP_MAX_M: f32 = 1.0;
 
 /// Arrival radius for `Motor::exact_end` given `intent` and route goal `route_at`:
@@ -1390,7 +1383,7 @@ fn exact_end_radius(intent: &Intent, route_at: Vec3, arrive_m: f32) -> Option<f3
 }
 
 /// Horizontal distance past which a body already on the goal's floor (`from == to`) should micro-step toward `at`
-/// instead of setting `bot.no_way` and idling.
+/// instead of holding the goal off (`NoWayMemory::hold`) and idling.
 fn there_step_radius(intent: &Intent, at: Vec3, arrive_m: f32) -> Option<f32> {
     let Go::To { at: goal_at, within_m } = intent.go else {
         return None;
@@ -1445,7 +1438,8 @@ fn unshut_route_filter(
 }
 
 /// Whether a body whose start floor equals its goal floor (`from == to`) should micro-step straight toward `at` via
-/// `Motor::step_to` (still guarded downstream by `guard_keys` / `guard_own_traps`) instead of setting `bot.no_way`.
+/// `Motor::step_to` (still guarded downstream by `guard_keys` / `guard_own_traps`) instead of holding
+/// the goal off (`NoWayMemory::hold`).
 fn can_there_step(
     intent: &Intent,
     at: Vec3,
