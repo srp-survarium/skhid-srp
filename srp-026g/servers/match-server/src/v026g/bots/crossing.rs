@@ -74,7 +74,6 @@ fn ring_floors() -> usize {
 #[derive(Debug)]
 pub(super) struct Second {
     pub(super) plain: Option<Route>,
-    pub(super) body: CrossBody,
     /// [no-way crossing] Asked by [`wanted_past_shuts`].
     pub(super) past_shuts: bool,
     /// [bot traps] How the plain search ended, put back once the crossing is chosen ([`path::EndsKept`]).

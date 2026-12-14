@@ -47,9 +47,6 @@ pub(crate) struct Scenario {
     pub(super) personality: usize,
     /// The kind of the bot's weapon 1; none: its personality's name as a role.
     pub(super) weapon: Option<WeaponKind>,
-    /// `BotFacts::weapons`: every place's weapon 1 as the match knows it.
-    weapons: Vec<Option<WeaponKind>>,
-    pub(super) medkits_used: u8,
     pub(super) pantry: Pantry,
     pub(super) pools: Option<Pools>,
     pub(super) zone_armour: std::sync::Arc<crate::v026g::bots::zone_cost::ZoneArmour>,
@@ -62,8 +59,6 @@ pub(crate) struct Scenario {
     pub(super) ammo: crate::v026g::bots::guns::Ammo,
     /// `BotFacts::failed_stands`.
     pub(super) failed_stands: Vec<super::collect::FailedStand>,
-    /// `BotFacts::world_feet`.
-    world_feet: Option<(Vec3, u32)>,
     /// `BotFacts::use_pressed`.
     pub(super) use_pressed: Option<super::collect::UsePresses>,
     /// `BotFacts::crossing`.
@@ -139,8 +134,6 @@ impl Scenario {
             paired: true,
             personality: 0,
             weapon: None,
-            weapons: Vec::new(),
-            medkits_used: 0,
             pantry: Pantry::standard(),
             pools: None,
             zone_armour: Default::default(),
@@ -150,7 +143,6 @@ impl Scenario {
             hit: None,
             ammo: Default::default(),
             failed_stands: Vec::new(),
-            world_feet: None,
             use_pressed: None,
             crossing: None,
             held_choke: None,
@@ -310,13 +302,11 @@ impl Scenario {
                 weapon: self.weapon.or_else(|| {
                     WeaponKind::of_role(&self.tuning.personalities[self.personality].name)
                 }),
-                weapons: &self.weapons,
                 side: self.side,
                 current: self.current,
                 last_ran: &self.last_ran,
                 partner: self.partner,
                 paired: self.paired,
-                medkits_used: self.medkits_used,
                 pantry: &self.pantry,
                 pools: self.pools,
                 zone_armour: &self.zone_armour,
@@ -324,7 +314,6 @@ impl Scenario {
                 no_way: self.no_way,
                 set_aside: &[],
                 failed_stands: &self.failed_stands,
-                world_feet: self.world_feet,
                 use_pressed: self.use_pressed,
                 dry: self.dry,
                 hit: self.hit,

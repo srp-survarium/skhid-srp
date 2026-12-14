@@ -99,7 +99,6 @@ pub(super) fn run(ctx: &mut SearchCtx<'_>) -> ControlFlow<()> {
                     planning,
                     crossing::Second {
                         plain,
-                        body: cross_body.clone(),
                         past_shuts,
                         plain_ends,
                     },

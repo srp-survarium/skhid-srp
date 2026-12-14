@@ -293,7 +293,6 @@ impl JobTally {
             JobEnd::HolderDown { .. } => JobTally::EndDown,
             JobEnd::Time => JobTally::EndTime,
             JobEnd::Nobody => JobTally::EndNobody,
-            JobEnd::Conceded => JobTally::EndConceded,
             JobEnd::Breached => JobTally::EndBreached,
         }
     }

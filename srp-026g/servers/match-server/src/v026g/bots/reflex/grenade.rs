@@ -53,18 +53,6 @@ pub(super) struct Throw {
     pub(super) step: Option<ThrowStep>,
 }
 
-/// [G3] What the thrower's way out of his own blast is judged by: the
-/// avoidance's numbers (`AvoidTuning`). `Situation::retreat` is set only
-/// when `grenade_avoid` is on; the thrower is the first to be told of his
-/// grenade (`Knowledge::Told`), so it is the walk he will make.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) struct Retreat {
-    /// Past the blast's radius, metres (`AvoidTuning::margin_m`).
-    pub(crate) margin_m: f32,
-    /// The slowest told reaction, ms (`AvoidTuning::told_ms.1`).
-    pub(crate) told_ms: u32,
-}
-
 /// [measure] Where a throw's place came from: an enemy seen holding an
 /// angle (`Reflex::held`) or one sensed staying at a spot (`Reflex::camps`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

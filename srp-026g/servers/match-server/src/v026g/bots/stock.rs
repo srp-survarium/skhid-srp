@@ -750,12 +750,10 @@ pub(crate) mod live_kit {
     }
 }
 
-/// A bot's consumables state, by feature ([`super::features`]): the medkits it used this life, the drugs of its
-/// kits counted for the match, and its health pools as the last trusted world showed them.
+/// A bot's consumables state, by feature ([`super::features`]): the drugs of its kits counted for the match, and its
+/// health pools as the last trusted world showed them.
 #[derive(Default)]
 pub(super) struct BotState {
-    /// Medkits used this life (the tip's count, which the Heal play and Retreat go by while `HealTuning::on` is off).
-    pub(super) medkits_used: u8,
     /// The drugs of its kits, counted for the match ([`Pantry`]).
     pub(super) pantry: Pantry,
     /// Its health pools as the last trusted world showed them (`Bots::pools`); none before the first.
@@ -765,12 +763,10 @@ pub(super) struct BotState {
 impl super::features::Feature for BotState {
     fn new_life(&mut self, life: &super::features::Life) {
         let Self {
-            medkits_used,
             pantry,
             // The last trusted world's, until the next.
             pools: _,
         } = self;
-        *medkits_used = 0;
         pantry.new_life(life.kit);
     }
 }

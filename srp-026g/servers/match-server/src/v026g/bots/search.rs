@@ -728,7 +728,6 @@ impl Bots {
                         pending.planning = planning;
                         pending.second = Some(crossing::Second {
                             plain: route,
-                            body,
                             past_shuts,
                             plain_ends,
                         });

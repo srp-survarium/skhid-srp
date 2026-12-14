@@ -57,6 +57,7 @@ pub(super) enum Danger {
     /// A track of the bot's memory: how old, and whether the radar cheat gave it.
     Track { age: Age, radar: bool },
     /// A teammate's death spot.
+    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     DeathSpot,
 }
 

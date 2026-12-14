@@ -672,12 +672,6 @@ mod tests {
         s.pantry.pressed(0, 0);
         s.pantry.pressed(0, 0);
         assert!(s.candidates(0).iter().any(|c| c.kind == PlayKind::Retreat));
-        // The tip's count a life is not looked at: a bot that "used" two this life but whose kit still has them.
-        let mut s = Scenario::field(Mode::TeamDeathmatch);
-        with_zones(&mut s);
-        s.bot(0, 0, Vec3::new(45.0, 0.0, 32.0)).health = 0.3;
-        s.medkits_used = 2;
-        assert!(s.candidates(0).iter().all(|c| c.kind != PlayKind::Retreat));
     }
 
     #[test]

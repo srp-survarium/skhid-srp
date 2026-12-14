@@ -51,6 +51,7 @@ pub(super) enum Site {
     /// The place a push on a hurt enemy goes to (`Reflex::finish`).
     Push,
     /// A teammate's callout a bot holding a target glances at (`Reflex::flank_glance`).
+    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Glance,
 }
 

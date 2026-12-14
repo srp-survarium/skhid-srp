@@ -16,9 +16,6 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // A sprint jump is run up to at a sprint (`Feel::band_jump_gate`), and a forecast press's sprint walk-in too (`Motor::lined_keys`).
     decision.keys = bot.motor.lined_keys(decision.keys);
     bot.keying.key_tick.after(super::super::key_sources::Stage::LiningUp, decision.keys);
-    if decision.keys & key::QUICK[0] != 0 {
-        bot.features.stock.medkits_used = bot.features.stock.medkits_used.saturating_add(1);
-    }
     for (quick, bit) in key::QUICK.into_iter().enumerate() {
         if decision.keys & bit != 0 {
             bot.features.stock.pantry.pressed(quick, time);

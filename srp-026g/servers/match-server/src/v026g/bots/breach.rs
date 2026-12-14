@@ -674,7 +674,6 @@ pub(super) enum NotOpened {
     NoCrossers(Refused),
     Cap,
     Conceded,
-    LikeTheLast,
 }
 
 /// The team's living bots within `threat::JOB_NEAR_M` of a due spot that got no Breach for want of crossers
@@ -1059,7 +1058,6 @@ pub(super) mod tally {
                 NotOpened::NoCrossers(_) => "no_crossers",
                 NotOpened::Cap => "cap",
                 NotOpened::Conceded => "conceded",
-                NotOpened::LikeTheLast => "like_the_last",
             }),
             Event::Stepped { step, first_death, .. } => match step {
                 Step::Went { waited_ms } => {

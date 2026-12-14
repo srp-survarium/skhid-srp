@@ -61,7 +61,6 @@ pub(crate) struct WorldField {
 #[derive(Clone, Debug)]
 pub(super) struct LiveHazard {
     pub(super) id: FieldId,
-    kind: FieldKind,
     /// What the world said of it last (a changed field is the same id with another value).
     field: WorldField,
     /// When it hurts, widened by [`SWITCH_MARGIN_MS`].
@@ -190,7 +189,6 @@ impl FieldBoard {
                     );
                     LiveHazard {
                         id: field.id,
-                        kind: field.kind,
                         field: field.clone(),
                         activity: LiveHazard::activity_of(field.phase),
                         floors: floors_of(grid, &field.shape, margin),

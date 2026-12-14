@@ -115,6 +115,7 @@ pub(crate) mod raid_counts {
     static COUNTS: [AtomicU64; 9] = [const { AtomicU64::new(0) }; 9];
 
     pub(super) enum Count {
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         EarlyOffered,
         RegroupStop,
         RegroupMate,

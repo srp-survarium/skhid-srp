@@ -20,9 +20,6 @@ pub(crate) enum DropRecord {
     Unsafe,
     /// One has no record (the route was not made by the planner, or was made from another).
     Unknown,
-    /// None is a Drop link: the planner's route goes down by walk links only (a ramp, stairs), however far down its
-    /// corners are.
-    Walk,
 }
 
 /// The shallowest Drop link, metres: the client's step height (`Body::client().step`, 0.8), from which a grid link is
@@ -210,10 +207,9 @@ impl Route {
         {
             let rank = |r: DropRecord| match r {
                 DropRecord::None => 0,
-                DropRecord::Walk => 1,
-                DropRecord::Safe => 2,
-                DropRecord::Unknown => 3,
-                DropRecord::Unsafe => 4,
+                DropRecord::Safe => 1,
+                DropRecord::Unknown => 2,
+                DropRecord::Unsafe => 3,
             };
             if rank(this) > rank(record) {
                 record = this;

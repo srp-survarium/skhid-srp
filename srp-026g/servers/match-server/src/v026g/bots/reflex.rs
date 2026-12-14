@@ -133,7 +133,6 @@ use state::{
 pub(super) use aim::{ClientGate, FireAim, Lapse, SIGHTS_CORNERS, SightsUp, SightsUpWindow, SightsYield};
 pub(super) use cover::{HealNote, HealWhy};
 pub(super) use gates::{Gates, LOST_MS, gate};
-pub(super) use grenade::Retreat;
 pub(super) use gun::{ReloadNote, ReloadWhy};
 pub(super) use legs::{Legs, LegsWhy};
 pub(crate) use matchup::{EnemyShot, NO_FLOOR_M, OutrangedBy, players_hit_reach_m};
@@ -288,10 +287,6 @@ pub(super) struct Situation<'a> {
     pub(super) pools: Option<super::pools::Pools>,
     /// [FT1] The bot's own `ranged` armour on a hit box, by the box's name (its kit in use's worn items).
     pub(super) armour: &'a dyn Fn(&str) -> f32,
-    /// [G3] The way out of a grenade's blast the bot will take, when the
-    /// avoidance is on (`grenade_avoid`); none: no throw is made inside the
-    /// floor.
-    pub(super) retreat: Option<Retreat>,
     /// What the bot's danger tests of cover go by (`Tuning::cover.rule()`): the hide spot is out of the enemy's
     /// fire, not only out of his sight.
     pub(super) cover: Option<super::tuning::CoverRule>,
@@ -338,7 +333,6 @@ impl<'a> Situation<'a> {
             shots: &[],
             pools: None,
             armour: &no_armour,
-            retreat: None,
             cover: None,
             hit_source: HitSource::HealthFallback,
             tempo: CombatTempo::default(),

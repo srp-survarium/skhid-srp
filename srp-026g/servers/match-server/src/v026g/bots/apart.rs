@@ -81,7 +81,6 @@ pub(super) fn key_away(me: &PlaceView, view: &MatchView, within_m: f32) -> Away 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Side {
     Left,
-    Right,
 }
 
 /// The line a bot walks (A175): the route's own, or one beside it on a side until a time.
@@ -125,10 +124,7 @@ impl LaneUse {
 /// has no floor, is near a lip or a fall, or lies on another floor than the route's point.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Unsafe {
-    BodyNoFloor,
     BodyAtEdge,
-    NoFloor,
-    AtEdge,
     OtherFloor,
 }
 

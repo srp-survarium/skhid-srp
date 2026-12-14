@@ -93,10 +93,13 @@ pub(crate) mod take_counts {
     #[derive(Clone, Copy, Debug)]
     pub(crate) enum Count {
         /// [take.world_stand] A press where the world had the body at the stand.
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         WorldThere,
         /// ... a press after waiting `wait_ms` with no world since the arrival.
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         WorldNone,
         /// ... a stand given up: the world had the body off it.
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         WorldOff,
         /// [take.team_memory] A battery set aside for the team after its failed plays (A394: any but "no way" last).
         TeamAsideNoStand,
@@ -105,10 +108,13 @@ pub(crate) mod take_counts {
         /// ... a stand a teammate gave up, shared.
         TeamStandShared,
         /// [take.far_stands] A take went for a far stand (over 1.2 m).
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         FarStandUsed,
         /// [take.cross_from_zone] A crossing's search asked from a zone floor after the plain search failed ...
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         ZoneSearchAsked,
         /// ... and it found the way.
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         ZoneSearchFound,
         /// [take.pitch] A use pressed at a stand looking down past 1 rad, the view on the battery ...
         SteepPressAimed,

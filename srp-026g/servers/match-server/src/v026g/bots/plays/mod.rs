@@ -566,9 +566,6 @@ pub(super) struct BotFacts<'a> {
     pub(super) skill: f32,
     /// The kind of its weapon 1 (`Bot::weapon`), where known.
     pub(super) weapon: Option<WeaponKind>,
-    /// The kind of every place's weapon 1 as the match knows it (`Bots::set_weapons`): the sniper the team sensed is
-    /// known for one by his weapon (play 28).
-    pub(super) weapons: &'a [Option<WeaponKind>],
     /// Its map side (spawn team), if known.
     pub(super) side: Option<i32>,
     /// Its present play, target and when it started.
@@ -580,9 +577,6 @@ pub(super) struct BotFacts<'a> {
     /// Whether the partner has it for partner too (a pair, play 25); a
     /// team's odd bot partners one way, for its trades only.
     pub(super) paired: bool,
-    /// Medkits it used this life (quick use 1 pressed): the tip's count, which the Heal play and Retreat go by
-    /// while `HealTuning::on` is off.
-    pub(super) medkits_used: u8,
     /// The drugs of its kits (`stock.rs`), which they go by with it on.
     pub(super) pantry: &'a Pantry,
     /// Its health pools as the last world showed them (`pools.rs`); none
@@ -599,8 +593,6 @@ pub(super) struct BotFacts<'a> {
     pub(super) set_aside: &'a [(PlayKind, TargetRef, u32)],
     /// Stands its takes of batteries gave up at lately (`collect`).
     pub(super) failed_stands: &'a [collect::FailedStand],
-    /// [take.world_stand] The feet the latest world put the body at, and its time (`Bot::world_feet`).
-    pub(super) world_feet: Option<(Vec3, u32)>,
     /// [take.on_the_move, take.press_on_meet] The USE presses the drive made for [`Intent::use_on_meet`]
     /// (`Bot::use_pressed`); none once the play asks for no such press.
     pub(super) use_pressed: Option<collect::UsePresses>,

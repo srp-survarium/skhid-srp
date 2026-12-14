@@ -69,9 +69,6 @@ pub(crate) enum StandFail {
     /// Its uses were spent and the battery lies there still. The last use's ray, for the log: from the eye to the battery's
     /// point aimed at (metres; the client's ray is 1.80 m), how far down (radians), and how far the view was off it (radians).
     NoTake { ray_m: f32, down: f32, off: f32 },
-    /// [take.world_stand] The latest world put the body this far off the stand across and up (+) or down (-), metres: the
-    /// body cannot hold the stand (A281: lifted onto a root beside a one-cell slot).
-    WorldOff { across_m: f32, up_m: f32 },
     /// [take.press_on_meet] No press there in `SETTLE_MS`: its view ray never met the box and its view never settled on it (as
     /// [`Self::NoTake`], the view at the end). This bot's own view (a body forced to crouch by broken legs never settles): kept
     /// for it alone, never the team's ([`Self::shared`]).
@@ -219,14 +216,6 @@ impl FailedStand {
                 self.at.x,
                 self.at.y,
                 self.at.z,
-            ),
-            StandFail::WorldOff { across_m, up_m } => format!(
-                "left a stand {:.1} m off battery {} ({}): the world had the body {:.2} m across and {:+.2} m up off it",
-                self.feet.distance_xz(self.at),
-                self.battery,
-                stance,
-                across_m,
-                up_m,
             ),
             StandFail::NoPress { ray_m, down, off } => format!(
                 "left a stand {:.1} m off battery {} ({}) with no press: its view ray met no box and its view did not settle in {} ms, the view {:.1} deg off it, its use's ray {:.2} m to it, {:.0} deg down (its own)",

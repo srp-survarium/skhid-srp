@@ -226,7 +226,7 @@ fn forecast_rest(
 ) -> Forecast {
     let mps = match gait {
         Gait::Sprint => SPRINT_MPS,
-        Gait::Run | Gait::Walk => RUN_MPS,
+        Gait::Run => RUN_MPS,
     };
     let back: Vec<NodeId> = way.iter().rev().copied().collect();
     let stand = *way.last().expect("a way has its stand");
@@ -827,7 +827,7 @@ pub(super) fn step(take: &mut Take, target: TargetRef, cx: &Ctx) -> Next {
             }
             let pace = match take.plan.gait {
                 Gait::Sprint => Pace::Run,
-                Gait::Run | Gait::Walk => Pace::Walk,
+                Gait::Run => Pace::Walk,
             };
             Next::Step(Step::Continue(Intent::to(to, pace).within(0.3).straight().zone_ok()))
         }

@@ -742,7 +742,7 @@ impl Motor {
                     bench!(drop_walks::skipped_as_safe());
                 }
                 // A descent by walk links only (a ramp, stairs): no fall, the sprint goes on.
-                super::super::path::DropRecord::Walk | super::super::path::DropRecord::None => {
+                super::super::path::DropRecord::None => {
                     bench!(drop_walks::skipped_as_descent());
                 }
             }

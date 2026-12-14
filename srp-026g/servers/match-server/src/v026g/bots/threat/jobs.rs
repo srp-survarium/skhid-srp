@@ -368,8 +368,6 @@ pub(crate) enum JobEnd {
     Time,
     /// No bot holds a role of it.
     Nobody,
-    /// [threat.concede] Its spot's area was conceded: the team's tries on it failed (`concede.rs`, design-p1c §3).
-    Conceded,
     /// [threat.breach] A Breach opened on its spot (its flank failed or found no flank spot): the Breach is the try now.
     Breached,
 }
@@ -384,7 +382,6 @@ impl std::fmt::Display for JobEnd {
             JobEnd::HolderDown { role, place } => write!(f, "its {role:?} bot {place} went down"),
             JobEnd::Time => write!(f, "ran its time"),
             JobEnd::Nobody => write!(f, "no bot free to hold it"),
-            JobEnd::Conceded => write!(f, "its area is conceded"),
             JobEnd::Breached => write!(f, "a Breach took it over"),
         }
     }
@@ -430,7 +427,7 @@ pub(crate) struct Picture {
     pub(crate) held: Vec<HeldLine>,
     pub(crate) jobs: Vec<Job>,
     pub(crate) sniper_regions: Vec<u32>,
-    /// [threat.answer_sniper, A210] The held sensed snipers' spots ([`ThreatSpots::sniper_spots`]), for play 28 once the
+    /// [threat.answer_sniper, A210] The held sensed snipers' spots, for play 28 once the
     /// bot's own sense of him is old; empty with the play off.
     pub(crate) snipers: Vec<HeldLane>,
     /// [threat.concede] The held lines whose shooter's area the team has conceded or tried (`concede.rs`): the plays aimed

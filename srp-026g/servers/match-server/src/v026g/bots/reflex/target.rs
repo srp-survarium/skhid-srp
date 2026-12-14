@@ -165,7 +165,6 @@ impl Reflex {
         let worth = view.map(|view| Worth {
             view,
             known: &self.worth.known,
-            tuning: &c.worth,
             hurt_m: c.wounded_bonus_m,
         });
         let sight_now = view.map_or(now, |v| v.clock);

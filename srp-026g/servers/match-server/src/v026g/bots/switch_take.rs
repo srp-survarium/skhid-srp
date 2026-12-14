@@ -45,7 +45,6 @@ const STEP_S: f32 = super::anomalies::TICK_MS as f32 / 1000.0;
 /// How the body moves on a walk of the plan: which of the core's rises it adds ([`Rise`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Pace {
-    Walk,
     Run,
     Sprint,
 }
@@ -53,7 +52,6 @@ pub(super) enum Pace {
 impl Pace {
     fn rise(self, rise: Rise) -> f32 {
         match self {
-            Self::Walk => rise.walk,
             Self::Run => rise.run,
             Self::Sprint => rise.sprint,
         }

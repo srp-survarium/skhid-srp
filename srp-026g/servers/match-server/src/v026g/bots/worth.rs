@@ -208,7 +208,6 @@ impl Known {
 pub(super) struct Worth<'a> {
     pub(super) view: &'a MatchView,
     pub(super) known: &'a [Known],
-    pub(super) tuning: &'a WorthTuning,
     /// Worth of a fully hurt enemy, metres (`CombatTuning::wounded_bonus_m`).
     pub(super) hurt_m: f32,
 }
@@ -216,7 +215,9 @@ pub(super) struct Worth<'a> {
 /// What made the worth of a chosen enemy, the first of these that applies.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Why {
+    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Threat,
+    #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
     Actor,
     Hurt,
 }

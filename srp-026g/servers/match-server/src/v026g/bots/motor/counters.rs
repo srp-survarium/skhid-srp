@@ -217,8 +217,10 @@ pub(crate) mod straight_jumps {
     #[derive(Clone, Copy, Debug)]
     pub(crate) enum Slot {
         WeaveAdded,
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         WeaveHeld,
         ApartAdded,
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         ApartHeld,
     }
 

@@ -1112,6 +1112,7 @@ pub(super) mod damage_zone_fixes {
         PostNone,
         /// A routed crossing's way out searched: found (priced), none (priced as the way in).
         OutPriced,
+        #[expect(dead_code, reason = "a column of the bench's line, zero since the rule it counted is gone")]
         OutNone,
         /// A crossing found whose price at the zones' intensity (`HazardTuning::zone_intensity`) is under 99 % of its price
         /// at the full hit: the fix changed the price (counted by pricing it both ways, only while [`comparing_full`]).
