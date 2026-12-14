@@ -33,7 +33,9 @@ which patch_026g.py's INSTALLED_VTABLES names): the hud's quick slot
 (0x23A25B), artefact_base::action and tick, decrement_amount, and
 generic_anomaly_core's serialize and deserialize loops; the Coil (type 13, the
 cook's size and construct through patch 59's Rust at the Sponge's sites) under
-its own vtable with the same slots, each reached through the same callers.
+its own vtable with the same slots, each reached through the same callers, and
+its resources loaded through the cook's callback 0x25E960 as the Rattle's (the
+original's callback jumps out of its table for type 13).
 Last, what a
 listener hears of a carrier (SoundWorld, a fresh Run of the build and of
 the original): his animation's foot event, his landing and his fire state's
@@ -917,6 +919,49 @@ def main():
           and r.read(coil + 0x274) == 60000 and r.read(coil + R_LEFT) == 0,
           f"size {size:#x}, vtable {r.read(coil):#x}, duration {r.read(coil + R_DURATION)}, "
           f"reach {r.readf(coil + R_REACH)}")
+    # Its resources: the stock query (the model, the particle and the sound) binds the cook's callback
+    # on_derived_resources_loaded 0x25E960, whose switch on data/type jumps through a table of the types
+    # 3 to 8 without a bound (revision 98 crashed at every match load there: the hidden pool's Coils).
+    asked, finished = [], []
+
+    def query(run):
+        asked.append((run.emu.reg_read(UC_X86_REG_ECX), run.bytes(run.arg(0), 0x20)))
+        return 0
+    r.stub(query, 0, at=0xE5B60, name="query")
+    r.stub(lambda run: finished.append(tuple(run.emu.reg_read(reg) for reg in (
+        UC_X86_REG_ECX, UC_X86_REG_EDX, UC_X86_REG_ESI, UC_X86_REG_EDI))), 0, at=0x2EE8D0)
+    _, cleanup = r.thiscall(0x25E800, game.cook, r.allocate(0x40), coil, coil_pointer)
+    count, function = asked[-1] if asked else (0, bytes(0x20))
+    words = struct.unpack("<8I", function)
+    loaded_result, query_done = r.allocate(3 * 0x2E0 + 0x200), r.allocate(0x40)
+    r.word(loaded_result + 0x20, query_done)
+    resources = [r.allocate(0x480) for _ in range(3)]
+    for i, resource in enumerate(resources):
+        r.word(resource + 0xD0, 1)
+        r.word(loaded_result + 0x12C + 0x2E0 * i, resource)
+    copy = r.allocate(0x20)
+    r.emu.mem_write(copy, function)
+    invoker = r.read((words[0] & ~1) + 4)
+    _, invoked_cleanup = r.call(invoker, (copy + 8, loaded_result))
+    check("type 13's resources: the stock query's three requests and its callback on_derived_resources_loaded "
+          "0x25E960 bound to {the cook, the Coil, its config}; driven through the game's invoker 0x2FAA90, the Coil "
+          "loaded as the Rattle (on_rattle_resources_loaded 0x2605F0: the model, particle and sound at "
+          "+354h..+35Ch), then the cook's finish (the cook, &config, the Coil, the query); ret 0Ch",
+          cleanup == 0xC and count == 3 and words[2:7] == (0x25E960, 0, game.cook, coil, r.read(coil_pointer))
+          and invoker == 0x2FAA90 and invoked_cleanup == 0
+          and [r.read(coil + 0x354 + 4 * i) for i in range(3)] == resources
+          and finished == [(game.cook, copy + 8 + 0x10, coil, query_done)],
+          f"requests {count}, functor {[hex(w) for w in words]}, finished {finished}")
+    stock_pointer = config_resource(stock, CONFIG + 0xE000, coil_options())
+    try:
+        stock.call(0x25E960, (stock.allocate(3 * 0x2E0 + 0x200), stock.allocate(R_SIZE), stock_pointer),
+                   {UC_X86_REG_ECX: stock_game.cook})
+        stock_fault = "returned"
+    except RuntimeError as error:
+        stock_fault = str(error)
+    check("the original's callback for type 13: a jump to 0xF38B5550, the bytes of the code after its table "
+          "(push eax / push ebp / mov esi,ebx at 0x25EA1C) read as the eleventh entry: revision 98's crash",
+          "eip 0xf38b5550 " in stock_fault, stock_fault[:160])
     for at in [game.inventory + 0x10C + 4 * s for s in range(13, 19)]:
         r.word(at, 0)
     coil, _, _ = make(r, coil_game, 13)

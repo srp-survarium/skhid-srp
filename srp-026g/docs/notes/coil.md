@@ -23,7 +23,12 @@ Lines marked **proposed** are mine, for the owner to confirm or change; the rest
   0.26g item (rattle.md, "The item"); the hud's quick slots have it as cell 0.
 - So it is built as the Rattle was: our config and texts, the shipped model, Rattle's object with a
   vtable of its own and the same slots (`rattle_026g.c` `coil_vtable`, `coil_construct`), data type
-  13, items_dict 760.
+  13, items_dict 760. The cook's construct and size take type 13 at the Sponge's sites; its
+  callback once the model, particle and sound are loaded (on_derived_resources_loaded 0x25E960)
+  switches on the type through a table of 3 to 8 with no bound, so patch 59 gives a Coil the
+  Rattle's case there (`coil.loaded`). Without it the 13 read the code after the table as an address
+  and jumped to 0xF38B5550: the revision 98 test (2026-12-14) crashed in every match, when the
+  load cooked the hidden pool's first Coil.
 
 ## Wear
 

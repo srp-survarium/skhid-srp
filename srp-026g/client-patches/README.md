@@ -3667,7 +3667,10 @@ other combat artefacts do (patch 109 counts its uses, and answers its
 quiet's code the power a worn copy has left: `artefact.rattle_power`).
 The Coil (type 13, `rust/patches/src/coil.rs`, `coil.toml`, `src/vostok/coil.rs` for the cook at
 the Sponge's sites; `rattle_026g.c` `coil_vtable`, `coil_construct`) is Rattle's object with the
-Rattle's slots in a vtable of its own; its press disables the artefacts of every other living player
+Rattle's slots in a vtable of its own; the cook's callback once its resources are loaded
+(`coil.loaded`, 0x25E98B) takes the Rattle's case, as that switch jumps through a table of the types
+3 to 8 with no bound (a Coil's 13 jumped to 0xF38B5550: the unreleased revision 98 test crashed at
+every match load, the hidden pool holding Coils on every map); its press disables the artefacts of every other living player
 within its reach to its active's end (patch 109's `on_coil`, `power`, `own`, the press's `fire`), and
 patch 109 gives the core world's artefact registry room for 255 (`keeper.registry_room`,
 `keeper.registry_release`) so the pool's six kinds fit beside a map's own.
