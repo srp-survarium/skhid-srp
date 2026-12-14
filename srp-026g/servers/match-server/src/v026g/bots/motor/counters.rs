@@ -1,3 +1,14 @@
+//! What the motor counts, a module a topic, for the bench's lines and the match-end nav lines: it decides nothing.
+
+#[cfg(test)]
+use mapdata::Vec3;
+#[cfg(test)]
+use super::{Feel, SprintBlock};
+#[cfg(test)]
+use super::landing::LandingFrom;
+#[cfg(test)]
+use super::press::{BandWatch, FlownOff, WALK_JUMP_TOP_M};
+
 /// The sprint jump counters' bands start here, metres ([`sprint_jumps`]): a little under the standing jump's cap, so that the
 /// links of the capped band (the cap to 1.05 m) are counted apart.
 #[cfg(test)]
@@ -11,7 +22,7 @@ pub mod flown_presses {
 
     static COUNTS: [AtomicU64; 5] = [const { AtomicU64::new(0) }; 5];
 
-    pub(super) fn off(why: super::FlownOff) {
+    pub(in super::super) fn off(why: super::FlownOff) {
         COUNTS[why as usize].fetch_add(1, Ordering::Relaxed);
     }
 
@@ -39,7 +50,7 @@ pub mod landings {
         [const { [const { [const { AtomicU64::new(0) }; BANDS + 1] }; 2] }; 2];
 
     /// A landing run at `against` radians from the way, into a wall or not, braked or not.
-    pub(super) fn seen(from: LandingFrom, against: f32, wall: bool, braked: bool) {
+    pub(in super::super) fn seen(from: LandingFrom, against: f32, wall: bool, braked: bool) {
         let band = if wall { BANDS } else { ((against.to_degrees() / 30.0) as usize).min(BANDS - 1) };
         let counts = &COUNTS[from as usize];
         counts[0][band].fetch_add(1, Ordering::Relaxed);
@@ -501,7 +512,7 @@ pub mod takeoff_rests {
     #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use super::super::counters::{here, take_all};
+    use super::super::super::counters::{here, take_all};
 
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub enum Slot {
@@ -566,7 +577,7 @@ pub mod press_casts {
     #[cfg(test)]
     use std::sync::atomic::{AtomicU64, Ordering};
 
-    use super::super::counters::{here, take_all};
+    use super::super::super::counters::{here, take_all};
 
     #[cfg(test)]
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -816,7 +827,7 @@ pub mod band_jumps {
 
     /// The first of each kind of ending of a band press, to stderr (the trace of #673): when, where from, where to, the
     /// speed and the sprint key at the press, and where the body is.
-    pub(super) fn trace(what: &str, seconds: f32, watch: &super::BandWatch, now: super::Vec3) {
+    pub(in super::super) fn trace(what: &str, seconds: f32, watch: &super::BandWatch, now: super::Vec3) {
         static SEEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         if SEEN.fetch_add(1, Ordering::Relaxed) < 60 {
             let (f, t, l) = (watch.from, watch.take_off, watch.landing);

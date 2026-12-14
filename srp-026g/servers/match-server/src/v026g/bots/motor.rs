@@ -33,31 +33,56 @@
 //!
 //! The numbers are [`Feel`]'s: tuning, not game data.
 
+mod counters;
+mod forecast;
+mod hop;
+mod jump_ahead;
+mod keys;
+mod landing;
+mod press;
 mod state;
+mod steer;
+mod walk;
 
 use std::collections::VecDeque;
 use std::f32::consts::PI;
 
 use mapdata::Vec3;
-use mapdata::grid::{SPRINT_JUMP_LOW_M, STANDING_JUMP_M};
 
-use super::body::{Estimate, LinkLearned, PressOutcome, WalkIn, is_up};
-use super::encode::Decision;
-use super::kin::{TICK_S, wrap, yaw_of};
-use super::press_plan::{Ask, CastGait, Choice, MIN_RUN, Plan, same_body};
-#[cfg(test)]
-use super::link_time;
-use super::path::{AfterLanding, DROP_LINK_MIN_M, GapPress, Leap, PressAim, Route, RouteHeight, SprintPress, WalkPress};
+use super::kin::TICK_S;
 use super::rng::Rng;
 use super::tactics::ARRIVE_M;
 use super::tuning::{Metres, Positive, Span};
-use crate::v026g::drive::key;
+use forecast::WatchNow;
+use jump_ahead::Lining;
+use landing::Stay;
+use press::LinkTries;
 use state::{
     DropWatch, GaitState, HopMemory, KeyPick, LandingState, PressForecast, RouteJump, SprintBar, TickDecision, ViewTurn,
     WalkSteering,
 };
 #[cfg(test)]
+use super::link_time;
+#[cfg(test)]
 use state::LinkTiming;
+
+pub use counters::{press_casts, takeoff_rests};
+pub use forecast::PressFlyer;
+pub use jump_ahead::{JUMP_FACING, LIFT_TOP_M, SPRINT_LINE_UP_FROM_M};
+pub use keys::keys_toward;
+pub use landing::{UP_M, on_landing, on_landing_floor, on_top};
+pub use press::{JUMP_TRIES, JumpBy, LIFT_MAX_RISE_M, RoutePress, WALK_JUMP_TOP_M};
+pub use walk::exact_end_arrived;
+#[cfg(test)]
+pub use counters::{
+    band_jumps, counts, drop_aim, drop_walks, flown_presses, hop_off_drops, landings, late_presses, lifts, low_presses,
+    press_waits, sprint_gaps, sprint_jumps, sprint_turns, stays, step_aim, straight_jumps, walk_reach,
+};
+#[cfg(test)]
+pub use press::PressState;
+pub(super) use jump_ahead::LIFT_WAIT_S;
+pub(super) use press::{CapPressOff, TRY_KEPT_S, cap_press_off, press_due};
+pub(super) use walk::{ARRIVE_ABOVE_M, ARRIVE_BELOW_M, ARRIVE_OVER_M};
 
 /// The motor's tuning.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
@@ -615,9 +640,7 @@ impl Motor {
     fn since(&self, at: u32) -> f32 {
         self.decision.clock.wrapping_sub(at) as f32 * TICK_S
     }
-
 }
-
 
 #[cfg(test)]
 mod tests;

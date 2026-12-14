@@ -1,3 +1,22 @@
+//! The route's next jump before it is pressed ([`Motor::jump_ahead`]): where it is lined up from, its run-up, and what the walk
+//! does toward it.
+
+use mapdata::Vec3;
+use mapdata::grid::{SPRINT_JUMP_LOW_M, STANDING_JUMP_M};
+
+use super::super::body::is_up;
+use super::super::kin::TICK_S;
+use super::super::path::{AfterLanding, GapPress, Leap, PressAim, Route, SprintPress, WalkPress};
+use super::super::press_plan::CastGait;
+use super::{Motor, Pose};
+use super::forecast::{CastKeys, CastLink, LOCK_TICKS, PressFlyer, StoredRest};
+use super::landing::LandingFrom;
+use super::press::{BandTry, CARRY_S, GaveUp, JUMP_AGAIN_S, JUMP_TRIES, JumpBy, JumpTry, STILL_MS, TRY_KEPT_S, WalkUp};
+#[cfg(test)]
+use super::super::link_time;
+#[cfg(test)]
+use super::counters::{band_jumps, counts, slow_rests, sprint_gaps, sprint_jumps};
+
 /// A jump of the route is lined up from this far before its take-off along
 /// the route, metres ([`Motor::jump_ahead`]).
 pub const LINE_UP_FROM_M: f32 = 2.5;
@@ -27,7 +46,7 @@ pub const LIFT_RUN_UP_M: f32 = 1.0;
 /// sprinting body at a face was lifted within 0.85 s at each of the 13 faces it was lifted at (S219 from 0.2 m back at its
 /// tick 10, S262 on the bot's own keys at tick 17), and never later in runs of 2-3 s; S284 and S008 were held for the whole
 /// run. The riser gait gives its sprint up after the same wait (`drive::RISER_LIFT_WAIT_MS`).
-pub(super) const LIFT_WAIT_S: f32 = 1.0;
+pub(in crate::v026g::bots) const LIFT_WAIT_S: f32 = 1.0;
 
 /// On the jump's line: within this of it to a side, metres …
 const LINED_SIDE_M: f32 = 0.3;
@@ -38,14 +57,14 @@ const LINED_BEHIND_M: f32 = 0.5;
 /// centre, `player_bots_stuck.md` §8.9).
 const LINED_PAST_M: f32 = 0.15;
 /// The run-up is reached this near, metres.
-const AT_RUN_UP_M: f32 = 0.3;
+pub(super) const AT_RUN_UP_M: f32 = 0.3;
 
 /// [fix-move, owner-16 row 29] A plain jump link (`Leap::Ledge`, no press stored) up to the standing jump's top
 /// ([`STANDING_JUMP_M`], 0.998, PROVEN) is pressed from a stand this far before its take-off, m, the body at rest within this of
 /// that point (so at leads 0-0.5 m). The exe (the game's own tick on its captured collision objects, `rig_real_v2`; owner-16
 /// report 10b, class (b/c), 27 plain 0.82-0.97 m links the bots failed): the standing press at leads 0-0.5 m lands 5 of 5 at 22
 /// of the 27, the walk at the cap lands at 2 of 8 leads or fewer at 16, the sprint jump at none of 10 at 21.
-const LEDGE_STAND_LEAD_M: f32 = 0.25;
+pub(super) const LEDGE_STAND_LEAD_M: f32 = 0.25;
 /// On the jump's line it walks only facing within this of the jump's way,
 /// radians (else it stands and turns) …
 pub const LINE_UP_GO: f32 = 0.45;
@@ -68,7 +87,7 @@ const GOING_TURN: f32 = 0.6;
 /// [press forecast, sprint pass] A sprint walk-in's press zone, m before the take-off: the builder's sprint presses, from the take-off
 /// to [`mapdata::grid::gap::SPRINT_PRESS_MAX_M`] before it (`grid::gap`'s sprint press sweep: the client's sprint jump runs its
 /// prepare on the ground after the press, so its presses lie up to 3 m out).
-const SPRINT_PASS_ZONE: (f32, f32) = (0.0, mapdata::grid::gap::SPRINT_PRESS_MAX_M);
+pub(super) const SPRINT_PASS_ZONE: (f32, f32) = (0.0, mapdata::grid::gap::SPRINT_PRESS_MAX_M);
 /// [press forecast, sprint pass] Minimum horizontal span, m, of a level, rising, or shallow-drop gap link that tries a sprint
 /// walk-in before falling back to a walk-in or rest ([`CastLink::pass`]). Steep drops (`rise < WIDE_GAP_MIN_RISE_M`) carry
 /// far enough on a walking jump and stay on `CastGait::Walk`.
@@ -105,7 +124,7 @@ const CAST_PURSUIT_SIDES: f32 = 2.0;
 
 /// What a lining up is for ([`Motor::lining`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-enum Lining {
+pub(super) enum Lining {
     /// No jump of the route ahead.
     #[default]
     No,
@@ -117,58 +136,58 @@ enum Lining {
 
 /// What the jump ahead asks of this tick's walk ([`Motor::jump_ahead`]).
 #[derive(Clone, Copy, Debug)]
-struct Ahead {
+pub(super) struct Ahead {
     /// The point to walk toward.
-    aim: Vec3,
+    pub(super) aim: Vec3,
     /// On the jump's line (or in the jump): walk only facing its way, and
     /// press near the take-off.
-    lined: bool,
+    pub(super) lined: bool,
     /// The jump's way, unit (map x/z).
-    way: [f32; 2],
+    pub(super) way: [f32; 2],
     /// How far before the take-off along the way the feet are.
-    before: f32,
+    pub(super) before: f32,
     /// How far the feet are off the jump's line (the take-off's line along the way) to either side, metres.
-    side: f32,
+    pub(super) side: f32,
     /// Not moving against the jump's way (since the last tick: standing,
     /// or within [`GOING_TURN`] of it).
-    going: bool,
+    pub(super) going: bool,
     /// Given up on, or refused ([`JumpEnd`]).
-    end: Option<JumpEnd>,
+    pub(super) end: Option<JumpEnd>,
     /// [A386] A slow press's body stands (no move key) to come to rest at its run-up point ([`WalkUp::ToRest`]).
-    stand: bool,
+    pub(super) stand: bool,
     /// [A386] The landing is let go on ([`Stay`]): a gap or rim link whose route goes on off the landing's top.
-    let_go: bool,
+    pub(super) let_go: bool,
     /// How it is pressed.
-    leap: Leap,
+    pub(super) leap: Leap,
     /// How the face is approached.
-    approach: Approach,
+    pub(super) approach: Approach,
     /// The jump's rise, metres; over [`WALK_JUMP_TOP_M`] only the sprint jump gets up ([`Feel::band_jump_gate`]).
-    rise: f32,
+    pub(super) rise: f32,
     /// How far the take-off is above the feet, metres (under them: below 0); a body on the take-off's floor reads about 0.
-    take_off_above: f32,
+    pub(super) take_off_above: f32,
     /// A walking jump up a short top is pressed this far before the take-off ([`Route::ledge_lead`]); 0 is the usual lead.
-    lead_m: f32,
+    pub(super) lead_m: f32,
     /// [A347a] The latest press of a walking jump onto a short top, metres before the take-off (`Route::ledge_least`); 0 for none.
-    least_m: f32,
+    pub(super) least_m: f32,
     /// The run-up walked into the jump from, metres behind the take-off; 0: none is clear (pressed from where it stands).
-    run_up: f32,
+    pub(super) run_up: f32,
     /// From the take-off to the landing, flat, metres.
-    span: f32,
+    pub(super) span: f32,
     /// [press forecast] This tick's keys as the forecast press has them ([`Motor::cast_tick`]); none: pressed as before.
-    cast: Option<CastKeys>,
+    pub(super) cast: Option<CastKeys>,
 }
 
 impl Ahead {
     /// Whether the landing is out of reach of a press from where the feet are: the feet under the take-off and the landing
     /// above them by more than `reach`, the most the jump the press makes rises (the client's jump rises from where it is
     /// pressed, PROVEN, the jump study).
-    fn out_of_reach(&self, reach: f32) -> bool {
+    pub(super) fn out_of_reach(&self, reach: f32) -> bool {
         under_reach(self.leap, self.take_off_above, self.take_off_above + self.rise, reach)
     }
 
     /// The turn off the jump's way a press is made within, radians: a flown press's tested turn ([`FlownWindow::TURN_RAD`]),
     /// else [`JUMP_FACING`].
-    fn press_facing(&self) -> f32 {
+    pub(super) fn press_facing(&self) -> f32 {
         if self.leap.flown() { FlownWindow::TURN_RAD } else { JUMP_FACING }
     }
 
@@ -178,7 +197,7 @@ impl Ahead {
     /// exe's stand presses). A walk started within [`LINE_UP_GO`] carried the body out of the press's window while it still
     /// turned (Mamayev Kurgan's rise: at rest 0.31 m before the take-off, facing within the press's turn at 0.23 m and 1.1 m/s,
     /// off the stored leads, backed off).
-    fn walks_lined(&self, still: f32) -> bool {
+    pub(super) fn walks_lined(&self, still: f32) -> bool {
         if matches!(self.leap, Leap::Gap(GapPress { walk: WalkPress::Slow(0), .. })) {
             still <= self.press_facing()
         } else {
@@ -190,7 +209,7 @@ impl Ahead {
     /// press point by more than [`FlownWindow::LEAD_M`] and within [`LINED_SIDE_M`] of the line; a ledge's anywhere its `near`
     /// holds. A body past a gap's take-off on the landing's side (the route coming in from there) is not at it: its wait's
     /// clock ran out while it walked round to the rest point (Mamayev Kurgan's rise, the wait started 2 m past the take-off).
-    fn at_press_point(&self) -> bool {
+    pub(super) fn at_press_point(&self) -> bool {
         match self.leap {
             Leap::Gap(GapPress { lead, .. }) | Leap::SprintGap(SprintPress { lead, .. }) => {
                 self.before >= lead.metres() - FlownWindow::LEAD_M && self.side <= LINED_SIDE_M
@@ -208,7 +227,7 @@ fn under_reach(leap: Leap, take_off_above: f32, landing_above: f32, reach: f32) 
 
 /// [A386] The height band of a flown press's run-up: the flyer's run-up ends with the feet within this of the press point's
 /// height, which is the take-off's (`controller::jump::run_up` / `run_up_slow`'s own test, `jump::press_point`), metres.
-const FLOWN_RUN_UP_HEIGHT_M: f32 = 0.35;
+pub(super) const FLOWN_RUN_UP_HEIGHT_M: f32 = 0.35;
 
 /// [A386 R83/R94] The line a press is lined up and pressed along, as the grid flew it: its origin and its way (flat, unit). A
 /// straight press's is the link's take-off and way. An aimed one ([`PressAim`]) is pressed at the flight's press point
@@ -216,7 +235,7 @@ const FLOWN_RUN_UP_HEIGHT_M: f32 = 0.35;
 /// way turned `turn` counter-clockwise. The origin is then the point `lead` on along the heading from the press point, so a point
 /// `m` back from it along the heading is the flight's run-up at `m`, and its press is at `lead`. The flyer's neighbourhood
 /// ([`FlownWindow`]) is scored around this press, so the window is measured on this line too.
-fn aimed_line(take_off: Vec3, way: [f32; 2], leap: Leap) -> (Vec3, [f32; 2]) {
+pub(super) fn aimed_line(take_off: Vec3, way: [f32; 2], leap: Leap) -> (Vec3, [f32; 2]) {
     let aim = leap.aim();
     let lead = match leap {
         Leap::Gap(GapPress { lead, .. }) | Leap::SprintGap(SprintPress { lead, .. }) if !aim.is_straight() => lead.metres(),
@@ -231,15 +250,15 @@ fn aimed_line(take_off: Vec3, way: [f32; 2], leap: Leap) -> (Vec3, [f32; 2]) {
 
 /// [A386] The press offsets the grid flew a gap or rim link's press with and scored it over: its share is how many of these
 /// neighbours land (`controller::jump::neighbourhood`, A385-FORMAT §2). A press off them is a flight the grid never tried.
-struct FlownWindow;
+pub(super) struct FlownWindow;
 
 impl FlownWindow {
     /// The lead earlier or later: the largest of `jump::NEIGHBOUR_LEADS_M`, metres.
-    const LEAD_M: f32 = max_abs(mapdata::controller::jump::NEIGHBOUR_LEADS_M);
+    pub(super) const LEAD_M: f32 = max_abs(mapdata::controller::jump::NEIGHBOUR_LEADS_M);
     /// The line moved to either side (`jump::NEIGHBOUR_SIDE_M`), metres.
-    const SIDE_M: f32 = mapdata::controller::jump::NEIGHBOUR_SIDE_M;
+    pub(super) const SIDE_M: f32 = mapdata::controller::jump::NEIGHBOUR_SIDE_M;
     /// The heading turned either way about the press (`jump::NEIGHBOUR_TURN_RAD`), radians.
-    const TURN_RAD: f32 = mapdata::controller::jump::NEIGHBOUR_TURN_RAD;
+    pub(super) const TURN_RAD: f32 = mapdata::controller::jump::NEIGHBOUR_TURN_RAD;
 }
 
 /// The largest magnitude in `values`.
@@ -277,7 +296,7 @@ const REST_SEARCH_M: f32 = max_abs([FlownWindow::LEAD_M, LEDGE_STAND_LEAD_M, AT_
 /// nearest it, [`REST_SEARCH_STEP_M`] apart up to [`REST_SEARCH_M`] either way and never past the take-off, that the rest test
 /// takes (`rest_near`) and the body walks to in a line (`clear`). The rest test decides, so a rest found is one the press is
 /// walked up from. None when the window has no such point.
-fn rest_in_window(run_up: f32, at: impl Fn(f32) -> Vec3, rest_near: &impl Fn(Vec3) -> bool, clear: &impl Fn(Vec3) -> bool) -> Option<Vec3> {
+pub(super) fn rest_in_window(run_up: f32, at: impl Fn(f32) -> Vec3, rest_near: &impl Fn(Vec3) -> bool, clear: &impl Fn(Vec3) -> bool) -> Option<Vec3> {
     let steps = (REST_SEARCH_M / REST_SEARCH_STEP_M).round() as i32;
     (1..=steps)
         .flat_map(|k| [-k, k])
@@ -289,7 +308,7 @@ fn rest_in_window(run_up: f32, at: impl Fn(f32) -> Vec3, rest_near: &impl Fn(Vec
 
 /// [A386] Why the motor leaves a route's jump.
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum JumpEnd {
+pub(super) enum JumpEnd {
     /// Given up after [`JUMP_TRIES`] presses: the take-off ([`Walked::JumpFailed`]).
     Failed(Vec3),
     /// A sprint link the client refuses now, with no walking press: the take-off ([`Walked::JumpRefused`]).
@@ -298,7 +317,7 @@ enum JumpEnd {
 
 /// How the body approaches the face of a jump link: one of these, never a mixture.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Approach {
+pub(super) enum Approach {
     /// A walking jump: lined up at a walk and pressed near the take-off.
     Walk,
     /// A sprint jump of a ledge (the grid's label): walked into with sprint held, pressed at speed.
@@ -316,12 +335,13 @@ enum Approach {
 
 impl Approach {
     /// The sprint is held into the face.
-    fn sprints(self) -> bool {
+    pub(super) fn sprints(self) -> bool {
         !matches!(self, Approach::Walk | Approach::Stand)
     }
 
 }
 
+impl Motor {
     /// Whether this tick's body is on a route jump's line ([`Feel::straight_jumps`]): lined up for it within
     /// [`STRAIGHT_JUMP_M`] of its take-off, or in a route jump pressed within [`CARRY_S`]. A side key then turns the jump
     /// off its way: the client's jump goes the way of the keys at the press, and the air control follows the keys after it
@@ -374,7 +394,7 @@ impl Approach {
     ///   ([`Motor::jump_key`]).
     /// - [`JUMP_TRIES`] presses that did not get it up: given up on.
     /// - [A386] A gap or rim link is pressed as the grid flew it ([`GapPress`], [`SprintPress`]).
-    fn jump_ahead(
+    pub(super) fn jump_ahead(
         &mut self,
         route: &Route,
         pose: &Pose,
@@ -788,10 +808,10 @@ impl Approach {
                     may_press: !pose.no_jump && !self.route_jump.carrying && jump.pressed.is_none_or(|at| self.since(at) >= JUMP_AGAIN_S.max(CARRY_S)),
                     after: match leap {
                         Leap::SprintGap(SprintPress { after: AfterLanding::Held { steps }, .. }) if gait == CastGait::Sprint => {
-                            super::body::AfterLanding::Held { steps }
+                            super::super::body::AfterLanding::Held { steps }
                         }
-                        _ if let_go => super::body::AfterLanding::Hold,
-                        _ => super::body::AfterLanding::WalkOn,
+                        _ if let_go => super::super::body::AfterLanding::Hold,
+                        _ => super::super::body::AfterLanding::WalkOn,
                     },
                     takeoff: match leap {
                         Leap::Gap(GapPress { lead, walk: WalkPress::Slow(steps), share, .. })
@@ -928,3 +948,4 @@ impl Approach {
             cast,
         })
     }
+}

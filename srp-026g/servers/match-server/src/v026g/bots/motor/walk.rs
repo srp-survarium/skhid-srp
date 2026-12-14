@@ -1,3 +1,27 @@
+//! The walk of a route, one tick ([`Motor::walk`], [`Motor::walk_aiming`], both `walk_route`): its arrival at the end, the
+//! sprint's gates and the stamina bar it goes by, and the route's planned drops and walk-offs.
+
+use mapdata::Vec3;
+
+use super::super::encode::Decision;
+use super::super::kin::{wrap, yaw_of};
+use super::super::path::{Leap, Route};
+use super::super::press_plan::CastGait;
+use super::super::rng::Rng;
+use super::{Footing, Gait, Motor, Pose, Walked};
+use super::forecast::{CastKeys, LOCK_SIDE_M, PressFlyer};
+use super::jump_ahead::{Ahead, JumpEnd, LINE_UP_GO, SPRINT_RUN_UP_M};
+use super::keys::forward_set;
+use super::landing::{LandingFrom, LandingWatch, Stay};
+use super::steer::LaneAim;
+use crate::v026g::drive::key;
+#[cfg(test)]
+use super::super::link_time;
+#[cfg(test)]
+use super::super::kin::TICK_S;
+#[cfg(test)]
+use super::counters::drop_walks;
+
 /// [A416] The way within this of the view is a W, W+A or W+D key set ([`Motor::pick_keys`]'s nearest sector 0 or 1): 67.5 degrees.
 const SPRINT_KEYS_RAD: f32 = 3.0 * std::f32::consts::FRAC_PI_8;
 
@@ -10,7 +34,7 @@ const DROP_RELEASE_WATCH_S: f32 = 10.0;
 
 /// A release of the sprint before a planned drop, from its first tick till the sprint is back (the trace of #671).
 #[derive(Clone, Copy, Debug)]
-struct Release {
+pub(super) struct Release {
     start: u32,
     /// How far along the route the drop's edge was at the start, metres.
     #[cfg(test)]
@@ -21,7 +45,7 @@ struct Release {
 /// The edge of a release's drop, once crossed: the tick, the height there and at the tick before, and the tick the
 /// body landed (the height steady again, 0.5 m or more down).
 #[derive(Clone, Copy, Debug)]
-struct Edge {
+pub(super) struct Edge {
     #[cfg(test)]
     at: u32,
     y: f32,
@@ -36,7 +60,7 @@ const STAMINA_TIRED_AT: f32 = 3.0;
 
 /// A route's end higher than the feet by more than this is not arrived at
 /// (the end up a ledge: it is jumped to), metres.
-pub(super) const ARRIVE_BELOW_M: f32 = 0.5;
+pub(in crate::v026g::bots) const ARRIVE_BELOW_M: f32 = 0.5;
 /// An exact spot's route end ([`Motor::exact_end`]) lower than the feet by
 /// more than this is not arrived at (the bot is over it: on an overhang, a
 /// box top, the top of a drop; it walks on by the route), metres. GUESS:
@@ -44,12 +68,12 @@ pub(super) const ARRIVE_BELOW_M: f32 = 0.5;
 /// Fetch→Take uses the same rule. Cologne CG-17: a bot on the overhang over
 /// battery 2's stand was "there". Every route's end at first: the batt
 /// bench's stuck rose +1.5 to +2.7 (about 2 SE) for it.
-pub(super) const ARRIVE_ABOVE_M: f32 = 0.6;
+pub(in crate::v026g::bots) const ARRIVE_ABOVE_M: f32 = 0.6;
 /// [T3] Any route's end lower than the feet by more than this is not arrived at (the feet on another floor over it: the top of
 /// a drop down to it, an overhang), metres: the spot suite's own height for a goal reached. The 887 final round's timeouts
 /// "stops at the top" (S023, S039, S248, S279, S341, S206, S045) ended within 1 m across of the goal and 1.3-5.7 m over it,
 /// "arrived" at the drop's take-off with the drop not walked. An exact spot's end keeps [`ARRIVE_ABOVE_M`].
-pub(super) const ARRIVE_OVER_M: f32 = 1.0;
+pub(in crate::v026g::bots) const ARRIVE_OVER_M: f32 = 1.0;
 
 /// [T3] Where the feet are against the route's end (`Motor::end_arrival`).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -101,6 +125,7 @@ enum WalkView<'a> {
     Aim((f32, f32)),
 }
 
+impl Motor {
     /// The decision of one tick that walks the route from `pose`. `off_m`:
     /// how far off the route the caller lets the body be before it plans
     /// again; `clear(point)`: whether the body walks to `point` in a line.
@@ -166,7 +191,7 @@ enum WalkView<'a> {
             edge.last_y = pose.feet.y;
         }
         if let Some((at, y)) = self.drops.sprinted_drop {
-            if y - pose.feet.y >= super::stuck::HARD_FALL_M {
+            if y - pose.feet.y >= super::super::stuck::HARD_FALL_M {
                 self.drops.sprinted_drop = None;
                 bench!(drop_walks::hard_fall_sprinted());
             } else if self.since(at) > DROP_SPRINTED_WATCH_S {
@@ -191,7 +216,7 @@ enum WalkView<'a> {
         self.cast_watch_tick(pose, flyer.as_deref_mut());
         self.forecast.cast_keys = None;
         self.view.look = None;
-        self.steering.lane_use = super::apart::LaneUse::Idle;
+        self.steering.lane_use = super::super::apart::LaneUse::Idle;
         if matches!(view, WalkView::Aim(_)) {
             self.gait.facing_ticks = 0;
         }
@@ -273,14 +298,14 @@ enum WalkView<'a> {
                 }
                 // [S5] Off a thin top's rest bar a stop slides the body off (F2): it walks on toward the line while it turns.
                 if !lined && !self.gait.walking && self.steering.precise.line().is_some_and(|(line, _)| !line.may_stop(pose.feet)) {
-                    super::precise::counts::add(super::precise::counts::Slot::WalkedOn);
+                    super::super::precise::counts::add(super::super::precise::counts::Slot::WalkedOn);
                     self.gait.walking = true;
                 }
                 bench!(self.update_link_why(jump, pose, lined));
                 let low = self.sprint_gate(route, pose, s, jump, still <= SPRINT_KEYS_RAD);
                 self.activate_lined_sprint(jump, pose, still);
                 // [F5] The key trace's steering of this tick (decides nothing).
-                self.steering.steer = Some((self.decision.clock, super::key_sources::Steer {
+                self.steering.steer = Some((self.decision.clock, super::super::key_sources::Steer {
                     heading,
                     yaw: wrap(pose.yaw + turn.0),
                     relative,
@@ -353,7 +378,7 @@ enum WalkView<'a> {
                 }
                 bench!(self.update_link_why(jump, pose, lined));
                 // [F5] The key trace's steering of this tick (decides nothing).
-                self.steering.steer = Some((self.decision.clock, super::key_sources::Steer {
+                self.steering.steer = Some((self.decision.clock, super::super::key_sources::Steer {
                     heading,
                     yaw: wrap(pose.yaw + turn.0),
                     relative,
@@ -469,7 +494,7 @@ enum WalkView<'a> {
             && !pose.no_jump
         {
             if self.bar.tired {
-                bench!(super::stamina::counts::sprint_jump_kept_walking());
+                bench!(super::super::stamina::counts::sprint_jump_kept_walking());
             } else {
                 self.gait.sprinting = true;
             }
@@ -477,7 +502,7 @@ enum WalkView<'a> {
     }
 
     /// This life's bar reserve, drawn once at the spawn from the tuning's spans (none without them).
-    pub fn reserve_for_life(&mut self, reserve: Option<&super::tuning::Reserve>, rng: &mut Rng) {
+    pub fn reserve_for_life(&mut self, reserve: Option<&super::super::tuning::Reserve>, rng: &mut Rng) {
         self.bar.reserve = reserve.map(|r| {
             let (stop_lo, stop_hi) = r.stop.get();
             let (gap_lo, gap_hi) = r.gap.get();
@@ -495,15 +520,15 @@ enum WalkView<'a> {
 
     /// Advances the walk-off state machine even off any route (`on_leg: None`), so an active `WalkOff::LetGo` still
     /// finishes cleanly instead of suspending when `bot.route` becomes `None`.
-    fn step_walk_off(
+    pub(super) fn step_walk_off(
         &mut self,
-        on_leg: Option<(super::path::WalkOffRelease, f32)>,
+        on_leg: Option<(super::super::path::WalkOffRelease, f32)>,
         pose: &Pose,
         keys: u32,
     ) -> u32 {
-        let (walk_off, effect) = super::walk_off::step(
+        let (walk_off, effect) = super::super::walk_off::step(
             self.drops.walk_off,
-            super::walk_off::Input {
+            super::super::walk_off::Input {
                 on_leg,
                 standing: pose.footing == Footing::Ground,
                 feet: pose.feet,
@@ -515,7 +540,7 @@ enum WalkView<'a> {
         );
         self.drops.walk_off = walk_off;
         if let Some(ended) = effect.ended {
-            self.drops.walk_off_line = Some(super::walk_off::line(ended));
+            self.drops.walk_off_line = Some(super::super::walk_off::line(ended));
         }
         effect.keys(keys)
     }
@@ -528,7 +553,7 @@ enum WalkView<'a> {
     /// key) and walked it off the top's near edge: v54's UP_THEN_DOWN presses replayed by their own keys, 28 of 44 that got up came
     /// back down, with no move keys from the landing on all 44 stay (port; rig_real_v3 the same).
     pub fn letting_go(&self) -> bool {
-        matches!(self.drops.walk_off, super::walk_off::WalkOff::LetGo { .. })
+        matches!(self.drops.walk_off, super::super::walk_off::WalkOff::LetGo { .. })
             || self.holding_landing()
             || self.press_hold()
             || matches!(self.landing.stay, Stay::Settling { .. })
@@ -548,14 +573,14 @@ enum WalkView<'a> {
     /// whatever the keys, A364 P10) and not taken up again before the bar is back over [`stamina::CLEAR_ABOVE`]; and let go of
     /// when a jump of the route within [`STAMINA_LOOKAHEAD_M`] would find the bar short of what the sprint there, its
     /// run-up and the jump cost ([`stamina::Reckoning::covers`]): walking, the bar comes back.
-    fn sprint_by_the_bar(&mut self, route: &Route, s: f32) {
+    pub(super) fn sprint_by_the_bar(&mut self, route: &Route, s: f32) {
         self.bar.released_by_bar = false;
         let Some(gauge) = self.bar.gauge else {
             self.bar.tired = false;
             self.bar.short_for = None;
             return;
         };
-        let (stop, start) = self.bar.reserve.unwrap_or((STAMINA_TIRED_AT, super::stamina::CLEAR_ABOVE));
+        let (stop, start) = self.bar.reserve.unwrap_or((STAMINA_TIRED_AT, super::super::stamina::CLEAR_ABOVE));
         if gauge.low || gauge.value <= stop {
             self.bar.tired = true;
         } else if gauge.value >= start {
@@ -567,7 +592,7 @@ enum WalkView<'a> {
         if self.bar.tired {
             self.gait.sprinting = false;
             self.bar.released_by_bar = true;
-            bench!(super::stamina::counts::released_low());
+            bench!(super::super::stamina::counts::released_low());
             return;
         }
         let Some((k, before)) = route.next_jump(s) else {
@@ -589,16 +614,16 @@ enum WalkView<'a> {
         } else {
             0.0
         };
-        let reckoning = super::stamina::Reckoning::of(gauge);
+        let reckoning = super::super::stamina::Reckoning::of(gauge);
         if !reckoning.covers(before.max(0.0), run_up) {
             self.gait.sprinting = false;
-            bench!(super::stamina::counts::saved((TICK_S * 1000.0) as u32));
+            bench!(super::super::stamina::counts::saved((TICK_S * 1000.0) as u32));
             if self.bar.short_for.is_none_or(|at| at.distance_xz(take_off) > 0.3) {
                 self.bar.short_for = Some(take_off);
-                bench!(super::stamina::counts::short_segment());
+                bench!(super::super::stamina::counts::short_segment());
                 #[cfg(test)]
                 if gap && reckoning.covers(before.max(0.0), 0.0) {
-                    super::stamina::counts::gap_run_short();
+                    super::super::stamina::counts::gap_run_short();
                 }
             }
         }
@@ -655,7 +680,7 @@ enum WalkView<'a> {
     /// The sprint's own rules for a walk: a long straight,
     /// no low passage, no jump's line-up, the reckoned bar, a planned drop walked off; and the key set `forward` (W, W+A, W+D).
     /// Gives whether the leg ahead is low (crouched).
-    fn sprint_gate(&mut self, route: &Route, pose: &Pose, s: f32, jump: Option<Ahead>, forward: bool) -> bool {
+    pub(super) fn sprint_gate(&mut self, route: &Route, pose: &Pose, s: f32, jump: Option<Ahead>, forward: bool) -> bool {
         // Sprint on a long straight stretch, facing the way.
         let (straight, _) = route.straight_ahead(s, self.feel.corner);
         if self.gait.walking && forward {
@@ -699,7 +724,7 @@ enum WalkView<'a> {
             let record = route.drop_record(s, DROP_WALK_AHEAD_M);
             match record {
                 // A drop a sprint would not land within the harmless fall, or one nothing is known of.
-                super::path::DropRecord::Unsafe | super::path::DropRecord::Unknown => {
+                super::super::path::DropRecord::Unsafe | super::super::path::DropRecord::Unknown => {
                     self.gait.sprinting = false;
                     bench!(drop_walks::released(record));
                     if self.drops.release.is_none() {
@@ -713,11 +738,11 @@ enum WalkView<'a> {
                     }
                 }
                 // A drop the sprint lands as well.
-                super::path::DropRecord::Safe => {
+                super::super::path::DropRecord::Safe => {
                     bench!(drop_walks::skipped_as_safe());
                 }
                 // A descent by walk links only (a ramp, stairs): no fall, the sprint goes on.
-                super::path::DropRecord::Walk | super::path::DropRecord::None => {
+                super::super::path::DropRecord::Walk | super::super::path::DropRecord::None => {
                     bench!(drop_walks::skipped_as_descent());
                 }
             }
@@ -745,9 +770,10 @@ enum WalkView<'a> {
         }
         low
     }
+}
 
 /// The unit vector of (`dx`, `dz`), if it is not (near) zero.
-fn unit(dx: f32, dz: f32) -> Option<[f32; 2]> {
+pub(super) fn unit(dx: f32, dz: f32) -> Option<[f32; 2]> {
     let length = dx.hypot(dz);
     (length > 1e-3).then(|| [dx / length, dz / length])
 }

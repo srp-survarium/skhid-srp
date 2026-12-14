@@ -1,11 +1,16 @@
 //! [`super::Motor`]'s state, by what it is about: each struct is one field of `Motor`.
 
+use super::{Vec3, VecDeque};
+use super::forecast::{CastKeys, CastWatch, PressCast, WatchNow};
+use super::jump_ahead::Lining;
+use super::keys::KeyHold;
+use super::landing::{LandingWatch, Stay};
+use super::press::{BandWatch, DueHeld, GaveUp, JumpBy, JumpTry, LinkTries, RoutePress};
+use super::walk::Release;
 #[cfg(test)]
-use super::{PressHeld, link_time};
-use super::{
-    BandWatch, CastKeys, CastWatch, DueHeld, GaveUp, JumpBy, JumpTry, KeyHold, LandingWatch, Lining,
-    LinkTries, PressCast, Release, RoutePress, Stay, Vec3, VecDeque, WatchNow,
-};
+use super::link_time;
+#[cfg(test)]
+use super::press::PressHeld;
 
 /// What this tick decides and the tick itself: set anew as each tick begins ([`Motor::next_tick`]).
 #[derive(Clone, Debug)]

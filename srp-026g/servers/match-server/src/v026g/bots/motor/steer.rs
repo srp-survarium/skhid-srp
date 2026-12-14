@@ -1,5 +1,16 @@
+//! Where a walk of the route steers: the point ahead on it, cut short for a drop or a step up, moved over for a lane
+//! ([`Motor::steer_target`]).
+
+use mapdata::Vec3;
+
+use super::super::path::{DROP_LINK_MIN_M, Route, RouteHeight};
+use super::{Motor, Pose};
+use super::jump_ahead::Ahead;
+#[cfg(test)]
+use super::counters::{counts, drop_aim, step_aim};
+
 /// The look ahead is not shortened below this, metres.
-const MIN_AHEAD_M: f32 = 0.5;
+pub(super) const MIN_AHEAD_M: f32 = 0.5;
 
 /// With [`Feel::unclear_aim`], how far back of the progress along the route the walk looks for a point it walks to in a
 /// line, metres (the doorway behind the leg it has been taken to be on).
@@ -7,7 +18,7 @@ const BACK_AIM_M: f32 = 3.0;
 
 /// What the walk steers at ([`Motor::aim_point`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum Aim {
+pub(super) enum Aim {
     /// A point the body walks to in a line.
     Clear(Vec3),
     /// The nearest the look-ahead came, not one (the rule is off).
@@ -20,8 +31,8 @@ enum Aim {
 /// (or why not), and the test of a shifted point against the route's own (the same floor, off a lip and a fall; or why not).
 pub struct LaneAim<'a> {
     pub offset_m: f32,
-    pub body: Result<(), super::apart::Unsafe>,
-    pub safe: &'a dyn Fn(Vec3, Vec3) -> Result<(), super::apart::Unsafe>,
+    pub body: Result<(), super::super::apart::Unsafe>,
+    pub safe: &'a dyn Fn(Vec3, Vec3) -> Result<(), super::super::apart::Unsafe>,
 }
 
 /// A lane is kept off a gate, a jump or a drop within this far past the look-ahead, m, and off the route's last stretch of this length, m: the route's own line is the one that lines
@@ -35,7 +46,7 @@ const LANE_MIN_AIM_M: f32 = 0.5;
 const DROP_AIM_PAST_M: f32 = 0.05;
 /// [step aim] An up-step on the route: its floor rises this much or more over [`STEP_WINDOW`] scans, m (a slope rises that
 /// much over 0.25 m only past 31 degrees).
-pub(super) const STEP_RISE_M: f32 = 0.15;
+pub(in crate::v026g::bots) const STEP_RISE_M: f32 = 0.15;
 /// [step aim] The route's floor is read every this many metres ahead for an up-step ([`Motor::step_cap`]): half a cell.
 const STEP_SCAN_M: f32 = 0.125;
 /// [step aim] The scans an up-step's rise is read over (0.25 m).
@@ -43,13 +54,14 @@ const STEP_WINDOW: usize = 2;
 /// [step aim] A scan within this of the step's highest reads as its top, m.
 const STEP_TOP_SLACK_M: f32 = 0.02;
 /// [step aim] The aim past an up-step's top when the look-ahead is cut to it, m: on the route's line just over the top.
-const STEP_AIM_PAST_M: f32 = 0.15;
+pub(super) const STEP_AIM_PAST_M: f32 = 0.15;
 /// [step aim] The body is up the step once its feet are within this of the step's top in height, m.
 const STEP_UP_M: f32 = 0.1;
 
+impl Motor {
     /// [F5] How this tick's walk steered (its heading, the point and the route there, `walking`), if a walk decided this tick:
     /// the key trace's (`key_sources::Steer`). Decides nothing.
-    pub fn steer(&self) -> Option<super::key_sources::Steer> {
+    pub fn steer(&self) -> Option<super::super::key_sources::Steer> {
         self.steering.steer.filter(|&(at, _)| at == self.decision.clock).map(|(_, steer)| steer)
     }
 
@@ -86,7 +98,7 @@ const STEP_UP_M: f32 = 0.1;
     /// 4: the step (-55.875, 8.278, 13.164) -> (-55.625, 8.495, 13.164), the route turning south-east past its top; the
     /// look-ahead aimed at (-55.1, 8.64, 12.6), across the step's corner, and the body pushed into the step's side at 0 m/s
     /// (v93: 16 stuck episodes in B, 8 in A); the exe walks the body up from those feet toward the top (port = exe).
-    fn step_cap(route: &Route, s: f32, feet: Vec3, ahead: f32) -> f32 {
+    pub(super) fn step_cap(route: &Route, s: f32, feet: Vec3, ahead: f32) -> f32 {
         let steps = (ahead / STEP_SCAN_M).ceil() as usize;
         let mut heights = Vec::with_capacity(steps + 1);
         heights.push(route.at(s, RouteHeight::Floor).y);
@@ -112,7 +124,7 @@ const STEP_UP_M: f32 = 0.1;
     /// point all the same (into the wall); on, at the farthest route point it does walk to in a line, within
     /// [`BACK_AIM_M`] back of `s`, and with none the route is lost to it ([`Aim::None`]: off the route, planned again from
     /// where it stands). `feet`: the body's, for the route's risers within reach.
-    fn aim_point(&self, route: &Route, s: f32, feet: Vec3, ahead: f32, clear: &impl Fn(Vec3) -> bool) -> Aim {
+    pub(super) fn aim_point(&self, route: &Route, s: f32, feet: Vec3, ahead: f32, clear: &impl Fn(Vec3) -> bool) -> Aim {
         // [walk lane] On a Walk link the client's walk tick makes only from a side line of the walk check (and the side step
         // onto it): that line, aimed past the feet's place on it as the check's walk aims ([`Route::lane_aim`]). The look-ahead
         // would cut it (batt-m3's floor 421325: the centre line stays under the riser).
@@ -163,13 +175,13 @@ const STEP_UP_M: f32 = 0.1;
     }
 
     /// How high the route's points are taken for the walk's tests of the ground (always the floor's height).
-    pub(super) fn heights(&self) -> RouteHeight {
+    pub(in crate::v026g::bots) fn heights(&self) -> RouteHeight {
         RouteHeight::Floor
     }
 
     /// The point of the route `ahead` metres on from `s`, nearer by 0.6 while the body does not walk to it in a
     /// line, down to [`MIN_AHEAD_M`]; whether the one it came to is one.
-    fn look_ahead(&self, route: &Route, s: f32, mut ahead: f32, clear: &impl Fn(Vec3) -> bool, height: RouteHeight) -> (Vec3, bool) {
+    pub(super) fn look_ahead(&self, route: &Route, s: f32, mut ahead: f32, clear: &impl Fn(Vec3) -> bool, height: RouteHeight) -> (Vec3, bool) {
         let mut target = route.at(s + ahead, height);
         let mut ok = clear(target);
         while ahead > MIN_AHEAD_M && !ok {
@@ -191,7 +203,7 @@ const STEP_UP_M: f32 = 0.1;
     /// chose (`lane.safe`); else `target` itself, with the reason in [`Self::lane_use`].
     #[allow(clippy::too_many_arguments)]
     fn laned(&mut self, route: &Route, s: f32, ahead: f32, feet: Vec3, target: Vec3, lane: LaneAim<'_>, clear: &impl Fn(Vec3) -> bool) -> Vec3 {
-        use super::apart::LaneUse;
+        use super::super::apart::LaneUse;
         let reach = ahead.max(self.feel.look_ahead_m) + LANE_ROUTE_M;
         if route.length() - s < LANE_END_M
             || route.gate_within(s, reach).is_some()
@@ -222,7 +234,7 @@ const STEP_UP_M: f32 = 0.1;
 
     /// Choose this tick's steering target and diagnostic source, sharing look-ahead caps (`drop_cap`, `step_cap`,
     /// `gate_within`), `flown_drop_target`, `precise_line`, and optional lane offset between course and aimed walks.
-    fn steer_target(
+    pub(super) fn steer_target(
         &mut self,
         route: &Route,
         pose: &Pose,
@@ -273,3 +285,4 @@ const STEP_UP_M: f32 = 0.1;
             (Aim::None, _) => None,
         }
     }
+}

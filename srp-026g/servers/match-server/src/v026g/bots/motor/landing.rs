@@ -1,9 +1,27 @@
+//! After a route jump: whether the feet are up it or on its landing, the landing let go on or held ([`Stay`]), and the keys
+//! against a landing's run ([`Motor::landing_brake`]).
+
+use std::collections::VecDeque;
+use std::f32::consts::PI;
+
+use mapdata::Vec3;
+
+use super::super::kin::{wrap, yaw_of};
+use super::super::path::Route;
+use super::{Footing, Motor, Pose};
+use super::counters::stays;
+use super::keys::keys_toward;
+use super::press::{CARRY_S, STILL_MS};
+use crate::v026g::drive::key;
+#[cfg(test)]
+use super::counters::landings;
+
 /// [A386] A gap or rim link's landing "stays" as the grid flew it (A385-FORMAT §1, §6): from the landing the keys are let go and
 /// the body comes to rest on the top. After such a press the motor follows the reckoned body into the air and, on its first
 /// step on the ground, lets go of the move keys until it is at rest ([`STILL_MS`]), unless the route's next corner is on the
 /// same top (then the walk on is the route's).
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
-enum Stay {
+pub(super) enum Stay {
     /// No such landing under way.
     #[default]
     Idle,
@@ -20,7 +38,7 @@ enum Stay {
 
 /// [item 10] What a pressed link's landing does ([`Stay`]).
 #[derive(Clone, Copy, Debug, PartialEq)]
-enum StayLanding {
+pub(super) enum StayLanding {
     /// The move keys let go at the landing until at rest (A385-FORMAT §1).
     LetGo,
     /// The forward key held after the landing (`path::AfterLanding::Held`, [`HeldWalk`]).
@@ -30,16 +48,16 @@ enum StayLanding {
 /// [item 10] A held sprint's walk after its landing, as pressed: `steps` ticks of the forward key alone along `heading` (the
 /// press's line, unit map x/z: `jump::held_flight` walks along it), then `then`; `landing` the link's, for the log.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct HeldWalk {
-    steps: u32,
-    heading: [f32; 2],
-    landing: Vec3,
-    then: AfterHeld,
+pub(super) struct HeldWalk {
+    pub(super) steps: u32,
+    pub(super) heading: [f32; 2],
+    pub(super) landing: Vec3,
+    pub(super) then: AfterHeld,
 }
 
 /// [item 10] After a held sprint's held steps ([`Stay::Held`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum AfterHeld {
+pub(super) enum AfterHeld {
     /// The move keys let go until at rest, as a let-go landing ([`Stay::Settling`]): the route goes on off the top.
     Settle,
     /// The route's walk goes on: its next corner is on the same top.
@@ -70,12 +88,13 @@ const UP_NEAR_M: f32 = 1.5;
 // [body physics S4] The one verdict ([`is_up`]): the motor's numbers are the shared model's.
 const _: () = assert!(UP_NEAR_M == client_body::verdict::LANDS_FLAT_M && UP_M == client_body::verdict::UP_UNDER_M);
 
+impl Motor {
     /// The keys against a landing run ([`Feel::landing_cancel_deg`]): in the window after a route jump's press
     /// ([`LANDING_FROM_S`] .. [`LANDING_TO_S`]), the body carried at [`LANDING_MIN_SPEED_MS`] or more, whose run
     /// goes into a wall within its coast ([`LANDING_COAST_S`]) or away from both the route's next leg
     /// ([`LANDING_LEG_M`] on) and the goal. Counted once per jump ([`landings`]), braked only when the feel
     /// says so. None when there is nothing to cancel.
-    fn landing_brake(
+    pub(super) fn landing_brake(
         &mut self,
         route: &Route,
         pose: &Pose,
@@ -113,7 +132,7 @@ const _: () = assert!(UP_NEAR_M == client_body::verdict::LANDS_FLAT_M && UP_M ==
     /// [A386] The keys after a gap or rim link's press ([`Stay`]): into the air on the reckoning; on its first step on the ground
     /// the move keys and the sprint let go until the body is at rest. A press the reckoning never takes into the air within
     /// [`CARRY_S`] is let be.
-    fn stay_keys(&mut self, pose: &Pose, keys: u32) -> u32 {
+    pub(super) fn stay_keys(&mut self, pose: &Pose, keys: u32) -> u32 {
         self.landing.stay = match (self.landing.stay, pose.footing) {
             (Stay::Pressed { landing, .. }, Footing::Air) => Stay::Flying { since: self.decision.clock, landing },
             (Stay::Pressed { at, .. }, Footing::Ground) if self.since(at) > CARRY_S => Stay::Idle,
@@ -168,13 +187,13 @@ const _: () = assert!(UP_NEAR_M == client_body::verdict::LANDS_FLAT_M && UP_M ==
     }
 
     /// [item 10] Whether the body is in a held sprint's held steps ([`Stay::Held`]).
-    fn holding_landing(&self) -> bool {
+    pub(super) fn holding_landing(&self) -> bool {
         matches!(self.landing.stay, Stay::Held { .. })
     }
 
     /// [item 10] From a held sprint's press through its flight and its held steps, the yaw toward the press's heading (pitch as
     /// `turn`): the grid flew it on one heading (`jump::held_flight` walks the held steps along it); else `turn`.
-    fn held_turn(&self, pose: &Pose, turn: (f32, f32)) -> (f32, f32) {
+    pub(super) fn held_turn(&self, pose: &Pose, turn: (f32, f32)) -> (f32, f32) {
         match self.landing.stay {
             Stay::Pressed { landing: StayLanding::Held(walk), .. }
             | Stay::Flying { landing: StayLanding::Held(walk), .. }
@@ -187,6 +206,7 @@ const _: () = assert!(UP_NEAR_M == client_body::verdict::LANDS_FLAT_M && UP_M ==
     pub fn take_held_line(&mut self) -> Option<String> {
         self.landing.held_line.take()
     }
+}
 
 /// [A387] Whether a world's `feet` stand on the top a route jump from `take_off` to `landing` leads to, judged on the walk grid:
 /// the floor under the feet (within the capsule's radius) is one of the top's floors, those joined to the landing's floor by
@@ -196,14 +216,14 @@ const _: () = assert!(UP_NEAR_M == client_body::verdict::LANDS_FLAT_M && UP_M ==
 /// said "short" with the body up). Our judge: no client claim.
 pub fn on_top(grid: &mapdata::WalkGrid, feet: Vec3, take_off: Vec3, landing: Vec3, since_s: f32) -> bool {
     let low = landing.y - UP_M.min((0.5 * (landing.y - take_off.y)).max(0.1));
-    let reach = UP_NEAR_M.max(super::stamina::SPRINT_MPS * since_s);
+    let reach = UP_NEAR_M.max(super::super::stamina::SPRINT_MPS * since_s);
     if feet.y < low || feet.distance_xz(landing) > reach {
         return false;
     }
     let near = grid.body().radius;
     let (Some(top), Some(at)) = (
-        grid.locate_within(landing, near, super::kin::FIX_ABOVE_M),
-        grid.locate_within(feet, near, super::kin::FIX_ABOVE_M),
+        grid.locate_within(landing, near, super::super::kin::FIX_ABOVE_M),
+        grid.locate_within(feet, near, super::super::kin::FIX_ABOVE_M),
     ) else {
         return false;
     };
@@ -224,14 +244,14 @@ const DOWN_LAND_Y_M: f32 = 0.60;
 /// Read only by the jump's log line; decides nothing.
 pub fn on_landing_floor(grid: &mapdata::WalkGrid, feet: Vec3, landing: Vec3, since_s: f32) -> bool {
     let level = |y: f32| (y - landing.y).abs() <= DOWN_LAND_Y_M;
-    let reach = UP_NEAR_M.max(super::stamina::SPRINT_MPS * since_s);
+    let reach = UP_NEAR_M.max(super::super::stamina::SPRINT_MPS * since_s);
     if !level(feet.y) || feet.distance_xz(landing) > reach {
         return false;
     }
     let near = grid.body().radius;
     let (Some(floor), Some(at)) = (
-        grid.locate_within(landing, near, super::kin::FIX_ABOVE_M),
-        grid.locate_within(feet, near, super::kin::FIX_ABOVE_M),
+        grid.locate_within(landing, near, super::super::kin::FIX_ABOVE_M),
+        grid.locate_within(feet, near, super::super::kin::FIX_ABOVE_M),
     ) else {
         return false;
     };
@@ -266,7 +286,7 @@ pub fn on_landing(feet: Vec3, landing: Vec3) -> bool {
 
 /// What a watched landing started from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum LandingFrom {
+pub(super) enum LandingFrom {
     /// The press of a route jump.
     Jump,
     /// The take-off of a planned drop ([`Route::left_drop_edge`]).
@@ -275,8 +295,8 @@ enum LandingFrom {
 
 /// The landing being watched ([`Motor::landing_brake`]): when it started, whether it is counted yet, and from what.
 #[derive(Clone, Copy, Debug)]
-struct LandingWatch {
-    at: u32,
-    counted: bool,
-    from: LandingFrom,
+pub(super) struct LandingWatch {
+    pub(super) at: u32,
+    pub(super) counted: bool,
+    pub(super) from: LandingFrom,
 }
