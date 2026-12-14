@@ -155,7 +155,7 @@ impl<'a> DriveCtx<'a> {
         let kick = bot.reflex.weapon_tick(me, time);
         bot.reflex.gate_mirror(true);
         // Only this tick's walk to the play's own exact spot sets it (below).
-        bot.motor.exact_end = None;
+        bot.motor.steering.exact_end = None;
         // The view's pitch is the game's unit; the geometry below reckons in elevations (`pitch.rs`).
         let me = PlaceView {
             pitch: Pitch::view(me.pitch, kick).elevation(),

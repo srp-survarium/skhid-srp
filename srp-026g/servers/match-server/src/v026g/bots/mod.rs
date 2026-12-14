@@ -2404,7 +2404,7 @@ impl Bots {
     pub(crate) fn turn_cap_of(&self, place: Place) -> Option<f32> {
         let motor = &self.bots.get(place)?.as_ref()?.motor;
         let feel = &motor.feel;
-        Some(feel.max_turn_speed + motor.skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0))
+        Some(feel.max_turn_speed + motor.view.skill.clamp(0.0, 1.0) * (feel.max_turn_speed_top - feel.max_turn_speed).max(0.0))
     }
 
     /// What the bot at `place` counts of its drugs, for the tests.

@@ -27,10 +27,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             if jump_line && !held_off {
                 motor::straight_jumps::add(motor::straight_jumps::Slot::ApartAdded);
             }
-            if !held_off && bot.motor.precise.holds_line() {
+            if !held_off && bot.motor.steering.precise.holds_line() {
                 super::super::precise::counts::add(super::super::precise::counts::Slot::Apart);
             }
-            let held_off = held_off || bot.motor.precise.holds_line();
+            let held_off = held_off || bot.motor.steering.precise.holds_line();
             let keys = decision.keys | away.key;
             let to = me.feet + side_step(keys, away.key, me.yaw, tactics.clear_step_sees_lip);
             // [#2081] No step apart onto an own or noticed enemy trap (`traps::step_keeps_clear`).

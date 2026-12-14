@@ -33,10 +33,10 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
         motor::straight_jumps::add(motor::straight_jumps::Slot::WeaveAdded);
     }
     // [S5] On or onto a thin top no side key either: a step sideways is off it.
-    if stepped.is_some() && bot.motor.precise.holds_line() {
+    if stepped.is_some() && bot.motor.steering.precise.holds_line() {
         super::super::precise::counts::add(super::super::precise::counts::Slot::SideStep);
     }
-    let stepped = stepped.filter(|_| !bot.motor.precise.holds_line());
+    let stepped = stepped.filter(|_| !bot.motor.steering.precise.holds_line());
     if let Some(keys) = stepped.filter(|_| over.strafe != 0 && !using) {
         let (side, objective) = (bot.side, intent.objective);
         // [#2081] No side step onto an own or noticed enemy trap (`traps::step_keeps_clear`).

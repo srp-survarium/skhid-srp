@@ -34,7 +34,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     // not `aiming_me`'s, led to where the move puts it (`lead_own`): at a walk's 3.5 m/s that is 0.175 m nearer, and a press
     // there at the reach's edge left the client's ray 1.83 m from the box.
     let pressed_on_meet = press_on_meet(bot, me, me.eye(), &intent, using, tactics, time);
-    bot.motor.track = over.track.filter(|_| !glance_yields && !using);
+    bot.motor.view.track = over.track.filter(|_| !glance_yields && !using);
     let aim = over
         .look_at
         .filter(|_| !glance_yields && !using)
@@ -74,7 +74,7 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
     let aim = match take {
         view_schedule::Take::Look => aim,
         view_schedule::Take::Course => {
-            bot.motor.track = None;
+            bot.motor.view.track = None;
             None
         }
     };

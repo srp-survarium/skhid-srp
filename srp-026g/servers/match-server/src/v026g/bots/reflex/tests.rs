@@ -767,7 +767,7 @@ fn duel_numbers(aim: &AimTuning, skill: f32, seed: u64) -> (Option<u32>, Vec<f32
                 yaw_of([dx, dz]) + o.error.0,
                 (p.y - eye.y).atan2(dx.hypot(dz)) + o.error.1,
             );
-            motor.turn_time = o.turn_time_s;
+            motor.view.turn_time = o.turn_time_s;
             let pose = Pose {
                 feet: me.feet,
                 yaw: me.yaw,
@@ -823,8 +823,8 @@ fn steady_trail_m(speed: f32, distance: f32, feed: bool, skill: f32) -> (f32, f3
         let eye = me.eye();
         let (dx, dz) = (p.x - eye.x, p.z - eye.z);
         let want = (yaw_of([dx, dz]) + o.error.0, (p.y - eye.y).atan2(dx.hypot(dz)) + o.error.1);
-        motor.turn_time = o.turn_time_s;
-        motor.track = o.track.filter(|_| feed);
+        motor.view.turn_time = o.turn_time_s;
+        motor.view.track = o.track.filter(|_| feed);
         let pose = Pose { feet: me.feet, yaw: me.yaw, pitch: me.pitch, speed: 0.0, ..Default::default() };
         let pre = me.yaw;
         let d = motor.aim_still(&pose, want);
@@ -1619,7 +1619,7 @@ fn kicked_fight_gaps(
         let want = o.look_at.map_or(seen.pitch, |p| {
             (p.y - eye.y).atan2((p.z - eye.z).abs()) + o.error.1
         });
-        motor.turn_time = o.turn_time_s;
+        motor.view.turn_time = o.turn_time_s;
         let pose = Pose {
             feet: me.feet,
             yaw: me.yaw,

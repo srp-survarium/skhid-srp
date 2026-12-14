@@ -43,8 +43,8 @@ pub(super) fn run(ctx: &mut DriveCtx<'_>) -> ControlFlow<Decision> {
             if bot.reflex.cancel_unpressed_throw("grenade_threat") {
                 *aim = None;
                 over.look_at = None;
-                bot.motor.track = None;
-                bot.motor.turn_time = None;
+                bot.motor.view.track = None;
+                bot.motor.view.turn_time = None;
             }
             intent.go = Go::To {
                 at: to,

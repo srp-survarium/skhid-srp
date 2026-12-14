@@ -75,7 +75,7 @@ fn the_commander_the_think_and_the_drive_use_their_teams_tuning() {
         bots.poll(Clock { clock, time_left_s: 600.0, total_s: 900.0, playing: true });
     }
     for place in 0..4 {
-        assert!(bots.bots[place].as_ref().unwrap().motor.gauge.is_some(), "bot {place} has stamina");
+        assert!(bots.bots[place].as_ref().unwrap().motor.bar.gauge.is_some(), "bot {place} has stamina");
     }
 }
 
