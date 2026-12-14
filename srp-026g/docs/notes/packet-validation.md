@@ -51,6 +51,14 @@ Validation: validator tests and affected-crate Clippy pass. Production-encoder
 fixtures cover TDM rules, statistics in all four modes, one and twenty players,
 truncation, malformed held steps and body-relative player offsets.
 
+After the statistics' tail come exe patch 165's two blocks (`world::Counted`): the
+per-weapon counts (`world::Weapons`, 2026-11-20) and who killed whom
+(`world::Deaths`, 2026-12-14: each death by its victim and its killer, an
+`Option<Place>` of the match's places and never the victim, with how it was
+dealt). Each is read to its own length, the second to the section's exact end,
+and each is held to the place records' events (`snapshot_rules.md` 3.5, 3.6). A
+world with the first block alone is a game's of before the second.
+
 ## Player-state and inventory checks
 
 The third part extracts the player-tail parser and its fifteen regressions:

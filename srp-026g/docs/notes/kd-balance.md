@@ -99,13 +99,15 @@ strength = (kills at L + 10 * overall) / (deaths at L + 10)
   whatever its size, winner or end. Its kills of bots and deaths to them, its suicides and
   deaths to the world or a teammate count nothing. A room with a PIN's with bots counts nothing
   (its owner arranges the sides). It moves no balance rating.
-  - Who killed whom is the match server's (`match-server` `against_humans`), from the trusted
-    worlds' statistics, which count each place's kills and deaths but not of whom: between two
-    worlds (2 s apart while the bots play), a human's new kills are of humans when every enemy
-    that died in between is a human, its new deaths at a human's hand when every enemy that
-    killed in between is a human and every death in between was an enemy's kill. What cannot be
-    told so (a human and a bot died to two killers in the same 2 s) counts for neither. The
-    result carries it as `PlayerResult::against_humans` (`level_stats::AgainstHumans`).
+  - Who killed whom is the games' own record (the owner, 2026-12-14: "we can do it properly by
+    modifying exe and passing who killed whom"): exe patch 165 counts every death by its victim
+    and the place the game credits with it, in the world's statistics (`snapshot_rules.md` 3.6,
+    `srp_validate::world::Deaths`), which the server checks with the rest of a world. The match
+    server reads the last trusted world's table (`match-server` `against_humans`): a death whose
+    victim and killer are humans of different sides is a kill for the one, with how it was dealt
+    (a headshot, a stock's blow, a grenade), and a death for the other. Nothing is inferred and
+    nothing dropped. The result carries it as `PlayerResult::against_humans`
+    (`level_stats::AgainstHumans`).
   - No match count: the K/D leans on its prior deaths (`PRIOR_DEATHS`), never on how many matches
     were played, so a match against bots counts toward nothing but its kills and deaths.
   - The matches against bots played before this kept nothing of whom their kills were of: they

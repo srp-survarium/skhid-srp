@@ -3738,6 +3738,12 @@ id, "no weapon known" (dict id 0) first; a weapon past a place's fifteenth is co
   the reader, whose bytes are the statistics section alone, 0x2D2AEE) takes what follows the tail:
   a block that reads is the table; none, or one that does not read, leaves the statistics uncounted
   and the game writing none until their next reset.
+- Who killed whom (2026-12-14; `kill_weapon.md` 4.5, `srp_validate::world::Deaths`): at
+  `weapon_stats.killed` the same death is also counted by its victim and the call's killer (+8, the
+  dying hit's attacker; nobody for 0xFF and for the victim itself), with the call's headshot (+38h)
+  and melee (+3Ch) bytes and whether the source's item category (+14h) is the grenades'
+  (`[[0x1F1DA1C]]`, the game's test for event 25). The table is the weapons' twin: made, reset,
+  saved (its block after the weapons') and loaded with it, the two or neither.
 
 The block (after the 11-byte tail; `snapshot_rules.md` 3.5): `u8 version 1`, `u16` the bytes after
 it, then for each of the 20 places `u8 n` and n entries of 30 bytes. 23 bytes with no entry, 9623

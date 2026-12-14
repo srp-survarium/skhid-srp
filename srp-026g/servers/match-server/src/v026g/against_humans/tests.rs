@@ -1,129 +1,117 @@
+use srp_validate::world::death_block::Table;
+use srp_validate::world::{Death, Section};
+use survarium::v026g::match_msgs::snapshot::{PlayerStatistics, Statistics, WeaponCounts, event};
+
 use super::*;
 
-/// Alice (0) against Bob (1), each with a bot (2 is Bob's mate, 3 Alice's).
-const FIGHTERS: [Fighter; 4] = [
-    Fighter::Human { side: 0 },
-    Fighter::Human { side: 1 },
-    Fighter::Bot { side: 1 },
-    Fighter::Bot { side: 0 },
-];
+const ALICE: u8 = 0;
+const BOB: u8 = 1;
+const BOBS_BOT: u8 = 2;
+const ALICES_BOT: u8 = 3;
 
-/// A place's counters so far, on its kit 0.
-#[derive(Clone, Copy, Default)]
-struct Seen {
-    kills: u16,
-    headshots: u16,
-    deaths: u16,
-    suicides: u16,
+/// Alice against Bob, each with one of the server's bots on its side.
+fn places() -> Vec<Place> {
+    [(ALICE, 0, false), (BOB, 1, false), (BOBS_BOT, 1, true), (ALICES_BOT, 0, true)]
+        .into_iter()
+        .map(|(place, team, driven)| Place {
+            session_id: u32::from(place) + 1,
+            account_id: if driven { 0 } else { u32::from(place) + 100 },
+            name: format!("place {place}"),
+            team,
+            bot: false,
+            driven,
+        })
+        .collect()
 }
 
-fn seen(kills: u16, deaths: u16) -> Seen {
-    Seen {
-        kills,
-        deaths,
-        ..Seen::default()
-    }
+fn place(place: u8) -> srp_validate::Place {
+    srp_validate::Place::new(place).unwrap()
 }
 
-fn statistics(places: [Seen; 4]) -> Statistics {
-    Statistics {
-        players: places
-            .iter()
-            .map(|place| {
-                let mut player = PlayerStatistics::default();
-                player.events[event::KILL][0] = place.kills;
-                player.events[event::HEADSHOT_KILL][0] = place.headshots;
-                player.events[event::DEATH][0] = place.deaths;
-                player.events[event::SUICIDE][0] = place.suicides;
-                player
-            })
-            .collect(),
-        ..Statistics::default()
-    }
+/// `victim` dies at `killer`'s hand.
+fn kill(table: &mut Table, killer: u8, victim: u8, how: Death) {
+    table.count(place(victim), Death { killer: Some(place(killer)), ..how });
 }
 
-/// The tally of these worlds in turn.
-fn tally(worlds: &[[Seen; 4]]) -> Tally {
-    let mut tally = Tally::default();
-    for &world in worlds {
-        tally.observe(&statistics(world), &FIGHTERS);
-    }
-    tally
+fn fights(table: &Table) -> Vec<Option<AgainstHumans>> {
+    of(table.places(), &places())
 }
 
-/// The brief's match: Alice kills Bob twice (once by a headshot) and Bob's
-/// bot five times; Bob's bot kills her once, Bob kills her bot. Alice counts
-/// 2 kills and no death, Bob 2 deaths, and nothing of the bots is in either.
+/// Alice kills Bob twice (once by a headshot) and Bob's bot five times;
+/// Bob's bot kills her once, Bob kills her bot. Alice counts 2 kills and no
+/// death, Bob 2 deaths, and nothing of the bots is in either.
 #[test]
 fn a_human_counts_the_humans_it_killed_and_died_to_never_the_bots() {
-    let mut worlds = Vec::new();
-    let [mut alice, mut bob, mut bobs_bot, mut alices_bot] = [Seen::default(); 4];
-    // Alice kills Bob by a headshot.
-    alice.kills = 1;
-    alice.headshots = 1;
-    bob.deaths = 1;
-    worlds.push([alice, bob, bobs_bot, alices_bot]);
-    // Alice kills Bob's bot five times, in two worlds.
-    for killed in [2, 3] {
-        alice.kills += killed;
-        bobs_bot.deaths += killed;
-        worlds.push([alice, bob, bobs_bot, alices_bot]);
+    let mut table = Table::NONE;
+    kill(&mut table, ALICE, BOB, Death { headshot: true, ..Death::default() });
+    for _ in 0..5 {
+        kill(&mut table, ALICE, BOBS_BOT, Death { headshot: true, ..Death::default() });
     }
-    // Alice kills Bob again.
-    alice.kills += 1;
-    bob.deaths += 1;
-    worlds.push([alice, bob, bobs_bot, alices_bot]);
-    // Bob's bot kills Alice; Bob kills Alice's bot.
-    bobs_bot.kills += 1;
-    alice.deaths += 1;
-    bob.kills += 1;
-    alices_bot.deaths += 1;
-    worlds.push([alice, bob, bobs_bot, alices_bot]);
-
-    let tally = tally(&worlds);
-    let alice = AgainstHumans {
-        kills: 2,
-        headshots: 1,
-        ..AgainstHumans::default()
-    };
-    let bob = AgainstHumans {
-        deaths: 2,
-        ..AgainstHumans::default()
-    };
-    assert_eq!((tally.of(0), tally.of(1)), (Some(alice), Some(bob)));
-    assert_eq!((tally.of(2), tally.of(3)), (None, None));
+    kill(&mut table, ALICE, BOB, Death::default());
+    kill(&mut table, BOBS_BOT, ALICE, Death::default());
+    kill(&mut table, BOB, ALICES_BOT, Death { grenade: true, ..Death::default() });
+    let alice = AgainstHumans { kills: 2, headshots: 1, ..AgainstHumans::default() };
+    let bob = AgainstHumans { deaths: 2, ..AgainstHumans::default() };
+    assert_eq!(fights(&table), [Some(alice), Some(bob), None, None]);
 }
 
-/// Between two worlds a kill is of a human only when every enemy that died
-/// was one, and a death at a human's hand only when every enemy that killed
-/// was one and every death was an enemy's kill. What cannot be told counts
-/// for neither.
+/// What the comparison of two worlds two seconds apart could not tell, and
+/// dropped: Alice kills Bob and Bob's bot between the same two worlds. The
+/// world says who died at whose hand, through the bytes a game uploads and
+/// the check every world passes: her kill of Bob counts, the bot's does not.
 #[test]
-fn kills_and_deaths_that_cannot_be_told_count_for_neither() {
-    let kills_of = |tally: &Tally, place| tally.of(place).map(|fights| fights.kills);
-    let deaths_of = |tally: &Tally, place| tally.of(place).map(|fights| fights.deaths);
-
-    // Alice kills Bob and Bob's bot: her kills are of a human and a bot,
-    // which is which not known. Bob died at hers, the one killer.
-    let mixed = tally(&[[seen(2, 0), seen(0, 1), seen(0, 1), seen(0, 0)]]);
-    assert_eq!((mixed.of(0), deaths_of(&mixed, 1)), (None, Some(1)));
-
-    // Alice kills Bob as her own bot dies to the world: her kill is Bob's,
-    // but Bob's death could be the world's.
-    let fell = tally(&[[seen(1, 0), seen(0, 1), seen(0, 0), seen(0, 1)]]);
-    assert_eq!((kills_of(&fell, 0), fell.of(1)), (Some(1), None));
-
-    // Alice kills Bob's bot, which kills her, and Bob kills her bot: a human
-    // and a bot of her enemies killed, a human and a bot of his died. Her
-    // death and his kill are not known; her kill was a bot's.
-    let traded = tally(&[[seen(1, 1), seen(1, 0), seen(1, 1), seen(0, 1)]]);
-    assert_eq!((traded.of(0), traded.of(1)), (None, None));
-
-    // A suicide is no death at another's hand, nor does it hide one.
-    let bob = Seen {
-        suicides: 1,
-        ..seen(0, 2)
+fn a_human_and_a_bot_killed_in_the_same_two_seconds_are_told_apart() {
+    let mut table = Table::NONE;
+    kill(&mut table, ALICE, BOB, Death { melee: true, ..Death::default() });
+    kill(&mut table, ALICE, BOBS_BOT, Death::default());
+    // The world's statistics: Alice's two kills, a death each for Bob and
+    // his bot, under the weapons they were made with.
+    let mut players = vec![PlayerStatistics::default(); 4];
+    players[usize::from(ALICE)].events[event::KILL][0] = 2;
+    players[usize::from(ALICE)].events[event::MELEE_KILL][0] = 1;
+    players[usize::from(BOB)].events[event::DEATH][0] = 1;
+    players[usize::from(BOBS_BOT)].events[event::DEATH][0] = 1;
+    let died = vec![WeaponCounts { deaths: 1, ..WeaponCounts::default() }];
+    let statistics = Statistics {
+        players,
+        weapons: Some(vec![
+            vec![WeaponCounts { dict_id: 21, kills: 2, ..WeaponCounts::default() }],
+            died.clone(),
+            died,
+            Vec::new(),
+        ]),
+        deaths: Some(table.places()[..4].to_vec()),
+        ..Statistics::default()
     };
-    let suicide = tally(&[[seen(1, 0), bob, seen(0, 0), seen(0, 0)]]);
-    assert_eq!(deaths_of(&suicide, 1), Some(1));
+    let bytes = statistics.encode();
+    let section = Section { at: 0, bytes: &bytes };
+    assert!(srp_validate::world::Statistics::read(&section, 4, 0).is_ok());
+    let read = Statistics::decode(&bytes, 4, 0).unwrap();
+    let alice = AgainstHumans { kills: 1, melee_kills: 1, ..AgainstHumans::default() };
+    let bob = AgainstHumans { deaths: 1, ..AgainstHumans::default() };
+    assert_eq!(
+        of(read.deaths.as_deref().unwrap(), &places()),
+        [Some(alice), Some(bob), None, None]
+    );
+}
+
+/// A death at no enemy human's hand is none of this: the world's and a
+/// place's own (nobody's), a teammate's, a bot's.
+#[test]
+fn only_an_enemy_humans_kill_counts() {
+    let mut table = Table::NONE;
+    // Bob falls, and dies of his own grenade.
+    table.count(place(BOB), Death::default());
+    kill(&mut table, BOB, BOB, Death { grenade: true, ..Death::default() });
+    // A second human on Alice's side kills her.
+    let mut places = places();
+    places.push(Place { team: 0, driven: false, account_id: 104, ..places[0].clone() });
+    kill(&mut table, 4, ALICE, Death::default());
+    kill(&mut table, ALICES_BOT, BOB, Death::default());
+    assert_eq!(of(table.places(), &places), [None; 5]);
+    // He kills Bob by a grenade: a kill of his, a death of Bob's.
+    kill(&mut table, 4, BOB, Death { grenade: true, ..Death::default() });
+    let killer = AgainstHumans { kills: 1, grenade_kills: 1, ..AgainstHumans::default() };
+    let bob = AgainstHumans { deaths: 1, ..AgainstHumans::default() };
+    assert_eq!(of(table.places(), &places), [None, Some(bob), None, None, Some(killer)]);
 }

@@ -1308,9 +1308,9 @@ pub struct PlayerResult {
     pub climb: Option<survarium::v026g::arms_race::Climb>,
     /// A human's of a public match against the server's bots (not a room
     /// with a PIN's, whose sides are its owner's): what it did to the other
-    /// humans as far as the trusted worlds tell (`against_humans`). `None` in
-    /// any other match, and for a place that killed no human and died at no
-    /// human's hand.
+    /// humans, from the last trusted world's table of who killed whom
+    /// (`against_humans`). `None` in any other match, and for a place that
+    /// killed no human and died at no human's hand.
     pub against_humans: Option<AgainstHumans>,
 }
 

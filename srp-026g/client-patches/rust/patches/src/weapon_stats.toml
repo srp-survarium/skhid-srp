@@ -1,7 +1,7 @@
 # Patch 165: a match's kills (headshots, through cover, by a ricochet),
 # deaths, shots, hits, damage, kill distances and time held counted per place
-# and weapon, beside the statistics and saved after them in the world
-# (docs/notes/kill_weapon.md). The sites are sites_026g.tsv's; the logic is
+# and weapon, and who killed whom, beside the statistics and saved after them
+# in the world (docs/notes/kill_weapon.md). The sites are sites_026g.tsv's; the logic is
 # weapon_stats.rs.
 name = "weapon_stats"
 patch = 165

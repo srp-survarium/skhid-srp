@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Patch 165 (weapon_stats): a match's kills (headshots, through cover, by a
 ricochet), deaths, shots, hits, damage, kill distances and time held per
-place and weapon, kept beside the statistics and saved after their tail
-(docs/notes/kill_weapon.md).
+place and weapon, and who killed whom (each death by its victim and the
+place credited with it, with how it was dealt), kept beside the statistics
+and saved after their tail (docs/notes/kill_weapon.md).
 
 Runs the game's own code on made-up objects, in the original exe and in the
 build, the same calls in both:
@@ -19,7 +20,10 @@ build, the same calls in both:
   events 2, 0, 15 and the rest as the original's; the build also counts the
   death for the weapon in the victim's hands and the kill, the headshot, the
   distance and what the bullet keeps of a pierce and of a bounce for the
-  damage source's dict id;
+  damage source's dict id; and the death at its killer's hand (an enemy's or
+  a teammate's place; nobody's for the world's and for a suicide), by a
+  headshot, by a gun's stock, by a grenade (the source's item category the
+  grenades', as the game's event 25);
 - base_player::tick's site (0x2DAAD3, to the push after the replayed
   instructions; the site's other patches run too): the build counts a tick
   of 50 ms for what a live player has in its hands;
@@ -28,10 +32,12 @@ build, the same calls in both:
 
 Checked: every byte of the game's objects, every register and the stack are
 the original's after each call; the build's world is the original's with the
-table after the tail; each place's weapons add up to its record's events
+two tables after the tail; each place's weapons add up to its record's events
 (kills, headshots and deaths as the record's bytes, shots and hits as its
-u16); a load gives the table back (a rollback, a second game), a world
-without it leaves the game writing none until its statistics are reset.
+u16), and so do the deaths (a victim's are its event 2, a place's kills its
+events 0 and 4); a load gives the tables back (a rollback, a second game), a
+world without them leaves the game writing none until its statistics are
+reset.
 """
 import struct
 import sys
@@ -290,31 +296,53 @@ COUNTS = ("kills", "headshots", "wall", "ricochet", "deaths", "shots", "hits", "
 EVENTS = {"kills": 0, "headshots": 15, "deaths": 2, "shots": 22, "hits": 23}   # the record's event each adds up to
 
 
-def table(block):
-    """A block's places: {dict id: its COUNTS} each."""
-    version, length = struct.unpack_from("<BH", block)
-    assert version == 1 and length == len(block) - 3, (version, length, len(block))
+DEATH = struct.Struct("<B4H")            # the killer's place (0FFh nobody), then HOW
+HOW = ("deaths", "headshots", "melee", "grenade")
+NOBODY = 0xFF
+
+
+def block(blocks, entry, most):
+    """The block `blocks` begin with, its places {an entry's key: its counts} each, and what follows it."""
+    version, length = struct.unpack_from("<BH", blocks)
+    assert version == 1 and length <= len(blocks) - 3, (version, length, len(blocks))
     at, places = 3, []
     for _ in range(COUNT):
-        count = block[at]
+        count = blocks[at]
         at += 1
-        entries = [ENTRY.unpack_from(block, at + ENTRY.size * i) for i in range(count)]
-        at += ENTRY.size * count
-        assert count <= 16 and [e[0] for e in entries] == sorted({e[0] for e in entries}), entries
+        entries = [entry.unpack_from(blocks, at + entry.size * i) for i in range(count)]
+        at += entry.size * count
+        assert count <= most and [e[0] for e in entries] == sorted({e[0] for e in entries}), entries
         places.append({e[0]: e[1:] for e in entries})
-    assert at == len(block), (at, len(block))
-    return places
+    assert at == 3 + length, (at, length)
+    return places, blocks[at:]
+
+
+def tables(blocks):
+    """What follows the tail: the places' weapons ({dict id: its COUNTS} each), then the places' deaths
+    ({the killer's place: its HOW} each), to the world's end."""
+    weapons, rest = block(blocks, ENTRY, 16)
+    deaths, rest = block(rest, DEATH, 20)
+    assert not rest, len(rest)
+    return weapons, deaths
 
 
 def play(run):
     """The same match in either exe: the calls, and after each the registers
     and the game's bytes; and what the build's table must hold after them."""
-    steps, expected = [], [dict() for _ in range(COUNT)]
+    steps, expected, died = [], [dict() for _ in range(COUNT)], [dict() for _ in range(COUNT)]
 
     def count(place, dict_id, **added):
         entry = expected[place].setdefault(dict_id, dict.fromkeys(COUNTS, 0))
         for name, amount in added.items():
             entry[name] = max(entry[name], amount) if name == "longest" else entry[name] + amount
+
+    def kill(victim, killer, **how):
+        """A kill call, and its death at the killer's hand: nobody's for its own."""
+        steps.append(run.kill(victim, killer, **how))
+        entry = died[victim].setdefault(NOBODY if killer == victim else killer, [0] * len(HOW))
+        dealt = (True, how.get("headshot", False), how.get("stock", False), how.get("source") == GRENADE)
+        for index, counted in enumerate(dealt):
+            entry[index] += counted
 
     steps.append(run.reset())
     # Places 0, 2, 4 .. are of team 0, the odd ones of team 1. Item i's dict id is 100 + i.
@@ -359,27 +387,30 @@ def play(run):
     # with another weapon in its hands; place 1 kills place 2 from 3.04 m; a team kill, a suicide,
     # a death by nobody: a death each, no kill. Place 3 (nothing in the hands) from 7 km: the
     # longest a u16 holds; a killer with no position: no distance.
-    steps.append(run.kill(1, 0, source=1, headshot=True, bullet=rifle))
+    kill(1, 0, source=1, headshot=True, bullet=rifle)
     count(0, 101, kills=1, headshots=1, distance=500, longest=500), count(1, 102, deaths=1)
-    steps.append(run.kill(1, 0, source=GRENADE))
+    kill(1, 0, source=GRENADE)
     count(0, 106, kills=1, distance=500, longest=500), count(1, 102, deaths=1)
-    steps.append(run.kill(2, 1, source=2, bullet=shotgun))
+    kill(2, 1, source=2, bullet=shotgun)
     count(1, 102, kills=1, distance=30, longest=30), count(2, 103, deaths=1)
-    steps.append(run.kill(2, 0, source=1, headshot=True))
+    kill(2, 0, source=1, headshot=True)
     count(2, 103, deaths=1)
-    steps.append(run.kill(0, 0, source=1))
+    kill(0, 0, source=1)
     count(0, 101, deaths=1)
-    steps.append(run.kill(3, 0xFF))
+    kill(3, NOBODY)
     count(3, 0, deaths=1)
-    steps.append(run.kill(0, 3, source=None))
+    kill(0, 3, source=None)
     count(3, 0, kills=1, distance=0xFFFF, longest=0xFFFF), count(0, 101, deaths=1)
-    steps.append(run.kill(0, 1, source=2, position=False))
+    kill(0, 1, source=2, position=False)
     count(1, 102, kills=1), count(0, 101, deaths=1)
+    # Its own grenade: a suicide, nobody's, by a grenade.
+    kill(3, 3, source=GRENADE)
+    count(3, 0, deaths=1)
     # What the killing bullet keeps: a pierce, a pierce and a bounce, a bounce alone; the stock's
     # counts are not looked at.
     for index, (pierces, bounces, stock) in enumerate(((1, 0, False), (2, 1, False), (0, 2, False), (1, 1, True))):
         through = run.bullet(8 + index, 1, stock=stock, pierces=pierces, bounces=bounces)
-        steps.append(run.kill(1, 0, source=1, bullet=through, stock=stock))
+        kill(1, 0, source=1, bullet=through, stock=stock)
         count(0, 101, kills=1, distance=500, longest=500, wall=int(pierces > 0 and not stock),
               ricochet=int(bounces > 0 and not stock))
         count(1, 102, deaths=1)
@@ -399,7 +430,8 @@ def play(run):
         run.hold(5, index)
         steps.append(run.fire(5, 1))
         count(5, 100 + index if index < 25 else 0, shots=1)
-    return steps, [{dict_id: tuple(entry.values()) for dict_id, entry in place.items()} for place in expected]
+    weapons = [{dict_id: tuple(entry.values()) for dict_id, entry in place.items()} for place in expected]
+    return steps, weapons, [{killer: tuple(entry) for killer, entry in place.items()} for place in died]
 
 
 def main():
@@ -408,7 +440,7 @@ def main():
                             open(base.late_join_bin(), 'rb').read())
     # The original's serialize walks the options' places; the build's the twenty (STATISTICS_COUNT).
     stock, r = Run(original), Run(patched)
-    (before, _), (after, expected) = play(stock), play(r)
+    (before, _, _), (after, expected, died) = play(stock), play(r)
     assert len(before) == len(after)
     for index, ((stock_regs, stock_data), (regs, data)) in enumerate(zip(before, after)):
         assert regs == stock_regs, (index, regs, stock_regs)
@@ -418,10 +450,18 @@ def main():
 
     native, world = stock.serialize(), r.serialize()
     assert world[:len(native)] == native and len(native) > 20 * 30
-    counted = table(world[len(native):])
+    counted, killed = tables(world[len(native):])
     assert counted == expected, (counted, expected)
-    print('ok serialize: the original\'s bytes, then the table (%d bytes): each event under its place and weapon'
+    print('ok serialize: the original\'s bytes, then the two tables (%d bytes): each event under its place and weapon'
           % (len(world) - len(native)))
+    assert killed == died, (killed, died)
+    # HOW of each: place 1 at its enemy 0's hand (a headshot, a grenade, a stock's blow among them), place 2 at
+    # its teammate 0's by a headshot, place 3 at the world's and at its own (its grenade), place 0 at its own.
+    assert killed[1] == {0: (6, 1, 1, 1)} and killed[2] == {0: (1, 1, 0, 0), 1: (1, 0, 0, 0)}, killed
+    assert killed[3] == {NOBODY: (2, 0, 0, 1)} and killed[0] == {1: (1, 0, 0, 0), 3: (1, 0, 0, 0), NOBODY: (1, 0, 0, 0)}
+    assert not any(killed[4:])
+    print('ok who killed whom: a death at an enemy\'s hand, at a teammate\'s, at the world\'s and at its own '
+          '(nobody\'s both), by a headshot, a stock and a grenade')
     for place, weapons in enumerate(counted):
         for name, number in EVENTS.items():
             total = sum(entry[COUNTS.index(name)] for entry in weapons.values())
@@ -430,12 +470,19 @@ def main():
     assert r.total(0, 0) == 6 and r.total(0, 2) == 3 and r.total(0, 22) == 2 + 5 + 2 + 0x2345 and r.total(0, 23) == 3
     print('ok each place\'s weapons add up to its record: kills (event 0), headshots (15), deaths (2), '
           'shots (22), hits (23)')
+    for place in range(COUNT):
+        deaths = sum(entry[0] for entry in killed[place].values())
+        kills = sum(victim[place][0] for victim in killed if place in victim)
+        assert deaths & 0xFF == r.total(place, 2) & 0xFF, (place, deaths, r.total(place, 2))
+        assert kills & 0xFF == (r.total(place, 0) + r.total(place, 4)) & 0xFF, (place, kills)
+    assert r.total(0, 4) == 1 and r.total(3, 3) == 1 and r.total(3, 2) == 2
+    print('ok the deaths add up to the records: a victim\'s are its event 2, a place\'s kills its events 0 and 4')
 
     # A rollback: more is counted, the world is loaded, the next world is the one loaded.
     r.fire(0, 7), r.kill(1, 0, source=1), r.hit(1, 0, r.bullet(0, 1))
     assert r.serialize() != world
     assert r.deserialize(world) == len(world) and r.serialize() == world
-    print('ok a load gives the statistics and the table back: the next world is the one loaded')
+    print('ok a load gives the statistics and the two tables back: the next world is the one loaded')
     # A second game, which counted nothing, loads it and counts on as the first does.
     joiner = Run(patched)
     assert joiner.serialize() == Run(original).serialize()
@@ -456,7 +503,7 @@ def main():
         worlds.append((made, game.serialize()))
     (stock_made, native), (made, world) = worlds
     assert made == stock_made and world[:len(native)] == native
-    assert table(world[len(native):]) == [{101: (0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0)}] + [{}] * 19
+    assert tables(world[len(native):]) == ([{101: (0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0)}] + [{}] * 19, [{}] * 20)
     print('ok the constructor: as the original\'s; the statistics are counted from it on')
 
     # A world without the table (an older game's): its own fields load, and no table is written
@@ -472,12 +519,16 @@ def main():
         game.fire(0, 3)
     world, native = r.serialize(), stock.serialize()
     assert world[:len(native)] == native
-    assert table(world[len(native):]) == [{101: (0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0)}] + [{}] * 19
-    print('ok a world without the table: the statistics load, the game writes none until their reset')
-    # A table that does not read (a version this game does not know) is none.
+    assert tables(world[len(native):]) == ([{101: (0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0)}] + [{}] * 19, [{}] * 20)
+    print('ok a world without the tables: the statistics load, the game writes none until their reset')
+    # A table that does not read (a version this game does not know) is none; so are the weapons alone (a
+    # game's of before the deaths).
     assert r.deserialize(native + bytes([2, 1, 0, 0])) == len(native) + 4
     assert r.serialize() == native
-    print('ok a table of another version: read past, none kept')
+    assert r.deserialize(world) == len(world) and r.serialize() == world
+    alone = native + bytes([1, COUNT, 0]) + bytes(COUNT)
+    assert r.deserialize(alone) == len(alone) and r.serialize() == native
+    print('ok a table of another version, and the weapons\' without the deaths\': read past, none kept')
 
 if __name__ == '__main__':
     main()
