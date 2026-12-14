@@ -9,6 +9,115 @@ release that made it what it is now.
 
 ---
 
+## 14 Dec, 12:01 — TODO: the owner's words (update required)
+
+<!-- Revision 97 (026g-rev97), released 2026-12-14 12:01 UTC. To be worded for players; what it shipped: -->
+
+- TODO: #3814 Inventory: Sell duplicates shown at once and drawn once (lobby freeze)
+- TODO: #3808 Account for two shipped deserialization hooks in the world codec audit
+- TODO: #3809 Check the Pilgrim display at the actual Master restoration boundary
+- TODO: #3805 Record per-thread replay counters and animation copy sizes
+- TODO: #3796 Compute Ogg page checksums eight bytes at a time
+- TODO: #3799 Convert signed mono and stereo Vorbis samples with SSE2
+- TODO: #3800 Skip redundant seeks on sequential Vorbis refills
+- TODO: #3798 Reuse capsule endpoints and vectorize ragdoll rotations
+- TODO: #3797 Skip inactive probe hooks and store stateless Hi-Z answers directly
+- TODO: #3806 Skip particle hook saves while the Dense Smoke hold table is empty
+- TODO: #3807 Skip disabled sync logging at all six hooks
+- TODO: #3810 Filter weighted modifier lists and share the Resonance scan across each pool walk
+- TODO: #3802 Evaluate particle turbulence in three SSE lanes
+- TODO: #3803 Skip unbound world surface draw hooks while keeping foreground animation
+- TODO: #3804 Pack broadphase slab endpoints and prefetch both child nodes
+- TODO: #3812 Index item and kit lookups and cache modifier sums until their inputs change
+- TODO: #3813 Read registered artefact assignments once per world load
+- TODO: #3816 Probe four texture lists together before ordered owner removal
+- TODO: #3820 Reject stale TAA history during camera turns and preserve thin detail
+- TODO: #3821 Ragdolls play the same voice for every nearby listener
+- TODO: #2794 Patch 161: the weapon's lens kept on a frame the world does not tick (the jumpy weapon at high FPS)
+- TODO: #2599 Patch 147: the engine's log file made when it is named (two games in one second shared it, both consoles empty)
+- TODO: #3822 Preserve the 0.26g synchronization map and missing annotations from #452
+- TODO: #3825 Preserve fine detail at 125% and 150% and reduce TAA shimmer on characters
+- TODO: #369 Give Sponge and Rattle only through Keeper and burst Sponge on contact
+- TODO: #3826 Keep distance detail in sync with graphics presets and clarify the costs
+- TODO: #3823 Make 0.21 movement animations optional in Weapon view
+- TODO: #3827 Match the Bundeswehr 35 L icon to the stock backpack portraits
+- TODO: #3828 Bot refactor into main: P2.11-P2.17 and S10a-S10c steps 1-3 (no behaviour change, no map rebuild)
+- TODO: #3829 Reproduce texture pop-in on map 500 after camera cuts
+- TODO: #3830 Offer eight map choices in public rooms
+- TODO: #3831 Fix replay loading with two pending simulation changes
+- TODO: #3832 Reduce texture pop-in after camera cuts within the current upload budget
+- TODO: #3833 Wiki slowdown simulator: the stopping power roll can be cleared
+- TODO: #3835 Add three permanent level rooms with mixed bot and PvP voting
+- TODO: #3837 Start new players at level 30 with Rapid 5 and 15 points in Shooting
+- TODO: #3836 Recoil: limits on each axis, a run's growth per axis (saved in the world); the site's side kick at the exe's size
+- TODO: #3834 Stopping power roll: +4/+6/+8 points added instead of x1.12/1.15/1.18
+- TODO: #3838 Offline mode: play against bots without the server
+- TODO: #2207 Port Vostok Radar Station 0.11e day, evening and rain to all nine modes
+- TODO: #3843 Rattle: carried and handed over (one artefact kind, by its vtable)
+- TODO: #3850 Confirmed-view trial: its design note, closed unmerged
+- TODO: #3844 Level rooms: day maps on both the BOTS and the PvP row
+- TODO: #3846 Level rooms: one throughline for the mode, the bot count and the PvB cooldown
+- TODO: #3847 Sponge: a checked world's record read on one path
+- TODO: #3849 Sponge: an untouched sponge's bytes from its record's writer
+- TODO: #3852 Artefact skills: the pool walk's model, the Spring index and a roster place on one path
+- TODO: #3853 Flash: no branches for states that cannot happen (sell all, 0.21 handling box)
+- TODO: #3854 Patches: one path where a state cannot happen (run logs, texture cuts, smoke, corpse voice)
+- TODO: #3856 Recoil: a weapon's keys parsed once, at the game data's load
+- TODO: #3371 Patch 48: a scope dropped on the window's weapon is shown at the click again
+- TODO: #3845 TAA: crash on a missing engine pointer; object motion from the stage's own decision
+- TODO: #3848 Bake filter: the stamp as set_ps_constant reads it; one first-person test for the NASM
+- TODO: #3851 Probe tiers: the gate is the only owner of Native
+- TODO: #3857 Settings: a stepper's baseline index drawn under _ignoreChange, no late-event filter
+- TODO: #3858 Self-test: passes on main again (gate and index entries, empty required list, Sponge inflictor slots)
+- TODO: #3862 Level rooms' vote: lighter row tags
+- TODO: #3861 Launcher: OFFLINE's caption follows its other texts
+- TODO: #3866 Wiki maps: no retired maps
+- TODO: #3865 0.21 animations change only the picture
+- TODO: #3872 Sponge: soft burst, quieter hiss
+- TODO: #3870 0.21 animations: the run-up's cause in the note
+- TODO: #3869 Stats boards: only offered maps
+- TODO: #3867 0.21 animations: gun-stock hit no longer twists the arms
+- TODO: #3859 Everything in the game folder: the user folder is game\user (exe patch 390)
+- TODO: #3875 Grenade markers: no smoke mark over a frag
+- TODO: #3883 Animation registry crash of the 0.21 pairs
+- TODO: #3878 Sponge clouds always end
+- TODO: #3871 Rattle: activation mist and wear
+- TODO: #3868 v0.21 maps: own minimaps, batteries on their floors
+- TODO: #3888 Stronger pistols, 0.69 proportions
+- TODO: #3891 Remove the 0.21 animations
+- TODO: #3894 World check: clip ids within the registered pairs
+- TODO: #3890 Pistol and M4A1 recoil runs
+- TODO: #3889 Colt Python keeps its 120 rounds a minute
+- TODO: #3892 Pistols held where 0.69 holds them
+- TODO: #3893 No shot sounds after death
+- TODO: #3895 Five failing checks
+- TODO: #3897 Level 6 room instead of level 5
+- TODO: #3898 G3SG/1 progressive recoil, M4A1 less shake
+- TODO: #3899 Given loadouts: better level 10, new level 6
+- TODO: #3901 Music off by default
+- TODO: #3900 Sponge: the cloud hits every tick
+- TODO: #3904 v0.11 maps: 0.11e's own ambient occlusion
+- TODO: #3905 Round start ends Sponge clouds
+- TODO: #3906 v0.11 maps: puddles instead of black patches
+- TODO: #3907 Brothers in Arms works on teammates' hits
+- TODO: #3903 Vostok v0.11 weathers: skhid's map fixes, electras, rain grass
+- TODO: #3916 Alone on a bot map: 5 s countdown
+- TODO: #3917 v0.11 rain: 0.11e's puddle rings
+- TODO: #3919 Stats and balance without bots
+- TODO: #3918 Wiki stats without default kits
+- TODO: #3924 Human fights in bot matches count in stats
+- TODO: #3928 Bot matches: exact human kills from the exe
+- TODO: #3925 maps.tsv: Vostok v0.11's artefact search and cooldown
+- TODO: #3929 Sponge: slower toxin healing
+- TODO: #3930 Oxygen tanks roll the backpacks' modifiers
+- TODO: #3902 Sponge: the cloud as sharp as retail's from inside
+- TODO: #3931 Vostok v0.11 weathers: the live day's spawns, batteries and crates
+- TODO: #3932 Wiki: Sponge and Rattle stats, quiet steps
+- TODO: #3933 Offline server through the firewall
+- TODO: #3934 Oxygen tanks: back armour column at 0
+- TODO: #3935 Vostok v0.11: lamp bindings follow removed models
+- TODO: #3936 Vostok v0.11: compact its projects
+
 ## 13 Dec, 06:10 — TODO: the owner's words (update required)
 
 <!-- Revision 96 (026g-rev96), released 2026-12-13 06:10 UTC. To be worded for players; what it shipped: -->
