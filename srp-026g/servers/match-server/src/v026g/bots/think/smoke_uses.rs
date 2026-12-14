@@ -1,4 +1,4 @@
-use super::{BatteryState, Bot, Due, Note, PlayKind, Vec3, key, know, reflex, signals};
+use super::{BatteryState, Bot, Due, Note, Vec3, key, know, plays, reflex, signals};
 
 /// [smoke] How far past a lane's crossing the open stretch is looked for, metres (`smoke.lane_open_m`'s test).
 const LANE_OPEN_LOOK_M: f32 = 20.0;

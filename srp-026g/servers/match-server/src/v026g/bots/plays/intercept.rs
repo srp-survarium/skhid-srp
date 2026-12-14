@@ -775,8 +775,8 @@ mod tests {
                 .entry(PlayKind::Intercept)
                 .or_insert_with(|| default_tuning(PlayKind::Intercept))
                 .numbers;
-            numbers.insert("camp_cut".into(), cut);
-            numbers.insert("camp_pair".into(), pair);
+            numbers.insert(n::CAMP_CUT.name().into(), cut);
+            numbers.insert(n::CAMP_PAIR.name().into(), pair);
             for k in 0..9u32 {
                 let (dx, dz) = offsets[k as usize % offsets.len()];
                 let at = from + (to - from) * (k as f32 / 8.0) + Vec3::new(dx, 0.0, dz);

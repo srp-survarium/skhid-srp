@@ -16,10 +16,11 @@
 //! for a drawn while.
 
 use super::{
-    Candidate, Ctx, Family, Intent, Look, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
+    Candidate, Ctx, Family, Intent, Look, Num, Pace, Place, Play, PlayKind, PlayTuning, Rank, Rng, Step, TargetRef, Vec3,
     considerations, goals,
 };
 use crate::v026g::bots::curve::{Consideration, Curve, Input, Score};
+use crate::v026g::bots::objective::ByMode;
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 use crate::v026g::bots::fairness::Basis;
 use crate::v026g::bots::threat::{HeldLine, Role};
@@ -77,6 +78,15 @@ super::num::numbers! { Crossfire {
     SPOTS_KEEP_S = 60.0,
 }}
 
+/// Its weight in each mode.
+pub const WEIGHT: ByMode<Num> = ByMode { tdm: n::WEIGHT_TDM, batteries: n::WEIGHT_BATTERIES, timed: n::WEIGHT_TIMED };
+/// Its hold at the spot, the shortest and the longest, in each mode: both battery modes have the batteries'.
+pub const HOLD_S: ByMode<(Num, Num)> = ByMode {
+    tdm: (n::HOLD_TDM_MIN_S, n::HOLD_TDM_MAX_S),
+    batteries: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+    timed: (n::HOLD_BATTERIES_MIN_S, n::HOLD_BATTERIES_MAX_S),
+};
+
 pub fn tuning() -> PlayTuning {
     PlayTuning {
         rank: Rank::Fight,
@@ -123,8 +133,8 @@ const CAMP_HIGH_SCORE_FACTOR: f32 = 0.82;
 /// The candidate's score times the mode's weight (`weight_tdm`,
 /// `weight_batteries`, `weight_timed`): the players' research favours the
 /// play in one mode.
-fn weighed(cx: &Ctx, kind: PlayKind, mut c: Candidate) -> Option<Candidate> {
-    let weight = cx.num(kind, cx.view.objective().weight_key());
+fn weighed(cx: &Ctx, mut c: Candidate) -> Option<Candidate> {
+    let weight = cx.num(cx.view.objective().by_mode(WEIGHT));
     let point_factor = if matches!(c.target, TargetRef::Point(_)) {
         CAMP_HIGH_SCORE_FACTOR
     } else {
@@ -193,7 +203,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
     // A crossfire needs two: some teammate alive, and the bot must pass bot-level gates before scanning chokes.
     if cx.view.team(cx.me.team).all(|p| p.place == cx.me.place)
         || !cx.bot_can_offer(PlayKind::Crossfire)
-        || cx.num(PlayKind::Crossfire, cx.view.objective().weight_key()) <= 0.0
+        || cx.num(cx.view.objective().by_mode(WEIGHT)) <= 0.0
     {
         return;
     }
@@ -263,7 +273,7 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         for half in 0..2 {
             out.extend(
                 cx.candidate(PlayKind::Crossfire, choke, Some(key * 2 + half))
-                    .and_then(|c| weighed(cx, PlayKind::Crossfire, c)),
+                    .and_then(|c| weighed(cx, c)),
             );
         }
     }
@@ -574,10 +584,8 @@ pub fn step(state: &mut State, target: TargetRef, cx: &Ctx, rng: &mut Rng) -> St
             let spot = *spot;
             let d = cx.me.feet.distance_xz(spot);
             if d <= reach {
-                let (lo, hi) = {
-                    let keys = cx.view.objective().hold_keys();
-                    (num(keys.min_s), num(keys.max_s))
-                };
+                let (lo, hi) = cx.view.objective().by_mode(HOLD_S);
+                let (lo, hi) = (num(lo), num(hi));
                 let s = rng.range(lo, hi);
                 *state = State::Hold {
                     spot,

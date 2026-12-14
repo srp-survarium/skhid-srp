@@ -2,7 +2,7 @@
 //! presses and its wait for a world that judges them; and what a take that failed leaves for the next one, the bot's own
 //! (`FailedStand`) and its team's (`TeamTakes`).
 
-use super::super::{Ctx, Intent, Look, Pace, PlayKind, Step, TakeThreat, TargetRef, ThreatBy, Vec3};
+use super::super::{Ctx, Intent, Look, Pace, Step, TakeThreat, TargetRef, ThreatBy, Vec3};
 #[cfg(test)]
 use super::crossing::routed_asks;
 use super::crossing::crossing_leaves_give_up;
@@ -11,7 +11,7 @@ use super::stand::{
     USE_NEAR_M, UseFrom, approach, look_turn_s, meet_aim, next_stand, settled, straight_if_clear, sunk_aim, sunk_take,
     take_approach_within, take_pitch_limits, to_stand, use_from, view_ray_meets,
 };
-use super::{FirstPress, State, take_counts};
+use super::{FirstPress, State, n, take_counts};
 use crate::v026g::bots::tactics::CROSS_MPS;
 use crate::v026g::drive::key;
 

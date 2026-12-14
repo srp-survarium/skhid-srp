@@ -753,14 +753,14 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
             continue;
         }
         let (slot, weight) = if look.theft {
-            (THEFT_LOOK_SLOT, "theft_look_weight")
+            (THEFT_LOOK_SLOT, n::THEFT_LOOK_WEIGHT)
         } else {
-            (LOOK_SLOT + look.battery as u32, "look_weight")
+            (LOOK_SLOT + look.battery as u32, n::LOOK_WEIGHT)
         };
         if let Some(mut candidate) =
             cx.candidate(PlayKind::Collect, TargetRef::Point(look.at), Some(slot))
         {
-            candidate.score = Score::new(candidate.score.get() * cx.num(PlayKind::Collect, weight));
+            candidate.score = Score::new(candidate.score.get() * cx.num(weight));
             if !candidate.score.is_zero() {
                 out.push(candidate);
             }

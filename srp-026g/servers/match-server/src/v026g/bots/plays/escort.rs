@@ -25,7 +25,7 @@
 //!   no longer carries, or after a time drawn per run.
 
 use super::{
-    Candidate, Ctx, Family, Input, Intent, Look, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics,
+    Candidate, Ctx, Family, Input, Intent, Look, Num, Pace, PlaceView, Play, PlayKind, PlayTuning, Rank, Rng, Step, Tactics,
     TargetRef, Vec3, considerations,
 };
 
@@ -198,16 +198,16 @@ pub fn candidates(cx: &Ctx, out: &mut Vec<Candidate>) {
         // candidate asks its own post: ahead of him toward home, behind him away from it.
         let left = carrier.feet.distance_xz(home).max(1.0);
         let ahead = ((home.x - carrier.feet.x) / left, (home.z - carrier.feet.z) / left);
-        let post_ok = |dir: (f32, f32), numbers: &str| {
-            let m = cx.num(PlayKind::Escort, numbers);
+        let post_ok = |dir: (f32, f32), least_m: Num| {
+            let m = cx.num(least_m);
             !stuck_in_pocket && cx.escort_post(carrier.feet, dir, m).is_some()
         };
         let key = carrier.place as u32 * 2;
-        if post_ok(ahead, "ahead_min_m") {
+        if post_ok(ahead, n::AHEAD_MIN_M) {
             out.extend(cx.candidate(PlayKind::Escort, TargetRef::Place(carrier.place), Some(key)));
         }
         // Behind him: above the batteries to collect.
-        if post_ok((-ahead.0, -ahead.1), "behind_min_m")
+        if post_ok((-ahead.0, -ahead.1), n::BEHIND_MIN_M)
             && let Some(mut behind) =
                 cx.candidate(PlayKind::Escort, TargetRef::Battery(battery), Some(key + 1))
         {
@@ -254,7 +254,7 @@ fn count_post(cx: &Ctx, target: TargetRef) {
     let left = him.distance_xz(home).max(1.0);
     let (dx, dz) = ((home.x - him.x) / left, (home.z - him.z) / left);
     let dir = if matches!(target, TargetRef::Battery(_)) { (-dx, -dz) } else { (dx, dz) };
-    let m = cx.num(PlayKind::Escort, if matches!(target, TargetRef::Battery(_)) { "behind_min_m" } else { "ahead_min_m" });
+    let m = cx.num(if matches!(target, TargetRef::Battery(_)) { n::BEHIND_MIN_M } else { n::AHEAD_MIN_M });
     crate::v026g::bots::hazards::damage_zone_fixes::asked_by(cx.me.team, || match cx.escort_post(him, dir, m) {
         None => count(Ev::PostNone),
         Some(post) if cx.tactics.fine_goal(post, cx.now, cx.bot.side) && cx.tactics.fine_goal(him, cx.now, cx.bot.side) => {

@@ -300,7 +300,7 @@ A "same behaviour" rewrite can still change the digest. Check each of these in r
 - **Counts, not constants**: derive a number from the map, the mode or the match (the team size, the batteries left),
   not from a literal that fits one case.
 - **Cross-cutting code asks the objective, never the mode** (`ObjectiveMap`), and a mode-dependent number goes through
-  `Mode::weight_key` or `Mode::hold_keys` (a tuning key per mode, checked by a test in every play table).
+  `ObjectiveMap::by_mode` (a `ByMode` holds one of each mode, so a new mode does not compile before each has its own).
 
 ### Parallel work
 
@@ -356,9 +356,9 @@ Follow `plays/station.rs` or `plays/trap_spot.rs`; `git grep -n "TrapSpot\|trap_
    - a row `<Name>(<name>),` with the kind's doc **at the end** of `plays! { .. }` (the order decides the scoring order and,
      as a `BTreeMap` key's, the visit order). The macro writes `PlayKind`, `Running`, the dispatch and the table from it.
      `<Name>(<name>, slot)` when its `start` needs the assignment's slot (`guard_lead`).
-3. Per-mode weights: add `weight_tdm`, `weight_batteries` and `weight_timed` to `NUMBERS` and read
-   `cx.num(kind, cx.view.objective().weight_key())` (see `weighed` in `plays/crossfire.rs`). A missing key is 0.0 in a
-   release build (`Tuning::number` has only a `debug_assert`), which silently switches the play off.
+3. Its numbers: `super::num::numbers! { <Kind> { /// What it is. FRESH_S = 60.0, .. } }` makes `n::FRESH_S`, read with
+   `cx.num(n::FRESH_S)` (a misspelt one does not compile), and the list `NUMBERS`; `fresh_s` is its name in the tuning's JSON.
+   A weight per mode is a `ByMode` of three of them: `cx.num(cx.view.objective().by_mode(WEIGHT))` (`plays/crossfire.rs`).
 4. The tuning needs no new code: `PlaysTuning::default()` holds every `PlayKind::ALL` entry, and the JSON key is the
    play's snake_case name under `plays`.
 5. The compiler asks for the play in each `match` over the kinds (`team.rs`, `pincer.rs`, `lane_draw.rs`, `traps/habit.rs`,
@@ -376,7 +376,7 @@ The mode seam is `objective.rs`. **Do not create `modes.rs`**: it would be a sec
 1. In `objective.rs`: a `Mode` variant; its entry in `Mode::ALL`; move its `RuleMode` out of the refused arm of
    `Mode::of_rules` and its `GameMode` out of the refused arm of `ModeRules::of`; its `Shape::of` row (what the mode
    has; every number is read from the map's `MapMode` in `ModeRules::of`, never a literal); arms in `Mode::rules()` and
-   `Mode::weight_key()` (a new `weight_<mode>` key) and `Mode::hold_keys()`.
+   `Mode::by_mode()` with its field in `ByMode` (the plays that have a number per mode then need theirs).
 2. Answer every `ObjectiveMap` question for it: `has_items`, `score`, `may_respawn`, `home_spots`, `is_actor`, `refills_on_a_clock`, `clock`, `tickets`, `score_gap`,
    `enemy_spent`; and `TeamObjectiveView`.
 3. **Items, score and respawn are three questions.** `has_items()` (items carried home), `score()` (items or tickets)

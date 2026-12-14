@@ -5,7 +5,7 @@ use super::super::{Candidate, Ctx, Place, PlayKind, TargetRef, TeamKnowledge, Ve
 use super::crossing::CrossingAsk;
 use super::stand::{FIRST_PITCH_MAX_RAD, OLD_VIEW_STOP_RAD, USE_LINE_SLACK_M};
 use super::take::ZONE_HURTS_TOO_MUCH;
-use super::{battery_candidate, take_counts};
+use super::{battery_candidate, n, take_counts};
 use crate::v026g::bots::curve::Input;
 use crate::v026g::bots::view;
 

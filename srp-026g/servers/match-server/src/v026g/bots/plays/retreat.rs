@@ -83,10 +83,6 @@ pub const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-fn num(cx: &Ctx, name: &str) -> f32 {
-    cx.num(PlayKind::Retreat, name)
-}
-
 /// Whether the resupply zone `index` is used by its box's stands: the
 /// Resupply play's switch is on (`resupply::NUMBERS` "on", off by default)
 /// and the box has stands. Else Retreat goes to the zone's pivot and holds

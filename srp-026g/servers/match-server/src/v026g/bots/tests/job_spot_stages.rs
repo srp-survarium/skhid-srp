@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 use mapdata::{Vec3, World};
 
 use crate::v026g::bots::kin;
-use crate::v026g::bots::plays::PlayKind;
+use crate::v026g::bots::plays;
 use crate::v026g::bots::rng::Rng;
 use crate::v026g::bots::tactics::{SpotQuery, Tactics};
 use crate::v026g::bots::threat::{self, JOB_LEVELS_M};

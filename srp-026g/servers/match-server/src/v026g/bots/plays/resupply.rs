@@ -120,10 +120,6 @@ pub const PLAY: Play = Play {
     numbers: NUMBERS,
 };
 
-fn num(cx: &Ctx, name: &str) -> f32 {
-    cx.num(PlayKind::Resupply, name)
-}
-
 /// Whether its rounds are low enough for the play to be offered.
 fn short(cx: &Ctx) -> bool {
     let ammo = cx.bot.ammo;

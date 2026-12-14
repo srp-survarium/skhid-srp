@@ -89,7 +89,7 @@ fn reach(tuning: &Tuning, current: Option<PlayKind>) -> f32 {
             .map_or_else(|| default_tuning(kind).rank, |play| play.rank);
         kind != PlayKind::Trade && rank == Rank::Objective
     });
-    tuning.number(PlayKind::Trade, if busy { "objective_m" } else { "max_m" })
+    tuning.number(if busy { n::OBJECTIVE_M } else { n::MAX_M })
 }
 
 /// Where and when the partner died lately, as far as the team knows.

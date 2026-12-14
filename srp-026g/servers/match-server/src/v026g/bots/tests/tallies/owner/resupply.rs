@@ -81,7 +81,7 @@ pub(super) struct ResupplyNow {
 /// whether it is bound for an objective (its play's rank) and how much
 /// farther its goal is by its team's box.
 pub(super) fn nearly_dry(bots: &Bots, bot: &super::super::Bot, feet: Vec3) -> Nearly {
-    use crate::v026g::bots::plays::{PlayKind, Rank};
+    use crate::v026g::bots::plays::{self, Rank};
     let ammo = bot.ammo();
     if ammo.missing() == 0 || ammo.share() > bots.tunings.of(bot.team).number(plays::resupply::n::DRY_SHARE) {
         return Nearly::Fine;
